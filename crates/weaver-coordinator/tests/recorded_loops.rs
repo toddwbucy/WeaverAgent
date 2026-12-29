@@ -1,4 +1,4 @@
-//! **Four loops held to their records** (`weaver-harness-loop-contract` section 8): the
+//! **Four loops held to their records** (`weaver-coordinator-loop-contract` section 8): the
 //! relay's one-line fixture and the loop library's context-keeping, bare and /remember
 //! loops. Each wire file runs under `loop-runner/runner.py` and
 //! `/usr/bin/python3 -I -B -S` behind the loop relay, against a seat that answers each
@@ -32,7 +32,7 @@ use std::os::fd::{AsRawFd, BorrowedFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
-use weaver_harness::{
+use weaver_coordinator::{
     Decoded, Delivered, Generated, Halt, LoopRelay, PassEnd, Recalled, RunShape, Seat,
     SessionShape, StateChanged, StepSampling, TurnError, TurnOutcome, place_child_ends,
 };
@@ -385,14 +385,14 @@ impl Seat for Recording {
     fn write(&mut self, _key: &str, _value: &serde_json::value::RawValue) -> Option<bool> {
         None
     }
-    fn read(&mut self, _key: &str) -> Option<weaver_harness::ReadAnswer> {
+    fn read(&mut self, _key: &str) -> Option<weaver_coordinator::ReadAnswer> {
         None
     }
     fn change_state(
         &mut self,
         name: &str,
         values: &[(String, weaver_types::write_grammar::Strict)],
-    ) -> Option<weaver_harness::Changed> {
+    ) -> Option<weaver_coordinator::Changed> {
         use weaver_types::write_grammar::{Strict, written};
         let spelled = written(&Strict::Object(values.to_vec())).expect("the values");
         let values: Value = serde_json::from_str(&spelled).expect("an object");
@@ -422,7 +422,7 @@ impl Seat for Recording {
         &mut self,
         name: &str,
         params: &serde_json::value::RawValue,
-    ) -> Option<weaver_harness::QueryAnswer> {
+    ) -> Option<weaver_coordinator::QueryAnswer> {
         let params: Value = serde_json::from_str(params.get()).expect("the params");
         self.ask(json!({ "query": [name, params] }));
         let answer = &self.inputs["query"][self.queries];
@@ -431,10 +431,10 @@ impl Seat for Recording {
             return None;
         }
         Some(match answer["refused"].as_str() {
-            Some("interrupted") => weaver_harness::QueryAnswer::Refused("interrupted"),
-            Some("bound") => weaver_harness::QueryAnswer::Refused("bound"),
+            Some("interrupted") => weaver_coordinator::QueryAnswer::Refused("interrupted"),
+            Some("bound") => weaver_coordinator::QueryAnswer::Refused("bound"),
             Some(other) => panic!("a refusal the seat does not script: {other}"),
-            None => weaver_harness::QueryAnswer::Answered {
+            None => weaver_coordinator::QueryAnswer::Answered {
                 value: serde_json::value::to_raw_value(answer).expect("renders"),
                 origin: None,
             },
@@ -534,7 +534,7 @@ fn one_line_inputs() -> Vec<(&'static str, Value)> {
     ]
 }
 
-/// **The one-line loop** (`weaver-harness-loop-contract` section 8): every pass asks one
+/// **The one-line loop** (`weaver-coordinator-loop-contract` section 8): every pass asks one
 /// decode of the request alone, as one user message with the load's sampling and
 /// adapter, and ends with that decode as its reply, or with no reply
 /// where the decode halted, the pass's close then the halt's. It asks nothing else: no
@@ -674,7 +674,7 @@ fn the_context_keeping_loop_reads_back_into_an_empty_context() {
     }
 }
 
-/// **The bare loop** (`weaver-harness-loop-contract` section 8, `Loops/bare-loop.md`):
+/// **The bare loop** (`weaver-coordinator-loop-contract` section 8, `Loops/bare-loop.md`):
 /// every pass asks `seated`, then `flush` with `keep` 0, then one decode of the request
 /// with the load's sampling and adapter, and ends with it. Where nothing is seated the
 /// request is led by an empty system message. A flush answered `null`, one that grows the

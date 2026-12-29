@@ -1,10 +1,10 @@
-# weaver-harness Spec: dependable-flow amendment
+# weaver-coordinator Spec: dependable-flow amendment
 
 **Status:** MERGED.
 
 **Landing PR:** #441
 
-**Version:** 0.47 **Date filed:** 2026-10-21 **Parent:** weaver-harness-PRD
+**Version:** 0.47 **Date filed:** 2026-10-21 **Parent:** weaver-coordinator-PRD
 
 ## 0. What this document is
 

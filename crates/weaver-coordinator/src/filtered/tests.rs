@@ -345,7 +345,7 @@ fn a_retired_seam_is_unanswered_at_each_visit() {
 }
 
 /// **Where the record has no room nothing is asked and nothing authored**
-/// (`weaver-harness-Spec` section 4, a leave over a full queue), and a run
+/// (`weaver-coordinator-Spec` section 4, a leave over a full queue), and a run
 /// that stood no tee asks nothing either.
 ///
 /// Perturbations: ask whatever the room, and the member hears it; read a run

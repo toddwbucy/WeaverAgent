@@ -1,5 +1,5 @@
 //! Test-only: admin's queued act records handed on the enter, per
-//! `weaver-harness-Spec` section 6.1 and `weaver-admin-harness-contract`
+//! `weaver-coordinator-Spec` section 6.1 and `weaver-admin-coordinator-contract`
 //! section 3 (the operator's word of 2026-12-11): judged before `load`, one
 //! turnless `admin.act` per record directly after it, and `Ready` only once
 //! the sink took them.
@@ -61,7 +61,7 @@ fn two() -> Vec<AdminActRecord> {
 }
 
 /// **A `Seeding` enter records admin's acts directly after `load`**
-/// (`weaver-harness-Spec` section 6.1): one turnless `admin.act` per record
+/// (`weaver-coordinator-Spec` section 6.1): one turnless `admin.act` per record
 /// in the memfd's order, before the prompt's `message.system`, each with
 /// `subsystem` `admin`, `causal_parent` the `load`'s sequence, and the record
 /// as its payload; the run then answers `Ready` and leaves as any seed does.
@@ -103,7 +103,7 @@ fn a_seeding_enter_records_its_acts_directly_after_load() {
     );
 }
 
-/// **A handed memfd is judged before `load`** (`weaver-harness-Spec` section
+/// **A handed memfd is judged before `load`** (`weaver-coordinator-Spec` section
 /// 6.1): no memfd, a count of 0 or 257, bytes that digest otherwise, a count
 /// otherwise, a record the floor's judgment refuses, a record spelled other
 /// than the floor renders it, bytes with no closing line feed, and a memfd
@@ -175,7 +175,7 @@ fn a_handed_acts_memfd_is_judged_before_load() {
 }
 
 /// **A memfd past 1,048,832 bytes is refused by its size before it is read**
-/// (`weaver-harness-Spec` section 6.1), and a count past 256 before the
+/// (`weaver-coordinator-Spec` section 6.1), and a count past 256 before the
 /// memfd is touched at all: the refusal names the bound, not the digest.
 ///
 /// Perturbation: drop the size bound and the oversized memfd's refusal names
@@ -192,7 +192,7 @@ fn the_acts_memfd_is_bounded_before_it_is_read() {
 }
 
 /// **A diagnostic enter naming `acts` is refused before anything**
-/// (`weaver-harness-Spec` section 6.1), even where a memfd that would judge
+/// (`weaver-coordinator-Spec` section 6.1), even where a memfd that would judge
 /// is handed: a diagnostic run authors no `load`. The same enter naming none
 /// goes past the judgment to its record.
 ///
@@ -234,7 +234,7 @@ fn a_diagnostic_enter_naming_acts_is_refused() {
 }
 
 /// **A serving enter records admin's acts directly after `load`** too
-/// (`weaver-harness-Spec` section 6.1), each payload the floor's rendering
+/// (`weaver-coordinator-Spec` section 6.1), each payload the floor's rendering
 /// byte for byte, before the enter goes on to the SPU's fork, which refuses
 /// here since no SPU binary stands.
 ///
@@ -277,7 +277,7 @@ fn a_serving_enter_records_its_acts_directly_after_load() {
 }
 
 /// **The act records' memfd is the last descriptor present, and the laid
-/// schema's the one before it** (`weaver-admin-harness-contract` section 3):
+/// schema's the one before it** (`weaver-admin-coordinator-contract` section 3):
 /// with no member the acts sit in the state end's slot, under a serving load
 /// with a member in the entries' slot, under a state-form seed in the fourth;
 /// a schema named beside them takes the slot before; an enter naming
@@ -330,7 +330,7 @@ fn the_acts_memfd_is_the_last_descriptor_present() {
 }
 
 /// **A sink that does not take the records refuses after `load`, before
-/// `Ready`** (`weaver-harness-Spec` section 6.1): the drain directly after the
+/// `Ready`** (`weaver-coordinator-Spec` section 6.1): the drain directly after the
 /// last record is bounded, 10 seconds by the Spec and shortened here, and an
 /// `Expired` refuses `DescriptorsUnusable`, with no prompt authored after it.
 ///
@@ -372,7 +372,7 @@ fn a_sink_that_does_not_take_the_acts_refuses_after_load() {
     .expect("blocking");
     let (near, far) = std::os::unix::net::UnixStream::pair().expect("pair");
     // **The member answers `restored` empty**, which every `Seeding` enter
-    // asks before `load` (`weaver-harness-Spec` section 6.1).
+    // asks before `load` (`weaver-coordinator-Spec` section 6.1).
     let answering = far.try_clone().expect("clone");
     let member = std::thread::spawn(move || {
         use std::io::{BufRead as _, Write as _};

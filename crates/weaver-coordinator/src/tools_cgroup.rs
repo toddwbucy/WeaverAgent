@@ -1,5 +1,5 @@
 //! The worker's part of the agent's cgroup (`weaver-admin-Spec` section 6.1,
-//! `weaver-harness-Spec` section 2.2, #111): the handle on `tools/` the
+//! `weaver-coordinator-Spec` section 2.2, #111): the handle on `tools/` the
 //! worker opens once at the enter and hands the gate at descriptor 4, and the
 //! kill of `tools/` it makes when it reads the gate's death and at its unwind.
 //! Where the runner is granted, the handle on the runner's cgroup `runner/`
@@ -10,7 +10,7 @@
 //! `cgroup.events`, and the pidfd-pinned fallback, all beneath the handle's
 //! descriptor and never by path after the one open. `pidfd_open` and
 //! `pidfd_send_signal` are the one stated exception to "no raw `libc`"
-//! (`weaver-harness-Spec` section 1), made by number through `nix`'s
+//! (`weaver-coordinator-Spec` section 1), made by number through `nix`'s
 //! re-exported `libc` and wrapped at once as an owned descriptor.
 
 use std::os::fd::{AsFd, BorrowedFd, FromRawFd, OwnedFd};
@@ -42,7 +42,7 @@ const RUNNER_LEAF: &str = "runner";
 
 /// Why the worker could not open or judge `tools/`, or `runner/` where the
 /// runner is granted, at the enter: each refuses the gate's arm
-/// `BoundaryUnverified` (6.1; `weaver-harness-Spec` section 2.2). The
+/// `BoundaryUnverified` (6.1; `weaver-coordinator-Spec` section 2.2). The
 /// caller names the cgroup; the refusal says what failed in it.
 #[derive(Debug)]
 pub enum OpenRefused {
@@ -394,7 +394,7 @@ pub fn contain(tools: &ToolsCgroup, context: Context, bound: Duration) -> Contai
 
 /// **What the worker's containment came to**: the context it ran in,
 /// `tools/`'s outcome, and `runner/`'s where the gate's death reached a
-/// granted runner, `None` otherwise (`weaver-harness-Spec` section 2.2).
+/// granted runner, `None` otherwise (`weaver-coordinator-Spec` section 2.2).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Contained {
     pub context: Context,

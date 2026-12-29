@@ -639,7 +639,7 @@ inside a code PR. [FLOW-7, CLASS-8, October 18 A1, R10]
 | Owning document and clause | Text to add or replace |
 | --- | --- |
 | weaver-types-PRD section 2.3 and Spec sections 2 and 4 | Add template types and certificate validation. The legacy label trio is neither removed nor reinterpreted. |
-| weaver-harness-PRD sections 2 and 4, Spec sections 1, 2.1 and 6 | Add typed template construction, the input state table and the decision barrier. Legacy Ports::classify retains its separate semantics through the shared pump. |
+| weaver-coordinator-PRD sections 2 and 4, Spec sections 1, 2.1 and 6 | Add typed template construction, the input state table and the decision barrier. Legacy Ports::classify retains its separate semantics through the shared pump. |
 | weaver-trace-PRD section 3 and Spec section 3 | Keep refusal for refused operations. Legacy classify.request/classify.output remain label traffic. |
 | weaver-admin-PRD sections 2 and 4.1, Spec sections 4, 6 and 9 | Inventory the protected scheme, carry its exact bytes at enter and validate the seed certificate. Admin runs no conformance model. All load work consumes the existing remaining load budget. |
 | weaver-gate-world-contract sections 2 and 3 and gate Spec section 4 | At foundation cutover retire the role system seeding line. Harness refuses a request of bad shape before a turn, returning kind/refusal reason with no run or turn. Gate relays those lines unread and keeps its existing credential and size checks. |
@@ -689,4 +689,4 @@ draft. It is not yet a production qualification result.
 state-management-foundation-Spec.md#1-applicability-and-the-serving-cutover
 [rulings]: state-management-foundation-Spec.md#0-what-this-document-is
 [internal]: weaver-internal-Spec-amendment.md
-[ste100-contract]: weaver-harness-spu-ste100-contract.md
+[ste100-contract]: weaver-coordinator-spu-ste100-contract.md

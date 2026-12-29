@@ -32,7 +32,7 @@ fn a_fourth_positional_is_refused_by_name() {
 }
 
 /// **The loop's two flags are handed together or not at all**
-/// (`weaver-harness-Spec` section 2.5): either alone is refused by name
+/// (`weaver-coordinator-Spec` section 2.5): either alone is refused by name
 /// before the bind, and both together pass the parse and fail at the bind,
 /// the socket's directory not existing. Perturbation: let one flag stand
 /// alone, and its row fails at the bind instead.
@@ -73,7 +73,7 @@ fn the_loops_two_flags_are_handed_together() {
     );
 }
 
-/// **The gate's socket is handed by admin, never derived** (`weaver-harness-Spec`
+/// **The gate's socket is handed by admin, never derived** (`weaver-coordinator-Spec`
 /// section 3, `weaver-admin-Spec` section 6): a worker given no
 /// `--gate-socket` refuses by name before the bind, and one given the flag with
 /// no value refuses naming the flag. With the flag and a value, the parse

@@ -1,5 +1,5 @@
-"""The bare loop, an example of the loop library (weaver-harness-loop-contract section
-8; docs/crates/weaver-harness/Loops/bare-loop.md): the agent's own path with nothing
+"""The bare loop, an example of the loop library (weaver-coordinator-loop-contract section
+8; docs/crates/weaver-coordinator/Loops/bare-loop.md): the agent's own path with nothing
 added to it. Each pass flushes the context to its identity prefix, then asks one decode
 of the turn's request and ends with that decode as its reply, or with none where it
 halted. Where nothing is seated the request is led by an empty system message, as the
@@ -10,7 +10,7 @@ flush is not confirmed, where it grew the context, where an unseeded context sti
 holds a token, and where a seated context holds none. A seated cut that leaves the
 context as it was cannot be told from a first pass, since a loop keeps nothing between
 passes, so there the SPU's confirmation is the word.
-crates/weaver-harness/tests/recorded_loops.rs holds it to its cases."""
+crates/weaver-coordinator/tests/recorded_loops.rs holds it to its cases."""
 
 
 def message(role, text):

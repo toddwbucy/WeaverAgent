@@ -457,16 +457,16 @@ something to point at.
 **Which fields a contract draws, and why the rest are internal rather than owed.** Six
 are drawn: `model-binding`, `residual-readout-election`, `field-election`,
 and `surprisal-election` by
-`weaver-harness-spu-contract` and by `weaver-admin-harness-contract`,
-`binding-kind` by `weaver-admin-harness-contract` alone as of 2026-08-24,
+`weaver-coordinator-spu-contract` and by `weaver-admin-coordinator-contract`,
+`binding-kind` by `weaver-admin-coordinator-contract` alone as of 2026-08-24,
 the seam it crosses and the only one, its consumer being the harness that
 stands up what it declares, and
-`gate-instruction` by its three, `weaver-admin-harness-contract` joining the
+`gate-instruction` by its three, `weaver-admin-coordinator-contract` joining the
 two gate seams as of 2026-08-17, the seam it crosses first joining the seams
 that consume it. No contract's graph draws the other nine, and `weaver-admin-PRD`
 section 3 distinguishes the two in its own words, a field read out of a file and a
 definition drawn by a contract being answerable to different checks. `state-election`
-is drawn by `weaver-admin-harness-contract` as of 2026-08-19, its consumer being the tee
+is drawn by `weaver-admin-coordinator-contract` as of 2026-08-19, its consumer being the tee
 the harness applies, and it is no key of the declaration: the election is the schema
 file's `[election]` (`weaver-types-Spec` section 2). `tool-set` elects the registered
 tools, `sh`, `run_python` and `write_file`, judged at the parse (`weaver-types-Spec`
@@ -609,7 +609,7 @@ one process kind needs it and none of them may depend on another to get it.
 
 **The claim is scoped to those seams and was once stated of all of them.** The earlier
 wording made every seam in the program a credentialed socket, and
-`weaver-admin-harness-contract` falsifies it: an inherited unnamed pair reports the
+`weaver-admin-coordinator-contract` falsifies it: an inherited unnamed pair reports the
 creating process at both ends, distinguishes nothing, and authenticates by possession
 instead. That contract draws neither definition below and says so. A universal with a
 counterexample is a weaker seat than a scoped claim that holds, and the scoped claim is
@@ -619,7 +619,7 @@ what the carve-out rests on.
 the recut of 2026-08-05.** The client socket of `weaver-gate-PRD` section 2 is the seam
 that admits an outside principal, and it is unchanged. The second consumer was the
 operator surface, which retired with the service account it authenticated to, and the
-coordination seam of `weaver-admin-harness-contract` section 2 takes its place: the
+coordination seam of `weaver-admin-coordinator-contract` section 2 takes its place: the
 socket inversion gave that seam a name and a real credential check, root or refused,
 where an inherited pair could distinguish nothing. Every surviving consumer reads
 `SO_PEERCRED`, judges by the one shared rule, and draws the pair below. **Reads rather
@@ -670,13 +670,13 @@ to: authorization-predicate
 
 **Everything here arrived on demand and not in advance.** Section 4 held wire
 protocol vocabulary out of this crate until a written contract needed it.
-`weaver-admin-harness-contract` section 8 was the first, arriving with four,
-`weaver-harness-spu-decode-contract` section 7 the second, arriving with the
-token trio on 2026-08-02, `weaver-harness-gate-contract` section 7 the
+`weaver-admin-coordinator-contract` section 8 was the first, arriving with four,
+`weaver-coordinator-spu-decode-contract` section 7 the second, arriving with the
+token trio on 2026-08-02, `weaver-coordinator-gate-contract` section 7 the
 third, arriving with `turn-frame` and `fault-report` in the same workflow's
 gate act, that same clause again the fourth, demanding `tool-name` in the tool
 workflow's opening act of 2026-08-17 and having it land here with this act, and
-`weaver-harness-spu-classify-contract` section 7 the fifth, arriving with the
+`weaver-coordinator-spu-classify-contract` section 7 the fifth, arriving with the
 label trio on 2026-08-19. Nothing
 else enters this subsection until another contract draws it, a definition
 arriving without a contract behind it being the reserved-slot error apex section
@@ -716,7 +716,7 @@ measurement, per the criterion below.
 
 **The label trio arrives on the classify contract's demand, under the same
 currency case.** `label-directive`, `label-answer`, and `label-refusal`
-carry the label seam's traffic, per `weaver-harness-spu-classify-contract`
+carry the label seam's traffic, per `weaver-coordinator-spu-classify-contract`
 section 7, drawn 2026-08-19 with the classifier's charter: that seam's loop
 is loop 1 and variable, so the trio is named for the currency, the label.
 The cases are the classify contract's enumeration, one owner and one drawer
@@ -728,7 +728,7 @@ seam's, and the Spec elects its encoding against that criterion beside the
 shapes it holds.
 
 **The turn frame is one definition for two directions, and its opacity is the
-point.** `turn-frame` arrives on `weaver-harness-gate-contract` section 7's
+point.** `turn-frame` arrives on `weaver-coordinator-gate-contract` section 7's
 demand with the token workflow's gate act of 2026-08-02, named for the seam's
 currency under the naming ruling's ratified extension. It carries a client's
 line inward and the turn's answer outward, unread by the crate that relays it
@@ -754,7 +754,7 @@ runs on. The case set it carries is the organs' enumerations, closed on
 2026-08-02, and its shape is the trace act's to elect against them.
 
 **The tool name arrives with the tool workflow.** `tool-name` arrives on
-`weaver-harness-gate-contract` section 7's demand with that workflow's opening act
+`weaver-coordinator-gate-contract` section 7's demand with that workflow's opening act
 of 2026-08-17, carrying across the execution exchange the name the model spoke for
 the tool it called, and it is named for the seam's currency under the same extension
 the turn frame is named under. It is this crate's for the reason everything in this
@@ -920,7 +920,7 @@ to coordinate. If the admin pass finds a path two crates must agree on, it enter
 
 **Wire protocol vocabulary was held here and has left.** It was absent on demand
 rather than excluded on principle, and the demand has fired.
-`weaver-admin-harness-contract` is the first socket contract, it names five values
+`weaver-admin-coordinator-contract` is the first socket contract, it names five values
 that cross, and their shared representation is now section 2.3. Nothing was guessed:
 each of the five arrived because a written agreement needed it. The rule that placed
 the paragraph here still governs everything not yet drawn.

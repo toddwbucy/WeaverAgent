@@ -1,5 +1,5 @@
-//! **The record's sink is the service's intake** (`weaver-admin-harness-contract`
-//! sections 5 and 6, `weaver-harness-Spec` sections 4 and 8): the enter takes
+//! **The record's sink is the service's intake** (`weaver-admin-coordinator-contract`
+//! sections 5 and 6, `weaver-coordinator-Spec` sections 4 and 8): the enter takes
 //! only a connected stream socket, and the service's hold is read at a turn's
 //! start, the sink a socket pair whose far end writes as the weaver-admin
 //! service does and frames arriving through a double gate.
@@ -69,7 +69,7 @@ fn flow_ready(harness: &Harness) -> bool {
 }
 
 /// **A hold arriving while a turn runs lets that turn close, and a frame
-/// the gate admits while held waits until `go`** (`weaver-harness-Spec`
+/// the gate admits while held waits until `go`** (`weaver-coordinator-Spec`
 /// section 4). The SPU's double has the service send `hold` while it
 /// generates the first turn, which still closes and is answered; the second
 /// frame is admitted under the hold and answered nothing, held on the shelf;
@@ -203,7 +203,7 @@ fn the_services_hold_is_read_at_a_turns_start() {
     );
 }
 
-/// **`go` alone serves the held frame** (`weaver-harness-Spec` section 4):
+/// **`go` alone serves the held frame** (`weaver-coordinator-Spec` section 4):
 /// a frame shelved under the service's `hold` is answered when `go`'s wake
 /// is served, with no new frame to carry it, so a held agent's waiting
 /// client is answered once the service lets it go.
@@ -280,7 +280,7 @@ fn go_alone_serves_the_held_frame() {
     assert_eq!(decode_peer.join().expect("the decode peer"), 2);
 }
 
-/// **A held run whose sink ends ends service** (`weaver-harness-Spec`
+/// **A held run whose sink ends ends service** (`weaver-coordinator-Spec`
 /// section 4, CodeRabbit on #844): with the flag set no `go` can follow the
 /// sink's end, and a held run writes no record that would meet the latch, so
 /// the flow's wake that reads the end answers the fault, which the serve loop
@@ -356,7 +356,7 @@ fn a_held_run_whose_sink_ends_ends_service() {
 }
 
 /// **The enter takes only a connected stream socket as the sink**
-/// (`weaver-admin-harness-contract` section 6): a regular file, a pipe, a
+/// (`weaver-admin-coordinator-contract` section 6): a regular file, a pipe, a
 /// datagram socket and a stream socket with no peer each refuse
 /// `DescriptorsUnusable` before the load, the file left empty, while a
 /// connected stream socket passes the check and reaches the load (here

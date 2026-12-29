@@ -1,5 +1,5 @@
 //! Test-only: the agent's laid schema carried on the enter, per
-//! `weaver-harness-Spec` section 6.1 and `weaver-admin-harness-contract`
+//! `weaver-coordinator-Spec` section 6.1 and `weaver-admin-coordinator-contract`
 //! section 3 (the operator's rulings of 2026-12-11): judged before `load`,
 //! carried unchanged in the state channel's opener, named on the `load`
 //! event, and a member that refuses it refusing the enter before `load`.
@@ -37,7 +37,7 @@ fn carrying(schema: weaver_types::EnterSchema) -> weaver_types::EnterPayload {
 }
 
 /// **A `Seeding` enter carries the laid schema to the member and names it on
-/// the `load` event** (`weaver-harness-Spec` section 6.1, `weaver-trace-Spec`
+/// the `load` event** (`weaver-coordinator-Spec` section 6.1, `weaver-trace-Spec`
 /// sections 3 and 11): the member's first line is the opener, holding
 /// `schema` with exactly the enter's sha256 and the memfd's bytes as one
 /// string; the member is then asked `restored`; and the `load` names the
@@ -109,7 +109,7 @@ fn an_enter_naming_no_schema_carries_none() {
 }
 
 /// **A member that refuses the laid schema refuses a `Seeding` enter before
-/// `load`** (`weaver-harness-Spec` section 6.1, on the rulings of
+/// `load`** (`weaver-coordinator-Spec` section 6.1, on the rulings of
 /// 2026-12-11): its `restored` answer refused, the stream stays clean, no
 /// prompt is authored and the enter answers no `Ready`.
 ///
@@ -138,7 +138,7 @@ fn a_member_that_refuses_the_schema_refuses_the_install_before_load() {
 }
 
 /// **The laid schema's memfd is judged before `load`**
-/// (`weaver-admin-harness-contract` section 3, `weaver-harness-Spec` section
+/// (`weaver-admin-coordinator-contract` section 3, `weaver-coordinator-Spec` section
 /// 6.1): no memfd, a named count of 0 or 65537, a count otherwise, bytes that
 /// digest otherwise, bytes that are not UTF-8, and a memfd lacking any one of
 /// its four seals each refuse `Malformed` with nothing on the record.
@@ -203,7 +203,7 @@ fn a_laid_schema_memfd_is_judged_before_load() {
 }
 
 /// **A memfd past 65536 bytes is refused by its size before it is read**
-/// (`weaver-admin-harness-contract` section 3), and a named count past 65536
+/// (`weaver-admin-coordinator-contract` section 3), and a named count past 65536
 /// before the memfd is touched: each refusal names the bound, not the digest.
 ///
 /// Perturbations: drop the size bound, and the oversized memfd's refusal
@@ -225,7 +225,7 @@ fn the_laid_schema_memfd_is_bounded_before_it_is_read() {
 }
 
 /// **Each rule's kind is judged as the enter carries it, before `load`**
-/// (`weaver-harness-Spec` section 6.1, `state-management-spec-16` TF-RULE): an
+/// (`weaver-coordinator-Spec` section 6.1, `state-management-spec-16` TF-RULE): an
 /// election whose `carried` names a kind outside the trace's vocabulary
 /// refuses `Malformed` with nothing on the record, a misspelling, another
 /// case and the empty name among them, wherever it stands in the list, and
@@ -264,7 +264,7 @@ fn a_rules_kind_outside_the_vocabulary_refuses_before_load() {
 }
 
 /// **A diagnostic enter naming `schema` is refused before anything**
-/// (`weaver-admin-harness-contract` section 3), even where a memfd that
+/// (`weaver-admin-coordinator-contract` section 3), even where a memfd that
 /// would judge is handed. The same enter naming none goes past the judgment
 /// to its record.
 ///

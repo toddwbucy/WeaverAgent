@@ -3,7 +3,7 @@
 //!
 //! **The instruments run in the user manager's delegated scope**: they are
 //! `#[ignore]` and run as
-//! `systemd-run --user --scope -p Delegate=yes cargo test -p weaver-harness --locked -- --ignored containment`.
+//! `systemd-run --user --scope -p Delegate=yes cargo test -p weaver-coordinator --locked -- --ignored containment`.
 //! Each makes a scratch `worker/{run,tools}` beneath the scope it runs in,
 //! and outside a delegated scope it fails naming why, never passing by skip.
 
@@ -104,7 +104,7 @@ impl ScratchLayout {
             owner.ok() == Some(nix::unistd::getuid().as_raw())
                 && parent.join("cgroup.procs").exists(),
             "the cgroup instruments need a delegated scope this account owns, and {own} is not one: run them as \
-             `systemd-run --user --scope -p Delegate=yes cargo test -p weaver-harness --locked -- --ignored containment`"
+             `systemd-run --user --scope -p Delegate=yes cargo test -p weaver-coordinator --locked -- --ignored containment`"
         );
         let name = format!("weaver-test-{tag}-{}", std::process::id());
         let root = parent.join(&name);
@@ -193,7 +193,7 @@ fn alive(child: &mut std::process::Child) -> bool {
 }
 
 /// **`tools/` opens beside `run/` and is judged at once** (6.1;
-/// `weaver-harness-Spec` section 2.2): a directory, with `cgroup.kill` and
+/// `weaver-coordinator-Spec` section 2.2): a directory, with `cgroup.kill` and
 /// `cgroup.procs` the worker can write; with no `tools/` beside `run/`, the
 /// open refuses. Perturbation: open `run/` in its place, and the relative
 /// path names the wrong leaf.
@@ -318,7 +318,7 @@ fn containment_a_pid_outside_tools_is_never_signalled() {
 }
 
 /// **A worker started in `run/` opens `tools/` from its own cgroup** (6.1;
-/// `weaver-harness-Spec` section 2.2): the suite's own binary, re-run as a
+/// `weaver-coordinator-Spec` section 2.2): the suite's own binary, re-run as a
 /// stand-in moved into `run/` before its exec, reads `/proc/self/cgroup`
 /// and opens the `tools/` beside it. Perturbation: read another leaf's
 /// sibling, and the stand-in reports a refusal.
@@ -427,7 +427,7 @@ fn containment_unreadable_events_refuse_the_open() {
 // ------------------------------------------------------- the runner's cgroup
 
 /// **`runner/` opens beside `worker/`, never beneath it** (6.1, the layout;
-/// `weaver-harness-Spec` section 2.2): its relative path is the agent's
+/// `weaver-coordinator-Spec` section 2.2): its relative path is the agent's
 /// cgroup's `runner`, it reads empty, a layout with no `runner/` refuses the
 /// open, and a cgroup that is no `worker/run` leaf names none. Perturbation:
 /// open it beneath `worker/`, and the relative path names the wrong cgroup.
@@ -594,7 +594,7 @@ fn containment_a_leave_kills_runner_without_waiting() {
 }
 
 /// **A `runner/` kill that cannot be written is not delivered, with no
-/// fallback** (`weaver-harness-Spec` section 2.2): `cgroup.kill` closed
+/// fallback** (`weaver-coordinator-Spec` section 2.2): `cgroup.kill` closed
 /// after the open answers `Undelivered` at once, while serving, and the
 /// request stands, since nothing else is sent. Perturbation: read a failed
 /// write as delivered, and it answers `PastBound` or `Emptied`.

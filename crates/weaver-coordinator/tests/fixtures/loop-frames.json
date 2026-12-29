@@ -1,5 +1,5 @@
 {
- "about": "The loop seam's frames, valid and broken, read by the relay's tests in weaver-harness and the board client's tests in loop-runner alike (weaver-harness-loop-contract sections 2 and 4). phase hello: the frame is the loop's first. phase pass: the frame is sent inside pass 1, the open pass, with no ask before it. verdict: valid, or the relay's reason line after its prefix. ends: a valid frame that ends the pass. bytes_hex, where present, stands for text: the frame's bytes are not UTF-8.",
+ "about": "The loop seam's frames, valid and broken, read by the relay's tests in weaver-coordinator and the board client's tests in loop-runner alike (weaver-coordinator-loop-contract sections 2 and 4). phase hello: the frame is the loop's first. phase pass: the frame is sent inside pass 1, the open pass, with no ask before it. verdict: valid, or the relay's reason line after its prefix. ends: a valid frame that ends the pass. bytes_hex, where present, stands for text: the frame's bytes are not UTF-8.",
  "cases": [
   {
    "name": "a hello",

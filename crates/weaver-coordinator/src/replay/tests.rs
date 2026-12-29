@@ -263,7 +263,7 @@ const RECORDED: &str = r#"{"temperature":0.5,"top_k":7,"top_p":0.9,"repetition_p
 
 /// **Each re-feed carries the six members its recorded generation ran
 /// under, and the input identifiers its measurement recorded**, per `diagnostic-replay-loop` section 2 and
-/// `weaver-harness-Spec` section 6.1: the stand-in reads the directive's
+/// `weaver-coordinator-Spec` section 6.1: the stand-in reads the directive's
 /// `sampling` and requires the recorded block less `generation_seed`, which
 /// is the SPU's own record of the draw. The recorded values differ from the
 /// seat's carried set in every member, so a re-feed sent with any other set

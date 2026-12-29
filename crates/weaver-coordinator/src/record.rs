@@ -1,4 +1,4 @@
-//! The run's record, one shape over two mechanisms, per `weaver-harness-Spec`
+//! The run's record, one shape over two mechanisms, per `weaver-coordinator-Spec`
 //! section 9's settled election and `weaver-agent-PRD` section 6 as ruled
 //! 2026-08-24: a serving run authors the trace through `weaver-trace` and a
 //! diagnostic run authors a diagnostic-trace through `weaver-diagnostic`,
@@ -132,7 +132,7 @@ impl Record {
     }
 
     /// **Whether an authoring has failed on this record** (#116; the
-    /// Planner's ruling of 2026-10-09, `weaver-harness-Spec` section 4): set
+    /// Planner's ruling of 2026-10-09, `weaver-coordinator-Spec` section 4): set
     /// by any submission or drain that answered `Err` and never lowered. A
     /// record the run cannot serve on without is authored or service ends, so
     /// the serve loop reads this at every wake and at the enter, and a turn's
@@ -221,7 +221,7 @@ impl Record {
     }
 
     /// [`Record::drain`] by a deadline, the leave's shared one
-    /// (`weaver-harness-Spec` section 6): `Expired` names what the writer had
+    /// (`weaver-coordinator-Spec` section 6): `Expired` names what the writer had
     /// not taken by it. The diagnostic arm drains vacuously.
     pub fn drain_by(
         &mut self,
@@ -333,7 +333,7 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         | Kind::MessageRestored
         // A replay scores nothing: the task's verdict is the serving run's.
         | Kind::Score
-        // A diagnostic binding takes no save point, per `weaver-harness-Spec`
+        // A diagnostic binding takes no save point, per `weaver-coordinator-Spec`
         // section 6.
         | Kind::SavePoint
         | Kind::ToolCallStarted
@@ -347,7 +347,7 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         | Kind::LoopAsk
         | Kind::StateWrite
         // Admin's act records stand in a serving or seeding run alone: a
-        // diagnostic enter is handed none (`weaver-harness-Spec` section 6.1).
+        // diagnostic enter is handed none (`weaver-coordinator-Spec` section 6.1).
         | Kind::AdminAct
         // The diagnostic vocabulary holds no `model.context` until
         // `weaver-diagnostic-Spec` section 3.2 names one (SCL-4).

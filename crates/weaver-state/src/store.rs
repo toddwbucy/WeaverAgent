@@ -14,7 +14,7 @@
 //! never reached as a file, the distillate landing whole or not at all.
 
 /// The custodian's parse of the opener's election, whose meaning is the
-/// `election` term in `weaver-harness-state-contract`'s Vocabulary.
+/// `election` term in `weaver-coordinator-state-contract`'s Vocabulary.
 /// The paths drive index DDL here. Selection belongs to the tee, per
 /// `weaver-trace-Spec` section 11, rather than to this representation.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,7 +36,7 @@ impl Default for Election {
 }
 
 /// Values parsed from one frame and landed whole by the store, per the
-/// `distillate` term in `weaver-harness-state-contract`'s Vocabulary.
+/// `distillate` term in `weaver-coordinator-state-contract`'s Vocabulary.
 /// Pair values remain the frame's raw text; this crate does not select them.
 /// `carried` holds the pairs the tee carries for the operator's rules apart
 /// from the election, and `elided` the paths it left out of them for size
@@ -319,7 +319,7 @@ pub fn origin_rank(origin: &str) -> usize {
 pub const TABLES_ANSWER_BOUND: usize = 262_144;
 
 /// **The `query` answer's bound**, 65280 bytes of its value's spelling
-/// (`weaver-state-Spec` section 4, `weaver-harness-loop-contract` section
+/// (`weaver-state-Spec` section 4, `weaver-coordinator-loop-contract` section
 /// 2.2): a row past it is left to `more`, and column names past it refuse
 /// `bound`.
 pub const QUERY_ANSWER_BOUND: usize = 65_280;
@@ -368,7 +368,7 @@ pub enum SchemaRefusal {
 
 impl SchemaRefusal {
     /// The reason the `restored` ask answers: `query-refused: <name>` for a
-    /// query, per `weaver-harness-state-contract` section 2, `append-refused:
+    /// query, per `weaver-coordinator-state-contract` section 2, `append-refused:
     /// <name>` for an append, `write-refused: <name>` for a prepared write,
     /// `rule-refused: <name>` for a rule, and
     /// `schema-refused: <name>` for a table the engine would not stand.
@@ -481,7 +481,7 @@ pub trait Store {
     /// in the session whose `key` pair is the key's canonical JSON and which
     /// carries a `value` pair, or `None` where the session holds none, with
     /// the row's `run`, `sequence` and `id`, which name the write the answer
-    /// chose (`weaver-harness-state-contract` section 2, `written`). **A
+    /// chose (`weaver-coordinator-state-contract` section 2, `written`). **A
     /// declared table's rows are read by a named query and not here**: a
     /// turnless write of a table's name, or of a part of it, that a save point
     /// brought is no write this answers, whatever the table's `access`.
@@ -582,7 +582,7 @@ pub enum Ask {
     /// finished name where both match and answers `finished`.
     Acknowledge { ordinal: u64, digest: String },
     /// **The newest value a loop wrote under a key**, per the contract's
-    /// eighth ask of 2026-12-03 (`weaver-harness-loop-contract` version 3):
+    /// eighth ask of 2026-12-03 (`weaver-coordinator-loop-contract` version 3):
     /// carries `key`, the loop's key, a string of 1 to 255 bytes.
     Read { key: String },
     /// **An append's outcome**, per the contract's `append` ask of
@@ -834,7 +834,7 @@ fn rendered_events(events: &[RecalledEvent]) -> String {
 /// Render the replay answer as the contract's frame: every event whole, in
 /// landing order, each as the distillate's own shape. The answer names the
 /// ask it answers, which is what pairs it without a correlation member, per
-/// `weaver-harness-state-contract` section 2.
+/// `weaver-coordinator-state-contract` section 2.
 pub fn render_replay_answer(events: &[RecalledEvent]) -> String {
     format!(
         r#"{{"answer":{{"replay":{{"events":{}}}}}}}"#,
@@ -842,7 +842,7 @@ pub fn render_replay_answer(events: &[RecalledEvent]) -> String {
     ) + "\n"
 }
 
-/// The replay answer that does not fit, per `weaver-harness-state-contract`
+/// The replay answer that does not fit, per `weaver-coordinator-state-contract`
 /// section 3: the frame's size and the bound, both in octets, in place of the
 /// events.
 pub fn render_replay_past_bound(bytes: usize, bound: usize) -> String {

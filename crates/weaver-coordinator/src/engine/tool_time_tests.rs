@@ -1,4 +1,4 @@
-//! A turn's tool time (`weaver-harness-Spec` section 6, the operator's
+//! A turn's tool time (`weaver-coordinator-Spec` section 6, the operator's
 //! approval of 2026-12-25), on a clock the peers drive: no test here sleeps.
 use super::tests::{runner_grant, send_decode_frame, tempfile, test_listener};
 use super::*;
@@ -367,7 +367,7 @@ fn granted(seconds: u64) -> crate::tools::GrantedTools {
     crate::tools::GrantedTools::in_turns_of(true, Some(&grant), seconds)
 }
 
-/// **The calls of one turn share its tool time** (`weaver-harness-Spec`
+/// **The calls of one turn share its tool time** (`weaver-coordinator-Spec`
 /// section 6): under 180 seconds a `run_python` call is sent on 180 and not
 /// its own 240, the second on what the first left, and a third, asked with
 /// nothing left, is refused with nothing sent. It holds the same in one
@@ -408,7 +408,7 @@ fn a_turns_calls_share_one_total_over_its_rounds_and_decodes() {
 }
 
 /// **A kill at the turn's remainder reads apart from one at the call's own
-/// clock** (`weaver-harness-Spec` section 6): the outcome on the record is the
+/// clock** (`weaver-coordinator-Spec` section 6): the outcome on the record is the
 /// same clock kill, and the text the model is given names the turn's total or
 /// the clock. Where the two are equal the clock is the call's own.
 ///
@@ -437,7 +437,7 @@ fn a_kill_at_the_turns_remainder_names_the_turns_total() {
 }
 
 /// **The least left that a call is sent with is one second**
-/// (`weaver-harness-Spec` section 6): with exactly that left the call crosses
+/// (`weaver-coordinator-Spec` section 6): with exactly that left the call crosses
 /// on 1000 ms, and with a nanosecond less it is refused, the remainder read
 /// down to a whole millisecond.
 ///
@@ -469,7 +469,7 @@ fn a_call_with_less_than_a_second_left_is_refused() {
     left.refused_for_time(1);
 }
 
-/// **What counts** (`weaver-harness-Spec` section 6): the time a call takes at
+/// **What counts** (`weaver-coordinator-Spec` section 6): the time a call takes at
 /// the gate counts where the gate refuses it, and a call this crate refuses
 /// takes none. A name the enter did not grant is refused as such with time
 /// left and with none.
@@ -501,7 +501,7 @@ fn a_refusal_at_the_gate_counts_and_one_in_the_harness_does_not() {
     left.refused_for_time(4);
 }
 
-/// **A new turn starts whole** (`weaver-harness-Spec` section 6): after a turn
+/// **A new turn starts whole** (`weaver-coordinator-Spec` section 6): after a turn
 /// that used its time up, the next turn's first call is sent as a first
 /// call's is.
 ///
@@ -523,7 +523,7 @@ fn a_new_turn_starts_with_all_its_tool_time() {
 }
 
 /// **A model that keeps calling after the refusal meets the round bound**
-/// (`weaver-harness-Spec` section 6): one call uses the turn's time up, every
+/// (`weaver-coordinator-Spec` section 6): one call uses the turn's time up, every
 /// later round's is refused with nothing sent, and the 33rd generation's call
 /// is not executed, the turn closing on what the model last said.
 ///
@@ -585,7 +585,7 @@ fn a_graceful_leave(connection: OrganChannel) -> PendingLeave {
     }
 }
 
-/// **A leave is judged before the turn's time** (`weaver-harness-Spec`
+/// **A leave is judged before the turn's time** (`weaver-coordinator-Spec`
 /// section 6): with the time used up and a leave held, the call closes killed
 /// by the unload, since a later turn could run it, and is not refused.
 ///

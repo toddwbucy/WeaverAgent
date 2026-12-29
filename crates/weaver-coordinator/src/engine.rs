@@ -6,7 +6,7 @@
 //! conforms: harness-stop-polled-during-the-stream
 //! conforms: harness-elision-authors-from-the-ask
 //!
-//! Loop 1's seat and the decode surface it composes, per `weaver-harness-Spec`
+//! Loop 1's seat and the decode surface it composes, per `weaver-coordinator-Spec`
 //! sections 6 and 6.1. The loop itself is the builder's: the wire file laid in
 //! the agent's loop folder, run behind the loop relay. No loop is compiled into
 //! the worker. What this crate holds is the seat and the granted surface the
@@ -62,7 +62,7 @@ pub(crate) struct PendingLeave {
     pub(crate) forced_by: Option<weaver_types::Cause>,
     pub(crate) progress: crate::lifecycle_table::LeaveProgress,
     /// The drain's deadline, the declared drain bound from the leave's
-    /// arrival (`weaver-harness-Spec` section 6, the bounds); `None` is
+    /// arrival (`weaver-coordinator-Spec` section 6, the bounds); `None` is
     /// unbounded.
     pub(crate) drain_deadline: Option<std::time::Instant>,
     /// Every `JoinLeave` held for the leave's `Left`, its connection and
@@ -151,13 +151,13 @@ pub(crate) struct GatePort<'a> {
     /// open (`weaver-admin-Spec` 6.1), `None` where none was opened.
     pub(crate) tools: Option<&'a crate::tools_cgroup::ToolsCgroup>,
     /// The handle on `runner/` the same death kills beside `tools/`, `None`
-    /// where the runner is not granted (`weaver-harness-Spec` section 2.2).
+    /// where the runner is not granted (`weaver-coordinator-Spec` section 2.2).
     pub(crate) runner: Option<&'a crate::tools_cgroup::RunnerCgroup>,
     /// Where that kill's outcome is left for the lifecycle, which names it
     /// in the gate's death and ends service on it while serving.
     pub(crate) contained: Option<&'a mut Option<crate::tools_cgroup::Contained>>,
     /// The tools the enter granted, each with its clock (#29,
-    /// `weaver-harness-Spec` section 6): only a call naming one of them
+    /// `weaver-coordinator-Spec` section 6): only a call naming one of them
     /// crosses to the gate, on that tool's clock or what is left of the
     /// turn's tool time.
     pub(crate) granted: crate::tools::GrantedTools,
@@ -174,7 +174,7 @@ struct Judged {
 }
 
 impl GatePort<'_> {
-    /// **A call judged before anything is sent** (`weaver-harness-Spec`
+    /// **A call judged before anything is sent** (`weaver-coordinator-Spec`
     /// section 6): the execution's opening envelope, at the ordinal the
     /// exchange would take and on the lesser of the named tool's clock and
     /// what is left of the turn's tool time, or the words this crate refuses
@@ -238,7 +238,7 @@ impl GatePort<'_> {
 /// 3), the harness's own words, constant so the record says what was asked.
 pub(crate) const WIND_DOWN_REQUEST: &str = "The agent is unloading now. Summarize the work so far and where it stands, so that it can be resumed after the agent is reloaded. Do not call any tool; a tool call will not run.";
 
-/// **The pressure reading**, per `weaver-harness-Spec` section 4: a `fault`
+/// **The pressure reading**, per `weaver-coordinator-Spec` section 4: a `fault`
 /// authored once per crossing of the recorder's mark, the flag lowered by a
 /// reading under it. Shared by the turn's end and the leave's, the leave
 /// reading it after the release and before `unload` (section 6, item 6).
@@ -278,7 +278,7 @@ pub struct Ports<'a> {
     author: &'a Author,
     recorder: &'a mut Record,
     turn_ordinal: &'a mut u64,
-    /// The run's turn key while a turn runs, per `weaver-harness-Spec`
+    /// The run's turn key while a turn runs, per `weaver-coordinator-Spec`
     /// section 3's observe and stop clauses: set when the bracket opens and
     /// cleared when its close lands, so the run reads `Active` for exactly
     /// the bracket's extent. Lent by the run beside the ordinal because the
@@ -288,7 +288,7 @@ pub struct Ports<'a> {
     turn_in_flight: &'a mut Option<TurnKey>,
     /// What the run was built from, lent so an observation arriving between
     /// tokens is answered from inside the turn with the facts beside the
-    /// state, per `weaver-admin-harness-contract` section 3.
+    /// state, per `weaver-admin-coordinator-contract` section 3.
     load: &'a weaver_types::LoadFacts,
     assembled: Option<Prompt>,
     /// The coordination listener, waited against beside the decode channel
@@ -306,25 +306,25 @@ pub struct Ports<'a> {
     /// the assistant's record holds them and no tool-result turn follows,
     /// which is a fact the record shows rather than hides.
     gate: Option<GatePort<'a>>,
-    /// The state port, per `weaver-harness-Spec` section 6: the seam's ask
+    /// The state port, per `weaver-coordinator-Spec` section 6: the seam's ask
     /// end where the leg stands, and `None` where it does not, which the
     /// port serves as the same absence a missing answer does.
     state: Option<&'a mut crate::state::StateSeam>,
-    /// The classify port's seam, per `weaver-harness-Spec` section 6: the
+    /// The classify port's seam, per `weaver-coordinator-Spec` section 6: the
     /// label seam's near end where the arm stands, and `None` where the
     /// declaration carried no binding.
     classify: Option<&'a crate::channel::ClassifyChannel>,
     /// The session's contexts, each with its fullness pair as its last
-    /// answer carried it, per the context ports of `weaver-harness-Spec`
+    /// answer carried it, per the context ports of `weaver-coordinator-Spec`
     /// section 6: written by the turn from the decode answer and the cuts,
     /// read by the loop before the wall.
     contexts: &'a mut crate::contexts::Contexts,
     /// The scale the decode in progress names, `None` for the declared
     /// scale, sent on every generation of the decode, its tool rounds
-    /// included (`weaver-harness-Spec` section 6, SCL-1).
+    /// included (`weaver-coordinator-Spec` section 6, SCL-1).
     decode_scale: Option<f32>,
     /// Whether the recorder's pressure has been reported since it last
-    /// crossed the mark, per `weaver-harness-Spec` section 4.
+    /// crossed the mark, per `weaver-coordinator-Spec` section 4.
     ///
     /// **The flag outlives the seat because the condition does.** A seat is
     /// granted per turn and a full queue is not a per-turn fact, so a flag
@@ -349,7 +349,7 @@ pub struct Ports<'a> {
     /// completing killed by the unload as one asked after the leave is.
     winding_down: bool,
     /// The deadline the turn's waits keep for the leave, a declared bound's
-    /// (`weaver-harness-Spec` section 6, the bounds): the wind-down's, here.
+    /// (`weaver-coordinator-Spec` section 6, the bounds): the wind-down's, here.
     /// `None` is unbounded.
     leave_deadline: Option<std::time::Instant>,
     /// The leave's cause, for a wind-down its bound cuts short.
@@ -381,7 +381,7 @@ pub struct Ports<'a> {
     seated: bool,
     /// The run's turn-context election, from the enter, lent at the grant:
     /// loop 0's cut before its own turns reads it, until the election's
-    /// code retires (`weaver-harness-Spec` section 6.1).
+    /// code retires (`weaver-coordinator-Spec` section 6.1).
     turn_context: weaver_types::TurnContext,
     /// **The mark of the turn's line** (`state-management-spec-15` VB-ORIGIN):
     /// `operator` where the frame's dialer is the operator's uid, and
@@ -391,14 +391,14 @@ pub struct Ports<'a> {
     /// the grant. `None` where the run opened no serving session.
     carried: Option<Carried>,
     /// **The pass this seat holds open**, version 2 of the loop seam's
-    /// bracket per pass (`weaver-harness-Spec` section 6): set by
+    /// bracket per pass (`weaver-coordinator-Spec` section 6): set by
     /// [`Ports::open_pass`], read by every decode and by the flush and
     /// recall ports, and taken by [`Ports::close_pass`]. `None` between
     /// passes, which is when loop 0's own flushes run.
     pass: Option<Pass>,
 }
 
-/// An open pass's state, per `weaver-harness-loop-contract` section 3.1's
+/// An open pass's state, per `weaver-coordinator-loop-contract` section 3.1's
 /// `Open` and `Halted`: its turn, its decodes counted from 1, the stop the
 /// pass heard, its sticky halt, and every generation its decodes ran.
 #[derive(Debug)]
@@ -433,7 +433,7 @@ struct Pass {
     /// **The tool rounds the turn has run**, over every decode, held here as
     /// `tool_time` is, so a loop of many decodes has one turn's rounds.
     rounds: usize,
-    /// **What the turn's tool calls have taken** (`weaver-harness-Spec`
+    /// **What the turn's tool calls have taken** (`weaver-coordinator-Spec`
     /// section 6): each from its send to its answer, over every round of
     /// every decode. Held here so a new turn starts whole.
     tool_time: std::time::Duration,
@@ -473,7 +473,7 @@ struct Ran {
     spu_finish: weaver_types::Finish,
 }
 
-/// **Why a pass halted**, per `weaver-harness-loop-contract` section 2.2's
+/// **Why a pass halted**, per `weaver-coordinator-loop-contract` section 2.2's
 /// halt table: the value a decode the seat did not complete returns, and
 /// the close the pass then takes whatever the loop asks.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -507,7 +507,7 @@ impl Halt {
     }
 }
 
-/// **A decode the seat completed**, per `weaver-harness-loop-contract`
+/// **A decode the seat completed**, per `weaver-coordinator-loop-contract`
 /// section 2.2: its index in the pass, the last generation's text and
 /// finish, and the session's resident count and the load's capacity as the
 /// generation closed.
@@ -522,7 +522,7 @@ pub struct Generated {
     /// leave halts no pass, and S4's "finishes what it can without further
     /// input" still cuts a call that waits on outside input, so the decode
     /// answers its generation so far with the cut named here and in its
-    /// `loop.ask` (`weaver-harness-loop-contract` section 3.2).
+    /// `loop.ask` (`weaver-coordinator-loop-contract` section 3.2).
     pub cut: bool,
 }
 
@@ -533,7 +533,7 @@ pub enum Decoded {
     Halted { decode: u64, halted: Halt },
 }
 
-/// **A step's sampling**, per `weaver-harness-loop-contract` section 2.2
+/// **A step's sampling**, per `weaver-coordinator-loop-contract` section 2.2
 /// (the operator's ruling of 2026-12-02, ruling 5): a value it names
 /// replaces the load's for every generation the decode runs, its tool
 /// rounds included, and the rest of the load's set stands.
@@ -578,7 +578,7 @@ pub enum PassEnd {
     Refused,
     /// A break of the seam, its one reason line: a `fault` of the case
     /// `loop_broken` before the close, service going on
-    /// (`weaver-harness-loop-contract` section 3.2).
+    /// (`weaver-coordinator-loop-contract` section 3.2).
     Broken(String),
 }
 
@@ -597,11 +597,11 @@ pub enum Delivered {
     /// The loop refused its pass: the stopped close naming it.
     LoopRefused,
     /// The loop asked past its decode cap, this one, and gave no reply:
-    /// the stopped close naming the cap (`weaver-harness-loop-contract`
+    /// the stopped close naming the cap (`weaver-coordinator-loop-contract`
     /// section 2.2).
     Capped(u8),
     /// The pass halted by the unload: the stopped close naming it, and no
-    /// reply (`weaver-harness-loop-contract` section 3.3, invariant 6).
+    /// reply (`weaver-coordinator-loop-contract` section 3.3, invariant 6).
     Unloaded,
 }
 
@@ -614,7 +614,7 @@ pub enum LoopWait {
     Quiet,
     /// The harness took a wake of its own, spending the duration inside it:
     /// the relay spends what passed less that, the harness's time not being
-    /// the loop's (`weaver-harness-loop-contract` section 5), and waits
+    /// the loop's (`weaver-coordinator-loop-contract` section 5), and waits
     /// again.
     Heard(std::time::Duration),
     /// [`LoopWait::Heard`] in a pass the operator stopped: the loop has the
@@ -625,7 +625,7 @@ pub enum LoopWait {
 }
 
 /// What every generation of a serving residency carries, per
-/// `weaver-harness-Spec` section 6.1: the declaration's six sampling
+/// `weaver-coordinator-Spec` section 6.1: the declaration's six sampling
 /// defaults, read once at the enter, and the session's ceiling as the Open
 /// answer stated it in `generation_limit`.
 ///
@@ -670,7 +670,7 @@ pub enum TurnError {
     /// opened before the delta was judged, so the turn exists and is named.
     Unlicensed { turn: TurnKey },
     /// **A decode named an adapter the load does not declare**, per
-    /// `weaver-harness-loop-contract` section 2.2: until the SPU holds a
+    /// `weaver-coordinator-loop-contract` section 2.2: until the SPU holds a
     /// declared set and switches per generation, every name, `"base"`
     /// included, is refused here without reaching the SPU, the pass halting
     /// `"refused"` and closing `Stopped { reason: refused }` with no
@@ -678,7 +678,7 @@ pub enum TurnError {
     /// carries it ahead of the SPU's acts.
     AdapterRefused { turn: TurnKey },
     /// **The loop broke and nothing had halted its pass**, per
-    /// `weaver-harness-loop-contract` section 3.3, invariant 11: service goes
+    /// `weaver-coordinator-loop-contract` section 3.3, invariant 11: service goes
     /// on, and the harness replaces the loop. The turn it closed, or none
     /// where the break stood before the pass and no turn opened.
     LoopBroken { turn: Option<TurnKey> },
@@ -732,7 +732,7 @@ pub struct TurnOutcome {
     pub cut_at_capacity: bool,
     /// The parse's report on every call the turn's generations attempted and
     /// could not recover, in the order they were drawn, per
-    /// `weaver-harness-Spec` section 6.1 on the operator's ruling of
+    /// `weaver-coordinator-Spec` section 6.1 on the operator's ruling of
     /// 2026-10-13 (#31): handed to loop 1 beside the emission so a loop sees
     /// what the parse refused without parsing. What a loop does about it is
     /// state management's to design (#1).
@@ -888,7 +888,7 @@ impl<'a> Ports<'a> {
             })
     }
 
-    /// **Whether the unload halts a pass**, per `weaver-harness-loop-contract`
+    /// **Whether the unload halts a pass**, per `weaver-coordinator-loop-contract`
     /// section 3.2: a forced leave, a join, or a held leave's bound passing.
     /// A held graceful leave halts nothing, a call it interrupted named as
     /// the decode's cut instead.
@@ -915,7 +915,7 @@ impl<'a> Ports<'a> {
         Some((position, held.cause))
     }
 
-    /// The fullness read, per `weaver-harness-Spec` section 6's context
+    /// The fullness read, per `weaver-coordinator-Spec` section 6's context
     /// ports: the resident token count and the capacity of the context at
     /// `scale` as its last answer carried them, `None` before that
     /// context's first generation, for a scale with no context, and for a
@@ -927,14 +927,14 @@ impl<'a> Ports<'a> {
     }
 
     /// The tokens of the identity prefix of the context at `scale`, which the
-    /// fullness ask answers beside the pair (`weaver-harness-loop-contract`
+    /// fullness ask answers beside the pair (`weaver-coordinator-loop-contract`
     /// section 2.2, row 3): a resident count equal to it is a context that
     /// holds nothing of the conversation.
     pub fn prefix(&self, scale: Option<f32>) -> u64 {
         self.contexts.prefix(scale)
     }
 
-    /// The flush, per `weaver-harness-Spec` section 6's context ports: drives
+    /// The flush, per `weaver-coordinator-Spec` section 6's context ports: drives
     /// the decode seam's standing flush exchange, valid between generations, and on
     /// confirmation authors the record's `flush` event from the counts the
     /// confirmation carried, the SPU being the one authority on either number.
@@ -951,7 +951,7 @@ impl<'a> Ports<'a> {
     /// being the only one that asks while a pass stands, loop 0's own flushes
     /// running before its bracket opens (`weaver-trace-Spec` section 3). **A
     /// halted pass's flush asks the SPU nothing** and answers `None`, no event
-    /// authored (`weaver-harness-loop-contract` section 3.3, invariant 7).
+    /// authored (`weaver-coordinator-loop-contract` section 3.3, invariant 7).
     ///
     /// **The flush acts on the context at `scale`** (SCL-3), `None` naming
     /// the load's, and the `flush` event's `scale` is the answer's. A cut
@@ -1045,7 +1045,7 @@ impl<'a> Ports<'a> {
     }
 
     /// Report the recorder's pressure once per crossing of the high-water
-    /// mark, per `weaver-harness-Spec` section 4 and `weaver-trace-Spec`
+    /// mark, per `weaver-coordinator-Spec` section 4 and `weaver-trace-Spec`
     /// section 6.
     ///
     /// **This is the obligation the corpus carried and the crate never
@@ -1077,7 +1077,7 @@ impl<'a> Ports<'a> {
         report_pressure(self.recorder, self.author, self.pressure_reported);
     }
 
-    /// Author the record's `refusal` event, per `weaver-harness-Spec`
+    /// Author the record's `refusal` event, per `weaver-coordinator-Spec`
     /// section 6 and the decode contract's clause of 2026-08-22.
     ///
     /// **The ask is named and its values ride only where no other event
@@ -1105,7 +1105,7 @@ impl<'a> Ports<'a> {
         let _ = self.author.author_refusal(self.recorder, turn, &record);
     }
 
-    /// The elision ask, per `weaver-harness-Spec` section 6 and
+    /// The elision ask, per `weaver-coordinator-Spec` section 6 and
     /// `weaver-spu-PRD` section 13.13: the loop names a half-open span of
     /// resident positions, the span is forwarded unjudged, and the answered
     /// pair says what the session held either side.
@@ -1210,8 +1210,8 @@ impl<'a> Ports<'a> {
         Some(counts)
     }
 
-    /// The recall ask, per `weaver-harness-state-contract` section 2 and
-    /// `weaver-harness-Spec` section 6's recall-port clause: the
+    /// The recall ask, per `weaver-coordinator-state-contract` section 2 and
+    /// `weaver-coordinator-Spec` section 6's recall-port clause: the
     /// conversation as custody holds it, in landing order, bounded to the
     /// most recent turns where a bound is given. `None` is the dead peer at
     /// the seat, the same absence a missing leg serves.
@@ -1252,7 +1252,7 @@ impl<'a> Ports<'a> {
         Some(answered)
     }
 
-    /// The replay port, per `weaver-harness-Spec` section 6's clause of
+    /// The replay port, per `weaver-coordinator-Spec` section 6's clause of
     /// 2026-08-24: the session's elected events whole, in landing order, as
     /// the member answered them, or `None` where the leg is down, the
     /// answer malformed, or the bound expired - the same dead-peer
@@ -1287,7 +1287,7 @@ impl<'a> Ports<'a> {
         Some(crate::state::ReplayAnswer::Events(answered))
     }
 
-    /// **The task's score**, per `weaver-harness-Spec` section 6's score
+    /// **The task's score**, per `weaver-coordinator-Spec` section 6's score
     /// port and `weaver-trace-Spec` section 3's score clause (#523): the
     /// verdict a task reached on this run, the predicate it answered and
     /// whether that held, with the ratio over the task's denominator where
@@ -1351,8 +1351,8 @@ impl<'a> Ports<'a> {
             .is_ok()
     }
 
-    /// The state port, per `weaver-harness-Spec` section 6: the shape ask
-    /// of `weaver-harness-state-contract` section 2, answered from the
+    /// The state port, per `weaver-coordinator-Spec` section 6: the shape ask
+    /// of `weaver-coordinator-state-contract` section 2, answered from the
     /// member's holdings, or `None` where the leg is down, the answer
     /// malformed, or the bound expired - each the contract's dead peer
     /// converted into the same absence a missing leg serves. What any
@@ -1372,8 +1372,8 @@ impl<'a> Ports<'a> {
         self.state.as_mut()?.ask_shape()
     }
 
-    /// **The write port**, per `weaver-harness-Spec` section 6 and
-    /// `weaver-harness-loop-contract` section 2.2's row 8: authors the
+    /// **The write port**, per `weaver-coordinator-Spec` section 6 and
+    /// `weaver-coordinator-loop-contract` section 2.2's row 8: authors the
     /// record's `state.write`, the key and the value's spelling, inside the
     /// open pass's turn, and answers whether a tee stood after this very
     /// write's feed, read from the recorder once the submit returns, since
@@ -1412,8 +1412,8 @@ impl<'a> Ports<'a> {
         Some(self.recorder.tee_standing())
     }
 
-    /// **The read port**, per `weaver-harness-Spec` section 6 and
-    /// `weaver-harness-loop-contract` section 2.2's row 9: the state
+    /// **The read port**, per `weaver-coordinator-Spec` section 6 and
+    /// `weaver-coordinator-loop-contract` section 2.2's row 9: the state
     /// contract's `read` ask, the newest value written under `key` in the
     /// declared session, the value carried as the raw JSON the member served.
     /// `None` where the leg is down, the answer malformed, or the bound
@@ -1439,8 +1439,8 @@ impl<'a> Ports<'a> {
         self.state.as_mut()?.ask_read(key)
     }
 
-    /// **The query port**, per `weaver-harness-Spec` section 6 and
-    /// `weaver-harness-loop-contract` section 2.2's row 10: the state
+    /// **The query port**, per `weaver-coordinator-Spec` section 6 and
+    /// `weaver-coordinator-loop-contract` section 2.2's row 10: the state
     /// contract's `query` ask, a named query of the laid schema, its value
     /// carried as the raw JSON the member served and its mark beside it.
     /// `None` where the leg is down, the answer malformed or late, the tee
@@ -1468,10 +1468,10 @@ impl<'a> Ports<'a> {
         self.line_origin = weaver_trace::Origin::Operator;
     }
 
-    /// **The change port**, per `weaver-harness-Spec` section 6 and
-    /// `weaver-harness-loop-contract` section 2.2's row 13: one row of a
+    /// **The change port**, per `weaver-coordinator-Spec` section 6 and
+    /// `weaver-coordinator-loop-contract` section 2.2's row 13: one row of a
     /// declared table added, changed or removed through an append or a write of
-    /// the laid schema. In the order of `weaver-harness-state-contract` section
+    /// the laid schema. In the order of `weaver-coordinator-state-contract` section
     /// 2: the member says what the change would do and refuses here, before any
     /// record stands; the harness fills its columns, computes the origin and
     /// records the change whole, the old row in it; the tee carries the record
@@ -1607,7 +1607,7 @@ impl<'a> Ports<'a> {
         })
     }
 
-    /// The classify port, per `weaver-harness-Spec` section 6: content in,
+    /// The classify port, per `weaver-coordinator-Spec` section 6: content in,
     /// the artifact's scored labels back in the head's own order, or `None`
     /// where the leg is down, was never declared, refused typed, or
     /// answered malformed - each converted at the seat into the same
@@ -1673,7 +1673,7 @@ impl<'a> Ports<'a> {
             }
             // A late readiness is not this exchange's answer. The channel
             // skips it against the ask's one deadline, per
-            // `weaver-harness-Spec` section 6, so it never arrives here,
+            // `weaver-coordinator-Spec` section 6, so it never arrives here,
             // and the arm below answers it as the lost leg were it to.
             Ok(crate::channel::ClassifyReply::Answer(weaver_types::LabelAnswer::Ready)) => {
                 channel.retire();
@@ -1729,7 +1729,7 @@ impl<'a> Ports<'a> {
     ///
     /// **The contract draws this line and the old code crossed it**: "a
     /// typed refusal is not a death, and the seam keeps serving after one",
-    /// per `weaver-harness-spu-classify-contract` section 5. A lost peer and
+    /// per `weaver-coordinator-spu-classify-contract` section 5. A lost peer and
     /// a bound that expired both end the leg, and both were authored as a
     /// `classify.output` whose refusal read "channel_lost", which put a
     /// death in the shape of an answer the seam had given.
@@ -1759,7 +1759,7 @@ impl<'a> Ports<'a> {
         self.assembled.as_ref()
     }
 
-    /// **Whether the open seated a prefix**, per `weaver-harness-Spec`
+    /// **Whether the open seated a prefix**, per `weaver-coordinator-Spec`
     /// section 6's seated read (ADP-4): true where the state member's
     /// `identity` answer at admission carried any identity message, the
     /// agent's prompt seated as the open's prefix. The prefix itself is not
@@ -1770,7 +1770,7 @@ impl<'a> Ports<'a> {
         self.seated
     }
 
-    /// **Run one turn of one decode**, per `weaver-harness-Spec` section 6.1:
+    /// **Run one turn of one decode**, per `weaver-coordinator-Spec` section 6.1:
     /// version 1's turn, which no production path calls since the relay
     /// speaks version 2. Loop 0's own turn, the wind-down, runs the same
     /// bracket, and the engine's suite drives it as
@@ -1798,7 +1798,7 @@ impl<'a> Ports<'a> {
     }
 
     /// **Loop 0's own turns answer the turn-context election** (#423,
-    /// `weaver-harness-Spec` section 6's turn-context read): the wind-down
+    /// `weaver-coordinator-Spec` section 6's turn-context read): the wind-down
     /// turn crosses the dev boundary nowhere, so where the run
     /// elects `independent` loop 0 makes the cut loop 1 makes before every turn
     /// it drives, zero, which the seam bounds at the identity prefix, directly
@@ -1811,7 +1811,7 @@ impl<'a> Ports<'a> {
     /// deadline (#527).
     ///
     /// **The cut reaches every context, the load's first** (SCL-3,
-    /// `weaver-harness-Spec` section 6). A context other than the load's
+    /// `weaver-coordinator-Spec` section 6). A context other than the load's
     /// that the cut closed (`ScaleCacheFailed`), its pair gone, does not stop
     /// the wind-down. Any other failure on any context does.
     fn flush_if_independent(&mut self) -> Result<(), TurnError> {
@@ -1871,7 +1871,7 @@ impl<'a> Ports<'a> {
         self.close_pass(PassEnd::Turn)
     }
 
-    /// Whether the open pass has halted (`weaver-harness-loop-contract`
+    /// Whether the open pass has halted (`weaver-coordinator-loop-contract`
     /// section 3.1's `Halted`). False with no pass open.
     pub fn pass_halted(&self) -> bool {
         self.pass.as_ref().is_some_and(|pass| pass.halt.is_some())
@@ -1884,8 +1884,8 @@ impl<'a> Ports<'a> {
         self.pass.as_ref().is_some_and(|pass| pass.stop.is_some())
     }
 
-    /// **The pass opens its turn**, per `weaver-harness-Spec` section 6 and
-    /// `weaver-harness-loop-contract` section 3.2: the turn key minted and
+    /// **The pass opens its turn**, per `weaver-coordinator-Spec` section 6 and
+    /// `weaver-coordinator-loop-contract` section 3.2: the turn key minted and
     /// `turn.started` authored with `request`, the text the pass was handed,
     /// before anything the pass causes. Answers the key, or `ChannelLost`
     /// where the record would not take the open or a pass already stands,
@@ -1904,7 +1904,7 @@ impl<'a> Ports<'a> {
 
     /// **One answered ask's `loop.ask`**, inside the open pass's turn, after
     /// the port's own events and before the relay sends the `return`
-    /// (`weaver-harness-loop-contract` section 2.2). A record that has
+    /// (`weaver-coordinator-loop-contract` section 2.2). A record that has
     /// latched authors nothing, and a `loop.ask` that does not author halts
     /// the pass `"lost"`. Answers whether the record took it, which the relay
     /// reads before it sends the `return` (section 3.2).
@@ -2005,7 +2005,7 @@ impl<'a> Ports<'a> {
     }
 
     /// **The relay's wait on the loop, with the harness's ear open**
-    /// (`weaver-harness-loop-contract` section 5): the loop's end for
+    /// (`weaver-coordinator-loop-contract` section 5): the loop's end for
     /// `events`, the verb connection or the listener while none stands, the
     /// gate's death and a held leave's deadline, until `until`. A stop
     /// directive or a forced unload heard here halts the open pass, and
@@ -2118,8 +2118,8 @@ impl<'a> Ports<'a> {
         Ok(turn)
     }
 
-    /// **`decode` is the port that generates**, per `weaver-harness-Spec`
-    /// section 6 and `weaver-harness-loop-contract` section 2.2's row 7:
+    /// **`decode` is the port that generates**, per `weaver-coordinator-Spec`
+    /// section 6 and `weaver-coordinator-loop-contract` section 2.2's row 7:
     /// the delta appended and authored as the turn's messages, generated
     /// against under the load's sampling with `sampling`'s values in place,
     /// the generation's tool rounds run through the gate, and the last
@@ -2280,8 +2280,8 @@ impl<'a> Ports<'a> {
         }
     }
 
-    /// **The pass closes its turn once**, per `weaver-harness-Spec` section 6
-    /// and `weaver-harness-loop-contract` section 3.3's invariants 2 and 11:
+    /// **The pass closes its turn once**, per `weaver-coordinator-Spec` section 6
+    /// and `weaver-coordinator-loop-contract` section 3.3's invariants 2 and 11:
     /// `turn.closed` authored with the close `end` and the pass's halt name,
     /// the stop directive answered after the record holds it, and the turn's
     /// outcome answered, or the error a halted decode raised, as the seat
@@ -2291,7 +2291,7 @@ impl<'a> Ports<'a> {
             return Err(TurnError::ChannelLost);
         };
         // **A break's fault stands directly before the close**, whatever the
-        // close is (`weaver-harness-loop-contract` section 3.2), and a record
+        // close is (`weaver-coordinator-loop-contract` section 3.2), and a record
         // that has latched authors neither.
         if let PassEnd::Broken(reason) = &end {
             let report = crate::authorship::harness_report(
@@ -2422,7 +2422,7 @@ impl<'a> Ports<'a> {
         })
     }
 
-    /// **A pass the loop ended**, per `weaver-harness-loop-contract` section
+    /// **A pass the loop ended**, per `weaver-coordinator-loop-contract` section
     /// 3.2: a halted pass closes with its halt's close whatever the loop
     /// asks, and an open one as its end says, `Clean` naming the reply, the
     /// `ended` close's `Clean` naming none, or stopped by the loop for a
@@ -2581,7 +2581,7 @@ impl<'a> Ports<'a> {
     ) -> Result<Ran, TurnError> {
         self.decode_interrupted = false;
         // **A tool-result message in loop 1's delta refuses before anything
-        // is authored**, per `weaver-harness-Spec` section 6: the role's one
+        // is authored**, per `weaver-coordinator-Spec` section 6: the role's one
         // door is the grant's, inside this turn's own execution loop, so a
         // supplied result is a fabrication whatever it carries.
         if delta
@@ -2686,7 +2686,7 @@ impl<'a> Ports<'a> {
     }
 
     /// **The parse's report, authored at the answer**, per
-    /// `weaver-harness-Spec` section 6.1 on the operator's ruling of
+    /// `weaver-coordinator-Spec` section 6.1 on the operator's ruling of
     /// 2026-10-13 (#31): one `model.unrecovered_call` per entry, in its order,
     /// after `model.measurement` and before the turn's `message.assistant`,
     /// whose `UnrecoveredCall` blocks hold the same fragments. The one helper
@@ -2705,7 +2705,7 @@ impl<'a> Ports<'a> {
         Ok(())
     }
 
-    /// **One execution through the gate**, per `weaver-harness-gate-contract`
+    /// **One execution through the gate**, per `weaver-coordinator-gate-contract`
     /// section 2: the exchange opens with the call as the parse recovered it,
     /// and completes with one of the four contents, the grant constructed
     /// from the completion whichever arrived. This function holds every site
@@ -2739,7 +2739,7 @@ impl<'a> Ports<'a> {
 
         // **A call naming a tool the enter did not grant opens no exchange,
         // and neither does one too large for one message, or one asked with
-        // the turn's tool time used up** (#29, `weaver-harness-Spec` section
+        // the turn's tool time used up** (#29, `weaver-coordinator-Spec` section
         // 6): this crate closes it `Refused` in its own word, naming the tool
         // as not elected beside what is, the message's bound or the turn's,
         // and the tool-result turn carries the refusal to the model. Nothing
@@ -2889,7 +2889,7 @@ impl<'a> Ports<'a> {
                 Ok(envelope) => envelope,
                 // **A call open at a gate that died is closed killed by the
                 // fault** (`weaver-admin-Spec` 3.0, S3, S4, S5 and S10 x the
-                // gate dies; `weaver-harness-gate-contract` section 5): its
+                // gate dies; `weaver-coordinator-gate-contract` section 5): its
                 // outcome indeterminate and never re-run automatically.
                 // **The worker kills `tools/` first** (6.1, the worker's
                 // rows): serving, it waits a full bound from its own kill
@@ -2914,7 +2914,7 @@ impl<'a> Ports<'a> {
                             })
                     };
                     // The death reaches `runner/` beside `tools/` where the
-                    // runner is granted (`weaver-harness-Spec` section 2.2).
+                    // runner is granted (`weaver-coordinator-Spec` section 2.2).
                     if let Some(tools) = gate.tools.filter(|_| dead) {
                         let contained = crate::tools_cgroup::contain_at_death(
                             tools,
@@ -3125,7 +3125,7 @@ impl<'a> Ports<'a> {
                                 *stop = Some((exchange, cause));
                             }
                             // **An observation is answered from inside
-                            // the turn**, per `weaver-admin-harness-contract`
+                            // the turn**, per `weaver-admin-coordinator-contract`
                             // section 3: the state is `Active` for exactly
                             // the turn's extent and the facts are the run's,
                             // lent to this seat, so the seam reaches what
@@ -3246,7 +3246,7 @@ impl<'a> Ports<'a> {
                             // caller to retry, and never `OutOfOrder`, which
                             // reads as a run that takes none (#99 area 3, C2).
                             // **Meeting a pending leave they are `OutOfOrder`**
-                            // (`weaver-harness-Spec` section 6), as the
+                            // (`weaver-coordinator-Spec` section 6), as the
                             // leave's sweeps answer them at rest; a stop
                             // meeting one falls to the arm below the same.
                             weaver_types::Payload::Directive(
@@ -3300,14 +3300,14 @@ impl<'a> Ports<'a> {
         step: Option<StepSampling>,
     ) -> Result<weaver_types::Generation, TurnError> {
         // **The run's carried set rides every generation**, per
-        // `weaver-harness-Spec` section 6.1. A seat holds one wherever a
+        // `weaver-coordinator-Spec` section 6.1. A seat holds one wherever a
         // serving session opened, which is every seat that reaches here, so
         // its absence is the run's own state broken and ends service the way
         // an absent seam does.
         let carried = self.carried.ok_or(TurnError::ChannelLost)?;
         // **A step's sampling replaces the load's values it names** for this
         // generation, every round of the decode alike, and the rest of the
-        // load's set stands (`weaver-harness-loop-contract` section 2.2).
+        // load's set stands (`weaver-coordinator-loop-contract` section 2.2).
         let sampling = step.map_or(carried.sampling, |step| step.over(carried.sampling));
         // Append and generate. The delta crosses, the SPU appends it at the
         // resident end, and the stream returns each token before the close.
@@ -3341,7 +3341,7 @@ impl<'a> Ports<'a> {
                 {
                     crate::channel::DecodeReply::Answer(TokenAnswer::Token { .. }) => continue,
                     // **The field authors as it arrives**, per
-                    // `weaver-harness-Spec` section 6: one `model.field`
+                    // `weaver-coordinator-Spec` section 6: one `model.field`
                     // per intermediate, written at the moment it lands
                     // rather than accumulated, because a generation's worth
                     // would hold megabytes to write them at a close that

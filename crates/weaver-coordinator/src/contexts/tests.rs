@@ -98,7 +98,7 @@ fn opened(adapter: serde_json::Value) -> weaver_types::Opened {
 }
 
 /// **The harness learns the declared scale from the Open answer's
-/// `adapter`** (`weaver-harness-Spec` section 6), and the load's
+/// `adapter`** (`weaver-coordinator-Spec` section 6), and the load's
 /// `model.context` carries it with the adapter's identity alone.
 ///
 /// Perturbation: read the declared scale as `None` whatever the answer

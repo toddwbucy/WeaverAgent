@@ -5,7 +5,7 @@
 //! conforms: diagnostic-identity-refuses-an-unaccounted-input
 //!
 //! The diagnostic replay, per `diagnostic-replay-loop` and
-//! `weaver-harness-Spec` section 6.2's second criterion: the seat granted
+//! `weaver-coordinator-Spec` section 6.2's second criterion: the seat granted
 //! once at the run's opening, on the run itself as the work, the operator's
 //! sealed preload what arrived owed an answer and the certification the
 //! answer it is owed. The loop composes what the seat grants - the replay
@@ -23,7 +23,7 @@
 //! author, per `weaver-diagnostic-PRD` section 1, so each of the five carries
 //! an `asserts` edge from this crate beside the one from the crate whose
 //! record it describes, and the instruments are the suite below.
-//! `weaver-harness-Spec` section 8 carries the custody from this side and
+//! `weaver-coordinator-Spec` section 8 carries the custody from this side and
 //! `weaver-diagnostic-Spec` section 7 carries the five claims.
 
 use weaver_diagnostic::{
@@ -704,7 +704,7 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
                     event.sequence
                 ));
             }
-            // **A state that was lost answers no recall** (`weaver-harness-Spec`
+            // **A state that was lost answers no recall** (`weaver-coordinator-Spec`
             // section 4), so a flush owes none in the turn that met the loss,
             // which the fault follows, nor after it. One before it still does.
             "fault" if pair(event, "case") == Some("\"state_lost\"") => {
@@ -757,7 +757,7 @@ fn is_prefix(event: &Recalled) -> bool {
 /// **What this load's open seated is what the source's seated**, per
 /// `diagnostic-replay-loop` section 2. The open took the member's identity
 /// answer: the turnless `message.system` events of the newest run holding any,
-/// in landing order (`weaver-harness-state-contract` section 2), and these are
+/// in landing order (`weaver-coordinator-state-contract` section 2), and these are
 /// the same holdings, read by the same rule. The source's identity recall names
 /// each message it seated by digest, and the two lists must be equal.
 ///

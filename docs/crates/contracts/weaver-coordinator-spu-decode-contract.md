@@ -1,14 +1,14 @@
-# weaver-harness / weaver-spu - decode contract
+# weaver-coordinator / weaver-spu - decode contract
 
 **Status:** MERGED. Cut with the token-workflow act of `weaver-spu-PRD` sections 13 and
 14, per apex section 10, and merged on the human's call like every document, the header
 flipping at that call per the Working Process. Written and it governs the token seam:
 the second seam between the same parties, on its own socket per the decoder-cut ruling
-of 2026-08-02. The residency seam keeps its own contract, `weaver-harness-spu-contract`,
+of 2026-08-02. The residency seam keeps its own contract, `weaver-coordinator-spu-contract`,
 and neither document restates the other.
 
 **Date filed:** 2026-08-02
-**Document ID:** `weaver-harness-spu-decode-contract`
+**Document ID:** `weaver-coordinator-spu-decode-contract`
 **Parent:** `weaver-agent-PRD`, invariant 5.3
 **Editorial:** Per the Working Rules.
 **Landing PR:** #417
@@ -19,7 +19,7 @@ and neither document restates the other.
 
 The agreement over the token seam: how the harness's turns reach the resident
 model and how the generation and its measurement return, what each party may
-rely on, and how it fails. It is read alongside `weaver-harness-PRD` and
+rely on, and how it fails. It is read alongside `weaver-coordinator-PRD` and
 `weaver-spu-PRD` section 13, and none of the three is complete without the
 others.
 
@@ -42,35 +42,35 @@ seam needs are stated in section 1 as its own, and the organ envelope does
 not cross here.
 
 ```graph
-node: weaver-harness-spu-decode-contract
+node: weaver-coordinator-spu-decode-contract
 kind: document
 
 edge: party
-from: weaver-harness-spu-decode-contract
-to: weaver-harness
+from: weaver-coordinator-spu-decode-contract
+to: weaver-coordinator
 
 edge: party
-from: weaver-harness-spu-decode-contract
+from: weaver-coordinator-spu-decode-contract
 to: weaver-spu
 
 edge: draws
-from: weaver-harness-spu-decode-contract
+from: weaver-coordinator-spu-decode-contract
 to: token-directive
 
 edge: draws
-from: weaver-harness-spu-decode-contract
+from: weaver-coordinator-spu-decode-contract
 to: token-answer
 
 edge: draws
-from: weaver-harness-spu-decode-contract
+from: weaver-coordinator-spu-decode-contract
 to: token-refusal
 
 edge: draws
-from: weaver-harness-spu-decode-contract
+from: weaver-coordinator-spu-decode-contract
 to: fault-report
 
 edge: draws
-from: weaver-harness-spu-decode-contract
+from: weaver-coordinator-spu-decode-contract
 to: message-model
 ```
 
@@ -354,7 +354,7 @@ turn is out of order and cannot stop the active re-feed.
 
 **Flush.** Opened by the harness between generations, never while one
 is in flight: before a turn's first generation or between two of a pass's
-generations (`weaver-harness-loop-contract` section 2.2, the operator's
+generations (`weaver-coordinator-loop-contract` section 2.2, the operator's
 ruling of 2026-12-02). The directive names its cut, `keep`, added 2026-08-19 on
 the operator's ruling that the cleanup line is the loop's: the session
 returns to its first `keep` resident tokens, everything beyond them gone,
@@ -419,7 +419,7 @@ scale where an adapter is resident, and base-only where none is, on every exchan
 harness carries the model binding unread, so the SPU resolves `null`.
 
 - On append and generate, `scale` is the decode ask's argument unchanged
-  (`weaver-harness-loop-contract` section 2.2). A generation at a scale with no context
+  (`weaver-coordinator-loop-contract` section 2.2). A generation at a scale with no context
   makes one: the SPU decodes the identity prefix alone into it at that scale, then
   appends the generation's delta. The identity prefix is never decoded at another scale
   and copied in.
@@ -485,7 +485,7 @@ death.
 **No exchange carries a filesystem path, and no exchange carries
 lifecycle.** Neither party learns a trace path, a record name, or any name
 the filesystem resolves from the other, the handle discipline of
-`weaver-harness-PRD` section 5 holding on this seam as on every seam. The
+`weaver-coordinator-PRD` section 5 holding on this seam as on every seam. The
 re-feed's recorded token path is not that kind of path and is no exception
 to this clause: it is a sequence of token identifiers, data of the
 exchange, and the word is the only thing the two share. Admit and release
@@ -880,7 +880,7 @@ a trap. The authoritative register is `weaver-spu-PRD` section 11.
 
 - `weaver-types-PRD` section 2.3: the token trio, owed by this act, per
   section 7.
-- `weaver-harness-PRD` section 2: landed in this same act, the framing
+- `weaver-coordinator-PRD` section 2: landed in this same act, the framing
   ruling ratified, per the register.
 - `weaver-trace-PRD` section 3.1: the three `model.*` payload shapes, by
   the token workflow's trace act, aligned with section 2's answers.

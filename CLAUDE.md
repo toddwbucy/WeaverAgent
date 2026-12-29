@@ -70,7 +70,7 @@ A deployed agent is a set of processes on one machine, with the declaration elec
 which ones stand. Admin's start step stands the worker, and the state member where
 the declaration elects it. The worker forks the SPU, the gate and
 any further organs the declaration names. `weaver-admin-Spec` section 6 and
-`weaver-harness-Spec` section 2 are the authority on the exact set, and this file
+`weaver-coordinator-Spec` section 2 are the authority on the exact set, and this file
 does not count it. Beside them stands its own `weaver-admin`, the
 agent's lifecycle driver and management plane. Admin runs per verb as root, from the
 operator's root shell or, for the `weaver-admin` service that admin-con asks, through a
@@ -89,20 +89,20 @@ line is a Unix domain socket, and there is no listening network socket anywhere.
 ```text
                 weaver-admin  (the agent's management plane: per verb, as root)
                       |
-   world --> weaver-gate --> [ worker: weaver-harness + weaver-trace + weaver-diagnostic ]
+   world --> weaver-gate --> [ worker: weaver-coordinator + weaver-trace + weaver-diagnostic ]
                                    |                 |
                               weaver-spu        weaver-state
                             (the decoder)     (session store)
 ```
 
-- **`weaver-harness`** is the content-neutral switchboard: it holds the sockets, routes
+- **`weaver-coordinator`** is the content-neutral switchboard: it holds the sockets, routes
   between organs, authors the trace, and holds no opinion about content. Its
   `src/bin/worker` is the composition root, run under the agent's uid by admin's start
   step. No loop is compiled into it: an agent's loop is the Python file laid in its loop
   folder, run as its own confined process by `loop-runner/` through
-  `weaver-loop-launch` (`weaver-harness-loop-contract`). `create-agent.sh` lays
+  `weaver-loop-launch` (`weaver-coordinator-loop-contract`). `create-agent.sh` lays
   none, and `templates/` holds one to install. The workflow documents are under
-  `docs/crates/weaver-harness/Loops/`.
+  `docs/crates/weaver-coordinator/Loops/`.
 - **`weaver-trace`** writes the record, one event per line in canonical form, and tees
   it across the custody boundary. **`weaver-diagnostic`** is the harness's third member
   and writes the diagnostic-trace (residual readouts) beside it.
@@ -152,7 +152,7 @@ shape. The exceptions are `contracts/`, the apex `weaver-agent-PRD.md`,
 Specs of a domain that spans several crates (the operator's ruling of 2026-10-19:
 cleared documents only, the rest staging in `docs/state-management/`); a crate's
 folder may also carry what its crate holds beside its two documents
-(`weaver-harness/Loops/`, for example). Every seam has a contract under
+(`weaver-coordinator/Loops/`, for example). Every seam has a contract under
 `docs/crates/contracts/`. Four of them are cross-repository (`weaver-gate-world`,
 `weaver-admin-operator`, `weaver-analysis-state`, `weaver-analysis-web`) and are
 destined for the suite repository. `docs/crates/weaver-analysis/` and the two
@@ -198,8 +198,8 @@ the repository does not record. `fmt` resolves nothing and takes no flag.
 ```bash
 process/gates/lock.sh                                    # first: 0 in step, 1 drift, 2 unchecked
 cargo build --workspace --locked
-cargo test -p weaver-harness --locked                    # one crate
-cargo test -p weaver-harness --locked <name_fragment>    # one test by substring
+cargo test -p weaver-coordinator --locked                    # one crate
+cargo test -p weaver-coordinator --locked <name_fragment>    # one test by substring
 cargo test -p weaver-state --no-default-features --locked # no-engine startup gate
 cargo clippy -p <crate> --all-targets --locked -- -D warnings
 cargo clippy -p weaver-spu --all-targets --features cuda,gguf --locked -- -D warnings
@@ -232,7 +232,7 @@ re-executes them inside `unshare --map-root-user`. They need neither PostgreSQL 
 WeaverAnalysis.
 
 The deploy scripts already select crates: `deploy/bootstrap-stack.sh` and
-`deploy/update-stack.sh` test `weaver-trace`, `weaver-harness` and `weaver-state` with
+`deploy/update-stack.sh` test `weaver-trace`, `weaver-coordinator` and `weaver-state` with
 `weaver-state/sqlite`, then build the workspace in release with `weaver-spu/cuda` added,
 because every engine an agent may elect must be compiled in or the member refuses that
 agent at load.

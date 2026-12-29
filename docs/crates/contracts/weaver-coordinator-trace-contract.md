@@ -1,11 +1,11 @@
-# weaver-harness / weaver-trace - contract
+# weaver-coordinator / weaver-trace - contract
 
 **Status:** MERGED. In `main` and the source of truth. Written with
 `weaver-trace-PRD` as one act, and ratified with the document set rather than
 separately.
 
 **Date filed:** 2026-07-29
-**Document ID:** `weaver-harness-trace-contract`
+**Document ID:** `weaver-coordinator-trace-contract`
 **Parent:** `weaver-agent-PRD`, invariant 5.3
 **Editorial:** Per the Working Rules.
 **Landing PR:** #136
@@ -19,7 +19,7 @@ contract is done.
 
 ## Parties
 
-- **`weaver-harness`, the author.** Sole producer of trace content. Decides what is
+- **`weaver-coordinator`, the author.** Sole producer of trace content. Decides what is
   worth recording, when a session begins and ends, and what a turn is. Holds every
   handle.
 - **`weaver-trace`, the recorder.** Assigns ordering, produces canonical form,
@@ -35,20 +35,20 @@ crate rather than reaching it over a socket. A contract is not the same thing as
 socket, and this one governs an API surface rather than a protocol on a transport.
 
 ```graph
-node: weaver-harness-trace-contract
+node: weaver-coordinator-trace-contract
 kind: document
 
 edge: party
-from: weaver-harness-trace-contract
-to: weaver-harness
+from: weaver-coordinator-trace-contract
+to: weaver-coordinator
 
 edge: party
-from: weaver-harness-trace-contract
+from: weaver-coordinator-trace-contract
 to: weaver-trace
 ```
 
 Nothing here points back at the seam. The seam is an edge declared once in
-`weaver-harness-PRD` section 4 with this contract named in its `via` field, and an
+`weaver-coordinator-PRD` section 4 with this contract named in its `via` field, and an
 edge cannot be the target of an edge. The two `party` records are what make the pair
 checkable from this side.
 
@@ -86,39 +86,39 @@ and touches no third.
 
 ```graph
 edge: draws
-from: weaver-harness-trace-contract
+from: weaver-coordinator-trace-contract
 to: message-model
 
 edge: draws
-from: weaver-harness-trace-contract
+from: weaver-coordinator-trace-contract
 to: fault-report
 
 edge: draws
-from: weaver-harness-trace-contract
+from: weaver-coordinator-trace-contract
 to: refusal-record
 
 edge: draws
-from: weaver-harness-trace-contract
+from: weaver-coordinator-trace-contract
 to: event-envelope
 
 edge: draws
-from: weaver-harness-trace-contract
+from: weaver-coordinator-trace-contract
 to: event-kind-set
 
 edge: draws
-from: weaver-harness-trace-contract
+from: weaver-coordinator-trace-contract
 to: payload-shapes
 
 edge: draws
-from: weaver-harness-trace-contract
+from: weaver-coordinator-trace-contract
 to: commit-boundary-states
 
 edge: draws
-from: weaver-harness-trace-contract
+from: weaver-coordinator-trace-contract
 to: working-structure
 
 edge: draws
-from: weaver-harness-trace-contract
+from: weaver-coordinator-trace-contract
 to: failure-vocabulary
 ```
 
@@ -281,7 +281,7 @@ classification or ranking as surely as a flush or a verdict, on the precedents o
 does not yet carry enters by section 7 with the loop act that makes it.
 
 **Every ask the loop makes, recorded, and its writes as a kind of their own.** Under
-`weaver-harness-loop-contract` the harness authors one `loop.ask` for each ask of a pass
+`weaver-coordinator-loop-contract` the harness authors one `loop.ask` for each ask of a pass
 it answers, on the operator's ruling of 2026-12-02 ("Each ask writes an event with its
 name and what it returned"), and one `state.write` for each `write`, before that ask's
 `loop.ask`, on the planning seat's acceptance of 2026-12-03 of act 4's plan. The write's
@@ -295,7 +295,7 @@ clause, and the act that adds `state.write` writes it for both.
 2026-12-11 that every admin act on an agent writes a timed record to that agent's trace,
 the harness authors one `admin.act` for each record the enter hands it, directly after
 `load` and before anything else the run authors (`weaver-trace-Spec` section 3,
-`weaver-admin-harness-contract` section 3). Admin composes each record, `subsystem`
+`weaver-admin-coordinator-contract` section 3). Admin composes each record, `subsystem`
 `admin`, and the harness submits it, so the harness stays the single writer as it is of
 every `cause` admin hands it. Adding the kind moves `weaver-trace-PRD` section 3.1 and
 this contract together, per section 7.
@@ -305,7 +305,7 @@ rulings of 2026-12-16 at 18:42 and 18:43 UTC, the harness authors one turnless
 `conversation.set` for each channel the enter names with a conversation, directly after
 the `admin.act` records, and one for each change admin's `set-conversation` hands it
 while the run serves, before it answers (`weaver-trace-Spec` section 3,
-`weaver-admin-harness-contract` section 3). Admin keeps the setting and writes no line,
+`weaver-admin-coordinator-contract` section 3). Admin keeps the setting and writes no line,
 so the harness stays the single writer. Each `turn.started` carries its channel's
 conversation, and both cross the tee under every election. Adding the kind moves
 `weaver-trace-PRD` section 3.1 and this contract together, per section 7, and the
@@ -318,7 +318,7 @@ three organs on 2026-08-02. The harness authors it and does not translate it.
 
 **The close kind on `turn.closed`.** The payload carries which kind of close it was,
 clean or stopped, and a stopped close carries the reason, authored when the abort of
-`weaver-admin-harness-contract` section 3's stop exchange lands. The charter is
+`weaver-admin-coordinator-contract` section 3's stop exchange lands. The charter is
 authoritative for the shape, per the divergence rule of the vocabulary clause.
 
 **Handling refusal.** A refused event is not emitted. The harness must not project
@@ -411,7 +411,7 @@ custody boundary, and its existence is the defect regardless of who calls it.
 and reads through the working structure. It does not open, seek, or inspect what
 stands behind the handle, and it holds no path with which it could. The one thing it
 reads from the sink is the service's two flow lines, `hold` and `go`
-(`weaver-admin-harness-contract` section 5), which carry nothing of the record.
+(`weaver-admin-coordinator-contract` section 5), which carry nothing of the record.
 
 **Neither may write a second authoritative representation.** Derived views are
 permitted when they name the committed source range they represent and do not claim

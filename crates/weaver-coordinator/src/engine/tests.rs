@@ -243,7 +243,7 @@ fn a_drain_between_turns_lets_the_next_crossing_report() {
 /// the second naming a fault. Watched under exactly that.
 ///
 /// The peer also reads the run's carried set off the append, per
-/// `weaver-harness-Spec` section 6.1, and the refusal's ask records it.
+/// `weaver-coordinator-Spec` section 6.1, and the refusal's ask records it.
 /// Perturbation: send `max_tokens` plus one or the seed less one from
 /// `generate_once` and the peer fails on it. Watched under exactly those
 /// changes. Record a zero seed in the refusal's ask and the ask's check
@@ -278,7 +278,7 @@ fn a_refused_turn_closes_once_and_names_the_refusal() {
             "the retiring engine preserves its rendering"
         );
         // The run's carried set rides the generation whole, the bound
-        // beside it (`weaver-harness-Spec` section 6.1).
+        // beside it (`weaver-coordinator-Spec` section 6.1).
         let carried = crate::engine::test_carried();
         assert_eq!(sampling, carried.sampling, "the carried values ride");
         assert_eq!(max_tokens, carried.max_tokens, "the bound rides");
@@ -1175,7 +1175,7 @@ fn a_fault_emission_lands_inside_the_bracket_before_the_close() {
 /// text, and this fails at the kinds assertion missing the tool bracket.
 ///
 /// The peer also reads the carried set off both appends: the tool round
-/// carries the turn's set and bound, per `weaver-harness-Spec` section 6.1.
+/// carries the turn's set and bound, per `weaver-coordinator-Spec` section 6.1.
 /// Perturbation: change the seat's carried set after the first send in
 /// `generate_once`, and the tool round's check fails.
 #[test]
@@ -1488,7 +1488,7 @@ fn tool_rounds(scale: Option<f32>) {
 }
 
 /// **A call the enter did not grant closes `Refused` in this crate, and
-/// nothing crosses the gate** (#29, `weaver-harness-Spec` section 6): the
+/// nothing crosses the gate** (#29, `weaver-coordinator-Spec` section 6): the
 /// tool bracket's two events are both the harness's, the refusal names the
 /// call as not elected beside what is, and the tool-result turn carries it to
 /// the model. Two cases: the shell's own name with no grant, and a name that
@@ -1517,7 +1517,7 @@ fn an_unelected_name_closes_refused_in_the_harness() {
     judged.refused_in_the_harness(&["bash is not a tool", "(it elects sh)"]);
 }
 
-/// **A long name is quoted within the echo bound** (`weaver-harness-Spec`
+/// **A long name is quoted within the echo bound** (`weaver-coordinator-Spec`
 /// section 6, the review of 2026-12-24): the name is the model's own text, so
 /// the refusal quotes its first 256 octets, cut on a character boundary and
 /// marked as cut, on the record and in the tool-result turn, and still names
@@ -1555,7 +1555,7 @@ pub(super) fn runner_grant(tools: &[&str], seconds: u64) -> weaver_types::Runner
 }
 
 /// **A runner tool the declaration does not elect is refused though the
-/// other is granted** (`weaver-harness-Spec` section 6, the operator's
+/// other is granted** (`weaver-coordinator-Spec` section 6, the operator's
 /// approval of 2026-12-24): with `write_file` alone in the grant's `tools`, a
 /// `run_python` call closes `Refused` in this crate, naming what is elected,
 /// and nothing crosses the gate.
@@ -1574,7 +1574,7 @@ fn a_runner_tool_the_grant_leaves_out_closes_refused_in_the_harness() {
 }
 
 /// **An elected runner tool crosses to the gate with no shell granted**
-/// (`weaver-harness-Spec` section 6): the execution opens naming the tool,
+/// (`weaver-coordinator-Spec` section 6): the execution opens naming the tool,
 /// its arguments as the parse recovered them, and the gate's answer is the
 /// tool-result turn.
 ///
@@ -1612,7 +1612,7 @@ fn as_counted(content: &str) -> usize {
 }
 
 /// **This crate's own refusal keeps to the least answer bound**
-/// (`weaver-harness-Spec` section 6, the operator's approval of 2026-12-25),
+/// (`weaver-coordinator-Spec` section 6, the operator's approval of 2026-12-25),
 /// counted as a JSON string spells it: a name past the echo bound, of plain
 /// characters and of those spelled in two and in six bytes, and one within
 /// the echo bound that its spelling takes past the number, refused with every
@@ -1642,7 +1642,7 @@ fn a_refusal_of_the_harnesss_own_is_under_the_least_answer_bound() {
     }
 }
 
-/// **Each call is sent on its own tool's clock** (`weaver-harness-Spec`
+/// **Each call is sent on its own tool's clock** (`weaver-coordinator-Spec`
 /// section 6, the operator's approval of 2026-12-24): the shell's stays 30 s
 /// beside a runner; `run_python`'s is the declared maximum; and
 /// `write_file`'s is 30 s, or the declared maximum where that is lower, on
@@ -1712,7 +1712,7 @@ fn code_filling(bytes: usize) -> String {
 }
 
 /// **A call too large for one message is refused before it is sent, at the
-/// exact bound** (`weaver-harness-Spec` section 6, the operator's approval of
+/// exact bound** (`weaver-coordinator-Spec` section 6, the operator's approval of
 /// 2026-12-24): a call whose opening envelope is 65,536 bytes crosses whole,
 /// and one byte more closes `Refused` in this crate, naming the bound, with
 /// nothing sent, no channel fault, and the turn going on to its next
@@ -2067,7 +2067,7 @@ fn a_judged_call(granted: crate::tools::GrantedTools, name: &str, arguments: &st
 }
 
 /// **Each field intermediate authors one `model.field` event**, per
-/// `weaver-harness-Spec` section 6. The intermediates close nothing, so
+/// `weaver-coordinator-Spec` section 6. The intermediates close nothing, so
 /// the turn runs on and the close arrives as it always did: the record
 /// gains the field's events and loses none of the bracket.
 ///
@@ -2240,7 +2240,7 @@ fn each_field_intermediate_authors_its_event() {
 }
 
 /// **A fabricated tool result in loop 1's delta refuses before anything
-/// authors**, per `weaver-harness-Spec` section 6: the role's one door is
+/// authors**, per `weaver-coordinator-Spec` section 6: the role's one door is
 /// the grant's, and a supplied result is a fabrication whatever it
 /// carries. What this reads is the refusal arriving before the record
 /// gains a single event of the turn's interior.
@@ -2328,7 +2328,7 @@ fn weaver_gate_execute_stub(execution: &weaver_types::ToolExecution) -> weaver_t
 }
 
 /// **An observation dialed mid-stream is answered from inside the turn**,
-/// per `weaver-admin-harness-contract` section 3: the streaming poll takes
+/// per `weaver-admin-coordinator-contract` section 3: the streaming poll takes
 /// it between tokens and answers `Active` with the load's facts, the stream
 /// runs to its own close, and nothing is cancelled. Perturbation: remove
 /// the observe arm and the answer is the `OutOfOrder` refusal the wildcard
@@ -3155,7 +3155,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
 }
 
 /// **A stop, a second leave or a save point meeting a held leave is
-/// `OutOfOrder`** (`weaver-harness-Spec` section 6: a `Leave` meeting a
+/// `OutOfOrder`** (`weaver-coordinator-Spec` section 6: a `Leave` meeting a
 /// pending leave is `OutOfOrder`, as is a `SavePoint`; the self-check of
 /// B2): the turn goes on uncancelled, its close the leave's, and the
 /// answer agrees with what the leave's sweeps answer at rest.
@@ -3300,7 +3300,7 @@ fn a_directive_meeting_a_held_leave_mid_turn_is_out_of_order() {
 }
 
 /// **An observation mid-turn with a leave held answers `InTransition`**
-/// (`weaver-types-Spec` section 3.1; `weaver-harness-Spec` section 8; the
+/// (`weaver-types-Spec` section 3.1; `weaver-coordinator-Spec` section 8; the
 /// Planner's grade of #119), never `Active`: the run is between states.
 /// Perturbation: answer the held-leave observation as an idle turn's, and
 /// it reads `State`.
@@ -3953,7 +3953,7 @@ fn an_ungranted_call_after_the_leave_reads_refused() {
 }
 
 /// **A call too large for one message, asked after the leave was heard,
-/// reads `Refused` as well** (`weaver-harness-Spec` section 6): it could
+/// reads `Refused` as well** (`weaver-coordinator-Spec` section 6): it could
 /// never have been sent, so the size is judged before the leave's branch,
 /// beside the grant. The shell is granted here, so only the size refuses.
 /// Perturbation: judge the call after the leave's branch and the completion
@@ -4082,7 +4082,7 @@ fn a_call_asked_in_the_wind_down_is_never_sent() {
 }
 
 /// **Loop 0's own turns answer the turn-context election** (#423,
-/// `weaver-harness-Spec` section 6's turn-context read): under
+/// `weaver-coordinator-Spec` section 6's turn-context read): under
 /// `independent` the wind-down turn is preceded by a flush to the identity
 /// prefix, the `Flush { keep: 0 }` directive the
 /// first thing the seam hears and the `flush` event, carrying the seam's
@@ -4239,7 +4239,7 @@ fn loop_zeros_own_turns_flush_first_under_independent() {
 }
 
 /// **A flush that answers nothing refuses loop 0's own turn under
-/// `independent`** (`weaver-harness-Spec` section 6's turn-context read): the
+/// `independent`** (`weaver-coordinator-Spec` section 6's turn-context read): the
 /// wind-down turn answers `ChannelLost` without opening its bracket where the seam refuses the cut or ends before
 /// confirming it, so it does not run on a context no confirmation shows. The
 /// seam hears the flush and nothing after it, and no `turn.started` is
@@ -5749,7 +5749,7 @@ pub(super) fn test_listener() -> (
 
 pub(super) fn tempfile() -> OwnedFd {
     let path = std::env::temp_dir().join(format!(
-        "weaver-harness-turn-{}-{:?}",
+        "weaver-coordinator-turn-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
     ));
@@ -5759,7 +5759,7 @@ pub(super) fn tempfile() -> OwnedFd {
 }
 
 /// **An unrecovered call is authored at the answer and handed to the loop**,
-/// per `weaver-harness-Spec` sections 6.1 and 8 on the operator's ruling of
+/// per `weaver-coordinator-Spec` sections 6.1 and 8 on the operator's ruling of
 /// 2026-10-13 (#31): one `model.unrecovered_call` per report entry, in order,
 /// after `model.measurement` and before `message.assistant`, each fragment
 /// the same bytes as its block, and the report carried on the outcome.
@@ -6005,7 +6005,7 @@ fn an_unrecovered_call_is_authored_at_the_answer_and_handed_to_the_loop() {
 }
 
 /// **An `UnrecoveredCall` block opens no execution exchange**, per
-/// `weaver-harness-Spec` sections 6 and 8: an emission holding one recovered
+/// `weaver-coordinator-Spec` sections 6 and 8: an emission holding one recovered
 /// call and one unrecovered opens exactly one exchange, the gate peer
 /// answering one and the record carrying one `tool.call.started`.
 ///
@@ -6845,7 +6845,7 @@ fn user(text: &str) -> Vec<Message> {
 }
 
 /// **Two decodes with a flush between close one turn**, per
-/// `weaver-harness-loop-contract` sections 2.2 and 3.3 and
+/// `weaver-coordinator-loop-contract` sections 2.2 and 3.3 and
 /// `weaver-trace-Spec` section 3: one `turn.started` with the pass's text,
 /// two generations, the flush between them carrying the pass's turn, each
 /// decode answering its index, text and the resident as it closed, and one
@@ -6976,7 +6976,7 @@ fn two_decodes_with_a_flush_between_close_one_turn() {
 }
 
 /// **A stop heard in the first decode halts the second, which generates
-/// nothing**, per `weaver-harness-loop-contract` sections 2.2 and 3.3
+/// nothing**, per `weaver-coordinator-loop-contract` sections 2.2 and 3.3
 /// (invariant 7): the cut decode answers the halt, the next answers it
 /// again with no frame to the SPU, the flush asks the SPU nothing, and the
 /// close is the halt's, `Stopped { reason: directive }` with the stop's
@@ -7102,7 +7102,7 @@ fn a_stop_losing_the_race_halts_a_pass_and_leaves_a_turn_clean() {
 }
 
 /// **An adapter named by string halts the pass `refused` with no frame to
-/// the SPU**, per `weaver-harness-loop-contract` section 2.2 and
+/// the SPU**, per `weaver-coordinator-loop-contract` section 2.2 and
 /// `weaver-trace-Spec` section 3: until the SPU holds a declared set, every
 /// name, `"base"` included. The close is `Stopped { reason: refused }` with
 /// no `refusal` event, and the close answers the refusal as the seat
@@ -7140,7 +7140,7 @@ fn an_adapter_named_by_string_halts_refused_without_the_spu() {
 }
 
 /// **Each halt maps to its close and its answer**, per
-/// `weaver-harness-loop-contract` section 2.2's halt table and section
+/// `weaver-coordinator-loop-contract` section 2.2's halt table and section
 /// 3.3's invariant 11: driven at the close with the pass's halt standing,
 /// since a fixture for each cause exists already for version 1's turn.
 ///
@@ -7235,7 +7235,7 @@ fn each_halt_maps_to_its_close() {
 }
 
 /// **A reply naming no decode that completed closes the pass stopped by
-/// the loop and answers `ChannelLost`**, per `weaver-harness-loop-contract`
+/// the loop and answers `ChannelLost`**, per `weaver-coordinator-loop-contract`
 /// section 3.1: the relay meets that break before it asks for the close,
 /// and the port still closes the bracket once.
 #[test]
@@ -7321,7 +7321,7 @@ fn a_recall_inside_a_pass_carries_its_turn() {
 
 /// **A held graceful leave that cuts a decode's tool round halts nothing,
 /// and the decode answers its generation so far with the cut named**
-/// (`weaver-harness-loop-contract` section 3.2, the planning seat's point 1
+/// (`weaver-coordinator-loop-contract` section 3.2, the planning seat's point 1
 /// of 2026-12-03): the call out is interrupted and killed by the unload,
 /// the decode answers the generation that asked it, `stopped` and cut by
 /// the unload, the pass stays `Open`, the next decode generates and is not
@@ -7362,7 +7362,7 @@ fn a_graceful_leave_cutting_a_tool_round_names_the_cut_and_halts_nothing() {
 }
 
 /// **A forced leave cutting a decode's tool round halts the pass `unload`**
-/// (`weaver-harness-loop-contract` section 2.2's halt table): the decode
+/// (`weaver-coordinator-loop-contract` section 2.2's halt table): the decode
 /// answers the halt, the next decode runs nothing, and the close is the
 /// unload's, delivering no reply. Perturbation: let the forced leave stand
 /// as a graceful one; the pass stays open and this fails.
@@ -7391,7 +7391,7 @@ fn a_forced_leave_cutting_a_tool_round_halts_the_pass() {
 }
 
 /// **A forced leave that leaves a decode's granted call unsent halts the
-/// decode** (`weaver-harness-loop-contract` section 2.2: a decode the halt
+/// decode** (`weaver-coordinator-loop-contract` section 2.2: a decode the halt
 /// cuts answers the halt), as one that interrupts the call out does: the
 /// leave is heard on the stream before the call is asked, the call is never
 /// sent, and the decode answers `unload`, not its generation. Perturbation:
@@ -7422,7 +7422,7 @@ fn a_forced_leave_that_leaves_a_call_unsent_halts_the_decode() {
 }
 
 /// **A stop that crosses a completed generation holding a call halts the
-/// decode** (`weaver-harness-loop-contract` section 2.2: a decode the halt
+/// decode** (`weaver-coordinator-loop-contract` section 2.2: a decode the halt
 /// cuts answers the halt): the stop is heard as the generation lands, the
 /// call is never sent, and the decode answers `directive`, as one whose
 /// generation the stop cut does. Perturbation: count only the unload's
@@ -7573,7 +7573,7 @@ fn silent_loop() -> (OwnedFd, OwnedFd) {
 }
 
 /// **A stop heard while the relay waits on the loop halts the pass and
-/// cancels nothing** (`weaver-harness-loop-contract` sections 3.2 and 5):
+/// cancels nothing** (`weaver-coordinator-loop-contract` sections 3.2 and 5):
 /// the wait takes the directive and returns quiet before its bound, the
 /// pass is halted `"directive"`, the next decode runs nothing, no directive
 /// reaches the SPU, and the stop is answered after the close it caused.
@@ -7627,7 +7627,7 @@ fn a_stop_heard_while_the_relay_waits_halts_the_pass_and_cancels_nothing() {
 }
 
 /// **A forced leave heard while the relay waits halts the pass `unload`,
-/// and a graceful one halts nothing** (`weaver-harness-loop-contract`
+/// and a graceful one halts nothing** (`weaver-coordinator-loop-contract`
 /// section 3.2's row and its held graceful leave): both are held, the
 /// forced one's pass closes the unload's close, and the graceful one's pass
 /// decodes on and closes clean. Perturbation: halt on any leave heard; the
@@ -7860,7 +7860,7 @@ fn each_end_closes_as_the_loop_said() {
 }
 
 /// **A break in a halted pass closes with the halt's close, its fault
-/// before it** (`weaver-harness-loop-contract` section 3.2, a broken pass's
+/// before it** (`weaver-coordinator-loop-contract` section 3.2, a broken pass's
 /// close). Perturbation: close a halted break stopped by the loop; it fails.
 #[test]
 fn a_break_in_a_halted_pass_closes_with_the_halts_close() {
@@ -7901,7 +7901,7 @@ fn raw(value: serde_json::Value) -> Box<serde_json::value::RawValue> {
 
 /// **`Ports::record_ask` answers whether the record took the ask**, which
 /// the relay reads before it sends the `return`
-/// (`weaver-harness-loop-contract` section 3.2): `true` for a pass's ask over
+/// (`weaver-coordinator-loop-contract` section 3.2): `true` for a pass's ask over
 /// a sound record, `false` with no pass, and `false` over a latched record,
 /// which halts the pass `"lost"`. Perturbation: answer `true` after the
 /// failed record halts the pass; this fails.
@@ -8117,7 +8117,7 @@ fn ask_payloads(run: &PassRun) -> Vec<String> {
 }
 
 /// **An existing row's `loop.ask` keeps its bytes** under the raw authoring
-/// (`weaver-harness-loop-contract` section 2.2): the relay renders each
+/// (`weaver-coordinator-loop-contract` section 2.2): the relay renders each
 /// member once and the record splices it, so the `fullness` and `recall`
 /// rows, whose values the relay builds as `serde_json` values, author the
 /// line they authored before. The two payloads below are the lines the
@@ -8158,7 +8158,7 @@ fn an_existing_rows_loop_ask_keeps_its_bytes() {
 }
 
 /// **A value's members keep the order the loop sent them** in its
-/// `loop.ask` (`weaver-harness-loop-contract` section 2.2): the record holds
+/// `loop.ask` (`weaver-coordinator-loop-contract` section 2.2): the record holds
 /// the raw JSON as it was handed over, at every depth.
 ///
 /// Perturbation: parse the value into `serde_json::Value` and render it
@@ -8185,7 +8185,7 @@ fn a_loop_ask_value_keeps_its_members_in_the_order_sent() {
 }
 
 /// **The write port authors its `state.write` and answers the tee's taking**
-/// (`weaver-harness-Spec` section 6, `weaver-harness-loop-contract` section
+/// (`weaver-coordinator-Spec` section 6, `weaver-coordinator-loop-contract` section
 /// 2.2, row 8): with no pass it authors nothing and answers `None`; inside
 /// the pass, `false` where no tee stands, `true` where the tee took this
 /// write's feed, `false` where this write's own feed lost it, and `false`
@@ -8267,7 +8267,7 @@ fn the_write_port_authors_its_write_and_answers_the_tees_taking() {
 }
 
 /// **A `state.write` the record refuses answers nothing and halts the pass
-/// `"lost"`** (`weaver-harness-loop-contract` section 3.2, `weaver-trace-Spec`
+/// `"lost"`** (`weaver-coordinator-loop-contract` section 3.2, `weaver-trace-Spec`
 /// section 3): an empty key and a value one byte past
 /// `STATE_WRITE_VALUE_BOUND` are each refused before a sequence is taken, and
 /// a latched record authors no write.
@@ -8330,7 +8330,7 @@ fn tee_pair() -> (
 
 /// **A burst of writes past the tee's buffer answers `false` at the write
 /// that meets it, and a read between writes drains it** (the brief's
-/// decision 3, `weaver-harness-loop-contract` section 2.2's limit): four
+/// decision 3, `weaver-coordinator-loop-contract` section 2.2's limit): four
 /// writes at the bound into a socket nobody reads answer `true` three times
 /// and `false` at the fourth, every one standing on the record. The same four
 /// with a `read` after each, over a state leg that is a clone of the tee's
@@ -8455,7 +8455,7 @@ fn a_burst_answers_false_at_the_full_socket_and_reads_between_drain_it() {
 }
 
 /// **The read port carries the member's value as it crossed and authors
-/// nothing** (`weaver-harness-Spec` section 6, `weaver-harness-loop-contract`
+/// nothing** (`weaver-coordinator-Spec` section 6, `weaver-coordinator-loop-contract`
 /// section 2.2, row 9): the ask is the state contract's `read` frame with
 /// the key spelled as JSON; a found value comes back as the raw JSON the
 /// member served, its members in the order they crossed; a not-found answer
@@ -8527,7 +8527,7 @@ fn the_read_port_carries_the_members_value_as_it_crossed() {
 }
 
 /// **A read the member does not answer is the absence, and retires the
-/// leg** (`weaver-harness-Spec` section 6, the dead-peer conversion the
+/// leg** (`weaver-coordinator-Spec` section 6, the dead-peer conversion the
 /// shape port performs): a found answer without its value is malformed and
 /// answers `None`, the next read asks nothing and answers `None`, and with
 /// no state leg the port answers `None`.
@@ -8843,7 +8843,7 @@ fn a_cuts_event_names_the_scale_the_spu_answered() {
 }
 
 /// **A confirmed flush moves the held pair even when its event cannot be
-/// authored** (`weaver-harness-Spec` section 6, each pair the context's last
+/// authored** (`weaver-coordinator-Spec` section 6, each pair the context's last
 /// answer): the record latched, the port answers `None`, and the context's
 /// pair reads the resident count the SPU confirmed.
 ///
@@ -8963,7 +8963,7 @@ fn a_new_context_is_recorded_before_the_refusal_that_follows_it() {
 }
 
 /// **A tool round refused leaves the counts of the round before it**
-/// (`weaver-harness-Spec` section 6, each pair the context's last answer): the
+/// (`weaver-coordinator-Spec` section 6, each pair the context's last answer): the
 /// SPU refuses an overflow and keeps what is resident, so a loop that read the
 /// older pair would take a full context for an empty one. The seat answers the
 /// prefix beside the pair.
@@ -9164,7 +9164,7 @@ fn a_querys_loop_ask_carries_its_mark_in_every_form() {
 }
 
 /// **The query port carries the member's value as it crossed and authors
-/// nothing** (`weaver-harness-Spec` section 6, `weaver-harness-loop-contract`
+/// nothing** (`weaver-coordinator-Spec` section 6, `weaver-coordinator-loop-contract`
 /// section 2.2, row 10): the ask is the state contract's `query` frame, its
 /// name spelled as JSON and its `params` as the relay spelled them; a value
 /// comes back raw with its mark; a refusal is an answer and keeps the leg;
@@ -9299,7 +9299,7 @@ fn changed_values(spelled: &str) -> Vec<(String, weaver_types::write_grammar::St
 }
 
 /// **A change is prepared, recorded, landed and answered, in that order**
-/// (`weaver-harness-state-contract` section 2, `weaver-harness-loop-contract`
+/// (`weaver-coordinator-state-contract` section 2, `weaver-coordinator-loop-contract`
 /// row 13): the member is asked before any record stands; the record is the
 /// kind the change is, inside the turn, its values the loop's then the
 /// harness's columns, the old row whole, its origin computed, `derived_from`
@@ -9503,7 +9503,7 @@ fn a_change_that_does_not_land_says_so_and_its_record_is_named() {
 }
 
 /// **No tee, no member and no room each make no change, and a latched record
-/// halts the pass** (`weaver-harness-Spec` section 6): with no tee the member is
+/// halts the pass** (`weaver-coordinator-Spec` section 6): with no tee the member is
 /// asked nothing; values past the bound with the harness's columns are refused
 /// before a record, which would otherwise be refused by the recorder and end
 /// the pass.

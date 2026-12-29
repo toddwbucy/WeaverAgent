@@ -1,14 +1,14 @@
-# weaver-harness / weaver-spu - STE100 contract
+# weaver-coordinator / weaver-spu - STE100 contract
 
 **Status:** MERGED.
 
 **Landing PR:** #439
 
 **Version:** 0.8 **Date filed:** 2026-10-21 **Document ID:**
-weaver-harness-spu-ste100-contract **Parent:** weaver-agent-PRD, invariant 5.3
+weaver-coordinator-spu-ste100-contract **Parent:** weaver-agent-PRD, invariant 5.3
 **Editorial:** Per the Working Rules.
 
-**Landing path:** docs/crates/state-management/weaver-harness-spu-ste100-contract.md.
+**Landing path:** docs/crates/state-management/weaver-coordinator-spu-ste100-contract.md.
 The domain container holds this agreement with the final set under R20-14. Its apex
 parent matches the other harness/SPU seams. The state-management PRD charters the
 elected duty, without changing that contract parent.
@@ -16,7 +16,7 @@ elected duty, without changing that contract parent.
 ## 0. Scope and applicability
 
 This agreement governs the separate STE100 duty chartered by CLASS-1 through CLASS-10
-and October 18 R10. Its parties are the loop compiled into the weaver-harness worker,
+and October 18 R10. Its parties are the loop compiled into the weaver-coordinator worker,
 the caller, and weaver-spu, the checker. The seam is state-ste100/1. The checker runs
 as its own SPU process behind its own Unix socket. It applies at the [foundation
 cutover][cutover]. Until then the previous serving contracts apply. The label-scoring,

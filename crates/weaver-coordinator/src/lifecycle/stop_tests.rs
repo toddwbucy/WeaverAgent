@@ -1,5 +1,5 @@
 //! Test-only: a loop that broke is replaced and the agent stays loaded
-//! (`weaver-harness-loop-contract` sections 3.1 and 3.3, on the operator's
+//! (`weaver-coordinator-loop-contract` sections 3.1 and 3.3, on the operator's
 //! approval of 2026-12-28), over the real runner started by a launcher that lays
 //! no walls, through the real enter and the serve loop's frame path.
 

@@ -12,7 +12,7 @@
 //! conforms: harness-os-surface-nix
 //! conforms: harness-descriptors-owned-types
 //!
-//! Organ-channel I/O and descriptor custody, per `weaver-harness-Spec`
+//! Organ-channel I/O and descriptor custody, per `weaver-coordinator-Spec`
 //! section 2. The pairs this crate creates are `SOCK_SEQPACKET`, carrying the
 //! election of `weaver-types-Spec` section 4 rather than re-deciding it, and
 //! the election arrives with its obligation: the receive buffer is sized to
@@ -22,7 +22,7 @@
 //! **One path is taken, and it is not the trace's.** The coordination socket
 //! is bound to a name the composition root supplies, per section 2.3 and the
 //! inversion ruling of 2026-08-05, which is a deployment fact of the same kind
-//! as the organ binaries of section 3. The prohibition `weaver-harness-PRD`
+//! as the organ binaries of section 3. The prohibition `weaver-coordinator-PRD`
 //! section 5 states is about the trace, and the trace still reaches this crate
 //! as a descriptor and never as a name.
 
@@ -49,7 +49,7 @@ const CONTROL_BYTES: usize = 256;
 /// **One received message and its first five descriptors**, by the
 /// contract's supply order: the sink, the state channel's end, a state-form
 /// seed's entries memfd, the laid schema's memfd, and the act records' memfd,
-/// which is always last (`weaver-admin-harness-contract` section 3).
+/// which is always last (`weaver-admin-coordinator-contract` section 3).
 /// Positions are taken in arrival order, so where an earlier one was not sent
 /// a later descriptor sits in its slot: the enter, which knows from its
 /// payload whether it names `acts` and `schema`, takes the last one present
@@ -64,7 +64,7 @@ pub type Received<T> = (
 );
 
 /// The operator line an undecodable envelope leaves behind, per
-/// `weaver-harness-Spec` section 7 and issue #404: the decoder's own error
+/// `weaver-coordinator-Spec` section 7 and issue #404: the decoder's own error
 /// names the specifics - a mixed-version deployment refuses on
 /// `unknown field: column-permission`, the exact member two builds disagree
 /// about - and the map to the closed case discarded it, so the death said
@@ -93,7 +93,7 @@ pub const FIRST_ORGAN_DESCRIPTOR: RawFd = 3;
 
 /// Where the worker finds the run lock's open file description admin's start
 /// step took before its first fork, per `weaver-admin-Spec` section 3 and
-/// `weaver-harness-Spec` section 2.2: one fixed number for every constituent,
+/// `weaver-coordinator-Spec` section 2.2: one fixed number for every constituent,
 /// the worker and the state member alike, elected by the act that lands the
 /// start step. An organ child may place its ends over 9, since
 /// `MAX_PLACED_ENDS` reaches 3 to 10, which is harmless: the worker's own 9
@@ -101,7 +101,7 @@ pub const FIRST_ORGAN_DESCRIPTOR: RawFd = 3;
 /// number the exec would have closed anyway.
 pub const RUN_LOCK_DESCRIPTOR: RawFd = 9;
 
-/// **The worker's first act**, per `weaver-harness-Spec` section 2.2: the one
+/// **The worker's first act**, per `weaver-coordinator-Spec` section 2.2: the one
 /// descriptor the start step hands across its exec, the run lock's
 /// description, is marked close-on-exec before any thread starts or anything
 /// forks, so no organ inherits a writable descriptor to root's lock file, and
@@ -201,7 +201,7 @@ pub struct CoordinationListener {
     /// again, the listener already being bound when this is stored.
     path: std::path::PathBuf,
     /// The gate's socket as the composition root handed it, per
-    /// `weaver-harness-Spec` section 3: the worker takes it from admin, which
+    /// `weaver-coordinator-Spec` section 3: the worker takes it from admin, which
     /// lays the gate's door (`weaver-admin-Spec` section 6), and never derives
     /// it from the coordination socket.
     gate: Option<std::path::PathBuf>,
@@ -209,7 +209,7 @@ pub struct CoordinationListener {
 
 impl CoordinationListener {
     /// **The gate's socket as the composition root names it**, per
-    /// `weaver-harness-Spec` section 3. The worker hands the path admin gave
+    /// `weaver-coordinator-Spec` section 3. The worker hands the path admin gave
     /// it, the gate's door under the root-owned run directory, so the socket
     /// takes the gate group and not the agent's.
     pub fn with_gate_socket(mut self, gate: std::path::PathBuf) -> Self {
@@ -340,7 +340,7 @@ impl Drop for CoordinationUmask {
 /// function carries why.
 ///
 /// **Any socket connecting to the harness is an internal connection**, per
-/// `weaver-admin-harness-contract` section 2, so this crate creates and binds
+/// `weaver-admin-coordinator-contract` section 2, so this crate creates and binds
 /// it rather than adopting a handed end. The socket carries close-on-exec from
 /// its creating call, so no window exists between creation and flag.
 ///
@@ -454,7 +454,7 @@ impl CoordinationListener {
     }
 
     /// **The seal's unlink** (`weaver-admin-Spec` section 3, the seal, step
-    /// 2; `weaver-harness-Spec` section 2.3): the worker's own pathname
+    /// 2; `weaver-coordinator-Spec` section 2.3): the worker's own pathname
     /// removed once the leave's outcome is fixed, so no new dial reaches it.
     /// The listening descriptor stands, and the backlog already queued is
     /// still accepted.
@@ -482,7 +482,7 @@ impl OrganChannel {
     /// image and from it every shell, a release directive handed to the tool
     /// surface. The atomic form is elected because a separate `fcntl` on the
     /// creating thread is safe only by an ordering no type enforces
-    /// (`weaver-harness-Spec` section 2.2).
+    /// (`weaver-coordinator-Spec` section 2.2).
     pub fn pair() -> Result<(OrganChannel, ChildEnd), ChannelFault> {
         let (near, far) = socketpair(
             AddressFamily::Unix,
@@ -531,7 +531,7 @@ impl OrganChannel {
     /// ruling of 2026-08-26, and under a state-form seed the sealed memfd of
     /// its entries third, the laid schema's memfd where the enter names
     /// `schema`, and the act records' memfd last where the enter names `acts`
-    /// (`weaver-admin-harness-contract` section 3), told apart by position
+    /// (`weaver-admin-coordinator-contract` section 3), told apart by position
     /// per the contract's supply order. A descriptor past the fifth is closed
     /// unread. The call asks for `MSG_CMSG_CLOEXEC` in the
     /// receive itself. A descriptor received without the flag arrives clear,
@@ -607,7 +607,7 @@ impl OrganChannel {
             let mut cmsg = nix::libc::CMSG_FIRSTHDR(&mhdr);
             while !cmsg.is_null() {
                 // Both kernel lengths are `size_t` on glibc Linux, which is
-                // where this crate runs, per `weaver-harness-Spec` section
+                // where this crate runs, per `weaver-coordinator-Spec` section
                 // 2.3 as of 2026-09-07: no width cast, and a libc where the
                 // field is `socklen_t` re-enters at that clause first.
                 let header_len = (*cmsg).cmsg_len;
@@ -722,7 +722,7 @@ impl OrganChannel {
     /// Sends one envelope carrying three descriptors, the sending side of a
     /// state-form seed's enter: the sink, the state channel's end, and the
     /// sealed memfd of the entries, per the contract's supply order
-    /// (`weaver-admin-harness-contract` section 3). Used by the tests that
+    /// (`weaver-admin-coordinator-contract` section 3). Used by the tests that
     /// stand a coordination peer up.
     pub fn send_with_entries(
         &self,
@@ -739,7 +739,7 @@ impl OrganChannel {
 
     /// Sends one envelope carrying `fds` in order, any supply the contract
     /// allows: an enter handing act records puts their memfd last
-    /// (`weaver-admin-harness-contract` section 3). Used by the tests that
+    /// (`weaver-admin-coordinator-contract` section 3). Used by the tests that
     /// stand a coordination peer up.
     pub fn send_with_fds(
         &self,
@@ -832,7 +832,7 @@ fn send_decode(
 /// the segment series of `weaver-types-Spec` section 4.4 where they do not: a
 /// preamble, then the counted slices, under the total bound. Over bytes, with
 /// the send a closure, so the decode seam and the loop relay
-/// (`weaver-harness-loop-contract` section 2.4) share one segmenter and each
+/// (`weaver-coordinator-loop-contract` section 2.4) share one segmenter and each
 /// brings its own send.
 pub(crate) fn send_segmented(
     body: &[u8],
@@ -880,7 +880,7 @@ pub enum DecodeReply {
     Refusal(weaver_types::TokenRefusal),
 }
 
-/// The label seam's near end, per `weaver-harness-spu-classify-contract`
+/// The label seam's near end, per `weaver-coordinator-spu-classify-contract`
 /// section 1: not an organ channel, so this type carries the label trio and
 /// no envelope, its own name keeping the envelope's assumptions off a seam
 /// that does not take them, the way [`DecodeChannel`] does for the token
@@ -954,7 +954,7 @@ impl ClassifyChannel {
     }
 
     /// **Receive the answer to one ask by one deadline**, per
-    /// `weaver-harness-Spec` section 6: the deadline is taken once, before
+    /// `weaver-coordinator-Spec` section 6: the deadline is taken once, before
     /// the first receive, and a late readiness frame is skipped against it
     /// rather than renewing it, so a peer that sends readiness and then
     /// nothing costs the bound once and a stream of readiness frames cannot
@@ -1138,7 +1138,7 @@ fn recv_octets(end: BorrowedFd<'_>) -> Result<Vec<u8>, ChannelFault> {
 /// Must be called only in a forked child, before its exec, and only with ends
 /// this process created. An end is any descriptor the organ is owed: a
 /// channel's [`ChildEnd`], or the gate's handle on `tools/` beside it
-/// (`weaver-harness-Spec` section 2.2, #111).
+/// (`weaver-coordinator-Spec` section 2.2, #111).
 pub unsafe fn place_child_ends(ends: &[BorrowedFd<'_>]) -> Result<(), nix::Error> {
     if ends.len() > MAX_PLACED_ENDS {
         return Err(nix::Error::EINVAL);

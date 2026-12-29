@@ -18,11 +18,11 @@ use nix::fcntl::{FcntlArg, FdFlag, OFlag, fcntl, openat};
 use nix::sys::stat::{Mode, SFlag, fstat};
 
 /// The inherited number of the handle on `tools/`, beside the channel's end
-/// at 3 (`weaver-harness-Spec` section 2.2).
+/// at 3 (`weaver-coordinator-Spec` section 2.2).
 pub const TOOLS_FD: RawFd = 4;
 
 /// The inherited number of the handle on the runner's cgroup, where the
-/// enter carries the runner's grant (`weaver-harness-Spec` section 2.2).
+/// enter carries the runner's grant (`weaver-coordinator-Spec` section 2.2).
 pub const RUNNER_FD: RawFd = 5;
 
 /// **The containment bound**: 30 seconds for `populated 0` after a

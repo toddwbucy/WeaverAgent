@@ -4,10 +4,10 @@
 
 **Version:** 0.1, 2026-12-28
 **Document ID:** `remember-loop`
-**Parent:** `weaver-harness-PRD`
+**Parent:** `weaver-coordinator-PRD`
 **Wire file:** `loop-runner/library/remember.py`
 **Schema:** `remember-schema.toml`
-**Tests:** `crates/weaver-harness/tests/recorded_loops.rs`, the three tests of the
+**Tests:** `crates/weaver-coordinator/tests/recorded_loops.rs`, the three tests of the
 /remember loop; `crates/weaver-state/src/engine/sqlite/laid/tests/remember.rs`, the schema
 
 ## 1. Purpose and limits
@@ -22,7 +22,7 @@ reads the command and runs the query itself. A decode uses the load's sampling,
 adapter and scale.
 
 **1.03. Where it is laid.** No install lays it. It is in the loop library
-(`weaver-harness-loop-contract` section 8). An operator lays it as a wire file through
+(`weaver-coordinator-loop-contract` section 8). An operator lays it as a wire file through
 admin's `install-loop` (`weaver-admin-Spec` section 4).
 
 ## 2. The command
@@ -126,7 +126,7 @@ The loop asks `search_said` alone. Its `caller` parameter changes no row: it rec
 who asked.
 
 `search_said` leaves out a turn that holds no `loop.ask`. The harness runs one such turn,
-the request for a summary at an unload (`weaver-harness-Spec` section 6). No person said
+the request for a summary at an unload (`weaver-coordinator-Spec` section 6). No person said
 it, and the loop did not run it.
 
 **The same question counts once.** Where the person's message holds one of the words,

@@ -256,7 +256,7 @@ This replacement applies at the [foundation cutover][cutover]. Until then, the p
 serving contract remains applicable.
 
 The STE100 duty and its [harness-SPU STE100
-contract](weaver-harness-spu-ste100-contract.md) are retired with the
+contract](weaver-coordinator-spu-ste100-contract.md) are retired with the
 `state-management.ste100` election (`state-management-spec-15` section 11), and so are
 its definition sites TYPES-STE100-ADMISSION, TYPES-CLASSIFIER, HARNESS-CLASSIFY and
 SPU-STE100. The lookup of that Spec's section 5 stands in its place. The existing

@@ -6,7 +6,7 @@ terms under the per-charter rule of 2026-08-23, conforming to the pattern the
 
 **Date filed:** 2026-08-24
 **Document ID:** `weaver-diagnostic-PRD`
-**Parent:** `weaver-harness-PRD`
+**Parent:** `weaver-coordinator-PRD`
 **Editorial:** Per the Working Rules.
 **Landing PR:** #136
 
@@ -53,11 +53,11 @@ kind: crate
 
 edge: parent
 from: weaver-diagnostic
-to: weaver-harness
+to: weaver-coordinator
 ```
 
 **This crate links no other crate of the workspace.** The replayed contributions carry
-the message model of `weaver-traits`, and `weaver-harness-diagnostic-contract`'s
+the message model of `weaver-traits`, and `weaver-coordinator-diagnostic-contract`'s
 vocabulary clause says who draws it: the harness does, and the recorder does not. The
 harness renders each payload, and this crate splices the bytes it is handed.
 
@@ -206,7 +206,7 @@ called, one caller and no other, which is `weaver-trace`'s position and for the
 same reason: a rendering mechanism is not a peer and nothing it makes travels
 except by the sink its author writes into. **It is still one end of a seam**,
 the `link` the harness declares from the asking side, and that record landed
-2026-08-27 with `weaver-harness-diagnostic-contract` in the act that wrote this
+2026-08-27 with `weaver-coordinator-diagnostic-contract` in the act that wrote this
 crate's Spec. The distinction is
 between declaring an edge and being named by one, and this crate does the
 second only.
@@ -303,7 +303,7 @@ to: diagnostic-trace
 
 **The names this crate's seam depends on are defined here and represented in the
 Spec**, per the rule that a charter is the source of a crate's definitions and a
-Spec restates none. `weaver-harness-diagnostic-contract` draws these four beside
+Spec restates none. `weaver-coordinator-diagnostic-contract` draws these four beside
 `diagnostic-trace` above, five of this crate's definitions in all: the
 **diagnostic event-kind set**,
 the closed vocabulary of what a replay authors, the **diagnostic payload shapes**,
@@ -393,7 +393,7 @@ Open cells, each named rather than implied:
 - **The seam this crate presents to the harness** is settled with it: it mirrors
   `weaver-trace`'s receive and submit surface and shares no type with it, so one
   call site in the harness serves both mechanisms and neither crate depends on the
-  other. `weaver-harness-Spec` section 9's item closes in the same act.
+  other. `weaver-coordinator-Spec` section 9's item closes in the same act.
 - **The null replay** of section 4 has run, and a live one was certified on
   2026-12-28. It is the run that certifies this mechanism's token path rather than a
   property this charter can assert. That a read is passive is the comparison with the

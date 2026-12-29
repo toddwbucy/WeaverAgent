@@ -1,12 +1,12 @@
 //! conforms: harness-tool-result-granted-not-minted
 //!
-//! The granted tool result, per `weaver-harness-Spec` section 6 and the tool
+//! The granted tool result, per `weaver-coordinator-Spec` section 6 and the tool
 //! workflow's opening act: the loop closes at the type level here.
 //!
 //! **The legacy grant is constructed through one door, at four sites in the one
-//! function that closes a call** (`weaver-harness-Spec` section 6):
+//! function that closes a call** (`weaver-coordinator-Spec` section 6):
 //! - the completion of the execution exchange of
-//!   `weaver-harness-gate-contract` section 2, whichever of its four contents
+//!   `weaver-coordinator-gate-contract` section 2, whichever of its four contents
 //!   arrived,
 //! - the harness's own `Killed { by: fault }` where the gate died with the
 //!   call open,
@@ -28,7 +28,7 @@
 //!
 //! ```compile_fail
 //! fn de<T: for<'de> serde::Deserialize<'de>>() {}
-//! de::<weaver_harness::ToolResult>();
+//! de::<weaver_coordinator::ToolResult>();
 //! ```
 //!
 //! No public construction: the fields are private and each constructor is
@@ -36,7 +36,7 @@
 //! function returns one from anything a consumer can supply.
 //!
 //! ```compile_fail
-//! let fake = weaver_harness::ToolResult { content: String::new() };
+//! let fake = weaver_coordinator::ToolResult { content: String::new() };
 //! ```
 //!
 //! No conversion from the record: the conversation's `ToolResultBlock` is a
@@ -44,7 +44,7 @@
 //!
 //! ```compile_fail
 //! fn from<T: From<weaver_traits::ToolResultBlock>>() {}
-//! from::<weaver_harness::ToolResult>();
+//! from::<weaver_coordinator::ToolResult>();
 //! ```
 
 use weaver_traits::ToolResultBlock;
@@ -57,7 +57,7 @@ use weaver_types::ToolOutcome;
 pub(crate) use weaver_types::GrantedTools;
 
 /// **The least clock a call is sent with**, in milliseconds
-/// (`weaver-harness-Spec` section 6): a call asked with less than this left of
+/// (`weaver-coordinator-Spec` section 6): a call asked with less than this left of
 /// the turn's tool time is refused. The least a declaration may give a
 /// program's clock, and the least `turn-tool-seconds`, so every declaration
 /// lets a call run.
@@ -66,7 +66,7 @@ const LEAST_CALL_MS: u64 = 1_000;
 /// The bottom of `turn-tool-seconds`'s range is a call's least clock.
 const _: () = assert!(weaver_types::TURN_TOOL_SECONDS.1 * 1_000 == LEAST_CALL_MS);
 
-/// **Whose bound a call's clock is** (`weaver-harness-Spec` section 6): the
+/// **Whose bound a call's clock is** (`weaver-coordinator-Spec` section 6): the
 /// call's own, or what was left of the turn's tool time where that was less.
 /// Read where a kill by the clock is put in words, so the model can tell the
 /// two apart.
@@ -79,7 +79,7 @@ pub(crate) enum ClockOf {
 /// **The clock a call is sent on, and whose bound it is**, for a tool
 /// whose own clock is `own_ms` in a turn of `turn_seconds` of tool time whose
 /// calls have taken `spent`
-/// (`weaver-harness-Spec` section 6): the lesser of its own and what is
+/// (`weaver-coordinator-Spec` section 6): the lesser of its own and what is
 /// left of the turn's. With less than [`LEAST_CALL_MS`] left there is
 /// none, and the words are the refusal's.
 pub(crate) fn within_the_turn(
@@ -176,7 +176,7 @@ impl ToolResult {
 const QUOTED_SPELLED_BYTES: usize = 512;
 
 /// **The model's own text as a refusal of this crate quotes it**
-/// (`weaver-harness-Spec` section 6): the floor's `echoed`, and a shorter
+/// (`weaver-coordinator-Spec` section 6): the floor's `echoed`, and a shorter
 /// prefix, marked the same way, where a JSON string spells that one in more
 /// than [`QUOTED_SPELLED_BYTES`]. A control character is spelled in six bytes,
 /// so 256 of them alone would pass the least answer bound, which counts the

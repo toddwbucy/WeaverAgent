@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # One arm of the identity run (act 2's brief, docs/project/brief-2026-11-26-the-loop-process.md
-# section 8, by weaver-harness-loop-contract section 6), on an agent appliance, by root,
+# section 8, by weaver-coordinator-loop-contract section 6), on an agent appliance, by root,
 # who is the operator there. It plans by default and acts with --apply.
 #
 #   run-arm.sh --arm compiled --agent NAME --artifact MODEL.gguf --out DIR
@@ -307,7 +307,7 @@ if [ "$ARM" != compiled ]; then
     act install -d -o root -g "weaver-$AGENT" -m 0750 "/etc/weaver/$AGENT/loop" || fail "loop/"
     act install -o root -g "weaver-$AGENT" -m 0640 "$WIRES" "/etc/weaver/$AGENT/loop/wires.py" || fail "wires.py"
 fi
-# **Every arm runs the same admin acts** (weaver-harness-loop-contract section 6, step 1):
+# **Every arm runs the same admin acts** (weaver-coordinator-loop-contract section 6, step 1):
 # each act's record reaches the trace after the next load as an admin.act event, set aside
 # by the comparison but counted after each load, so the compiled arm runs validate too.
 step "admin judges the agent"

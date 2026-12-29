@@ -2,7 +2,7 @@
 //! conforms: harness-outcome-one-case
 //! conforms: harness-failed-set-refuses-construction
 //!
-//! The failure vocabulary, per `weaver-harness-Spec` section 7. A refusal is a
+//! The failure vocabulary, per `weaver-coordinator-Spec` section 7. A refusal is a
 //! typed answer on an exchange and is always the floor's `LifecycleRefusal`,
 //! drawn and never twinned. A channel fault is a failure below the exchange
 //! layer, which is why it is a different type rather than a wider refusal set.
@@ -49,7 +49,7 @@ pub enum Outcome {
     /// Leave was answered, which is the one ordinary ending. **A connection
     /// closing is not an ending**: admin is per-invocation, so each verb's
     /// connection closes when the verb answers and the worker accepts again,
-    /// per `weaver-admin-harness-contract` section 4.
+    /// per `weaver-admin-coordinator-contract` section 4.
     ///
     /// Everything else that ends service is a fault and travels as the error
     /// half of `serve`'s result, so this enum carries the ordinary endings and

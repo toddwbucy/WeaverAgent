@@ -1,6 +1,6 @@
 //! conforms: spu-out-of-order-refused-on-residency
 //!
-//! The lifecycle seam exercised against `weaver-harness-spu-contract`'s failure
+//! The lifecycle seam exercised against `weaver-coordinator-spu-contract`'s failure
 //! cases, per gate H3: a contract that names a refusal and a build that cannot
 //! produce it has not implemented the contract.
 //!

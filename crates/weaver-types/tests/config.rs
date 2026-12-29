@@ -1007,7 +1007,7 @@ const SIX: &str = "temperature = 0.7, top-k = 40, top-p = 0.95, repetition-penal
                    repetition-window = 64, seed = 451234785645";
 
 /// **The six defaults read whole, and each refuses by name**, per
-/// `weaver-harness-Spec` section 6.1: a missing name, a count that is not
+/// `weaver-coordinator-Spec` section 6.1: a missing name, a count that is not
 /// one, or a value outside its range in `weaver-spu-Spec` section 8 refuses
 /// naming `tunable-values.<name>`, and nothing is defaulted. The parser itself
 /// requires none of them, the harness being the reader that judges them.
@@ -1088,7 +1088,7 @@ fn the_sampling_defaults_read_whole_and_refuse_by_name() {
 }
 
 /// **The admit forwards the session parameters and none of the six**, per
-/// `weaver-harness-spu-contract` section 2.
+/// `weaver-coordinator-spu-contract` section 2.
 ///
 /// Perturbation: retain every name in `without_sampling_defaults` and this
 /// fails on the first sampling name.

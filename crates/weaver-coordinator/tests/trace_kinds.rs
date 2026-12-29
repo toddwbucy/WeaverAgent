@@ -1,6 +1,6 @@
 //! **The floor's `TRACE_KINDS` is the trace's kind set**, per
 //! `state-management-spec-16` TF-RULE, `weaver-types-Spec` section 2.1 and
-//! `weaver-harness-Spec` section 6.1. The floor links no trace crate, so the
+//! `weaver-coordinator-Spec` section 6.1. The floor links no trace crate, so the
 //! schema's parse judges a rule's `kind` against a list of its own, and this
 //! crate, which links both, is where the two lists are held together.
 

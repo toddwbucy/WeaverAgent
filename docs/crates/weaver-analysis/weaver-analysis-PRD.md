@@ -90,7 +90,7 @@ governs nothing inside the agent, and the harness has no channel to it, no
 knowledge of it, and no behavior conditioned on its presence.
 
 **Not a member of the agent domain.** It parents to the suite rather than to
-`weaver-harness`, per `weaver-agent-PRD` section 0's rule that crates outside
+`weaver-coordinator`, per `weaver-agent-PRD` section 0's rule that crates outside
 the agent boundary do not enter that roster. `weaver-diagnostic` went the
 other way in the same act and for the opposite reason.
 

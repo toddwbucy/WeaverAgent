@@ -9,7 +9,7 @@
 //! assembly's deterministic floor, and loop 1's seat.
 //!
 //! The doctests below are the compile-time instruments of
-//! `weaver-harness-Spec` section 8.
+//! `weaver-coordinator-Spec` section 8.
 //!
 //! Descriptors are owned types end to end
 //! (`harness-descriptors-owned-types`): a handle that escapes its owner is a
@@ -17,7 +17,7 @@
 //! consumes the listener it is handed, so this compiles:
 //!
 //! ```
-//! use weaver_harness::{
+//! use weaver_coordinator::{
 //!     AdoptionFault, CoordinationListener, Harness, OrganBinaries, OrganParameters,
 //! };
 //! fn shape(listener: CoordinationListener, organs: OrganBinaries) {
@@ -30,7 +30,7 @@
 //!
 //! ```compile_fail
 //! use std::os::fd::{AsRawFd, OwnedFd};
-//! use weaver_harness::{Harness, OrganBinaries};
+//! use weaver_coordinator::{Harness, OrganBinaries};
 //! fn f(end: OwnedFd, organs: OrganBinaries) {
 //!     let _ = Harness::adopt(end, organs);
 //!     let _ = end.as_raw_fd();
@@ -41,7 +41,7 @@
 //! second path exists, so a struct literal fails to compile.
 //!
 //! ```compile_fail
-//! let _ = weaver_harness::Harness { coordination: todo!(), organs: todo!() };
+//! let _ = weaver_coordinator::Harness { coordination: todo!(), organs: todo!() };
 //! ```
 //!
 //! No path-taking surface (`harness-path-shapes-pinned-by-doctest`): the three
@@ -51,14 +51,14 @@
 //! argument.
 //!
 //! ```compile_fail
-//! use weaver_harness::{Harness, OrganBinaries};
+//! use weaver_coordinator::{Harness, OrganBinaries};
 //! let _ = Harness::adopt("/run/weaver/alpha/coordination.sock", OrganBinaries {
 //!     spu: "/opt/weaver/bin/spu".into(), gate: "/opt/weaver/bin/gate".into(),
 //! });
 //! ```
 //!
 //! ```compile_fail
-//! use weaver_harness::{Harness, OrganBinaries};
+//! use weaver_coordinator::{Harness, OrganBinaries};
 //! let path = String::from("/run/weaver/alpha/coordination.sock");
 //! let _ = Harness::adopt(path, OrganBinaries {
 //!     spu: "/opt/weaver/bin/spu".into(), gate: "/opt/weaver/bin/gate".into(),
@@ -67,7 +67,7 @@
 //!
 //! ```compile_fail
 //! use std::path::PathBuf;
-//! use weaver_harness::{Harness, OrganBinaries};
+//! use weaver_coordinator::{Harness, OrganBinaries};
 //! let _ = Harness::adopt(PathBuf::from("/run/weaver/alpha/coordination.sock"),
 //!     OrganBinaries { spu: "/opt/weaver/bin/spu".into(), gate: "/opt/weaver/bin/gate".into() });
 //! ```
@@ -76,7 +76,7 @@
 //! case reaches every caller loudly:
 //!
 //! ```
-//! use weaver_harness::Outcome;
+//! use weaver_coordinator::Outcome;
 //! fn name(outcome: Outcome) -> &'static str {
 //!     match outcome {
 //!         Outcome::Left => "left",
@@ -90,7 +90,7 @@
 //!
 //! ```compile_fail,E0624
 //! // `grant` is crate-private (E0624), so a builder's loop cannot name it.
-//! let _ = weaver_harness::Ports::grant;
+//! let _ = weaver_coordinator::Ports::grant;
 //! ```
 //!
 //! The channel state's three positions and the floor's exhaustive wire enums

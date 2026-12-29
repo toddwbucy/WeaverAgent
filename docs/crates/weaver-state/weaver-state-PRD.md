@@ -4,8 +4,8 @@
 
 **Date filed:** 2026-08-18
 **Document ID:** `weaver-state-PRD`
-**Parent:** `weaver-harness-PRD`
-**Companion contract:** `weaver-harness-state-contract`, owed by the act that opens
+**Parent:** `weaver-coordinator-PRD`
+**Companion contract:** `weaver-coordinator-state-contract`, owed by the act that opens
 the seam and named here so the seam cannot open without it.
 **Editorial:** Per the Working Rules.
 **Landing PR:** #58
@@ -30,7 +30,7 @@ Memory proposes and state enforces, and the trace outranks both. **This crate is
 state management's two primitives, and a primitive is mechanics without motive**: a
 contract and a proven connection to a database, which is this crate, beside a contract
 and a proven connection to a classifier on the SPU,
-`weaver-harness-spu-classify-contract`. Neither holds an opinion about what is stored,
+`weaver-coordinator-spu-classify-contract`. Neither holds an opinion about what is stored,
 how it is judged, or why. The operator's side is the schema, which is enforcement by
 construction, what violates it having nowhere to land, and the loop, which is purpose.
 **The loop is state management**, per apex section 5.5: the wire file laid in the
@@ -68,7 +68,7 @@ kind: crate
 
 edge: parent
 from: weaver-state
-to: weaver-harness
+to: weaver-coordinator
 ```
 
 **It links `weaver-types` as floor, and that link has its consumers.** That crate is
@@ -113,7 +113,7 @@ leaves it, when a flush is worth its cost, and what any stored fact is worth to 
 turn at hand. Every one of those is policy, every one is the loop's, and this crate
 answers asks without holding an opinion about why it was asked. **The judging and the
 ranking are the loop's, through the SPU**: where a held fact is classified or ordered
-by worth, the classifier of `weaver-harness-spu-classify-contract` or the decoder makes
+by worth, the classifier of `weaver-coordinator-spu-classify-contract` or the decoder makes
 the judgment at the loop's call, the harness records it on the trace, and it reaches
 this crate through the tee like any other event, per section 4. The trace charter drew
 this line for recording and it holds here for keeping: custody without policy is the
@@ -158,7 +158,7 @@ is what keeps each part answerable to its own charter.
 
 **It is not the agent's to reach.** The harness reads state for its own
 assembly and its loop's decisions, and the model receives only what the loop
-serves it as composed context, the same wall `weaver-harness-PRD` section 5
+serves it as composed context, the same wall `weaver-coordinator-PRD` section 5
 holds for the trace. There is no model-facing read path and no tool that opens
 one. **The agent never reaches its own raw trace or its save points**, per the
 operator's ruling of 2026-10-02: a save point is a file the member writes in its
@@ -169,7 +169,7 @@ own room, which the agent's uid cannot enter, and admin publishes as root into
 
 The seam is the apex's own prescription read literally: a schema extension plus
 a new socket and contract. State crosses a process line from the harness under
-`weaver-harness-state-contract`, initiator first in the name because the
+`weaver-coordinator-state-contract`, initiator first in the name because the
 harness asks and state answers, on a Unix socket that authenticates its peer
 per the first invariant. Two kinds of traffic and no third: the tee's
 distillate flowing in as the harness applies its filter, and served answers
@@ -219,7 +219,7 @@ point a load restores. No tail
 replays on top of a save point by default. A tail landing on a stamped position is a
 door the contract does not yet say, and section 5 names that contract as owed.
 
-Membership of `weaver-harness`'s domain carries nothing else, per apex
+Membership of `weaver-coordinator`'s domain carries nothing else, per apex
 section 5.4: membership is never process topology, and this member
 crossing a process line while the trace links in-process is two right answers
 to two different questions. The trace must be unreachable by the agent and is
@@ -241,7 +241,7 @@ cannot reach, it is written without a path the agent holds, and it is rebuildabl
 a record the agent cannot reach either. Which sessions an answer reaches is the
 asking loop's to say, the store holding one database for the agent and no boundary of
 its own between its sessions, and the asks standing today keep the session bound their
-definitions carry, per `weaver-harness-state-contract` section 2. The memory leg, which
+definitions carry, per `weaver-coordinator-state-contract` section 2. The memory leg, which
 will read from these save points, is still out, and nothing here lays in for it: no
 export
 surface a future act would wish existed, per the no-reserved-slots rule.
@@ -269,7 +269,7 @@ kind, and sequence crossing on every distilled event so no election can produce 
 unattributable row, and the election ranges over payload keys alone, with three
 exceptions in `weaver-trace-PRD` section 11: the identity prefix, ruled 2026-09-04 and
 stated below, a restored message, ruled 2026-09-26, and a state write, a value a loop
-wrote, as of `weaver-harness-loop-contract` version 3. An elected kind with no payload
+wrote, as of `weaver-coordinator-loop-contract` version 3. An elected kind with no payload
 keys is a meaningful election, because presence itself is state. **The default election
 is the envelope of every kind and nothing more**, the operator electing payload keys on
 top of it, so a deployment that elects nothing still holds the session's shape - what
@@ -386,7 +386,7 @@ produces, and `weaver-state-Spec` section 5 names the instrument that holds them
 State lives in this member's process, apart from the models, so a save point restores
 while the agent stays loaded: the member's in-memory store is replaced from it, the SPU
 stays resident with its decoder and classifier untouched, and the hot KV cache is
-flushed with `keep = 0` through `weaver-harness-spu-decode-contract`'s existing cut,
+flushed with `keep = 0` through `weaver-coordinator-spu-decode-contract`'s existing cut,
 which clears everything but the identity prefix, permanent from open to release, and the
 next turn's context comes from the restored state. A larger cut that keeps a prefix the
 save point and the live context share is the loop's choice through the same two calls,
@@ -395,7 +395,7 @@ it needs the SPU session closed and reopened with the new prefix, one prefix rec
 with the weights resident, never a model reload. The trace records the restore, by
 digest, and the flush. **The live restore is A5's**, with the decode seam's `Reopen`,
 under the operator's ruling of 2026-10-06 on #1 that a restore is a reload of state: the
-`restore` ask that once carried it on `weaver-harness-state-contract` is retired on the
+`restore` ask that once carried it on `weaver-coordinator-state-contract` is retired on the
 operator's ruling of 2026-10-08 on #99, and until A5 lands a restore happens only at a
 load, through the descriptor below.
 
@@ -409,7 +409,7 @@ load onward.
 
 **The store is a port, and one engine stands behind it.** This crate's custody holds no
 opinion about a query language, and the seam to the harness names asks and never a
-query, which `weaver-harness-state-contract` already holds: what crosses the seam is
+query, which `weaver-coordinator-state-contract` already holds: what crosses the seam is
 the same whatever answers it, and the only place this crate spells a database is the
 port that integrates one. **The engine is sqlite, embedded and in memory**, on the
 operator's ruling of 2026-10-02 on issue #1, and its ground is the election of
@@ -423,7 +423,7 @@ organ is, per `weaver-agent-PRD` section 6.
 **The service engine is retired**, reversing the ruling of 2026-09-04 and its
 confirmation of 2026-09-30 on #38, on the operator's ruling of 2026-10-02, because
 local-first means one embedded database per agent. **The store sits behind
-`weaver-harness-state-contract`, the embedded engine is this local-first deployment's
+`weaver-coordinator-state-contract`, the embedded engine is this local-first deployment's
 implementation of it, and another deployment may implement the same contract with
 another engine**, on the operator's ruling of 2026-10-05 (#86). What the
 service engine was elected to buy, a queryable structure that similarity, ranking and
@@ -479,7 +479,7 @@ today.
   under a contract that does not exist, or the edge coming off.
   **H2's "No dependency on a sibling" stands unanswered against this pair, and this
   charter does not answer it.** That crate is this crate's sibling, both declaring a
-  `parent` edge to `weaver-harness`. Two readings were put and neither settles it.
+  `parent` edge to `weaver-coordinator`. Two readings were put and neither settles it.
   One is that the bar is domain membership, which Document Format section 2 refuses:
   membership "is not a visibility rule, a Cargo boundary, or a claim about who may
   depend on what", and the records settle it instead. **That disposes of
@@ -508,7 +508,7 @@ today.
   from the crate's schema types (`src/main.rs`, `src/engine/sqlite.rs`).
 - **The schema extension.** Apex section 9's door names one and this charter
   does not write it: the shape of the distillate the tee emits is settled with
-  `weaver-harness-state-contract`, because the schema is the seam's vocabulary
+  `weaver-coordinator-state-contract`, because the schema is the seam's vocabulary
   and a contract is a complete interface or it is not a valid contract. The
   store's internal shape is ruled at section 4 and is not this cell: what the
   seam carries and what the store holds are two facts, and only the first is
@@ -522,7 +522,7 @@ today.
   and the deployment's shape settled with the declaration act: the
   election is the laid schema file's `[election]`, shaped at
   `weaver-types-Spec` section 2.1, riding the enter directive per
-  `weaver-admin-harness-contract`, absent meaning section 4's ruled
+  `weaver-admin-coordinator-contract`, absent meaning section 4's ruled
   default.
 - **A further engine.** The port admits an engine by an integration of its
   own, and the previous program's graph store is the one most likely to ask,
@@ -545,9 +545,9 @@ today.
   deliberately unshaped until its first asker, which is the fault
   emission's own pattern on the decode seam. The context-injection loop
   arrived and the surface was elected in its act against its real ask: the
-  vocabulary in `weaver-harness-state-contract` section 2, the
+  vocabulary in `weaver-coordinator-state-contract` section 2, the
   representation in `weaver-state-Spec` section 4.
 - **What a control loop's ask looks like. Closed 2026-08-19.** The loop
   is the laid loop in the harness's seat, so its asks ride the
   harness's end of the seam, and the calling shape landed where the loop
-  surface is: the seat's state port, `weaver-harness-Spec` section 6.
+  surface is: the seat's state port, `weaver-coordinator-Spec` section 6.

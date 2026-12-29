@@ -1,4 +1,4 @@
-"""weaver_board: the loop's end of the loop seam, per weaver-harness-loop-contract
+"""weaver_board: the loop's end of the loop seam, per weaver-coordinator-loop-contract
 (docs/crates/contracts/ in this repository). Standard library only.
 
 A wire file's on_turn(board, text) asks the harness through the Board it is handed, one

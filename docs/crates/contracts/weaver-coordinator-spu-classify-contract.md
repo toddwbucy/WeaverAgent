@@ -1,4 +1,4 @@
-# weaver-harness / weaver-spu - classify contract
+# weaver-coordinator / weaver-spu - classify contract
 
 **Status:** MERGED. Cut with the classifier act of `weaver-spu-PRD` section 15,
 per apex section 10, and merged on the human's call like every document, the
@@ -9,7 +9,7 @@ act. The residency and token seams keep their own contracts and no document of
 the three restates another.
 
 **Date filed:** 2026-08-19
-**Document ID:** `weaver-harness-spu-classify-contract`
+**Document ID:** `weaver-coordinator-spu-classify-contract`
 **Parent:** `weaver-agent-PRD`, invariant 5.3
 **Editorial:** Per the Working Rules.
 **Landing PR:** #53
@@ -20,7 +20,7 @@ the three restates another.
 
 The agreement over the label seam: how the harness's content reaches the
 classify artifact and how the scored labels return, what each party may rely
-on, and how it fails. It is read alongside `weaver-harness-PRD` and
+on, and how it fails. It is read alongside `weaver-coordinator-PRD` and
 `weaver-spu-PRD` section 15, and none of the three is complete without the
 others.
 
@@ -42,31 +42,31 @@ this seam needs are stated in section 1 as its own, and the organ envelope
 does not cross here.
 
 ```graph
-node: weaver-harness-spu-classify-contract
+node: weaver-coordinator-spu-classify-contract
 kind: document
 
 edge: party
-from: weaver-harness-spu-classify-contract
-to: weaver-harness
+from: weaver-coordinator-spu-classify-contract
+to: weaver-coordinator
 
 edge: party
-from: weaver-harness-spu-classify-contract
+from: weaver-coordinator-spu-classify-contract
 to: weaver-spu
 
 edge: draws
-from: weaver-harness-spu-classify-contract
+from: weaver-coordinator-spu-classify-contract
 to: label-directive
 
 edge: draws
-from: weaver-harness-spu-classify-contract
+from: weaver-coordinator-spu-classify-contract
 to: label-answer
 
 edge: draws
-from: weaver-harness-spu-classify-contract
+from: weaver-coordinator-spu-classify-contract
 to: label-refusal
 
 edge: draws
-from: weaver-harness-spu-classify-contract
+from: weaver-coordinator-spu-classify-contract
 to: fault-report
 ```
 
@@ -267,7 +267,7 @@ this act. Owed beyond it, each named per G7: the label trio's definitions in
 the floor's act. The classify event kinds in `weaver-trace-PRD` section 3
 and their payloads in `weaver-trace-Spec`, per section 15.5's demand. The
 harness's papers, the fan-out arm and the seat's ask port, at the classifier
-code act's opening through `weaver-harness-Spec` section 6's front door. The
+code act's opening through `weaver-coordinator-Spec` section 6's front door. The
 declaration's classify binding beside the model binding, in the declaration's
 papers with the same code act. Until each lands, the owing is this
 document's and this section is where a reader finds it.

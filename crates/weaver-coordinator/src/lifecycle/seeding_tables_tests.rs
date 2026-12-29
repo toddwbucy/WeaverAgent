@@ -1,5 +1,5 @@
-//! Test-only: the tables form of the `Seeding` enter, per `weaver-harness-Spec`
-//! section 6.1 and `weaver-admin-harness-contract` section 3 (the operator's
+//! Test-only: the tables form of the `Seeding` enter, per `weaver-coordinator-Spec`
+//! section 6.1 and `weaver-admin-coordinator-contract` section 3 (the operator's
 //! ruling of 2026-12-16, OPEN-10): it names the lineage it restores, carries no
 //! prompt, clears the nine tables with one turnless `state.clear`, writes each
 //! table's rows and reads each back as this run's own write, and leaves naming
@@ -54,7 +54,7 @@ fn install(payload: weaver_types::EnterPayload, form: &str, read_back: ReadBack)
 }
 
 /// **A tables-form run restores, clears, writes and keeps the prompt**
-/// (`weaver-admin-harness-contract` section 3, T0 to W(k)): the member is
+/// (`weaver-admin-coordinator-contract` section 3, T0 to W(k)): the member is
 /// asked `restored` and answers the named lineage, the `load` names that
 /// lineage, then one turnless `state.clear` names the nine in their order,
 /// then one turnless `state.write` per table, each read back before the
@@ -230,7 +230,7 @@ fn a_tables_form_enter_is_judged_before_load() {
 }
 
 /// **An install that writes `queries` is judged by the rows it wrote**
-/// (`weaver-harness-Spec` section 6.1, `state-management-spec-15`
+/// (`weaver-coordinator-Spec` section 6.1, `state-management-spec-15`
 /// VB-QUERIES): the row the save point held does not prove and stops nothing,
 /// since the run replaces it; the clear names `queries` last; the member is
 /// asked `restored` again after the writes, and a row that does not prove
@@ -307,8 +307,8 @@ fn a_tables_form_read_back_refuses_a_restored_write() {
 }
 
 /// **A tables-form run whose restored prompt goes unread refuses
-/// `DescriptorsUnusable` after `load`** (`weaver-harness-Spec` section 6.1,
-/// T1, and `weaver-admin-harness-contract` section 3): a member that answers
+/// `DescriptorsUnusable` after `load`** (`weaver-coordinator-Spec` section 6.1,
+/// T1, and `weaver-admin-coordinator-contract` section 3): a member that answers
 /// `restored` and never `identity` leaves the run no prompt to keep, so the
 /// enter refuses with `load` and its `unload` recorded and no clear, no
 /// write and no `Left`.

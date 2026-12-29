@@ -1,9 +1,9 @@
-# weaver-harness / weaver-diagnostic - contract
+# weaver-coordinator / weaver-diagnostic - contract
 
 **Status:** MERGED. In `main` and the source of truth.
 
 **Date filed:** 2026-08-27
-**Document ID:** `weaver-harness-diagnostic-contract`
+**Document ID:** `weaver-coordinator-diagnostic-contract`
 **Editorial:** Per the Working Rules.
 **Landing PR:** #393
 
@@ -11,7 +11,7 @@
 
 ## Parties
 
-- **`weaver-harness`, the author.** Sole producer of diagnostic-trace content
+- **`weaver-coordinator`, the author.** Sole producer of diagnostic-trace content
   and the only caller. Decides what a replay is, when a pass opens and closes,
   and what outcome the pass reached. Holds every handle.
 - **`weaver-diagnostic`, the recorder.** Assigns ordering, produces canonical
@@ -33,20 +33,20 @@ and for the same reason, a rendering mechanism being linked and called rather
 than dialed.
 
 ```graph
-node: weaver-harness-diagnostic-contract
+node: weaver-coordinator-diagnostic-contract
 kind: document
 
 edge: party
-from: weaver-harness-diagnostic-contract
-to: weaver-harness
+from: weaver-coordinator-diagnostic-contract
+to: weaver-coordinator
 
 edge: party
-from: weaver-harness-diagnostic-contract
+from: weaver-coordinator-diagnostic-contract
 to: weaver-diagnostic
 ```
 
 Nothing here points back at the seam. The seam is an edge declared once in
-`weaver-harness-PRD` section 4 with this contract named in its `via` field,
+`weaver-coordinator-PRD` section 4 with this contract named in its `via` field,
 per `weaver-diagnostic-PRD` section 6's rule that this crate is named by an
 edge and declares none.
 
@@ -61,7 +61,7 @@ someone checked and an absent group is silence.
 this seam carrying conversation messages in whatever shape that crate
 defines, and this contract does not redefine them. The harness draws it and
 the recorder does not, those payloads being opaque to the recorder on the
-precedent `weaver-harness-trace-contract` sets, so the name crosses in one
+precedent `weaver-coordinator-trace-contract` sets, so the name crosses in one
 direction only.
 
 **From `weaver-types`.** Nothing. The clause is present with that answer
@@ -90,27 +90,27 @@ crates and touches no third.
 
 ```graph
 edge: draws
-from: weaver-harness-diagnostic-contract
+from: weaver-coordinator-diagnostic-contract
 to: message-model
 
 edge: draws
-from: weaver-harness-diagnostic-contract
+from: weaver-coordinator-diagnostic-contract
 to: diagnostic-trace
 
 edge: draws
-from: weaver-harness-diagnostic-contract
+from: weaver-coordinator-diagnostic-contract
 to: diagnostic-event-kind-set
 
 edge: draws
-from: weaver-harness-diagnostic-contract
+from: weaver-coordinator-diagnostic-contract
 to: diagnostic-payload-shapes
 
 edge: draws
-from: weaver-harness-diagnostic-contract
+from: weaver-coordinator-diagnostic-contract
 to: replay-outcome
 
 edge: draws
-from: weaver-harness-diagnostic-contract
+from: weaver-coordinator-diagnostic-contract
 to: diagnostic-failure-vocabulary
 ```
 
@@ -165,7 +165,7 @@ difference that matters.** `weaver-trace` holds the run's events in RAM
 because the harness reasons over the present turn, per that crate's
 section 4. A replay's present is the record it reads from, which lives in
 `weaver-state`'s holdings and reaches the loop through the replay ask of
-`weaver-harness-state-contract`, so a second in-RAM copy here would hold what
+`weaver-coordinator-state-contract`, so a second in-RAM copy here would hold what
 the loop already has by another road. The recorder therefore lands its
 rendering in one place and the acknowledgment is the sequence.
 
@@ -208,7 +208,7 @@ rendering in one place and the acknowledgment is the sequence.
 - **One rendering.** The bytes the sink receives are rendered once, so two
   readings of one event are byte-identical.
 - **No content judgment.** The recorder validates shape and never meaning,
-  which is the same division `weaver-harness-trace-contract` section 4
+  which is the same division `weaver-coordinator-trace-contract` section 4
   draws: a payload well formed as octets and matched to its kind is admitted
   whatever it says.
 
@@ -226,7 +226,7 @@ recorder reports it once, named, and the harness authors no more into a
 record that cannot receive: a diagnostic run whose record died has lost the
 product it exists to make, and continuing would compute a replay nobody can
 read. What the harness does with that is its own, per
-`weaver-harness-Spec`, and this seam requires only that the failure is named
+`weaver-coordinator-Spec`, and this seam requires only that the failure is named
 rather than swallowed.
 
 **A pass that stops before completion leaves an unclosed bracket, and that is the
@@ -257,7 +257,7 @@ withdraw, replace or duplicate that earlier accepted event.
 - Neither party names the sink. Admin's start step connects to the
   weaver-admin service's intake and hands the connected socket down, the
   same for every run, per `weaver-admin-Spec` section 5, and the recorder
-  holds a handle and never a path, on the same ground `weaver-harness-PRD`
+  holds a handle and never a path, on the same ground `weaver-coordinator-PRD`
   section 5 holds it for the serving record.
 
 ## 7. Change protocol

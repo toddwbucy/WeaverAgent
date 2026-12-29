@@ -21,7 +21,7 @@ line sent also carries `sent_sha256`, the sha256 of the text sent, which checks 
 against the `request` of that turn's `turn.started`. Tasks of the configuration that send
 the same text are named on standard error before the first send, and the run goes on.
 
-The agent runs the bare loop (`docs/crates/weaver-harness/Loops/bare-loop.md`) with
+The agent runs the bare loop (`docs/crates/weaver-coordinator/Loops/bare-loop.md`) with
 nothing seated, and its declaration's `max-tokens-per-turn` is `--budget`. The driver
 cannot see that cap; it records `--budget` on every line, and the run's record holds
 the declaration.

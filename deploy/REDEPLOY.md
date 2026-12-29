@@ -66,7 +66,7 @@ nothing else.
 | The agent's own folder, where the operator's first `weaver-admin install-loop` lays the loop folder `loop/` with up to 8 loops by name, each `<name>.py` beside its cap file `<name>.cap` (`weaver-admin-Spec` section 4); no default loop is laid, so a new agent's folder holds none | `/etc/weaver/<name>/` (root:root 0755) | create-agent, once the agent is admitted |
 | Members: `worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service weaver-runner`, the last named by the record's `runner-binary`, beside `runner-interpreter`, the pinned interpreter's one file under `<prefix>/lib/weaver-runner-python/`, whose tree these scripts do not lay (`weaver-admin-Spec` section 9) | `<prefix>/bin/` | bootstrap, update-stack |
 | The weaver-admin service's units, `weaver-admin.socket` (the socket `/run/weaver-admin.sock`, `weaver-admin:weaver-admincon 0660`) and `weaver-admin.service` (under the weaver-admin account, `KillMode=process`, `LimitNOFILE=8192:8192`, logging its `RLIMIT_NOFILE` in one journal line at start), rendered from `deploy/units/` with `<prefix>/bin`, enabled and started where both box accounts stand, and otherwise by the first agent's creation (`weaver-admin-operator-contract` section 8) | `/etc/systemd/system/` (root 0644) | bootstrap and update-stack lay them, and install-carry from a carry set's `units/` (section 3a), and each enables and starts them where both box accounts stand. Otherwise create-agent enables and starts them. create-agent restarts a running service. decommission's purge disables, stops and removes them with the box's accounts (section 2) |
-| The loop runner: `runner.py`, `weaver_board.py` and `grant`, no loop among them, since none ships with the stack (an update removes the `default-wires.py` an earlier stack laid), the grant computed on the box from the interpreter that stands (`WEAVER_LOOP_PYTHON`, default `/usr/bin/python3`), and the empty pycache folder beside it (`weaver-harness-Spec` section 2.5) | `<prefix>/lib/weaver-loop/` and `<prefix>/lib/weaver-loop-pycache/` (root:root 0755, files 0644) | bootstrap, update-stack, and install-carry from a carry set's `loop/`, the grant computed on the run box (section 3a) |
+| The loop runner: `runner.py`, `weaver_board.py` and `grant`, no loop among them, since none ships with the stack (an update removes the `default-wires.py` an earlier stack laid), the grant computed on the box from the interpreter that stands (`WEAVER_LOOP_PYTHON`, default `/usr/bin/python3`), and the empty pycache folder beside it (`weaver-coordinator-Spec` section 2.5) | `<prefix>/lib/weaver-loop/` and `<prefix>/lib/weaver-loop-pycache/` (root:root 0755, files 0644) | bootstrap, update-stack, and install-carry from a carry set's `loop/`, the grant computed on the run box (section 3a) |
 | The agent's shell (#29): the static `busybox` and its applet list `busybox.applets` | `<prefix>/bin/` (root 0755 and 0644), named by the record's `shell-binary` | bootstrap, update-stack |
 | Engine libraries `libggml*`, `libllama.so*` (never `libllama-common`, which no member links) | `<prefix>/lib/`, reached by `/etc/ld.so.conf.d/weaver.conf` and named by the record's `library-path`, which admin sets as the worker's `LD_LIBRARY_PATH` | bootstrap, update-stack |
 | Model artifacts, hash-pinned | `<prefix>/models/` | operator, by hand |
@@ -112,7 +112,7 @@ unknown field. The checks recognize the published paths and filenames, not the
 language of an arbitrarily renamed executable. **The loop runner is not a retired
 track**: it runs a wire file root lays in the agent's loop folder, under the launcher's
 walls, and the stack lays it under `<prefix>/lib/weaver-loop/` (the table above,
-`weaver-harness-Spec` section 2.5). The operator inventories any
+`weaver-coordinator-Spec` section 2.5). The operator inventories any
 custom deployment paths as part of the transition.
 
 For a box carrying either Python track, use the decommission, archive, purge and
@@ -429,7 +429,7 @@ What it does, so the log can say which step a failure was at:
    compiler that links statically, python3, and curl unless `BUSYBOX_TARBALL` names
    the tarball), before the long build rather than after it.
 2. Names the tree: the git revision, or `nogit-<lockfile sha>` on a tree without git.
-3. `cargo test --release --locked -p weaver-trace -p weaver-harness -p weaver-state
+3. `cargo test --release --locked -p weaver-trace -p weaver-coordinator -p weaver-state
    --features weaver-state/sqlite`. The selection is the
    crates the stack runs, with the store engine's feature on, so the engine an agent
    elects is tested before it is installed. A
@@ -715,7 +715,7 @@ units with the box's accounts (section 2), and installs afresh as below.
 **The grant is the run box's.** It is computed once, at the install, from the
 interpreter that stood then. An interpreter replaced since (a distribution upgrade that
 moves Python or its libraries) leaves the grant stale, and the launcher refuses every
-load against it (`weaver-harness-Spec` section 2.5). A carried box takes no
+load against it (`weaver-coordinator-Spec` section 2.5). A carried box takes no
 `update-stack.sh`, so the way to a fresh grant there is the take-down and a fresh
 install below.
 

@@ -42,7 +42,7 @@ what it holds is what the rows need, and no more.
   is written on a `model.measurement` event too: a record of that shape lets one turn
   pass the 8 MiB room (B11's condition).
 - **A graceful leave runs its wind-down turn** before its `unload` record
-  (`weaver-harness-Spec` section 6): one turn the harness asks itself, which may begin
+  (`weaver-coordinator-Spec` section 6): one turn the harness asks itself, which may begin
   while the agent is held, under the leave's deadline. A forced leave runs none.
 - **A leave whose records cannot be written** within `UNLOAD_BOUND` is refused
   `DescriptorsUnusable` (section 8.5.5). Its records are forfeited, the line already
@@ -100,7 +100,7 @@ BUSY_WAIT = 5.0
 # The stub SPU's budget for the emission and the pad together (tools/spu-stub).
 STUB_BUDGET = 8_126_464
 TWICE_PAST = None
-# The harness's wind-down request (weaver-harness-Spec section 6), its first words.
+# The harness's wind-down request (weaver-coordinator-Spec section 6), its first words.
 WIND_DOWN = "The agent is unloading now."
 WIND_DOWN_TURN = [{"kind": "turn.started", "payload": {"request": WIND_DOWN}},
                   {"kind": "message.user", "text": WIND_DOWN},

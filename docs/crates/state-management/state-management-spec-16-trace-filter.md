@@ -27,7 +27,7 @@ the same day:
 - The tee's election picks payload members of each kind into the store's `event` and
   `field` rows (`weaver-trace-Spec` section 11, `weaver-state-Spec` section 4).
 - A named append fills a declared table only when an action fires it or a loop names it
-  (`weaver-harness-loop-contract` section 2.2, `change_state`). The member lands
+  (`weaver-coordinator-loop-contract` section 2.2, `change_state`). The member lands
   it and holds its outcome for the `append` ask (`weaver-state-Spec` section 4,
   `state-management-spec-15` VB-APPEND). The behaviour rows and the lookup that fire it
   belong to act S15-C, and before then a `state.append` is a loop's alone.
@@ -88,7 +88,7 @@ copy = [
   lays one, and the parse judges the kind against it. The floor links no trace crate, so
   a harness test pins `TRACE_KINDS` to the trace's kinds (`weaver-trace-Spec` section
   3), and the harness judges each rule's kind again at the enter as the backstop
-  (`weaver-harness-Spec` section 6.1). So a misspelled kind never lays, and never stands
+  (`weaver-coordinator-Spec` section 6.1). So a misspelled kind never lays, and never stands
   a rule that silently matches nothing. It names none of these: - `save_point` and
   `admin.act`, which the tee never carries; - `state.write`, `state.append`,
   `state.change`, `state.remove`, `state.clear` and `state.filtered`, which are
@@ -225,7 +225,7 @@ frame's, and so does one absent from a frame past `CARRYING_ELECTED_BOUND` (TF-C
 line, feeds the tee, and enqueues the line to the record's sink whatever the feed did
 (`weaver-trace-Spec` sections 5 and 11). The tee never blocks the turn path
 (`weaver-trace-Spec` section 11), the rules run in another process after the feed, and a
-dead member costs the distillate and never the turn (`weaver-harness-state-contract`
+dead member costs the distillate and never the turn (`weaver-coordinator-state-contract`
 section 5). So no rule can lose, change or delay a trace line. No one frame a rule adds
 to detaches the tee, and a burst of them can (TF-CARRY).
 
@@ -501,12 +501,12 @@ Written in the same pull request as this Spec:
   4, the rules run at landing (TF-RUN, TF-ROW), carried pairs land as no field row, the
   holding, the gap, `through` and the `filtered` ask (TF-RECORD), and the order of trust
   with `filter`, which marks a query that reads a rule's table.
-- `weaver-harness-state-contract` section 2: the `filtered` ask.
+- `weaver-coordinator-state-contract` section 2: the `filtered` ask.
 - `weaver-trace-PRD` section 3.1: the charter's table and count catch up to thirty-six.
 - `weaver-trace-Spec` section 3: the `state.filtered` kind, the world's text in state
   through a rule, and `filter` as a row's mark that no record carries; section 5, its
   turn rule; section 11, `carried`, its bound and `elided` (TF-CARRY).
-- `weaver-harness-Spec` section 4: when the harness asks, what it records, and the tee's
+- `weaver-coordinator-Spec` section 4: when the harness asks, what it records, and the tee's
   loss. Section 6.1: the enter's judgment of each rule's kind.
 - `weaver-admin-Spec` section 4: the inventory resolves `carried`, and Install state
   refuses a rule's table.

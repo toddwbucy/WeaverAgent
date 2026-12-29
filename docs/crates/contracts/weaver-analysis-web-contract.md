@@ -272,7 +272,7 @@ it per `weaver-spu-Spec` section 6, so what remains is the prefix and only the p
 drain that opened later would take some later turn's floor for the prefix and name a
 wrong position with a right-looking number, and it is absent where the first generation
 carries no closing count or no measurement, each member absent on its own terms. A
-restoring run's prefix includes what the load restored, per `weaver-harness-Spec`
+restoring run's prefix includes what the load restored, per `weaver-coordinator-Spec`
 section 8, and the figure says so by being larger, which is what a whole-run arm's
 branch position needs it to say. Every entry repeats it as every entry repeats the
 weights hash, so a run's generations agree on it as they do on the session, and a run

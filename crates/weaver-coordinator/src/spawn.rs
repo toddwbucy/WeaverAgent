@@ -3,7 +3,7 @@
 //! conforms: harness-organ-ends-from-descriptor-three
 //! conforms: harness-child-flag-clear-unconditional
 //!
-//! The organ fork, per `weaver-harness-Spec` section 2.2. Between fork and
+//! The organ fork, per `weaver-coordinator-Spec` section 2.2. Between fork and
 //! exec the child performs six calls, `prctl`, `getppid`, `_exit` where the
 //! parent is gone, `dup2`, `fcntl`, and `execve`, and nothing else: all six
 //! are async-signal-safe, and the bound is the safety argument rather than a
@@ -61,7 +61,7 @@ pub unsafe fn fork_organ(
     argv.push(program.as_ptr());
     argv.extend(arguments.iter().map(|argument| argument.as_ptr()));
     argv.push(std::ptr::null());
-    // **The organ starts as the agent is constituted**, per `weaver-harness-Spec`
+    // **The organ starts as the agent is constituted**, per `weaver-coordinator-Spec`
     // section 2.2 and the operator's ruling of 2026-10-01: the worker's
     // environment, which admin's start step composes for it, with each
     // override the caller names replacing any inherited value of that name.
@@ -194,7 +194,7 @@ pub fn organ_environment(
 }
 
 /// The worker's end of an organ's stderr: a tee that loses the journal
-/// nothing, and the retained last typed line, per `weaver-harness-Spec`
+/// nothing, and the retained last typed line, per `weaver-coordinator-Spec`
 /// section 2.2 and issue #360.
 ///
 /// The reader thread copies every line through to the worker's own stderr,
@@ -277,7 +277,7 @@ impl LastWord {
 }
 
 /// **The longest line the last word's reader holds**, newline included
-/// (`weaver-harness-Spec`, the last word). Past it the reader keeps and tees
+/// (`weaver-coordinator-Spec`, the last word). Past it the reader keeps and tees
 /// the first bound's bytes, ends them with a newline, and drops the rest of
 /// the line without holding it, so no organ's line, the loop runner's among
 /// them, decides how much the worker holds or writes to its log. It holds for

@@ -1,9 +1,9 @@
 //! conforms: harness-dev-boundary-in-the-filesystem
 //!
-//! The worker composition root, framework whole, per `weaver-harness-Spec`
+//! The worker composition root, framework whole, per `weaver-coordinator-Spec`
 //! sections 1 and 6: it composes loop 0, and every serving run's loop is the
 //! Python process its enter names (section 2.5), composing through the same
-//! seat over `weaver-harness-loop-contract`. No loop is compiled into this
+//! seat over `weaver-coordinator-loop-contract`. No loop is compiled into this
 //! binary.
 //!
 //! This bin target compiles as its own crate linking the library, which is
@@ -14,17 +14,17 @@
 //! socket path to bind, the SPU binary, the gate binary, then the
 //! deployment's construction parameters as named flags. No argument carries
 //! an identity: the system prompt is state, seated at the open from the state
-//! member's answer, per `weaver-harness-Spec` section 6.1.
+//! member's answer, per `weaver-coordinator-Spec` section 6.1.
 
 use std::process::ExitCode;
 
-use weaver_harness::{Harness, LoopLaunch, OrganBinaries, OrganParameters, bind_coordination};
+use weaver_coordinator::{Harness, LoopLaunch, OrganBinaries, OrganParameters, bind_coordination};
 
 fn main() -> ExitCode {
-    // **The first act, before any thread or fork**, per `weaver-harness-Spec`
+    // **The first act, before any thread or fork**, per `weaver-coordinator-Spec`
     // section 2.2: the run lock the start step handed across the exec is
     // marked close-on-exec and kept for life.
-    if let Err(error) = weaver_harness::keep_start_step_descriptors() {
+    if let Err(error) = weaver_coordinator::keep_start_step_descriptors() {
         eprintln!("worker: an inherited descriptor could not be made close-on-exec: {error}");
         return ExitCode::FAILURE;
     }
@@ -48,7 +48,7 @@ fn main() -> ExitCode {
     let mut loop_grant: Option<std::path::PathBuf> = None;
     while let Some(argument) = args.next() {
         match argument.as_str() {
-            // **The gate's socket in its door**, per `weaver-harness-Spec`
+            // **The gate's socket in its door**, per `weaver-coordinator-Spec`
             // section 3: admin lays the door and names the path, and the
             // worker never derives it from the coordination socket.
             "--gate-socket" => match args.next() {
@@ -76,7 +76,7 @@ fn main() -> ExitCode {
                 }
             },
             // **The loop's launcher and its grant file**, per
-            // `weaver-harness-Spec` section 2.5: handed together by admin
+            // `weaver-coordinator-Spec` section 2.5: handed together by admin
             // where the enter will carry a loop it found standing.
             flag @ ("--loop-launcher" | "--loop-grant") => match args.next() {
                 Some(value) if flag == "--loop-launcher" => loop_launcher = Some(value.into()),
@@ -144,7 +144,7 @@ fn main() -> ExitCode {
     // a serving run's load carries it beside the wire file and digest its
     // enter names, per `weaver-trace-Spec` section 3. A diagnostic run
     // authors no load.
-    match harness.serve(weaver_harness::LoopIdentity::compiled("worker")) {
+    match harness.serve(weaver_coordinator::LoopIdentity::compiled("worker")) {
         Ok(_) => ExitCode::SUCCESS,
         Err(fault) => {
             eprintln!("worker: service ended below the exchange layer: {fault:?}");

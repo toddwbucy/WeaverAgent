@@ -38,7 +38,7 @@ import wire
 MIB = 1024 * 1024
 EIGHT_MIB = 8 * MIB
 ROOM = 65536
-# The harness's wind-down request (`weaver-harness-Spec` section 6), its first words:
+# The harness's wind-down request (`weaver-coordinator-Spec` section 6), its first words:
 # a graceful leave's own turn, which no dialer asked.
 WIND_DOWN = "The agent is unloading now."
 # Admin's answer to a load or a leave its sink refused, as the floor writes

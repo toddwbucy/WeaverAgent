@@ -53,7 +53,7 @@ pub enum Binding {
     Diagnostic,
 }
 
-/// Where a pending leave stands among 3.0's states (`weaver-harness-Spec`
+/// Where a pending leave stands among 3.0's states (`weaver-coordinator-Spec`
 /// section 6, the graceful leave's items): draining (S4), winding down (S5),
 /// lowering and taking the save point (S6), releasing (S7).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -199,7 +199,7 @@ pub enum Response {
     SpuFaultForceGoesOn,
     /// The worker's next record fails and is latched, and service ends as an
     /// organ death the record cannot hold, the run unwinding to S8b
-    /// (`weaver-harness-Spec` section 4).
+    /// (`weaver-coordinator-Spec` section 4).
     ServiceDeathEndsService,
 }
 

@@ -33,7 +33,7 @@ impl GrantedFor for GrantedTools {
 }
 
 /// **A call is sent on the lesser of its own clock and the turn's remainder**
-/// (`weaver-harness-Spec` section 6), whole milliseconds rounded down, and on
+/// (`weaver-coordinator-Spec` section 6), whole milliseconds rounded down, and on
 /// none with less than a second left, at both ends of the range a declaration
 /// has. The refusal names the turn's seconds and is under the least answer
 /// bound.
@@ -93,7 +93,7 @@ fn a_call_is_sent_on_the_lesser_clock() {
 }
 
 /// **The refusal for the turn's time keeps to the least answer bound**
-/// (`weaver-harness-Spec` section 6, the operator's approval of 2026-12-25),
+/// (`weaver-coordinator-Spec` section 6, the operator's approval of 2026-12-25),
 /// counted as the JSON string the model is given it in, the lead words
 /// included, at both ends of `turn-tool-seconds`'s range: no gate cuts it, so
 /// its words must fit.
@@ -121,7 +121,7 @@ fn the_refusal_for_the_turns_time_keeps_to_the_least_answer_bound() {
 
 /// **The words set before an outcome's text take at most the floor's
 /// `TOOL_ANSWER_LEAD`**, spelled as the answer is counted
-/// (`weaver-harness-Spec` section 6): for every outcome and cause that
+/// (`weaver-coordinator-Spec` section 6): for every outcome and cause that
 /// carries the gate's text, whether or not the gate sends that pair, and the
 /// longest takes all of them. A result gains none.
 ///

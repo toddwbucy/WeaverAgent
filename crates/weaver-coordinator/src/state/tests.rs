@@ -3,7 +3,7 @@ use super::*;
 mod diagnostic_writes;
 
 /// **The answer bound is the contract's one number**, per
-/// `weaver-harness-state-contract` section 3: one mebibyte, which the
+/// `weaver-coordinator-state-contract` section 3: one mebibyte, which the
 /// member's `ANSWER_BOUND` in `weaver-state` holds as the same number
 /// under its own watch, the two crates seeing neither's constant. A
 /// change to either without the other is the defect this pins.
@@ -60,7 +60,7 @@ fn the_shape_answer_parses_whole_or_not_at_all() {
     }
 }
 
-/// **The read answer parses whole or not at all** (`weaver-harness-state-contract`
+/// **The read answer parses whole or not at all** (`weaver-coordinator-state-contract`
 /// section 2, the eighth ask): a found value is kept as the raw JSON that
 /// crossed, its members unsorted and its numbers as spelled, and the
 /// not-found frame is the absence, and a found answer names the write the
@@ -121,7 +121,7 @@ fn the_read_answer_parses_whole_or_not_at_all() {
 }
 
 /// **A found read's run is held to a run id's bound** (#764,
-/// `weaver-harness-state-contract` section 2, the bound `weaver-state-Spec`
+/// `weaver-coordinator-state-contract` section 2, the bound `weaver-state-Spec`
 /// section 3 sets on a stamp's run): a run of 128 printable ASCII bytes, the
 /// two characters JSON escapes among them, is found, and a run of 129 bytes,
 /// or one holding a byte outside printable ASCII, is malformed and answers
@@ -221,7 +221,7 @@ fn the_grants_ask_reads_the_surface_whole_or_not_at_all() {
 }
 
 /// **The two save-point asks cross and their answers parse whole or
-/// not at all**, per `weaver-harness-state-contract` section 2:
+/// not at all**, per `weaver-coordinator-state-contract` section 2:
 /// `restored` answers a stamp, nothing, or a refusal, and a body that is
 /// none of the three is malformed; `snapshot` answers the five stamp
 /// members. Each ask is spelled as the contract spells it. The live
@@ -379,7 +379,7 @@ fn the_save_point_asks_cross_and_parse() {
     );
 }
 
-/// **The identity material's one source**, per `weaver-harness-Spec`
+/// **The identity material's one source**, per `weaver-coordinator-Spec`
 /// section 6.1 on the ruling of 2026-10-06: an empty answer is an agent
 /// not yet seeded and opens with no prefix, a prefix rebuilds from its
 /// pairs, and a half-read one refuses. Perturbation: skip the rebuild's
@@ -429,7 +429,7 @@ fn the_identity_material_has_one_source_and_one_rule() {
 }
 
 /// **A seated message's digest is over its text blocks joined in order**,
-/// per `weaver-harness-Spec` section 6.1 on the operator's ruling of
+/// per `weaver-coordinator-Spec` section 6.1 on the operator's ruling of
 /// 2026-11-18 (#617): the text the family renders for the message, so a
 /// prompt split across two blocks is named as the one text it renders as,
 /// and a one-block prompt by the sha256 of its text. Nothing seated is no
@@ -578,7 +578,7 @@ fn the_recall_answer_parses_under_its_own_name() {
 }
 
 /// **The replay ask crosses under its own name and reads the answer's
-/// shape back**, per `weaver-harness-Spec` section 6's 2026-08-24
+/// shape back**, per `weaver-coordinator-Spec` section 6's 2026-08-24
 /// clause: the wire ask is the contract's, the caller's bound is the
 /// wait, and the answer parses as the distillate's shape served back,
 /// envelope and pairs, whole or not at all. A frame under the recall's
@@ -618,7 +618,7 @@ fn the_replay_ask_crosses_and_its_answer_parses() {
 }
 
 /// **A replay answer has its own bound, and one past it answers its size**,
-/// per `weaver-harness-state-contract` section 3. Events of just under sixteen
+/// per `weaver-coordinator-state-contract` section 3. Events of just under sixteen
 /// mebibytes are read whole, a frame that names its size and the bound is read
 /// at once and leaves the seam standing, and an `identity` answer keeps the one
 /// mebibyte.
@@ -683,7 +683,7 @@ fn a_replay_answer_is_read_to_its_own_bound_and_past_it_by_its_size() {
 }
 
 /// **A missed snapshot leg leaves the seam alive and the next ask drains
-/// what arrived late**, per `weaver-harness-Spec` section 6 (Codex on
+/// what arrived late**, per `weaver-coordinator-Spec` section 6 (Codex on
 /// #94, round 4): the member answering past the bound costs the answer
 /// leg, the late answer and the part of a line behind it are drained at
 /// the retry, and the retry reads its own answer. Perturbation: keep the
@@ -762,7 +762,7 @@ fn a_missed_snapshot_leg_is_retried_over_a_drained_seam() {
 }
 
 /// **A late answer is dropped by its number, not by timing**, per
-/// `weaver-harness-Spec` section 6 (Codex on #94, round 10): the member
+/// `weaver-coordinator-Spec` section 6 (Codex on #94, round 10): the member
 /// answers the first ask only after the retry's ask has arrived, past
 /// the drain, then answers the retry; the harness reads past the answer
 /// carrying ask 1 to the one carrying ask 2 and acknowledges that one,
@@ -826,7 +826,7 @@ fn a_late_answer_is_dropped_by_its_number_and_the_retrys_is_read() {
 }
 
 /// **A late frame the drain cuts is discarded through its end** (#140;
-/// `weaver-harness-Spec` section 6): the member's late answer to ask 1
+/// `weaver-coordinator-Spec` section 6): the member's late answer to ask 1
 /// arrives split, its first part before the retry's drain (after the
 /// missed wait, or inside it) and the rest after the retry's ask, followed
 /// by the retry's own answer. The harness discards the rest through its
@@ -893,7 +893,7 @@ fn a_late_frame_split_across_the_drain_is_discarded_through_its_end() {
 }
 
 /// **A late `finished` frame of the ask before is dropped by its number
-/// while the retry's answer is awaited**, per `weaver-harness-Spec`
+/// while the retry's answer is awaited**, per `weaver-coordinator-Spec`
 /// section 6 (Codex on #94, round 11): the member finishes ask 1 only
 /// after the retry's ask arrived, past the drain, then answers ask 2;
 /// the harness drops the finished frame carrying ask 1 and reads ask
@@ -965,7 +965,7 @@ fn a_late_finished_frame_is_dropped_by_its_number_while_the_retry_is_awaited() {
 }
 
 /// **A late snapshot-protocol frame is never another ask's answer**,
-/// per `weaver-harness-Spec` section 6: the answer leg of snapshot ask
+/// per `weaver-coordinator-Spec` section 6: the answer leg of snapshot ask
 /// 1 misses, the seam settles, and only after the recall ask has
 /// arrived does the member send the late answer for ask 1 and then the
 /// recall's; the recall reads past the late frame to its own answer
@@ -1067,7 +1067,7 @@ fn a_restored_answer_past_the_small_bound_is_read() {
 }
 
 /// **The snapshot's answer leg has its own bound**, per
-/// `weaver-harness-Spec` section 6 on the operator's ruling of
+/// `weaver-coordinator-Spec` section 6 on the operator's ruling of
 /// 2026-10-08: a member that answers the snapshot two and a half seconds
 /// after the ask, past the small asks' two, is read as taken, the image
 /// being written before the answer. Perturbation: wait the answer leg
@@ -1218,7 +1218,7 @@ fn the_query_answer_is_one_of_its_three_forms() {
 /// **A full member frame reads**: the member's longest answer, a value at
 /// `QUERY_ANSWER_BOUND` with the mark `external`, is a 65,322-octet line, read
 /// here without its line feed as the seam's line wait hands it on, and a
-/// value one byte longer is malformed (`weaver-harness-state-contract`
+/// value one byte longer is malformed (`weaver-coordinator-state-contract`
 /// section 3). Perturbation: bound the value one byte short and the first
 /// assertion fails.
 #[test]
@@ -1399,7 +1399,7 @@ fn scripted(theirs: UnixStream, steps: Vec<&'static str>) -> std::thread::JoinHa
 }
 
 /// **A `filtered` answer carrying another ordinal is dropped, and a miss
-/// retires nothing** (`weaver-harness-Spec` section 4,
+/// retires nothing** (`weaver-coordinator-Spec` section 4,
 /// `state-management-spec-16` TF-RECORD): ask 1 misses its bound; the member
 /// then sends ask 1's answer late, behind ask 2, and ask 2 reads past it to
 /// its own.
@@ -1438,7 +1438,7 @@ fn a_late_filtered_answer_is_dropped_by_its_ordinal_and_the_next_is_read() {
     assert_eq!(peer.join().unwrap()[1], filtered_ask("r-1", 2, 0));
 }
 
-/// **The seam's one bound is two seconds** (`weaver-harness-Spec` section 4):
+/// **The seam's one bound is two seconds** (`weaver-coordinator-Spec` section 4):
 /// what a turn's next frame waits at most. Perturbation: give the ask another
 /// bound, and this fails.
 #[test]
@@ -1448,7 +1448,7 @@ fn the_filtered_asks_bound_is_the_small_asks() {
 }
 
 /// **A late `filtered` answer is dropped by its kind at every other ask**
-/// (`weaver-harness-Spec` section 6): after a missed ask, the grants ask and
+/// (`weaver-coordinator-Spec` section 6): after a missed ask, the grants ask and
 /// the snapshot's two legs each read past one to their own answer, though its
 /// ordinal is the snapshot's own.
 ///
@@ -1492,7 +1492,7 @@ fn a_late_filtered_answer_is_dropped_by_every_other_ask() {
 }
 
 /// **A line that is no numbered answer retires the seam at the `filtered` ask
-/// too** (`weaver-harness-Spec` section 4), and a retired seam sends nothing.
+/// too** (`weaver-coordinator-Spec` section 4), and a retired seam sends nothing.
 /// Perturbation: drop a malformed line as a late one, and the ask waits out
 /// its bound and the seam stands.
 #[test]

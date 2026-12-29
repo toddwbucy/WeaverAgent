@@ -1,4 +1,4 @@
-//! **The composition of a `Seeding` run**, per `weaver-harness-Spec` section
+//! **The composition of a `Seeding` run**, per `weaver-coordinator-Spec` section
 //! 6.1 and `weaver-admin-Spec` section 4 (the planning seat's decision of
 //! 2026-12-04, act 5): the harness on its real coordination listener and the
 //! real `weaver-state` member beside it, no SPU, no gate and no loop. A peer
@@ -11,7 +11,7 @@
 //! this test (`cargo build -p weaver-state --locked`, the default `sqlite`
 //! engine; the no-engine gate overwrites that binary), and a root dialer,
 //! which it gets by re-executing itself inside `unshare --map-root-user`. Run
-//! with `cargo test -p weaver-harness --test seeding_composition --locked --
+//! with `cargo test -p weaver-coordinator --test seeding_composition --locked --
 //! --ignored`. A watchdog bounds it at [`DEADLINE`]: past it, the members
 //! are killed and the instrument exits failed, as root or in the namespace.
 #![cfg(target_os = "linux")]
@@ -24,7 +24,7 @@ use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 
-use weaver_harness::{Harness, OrganBinaries, Outcome, bind_coordination};
+use weaver_coordinator::{Harness, OrganBinaries, Outcome, bind_coordination};
 use weaver_types::{
     ExchangeId, LifecycleAnswer, LifecycleDirective, MAX_ENVELOPE_BYTES, Opener, OrganEnvelope,
     Payload, Position,
@@ -277,7 +277,7 @@ fn escaped(prompt: &str) -> String {
 }
 
 /// The sealed memfd of `form`, as admin hands a state-form seed's entries
-/// (`weaver-admin-harness-contract` section 3).
+/// (`weaver-admin-coordinator-contract` section 3).
 fn sealed(form: &str) -> OwnedFd {
     use nix::fcntl::SealFlag;
     let memfd = nix::sys::memfd::memfd_create(
@@ -337,10 +337,10 @@ fn compose(
                 spu: "/nonexistent/spu".into(),
                 gate: "/nonexistent/gate".into(),
             },
-            weaver_harness::OrganParameters::default(),
+            weaver_coordinator::OrganParameters::default(),
         )
         .expect("listen");
-        harness.serve(weaver_harness::LoopIdentity::compiled(
+        harness.serve(weaver_coordinator::LoopIdentity::compiled(
             "seeding-composition",
         ))
     });

@@ -1099,7 +1099,7 @@ use name_rule::well_formed;
 
 /// The one inventory, called by both `validate` and `load`, so the two cannot
 /// drift.
-/// Stands the state member for this load, per `weaver-harness-state-contract`
+/// Stands the state member for this load, per `weaver-coordinator-state-contract`
 /// as ruled 2026-08-26 and `weaver-state-Spec` section 2: the custodian's
 /// territory sits on the operator's side of the wall the worker's identity
 /// cannot cross, so the party that opens the record's sink is the party that
@@ -1354,7 +1354,7 @@ fn member_groups(member: inventory::MemberAccount) -> [nix::libc::gid_t; 1] {
 /// **The arming, the one deliberate gift**, per `weaver-admin-Spec` section
 /// 6: `dup2` onto the member's fixed number, then an unconditional
 /// close-on-exec clear, because `dup2` onto the same number is a no-op that
-/// leaves the flag standing - the corner `weaver-harness-Spec` section 2.2
+/// leaves the flag standing - the corner `weaver-coordinator-Spec` section 2.2
 /// records - and a cleared flag on the armed number alone is what makes the
 /// inheritance an act at one site while the atomic flag stands everywhere
 /// else. Async-signal-safe throughout, per the pre-exec contract.
@@ -1399,7 +1399,7 @@ fn member_vector(
 }
 
 /// The digests of the organ binaries this crate starts and hands the worker,
-/// keyed by the binary's name, per `weaver-admin-harness-contract` section 3:
+/// keyed by the binary's name, per `weaver-admin-coordinator-contract` section 3:
 /// the worker the unit runs, the state member beside it where it stood, and
 /// the agent's own SPU and the gate the worker forks from the paths section 6
 /// hands it, per Spec section 9. Each is sha256 hex, and the empty string where
@@ -2257,7 +2257,7 @@ fn worker_uid(config: &ServiceConfig) -> Result<u32, channel::ChannelFault> {
 }
 
 /// **Observes the run through the harness's own word**, per Spec section 3
-/// and `weaver-admin-harness-contract` section 3, within the dial's bound and
+/// and `weaver-admin-coordinator-contract` section 3, within the dial's bound and
 /// the observation's.
 fn observe(config: &ServiceConfig) -> Result<Observation, LifecycleRefusal> {
     let mut coordination = match dial_worker(config) {
@@ -2828,7 +2828,7 @@ fn send_enter(
         .map(|entries| sealed_entries(&entries.canonical))
         .transpose()?;
     // **The laid schema's bytes ride after the entries** and before the act
-    // records (`weaver-admin-harness-contract` section 3), sealed as theirs.
+    // records (`weaver-admin-coordinator-contract` section 3), sealed as theirs.
     let schema = schema
         .map(|bytes| {
             acts::sealed_memfd(c"weaver-laid-schema", bytes).map_err(|why| {
@@ -2837,7 +2837,7 @@ fn send_enter(
             })
         })
         .transpose()?;
-    // **The handed act records ride last** (`weaver-admin-harness-contract`
+    // **The handed act records ride last** (`weaver-admin-coordinator-contract`
     // section 3), in a memfd sealed as the entries' is.
     let acts = acts
         .map(|canonical| {
@@ -3389,7 +3389,7 @@ fn enter_envelope(
                 wires: inventory.wires.clone(),
                 loops: inventory.loops.clone(),
                 // **The laid schema rides every enter whose inventory judged
-                // one** (`weaver-admin-harness-contract` section 3): the
+                // one** (`weaver-admin-coordinator-contract` section 3): the
                 // bytes' sha256 and count as read, and the declaration's
                 // version and origin, which the `load` event names. A
                 // diagnostic inventory judges none, so its enter names none.
@@ -4583,7 +4583,7 @@ impl LeaveAnswer {
 }
 
 /// **A refusal the harness answers after the unwind**, per Spec 3.0 (the
-/// conclusion: a leave refused in S7) and `weaver-harness-Spec` section 6:
+/// conclusion: a leave refused in S7) and `weaver-coordinator-Spec` section 6:
 /// the unwind runs whole, `unload` included, and its first refusal (the
 /// drain's `DescriptorsUnusable`, the lower's or a release's) is answered to
 /// every dialer at the seal, the worker exiting. The refusals a leave meets
@@ -5077,7 +5077,7 @@ impl LeaveDirected {
 /// Directs leave, graceful, forced or a rollback, and waits for its answer
 /// `window` from the send, the dial spending nothing of it, `Duration::MAX`
 /// waiting without a deadline. **The answer names
-/// the leave's save point**, per `weaver-admin-harness-contract` section 3, none
+/// the leave's save point**, per `weaver-admin-coordinator-contract` section 3, none
 /// where none was taken (a rollback, a run with no state to keep, or a forced
 /// leave whose save point missed), so the publication that follows carries the
 /// event's position.

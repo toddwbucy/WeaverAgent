@@ -1,5 +1,5 @@
 //! The loop's launcher, `weaver-loop-launch`, run as the worker runs it, per
-//! `weaver-harness-Spec` section 2.5: a probe in place of `runner.py`, run
+//! `weaver-coordinator-Spec` section 2.5: a probe in place of `runner.py`, run
 //! under the walls the launcher lays, beside the same probe run with none.
 //!
 //! **Root is the owner the launcher asks for.** The suite runs the launcher

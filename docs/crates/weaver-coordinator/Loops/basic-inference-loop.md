@@ -7,7 +7,7 @@ the crate charters per Document Format section 4, and a graph block here would
 duplicate a record that already has a home.
 
 **Document ID:** `basic-inference-loop`
-**Parent:** `weaver-harness-PRD`
+**Parent:** `weaver-coordinator-PRD`
 **Editorial:** Per the Working Rules.
 **Landing PR:** #181
 
@@ -24,15 +24,15 @@ simpler: the four cited rulings were made and never landed, so the Format's v0.6
 lands them and the `Loops/` entry in one act. The charters remain the decision
 record and this block is the register that traces the landing.
 
-1. **Stop is the fifth exchange.** `weaver-admin-harness-contract` section 3 gains
+1. **Stop is the fifth exchange.** `weaver-admin-coordinator-contract` section 3 gains
    a stop exchange, opened by admin, valid between enter and leave, answered with
    the turn's fate. Section 7's prohibition is re-scoped from reaching into a run
    to carrying work, aligning it with the rule section 3 already states. Section 4
    gains one ordering line. `weaver-admin-PRD` section 3 splits activity control
    across the seam, the harness executes the stop and admin conveys the operator's
-   intent. `weaver-harness-PRD` section 2's operator interrupt gains its citation.
+   intent. `weaver-coordinator-PRD` section 2's operator interrupt gains its citation.
    The turn-close kind set gains the stop reason, reaching `weaver-trace-PRD` and
-   `weaver-harness-trace-contract`. By the contract's own derivation rule the
+   `weaver-coordinator-trace-contract`. By the contract's own derivation rule the
    exchange also lands in its sections 5 and 6, supplies and failure.
 2. **OVERTURNED, and not citable.** The ruling that introduced the live view, a
    descriptor at enter carrying `QueryEvent` frames to a handle admin exposes, is
@@ -55,7 +55,7 @@ record and this block is the register that traces the landing.
 
 Two rulings of the subtraction batch join this register. **Ruling A** retires the
 live view, per the overturning above, reaching the coordination contract's enter
-payload, supplies, and vocabulary, `weaver-harness-PRD` sections 2, 4, and 5,
+payload, supplies, and vocabulary, `weaver-coordinator-PRD` sections 2, 4, and 5,
 `weaver-admin-PRD` sections 4.1, 6, and 8, the gate pair's fork enumerations, and
 this document. **Ruling B** retires the integrity witness: emission is a tee, the
 two copies are the same writes, downstream verification is the consumer's business
@@ -78,7 +78,7 @@ GPU-conflict rejection relocates from the load driver to SPU model admission, th
 no-auto-evict guarantee moving with the rejection rather than leaving with it. The
 ruling reaches `weaver-agent-PRD` section 6, `weaver-admin-PRD` sections 2 through 6
 with the load renumbered to seven steps, `weaver-spu-PRD` sections 2, 3, and 4.1,
-and `weaver-harness-spu-contract` sections 4 and 6. This document takes no content
+and `weaver-coordinator-spu-contract` sections 4 and 6. This document takes no content
 edit under it, the basic loop never reaching the device.
 
 One cell of v0.1 is deleted rather than carried: flush cadence for the durable
@@ -191,7 +191,7 @@ Admin's chartered verb set is load, unload, and validate, per `weaver-admin-PRD`
 section 4. This loop walks load and unload, adds the stop exchange, and never
 reaches validate, which starts no process and joins no loop. Three operator acts,
 then, all crossing at admin, carried by the exchanges of
-`weaver-admin-harness-contract` section 3, and all three are merged.
+`weaver-admin-coordinator-contract` section 3, and all three are merged.
 
 **This loop runs under a serving binding.** The kind that crosses in the enter
 declares the whole interior, Gate included, per `weaver-agent-PRD` section 6
@@ -225,7 +225,7 @@ closes with the stop reason marked, the run stays open, and the agent takes the 
 prompt.
 The harness answers with the turn's fate, aborted or nothing in flight, both clean
 closes. Stop is a turn-level interruption exposed on the run-level organ because
-the operator has no seat inside the gate exchange, and `weaver-harness-PRD`
+the operator has no seat inside the gate exchange, and `weaver-coordinator-PRD`
 section 2 already runs the loop until the model finishes or the operator
 interrupts it. This exchange is the channel that interrupt arrives on.
 
@@ -262,7 +262,7 @@ The trace is a recorder, not a bus. The harness hands it content and nothing
 downstream reads its input out of it. The decoder reads from the harness. The
 trace witnesses the traffic, it does not carry it.
 
-One emission, one rendering, two holders, per `weaver-harness-PRD` section 5 and the
+One emission, one rendering, two holders, per `weaver-coordinator-PRD` section 5 and the
 working-structure ruling of 2026-08-01. The harness authors each event once, the durable
 event schema is the only schema, and the working structure holds the same canonical
 NDJSON the stream carries, so nothing is derived and nothing can diverge. Admission
@@ -273,7 +273,7 @@ tune. It may never shed silently. A failing sink never slows the interior read, 
 turn path waits on the sink only under the service's `hold` setting, at two points:
 before a turn, while the service holds the agent, and inside one, where the service has
 stopped reading past its full buffer and the recorder's queue has filled
-(`weaver-harness-Spec` section 4). There is no second representation and no view this
+(`weaver-coordinator-Spec` section 4). There is no second representation and no view this
 program takes responsibility for: Weaver Web builds the rows, the index or the front end
 it wants on the output exiting admin, and the service chains each line to the line
 before it by sha256, so Weaver Web checks the stream as it lands
@@ -302,17 +302,17 @@ through the harness, its opinions exposed as settings in the declaration's
 `[state-management]` table and every judgment it makes recorded on the trace. It takes
 its own workflow document in this directory with the act that writes it, and no
 declaration elects a loop. It composes the path through the seat
-(`weaver-harness-Spec` section 2.5), and no loop is compiled into the worker, on the
+(`weaver-coordinator-Spec` section 2.5), and no loop is compiled into the worker, on the
 operator's ruling of 2026-11-29. Memory, when it comes, is held by the harness the same way
 and takes its own document. The loop is never held by the model. The SPU decoder is a
 token function the harness calls, one interior step of a turn, and each pass runs until
-the loop ends it or the operator interrupts it, per `weaver-harness-PRD` section 2 and
-`weaver-harness-loop-contract` section 3, the interrupt arriving as the stop exchange.
+the loop ends it or the operator interrupts it, per `weaver-coordinator-PRD` section 2 and
+`weaver-coordinator-loop-contract` section 3, the interrupt arriving as the stop exchange.
 
 **The prompt rule of ADP-4** (`weaver-spu-adapter-binding-Spec-amendment` section 4)
 is held by the library's context-keeping loop,
 `loop-runner/library/context-keeping.py`. The system prompt is state, so where the seat
-reads seated (`weaver-harness-Spec` section 6, the seated read) that loop pushes no
+reads seated (`weaver-coordinator-Spec` section 6, the seated read) that loop pushes no
 prompt of its own and no continuity line, on a run's first turn or at the re-entry
 after a flush, and the re-entry is the recall text alone, the seated prefix having
 survived the flush. Where nothing is seated, an agent not yet seeded, the loop leads a

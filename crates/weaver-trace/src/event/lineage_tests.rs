@@ -4,7 +4,7 @@ use super::*;
 
 fn elections(lineage: Option<Box<Lineage>>) -> Elections {
     let mut stack = std::collections::BTreeMap::new();
-    stack.insert("weaver-harness".to_string(), "ab12".to_string());
+    stack.insert("weaver-coordinator".to_string(), "ab12".to_string());
     Elections {
         loops: Vec::new(),
         residual_readout: false,
@@ -50,7 +50,7 @@ fn the_load_names_its_lineage_its_reset_and_its_stack() {
         !rendered.contains("reset"),
         "absent, never null: {rendered}"
     );
-    assert!(rendered.contains("\"stack\":{\"weaver-harness\":\"ab12\"}"));
+    assert!(rendered.contains("\"stack\":{\"weaver-coordinator\":\"ab12\"}"));
     let rendered = serde_json::to_string(&elections(Some(Box::new(Lineage {
         save_point: "ab12".into(),
         run: "r-a".into(),

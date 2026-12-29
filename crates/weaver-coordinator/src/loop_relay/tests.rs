@@ -1,4 +1,4 @@
-//! Test-only: the loop relay's suite (#118), against `weaver-harness-loop-contract`.
+//! Test-only: the loop relay's suite (#118), against `weaver-coordinator-loop-contract`.
 //! The far end of a `SOCK_SEQPACKET` pair plays the loop, frame by frame, in a scoped
 //! thread, and a stand-in seat records every call the relay makes.
 
@@ -13,8 +13,8 @@ use std::thread;
 use weaver_types::{DECODE_MESSAGE_BOUND, TokenRefusal, TurnKey};
 
 const DIGEST: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
-const PREFIX: &str = "weaver-harness: the loop relay broke: ";
-const HELLO_PREFIX: &str = "weaver-harness: the loop relay refused the loop's hello: ";
+const PREFIX: &str = "weaver-coordinator: the loop relay broke: ";
+const HELLO_PREFIX: &str = "weaver-coordinator: the loop relay refused the loop's hello: ";
 
 // ---- The reasons, read back.
 
@@ -517,7 +517,7 @@ impl Seat for Stand {
     }
     /// The engine's close, as far as the relay meets it: a halted pass
     /// answers its halt's close whatever its end, a break among them, and a break
-    /// of an open pass answers `LoopBroken` (`weaver-harness-loop-contract` section 3.3, invariant
+    /// of an open pass answers `LoopBroken` (`weaver-coordinator-loop-contract` section 3.3, invariant
     /// 11). The engine's own tests hold the closes themselves.
     fn close_pass(&mut self, end: PassEnd) -> Result<TurnOutcome, TurnError> {
         self.calls.push(Call::Close(end.clone()));
@@ -1068,7 +1068,7 @@ fn a_halted_pass_closes_with_its_halt_whatever_the_loop_ends_it_with() {
 /// generation with the cut named, in the loop's return and in its
 /// `loop.ask`**, and the pass stays open: a second decode is answered and
 /// the end naming the cut decode closes the pass by that reply
-/// (`weaver-harness-loop-contract` sections 2.2 and 3.2, the planning
+/// (`weaver-coordinator-loop-contract` sections 2.2 and 3.2, the planning
 /// seat's point 1 of 2026-12-03). Perturbation: render the cut as `null`;
 /// it fails here.
 #[test]
@@ -1298,7 +1298,7 @@ fn a_loop_ask_the_record_refuses_sends_the_loop_nothing() {
     );
     assert_eq!(
         lines.text(),
-        "weaver-harness: the loop relay stopped: the record did not take a loop.ask or a state.write\n"
+        "weaver-coordinator: the loop relay stopped: the record did not take a loop.ask or a state.write\n"
     );
     let opened = seat.calls.len();
     let (again, _) = drive(&mut relay, &far, &mut seat, "y", |_| ());
@@ -2190,7 +2190,7 @@ fn a_write_the_record_refuses_sends_the_loop_nothing() {
     );
     assert_eq!(
         lines.text(),
-        "weaver-harness: the loop relay stopped: the record did not take a loop.ask or a state.write\n"
+        "weaver-coordinator: the loop relay stopped: the record did not take a loop.ask or a state.write\n"
     );
     let (again, _) = drive(&mut relay, &far, &mut seat, "y", |_| ());
     assert!(broke(&again), "{again:?}");
@@ -2501,7 +2501,7 @@ fn a_changes_time_counts_toward_the_pass_bound() {
 }
 
 /// **A query's time counts toward the pass's bound** (the contract's section
-/// 5, `weaver-harness-Spec` section 6), as the seat's other time does not: a
+/// 5, `weaver-coordinator-Spec` section 6), as the seat's other time does not: a
 /// seat holding each query 1.9 seconds, under the state seam's two-second
 /// answer bound, answers five queries inside the contract's 10 seconds, and
 /// the pass breaks on the sixth query's `return` send, the sum then past

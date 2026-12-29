@@ -8,7 +8,7 @@ use crate::config::{RUN_PYTHON_TOOL, RunnerGrant, SHELL_TOOL, ShellGrant, WRITE_
 use crate::wire::{EnterBinding, MAX_ENVELOPE_BYTES};
 
 /// **The clock of a shell call, in milliseconds**, and the ceiling on a
-/// `write_file` call's (`weaver-harness-Spec` section 6): the harness sends it
+/// `write_file` call's (`weaver-coordinator-Spec` section 6): the harness sends it
 /// on every such execution and the gate adopts it as the kill clock. It is
 /// under the shell's declared maximum by construction, so the gate's refusal
 /// arm is for callers less careful.
@@ -137,7 +137,7 @@ impl GrantedTools {
     }
 
     /// The most seconds one turn's tool calls may take together, which the
-    /// harness holds a turn to (`weaver-harness-Spec` section 6).
+    /// harness holds a turn to (`weaver-coordinator-Spec` section 6).
     pub fn turn_seconds(&self) -> u64 {
         self.turn_seconds
     }
@@ -189,7 +189,7 @@ fn schema(tool: &'static str, terms: Terms, turn_seconds: u64) -> String {
     let string =
         |description: &str| serde_json::json!({"type": "string", "description": description});
     // What one message costs, true of the text as escaped twice
-    // (`weaver-harness-gate-contract` section 2).
+    // (`weaver-coordinator-gate-contract` section 2).
     let message = format!(
         "must also fit one message of {} bytes, where a tab or a line end counts as 3 bytes and \
          a double quote or a backslash as 4",

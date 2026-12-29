@@ -5,14 +5,16 @@
 //! conforms: harness-organ-ends-from-descriptor-three
 //! conforms: harness-dumpable-flag-cleared
 //!
-//! The threat walks of `weaver-harness-Spec` section 8, made executable, and
+//! The threat walks of `weaver-coordinator-Spec` section 8, made executable, and
 //! the channel perturbations beside them. Each names its perturbation: the
 //! mutation under which it was watched to fail.
 #![cfg(target_os = "linux")]
 
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 
-use weaver_harness::{ChannelFault, FIRST_ORGAN_DESCRIPTOR, Harness, OrganBinaries, OrganChannel};
+use weaver_coordinator::{
+    ChannelFault, FIRST_ORGAN_DESCRIPTOR, Harness, OrganBinaries, OrganChannel,
+};
 use weaver_types::{
     AgentName, ExchangeId, LifecycleDirective, MAX_ENVELOPE_BYTES, Opener, OrganEnvelope, Payload,
     Position,
@@ -186,7 +188,7 @@ fn received_descriptors_are_close_on_exec() {
     let (near, far) = OrganChannel::pair().expect("pair");
     let peer = far.into_channel();
     let sink_path = Scratch(std::env::temp_dir().join(format!(
-        "weaver-harness-walk-one-{}-{:?}",
+        "weaver-coordinator-walk-one-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
     )));
@@ -226,7 +228,7 @@ fn received_descriptors_are_close_on_exec() {
         "the state end arrives close-on-exec, so no tool fork seats itself on the member's seam"
     );
 
-    // **A state-form seed's memfd crosses third** (`weaver-admin-harness-contract`
+    // **A state-form seed's memfd crosses third** (`weaver-admin-coordinator-contract`
     // section 3), close-on-exec as the others, and stays the same file.
     let memfd = nix::sys::memfd::memfd_create(
         c"entries",
@@ -252,7 +254,7 @@ fn received_descriptors_are_close_on_exec() {
     );
     assert_eq!(&held, b"[]", "the same file crossed");
 
-    // **The act records' memfd crosses last** (`weaver-admin-harness-contract`
+    // **The act records' memfd crosses last** (`weaver-admin-coordinator-contract`
     // section 3): after a state-form seed's entries it is the fourth, and
     // close-on-exec as the others.
     peer.send_with_fds(
@@ -273,7 +275,7 @@ fn received_descriptors_are_close_on_exec() {
     assert!(received_fifth.is_none());
 
     // **The laid schema's memfd crosses before the act records'**
-    // (`weaver-admin-harness-contract` section 3): with a state-form seed's
+    // (`weaver-admin-coordinator-contract` section 3): with a state-form seed's
     // entries both cross, the fifth last, close-on-exec as the others.
     // Perturbation: drop the fifth slot, and the acts' memfd is closed as
     // surplus.
@@ -326,7 +328,7 @@ fn above_the_targets(fd: OwnedFd) -> OwnedFd {
 /// statement is worth more than a watch that cannot fail: producing it needs
 /// a `ChildEnd` whose own descriptor number is already 3, which this crate's
 /// private field does not admit from a test. Making the clear conditional
-/// leaves this test passing. That is why `weaver-harness-Spec` section 2.2
+/// leaves this test passing. That is why `weaver-coordinator-Spec` section 2.2
 /// tags the unconditional clear `review` and says so - review's by election
 /// and not by impossibility, the shape both seats ran to find the corner.
 #[test]
@@ -355,7 +357,7 @@ fn child_ends_land_from_descriptor_three() {
     match unsafe { nix::unistd::fork() }.expect("fork") {
         nix::unistd::ForkResult::Child => {
             let placed =
-                unsafe { weaver_harness::place_child_ends(&[far_a.as_fd(), far_b.as_fd()]) };
+                unsafe { weaver_coordinator::place_child_ends(&[far_a.as_fd(), far_b.as_fd()]) };
             let mut ok = placed.is_ok() as u8;
             for offset in 0..2 {
                 let fd = FIRST_ORGAN_DESCRIPTOR + offset;
@@ -406,7 +408,8 @@ fn adoption_clears_the_dumpable_flag() {
     std::fs::create_dir_all(&dir.0).expect("scratch");
     match unsafe { nix::unistd::fork() }.expect("fork") {
         nix::unistd::ForkResult::Child => {
-            let listener = weaver_harness::bind_coordination(&dir.0.join("c.sock")).expect("bind");
+            let listener =
+                weaver_coordinator::bind_coordination(&dir.0.join("c.sock")).expect("bind");
             let constructed = Harness::listen(
                 listener,
                 OrganBinaries {
@@ -415,7 +418,7 @@ fn adoption_clears_the_dumpable_flag() {
                     spu: "/nonexistent/spu".into(),
                     gate: "/nonexistent/gate".into(),
                 },
-                weaver_harness::OrganParameters::default(),
+                weaver_coordinator::OrganParameters::default(),
             );
             let dumpable = unsafe { nix::libc::prctl(nix::libc::PR_GET_DUMPABLE, 0, 0, 0, 0) };
             let ok = (constructed.is_ok() && dumpable == 0) as u8;
@@ -435,7 +438,7 @@ fn adoption_clears_the_dumpable_flag() {
 // **The adopted end's close-on-exec test retired on 2026-08-06** with the
 // assertion it read, `harness-coordination-end-close-on-exec`. There is no
 // adopted end: this crate creates the coordination listener itself with the
-// flag in its creating call, per `weaver-harness-Spec` section 2.3, and every
+// flag in its creating call, per `weaver-coordinator-Spec` section 2.3, and every
 // accepted connection carries it from `accept4`. A test kept over a deleted
 // mechanism would assert that the mechanism still existed. The property that
 // replaced it, that the socket this crate creates is flagged atomically, is

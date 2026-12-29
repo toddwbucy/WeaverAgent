@@ -409,7 +409,7 @@ lock, read no state and change no state of the table** (section 8.17). Each dial
 worker, and its answer is what the dial meets, in any state. A worker holding the turn
 (S3) answers `TurnReleased` or `TurnRefused`. A worker that holds no such turn answers
 `NotHeld`, and so does a refusal of the dial `OutOfOrder`, as while a leave is pending
-(`weaver-admin-harness-contract` section 2), the leave having refused any hold. Where no
+(`weaver-admin-coordinator-contract` section 2), the leave having refused any hold. Where no
 worker accepts the dial or replies within 10 seconds, the agent down among them, it
 refuses `Unanswered`.
 `show` alone reads the agent's lifecycle beside a holder, and
@@ -512,7 +512,7 @@ envelope).
 **At the sink, two failures.** A sink that cannot be opened, the service not standing or
 refusing the intake, refuses the load `DescriptorsUnusable` naming the service
 (`weaver-admin-Spec` section 5). A sink that fails mid-run, the service stopping or
-dying, fails the run's next record, and its service ends (`weaver-harness-Spec` section
+dying, fails the run's next record, and its service ends (`weaver-coordinator-Spec` section
 4): a run does not serve on without its record. So a stop or restart of the service ends
 every loaded agent's run (section 3). A Weaver Web that falls behind is neither: the
 agent holds or marks the gap, as Weaver Web set it (section 8.5.2).
@@ -1146,7 +1146,7 @@ measured run sets it. The reasoning behind it is:
   Weaver Web sets.
 
 **Hold is the default.** When the bytes held pass the buffer's size less 8 MiB, the
-service sends the worker `hold` on its intake (`weaver-admin-harness-contract` section
+service sends the worker `hold` on its intake (`weaver-admin-coordinator-contract` section
 5), and the worker takes no new turn until it reads `go`. The service sends `go` when
 the bytes held fall to half the buffer's size. The 8 MiB are left for the turn already
 running. **Where even they fill, the service stops reading the worker**, so the worker's
@@ -1161,7 +1161,7 @@ opens is held from its start**: the service sends `hold` at once. So is a run wh
 smaller size the lines still held already pass, and under `mark_gap` that run's lines
 are dropped until room returns. Its load still writes
 admin's act records, and where the sink does not take them within 10 seconds the load is
-refused `DescriptorsUnusable` (`weaver-admin-harness-contract` section 6), as for any
+refused `DescriptorsUnusable` (`weaver-admin-coordinator-contract` section 6), as for any
 sink that does not take them. The minimum of 32 MiB keeps the two marks apart: `hold` at
 24 MiB, `go` at 16 MiB.
 
@@ -1183,7 +1183,7 @@ the size, and an `on_full` line, which has no space of its own, is written only 
 fits the size and the room beside what is held for them. An intake that would not fit is
 refused `buffer_full` (section 8.2), and one that names a series is judged for the
 series' room too (section 8.20), and the load is refused `DescriptorsUnusable`
-(`weaver-admin-harness-contract` section 6). An `on_full` change that would not fit is
+(`weaver-admin-coordinator-contract` section 6). An `on_full` change that would not fit is
 refused `buffer_full` and changes nothing until lines are taken (section 8.5.4). An
 agent's buffer so holds at most 64 KiB more than the largest size among the run standing
 and the runs whose lines are still held.
@@ -1320,7 +1320,7 @@ ask runs no root line, and no grant names it.
   agent not yet taken is lost, and so are the lines the worker had written that the
   service had not read. A run standing loses its sink: its next record fails, and its
   service ends, or, where the service held it, its service ends at the sink's end
-  (`weaver-harness-Spec` section 4). The connector reads a new `instance`,
+  (`weaver-coordinator-Spec` section 4). The connector reads a new `instance`,
   whose feeds begin again at 1. Weaver Web knows the old instance's lines after its last
   `taken` are lost. So every loaded agent's run ends unclean at a service stop or
   restart, which reverses #166's guarantee that the service's restart ends no agent
@@ -1336,7 +1336,7 @@ ask runs no root line, and no grant names it.
   past its full buffer, so the leave's drain cannot write the run's last records. Past
   the leave's shared deadline, 150 seconds less what its own legs took, the records
   still in the recorder's queue are forfeited, `unload` among them, and the leave is
-  refused `DescriptorsUnusable` (`weaver-harness-Spec` section 6, `weaver-trace-Spec`
+  refused `DescriptorsUnusable` (`weaver-coordinator-Spec` section 6, `weaver-trace-Spec`
   section 6). **The operator sees** the `unload` refused `DescriptorsUnusable`. Admin
   publishes nothing, so the leave's save point is not published, the marker stays
   `Open`, and the run's processes are ended. **The service drops nothing**, on the
@@ -1802,7 +1802,7 @@ folder, a read of anything in it but the wire file, and any history of loops. Ve
 10 opens the list of the laid loops and the removal of one, on its own line.
 
 **Version 10 names the loop**, with the loop seam's version 7
-(`weaver-harness-loop-contract` section 2.5), on the operator's rulings of 2026-12-16
+(`weaver-coordinator-loop-contract` section 2.5), on the operator's rulings of 2026-12-16
 that every source at the gate is declared to a predefined loop
 (`state-management-spec-15` VB-LOOP and VB-ROUTE). An agent lays up to 8 loops by
 name, and each declares its own decode cap. Version 10 changes nothing else, and
@@ -2208,7 +2208,7 @@ territory and its `save-points/` are root's. The root verb `seed` is renamed
   the characters, the escaped bound and the enter's size, before it stands anything
   (`weaver-admin-Spec` section 4, steps 1 and 2).
 - **The root program stands one run under the `Seeding` binding** (`weaver-admin-Spec`
-  section 6, `weaver-harness-Spec` section 6.1). The run raises no gate, runs no loop and
+  section 6, `weaver-coordinator-Spec` section 6.1). The run raises no gate, runs no loop and
   makes no generation, so it needs no device and no model resident. It seats nothing
   and enters the new prompt alone, on the operator's answer of 2026-12-02 ("a new
   prompt replaces the old"). The clean leave's save point holds it, and every later load
@@ -2455,7 +2455,7 @@ alias of `install_state`, and its removal moves to a later version, not yet name
   bytes escaped. A seed always carries one, since a seed replaces all of state.
 - **The entries** are at most 32, each an object of exactly `key` then `value`: `key` a
   string of 1 to 255 bytes, no key named twice, and `value` a JSON value under the loop's
-  write grammar (`weaver-harness-loop-contract` section 2.2: objects, arrays, strings,
+  write grammar (`weaver-coordinator-loop-contract` section 2.2: objects, arrays, strings,
   integers, `true`, `false` and `null`, `null` only inside an object or an array, no
   fraction or exponent, nesting at most 64 deep), at most 61440 bytes in its compact
   spelling. An entry with no `value`, or `null` as its value, is refused: a key with no
@@ -2476,7 +2476,7 @@ alias of `install_state`, and its removal moves to a later version, not yet name
 - **The root program stands one run under the `Seeding` binding**, as for
   `install_prompt`, and in it writes each entry as a `state.write` event after the
   prompt, reading each back before the next (`weaver-admin-Spec` section 4,
-  `weaver-harness-Spec` section 6.1). The clean leave's save point holds the prompt and
+  `weaver-coordinator-Spec` section 6.1). The clean leave's save point holds the prompt and
   every entry. **A seed replaces all of state**: the run restores no save point, so the
   next load holds this seed's prompt and entries alone, and whatever a loop wrote since
   the last seed is gone from the next load, though it stays in the trace. A loop's `read`
@@ -2752,7 +2752,7 @@ answers `PromptSeeded` and `StateSeeded` keep their names at versions 8 to 12.
   answers from `event` and `field` by the write's key, so a `read` of the table's name,
   or of a part's key, answers that entry's value as written, its rows whole, and a loop
   finds one row by the
-  named query ask (`weaver-harness-loop-contract` section 2.2, row 10). So under the one
+  named query ask (`weaver-coordinator-loop-contract` section 2.2, row 10). So under the one
   entries table of template 1, a table `entries` keyed by `key` with a required `json`
   column `value`, an existing agent recreated under it has its entries installed as
   keyed entries, keys that name no table, which `read` finds, and section 8.14's frame
@@ -2900,7 +2900,7 @@ input.
 
 **The root program takes no lock**, as `read-loop` takes none, and changes no state of
 section 4.1's table. It dials the agent's coordination socket with the answer, a
-seventh exchange of `weaver-admin-harness-contract` section 3, and waits at most 10
+seventh exchange of `weaver-admin-coordinator-contract` section 3, and waits at most 10
 seconds for the harness's reply.
 
 - **`ran` carries the root program's object.** At exit 0 it is `TurnReleased` or
@@ -2926,7 +2926,7 @@ agent runs one turn at a time.
 | Held | | A `refuse` naming its run and turn | Refused: `turn.path` `refused`, naming the answer's line and the uid sudo reports |
 | Held | | `hold_ms` passes on the harness's monotonic clock | Refused: `turn.path` `refused`, naming `hold_ms`; an answer honoured later is `NotHeld` |
 | Held | | A leave the harness receives, graceful or forced | Refused: `turn.path` `refused`, naming the unload, before the leave goes on |
-| Held | | The operator's stop (`weaver-admin-harness-contract` section 3, stop the turn) | Refused: `turn.path` `refused`, naming the stop, written before the turn's close |
+| Held | | The operator's stop (`weaver-admin-coordinator-contract` section 3, stop the turn) | Refused: `turn.path` `refused`, naming the stop, written before the turn's close |
 | Held | | A fault that closes the turn in flight (`weaver-admin-Spec` section 3, S3) | Refused: `turn.path` `refused`, naming the fault, written before the turn's close |
 | Held | | The worker dies, or an escalation ends a worker that does not answer, before any leave reaches it | None: the turn ends with the run, and no record of the hold's end is written |
 | Released | A release | Any answer | `NotHeld`. The held ask returns to the loop, and the turn goes on |
@@ -3061,7 +3061,7 @@ operator's rule grants it, and an observer's does not.
 the save points step 3 published from S0d standing, and one at step 3 leaves what that
 step names. A row the member refuses at step 5 refuses the run's load before any save
 point is taken, so it publishes nothing more. A refusal at the run's leave is the
-`Seeding` binding's (`weaver-admin-harness-contract` section 2): admin publishes nothing
+`Seeding` binding's (`weaver-admin-coordinator-contract` section 2): admin publishes nothing
 at the verb, but a save point the run took stays in the member's room, and the next
 recovery publishes it, so the next load may seat the new tables. Weaver Web reads
 `ran`'s `stderr` for it as for a series (section 8.20), and shows what it says. Where
@@ -3075,7 +3075,7 @@ holds the nine tables' rows already, and a landing whose key the table already h
 rolls back (`weaver-state-Spec` section 4). So the tables-form run authors, after the
 restore and before its first `state.write`, one turnless `state.clear` record naming
 the nine tables. Only a tables-form `Seeding` run authors it. The tee carries it to
-the member as it carries a turnless `state.write` (`weaver-harness-state-contract`
+the member as it carries a turnless `state.write` (`weaver-coordinator-state-contract`
 section 2), whole whatever the election, as the tee's floor carries a turnless
 `state.write` (`weaver-trace-Spec` section 11). The member deletes every row of the
 nine tables, in one transaction with the record's own event row, and then lands each
@@ -3089,7 +3089,7 @@ this run's own event, by its run and sequence, never a value alone, and a landin
 member rolled back refuses the run's load. The harness answers `Ready` only after the
 last write is so confirmed, so no save point is ever taken of the state between the
 clear and the last landing. How the read-back names the event is the code act's, in
-`weaver-harness-Spec` section 6.1 and `weaver-harness-state-contract` section 2.
+`weaver-coordinator-Spec` section 6.1 and `weaver-coordinator-state-contract` section 2.
 
 **The run reads and checks no restored row of the nine tables.** The clear replaces
 them, and step 1 checked the rows that replace them, so a restored save point whose
@@ -3100,7 +3100,7 @@ new rows as every load does (`state-management-spec-15` section 8).
 **The tables form of the `Seeding` enter is new, and the code act writes it**, with its
 state table, before any code. The `Seeding` enter `install-state` sends restores no
 save point and carries a prompt, and its `Left` carries the prompt's sha256
-(`weaver-admin-harness-contract` sections 2 and 3). The tables form names the save
+(`weaver-admin-coordinator-contract` sections 2 and 3). The tables form names the save
 point to restore as a serving enter names its lineage. It carries the frame's tables as
 an install's entries memfd carries them, and carries no prompt, so the restored prompt
 stays. Its `Left`'s `prompt` is the restored prompt's, which the run reads by its
@@ -3179,7 +3179,7 @@ sections 2 and 4). An operator's rule grants it, and an observer's does not.
 **The root program keeps the setting, then tells a serving worker.** It takes the
 invocation lock, writes the channel's line to the agent's `conversations`, and where a
 run serves (S2 or S3 of section 4.1) dials the coordination socket with the eighth
-exchange of `weaver-admin-harness-contract` section 3, waiting at most 10 seconds.
+exchange of `weaver-admin-coordinator-contract` section 3, waiting at most 10 seconds.
 
 - **`ran` carries the root program's object.** At exit 0 it is `ConversationKept`,
   naming `channel`, `conversation` and `at`: `next_turn` where the serving worker took
@@ -3278,7 +3278,7 @@ states what the sender needs of it and cites the owner.
 - **A frame's bytes arrive within 10 seconds of its line, and the root program reads
   its input whole within 30 seconds** (section 8.7). Both are sized for 262144 bytes.
 - **An entry's bound cannot grow.** A written value is at most 61440 bytes so that it
-  crosses the state tee's socket whole (`weaver-harness-loop-contract` section 2.2).
+  crosses the state tee's socket whole (`weaver-coordinator-loop-contract` section 2.2).
   So 40 MB is at least 652 entries in either shape, and the frame's 32 entries and
   `StateSeeded`'s list of every entry, held to the 64 KiB of a verb's answer (section
   8.4), must give way in either shape.
@@ -3344,7 +3344,7 @@ sends, names it on the ask, and reads the same value back in the answer.
 - **The bytes digested are the entries' canonical form**: `[`, then each entry of the
   series in order as `{"key":K,"value":V}`, a `,` between two entries, then `]`. An
   install of no entries digests the two bytes `[]`.
-- **`K` and `V` are spelled compactly** (`weaver-harness-loop-contract` section 2.2,
+- **`K` and `V` are spelled compactly** (`weaver-coordinator-loop-contract` section 2.2,
   the spelling of a written value): no white space outside strings, an object's
   members in the order the entry holds them, an integer in decimal with no leading
   zero and a `-` where it is negative, and every string inside `"` with only `"`, `\`
@@ -3774,7 +3774,7 @@ the entries; and an install of a running agent.
   `weaver-admin-systemd-contract` retires. `weaver-admin-PRD` sections 1, 2, 4, 5, 6, 7,
   8 and 10 and `weaver-admin-Spec` sections 2, 3, 6, 8, 9, 10 and 11 move to the start
   step, the run lock, the sudo rule and the trace relay. `weaver-types-Spec` section 3.1
-  carries the trace door's shapes and the cause, and `weaver-harness-Spec` section 2
+  carries the trace door's shapes and the cause, and `weaver-coordinator-Spec` section 2
   the worker's ownership of its organs. WeaverWeb's admin-con maps its verbs to the
   granted lines and reads the trace door, toddwbucy/WeaverWeb#12, and binds its agent's
   lifetime to its own, toddwbucy/WeaverWeb#15.
@@ -3790,7 +3790,7 @@ the entries; and an install of a running agent.
 - The box's two connector accounts, on the operator's rulings of 2026-11-10. Sections 0
   to 2 here, `weaver-gate-world-contract` sections 1, 2 and 8, `weaver-admin-PRD`
   section 7, `weaver-admin-Spec` sections 2, 4 and 9, `weaver-gate-Spec` section 3,
-  `weaver-types-Spec` section 3.1 and `weaver-harness-Spec` section 6.1 replace the
+  `weaver-types-Spec` section 3.1 and `weaver-coordinator-Spec` section 6.1 replace the
   per-agent connector account with `weaver-admincon` and `weaver-gatecon`, one of each
   per box, landing in one act. WeaverWeb's half is filed on toddwbucy/WeaverWeb, one
   issue per interface question, once this act merges.
@@ -3805,7 +3805,7 @@ the entries; and an install of a running agent.
 - The loop in and out, version 2, on the operator's words of 2026-11-29. Section 8.9
   here, with sections 2, 3, 4.1, 8.2, 8.3, 8.7, 8.8 and 8.10, `weaver-admin-Spec`
   sections 2, 3, 4 and 8, `weaver-types-Spec` sections 2 and 4, `weaver-trace-Spec` section 3 and
-  `weaver-harness-Spec` sections 1, 2.5 and 6 land in the Python loop's act, whose code children build them.
+  `weaver-coordinator-Spec` sections 1, 2.5 and 6 land in the Python loop's act, whose code children build them.
   WeaverWeb's half, admin-con's two asks, is the other seat's, against section 8.9.
 - Gate-con's enrollment, version 3, on the operator's rulings of 2026-11-25. Section 8.11
   here, with sections 2, 4.1, 8, 8.2, 8.3, 8.7, 8.8 and 8.10, `weaver-admin-Spec`
@@ -3819,7 +3819,7 @@ the entries; and an install of a running agent.
 - The prompt and a previous state, version 4, on the operator's ruling of 2026-12-02 and
   his answers to the survey's choices. Section 8.12 here, with sections 2, 4.1, 8, 8.2,
   8.3, 8.8 and 8.10, `weaver-admin-Spec` sections 2, 3, 4, 6 and 8,
-  `weaver-admin-harness-contract` section 3 (the `Seeding` binding, the save point's
+  `weaver-admin-coordinator-contract` section 3 (the `Seeding` binding, the save point's
   `prompt`), `weaver-types-Spec` sections 2 and 4, and the B rows of the old prompt rule
   across `docs/crates/` land in the administrative path's act, docs only. The code acts
   that build them follow it. Weaver Web's half, admin-con's four asks, is the other
@@ -3832,7 +3832,7 @@ the entries; and an install of a running agent.
   seat's, against section 8.13.
 - The widened seed, version 6, on the operator's ruling of 2026-12-10 (Prepare state).
   Section 8.14 here, with sections 8.2, 8.8 and 8.10, `weaver-admin-Spec` sections 3 and
-  4, `weaver-admin-harness-contract` section 3, `weaver-harness-Spec` section 6.1,
+  4, `weaver-admin-coordinator-contract` section 3, `weaver-coordinator-Spec` section 6.1,
   `weaver-trace-Spec` section 3, `weaver-state-Spec`'s `read` ask and `weaver-types-Spec`
   section 4 land in the widened seed's act, docs only. The code act that builds them
   follows it. Weaver Web's half, admin-con's ask and the Prepare state page, is the
@@ -3840,16 +3840,16 @@ the entries; and an install of a running agent.
 - The run's time, version 7, on the operator's word of 2026-12-11. Section 8.15 here, with
   sections 8, 8.2, 8.4 and 8.10, `weaver-trace-PRD` section 3.1, `weaver-trace-Spec`
   section 3, `weaver-admin-PRD` sections 2 and 3, `weaver-admin-Spec` sections 8 and 11,
-  `weaver-admin-harness-contract` sections 3 and 5, `weaver-harness-trace-contract`,
-  `weaver-harness-Spec` section 6.1, `weaver-harness-loop-contract` section 6,
+  `weaver-admin-coordinator-contract` sections 3 and 5, `weaver-coordinator-trace-contract`,
+  `weaver-coordinator-Spec` section 6.1, `weaver-coordinator-loop-contract` section 6,
   `weaver-types-Spec` section 4.2 and `weaver-spu-Spec`'s carrier identity land in the admin acts' act, docs only. The code
   acts that build them follow it. Weaver Web's half, showing `elapsed_ms` and reading
   `admin.act` from the trace, is the other seat's, against section 8.15.
 - The declared schema and Install state, version 8, on the operator's rulings of
   2026-12-11. Section 8.16 here, with sections 2, 4.1, 8, 8.2, 8.3, 8.7, 8.8 and 8.10,
   `weaver-admin-Spec` sections 1, 2, 3, 4, 6, 7, 8 and 9,
-  `weaver-admin-harness-contract` sections 3, 5, 6 and 8,
-  `weaver-harness-state-contract` section 2, `weaver-state-Spec` section 3 and
+  `weaver-admin-coordinator-contract` sections 3, 5, 6 and 8,
+  `weaver-coordinator-state-contract` section 2, `weaver-state-Spec` section 3 and
   `weaver-types-Spec` sections 2 and 4 land in the declared schema's act, docs only.
   The code acts that build them follow it. Weaver Web's half, admin-con's two asks, the
   schema file it writes, digests and keeps, and the rename of `seed_state` to
@@ -3860,20 +3860,20 @@ the entries; and an install of a running agent.
   `state-management-spec-15`. Sections 8.17 and 8.18 here, with sections 2, 4.1, 8, 8.2,
   8.3, 8.7, 8.8 and 8.10, land in that Spec's pull request, docs only. So does the move
   of `seed`'s removal from version 9 to version 10, in sections 2, 8, 8.12, 8.14 and
-  8.16 here, `weaver-admin-Spec` sections 2 and 4 and `weaver-admin-harness-contract`
+  8.16 here, `weaver-admin-Spec` sections 2 and 4 and `weaver-admin-coordinator-contract`
   section 2, so version 9 carries the two asks of that Spec and no change to `seed`. The
   code act of that Spec's step 3 carries `weaver-admin-Spec` sections 2 and 4 (the three
   root lines), `weaver-admin-Spec` section 6 (`install-tables` standing a `Seeding`
-  run), `weaver-admin-harness-contract` section 3 (the seventh exchange, the held turn's
+  run), `weaver-admin-coordinator-contract` section 3 (the seventh exchange, the held turn's
   `turn.path` `refused` on the stop exchange's close, and the tables form's `Left`
-  naming the restored prompt), section 2 there and `weaver-harness-Spec` section 6.1
+  naming the restored prompt), section 2 there and `weaver-coordinator-Spec` section 6.1
   (section 8.18's tables form of the `Seeding` enter, with its state table, no longer
   `install-state`'s alone), `weaver-admin-Spec` section 3 (the held turn's `turn.path`
   `refused` in S3's fault cells, and `install-tables` in section 3.0's `Seeding`
   paragraph and table), the code `weaver-trace-Spec` sections 3, 5 and 11 already name
   (the hold's `turn.path` records, and the `state.clear` record a tables-form run alone
   authors, which the tee's floor carries whole whatever the election), and
-  `weaver-harness-state-contract` section 2 and `weaver-state-Spec` section 4
+  `weaver-coordinator-state-contract` section 2 and `weaver-state-Spec` section 4
   (`state.clear` carried by the tee and landed by deleting the nine tables' rows, and
   the read-back that confirms a tables-form landing as the run's own). Weaver Web's half
   is the other seat's, against sections 8.17 and 8.18: it shows a hold from the trace's
@@ -3885,7 +3885,7 @@ the entries; and an install of a running agent.
   the planning seat's answer of 2026-12-17. It lands with its code in the act's child
   that finishes version 9's grants, with sections 2, 4.1, 8.2, 8.3, 8.8 and 8.10 here,
   `weaver-admin-Spec` sections 2 and 4 (the `set-conversation` root line, the
-  `conversations` file and its emptying), `weaver-admin-harness-contract` section 3
+  `conversations` file and its emptying), `weaver-admin-coordinator-contract` section 3
   (the eighth exchange) and `weaver-types-Spec` section 4.2. Weaver Web's half, asking
   `set_conversation` where the grants name the line and showing `at`, is the other
   seat's, against section 8.19.
@@ -3893,8 +3893,8 @@ the entries; and an install of a running agent.
   2026-12-17. Section 8.5 here states the feed, with sections 0 to 7, 8.1, 8.2, 8.6,
   8.7, 8.8 and 8.10. `weaver-admin-Spec` sections 0 to 10 retire the trace file, the
   trace door, the relay, its account, the trace group and `roles.toml`, and section 5
-  states the intake. `weaver-admin-harness-contract` section 5 states the two flow
-  lines, `weaver-harness-Spec` section 4 the hold at a turn's start, `weaver-types-Spec`
+  states the intake. `weaver-admin-coordinator-contract` section 5 states the two flow
+  lines, `weaver-coordinator-Spec` section 4 the hold at a turn's start, `weaver-types-Spec`
   sections 2 and 3.1 retire `trace-sink` and the door's shapes, and the trace's PRD and
   Spec state what is lost. The documents land first, in their own pull request, and the
   code follows in its own act. Weaver Web's half, the catcher, is the other seat's,
@@ -3903,11 +3903,11 @@ the entries; and an install of a running agent.
   8.20 here states the ask, with sections 2, 8, 8.2, 8.3, 8.4, 8.5.2, 8.5.4, 8.7, 8.8,
   8.10, 8.16 and 8.18. `weaver-admin-Spec` section 4.1 states the root program's half,
   the bounds and the planning figures, with its sections 2, 3.0, 4, 5 and 9.
-  `weaver-admin-harness-contract` sections 3 and 6 and `weaver-harness-Spec` section 6.1
-  state the wider entries memfd, `weaver-harness-Spec` section 4 the one pressure
+  `weaver-admin-coordinator-contract` sections 3 and 6 and `weaver-coordinator-Spec` section 6.1
+  state the wider entries memfd, `weaver-coordinator-Spec` section 4 the one pressure
   reading of a `Seeding` run, `weaver-types-Spec` section 4.2 the answer
   `StateInstalled` and the refusal cause `bound`, `weaver-state-Spec` section 4 and
-  `weaver-harness-state-contract` section 2 the nine tables in a series' first frame,
+  `weaver-coordinator-state-contract` section 2 the nine tables in a series' first frame,
   `weaver-trace-Spec` section 3 the series' writes and its act record, and
   `state-management-spec-15` section 8 the nine tables' place in a series. The documents
   land first, in their own pull request, and the code follows in its own act. Weaver

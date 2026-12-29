@@ -1,5 +1,5 @@
 /// **The answer bound is the contract's one number**, per
-/// `weaver-harness-state-contract` section 3: one mebibyte, which the
+/// `weaver-coordinator-state-contract` section 3: one mebibyte, which the
 /// harness's `ANSWER_BOUND_BYTES` holds as the same number under its own
 /// watch, the two crates seeing neither's constant.
 #[test]
@@ -10,7 +10,7 @@ fn the_answer_bound_is_the_contracts_mebibyte() {
 }
 
 /// **Each answer crosses to its own bound**, per
-/// `weaver-harness-state-contract` section 3: a replay answer at sixteen
+/// `weaver-coordinator-state-contract` section 3: a replay answer at sixteen
 /// mebibytes crosses whole, one byte more crosses as its size and the bound,
 /// and every other answer past one mebibyte is silence, as is a fault, the
 /// replay's among them.
@@ -156,7 +156,7 @@ fn the_preload_door_denies_every_uid_but_its_owner() {
 }
 
 /// **A replay ask parks at an open preload until the seal**, per
-/// `weaver-harness-state-contract` section 2 and
+/// `weaver-coordinator-state-contract` section 2 and
 /// `state-replay-answers-at-the-seal`: where the door stands and no
 /// seal has landed the ask parks, a second replaces the first with one
 /// answer still owed, the seal readies exactly one answer, and a
@@ -1160,7 +1160,7 @@ fn a_distillate_crosses_from_tee_to_row() {
 }
 
 /// **A loop's write crosses the tee, lands, and reads back byte for byte**,
-/// per `weaver-harness-state-contract` section 2's eighth ask: a
+/// per `weaver-coordinator-state-contract` section 2's eighth ask: a
 /// `state.write` line distilled under an election that names no kind (the
 /// tee's floor), parsed and landed as any distillate, is answered by the
 /// member's `read` with its value spliced as the loop spelled it, an
@@ -1493,7 +1493,7 @@ fn the_restored_answer_names_the_queries_and_no_bad_row_is_saved() {
 
 /// **An answer frame is one line**: it ends in its line feed and holds no
 /// other, since the harness reads the seam by lines and a frame without its
-/// line feed is never read (`weaver-harness-state-contract` section 2). The
+/// line feed is never read (`weaver-coordinator-state-contract` section 2). The
 /// frame's text before the line feed is answered for the assertions.
 /// Perturbation: end the `append`, `tables` or `query` arm without its line
 /// feed and the test using it fails here.

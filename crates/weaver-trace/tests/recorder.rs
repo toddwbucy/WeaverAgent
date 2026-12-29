@@ -2792,7 +2792,7 @@ fn electing_nothing() -> weaver_trace::Election {
     }
 }
 
-/// The worst `state.write`'s value and key, per `weaver-harness-loop-contract`
+/// The worst `state.write`'s value and key, per `weaver-coordinator-loop-contract`
 /// section 2.2's arithmetic: a value of exactly `STATE_WRITE_VALUE_BOUND`
 /// bytes of spelling, and a key of 255 `U+0001` characters, each spelled
 /// `\u0001` on the line, so the key's spelling is 1,532 bytes.
@@ -2811,7 +2811,7 @@ fn worst_write() -> (String, String) {
 }
 
 /// **Whether a tee stands now** (`Recorder::tee_standing`, per
-/// `weaver-harness-loop-contract` section 2.2): false with no tee attached,
+/// `weaver-coordinator-loop-contract` section 2.2): false with no tee attached,
 /// true once one is, and false after the tee is lost, while `tee_lost` reads
 /// false on the load that never stood one.
 ///
@@ -2875,7 +2875,7 @@ fn a_lost_tee_names_the_first_line_it_did_not_carry() {
 }
 
 /// **The worst `state.write` distills to 63,100 bytes and crosses an undrained
-/// socket whole**, per `weaver-harness-loop-contract` section 2.2 and
+/// socket whole**, per `weaver-coordinator-loop-contract` section 2.2 and
 /// `weaver-trace-Spec` section 3: the bound keeps the distillate under a third
 /// of the tee socket's default send buffer, 212,992 bytes. Measured on the
 /// worst inputs (the value at the bound, the key of 255 `U+0001`, the

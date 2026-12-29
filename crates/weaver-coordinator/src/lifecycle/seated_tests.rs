@@ -1,6 +1,6 @@
 //! Test-only: the seated read and a loop yielding to it, per
 //! `weaver-spu-adapter-binding-Spec-amendment` section 4 (ADP-4) and
-//! `weaver-harness-Spec` section 6's seated read. A real enter stands a
+//! `weaver-coordinator-Spec` section 6's seated read. A real enter stands a
 //! stand-in SPU process (this binary run again) against a scripted state
 //! member, then the loop library's context-keeping loop,
 //! `loop-runner/library/context-keeping.py`, the one loop that reads
@@ -39,7 +39,7 @@ fn system_prompt() -> String {
 /// The variable that turns [`seated_spu_child`] into the stand-in SPU,
 /// naming the directory it records into. Set only by the wrapper script
 /// [`enter_seated`] writes.
-const SPU_CHILD: &str = "WEAVER_HARNESS_SEATED_SPU_CHILD";
+const SPU_CHILD: &str = "WEAVER_COORDINATOR_SEATED_SPU_CHILD";
 
 /// The llama family's BOS token, which its renderer prepends to every
 /// identity, an empty one included (`weaver-spu`'s
@@ -663,7 +663,7 @@ fn an_unseeded_open_with_a_bos_prefix_carries_the_loops_prompt() {
 }
 
 /// **The identity recall names the messages the Open carried, by digest**
-/// (#617), per `weaver-harness-Spec` section 6.1 and `weaver-trace-Spec`
+/// (#617), per `weaver-coordinator-Spec` section 6.1 and `weaver-trace-Spec`
 /// sections 3 and 10: with the stand-in recording the Open, the recall's
 /// `seated` holds one sha256 per message the Open carried, over that
 /// message's text blocks joined, in the Open's order, for an agent seeded

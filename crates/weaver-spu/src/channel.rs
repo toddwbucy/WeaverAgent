@@ -9,7 +9,7 @@
 //!
 //! Both ends arrive inherited rather than re-decided: **3 is the lifecycle
 //! channel and 4 is the decode socket**, the numbering and its order elected by
-//! `weaver-harness-Spec` section 2.2 and owed to this document, which takes it.
+//! `weaver-coordinator-Spec` section 2.2 and owed to this document, which takes it.
 //! Lifecycle sits first because it is the channel every organ has and the one an
 //! organ with a single end already places there, so the gate's placement is
 //! unchanged and this crate's first end sits where the gate's does.
@@ -316,7 +316,7 @@ impl DecodeSocket {
 /// past it.
 pub const CLASSIFY_FD: RawFd = 3;
 
-/// The label seam's end, per `weaver-harness-spu-classify-contract`
+/// The label seam's end, per `weaver-coordinator-spu-classify-contract`
 /// section 1: not an organ channel, so this type offers octets and no
 /// envelope, the confinement being the absent surface.
 #[derive(Debug)]

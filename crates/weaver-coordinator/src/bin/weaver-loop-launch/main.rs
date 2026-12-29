@@ -1,4 +1,4 @@
-//! `weaver-loop-launch`, the loop's launcher, per `weaver-harness-Spec`
+//! `weaver-loop-launch`, the loop's launcher, per `weaver-coordinator-Spec`
 //! section 2.5: the worker forks it by the organ fork as it stands, with the
 //! loop's end at descriptor 3 and the last word's pipe at 2. With one thread
 //! it then:

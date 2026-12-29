@@ -60,7 +60,7 @@ mod refeed_tests;
 const HEADROOM_BYTES: u64 = 512 * 1024 * 1024;
 
 /// The residency seam's recorded position, per Spec section 9 and
-/// `weaver-harness-spu-contract` section 3. The order is judged here, before a
+/// `weaver-coordinator-spu-contract` section 3. The order is judged here, before a
 /// directive reaches residency, and the released position is terminal.
 ///
 /// A refused admit still spends the one admission: a second admit answers
@@ -81,7 +81,7 @@ enum SeamPosition {
 }
 
 /// The decode seam's recorded position, per Spec section 9 and
-/// `weaver-harness-spu-decode-contract` section 3. The seam holds the richer
+/// `weaver-coordinator-spu-decode-contract` section 3. The seam holds the richer
 /// state and the same discipline: the order is judged here, before a directive
 /// reaches the session.
 ///
@@ -1466,7 +1466,7 @@ fn answer_cut(
 
 /// The admission headroom this process runs with.
 ///
-/// **A host's fact, arriving on argv**, per `weaver-harness-Spec` section 2.2:
+/// **A host's fact, arriving on argv**, per `weaver-coordinator-Spec` section 2.2:
 /// the room to leave spare on a device is a property of the host and two agents
 /// sharing one cannot sensibly disagree about it, so it travels the worker's
 /// vector rather than a declaration. A deployment supplying none leaves the
@@ -1822,7 +1822,7 @@ fn answer(
     })
 }
 
-/// **The two exchanges of `weaver-harness-spu-contract`, judged against the
+/// **The two exchanges of `weaver-coordinator-spu-contract`, judged against the
 /// seam's recorded position first.**
 ///
 /// The contract's vocabulary clause draws admit and release on the directive,
@@ -1852,7 +1852,7 @@ fn dispatch(
     match (*position, directive) {
         (SeamPosition::BeforeAdmit, LifecycleDirective::Admit { instruction }) => {
             // The election arrives beside the binding inside the instruction,
-            // per `weaver-harness-spu-contract` section 2, so the judgment
+            // per `weaver-coordinator-spu-contract` section 2, so the judgment
             // receives what the operator declared rather than the placeholder
             // the routeless seam once forced. The judgment itself runs inside
             // admit, at charter step 3, before any device is taken.
@@ -1880,7 +1880,7 @@ fn dispatch(
                 }
             };
             // **No sampling value reaches this crate at admit**, per
-            // `weaver-spu-Spec` section 8 and `weaver-harness-spu-contract`
+            // `weaver-spu-Spec` section 8 and `weaver-coordinator-spu-contract`
             // section 2: the harness takes the six names out of the map
             // before it forwards the instruction, so a name standing here
             // would be a value arriving by two routes. The field's depth is

@@ -5,8 +5,8 @@
 //! conforms: harness-faults-authored-as-events
 //! conforms: harness-fault-payload-carried-unchanged
 //!
-//! Trace authorship, per `weaver-harness-Spec` section 4: the authoring half
-//! of `weaver-harness-trace-contract`, one module with one submit path. The
+//! Trace authorship, per `weaver-coordinator-Spec` section 4: the authoring half
+//! of `weaver-coordinator-trace-contract`, one module with one submit path. The
 //! harness is the sole author and the recorder never infers anything it was
 //! not handed.
 
@@ -160,7 +160,7 @@ impl Author {
             Role::User => Kind::MessageUser,
             Role::Assistant => Kind::MessageAssistant,
             // **The tool-result door is the grant's and never this one**, per
-            // `weaver-harness-Spec` section 6: a message this door authored
+            // `weaver-coordinator-Spec` section 6: a message this door authored
             // from a supplied block would be a fabricated result entering the
             // record, so the role refuses here and `author_tool_result` is
             // the one door, taking the granted value the gate exchange
@@ -199,7 +199,7 @@ impl Author {
 
     /// Authors one seated identity message as `message.system`, the door for
     /// the prefix and the only turnless message door, per
-    /// `weaver-harness-Spec` section 6.1. The prefix is seated at open through
+    /// `weaver-coordinator-Spec` section 6.1. The prefix is seated at open through
     /// the declaration and passes `author_message` at no point, so before
     /// this door the accumulation rule of `weaver-trace-PRD` section 3.2
     /// based the effective context on a fact the record did not hold.
@@ -293,7 +293,7 @@ impl Author {
     }
 
     /// **Authors the `loop.ask` of one answered ask**, per `weaver-trace-Spec`
-    /// section 3 and `weaver-harness-loop-contract` section 2.2: the ask, its
+    /// section 3 and `weaver-coordinator-loop-contract` section 2.2: the ask, its
     /// tag, its arguments and the value returned, each spliced as the caller
     /// rendered it, in whichever of their two forms keeps the line within
     /// [`weaver_trace::LOOP_ASK_LINE_BOUND`]. **The value gives way first**:
@@ -404,14 +404,14 @@ impl Author {
         // The last form, digests alone, is submitted even unmeasured: its
         // line is far under the bound, a found read's `written` included,
         // whose `run` the read port admits only within a run id's bound of
-        // 128 printable ASCII bytes (`weaver-harness-state-contract` section
+        // 128 printable ASCII bytes (`weaver-coordinator-state-contract` section
         // 2), and a recorder that refuses it latches as at any refused
         // submission.
         recorder.submit(chosen.expect("three forms"))
     }
 
     /// Authors the `recall` of the enter's identity ask, the load's record of
-    /// what it seated, per `weaver-harness-Spec` section 6.1 on the operator's
+    /// what it seated, per `weaver-coordinator-Spec` section 6.1 on the operator's
     /// ruling of 2026-11-18 (#617): the answer's identities as
     /// [`Self::author_recall`] names them, and beside them `seated`, the
     /// digest of each message the open seats, taken here from those messages
@@ -447,7 +447,7 @@ impl Author {
     }
 
     /// Authors a tool-result message from the granted value, the one door
-    /// for the role, per `weaver-harness-Spec` section 6: the record is
+    /// for the role, per `weaver-coordinator-Spec` section 6: the record is
     /// minted from the grant at this site and nowhere else, so what enters
     /// the conversation as a tool result is what crossed the gate exchange.
     pub fn author_tool_result(
@@ -505,7 +505,7 @@ impl Author {
     /// **A `model.unrecovered_call` event of the parse's report**, rendered
     /// here and latched on the record where it will not render (#116), the
     /// one road both the generation's and the re-feed's authoring take, per
-    /// `weaver-harness-Spec` section 6.1 on the operator's ruling of
+    /// `weaver-coordinator-Spec` section 6.1 on the operator's ruling of
     /// 2026-10-13 (#31). The report is the floor's shape the decode answer
     /// carried, spliced whole on the `refusal` precedent, and the subsystem
     /// is the decoder's, the parse that judged the fragment being its.

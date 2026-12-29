@@ -4,7 +4,7 @@ use super::*;
 
 /// The variable that turns the helper below into a stand-in worker. Set
 /// only by the test that runs this binary again as that stand-in.
-const STAND_IN: &str = "WEAVER_HARNESS_ORGAN_PARENT_STAND_IN";
+const STAND_IN: &str = "WEAVER_COORDINATOR_ORGAN_PARENT_STAND_IN";
 
 /// **The stand-in worker**: forks one organ through `fork_organ` from
 /// this thread, which then lives until the process is killed, writes the
@@ -33,7 +33,7 @@ fn organ_parent_stand_in() {
     std::thread::sleep(std::time::Duration::from_secs(60));
 }
 
-/// **The organs die with the worker**, per `weaver-harness-Spec` section
+/// **The organs die with the worker**, per `weaver-coordinator-Spec` section
 /// 2.2: a stand-in worker forks an organ and is killed with `SIGKILL`,
 /// and the organ is gone within the bound, the kernel's death signal
 /// having ended it with nothing of the worker's left to run.

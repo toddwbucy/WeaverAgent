@@ -1,6 +1,6 @@
 //! **A loop's change of a declared table's row, on the harness's side**, per
-//! `weaver-harness-loop-contract` section 2.2's row 13 and
-//! `weaver-harness-state-contract` section 2: the state member's answers read,
+//! `weaver-coordinator-loop-contract` section 2.2's row 13 and
+//! `weaver-coordinator-state-contract` section 2: the state member's answers read,
 //! the columns the harness fills, and the origin it computes
 //! (`state-management-spec-15` VB-ORIGIN). The port itself is
 //! [`crate::engine::Ports::change_state`].

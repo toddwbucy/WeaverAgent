@@ -1,7 +1,7 @@
 //! conforms: harness-out-of-order-refused
 //! conforms: harness-scoped-refusal-account
 //!
-//! The service tests of `weaver-harness-Spec` section 8: the out-of-order
+//! The service tests of `weaver-coordinator-Spec` section 8: the out-of-order
 //! refusal with its two watches and the scoped refusal account. The
 //! announce-after-record discipline needs an entered run, which needs organ
 //! doubles, so it is tested from inside the crate in `lifecycle.rs` where the
@@ -13,7 +13,9 @@ mod sink_mirror;
 
 use std::os::fd::{AsFd, AsRawFd, OwnedFd};
 
-use weaver_harness::{CoordinationListener, Harness, OrganBinaries, Outcome, bind_coordination};
+use weaver_coordinator::{
+    CoordinationListener, Harness, OrganBinaries, Outcome, bind_coordination,
+};
 use weaver_types::{
     ExchangeId, LifecycleAnswer, LifecycleDirective, LifecycleRefusal, MAX_ENVELOPE_BYTES, Opener,
     OrganEnvelope, Payload, Position,
@@ -36,7 +38,7 @@ use weaver_types::{
 /// under test elsewhere in this file.
 ///
 /// **Run these under a user namespace to exercise them without privilege:**
-/// `unshare -r cargo test -p weaver-harness`. Measured 2026-08-06, `unshare -r`
+/// `unshare -r cargo test -p weaver-coordinator`. Measured 2026-08-06, `unshare -r`
 /// maps the caller to uid 0 and `SO_PEERCRED` reads 0 across a socket inside
 /// it, so the whole suite runs unprivileged that way. Without it they skip
 /// loudly rather than passing vacuously.
@@ -60,7 +62,7 @@ impl Drop for Scratch {
 
 fn bound_listener() -> (CoordinationListener, std::path::PathBuf, Scratch) {
     let dir = Scratch(std::env::temp_dir().join(format!(
-        "weaver-harness-{}-{:?}",
+        "weaver-coordinator-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
     )));
@@ -96,18 +98,18 @@ struct Peer {
 impl Peer {
     fn stand_up() -> (
         Peer,
-        std::thread::JoinHandle<Result<Outcome, weaver_harness::ChannelFault>>,
+        std::thread::JoinHandle<Result<Outcome, weaver_coordinator::ChannelFault>>,
     ) {
-        Peer::stand_up_with(weaver_harness::LoopIdentity::compiled("test"))
+        Peer::stand_up_with(weaver_coordinator::LoopIdentity::compiled("test"))
     }
 
     /// The same, with the composer the binary would hand `serve`, so a test can
     /// read it back off the record and hold it to what was handed.
     fn stand_up_with(
-        composer: weaver_harness::LoopIdentity,
+        composer: weaver_coordinator::LoopIdentity,
     ) -> (
         Peer,
-        std::thread::JoinHandle<Result<Outcome, weaver_harness::ChannelFault>>,
+        std::thread::JoinHandle<Result<Outcome, weaver_coordinator::ChannelFault>>,
     ) {
         let (listener, path, dir) = bound_listener();
         let handle = std::thread::spawn(move || {
@@ -115,10 +117,10 @@ impl Peer {
                 listener,
                 OrganBinaries {
                     // A launcher that does not exist: every serving enter
-                    // names its loop (`weaver-harness-Spec` section 2.5),
+                    // names its loop (`weaver-coordinator-Spec` section 2.5),
                     // and no test here reaches the loop's start, which
                     // comes after the organs these tests lack.
-                    loop_launch: Some(weaver_harness::LoopLaunch {
+                    loop_launch: Some(weaver_coordinator::LoopLaunch {
                         launcher: "/nonexistent/weaver-loop-launch".into(),
                         grant: "/nonexistent/lib/weaver-loop/grant".into(),
                     }),
@@ -126,7 +128,7 @@ impl Peer {
                     spu: "/nonexistent/spu".into(),
                     gate: "/nonexistent/gate".into(),
                 },
-                weaver_harness::OrganParameters::default(),
+                weaver_coordinator::OrganParameters::default(),
             )
             .expect("listen");
             // These tests drive directives alone, so no frame ever arrives.
@@ -427,7 +429,7 @@ fn refused_enter_leaves_the_state_at_before_enter() {
 
 /// **A connection closing is not an ending, and the run outlives it.** Admin is
 /// per-invocation, so each verb arrives on its own connection and closes it
-/// when the verb answers, per `weaver-admin-harness-contract` section 4: the
+/// when the verb answers, per `weaver-admin-coordinator-contract` section 4: the
 /// ordering is the worker's rather than any connection's.
 ///
 /// Perturbation: return an outcome when `serve_connection` reports a close,
@@ -487,7 +489,7 @@ fn non_directive_payload_is_a_fault() {
     peer.send_payload(1, Payload::Answer(LifecycleAnswer::Ready));
     let result = handle.join().expect("thread");
     assert!(
-        matches!(result, Err(weaver_harness::ChannelFault::Undecodable)),
+        matches!(result, Err(weaver_coordinator::ChannelFault::Undecodable)),
         "an answer on the coordination channel is below the exchange layer, got {result:?}"
     );
     drop(peer);
@@ -522,7 +524,7 @@ fn dropping_the_harness_closes_the_listener() {
                 spu: "/nonexistent/spu".into(),
                 gate: "/nonexistent/gate".into(),
             },
-            weaver_harness::OrganParameters::default(),
+            weaver_coordinator::OrganParameters::default(),
         )
         .expect("listen");
         drop(harness);
@@ -586,7 +588,7 @@ fn the_accept_refuses_a_peer_that_is_not_root() {
     let refused = listener.accept_root();
     let _held = dialer.join().expect("thread");
     match refused {
-        Err(weaver_harness::ChannelFault::WrongPeer { uid }) => {
+        Err(weaver_coordinator::ChannelFault::WrongPeer { uid }) => {
             assert_eq!(uid, nix::unistd::getuid().as_raw(), "the dialer's own uid");
         }
         other => panic!("a non-root dialer is refused at the accept, got {other:?}"),
@@ -704,7 +706,7 @@ fn serving_enter(session: &str, bounds: (Option<u64>, Option<u64>)) -> Lifecycle
 /// refused after the load; the run serves on past its organs' deaths
 /// (`weaver-admin-Spec` 3.0, the organ-death table), and admin's rollback
 /// leave, which the peer sends as admin's load does, ends it. The record
-/// the path wrote names both. Per `weaver-harness-Spec` section 6.1
+/// the path wrote names both. Per `weaver-coordinator-Spec` section 6.1
 /// and `weaver-trace-Spec` section 3. **The run's observation carries the
 /// bounds the enter declared** (`weaver-admin-Spec` 3.0, the bounds), and
 /// none where it declared none, read before the rollback.
@@ -720,7 +722,7 @@ fn the_load_names_what_serve_was_handed_and_what_the_enter_carried() {
     }
     for standing in [false, true] {
         let (peer, handle) =
-            Peer::stand_up_with(weaver_harness::LoopIdentity::compiled("pyworker"));
+            Peer::stand_up_with(weaver_coordinator::LoopIdentity::compiled("pyworker"));
         let sink_path = peer._dir.0.join("trace.ndjson");
         let sink = sink_mirror::mirrored_sink(&sink_path);
         let ends = standing.then(|| std::os::unix::net::UnixStream::pair().expect("pair"));
@@ -802,7 +804,7 @@ fn the_load_names_what_serve_was_handed_and_what_the_enter_carried() {
         let left = peer.try_read();
         let outcome = handle.join().expect("service thread did not panic");
         assert!(
-            matches!(outcome, Ok(weaver_harness::Outcome::Left)),
+            matches!(outcome, Ok(weaver_coordinator::Outcome::Left)),
             "service ended on the rollback's leave, not by a panic: {outcome:?} (answered {left:?})"
         );
         let held = sink_mirror::read_sink(&sink_path).expect("the sink reads back");
@@ -975,7 +977,7 @@ fn the_service_suite_is_watched_inside_a_user_namespace() {
 }
 
 /// The six sampling defaults a serving declaration carries, which the
-/// harness reads at the enter (`weaver-harness-Spec` section 6.1).
+/// harness reads at the enter (`weaver-coordinator-Spec` section 6.1).
 fn sampling_defaults() -> std::collections::BTreeMap<String, f64> {
     [
         ("temperature", 0.7),

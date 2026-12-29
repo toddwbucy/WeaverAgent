@@ -59,7 +59,7 @@ fn the_coordination_door_denies_every_uid_but_its_owner() {
 }
 
 /// **The gate's socket is the one the composition root handed**, per
-/// `weaver-harness-Spec` section 3: a listener given the gate's door answers
+/// `weaver-coordinator-Spec` section 3: a listener given the gate's door answers
 /// that path, not a name beside the coordination socket. This checks the
 /// accessor alone. The raise is built from what it answers, and the raise's
 /// own test, `the_enters_grant_reaches_the_raise_and_sets_the_flag`, checks

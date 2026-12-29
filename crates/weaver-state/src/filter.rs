@@ -179,7 +179,7 @@ impl RuleHolding {
     }
 
     /// **The `filtered` ask's answer**, one line without its line feed
-    /// (`weaver-harness-state-contract` section 2): every outcome numbered
+    /// (`weaver-coordinator-state-contract` section 2): every outcome numbered
     /// `acknowledged` or lower is dropped first, and the gap whose last number
     /// is, then every outcome still held is answered in number order, and the
     /// gap where one stands. Nothing leaves for being answered. An ask naming

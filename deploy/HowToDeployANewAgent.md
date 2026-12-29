@@ -502,7 +502,7 @@ refuses `config_invalid` naming `state-store.engine`, and `create-agent.sh` refu
 under an earlier build is taken down (section 7) and made again with `create-agent.sh`.
 
 **`tunable-values` carries the six sampling defaults every generation sends**
-(`weaver-harness-Spec` section 6.1): `temperature`, `top-k`, `top-p`,
+(`weaver-coordinator-Spec` section 6.1): `temperature`, `top-k`, `top-p`,
 `repetition-penalty`, `repetition-window` and `seed`, each required. A serving
 declaration missing one refuses every load, the refusal naming `tunable-values.<name>`,
 and `update-stack.sh` names each standing agent that lacks one before it builds.
@@ -905,10 +905,10 @@ by name.
 
 **Whether a turn carries a prompt of the loop's own is the loop's.** The prompt seated in
 state reaches the loop as `seated` at the load, per ADP-4 and section 6 of
-`docs/crates/weaver-harness/Loops/basic-inference-loop.md`. The loop library's
+`docs/crates/weaver-coordinator/Loops/basic-inference-loop.md`. The loop library's
 context-keeping loop yields to it: where a prompt is seated it pushes no `SYSTEM_PROMPT`
 of its own and no continuity line, and only where nothing is seated does its own prompt
-lead a run's first turn (`weaver-harness-loop-contract` section 8). In a seeded agent's
+lead a run's first turn (`weaver-coordinator-loop-contract` section 8). In a seeded agent's
 record the prompt appears as the turnless `message.system` of the `Seeding` run.
 
 ## 5. Serving, stopping, unloading, and the agent's sudo rule

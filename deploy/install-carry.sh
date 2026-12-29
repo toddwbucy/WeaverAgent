@@ -67,7 +67,7 @@
 # unit names the bin folder unquoted, so a prefix holding a character outside
 # [A-Za-z0-9/._-] is refused before anything.
 #
-# **The loop runner** (weaver-harness-Spec section 2.5, deploy/loop-grant.sh)
+# **The loop runner** (weaver-coordinator-Spec section 2.5, deploy/loop-grant.sh)
 # is laid as bootstrap-stack.sh lays it: the set's `loop/` files, from root's
 # checked copy, in PREFIX/lib/weaver-loop/ with the grant, root's 0644, and the
 # pycache folder beside it empty, each folder root's 0755. **The grant is

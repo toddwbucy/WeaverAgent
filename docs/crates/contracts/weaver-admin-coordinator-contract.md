@@ -1,11 +1,11 @@
-# weaver-admin-harness-contract
+# weaver-admin-coordinator-contract
 
 **Status:** MERGED. In `main` and the source of truth. Written with
 `weaver-admin-PRD` as one act, per apex section 10, and the two moved together on the
 human's ruling of 2026-07-31.
 
 **Date filed:** 2026-07-29
-**Document ID:** `weaver-admin-harness-contract`
+**Document ID:** `weaver-admin-coordinator-contract`
 **Parent:** `weaver-agent-PRD`, invariant 5.3
 **Editorial:** Per the Working Rules.
 **Landing PR:** #398
@@ -16,7 +16,7 @@ human's ruling of 2026-07-31.
 
 The agreement over the coordination seam: what crosses it, what each crossing means,
 what each party may rely on, and how it fails. It is read alongside `weaver-admin-PRD`
-and `weaver-harness-PRD`, and none of the three is complete without the other two.
+and `weaver-coordinator-PRD`, and none of the three is complete without the other two.
 
 **The seam has two initiators at the channel and there is one document for it.** Either
 party may open an exchange by the channel's mechanics, and the two-initiator channel is
@@ -41,16 +41,16 @@ list here, the ordering it fixes is stated as a rule rather than as a state mach
 and how any of it is encoded is the Spec's.
 
 ```graph
-node: weaver-admin-harness-contract
+node: weaver-admin-coordinator-contract
 kind: document
 
 edge: party
-from: weaver-admin-harness-contract
+from: weaver-admin-coordinator-contract
 to: weaver-admin
 
 edge: party
-from: weaver-admin-harness-contract
-to: weaver-harness
+from: weaver-admin-coordinator-contract
+to: weaver-coordinator
 ```
 
 **The seam edge is declared once, by the organ rather than by the harness.** Under a
@@ -214,7 +214,7 @@ the table holds.
 
 **Save a point**, as of A3.2 on the operator's rulings of 2026-10-06 on #1.
 `SavePoint`, opened by admin, carries the cause; the harness, at rest, asks the member
-for a save point through `weaver-harness-state-contract` section 2's four legs, authors
+for a save point through `weaver-coordinator-state-contract` section 2's four legs, authors
 the `save_point` event, and answers `SavePointTaken` naming the digest, the finished
 name, the position the save point covers, the trace position of the event, its own
 run and sequence, and `prompt`, the sha256 of the prompt the run seated at its load or
@@ -268,7 +268,7 @@ form and sealed against every write, growth, shrink and further seal before it i
 since the envelope must fit 64 KiB and the prompt takes up to half of it. The harness
 judges the memfd against the enter's two before `load`, refusing the enter where they
 differ, and after the prompt writes each entry as a turnless `state.write`, reading each
-back before the next and answering `Ready` only after the last (`weaver-harness-Spec`
+back before the next and answering `Ready` only after the last (`weaver-coordinator-Spec`
 section 6.1). An entry whose key names a table of the laid schema is written the same
 way, one turnless `state.write` carrying that table's rows, which admin judged against
 the schema before the enter, and the member lands the rows in that table in the same
@@ -279,7 +279,7 @@ memfd holding the canonical form of all the series' entries, at most 67108864 by
 and a `count` of at most 8192, where one frame's memfd holds at most 262144 bytes and
 32 entries. A prompt-form install's enter names no `entries` and is handed no
 entries memfd. A refusal at any step is the load's or the leave's, and admin publishes
-nothing of the `Seeding` run's at the `install-state` (`weaver-harness-Spec` section
+nothing of the `Seeding` run's at the `install-state` (`weaver-coordinator-Spec` section
 6.1), though a save point the run took before it ended stays in the member's room and
 the next recovery publishes it as any run's (`weaver-admin-Spec` section 4). The save
 points an `install-state` from S0d first recovers from an ended run are that recovery's,
@@ -302,7 +302,7 @@ the laid schema declares among the nine, in their order, and then `queries` wher
 declares that table (`weaver-trace-Spec` section
 3), then writes each table as a turnless `state.write` and reads it back before the
 next, as a state form's entries are written. **The read-back accepts only this run's
-own write**, by its `run` and `sequence` (`weaver-harness-Spec` section 6.1), never a
+own write**, by its `run` and `sequence` (`weaver-coordinator-Spec` section 6.1), never a
 restored event of the same value. Its `Left` carries the save point and `entries`, and
 its `prompt` is the sha256 of the prompt the restored save point seated at its load,
 as `SavePointTaken` names it (above), since the run entered none: the harness reads it
@@ -341,7 +341,7 @@ the act records' memfd, so the entries memfd keeps its third place wherever it c
 The harness refuses before `load`, and before reading it, a memfd past 65536 bytes or an
 enter whose `bytes` is 0 or above 65536, then judges the memfd against the enter's two,
 refusing the enter where they differ. It parses nothing in it: it hands the bytes and
-their sha256 to the member in its opener (`weaver-harness-state-contract` section 2),
+their sha256 to the member in its opener (`weaver-coordinator-state-contract` section 2),
 and the member stands the declared tables and proves the named queries at its open
 (`weaver-state-Spec` section 3). The election the tee applies crosses apart, already
 resolved by admin from the file's `[election]` (Enter the run, below). An enter whose
@@ -414,7 +414,7 @@ harness only records until a code act retires it, context management being the l
 where one stands under a serving binding, the wire file's path and the sha256 of the
 bytes admin read, and none otherwise, and from the loop seam's version 7 every laid loop
 in name order, each with its name, path, sha256 and `max_decodes`, as `loops`
-(`weaver-types-Spec` section 4, `weaver-harness-Spec` section 2.5), and every channel's
+(`weaver-types-Spec` section 4, `weaver-coordinator-Spec` section 2.5), and every channel's
 current conversation as admin keeps it, each with its `channel`, `conversation` and
 `uid`, in `channel` order, `[]` where none is set, as `conversations`
 (`weaver-admin-Spec` section 4, a channel's conversation) (`weaver-admin-Spec` section
@@ -426,7 +426,7 @@ and of the two it hands the worker to fork, the agent's SPU and the gate, the di
 the declaration, and the cause, the uid sudo reports, on the operator's rulings on
 #50. The state channel's end is the harness half of the socketpair admin created at the
 member's spawn, per the operator's ruling of 2026-08-26 carried at
-`weaver-harness-state-contract`: admin couriers it and speaks on it never. Its absence
+`weaver-coordinator-state-contract`: admin couriers it and speaks on it never. Its absence
 is the state leg not standing, never a refused load, and the two failure moments read
 differently on purpose: a member whose spawn failed puts no end on the enter, and one
 that died after the spawn is delivered and discovered as the closed pair the state
@@ -441,7 +441,7 @@ omission, because the instruction names what the fan-out is to start and a diagn
 fan-out starts no Gate. Which refusal catches a directive whose members disagree with
 its kind is the Spec round's to place. The harness stands up an empty working structure,
 authors its opening event, `load` on a serving binding and whatever the diagnostic
-mechanism's own vocabulary names, which `weaver-harness-Spec` section 9 and
+mechanism's own vocabulary names, which `weaver-coordinator-Spec` section 9 and
 `weaver-diagnostic-PRD` section 6 hold open, asks the SPU to admit against the
 instruction it was handed, and starts Gate last where the kind declares one. It answers
 ready only when every step of the fan-out its kind declares has confirmed, or it
@@ -470,7 +470,7 @@ section 2's `[lifecycle]`): past a declared bound the harness turns the leave fo
 from where it stands, with no `forced_by`, the leave's `cause` staying the graceful
 caller's, and comes down as a forced leave does. It lowers the gate (`Lower`,
 answered `GateStopped`), takes the leave's save point through the four legs of
-`weaver-harness-state-contract` section 2 and authors `save_point` (S6), then releases
+`weaver-coordinator-state-contract` section 2 and authors `save_point` (S6), then releases
 the SPU and the member, authoring a `fault` for an SPU that dies in its release and
 any recorder pressure,
 authors `unload` with `forced` and the release outcome, the terminal event, drains
@@ -574,11 +574,11 @@ or at rest because nothing was in flight, and both are clean closes of the excha
 rather than refusals, because the operator's intent is satisfied by the state either
 way. The answer is given only after the close event is placed, which is the
 announce-after-record discipline. Stop touches no run bracket. It is the channel the
-operator interrupt of `weaver-harness-PRD` section 2 arrives on, and it exists on this
+operator interrupt of `weaver-coordinator-PRD` section 2 arrives on, and it exists on this
 seam because the operator holds no other crossing. How the abort lands at the decoder is
 the harness's interior and crosses nowhere on this seam, and since 2026-09-22 the same
 holds of a tool running when the stop arrives: the harness cancels the execution through
-`weaver-harness-gate-contract` section 2 and answers here after the turn's close is
+`weaver-coordinator-gate-contract` section 2 and answers here after the turn's close is
 placed, the promise above carrying no invocation exception. **A stop that finds the
 turn held** (`state-management-spec-15` VB-TRIPWIRE and VB-LOOP) writes the turn's
 `turn.path` `refused`, cause `stop`, before the turn's close, so the record names why
@@ -650,7 +650,7 @@ no route names starts no turn; admin writes no line of the record, and the harne
 never reads admin's file.
 
 **The harness's side of these two exchanges is a stub until the loop's code act D4b**
-(`weaver-harness-Spec` section 2.5): it answers every `HeldTurn` `NotHeld` and every
+(`weaver-coordinator-Spec` section 2.5): it answers every `HeldTurn` `NotHeld` and every
 `SetConversation` `OutOfOrder`, authoring nothing, and carries the enter's
 `conversations` unread. Admin's side is whole, so its lines answer `NotHeld` and
 `next_load` until then, as the two tables above read for a run that holds no turn and
@@ -718,7 +718,7 @@ section 6, and its absence reads as the leg not standing at the same site the
 dead-peer conversion already covers.
 
 **No exchange carries a path.** Admin sends handles and the harness never learns a
-name, which is the handle discipline of `weaver-harness-PRD` section 5 stated as
+name, which is the handle discipline of `weaver-coordinator-PRD` section 5 stated as
 an obligation on the party that could break it.
 
 **No exchange carries work,** in any form and under any framing, in either direction.
@@ -847,7 +847,7 @@ component the kind declares started, the gate where one is declared. It guarante
 a refusal names where the fan-out stopped, so that admin rolls back on the answer alone.
 It guarantees that a fault the worker survives is authored to the stream as a `fault`
 event, per the fault-carrier ruling, and that no run blocks on anything downstream of
-the emission but at the two points `weaver-harness-Spec` section 4 names, the service's
+the emission but at the two points `weaver-coordinator-Spec` section 4 names, the service's
 hold and its full buffer. It guarantees that a stop answer follows the close event it
 reports, so the record holds the abort before the channel does. It guarantees that
 `Left`'s `forced`, the `unload` event's `forced` and its `forced_by` agree
@@ -861,7 +861,7 @@ launcher, or an enter under a diagnostic binding, refuses before the load,
 before the load, so no serving run turns without a loop. A loop that does not start,
 whose launcher refuses or whose `hello` is not the one expected, refuses after the load,
 `ConfigInvalid` naming `loop` (`BindFailed` where the fork itself fails), and the load
-rolls back (`weaver-harness-Spec` section 2.5).
+rolls back (`weaver-coordinator-Spec` section 2.5).
 
 **Non-inheritance is the receiver's, and only the receiver can supply it.** The flag
 rides the handle rather than the open file description, so it does not cross with
@@ -884,7 +884,7 @@ section 5): the harness writes the record into it, and the service sends on it o
 `{"hold":{}}` and `{"go":{}}`, each one JSON object on one line. **A run starts
 unheld.** After `hold` the harness begins no new turn until it reads `go`: a frame the
 gate admits waits for its turn, and a turn already running goes on to its close
-(`weaver-harness-Spec` section 4). The service sends `hold` only under the `hold`
+(`weaver-coordinator-Spec` section 4). The service sends `hold` only under the `hold`
 setting Weaver Web set for the agent, when the lines Weaver Web has not taken pass the
 buffer less its last 8 MiB, and `go` when they fall to half the buffer
 (`weaver-admin-operator-contract` section 8.5.2). **`hold` stops no write, and a turn
@@ -911,13 +911,13 @@ ask, because admin answers nothing. The cases:
   absent, is past 67108864 bytes, lacks one of its four
   seals, or holds bytes that do not digest to the enter's `sha256` or parse as the
   canonical form with its `count`, refused before `load`; and one whose entry did not
-  read back, refused after `load` and before `Ready` (`weaver-harness-Spec` section 6.1)
+  read back, refused after `load` and before `Ready` (`weaver-coordinator-Spec` section 6.1)
 - an enter naming `schema` whose `bytes` is 0 or above 65536, or whose memfd is absent,
   is past 65536 bytes, lacks one of its four seals, or holds bytes whose count or sha256
   is not the enter's or that are not UTF-8, or one naming `schema` under the diagnostic
   binding, refused before `load`, and one whose member refuses the schema at
   its open, a named query it cannot prove among it, refused as the member's refusal
-  (`weaver-harness-state-contract` section 2)
+  (`weaver-coordinator-state-contract` section 2)
 - an enter naming `acts` whose `count` is 0 or above 256, or whose memfd is absent, is
   past 1,048,832 bytes, lacks one of its four seals, or holds bytes that do not digest to the enter's `sha256` or parse as the canonical form with
   its `count`, or one naming `acts` under the diagnostic binding, refused before `load`
@@ -925,7 +925,7 @@ ask, because admin answers nothing. The cases:
   submit, as where the service, holding the agent past its full buffer, reads none
   (`weaver-admin-operator-contract` section 8.5.2), the drain run directly after them,
   refused after `load` and before `Ready` as `DescriptorsUnusable`, the records staying
-  queued (`weaver-harness-Spec` section 6.1)
+  queued (`weaver-coordinator-Spec` section 6.1)
 - an organ the enter fans out to refused, and the refusal names which organ and
   carries its reason, so the aggregate answer is one refusal rather than a report to
   parse
@@ -939,7 +939,7 @@ ask, because admin answers nothing. The cases:
   leaves the run entered at rest with the gate lowered (S9)
 
 `Unloading` is no refusal on this seam: it is the harness's answer through the gate to
-a request the drain meets, per `weaver-harness-gate-contract`.
+a request the drain meets, per `weaver-coordinator-gate-contract`.
 
 **A stop at rest is not a refusal.** Nothing was in flight, the intent is satisfied
 by the state, and the answer says at rest. The out-of-order case above still covers a
@@ -963,13 +963,13 @@ the run with no `Left`, and the marker stays `Open` (`weaver-admin-Spec` section
 S10 x the worker dies, I2 and I4): a run whose record holds no `unload` never answered
 `Left`, and a worker's death in S2 to S7, S9 or S10 is S8b as far as admin can tell (`weaver-admin-Spec` section 3: the worker gone, no `Left`, the marker `Open`, S0d once the run lock frees).
 **The member's death, the worker alive,** ends nothing: it is the dead peer of
-`weaver-harness-state-contract` section 5, so in S4 to S6 the leave goes on and its save
+`weaver-coordinator-state-contract` section 5, so in S4 to S6 the leave goes on and its save
 point misses `MemberDead` at S6, a leave that stayed graceful answering
 `SavePointNotTaken` and standing in S9, a forced one answering `Left` with `forced` true
 and no save point; and in S7 a member whose seam is found dead at the release reads
 `Unconfirmed` in the `unload` event's release, with no `fault` authored at the release.
 A loss found before it, at a turn's close or by the leave's save point, is the one
-`fault` `state_lost` (`weaver-harness-Spec` section 4; `weaver-admin-Spec` section 3, S4
+`fault` `state_lost` (`weaver-coordinator-Spec` section 4; `weaver-admin-Spec` section 3, S4
 to S10 x the member dies, the worker alive).
 
 **Nothing on this seam retries, but the join.** A refused directive returns to admin,
@@ -1020,23 +1020,23 @@ the load's facts, both the floor's.
 
 ```graph
 edge: draws
-from: weaver-admin-harness-contract
+from: weaver-admin-coordinator-contract
 to: peer-identity
 
 edge: draws
-from: weaver-admin-harness-contract
+from: weaver-admin-coordinator-contract
 to: organ-envelope
 
 edge: draws
-from: weaver-admin-harness-contract
+from: weaver-admin-coordinator-contract
 to: lifecycle-directive
 
 edge: draws
-from: weaver-admin-harness-contract
+from: weaver-admin-coordinator-contract
 to: lifecycle-answer
 
 edge: draws
-from: weaver-admin-harness-contract
+from: weaver-admin-coordinator-contract
 to: lifecycle-refusal
 ```
 
@@ -1099,23 +1099,23 @@ after the two gate seams that consume it.
 
 ```graph
 edge: draws
-from: weaver-admin-harness-contract
+from: weaver-admin-coordinator-contract
 to: model-binding
 
 edge: draws
-from: weaver-admin-harness-contract
+from: weaver-admin-coordinator-contract
 to: residual-readout-election
 
 edge: draws
-from: weaver-admin-harness-contract
+from: weaver-admin-coordinator-contract
 to: field-election
 
 edge: draws
-from: weaver-admin-harness-contract
+from: weaver-admin-coordinator-contract
 to: surprisal-election
 
 edge: draws
-from: weaver-admin-harness-contract
+from: weaver-admin-coordinator-contract
 to: gate-instruction
 ```
 
@@ -1135,7 +1135,7 @@ crosses unchanged and only its source moves.
 
 ```graph
 edge: draws
-from: weaver-admin-harness-contract
+from: weaver-admin-coordinator-contract
 to: state-election
 ```
 
@@ -1150,7 +1150,7 @@ is the harness itself and no organ reads it.
 
 ```graph
 edge: draws
-from: weaver-admin-harness-contract
+from: weaver-admin-coordinator-contract
 to: binding-kind
 ```
 
@@ -1256,7 +1256,7 @@ reader of an earlier revision can tell a closed item from one that was never the
   section 2.3, which is where that charter keeps definitions, rather than in section 4,
   which is where this list said they would go and where only the departure argument
   lives.
-- `weaver-harness-PRD`. The harness opens exchanges, and the alert emit point is not
+- `weaver-coordinator-PRD`. The harness opens exchanges, and the alert emit point is not
   designed on the assumption that the record is its only sink. Landed in section 4,
   beside the seam table the clause describes.
 - `weaver-agent-PRD`. The organ definition, its two properties, and the harness as hub
@@ -1270,8 +1270,8 @@ reader of an earlier revision can tell a closed item from one that was never the
 
 - `weaver-admin-PRD` sections 3, 4.1, and 8. The activity-control split, the
   handle payload at load, and the operator surface's stop conveyance.
-- `weaver-harness-PRD` section 2. The interrupt's citation.
-- `weaver-trace-PRD` section 3.1 and `weaver-harness-trace-contract` section 3. The
+- `weaver-coordinator-PRD` section 2. The interrupt's citation.
+- `weaver-trace-PRD` section 3.1 and `weaver-coordinator-trace-contract` section 3. The
   `turn.closed` payload states its close kind.
 - The `weaver-agent-PRD` correction list, deposited at review rather than by this
   act and cited by substance rather than position: the gate binds no network socket,

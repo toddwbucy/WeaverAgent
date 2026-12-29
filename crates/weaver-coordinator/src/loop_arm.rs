@@ -1,4 +1,4 @@
-//! **The loop arm**, per `weaver-harness-Spec` section 2.5: the run's one
+//! **The loop arm**, per `weaver-coordinator-Spec` section 2.5: the run's one
 //! field for a loop admin found standing, holding the runner's pid, the relay
 //! over the near end of the loop's pair, and the last word's reader. The
 //! worker starts it at the enter, last, and stops it at every leave, after the
@@ -109,7 +109,7 @@ impl LoopArm {
         };
         let arguments = [utf8(&launch.grant, "grant file")?, wires.file.clone()];
         // **Both ends close on exec from their creation**, as every organ
-        // pair's do (`weaver-harness-Spec` section 2.2): the far end placed at
+        // pair's do (`weaver-coordinator-Spec` section 2.2): the far end placed at
         // 3 by `dup2` is the one descriptor born without the flag.
         let (near, far): (OwnedFd, OwnedFd) = socketpair(
             AddressFamily::Unix,
@@ -174,7 +174,7 @@ impl LoopArm {
         self.relay.broken()
     }
 
-    /// **End a loop that broke** (`weaver-harness-loop-contract` section 3.1):
+    /// **End a loop that broke** (`weaver-coordinator-loop-contract` section 3.1):
     /// its end shut down, the runner killed and reaped at once. Its walls let
     /// it start no process, so nothing of it is left.
     pub fn kill(self) {

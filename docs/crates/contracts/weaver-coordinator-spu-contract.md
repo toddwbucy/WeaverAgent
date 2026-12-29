@@ -1,12 +1,12 @@
-# weaver-harness / weaver-spu - contract
+# weaver-coordinator / weaver-spu - contract
 
 **Status:** MERGED. In `main` and the source of truth. Written with
 `weaver-spu-PRD` as one act, per apex section 10. It governs the residency seam only,
 which is the residency half of what this pair agrees on. The exchanges that carry work
-are `weaver-harness-spu-decode-contract`'s and `weaver-harness-spu-classify-contract`'s.
+are `weaver-coordinator-spu-decode-contract`'s and `weaver-coordinator-spu-classify-contract`'s.
 
 **Date filed:** 2026-07-31
-**Document ID:** `weaver-harness-spu-contract`
+**Document ID:** `weaver-coordinator-spu-contract`
 **Parent:** `weaver-agent-PRD`, invariant 5.3
 **Editorial:** Per the Working Rules.
 **Landing PR:** #398
@@ -17,7 +17,7 @@ are `weaver-harness-spu-decode-contract`'s and `weaver-harness-spu-classify-cont
 
 The agreement over the seam between the interior coordinator and the organ that holds
 the model: what crosses it, what each crossing means, what each party may rely on, and
-how it fails. It is read alongside `weaver-harness-PRD` and `weaver-spu-PRD`, and none
+how it fails. It is read alongside `weaver-coordinator-PRD` and `weaver-spu-PRD`, and none
 of the three is complete without the other two.
 
 It carries no representation. The types it names have a definition site and no field
@@ -29,7 +29,7 @@ an exchange. That is not a feature this seam happens to have, it is what makes t
 an organ under apex section 5.4, which requires a domain and a two-initiator channel
 with the harness, both properties and not either. This pass charters the exchanges the
 harness opens. The direction the SPU opens is the fault it raises, which
-`weaver-harness-spu-decode-contract` carries, its case set closed as section 8 says.
+`weaver-coordinator-spu-decode-contract` carries, its case set closed as section 8 says.
 
 **This document draws its channel from `weaver-organ-channel` rather than describing
 one.** The mechanics of an organ channel, the envelope, the exchange as the unit, what
@@ -39,47 +39,47 @@ than in each contract. What stays here is what is specific to this seam, which i
 section 1.
 
 ```graph
-node: weaver-harness-spu-contract
+node: weaver-coordinator-spu-contract
 kind: document
 
 edge: party
-from: weaver-harness-spu-contract
-to: weaver-harness
+from: weaver-coordinator-spu-contract
+to: weaver-coordinator
 
 edge: party
-from: weaver-harness-spu-contract
+from: weaver-coordinator-spu-contract
 to: weaver-spu
 
 edge: draws
-from: weaver-harness-spu-contract
+from: weaver-coordinator-spu-contract
 to: organ-envelope
 
 edge: draws
-from: weaver-harness-spu-contract
+from: weaver-coordinator-spu-contract
 to: model-binding
 
 edge: draws
-from: weaver-harness-spu-contract
+from: weaver-coordinator-spu-contract
 to: residual-readout-election
 
 edge: draws
-from: weaver-harness-spu-contract
+from: weaver-coordinator-spu-contract
 to: field-election
 
 edge: draws
-from: weaver-harness-spu-contract
+from: weaver-coordinator-spu-contract
 to: surprisal-election
 
 edge: draws
-from: weaver-harness-spu-contract
+from: weaver-coordinator-spu-contract
 to: lifecycle-refusal
 
 edge: draws
-from: weaver-harness-spu-contract
+from: weaver-coordinator-spu-contract
 to: lifecycle-directive
 
 edge: draws
-from: weaver-harness-spu-contract
+from: weaver-coordinator-spu-contract
 to: lifecycle-answer
 ```
 
@@ -120,7 +120,7 @@ that means.
 **The child carries this end and nothing else.** At the moment the child is created the
 harness holds the trace sink and its channel to admin, both withheld from children under
 the receiver rule of `weaver-organ-channel` section 2, bound on that seam by
-`weaver-admin-harness-contract` section 2 and `weaver-harness-PRD` section 5. That
+`weaver-admin-coordinator-contract` section 2 and `weaver-coordinator-PRD` section 5. That
 discipline is what keeps them out of the SPU's process, and this contract binds the
 harness to it here rather than leaving the reader to derive it: **the harness passes
 this seam's handle to the child it creates and no other, and every handle it holds on
@@ -162,7 +162,7 @@ requires, judges the election against what the family's engine can honor, per
 `weaver-spu-PRD` section 13.7, takes the devices in the binding's shard order, and
 loads the weights. It answers residency
 confirmed, or it refuses. **The refusal carries a reason the harness places in the enter
-aggregate without translation,** which is what makes `weaver-admin-harness-contract`
+aggregate without translation,** which is what makes `weaver-admin-coordinator-contract`
 section 6's refusing-organ case one refusal rather than a report to parse. The answer,
 either way, closes the exchange.
 
@@ -191,7 +191,7 @@ binary froze is ignored where it appears here, frozen meaning compiled in and ne
 carried, so this exchange gains no power to move what a deployment locked.
 
 **The sampling values do not cross here.** They ride each generation on the
-decode seam (`weaver-harness-spu-decode-contract` section 2), on the operator's
+decode seam (`weaver-coordinator-spu-decode-contract` section 2), on the operator's
 ruling of 2026-11-11, and the declaration's map holds the loop's defaults for
 them. The harness takes the six sampling names `weaver-types-Spec` section 2
 lists out of the map before it forwards the instruction. An instruction that
@@ -204,7 +204,7 @@ states it (`weaver-spu-Spec` section 4.2).
 less the sampling defaults its loop holds, and
 the SPU resolves the binding inside it against what it can reach, and neither party
 learns a trace path or a record name from the other. This is the handle
-discipline of `weaver-harness-PRD` section 5
+discipline of `weaver-coordinator-PRD` section 5
 reaching a second seam.
 
 **No exchange carries turn context, because neither exchange belongs to a turn.** Apex
@@ -337,7 +337,7 @@ enter aggregate.
 
 **Where the refusal falls before the run's bracket stands it reaches no
 record**, the `load` event being what opens the run. That is named at
-`weaver-admin-harness-contract` and is not closed by this act.
+`weaver-admin-coordinator-contract` and is not closed by this act.
 
 **The set is open and its exit is named.** `weaver-spu-PRD` section 10 holds the cell,
 carrying the candidate list the old tree's device authority offers as mechanics, and the
@@ -360,7 +360,7 @@ rather than the last of it.
 The harness observes the process exit and the channel closure together, and no typed
 reason accompanies either. Before the enter aggregate is answered, the harness carries
 the death upward as a refusal on the enter exchange naming this arm, because there is no
-run yet for a fault to belong to, which is the same rule `weaver-admin-harness-contract`
+run yet for a fault to belong to, which is the same rule `weaver-admin-coordinator-contract`
 section 4 applies to a fault before ready. The refusal is the harness's report, not the
 SPU's answer. After the aggregate is answered, the death is a fault the worker survived,
 authored to the stream as the `fault` event per the fault-carrier ruling of
@@ -459,7 +459,7 @@ confirmations on the answer, and this seam's refusal cases on the refusal, which
 settles the extension question the cell once held, one refusal type for the loop
 with its closed case set at the floor. A second type of any of the three would
 oblige the harness to translate on the way into the aggregate, which is exactly
-the report-to-parse that `weaver-admin-harness-contract` section 6 rules out. The
+the report-to-parse that `weaver-admin-coordinator-contract` section 6 rules out. The
 sender-named pair this paragraph once owed the floor dissolved with the naming
 ruling, the convention having collided on the harness.
 
@@ -491,7 +491,7 @@ crate's register and the authoritative list under G5.
   draws already exists under the naming ruling of 2026-08-01, and `model-binding`
   is drawn from section 2.1 rather than from 2.3. The two-definition entry this
   line once carried dissolved with the sender-named pair.
-- `weaver-harness-PRD` section 4. The decode seam resolves through this contract and
+- `weaver-coordinator-PRD` section 4. The decode seam resolves through this contract and
   gains no record in that charter, because the organ declares.
 
 **What this document did not close, and where it closed.** The fault-carrier ruling

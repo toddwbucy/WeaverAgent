@@ -155,7 +155,7 @@ one database and never more, with no file of its own, no server, no network and 
 pool. Its holdings reach the disk only as a save point, per the clause below. **The
 service engine, `Postgres`, is retired** with its module, its feature and its suites,
 the ruling of 2026-09-04 that elected it being reversed, per the charter's section 4.
-**The store sits behind `weaver-harness-state-contract`, the embedded engine is this
+**The store sits behind `weaver-coordinator-state-contract`, the embedded engine is this
 local-first deployment's implementation of it, and another deployment may implement
 the same contract with another engine**, on the operator's ruling of 2026-10-05 (#86).
 The port is the one place a query language is spelled, and a further engine is an
@@ -202,7 +202,7 @@ name**: a row deleted from the top, as retiring a preloaded session deletes rows
 have its number given to the next row, and a restore returns to the numbers its image
 held. So the `read` answer names a write by its `run` and `sequence`, which no other
 event shares, and carries `id` as `landed`, the write's place in the holdings it was
-read from (`weaver-harness-state-contract` section 2). **The table does not change**,
+read from (`weaver-coordinator-state-contract` section 2). **The table does not change**,
 so no save point's schema moves. Whether one write is in another's view is the loop's
 policy and not this store's: the ordinal clerks the order and decides nothing. This is
 the simplest shape that keeps custody whole and every row attributable, and it is
@@ -301,7 +301,7 @@ the record as `conversation.set` (`weaver-admin-Spec` section 4, `weaver-trace-S
 section 3). A restore empties it, as every act that may change the routes does.
 
 **What lands typed is what
-the seam's vocabulary names**, per `weaver-harness-state-contract`'s Vocabulary
+the seam's vocabulary names**, per `weaver-coordinator-state-contract`'s Vocabulary
 clause. A message kind's `role` and `content` are read through the floor's
 message model, `weaver_traits::Role` and `weaver_traits::ContentBlock`: the role
 lands as the floor spells it, the content as a count of its blocks on the
@@ -392,7 +392,7 @@ every table the laid schema declares stands beside them rather than in their pla
 the agent owns its schema and nothing on the agent's side changes it, and that a changed
 schema is a new agent. Weaver Web writes the schema file, admin lays it into the agent's
 territory and carries it on the enter (`weaver-admin-Spec` section 4), and the harness
-carries it in the opener, per `weaver-harness-state-contract` section 2, so a restarted
+carries it in the opener, per `weaver-coordinator-state-contract` section 2, so a restarted
 member stands the identical schema with its reopened channel exactly as it builds the
 identical indexes. **The store stands each declared table beside `event` and `field` at
 open, as a `STRICT` table**, as the schema file of `weaver-types-Spec` section 2.1
@@ -483,7 +483,7 @@ not open or commit, or a store full, out of memory, failing its I/O, corrupt, bu
 locked or read-only under a table's creation or a query's preparation, is no refusal of
 the schema's: the member exits as it does for every store fault at open, says the fault
 on its standard error and answers no `restored`. Every run, a `Seeding` run included,
-asks `restored` before `load` (`weaver-harness-Spec` section 6.1), so the refusal stops
+asks `restored` before `load` (`weaver-coordinator-Spec` section 6.1), so the refusal stops
 the load or the install. A member whose laid schema did not stand also answers no
 `snapshot`, so no save point is stamped with a laid file whose tables the holdings lack,
 whatever asks it. **What a declared table does not admit has nowhere to land**: the rows
@@ -752,7 +752,7 @@ created exclusively, dotted so publication never reads it, are synced, and the
 `snapshot` answer names the finished name the file will take; the link under the
 finished name, refusing an existing entry where a rename would replace it so no path
 writes over a file, is made only on the harness's `acknowledge` of that answer, per
-`weaver-harness-state-contract` section 2, and answered `finished`; a failed write, or
+`weaver-coordinator-state-contract` section 2, and answered `finished`; a failed write, or
 an acknowledgement that never arrives, leaves no file under a finished name, the part
 removed on the failure, at the member's exit, or by the next `snapshot`, so the room
 holds at most one part and an unacknowledged save point is never published. **A save
@@ -823,7 +823,7 @@ the same, 1.6 seconds on one of 1.07 GB of the same text, and 8.7 seconds on one
 GB that holds 4.7 million small events, where `quick_check` takes 1.4 and a build of
 every index 5.3. The judgment and the adoption of that last image take 13 seconds
 together, inside the 120 the harness waits for the `restored` answer
-(`weaver-harness-Spec` section 6.1). **A value the stamp cannot represent
+(`weaver-coordinator-Spec` section 6.1). **A value the stamp cannot represent
 refuses the image and never defaults**: a sequence below zero, which the ingest refuses
 at the landing as the canonical form never spells one, or a turn key that is not
 `t-<n>`, is holdings this member never landed, and a stamp reading zero over them would
@@ -874,7 +874,7 @@ the declared tables' rows, is a later act's, reaching WeaverAnalysis. A record w
 `load` events name more than one schema sha256 is refused whole: a changed schema is a
 new agent (the operator's ruling of 2026-12-11), so such a record is not one agent's.
 **The count reads every serving and `Seeding` `load`**: a `load` under a diagnostic
-binding is not counted, a diagnostic run authoring none (`weaver-admin-harness-contract`
+binding is not counted, a diagnostic run authoring none (`weaver-admin-coordinator-contract`
 section 3), and a serving or `Seeding` `load` that names no `schema`, one written before
 this act, counts as a value of its own. So a record mixing such a `load` with loads that
 name a schema is refused whole, and a record whose loads name none anywhere is outside
@@ -900,7 +900,7 @@ before the install that a later load names at a restore brings its own holdings 
 the restore does. A run on no load's chain, an install refused before its save point
 among them, lands nothing. The chain needs no kind or event beyond what `load` already
 carries. **The rebuild of a declared table's rows from the record is written in this
-section when it lands**, and `weaver-harness-state-contract` section 2 cites it then: it
+section when it lands**, and `weaver-coordinator-state-contract` section 2 cites it then: it
 reads the install's turnless writes, each `state.clear`, `state.append`, `state.change`
 and `state.remove` (`weaver-trace-Spec` section 3), which the tee carries whole whatever
 the election, so the record holds what such a rebuild needs, and runs the laid schema's
@@ -1030,7 +1030,7 @@ table already holds, or whose `required` column is absent or null, rolls the who
 landing back, the table refusing by its own `STRICT` typing and checks where the member
 would bind a value its column cannot hold (section 3), so
 the run's `read` of the key does not find the write and the install refuses
-(`weaver-harness-Spec` section 6.1). **A part lands after the parts before it**: its
+(`weaver-coordinator-Spec` section 6.1). **A part lands after the parts before it**: its
 key is the table's name, a `.` and its number from `2`, in decimal with no leading zero,
 and its rows join the rows the earlier parts landed, so a key an earlier part landed is
 one the table already holds and rolls the part's landing back. A later part that states
@@ -1065,7 +1065,7 @@ save point brought, is passed over, so a query is the one way to a table's rows.
 member holds the newest event's `id` at the adoption and judges by it, so the run that
 lands such a write reads it back, its rows whole, which is how the install proves it. A
 loop's own `write` under such a key carries its turn and answers as any other does. A
-row's own key names no write. A loop finds a row by the named query ask (`weaver-harness-loop-contract`
+row's own key names no write. A loop finds a row by the named query ask (`weaver-coordinator-loop-contract`
 section 2.2, below). So an existing agent recreated under template 1 has its entries
 installed as keyed entries, keys that name no table, which `read` finds as before, and
 they are rows of `entries`, found by the template's named query, only where the
@@ -1083,7 +1083,7 @@ table, a cut the operator approved on 2026-12-11. An action row's append is apar
 it (section 3).
 
 **The `query` ask runs a named query, the laid schema's or a row's** (section 3), per
-the contract's ninth ask of 2026-12-12 (`weaver-harness-state-contract` section 2). The
+the contract's ninth ask of 2026-12-12 (`weaver-coordinator-state-contract` section 2). The
 member finds the query the laid schema declares under the ask's `name`, or the proven
 row of `queries` of that name, and answers
 `{"answer":{"query":{"refused":"unknown-query"}}}` where none is. **A row's answer holds
@@ -1099,7 +1099,7 @@ and **binds each parameter by name** to the `:name` the statement references, ne
 splicing a value into the statement's text. It maps each result value by the engine's
 type: a null as `null`, an integer as a JSON integer, a text in a result column the
 proof marked a `json` column's (section 3) as that value, spliced raw as its stored
-compact spelling where it parses as a written value (`weaver-harness-loop-contract`
+compact spelling where it parses as a written value (`weaver-coordinator-loop-contract`
 section 2.2) whose text is its own compact spelling, and every other text as a JSON
 string, so a `boolean` column answers 0 or 1 and an expression over a `json` column a
 string. A real number, a blob, a text that is not valid UTF-8, or a marked column's
@@ -1112,7 +1112,7 @@ asks above is not its definition. Row order is the statement's, the engine's own
 it names no `ORDER BY`.
 
 **The answer is bounded at `QUERY_ANSWER_BOUND`, 65280 bytes of its value's spelling**
-(`weaver-harness-loop-contract` section 2.2). The member renders
+(`weaver-coordinator-loop-contract` section 2.2). The member renders
 `{"columns":[...],"rows":[...],"more":B}` compactly, in the spelling of a written value,
 `columns` the statement's result column names in order. **The column names count inside
 the bound**: where `{"columns":[...],"rows":[],"more":false}` would pass it, the member
@@ -1152,7 +1152,7 @@ and answers `{"answer":{"query":{"refused":"interrupted"}}}`. So a recursive que
 does not end never holds the member, and the next ask is answered in its turn. **The
 bound is a time and not a step count**, because a step is not a time. What it does not
 cover, the distillates landed ahead of the ask, the steps between two of the handler's
-calls that run past it, and a late answer, is stated in `weaver-harness-loop-contract` section 2.2. The answer a given
+calls that run past it, and a late answer, is stated in `weaver-coordinator-loop-contract` section 2.2. The answer a given
 store gives may therefore differ between machines at the bound, and the record holds
 what was answered. **One function call is one step**, so the handler cannot interrupt
 a call that grows a value: for the run alone, beside the handler, the member holds
@@ -1218,7 +1218,7 @@ search that is cheap. **A searched table's rows are Install state's**
 
 **A `state.append` distillate runs what it names in the same transaction as its event
 row**, the named append or the prepared write that adds, per the contract's `append` ask
-(`weaver-harness-state-contract` section 2). The tee carries every `state.append` whole
+(`weaver-coordinator-state-contract` section 2). The tee carries every `state.append` whole
 whatever the election (`weaver-trace-Spec` section 11). The member finds the append or
 the write the record names, binds each column's parameter from the record's `values` by
 the column's name, and runs the statement section 3 proved. The event row, its field
@@ -1232,7 +1232,7 @@ named once, and no other member, and `unknown-append` where the laid schema decl
 append of that name and no write that adds. A store that fails under the landing records
 no outcome, so the ask answers `no-record`. **It drops an outcome when the `append` ask
 reads it.** The harness asks each append's outcome before it authors its next
-`state.append` (`weaver-harness-state-contract` section 2), so at most one outcome
+`state.append` (`weaver-coordinator-state-contract` section 2), so at most one outcome
 stands unread, and every `state.append` the member records an outcome for, landed or
 refused, drops the one that stands, since no ask can still reach it. The holding is one
 outcome under every election. A `state.change` and a `state.remove` share it.
@@ -1325,7 +1325,7 @@ held between them into one, so one gap still names one contiguous run. It keeps
 outcome numbered `A` or lower, and the gap whose `through_n` is `A` or lower, then
 answers `{"answer":{"filtered":{"ordinal":K,"through":S,"outcomes":[...],"gap":{...}}}}`
 with every outcome it still holds, in number order, and the gap where one stands
-(`weaver-harness-state-contract` section 2). An outcome leaves the member only once an
+(`weaver-coordinator-state-contract` section 2). An outcome leaves the member only once an
 ask says the harness recorded it. It is answered against the holdings the stream
 carried before it, immediately, parking never, so it covers every line the harness
 recorded before it asked. `through` is absent where the member has landed no line of the
@@ -1349,11 +1349,11 @@ order**: the nine where it declares them all, `routes` alone where it declares n
 the eight, and either followed by `queries` where the schema declares it. A schema that
 declares none of them has nothing to clear, so its empty
 list is refused too. A record naming any other list is refused and dropped whole, as a
-malformed distillate is, and the harness never authors one (`weaver-harness-Spec`
+malformed distillate is, and the harness never authors one (`weaver-coordinator-Spec`
 section 6.1). The writes the run lands after it fill the tables again.
 
 **The `tables` ask answers the nine tables' rows**, once per serving run, after
-`restored` (`weaver-harness-state-contract` section 2): `{"ask":"tables"}` answers
+`restored` (`weaver-coordinator-state-contract` section 2): `{"ask":"tables"}` answers
 `{"answer":{"tables":{"<table>":[<row>, ...], ...}}}`, one member for each of the nine
 the laid schema declares, and `queries` last where it declares that, in the nine's
 order, each row an object of its columns by name
@@ -1421,14 +1421,14 @@ digest both it links the finished name and answers
 part it holds, or one whose ordinal or digest is not the part's, or a link that fails,
 is answered by nothing, the part removed. An ask without its ordinal is not this ask and
 answers nothing. **The leave's save point is taken before the `unload` event**, per
-`weaver-harness-Spec` section 6 as of A3.2, so the holdings a load restores never carry
+`weaver-coordinator-Spec` section 6 as of A3.2, so the holdings a load restores never carry
 the prior run's `unload` event, lifecycle provenance the record keeps, and a rebuild
 through the preload door to the save point's stamp stops before it too, which is what
 keeps the restore-equals-rebuild instrument, `a_reloaded_store_equals_a_full_replay`,
 equal by construction, for every event the door's rule carries as the tee does. **A
 `state.write` is the one exception until `weaver-analysis-state-contract` draws its
 floor**: the tee carries it whole under every election and the door only the paths the
-election names (`weaver-harness-loop-contract` section 2.2), so a rebuild under an
+election names (`weaver-coordinator-loop-contract` section 2.2), so a rebuild under an
 election that does not carry both its `key` and its `value`, one naming no paths of the
 kind among them, holds the write without what a read finds it by. It runs in stream
 order like every ask, so the save point covers exactly the distillates the stream
@@ -1439,7 +1439,7 @@ catch.
 breach means, per the audit of 2026-08-26 and, for the last two, the query act of
 2026-12-12.** The answer ceiling is one
 mebibyte: an answer past it is not sent at all, silence the asking side's
-bound converts into the missing answer per `weaver-harness-state-contract`
+bound converts into the missing answer per `weaver-coordinator-state-contract`
 section 3, because custody never invents an answer shape for a fault. **The `replay`
 answer's ceiling is its own, sixteen mebibytes** (2026-12-28), since it serves every held
 event and an ordinary session reaches one mebibyte: past it the member answers the size
@@ -1453,13 +1453,13 @@ seam retires with the holdings standing. `QUERY_ANSWER_BOUND` is 65280 bytes of 
 query answer's value: a row past it is left to `more`, and column names past it refuse
 `bound`, so a query answer never nears the ceiling, and the number lets the return cross
 the loop seam as one message while every row Install state can land fits one answer
-(`weaver-harness-loop-contract` section 2.2). `QUERY_TIME_BOUND` is 500 milliseconds of
+(`weaver-coordinator-loop-contract` section 2.2). `QUERY_TIME_BOUND` is 500 milliseconds of
 a query's time in the member: a run past it is interrupted and answers `interrupted`, so
 the member answers inside the harness's two seconds and a query never holds the serve
 loop, save where the distillates landed ahead of the ask take the time, since the clock
 starts at the member's read of the ask, or where the 1000 steps between two of the
 handler's calls run past the two seconds: the harness then retires the seam as for any
-late answer (`weaver-harness-loop-contract` section 2.2). The values are the acts' and
+late answer (`weaver-coordinator-loop-contract` section 2.2). The values are the acts' and
 a measurement may move them, the meanings being the elections.
 
 **The preload door lands its distillates through the same path the first door does, and
@@ -1566,7 +1566,7 @@ section 3. The accept below admits `uid() == 0` and no other, so no group
 reaches this door and a mode granting one would describe access it does not
 offer. The credential check is the lock that decides and this is the lock that
 keeps a stranger from arriving at it, which is the two-locks reasoning
-`weaver-harness-PRD` section 5 applies to the trace descriptor.
+`weaver-coordinator-PRD` section 5 applies to the trace descriptor.
 
 **Elected in the creating call and not on the path afterwards**, for the
 reason the gate states: a mode set after the bind leaves the name live at the

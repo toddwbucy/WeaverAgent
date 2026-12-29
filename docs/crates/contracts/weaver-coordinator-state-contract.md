@@ -1,9 +1,9 @@
-# weaver-harness / weaver-state - contract
+# weaver-coordinator / weaver-state - contract
 
 **Status:** MERGED. In `main` and the source of truth.
 
 **Date filed:** 2026-08-18
-**Document ID:** `weaver-harness-state-contract`
+**Document ID:** `weaver-coordinator-state-contract`
 **Editorial:** Per the Working Rules.
 **Landing PR:** #619
 
@@ -11,7 +11,7 @@
 
 ## Parties
 
-- **`weaver-harness`, the feeder and the asker.** Applies the tee of `weaver-trace-PRD`
+- **`weaver-coordinator`, the feeder and the asker.** Applies the tee of `weaver-trace-PRD`
   section 11 and sends what it elects across this seam. The only party that will ever
   ask, its loop asking through it. Decides what any held fact is worth, when a save
   point is taken or restored, and what to do with an answer, and carries the agent's
@@ -39,15 +39,15 @@ standing of the channel is a load's pair, and a reopened channel is the next
 load's new pair.
 
 ```graph
-node: weaver-harness-state-contract
+node: weaver-coordinator-state-contract
 kind: document
 
 edge: party
-from: weaver-harness-state-contract
-to: weaver-harness
+from: weaver-coordinator-state-contract
+to: weaver-coordinator
 
 edge: party
-from: weaver-harness-state-contract
+from: weaver-coordinator-state-contract
 to: weaver-state
 ```
 
@@ -127,46 +127,46 @@ query that does not prove among it, refuses the opener rather than standing in p
 
 ```graph
 edge: draws
-from: weaver-harness-state-contract
+from: weaver-coordinator-state-contract
 to: canonical-event
 
 edge: draws
-from: weaver-harness-state-contract
+from: weaver-coordinator-state-contract
 to: message-model
 
 node: distillate
 kind: term
 
 edge: defines
-from: weaver-harness-state-contract
+from: weaver-coordinator-state-contract
 to: distillate
 
 node: election
 kind: term
 
 edge: defines
-from: weaver-harness-state-contract
+from: weaver-coordinator-state-contract
 to: election
 
 node: ask
 kind: term
 
 edge: defines
-from: weaver-harness-state-contract
+from: weaver-coordinator-state-contract
 to: ask
 
 node: answer
 kind: term
 
 edge: defines
-from: weaver-harness-state-contract
+from: weaver-coordinator-state-contract
 to: answer
 
 node: laid-schema
 kind: term
 
 edge: defines
-from: weaver-harness-state-contract
+from: weaver-coordinator-state-contract
 to: laid-schema
 ```
 
@@ -183,7 +183,7 @@ party owes, how the seam fails, and what neither party may do. It is read alongs
 every standing of the channel is the election itself, whole: the elected kinds and their
 payload key paths, as the load declared them, and the agent's laid schema, its bytes and
 their sha256, which the harness carries from the enter where the enter carried one, a
-serving or `Seeding` enter (`weaver-admin-harness-contract` section 3). **The opener is
+serving or `Seeding` enter (`weaver-admin-coordinator-contract` section 3). **The opener is
 sent blocking, under a send timeout of ten seconds, before the channel turns
 nonblocking** (`weaver-trace-Spec` section 11), since the schema grows it by up to 65536
 bytes plus their escapes, and an opener that large is never a single nonblocking write.
@@ -206,7 +206,7 @@ and a restarted member receives the identical election with its reopened channel
 is what keeps the selection deterministic across the processes of one load. After the
 opener, the harness sends a `distillate` per elected event, in sequence order, and per
 event the tee carries whole whatever the election: a turnless `message.system`, a
-`message.restored` and, as of `weaver-harness-loop-contract` version 3, a `state.write`,
+`message.restored` and, as of `weaver-coordinator-loop-contract` version 3, a `state.write`,
 the value a loop wrote, whose whole point is to reach the holdings (`weaver-trace-Spec`
 section 11), and, as of `state-management-spec-15`, a `state.append`, a `state.change`,
 a `state.remove` and a `state.clear`, an action's or a loop's change of a declared table
@@ -347,7 +347,7 @@ of 2026-10-06 (#1) that the system prompt is state, which supersedes the narrowi
 stands, after `restored` at a serving enter, and before the decode session opens, and
 seats what custody answers (a `Seeding` run asks it never, since it seats nothing and
 enters the new prompt alone, on the operator's answer of 2026-12-02), the prompt admin's `install-state` verb entered and a save point
-carried, per `weaver-harness-Spec` section 6.1. The ask carries no members. The answer carries one member, `messages`, the turnless
+carried, per `weaver-coordinator-Spec` section 6.1. The ask carries no members. The answer carries one member, `messages`, the turnless
 `message.system` events of the declared session's most recent run that holds any, in
 landing order, because the install's run writes the prefix and a load writes no prefix,
 on the operator's rulings of 2026-10-06 (later, #1) and 2026-12-02, so the newest run
@@ -371,7 +371,7 @@ on issue #1, shaped by the rulings of the same day on #58, and amended on the op
 ruling of 2026-10-06 on #1 (A3.0 item 4) to write, answer, acknowledge: the store
 initiates nothing, so a save point is taken when the harness asks, at every serving
 leave that is not forced and whose tee still stands, and on the operator's demand, and never under a diagnostic binding, per
-`weaver-harness-Spec` section 6. **The ask carries one member, `ask`, the harness's
+`weaver-coordinator-Spec` section 6. **The ask carries one member, `ask`, the harness's
 ordinal for the exchange**, counted per residency from 1 (Codex on #94, round 10), so a
 late answer is told from the retry's by its number: the custodian echoes it on the
 answer and on the `finished` answer, matches the acknowledgement to the part by number
@@ -383,7 +383,7 @@ ruling of 2026-10-08, since the custodian writes the image before it answers and
 seconds covers a 1 GiB image; the ask, the `finished` answer and the small asks
 (`shape`, `recall`, `grants`, `read`, `query`, a serving `identity`) are awaited inside
 the harness's two seconds; `restored` is awaited 120 seconds, and a parked ask (`replay`,
-or `identity` under a diagnostic load) 600 seconds, per `weaver-harness-Spec` sections 6
+or `identity` under a diagnostic load) 600 seconds, per `weaver-coordinator-Spec` sections 6
 and 6.1. The custodian writes the
 whole of its holdings with the schema they stand under as a part in its own room, the
 territory's `state/`, never overwriting one that stands, per `weaver-state-PRD` section
@@ -448,7 +448,7 @@ stand to replace them, and asks `restored` once more after its last write where 
 table is as it was.
 
 **The `read` ask returns the newest value a loop wrote under a key**, added 2026-12-03
-with `weaver-harness-loop-contract` version 3, on the planning seat's acceptance of act
+with `weaver-coordinator-loop-contract` version 3, on the planning seat's acceptance of act
 4's plan, against the loop's need to read back on a later turn what it wrote on an
 earlier one. The ask carries one member, `key`, the loop's key, a string of 1 to 255
 bytes. The custodian finds the held `state.write` events of the declared session whose
@@ -468,7 +468,7 @@ which orders the writes within the holdings the answer was read from
 (`weaver-state-Spec` section 3). The harness records
 `written` on the read's `loop.ask`, so a replay reads back the write a read chose and
 does not rerun the order that timing produced. **A `Seeding` run asks it too**, on the
-operator's ruling of 2026-12-10 (`weaver-harness-Spec` section 6.1): after each of a
+operator's ruling of 2026-12-10 (`weaver-coordinator-Spec` section 6.1): after each of a
 seed's turnless `state.write` events the harness reads the key back and requires the
 value written under this run and that write's sequence, which drains the tee's socket
 between writes. That read is the harness's own and records no `loop.ask`, since no loop
@@ -497,11 +497,11 @@ bound is malformed, which the harness converts into the same absence. Its answer
 bounded by the value's bound and the run's: a written value's spelling is at most 61440
 bytes, so the frame is at most 61,567 octets with its newline and the run reference's
 spelling inside its quotes, at most 256 bytes with each `"` and `\` escaped in two, so
-61,823 at most (`weaver-harness-loop-contract` section 2.2), far inside the mebibyte of
+61,823 at most (`weaver-coordinator-loop-contract` section 2.2), far inside the mebibyte of
 section 3.
 
 **The `query` ask runs a named query of the agent's laid schema**, added 2026-12-12 with
-`weaver-harness-loop-contract` version 4, on the operator's rulings of 2026-12-11 that
+`weaver-coordinator-loop-contract` version 4, on the operator's rulings of 2026-12-11 that
 the agent owns its schema and that named queries are in January, against a loop's need
 to read the rows Install state laid in the declared tables. The ask is
 `{"ask":"query","name":N,"params":{...}}`, `N` a query's name as the loop sent it and
@@ -519,7 +519,7 @@ an integer overflow, a value grown past the run's length limit), on the planning
 ruling of 2026-12-17, so a loop's parameter never retires the seam; a store that failed
 answers nothing, as on any ask. These are two of the three forms the loop receives, and
 the harness makes the third, `null`, from a missed answer
-(`weaver-harness-loop-contract` section 2.2, which states each form, the time bound and
+(`weaver-coordinator-loop-contract` section 2.2, which states each form, the time bound and
 row order). **Declared tables carry no session**, so the query reads the agent's
 declared tables whole and not the declared session's: it reaches across sessions by its
 definition, as the clause on sessions above admits, and of the store's own tables reads
@@ -528,7 +528,7 @@ operator's ruling of 2026-12-16 at 18:43 UTC (`weaver-state-Spec` section 3). It
 no write. It answers against the holdings the stream carried before it, like `shape`,
 parks never, and is awaited inside the harness's two seconds, the member's time bound of
 500 milliseconds from its read of the ask's frame interrupting a query that would run on
-(`weaver-state-Spec` section 4, and `weaver-harness-loop-contract` section 2.2 for what
+(`weaver-state-Spec` section 4, and `weaver-coordinator-loop-contract` section 2.2 for what
 that bound does not cover). A missed answer is the dead peer of section 5, which the
 harness converts into an absence, and so is an answer outside the two forms. Its answer
 frame is bounded by `QUERY_ANSWER_BOUND`: the value's spelling, its column names
@@ -538,7 +538,7 @@ rules answers its mark beside the value**, `"origin":O`, the least trusted origi
 row of those tables has held, one of the six a record carries or `filter`, and the
 harness gives the answer that origin, never one read from its columns
 (`weaver-state-Spec` section 4, `state-management-spec-15` VB-APPEND)
-(`weaver-harness-loop-contract` section 2.2), far inside the mebibyte of section 3.
+(`weaver-coordinator-loop-contract` section 2.2), far inside the mebibyte of section 3.
 
 **The `append` ask answers whether an action's append landed**, added with
 `state-management-spec-15` on the operator's approval of 2026-12-16 at 01:06 UTC
@@ -565,7 +565,7 @@ either way, so a reader of the record finds what was asked and the state the nex
 | State (the harness's, for one append) | Entered when | Leaves to | What holds |
 | --- | --- | --- | --- |
 | Recorded | The recorder accepts `state.append` | Asked, when it sends the ask after the record | The record precedes the row; nothing is landed by the harness |
-| Not recorded | The recorder refuses the submission (`weaver-trace-Spec` section 9) | A fault, as every refused submission is (`weaver-harness-Spec` section 4); no ask is sent | No record stands and no distillate crosses, so no row lands |
+| Not recorded | The recorder refuses the submission (`weaver-trace-Spec` section 9) | A fault, as every refused submission is (`weaver-coordinator-Spec` section 4); no ask is sent | No record stands and no distillate crosses, so no row lands |
 | Asked | The ask is on the channel, behind the record's distillate | Landed, Refused, or Missed at two seconds or a dead peer | The member answers against the holdings carried before the ask, so it has received the distillate |
 | Asked, the tee dead when the record was made | The tee was dead as the record was accepted | Missed, when the ask meets the dead peer of section 5 | The record stands in the trace and no distillate crossed, so no row landed, but the harness cannot tell that from a lost answer, so the action is `append_unanswered` |
 | Asked, the channel dead and the tee live | The ask cannot be sent, or its answer cannot be read | Missed, at the dead peer of section 5 | The distillate crossed, so the row may have landed; the action is `append_unanswered`, and the next load's `query` reads what landed |
@@ -581,7 +581,7 @@ distillate it records an outcome for, landed or refused, while one stands unread
 that one, so it holds at most one under every election.
 
 **The `prepare` ask answers what a loop's change would do**, added with version 6 of
-`weaver-harness-loop-contract` on the operator's approval of 2026-12-28.
+`weaver-coordinator-loop-contract` on the operator's approval of 2026-12-28.
 `{"ask":"prepare","name":N,"values":{...}}` names an append or a prepared write of the
 laid schema, and the values the loop handed over. The member answers what it does, its
 table, the columns the harness fills and the whole old row, or `{"refused":R}`, `R` one
@@ -596,7 +596,7 @@ holds the old row.** The harness then records the change as `state.append`,
 | Not asked | The pass has halted, or no tee stands | Unknown | Nothing is recorded and nothing changed |
 | Preparing | The `prepare` ask is on the channel | Refused by its reason, Unknown at two seconds or a dead peer, or Prepared | Nothing is recorded and nothing changed |
 | Prepared | The answer names what it does | Refused `values` where the values with the harness's columns pass 61440 bytes, or Recorded | The old row is in hand, and nothing changed |
-| Not recorded | The recorder refuses the submission | The pass is lost (`weaver-harness-loop-contract` section 3.2) | No row changed |
+| Not recorded | The recorder refuses the submission | The pass is lost (`weaver-coordinator-loop-contract` section 3.2) | No row changed |
 | Recorded | The recorder accepts the change | Asked, or Unknown where the tee fell at this record | The record precedes the row |
 | Asked | The `append` ask is on the channel, behind the record | Landed; Refused `landing-refused`, whatever reason the member names; or Unknown at two seconds or a dead peer | The member has run the record, or refused it whole |
 | Landed | `"landed"` | The loop reads `{"landed": true}` | The change and its event row committed together |
@@ -632,12 +632,12 @@ stays inside the mebibyte of section 3. **The harness asks after each serving tu
 once in a leave**, while the tee stands and where the laid schema lays a filter rule: an
 agent with none asks nothing and writes no `state.filtered` record, on the operator's
 approval of 2026-12-24. It drops an answer whose ordinal is not its ask's, and authors
-one `state.filtered` of what is new in it (`weaver-harness-Spec` section 4,
+one `state.filtered` of what is new in it (`weaver-coordinator-Spec` section 4,
 `weaver-trace-Spec` section 3). It awaits the answer inside two seconds, as it awaits
 `query`, and the next frame waits that long at most. A missed answer is recorded as
 `unanswered`, and nothing is dropped, so the next answer carries it. **It retires
 nothing**: the harness asks again after the next turn, and tells a late answer by its
-ordinal (`weaver-harness-Spec` section 4). No turn waits on a rule: the rules run as the
+ordinal (`weaver-coordinator-Spec` section 4). No turn waits on a rule: the rules run as the
 member lands the line, and the ask runs between turns. The state table of one ask is
 `state-management-spec-16` TF-RECORD's.
 
@@ -654,7 +654,7 @@ frame is at most
 262,167 octets with its newline,
 inside the mebibyte of section 3. **The harness asks it once per serving run**, after
 `restored` answers a restore or an empty start and before it derives the gate's access
-rule and raises the gate (`weaver-harness-Spec` section 6.1, written with the admin and
+rule and raises the gate (`weaver-coordinator-Spec` section 6.1, written with the admin and
 harness seam). It awaits the answer inside the load bound admin holds for `Ready`
 (`weaver-admin-Spec` section 2), and a missed answer, a refusal or an answer outside its
 form refuses the load.
@@ -667,7 +667,7 @@ form refuses the load.
 | Refused | A check, a refusal or a missed answer | The load refuses | No gate was raised |
 
 A `Seeding` run never asks it: a tables-form run clears and lands the rows and reads
-back only its own event (`weaver-harness-Spec` section 6.1).
+back only its own event (`weaver-coordinator-Spec` section 6.1).
 
 **`state.clear` crosses on the tee as the record**, as `state.write` does, and the
 member deletes every row of each table it names in one transaction with its event row
@@ -715,13 +715,13 @@ section 7 and does not exist until it merges there.
   nothing in its place, per section 4, and the harness reads none past it, retiring
   the seam, so an answer that would pass it is the missing answer at both
   ends by the same number. Each end holds the number as its own constant
-  (`weaver-state`'s `ANSWER_BOUND`, `weaver-harness`'s `ANSWER_BOUND_BYTES`),
+  (`weaver-state`'s `ANSWER_BOUND`, `weaver-coordinator`'s `ANSWER_BOUND_BYTES`),
   each under a watch naming this clause, since neither crate sees the
   other's. **The harness spends the bound where an answer would grow past it
   at the harness's own hand**: the `identity` answer carries the newest seed
   run's prompt, so a prompt that would carry that answer past the bound
   refuses at the seed before anything is authored, per
-  `weaver-harness-Spec` section 6.1, the accounting being the canonical rendering of
+  `weaver-coordinator-Spec` section 6.1, the accounting being the canonical rendering of
   every member the envelope carries, the session and run names as the JSON strings
   the custodian writes with their escapes, so the sum is never under the custodian's
   count, the variable members exact and the envelope's fixed text and the frame's own
@@ -737,7 +737,7 @@ section 7 and does not exist until it merges there.
   the planning seat's answer of 2026-12-28. It is a session's elected events whole, so it
   grows with the conversation, and it is a diagnostic load's one read and never a
   turn's. Each end holds the number (`weaver-state`'s `REPLAY_ANSWER_BOUND`,
-  `weaver-harness`'s `REPLAY_ANSWER_BOUND_BYTES`) under the same two watches. **Past it
+  `weaver-coordinator`'s `REPLAY_ANSWER_BOUND_BYTES`) under the same two watches. **Past it
   the custodian answers the size and not silence**:
   `{"answer":{"replay":{"past-bound":{"bytes":n,"bound":n}}}}`, `bytes` the octets of the
   frame that did not fit, its line feed counted. The ask waits up to ten minutes for a
@@ -796,7 +796,7 @@ refuse, and the next load records the reset, never a stale save point published 
 whole. **It is said once**, on the operator's approval of 2026-12-28: the turn loses
 nothing, and what follows is not remembered, so the harness authors one `fault`
 `state_lost` a run after the turn's close that finds the tee lost or the seam dead
-(`weaver-harness-Spec` section 4).
+(`weaver-coordinator-Spec` section 4).
 
 **A malformed distillate is the sender's defect.** State refuses it by
 closing nothing: the event is dropped, the defect is state's to surface when

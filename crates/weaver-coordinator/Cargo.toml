@@ -1,5 +1,5 @@
 [package]
-name = "weaver-harness"
+name = "weaver-coordinator"
 version = "0.1.0"
 edition.workspace = true
 license.workspace = true
@@ -20,7 +20,7 @@ description = "The hub: loop 0, the channels and their custody, trace authorship
 weaver-traits = { path = "../weaver-traits" }
 weaver-types = { path = "../weaver-types", default-features = false }
 weaver-trace = { path = "../weaver-trace" }
-# The diagnostic record's mechanism, per weaver-harness-Spec section 9's
+# The diagnostic record's mechanism, per weaver-coordinator-Spec section 9's
 # settled election: one call site serves both writers and the binding's
 # kind selects the arm.
 weaver-diagnostic = { path = "../weaver-diagnostic" }
@@ -29,11 +29,11 @@ weaver-internal = { path = "../weaver-internal" }
 # parses each frame's numbers with it, through the floor's write grammar, which turns
 # the feature on itself (weaver-types' manifest), so a worker built alone reads a number
 # at the edge of a double's range as a worker built with the workspace does, and as the
-# loop's wires read it in Python (weaver-harness-loop-contract section 8).
+# loop's wires read it in Python (weaver-coordinator-loop-contract section 8).
 serde_json = { workspace = true, features = ["float_roundtrip"] }
 # The loop relay reads the loop's frames through serde's visitor, strictly: a member named
 # twice and an integer written with a sign, a fraction or an exponent are breaks
-# (weaver-harness-loop-contract section 2), which a derive or serde_json's Value takes.
+# (weaver-coordinator-loop-contract section 2), which a derive or serde_json's Value takes.
 serde.workspace = true
 # TEMPLATES binds the compiled inventory to its exact canonical bytes at load.
 sha2 = "0.10"

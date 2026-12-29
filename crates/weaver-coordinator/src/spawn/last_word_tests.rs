@@ -90,7 +90,7 @@ fn the_last_word_survives_mutex_poisoning() {
 }
 
 /// **The pipe carries the dying organ's last typed line**, per
-/// `weaver-harness-Spec` section 2.2, through a real fork and exec.
+/// `weaver-coordinator-Spec` section 2.2, through a real fork and exec.
 ///
 /// Perturbation: fork with `stderr: None` and the word is absent, which
 /// is the second half below rather than a separate run.
@@ -150,7 +150,7 @@ fn the_last_word_survives_a_real_death() {
 }
 
 /// **The organ starts with the worker's environment**, per
-/// `weaver-harness-Spec` section 2.2 and the operator's ruling of
+/// `weaver-coordinator-Spec` section 2.2 and the operator's ruling of
 /// 2026-10-01, so a variable admin's start step composes for the worker
 /// reaches every organ.
 /// The probe is a variable cargo sets on the test process and no shell

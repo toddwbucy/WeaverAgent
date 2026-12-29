@@ -16,7 +16,7 @@ lower, and the exchanges that carry work, at section 13.
 ## 0. What this document is
 
 The charter of the crate that holds the agent's mouth and ears. It is drafted together
-with `weaver-harness-gate-contract`, which governs the one seam this crate holds, and
+with `weaver-coordinator-gate-contract`, which governs the one seam this crate holds, and
 neither is complete without the other.
 
 Level discipline, stated once. This document carries what the crate needs and why,
@@ -26,7 +26,7 @@ and how it fails is the contract's. How any of it is represented is the Spec's a
 appears in neither.
 
 **What this charter reaches, and what it holds open.** It reaches the two exchanges
-the enter and leave directives of `weaver-admin-harness-contract` section 3 fan out
+the enter and leave directives of `weaver-admin-coordinator-contract` section 3 fan out
 into on this seam, the hook those exchanges raise and lower, the boundary predicate at
 the client socket, and the process facts a charter has to state before another crate
 can build against it. Section 13 reaches the traffic: the turn exchanges this crate
@@ -107,7 +107,7 @@ mechanism pointed at two scopes, and neither is a member of the domain it border
 
 **It writes nothing.** The harness is the sole writer of the trace, and both of a
 turn's crossings are witnessed by the harness's authorship, the open off the inbound
-crossing and the close at the final answer, per `weaver-harness-PRD` section 5. A
+crossing and the close at the final answer, per `weaver-coordinator-PRD` section 5. A
 logged pass-through means the crossings land in the record, never that this crate
 logs.
 
@@ -276,7 +276,7 @@ own door outward, not an acquired part. **What the clause still forbids is a sur
 this crate opens on its own judgment**, and the reason is unchanged, such a surface
 being one nothing chartered.
 
-**`weaver-harness-gate-contract` admits the second seam as of 2026-08-07**, which
+**`weaver-coordinator-gate-contract` admits the second seam as of 2026-08-07**, which
 it forbade until that act. The contract and this charter agree, and a builder reading
 both reads one count.
 
@@ -330,7 +330,7 @@ this is the Spec's choice, and the requirement does not depend on it.
 ## 5. What a failure partway through leaves behind
 
 A refusal at the bind leaves the agent interior loaded and the aggregate not ready,
-and the rollback that follows is `weaver-admin-harness-contract` section 3's, not this
+and the rollback that follows is `weaver-admin-coordinator-contract` section 3's, not this
 crate's. This crate's obligation is that its refusal is true: nothing held, so the
 rollback has nothing of this crate's to unwind.
 
@@ -341,21 +341,21 @@ death is an availability fact and not an integrity fact.
 
 ## 6. The seam
 
-One seam, with the harness, governed by `weaver-harness-gate-contract`, drafted with
+One seam, with the harness, governed by `weaver-coordinator-gate-contract`, drafted with
 this charter as one act.
 
 **The organ declares, and the record is here.** This is an organ channel, so Document
 Format section 4's organ rule reaches it: the organ declares and the harness does
 not, because the harness is the hub every organ holds its two-initiator channel with
 and a hub that declared its own edges would carry the whole seam graph in one crate.
-`weaver-harness-PRD` section 4 points at the contract and gains no record, per
+`weaver-coordinator-PRD` section 4 points at the contract and gains no record, per
 section 11.
 
 ```graph
 edge: seam
 from: weaver-gate
-to: weaver-harness
-via: weaver-harness-gate-contract
+to: weaver-coordinator
+via: weaver-coordinator-gate-contract
 tag: socket
 ```
 
@@ -382,7 +382,7 @@ it is inherited as a constraint rather than rediscovered.
 
 **The fork is this crate's as of the tool workflow's opening act of
 2026-08-17.** The shell executes here, forked and supervised per call
-and answered on the execution exchange of `weaver-harness-gate-contract`
+and answered on the execution exchange of `weaver-coordinator-gate-contract`
 section 2, the mechanism election the finding of 2026-08-11 left to the seat
 with codebase context. An earlier reading had the harness forking the tool,
 and the ratified boundary is what retired it: the loop reaches tools through
@@ -408,7 +408,7 @@ start step under an account `deploy/create-agent.sh` makes for each agent,
 crate's, and not the agent's. Loop code the operator compiles into the worker holds no
 separate
 process and so no separate uid. **What remains is the shell this crate forks per call**, which
-`weaver-harness-Spec` section 8 describes as a subprocess running as the
+`weaver-coordinator-Spec` section 8 describes as a subprocess running as the
 agent uid and builds a reference walk on. **That shell is external** (the operator's
 ruling of 2026-10-15, #172): this crate is the agent's boundary, everything on its far
 side is external, and a shell session run as a tool call is on its far side. The port
@@ -448,7 +448,7 @@ crate gains nothing in anticipation.
 **Cancellation of an execution was deferred here by omission until 2026-09-22**,
 section 0 listing it and neither this section nor section 10 carrying it, and it
 is deferred no longer: section 13.5 charters it on the operator's ruling of that
-date, and `weaver-harness-gate-contract` section 2 carries the exchange.
+date, and `weaver-coordinator-gate-contract` section 2 carries the exchange.
 
 **Staged:** the separate-uid arm of the section 7 cell.
 
@@ -538,7 +538,7 @@ leaves this register when the edit lands.
 
 **Four left on 2026-08-01, with the merge of this pair.** The `gate-instruction`
 field landed in `weaver-types-PRD` section 2.1, the predicate's consumer citation in
-2.2, the turn-ingress resolution in `weaver-harness-PRD` section 4, and the
+2.2, the turn-ingress resolution in `weaver-coordinator-PRD` section 4, and the
 open-items entry on this contract's name settled with the name standing as filed.
 
 - The section 2.3 entry this register carried dissolved with the naming ruling of
@@ -562,7 +562,7 @@ open-items entry on this contract's name settled with the name standing as filed
 Arrived with the token workflow's act of 2026-08-02, filed after the children
 for the reason `weaver-spu-PRD` section 13 states: sections 8 through 12 are
 cited by number across the merged corpus, and arrival order is filing order.
-Everything here is derived from `weaver-harness-gate-contract` section 2 as
+Everything here is derived from `weaver-coordinator-gate-contract` section 2 as
 that act extends it, `weaver-gate-world-contract`, and the turn grammar of
 `basic-inference-loop`.
 
@@ -595,7 +595,7 @@ since it runs the call: it parses a call's arguments, and it cuts an answer to i
 (`weaver-gate-Spec` section 8). It holds no opinion on what either says. Which side
 opens differs too, which is the axis section 2 draws. The exchanges this leg carries,
 how a tool is addressed among several, and what a tool's death mid-call means
-are not shaped here: they are `weaver-harness-gate-contract` section 2's and
+are not shaped here: they are `weaver-coordinator-gate-contract` section 2's and
 `weaver-gate-runner-contract`'s.
 
 ### 13.2 Concurrency, and where it resolves
@@ -656,7 +656,7 @@ registered tool with a contract, so the trace act electing a payload shape again
 closed set knows which set closed; a later registered tool's contract names its own. The
 `fault` event's cases are the SPU's at
 `weaver-spu-PRD` section 13.10, this crate's here, and the harness's own five at
-`weaver-harness-PRD` section 5, that last enumeration landing in this same act on the
+`weaver-coordinator-PRD` section 5, that last enumeration landing in this same act on the
 review seat's finding, and it cannot be derived from the other two because an organ
 death is reported by the party that survives rather than the one that died. The
 payload's shape lands with the trace act against the closed set rather than against a
@@ -666,7 +666,7 @@ guess.
 
 Arrived 2026-09-22 on the operator's ruling that a stop reaches a running
 tool, taken after the W1c characterization of #646 measured the stop waiting
-the whole invocation out. Derived from `weaver-harness-gate-contract` section
+the whole invocation out. Derived from `weaver-coordinator-gate-contract` section
 2 as that act amends it.
 
 **A cancel is the caller's clock brought forward, and this crate kills on it
@@ -676,12 +676,12 @@ this crate kills the agent's `tools/` cgroup at once, descendants included
 (`weaver-admin-Spec` section 6.1), and answers the exchange with a kill that names the cancel as its
 cause. The contract's one-clock rule stands: the kill fires at the caller's number at
 the latest, the exchange completing within the contract's completion rule
-(`weaver-harness-gate-contract` section 2), a cancel never lengthens a wait, and a
+(`weaver-coordinator-gate-contract` section 2), a cancel never lengthens a wait, and a
 cancel this crate never reads leaves the clock to do the same work later.
 
 **Every execution still completes with one answer, or, where this crate cannot contain
 it, with this crate's exit and the harness's own close** (`weaver-admin-Spec` section
-6.1, `weaver-harness-gate-contract` section 5). A cancel that arrives
+6.1, `weaver-coordinator-gate-contract` section 5). A cancel that arrives
 after the answer left is dropped, because the exchange is closed from this
 side and the harness reads what became of the tool from the answer already
 in flight. A tool that finished as the cancel arrived answers in its own

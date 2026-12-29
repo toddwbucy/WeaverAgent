@@ -430,7 +430,7 @@ fn a_dial_storm_leaves_the_channel_answering() {
 }
 
 /// **A gate without its handle on `tools/` refuses every directive**
-/// (`weaver-gate-Spec` section 2; `weaver-harness-Spec` section 2.2): with
+/// (`weaver-gate-Spec` section 2; `weaver-coordinator-Spec` section 2.2): with
 /// nothing at descriptor 4, a regular file there, or a directory on no
 /// `cgroup2` filesystem, entry refuses and the
 /// `Raise` is answered `BoundaryUnverified`, so no shell could ever run

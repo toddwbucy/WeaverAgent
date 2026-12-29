@@ -18,7 +18,7 @@ Working Process section 6.
 Build instructions for `weaver-gate`: the binary's layout, the seam end's
 adoption, the hook's mechanics, the predicate at accept, and the elections a
 builder would otherwise invent. It is derived from `weaver-gate-PRD` and from
-the two contracts this crate is party to, `weaver-harness-gate-contract` and
+the two contracts this crate is party to, `weaver-coordinator-gate-contract` and
 `weaver-gate-world-contract`, together with `weaver-organ-channel`, the drawn
 material the first of them draws.
 
@@ -39,7 +39,7 @@ its own. **What this document leans on and does not argue is declared by the
 crate that argues it,** and carries no record here. The descriptors' numbers and
 the fork discipline that leaves this process two inherited descriptors, the channel
 end and the means to place its executions in their containment (#111), are
-`weaver-harness-Spec`'s, per its sections 2.2 and 8. The floor's three
+`weaver-coordinator-Spec`'s, per its sections 2.2 and 8. The floor's three
 exhaustive wire enums, `PeerIdentity`'s missing `Deserialize`, the socket-type
 election with the boundary and truncation tests it owes the pair-creating
 crates, and the one policy function with denial before permission are
@@ -175,14 +175,14 @@ whole internal set. **`weaver-traits` is not taken.** It joined with the tool
 workflow's opening act as the tool contract's executor and left with the tool
 boundary ruling of 2026-08-18: the shell is this crate's own verb, dispatched
 with no table, so the trait has no consumer here, and
-`weaver-harness-gate-contract` section 7 draws nothing from it.
+`weaver-coordinator-gate-contract` section 7 draws nothing from it.
 `serde_json` encodes and decodes the seam's envelopes and touches no client
 byte, because the client's line is octets this crate must not read, per the
 opacity rule. `serde` is taken for one visitor: the runner's answer is read
 member by member, so a member given twice refuses, where a map would keep the
 last. It is already in the resolved tree through `serde_json` and the floor,
 so it adds no crate. `nix` is the OS surface for what the standard library does not
-give, on the grounds `weaver-harness-Spec` section 2.4 argued. The calls are
+give, on the grounds `weaver-coordinator-Spec` section 2.4 argued. The calls are
 `send` and `recv` for the framed exchange over descriptor 3 with `fcntl` for
 its close-on-exec, the two `prctl` sets of section 2, `poll` for the serve
 loop of section 4, `umask` around the bind for the mode election of section
@@ -212,7 +212,7 @@ those descriptors at the raise, `prctl` for
 calls (`landlock_create_ruleset`, `landlock_add_rule`, `landlock_restrict_self`) made by
 number through `nix`'s re-exported `libc`, since `nix` 0.31 has no Landlock and
 `libc` carries their numbers but not `linux/landlock.h`, whose structures this crate
-states itself. It adds no dependency, the precedent being `weaver-harness-Spec`
+states itself. It adds no dependency, the precedent being `weaver-coordinator-Spec`
 section 1's pidfd exception, and the ruleset is built in the parent, wrapped at once
 as an owned descriptor, so the child's `pre_exec` makes only the restriction and the
 filter's load.
@@ -257,7 +257,7 @@ to: gate-no-runtime-no-logging-no-yaml
 ## 2. The seam end, and the process facts
 
 **The channel end arrives at descriptor 3, inherited rather than
-re-decided.** `weaver-harness-Spec` section 2.2 elects the number and owes it
+re-decided.** `weaver-coordinator-Spec` section 2.2 elects the number and owes it
 to this document, and this document takes it: the exec'd binary finds its
 channel end at 3, the first after the standard streams, and wraps it as an
 owned handle at entry. **Beside it, at 4, is a further descriptor, the
@@ -268,7 +268,7 @@ let a shell run outside any cgroup while every kill read as contained, and other
 every directive refused `BoundaryUnverified`, wrapped the same way and marked
 close-on-exec at entry as 3 is, so no shell inherits it: it stays open across the shell's fork, for the child's move,
 and closes at its exec. **Where the enter carries the runner's grant, at 5 is a third,
-the handle on the runner's cgroup** (`weaver-harness-Spec` section 2.2,
+the handle on the runner's cgroup** (`weaver-coordinator-Spec` section 2.2,
 `weaver-admin-Spec` section 6.1), beneath which section 8.2 writes the runner cgroup's
 `cgroup.kill` and reads its `cgroup.events` at a loss. It is judged as 4 is, a directory
 on the `cgroup2` filesystem by `fstat` and `fstatfs`, since a plain directory would let
@@ -279,7 +279,7 @@ that carries the runner's grant with nothing at 5 refuses `BoundaryUnverified`, 
 raise without the grant leaves 5 unused. These are the only descriptors this process
 begins with beyond the standard streams, 3 and 4 always and 5 where the runner is
 granted, per the fork discipline of
-`weaver-harness-gate-contract` section 1, which makes a build in which this
+`weaver-coordinator-gate-contract` section 1, which makes a build in which this
 crate holds a trace, coordination, or residency handle broken whether or not
 it uses one. That property is the harness's to enforce at the fork and this
 crate's to rely on, and the reliance is stated rather than re-tested here,
@@ -318,7 +318,7 @@ termination of the thread that forked this process, not of the harness
 process, verified by both seats against a live kernel with the forking
 thread exited and the process fully alive. So the backing is real exactly
 while the gate is forked from a harness thread whose lifetime is the
-worker's, an obligation owed to `weaver-harness-Spec` the way descriptor 3
+worker's, an obligation owed to `weaver-coordinator-Spec` the way descriptor 3
 was owed in the other direction, filed on the working list: that Spec's
 everything-on-the-caller's-thread posture already implies it, and the
 sentence makes it a stated constraint a later threading change must answer.
@@ -382,7 +382,7 @@ election's receive obligation as every receiving crate does, per
 envelope bound, a read returning with `MSG_TRUNC` set is a channel fault and
 never a message, and the same bound is asserted on this crate's sends. A
 directive out of order for the channel's state answers `OutOfOrder`, per
-`weaver-harness-gate-contract` section 3, and the state has four positions,
+`weaver-coordinator-gate-contract` section 3, and the state has four positions,
 before-raise, raised, draining and lowered, the last terminal, per the gate state of
 the lifecycle state table approved by the operator on 2026-10-09, recorded on #1, whose
 text is `weaver-admin-Spec` section 3. Draining is the graceful unload's, between
@@ -508,7 +508,7 @@ death is the operator's to clear, and a gate that deleted filesystem
 entries to make room for itself would hold an authority its charter never
 grants. Ready is answered only after both the bind and the listen have
 returned, which is what makes ready a fact about the listener, per
-`weaver-harness-gate-contract` section 2. **`hook.rs` exposes the crate's one
+`weaver-coordinator-gate-contract` section 2. **`hook.rs` exposes the crate's one
 bind site,** taking the instruction's path, and a listener built anywhere
 else in this crate is out of bounds. The two named shapes are pinned by the
 compile-fail doctests of section 6, because an absence is what a runtime test
@@ -648,7 +648,7 @@ from reaching the door, and the credential check below stops one who does. A
 boundary resting on the credential alone would still let any local uid
 spend this process's accept loop, and one resting on the mode alone would
 trust the filesystem with a judgment the rule owns. Neither is redundant,
-which is the reasoning `weaver-harness-PRD` section 5 applies to the trace
+which is the reasoning `weaver-coordinator-PRD` section 5 applies to the trace
 descriptor's two locks.
 
 ```graph
@@ -673,7 +673,7 @@ with the length it needs, once more into a buffer of that length, at most `NGROU
 (65536) groups; a second `ERANGE` is a failed read (below). The rule is the one the
 raise carries,
 which the harness derived from the agent's `routes` at load
-(`weaver-harness-gate-contract` section 2, `state-management-spec-15` VB-ROUTE). A
+(`weaver-coordinator-gate-contract` section 2, `state-management-spec-15` VB-ROUTE). A
 peer no route names fails the predicate and is refused by closure before any byte is
 read, as every refused peer is. A `getsockopt` for the groups that fails refuses the
 peer the same way, since a group the gate could not read must not admit or deny by
@@ -770,7 +770,7 @@ to: axiom-harness-integrates-by-the-loop
 **This section closes what the cut deferred, the turn half arriving
 2026-08-12 as act two of the first-live-turn epic.** What it charters is the
 pass-through's mechanics and the client line's shape, against merged rails on
-every side: `weaver-harness-gate-contract` section 2's exchanges, the world
+every side: `weaver-coordinator-gate-contract` section 2's exchanges, the world
 contract's framing, charter section 13's protocol, and the frame election of
 `weaver-types-Spec` section 4.1. `src/relay.rs` is its placement, filled by
 the epic's wiring act.
@@ -785,7 +785,7 @@ quiesce the listener and the connection reads leave the wait, per the unload
 clause below. Service is serial, one
 wake handled at a time, and no executor enters: section 1's ground held
 because the client traffic was deferred, and it holds now because `poll` and
-a serial loop serve it, the same election `weaver-harness-Spec` section 2.4
+a serial loop serve it, the same election `weaver-coordinator-Spec` section 2.4
 carries for the same wait.
 
 **The loop never blocks on a client, in either direction.** Accepted
@@ -855,9 +855,9 @@ no line is read and no exchange opens; a tool execution opens only in the raised
 position, the harness interrupting one out before it quiesces.
 
 **`Lower` from draining answers last**: `GateStopped` is deferred until every response
-the harness sent has been written (`weaver-harness-gate-contract` section 2), the relay
+the harness sent has been written (`weaver-coordinator-gate-contract` section 2), the relay
 dropped then, under the lower bound, 10 s
-(`LOWER_BOUND_MS`, `weaver-harness-Spec` section 6), and this crate answers at most one
+(`LOWER_BOUND_MS`, `weaver-coordinator-Spec` section 6), and this crate answers at most one
 second inside it (`LOWER_SETTLE_MARGIN_MS`), timed from hearing the `Lower`, so its answer
 reaches a harness still waiting the full bound. The channel being ordered, a connection
 whose exchange is still open when the `Lower` is read will never be answered: it closes at
@@ -879,7 +879,7 @@ Closure of the channel stays only the escalation, where this crate does not answ
 **A frame carries the dialer beside its octets**, as of the operator's ruling of
 2026-10-06 (#1): the `turn-frame` this crate opens inward names the connection's
 peer uid, the kernel credential the predicate judged at accept, as its `dialer`, on
-every inbound frame and never on a response, per `weaver-harness-gate-contract`
+every inbound frame and never on a response, per `weaver-coordinator-gate-contract`
 section 2, and its groups as `dialer_groups`, which the harness reads from the loop
 seam's version 7 and a harness below it ignores: those of
 the `groups` the predicate judged that the access rule's allowed gids name, in
@@ -991,7 +991,7 @@ section 3.2. `stopped` carrying `reason`, the stop reason in place of a
 response per the world contract. `refused` carrying `reason`, the answer a
 line earns when it does not parse as the request this paragraph fixes. The
 harness renders every one of them, per its guarantee in
-`weaver-harness-gate-contract` section 4, and their Rust representation is
+`weaver-coordinator-gate-contract` section 4, and their Rust representation is
 the harness's own.
 
 What the merged contracts fixed before this act still binds: the relay reads
@@ -1142,7 +1142,7 @@ operator's rulings of this date.** The dumpable flag holds a premise the socket
 invariant argues from rather than a rule it states, which is the second grounding
 relation Document Format section 4 now names. The channel state grounds in the contract
 invariant because
-`weaver-harness-gate-contract` section 3 states the ordering outright, that
+`weaver-coordinator-gate-contract` section 3 states the ordering outright, that
 lower is last and terminal and that turn exchanges are valid only between a
 completed raise and a lower, so the claim was never the internal
 representation that invariant excludes. **Nineteen claims grounding
@@ -1158,7 +1158,7 @@ apex section 5.2. The turn exchanges that will carry a key are the token
 workflow's and defer with the relay, so that edge lands when they are specced
 rather than now. The organ test is a classification the charter passes, and
 the one claim it would reach here, that this process holds a channel with the
-harness and no other organ's handle, is `weaver-harness-Spec`'s to enforce at
+harness and no other organ's handle, is `weaver-coordinator-Spec`'s to enforce at
 the fork and carries no record in this document, per section 0.
 
 **Three groups among the sixteen are worth stating rather than leaving to be
@@ -1211,7 +1211,7 @@ rather than the refusal itself, and grounding a representation in an invariant
 about what crosses would read the scope limit backwards. The one claim that
 invariant's presents-nothing-to-any-peer clause would reach here, that this
 process holds a channel with the harness and no other organ's handle, is the same
-claim the organ axiom would reach and is `weaver-harness-Spec`'s to enforce at the
+claim the organ axiom would reach and is `weaver-coordinator-Spec`'s to enforce at the
 fork, carrying no record in this document, per section 0.
 
 **Two calls the labelling first refused, and why.** The agent uid denied by
@@ -1411,7 +1411,7 @@ Each names what settles it, and none is this Spec's to settle alone.
   section 0 list alone, in neither section 8 nor section 10, a gap this
   entry carried so it would not read as an omission here. Cancellation of a
   generation was never this crate's, landing at the decode seam per
-  `weaver-harness-Spec` section 6.1. Recorded as narrowed rather than
+  `weaver-coordinator-Spec` section 6.1. Recorded as narrowed rather than
   deleted, this list naming what settled each entry.
 - **The tool-uid ruling.** Charter section 7's pending candidate, settled
   by the architecture seat's ratification or the tool workflow's threat
@@ -1425,7 +1425,7 @@ Each names what settles it, and none is this Spec's to settle alone.
 ## 8. The shell execution
 
 Landed by the tool boundary ruling of 2026-08-18, against the amended
-`weaver-harness-gate-contract` section 2 and the charter's amended election.
+`weaver-coordinator-gate-contract` section 2 and the charter's amended election.
 This crate holds the shell as its own verb rather than as a table's member,
 and beside it the runner's two tools, which it dials rather than forks (section
 8.2, `weaver-gate-runner-contract`): the execution exchange resolves against
@@ -1450,7 +1450,7 @@ exec**: it is spawned as before (the standard library's `Command`, its own proce
 group, its environment cleared), and in its `pre_exec`, before the exec, it sets its
 parent-death signal to `SIGKILL` and checks its parent still stands, then opens
 `cgroup.procs` by `openat` beneath the handle on `tools/` at descriptor 4 (received beside
-its channel end, `weaver-harness-Spec` section 2.2) and writes `0`. These are `nix`'s
+its channel end, `weaver-coordinator-Spec` section 2.2) and writes `0`. These are `nix`'s
 calls, the path built as a `CStr` before the fork, so each is async-signal-safe and
 allocates nothing, and none needs raw `libc`. So the child runs only
 this crate's own code until the move succeeds, and the command and everything it forks
@@ -1488,7 +1488,7 @@ channel. Once a runner call's clock has started, its answer holds the bound even
 nothing was sent to the runner.
 
 **The shell starts in the uid's home with `HOME`, `PATH` and `TMPDIR` and no other variable.**
-This crate runs with the agent's environment, per `weaver-harness-Spec` section 2.2
+This crate runs with the agent's environment, per `weaver-coordinator-Spec` section 2.2
 and the operator's ruling of 2026-10-01, and that ruling reaches the organs and
 not the commands a tool runs, so the invocation clears the environment and sets
 `HOME`, `PATH` to the agent's commands directory and `TMPDIR` to home's `.tmp`
@@ -1505,7 +1505,7 @@ rest, and a stream that lost bytes is marked in the answer (the cut, below).
 **The answer is cut to the declaration's `tool-answer-bytes`** (the operator's approvals
 of 2026-12-24 and 2026-12-25), which the shell's grant carries as `answer_bytes`. The
 number counts the answer as the JSON string it crosses as
-(`weaver-harness-gate-contract` section 2), and a JSON string escapes
+(`weaver-coordinator-gate-contract` section 2), and a JSON string escapes
 what it holds: a quote, a backslash, and each of the five control characters JSON names
 (backspace, tab, line feed, form feed, carriage return) take two bytes there, any other
 control character six, and a byte that is not valid UTF-8 is
@@ -1514,7 +1514,7 @@ renders it, after the replacement, and cuts what does not fit:
 
 1. **The room** is the grant's number less the string's two quotes, and for a killed
    partial less 100 more, the harness's own words before it (`TOOL_ANSWER_LEAD`,
-   `weaver-harness-gate-contract` section 2). A result's exit account takes its line of
+   `weaver-coordinator-gate-contract` section 2). A result's exit account takes its line of
    the room first, so no command loses its status to its output. **No room passes the
    message's**, 65,536 bytes less 180, the longest message with an empty text: the
    exchange with a 20-digit ordinal, the longest position, and the `Killed` outcome with
@@ -1600,7 +1600,7 @@ its wait, so an envelope there is one of the two or it is the closure the
 charter already requires this crate to exit on, and closure breaks the same loop, which
 kills `tools/` before the exit as every ending does. The cancel adds no
 clock: the kill still fires by the caller's number, the exchange completing within
-the contract's completion rule (`weaver-harness-gate-contract` section 2,
+the contract's completion rule (`weaver-coordinator-gate-contract` section 2,
 `weaver-admin-Spec` section 6.1), and a supervisor that never reads the cancel still
 kills by it, then answers or exits unanswered where it cannot contain the execution.
 
@@ -1895,7 +1895,7 @@ it.
 neither itself** (`weaver-gate-runner-contract` sections 1 and 2): it dials the runner,
 a registered service admin's start step stands under the runner's own account, once for
 each call, and carries the answer back on the execution exchange of
-`weaver-harness-gate-contract` section 2. **The two are offered only where the
+`weaver-coordinator-gate-contract` section 2. **The two are offered only where the
 declaration elects them**: the raise instruction carries the runner's grant where
 `tool-set` names `run_python` or `write_file` (`weaver-types-Spec` section 2), and a
 call of either with no grant refuses by name with nothing sent, as the shell does with
@@ -1999,7 +1999,7 @@ a loss.
 **The cut to the grant's number** (the operator's approvals of 2026-12-24 and
 2026-12-25). The answer line may hold megabytes, and the model is given at most
 `tool-answer-bytes` of it, the grant's `answer_bytes`, counted as the JSON string the
-object rides in, escaped (`weaver-harness-gate-contract` section 2). Its room is section
+object rides in, escaped (`weaver-coordinator-gate-contract` section 2). Its room is section
 8's, measured as the message renders the object's text: the number less the string's two
 quotes, and for every kind but a `result` less the harness's 100 bytes. **An object that
 fits crosses byte for byte and is never rebuilt.** Most that do not are a `result` or a
@@ -2080,7 +2080,7 @@ until everything the runner started is gone:
 
 1. It writes `cgroup.kill` of the runner's whole cgroup, beneath the handle on that
    cgroup at descriptor 5 (section 2), which the worker hands it at its fork
-   (`weaver-harness-Spec` section 2.2,
+   (`weaver-coordinator-Spec` section 2.2,
    `weaver-admin-Spec` section 6.1). The agent's group, `weaver-<agent>`, holds that
    one file, and the runner's account does not.
 2. It waits for the cgroup's `cgroup.events` to read `populated 0`, within 10 seconds,

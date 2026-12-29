@@ -4,7 +4,7 @@
 use super::undecodable_detail;
 
 /// **The operator line names the member the builds disagree about**, per
-/// `weaver-harness-Spec` section 7 and issue #404: an hour of diagnosis
+/// `weaver-coordinator-Spec` section 7 and issue #404: an hour of diagnosis
 /// against `no_residency` and a bare `Undecodable`, where one line naming
 /// `unknown field: column-permission` costs a second.
 ///

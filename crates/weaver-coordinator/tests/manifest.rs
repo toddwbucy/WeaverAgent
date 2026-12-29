@@ -3,7 +3,7 @@
 //! conforms: harness-no-runtime-no-logging-no-http
 //! conforms: harness-os-surface-nix
 //!
-//! The manifest assertions of `weaver-harness-Spec` sections 1 and 8. Gate H2
+//! The manifest assertions of `weaver-coordinator-Spec` sections 1 and 8. Gate H2
 //! reads the internal edges against the graph; these are the instrument for
 //! the external half H2 does not check, plus the featureless take, which is a
 //! `Cargo.toml` fact of its own rather than an edge.
@@ -15,7 +15,7 @@ fn resolved_tree(edges: &str) -> String {
         .args([
             "tree",
             "-p",
-            "weaver-harness",
+            "weaver-coordinator",
             "--edges",
             edges,
             "--prefix",
@@ -52,7 +52,7 @@ fn the_only_worker_target_is_rust_and_no_python_dependency_is_carried() {
         .as_array()
         .unwrap()
         .iter()
-        .find(|p| p["name"] == "weaver-harness")
+        .find(|p| p["name"] == "weaver-coordinator")
         .expect("the harness package");
     let bins: Vec<_> = package["targets"]
         .as_array()
@@ -85,7 +85,7 @@ fn internal_dependency_set_is_floor_trace_diagnostic_and_pure_recall() {
     let names = crate_names(&resolved_tree("normal"));
     let mut internal: Vec<_> = names
         .iter()
-        .filter(|n| n.starts_with("weaver-") && *n != "weaver-harness")
+        .filter(|n| n.starts_with("weaver-") && *n != "weaver-coordinator")
         .cloned()
         .collect();
     internal.sort();
@@ -166,7 +166,7 @@ fn the_os_surface_is_one_crate() {
 }
 
 /// **The grant has one door, called at four sites, all in the function that
-/// closes a call** (`weaver-harness-Spec` section 6, #29). No other crate
+/// closes a call** (`weaver-coordinator-Spec` section 6, #29). No other crate
 /// file may construct a result from a public outcome.
 ///
 /// Perturbation: add a constructor anywhere else and this fails.

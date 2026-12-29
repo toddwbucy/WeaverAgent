@@ -1026,7 +1026,7 @@ fn dead_driver_retry_replaces_the_prefix() {
 }
 
 /// **A long conversation replays, and one too long is answered at once**, per
-/// `weaver-harness-state-contract` section 3, over the real member and its
+/// `weaver-coordinator-state-contract` section 3, over the real member and its
 /// door: about two mebibytes of messages, past every other answer's bound,
 /// answer whole, and past sixteen the answer is the size and the bound. Both
 /// asks park before the preload, as a diagnostic load's do.

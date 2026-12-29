@@ -1,5 +1,5 @@
 //! **The session's contexts as the harness keeps them**, per
-//! `weaver-harness-Spec` section 6's context ports and the adapter scale
+//! `weaver-coordinator-Spec` section 6's context ports and the adapter scale
 //! amendment SCL-3.
 //!
 //! The SPU holds one context for each scale the session uses, the load's at
@@ -68,7 +68,7 @@ impl Contexts {
     }
 
     /// **The load's contexts from the Open answer it validated**
-    /// (`weaver-harness-Spec` section 6): the measurement's `adapter`, which
+    /// (`weaver-coordinator-Spec` section 6): the measurement's `adapter`, which
     /// `open_evidence` has already held to `null` or the closed object
     /// `artifact`, `sha256`, `scale`, the scale narrowing to a finite f32.
     pub(crate) fn from_open(opened: &weaver_types::Opened) -> Contexts {

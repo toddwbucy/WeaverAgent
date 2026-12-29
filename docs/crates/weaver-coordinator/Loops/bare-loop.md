@@ -4,9 +4,9 @@
 
 **Version:** 0.1, 2026-12-22
 **Document ID:** `bare-loop`
-**Parent:** `weaver-harness-PRD`
+**Parent:** `weaver-coordinator-PRD`
 **Wire file:** `loop-runner/library/bare.py`
-**Test:** `crates/weaver-harness/tests/recorded_loops.rs`,
+**Test:** `crates/weaver-coordinator/tests/recorded_loops.rs`,
 `the_bare_loop_flushes_to_empty_and_decodes_the_request_once`
 
 ## 1. Purpose and limits
@@ -25,7 +25,7 @@ or scale, so every decode uses the load's sampling and adapter at the declared s
 It sends one decode per pass and never retries.
 
 **1.03. Where it is laid.** No install lays it. It is in the loop library
-(`weaver-harness-loop-contract` section 8). An operator lays it as a wire file through
+(`weaver-coordinator-loop-contract` section 8). An operator lays it as a wire file through
 admin's `install-loop` (`weaver-admin-Spec` section 4).
 
 ## 2. The pass
@@ -38,7 +38,7 @@ admin's `install-loop` (`weaver-admin-Spec` section 4).
    or with no reply where the decode halted.
 
 **2.02. The flush.** `keep` 0 cuts the context back to its identity prefix, which is
-the seated prompt, or nothing where no prompt is seated (`weaver-harness-Spec` section
+the seated prompt, or nothing where no prompt is seated (`weaver-coordinator-Spec` section
 6.1: an agent not yet seeded opens with no prefix). The loop refuses the pass, with
 the frame `refuse`, where:
 
@@ -50,9 +50,9 @@ the frame `refuse`, where:
 The turn closes stopped by the loop. **One case the loop cannot judge:** under a seated
 prompt, a cut that leaves the context as it was looks like a first pass, whose context
 holds the prefix alone. A loop holds nothing between passes
-(`weaver-harness-loop-contract` section 7), so it cannot compare the prefix's length
+(`weaver-coordinator-loop-contract` section 7), so it cannot compare the prefix's length
 with an earlier pass's. There the SPU's confirmation is the word, the SPU being the one
-authority on both counts (`weaver-harness-Spec` section 6, the context ports). With
+authority on both counts (`weaver-coordinator-Spec` section 6, the context ports). With
 nothing seated, the check above is complete.
 
 **2.03. The delta.** Each message has one text block.
@@ -86,7 +86,7 @@ alone. Two runs of the same requests on the same load therefore ask the model or
 same thing, turn by turn, in any order.
 
 **3.02. The record.** Each pass authors `flush`, the decode's events and `turn.closed`,
-as `weaver-harness-loop-contract` section 2.2 gives them. The flush event's counts show
+as `weaver-coordinator-loop-contract` section 2.2 gives them. The flush event's counts show
 that each turn started from the identity prefix alone: 0 resident tokens where nothing
 is seated, and the prefix's length where a prompt is (`[1200, 340]` in the recorded
 pass leaves 340).

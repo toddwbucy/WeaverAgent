@@ -1,4 +1,4 @@
-# weaver-harness / weaver-gate - contract
+# weaver-coordinator / weaver-gate - contract
 
 **Status:** MERGED. In `main` and the source of truth, per the human's ruling
 of 2026-08-01 that a document on `main` is merged and not a draft. This content
@@ -7,7 +7,7 @@ v0.6 stub ruling shapes. It governs the lifecycle half of this seam, the raise, 
 quiesce and the lower, and the exchanges that carry work, per section 2.
 
 **Date filed:** 2026-07-31
-**Document ID:** `weaver-harness-gate-contract`
+**Document ID:** `weaver-coordinator-gate-contract`
 **Parent:** `weaver-agent-PRD`, invariant 5.3
 **Editorial:** Per the Working Rules.
 **Landing PR:** #53
@@ -18,7 +18,7 @@ quiesce and the lower, and the exchanges that carry work, per section 2.
 
 The agreement over the seam between the interior coordinator and the agent's mouth
 and ears: what crosses it, what each crossing means, what each party may rely on, and
-how it fails. It is read alongside `weaver-harness-PRD` and `weaver-gate-PRD`, and
+how it fails. It is read alongside `weaver-coordinator-PRD` and `weaver-gate-PRD`, and
 none of the three is complete without the other two.
 
 It carries no representation. The types it names have a definition site and no field
@@ -41,43 +41,43 @@ name records the initiator of the governed lifecycle signals and stands, per
 `weaver-gate-PRD` section 6.
 
 ```graph
-node: weaver-harness-gate-contract
+node: weaver-coordinator-gate-contract
 kind: document
 
 edge: party
-from: weaver-harness-gate-contract
-to: weaver-harness
+from: weaver-coordinator-gate-contract
+to: weaver-coordinator
 
 edge: party
-from: weaver-harness-gate-contract
+from: weaver-coordinator-gate-contract
 to: weaver-gate
 
 edge: draws
-from: weaver-harness-gate-contract
+from: weaver-coordinator-gate-contract
 to: organ-envelope
 
 edge: draws
-from: weaver-harness-gate-contract
+from: weaver-coordinator-gate-contract
 to: gate-instruction
 
 edge: draws
-from: weaver-harness-gate-contract
+from: weaver-coordinator-gate-contract
 to: lifecycle-refusal
 
 edge: draws
-from: weaver-harness-gate-contract
+from: weaver-coordinator-gate-contract
 to: lifecycle-directive
 
 edge: draws
-from: weaver-harness-gate-contract
+from: weaver-coordinator-gate-contract
 to: lifecycle-answer
 
 edge: draws
-from: weaver-harness-gate-contract
+from: weaver-coordinator-gate-contract
 to: turn-frame
 
 edge: draws
-from: weaver-harness-gate-contract
+from: weaver-coordinator-gate-contract
 to: fault-report
 ```
 
@@ -113,10 +113,10 @@ else.** At the moment the gate's process is
 created the harness holds the trace sink handle, its channel to admin,
 and its channel to the SPU, every one withheld from children, the received ones by the
 receive
-rule and the created ones from creation, per `weaver-admin-harness-contract` section
-5 and `weaver-harness-spu-contract` section 1. That discipline is what keeps all of
+rule and the created ones from creation, per `weaver-admin-coordinator-contract` section
+5 and `weaver-coordinator-spu-contract` section 1. That discipline is what keeps all of
 them out of the gate's process: **the gate is given this seam's end and the means to place each execution in its containment** (#111, `weaver-admin-Spec` section 6.1 and
-`weaver-harness-Spec` section 2.2 stating how), **and nothing else beyond them, and a build in which the gate holds a trace, coordination, or
+`weaver-coordinator-Spec` section 2.2 stating how), **and nothing else beyond them, and a build in which the gate holds a trace, coordination, or
 residency handle is broken whether or not it uses one.** The gate re-establishes the
 property on its own end after its final image
 replacement, and makes its memory unreadable to its own principal in the same act,
@@ -142,18 +142,18 @@ the declaration elects the shell (#29, `weaver-types-Spec` section 2), and the r
 grant where it elects `run_python` or `write_file` (`weaver-gate-runner-contract`
 section 9), each carried unaltered by the harness, which reads only the shell's presence
 and its `answer_bytes`, and the runner's `tools`, `clock_max_seconds`, `code_bytes`,
-`file_bytes` and `answer_bytes` (`weaver-harness-Spec` sections 5 and 6), and from the
+`file_bytes` and `answer_bytes` (`weaver-coordinator-Spec` sections 5 and 6), and from the
 loop seam's version 7 the access rule the harness derives (below). The gate resolves the
 instruction, binds the socket it names, builds the shell's confinement where the grant
 is present (`weaver-gate-Spec` section 8.1), and answers ready, or it refuses. **Ready
 is sent only after the bind has returned,** so the harness's own ready answer to admin
 rests on a bound listener and never on a starting process. The refusal carries a reason
 the harness places in the enter aggregate without translation, which is what makes
-`weaver-admin-harness-contract` section 6's refusing-organ case one refusal rather than
+`weaver-admin-coordinator-contract` section 6's refusing-organ case one refusal rather than
 a report to parse. The answer, either way, closes the exchange.
 
 **From the loop seam's version 7 the raise carries the access rule the harness
-derived**, not one the declaration names (`weaver-harness-loop-contract` section 2.5,
+derived**, not one the declaration names (`weaver-coordinator-loop-contract` section 2.5,
 `state-management-spec-15` VB-ROUTE). The harness reads `routes` from state at load,
 before the raise, and the rule it hands the gate is every `uid` route's uid and every
 `group` route's gid. The gate judges a peer against it with the peer's groups as well
@@ -166,7 +166,7 @@ operator on 2026-10-09 and recorded on #1, whose text is `weaver-admin-Spec` sec
 the two exchanges below implement its graceful and forced unloads and cite their rows.
 
 **Quiesce the hook.** Opened by the harness, the graceful leave's first step, at the
-moment `weaver-harness-Spec` section 6, item 1, and `weaver-admin-Spec` section 3, the
+moment `weaver-coordinator-Spec` section 6, item 1, and `weaver-admin-Spec` section 3, the
 graceful unload, step 2, name. The gate closes
 the listener, closes every connection owed nothing, stops reading the rest, and answers
 `GateQuiesced`. **Every turn frame the gate admitted precedes that answer on the
@@ -180,7 +180,7 @@ I5).
 graceful leave, or at once on a forced one. **From a quiescing gate, `GateStopped` is
 sent only once every response the harness sent has been written to its connection**, so
 a dialer the drain answered has its answer before the gate goes, inside the lower bound, 10 s
-(`LOWER_BOUND_MS`, `weaver-harness-Spec` section 6), a delivery the bound outruns being lost and not the
+(`LOWER_BOUND_MS`, `weaver-coordinator-Spec` section 6), a delivery the bound outruns being lost and not the
 turn (step 5). **From a raised gate, the forced path** (the forced unload (sole)), the
 listener and every connection close at once, every frame the gate admitted reaching
 the channel ahead of the answer so the harness records each refused with `Unloading`,
@@ -209,7 +209,7 @@ them beside the supplementary groups `SO_PEERGROUPS` reads at accept, each once,
 ascending order, and absent on a response (`weaver-gate-Spec` section 3). The harness
 reads the member from the loop seam's version 7, and a harness below it ignores the
 member. From version 7 the harness picks the turn's loop from the two, by the first
-route that matches (`state-management-spec-15` VB-ROUTE, `weaver-harness-loop-contract`
+route that matches (`state-management-spec-15` VB-ROUTE, `weaver-coordinator-loop-contract`
 section 2.5), and the gate stays opaque to the line. Every `system` line is refused,
 from every dialer, on the operator's ruling of 2026-12-02, because the system prompt
 enters state through admin's `seed` verb (`weaver-admin-Spec`) and only the outside
@@ -268,14 +268,14 @@ agent's account can move itself out of the invocation's reach, and is then
 ended at the run's end, not the invocation's.
 
 **The caller's number is each tool's own, by an interim rule** (the operator's approval
-of 2026-12-24, `weaver-harness-Spec` section 6): 30 s for `sh`; the declared maximum for
+of 2026-12-24, `weaver-coordinator-Spec` section 6): 30 s for `sh`; the declared maximum for
 `run_python`, 240 s by default (`weaver-gate-runner-contract` section 4), which the
 runner's grant carries to the harness as `clock_max_seconds`; and 30 s for `write_file`,
 or the declared maximum where that is lower. It stands until
 `state-management-spec-05`'s TOOL-CLOCK gives each tool a declared clock. **The number
 is lowered to what is left of the turn's tool time** where that is less (the operator's
 approval of 2026-12-25): the calls of one turn share the declaration's
-`turn-tool-seconds`, 180 by default (`weaver-harness-Spec` section 6). The gate is told
+`turn-tool-seconds`, 180 by default (`weaver-coordinator-Spec` section 6). The gate is told
 the one number and is not told which it is.
 
 **A call is one message, so a call past it is refused.** The execution opens with one
@@ -288,7 +288,7 @@ content past about 60 KB is therefore refused**, and less where it holds many of
 characters, though the runner's own code and file bounds are larger at their defaults
 (`weaver-gate-runner-contract` section 4). A schema states the smaller of the two to the
 model (`weaver-types-Spec` section 2.2). The harness judges the message before it sends
-and closes the call `Refused` in its own word, naming the bound (`weaver-harness-Spec`
+and closes the call `Refused` in its own word, naming the bound (`weaver-coordinator-Spec`
 section 6). No exchange opens, the channel takes no fault, and the gate does not exit.
 
 **The gate runs one call at a time, and other dialers wait while it runs.** The gate
@@ -332,8 +332,8 @@ or closes the execution `Killed { by: fault }` itself where the gate cannot cont
 it and exits (section 5), for the same reason: the supervisor answers with whatever it observed first,
 the exit or the kill, and a tool that finished as the cancel arrived answers
 in its own words. The stop that causes a cancel is
-`weaver-admin-harness-contract` section 3's, and what the harness does with
-the turn it has stopped is `weaver-harness-Spec` section 6.2's. The ruling
+`weaver-admin-coordinator-contract` section 3's, and what the harness does with
+the turn it has stopped is `weaver-coordinator-Spec` section 6.2's. The ruling
 took this route over two others, closing the turn and abandoning the
 exchange, which makes an orphaned process the common case, and narrowing the
 stop promise to the next point the harness listens, which contradicts the
@@ -367,7 +367,7 @@ being who speaks in the return:
   own, outside this seam, for a call
   naming a tool the enter did not grant, one too large for one message, or one asked
   with the turn's tool time used up, each of which opens no exchange (#29,
-  `weaver-harness-Spec` section 6), and the record tells the two apart by the event's
+  `weaver-coordinator-Spec` section 6), and the record tells the two apart by the event's
   subsystem. The gate's: a name it does not hold, or the shell where the raise carried
   no grant for it (#29), or `run_python` or `write_file` where it carried no runner
   grant - never
@@ -415,7 +415,7 @@ refusal, an error and a kill among them, and this is how it is counted:
   state.
 - **The harness's own words are inside it.** The harness gives the model a `Result`'s
   text as it crossed, and sets a phrase of its own before a `Refused`, an `Errored` and
-  a `Killed`'s partial (`weaver-harness-Spec` section 6). The gate leaves 100 bytes for
+  a `Killed`'s partial (`weaver-coordinator-Spec` section 6). The gate leaves 100 bytes for
   the phrase in those three, `TOOL_ANSWER_LEAD` in the floor, which the harness's suite
   holds to the words.
 - **What either party says in its own voice fits the least number, 1,024**, whatever is
@@ -461,7 +461,7 @@ carries: the harness's granted tool-result value is constructed at this
 exchange's completion and nowhere else, whichever of the four contents
 arrived, the harness's own `Killed { by: fault }` where the gate exits unable to
 contain the execution being that completion by closure (section 5), per
-`weaver-harness-Spec` section 6.
+`weaver-coordinator-Spec` section 6.
 
 **The instruction crosses once, in the raise.** It is not re-sent, revoked, or
 replaced. A gate that needs an instruction it was not given has a failed raise rather
@@ -606,7 +606,7 @@ this arm as needing nothing undone here.
 
 **A gate that dies has refused nothing, and what the harness reports depends on
 when.** Before the enter aggregate is answered, the death is a refusal on the enter
-exchange naming this arm, per the rule `weaver-admin-harness-contract` section 4
+exchange naming this arm, per the rule `weaver-admin-coordinator-contract` section 4
 applies to a fault before ready. After the aggregate, the death is the loss of the
 agent's reachability, observed through closure and authored to the stream as the
 `fault` event, per the fault-carrier ruling of 2026-08-01, the operator's tooling
@@ -637,7 +637,7 @@ did.
 
 **Where the refusal falls before the run's bracket stands it reaches no
 record**, the `load` event being what opens the run. That is named at
-`weaver-admin-harness-contract` and is not closed by this act.
+`weaver-admin-coordinator-contract` and is not closed by this act.
 
 ## 6. Prohibitions
 
@@ -719,7 +719,7 @@ it again on the day a registered tool's contract draws it.
 
 ```graph
 edge: draws
-from: weaver-harness-gate-contract
+from: weaver-coordinator-gate-contract
 to: tool-name
 ```
 
@@ -732,7 +732,7 @@ its root rather than kept: the closed case sets have one owner, the floor, and
 contracts draw rather than grow them, so the drift two independent enumerations
 invited cannot occur.
 
-**Drawn from `weaver-trace` and `weaver-harness`:** nothing. The gate reports and the
+**Drawn from `weaver-trace` and `weaver-coordinator`:** nothing. The gate reports and the
 harness authors, and no event kind or envelope field crosses this seam. The
 turn frame is the floor's definition above rather than the trace's, and what
 the record holds of a turn is authored inside, on the other side of this
@@ -748,7 +748,7 @@ register under G5.
   field and the predicate's consumer citation, both landed. The seam pair once
   owed to 2.3 dissolved with the naming ruling of 2026-08-01, the loop trio
   covering it.
-- `weaver-harness-PRD` section 4: the sentence holding turn ingress open until this
+- `weaver-coordinator-PRD` section 4: the sentence holding turn ingress open until this
   crate is chartered resolves by pointing at this contract, gaining no record there,
   the organ declaring in its own charter. On merge.
 
@@ -756,5 +756,5 @@ register under G5.
 `weaver-gate-PRD` section 13.4, and with them the corpus-wide case set behind
 the `fault` event closes across all three organs: the SPU's at its section
 13.10, the gate's at its 13.4, and the harness's at
-`weaver-harness-PRD` section 5, the first five landed in this same act. The payload's shape
+`weaver-coordinator-PRD` section 5, the first five landed in this same act. The payload's shape
 lands with the trace act against the closed set.

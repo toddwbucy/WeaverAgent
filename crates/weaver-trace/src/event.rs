@@ -218,12 +218,12 @@ pub enum Kind {
     /// tag, its arguments and the value returned, each argument and value in
     /// one of two forms, whole or by digest and length, under
     /// [`LOOP_ASK_LINE_BOUND`]. Turned, every ask of a pass falling inside
-    /// its turn (`weaver-harness-loop-contract` section 2.2).
+    /// its turn (`weaver-coordinator-loop-contract` section 2.2).
     #[serde(rename = "loop.ask")]
     LoopAsk,
     /// One value a loop wrote into state under a key, per charter section
     /// 3.1's twenty-eighth kind, on the planning seat's acceptance of
-    /// 2026-12-03 of act 4's plan (`weaver-harness-loop-contract` version 3,
+    /// 2026-12-03 of act 4's plan (`weaver-coordinator-loop-contract` version 3,
     /// section 2.2): the key and the value whole, the value bounded by
     /// [`STATE_WRITE_VALUE_BOUND`] so it is never digested, authored before
     /// the write's `loop.ask`. Turned, and carried whole by the tee under
@@ -290,7 +290,7 @@ pub enum Kind {
 impl Kind {
     /// **The kind the canonical form spells `name`**, or none where the
     /// vocabulary holds no such spelling: what the harness judges a trace
-    /// filter rule's kind by at the enter (`weaver-harness-Spec` section 6.1).
+    /// filter rule's kind by at the enter (`weaver-coordinator-Spec` section 6.1).
     pub fn named(name: &str) -> Option<Kind> {
         use serde::Deserialize as _;
         use serde::de::IntoDeserializer as _;
@@ -317,7 +317,7 @@ pub const LOOP_ASK_LINE_BOUND: usize = 1024 * 1024;
 /// `weaver-trace-Spec` section 3: set so the value crosses every line on its
 /// path whole, the tee's nonblocking socket the tightest, its distillate kept
 /// under a third of the socket's default send buffer
-/// (`weaver-harness-loop-contract` section 2.2). The recorder refuses a value
+/// (`weaver-coordinator-loop-contract` section 2.2). The recorder refuses a value
 /// past it before the line takes a sequence.
 pub const STATE_WRITE_VALUE_BOUND: usize = 61440;
 
@@ -913,7 +913,7 @@ pub struct LoopAsk {
 /// **The write a found `read` answered**, as the state member named it: its
 /// `run` and `sequence`, which name its `state.write` on the record, and
 /// `landed`, its place in the landing order of the holdings the member read
-/// it from (`weaver-harness-state-contract` section 2). A `change_state` names
+/// it from (`weaver-coordinator-state-contract` section 2). A `change_state` names
 /// the record it made the same way and has no `landed`, since a table's row has
 /// no such place; whether it landed is the ask's value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -1012,7 +1012,7 @@ pub enum StopReason {
     Unload,
     /// The loop refused its pass, or the pass broke, on the operator's
     /// answer of 2026-12-02 to the survey's first choice
-    /// (`weaver-harness-loop-contract` section 4). A break's close follows a
+    /// (`weaver-coordinator-loop-contract` section 4). A break's close follows a
     /// `fault` of the case `loop_broken`; a refusal's follows none, which is
     /// what tells the two apart.
     Loop,
@@ -1020,7 +1020,7 @@ pub enum StopReason {
     /// version 7, section 2.5): the `turn.path` `refused` before the close
     /// names its cause.
     Held,
-    /// **The loop asked past its decode cap and gave the pass no reply** (`weaver-harness-loop-contract` section 2.2): the `loop.ask`
+    /// **The loop asked past its decode cap and gave the pass no reply** (`weaver-coordinator-loop-contract` section 2.2): the `loop.ask`
     /// whose value is `{"capped": n}`, before the close, names the cap.
     Capped,
 }

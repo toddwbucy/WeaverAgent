@@ -6,7 +6,7 @@ entry. It argues no edges of its own: the seams it walks are declared in the cra
 charters, and a graph block here would duplicate a record that already has a home.
 
 **Document ID:** `diagnostic-replay-loop`
-**Parent:** `weaver-harness-PRD`
+**Parent:** `weaver-coordinator-PRD`
 **Editorial:** Per the Working Rules.
 **Landing PR:** #393
 
@@ -24,14 +24,14 @@ on, which is what the charter means by the class being authored once.
 **It runs in the harness's seat under a diagnostic binding.** The binding's kind selects
 the compiled replay at the run's opening rather than on an arriving frame, because under
 a diagnostic binding no frame can arrive, there being no gate. **That entry landed
-2026-08-31**: `weaver-harness-Spec` section 6.2 carries the second criterion beside the
+2026-08-31**: `weaver-coordinator-Spec` section 6.2 carries the second criterion beside the
 frame's, the seat granted once at the run's opening on the run itself as the work, the
 sealed preload having arrived owed its certification. An earlier form of this sentence
 rested it on the precedent the context-injection loop set, which does not carry it: that
 loop gained a port on a seat a turn had already granted, and a turn begins at the gate
 and nowhere else. The loop composes what the seat grants and nothing else - the state
 port, the decode surface, the flush and, since 2026-09-26, the elision - and it mints no
-port, per `weaver-harness-Spec` section 6.
+port, per `weaver-coordinator-Spec` section 6.
 
 **It is no exception to the one deployed loop**, per the operator's rulings of
 2026-10-02 on issue #1. The loop an agent serves under is state management, the wire
@@ -59,7 +59,7 @@ The operator sequences three acts, and the loop is the third:
    moment is waiting on custody rather than idle. **This loop's entry is not
    a turn's.** A serving loop runs when work arrives through Gate, and a
    diagnostic binding has no Gate, so nothing arrives to start this one: it
-   runs from the run's opening (`weaver-harness-Spec` section 6.2), and this
+   runs from the run's opening (`weaver-coordinator-Spec` section 6.2), and this
    document records the difference rather
    than inventing a lifecycle event for it, a declared trigger nothing
    raises being the empty joint apex section 9 refuses. **The seat's second
@@ -87,7 +87,7 @@ The operator sequences three acts, and the loop is the third:
    about the state can stand**. A divergence between this sketch and that
    section is a defect against that section.
 3. **The loop replays.** Its replay ask answers at the seal, per
-   `weaver-harness-state-contract` section 2, returning the session's
+   `weaver-coordinator-state-contract` section 2, returning the session's
    elected events in landing order. The loop walks the turns positionally
    and re-feeds each turn's recorded contribution through the decode seam,
    and the readers elected at the load observe the forward passes.
@@ -101,7 +101,7 @@ identity and feed nothing positionally. **A resident edit is a step of the walk*
 driven through the seat's own port with the record's counts before the later turn
 re-feeds, so that turn draws on the resident the source's did, and a reproduction whose
 counts disagree with the record's closes the pass abandoned at identity, naming both.
-**A flush carrying a turn is a pass's own** (`weaver-harness-loop-contract` version 2),
+**A flush carrying a turn is a pass's own** (`weaver-coordinator-loop-contract` version 2),
 and it is reproduced inside that turn's bracket, before the generation that followed it
 in the source, or after the turn's last generation and before its close. One that landed
 before its pass's first generation falls before that generation, and one naming a pass
@@ -114,7 +114,7 @@ passed the flush by re-fed turn 37 onto every earlier turn's tokens and diverged
 **The prompt is the one event of another run that passes.** A chat's own run holds no
 text of its prompt, which the `Seeding` run entered, so the holdings carry that run's
 turnless `message.system` beside the chat's events, anywhere in them. The enter's
-`identity` ask has seated it already (`weaver-harness-state-contract` section 2), by the
+`identity` ask has seated it already (`weaver-coordinator-state-contract` section 2), by the
 same open as a serving load's. **It must be the prompt the source seated**: the digests
 of the newest run's turnless `message.system` events, in landing order, equal the
 `seated` list of the source's own identity `recall`, or the identity step refuses the
@@ -160,14 +160,14 @@ rule, and the kind's presence is what says the record's recorder and seat record
 recalls. A record holding none is read as older than the kind and certifies as before,
 which is also the case of a run with no state member, whose seat has no recall to make.
 **A flush owes no recall once the source's state was lost**, as of 2026-12-28: a recall
-answers nothing then, and the `state_lost` fault (`weaver-harness-Spec` section 4) says so.
+answers nothing then, and the `state_lost` fault (`weaver-coordinator-Spec` section 4) says so.
 That holds for the turn the fault follows and for every later one. A flush in an earlier
 turn still owes its recall.
 **A flush in a run whose `load` names `turn_context` independent owes no recall**, as of
 2026-11-10 (#423), until the code act that retires the election (`weaver-types-Spec`
 section 2): context management being the loop's, that act has the replay read whether a
 flush owes a recall off the record's own events, not off the declaration. Until then: under that election the source's loop composed no re-entry, each
-turn's request carrying its own delta onto the identity prefix per `weaver-harness-Spec`
+turn's request carrying its own delta onto the identity prefix per `weaver-coordinator-Spec`
 section 6, so no recalled provenance stands to be accounted for, and the walk still
 reproduces each flush's counts as it does any resident edit. The identity step reads the
 election from the `load` event the replay answer carries, the record's own statement of
@@ -219,7 +219,7 @@ names `seed_rule` 2.
 
 ## 3. Certification, walked
 
-Management during the walk follows DIAGNOSTIC-INTERRUPT in weaver-harness-Spec
+Management during the walk follows DIAGNOSTIC-INTERRUPT in weaver-coordinator-Spec
 section 6.2. Stop against an open recorded turn ends this pass after the same turn's
 accounting, without retrying or proceeding to another generation. A graceful Leave
 allows only that turn to finish, and a force, rollback, join or drain expiry can
@@ -302,7 +302,7 @@ replay that did not certify.
 - **The replay answer is absent, for any of its reasons.** The seat's
   replay port serves nothing alike for a leg that is down, an answer that
   is malformed, and a bound that expired on a seal that never came, per
-  `weaver-harness-Spec` section 6, and the loop does not tell them apart
+  `weaver-coordinator-Spec` section 6, and the loop does not tell them apart
   by outcome: none is an empty replay. An empty session is a sealed answer
   carrying zero events and fails input identity in the ordinary way, where
   an absent answer is no answer at all, so the loop ends its run having
@@ -310,7 +310,7 @@ replay that did not certify.
   how the operator learns it, before unloading and retrying. A dead driver's
   prefix needs no cleanup, the next preload's opener retiring it.
 - **The replay answer is past its bound.** The member answers the size and the bound
-  (`weaver-harness-state-contract` section 3), and the loop closes abandoned at once,
+  (`weaver-coordinator-state-contract` section 3), and the loop closes abandoned at once,
   `replay_answer_past_bound` naming both, with no identity and no `recall`. The remedy is
   the driver's: fewer turns, or fewer elected members.
 - **The holdings fail input identity.** The loop refuses at certification

@@ -1,5 +1,5 @@
 //! The service's two flow lines, read off the record's sink
-//! (`weaver-harness-Spec` section 4, `weaver-admin-harness-contract`
+//! (`weaver-coordinator-Spec` section 4, `weaver-admin-coordinator-contract`
 //! section 5).
 //!
 //! The sink is a connection to the weaver-admin service's intake, and the

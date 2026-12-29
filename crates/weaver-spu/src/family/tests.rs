@@ -784,7 +784,7 @@ fn the_no_system_turn_families_render_a_seated_prefix() {
 /// `render_delta` still refused, and every dev-loop turn on gemma and
 /// mistral failed while the prefix rendered perfectly.
 ///
-/// `cargo test --workspace` could not have caught it: `weaver-harness`
+/// `cargo test --workspace` could not have caught it: `weaver-coordinator`
 /// does not depend on `weaver-spu`, so nothing compiles the loop's roles
 /// against the families that must render them. This test is that
 /// dependency written down from the SPU's side.

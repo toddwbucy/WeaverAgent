@@ -1,5 +1,5 @@
 //! Test-only: the member's answers read, the origin of a change's values and
-//! the columns the harness fills, per `weaver-harness-state-contract` section
+//! the columns the harness fills, per `weaver-coordinator-state-contract` section
 //! 2 and `state-management-spec-15` VB-ORIGIN.
 
 use super::*;

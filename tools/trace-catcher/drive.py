@@ -18,7 +18,7 @@ The steps, in order, each named for what it does:
    stands.
 2. **build the stand-ins** (`standins.py`) and **stage the bundle**: the stand-ins,
    their sums, the stub SPU, the catcher's modules and the echo loop the loaded rows
-   lay (`crates/weaver-harness/tests/fixtures/loop-wires-echo.py`, carried as
+   lay (`crates/weaver-coordinator/tests/fixtures/loop-wires-echo.py`, carried as
    `catcher/loop-echo.py`), every file named with its sha256 in `BUNDLE.sha256`. The
    carry set travels beside it.
 3. **make the run's folder** on the target, `/var/tmp/ct-run-<UTC time>`, a neutral
@@ -77,7 +77,7 @@ CATCHER = ("feed.py", "fixture.py", "wire.py", "live.py", "rows_service.py",
            "rows_buffer.py", "rows_restart.py", "dropin.py")
 # The loop the loaded rows lay through `install_loop`: the harness's echo wires,
 # carried as the catcher's `loop-echo.py` and judged with the bundle.
-LOOP_SOURCE = os.path.join(HERE, "..", "..", "crates", "weaver-harness", "tests",
+LOOP_SOURCE = os.path.join(HERE, "..", "..", "crates", "weaver-coordinator", "tests",
                            "fixtures", "loop-wires-echo.py")
 LOOP_AS = "loop-echo.py"
 TARGET = re.compile(r"\A[a-z_][a-z0-9_-]{0,31}@[A-Za-z0-9.:-]{1,253}\Z")

@@ -1,5 +1,5 @@
 # deploy/loop-grant.sh: the loop runner's folder and its grant file, sourced by
-# bootstrap-stack.sh and update-stack.sh (weaver-harness-Spec section 2.5).
+# bootstrap-stack.sh and update-stack.sh (weaver-coordinator-Spec section 2.5).
 #
 # **The grant is computed on the machine that runs the loop**, as the operator,
 # from the resolved interpreter, its loader and the libraries the loader

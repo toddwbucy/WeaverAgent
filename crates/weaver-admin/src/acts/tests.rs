@@ -685,7 +685,7 @@ fn the_start_draws_an_act_and_reads_the_boot() {
 }
 
 /// **The handed records' memfd holds their canonical form under all four
-/// seals** (`weaver-admin-harness-contract` section 3).
+/// seals** (`weaver-admin-coordinator-contract` section 3).
 ///
 /// Perturbation: drop a seal and the check fails.
 #[test]

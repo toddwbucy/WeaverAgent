@@ -3,7 +3,7 @@
 //! conforms: harness-deterministic-assembly
 //! conforms: harness-provider-injected-no-wire-format
 //!
-//! Prompt assembly's deterministic floor, per `weaver-harness-Spec` section 5.
+//! Prompt assembly's deterministic floor, per `weaver-coordinator-Spec` section 5.
 //! The per-model layer is deferred with the token workflow; what is fixed now
 //! is the order of parts and the property that assembly is deterministic over
 //! the working structure's contents.

@@ -66,7 +66,7 @@ fn diagnostic_open_retains_each_evidence_cause_and_the_original_refusal() {
     };
     let mut diagnostic = Vec::new();
     // **The answer's ceiling is what the open returns**, the bound every
-    // generation of the residency then carries (`weaver-harness-Spec`
+    // generation of the residency then carries (`weaver-coordinator-Spec`
     // section 6.1).
     assert_eq!(drive(valid.clone(), &mut diagnostic), Ok(7));
     assert!(
@@ -139,7 +139,7 @@ fn diagnostic_open_retains_each_evidence_cause_and_the_original_refusal() {
 }
 
 /// **What a diagnostic enter waits on is named**, per
-/// `weaver-harness-Spec` section 6.1 as of 2026-09-06: one typed line
+/// `weaver-coordinator-Spec` section 6.1 as of 2026-09-06: one typed line
 /// naming the seal and the bound.
 #[test]
 fn the_wait_is_named_where_the_door_stands() {
@@ -166,7 +166,7 @@ pub(super) fn lineage(
     }
 }
 
-/// **A restoring run numbers its turns from one**, per `weaver-harness-Spec`
+/// **A restoring run numbers its turns from one**, per `weaver-coordinator-Spec`
 /// section 6.1 on the operator's ruling of 2026-10-02 on #59: the ordinal
 /// a run starts from is zero whatever the lineage's last turn is.
 ///
@@ -179,7 +179,7 @@ fn a_restoring_run_numbers_its_turns_from_one() {
 }
 
 /// **The restored answer agrees with the enter's lineage in four members
-/// and in no other way**, per `weaver-harness-Spec` section 6.1: a miss
+/// and in no other way**, per `weaver-coordinator-Spec` section 6.1: a miss
 /// and a refusal disagree, an empty answer agrees only with an enter
 /// naming no save point, and a stamp agrees only where its digest, run,
 /// sequence and turn all equal the lineage's, `named_at_restore` being
@@ -249,7 +249,10 @@ fn test_listener() -> (CoordinationListener, crate::scratch::Scratch) {
     // A directory left by an earlier run would hold a stale socket, and
     // the bind would refuse a name nothing is using, so `dir` removes it
     // first.
-    let dir = crate::scratch::dir(format!("weaver-harness-unit-{}-{n}", std::process::id()));
+    let dir = crate::scratch::dir(format!(
+        "weaver-coordinator-unit-{}-{n}",
+        std::process::id()
+    ));
     let listener = crate::channel::bind_coordination(&dir.join("c.sock")).expect("bind");
     (listener, dir)
 }
@@ -267,7 +270,7 @@ fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratc
 
 /// [`entered_run`] over the record's sink as the enter takes it, a connected
 /// stream socket mirrored to the file at the path answered, with the
-/// service's flow lines read off it (`weaver-harness-Spec` section 4): a
+/// service's flow lines read off it (`weaver-coordinator-Spec` section 4): a
 /// test writes as the service through `crate::scratch::sink_service`.
 fn entered_run_streaming(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratch) {
     entered_run_on(turn, true)
@@ -278,7 +281,7 @@ fn entered_run_on(
     streaming: bool,
 ) -> (Run, OrganChannel, crate::scratch::Scratch) {
     let path = crate::scratch::Scratch(std::env::temp_dir().join(format!(
-        "weaver-harness-stop-{}-{:?}",
+        "weaver-coordinator-stop-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
     )));
@@ -663,7 +666,7 @@ fn the_declared_election_reaches_the_tee() {
     assert_eq!(election["keys"][0]["paths"][0], "origin");
 
     // The restored ask follows the opener and precedes the load's
-    // distillate, per `weaver-harness-Spec` section 6.1.
+    // distillate, per `weaver-coordinator-Spec` section 6.1.
     let restored = receive.recv().expect("the restored ask arrived second");
     assert!(restored.starts_with(r#"{"ask":{"restored""#), "{restored}");
     let distilled = receive.recv().expect("the load event distilled");
@@ -780,7 +783,7 @@ fn some_launch() -> Option<crate::loop_arm::LoopLaunch> {
 }
 
 /// **A loop the worker cannot start, and a serving run with none, are
-/// refused before the load**, per `weaver-harness-Spec` section 2.5: an enter
+/// refused before the load**, per `weaver-coordinator-Spec` section 2.5: an enter
 /// naming a wire file to a worker handed no launcher, one under a diagnostic
 /// binding, which starts no runner, and a serving enter naming none to a
 /// worker handed a launcher each refuse `ConfigInvalid` on `loop` before the
@@ -839,7 +842,7 @@ fn an_enter_naming_a_loop_it_cannot_start_or_a_serving_enter_naming_none_is_refu
 }
 
 /// **The load names the loop it composes with**, per `weaver-trace-Spec`
-/// section 3 and `weaver-harness-Spec` section 2.5: an enter carrying a loop
+/// section 3 and `weaver-coordinator-Spec` section 2.5: an enter carrying a loop
 /// to a worker handed a launcher writes the binary, the wire file's path and
 /// the digest admin read, and nothing more. The load then refuses at the
 /// missing SPU, after the load. Perturbation: take the composer from `serve`
@@ -981,7 +984,7 @@ fn echo_arm() -> (crate::loop_arm::LoopArm, crate::scratch::Scratch) {
     (arm, dir)
 }
 
-/// **The start's three outcomes**, per `weaver-harness-Spec` section 2.5: a
+/// **The start's three outcomes**, per `weaver-coordinator-Spec` section 2.5: a
 /// loop that sends its `hello` stands in the run; a wire file whose digest is
 /// not the election's refuses `ConfigInvalid` naming `loop`; and a launcher
 /// that does not execute refuses the same, the run holding no arm. That a
@@ -1149,7 +1152,7 @@ fn a_refused_starts_line_is_written_best_effort() {
 /// failing writer panics the start.
 #[test]
 fn a_failed_forks_line_is_written_best_effort() {
-    const CASE: &str = "WEAVER_HARNESS_FORK_FAILS";
+    const CASE: &str = "WEAVER_COORDINATOR_FORK_FAILS";
     const NAME: &str = "lifecycle::tests::a_failed_forks_line_is_written_best_effort";
     if std::env::var_os(CASE).is_none() {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
@@ -1234,7 +1237,7 @@ fn a_failed_forks_line_is_written_best_effort() {
 }
 
 /// **A line to a run holding no loop is refused before the seat**, per
-/// `weaver-harness-Spec` section 2.5: no serving run holds none, since its
+/// `weaver-coordinator-Spec` section 2.5: no serving run holds none, since its
 /// enter is refused before the load, and a run that held none is answered
 /// `refused` naming the absence, no turn opened, the SPU never asked and the
 /// run standing; no code of the worker's own answers in a loop's place.
@@ -1289,7 +1292,7 @@ fn a_line_to_a_run_holding_no_loop_is_refused_before_the_seat() {
     assert_eq!(kinds, ["load"], "nothing past the load is authored");
 }
 
-/// **Every leave stops the loop after the lower**, per `weaver-harness-Spec`
+/// **Every leave stops the loop after the lower**, per `weaver-coordinator-Spec`
 /// section 2.5: a rollback leave dispatched as admin sends it, which takes no
 /// drain, and the leave the unwind after a fault calls, each take the arm from
 /// the run, shut its end down and reap the runner, which has exited at its end
@@ -1606,7 +1609,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
 fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
     for standing in [false, true] {
         let dir = crate::scratch::dir(format!(
-            "weaver-harness-named-{}-{standing}",
+            "weaver-coordinator-named-{}-{standing}",
             std::process::id()
         ));
         let socket = dir.join("c.sock");
@@ -1772,7 +1775,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
 #[test]
 fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
     let dir = crate::scratch::dir(format!(
-        "weaver-harness-lineage-no-member-{}",
+        "weaver-coordinator-lineage-no-member-{}",
         std::process::id()
     ));
     let socket = dir.join("c.sock");
@@ -1893,7 +1896,7 @@ fn sampling_decoder(
 }
 
 /// **The reader judges the six sampling defaults whole before anything is
-/// authored**, per `weaver-harness-Spec` section 6.1: a whole set reads as
+/// authored**, per `weaver-coordinator-Spec` section 6.1: a whole set reads as
 /// the values every generation carries, and a missing name or a value
 /// outside its range refuses as `ConfigInvalid` naming
 /// `tunable-values.<name>`. Where the field is elected, a `top-k` past its
@@ -1980,7 +1983,7 @@ fn the_sampling_defaults_are_judged_whole_before_the_load() {
 }
 
 /// **The admit carries the instruction less the six sampling names and
-/// nothing else changed** (`weaver-harness-spu-contract` section 2): the
+/// nothing else changed** (`weaver-coordinator-spu-contract` section 2): the
 /// session parameters still ride the admit and the classify instruction is
 /// untouched, so the values reach the SPU by one route, the generation.
 ///
@@ -2010,7 +2013,7 @@ fn the_admit_carries_no_sampling_name() {
 }
 
 /// **A serving enter whose declaration lacks a sampling default refuses
-/// before the load, naming it, with the stream clean** (`weaver-harness-Spec`
+/// before the load, naming it, with the stream clean** (`weaver-coordinator-Spec`
 /// section 6.1): every generation of the run would refuse, so the enter does,
 /// before any organ is forked or any record authored.
 ///
@@ -2020,7 +2023,7 @@ fn the_admit_carries_no_sampling_name() {
 #[test]
 fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
     let dir = crate::scratch::dir(format!(
-        "weaver-harness-sampling-default-{}",
+        "weaver-coordinator-sampling-default-{}",
         std::process::id()
     ));
     let socket = dir.join("c.sock");
@@ -2778,7 +2781,7 @@ fn enter_against_a_member_filtering(
 
 /// **A serving enter asks `restored` before it authors `load`, then asks
 /// `identity`, records the answer as a `recall` and writes no prefix**,
-/// per `weaver-harness-Spec` section 6.1 and `weaver-harness-state-contract`
+/// per `weaver-coordinator-Spec` section 6.1 and `weaver-coordinator-state-contract`
 /// section 2 on the operator's rulings of 2026-10-06 that the system
 /// prompt is state and that a session's trace and the state it loaded
 /// from are not tied together: the member reads the restored ask before
@@ -2846,7 +2849,7 @@ fn a_serving_enter_asks_restored_before_load_records_the_recall_and_writes_no_pr
 
 /// **A serving load names each query held as a row with its digest, and a row
 /// that does not prove refuses it by name before anything is recorded**
-/// (`weaver-harness-Spec` section 6.1, `state-management-spec-15`
+/// (`weaver-coordinator-Spec` section 6.1, `state-management-spec-15`
 /// VB-QUERIES). A member naming none leaves the `load` without the member.
 ///
 /// Perturbations: drop the refusal, and the bad row's load stands; name the
@@ -2881,7 +2884,7 @@ fn a_serving_load_names_its_row_queries_and_refuses_one_that_does_not_prove() {
 }
 
 /// **The identity recall names what the load seated, by digest** (#617),
-/// per `weaver-harness-Spec` section 6.1 and `weaver-trace-Spec` sections 3
+/// per `weaver-coordinator-Spec` section 6.1 and `weaver-trace-Spec` sections 3
 /// and 10: two enters whose members answer different prompts record
 /// different `seated` beside identical `load` members, a one-block prompt's
 /// entry is the sha256 of its text, two seedings are named in seating order,
@@ -3010,7 +3013,7 @@ fn an_identity_answer_that_does_not_parse_records_its_recall_without_seated() {
 
 /// **A restored answer that disagrees refuses the enter before the load,
 /// and one that agrees lands the lineage on the load event**, per
-/// `weaver-harness-Spec` section 6.1: a miss, a refusal, an empty answer
+/// `weaver-coordinator-Spec` section 6.1: a miss, a refusal, an empty answer
 /// under a lineage, and a stamp that differs in any of its four members
 /// each refuse with the stream still clean, and the agreeing stamp's
 /// enter authors `load` naming the lineage's six members.
@@ -3077,8 +3080,8 @@ fn a_restored_disagreement_refuses_before_the_load() {
 }
 
 /// **The leave takes its save point first, through four legs, records it
-/// and names it on `Left`**, per `weaver-harness-Spec` section 6,
-/// `weaver-harness-state-contract` section 2 and `weaver-trace-Spec`
+/// and names it on `Left`**, per `weaver-coordinator-Spec` section 6,
+/// `weaver-coordinator-state-contract` section 2 and `weaver-trace-Spec`
 /// section 3 on the operator's rulings of 2026-10-06 on #1: the member
 /// reads the snapshot ask, then the acknowledgement naming the digest,
 /// before the unload's distillate; the record carries `save_point`
@@ -3201,7 +3204,7 @@ fn the_leave_takes_the_save_point_before_unload_and_records_it() {
 /// point, where the serving cases above answer it false. Perturbations:
 /// answer `no_state` false always and this case fails; true always and
 /// the serving cases fail. **It runs no wind-down and no gate step**
-/// (`weaver-harness-Spec` section 6, item 3; 3.0, a diagnostic binding
+/// (`weaver-coordinator-Spec` section 6, item 3; 3.0, a diagnostic binding
 /// goes from S4 to S6): run the wind-down regardless, and the SPU
 /// stand-in marks one.
 #[test]
@@ -3236,8 +3239,8 @@ fn a_diagnostic_runs_leave_answers_no_state() {
 }
 
 /// **A save point demanded of a run that takes none is out of order**,
-/// per `weaver-harness-Spec` section 6 and
-/// `weaver-admin-harness-contract`: a diagnostic binding has no member
+/// per `weaver-coordinator-Spec` section 6 and
+/// `weaver-admin-coordinator-contract`: a diagnostic binding has no member
 /// to ask, so the `SavePoint` directive refuses `OutOfOrder`, asks no
 /// snapshot and records nothing, the run standing. Perturbation: refuse
 /// `SavePointNotTaken { missed: MemberDead }` again and the answer
@@ -3350,7 +3353,7 @@ fn a_save_point_whose_caller_went_away_leaves_the_run_standing() {
 }
 
 /// **A save point on demand is taken at rest, recorded and reported**,
-/// per `weaver-harness-Spec` section 6 on the operator's rulings of
+/// per `weaver-coordinator-Spec` section 6 on the operator's rulings of
 /// 2026-10-06 on #1: the `SavePoint` directive against an entered run
 /// runs the four legs, authors `save_point`, and answers
 /// `SavePointTaken` with the report, the event's position among it, the
@@ -3405,7 +3408,7 @@ fn a_save_point_on_demand_is_taken_at_rest_recorded_and_reported() {
 }
 
 /// **The save point's `prompt` is what its next load would seat**
-/// (`weaver-admin-harness-contract` section 3, and the act's one exception,
+/// (`weaver-admin-coordinator-contract` section 3, and the act's one exception,
 /// the planning seat's decision of 2026-12-04): the sha256 of the one
 /// message seated, `null` where none was, and the member left out where
 /// several were, since no single value names them.
@@ -3448,7 +3451,7 @@ fn a_save_points_prompt_follows_the_count_seated() {
 }
 
 /// **A leave whose `finished` answer never comes does not complete**, per
-/// `weaver-harness-Spec` section 6 on the operator's ruling of 2026-10-06
+/// `weaver-coordinator-Spec` section 6 on the operator's ruling of 2026-10-06
 /// on #1 (A3.0 item 6): the harness refuses `SavePointNotTaken` naming
 /// the finished leg, authors no `save_point` and no `unload`, and stays
 /// entered at rest with the run open; and **a forced leave takes its save
@@ -3580,7 +3583,7 @@ fn a_leave_without_its_save_point_stops_and_a_forced_leave_takes_one() {
 /// x `Leave`: a run that never served has nothing to keep), told by the
 /// directive's `rollback` and never by the position: no snapshot is
 /// asked, and `Left` names none; `unload` is written `forced` true
-/// (`weaver-harness-Spec` section 6, the rollback's row). Perturbation:
+/// (`weaver-coordinator-Spec` section 6, the rollback's row). Perturbation:
 /// take the save point on a rollback as on a forced leave, and the
 /// snapshot is asked.
 #[test]
@@ -3614,7 +3617,7 @@ fn a_rollback_leave_in_entered_takes_no_save_point_and_writes_forced() {
 }
 
 /// **A frame the gate admitted as it is lowered is recorded and not
-/// answered**, per `weaver-harness-Spec` section 6 (Codex on #94, rounds
+/// answered**, per `weaver-coordinator-Spec` section 6 (Codex on #94, rounds
 /// 14 and 15): the gate stand-in, in the real gate's order, has a frame
 /// standing ahead of `GateStopped` and drops its connections before it
 /// answers; the lower authors a refusal of the leave for the frame,
@@ -3731,7 +3734,7 @@ fn a_diagnostic_enter_records_nothing_ahead_of_the_bracket() {
     }
 }
 
-/// **An enter with no member seats no prefix**, per `weaver-harness-Spec`
+/// **An enter with no member seats no prefix**, per `weaver-coordinator-Spec`
 /// section 6.1 on the operator's ruling of 2026-10-06: the member is the
 /// identity's one source, the enter carries no prompt, and a serving load
 /// with no member elected has nothing to ask, so the record opens with
@@ -4135,10 +4138,10 @@ fn the_diagnostic_enter_forks_no_gate() {
     };
 
     // Ready with the arm never stood: the fan-out ended at the SPU's
-    // confirmation, per `weaver-harness-Spec` section 3.
+    // confirmation, per `weaver-coordinator-Spec` section 3.
     assert!(run.gate.is_none(), "a diagnostic run stands no gate arm");
     // Its sink is the intake too, so the service's flow lines are read
-    // (`weaver-harness-Spec` section 4).
+    // (`weaver-coordinator-Spec` section 4).
     assert!(run.flow.is_some(), "a diagnostic run reads the flow lines");
 
     // The leave lowers what stands, and the gate arm is not among it.
@@ -4163,7 +4166,7 @@ fn the_diagnostic_enter_forks_no_gate() {
 ///
 /// **It needs the worker's cgroup layout too, and fails without it rather
 /// than skipping.** The serving enter opens `tools/` beside the worker's own
-/// `run/` leaf (`weaver-harness-Spec` section 2.2), so a run from a login
+/// `run/` leaf (`weaver-coordinator-Spec` section 2.2), so a run from a login
 /// session refuses the gate's arm `BoundaryUnverified` before the turn. An
 /// unprivileged run stands the layout in a delegated user scope
 /// (`systemd-run --user --scope -p Delegate=yes`): make `worker/run` and
@@ -4249,7 +4252,7 @@ fn the_turn_rehearses_on_the_device() {
                 column_permission: false,
                 // The deployed root's two session parameters, beside the six
                 // sampling defaults the reader takes out before the admit
-                // (`weaver-harness-Spec` section 6.1).
+                // (`weaver-coordinator-Spec` section 6.1).
                 tunable_values: {
                     let mut values = crate::lifecycle::test_tunable_values();
                     values.insert("max-tokens-per-turn".to_string(), 4096.0);
@@ -4433,7 +4436,7 @@ fn harness_at(state: ChannelState) -> (Harness, crate::scratch::Scratch) {
 }
 
 /// **Observe answers from any position and authors nothing**, per
-/// `weaver-admin-harness-contract` section 3 as of 2026-09-04: unloaded
+/// `weaver-admin-coordinator-contract` section 3 as of 2026-09-04: unloaded
 /// with no load before an enter and after a leave, idle or active with
 /// the load's facts while entered, the state a read of the turn key.
 /// Perturbation: answer `Idle` for a run whose turn key stands and the
@@ -4533,7 +4536,7 @@ fn a_save_point_with_a_turn_in_flight_is_refused_not_at_rest() {
     }
 }
 
-/// **A leave is never refused for activity** (`weaver-admin-harness-contract`
+/// **A leave is never refused for activity** (`weaver-admin-coordinator-contract`
 /// section 3; the Planner's grade of #119): mid-turn the engine holds it.
 /// The loop meets a turn still standing at rest only where its close
 /// could not be authored, the engine leaving the key for the unwind to
@@ -4578,7 +4581,7 @@ fn a_leave_meeting_an_unclosed_turn_ends_service_answering_nothing() {
 /// that reads the answer while `dispatch` is still running, which needs
 /// shared access to the recorder this crate deliberately keeps behind one
 /// owner. So the ordering itself is held by statement order and read at
-/// review, and `weaver-harness-Spec` section 8 tags
+/// review, and `weaver-coordinator-Spec` section 8 tags
 /// `harness-announce-after-record` `perturbation` - a tension named here
 /// for the operator rather than hidden behind a green test.
 #[test]
@@ -4638,7 +4641,7 @@ fn stop_records_the_close_and_answers_turn_aborted() {
 }
 
 /// **A held turn's answer finds no hold, and a conversation is not taken,
-/// before the loop children** (`weaver-admin-harness-contract` section 3,
+/// before the loop children** (`weaver-admin-coordinator-contract` section 3,
 /// the seventh and eighth exchanges; the act's brief, the harness's side a
 /// stub until D4b): an entered run answers a `HeldTurn` `NotHeld` naming its
 /// run and turn and a `SetConversation` `OutOfOrder`, authoring nothing for
@@ -4725,7 +4728,7 @@ fn a_held_turn_finds_no_hold_and_a_conversation_is_not_taken() {
 }
 
 /// **The lower's refusal is not lost to a stop in S9** (#140, S15;
-/// `weaver-harness-Spec` section 6): a gate that refuses the `Lower` of a
+/// `weaver-coordinator-Spec` section 6): a gate that refuses the `Lower` of a
 /// graceful leave whose `finished` never comes stops the leave in S9,
 /// answered `SavePointNotTaken`; the force that follows completes the unwind
 /// and names the lower's refusal at its seal, never `Left`, its own leg
@@ -4915,7 +4918,7 @@ fn channel_has_pending(channel: &OrganChannel) -> bool {
 }
 
 /// **The lower reads its channel promptly** (the plan's Review Focus 4,
-/// `weaver-harness-Spec` section 6): a gate that sends every frame it
+/// `weaver-coordinator-Spec` section 6): a gate that sends every frame it
 /// admitted ahead of `GateStopped` has each recorded refused `Unloading`
 /// and its answer read well inside the lower bound, the lower refusing
 /// nothing. Perturbation: give each frame slow work, and the answer lands
@@ -4981,9 +4984,9 @@ fn the_lower_reads_the_channel_promptly_and_meets_gate_stopped_inside_the_bound(
 }
 
 /// **A lower unanswered inside the bound closes the gate's channel and
-/// reaps it** (`weaver-harness-Spec` section 6, the lower bound): the
+/// reaps it** (`weaver-coordinator-Spec` section 6, the lower bound): the
 /// harness waits the bound and no longer, closure being death to the gate
-/// (`weaver-harness-gate-contract` section 1), and the leave goes on, the
+/// (`weaver-coordinator-gate-contract` section 1), and the leave goes on, the
 /// lower refusing nothing. Perturbation: wait on `GateStopped` unbounded,
 /// and the lower never returns.
 #[test]
@@ -5023,7 +5026,7 @@ fn a_lower_unanswered_inside_the_bound_closes_and_reaps_the_gate() {
 }
 
 /// **The release comes before `unload`, which carries its outcome**
-/// (`weaver-harness-Spec` section 6, item 6; I9): the SPU released by its
+/// (`weaver-coordinator-Spec` section 6, item 6; I9): the SPU released by its
 /// `Release`, answered `Released` (`Confirmed`), the member's seam closed
 /// (`Closed`), and only then `unload`, the record's last event.
 /// Perturbation: author `unload` before the release, and the SPU's
@@ -5151,7 +5154,7 @@ fn an_spu_that_dies_in_its_release_is_a_fault_before_unload() {
 
 /// **A member seam found dead at the release reads `Unconfirmed`, with no
 /// fault** (`weaver-admin-Spec` 3.0, S7 x the member dies;
-/// `weaver-harness-state-contract` section 5: none is authored at the
+/// `weaver-coordinator-state-contract` section 5: none is authored at the
 /// release). Perturbation: read every member `Closed`, and this one is.
 #[test]
 fn a_member_seam_dead_at_the_release_reads_unconfirmed() {
@@ -5342,7 +5345,7 @@ fn a_leave_against_late_stand_ins(
 }
 
 /// **A declared drain bound turns the leave forced, with no `forced_by`**
-/// (`weaver-admin-Spec` 3.0, S4 x a bound passes; `weaver-harness-Spec`
+/// (`weaver-admin-Spec` 3.0, S4 x a bound passes; `weaver-coordinator-Spec`
 /// section 6, the bounds): the quiesce unanswered past the bound, the
 /// leave skips the wind-down, and `unload` and `Left` carry `forced` true,
 /// the leave's state at its end, the graceful caller's cause kept and no
@@ -5477,7 +5480,7 @@ fn record_then_drop(run: Run, reader: std::io::PipeReader) -> Vec<serde_json::Va
 }
 
 /// **The leave writes the trace queue's peak to standard error** (#120;
-/// `weaver-harness-Spec` section 4): after its last drain, one line naming
+/// `weaver-coordinator-Spec` section 4): after its last drain, one line naming
 /// the run's peak depth, the capacity and the high-water mark, which admin's
 /// start step points at worker.log. The leave runs in a child of this test
 /// binary, whose standard error is read here, against a sink that takes
@@ -5512,7 +5515,7 @@ fn the_leave_writes_the_queue_peak_line() {
 }
 
 /// **A diagnostic leave writes no queue-peak line** (#120;
-/// `weaver-harness-Spec` section 4): its record queues nothing. Perturbation:
+/// `weaver-coordinator-Spec` section 4): its record queues nothing. Perturbation:
 /// write the line whatever the arm, and a line with peak zero is found.
 #[test]
 fn a_diagnostic_leave_writes_no_queue_peak_line() {
@@ -5547,7 +5550,7 @@ fn a_queue_peak_line_that_cannot_be_written_ends_nothing() {
 
 /// The variable that runs a queue-peak test as the child whose standard
 /// error its parent reads, naming the child's mode.
-const PEAK_CHILD: &str = "WEAVER_HARNESS_TEST_PEAK_CHILD";
+const PEAK_CHILD: &str = "WEAVER_COORDINATOR_TEST_PEAK_CHILD";
 
 /// The child's half of a queue-peak test: where [`PEAK_CHILD`] names `mode`,
 /// a run leaves and `true` is answered, the parent reading what it wrote.
@@ -5640,7 +5643,7 @@ fn releasing_spu(run: &mut Run) {
 }
 
 /// **A writer that never drains is forfeited at the shared deadline**
-/// (`weaver-harness-Spec` section 6, the shared deadline; the plan's
+/// (`weaver-coordinator-Spec` section 6, the shared deadline; the plan's
 /// Review Focus 5): the leave stops waiting at the deadline, a `fault`
 /// naming the forfeit authored before `unload`, which is still the
 /// record's last event, and answers `DescriptorsUnusable`, no `unload`
@@ -5929,7 +5932,7 @@ fn a_join_from_s4_s5_and_s6_turns_the_leave_forced_naming_forced_by() {
 }
 
 /// **A join into a leave a bound already turned forced names no
-/// `forced_by`** (`weaver-harness-Spec` section 6: a later join, or one
+/// `forced_by`** (`weaver-coordinator-Spec` section 6: a later join, or one
 /// into a leave a declared bound already turned forced, is named
 /// nowhere), and is held all the same. Perturbation: name the join
 /// whenever none is named yet, and it is named.
@@ -5946,7 +5949,7 @@ fn a_join_after_a_bound_turned_the_leave_forced_names_no_forced_by() {
 }
 
 /// **A join against a force's leave or a rollback's is `OutOfOrder`**
-/// (`weaver-harness-Spec` section 6: joins are admitted only into an
+/// (`weaver-coordinator-Spec` section 6: joins are admitted only into an
 /// unload's leave), held nowhere. Perturbation: admit every join, and
 /// the dialer reads no refusal.
 #[test]
@@ -5973,7 +5976,7 @@ fn a_join_against_a_forces_leave_or_a_rollback_is_out_of_order() {
 /// **An observation while a leave is pending answers `InTransition`**
 /// (`weaver-types-Spec` section 3.1), and any other directive meeting the
 /// pending leave, a second `Leave` included, is `OutOfOrder`
-/// (`weaver-harness-Spec` section 6). Perturbation: answer the
+/// (`weaver-coordinator-Spec` section 6). Perturbation: answer the
 /// observation `OutOfOrder`, and it reads so.
 #[test]
 fn observe_answers_in_transition_while_a_leave_is_pending() {
@@ -6063,7 +6066,7 @@ fn a_join_held_at_the_seal_is_answered_left_after_the_writer_drains() {
 }
 
 /// **A join dialed during the drain turns the leave forced at once**
-/// (`weaver-harness-Spec` section 6: every wait of the leave hears the
+/// (`weaver-coordinator-Spec` section 6: every wait of the leave hears the
 /// coordination listener; S4 x force-unload): the gate never answers its
 /// quiesce, a force dials the worker's socket and joins, and the leave
 /// leaves the drain, skips the wind-down, and answers both dialers
@@ -7274,7 +7277,7 @@ fn a_gate_flooding_frames_cannot_hold_the_drain_past_its_bound() {
 }
 
 /// **The lower stops only on its own `GateStopped`** (Codex on #119,
-/// round 3; `weaver-harness-gate-contract` section 2): a drain cut by a
+/// round 3; `weaver-coordinator-gate-contract` section 2): a drain cut by a
 /// join leaves its `GateQuiesced` queued on the channel, and the lower
 /// reads past it, on its own exchange, to the gate's `GateStopped`, so a
 /// frame the gate still owes ahead of that answer is read and recorded
@@ -7665,7 +7668,7 @@ fn closure_from_entered_unwinds_the_run() {
 }
 
 /// **The death's account carries the organ's last word**, per
-/// `weaver-harness-Spec` section 2.2 and issue #360: the SPU dies
+/// `weaver-coordinator-Spec` section 2.2 and issue #360: the SPU dies
 /// printing a typed reason, and before this act the record held only
 /// that a death was observed while the reason died with the journal.
 ///
@@ -7761,7 +7764,7 @@ fn no_seat_is_granted_while_a_turn_is_in_flight() {
 }
 
 /// **The enter's grants reach the raise unaltered, and the run keeps the
-/// tools they elect** (#29, `weaver-harness-Spec` sections 1, 3 and 5): the
+/// tools they elect** (#29, `weaver-coordinator-Spec` sections 1, 3 and 5): the
 /// raise carries the shell's grant and the runner's exactly as the enter
 /// carried them, and what the run keeps is the shell where its grant is
 /// present and each runner tool the runner's grant names in `tools`, no
@@ -7860,7 +7863,7 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
 }
 
 /// **The seat's prompt offers the elected schemas alone** (#29,
-/// `weaver-harness-Spec` section 5): one schema per tool the run's gate
+/// `weaver-coordinator-Spec` section 5): one schema per tool the run's gate
 /// carries the grant of, in the registered tools' order, and none where the
 /// gate carries none or no gate stands. The shell's names `sh`, describes ash
 /// and takes one `command`; `run_python`'s takes one `code`; and
@@ -8030,7 +8033,7 @@ fn a_serving_harness_never_writes_the_column_ask() {
 /// panics.** The extension seam is the frame path's: a diagnostic
 /// record holds no working structure and no frame ever arrives, so the
 /// grant answers the same absence the mid-turn arm answers, per
-/// `weaver-harness-Spec` section 6.2's partition of the two criteria.
+/// `weaver-coordinator-Spec` section 6.2's partition of the two criteria.
 ///
 /// Perturbation: restore the `expect` on the structure read in
 /// `grant_seat` and this panics instead of answering. Watched under
@@ -8039,7 +8042,7 @@ fn a_serving_harness_never_writes_the_column_ask() {
 fn a_diagnostic_run_grants_no_frame_seat() {
     let (mut run, _spare, _path) = entered_run(None);
     let sink_path = crate::scratch::Scratch(std::env::temp_dir().join(format!(
-        "weaver-harness-diag-seat-{}-{:?}",
+        "weaver-coordinator-diag-seat-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
     )));
@@ -9144,7 +9147,7 @@ fn a_frame_grants_the_seat_and_is_answered() {
     );
     // **The decode's own record follows its events**, and the close names
     // the decode the echo wires' `end` replied with
-    // (`weaver-harness-loop-contract` section 2.2, invariant 9).
+    // (`weaver-coordinator-loop-contract` section 2.2, invariant 9).
     let line = |kind: Kind| -> serde_json::Value {
         let record = run
             .recorder
@@ -9257,7 +9260,7 @@ fn an_unparseable_line_refuses_and_the_channel_stands() {
 }
 
 /// **The request parse refuses every `role`**, per `weaver-gate-Spec`
-/// section 4 and `weaver-harness-Spec` section 6.1 on the operator's ruling
+/// section 4 and `weaver-coordinator-Spec` section 6.1 on the operator's ruling
 /// of 2026-12-02: a bare line is the user's text; a line carrying `role`, of
 /// any value, `system` and `null` among them, refuses naming the role, quoted
 /// within the echo bound; an unknown member, a repeated member, a missing
@@ -9309,7 +9312,7 @@ fn the_request_parse_refuses_every_role() {
 }
 
 /// **A `system` line from every dialer refuses, and the channel stands**,
-/// per `weaver-harness-Spec` section 6.1 on the operator's ruling of
+/// per `weaver-coordinator-Spec` section 6.1 on the operator's ruling of
 /// 2026-12-02: a frame carrying no dialer, a frame carrying another uid, and
 /// a frame carrying the operator's own uid, the enter's `operator`, and one
 /// carrying `dialer_groups` too, which this harness, below the loop seam's
@@ -9398,7 +9401,7 @@ fn a_system_line_from_every_dialer_refuses_and_the_channel_stands() {
 }
 
 /// **The run's turn key stands while a turn runs**, per
-/// `weaver-harness-Spec` section 3's observe and stop clauses and issue
+/// `weaver-coordinator-Spec` section 3's observe and stop clauses and issue
 /// #441. Driven through the gate's wake, the slot on the run is empty
 /// before any turn, empty after a turn that closed clean, and empty
 /// after a turn the decode seam refused, whose close lands on the
@@ -10060,7 +10063,7 @@ fn containment_a_gate_dying_with_a_call_open_leaves_tools_empty() {
 }
 
 /// **With the runner granted, the same death kills `runner/` beside `tools/`
-/// and ends service** (`weaver-harness-Spec` section 2.2; `weaver-admin-Spec`
+/// and ends service** (`weaver-coordinator-Spec` section 2.2; `weaver-admin-Spec`
 /// 6.1, the worker's kill and wait reach the runner): a request standing in
 /// a scratch `runner/` is ended, the account names both outcomes, `tools/`
 /// then `runner/`, and the run does not serve on. Perturbation: hand the
@@ -10221,7 +10224,7 @@ fn gate_dies_with_a_call_open(tag: &str, granted: bool) {
 }
 
 /// **The second walk owed: the gate is forked with exactly its end and the
-/// handle on `tools/`** (`weaver-harness-Spec` section 8's second walk, with
+/// handle on `tools/`** (`weaver-coordinator-Spec` section 8's second walk, with
 /// the handle beside the end, section 2.2): a stand-in exec'd by the gate's
 /// own fork lists its descriptors, which are the standard streams, its end
 /// at 3 and a directory at 4, the one handed. Perturbation: drop the handle
@@ -10232,7 +10235,7 @@ fn the_gate_is_forked_with_its_end_at_3_and_tools_at_4() {
 }
 
 /// **Where the runner is granted, the handle on `runner/` follows at 5**
-/// (`weaver-harness-Spec` section 2.2): the same walk lists 0 to 5, 4 the
+/// (`weaver-coordinator-Spec` section 2.2): the same walk lists 0 to 5, 4 the
 /// handle on `tools/` and 5 the one on `runner/`, and with no runner the
 /// walk above stops at 4. Perturbation: drop the runner's handle from the
 /// fork, and 5 is missing; swap the two, and 4 names `runner/`.
@@ -10315,7 +10318,7 @@ fn gate_walk(granted: bool) {
     }
 }
 
-/// **A worker that cannot open `tools/` stands no gate** (`weaver-harness-Spec`
+/// **A worker that cannot open `tools/` stands no gate** (`weaver-coordinator-Spec`
 /// section 2.2; `weaver-admin-Spec` 6.1, the worker's row): the suite's own
 /// process sits in no `worker/run`, so the open refuses, and the gate's arm
 /// answers `OrganRefused { Gate, BoundaryUnverified }`. The enter opens it
@@ -10334,7 +10337,7 @@ fn a_worker_that_cannot_open_tools_refuses_the_gates_arm() {
 
 /// **The forced reap past the bound is `SIGKILL`, then the reap**
 /// (`weaver-admin-Spec` 6.1, a forced leave's reap past the lower's bound;
-/// `weaver-harness-Spec` section 6): a child that ignores `SIGTERM` and
+/// `weaver-coordinator-Spec` section 6): a child that ignores `SIGTERM` and
 /// never exits is killed at the deadline and reaped, so no wait of the
 /// gate's own on its containment holds the reap. Perturbation: send
 /// `SIGTERM` in its place, and the reap never returns inside the bound.
@@ -10375,7 +10378,7 @@ fn the_forced_reap_past_its_deadline_kills_and_reaps() {
 /// the leave's): `PastBound` and `Undelivered` while serving end it; an
 /// emptied `tools/`, and anything inside a leave, do not. **A serving death
 /// that reached a granted runner ends it whatever either outcome**
-/// (`weaver-harness-Spec` section 2.2), and inside a leave it does not.
+/// (`weaver-coordinator-Spec` section 2.2), and inside a leave it does not.
 /// Perturbation: change an arm, and its row fails; drop the runner's term,
 /// and the emptied pair serves on.
 #[test]
@@ -10409,7 +10412,7 @@ fn service_ends_on_a_serving_containment_that_failed() {
 }
 
 /// **The death's account names each cgroup's outcome, `tools/` then
-/// `runner/`** (`weaver-harness-Spec` section 2.2, on the operator's
+/// `runner/`** (`weaver-coordinator-Spec` section 2.2, on the operator's
 /// approval of 2026-12-21): one `containment` member, joined by `; `, and
 /// with no runner granted the words `tools/`'s alone, as before.
 /// Perturbation: drop the runner's words, reverse the order, or name a
@@ -10451,7 +10454,7 @@ fn the_death_account_names_tools_then_runner() {
 }
 
 /// **The unwind kills `tools/` at the gate's lower, before `Left`**
-/// (`weaver-admin-Spec` 6.1, the worker's unwind; `weaver-harness-Spec`
+/// (`weaver-admin-Spec` 6.1, the worker's unwind; `weaver-coordinator-Spec`
 /// section 2.2): every leave lowers the gate first, and a command still in
 /// `tools/` there is killed by the lower's sweep. Here the gate has died, so
 /// the lower meets its channel closed. Perturbation: drop the lower's
@@ -10841,7 +10844,7 @@ fn containment_a_gate_dying_at_rest_with_a_leave_held_never_waits() {
 
 /// **The unwind's undelivered sweep is its own fault, never a death**
 /// (`weaver-admin-Spec` 6.1, the unwind with the write and the pass both
-/// failing; `weaver-harness-PRD` section 5; the operator's ruling of
+/// failing; `weaver-coordinator-PRD` section 5; the operator's ruling of
 /// 2026-10-15): the gate lowers without dying, `cgroup.kill` and
 /// `cgroup.procs` closed to the worker so no kill is delivered, and the
 /// lower authors `tools_containment_undelivered`, the gate's account naming
@@ -11235,7 +11238,7 @@ fn an_answer_cut_at_capacity_says_so_at_the_close() {
     decode_peer.join().expect("the decode peer finishes");
 }
 
-/// **What the dialer receives follows the pass's close** (`weaver-harness-Spec`
+/// **What the dialer receives follows the pass's close** (`weaver-coordinator-Spec`
 /// section 6, `weaver-gate-world-contract` section 3, the loop contract's
 /// invariant 6): a generation is answered with its finish's marker where it
 /// was cut, the loop's own text with none, no reply is the `ended` close, the
@@ -11468,7 +11471,7 @@ fn binding_with_runner(granted: bool) -> weaver_types::EnterBinding {
     }
 }
 
-/// **A worker that cannot open `runner/` stands no gate** (`weaver-harness-Spec`
+/// **A worker that cannot open `runner/` stands no gate** (`weaver-coordinator-Spec`
 /// section 2.2): the suite's own process sits in no `worker/run`, so the
 /// open refuses as `tools/`'s does, and only a serving binding carrying the
 /// grant asks for it. Perturbation: refuse anything else, or read a grant
@@ -11488,7 +11491,7 @@ fn a_worker_that_cannot_open_runner_refuses_the_gates_arm() {
 }
 
 /// **The enter opens `runner/` only where the grant is carried**
-/// (`weaver-harness-Spec` section 2.2): the suite's binary, re-run as a
+/// (`weaver-coordinator-Spec` section 2.2): the suite's binary, re-run as a
 /// stand-in moved into a scratch `worker/run` before its exec, opens the
 /// gate's handles from its own cgroup. With the grant and `runner/`
 /// standing, both open; with the grant and no `runner/`, the gate's arm
@@ -11569,7 +11572,7 @@ fn stand_in_opens_the_gate_handles() {
 }
 
 /// **A gate's death at rest while serving, the runner granted, kills both
-/// and ends service** (`weaver-harness-Spec` section 2.2; `weaver-admin-Spec`
+/// and ends service** (`weaver-coordinator-Spec` section 2.2; `weaver-admin-Spec`
 /// 6.1): S2's `GateFaultServeOn` meets a request in `runner/`, kills it
 /// beside `tools/`, names both outcomes in the account and does not serve
 /// on. Perturbation: contain `tools/` alone at this death, and the request
@@ -11619,7 +11622,7 @@ fn containment_a_gate_dying_at_rest_with_the_runner_granted_ends_service() {
 }
 
 /// **The lower reaches `runner/` only for a gate that died there**
-/// (`weaver-harness-Spec` section 2.2): a gate whose channel is closed at
+/// (`weaver-coordinator-Spec` section 2.2): a gate whose channel is closed at
 /// the lower is a death, and its kill ends the request in `runner/`; a gate
 /// that stands at the lower meets the unwind's sweep, which reaches `tools/`
 /// alone, and the request stands for admin's run end. Perturbation: sweep
@@ -11664,7 +11667,7 @@ fn containment_the_lower_reaches_runner_only_for_a_gate_that_died() {
 }
 
 /// **A death that takes the interrupt's kill still reaches `runner/`**
-/// (`weaver-harness-Spec` section 2.2; the Planner's review of #879): the
+/// (`weaver-coordinator-Spec` section 2.2; the Planner's review of #879): the
 /// interrupt past the lower's bound reads no death and leaves a kill of
 /// `tools/` alone for the lifecycle. A gate found dead before the lower,
 /// inside the leave (`gate_died_in_leave`) or at a turn's close

@@ -6,7 +6,7 @@ ASD-STE100:9 thesaurus: 022df3d809593696766893bf95f915229628497b89ef571dbc997ac8
 
 **Version:** 0.4, 2026-11-03
 **Document ID:** `ste-conversion-loop`
-**Parent:** `weaver-harness-PRD`
+**Parent:** `weaver-coordinator-PRD`
 **Landing PR:** #448
 **Standard:** `ASD-STE100`, Issue 9, 2025-01-15
 **Lexicon:** `WeaverTrain ste/`, `ab63a918b569e5b8673dc2e78e66575ee9df1bd7`
@@ -984,7 +984,7 @@ They supply no default bound and change no conversion-loss threshold.
 [state-spec]: ../../state-management/weaver-state-Spec-amendment.md
 [cutover]: ../../state-management/state-management-foundation-Spec.md#1-applicability-and-the-serving-cutover
 [admin-spec]: ../../state-management/weaver-admin-Spec-amendment.md
-[harness-spec]: ../../state-management/weaver-harness-Spec-amendment.md
+[harness-spec]: ../../state-management/weaver-coordinator-Spec-amendment.md
 [trace-base]: ../../weaver-trace/weaver-trace-Spec.md
 [trace-spec]: ../../state-management/weaver-trace-Spec-amendment.md
 [qualification]: ../../state-management/state-management-spec-09-qualification-costs.md

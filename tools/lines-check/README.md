@@ -83,7 +83,7 @@ if a save point holds the note, or if the record does not.
 A query that does not run, a write whose end is not known, and a write that is not laid
 cannot be asked of a live agent on demand. Nor are the longest texts, or more places or
 things than a query gives, sent here. The loop's recorded cases
-(`crates/weaver-harness/tests/recorded_loops.rs`) and the store's tests hold them.
+(`crates/weaver-coordinator/tests/recorded_loops.rs`) and the store's tests hold them.
 
 A turn whose request is not in the trace is `NOT READABLE`, since nothing then shows
 which text it was asked.

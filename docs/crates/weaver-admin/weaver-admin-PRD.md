@@ -5,7 +5,7 @@
 **Date filed:** 2026-07-29
 
 **Parent:** `weaver-agent-PRD`
-**Companion contract:** `weaver-admin-harness-contract`, written with this document
+**Companion contract:** `weaver-admin-coordinator-contract`, written with this document
 **External boundary:** `weaver-admin-operator-contract`, for the granted command lines
 and the record's exit through the service to Weaver Web, its party outside the program
 **Editorial:** Per the Working Rules.
@@ -17,7 +17,7 @@ and the record's exit through the service to Weaver Web, its party outside the p
 
 The charter of the crate that verifies the agent's operating-system boundary and
 drives the agent through its lifecycle verbs. It is written together with
-`weaver-admin-harness-contract`, which governs the one seam this crate holds during
+`weaver-admin-coordinator-contract`, which governs the one seam this crate holds during
 a transition, and neither is complete without the other.
 
 Level discipline, stated once. This document carries what the crate needs and why,
@@ -396,7 +396,7 @@ claiming a property the manifest does not have.
 words.** The clause `weaver-types-PRD` section 5 asks for is a contract instrument,
 present in a contract even when its answer is empty, and the union the G4 check
 reads is the union over the contracts a crate is party to. This crate is party to
-one, and `weaver-admin-harness-contract` section 8 draws five `weaver-types` values
+one, and `weaver-admin-coordinator-contract` section 8 draws five `weaver-types` values
 and nothing from `weaver-traits`. That union is the whole of what this crate draws.
 
 ```graph
@@ -495,7 +495,7 @@ runtime directory and listen, and the sink crosses at step 6 as before. **Bare s
 what no descriptor crosses and says nothing about arguments.** A worker cannot bind a
 name it was never told, and the organ binaries it forks at enter are a provisioning fact
 its composition root is handed rather than one it discovers, the same standing
-`weaver-harness-PRD` section 2 gives to which binary an agent's start step runs. The
+`weaver-coordinator-PRD` section 2 gives to which binary an agent's start step runs. The
 vector carries them because it is the only path from the operator's installed values
 into a process that does not yet exist. **An arm only some declarations elect is
 provisioned the same way and installed differently**, as of 2026-09-07: its binary is
@@ -514,7 +514,7 @@ The directive carries the session identity, the run ordinal, the kind of the bin
 the trace descriptor, the state channel's end where the member stands, the model
 binding, and, where the kind declares a Gate, the gate instruction, per the contract.
 The descriptors ride inside the directive over the coordination channel as `SCM_RIGHTS`
-ancillary payload, per `weaver-harness-PRD` section 5, one for the sink and a second for
+ancillary payload, per `weaver-coordinator-PRD` section 5, one for the sink and a second for
 the state end where the leg stands, its absence the leg not standing and never a refused
 load, so the worker receives handles and never a path and accepts them close-on-exec at
 its one receive site. Everything after the directive and before the answer is the
@@ -805,7 +805,7 @@ the operator are now written down.
 
 | Seam | Peer | What crosses |
 |---|---|---|
-| Coordination | `weaver-harness` | Admin dials the socket the worker bound and directs the run to be entered and left, hands the record's intake inside the enter directive, and conveys the operator's intent to stop. The harness confirms, refuses, or answers a stop with the turn's fate. A fault the worker survives crosses nowhere here, travelling as the `fault` event on the stream. |
+| Coordination | `weaver-coordinator` | Admin dials the socket the worker bound and directs the run to be entered and left, hands the record's intake inside the enter directive, and conveys the operator's intent to stop. The harness confirms, refuses, or answers a stop with the turn's fate. A fault the worker survives crosses nowhere here, travelling as the `fault` event on the stream. |
 | The operator's boundary | the operator, and a connector through the operator's sudo rule | The granted `weaver-admin` command lines in and one answer object out, and each agent's record, one event per line, which the service holds in RAM and sends to the connector until Weaver Web has stored each line. Governed by `weaver-admin-operator-contract`. |
 
 **The outward boundary carries no seam edge, and the absence is the graph's rule
@@ -817,8 +817,8 @@ shape `weaver-gate-world-contract` takes.
 ```graph
 edge: seam
 from: weaver-admin
-to: weaver-harness
-via: weaver-admin-harness-contract
+to: weaver-coordinator
+via: weaver-admin-coordinator-contract
 tag: socket
 ```
 
@@ -1076,7 +1076,7 @@ the gate (the operator's ruling of 2026-10-15, #172). **The forked case is the o
 uid it runs under is what `weaver-gate-PRD` section 7 keeps open. Where such a process
 runs as the agent uid, it can attach to the worker and drive the coordination channel
 and the trace descriptor directly, which defeats descriptor scoping. The worker's
-dumpable flag is what closes it, and `weaver-admin-harness-contract` section 2 is
+dumpable flag is what closes it, and `weaver-admin-coordinator-contract` section 2 is
 authoritative for both the requirement and its ordering, because the flag is a property
 admin relies on and cannot verify.
 
@@ -1218,7 +1218,7 @@ the CUDA compiler, the host compiler, the CCCL version, the build box's distribu
 digests of the loop runner's files, and the digests of the runtime files that the build
 resolved. **The loop runner's grant is the run box's**: it names the interpreter and the
 libraries that run the loop, so no carry set holds it, and the install computes it from
-the run box's interpreter before anything is placed, per `weaver-harness-Spec` section 2.5. **The identity of a carry set
+the run box's interpreter before anything is placed, per `weaver-coordinator-Spec` section 2.5. **The identity of a carry set
 is its manifest's sha256**, and the install tuple of each box that installed it names
 that digest.
 
@@ -1458,7 +1458,7 @@ beneath a transient scope of the agent's own that the start step asks PID1 for, 
 binds the agent's lifetime, and the kernel kills the agent's cgroup whole at every run
 end (the Spec's section 6.1). A bound of its own is
 still the packaging's, and the worker's organs dying with it is still the harness's, per
-`weaver-harness-Spec` section 2.
+`weaver-coordinator-Spec` section 2.
 
 **Drop-first is closed and its subject is gone.** The start step drops in its own child
 before the exec, so the worker starts as the agent uid and there is no privilege window
@@ -1679,7 +1679,7 @@ recorded as such in `weaver-agent-PRD` section 5. The five wire definitions land
 `weaver-types-PRD` section 2.3 rather than section 4, which is where this register
 said they would go, because 2.3 is where that charter keeps definitions and 4 is where
 it keeps the departure argument. Both were edited. The harness clause on opening
-exchanges landed in `weaver-harness-PRD` section 4. Nothing else in this register
+exchanges landed in `weaver-coordinator-PRD` section 4. Nothing else in this register
 moved while the apex re-authoring waited on all seven charters.
 
 **The act of 2026-08-05 landed and its entries left this register on 2026-08-06,
@@ -1696,7 +1696,7 @@ verification-not-authorship clauses of apex sections 12 and 3, the trust model
 stated once, the 5.2 scoping to requests that belong to an existing turn, the
 component-ownership drop, the argless qualification on section 3 step 7, and the
 process topology. The entries that had already landed by other acts left with
-them: the `weaver-harness-PRD` custody restatement with the durable-record cut,
+them: the `weaver-coordinator-PRD` custody restatement with the durable-record cut,
 the `weaver-types-PRD` section 2.2 motivating case with the external-boundary
 contracts, the Document Format's state-file clause with that document's v0.5, and
 both `open-items` entries as that list shrank. The last entry, the

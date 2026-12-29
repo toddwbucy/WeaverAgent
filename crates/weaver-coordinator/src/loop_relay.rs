@@ -1,4 +1,4 @@
-//! **The loop relay**, per `weaver-harness-loop-contract` version 6: the
+//! **The loop relay**, per `weaver-coordinator-loop-contract` version 6: the
 //! harness's function of the entry's type for a loop on the far end of one
 //! `SOCK_SEQPACKET` pair. It opens the pass's turn, sends the pass, and calls,
 //! for each ask the loop makes, the [`Seat`] method its row names, authoring
@@ -104,7 +104,7 @@ impl Bounds {
 
 /// Why making the relay failed: the `hello` was not read, or not the one the
 /// relay was given to expect. A failed `hello` refuses the load
-/// (`weaver-harness-Spec` section 2.5).
+/// (`weaver-coordinator-Spec` section 2.5).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct HelloRefused {
     pub reason: String,
@@ -152,7 +152,7 @@ impl<W: Write> LoopRelay<W> {
         if let Err(cause) = heard {
             let _ = writeln!(
                 reasons,
-                "weaver-harness: the loop relay refused the loop's hello: {cause}"
+                "weaver-coordinator: the loop relay refused the loop's hello: {cause}"
             );
             return Err(HelloRefused {
                 reason: cause.to_string(),
@@ -167,7 +167,7 @@ impl<W: Write> LoopRelay<W> {
         })
     }
 
-    /// **The stop, the relay's own act** (`weaver-harness-Spec` section 2.5,
+    /// **The stop, the relay's own act** (`weaver-coordinator-Spec` section 2.5,
     /// the stop): the end is shut down both ways and handed back for the
     /// caller to close. A shutdown stands at once on the far end even where a
     /// child forked since holds a copy of this end, where a close alone does
@@ -208,7 +208,7 @@ impl<W: Write> LoopRelay<W> {
                 self.broken = true;
                 let _ = writeln!(
                     self.reasons,
-                    "weaver-harness: the loop relay stopped: the record did not take a loop.ask or a state.write"
+                    "weaver-coordinator: the loop relay stopped: the record did not take a loop.ask or a state.write"
                 );
                 let _ = seat.close_pass(PassEnd::Ended);
                 Err(TurnError::ChannelLost)
@@ -240,7 +240,7 @@ impl<W: Write> LoopRelay<W> {
         self.broken = true;
         let _ = writeln!(
             self.reasons,
-            "weaver-harness: the loop relay broke: {cause}"
+            "weaver-coordinator: the loop relay broke: {cause}"
         );
     }
 

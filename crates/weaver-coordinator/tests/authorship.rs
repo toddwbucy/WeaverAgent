@@ -4,12 +4,12 @@
 //! conforms: harness-deterministic-assembly
 //! conforms: harness-prompt-part-order
 //!
-//! The authorship and assembly tests of `weaver-harness-Spec` section 8,
+//! The authorship and assembly tests of `weaver-coordinator-Spec` section 8,
 //! including the fourth walk. Each names its perturbation.
 
 use std::os::fd::OwnedFd;
 
-use weaver_harness::{Author, Record, assemble, licensed};
+use weaver_coordinator::{Author, Record, assemble, licensed};
 use weaver_trace::{Kind, Payload, Recorder, RunRef, SessionRef, Subsystem, raw_payload};
 use weaver_traits::{ContentBlock, Message, Role, ToolCall, ToolResultBlock};
 use weaver_types::{SessionId, TurnKey};
@@ -27,7 +27,7 @@ fn started() -> Option<Payload> {
 
 fn recorder() -> Record {
     let path = std::env::temp_dir().join(format!(
-        "weaver-harness-author-{}-{:?}",
+        "weaver-coordinator-author-{}-{:?}",
         std::process::id(),
         std::thread::current().id()
     ));

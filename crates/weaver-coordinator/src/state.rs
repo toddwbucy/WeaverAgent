@@ -1,7 +1,7 @@
 //! conforms: harness-restoring-open-seats-the-record
 //! conforms: harness-session-opens-at-enter
 //!
-//! The state seam's ask end, per `weaver-harness-Spec` section 6: a clone
+//! The state seam's ask end, per `weaver-coordinator-Spec` section 6: a clone
 //! of the standing state channel held on the run beside the tee the enter
 //! attaches, the ask written and the answer awaited on the serving thread
 //! inside a bound this crate elects. Serialization on the shared channel is
@@ -27,7 +27,7 @@ use std::os::unix::net::UnixStream;
 /// a missing leg serves.
 pub(crate) const ANSWER_BOUND_MS: u64 = 2_000;
 
-/// **The bound on the snapshot's answer leg**, per `weaver-harness-Spec`
+/// **The bound on the snapshot's answer leg**, per `weaver-coordinator-Spec`
 /// section 6 on the operator's ruling of 2026-10-08: the member writes the
 /// image before it answers, so the leg is waited on for 120 seconds, enough
 /// to write a 1 GiB image. The ask leg and the finished leg, and the small
@@ -35,7 +35,7 @@ pub(crate) const ANSWER_BOUND_MS: u64 = 2_000;
 /// own bounds below.
 pub(crate) const SNAPSHOT_ANSWER_BOUND_MS: u64 = 120_000;
 
-/// **The bound on the `restored` answer**, per `weaver-harness-Spec` section
+/// **The bound on the `restored` answer**, per `weaver-coordinator-Spec` section
 /// 6.1 on the operator's ruling of 2026-10-08 on #99 (N1): the member
 /// restores the save point admin handed only after the opener reaches it,
 /// judging and seating an image of up to the save point's 1 GiB bound, and
@@ -44,7 +44,7 @@ pub(crate) const SNAPSHOT_ANSWER_BOUND_MS: u64 = 120_000;
 pub(crate) const RESTORED_ANSWER_BOUND_MS: u64 = 120_000;
 
 /// The bound on an ask that parks at the member until the driver seals,
-/// per `weaver-harness-state-contract` section 2: the enter's asks under a
+/// per `weaver-coordinator-state-contract` section 2: the enter's asks under a
 /// diagnostic binding wait on a preload the operator runs beside the load,
 /// so the bound is the replay ask's generous one and not the two seconds a
 /// member answering from holdings at rest takes. A restoring load parks
@@ -53,18 +53,18 @@ pub(crate) const RESTORED_ANSWER_BOUND_MS: u64 = 120_000;
 pub(crate) const PARKED_ASK_BOUND_MS: u64 = 600_000;
 
 /// The bound on the answer's size, one mebibyte per
-/// `weaver-harness-state-contract` section 3, the one number both ends
+/// `weaver-coordinator-state-contract` section 3, the one number both ends
 /// hold: the member renders no answer frame past it and this end reads none
 /// past it, an answer still unframed past this many octets being not the
 /// seam's traffic, so the seam retires rather than growing the turn path's
 /// memory on a peer's behavior. **A `Seeding` run spends it at the
-/// sender**, per `weaver-harness-Spec` section 6.1: a prompt whose identity
+/// sender**, per `weaver-coordinator-Spec` section 6.1: a prompt whose identity
 /// answer would pass it refuses the enter before `load`, since a prefix the
 /// member cannot answer is a prefix the next load cannot seat.
 pub(crate) const ANSWER_BOUND_BYTES: usize = 1024 * 1024;
 
 /// The bound on the `replay` answer alone, sixteen mebibytes per
-/// `weaver-harness-state-contract` section 3, matched by the member's
+/// `weaver-coordinator-state-contract` section 3, matched by the member's
 /// `REPLAY_ANSWER_BOUND`. That answer is a session's elected events whole. Its
 /// ask is a diagnostic load's one read, so no turn path's memory grows with it.
 pub(crate) const REPLAY_ANSWER_BOUND_BYTES: usize = 16 * 1024 * 1024;
@@ -78,7 +78,7 @@ pub enum ReplayAnswer {
 }
 
 /// What one seeded message costs in the identity answer as the member
-/// renders it, per `weaver-harness-state-contract` section 2: the message's
+/// renders it, per `weaver-coordinator-state-contract` section 2: the message's
 /// canonical rendering as the `pairs`, the envelope naming the session, the
 /// run, the kind and the sequence, and the frame's own text around the
 /// list. **Every member the envelope carries is costed as its canonical
@@ -118,7 +118,7 @@ const POLL_CEILING_MS: u16 = u16::MAX;
 const POLL_CEILING_MS: u16 = 50;
 
 /// The session's shape as the member answered it, per
-/// `weaver-harness-state-contract` section 2: the runs in the order custody
+/// `weaver-coordinator-state-contract` section 2: the runs in the order custody
 /// first saw them, each with its held event counts by kind. The counts are
 /// organized envelope fact and carry no judgment - what a count means to a
 /// turn is the asking loop's business.
@@ -159,7 +159,7 @@ pub struct Recalled {
 /// newest value the session holds under the key, **carried as the raw JSON the
 /// member served** and never parsed into `serde_json`'s value, which sorts an
 /// object's members, so the loop reads back the bytes it wrote
-/// (`weaver-harness-Spec` section 6), with `written`, the write the member
+/// (`weaver-coordinator-Spec` section 6), with `written`, the write the member
 /// chose (#751's state half, the operator's ruling of 2026-12-09); or that the
 /// session holds none.
 #[derive(Debug, Clone)]
@@ -172,7 +172,7 @@ pub enum ReadAnswer {
 }
 
 /// **The `query` answer's bound**, 65280 bytes of its value's spelling, the
-/// state member's `QUERY_ANSWER_BOUND` (`weaver-harness-loop-contract`
+/// state member's `QUERY_ANSWER_BOUND` (`weaver-coordinator-loop-contract`
 /// section 2.2). The harness links no organ, so the number is written here,
 /// and a value past it is malformed.
 pub const QUERY_ANSWER_BOUND: usize = 65_280;
@@ -389,7 +389,7 @@ impl FilteredAnswer {
 }
 
 /// A save point's stamp as the member answers it, per
-/// `weaver-harness-state-contract` section 2: the save point's digest, and
+/// `weaver-coordinator-state-contract` section 2: the save point's digest, and
 /// the trace position it covers, the run and sequence of the last distillate
 /// it holds and the last turn that run holds in it. The four members the
 /// enter compares with its lineage, and the load event names.
@@ -420,7 +420,7 @@ pub enum RestoredAnswer {
 }
 
 /// **The queries held as rows, as the member's `restored` answer names them**
-/// (`weaver-harness-state-contract` section 2): each one as the load event
+/// (`weaver-coordinator-state-contract` section 2): each one as the load event
 /// names it, or the name of the first row that does not prove.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum RowQueries {
@@ -437,7 +437,7 @@ pub struct StateSeam {
     /// mis-attributing its position in the stream, so a seam that failed
     /// one ask answers no later one. The ingest direction is the tee's
     /// and is unaffected. **The snapshot's answer and finished legs and the
-    /// `filtered` answer are the exceptions**, per `weaver-harness-Spec`
+    /// `filtered` answer are the exceptions**, per `weaver-coordinator-Spec`
     /// sections 6 and 4: a miss there leaves the run entered, for the
     /// operator's retry or the next turn's ask, and each answer carries a
     /// number a late one is told by, so the seam stays alive and settles
@@ -446,7 +446,7 @@ pub struct StateSeam {
     /// A snapshot leg or a `filtered` ask missed its bound with the member
     /// alive: whatever the member sends late, a whole line or part of one,
     /// is owed to no ask, so the next ask drains it before it is sent, per
-    /// `weaver-harness-Spec` section 6, and the retry's answer is read as
+    /// `weaver-coordinator-Spec` section 6, and the retry's answer is read as
     /// the retry's. A frame landing after the drain is dropped by the wait:
     /// by its number at an ask of its own kind, by its kind at every other.
     unsettled: bool,
@@ -722,7 +722,7 @@ impl StateSeam {
     /// and `acknowledged` the highest outcome number recorded. `None` is the
     /// ask missed, which the caller records.
     ///
-    /// **A miss retires nothing** (`weaver-harness-Spec` section 4): an answer
+    /// **A miss retires nothing** (`weaver-coordinator-Spec` section 4): an answer
     /// carrying another ordinal is a late one, dropped and said, and the wait
     /// goes on inside the one bound, so the next ask reads its own answer. A
     /// write that does not send is the dead peer, and so is a line that is no
@@ -759,7 +759,7 @@ impl StateSeam {
                 },
             };
             eprintln!(
-                "weaver-harness: the state seam dropped {late} while waiting for filtered ask {ordinal}, a late answer to a missed ask"
+                "weaver-coordinator: the state seam dropped {late} while waiting for filtered ask {ordinal}, a late answer to a missed ask"
             );
         }
     }
@@ -872,7 +872,7 @@ impl StateSeam {
         answered
     }
 
-    /// The replay ask, per the contract and `weaver-harness-Spec` section
+    /// The replay ask, per the contract and `weaver-coordinator-Spec` section
     /// 6's 2026-08-24 clause: the session's elected events whole, in
     /// landing order, as the member answered them. **The bound is the
     /// caller's to pass**, because the replay ask is the one whose answer
@@ -925,7 +925,7 @@ impl StateSeam {
     /// One frame whole or nothing, the tee's own economics: the channel is
     /// nonblocking through this owner's constructor, and a peer that cannot
     /// take a frame now is not waited on.
-    /// **Settle the seam before an ask**, per `weaver-harness-Spec` section
+    /// **Settle the seam before an ask**, per `weaver-coordinator-Spec` section
     /// 6: after a missed snapshot leg or `filtered` ask, whatever the member sent late is
     /// read without blocking and discarded, the residual with it, and one
     /// line says how much, so the ask that follows reads its own answer.
@@ -950,7 +950,7 @@ impl StateSeam {
             // A part of a line drained leaves its remainder owed to no ask.
             self.discarding = partial == 1;
             eprintln!(
-                "weaver-harness: the state seam drained {} bytes the member sent late after a missed answer, {lines} whole lines and {partial} partial, owed to no ask",
+                "weaver-coordinator: the state seam drained {} bytes the member sent late after a missed answer, {lines} whole lines and {partial} partial, owed to no ask",
                 discarded.len()
             );
         }
@@ -976,7 +976,7 @@ impl StateSeam {
     }
 
     /// **Await a small ask's answer inside the bound**, per
-    /// `weaver-harness-Spec` section 6: a snapshot-protocol frame or a
+    /// `weaver-coordinator-Spec` section 6: a snapshot-protocol frame or a
     /// `filtered` answer is never another ask's answer, so one landing late
     /// after a missed one, past the drain, is dropped and said and the wait
     /// goes on inside the same deadline; any other line is the answer or the ask missed.
@@ -1009,7 +1009,7 @@ impl StateSeam {
                 return parse(&line);
             };
             eprintln!(
-                "weaver-harness: the state seam dropped {late} while waiting for another ask's answer, a late answer to a missed one"
+                "weaver-coordinator: the state seam dropped {late} while waiting for another ask's answer, a late answer to a missed one"
             );
         }
     }
@@ -1039,7 +1039,7 @@ impl StateSeam {
             }
             if let Some(late) = FilteredAnswer::parse(&line) {
                 eprintln!(
-                    "weaver-harness: the state seam dropped a filtered answer carrying ask {} while waiting for a snapshot's answer, a late answer to a missed one",
+                    "weaver-coordinator: the state seam dropped a filtered answer carrying ask {} while waiting for a snapshot's answer, a late answer to a missed one",
                     late.ordinal
                 );
                 continue;
@@ -1052,7 +1052,7 @@ impl StateSeam {
                 return None;
             }
             eprintln!(
-                "weaver-harness: the state seam dropped a snapshot-protocol answer carrying ask {carried} while waiting for ask {ordinal}, a late answer to an ask before"
+                "weaver-coordinator: the state seam dropped a snapshot-protocol answer carrying ask {carried} while waiting for ask {ordinal}, a late answer to an ask before"
             );
         }
     }
@@ -1094,7 +1094,7 @@ impl StateSeam {
                 {
                     // The remainder of a late frame the drain cut (#140).
                     eprintln!(
-                        "weaver-harness: the state seam discarded the {position} bytes ending a line the member sent late after a missed answer, owed to no ask"
+                        "weaver-coordinator: the state seam discarded the {position} bytes ending a line the member sent late after a missed answer, owed to no ask"
                     );
                     buffer.drain(..=position);
                     searched = 0;
@@ -1283,7 +1283,7 @@ fn restored_body(body: &serde_json::Map<String, serde_json::Value>) -> Option<Re
 }
 
 /// **The open's identity material, one source and one rule**, per
-/// `weaver-harness-Spec` section 6.1 on the operator's ruling of 2026-10-06
+/// `weaver-coordinator-Spec` section 6.1 on the operator's ruling of 2026-10-06
 /// that the system prompt is state. The member's answer is the open's
 /// messages, each rebuilt from the pairs the tee carried whole, `role` and
 /// `content`; an empty answer is an agent not yet seeded and opens with no
@@ -1295,7 +1295,7 @@ pub(crate) fn identity_material(held: &[Recalled]) -> Option<Vec<weaver_traits::
 }
 
 /// **The digest of each message the open seats**, in seating order, for the
-/// identity recall's `seated`, per `weaver-harness-Spec` section 6.1 on the
+/// identity recall's `seated`, per `weaver-coordinator-Spec` section 6.1 on the
 /// operator's ruling of 2026-11-18 (#617): sha256 hex over the UTF-8 bytes of
 /// the message's text blocks joined in order, the text the model family
 /// renders for it. A seated message is a system message, the member answering
@@ -1514,7 +1514,7 @@ fn parse_read_answer(line: &str) -> Option<ReadAnswer> {
 /// point stamp's run (the operator's ruling of 2026-10-08 on #1, the custody
 /// audit's G2): at most 128 bytes, each printable ASCII. A found read's
 /// `written` names its write's run by the same id, so the same bound holds it
-/// (`weaver-harness-state-contract` section 2).
+/// (`weaver-coordinator-state-contract` section 2).
 fn run_id_sound(run: &str) -> bool {
     run.len() <= 128 && run.bytes().all(|b| (0x20..=0x7e).contains(&b))
 }

@@ -17,7 +17,7 @@ Build instructions for `weaver-admin`: the binary's layout, the invocation's
 interface, the verb sequencing, the record's intake, the start step, the
 coordination channel's dial, and the elections a builder would otherwise invent. It is
 derived from `weaver-admin-PRD` and from the two contracts this crate is party to,
-`weaver-admin-harness-contract` and `weaver-admin-operator-contract`,
+`weaver-admin-coordinator-contract` and `weaver-admin-operator-contract`,
 `weaver-admin-systemd-contract` having retired with systemd on 2026-10-03 (#50),
 together with `weaver-organ-channel`, the drawn material the first
 of them draws in part.
@@ -132,7 +132,7 @@ Spec's section 1, and the parser's whole audience is this module's inventory.
 arrives transitively through `weaver-types` and nothing here draws it by name, which the
 manifest states by carrying no line for it. `serde_json` renders the invocation's
 answers and encodes and decodes the coordination channel's envelopes. `nix` is the OS
-surface, on the grounds `weaver-harness-Spec` section 2.4 argued and this crate inherits
+surface, on the grounds `weaver-coordinator-Spec` section 2.4 argued and this crate inherits
 rather than re-argues: descriptor custody is central, the io-safe owned types make it a
 compile property, and the needed calls, `socket`, `bind`, `listen`, `accept`,
 `getsockopt` for the peer credential and the peer's pidfd, `sendmsg` with control messages, `open`, `mkfifo`,
@@ -179,11 +179,11 @@ dependency, and each descriptor a raw call opens wrapped at once as an owned one
   group (`shell.rs`) and the seeding spawn's `SIGTERM` to its child (`seed/process.rs`).
 
 Of these, `nix` 0.31 wraps all but the first group's; their move to its wrappers is
-open, and this list is its register. `weaver-harness-Spec` asserts the `nix` election
+open, and this list is its register. `weaver-coordinator-Spec` asserts the `nix` election
 where it argues it, so this one cites it and adds no second record for one decision. `sha2` joins on 2026-09-04 for
 the declaration file's digest and is the crate's one digest since, sha256 throughout.
 The enter supplies the digests of the declaration and the organ binaries, per
-`weaver-admin-harness-contract` section 5, so the run and the record name what
+`weaver-admin-coordinator-contract` section 5, so the run and the record name what
 they were built from without a second reader of any of them. Every other digest this
 crate computes, the save points' among them, uses the same dependency. `toml` joins on
 2026-12-01 for `gate-adopt`'s parse of the config it lays (section 4, the adopt's step
@@ -551,7 +551,7 @@ section 3 states where that obligation lands now.
 
 ### 3.0 The lifecycle state table
 
-**This table specifies the envelope of `weaver-agent-PRD` section 6.1 and no wider.** It is the authority for the agent's lifecycle: the lifecycle state table approved by the operator on 2026-10-09, recorded on #1. A scenario outside the envelope gets the conservative answer stated below (outside the envelope) and no mechanism of its own, and a finding that needs one is filed on #110. Every other section of this Spec, `weaver-harness-Spec` section 6, `weaver-gate-Spec`, and the admin-harness, harness-gate, gate-world and admin-operator contracts implement it and cite the row or invariant they implement. They do not restate it. The prose of this section after 3.0 applies the table to this crate's verbs. Where any text disagrees with the table, the table holds and the text is wrong.
+**This table specifies the envelope of `weaver-agent-PRD` section 6.1 and no wider.** It is the authority for the agent's lifecycle: the lifecycle state table approved by the operator on 2026-10-09, recorded on #1. A scenario outside the envelope gets the conservative answer stated below (outside the envelope) and no mechanism of its own, and a finding that needs one is filed on #110. Every other section of this Spec, `weaver-coordinator-Spec` section 6, `weaver-gate-Spec`, and the admin-harness, harness-gate, gate-world and admin-operator contracts implement it and cite the row or invariant they implement. They do not restate it. The prose of this section after 3.0 applies the table to this crate's verbs. Where any text disagrees with the table, the table holds and the text is wrong.
 
 **Why a table.** A step list describes one ordering. The table states every state the agent can be in, what each actor may do there, and what must hold in all of them, so an ordering of two actors is checked against the table rather than found one review round at a time.
 
@@ -604,7 +604,7 @@ section 3 states where that obligation lands now.
 | S10 | Forcing | as the force finds it (the forced unload, below) | a tool call out interrupted (`ToolInterrupt`), the turn cancelled, the lower, the save point attempted, then S7 | `Lowered` at once, an open execution interrupted, the lower's bound running from the interrupt (section 6.1) | `Open{run}` |
 | S11 | Escalating (a worker that will not answer, so no `Left` is held; an escalation holding a `Left` concludes by its outcome row instead, section 3, the after-left wait), in two phases | (a) the ends: the invocation lock held throughout, by the `unload` a joining escalator joined or by the escalator itself where it was the holder (a sole force, a bounded `unload`), the run lock being ended; (b) after the ends: the escalator's invocation lock, taken behind the concluding holder, the run lock freed | (a) being ended; (b) gone | (a) being ended; (b) gone | (a) as it stands; (b) `Forced{run}`, by section 4's marker-write rule (under the invocation lock, a marker another run's or closed for this run left alone) |
 
-**A diagnostic binding has no gate** (the operator's ruling of 2026-10-09 on #1; `weaver-agent-PRD` section 6.1): its Gate column reads absent in every state, every gate step (the raise, `ToolInterrupt`, the quiesce, the drain's refusals through the gate, the lower) is skipped, and each state's other columns hold as written, but for three states its harness column does not follow: **it runs no wind-down, so it goes from S4 straight to S6, skipping S5** (`weaver-harness-Spec` section 6, item 3); **it takes no save point, so S6 is the lower alone and S9 is unreachable**; and S3 has no tool call out through a gate. It keeps no state, so its `Left` carries `no_state` true and concludes by the no-state row (`Closed`), graceful or forced.
+**A diagnostic binding has no gate** (the operator's ruling of 2026-10-09 on #1; `weaver-agent-PRD` section 6.1): its Gate column reads absent in every state, every gate step (the raise, `ToolInterrupt`, the quiesce, the drain's refusals through the gate, the lower) is skipped, and each state's other columns hold as written, but for three states its harness column does not follow: **it runs no wind-down, so it goes from S4 straight to S6, skipping S5** (`weaver-coordinator-Spec` section 6, item 3); **it takes no save point, so S6 is the lower alone and S9 is unreachable**; and S3 has no tool call out through a gate. It keeps no state, so its `Left` carries `no_state` true and concludes by the no-state row (`Closed`), graceful or forced.
 
 **A `Seeding` binding has no gate, no SPU and no loop** (the operator's ruling of
 2026-12-02; section 4, the prompt and the save points): its Gate column reads absent in
@@ -617,7 +617,7 @@ carries the save point and `no_state` false. **A state-form install's entries, a
 series' (section 4.1), are
 written inside S2**: the harness writes and reads back each entry before it answers the
 enter, so S4 is reached only with every entry landed, and an entry that does not read
-back is the enter's refusal, rolled back as any enter's (`weaver-harness-Spec` section
+back is the enter's refusal, rolled back as any enter's (`weaver-coordinator-Spec` section
 6.1). A run that does not reach S8a by that path publishes nothing new at its
 `install-state`, though a save point it took stays in the room and the next recovery
 publishes it as any run's (section 4).
@@ -656,7 +656,7 @@ S1, S2, S4, S6, S7, S8a and S0, as `install-state`'s run goes (section 4, the ni
 tables). It is the second verb that stands a `Seeding` run. **`release-turn` and
 `refuse-turn` change no state of this table and take no lock**, as `read-loop` takes
 none: each dials the coordination socket with the held turn's exchange
-(`weaver-admin-harness-contract` section 3), so in S3 with a turn held it ends that
+(`weaver-admin-coordinator-contract` section 3), so in S3 with a turn held it ends that
 hold, and everywhere else it answers `NotHeld` or `Unanswered`
 (`weaver-admin-operator-contract` section 8.17). **`set-conversation` changes no state
 of this table**: it takes the invocation lock, as `install-loop` does, keeps the setting
@@ -664,7 +664,7 @@ in every state the lock is free, and in S2 and S3 tells the worker
 (`weaver-admin-operator-contract` section 8.19). **S3's fault cells write a held turn's
 `Refused` first**: where a fault closes a turn that a hold holds, the harness authors
 `turn.path` `refused`, cause `fault`, before the turn's close, as the stop and the
-unload write theirs (`weaver-admin-harness-contract` section 3), so no hold ends off
+unload write theirs (`weaver-admin-coordinator-contract` section 3), so no hold ends off
 the record.
 
 **`install-state` is answered only in S0 and S0d**, and its alias `seed` is answered as
@@ -681,7 +681,7 @@ the latest.
 
 | State | Dialer request | Tool return | Turn closes | A declared bound passes | Member misses a save-point leg | The worker dies | The member dies, the worker alive |
 |---|---|---|---|---|---|---|---|
-| S2 | admitted: S3 | - | - | - | - | S8b (the worker gone, no `Left`, the marker `Open`; S0d once the run lock frees); the trace ends unclosed | the run serves on with the state seam retired: the tee stops distilling and turns are served as before (`weaver-harness-state-contract` section 5, a dead peer costs the distillate and never the turn), the next turn's close followed by one `fault` `state_lost`; every save point after it refuses `SavePointNotTaken` naming `MemberDead`, no save point being taken after the tee was lost (`weaver-harness-Spec` section 6); stays S2 |
+| S2 | admitted: S3 | - | - | - | - | S8b (the worker gone, no `Left`, the marker `Open`; S0d once the run lock frees); the trace ends unclosed | the run serves on with the state seam retired: the tee stops distilling and turns are served as before (`weaver-coordinator-state-contract` section 5, a dead peer costs the distillate and never the turn), the next turn's close followed by one `fault` `state_lost`; every save point after it refuses `SavePointNotTaken` naming `MemberDead`, no save point being taken after the tee was lost (`weaver-coordinator-Spec` section 6); stays S2 |
 | S3 | queued behind the turn, and served after it | delivered to the turn | S2; `turn.closed` | - | - | S8b, as in S2: the turn in flight's `turn.started` is left with no `turn.closed`, the record that its request was not completed, and its caller and any queued behind it are dropped unanswered (I5, while the worker lives) | as in S2; stays S3 |
 | S4 | refused through the gate, its connection standing ("the agent is unloading"), and recorded as a refusal of the leave, `Unloading`. While the gate is still `Raised` behind the turn in flight, a request it admits reaches the harness and is refused the same way at the drain, once the turn has finished. A dial still in the listener's backlog at the quiesce is closed, never admitted | blocked by the gate (`ToolInterrupt`, answered `Killed{by: unload}`): the call is recorded interrupted by the unload, re-runnable at the reload, and the turn closes without it. A call the gate cannot contain is not answered: the gate exits, and the call is the gate's death of the organ-death table, `Killed { by: fault }` (section 6.1). The first outcome wins, a result already sent when the interrupt reached the gate standing, delivered to the turn as in S3 and never re-runnable | the leave staying graceful: S5, with `turn.closed` `Clean` where the turn finished. A leave a join, a declared bound or a dead gate or SPU turned forced cancels the turn instead, `Stopped{reason: unload}` with the leave's cause, and goes to S6 with no wind-down | the leave turns forced from where it stands, no `forced_by`, the cause the graceful caller's: the turn cancelled, `Stopped{reason: unload}`, no wind-down, S6 | - | S8b, as in S3 | the leave goes on, the seam retired. Its save point at S6 misses `MemberDead`, as S6's missed-leg cell |
 | S5 | refused as in S4 | the wind-down's own calls are never sent, and are recorded interrupted | S6 (the wind-down's request and summary on the record and in state): `turn.closed` `Clean` where it finished, `Stopped{reason: unload}` with the leave's cause where its declared bound cut it | the leave turns forced as in S4: the wind-down's generation cancelled, S6 | - | S8b, as in S2 | as in S4 |
@@ -692,19 +692,19 @@ the latest.
 
 A declared bound that passes after the leave already turned forced (a join, the other bound, or a dead gate or SPU having turned it first) changes nothing: the leave is forced once, by whichever came first, and a bound's timer that fires late is ignored.
 
-**Transitions: a gate, an SPU or the weaver-admin service dying inside a run**, transcribed from the contracts (`weaver-harness-gate-contract` section 5, a gate that dies; `weaver-harness-spu-contract` section 5, an SPU that dies; section 5 here and `weaver-harness-Spec` section 4, the service that holds the record stopping or dying). Six cells the contracts left undefined are filled by the operator's rulings of 2026-10-09 (recorded on #1), named (A) and (B) below the table.
+**Transitions: a gate, an SPU or the weaver-admin service dying inside a run**, transcribed from the contracts (`weaver-coordinator-gate-contract` section 5, a gate that dies; `weaver-coordinator-spu-contract` section 5, an SPU that dies; section 5 here and `weaver-coordinator-Spec` section 4, the service that holds the record stopping or dying). Six cells the contracts left undefined are filled by the operator's rulings of 2026-10-09 (recorded on #1), named (A) and (B) below the table.
 
 | State | The gate dies | The SPU dies | The service stops or dies (the record's intake ends) |
 |---|---|---|---|
-| S2 | the run serves on with no gate, the agent unreachable: a `fault` authored (the loss of reachability); a later forced unload's lower meets no answer and the harness closes its end and reaps the gate (S10); a later graceful unload turns forced by (A) | the run serves on: a `fault` authored, the worker surviving; a later request is refused `NoResidency`, and the run stands (B); a later graceful unload turns forced by (A), and its release reads `release.spu` `Unconfirmed` | the worker's next record fails and is latched, and service ends as an organ death (`weaver-harness-Spec` section 4), the run unwinding to S8b; the lines the service held untaken are lost (`weaver-admin-operator-contract` section 8.5.5) |
-| S3 | a `fault` authored. A tool call out at the gate is closed by the harness `Killed { by: fault }`, the gate never answering it, its outcome indeterminate and never re-run automatically, the command possibly done before the worker's kill of `tools/` ended whatever of it still ran (section 6.1, and `weaver-harness-gate-contract` section 5). Where `tools/` will not empty within the containment bound, the worker ends service (section 6.1): the turn in flight closes `Stopped { reason: fault }`, its one close authored, and the run unwinds to S8b. The turn's answer to a connection the gate's death closed is a lost delivery, never a lost turn (`weaver-gate-PRD` section 13.4) | the turn in flight closes `Stopped { reason: fault }`, the SPU's `fault` recorded and the caller answered an error (B). Later requests are refused `NoResidency`, and the run stands | as in S2 |
-| S4, S5 | the leave turns forced at that moment (A): no `forced_by`, the graceful caller's cause kept. It skips the quiesce and the drain's refusals through the gate, still takes the save point, and the lower meets no answer and reaps the gate, and a tool call out still open at the gate is closed `Killed { by: fault }`, as in S3 except that inside the leave the worker kills `tools/` and does not wait (section 6.1), its outcome indeterminate and never re-run automatically (`weaver-harness-gate-contract` section 5), a gate's death never yielding `Killed { by: unload }` | S4: a turn in flight closes `Stopped { reason: fault }` and its caller is answered an error (B). S5: the wind-down, which has no dialer, closes `Stopped { reason: fault }` with no answer. Either way the leave goes on turned forced (A), the wind-down being unable to run, and still takes the save point | as in S2 |
+| S2 | the run serves on with no gate, the agent unreachable: a `fault` authored (the loss of reachability); a later forced unload's lower meets no answer and the harness closes its end and reaps the gate (S10); a later graceful unload turns forced by (A) | the run serves on: a `fault` authored, the worker surviving; a later request is refused `NoResidency`, and the run stands (B); a later graceful unload turns forced by (A), and its release reads `release.spu` `Unconfirmed` | the worker's next record fails and is latched, and service ends as an organ death (`weaver-coordinator-Spec` section 4), the run unwinding to S8b; the lines the service held untaken are lost (`weaver-admin-operator-contract` section 8.5.5) |
+| S3 | a `fault` authored. A tool call out at the gate is closed by the harness `Killed { by: fault }`, the gate never answering it, its outcome indeterminate and never re-run automatically, the command possibly done before the worker's kill of `tools/` ended whatever of it still ran (section 6.1, and `weaver-coordinator-gate-contract` section 5). Where `tools/` will not empty within the containment bound, the worker ends service (section 6.1): the turn in flight closes `Stopped { reason: fault }`, its one close authored, and the run unwinds to S8b. The turn's answer to a connection the gate's death closed is a lost delivery, never a lost turn (`weaver-gate-PRD` section 13.4) | the turn in flight closes `Stopped { reason: fault }`, the SPU's `fault` recorded and the caller answered an error (B). Later requests are refused `NoResidency`, and the run stands | as in S2 |
+| S4, S5 | the leave turns forced at that moment (A): no `forced_by`, the graceful caller's cause kept. It skips the quiesce and the drain's refusals through the gate, still takes the save point, and the lower meets no answer and reaps the gate, and a tool call out still open at the gate is closed `Killed { by: fault }`, as in S3 except that inside the leave the worker kills `tools/` and does not wait (section 6.1), its outcome indeterminate and never re-run automatically (`weaver-coordinator-gate-contract` section 5), a gate's death never yielding `Killed { by: unload }` | S4: a turn in flight closes `Stopped { reason: fault }` and its caller is answered an error (B). S5: the wind-down, which has no dialer, closes `Stopped { reason: fault }` with no answer. Either way the leave goes on turned forced (A), the wind-down being unable to run, and still takes the save point | as in S2 |
 | S6 | the lower meets no answer: the harness closes its end and reaps the gate, inside the lower bound, 10 s (`LOWER_BOUND_MS`), and the save point's legs go on | a `fault` authored; the save point's legs go on, needing no SPU; the release reads `release.spu` `Unconfirmed` | as in S2 |
 | S7 | - (the gate already lowered) | a `fault` authored before `unload`, `release.spu` `Unconfirmed` (I9) | as in S2 |
 | S9 | - (the gate lowered) | a `fault` authored; the retried leave's release reads `release.spu` `Unconfirmed` | as in S2 |
-| S10 | the lower meets no answer: closed and reaped inside the lower bound, 10 s (`LOWER_BOUND_MS`), the force going on, and a tool call out still open at the gate is closed `Killed { by: fault }`, as in S3 except that inside the leave the worker kills `tools/` and does not wait (section 6.1), its outcome indeterminate and never re-run automatically (`weaver-harness-gate-contract` section 5), a gate's death never yielding `Killed { by: unload }` | a `fault` authored. The turn is cancelled as the force does. `release.spu` `Unconfirmed` | as in S2 |
+| S10 | the lower meets no answer: closed and reaped inside the lower bound, 10 s (`LOWER_BOUND_MS`), the force going on, and a tool call out still open at the gate is closed `Killed { by: fault }`, as in S3 except that inside the leave the worker kills `tools/` and does not wait (section 6.1), its outcome indeterminate and never re-run automatically (`weaver-coordinator-gate-contract` section 5), a gate's death never yielding `Killed { by: unload }` | a `fault` authored. The turn is cancelled as the force does. `release.spu` `Unconfirmed` | as in S2 |
 
-**Transitions: the loop breaking inside a run**, on the operator's approval of 2026-12-28 (`weaver-harness-loop-contract` section 3.3, invariant 10). No state is added.
+**Transitions: the loop breaking inside a run**, on the operator's approval of 2026-12-28 (`weaver-coordinator-loop-contract` section 3.3, invariant 10). No state is added.
 
 | State | The loop breaks, or does not end its pass after the operator's stop |
 |---|---|
@@ -729,7 +729,7 @@ choice made in advance, for an operator who will not stand watch.
 **The graceful unload (`unload`): drain, finish, wind down, save, down.**
 
 1. This crate takes the invocation lock and **holds it until it concludes**, and directs `Leave{cause}` (S4).
-2. Where a tool call is out at the gate, the harness first sends `ToolInterrupt` on the open execution, the one frame the gate accepts during an execution besides its continuation and the cancel (the first outcome wins; S4 x tool return). Then, once the turn in flight has finished (step 3), or at once where none runs, it sends `Quiesce` (`weaver-harness-Spec` section 6, item 1): the gate closes its listener, closes connections owed nothing, stops reading, flushes every frame it admitted, then answers `GateQuiesced`. The harness refuses each flushed frame through the gate, recording it.
+2. Where a tool call is out at the gate, the harness first sends `ToolInterrupt` on the open execution, the one frame the gate accepts during an execution besides its continuation and the cancel (the first outcome wins; S4 x tool return). Then, once the turn in flight has finished (step 3), or at once where none runs, it sends `Quiesce` (`weaver-coordinator-Spec` section 6, item 1): the gate closes its listener, closes connections owed nothing, stops reading, flushes every frame it admitted, then answers `GateQuiesced`. The harness refuses each flushed frame through the gate, recording it.
 3. A turn in flight finishes what it can without further input, a call interrupted at step 2 recorded interrupted and the turn going on without its return, and the turn's answer goes to its caller (S4 to S5).
 4. The wind-down turn: the harness asks the model to summarize for resumption, one generation, its calls not sent; the request and the summary are on the record and in state (S5 to S6).
 5. `Lower`: the gate answers `GateStopped` after every owed response is written, then drops the relay.
@@ -748,7 +748,7 @@ The invocation lock, marker rules, escalation and owned cgroup end are unchanged
 
 **The conclusion: any caller answered `Left` concludes**, on the operator's ruling of 2026-10-09 recorded on #1. Every admin invocation the harness answers with the leave's `Left` concludes the same way, whichever way it came to be answered: the graceful holder, a sole force, or a force that joined. **It takes the invocation lock first**, the holder already holding it and a joined force waiting behind the holder, and, holding it, reads the run's marker by section 4's marker-write rule: where the rule leaves the marker alone, it writes and publishes nothing, runs the end of the agent's cgroup only where the record names it made for this run (section 6.1, ownership is the record's), and, once the run lock is free, prints by `show`'s ladder: `Unloaded` where the agent's cgroup holds nothing, `InTransition` naming what it holds otherwise (rung (iv), section 6.1). Otherwise, still holding the invocation lock, it waits for the run lock to free (S8a), so no `load` can start a new run in the gap, then kills and removes the agent's cgroup (section 6.1, the run end), then publishes the room, the reported save point as reported where its `event_run` is the run the marker stands open on and as recovered otherwise (S17, the operator's ruling of 2026-10-14 on #140), and acts as the row below for the `Left` it was answered. **A marker closed for a run is never rewritten**, so the conclusion is idempotent per run, and the join is only a second way a caller comes to be answered `Left`.
 
-**The conclusion's outcomes, exhaustive.** Every `Left` the harness can answer (`weaver-admin-harness-contract` section 3, the leave) has one row. A `Left` the table lacks is a defect (section 10). **The printed column holds for the leave's own caller and a force that joined it**: each waits for the run lock before it prints, so `Unloaded` is true, and a failed publication refuses whichever met it. **Every row that publishes or prints `Unloaded` passes the run end first** (section 6.1): where its kill does not empty the agent's cgroup within the containment bound, or its removal fails, the conclusion refuses `WorkerWouldNotExit` or `BoundaryUnverified` in place of the row's printed answer, publishing nothing and writing no marker, and the next `unload` concludes the run. The rollback's `Left` reaches the load invocation alone, which prints its own refusal.
+**The conclusion's outcomes, exhaustive.** Every `Left` the harness can answer (`weaver-admin-coordinator-contract` section 3, the leave) has one row. A `Left` the table lacks is a defect (section 10). **The printed column holds for the leave's own caller and a force that joined it**: each waits for the run lock before it prints, so `Unloaded` is true, and a failed publication refuses whichever met it. **Every row that publishes or prints `Unloaded` passes the run end first** (section 6.1): where its kill does not empty the agent's cgroup within the containment bound, or its removal fails, the conclusion refuses `WorkerWouldNotExit` or `BoundaryUnverified` in place of the row's printed answer, publishing nothing and writing no marker, and the next `unload` concludes the run. The rollback's `Left` reaches the load invocation alone, which prints its own refusal.
 
 **The keys, tested in this order, so every `Left` matches exactly one row** (Codex on #109, rounds 35 and 36): (1) the leave is the load's own rollback, which only the load invocation that directed it is answered; (2) the territory judges; (3) `Left.no_state`; (4) a save point reported; (5) its `event_run` the run the marker stands open on; (6) its publication landed, a manifest line appended for it after its published copy read back to its digest (section 6, #157); and `Left.forced` where a row splits on it. A key a row leaves blank is not tested there.
 
@@ -772,7 +772,7 @@ The invocation lock, marker rules, escalation and owned cgroup end are unchanged
 
 **Combinations the harness never answers, each unreachable and why:** a rollback that is not forced, or that reports a save point (a rollback's `Leave` carries `forced` and takes none); an unjudged territory with `forced` false (an unforced verb judges the territory before it directs a leave and refuses `BoundaryUnverified`, so no graceful `Left` arrives there); `no_state` true with a save point reported (a run with no state to keep takes none); and `no_state` false with no save point and `forced` false (a leave that stayed graceful and missed its save point answers `SavePointNotTaken`, not `Left`, below).
 
-A leave that stayed graceful whose save point is not taken answers no `Left` (a leave a join, a declared bound or a dead gate or SPU turned forced comes down as the forced rows above): it refuses `SavePointNotTaken` naming the leg and stops in S9, the marker `Open` and the run standing (S6 x member misses a save-point leg). **A leave refused in S7** (`DescriptorsUnusable`: the record's writer failed, or its drain did not write `unload` to the stream by the shared deadline; or any first refusal of the unwind, which runs whole and is answered at the seal, the lower's or a release's, `weaver-harness-Spec` section 6) answers no `Left` either; this crate tells it from a refusal met with the run standing (`OutOfOrder`, `SavePointNotTaken`, `ActivityNotAtRest`, `Unauthorized`) by its case, the worker leaving with its record unclosed: this crate concludes conservatively, as for no answer, publishing nothing, the marker left `Open` (the next load's reset `NoCleanUnload`, the room recovered then), and the run's processes ended by the escalation where they still stand (S8b, S11). A caller answered no `Left` concludes nothing (S8, S11).
+A leave that stayed graceful whose save point is not taken answers no `Left` (a leave a join, a declared bound or a dead gate or SPU turned forced comes down as the forced rows above): it refuses `SavePointNotTaken` naming the leg and stops in S9, the marker `Open` and the run standing (S6 x member misses a save-point leg). **A leave refused in S7** (`DescriptorsUnusable`: the record's writer failed, or its drain did not write `unload` to the stream by the shared deadline; or any first refusal of the unwind, which runs whole and is answered at the seal, the lower's or a release's, `weaver-coordinator-Spec` section 6) answers no `Left` either; this crate tells it from a refusal met with the run standing (`OutOfOrder`, `SavePointNotTaken`, `ActivityNotAtRest`, `Unauthorized`) by its case, the worker leaving with its record unclosed: this crate concludes conservatively, as for no answer, publishing nothing, the marker left `Open` (the next load's reset `NoCleanUnload`, the room recovered then), and the run's processes ended by the escalation where they still stand (S8b, S11). A caller answered no `Left` concludes nothing (S8, S11).
 
 **The forced unload (`force-unload`): stop the work, keep the state.**
 
@@ -799,7 +799,7 @@ The label this gives may be conservative, `NoCleanUnload` or `Forced` where the 
 8. the listening descriptor closed, a close discarding any backlog not yet accepted, which is why the drain at step 3 comes first;
 9. the worker exits, the run lock freeing (S8a).
 
-A join after step 2 finds no socket and waits for the unload's conclusion (the forced unload, joining). A held caller is answered at step 7, after the drain, the normal answer point, so a `Left` always means everything admitted reached the stream (`weaver-admin-harness-contract` section 4); a worker that dies at steps 3 to 6 leaves its callers unanswered, which is S8b: no `Left`, no conclusion, and the recovery above.
+A join after step 2 finds no socket and waits for the unload's conclusion (the forced unload, joining). A held caller is answered at step 7, after the drain, the normal answer point, so a `Left` always means everything admitted reached the stream (`weaver-admin-coordinator-contract` section 4); a worker that dies at steps 3 to 6 leaves its callers unanswered, which is S8b: no `Left`, no conclusion, and the recovery above.
 
 **Invariants.** Every transition above keeps all of these, and an ordering is checked against them.
 
@@ -813,9 +813,9 @@ A join after step 2 finds no socket and waits for the unload's conclusion (the f
 | I6 | **Only what this crate published loads.** A save point is loadable only with a manifest line, judged by its bytes; a finished name exists only for an acknowledged save point; the latest is the manifest's highest ordinal that judges sound. | section 6 |
 | I7 | **Cache and state agree.** A load or a restore seats only the state member's identity answer and replays nothing; the KV cache is built from it. | the rulings of 2026-10-06 |
 | I8 | **A load never ends a run.** A held run lock refuses it and changes nothing. | this section |
-| I9 | **Record order.** Within a run: `load` first; then the `admin.act` records the enter handed, in the queue's order; under the `Seeding` binding, the prompt's turnless system message next, then a state-form install's turnless `state.write` events, one per entry in the entries' order, and no turn; `save_point` before `unload`; the release's faults and any recorder pressure before `unload`; `unload` last, the terminal event, nothing authored after it, the depth check after it skipped: the SPU and the member are released first and `unload` carries the release outcome. | `weaver-harness-Spec` section 6 |
+| I9 | **Record order.** Within a run: `load` first; then the `admin.act` records the enter handed, in the queue's order; under the `Seeding` binding, the prompt's turnless system message next, then a state-form install's turnless `state.write` events, one per entry in the entries' order, and no turn; `save_point` before `unload`; the release's faults and any recorder pressure before `unload`; `unload` last, the terminal event, nothing authored after it, the depth check after it skipped: the SPU and the member are released first and `unload` carries the release outcome. | `weaver-coordinator-Spec` section 6 |
 
-**The bounds (I3)**, on the operator's ruling of 2026-10-09 recorded on #1. The drain (S4) and the wind-down (S5) are unbounded by default, and `force-unload` is the recourse. An agent may declare a drain bound and a wind-down bound, in seconds, in its declaration's `[lifecycle]` table (`drain-bound`, `wind-down-bound`, per `weaver-types-Spec` section 2), which this crate parses and passes to the harness on the enter (`EnterPayload.drain_bound`, `wind_down_bound`, each absent where the declaration is silent), the harness's only source; **the harness answers them back on `Observe`, on `LoadFacts`** (`weaver-types-Spec` section 4.2), and this crate's unload reads its graceful deadline from that observation before it directs the leave and never parses the declaration again, so its deadline and the harness's timing agree by construction (the Planner's ruling of 2026-10-12, B3), a missing word reading as undeclared; where it does, a leg past its bound turns the leave forced from where it stands, with no `forced_by`, the cause staying the graceful caller's. This crate's wait follows: with no bounds declared, a graceful unload waits for `Left` without a deadline, a force joining lock-free so I3 holds; with one declared alone, it waits without a deadline too, the other phase being unbounded; with both declared, its bound is the drain's plus the wind-down's plus 150 seconds. **Where the observation taught no bounds**, the harness silent (`Unanswered`), the leave is directed as above under the forced bound, 150 seconds from its dial, so a graceful unload against a silent harness is bounded (I3). Each declared bound is a whole number of seconds above zero. The drain is the wait for `GateQuiesced` and the turn's finish together, so a declared drain bound covers both. The legs from the lower on (the lower, the save point's four legs, `unload`, the release) are bounded each, as `weaver-harness-Spec` section 6 names them, and sum inside 150 seconds. A join's escalation bound is the leave's 150 seconds: a joined forced leave still takes its save point, whose answer leg is 120 seconds. These bounds run from the moment the force can act.
+**The bounds (I3)**, on the operator's ruling of 2026-10-09 recorded on #1. The drain (S4) and the wind-down (S5) are unbounded by default, and `force-unload` is the recourse. An agent may declare a drain bound and a wind-down bound, in seconds, in its declaration's `[lifecycle]` table (`drain-bound`, `wind-down-bound`, per `weaver-types-Spec` section 2), which this crate parses and passes to the harness on the enter (`EnterPayload.drain_bound`, `wind_down_bound`, each absent where the declaration is silent), the harness's only source; **the harness answers them back on `Observe`, on `LoadFacts`** (`weaver-types-Spec` section 4.2), and this crate's unload reads its graceful deadline from that observation before it directs the leave and never parses the declaration again, so its deadline and the harness's timing agree by construction (the Planner's ruling of 2026-10-12, B3), a missing word reading as undeclared; where it does, a leg past its bound turns the leave forced from where it stands, with no `forced_by`, the cause staying the graceful caller's. This crate's wait follows: with no bounds declared, a graceful unload waits for `Left` without a deadline, a force joining lock-free so I3 holds; with one declared alone, it waits without a deadline too, the other phase being unbounded; with both declared, its bound is the drain's plus the wind-down's plus 150 seconds. **Where the observation taught no bounds**, the harness silent (`Unanswered`), the leave is directed as above under the forced bound, 150 seconds from its dial, so a graceful unload against a silent harness is bounded (I3). Each declared bound is a whole number of seconds above zero. The drain is the wait for `GateQuiesced` and the turn's finish together, so a declared drain bound covers both. The legs from the lower on (the lower, the save point's four legs, `unload`, the release) are bounded each, as `weaver-coordinator-Spec` section 6 names them, and sum inside 150 seconds. A join's escalation bound is the leave's 150 seconds: a joined forced leave still takes its save point, whose answer leg is 120 seconds. These bounds run from the moment the force can act.
 
 **Two locks the kernel holds answer the two questions a per-invocation crate cannot keep
 across verbs**, per the operator's ruling of 2026-10-03 on #50. Both stand in the
@@ -913,7 +913,7 @@ worker of one agent.
   closes when it exits, which releases nothing while a child holds the description.
   **Each constituent marks its descriptor close-on-exec as its first act** and never
   passes it on, so no organ the worker forks inherits it, the organs being bound to the
-  worker by their death signal instead, per `weaver-harness-Spec` section 2.2, and no
+  worker by their death signal instead, per `weaver-coordinator-Spec` section 2.2, and no
   process outside the run holds a writable descriptor to root's file. An organ outliving
   the worker by the instant its `SIGKILL` takes is not a run. **A description lock is
   dropped only when the last descriptor referring to that description closes**, so a
@@ -942,7 +942,7 @@ rule that the state publishes only on a ready aggregate.
 
 **So `show` answers through the observation exchange, as of 2026-09-04, and residency is
 read only where no worker answers.** `show` dials the agent's coordination socket and
-opens `Observe`, per `weaver-admin-harness-contract` section 3, and what returns is the
+opens `Observe`, per `weaver-admin-coordinator-contract` section 3, and what returns is the
 harness's own word: `Unloaded` before any enter or after a leave, `Idle` or `Active`
 with the load's facts beside it where a run stands, read from the run and never from the
 record, and `InTransition` while a leave is pending (3.0, `show` in S4 to S7 and S10).
@@ -1144,7 +1144,7 @@ step to the conclusion (I1).
 
 **An unload whose leave save point is not finished does not complete**, on the operator's rulings of 2026-10-06 on #1 (the A3.0 items)
 (item 6). The harness takes the leave's save point before it authors `unload`, per
-`weaver-harness-Spec` section 6, and where that save point is not finished, the write
+`weaver-coordinator-Spec` section 6, and where that save point is not finished, the write
 having failed, the answer or the acknowledgement having missed its bound, or the member
 being dead, a leave that stayed graceful answers `SavePointNotTaken` naming which,
 authors no `unload`, and stays entered at rest (a leave a join, a declared bound or a dead gate
@@ -1216,10 +1216,10 @@ wind-down bounds where both are declared, and with either undeclared no deadline
 (I3). **The observation before it spends its own bound**, its dial's one second and its
 answer's five, never the leave's (the Planner's ruling of 2026-10-12, Codex on #119,
 round 2): the harness hears the leave only after that send and starts its shared deadline
-at its lower after that (`weaver-harness-Spec` section 6, the shared deadline), so this
+at its lower after that (`weaver-coordinator-Spec` section 6, the shared deadline), so this
 crate's window always ends at or after the harness's, and a `Left` seconds away is never
 escalated. The 150 seconds run past the harness's 120 seconds for the save point's answer leg
-and its two-second legs (the operator's ruling of 2026-10-08 on #1, `weaver-harness-Spec`
+and its two-second legs (the operator's ruling of 2026-10-08 on #1, `weaver-coordinator-Spec`
 section 6), so admin never abandons a save point the harness still awaits. A forced
 `unload` holds the invocation lock at most the observation's six seconds, the leave's
 dial's one, those 150 seconds, the escalation's forty-five and the run end's
@@ -1392,7 +1392,7 @@ adds is the mapping and not a second statement of the parse.
 system prompt is state: the parse takes the declaration's text alone, the serving and
 diagnostic enters carry no prompt in bytes or by digest, and every load seats what the
 member holds. Of the prompt and the declaration, the one digest a load computes is the
-declaration's, `declaration` on the enter, per `weaver-admin-harness-contract`
+declaration's, `declaration` on the enter, per `weaver-admin-coordinator-contract`
 section 5. **The prompt enters state through this crate's `install-state` verb alone**,
 on the operator's ruling of 2026-12-02, which replaces the ruling of 2026-10-06's path
 through the gate:
@@ -1435,7 +1435,7 @@ the inventory builds the runner's grant (`weaver-gate-runner-contract` sections 
 bounds as this crate resolves them**, a declared value or the key's default:
 `capture-bytes`, which the gate reads; `clock-max-seconds`, the ceiling on each of the
 runner's calls, the call's own clock being its tool's and the harness's to state (the
-operator's approval of 2026-12-24, `weaver-harness-Spec` section 6); and `code-bytes`
+operator's approval of 2026-12-24, `weaver-coordinator-Spec` section 6); and `code-bytes`
 and `file-bytes`, which the tools' text states (`weaver-types-Spec` section 2.2). They
 are the values the start step puts on the runner's argument vector (section 6), so the
 three parties hold one number each. **Each grant
@@ -1547,8 +1547,8 @@ from the file's rules** (`state-management-spec-16` TF-CARRY), by the floor's
 2.1): each `[[rule]]`'s kind with every payload path its conditions and copies name,
 which the tee carries apart from `keys`, so the operator's election means what it meant.
 **A serving or `Seeding` enter carries the bytes as read and their sha256**
-(`weaver-admin-harness-contract` section 3), and the harness hands them to the member in
-its opener (`weaver-harness-state-contract` section 2). **This crate links no engine**,
+(`weaver-admin-coordinator-contract` section 3), and the harness hands them to the member in
+its opener (`weaver-coordinator-state-contract` section 2). **This crate links no engine**,
 so it judges the file's grammar and digest and never the SQL of a named query: the
 member stands each declared table beside `event` and `field` and proves each named query
 against the stood schema at its open, and a query it cannot prove refuses the enter
@@ -1644,7 +1644,7 @@ are two hand-written readers, and the workspace's save-point corpus
 way with a verdict per file) is read by both crates' tests, so a reader that admits what
 the other refuses fails its own test. **The
 schema is the member's to judge**, at the opener and answered on the enter's `restored`
-ask of `weaver-harness-state-contract` section 2: this crate links no engine and the
+ask of `weaver-coordinator-state-contract` section 2: this crate links no engine and the
 member's vector carries no flag, so the one party that can read the schema a save point
 stands under against the one it runs is the member, and a mismatch refuses the enter
 there, before `load` is authored. The schema it runs includes the laid file, whose
@@ -1934,10 +1934,10 @@ own, at most one byte past the bound. The enter carries every laid loop in name 
 each by its name, its wire file's path, the sha256 of the bytes read and its cap
 (`weaver-types-Spec` section 4, `loops`), and names one of them the composer, `wires`:
 the loop `default` where it is laid, else the first by name. The composer is one object
-as before, and the launcher per loop is act D's (`weaver-harness-Spec` section 2.5).
+as before, and the launcher per loop is act D's (`weaver-coordinator-Spec` section 2.5).
 Nothing is cached between verbs, so a laid change takes effect at the next load alone.
 The grant file and the interpreter are not admin's: the launcher judges them
-(`weaver-harness-Spec` section 2.5). A diagnostic binding looks at nothing and carries
+(`weaver-coordinator-Spec` section 2.5). A diagnostic binding looks at nothing and carries
 no loop. **A restore does not change the laid loops**: they stand in the agent's folder,
 not in state, so a save point restored runs with the loops laid at the next load.
 
@@ -2253,7 +2253,7 @@ lines. The act replaces that channel's line, or removes it for `null`, by the
 temporary-file and rename steps the loop's files use, and a 65th channel refuses
 `ConversationRefused` naming `count`. **Then it tells a serving worker.** In S2 and S3
 it dials the coordination socket with the exchange of that name
-(`weaver-admin-harness-contract` section 3), carrying the channel, the conversation and
+(`weaver-admin-coordinator-contract` section 3), carrying the channel, the conversation and
 the uid, and waits at most 10 seconds. It answers `ConversationKept` naming the channel,
 the conversation and `at`: `next_turn` where the harness took it, and `next_load` where
 no serving worker stands, where none answers in time, or where the harness answers
@@ -2308,7 +2308,7 @@ there, so a declaration or schema changed since the first judgment refuses as th
 would. It judges the agent down (S0 or S0d, recovering S0d's save points first), finds
 the save point the next load would seat, refusing `NoSavePoint` where none stands, and
 stands the tables-form `Seeding` run naming it as the lineage
-(`weaver-admin-harness-contract` section 3). It publishes the run's save point as the
+(`weaver-admin-coordinator-contract` section 3). It publishes the run's save point as the
 latest, and the manifest line keeps the restored save point's `prompt`, a digest or
 `null`, a run's report naming another refusing `Malformed` with the save point
 published; where the restored line names none, recovered, the line holds what the run
@@ -2453,7 +2453,7 @@ place of a frame:
   order the run writes them in.
 
 **The entries' canonical form** is the `entries` array spelled compactly, in the loop
-contract's spelling of a written value (`weaver-harness-loop-contract` section 2.2), its
+contract's spelling of a written value (`weaver-coordinator-loop-contract` section 2.2), its
 objects' members `key` then `value`, in the order given. Its sha256 is the entries'
 digest, and the count is the array's length. Then, in order:
 
@@ -2496,7 +2496,7 @@ digest, and the count is the array's length. Then, in order:
    admin answers `ConfigInvalid` naming `state-store.engine` (`weaver-types-Spec`
    section 2). **Then `identity` is judged**, still before any lock: a prompt whose
    `identity` answer would pass the state seam's 1 MiB answer bound
-   (`weaver-harness-state-contract` section 3) refuses `PromptRefused` naming
+   (`weaver-coordinator-state-contract` section 3) refuses `PromptRefused` naming
    `identity`, so no installed prompt is one a load cannot seat. Its cost needs the
    declaration's session, so it follows the agent's judgment: an oversized prompt to an
    agent whose declaration does not parse refuses `ConfigInvalid` first. Within the
@@ -2582,10 +2582,10 @@ digest, and the count is the array's length. Then, in order:
    worker and the state member, and no gate, no SPU and no loop: the run makes no
    generation, so it needs no device and no model resident. The enter carries the
    prompt's text and, as every serving and `Seeding` enter does, the laid schema in its
-   own sealed memfd (`weaver-admin-harness-contract` section 3), so the member stands
+   own sealed memfd (`weaver-admin-coordinator-contract` section 3), so the member stands
    the declared tables before the run writes an entry. The harness seats nothing,
    authors the run's `load`, enters the prompt as one turnless `message.system` through
-   the identity door (`weaver-harness-Spec` section 6.1), and answers the enter.
+   the identity door (`weaver-coordinator-Spec` section 6.1), and answers the enter.
    **Under the state form the enter also carries the entries**, in a memfd holding
    exactly their canonical form, sealed against every write, growth and shrink and
    against further seals (`F_SEAL_WRITE`, `F_SEAL_GROW`, `F_SEAL_SHRINK`, `F_SEAL_SEAL`)
@@ -2596,7 +2596,7 @@ digest, and the count is the array's length. Then, in order:
    coordination envelope of 64 KiB, and the prompt takes up to half of it. After the
    prompt's `message.system`, the harness writes each entry as a turnless `state.write`,
    in the entries' order, reads each back from the member before the next, and answers
-   the enter only once every entry has read back as written (`weaver-harness-Spec`
+   the enter only once every entry has read back as written (`weaver-coordinator-Spec`
    section 6.1). An entry that does not read back refuses the enter, and the run rolls
    back, the `Seeding` run publishing no save point, as the prompt's own refusal at the
    door does. **An entry whose key names a declared table is written the same way**, one
@@ -2609,17 +2609,17 @@ digest, and the count is the array's length. Then, in order:
    run's messages, and the harness seats them as the prefix. It also holds each entry as
    that run's `state.write`, so a loop's `read` of a keyed entry, one whose key names no
    table of the laid schema, answers the installed value at every later load until a
-   write of its own under the key is newer (`weaver-harness-loop-contract` section 2.2,
+   write of its own under the key is newer (`weaver-coordinator-loop-contract` section 2.2,
    the newest write wins). **A row of a declared table is not found by `read`**, which
    answers from `event` and `field` by the write's key, so a `read` of the table's name
    answers the entry's value as written, the rows whole, and a loop finds one row by the
-   named query ask (`weaver-harness-loop-contract` section 2.2, row 10). So an existing
+   named query ask (`weaver-coordinator-loop-contract` section 2.2, row 10). So an existing
    agent recreated under template 1 has its entries installed as keyed entries, an agent
    holding an entry keyed `entries`, or `entries.` and digits, not carried under it
    (step 2), and they are rows of `entries` only where the operator or Weaver Web
    installs them so (`weaver-types-Spec` section 2.1). The harness
    reports the entries' digest and count beside the prompt
-   (`weaver-admin-harness-contract` section 3), and the published manifest line carries
+   (`weaver-admin-coordinator-contract` section 3), and the published manifest line carries
    them (section 6).
 7. **The outcome is recorded and answered.** The `admin.log` line names the prompt's
    sha256 and byte count and the save point published, and under the state form the
@@ -2684,7 +2684,7 @@ lines are left out and `cut` names how many. A manifest that does not read refus
 
 **The manifest line's `prompt`** is the sha256 the save point's run seated or entered,
 taken from the `prompt` member of the harness's `SavePointTaken` or `Left`
-(`weaver-admin-harness-contract` section 3), `null` where the run held none. A line
+(`weaver-admin-coordinator-contract` section 3), `null` where the run held none. A line
 written before the member existed carries no member, which is not `null`: its prompt is
 unknown to admin, and `read-prompt` answers `PromptUnknown` over it. **So does a line
 whose save point holds more than one prompt message** (the planning seat's decision of
@@ -2695,7 +2695,7 @@ names, so the harness's report leaves `prompt` out and admin writes no member.
 **The manifest line's `entries`** is `{"count":N,"sha256":"<hex>"}`, the count and digest
 of the entries a state-form install's `Seeding` run wrote,
 taken from the `entries` member of
-the harness's `SavePointTaken` or `Left` (`weaver-admin-harness-contract` section 3). It
+the harness's `SavePointTaken` or `Left` (`weaver-admin-coordinator-contract` section 3). It
 stands on that run's line alone. A serving run's line carries no `entries` member, since
 its holdings are the install's entries and whatever its loop wrote, which no one digest
 names, and so does a prompt-form install's line and every line written before the member
@@ -3106,7 +3106,7 @@ that stands today, read against a library of 40 MB:
 | A frame's bytes arrive within 10 seconds, and the root program reads its input within 30 (operator contract section 8.7, section 4) | both bounds are sized for 262144 bytes and would be set again | each frame keeps both |
 | The root program parses its frame as one object (section 4, step 1) | one object of 40 MB parsed as root, held as bytes and as parsed values at once | each parse is of at most 262144 bytes of a caller's input |
 | A frame carries one digest | a lost byte is known only after all 40 MB | each frame carries its own |
-| A written value is at most 61440 bytes, so that it crosses the tee's socket whole (`weaver-harness-loop-contract` section 2.2) | does not grow: 40 MB is at least 652 entries | the same |
+| A written value is at most 61440 bytes, so that it crosses the tee's socket whole (`weaver-coordinator-loop-contract` section 2.2) | does not grow: 40 MB is at least 652 entries | the same |
 | The answer names every entry, inside 64 KiB (section 4, why 32) | gives way | gives way: the answer names the entries' digest and count |
 
 So one larger frame would hold the install in the service before a grant is read and
@@ -3190,7 +3190,7 @@ program to take the last frame, and 30 more for the start.
 - **The entries cross to the harness in their sealed memfd** as a state form's do,
   holding the canonical form of all of them, at most 67108864 bytes, since the
   canonical form of a series is never longer than its frames
-  (`weaver-admin-harness-contract` section 3).
+  (`weaver-admin-coordinator-contract` section 3).
 - **The answer is `StateInstalled`**, naming the prompt's `sha256` and `bytes`, the
   `save_point` published, `save_point_sha256`, and `entries`, the digest and the count
   the harness reported at the leave (`weaver-types-Spec` section 4.2). It names no entry
@@ -3211,7 +3211,7 @@ program to take the last frame, and 30 more for the start.
 
 **The install's states**, from the ask to the answer. The connection's own states are
 the operator contract's (section 8.8), and the harness's writes are
-`weaver-harness-Spec` section 6.1's:
+`weaver-coordinator-Spec` section 6.1's:
 
 | State | What stands | On disk |
 | --- | --- | --- |
@@ -3279,7 +3279,7 @@ the operator contract's (section 8.8), and the harness's writes are
 | --- | --- | --- | --- | --- |
 | A frame's bytes | 1 to 262144 | fixed | section 4's state form, kept: the service holds a frame whole | `PromptRefused` `frame` |
 | Entries in one frame | at most 32 | fixed | a frame of a series is judged as the state form's | `PromptRefused` `entries` |
-| An entry's spelling, a table's part among them | at most 61440 bytes, so a row's at most 61438 | fixed | the tee's socket (`weaver-harness-loop-contract` section 2.2) | `PromptRefused` `entries` |
+| An entry's spelling, a table's part among them | at most 61440 bytes, so a row's at most 61438 | fixed | the tee's socket (`weaver-coordinator-loop-contract` section 2.2) | `PromptRefused` `entries` |
 | Frames in a series | 1 to 256 | fixed | with the frame's bound it is the series' top in bytes | `PromptRefused` `frame` |
 | Bytes in a series, the frames' lengths summed | 1 to 67108864 | fixed | 256 frames of 262144. It keeps the worker's lines of one install inside the feed's largest buffer, and the member's holding of it and one save point far inside the save point's 1 GiB | `PromptRefused` `frame` |
 | Bytes of an install in force for an agent | `install-bound-bytes`, 262144 to 67108864, and 67108864, the fixed top, where the root names none, on the operator's ruling of 2026-12-25 | the machine's operator's, for each agent, who can only lower it (section 9) | what a loaded agent holds in memory and every save point holds on disk is the machine's to spend (below). **An install past 56623104 bytes, 54 MiB, may need a larger trace buffer than the default** (below) | `PromptRefused` `bound`, naming the bound |
@@ -3290,7 +3290,7 @@ the operator contract's (section 8.8), and the harness's writes are
 | Each frame after what came before it | 60 seconds | fixed | twice the 30 seconds the service lets a sender take between two frames | `PromptRefused` `frame` |
 | The end of input | 180 seconds from the root program's start | fixed | the service's 120 seconds for a series, its 30 to feed the last frame, and 30 more | `PromptRefused` `frame` |
 | The enter, with every entry's write and read | the load's bound, 900 seconds or the root's `load-bound-seconds` (section 2) | the machine's operator's | unchanged: at most 8192 writes and reads to a member in memory. The code act measures the widest series against it | the load's refusal |
-| The leave | 150 seconds, and 120 for the save point's answer (`weaver-harness-Spec` section 6.1) | fixed | unchanged. The code act measures the largest store against it | the leave's refusal |
+| The leave | 150 seconds, and 120 for the save point's answer (`weaver-coordinator-Spec` section 6.1) | fixed | unchanged. The code act measures the largest store against it | the leave's refusal |
 | The save point | at most 1 GiB (section 6) | fixed | unchanged | the leave's refusal |
 | Free space to publish | the save point's size and 64 MiB (section 6) | fixed | unchanged | the publication deferred |
 
@@ -3418,7 +3418,7 @@ already stands:
    queue's high-water mark. The harness reads the queue once in a `Seeding` run, at the
    leave, and authors at most one pressure `fault` there, naming
    `RecorderCommitPressure`, which reports a deep queue and refuses and loses nothing
-   (`weaver-harness-Spec` section 4). In a `Seeding` run it is no alarm. The corpus's
+   (`weaver-coordinator-Spec` section 4). In a `Seeding` run it is no alarm. The corpus's
    690 stay under it.
 2. **The tee** is not the trace's path out: each write is read back from the member
    before the next, which drains the tee's socket, at any size of series.
@@ -3655,19 +3655,19 @@ lock, before it forks the worker:
    (section 4.1, what a refusal says).
 3. On `open`, the service writes the run's `run` line into the agent's feed, and the
    start step hands the connected socket to the worker, as the record's sink, by the
-   same descriptor passing that `weaver-admin-harness-contract` section 5 names. Its own
+   same descriptor passing that `weaver-admin-coordinator-contract` section 5 names. Its own
    copy is closed once the worker holds it. Admin reads no byte of the record and writes
    none.
 
 **The worker writes its record into that socket and reads only two flow lines from
-it**, `{"hold":{}}` and `{"go":{}}` (`weaver-admin-harness-contract` section 5), so the
+it**, `{"hold":{}}` and `{"go":{}}` (`weaver-admin-coordinator-contract` section 5), so the
 agent cannot read its record back: the custody of charter section 7 is the service's
 process boundary and its account, where it was the file's mode and directory. **The
 intake ends when the worker's end closes**: at the run's end, clean or not, the kernel
 closing the worker's descriptor whatever ended the process. The service then writes the
 run's `end` line (`weaver-admin-operator-contract` section 8.5.1). Admin repairs
 nothing: a service that stops or dies with the intake open ends the run's sink, and the
-harness meets it as a failed record (`weaver-harness-Spec` section 4).
+harness meets it as a failed record (`weaver-coordinator-Spec` section 4).
 
 **One open site.** The intake is opened in this module and the resulting `OwnedFd` is
 what travels, so no other module of this crate holds the service's socket path for a
@@ -3709,7 +3709,7 @@ to: admin-sink-path-dies-at-open-site
 - **Its stop.** On `SIGTERM` it writes `end` `stopping` into every open intake's run and
   closes every intake at once, an intake answered `open` as the stop begins among them,
   so it reads no line the worker writes after the `end`:
-  that line's write fails, and the run's service ends (`weaver-harness-Spec` section 4).
+  that line's write fails, and the run's service ends (`weaver-coordinator-Spec` section 4).
   It then waits up to 30 seconds for the connector to take every agent's untaken lines
   before it exits. What is not taken then is lost, and the operator contract section
   8.5.5 says so. **The install refuses to restart the service while any agent is
@@ -3746,7 +3746,7 @@ declaration elects, and through the worker the SPU, the gate and the loop. A
 operator's ruling of 2026-12-16 at 03:49 UTC), stands the worker and the state member
 alone: no gate, no SPU and no loop, since it makes no generation. Its enter carries the
 prompt's text, or in the tables form the lineage and the nine tables' rows and no
-prompt, and no gate instruction (`weaver-admin-harness-contract` section 3), and it
+prompt, and no gate instruction (`weaver-admin-coordinator-contract` section 3), and it
 holds the same two locks, scope and containment as a load. It leaves cleanly at once,
 and its save point is
 published as any leave's is.
@@ -3975,8 +3975,8 @@ the enter directive as ancillary data over the coordination channel, per section
 section 7, the route the harness contract already holds and tests, so nothing of the
 record rides the worker's start and the organs the worker forks inherit no handle to it.
 The worker binds its own coordination socket in the runtime directory, per
-`weaver-harness-Spec` section 2.3, and this crate dials it per section 7 as before. The
-worker kills its organs when it dies, per `weaver-harness-Spec` section 2, so an
+`weaver-coordinator-Spec` section 2.3, and this crate dials it per section 7 as before. The
+worker kills its organs when it dies, per `weaver-coordinator-Spec` section 2, so an
 orphaned SPU never holds the device.
 
 **The agent's lifetime is its scope's, and this crate depends on no supervisor**, on the
@@ -3988,7 +3988,7 @@ neither the agent nor a start step already moved, and root stopping the scope st
 agent, an unclean stop. **The service's stop or restart is the one invoker's end that
 ends the agent**, on the operator's approval of 2026-12-17: it holds the record of every
 loaded agent, so its end fails each run's next record, or ends at once a run the
-service held, which writes no record until `go` (`weaver-harness-Spec` section 4), and
+service held, which writes no record until `go` (`weaver-coordinator-Spec` section 4), and
 the run ends unclean, answering no `Left` (section 5). This reverses #166's guarantee that the service's
 restart ends no agent. This crate asks PID1 for one transient scope per operation that
 stands the start step's containment, the load and `install-state` (section 6.1), and for
@@ -4030,7 +4030,7 @@ the behavioural half of the custody section 1 opens, and section 10's third walk
 it a test, where section 1's half is the ownership the compiler holds. The two halves
 carry separate records because a test cannot demonstrate ownership and the borrow
 checker cannot see a flag. **The behavioural half grounds in apex section 5.1 where
-`weaver-harness-Spec` section 2.2 grounds the same claim**, a pair with no name being
+`weaver-coordinator-Spec` section 2.2 grounds the same claim**, a pair with no name being
 authenticated by possession of the descriptor and by nothing else, so an end that
 crosses an exec is a credential handed to whatever runs next and the window a later
 `fcntl` opens is where it is handed over. The ownership half at section 1 grounds in
@@ -4085,7 +4085,7 @@ part.
 
 **The loop's launcher and its grant file ride the vector where the enter will carry a
 loop**, as `--loop-launcher` and `--loop-grant`, together or not at all
-(`weaver-harness-Spec` section 2.5). Both are derived, as the classify binary is: the
+(`weaver-coordinator-Spec` section 2.5). Both are derived, as the classify binary is: the
 launcher is `weaver-loop-launch` beside the worker binary the operator placed, and the
 grant file is `lib/weaver-loop/grant` under that binary's prefix, where the stack lays
 it. Admin reads neither. The launcher judges the grant file, and the worker forks the
@@ -4427,7 +4427,7 @@ composes reaches it and the worker's identity cannot reach the directory it
 stands in at all. The first door has no name to derive, which retires the
 shared-derivation clause that stood here and the G5 authority it named: the
 harness is handed its end in the enter directive and derives nothing. What
-`weaver-admin-harness-contract`'s standing ground relies on is unchanged,
+`weaver-admin-coordinator-contract`'s standing ground relies on is unchanged,
 this crate holding no channel to the member on either end it couriers.
 
 **No exchange carries the name**, which is why it rides the vector: the
@@ -4457,7 +4457,7 @@ the account and the account, landing 2026-09-15, changed nothing here.
 The ruling retires the pathname wait with the pathname: the pair exists
 before the member does, so a load cannot race a bind that no longer happens,
 and a member that dies before serving is discovered by the enter's own first
-traffic on a closed pair, per `weaver-harness-state-contract`'s dead-peer
+traffic on a closed pair, per `weaver-coordinator-state-contract`'s dead-peer
 clause, the leg not standing and never a refused load. **The preload door is
 not waited on at all**, its far end being the operator's to dial whenever the
 operator dials it.
@@ -4532,9 +4532,9 @@ Every agent runs in a cgroup of its own, and the kernel kills it whole. The work
 death is covered too: what the worker leaves behind stays inside, and the next run end
 kills it. **This section is the one statement of the mechanism.** The documents that
 carry a part of it cite it for the mechanism and carry only their own party's part:
-`weaver-gate-Spec` sections 2 and 8, `weaver-harness-Spec` sections 2.2 and 6,
-`weaver-types-Spec` section 4.2, `weaver-admin-harness-contract` section 2,
-`weaver-harness-gate-contract` sections 1, 2, 4, 5 and 6, and
+`weaver-gate-Spec` sections 2 and 8, `weaver-coordinator-Spec` sections 2.2 and 6,
+`weaver-types-Spec` section 4.2, `weaver-admin-coordinator-contract` section 2,
+`weaver-coordinator-gate-contract` sections 1, 2, 4, 5 and 6, and
 `weaver-admin-operator-contract` sections 2, 3, 4.1 and 5.
 
 **It specifies a host** (the operator's rulings of 2026-10-14 on #111 and of 2026-11-07
@@ -4774,7 +4774,7 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
   request is granted nothing beneath the cgroup filesystem (contract section 8.2).
 - **The gate's handle.** The worker opens `runner/` `O_DIRECTORY` once at the enter,
   judges it, and hands it to the gate at its fork beside `tools/`'s
-  (`weaver-harness-Spec` section 2.2). The gate writes `runner/cgroup.kill` and reads
+  (`weaver-coordinator-Spec` section 2.2). The gate writes `runner/cgroup.kill` and reads
   `runner/cgroup.events` beneath it at a loss, waiting 10 seconds for `populated 0`, and
   exits unanswered where it cannot contain (`weaver-gate-Spec` section 8.2).
 - **The worker's kill and wait reach it at the gate's death.** Where the worker reads
@@ -4828,7 +4828,7 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
   section 8): in its `pre_exec`, with its parent-death signal set, it writes `0` to
   `tools/cgroup.procs`, opened by `openat` beneath a descriptor of `tools/` the worker
   opens once at the enter and hands the gate at its fork, at descriptor 4
-  (`weaver-harness-Spec` section 2.2), never re-resolved by path. A worker that cannot
+  (`weaver-coordinator-Spec` section 2.2), never re-resolved by path. A worker that cannot
   open it stands no gate, and the load refuses. The child runs only the gate's own code
   until the move, and the gate's spawn returns only once the child has exec'd, so no
   instant exists in which a tool's instruction runs outside `tools/`, or in which the
@@ -4860,7 +4860,7 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
 - **The worker**:
   - **While serving**, when it reads the gate's death (the channel's closure, `weaver-organ-channel`
     section 2), it writes `tools/cgroup.kill` and waits for it to empty before it closes
-    an open execution `Killed { by: fault }` (`weaver-harness-Spec` section 2.2). **It
+    an open execution `Killed { by: fault }` (`weaver-coordinator-Spec` section 2.2). **It
     waits a full bound from its own first kill** (below): it cannot tell whether the dead
     gate delivered a kill first, and nothing on the seam says, so it never assumes one.
     Its kill is idempotent, and a kill the gate delivered only makes the wait shorter. Past the
@@ -4991,7 +4991,7 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
     the gate's bullet says.
 - **A shell's spawn that fails, its child's move into `tools/` included,** is the
   machinery's: the child ends before its exec, no shell ran and nothing is in `tools/`,
-  so the gate answers `Errored` (`weaver-harness-gate-contract` section 2), never a
+  so the gate answers `Errored` (`weaver-coordinator-gate-contract` section 2), never a
   containment failure.
 
 **The containment bound: 30 seconds for `populated 0` after a `cgroup.kill`**, this
@@ -5011,7 +5011,7 @@ no populated reading say what follows, and a failed read never refuses `AgentRun
 kill, and the worker, on the gate's death, from its own, since it cannot know whether
 the gate's kill was delivered. An execution's kill fires at the caller's number, and
 **its exchange completes within that number plus this bound, or plus twice it where the
-gate dies during its own wait** (`weaver-harness-gate-contract` section 2):
+gate dies during its own wait** (`weaver-coordinator-gate-contract` section 2):
 
 | Path | Who waits | The exchange completes within |
 |---|---|---|
@@ -5022,7 +5022,7 @@ gate dies during its own wait** (`weaver-harness-gate-contract` section 2):
 | the gate's kill delivered, then the gate crashed during its wait | the gate, part of the bound, then the worker, a bound whole from its own kill | at most the caller's number plus twice the bound: the worker cannot tell this from a crash before any kill, and its own kill and wait hold the rest |
 | a forced leave's reap past the lower's bound | the gate until the reap, then no one: the worker kills and does not wait | the forced leave's own bounds (section 3), never the containment bound: the call is closed `Killed { by: fault }` at the reap, the run end's kill and bound holding what remains |
 
-**A forced leave does not wait it out**: the lower's bound (`weaver-harness-Spec`
+**A forced leave does not wait it out**: the lower's bound (`weaver-coordinator-Spec`
 section 6, `LOWER_BOUND_MS`) runs from the interrupt and does not wait on the
 interrupted execution's end, and past it the gate is reaped as at its death, by
 `SIGKILL` and then its reaping, so no wait of the gate's own on its containment holds
@@ -5036,11 +5036,11 @@ them, which can take seconds. A process in an uninterruptible sleep can hold it 
 - **At the gate:** a `tools/` still populated past the bound makes the gate exit with
   the execution unanswered.
   The harness then reads a gate's death as it reads any other
-  (`weaver-harness-gate-contract` section 5), and the worker's kill and the run end hold
+  (`weaver-coordinator-gate-contract` section 5), and the worker's kill and the run end hold
   what remains.
 - **At the worker: past the bound, the worker ends service** (the operator's ruling of
   2026-10-14, on #161), as an organ death the record cannot hold ends it
-  (`weaver-harness-Spec` section 4, a latched record). It unwinds and never serves on
+  (`weaver-coordinator-Spec` section 4, a latched record). It unwinds and never serves on
   with `tools/` populated, and the run end's kill and its own bound hold what remains.
 - **At admin:** past the bound, admin refuses `WorkerWouldNotExit`, naming the pids, and
   answers no state, the cgroup and its record left for the next `unload`. An agent
@@ -5132,7 +5132,7 @@ scope.
 | the worker, while serving, the write and the fallback both failing | T0, T1 or T2 | T1 or T2 | the worker closes the execution `Killed { by: fault }`, its `fault`'s account naming that containment failed and the kill was not delivered, and ends service: the run end holds what remains |
 | the worker's unwind (the leave, graceful or forced) | T0, T1 or T2 | T0, or as left | the worker writes its kill on `tools/`, or makes its fallback's one pass, and does not wait, before `Left`. The run end holds what remains |
 | the worker's unwind, the write and its one pass both failing | T0, T1 or T2 | as left | `Left` is answered all the same, the fault `tools_containment_undelivered` naming the failed containment (the gate's death's own fault instead where the gate died at the lower), and the run end holds the rest |
-| the worker dies | A2 | A2, then A3 or A1 once the member ends | the organs die by their death signal (`weaver-harness-Spec` section 2.2), and `tools/` keeps what it held, contained |
+| the worker dies | A2 | A2, then A3 or A1 once the member ends | the organs die by their death signal (`weaver-coordinator-Spec` section 2.2), and `tools/` keeps what it held, contained |
 | the member dies | A2 | A2 | nothing of the cgroup changes |
 | the run's constituents all end, after a leave or a death | A2 | A1 where nothing of the agent is left, else A3 | the run lock frees. The organs end by their death signal, and `tools/` is left as the worker left it |
 | admin's run end (a conclusion under the invocation lock) | A3, A1, or A4 left by an earlier run end, once the run lock frees | A4 (where populated), then A0 | `cgroup.kill` on the agent's cgroup, re-issued where A4 was left (it is idempotent), the wait, the removal finished and the record's, then publication, the marker and the answer |
@@ -5183,7 +5183,7 @@ scope.
 - The run end's kill of a leftover is in `admin.log`, not on the trace.
 - **One fault case is added, and no event and no field**: the unwind's sweep of
   `tools/` that delivers no kill while the gate lowered cleanly is the fault
-  `tools_containment_undelivered` (`weaver-harness-PRD` section 5, on the operator's
+  `tools_containment_undelivered` (`weaver-coordinator-PRD` section 5, on the operator's
   ruling of 2026-10-15), never `organ_death_observed`, the gate not having died.
 
 **The instruments the code act owes**, each perturbation-verified (section 10). They need
@@ -5276,7 +5276,7 @@ message is one JSON envelope, and no framing enters any contract that draws
 the channel. A landing site carries an election and does not declare it, so
 the election and its envelope bound are both asserted at that Spec's section
 4.3 and neither takes a record here. The socket the harness binds carries the
-same type, per `weaver-harness-Spec` section 2.3, because a connect against a
+same type, per `weaver-coordinator-Spec` section 2.3, because a connect against a
 listener of another type fails at the kernel and the two sides elect one thing.
 
 **The boundary the type buys is tested where the connection is made, and that
@@ -5307,7 +5307,7 @@ to: axiom-floor-is-vocabulary-behavior-is-socket
 whole of its subtlety.** The four acts this section carried until 2026-08-05
 were admin's bind, listen, accept, and close, and the inversion moved every one
 of them to the harness: the socket lives inside the agent's sandbox and the
-harness binds it as its first act, per `weaver-admin-harness-contract` section
+harness binds it as its first act, per `weaver-admin-coordinator-contract` section
 2. What admin does is connect, per verb, to the per-agent name the operator's
 configuration places, with the close-on-exec flag asked for in the socket call
 itself and the connection closed when the verb answers.
@@ -5406,7 +5406,7 @@ to: axiom-floor-is-vocabulary-behavior-is-socket
 refuses a stranger on this channel is the peer credential read at the
 harness's accept, root or refused, per the contract's section 2, and the
 record for it is declared by the crate that performs it, per
-`weaver-harness-Spec` section 2.3. The four records this section carried for
+`weaver-coordinator-Spec` section 2.3. The four records this section carried for
 the earlier design, the bind ordering, the directory's mode, the credential
 check, and the listener's closure after one accept, retire with the acts they
 described. The closure is not merely relocated: a listener that answers one
@@ -5441,7 +5441,7 @@ rendered to JSON and sent with the record's intake (section 5), and the state ch
 end where the member stands, as `SCM_RIGHTS` control data on the same `sendmsg`, and
 under a state-form install the sealed memfd of the entries third, then the sealed memfd
 of the laid schema where the enter names one, then the sealed memfd of the queued act
-records last where it hands any (section 4, `weaver-admin-harness-contract` section 3),
+records last where it hands any (section 4, `weaver-admin-coordinator-contract` section 3),
 which is what makes each descriptor cross once, in the enter exchange, with no separate
 delivery to order against anything, the receiver telling them apart by position per the
 contract's supply order. The exchange identity is the floor's `ExchangeId { opener:
@@ -5524,7 +5524,7 @@ across an instant a previous run already took.
 **Sorting references gives calendar order and not a monotonic sequence.** The
 instant is a wall-clock reading and an adjustment can move it backwards. A
 consumer needing strict order uses the sequence, which is gapless and scoped to
-the run, per `weaver-harness-trace-contract` section 6.
+the run, per `weaver-coordinator-trace-contract` section 6.
 
 **The exchange ordinal beside it is a different thing and stays a counter.**
 That ordinal is serial within one connection and is the floor's, per
@@ -5560,7 +5560,7 @@ and the contract forbids a second transition for the same agent. What held
 that was admin's map across agents until 2026-08-05, and a per-invocation crate holds
 nothing, so the property lands where the standing party is: the harness serves
 one connection at a time and answers a directive arriving out of order with a
-refusal, per the contract's section 4 and `weaver-harness-Spec` section 2.3.
+refusal, per the contract's section 4 and `weaver-coordinator-Spec` section 2.3.
 This crate's obligation reduces to opening one exchange per invocation and
 closing the connection when the verb answers, which one verb per process makes
 structural rather than disciplined.
@@ -5685,7 +5685,7 @@ to: axiom-harness-integrates-by-the-loop
 word of 2026-12-11 that every admin act on an agent writes a timed record to that agent's
 trace, so an operator sees how long each act took. **This crate composes the record and
 the harness writes it**: the harness stays the trace's single writer
-(`weaver-admin-harness-contract` section 5), and this crate links no trace crate. The
+(`weaver-admin-coordinator-contract` section 5), and this crate links no trace crate. The
 record's shape is `admin.act`'s payload (`weaver-trace-Spec` section 3). The weaver-admin
 account runs the act through its fixed line and this crate, as root, composes the record,
 on the operator's rulings of 2026-11-26 (section 2), whose fixed root program "puts the
@@ -5745,13 +5745,13 @@ hands the record arrives.
   notes its length and **releases the lock**, so no act's append waits on a load. It
   judges each line by the floor's `AdminActRecord` judgment (`weaver-types-Spec` section
   4.2). It hands at most 256 records that pass, the oldest, in the enter's sealed memfd
-  (`weaver-admin-harness-contract` section 3), so the harness is never handed a record
+  (`weaver-admin-coordinator-contract` section 3), so the harness is never handed a record
   it would refuse. **A line that fails the judgment is never handed and never blocks a
   load**: this crate writes one `admin.log` line naming `unhandled` with the line's
   sha256 and length, and drops it at the replacement, **the one way a queued line leaves
   without a trace record**. **Once the enter answers `Ready`**, beside the marker's
   write (section 4), and on `Ready` alone, which the harness sends only once every
-  handed record is committed to the sink (`weaver-admin-harness-contract` section 3), it
+  handed record is committed to the sink (`weaver-admin-coordinator-contract` section 3), it
   **takes the queue's lock again**, reads the bytes appended past the noted length, and
   writes a new queue holding the records of the first read it did not hand, then those
   appended bytes. It syncs the new queue's descriptor, renames it into place within the
@@ -5941,7 +5941,7 @@ placement is the ruling rather than a convenience.** Which program runs under an
 identity is part of the authority this crate is delegated, so it is placed where the
 admission is, in the root the operator holds, and never in a file the declaration's
 author edits. The charter's own test settles it from the other side:
-`weaver-harness-Spec` section 2 has the organ binaries supplied to the composition root
+`weaver-coordinator-Spec` section 2 has the organ binaries supplied to the composition root
 as a deployment fact, not a discovery, and the declaration is the agent's elections
 rather than the deployment's. **`spu-binary` is this agent's SPU**, each root naming its
 own installed Rust binary. The Python implementation retires on the operator's ruling of
@@ -6052,14 +6052,14 @@ determinism matrix's among them.
 **What the SPU binary is, this crate does not judge.** It passes the path the agent's
 root names on section 6's vector, and the worker forks it at enter as
 it forks any SPU, under the agent's identity, per section 6. That the file is an SPU
-honoring `weaver-harness-spu-contract` and `weaver-harness-spu-decode-contract` is the
+honoring `weaver-coordinator-spu-contract` and `weaver-coordinator-spu-decode-contract` is the
 operator's placement to make true, and an implementation that does not is found at the
 SPU's admission, where every SPU's failures are found.
 
 **Which SPU served is recorded in the field that already records the stack, widened to
 the binaries this crate hands the worker.** The enter carries the digests of the organ
 binaries this crate starts, keyed by the binary's name, per
-`weaver-admin-harness-contract` section 3, and the harness copies them into the load
+`weaver-admin-coordinator-contract` section 3, and the harness copies them into the load
 event's `stack`, per `weaver-trace-Spec` section 3. Until this act that meant the worker
 and the state member, the two this crate starts itself, and left out the SPU and the
 gate, which the worker forks from the paths section 6 hands it. The set now takes those
@@ -6212,7 +6212,7 @@ lifecycle verb could be reached. Running the binary is one, and it is refused
 because the invocation performs nothing unless it holds root, per section 2.
 Dialing the coordination socket is the other, and it is refused at the
 harness's accept, whose credential check expects root and holds the record for
-it, per `weaver-harness-Spec` section 2.3. The test on this crate's side: the
+it, per `weaver-coordinator-Spec` section 2.3. The test on this crate's side: the
 binary run as a non-root uid refuses before touching any agent, watched to fail
 when the root check is removed. The walk lost two mechanisms with the recut,
 the operator socket's predicate and the coordination directory's 0700, and it
@@ -6266,7 +6266,7 @@ invoking user's subordinate ids.
 adversary is a process running as the agent's uid, or as any uid on the host
 that is not root, dialing the worker's socket. The mechanism is the harness's
 credential check at accept, root or refused, and both the mechanism and its test
-belong to the crate that performs them, per `weaver-harness-Spec` section 2.3, so
+belong to the crate that performs them, per `weaver-coordinator-Spec` section 2.3, so
 this crate cites the walk and declares no record for it.
 
 **The check separates root from everything else and does not separate this crate
@@ -6508,7 +6508,7 @@ refusal, its refusal-by-closure, its serial answering, its bounded request line,
 bare wire shapes, each dying with the socket rather than relocating. The coordination
 channel's bind ordering, its directory's mode, its listener's closure after one accept,
 and the one exchange in flight per agent, the last four retiring with the acts and the
-map they described. Moved: the credential check, to `weaver-harness-Spec` section 2.3,
+map they described. Moved: the credential check, to `weaver-coordinator-Spec` section 2.3,
 where the accept now happens. Added: the root check and the answer-and-status agreement
 of section 2, the dial's bound of section 7, the residency read from the init system of
 section 3, the state ask that follows a failed dial, of section 6, and the unload's wait
@@ -6530,7 +6530,7 @@ Eight more are cited where the sections use them. Four are `weaver-types-Spec`'s
 parse's totality of section 4, the boundary election of section 7, and the envelope
 bound that election carries, which that Spec declares as its own record beside the
 election rather than inside it. The denial ordering left the list with the predicate
-that applied it. Four are `weaver-harness-Spec`'s: the OS-surface election of that
+that applied it. Four are `weaver-coordinator-Spec`'s: the OS-surface election of that
 Spec's section 2.4, cited in section 1, its bind of the coordination socket and its
 credential check at accept, both of section 2.3 and cited in sections 6 and 7, and its
 refusal of a directive arriving out of order, cited in section 7. The shape behind the
@@ -6811,7 +6811,7 @@ to: admin-intake-admits-root-alone
 Each names what settles it, and none is this Spec's to settle alone.
 
 - **How an agent's lifecycle state is observed. Settled 2026-09-04** by the observation
-  exchange of `weaver-admin-harness-contract` section 3, per issue #435: the harness
+  exchange of `weaver-admin-coordinator-contract` section 3, per issue #435: the harness
   answers its state from the run with the load's facts beside it, section 3 above says
   how `show` uses it, and `StateNotObservable` left the floor with it. The
   entry stood as: **How an agent's lifecycle state is observed, and what the `State`
@@ -6821,7 +6821,7 @@ Each names what settles it, and none is this Spec's to settle alone.
   `active` covers both `Idle` and `Active` and its `failed` has no `AgentState` case, so
   `lifecycle-answer`'s `State` case has no producer for these verbs until an observation
   reaches the party that holds the run. **Settled by:** the observation exchange on
-  `weaver-admin-harness-contract`, `Observe`, which supplies lifecycle state beside the
+  `weaver-admin-coordinator-contract`, `Observe`, which supplies lifecycle state beside the
   enter, leave, and stop that contract already chartered, together with whatever
   `weaver-types` owes its enumeration once that exchange fixes what can be observed. The
   answer arrives with that contract's next opening rather than from a mapping this Spec

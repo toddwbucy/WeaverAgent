@@ -1,5 +1,5 @@
-//! Test-only: the `Seeding` run, per `weaver-harness-Spec` section 6.1 and
-//! `weaver-admin-harness-contract` section 3 (the operator's ruling of
+//! Test-only: the `Seeding` run, per `weaver-coordinator-Spec` section 6.1 and
+//! `weaver-admin-coordinator-contract` section 3 (the operator's ruling of
 //! 2026-12-02): an enter under the `Seeding` binding against a member double,
 //! with no SPU, no gate and no loop, then its graceful leave.
 
@@ -369,7 +369,7 @@ pub(super) fn kinds(events: &[serde_json::Value]) -> Vec<String> {
 }
 
 /// **A `Seeding` run enters its prompt and leaves with it**, per
-/// `weaver-harness-Spec` section 6.1: the member is asked `restored` once,
+/// `weaver-coordinator-Spec` section 6.1: the member is asked `restored` once,
 /// on the rulings of 2026-12-11, and never `identity`; the run authors
 /// `load`, then one turnless `message.system`
 /// of the text verbatim, and answers the enter with no SPU, gate or loop
@@ -445,7 +445,7 @@ fn a_seeding_run_enters_the_prompt_and_leaves_with_it() {
 }
 
 /// **A `Seeding` enter that does not judge refuses before `load`**, per
-/// `weaver-harness-Spec` section 6.1, the record left clean: an empty text, a
+/// `weaver-coordinator-Spec` section 6.1, the record left clean: an empty text, a
 /// text holding a NUL or another control character but tab, line feed and
 /// carriage return, a text past 32768 bytes escaped (#743), one naming a
 /// lineage, and one with no member standing. Within the escaped bound no
@@ -621,7 +621,7 @@ const ENTRIES: &[(&str, &str)] = &[
 ];
 
 /// **A state-form seed writes each entry turnless and reads it back before
-/// the next** (`weaver-harness-Spec` section 6.1, W(k)): after the prompt's
+/// the next** (`weaver-coordinator-Spec` section 6.1, W(k)): after the prompt's
 /// `message.system`, one turnless `state.write` per entry in the canonical
 /// form's order, each value spelled as the form holds it; the member sees
 /// each write's distillate and then the read of its key before the next
@@ -727,7 +727,7 @@ fn kinds_of(seeded: &Seeded) -> Vec<String> {
         .collect()
 }
 
-/// **A state-form seed's memfd is judged before `load`** (`weaver-harness-Spec`
+/// **A state-form seed's memfd is judged before `load`** (`weaver-coordinator-Spec`
 /// section 6.1, E0): no memfd, a memfd lacking any one of its four seals,
 /// bytes that digest otherwise, a count otherwise, bytes that are not the
 /// canonical form though their digest matches, an entry past the grammar, and
@@ -808,7 +808,7 @@ fn a_state_form_seeds_memfd_is_judged_before_load() {
 }
 
 /// **A read-back that answers otherwise refuses after `load`, before
-/// `Ready`** (`weaver-harness-Spec` section 6.1, W(k)): a `written` naming
+/// `Ready`** (`weaver-coordinator-Spec` section 6.1, W(k)): a `written` naming
 /// another sequence, and a member that does not answer within the serving
 /// ask's bound, each refuse the enter `Malformed` after the first entry's
 /// write, and no second write follows.

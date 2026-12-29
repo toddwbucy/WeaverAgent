@@ -1,4 +1,4 @@
-//! Test-only: the laid loop's decode cap (`weaver-harness-loop-contract`
+//! Test-only: the laid loop's decode cap (`weaver-coordinator-loop-contract`
 //! section 2.2) over the real runner and board, from the enter that carries the
 //! cap to the line the dialer reads and the turn's close.
 

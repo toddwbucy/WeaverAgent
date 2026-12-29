@@ -1,5 +1,5 @@
 //! Test-only: a loop's change of a declared table, from the frame's dialer to
-//! the record (`weaver-harness-loop-contract` row 13, `weaver-harness-Spec`
+//! the record (`weaver-coordinator-loop-contract` row 13, `weaver-coordinator-Spec`
 //! section 6). The last test is an instrument that runs the whole path through
 //! the state member's own binary.
 
@@ -163,7 +163,7 @@ sql = "SELECT id, note, amount, turn, origin FROM notes ORDER BY id"
 /// given again.
 ///
 /// **An instrument, not a gate**, as `the_rules_run_through_the_real_member`
-/// is: `cargo test -p weaver-harness --lib --locked -- --ignored
+/// is: `cargo test -p weaver-coordinator --lib --locked -- --ignored
 /// the_writes_run`, with the member's binary built beside it.
 #[test]
 #[ignore = "an instrument: needs the weaver-state binary built beside it"]

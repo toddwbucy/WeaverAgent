@@ -5,7 +5,7 @@
 //!
 //! The member's process: take the first door's end with the process, read
 //! the election, stand the store, and land distillates until the channel
-//! closes. Per `weaver-harness-state-contract` as ruled 2026-08-26, the
+//! closes. Per `weaver-coordinator-state-contract` as ruled 2026-08-26, the
 //! seam is a connected socketpair with no name: admin creates it at this
 //! process's spawn, this member inherits its end at the fixed number
 //! below, and possession authenticates, so no bind, no credential, and no
@@ -54,17 +54,17 @@ const SAVE_POINT_FD: std::os::fd::RawFd = 4;
 const RUN_LOCK_FD: std::os::fd::RawFd = 9;
 
 /// The bound on one answer frame, one mebibyte per
-/// `weaver-harness-state-contract` section 3, the one number both ends
+/// `weaver-coordinator-state-contract` section 3, the one number both ends
 /// hold, matched by the harness's `ANSWER_BOUND_BYTES` on what it reads: an
 /// answer past this size is a fault answered with silence, per the
 /// contract's clause that custody never invents an answer shape for a
 /// fault. The harness spends it at the sender for the seeding, per
-/// `weaver-harness-Spec` section 6.1, so the identity answer stays under
+/// `weaver-coordinator-Spec` section 6.1, so the identity answer stays under
 /// it by construction.
 const ANSWER_BOUND: usize = 1024 * 1024;
 
 /// The bound on the `replay` answer alone, sixteen mebibytes per
-/// `weaver-harness-state-contract` section 3, matched by the harness's
+/// `weaver-coordinator-state-contract` section 3, matched by the harness's
 /// `REPLAY_ANSWER_BOUND_BYTES`: that answer is a session's elected events
 /// whole, and grows with the conversation where no other answer does.
 const REPLAY_ANSWER_BOUND: usize = 16 * 1024 * 1024;
@@ -811,7 +811,7 @@ fn drain_harness_lines(
 }
 
 /// **The frame that crosses for an ask**, or `None`, the one site the bounds
-/// of `weaver-harness-state-contract` section 3 are held at, for a parked ask
+/// of `weaver-coordinator-state-contract` section 3 are held at, for a parked ask
 /// and an immediate one alike.
 ///
 /// A `replay` answer past its bound crosses as its size and the bound, since
@@ -1061,7 +1061,7 @@ fn answer_frame(
 
 /// **An answer is one line**: the harness reads the seam by lines, so a frame
 /// that does not end in its line feed is never read, the wait runs out and
-/// the leg retires (`weaver-harness-state-contract` section 2). The shape,
+/// the leg retires (`weaver-coordinator-state-contract` section 2). The shape,
 /// read and other renderers end their own frames; the `append`, `filtered`,
 /// `tables` and `query` arms end theirs here.
 fn one_line(mut frame: String) -> String {
@@ -1069,7 +1069,7 @@ fn one_line(mut frame: String) -> String {
     frame
 }
 
-/// **The parking law, one unit**, per `weaver-harness-state-contract`
+/// **The parking law, one unit**, per `weaver-coordinator-state-contract`
 /// section 2 and `weaver-state-Spec` section 4's
 /// `state-replay-answers-at-the-seal`: on a member standing with the
 /// preload door, a replay ask parks until a seal has landed, whatever the
@@ -1362,7 +1362,7 @@ fn parse_session(line: &str) -> Option<String> {
 }
 
 /// **The laid schema the opener carries**, per `weaver-trace-Spec` section 11
-/// and `weaver-harness-state-contract` section 2: the member `schema`, an
+/// and `weaver-coordinator-state-contract` section 2: the member `schema`, an
 /// object holding `sha256` and `bytes`, the file's bytes as one JSON string.
 /// Answers `None` where the opener names no schema, and refuses a member
 /// present in another shape.

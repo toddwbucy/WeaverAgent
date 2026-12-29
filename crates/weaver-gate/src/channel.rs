@@ -8,10 +8,10 @@
 //! The seam end and the process facts, per `weaver-gate-Spec` section 2.
 //!
 //! **The channel end arrives at descriptor 3, inherited rather than
-//! re-decided.** `weaver-harness-Spec` section 2.2 elects the number and owes
+//! re-decided.** `weaver-coordinator-Spec` section 2.2 elects the number and owes
 //! it to this document. It is the only descriptor this process begins with
 //! beyond the standard streams, per the fork discipline of
-//! `weaver-harness-gate-contract` section 1, which makes a build in which this
+//! `weaver-coordinator-gate-contract` section 1, which makes a build in which this
 //! crate holds a trace, coordination, or residency handle broken whether or not
 //! it uses one. That property is the harness's to enforce at the fork and this
 //! crate's to rely on, and the reliance is stated rather than re-tested here.
@@ -94,7 +94,7 @@ pub struct Channel {
 /// thread that forked this process, not of the harness process, so the backing
 /// is real exactly while the gate is forked from a harness thread whose
 /// lifetime is the worker's. That is an obligation owed to
-/// `weaver-harness-Spec`, whose everything-on-the-caller's-thread posture
+/// `weaver-coordinator-Spec`, whose everything-on-the-caller's-thread posture
 /// already implies it. It backs the closure observation rather than replacing
 /// it: the requirement stands on closure alone, per charter section 4, and the
 /// signal covers the window where the gate is blocked anywhere other than the

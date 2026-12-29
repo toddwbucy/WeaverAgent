@@ -1,5 +1,5 @@
 """runner: runs one wire file on the loop's end of the loop seam, per
-weaver-harness-loop-contract section 7 (docs/crates/contracts/ in this repository).
+weaver-coordinator-loop-contract section 7 (docs/crates/contracts/ in this repository).
 Standard library only.
 
     python3 -I -B -S runner.py <wire file>

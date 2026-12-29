@@ -17,7 +17,7 @@ Standard library alone, sharing no type with the service.
   connection after `open` is a feed line, `gone`, `idle` or `refused`, the feed lines
   pass `feed.check_feed`, and each line on an intake after `open` is `hold` or `go`
   (`weaver-admin-operator-contract` section 8.2, section 8.5,
-  `weaver-admin-harness-contract` section 5).
+  `weaver-admin-coordinator-contract` section 5).
 - **The agents** are `cta1` and `cta2`, made by the driver. The service's rows never
   load them. A row that writes a run through root's intake names its own name of no
   agent (`ct-i01`, ...), which the contract opens as it opens any name (section 8.5.3).

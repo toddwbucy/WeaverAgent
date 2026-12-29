@@ -2,7 +2,7 @@
 //! descriptors 3 and 4, as the worker's fork places them, with the floor's
 //! wire types on the harness's side. The harness's own steps are followed:
 //! admit, open, generations, then the decode end dropped before the release
-//! (`crates/weaver-harness/src/lifecycle.rs`, `release_spu`).
+//! (`crates/weaver-coordinator/src/lifecycle.rs`, `release_spu`).
 
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 use std::os::unix::process::CommandExt;
@@ -172,7 +172,7 @@ impl Stub {
             panic!("Open answers Opened");
         };
         // The harness's open evidence check, restated
-        // (`crates/weaver-harness/src/open_evidence.rs`).
+        // (`crates/weaver-coordinator/src/open_evidence.rs`).
         assert_eq!(opened.session, session);
         assert_eq!(opened.terminal_tokens, 1);
         assert!(opened.prefix_tokens <= opened.capacity);

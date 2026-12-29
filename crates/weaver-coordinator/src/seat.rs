@@ -1,6 +1,6 @@
 //! The seat a loop composes against, named once in the library: the loop
 //! relay (`loop_relay`) is written against this trait, and one stand-in seat
-//! tests it (`weaver-harness-loop-contract` section 2.2, the brief of
+//! tests it (`weaver-coordinator-loop-contract` section 2.2, the brief of
 //! 2026-11-25 item 4).
 
 use std::os::fd::BorrowedFd;
@@ -19,7 +19,7 @@ use crate::state_change::Changed;
 /// against a recording stand-in. [`Ports`] is the one production
 /// implementation, each method its port of the same name, and the trait mints
 /// nothing: a stand-in answers what a test sets and holds no port, so the
-/// blade of `weaver-harness-Spec` section 8 is untouched.
+/// blade of `weaver-coordinator-Spec` section 8 is untouched.
 pub trait Seat {
     /// Whether no turn has run against this decode session: the assembly's
     /// message history is empty.
@@ -37,7 +37,7 @@ pub trait Seat {
     fn session_shape(&mut self) -> Option<SessionShape>;
     /// The write port: authors the `state.write` inside the pass's turn and
     /// answers whether a tee stood after its feed, or `None` where the record
-    /// did not take it (`weaver-harness-loop-contract` section 2.2, row 8).
+    /// did not take it (`weaver-coordinator-loop-contract` section 2.2, row 8).
     fn write(&mut self, key: &str, value: &serde_json::value::RawValue) -> Option<bool>;
     /// The read port: the newest value written under `key`, or `None` where
     /// the member did not answer (row 9).
@@ -68,14 +68,14 @@ pub trait Seat {
     /// Whether the open pass has halted.
     fn halted(&self) -> bool;
     /// Whether the open pass heard the operator's stop, which leaves the loop
-    /// the stop's bound to end it (`weaver-harness-loop-contract` section 5).
+    /// the stop's bound to end it (`weaver-coordinator-loop-contract` section 5).
     fn stopped(&self) -> bool;
     /// One answered ask's `loop.ask`, each member the raw JSON the relay
     /// rendered, spliced as it stands, `written` where it is a found read, and
     /// `origin` where it is a query the member marked (`weaver-trace-Spec`
     /// section 3). Answers whether the record took it:
     /// where it did not, the relay sends the loop nothing more
-    /// (`weaver-harness-loop-contract` section 3.2).
+    /// (`weaver-coordinator-loop-contract` section 3.2).
     fn record_ask(
         &mut self,
         ask: &str,

@@ -1,5 +1,5 @@
 //! What the operator's rules landed, recorded by the harness
-//! (`state-management-spec-16` TF-RECORD, `weaver-harness-Spec` section 4).
+//! (`state-management-spec-16` TF-RECORD, `weaver-coordinator-Spec` section 4).
 //!
 //! The rules run in the state member as it lands each distillate. This module
 //! asks the member what they did, after a serving turn and once in a leave,

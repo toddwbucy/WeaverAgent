@@ -10,7 +10,7 @@
 //!
 //! **The channel is dialed and never bound.** Any socket connecting to the
 //! harness is an internal connection, so the harness binds inside the agent's
-//! sandbox and this crate connects, per `weaver-admin-harness-contract`
+//! sandbox and this crate connects, per `weaver-admin-coordinator-contract`
 //! section 2. What refuses a stranger dialing in is the credential the
 //! harness reads at its accept. **What refuses a stranger dialed is the
 //! credential this crate reads after its connect** (#98, #140): the socket
@@ -381,17 +381,17 @@ impl Coordination {
             fds.push(end.as_raw_fd());
         }
         // A state-form seed's entries ride third, after the sink and the
-        // state channel's end (`weaver-admin-harness-contract` section 3).
+        // state channel's end (`weaver-admin-coordinator-contract` section 3).
         if let Some(entries) = entries {
             fds.push(entries.as_raw_fd());
         }
         // The laid schema's memfd follows the entries' and precedes the act
-        // records' (`weaver-admin-harness-contract` section 3).
+        // records' (`weaver-admin-coordinator-contract` section 3).
         if let Some(schema) = schema {
             fds.push(schema.as_raw_fd());
         }
         // The act records' memfd rides last, after every other descriptor
-        // (`weaver-admin-harness-contract` section 3).
+        // (`weaver-admin-coordinator-contract` section 3).
         if let Some(acts) = acts {
             fds.push(acts.as_raw_fd());
         }

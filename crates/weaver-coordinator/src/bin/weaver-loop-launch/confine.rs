@@ -1,4 +1,4 @@
-//! The launcher's walls, per `weaver-harness-Spec` section 2.5: the kernel's
+//! The launcher's walls, per `weaver-coordinator-Spec` section 2.5: the kernel's
 //! unprivileged primitives, laid by the launcher on itself before it execs the
 //! interpreter, in the shell's order: no-new-privs, the limits, the filter,
 //! then Landlock.
@@ -24,7 +24,9 @@ use nix::libc;
 // other**, as the shell's does, so a build for another architecture would
 // offer a loop whose every call its own filter ends. That build fails here.
 #[cfg(not(target_arch = "x86_64"))]
-compile_error!("the loop's seccomp filter is written for x86-64 alone (weaver-harness-Spec 2.5)");
+compile_error!(
+    "the loop's seccomp filter is written for x86-64 alone (weaver-coordinator-Spec 2.5)"
+);
 
 /// The lowest Landlock ABI the loop is started on: 6 brings signal and
 /// abstract-socket scoping, with TCP rules (4) and `TRUNCATE` (3) beneath it.

@@ -9,7 +9,7 @@ admitting a model and later releasing it.
 **Date filed:** 2026-07-31
 **Document ID:** `weaver-spu-PRD`
 **Parent:** `weaver-agent-PRD`
-**Companion contract:** `weaver-harness-spu-contract`, drafted with this document
+**Companion contract:** `weaver-coordinator-spu-contract`, drafted with this document
 **Editorial:** Per the Working Rules.
 **Landing PR:** #393
 
@@ -18,10 +18,10 @@ admitting a model and later releasing it.
 ## 0. What this document is
 
 The charter of the crate that holds the model on the device. It is drafted together with
-`weaver-harness-spu-contract`, which governs the residency seam, the first of those
+`weaver-coordinator-spu-contract`, which governs the residency seam, the first of those
 this crate holds, and neither is complete without the other. The token seam arrived with
-the decoder cut of 2026-08-02 under `weaver-harness-spu-decode-contract`, the label seam
-with the classifier act under `weaver-harness-spu-classify-contract`, and section 6
+the decoder cut of 2026-08-02 under `weaver-coordinator-spu-decode-contract`, the label seam
+with the classifier act under `weaver-coordinator-spu-classify-contract`, and section 6
 carries all three.
 
 Level discipline, stated once. This document carries what the crate needs and why,
@@ -31,7 +31,7 @@ fails is the contract's. How any of it is represented is the Spec's and appears 
 neither.
 
 **What this charter reached first, and what later acts added.** The first pass reached
-the two exchanges the enter and leave directives of `weaver-admin-harness-contract`
+the two exchanges the enter and leave directives of `weaver-admin-coordinator-contract`
 section 3 fan out into, the residency those exchanges move between, and the process
 facts a charter has to state before another crate can build against it. It did not reach
 the decode seam or anything crossing it, sessions, turn processing, measurement
@@ -62,7 +62,7 @@ Governing a domain without a two-initiator channel would make it a submodule of 
 harness, and a two-initiator channel without a domain would make it a second
 coordinator.
 
-**It is the only crate in this program that holds device memory.** `weaver-harness-PRD`
+**It is the only crate in this program that holds device memory.** `weaver-coordinator-PRD`
 section 3 gives it model residency, GPU arbitration at the device, decode compute,
 embedding compute, and the cache, and has the harness holding no weights and performing
 no forward pass. That is a statement about this crate read from the other side, and this
@@ -82,7 +82,7 @@ routes to them while holding none of them. Which of them become member crates is
 discovered when they are chartered, per the Document Format's rule that membership
 is discovered rather than designed, and this charter names no member.
 
-**It is mortal in the same way the harness is.** `weaver-harness-PRD` section 1 has
+**It is mortal in the same way the harness is.** `weaver-coordinator-PRD` section 1 has
 one harness, one agent, one process, one uid, and this crate inherits that shape by
 being the harness's child. An SPU serving several agents would put the model residency
 of several principals inside one principal, which is the arrangement the architecture
@@ -127,7 +127,7 @@ the one surface in this program holding state that nothing could reconstruct eve
 in principle, which is why apex section 2 singles it out by name
 and assigns its ownership rule here rather than to the crate that uses it. The rule has
 three parts and all three are already settled in the merged corpus. **This crate owns
-the cache.** **The harness owns the flush decision,** per `weaver-harness-PRD` section
+the cache.** **The harness owns the flush decision,** per `weaver-coordinator-PRD` section
 2, so flushed on the harness's terms is an obligation of the seam rather than a policy
 this crate elects. **The harness is forbidden to touch it,** holds no handle to it, and
 so cannot protect or corrupt any region of it. What this pass does not state is how a
@@ -152,7 +152,7 @@ about the surface most likely to grow quietly into session state.
 
 **What it reports about itself, and nothing it authors.** The harness is the sole writer
 of the trace, so this crate reports and the harness authors, per apex section 6 and
-`weaver-harness-trace-contract`. That holds at every exchange in section 4 and it is why
+`weaver-coordinator-trace-contract`. That holds at every exchange in section 4 and it is why
 this charter names no event kind.
 
 ## 3. What this crate must not hold
@@ -176,7 +176,7 @@ compiled artifact handed from one residency to the next, and no cached device al
 held past release in anticipation of the next admit. Residency ends at unload, plainly,
 with no gesture toward keeping the expensive part warm. This is free rather than
 costly, because the process holding the state dies with the worker that forked it, per
-`weaver-harness-Spec` section 2.2, and there is nowhere for it to be kept.
+`weaver-coordinator-Spec` section 2.2, and there is nowhere for it to be kept.
 
 **Fleet knowledge.** It knows what it was asked to admit and what it holds. It does
 not know what other agents exist, what they hold, or whether one of them would
@@ -234,7 +234,7 @@ interpretation of either is the harness's.
 ## 4. Loading an agent, from this crate's side
 
 Loading an agent means one thing here. Admit a model, and later release it. Everything
-in this section is derived from `weaver-admin-harness-contract` section 3 and
+in this section is derived from `weaver-admin-coordinator-contract` section 3 and
 `weaver-admin-PRD` sections 4.1 and 4.2, which are the documents that create the
 obligations this charter exists to make true.
 
@@ -405,44 +405,44 @@ this process, frees the device regardless.
 
 **Nothing here retries.** A refused admit returns to the harness, which unwinds. This
 crate does not re-attempt an admission under one directive, because two attempts behind
-one operator intent is the shape `weaver-admin-harness-contract` section 6 forbids on
+one operator intent is the shape `weaver-admin-coordinator-contract` section 6 forbids on
 the seam above and there is no reason for this seam to differ.
 
 ## 6. The seam
 
-This crate holds three seams, all to `weaver-harness`. The residency seam is the
+This crate holds three seams, all to `weaver-coordinator`. The residency seam is the
 two-initiator channel that makes this crate an organ, governed by
-`weaver-harness-spu-contract`. The token seam is the decoder cut's own socket,
-governed by `weaver-harness-spu-decode-contract` and not an organ channel. The
+`weaver-coordinator-spu-contract`. The token seam is the decoder cut's own socket,
+governed by `weaver-coordinator-spu-decode-contract` and not an organ channel. The
 label seam is the classify submodule's own socket, governed by
-`weaver-harness-spu-classify-contract` since the classifier act of 2026-08-19,
+`weaver-coordinator-spu-classify-contract` since the classifier act of 2026-08-19,
 operation surface like the token seam and not an organ channel, per section
 15.2. The sentence here counted one until the cut of 2026-08-02 landed the
 second and two until the classifier act landed the third.
 
 | Seam | Peer | What crosses |
 |---|---|---|
-| Residency | `weaver-harness` | The harness asks this crate to admit the model binding it was handed and later to release it. This crate confirms or refuses with a reason the enter aggregate can carry unchanged. |
-| Token | `weaver-harness` | The harness opens the resident decode session, appends each turn's delta, and receives the generation with its measurement. The stop's cancel and the flush cross here. Per section 13 and `weaver-harness-spu-decode-contract`. |
-| Label | `weaver-harness` | The harness sends content with the turn's trace context and receives every label the classify artifact defines, each scored, whole. The submodule's readiness and its faults cross here too. Per section 15 and `weaver-harness-spu-classify-contract`. |
+| Residency | `weaver-coordinator` | The harness asks this crate to admit the model binding it was handed and later to release it. This crate confirms or refuses with a reason the enter aggregate can carry unchanged. |
+| Token | `weaver-coordinator` | The harness opens the resident decode session, appends each turn's delta, and receives the generation with its measurement. The stop's cancel and the flush cross here. Per section 13 and `weaver-coordinator-spu-decode-contract`. |
+| Label | `weaver-coordinator` | The harness sends content with the turn's trace context and receives every label the classify artifact defines, each scored, whole. The submodule's readiness and its faults cross here too. Per section 15 and `weaver-coordinator-spu-classify-contract`. |
 
 ```graph
 edge: seam
 from: weaver-spu
-to: weaver-harness
-via: weaver-harness-spu-contract
+to: weaver-coordinator
+via: weaver-coordinator-spu-contract
 tag: socket
 
 edge: seam
 from: weaver-spu
-to: weaver-harness
-via: weaver-harness-spu-decode-contract
+to: weaver-coordinator
+via: weaver-coordinator-spu-decode-contract
 tag: socket
 
 edge: seam
 from: weaver-spu
-to: weaver-harness
-via: weaver-harness-spu-classify-contract
+to: weaver-coordinator
+via: weaver-coordinator-spu-classify-contract
 tag: socket
 
 edge: floor-link
@@ -470,7 +470,7 @@ creating process at both ends and distinguishes nothing, so this seam authentica
 possession, which is the apex's second case rather than an exception to its first.
 
 **The seam edge is declared here because this crate is the organ.** Under the rule
-`weaver-admin-harness-contract` section 0 states, the organ declares and the harness
+`weaver-admin-coordinator-contract` section 0 states, the organ declares and the harness
 does not, because the harness is the hub every organ holds its two-initiator channel
 with and a hub declaring its own edges would carry the whole seam graph in one crate.
 The older rule, that the crate which asks declares, had no unique answer on a
@@ -501,7 +501,7 @@ workflow's answer to the question this paragraph used to leave open.** It
 draws the carrier and the binding it is asked to admit from `weaver-types`,
 and it draws the message model from `weaver-traits`, because the framing
 ruling of 2026-08-02 has the family library rendering the harness's canonical
-messages and `weaver-harness-spu-decode-contract` section 7 draws that model
+messages and `weaver-coordinator-spu-decode-contract` section 7 draws that model
 across this crate's second seam. The link follows the draw, per apex section
 5.3. Until that workflow this crate drew no trait and this paragraph said so,
 ending by leaving the answer to the workflow that could give one, which is the
@@ -535,8 +535,8 @@ lifecycle channel's end, and now the decode socket's end beside it, both pairs
 created by the harness before the fork, per the decoder-cut ruling and section
 13.2. At the moment of the fork the worker holds the trace descriptor and the
 coordination channel to admin. Both are close-on-exec under the receiver rule of
-`weaver-organ-channel` section 2, bound on that seam by `weaver-admin-harness-contract`
-section 2 and `weaver-harness-PRD` section 5, and that discipline is what keeps them out
+`weaver-organ-channel` section 2, bound on that seam by `weaver-admin-coordinator-contract`
+section 2 and `weaver-coordinator-PRD` section 5, and that discipline is what keeps them out
 of this process. This charter states the requirement it depends on rather than restating
 the obligation: **this crate receives its two channel ends and no other
 descriptor, and a
@@ -568,12 +568,12 @@ not linked into the worker's address space, so no build exists in which harness 
 contains a forward pass it could reach without crossing the seam. This is the same
 structural argument `weaver-admin-PRD` section 1 makes about admin's code and the
 worker, applied one level down, and it is what keeps the routing claim of
-`weaver-harness-PRD` section 3 from being a discipline someone has to keep.
+`weaver-coordinator-PRD` section 3 from being a discipline someone has to keep.
 
 ## 8. What does not cross, and what waits
 
 **The encoder is named as domain and is not built.** Encoding and decoding are one
-domain and it is this crate's, per `weaver-harness-PRD` section 3. The deferral
+domain and it is this crate's, per `weaver-coordinator-PRD` section 3. The deferral
 rests on order of construction, per the operator's framing recorded on
 issue #93 and restated on the operator's ruling of 2026-10-02 (issue #1): **the
 trace is the faithful account of what happened, state management is what is
@@ -708,7 +708,7 @@ fault-carrier ruling of 2026-08-01 made the stream the fault's carrier and the
 organs owing an enumeration. Section 13.10 carries it, the token workflow's
 act having chartered the run this crate's faults occur in, and the remaining
 two organs landed in the same workflow's gate act of 2026-08-02, the gate's
-at `weaver-gate-PRD` section 13.4 and the harness's at `weaver-harness-PRD`
+at `weaver-gate-PRD` section 13.4 and the harness's at `weaver-coordinator-PRD`
 section 5, which closed the set across all three. The payload's shape is elected
 against the closed set at `weaver-types-Spec` section 4.2, and it is no cell of this
 charter's.
@@ -760,7 +760,7 @@ landed reads as settled and an entry landed and not cleared reads as outstanding
   ruling's ratified extension, this seam's loop being loop 1, the builder's
   and variable, defined at the floor because both parties need it and
   neither may depend on the other.
-- `weaver-harness-PRD` section 2: landed in this same act. The framing candidate of
+- `weaver-coordinator-PRD` section 2: landed in this same act. The framing candidate of
   section 13.4 ratified, the per-model assembly paragraph rescopes, the deterministic
   floor staying the harness's and the renderer's seating in the family module, with the
   rendered reality returning on the report path.
@@ -853,7 +853,7 @@ state to rewind, and the protocol is uniform across architectures because the we
 architecture sets the rule.
 
 **The identity prefix is established at open and permanent for the session's
-life.** `weaver-harness-PRD` section 2 rests the prefix's permanence on this
+life.** `weaver-coordinator-PRD` section 2 rests the prefix's permanence on this
 seam as an invariant the SPU honors, and this is where it is honored: no
 operation of this seam removes or alters the prefix - the flush of 13.9 is
 defined against it, and the elision of 13.13 refuses a span that reaches
@@ -881,12 +881,12 @@ The grounds. Family knowledge lives in one home, section 14's, rather than
 splitting across two domains or forcing the harness to link an SPU-domain
 member across the topology's grain. The harness's deterministic assembly
 floor is untouched: order of parts, the message sequence read from the
-working structure, and everything `weaver-harness-PRD` section 2 fixes stay
+working structure, and everything `weaver-coordinator-PRD` section 2 fixes stay
 the harness's, and what moves is only the renderer's application of its template. The
 trace's authorship is untouched, because the render reports back and the
 harness authors the report. The operator ratified the candidate with this
 act and directed the whole change in one place, so the
-`weaver-harness-PRD` edit lands in this same act rather than riding the
+`weaver-coordinator-PRD` edit lands in this same act rather than riding the
 register as a condition, the change tied to its reason.
 
 ### 13.5 The turn, and the stop
@@ -1509,7 +1509,7 @@ so each submodule fails alone under the one domain root.
 before the fork like the other two.** Possession authenticates it, the pair
 having no name and no second opener, and it is operation surface rather
 than an organ channel, the same classification section 13.2 carries for the
-token seam. It is governed by `weaver-harness-spu-classify-contract`, cut
+token seam. It is governed by `weaver-coordinator-spu-classify-contract`, cut
 with this act per apex section 10, and the seam edge lands in section 6
 beside its siblings.
 

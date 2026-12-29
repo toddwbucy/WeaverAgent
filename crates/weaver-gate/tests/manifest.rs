@@ -111,7 +111,7 @@ fn no_organ_is_in_the_resolved_tree() {
     // which the assertion has already fixed: a loop over `internal` could
     // never fail and would report a check nobody ran.
     for organ in [
-        "weaver-harness",
+        "weaver-coordinator",
         "weaver-spu",
         "weaver-admin",
         "weaver-trace",

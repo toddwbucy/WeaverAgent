@@ -1,4 +1,4 @@
-# weaver-harness - PRD (crate charter)
+# weaver-coordinator - PRD (crate charter)
 
 **Status:** MERGED. In `main` and the source of truth. The crate PRD set is
 written together and merged together, and no Spec is written against any member
@@ -9,7 +9,7 @@ than waiting on the set. The set-wide act of 2026-08-04 established the pattern 
 conforms to.
 
 **Date filed:** 2026-07-28
-**Document ID:** `weaver-harness-PRD`
+**Document ID:** `weaver-coordinator-PRD`
 **Parent:** `weaver-agent-PRD`
 **Editorial:** Per the Working Rules.
 **Landing PR:** #181
@@ -24,11 +24,11 @@ agents are loaded into and unloaded from. An agent whose harness outlives it is 
 an agent, it is a session.
 
 ```graph
-node: weaver-harness
+node: weaver-coordinator
 kind: crate
 
 edge: parent
-from: weaver-harness
+from: weaver-coordinator
 to: WeaverTools
 ```
 
@@ -79,7 +79,7 @@ sits there being one sealed agent. **It binds exactly one name and listens on ex
 one socket**, per the inversion ruling of 2026-08-05: any socket connecting to the
 harness is an internal connection, so the coordination socket lives inside the sandbox
 and this crate is the party that creates it. It is dialable by construction and the
-credential check is what refuses, root or refused, per `weaver-admin-harness-contract`
+credential check is what refuses, root or refused, per `weaver-admin-coordinator-contract`
 section 2, where the earlier form's unreachability did the refusing and could not tell
 an elected tool from the worker. Nothing else here is dialable: the organ pairs have no
 names. **That is why it is seated in this crate directly and not in the loop
@@ -93,8 +93,8 @@ agent's loop folder, `/etc/weaver/<agent>/loop/<name>.py`, on the operator's rul
 release."): no loop is compiled into the worker. Loop 0 supplies the service and the
 crossing, and the socket-binding surface remains retired by the ruling of 2026-09-15.
 The worker starts the laid loop as a process of its own under the launcher's walls, and it composes through the same seat
-over `weaver-harness-loop-contract`, by a relay the worker holds and never a socket it
-binds (`weaver-harness-Spec` section 2.5).
+over `weaver-coordinator-loop-contract`, by a relay the worker holds and never a socket it
+binds (`weaver-coordinator-Spec` section 2.5).
 
 **Loop 0, and the machinery loop 1 composes against.** The harness owns the lifecycle
 interior of loop 0, the load and the unload, the same for every agent, together with the
@@ -112,11 +112,11 @@ Python-iterating worker and the declaration's `loop-file` retire on the operator
 ruling of 2026-10-20 (#180). A declaration carrying that key refuses at the parse as an
 unknown field, named rather than ignored. What holds for every loop 1 alike is loop 0's bracket
 discipline: the operator's interrupt arrives as the stop exchange of
-`weaver-admin-harness-contract` section 3, aborts whatever is in flight, and returns the
+`weaver-admin-coordinator-contract` section 3, aborts whatever is in flight, and returns the
 agent to loaded and idle, whatever the loop's own semantics. The basic loops this
 program ships are demonstrations built by the same path, native in the same way, and
 each pass runs until the loop ends it or that interrupt arrives: the loop declares when
-a turn ends, on the operator's ruling of 2026-12-02 (`weaver-harness-loop-contract`
+a turn ends, on the operator's ruling of 2026-12-02 (`weaver-coordinator-loop-contract`
 section 3), which describes the demonstrations rather than constraining a builder's loop, a judgment loop
 or a fixed-turn loop being licensed by the same ruling.
 
@@ -125,7 +125,7 @@ or a fixed-turn loop being licensed by the same ruling.
 nothing else. Between enter and leave the harness waits wherever a flow can
 originate, and what an origination means is each seam's own contract's to
 say. On the decode seam the direction of expectation is stated at
-`weaver-harness-spu-decode-contract` section 2: every ask originates in the
+`weaver-coordinator-spu-decode-contract` section 2: every ask originates in the
 harness and its answer returns what the ask produced, and the SPU's one
 emission is a report owed nothing back at all and never an exchange, so
 nothing interior to the agent originates work. The coordination seam carries no work
@@ -168,7 +168,7 @@ prompt together with the agent's fixed identity material, seated at every load f
 what the state member answers, the prompt admin's `seed` verb entered (the operator's
 ruling of 2026-12-02) under a serving binding and the preloaded record's under a
 diagnostic one, on the operator's ruling of 2026-10-06 that the system prompt is state
-(#1), per `weaver-harness-Spec` section 6.1,
+(#1), per `weaver-coordinator-Spec` section 6.1,
 then the session's
 message sequence read from the working structure, then the tool schemas, in that order,
 always. **The schemas stop at the assembled prompt today**: no generation carries them,
@@ -235,7 +235,7 @@ them unloads it. Activity is the only lifecycle layer the harness owns.
 back.** Authorizing a load or unload, opening the record, starting the worker and ending
 it where it will not end itself, and rolling back what its own acts built are
 `weaver-admin`'s, while the lifetimes of the organs the worker forks are the worker's,
-which kills them at its death, per `weaver-harness-Spec` section 2.2. Admin runs as the
+which kills them at its death, per `weaver-coordinator-Spec` section 2.2. Admin runs as the
 operator's tool, with root, one invocation per verb, per that charter's section 1 as
 recut on 2026-08-05. Nothing of the program's is long-lived where the harness is mortal:
 the agent leaves systemd on 2026-10-03 (#50), the worker detaches into its own session,
@@ -341,12 +341,12 @@ of them is governed by a named contract, per apex 5.1. Seven cross a process lin
 are Unix sockets that authenticate their peer, by credential where the channel has a
 name and by possession where it has none. The coordination seam is a named socket this
 crate binds and authenticates by credential, root or refused, per
-`weaver-admin-harness-contract` section 2 as of the inversion of 2026-08-05. Five are
+`weaver-admin-coordinator-contract` section 2 as of the inversion of 2026-08-05. Five are
 unnamed pairs this crate creates before the far end exists and authenticate by
 possession: the boundary pair, the residency and decode pairs whose far ends the SPU
 child carries, the classify pair of the classify process, which this crate starts
 beside its siblings per `weaver-spu-PRD` section 15.3, and the loop pair, whose far end
-the loop's runner carries, per `weaver-harness-loop-contract` section 1. **Not all five
+the loop's runner carries, per `weaver-coordinator-loop-contract` section 1. **Not all five
 are organ forks**, the classify process and the loop being no organs and their seams no
 organ channels, so what the five share is the creating act rather than the kind of peer
 at the far end. **Not every pair stands in every run.** A serving run stands the
@@ -375,7 +375,7 @@ crate's counterparty is the gate it already holds a seam with, and what is new i
 direction on that seam rather than a party. The tool is the gate's peer and not this crate's,
 which is why no row below is the tool's and why nothing here authenticates a tool. **The
 exchange that carries a tool call is the execution exchange of
-`weaver-harness-gate-contract` section 2**, which this crate opens.
+`weaver-coordinator-gate-contract` section 2**, which this crate opens.
 
 Every request carrying work across these seams carries the turn context and returns
 it, per apex 5.2. Lifecycle directives on the coordination seam carry no turn context
@@ -384,9 +384,9 @@ because they belong to no turn, per 5.2 as scoped by the re-authoring of
 
 **The three rows to `weaver-spu` carry this document's own words for those seams, and
 two of the three are named for the infixes their contracts carry.** The residency row
-is the exception. Its contract is `weaver-harness-spu-contract` and holds no infix,
+is the exception. Its contract is `weaver-coordinator-spu-contract` and holds no infix,
 the party rule alone having named it while it was the only seam between this pair, and
-`weaver-harness-spu-decode-contract` section 0 records that the residency contract's
+`weaver-coordinator-spu-decode-contract` section 0 records that the residency contract's
 name stands unchanged where the two later names take one. `weaver-spu-PRD` section 6
 is the authority on that crate's seams and names the same three residency, token and
 label, in that order.
@@ -401,14 +401,14 @@ The seven sockets:
 | Classify | `weaver-spu` | Sends content with the turn's trace context to the classify submodule and consumes every label that artifact defines, each scored. The submodule's readiness and its faults arrive here. The submodule is optional by presence per `weaver-spu-PRD` section 15.3, so an agent declaring no classifier stands no end of it. |
 | Coordination | `weaver-admin` | Receives lifecycle sequencing, the trace descriptor of section 5, and the operator's intent to stop. Reports readiness, confirmation, and the turn's fate on a stop. Opens no exchange of its own, the fault travelling as a `fault` event on the stream per the fault-carrier ruling of 2026-08-01. |
 | State | `weaver-state` | Sends the tee's election at the channel's opening, the distillate stream after it, and its loops' asks on the same channel, each answered once against the holdings the stream carried before it. A dead peer costs the distillate or the answer and never the turn, per the contract's failure vocabulary. |
-| Loop | the loop's runner | Opens a pass for each turn over `weaver-harness-loop-contract`, answers the loop's asks through the granted ports, records each answered ask, and closes the turn however the pass ended. The loop authors no event. |
+| Loop | the loop's runner | Opens a pass for each turn over `weaver-coordinator-loop-contract`, answers the loop's asks through the granted ports, records each answered ask, and closes the turn however the pass ended. The loop authors no event. |
 
 **A fault the worker survives is a `fault` event, and the stream is its carrier.** The
 fault-carrier ruling of 2026-08-01 retired the alert exchange: with one outbound path
 carrying every event in order to the record's sink, a second carrier for the same fact
 earned nothing. The harness authors the fault like every other event, no run blocks on
 anything downstream of the emission but at the service's hold and full buffer
-(`weaver-harness-Spec` section 4), and Weaver Web keys on the fault fields and comes
+(`weaver-coordinator-Spec` section 4), and Weaver Web keys on the fault fields and comes
 back by running a verb, per `weaver-admin-operator-contract` section 6.
 
 The harness links `weaver-traits` and `weaver-types` as floor vocabulary, and links
@@ -430,9 +430,9 @@ the contract carrying the traffic's whole shape.
 
 ```graph
 edge: seam
-from: weaver-harness
+from: weaver-coordinator
 to: weaver-state
-via: weaver-harness-state-contract
+via: weaver-coordinator-state-contract
 tag: socket
 ```
 
@@ -447,38 +447,38 @@ process line. The harness does ask this crate to record, which is what makes
 the record a `seam` rather than a `floor-link`, per Document Format section 4,
 whose own example is this pair's sibling. **Its `seam` record tagged `link` is
 declared below as of 2026-08-27**, the act that wrote
-`weaver-harness-diagnostic-contract` and the member's Spec landing the `via` this
-record needs and the surface `weaver-harness-Spec` section 9 held open.
+`weaver-coordinator-diagnostic-contract` and the member's Spec landing the `via` this
+record needs and the surface `weaver-coordinator-Spec` section 9 held open.
 **The graph and the manifest parted here on purpose and have since rejoined.** The
 edge is declared by this document and the dependency by a manifest, so the graph went
 to four with the act that wrote the contract and the manifest went to four with the
 act that built the member. Both have landed. The member is built, the workspace
 carries it, and this crate's manifest declares it, so the dependency-surface claim
 above reads four crates the corpus links and four the tree compiles, with no split
-left to disclose. `weaver-harness-Spec` section 1 reads the same four from the side
+left to disclose. `weaver-coordinator-Spec` section 1 reads the same four from the side
 that reads against the manifest.
 
 ```graph
 edge: seam
-from: weaver-harness
+from: weaver-coordinator
 to: weaver-diagnostic
-via: weaver-harness-diagnostic-contract
+via: weaver-coordinator-diagnostic-contract
 tag: link
 ```
 
 ```graph
 edge: seam
-from: weaver-harness
+from: weaver-coordinator
 to: weaver-trace
-via: weaver-harness-trace-contract
+via: weaver-coordinator-trace-contract
 tag: link
 
 edge: floor-link
-from: weaver-harness
+from: weaver-coordinator
 to: weaver-traits
 
 edge: floor-link
-from: weaver-harness
+from: weaver-coordinator
 to: weaver-types
 ```
 
@@ -498,21 +498,21 @@ that amended the Format to match would be the same level violation running the
 other way, so the placement is owed a ruling and this document declares no
 record that would double either edge. The state seam is a member seam rather
 than an organ channel, the asking side declares, and its record stands in the
-dependency block above with `weaver-harness-state-contract` as its `via`. A
+dependency block above with `weaver-coordinator-state-contract` as its `via`. A
 seam without the contract that governs it fails G3 rather than passing
 incompletely, and none is in that state now. The diagnostic member was the last
 one that was, its relation standing while its edge waited on
-`weaver-harness-diagnostic-contract`, and the contract, the edge and its `via`
+`weaver-coordinator-diagnostic-contract`, and the contract, the edge and its `via`
 landed together 2026-08-27 as the paragraph above said they would. The seams as
 they stand: the boundary seam, named turn ingress until the egress ruling gave it
-a second direction, resolves through `weaver-harness-gate-contract` as of the gate
+a second direction, resolves through `weaver-coordinator-gate-contract` as of the gate
 pair's merge on 2026-08-01, and the SPU's three through
-`weaver-harness-spu-contract`, `weaver-harness-spu-decode-contract` and
-`weaver-harness-spu-classify-contract`. The loop seam resolves through
-`weaver-harness-loop-contract`. No record is declared for it here, its asking side
+`weaver-coordinator-spu-contract`, `weaver-coordinator-spu-decode-contract` and
+`weaver-coordinator-spu-classify-contract`. The loop seam resolves through
+`weaver-coordinator-loop-contract`. No record is declared for it here, its asking side
 being the loop and not this crate.
 
-The coordination seam is no longer in that state. `weaver-admin-harness-contract` is
+The coordination seam is no longer in that state. `weaver-admin-coordinator-contract` is
 written and declares the seam from admin's side, per the Document Format rule that on
 an organ channel the organ declares. That contract is the `via` this seam
 resolves through, and no record is declared here on admin's behalf.
@@ -581,7 +581,7 @@ rather than a conflict to refuse.
 
 ```graph
 edge: writes
-from: weaver-harness
+from: weaver-coordinator
 to: session-record
 ```
 
@@ -604,7 +604,7 @@ under a full buffer is the service's setting, which Weaver Web owns
 record at two points and no others**: before it begins, while the service holds the
 agent (`hold` until `go`), and inside it, at a record's submit, only where the service
 has stopped reading past its full buffer and the recorder's queue has filled behind it
-(`weaver-trace-Spec` section 6; `weaver-harness-Spec` section 4). Both arise under the
+(`weaver-trace-Spec` section 6; `weaver-coordinator-Spec` section 4). Both arise under the
 `hold` setting alone: under `mark_gap` the service never holds and never stops reading,
 and no turn waits (`weaver-admin-operator-contract` section 8.5.2). It may never shed
 silently, because the trace is measurement data and a silently partial account renders a
@@ -648,7 +648,7 @@ through a descriptor requiring no path and passing no check.
 
 The flag rides the descriptor and does not cross with a passed handle, so the
 receiving call is the only place it can be supplied and supplying it is this crate's
-obligation rather than the sender's. `weaver-admin-harness-contract` section 5 holds
+obligation rather than the sender's. `weaver-admin-coordinator-contract` section 5 holds
 that obligation.
 
 It is invisible at runtime until exploited, and a test that opens a trace normally
@@ -697,7 +697,7 @@ the identity door's refusals on that authoring; a load authors no prefix
 since that ruling, the prefix's text standing on the trace in its seed's run
 (admin's `seed` verb, on the operator's ruling of 2026-12-02) and in the save
 point the load's lineage names, and the door's refusal at the seed is the
-seed's own refusal, per `weaver-harness-Spec` section 6.
+seed's own refusal, per `weaver-coordinator-Spec` section 6.
 
 **The sixth is the unwind's containment of the agent's `tools/` cgroup**
 (`weaver-admin-Spec` section 6.1, #111, on the operator's ruling of 2026-10-15).
@@ -710,7 +710,7 @@ leave answers `Left` all the same. It is not an organ's death, which the gate's
 lowering was not, and naming it as one would record a death that never happened in
 the record that is this program's primary artifact.
 
-**The seventh is a broken pass of the loop** (`weaver-harness-loop-contract` section 4,
+**The seventh is a broken pass of the loop** (`weaver-coordinator-loop-contract` section 4,
 on the operator's ruling of 2026-12-02). The relay alone sees a loop's frame break the
 grammar, its bound expire or its channel end, and the loop, being the party that
 broke, cannot report it. That is the fault `loop_broken`, carrying the break's reason
@@ -719,7 +719,7 @@ pass from a refused one: both close `Stopped { reason: loop }` and both keep ser
 the broken loop replaced by a fresh copy unless a leave is held (the operator's approval
 of 2026-12-28). **A pass a directive or a fault had already halted keeps
 its halt's close** when it then breaks: the `loop_broken` fault stands before that close
-instead, as `weaver-types-Spec` section 4 and `weaver-harness-Spec` section 6.1 state.
+instead, as `weaver-types-Spec` section 4 and `weaver-coordinator-Spec` section 6.1 state.
 
 **The eighth is a fresh copy of the loop that did not start**, on the same approval. The
 harness alone starts it, and the loop that is not there cannot say so. That is the
@@ -730,7 +730,7 @@ next message tries once more.
 2026-12-28. Where the tee is lost or the state seam died, turns go on and nothing later
 is remembered or saved. Only this crate sees it, and until this case only a refused save
 point said it. That is the fault `state_lost`, once a run, after the turn's close that
-finds it (`weaver-harness-Spec` section 4).
+finds it (`weaver-coordinator-Spec` section 4).
 
 With these nine named the corpus-wide case set closes across all three
 organs, and the payload's shape is the trace act's to elect against it.

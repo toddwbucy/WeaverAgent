@@ -1,4 +1,4 @@
-//! **The worker starts the loop**, per `weaver-harness-Spec` section 2.5: the
+//! **The worker starts the loop**, per `weaver-coordinator-Spec` section 2.5: the
 //! loop arm forked by the organ fork as it stands, through the real
 //! `weaver-loop-launch` on the real interpreter, `loop-runner/runner.py` or a
 //! probe standing as it, and stopped as every leave stops it.
@@ -18,7 +18,7 @@ use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
 use sha2::{Digest, Sha256};
-use weaver_harness::{
+use weaver_coordinator::{
     Decoded, Halt, LoopArm, LoopLaunch, PassEnd, Seat, StartRefused, StepSampling, TurnError,
     TurnOutcome,
 };
@@ -328,10 +328,10 @@ impl Seat for Recording {
     fn flush(&mut self, _keep: u64, _scale: Option<f32>) -> Option<(u64, u64)> {
         None
     }
-    fn recall(&mut self, _last_turns: Option<u64>) -> Option<Vec<weaver_harness::Recalled>> {
+    fn recall(&mut self, _last_turns: Option<u64>) -> Option<Vec<weaver_coordinator::Recalled>> {
         None
     }
-    fn session_shape(&mut self) -> Option<weaver_harness::SessionShape> {
+    fn session_shape(&mut self) -> Option<weaver_coordinator::SessionShape> {
         None
     }
     fn open_pass(&mut self, _request: &str) -> Result<TurnKey, TurnError> {
@@ -375,21 +375,21 @@ impl Seat for Recording {
     fn write(&mut self, _key: &str, _value: &serde_json::value::RawValue) -> Option<bool> {
         None
     }
-    fn read(&mut self, _key: &str) -> Option<weaver_harness::ReadAnswer> {
+    fn read(&mut self, _key: &str) -> Option<weaver_coordinator::ReadAnswer> {
         None
     }
     fn change_state(
         &mut self,
         _name: &str,
         _values: &[(String, weaver_types::write_grammar::Strict)],
-    ) -> Option<weaver_harness::Changed> {
+    ) -> Option<weaver_coordinator::Changed> {
         None
     }
     fn query(
         &mut self,
         _name: &str,
         _params: &serde_json::value::RawValue,
-    ) -> Option<weaver_harness::QueryAnswer> {
+    ) -> Option<weaver_coordinator::QueryAnswer> {
         None
     }
     fn record_ask(

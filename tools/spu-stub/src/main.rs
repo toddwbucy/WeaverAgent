@@ -5,12 +5,12 @@ use std::os::fd::{AsFd, FromRawFd, OwnedFd, RawFd};
 use std::process::ExitCode;
 
 /// The lifecycle channel and the decode socket, at the numbers the real SPU's
-/// `channel.rs` takes (`weaver-harness-Spec` section 2.2).
+/// `channel.rs` takes (`weaver-coordinator-Spec` section 2.2).
 const LIFECYCLE_FD: RawFd = 3;
 const DECODE_FD: RawFd = 4;
 
 /// The worker's vector carries at most `--headroom-bytes <count>`
-/// (`crates/weaver-harness/src/lifecycle.rs`, `headroom_bytes`). The stub
+/// (`crates/weaver-coordinator/src/lifecycle.rs`, `headroom_bytes`). The stub
 /// holds no device, so the count is read and unused; anything else refuses,
 /// as the real SPU refuses it.
 fn arguments_admitted(arguments: impl Iterator<Item = String>) -> Result<(), String> {

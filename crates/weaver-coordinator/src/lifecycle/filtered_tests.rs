@@ -1,5 +1,5 @@
 //! Test-only: when the harness asks what the operator's rules landed, per
-//! `weaver-harness-Spec` section 4 (`state-management-spec-16` TF-RECORD):
+//! `weaver-coordinator-Spec` section 4 (`state-management-spec-16` TF-RECORD):
 //! after a serving turn's close is sent and before the next frame is taken,
 //! and in every leave before its `snapshot` ask. The last test is an
 //! instrument that runs the whole path through the state member's own binary.
@@ -205,7 +205,7 @@ fn an_agent_with_no_rule_records_no_outcomes_over_turns_or_in_a_leave() {
 }
 
 /// **Every leave asks, after its gate is lowered and before its `snapshot`
-/// ask** (TF-RECORD, `weaver-harness-Spec` section 4): a graceful leave, a
+/// ask** (TF-RECORD, `weaver-coordinator-Spec` section 4): a graceful leave, a
 /// forced one and a load's rollback, which takes no save point, each send one
 /// ask, and its record stands before `save_point` and `unload`. A diagnostic
 /// run records no trace and asks nothing.
@@ -320,7 +320,7 @@ fn turn_under_a_leave(entered: &mut Entered) {
 }
 
 /// **A turn that holds a leave leaves its ask to that leave**
-/// (`weaver-harness-Spec` section 4): the turn runs and closes and the member
+/// (`weaver-coordinator-Spec` section 4): the turn runs and closes and the member
 /// hears no ask after it, the leave that follows asking for its lines.
 ///
 /// Perturbation: ask after such a turn too, and the member hears it, a silent
@@ -433,7 +433,7 @@ pub(super) fn start_member(territory: &std::path::Path, end: OwnedFd) -> std::pr
 /// **An instrument, not a gate**: it needs the member's binary beside this
 /// test's target directory (`cargo build -p weaver-state --locked`, the
 /// default `sqlite` engine; the no-engine gate overwrites that binary), or
-/// named by `WEAVER_STATE_BIN`. Run it with `cargo test -p weaver-harness
+/// named by `WEAVER_STATE_BIN`. Run it with `cargo test -p weaver-coordinator
 /// --lib --locked -- --ignored the_rules_run`.
 #[test]
 #[ignore = "an instrument: needs the weaver-state binary built beside it"]
@@ -734,7 +734,7 @@ fn answering_member() -> (
 }
 
 /// **A state that stopped growing is said once a run, after a turn's close**
-/// (`weaver-harness-Spec` section 4, on the operator's approval of
+/// (`weaver-coordinator-Spec` section 4, on the operator's approval of
 /// 2026-12-28), by an agent with no filter rule laid: the member's end closes,
 /// the next turn's first distillate loses the tee, and that turn's close is
 /// followed by one turnless fault naming the first event that did not cross.
@@ -796,7 +796,7 @@ fn a_lost_tee_is_said_once_after_the_turn_that_met_it() {
     assert!(closes[1] < at(said[0]) && at(said[0]) < closes[2]);
 }
 
-/// **A turn that holds a leave says its loss itself** (`weaver-harness-Spec`
+/// **A turn that holds a leave says its loss itself** (`weaver-coordinator-Spec`
 /// section 4), so the fault follows the turn that met it and not the wind-down
 /// turn the leave runs next.
 ///
@@ -858,7 +858,7 @@ fn a_dead_seam_is_said_and_a_run_without_a_member_says_nothing() {
     );
 }
 
-/// **A leave says the loss no turn's close did** (`weaver-harness-Spec` section
+/// **A leave says the loss no turn's close did** (`weaver-coordinator-Spec` section
 /// 4), once and before its save point's refusal: a seam already dead, and a
 /// member found dead by the save point's own ask. A rollback, whose run never
 /// served, says nothing.

@@ -1,4 +1,4 @@
-//! The grant file, per `weaver-harness-Spec` section 2.5: what the stack's
+//! The grant file, per `weaver-coordinator-Spec` section 2.5: what the stack's
 //! install computed on the machine that runs the loop, read by the launcher
 //! and judged before any wall is laid. The enter carries none of it, and
 //! admin does not read it.

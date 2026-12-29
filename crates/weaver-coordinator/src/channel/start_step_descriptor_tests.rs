@@ -2,7 +2,7 @@
 //! moved out of the production file by #118.
 
 /// **An inherited number is marked close-on-exec and kept**, per
-/// `weaver-harness-Spec` section 2.2, so no organ the worker forks
+/// `weaver-coordinator-Spec` section 2.2, so no organ the worker forks
 /// inherits the run lock or the relay's write end. The number is a fresh
 /// one far above any the test harness uses. Perturbation: drop the
 /// `F_SETFD` from `keep_close_on_exec` and the flag stays clear.

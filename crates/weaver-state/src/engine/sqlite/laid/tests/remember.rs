@@ -1,5 +1,5 @@
 //! **The /remember loop's schema**
-//! (`docs/crates/weaver-harness/Loops/remember-schema.toml`, `remember-loop.md`
+//! (`docs/crates/weaver-coordinator/Loops/remember-schema.toml`, `remember-loop.md`
 //! section 4): the file parses, its queries and appends prove, and each search
 //! answers what the loop reads. The messages land as the tee's distillates do.
 
@@ -11,7 +11,7 @@ use super::*;
 use crate::store::{Election, QUERY_TIME_BOUND, QueryAnswer};
 
 const SCHEMA: &str =
-    include_str!("../../../../../../../docs/crates/weaver-harness/Loops/remember-schema.toml");
+    include_str!("../../../../../../../docs/crates/weaver-coordinator/Loops/remember-schema.toml");
 
 const LOOP: &str = include_str!("../../../../../../../loop-runner/library/remember.py");
 

@@ -3,7 +3,7 @@
 //! which include this file by path.
 
 /// **A record's sink as the enter takes it, a connected stream socket**
-/// (`weaver-admin-harness-contract` section 6), standing in for the
+/// (`weaver-admin-coordinator-contract` section 6), standing in for the
 /// weaver-admin service: its far end is copied by a thread of its own into a
 /// file at `path`, made afresh, which [`read_sink`] reads back once every
 /// byte written has been copied. Answers the near end, the recorder's sink.

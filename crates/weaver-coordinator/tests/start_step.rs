@@ -1,5 +1,5 @@
 //! What the worker does with the descriptors admin's start step hands across
-//! its exec, per `weaver-harness-Spec` section 2.2 and `weaver-admin-Spec`
+//! its exec, per `weaver-coordinator-Spec` section 2.2 and `weaver-admin-Spec`
 //! sections 3 and 6: the run lock's open file description, marked
 //! close-on-exec as the worker's first act and kept for its life. The worker binary itself is started, the way the start
 //! step starts it, and read from outside.
@@ -9,7 +9,7 @@ use std::os::fd::{AsRawFd, RawFd};
 use std::os::unix::fs::MetadataExt;
 use std::os::unix::process::CommandExt;
 
-use weaver_harness::RUN_LOCK_DESCRIPTOR;
+use weaver_coordinator::RUN_LOCK_DESCRIPTOR;
 
 /// A scratch directory removed when the test ends, pass or fail.
 struct Scratch(std::path::PathBuf);
@@ -87,7 +87,7 @@ fn fdinfo_flags(pid: u32, fd: RawFd) -> u32 {
 }
 
 /// **The worker holds the run lock's description, close-on-exec, for its
-/// life**, per `weaver-harness-Spec` section 2.2.
+/// life**, per `weaver-coordinator-Spec` section 2.2.
 ///
 /// The test takes an open file description lock as the start step does,
 /// hands it to the worker at the run lock's number, and closes its own copy,
