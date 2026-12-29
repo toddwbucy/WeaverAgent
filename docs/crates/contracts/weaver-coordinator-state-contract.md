@@ -823,9 +823,9 @@ nothing, and what follows is not remembered, so the harness authors one `fault`
 
 **The state member writes each distillate that landed to a changes file in its room
 while the agent runs**, on the operator's approval of 2026-12-29, and no sender and no
-ask waits for that write. After a crash the load lands the file over the save point it
-follows, up to the last finished turn (`weaver-state-Spec` section 3.1). That narrows
-the loss above.
+ask waits for that write, but once for each file, while it is made. After a crash the
+load lands the file over the save point it follows, up to the last finished turn
+(`weaver-state-Spec` section 3.1). That narrows the loss above.
 
 **A malformed distillate is the sender's defect.** State refuses it by
 closing nothing: the event is dropped, the defect is state's to surface when

@@ -944,6 +944,14 @@ Queries read memory alone, and the drive is never read during a turn. Only the c
 is written, never the whole state again. The writer judges nothing: it writes what
 landed, and a change that did not land joins no queue.
 
+**One wait stands, once for each file: its making.** The change that begins a file waits
+until the file's head and its name are synced, and what is asked of the state member
+meanwhile waits with it. That is the run's first change, its `load` event, before any
+turn, and the first change after a save point taken while the agent runs, which may be in
+a turn. Measured on 2026-12-29 on a virtual machine's virtual disk: about 7 ms, and 32 ms
+the slowest of 120. A slow drive makes it as long as its syncs take, which can be
+seconds.
+
 **The file stands in the state member's own room and names the save point it follows**,
 by that save point's SHA, or none where the run began with no save point. Its name is
 `changes-<n>`, `n` one more than the highest that stands. It is begun at the run's first
@@ -1044,7 +1052,8 @@ the same.
 
 The invariants, in every state:
 
-- Nothing in the agent waits for the writer.
+- Nothing in the agent waits for the writer, and one change for each file waits for the
+  file's making.
 - The drive is never read during a turn.
 - The file holds changes in the order they landed, with no hole, and never the whole
   state.

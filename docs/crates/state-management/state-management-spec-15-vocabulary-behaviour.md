@@ -1221,8 +1221,9 @@ database."
 **One writer thread of the state member also writes each change to the drive while the
 agent runs**, into the changes file, on the operator's approval of 2026-12-29
 (`weaver-state-Spec` section 3.1). Queries still read memory alone, and nothing in the
-agent waits for the writer. This replaces the operator's rule of 2026-12-15 that nothing
-but the unload's save writes to the drive while the agent runs.
+agent waits for the writer, but once for each file, while it is made. This replaces the
+operator's rule of 2026-12-15 that nothing but the unload's save writes to the drive
+while the agent runs.
 
 **The trace is no exception.** It touches no drive of the agent's machine: it streams
 through the weaver-admin service, held in RAM until Weaver Web takes it, on the

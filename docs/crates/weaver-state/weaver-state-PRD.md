@@ -431,7 +431,8 @@ organ is, per `weaver-agent-PRD` section 6.
 
 **One writer thread of the member appends each landed change to a file**, and nothing
 waits for it (`weaver-state-Spec` section 3.1). Landing a change still costs no wait on
-the drive.
+the drive, but for the one that begins a file: it waits once until the file is made. That
+is a run's first change, and the first after a save point taken while the agent runs.
 
 **The service engine is retired**, reversing the ruling of 2026-09-04 and its
 confirmation of 2026-09-30 on #38, on the operator's ruling of 2026-10-02, because
