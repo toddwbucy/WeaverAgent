@@ -1608,7 +1608,7 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `state.append`, `state.change`, `state.remove`, `state.clear` and `state.filtered`,
   naming `rule.<n>.kind`
   (`state-management-spec-16` TF-RULE and TF-WRITE). **`TRACE_KINDS` is the trace's
-  vocabulary as the floor holds it**, the thirty-eight spellings of `weaver-trace-Spec`
+  vocabulary as the floor holds it**, the thirty-nine spellings of `weaver-trace-Spec`
   section 3: `load`, `unload`, `session.closed`, `turn.started`, `turn.closed`,
   `flush`, `elision`, `refusal`, `message.system`, `message.user`,
   `message.assistant`, `message.tool_result`, `tool.call.started`,
@@ -1616,8 +1616,8 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `model.measurement`, `model.context`, `classify.request`, `classify.output`,
   `recall`, `message.restored`, `score`, `save_point`, `model.unrecovered_call`,
   `loop.ask`, `state.write`, `admin.act`, `turn.path`, `match`, `state.clear`,
-  `state.append`, `conversation.set`, `state.filtered`, `state.change` and
-  `state.remove`. Weaver Web checks a rule
+  `state.append`, `conversation.set`, `state.filtered`, `state.change`,
+  `state.remove` and `reply.ended`. Weaver Web checks a rule
   against this list before it lays one. The floor links no trace crate, so a test in
   `weaver-coordinator`, which links both, pins the list to the trace's kinds, and the
   harness judges each rule's kind again at the enter (`weaver-coordinator-Spec` section
@@ -2221,32 +2221,46 @@ pub struct TurnFrame {
 pub struct TurnRequest {
     pub text: String,
     pub role: Option<serde_json::Value>,
+    pub conversation: Option<String>,
+    pub person: Option<String>,
+}
+
+/// One line of the world's, by its one form or the other.
+pub enum WorldLine {
+    Request(TurnRequest),
+    Delivered { run: RunId, exchange: ExchangeId },
 }
 ```
 
-`octets` is the line's octets encoded base64, both directions, one
-definition per the charter. **`dialer` is the peer uid the gate read at accept**, as
-of the operator's ruling of 2026-10-06 (#1): present on every frame the gate carries
-inward, absent on a response, and absent from a line written without it so a frame
-of before the member still parses, per `weaver-coordinator-gate-contract` section 2.
-**`TurnRequest` is the request line as the
-harness parses it**, per `weaver-gate-world-contract` section 2: `text`, a string, and
-at most `role` beside it, each member once, decoded typed rather than read as a value
-because a value's map collapses a repeated member to its last spelling and would read
-`{"text":"x","role":"user","role":"system"}` as a `system` line; a repeated member,
-an unknown member and a missing `text` refuse by name, and `role` crosses as whatever
-the line wrote, `null` included, for the harness to refuse every value, naming it, the
-string `system` included: every `system` line is refused, from every dialer, on the
-operator's ruling of 2026-12-02, the system prompt entering state through admin's
-`install-state` verb (`weaver-admin-Spec`). The parse is `TurnRequest::parse`, which refuses a
+`octets` is the line's octets encoded base64, both directions, one definition per the
+charter. **`dialer` is the peer uid the gate read at accept**, as of the operator's
+ruling of 2026-10-06 (#1): present on every frame the gate carries inward, absent on a
+response, and absent from a line written without it so a frame of before the member
+still parses, per `weaver-coordinator-gate-contract` section 2. **`TurnRequest` is the
+request line as the harness parses it**, per `weaver-gate-world-contract` section 2:
+`text`, a string, and at most `role` beside it, each member once, decoded typed rather
+than read as a value because a value's map collapses a repeated member to its last
+spelling and would read `{"text":"x","role":"user","role":"system"}` as a `system` line;
+a repeated member, an unknown member and a missing `text` refuse by name, and `role`
+crosses as whatever the line wrote, `null` included, for the harness to refuse every
+value, naming it, the string `system` included: every `system` line is refused, from
+every dialer, on the operator's ruling of 2026-12-02, the system prompt entering state
+through admin's `install-state` verb (`weaver-admin-Spec`). **`conversation` and
+`person` are the request's two optional members** (`weaver-gate-world-contract` section
+2), on the operator's approval of 2026-12-29: each 1 to 64 bytes of ASCII letters,
+digits, `.`, `_` and `-`, the rule of `set_conversation`'s name, and any other value,
+`null` included, refuses the line by the member's name. **`WorldLine` is the line in
+either form**: an object with a `delivered` member and no other is the report, which
+carries `run` and `exchange` and nothing else, and every other object is read as a
+request, so a line that mixes the two refuses. **Specified, not yet built:** the two
+members, `WorldLine` and the report. The parse is `TurnRequest::parse`, which refuses a
 line that does not open an object before the typed decode, since serde reads a struct
-from an array by position and `["x","system"]` would otherwise read as a `system`
-line. Its refusal
-quotes serde's error text, which names an unknown member whole, through `echoed`: text
-carrying client content is quoted whole up to `ECHO_BOUND`, 256 octets, and past it
-cut on a character boundary with a marker naming the quoted text's full length
-(serde's whole message here, whose tail of column and expected members a long name
-pushes past the cut), so a refusal's close always fits the envelope it returns in
+from an array by position and `["x","system"]` would otherwise read as a `system` line.
+Its refusal quotes serde's error text, which names an unknown member whole, through
+`echoed`: text carrying client content is quoted whole up to `ECHO_BOUND`, 256 octets,
+and past it cut on a character boundary with a marker naming the quoted text's full
+length (serde's whole message here, whose tail of column and expected members a long
+name pushes past the cut), so a refusal's close always fits the envelope it returns in
 (#504). Beside it the floor holds `TOOL_ANSWER_LEAD`, 100 bytes, the most the harness
 sets before a tool's answer, which the gate leaves out of `tool-answer-bytes`
 (`weaver-coordinator-gate-contract` section 2). The encoding is RFC 4648 section 4's
@@ -3770,8 +3784,25 @@ pub enum TokenAnswer {
 /// reason field the trace would have to carry as prose.
 pub enum RefusalRecord {
     Decode { asked: TokenAsk, refusal: TokenRefusal },
-    Lifecycle { asked: LifecycleAsk, refusal: LifecycleRefusal },
+    Lifecycle {
+        asked: LifecycleAsk,
+        refusal: LifecycleRefusal,
+        exchange: Option<ExchangeId>,
+    },
     Classify { refusal: LabelRefusal },
+    World { case: WorldRefusal, exchange: ExchangeId },
+}
+
+/// Why a line of the world's was refused before any turn opened.
+#[serde(rename_all = "snake_case")]
+pub enum WorldRefusal {
+    Unreadable,
+    LoadRefused,
+    NoModel,
+    NoLoop,
+    PromptHole,
+    ReportOtherRun,
+    ReportUnknown,
 }
 
 /// Which ask a decode refusal answered, so the record says what was
@@ -3906,7 +3937,18 @@ nothing else**, which is unchanged by this act and is the whole of what such
 a refusal leaves behind. **That is a hole this act does not fill**, named
 here so a reader does not take the lifecycle arm as covering it.
 
-**The three arms are the seams that produce typed refusals**, per the
+**`World` is a line of the world's that opened no turn**, on the operator's approval of
+2026-12-29 of the gate table: it crossed the gate and so did its answer, and until then
+the record held neither. It names the exchange and the case, and never the line's text,
+which the reason sent back quotes in part. `unreadable` is a line that is neither a
+request nor a report, a `role` among them. `load_refused`, `no_model` and `no_loop` are
+the agent's state. `prompt_hole` stands beside the fault that names the hole.
+`report_other_run` and `report_unknown` are the refused reports
+(`weaver-coordinator-Spec` section 6.2, REPLY-ENDED). **`Lifecycle` carries `exchange`
+where the refusal answered a line**, the unload's refusals of waiting lines, and leaves
+it absent elsewhere. **Specified, not yet built:** the arm and the member.
+
+**The three arms before it are the seams that produce typed refusals**, per the
 inventory of 2026-08-22: the decode seam, the lifecycle seams which share
 one vocabulary, and the classify seam. The gate's `RaiseRefusal` is absent
 because it crosses no seam, reaching the harness as

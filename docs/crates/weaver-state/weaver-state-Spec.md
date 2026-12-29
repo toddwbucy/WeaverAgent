@@ -275,30 +275,32 @@ CREATE TABLE IF NOT EXISTS turn (
 );
 ```
 
-**A `turn` row lands with each `turn.started` that carries `conversation`**, in the
-same transaction as the event row, from the payload's `source`, `loop` and
-`conversation`, which the tee carries under
-every election (`weaver-trace-Spec` sections 3 and 11). `channel` is `source.route`, the
-matched route's `position`. `dialer` is `source.dialer`. `conversation` is the channel's
+**A `turn` row lands with each `turn.started` that carries `conversation`**, in the same
+transaction as the event row, from the payload's `source`, `loop` and `conversation`,
+which the tee carries under every election (`weaver-trace-Spec` sections 3 and 11).
+`channel` is `source.route`, the matched route's `position`. `dialer` is
+`source.dialer`. `conversation` is the one the request named, or else the channel's
 current conversation as the operator set it when the turn started, and `loop` is the
-loop's name. `conversation` is null on a channel with no conversation set, and
-`channel`, `dialer`, `conversation` and `loop` are null on Loop 0's own turn, which no
-source opened. **A `turn.started` without `conversation` lands no row**: it was written
-before the table stood (`weaver-trace-Spec` section 3), so the record's own marker
-decides, and no row is ever derived from an older event.
-So every history row reaches its turn's channel and conversation through `(run, turn)`,
-and a turnless event has neither. **The row rebuilds from the record alone**, from its
-`turn.started` by the same marker: its keys `run` and `turn` and its values `channel`,
-`dialer`, `conversation` and `loop`, so a rebuild stands what a restore holds, a save
-point taken before the table included: its turns' records carry no `conversation`, and
-it restores with an empty `turn` (section 4). `event_id` is not rebuilt: it is the
-store's own row number of the event, which turns on the election and on earlier
-retirements. **The save point carries `turn`**, on the
-operator's ruling of 2026-12-16 at 18:43 UTC, since a save point is the whole database
-serialized. **The current conversation of
-each channel is not a store row**: it is admin's setting, kept in the territory, and on
-the record as `conversation.set` (`weaver-admin-Spec` section 4, `weaver-trace-Spec`
-section 3). A restore empties it, as every act that may change the routes does.
+loop's name. **A `turn.started` without `source`, which every build below the loop
+contract's version 7 writes, lands `channel`, `dialer` and `loop` null.** The table
+holds no `person`: a rule of the operator's may copy it to a declared table
+(`state-management-spec-16`). `conversation` is null on a channel with no conversation
+set, and `channel`, `dialer`, `conversation` and `loop` are null on Loop 0's own turn,
+which no source opened. **A `turn.started` without `conversation` lands no row**: it was
+written before the table stood (`weaver-trace-Spec` section 3), so the record's own
+marker decides, and no row is ever derived from an older event. So every history row
+reaches its turn's channel and conversation through `(run, turn)`, and a turnless event
+has neither. **The row rebuilds from the record alone**, from its `turn.started` by the
+same marker: its keys `run` and `turn` and its values `channel`, `dialer`,
+`conversation` and `loop`, so a rebuild stands what a restore holds, a save point taken
+before the table included: its turns' records carry no `conversation`, and it restores
+with an empty `turn` (section 4). `event_id` is not rebuilt: it is the store's own row
+number of the event, which turns on the election and on earlier retirements. **The save
+point carries `turn`**, on the operator's ruling of 2026-12-16 at 18:43 UTC, since a
+save point is the whole database serialized. **The current conversation of each channel
+is not a store row**: it is admin's setting, kept in the territory, and on the record as
+`conversation.set` (`weaver-admin-Spec` section 4, `weaver-trace-Spec` section 3). A
+restore empties it, as every act that may change the routes does.
 
 **What lands typed is what
 the seam's vocabulary names**, per `weaver-coordinator-state-contract`'s Vocabulary

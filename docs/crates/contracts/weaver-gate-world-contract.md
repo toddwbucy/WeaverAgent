@@ -158,6 +158,37 @@ admin's `seed` verb, which stands a run under the `Seeding` binding with no gate
 role in its JSON rendering, quoted to at most 256 octets and marked where cut, and the
 connection stands.
 
+**A request may name its conversation and its person**, on the operator's approval of
+2026-12-29, each a member beside `text` and each optional:
+
+    {"text":"...","conversation":"garden","person":"pe-0123456789abcdef"}
+
+- Each is a string of 1 to 64 bytes of ASCII letters, digits, `.`, `_` and `-`. Any
+  other value refuses the line, naming the member.
+- **`conversation` wins over the channel's setting** (`weaver-admin-operator-contract`
+  section 8.19), which stands for a line that names none.
+- **`person` is the client's word.** The channel verifies the account that dials, and
+  many people stand behind one account, so the account answers for the name. A client
+  sends the key by which it knows the person, and never the person's own name: what it
+  sends stays on the record and in the agent's state.
+- **Neither admits anybody to anything**, and neither chooses the loop: section 1's
+  match stays on the verified peer alone. Neither is shown to the model by this page.
+
+**A line may be a report and not a request**, on the same approval. It says that the
+client holds a reply:
+
+    {"delivered":{"run":"<run>","exchange":{"opener":"gate","ordinal":5}}}
+
+`run` and `exchange` are the ones the reply's close carried (section 3). The line holds
+nothing else. It opens no turn, no loop meets it, and it is owed one answer as every
+line is. **Holding the reply is what it says**, and not that a person has read it. A
+client may send it on the connection the reply came by or on a new one, and a client
+that sends none is served as before.
+
+**Specified, not yet built:** a build that takes neither member and no report refuses a
+line that carries one, by the rule on an unknown member. A client sends them only to an
+agent whose build takes them.
+
 ## 3. What crosses out, and its format
 
 The turn's close: one JSON line per turn, carrying the response, or carrying the
@@ -177,9 +208,10 @@ nothing on the whole ones.
 it. The agent puts no answer into English, and a loop that answers in STE answers the
 client in STE (`state-management-spec-15` section 1).
 
-**A close is one of four kinds.** The agent's loop chooses `answered` or `ended`, or
-`stopped` by refusing its turn, since the end of a turn is the loop's to declare (the
-operator's ruling of 2026-12-02, `weaver-coordinator-loop-contract` section 0):
+**A close that answers a request is one of four kinds.** The agent's loop chooses
+`answered` or `ended`, or `stopped` by refusing its turn, since the end of a turn is the
+loop's to declare (the operator's ruling of 2026-12-02,
+`weaver-coordinator-loop-contract` section 0):
 
 - `answered`, carrying the response as `text`: the turn closed clean with a reply.
 - `ended`, carrying no response: the turn closed clean and the agent's loop chose to
@@ -198,6 +230,17 @@ operator's ruling of 2026-12-02, `weaver-coordinator-loop-contract` section 0):
   section 2's rules or the agent's state. An agent whose loop broke and whose fresh copy
   did not start answers `the agent's loop did not start`, naming no turn, and tries once
   more at the next request.
+
+**A report has two answers**, on the operator's approval of 2026-12-29: `noted`,
+`{"kind":"noted","exchange":{...}}`, where the record holds the reply's end, and
+`refused` with its `reason` where the report names another run, or a reply that this
+caller was not given or has reported before. A client sends no report of a `noted`.
+
+**Every close carries `exchange`**, on the same approval, the ID under which the line it
+answers crossed: `{"opener":"gate","ordinal":5}`, a `refused` close and a `noted` one
+included. It counts within the run. On a `refused` close it is the one thing by which
+the line can be found on the record. **Specified, not yet built:** no build writes
+`exchange` or answers `noted`.
 
 **A close that answers a turn names it, and names the run that turn belongs
 to**, per `weaver-gate-PRD` section 1, so a client can refer to a turn rather
@@ -221,7 +264,9 @@ refer.
 
 The crossing delivers and does not clock. A response returning through this socket
 belongs to a turn already closed in the record, per `basic-inference-loop` section 4,
-so a client that never receives its line has lost a delivery and not a turn.
+so a client that never receives its line has lost a delivery and not a turn. **Section
+2's report is how the record learns that a reply arrived.** Without it the record says
+that the reply went out, and no more.
 
 **One line in and one line out is the resting shape, and streaming is deferred.**
 Streaming, partial output, and whatever else elaborates the response path arrive when a
@@ -292,6 +337,11 @@ client needs them, as extensions to this page rather than replacements of it.
   recorded as a refusal carrying `NoResidency` (`weaver-admin-Spec` section 3, ruling
   (B) of 2026-10-09).
 - A line that does not parse is a refused turn, per section 2.
+- **A report that is late or lost costs the reply nothing.** One that comes during a
+  turn waits as a request does, and is recorded after that turn. One that was in when an
+  unload began is recorded and answered `noted` in the drain. One sent after the gate
+  stopped reading is never read, and one for a run that is over is refused. The reply
+  then has no end on the record, which reads "not known", and nothing sends it again.
 - A line that exceeds the Spec's bound with no delimiter found has left the
   framing, and the connection closes at that layer, below any turn: nothing
   was refused because nothing was ever a line. The bound is inclusive, a

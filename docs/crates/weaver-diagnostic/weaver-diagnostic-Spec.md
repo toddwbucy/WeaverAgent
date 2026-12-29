@@ -285,6 +285,12 @@ was absent too until 2026-09-26**, on the narrower ground the flush's presence l
 standing, the loop's grant then naming the flush and not the elision. The act that
 granted the loop the elision added the kind with its own argument, above.
 
+**`reply.ended` is absent, and `exchange` stands on no line of this record**, on the
+operator's approval of 2026-12-29 of the gate table. A replay raises no gate, so nothing
+crosses one: its `turn.closed` and its `refusal` leave the member out, as the serving
+shape allows, and a source's own exchange IDs are its record's and are not repeated
+here.
+
 **`residual.column` is carried because the diagnostic binding may ask past the fold**,
 per the operator's ruling of 2026-08-30, `weaver-spu-PRD` section 13.7 as amended, and
 the decode contract's third intermediate. One event per sampled position - each decode

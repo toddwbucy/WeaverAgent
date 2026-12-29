@@ -974,25 +974,25 @@ from: weaver-gate
 to: gate-line-bound-closes-the-connection
 ```
 
-**The client line's shape is this Spec's to fix, and it is fixed here.** The
-world contract delegates the field list to this page, the client being built
-against the format while the gate carries it unread: the shapes are stated
-here because the client reads this page, never because this crate does. A
-request is one JSON object with one required member, `text`, a string, the
-turn's content from the client's side. Roles are not the client's to name:
-the harness makes the text the turn's user message, per its Spec section
-6.2, so a client cannot claim the system position or any other, which is the
-injection this shape exists to refuse. An unknown member refuses the turn
-rather than being ignored, the no-extension rule the corpus applies to its
-own records applied at its mouth. A response is one JSON object whose `kind`
-names the close: `answered` carrying `text`, the assistant's canonical
-content, the record holding the verbatim beside it per `weaver-trace-PRD`
-section 3.2. `stopped` carrying `reason`, the stop reason in place of a
-response per the world contract. `refused` carrying `reason`, the answer a
-line earns when it does not parse as the request this paragraph fixes. The
-harness renders every one of them, per its guarantee in
-`weaver-coordinator-gate-contract` section 4, and their Rust representation is
-the harness's own.
+**The client line's shape is this Spec's to fix, and it is fixed here.** The world
+contract delegates the field list to this page, the client being built against the
+format while the gate carries it unread: the shapes are stated here because the client
+reads this page, never because this crate does. A request is one JSON object with one
+required member, `text`, a string, the turn's content from the client's side. Roles are
+not the client's to name: the harness makes the text the turn's user message, per its
+Spec section 6.2, so a client cannot claim the system position or any other, which is
+the injection this shape exists to refuse. Two optional members, `conversation` and
+`person`, and a second form of the line, the report `delivered`, are the world
+contract's (`weaver-gate-world-contract` section 2), and this crate reads none of them,
+as it reads nothing of a line. An unknown member refuses the turn rather than being
+ignored, the no-extension rule the corpus applies to its own records applied at its
+mouth. A response is one JSON object whose `kind` names the close: `answered` carrying
+`text`, the assistant's canonical content, the record holding the verbatim beside it per
+`weaver-trace-PRD` section 3.2. `stopped` carrying `reason`, the stop reason in place of
+a response per the world contract. `refused` carrying `reason`, the answer a line earns
+when it does not parse as the request this paragraph fixes. The harness renders every
+one of them, per its guarantee in `weaver-coordinator-gate-contract` section 4, and
+their Rust representation is the harness's own.
 
 What the merged contracts fixed before this act still binds: the relay reads
 no content, and a line that does not parse is refused by the harness with

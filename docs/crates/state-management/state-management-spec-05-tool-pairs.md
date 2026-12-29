@@ -61,6 +61,14 @@ VB-TOOLS). A pair whose statement is null opens with none. A statement named and
 filed is a recorded protocol refusal with no pair, never a guessed send. Reason: an
 executed request keeps the identity it opened with. [PAIR-1, CLASS-3, SEAM-2]
 
+**The gate table is not this Spec's pair.** On the operator's approval of 2026-12-29 the
+two lines of a call carry the exchange ID of the gate (`weaver-trace-Spec` section 3,
+`exchange`), and a table of the operator's own rules holds one row for each. It pairs
+what crossed the gate, a request and its reply included, and holds no call that was
+never sent. PAIR-OPEN's record is the call's life in the loop, a call that never crossed
+included. When this Spec is built, both stand on the line, and neither is derived from
+the other.
+
 PairStarted is {call_id,call_block,statement,lane,request,retry_of}, statement a
 StatementRef or null. PairLane is external or review. PairRequest is externally tagged
 external:{name:String,arguments:String} or
