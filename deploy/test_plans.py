@@ -21095,25 +21095,20 @@ class PurgeRecordTests(unittest.TestCase):
 
     def test_a_prefix_made_again_in_the_same_second_on_the_same_inode_is_kept(self):
         """#961: ext4 gives a folder made again at once the old inode, so
-        only the fraction of the birth time tells the two apart. The record
-        is given the new folder's own identity with another fraction, which
-        holds the reuse on every filesystem. Perturbation: read the birth
+        only the fraction of the birth time tells the two apart. The
+        recorded line of the folder that stands gets another fraction, which
+        is that reuse on every filesystem. Perturbation: read the birth
         time in whole seconds (`%W`), and the new folder goes."""
         box = self.box()
         self.assertEqual(self.run_purge(box, phases=3).returncode, 0)
         prefix = box / "opt/weaver"
-        reader = re.search(r"^path_identity\(\) \{.*\}$", self.script, re.M).group(0)
-        read = subprocess.run(["bash", "-c", reader + '\npath_identity "$1"', "-", str(prefix)],
-                              capture_output=True, text=True)
-        self.assertEqual(read.returncode, 0, read.stderr)
-        whole, dot, fraction = read.stdout.strip().partition(".")
-        other = whole + dot + "".join("1" if digit == "0" else "0" for digit in fraction)
         held = []
 
         def change(line):
             if not (line.startswith("held ") and line.endswith(f" {prefix}")): return line
+            whole, dot, fraction = line.split(" ", 2)[1].partition(".")
             held.append(line)
-            return f"held {other} {prefix}"
+            return f"held {whole}{dot}{''.join('1' if digit == '0' else '0' for digit in fraction)} {prefix}"
         self.rewrite_record(box, change)
         self.assertEqual(len(held), 1, held)
         ran = self.run_purge(box)
