@@ -391,6 +391,11 @@ pub struct Ports<'a> {
     /// (`weaver-trace-Spec` section 3, `exchange`), none on a turn that nobody
     /// asked for.
     came_by: Option<weaver_trace::Exchange>,
+    /// The conversation and the person that the turn's line names, for its
+    /// `turn.started` alone: neither goes to the loop or the model
+    /// (`weaver-coordinator-Spec` section 2.5).
+    line_conversation: Option<String>,
+    line_person: Option<String>,
     /// What every generation this seat runs carries, the run's own lent at
     /// the grant. `None` where the run opened no serving session.
     carried: Option<Carried>,
@@ -808,6 +813,8 @@ impl<'a> Ports<'a> {
             turn_context,
             line_origin: weaver_trace::Origin::External,
             came_by: None,
+            line_conversation: None,
+            line_person: None,
             carried,
             pass: None,
         }
@@ -1473,6 +1480,12 @@ impl<'a> Ports<'a> {
         self.came_by = exchange;
     }
 
+    /// The names the turn's line carried beside its text.
+    pub(crate) fn line_names(&mut self, conversation: Option<String>, person: Option<String>) {
+        self.line_conversation = conversation;
+        self.line_person = person;
+    }
+
     /// The turn's line is the operator's own.
     pub(crate) fn line_is_the_operators(&mut self) {
         self.line_origin = weaver_trace::Origin::Operator;
@@ -2116,7 +2129,10 @@ impl<'a> Ports<'a> {
                     request: request.to_owned(),
                     source: None,
                     loop_name: None,
-                    conversation: None,
+                    // Absent, not `null`, where the line names none: the
+                    // channel's setting is not yet written here.
+                    conversation: self.line_conversation.clone().map(Some),
+                    person: self.line_person.clone(),
                     exchange: self.came_by,
                 })),
             )

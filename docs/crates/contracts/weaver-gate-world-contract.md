@@ -185,12 +185,14 @@ line is. **Holding the reply is what it says**, and not that a person has read i
 client may send it on the connection the reply came by or on a new one, and a client
 that sends none is served as before.
 
-**Specified, not yet built:** `conversation` and `person`. A build that does not take a
-member, or takes no report, refuses a line that carries one, by the rule on an unknown
-member. **The client's own
-configuration for the agent says whether it sends them, and says no by default**, on the
-planning seat's answer of 2026-12-29: this page names no version, and a client does not
-find out by trying.
+**Specified, not yet built:** the channel's setting, which waits for the loop's code act
+D4b (`weaver-trace-Spec` section 3). Until then a turn whose line names no conversation
+is recorded with none.
+
+A build that does not take a member, or takes no report, refuses a line that carries
+one, by the rule on an unknown member. **The client's own configuration for the agent
+says whether it sends them, and says no by default**, on the planning seat's answer of
+2026-12-29: this page names no version, and a client does not find out by trying.
 
 ## 3. What crosses out, and its format
 
@@ -228,7 +230,12 @@ loop's to declare (the operator's ruling of 2026-12-02,
   loop's own number (`weaver-coordinator-loop-contract` section 2.2). A loop that broke answers `the agent's loop
   failed`, or the reason of what had halted the turn before it broke, such as the
   operator's stop or a refusal, and the agent serves the next request
-  (`weaver-coordinator-loop-contract` section 3.3, invariant 10).
+  (`weaver-coordinator-loop-contract` section 3.3, invariant 10). **An answer too long
+  for one message to the gate** answers `the answer is too long to send in one message`:
+  the turn closed clean, the record holds the answer whole, no part of it is sent, and
+  the agent serves the next request. **An answer of 8,108 bytes always fits**, whatever
+  the bytes and the names are, since JSON spells a control character in six. Of text that
+  JSON does not escape 48,650 bytes always fit, and 48,973 with the shortest names.
 - `refused`, carrying `reason`: the request was refused and its work never ran, by
   section 2's rules or the agent's state. An agent whose loop broke and whose fresh copy
   did not start answers `the agent's loop did not start`, naming no turn, and tries once

@@ -345,6 +345,7 @@ fn entered_run_on(
                     source: None,
                     loop_name: None,
                     conversation: None,
+                    person: None,
                     exchange: None,
                 })),
             )
@@ -3430,6 +3431,7 @@ fn a_save_point_after_the_tee_was_lost_is_refused() {
                     source: None,
                     loop_name: None,
                     conversation: None,
+                    person: None,
                     exchange: None,
                 })),
             )
@@ -12008,7 +12010,7 @@ fn the_runner_identity_is_the_grants_path_unchanged() {
 /// The text of a line that asks for a turn.
 fn asked_text(frame: &weaver_types::TurnFrame) -> Result<String, String> {
     match parse_line(frame)? {
-        Asked::Turn(text) => Ok(text),
+        Asked::Turn(request) => Ok(request.text),
         Asked::Report(report) => panic!("a report is no request: {report:?}"),
     }
 }
@@ -12252,6 +12254,189 @@ fn a_gate_that_dies_with_a_call_open_leaves_the_reply_failed() {
     );
 }
 
+/// **How long an answer always fits** (`weaver-gate-world-contract` section
+/// 3): the longest names, the largest numbers, a cut to name, and every byte
+/// one that JSON spells in six. Perturbation: one byte more, and it does not.
+#[test]
+fn an_answer_of_the_stated_length_always_fits() {
+    let exchange = ExchangeId {
+        opener: Opener::Gate,
+        ordinal: u64::MAX,
+    };
+    let (run, turn) = ("\"".repeat(128), format!("t-{}", u64::MAX));
+    let size = |text: String| {
+        let close = render_close_with_finish(
+            "answered",
+            "text",
+            &text,
+            Some((&TurnKey(turn.clone()), &weaver_types::RunId(run.clone()))),
+            Some("capacity"),
+        );
+        let envelope = OrganEnvelope {
+            exchange: exchange.clone(),
+            position: Position::Close,
+            payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(
+                close_of(&close, &exchange).0.as_bytes(),
+            )),
+        };
+        serde_json::to_vec(&envelope).expect("renders").len()
+    };
+    for (unit, most) in [("x", 48_650), ("\u{1}", 8_108)] {
+        assert!(
+            size(unit.repeat(most)) <= weaver_types::MAX_ENVELOPE_BYTES,
+            "{unit:?}"
+        );
+        assert!(
+            size(unit.repeat(most + 1)) > weaver_types::MAX_ENVELOPE_BYTES,
+            "{unit:?}"
+        );
+    }
+}
+
+/// **An answer that no message to the gate carries ends its turn and not the
+/// run** (`weaver-gate-world-contract` section 3, `weaver-coordinator-Spec`
+/// section 6.2, REPLY-ENDED). The longest answer that fits is sent whole. One
+/// byte more, and the dialer is told so in a stopped close that names the
+/// turn, the reply's end is `failed` and no report of it is taken, the record
+/// holds the answer, and the run stands. Perturbation: send the close as it is, and service ends.
+#[test]
+fn an_answer_too_long_for_one_message_stops_its_turn_and_the_run_goes_on() {
+    use std::os::fd::AsRawFd;
+
+    use nix::sys::socket::{
+        AddressFamily, MsgFlags, SockFlag, SockType, recv as sock_recv, send as sock_send,
+        socketpair,
+    };
+
+    let exchange = || ExchangeId {
+        opener: Opener::Gate,
+        ordinal: 1,
+    };
+    let close_with = |text: &str| {
+        serde_json::json!({
+            "exchange": exchange(), "kind": "answered", "run": "r-1", "text": text, "turn": "t-1",
+        })
+        .to_string()
+    };
+    let fits = |text: &str| {
+        let envelope = OrganEnvelope {
+            exchange: exchange(),
+            position: Position::Close,
+            payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(
+                close_with(text).as_bytes(),
+            )),
+        };
+        serde_json::to_vec(&envelope).expect("renders").len() <= weaver_types::MAX_ENVELOPE_BYTES
+    };
+    let longest = (0..weaver_types::MAX_ENVELOPE_BYTES)
+        .collect::<Vec<_>>()
+        .partition_point(|n| fits(&"x".repeat(*n)))
+        - 1;
+    assert_eq!(
+        longest, 48_973,
+        "the Spec states the number for the shortest names"
+    );
+
+    for length in [longest, longest + 1] {
+        let said = "x".repeat(length);
+        let (mut run, _spare, sink_path) = entered_run(None);
+        let (near, far) = socketpair(
+            AddressFamily::Unix,
+            SockType::SeqPacket,
+            None,
+            SockFlag::SOCK_CLOEXEC,
+        )
+        .expect("socketpair");
+        run.spu.as_mut().expect("the arm stands").decode = crate::channel::decode_from_owned(near);
+        let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
+        run.gate = Some(GateChannel {
+            channel: gate_end,
+            pid: nix::unistd::Pid::from_raw(i32::MAX),
+            last_word: crate::spawn::LastWord::quiet(),
+            granted: crate::tools::GrantedTools::of(true, None),
+        });
+        let gate_peer = gate_peer.into_channel();
+        let emission = said.clone();
+        let decode_peer = std::thread::spawn(move || {
+            let mut buf = vec![0u8; 65536];
+            let _ = sock_recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).expect("the append");
+            let raw = |text: &str| serde_json::value::RawValue::from_string(text.into()).unwrap();
+            let answer = weaver_types::TokenAnswer::Generated(weaver_types::Generation {
+                invalid_utf8: Vec::new(),
+                unrecovered: vec![],
+                content: vec![],
+                emission,
+                finish: weaver_types::Finish::Completed,
+                request: raw(r#"{"rendered":"r"}"#),
+                measurement: raw("{}"),
+                resident: 64,
+                capacity: 4096,
+                scale: None,
+            });
+            let bytes = serde_json::to_vec(&answer).unwrap();
+            sock_send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("the answer");
+            far
+        });
+        gate_peer
+            .send(&OrganEnvelope {
+                exchange: exchange(),
+                position: Position::Open,
+                payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(
+                    b"{\"text\":\"say much\"}",
+                )),
+            })
+            .expect("the frame sends");
+        let (echo, _echo_dir) = echo_arm();
+        run.loop_arm = Some(echo);
+        let (mut harness, _dir) = harness_entered(run);
+        let served = harness.serve_gate_wake(&mut None);
+        assert!(served.is_ok(), "{length}: the run goes on: {served:?}");
+        let _far = decode_peer.join().expect("the decode peer");
+        let answer = gate_peer.recv().expect("one close");
+        let weaver_types::Payload::Frame(frame) = answer.payload else {
+            panic!("a frame answers a frame");
+        };
+        let close = String::from_utf8(frame.octets().expect("canonical")).expect("utf8");
+        let ChannelState::Entered(run) = &harness.state else {
+            panic!("the run stands");
+        };
+        assert!(
+            run.gate.is_some() && run.spu.is_some(),
+            "no organ is taken for dead"
+        );
+        // Its end stands where it was not sent, so no report may add another.
+        assert_eq!(run.replies.len(), usize::from(length == longest));
+        drop(harness);
+        let record = crate::scratch::read_sink(&sink_path).expect("the sink");
+        let events_of = |kind: &str| -> Vec<serde_json::Value> {
+            let events = record
+                .lines()
+                .map(|line| serde_json::from_str(line).unwrap());
+            events
+                .filter(|e: &serde_json::Value| e["kind"] == kind)
+                .collect()
+        };
+        let ended = events_of("reply.ended");
+        if length == longest {
+            assert_eq!(close, close_with(&said));
+            assert!(ended.is_empty(), "{ended:?}");
+            continue;
+        }
+        assert_eq!(
+            serde_json::from_str::<serde_json::Value>(&close).expect("one object"),
+            serde_json::json!({
+                "exchange": exchange(), "kind": "stopped", "run": "r-1", "turn": "t-1",
+                "reason": "the answer is too long to send in one message",
+            })
+        );
+        assert_eq!(ended.len(), 1, "{ended:?}");
+        assert_eq!(ended[0]["payload"]["end"], "failed", "{}", ended[0]);
+        let closed = events_of("turn.closed");
+        assert_eq!(closed[0]["payload"]["close"], "clean", "{}", closed[0]);
+        assert!(record.contains(&said), "the record holds the answer whole");
+    }
+}
+
 /// The events of one kind that a sink holds, in order.
 fn events_in(sink_path: &crate::scratch::Scratch, kind: &str) -> Vec<serde_json::Value> {
     crate::scratch::read_sink(sink_path)
@@ -12442,4 +12627,114 @@ fn a_report_that_waits_at_a_graceful_unload_is_noted() {
     drop(run);
     assert_eq!(events_in(&sink_path, "reply.ended").len(), 2);
     assert_eq!(refusals_in(&sink_path).len(), 1, "the request alone");
+}
+
+/// An entered run with a gate and the echo loop, in a harness.
+fn harness_with_the_echo_loop() -> (
+    Harness,
+    OrganChannel,
+    OrganChannel,
+    [crate::scratch::Scratch; 3],
+) {
+    let (mut run, gate_peer, spare, sink_path) = run_with_a_gate();
+    let (echo, echo_dir) = echo_arm();
+    run.loop_arm = Some(echo);
+    let (coordination, coordination_dir) = test_listener();
+    let harness = Harness {
+        coordination,
+        organs: OrganBinaries {
+            loop_launch: None,
+            classify: None,
+            spu: "/nonexistent".into(),
+            gate: "/nonexistent".into(),
+        },
+        parameters: OrganParameters::default(),
+        state: ChannelState::Entered(Box::new(run)),
+        composer: Some(weaver_trace::LoopIdentity::compiled("test")),
+    };
+    (
+        harness,
+        gate_peer,
+        spare,
+        [sink_path, echo_dir, coordination_dir],
+    )
+}
+
+/// **A line's `conversation` and `person` are written on its own turn's
+/// `turn.started`, beside the exchange, and nowhere else**
+/// (`weaver-coordinator-Spec` section 2.5). The next line's turn holds its own
+/// names, and a line that names none leaves both members out. Neither reaches
+/// the loop or the model, so no other event holds them. Perturbations: do not
+/// hand the names to the seat, and the first turn holds neither; write an
+/// unnamed conversation as `null`, and the third turn holds the member; hand
+/// the loop the person with the text, and a message holds it too.
+#[test]
+fn a_lines_names_stand_on_its_own_turn_started_alone() {
+    let (mut harness, gate_peer, _spare, [sink_path, ..]) = harness_with_the_echo_loop();
+    for (ordinal, line) in [
+        (
+            1,
+            r#"{"text":"one","conversation":"garden","person":"pe-first"}"#,
+        ),
+        (
+            2,
+            r#"{"text":"two","conversation":"shed","person":"pe-second"}"#,
+        ),
+        (3, r#"{"text":"three"}"#),
+    ] {
+        let close = say_line(&mut harness, &gate_peer, ordinal, line.as_bytes());
+        assert_eq!(close["kind"], "answered", "{close}");
+    }
+    let opened = events_in(&sink_path, "turn.started");
+    assert_eq!(opened.len(), 3, "{opened:?}");
+    for (at, (conversation, person)) in [("garden", "pe-first"), ("shed", "pe-second")]
+        .into_iter()
+        .enumerate()
+    {
+        let payload = &opened[at]["payload"];
+        assert_eq!(payload["conversation"], conversation, "{payload}");
+        assert_eq!(payload["person"], person, "{payload}");
+        assert_eq!(payload["exchange"]["ordinal"], at + 1, "{payload}");
+    }
+    let unnamed = opened[2]["payload"].as_object().expect("a payload");
+    assert!(!unnamed.contains_key("conversation"), "{unnamed:?}");
+    assert!(!unnamed.contains_key("person"), "{unnamed:?}");
+    assert_eq!(unnamed["exchange"]["ordinal"], 3);
+    let sink = crate::scratch::read_sink(&sink_path).expect("the sink");
+    for name in ["garden", "pe-first", "shed", "pe-second"] {
+        assert_eq!(sink.matches(name).count(), 1, "{name}");
+    }
+}
+
+/// **A refused line leaves neither name on the record**: one whose name breaks
+/// the rule and one that carries a `role` beside good names each answer
+/// `refused` and open no turn (`weaver-gate-world-contract` section 2).
+/// Perturbations: admit any string as a name, and the first opens a turn; put
+/// the line's person in the role's refusal reason, and the reason holds it.
+#[test]
+fn a_refused_line_leaves_no_name_on_the_record() {
+    let (mut harness, gate_peer, _spare, [sink_path, ..]) = harness_with_the_echo_loop();
+    for (ordinal, line, named) in [
+        (
+            1,
+            r#"{"text":"hi","conversation":"no such","person":"pe-refused"}"#,
+            "conversation",
+        ),
+        (
+            2,
+            r#"{"text":"hi","role":"system","conversation":"attic","person":"pe-refused"}"#,
+            "system",
+        ),
+    ] {
+        let close = say_line(&mut harness, &gate_peer, ordinal, line.as_bytes());
+        assert_eq!(close["kind"], "refused", "{close}");
+        let reason = close["reason"].as_str().expect("a reason");
+        assert!(reason.contains(named), "{reason}");
+        assert!(!reason.contains("pe-refused"), "{reason}");
+    }
+    assert!(events_in(&sink_path, "turn.started").is_empty());
+    let sink = crate::scratch::read_sink(&sink_path).expect("the sink");
+    for name in ["no such", "attic", "pe-refused"] {
+        assert!(!sink.contains(name), "{name}");
+    }
 }

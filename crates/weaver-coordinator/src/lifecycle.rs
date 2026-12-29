@@ -89,15 +89,16 @@ fn connected_stream(sink: std::os::fd::BorrowedFd<'_>) -> bool {
 
 /// What a line of the world's asks of the coordinator loop.
 enum Asked {
-    /// A turn, over this text.
-    Turn(String),
+    /// A turn, over this request's text, under the names it carries.
+    Turn(weaver_types::TurnRequest),
     /// That a reply be recorded as held.
     Report(weaver_types::DeliveryReport),
 }
 
 /// The line's parse, per `weaver-gate-Spec` section 4. A report is a line of
 /// its own form (`weaver-gate-world-contract` section 2). A request is one JSON object,
-/// one `text` member, a string, and nothing beside it. **Every `system` line
+/// one `text` member, a string, and at most `conversation` and `person` beside
+/// it. **Every `system` line
 /// is refused** (`weaver-coordinator-Spec` section 6.1, the operator's ruling of
 /// 2026-12-02): a line carrying `role`, of any value, from any dialer, is a
 /// refused turn naming the role, the system prompt entering state through
@@ -114,7 +115,7 @@ fn parse_line(frame: &weaver_types::TurnFrame) -> Result<Asked, String> {
         weaver_types::WorldLine::Request(request) => request,
         weaver_types::WorldLine::Report(report) => return Ok(Asked::Report(report)),
     };
-    if let Some(role) = request.role {
+    if let Some(role) = &request.role {
         // The role's JSON rendering, quoted within the echo bound (#504): a
         // reason that quoted it whole could render the close past the organ
         // envelope on the way back to the gate.
@@ -123,7 +124,7 @@ fn parse_line(frame: &weaver_types::TurnFrame) -> Result<Asked, String> {
             weaver_types::echoed(&role.to_string())
         ));
     }
-    Ok(Asked::Turn(request.text))
+    Ok(Asked::Turn(request))
 }
 
 /// One response line, the kind-named close of `weaver-gate-Spec` section 4:
@@ -476,6 +477,10 @@ pub(crate) const ADAPTER_REFUSED: &str = "the loop named an adapter this agent d
 /// The stopped close of a turn whose loop broke with nobody stopping it
 /// (`weaver-gate-world-contract` section 3).
 const LOOP_FAILED: &str = "the agent's loop failed";
+
+/// The stopped close of a turn whose answer no message to the gate carries
+/// (`weaver-gate-world-contract` section 3).
+const ANSWER_TOO_LONG: &str = "the answer is too long to send in one message";
 
 /// The refusal of a message that found no loop and whose fresh copy did not
 /// start (`weaver-gate-world-contract` section 3).
@@ -1665,7 +1670,7 @@ impl Harness {
                 author_world_refusal(run, &exchange, weaver_types::WorldRefusal::Unreadable);
                 render_close("refused", "reason", &reason, None)
             }
-            Ok(Asked::Turn(text)) => 'turn: {
+            Ok(Asked::Turn(request)) => 'turn: {
                 // **A loop that is gone is replaced before the pass**, once
                 // for this message (`weaver-coordinator-loop-contract` section
                 // 3.3, invariant 10).
@@ -1765,13 +1770,14 @@ impl Harness {
                 );
                 ports.hold_leave(&mut run.leave, run.drain_bound);
                 ports.line_came_by(crate::authorship::crossing(&exchange));
+                ports.line_names(request.conversation, request.person);
                 // **The line's mark**: the operator's own where the gate read
                 // the operator's uid at the dialer, the world's for any other
                 // (`state-management-spec-15` VB-ORIGIN).
                 if frame.dialer == Some(run.operator) {
                     ports.line_is_the_operators();
                 }
-                let ran = arm.pass(&mut ports, &text);
+                let ran = arm.pass(&mut ports, &request.text);
                 let broken = arm.broken();
                 // The interrupt's instant anchors the leave this turn held.
                 let interrupted = ports.interrupted_at();
@@ -1901,21 +1907,21 @@ impl Harness {
         let (response, answered) = close_of(&response, &exchange);
         let reply = crate::authorship::crossing(&exchange);
         // None where the gate died in the turn and its death is met already.
-        let sent = run.gate.as_ref().map(|gate| {
-            gate.channel.send(&OrganEnvelope {
-                exchange,
-                position: Position::Close,
-                payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(
-                    response.as_bytes(),
-                )),
-            })
-        });
+        let carried = |close: &str| OrganEnvelope {
+            exchange: exchange.clone(),
+            position: Position::Close,
+            payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(close.as_bytes())),
+        };
+        let mut sent = run
+            .gate
+            .as_ref()
+            .map(|gate| gate.channel.send(&carried(&response)));
         // **A reply that could not be handed to the gate has its end**
         // (`weaver-coordinator-Spec` section 6.2, REPLY-ENDED), written before
         // the gate's death is met here. Latched on a failure (#116), read at
         // the next wake.
         let sent_whole = matches!(sent, Some(Ok(())));
-        if let (Some(turn), Some(exchange)) = (answered, reply)
+        if let (Some(turn), Some(exchange)) = (answered.clone(), reply)
             && !kept_as_sent(run, sent_whole, exchange.ordinal, &turn, frame.dialer)
         {
             let _ = run.author.author(
@@ -1930,6 +1936,16 @@ impl Harness {
                     report: None,
                 })),
             );
+        }
+        // **An answer too long for one message is told in words**
+        // (`weaver-gate-world-contract` section 3): the turn closed and the
+        // record holds the answer, so the run serves on.
+        if matches!(sent, Some(Err(ChannelFault::Truncated { .. })))
+            && let (Some(turn), Some(gate)) = (answered, run.gate.as_ref())
+        {
+            let named = Some((&TurnKey(turn), &run_ref));
+            let close = render_close("stopped", "reason", ANSWER_TOO_LONG, named);
+            sent = Some(gate.channel.send(&carried(&close_of(&close, &exchange).0)));
         }
         let (Some(sent), Some(gate)) = (sent, run.gate.as_ref()) else {
             return Ok(());
