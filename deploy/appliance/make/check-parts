@@ -351,15 +351,35 @@ report A8
 line B waits "the GPU driver and its route are the operator's"
 
 # ------------------------------------------------------------------ Part C
-# The install's own record and members, as WeaverAgent's install drafts of 2026-11-23 lay
-# them (deploy/install-carry.sh at 3a00dc19). These drafts are not merged.
+# The install's own record and members, as WeaverAgent's deploy/install-carry.sh lays them.
+# The programs are bootstrap-stack.sh's MEMBERS and the shell, and the loop runner's files
+# are loop-grant.sh's LOOP_FILES and the grant. deploy/test_plans.py holds the two lists
+# equal to these. An image without the launcher or the runner's folder loads no loop.
 grep -qE '^carry = .' -- "$R/etc/weaver/stack/install-tuple" 2>/dev/null || M+=("the install's record, /etc/weaver/stack/install-tuple")
-for b in worker weaver-admin weaver-gate weaver-spu weaver-state weaver-admin-service busybox; do
+for b in worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service weaver-runner busybox; do
     [ -f "$R/opt/weaver/bin/$b" ] && [ -x "$R/opt/weaver/bin/$b" ] || M+=("/opt/weaver/bin/$b")
 done
 [ -f "$R/opt/weaver/bin/busybox.applets" ] || M+=("/opt/weaver/bin/busybox.applets")
 owned /opt/weaver/bin root 755; owned /opt/weaver/lib root 755; owned /opt/weaver/deploy root 755
-report C1 "rests on install drafts that are not merged"
+loop=/opt/weaver/lib/weaver-loop
+owned "$loop" root 755; owned "$loop-pycache" root 755
+for f in runner.py weaver_board.py grant; do owned "$loop/$f" root 644 file; done
+[ -z "$(ls -A -- "$R$loop-pycache" 2>/dev/null)" ] || M+=("the folder $loop-pycache, empty")
+# The grant names the machine's Python, its libraries and its digest at the install. A Python
+# updated since leaves a grant the launcher refuses at every load, so each path must stand
+# and the digest must be the interpreter's of today.
+if [ -f "$R$loop/grant" ]; then
+    read -r word digest path < <(grep '^interpreter ' -- "$R$loop/grant" 2>/dev/null)
+    if [ "${word:-}" != interpreter ] || [ -z "${path:-}" ]; then M+=("the loop grant, naming an interpreter")
+    elif [ ! -f "$R$path" ] || [ "$(sha256sum <"$R$path" 2>/dev/null | cut -c1-64)" != "$digest" ]; then
+        M+=("the loop grant's interpreter $path, as it was at the install")
+    fi
+    while read -r word path; do
+        case $word in execute | read) [ -f "$R$path" ] ;; beneath) [ -d "$R$path" ] ;; *) true ;; esac \
+            || M+=("the loop grant's $path")
+    done < <(grep -E '^(execute|read|beneath) ' -- "$R$loop/grant" 2>/dev/null)
+fi
+report C1
 
 line C2 waits "where the agents' folder stands is the operator's, through issue 54"
 line C3 waits "the model's way onto the models disk is the operator's"
@@ -574,7 +594,7 @@ report H4 "the presets leave SSH off"
 # enabled, as the walk's W2 assumes.
 lacking systemctl "NetworkManager.service, enabled" || [ "$(unit_state NetworkManager.service)" = enabled ] || M+=("NetworkManager.service, enabled")
 report I1 "NetworkManager is enabled, read in place of nmcli"
-line I2 waits "the base firewall policy is the operator's"
+line I2 waits "the firewall is active in any released image, by the operator's words of 2026-12-28, and is left open while we develop"
 sel=$(sed -n 's/^SELINUX=//p' "$R/etc/selinux/config" 2>/dev/null | head -n 1)
 line I3 waits "whether SELinux stays enforcing is the operator's (48 a). Its config reads ${sel:-nothing}"
 # I4: crashes leave a journal record and no core (the hand-made parts, section 2)

@@ -51,19 +51,20 @@ carries the other half and says it declares those five nowhere.
 **Edition and toolchain.** Edition 2024 on the pinned nightly, no nightly feature
 used.
 
-**The dependency set is two crates and one internal one.** `serde` with `derive`,
-`serde_json` with `raw_value` for splicing the harness's pre-rendered message
-payloads without re-encoding them, and `weaver-traits` for the message model the
-replayed contributions carry, which the contract's vocabulary clause draws.
+**The dependency set is two external crates and no internal one.** `serde` with
+`derive`, and `serde_json` with `raw_value` for splicing the harness's pre-rendered
+message payloads without re-encoding them. The message model those payloads carry is
+the harness's to draw, per the contract's vocabulary clause, so `weaver-traits` is not
+linked, and the manifest test refuses any crate of the workspace.
 
 **This crate does not link `weaver-trace`, and the negative is an election rather than
 an accident.** It is not the no-internal-dependency claim the floor Specs and
 `weaver-analysis-Spec` section 1 ground in apex section 5.1, and it carries no edge for
-that reason: this crate holds an internal dependency, `weaver-traits` above, so what is
-claimed here is the absence of one particular link and the reason is the counterpart
-relation rather than the socket invariant. The two records share a form and not a type:
-the canonical form of `weaver-trace-Spec` section 2 is this record's by the charter's
-own naming, and following a rule is not linking its author. Linking it would buy nothing
+that reason: what is claimed here is the absence of one particular link, and the reason
+is the counterpart relation rather than the socket invariant. The two records share a
+form and not a type: the canonical form of `weaver-trace-Spec` section 2 is this
+record's by the charter's own naming, and following a rule is not linking its author.
+Linking it would buy nothing
 this crate needs, that crate's `Kind` being exhaustive and closed against the kinds a
 replay authors, and would cost the counterpart relation the charter rests on, a
 mechanism that depended on its twin being a submodule of it in all but name.

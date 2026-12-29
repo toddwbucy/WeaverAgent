@@ -497,12 +497,19 @@ complete() {
     printf 'NAME="Fedora Linux"\nVERSION_ID=45\nVARIANT_ID=cloud\n' >"$r/etc/os-release"
     printf '/bin/sh\n/bin/bash\n/usr/bin/bash\n' >"$r/etc/shells"
     printf 'sudo\ncoreutils\nrootfiles\n' >"$w/packages"
-    # part C, as the install drafts lay it
+    # part C, as install-carry.sh lays it
     mkdir -p "$r/opt/weaver/bin" "$r/opt/weaver/lib" "$r/opt/weaver/deploy" "$r/etc/weaver/stack" "$r/etc/weaver/admin"
-    for p in worker weaver-admin weaver-gate weaver-spu weaver-state busybox weaver-admin-service; do
+    for p in worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-runner busybox weaver-admin-service; do
         printf '#!/bin/sh\nexit 0\n' >"$r/opt/weaver/bin/$p"; chmod 0755 "$r/opt/weaver/bin/$p"
     done
     echo "sh ls" >"$r/opt/weaver/bin/busybox.applets"
+    mkdir -p "$r/opt/weaver/lib/weaver-loop" "$r/opt/weaver/lib/weaver-loop-pycache" "$r/usr/lib64/python3.99"
+    for p in runner.py weaver_board.py; do echo "# $p" >"$r/opt/weaver/lib/weaver-loop/$p"; done
+    echo "loop interpreter" >"$r/usr/bin/python3.99"; chmod 0755 "$r/usr/bin/python3.99"
+    echo "loader" >"$r/usr/lib64/loop-loader.so"; echo "library" >"$r/usr/lib64/loop-library.so"
+    printf 'weaver-loop-grant 1\ninterpreter %s /usr/bin/python3.99\nexecute /usr/lib64/loop-loader.so\nread /usr/lib64/loop-library.so\nbeneath /usr/lib64/python3.99\npycache /opt/weaver/lib/weaver-loop-pycache\n' \
+        "$(sha256sum <"$r/usr/bin/python3.99" | cut -c1-64)" >"$r/opt/weaver/lib/weaver-loop/grant"
+    chmod 0755 "$r/opt/weaver/lib/weaver-loop" "$r/opt/weaver/lib/weaver-loop-pycache"; chmod 0644 "$r/opt/weaver/lib/weaver-loop/"*
     printf 'carry = 0000000000000000000000000000000000000000000000000000000000000000\n' >"$r/etc/weaver/stack/install-tuple"
     cat >"$r/opt/weaver/deploy/program_check.py" <<'PY'
 import os
@@ -939,6 +946,15 @@ mutate I8 "no address lines script is missing" 'rm root/etc/NetworkManager/dispa
 mutate I8 "an address lines script that others may write is missing" 'chmod 0775 root/etc/NetworkManager/dispatcher.d/50-weaver-address' 'the file /etc/NetworkManager/dispatcher.d/50-weaver-address, owned by root, mode 0755'
 mutate I8 "an address lines script that differs from this one is missing" 'echo "# changed" >>root/etc/NetworkManager/dispatcher.d/50-weaver-address' "the same as this repository's walk/address-issue"
 mutate C1 "no weaver-admin-service is missing" 'rm root/opt/weaver/bin/weaver-admin-service' '/opt/weaver/bin/weaver-admin-service'
+mutate C1 "no loop launcher is missing" 'rm root/opt/weaver/bin/weaver-loop-launch' '/opt/weaver/bin/weaver-loop-launch'
+mutate C1 "no tool runner is missing" 'rm root/opt/weaver/bin/weaver-runner' '/opt/weaver/bin/weaver-runner'
+mutate C1 "no loop runner is missing" 'rm root/opt/weaver/lib/weaver-loop/runner.py' 'the file /opt/weaver/lib/weaver-loop/runner.py'
+mutate C1 "no loop grant is missing" 'rm root/opt/weaver/lib/weaver-loop/grant' 'the file /opt/weaver/lib/weaver-loop/grant'
+mutate C1 "a pycache folder that holds a file is missing" 'touch root/opt/weaver/lib/weaver-loop-pycache/x' 'the folder /opt/weaver/lib/weaver-loop-pycache, empty'
+mutate C1 "a loop grant with no interpreter is missing" 'sed -i /^interpreter/d root/opt/weaver/lib/weaver-loop/grant' 'the loop grant, naming an interpreter'
+mutate C1 "a Python updated after the install is missing" 'echo later >>root/usr/bin/python3.99' "the loop grant's interpreter /usr/bin/python3.99, as it was at the install"
+mutate C1 "a library the loop grant names and the image lacks is missing" 'rm root/usr/lib64/loop-library.so' "the loop grant's /usr/lib64/loop-library.so"
+mutate C1 "a Python library folder the image lacks is missing" 'rmdir root/usr/lib64/python3.99' "the loop grant's /usr/lib64/python3.99"
 mutate D5 "no weaver-admin account is missing" 'sed -i "/^weaver-admin:/d" root/etc/passwd' 'the account weaver-admin'
 mutate D5 "a weaver-admin account with a login shell is missing" 'sed -i "s|^weaver-admin:x:984:984::/:/usr/sbin/nologin|weaver-admin:x:984:984::/:/bin/bash|" root/etc/passwd' 'the account weaver-admin, with no login shell, not /bin/bash'
 mutate E "pairing/admin that is not root's is missing" 'echo "$r/etc/weaver-web/pairing/admin 982" >>owners' 'the folder /etc/weaver-web/pairing/admin, owned by root, mode 0700'

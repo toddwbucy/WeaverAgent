@@ -1880,7 +1880,6 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
- "weaver-traits",
 ]
 
 [[package]]
