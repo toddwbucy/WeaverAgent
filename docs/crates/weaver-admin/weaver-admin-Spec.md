@@ -2969,8 +2969,10 @@ standard input. In order:
 2. **A request no adopt took is removed.** Where the key, or the kept request beside it
    at `<gate-con-key>.request`, stands with no config, each is removed, so the new
    request replaces it.
-3. **The command runs as root**: `gate-con request --key-file <gate-con-key> --group
-   weaver-gatecon`. Weaver Web's command makes the key into a new file of gate-con's
+3. **The command runs as root, and gains no privilege by an exec** (`no_new_privs`):
+   `gate-con request --key-file <gate-con-key> --group weaver-gatecon`. It must be root
+   today, for one reason: the key is root's file in a folder that root alone writes, and
+   gate-con's account, which reads it by its group, must not be able to replace it. Weaver Web's command makes the key into a new file of gate-con's
    group at mode 0640, before the first key byte is written, and prints one `request`
    line. Any other end refuses `GateRefused` `request`, naming its exit and its reason,
    and a key it left is removed.
@@ -6956,17 +6958,28 @@ today.
 
 ### 12.3 The starts
 
-**Specified, not yet built:** each start below names the domain it wants: the child
-writes it before it starts the program. Our programs set `no_new_privs`, and SELinux
-otherwise starts the child in its parent's domain, silently, once domains are enforced.
-With the name given, a missing rule refuses the start, and the refusal says in plain
-words which program and which rule. Where SELinux is off, nothing is written. The policy
-rule each start needs is `allow <parent> <child>:process2 nnp_transition`.
+**Each start below names the domain it wants**, so that a missing rule is refused. Our
+programs set `no_new_privs`, and SELinux otherwise starts the child in its parent's
+domain, silently, once domains are enforced. The parent writes the name for its next
+exec, starts the child, which takes the name with the credentials it is forked with, and
+clears it. One function of the floor does the three (`weaver_types::domain`). A refusal
+says in plain words which program, from which domain into which, and which rules the
+start needs: `allow <parent> <child>:process transition` and `allow <parent>
+<child>:process2 nnp_transition`.
 
-Two starts stay in their parent's domain, the worker's of the loop's launcher and the
-runner's of its Python. They name it all the same and need no such rule. **A child that
-closes itself in with Landlock writes the name first**, since its own rules would refuse
-the write.
+**A parent that runs in no domain of ours names nothing**, and its child starts as
+before: SELinux is off, the module is not loaded, or the program lies in a folder that
+takes no label of ours. The act that enforces a domain says what a start in no domain of
+ours is then.
+
+The worker's start of the loop's launcher stays in the worker's domain. It names it all
+the same and needs no such rule. The runner's Python stays in the runner's domain too,
+and the runner names nothing: its own walls reach no such file, and no other domain is
+wanted. **The launcher closes itself in with Landlock before it becomes Python**, so it
+writes the name first, since its own rules would refuse the write.
+
+**Specified, not yet built:** the worker's starts, of the model's program, the
+classifier, the gate and the launcher.
 
 | Parent | Children |
 | --- | --- |

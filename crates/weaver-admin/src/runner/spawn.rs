@@ -396,7 +396,9 @@ pub(crate) fn spawn(start: RunnerStart<'_>) -> std::io::Result<std::process::Chi
             drop_to_runner(uid, gid)
         });
     }
-    command.spawn()
+    weaver_types::domain::start_in(weaver_types::domain::Domain::Runner, binary, || {
+        command.spawn()
+    })
 }
 
 /// **The readiness wait** (contract section 8.4): up to `bound` for one

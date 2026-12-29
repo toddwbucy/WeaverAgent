@@ -963,6 +963,7 @@ pub struct WorkerStart<'a> {
 /// its standard streams: the run lock at 9.
 pub fn spawn_worker(start: WorkerStart<'_>) -> std::io::Result<std::process::Child> {
     use std::os::unix::process::CommandExt;
+    use weaver_types::domain::{Domain, start_in};
     let lock = high(start.run_lock.raw())?;
     let lock_raw = lock.as_raw_fd();
     let (uid, gid) = (start.uid, start.gid);
@@ -1004,7 +1005,7 @@ pub fn spawn_worker(start: WorkerStart<'_>) -> std::io::Result<std::process::Chi
             crate::inventory::drop_to(uid, &[gid as nix::libc::gid_t])
         });
     }
-    command.spawn()
+    start_in(Domain::Agent, start.binary, || command.spawn())
 }
 
 /// The worker's argument vector, per section 6: the coordination socket,

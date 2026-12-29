@@ -1238,7 +1238,14 @@ fn stand_state_member(
             arm_member_end(raw_member_end)
         });
     }
-    let spawned = member.spawn().is_ok();
+    use weaver_types::domain::{Domain, start_in};
+    let spawned = match start_in(Domain::State, &binary, || member.spawn()) {
+        Ok(_) => true,
+        Err(why) => {
+            diag!("weaver-admin: the state member does not start: {why}");
+            false
+        }
+    };
     // This side's copy of the member's end closes either way: the member
     // holds the armed number, and a spawn that failed leaves no holder, the
     // harness end below then reading as the closed pair it is.
@@ -2667,7 +2674,10 @@ fn run_load(
             cgroup.run_procs().as_raw_fd()
         },
     })
-    .map_err(|_| LifecycleRefusal::BindFailed)?;
+    .map_err(|why| {
+        diag!("weaver-admin: the worker does not start: {why}");
+        LifecycleRefusal::BindFailed
+    })?;
     standing.forked = true;
     standing.run_lock = Some(run_lock);
 

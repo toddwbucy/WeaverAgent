@@ -486,8 +486,11 @@ pub(crate) fn run_bounded(
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
-    let mut child = command
-        .spawn()
+    let program = std::path::PathBuf::from(command.get_program());
+    let mut child =
+        weaver_types::domain::start_in(weaver_types::domain::Domain::GateCon, &program, || {
+            command.spawn()
+        })
         .map_err(|e| NotRan::Started(format!("the command does not run ({e})")))?;
     let group = child.id() as i32;
     let kill = |child: &mut std::process::Child| {
@@ -740,6 +743,7 @@ pub(crate) fn request(keys: &Keys, who: &Enrollment) -> Result<LifecycleAnswer, 
         .arg(&keys.key)
         .arg("--group")
         .arg(&who.group_name);
+    no_new_privileges(&mut command);
     let ran = match run_bounded(command, who.bound) {
         Ok(ran) => ran,
         Err(NotRan::Bound(why)) => {
@@ -1109,6 +1113,16 @@ fn make_run_folder(
     Ok(run)
 }
 
+/// **The command gains no privilege by an exec**, `gate-con request` too,
+/// which runs as root.
+fn no_new_privileges(command: &mut std::process::Command) {
+    use std::os::unix::process::CommandExt as _;
+    // SAFETY: prctl is async-signal-safe and allocates nothing.
+    unsafe {
+        command.pre_exec(|| nix::sys::prctl::set_no_new_privs().map_err(std::io::Error::from));
+    }
+}
+
 /// **The command runs as gate-con's account**: no new privileges, then, as
 /// root, the account's groups, gid and uid; a process that is neither root
 /// nor already the account does not run the command at all.
@@ -1116,17 +1130,14 @@ fn as_account(command: &mut std::process::Command, who: &Enrollment) {
     use std::os::unix::process::CommandExt as _;
     let uid = who.account_uid;
     let groups: Vec<nix::libc::gid_t> = who.account_groups.clone();
-    // SAFETY: prctl, geteuid and the drop's three calls are
-    // async-signal-safe and allocate nothing, and the group set is built
-    // before the fork.
+    no_new_privileges(command);
+    // SAFETY: geteuid and the drop's three calls are async-signal-safe and
+    // allocate nothing, and the group set is built before the fork.
     unsafe {
-        command.pre_exec(move || {
-            nix::sys::prctl::set_no_new_privs().map_err(std::io::Error::from)?;
-            match nix::unistd::geteuid().as_raw() {
-                0 => crate::inventory::drop_to(uid, &groups),
-                euid if euid == uid => Ok(()),
-                _ => Err(std::io::Error::from(Errno::EPERM)),
-            }
+        command.pre_exec(move || match nix::unistd::geteuid().as_raw() {
+            0 => crate::inventory::drop_to(uid, &groups),
+            euid if euid == uid => Ok(()),
+            _ => Err(std::io::Error::from(Errno::EPERM)),
         });
     }
 }
