@@ -30,7 +30,7 @@ use weaver_spu::decoder::backend::{DecodeFault, TokenId};
 use weaver_spu::decoder::session::{
     CancelPoll, FieldSink, PositionedSinks, SamplerBuild, StopCondition, Stopped,
 };
-use weaver_spu::emission::{PieceBuffer, Step};
+use weaver_spu::emission::{Emission, PieceBuffer, Step};
 use weaver_spu::family;
 use weaver_spu::readout::ReadoutElection;
 use weaver_spu::residency::{Headroom, Residency, Resident, StopSet};
@@ -381,6 +381,7 @@ fn render_measurement(
     blocks: Option<&weaver_spu::decoder::backend::Blocks>,
     input_tokens: &[TokenId],
     generated: &weaver_spu::decoder::session::Generated,
+    token_bytes: Option<&[u64]>,
     delta_text_len: usize,
 ) -> String {
     let mut measurement = serde_json::json!({
@@ -394,6 +395,11 @@ fn render_measurement(
             "decode_ns": generated.decode_ns.to_string(),
         },
     });
+    // What each drawn token wrote of the recorded text, absent where the two
+    // do not agree, per Spec section 6.
+    if let Some(counts) = token_bytes {
+        measurement["output_token_bytes"] = serde_json::json!(counts);
+    }
     // Absent rather than empty, per Spec section 6: an unproduced reading
     // emits no member at all, the absence itself being the report, which is
     // the same discipline the record's own serialization carries.
@@ -958,7 +964,11 @@ fn serve_decode(
                 // sections 6 and 9 (#493): bytes that are not UTF-8 are the
                 // model's and are kept, and only the engine's failure to
                 // render a piece faults.
-                let (emission, invalid_utf8) = match resident.emission(&generated.tokens) {
+                let Emission {
+                    text: emission,
+                    invalid_utf8,
+                    token_bytes,
+                } = match resident.emission(&generated.tokens) {
                     Ok(converted) => converted,
                     Err(fault) => {
                         eprintln!("{}", decode_fault_line(&fault));
@@ -981,6 +991,7 @@ fn serve_decode(
                     ran.blocks(),
                     &delta_tokens,
                     &generated,
+                    token_bytes.as_deref(),
                     delta_text.len(),
                 );
                 let measurement = match serde_json::value::RawValue::from_string(measurement) {
@@ -1280,7 +1291,11 @@ fn serve_decode(
                 // Only a complete path reaches emission parsing and measured
                 // generation construction. A later Cancel answers at rest.
                 // The same conversion and mark as a generation's (#493).
-                let (emission, invalid_utf8) = match resident.emission(&path_tokens) {
+                let Emission {
+                    text: emission,
+                    invalid_utf8,
+                    token_bytes,
+                } = match resident.emission(&path_tokens) {
                     Ok(converted) => converted,
                     Err(fault) => {
                         eprintln!("{}", decode_fault_line(&fault));
@@ -1303,6 +1318,7 @@ fn serve_decode(
                     ran.blocks(),
                     &delta_tokens,
                     &generated,
+                    token_bytes.as_deref(),
                     rendered.len(),
                 );
                 let measurement = match serde_json::value::RawValue::from_string(measurement) {
