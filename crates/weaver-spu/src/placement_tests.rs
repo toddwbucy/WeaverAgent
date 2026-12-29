@@ -441,6 +441,7 @@ mod device {
                 standing.session().blocks(),
                 &prepared.tokens,
                 &generated,
+                None,
                 prepared.rendered.len(),
             ))
             .unwrap();
