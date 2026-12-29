@@ -10,6 +10,7 @@
 //! 2026-08-19, shaped by its first asker per the charter's cell - the
 //! context-injection loop, whose one ask is the session's shape.
 
+pub mod changes;
 pub mod engine;
 mod filter;
 pub mod save_point;

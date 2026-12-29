@@ -8847,7 +8847,7 @@ fn a_lost_channel_with_no_hang_up_ends_service_and_tears_nothing_down() {
         socketpair,
     };
 
-    let (mut run, _spare, _sink) = entered_run(None);
+    let (mut run, _spare, sink_path) = entered_run(None);
     let (near, far) = socketpair(
         AddressFamily::Unix,
         SockType::SeqPacket,
@@ -8929,6 +8929,12 @@ fn a_lost_channel_with_no_hang_up_ends_service_and_tears_nothing_down() {
         panic!("the serve loop, not this wake, unwinds the run");
     };
     assert!(run.spu.is_some(), "the SPU is not torn down as dead");
+    drop(harness);
+    // The turn closed and its reply went nowhere (section 6.2, REPLY-ENDED).
+    let record = crate::scratch::read_sink(&sink_path).expect("the sink");
+    let count = |kind: &str| record.matches(&format!(r#""kind":"{kind}""#)).count();
+    let counts = (count("turn.closed"), count("reply.ended"));
+    assert_eq!(counts, (1, 1), "{record}");
 }
 
 /// **An organ's death met with the record broken ends service, tearing
@@ -10304,6 +10310,23 @@ fn gate_dies_with_a_call_open(tag: &str, granted: bool) {
             "closed killed by the fault once tools/ was contained"
         },
         "{death}"
+    );
+    // **The reply has one end, whether service goes on or not** (section 6.2,
+    // REPLY-ENDED), after the turn's close.
+    let at = |kind: &str| -> Vec<usize> {
+        let of = |(i, e): (usize, &serde_json::Value)| (e["kind"] == kind).then_some(i);
+        events.iter().enumerate().filter_map(of).collect()
+    };
+    let (closed, ended) = (at("turn.closed"), at("reply.ended"));
+    assert_eq!((closed.len(), ended.len()), (1, 1), "{events:?}");
+    assert!(closed[0] < ended[0], "{events:?}");
+    assert_eq!(
+        events[ended[0]]["payload"],
+        serde_json::json!({
+            "exchange": events[closed[0]]["payload"]["exchange"],
+            "turn": events[closed[0]]["turn"],
+            "end": "failed",
+        })
     );
 }
 
