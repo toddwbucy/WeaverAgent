@@ -686,12 +686,6 @@ plan "laid $LOOP_DIR ($LOOP_FILES grant) and $LOOP_PYCACHE"
 # the moment it has a name.
 for f in "${LIBS[@]}"; do install_library "$f" "$PREFIX/lib/${f##*/}"; done
 plan "installed ${#LIBS[@]} library files and links"
-for p in "${CONNECTOR_LAY[@]}"; do
-  [ "${p%/*}" = "$CONNECTOR_BIN" ] || continue
-  lay_connectors "$BUILT" "$REPO/deploy/units" "$p" || die "$p could not be laid"
-  plan "installed $p"
-done
-connectors_stand "$CONNECTOR_FILES" "$CONNECTOR_BIN" || die "a connector is not the one this run built (named above)"
 printf '%s\n%s\n' "$PREFIX/lib" "$CUDA_LIB_DIR" | sudo tee "$LDSO_CONF" >/dev/null
 sudo chmod 0644 "$LDSO_CONF"
 sudo ldconfig
@@ -733,6 +727,14 @@ w gate-con-binary "$CONNECTOR_BIN/gate-con"
 printf '%s\n' "$CONNECTOR_FILES" | sudo tee "$STACK/$CONNECTOR_RECORD" >/dev/null
 sudo chmod 0644 "$STACK/$CONNECTOR_RECORD"
 plan "$CONNECTOR_RECORD: ${CONNECTOR_BIN} and $ADMIN_UNIT_DIR, $(wc -l <<<"$CONNECTOR_FILES") files by digest"
+# **The connectors, once the record names them**: a run that ends part way
+# leaves no file of ours that decommission.sh does not know.
+for p in "${CONNECTOR_LAY[@]}"; do
+  [ "${p%/*}" = "$CONNECTOR_BIN" ] || continue
+  lay_connectors "$BUILT" "$REPO/deploy/units" "$p" || die "$p could not be laid"
+  plan "installed $p"
+done
+connectors_stand "$CONNECTOR_FILES" "$CONNECTOR_BIN" || die "a connector is not the one this run built (named above)"
 [ -z "$MODELS_ROOT" ] || w models-root "$MODELS_ROOT"
 sudo install -d -o root -g root -m 0755 "$ADMIN_BASE"
 plan "admin base $ADMIN_BASE (empty)"

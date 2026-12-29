@@ -7758,14 +7758,17 @@ esac
 
     def test_bootstrap_lays_the_connectors_and_records_them(self):
         """**bootstrap-stack.sh judges what stands at the plan**, before its
-        first sudo, lays the programs, then writes the record's two keys, and
-        lays the units after it. Perturbation: judge after the credential, or
-        drop a key, and the order fails."""
+        first sudo, writes the record's two keys, then lays the programs, so a
+        run that ends part way leaves no file that decommission.sh does not
+        know, and lays the units last. Perturbation: judge after the
+        credential, drop a key, or lay before the record, and the order
+        fails."""
         text = (DEPLOY / "bootstrap-stack.sh").read_text()
         at = [text.index(s) for s in (
             'connector_judge "$CONNECTOR_FILES" "" || die "$CONNECTOR_WHY"', "sudo -n true 2>/dev/null",
-            'connectors_stand "$CONNECTOR_FILES" "$CONNECTOR_BIN"', "w agent-directory",
-            'w gate-con-binary "$CONNECTOR_BIN/gate-con"', 'sudo tee "$STACK/$CONNECTOR_RECORD"',
+            "w agent-directory", 'w gate-con-binary "$CONNECTOR_BIN/gate-con"',
+            'sudo tee "$STACK/$CONNECTOR_RECORD"', 'lay_connectors "$BUILT" "$REPO/deploy/units" "$p" || die',
+            'connectors_stand "$CONNECTOR_FILES" "$CONNECTOR_BIN"',
             "# The connectors' units, laid and neither enabled nor started", "enable_admin_service $ADMIN_UNITS",
             '"$LOOP_DIR" "$CONNECTOR_BIN")')]
         self.assertEqual(at, sorted(at))
@@ -9846,8 +9849,9 @@ esac
         refused("admin-con", why="it is not the same")
         paths["admin-con"].unlink()
         paths["admin-con"].write_bytes(self.connectors()[paths["admin-con"]])
-        paths["admin-con"].chmod(0o775)
-        refused("admin-con", why="it is not the same")
+        for mode in (0o775, 0o700):
+            paths["admin-con"].chmod(mode)
+            refused("admin-con", why="it is not the same")
         paths["admin-con"].chmod(0o755)
         unit = paths["weaver-web-gate-con@.path"]
         unit.parent.mkdir(exist_ok=True)
@@ -10325,6 +10329,51 @@ esac
         self.assertIn(f"another install laid {path}, which this stack brings itself, and it is not the same", result.stderr)
         self.assertEqual(path.read_text(), "another")
         self.assertFalse([c for c in self.calls() if c[:1] == ["sudo"]], self.calls())
+
+    def test_an_update_refuses_a_connectors_folder_another_could_write(self):
+        """**The connectors' folder and the units' are judged at the plan**
+        (connector_judge), as admin judges what root trusts: one that a group
+        or others can write is refused before any sudo, sticky or not, and so
+        is an open folder above a connectors' folder that does not stand yet.
+        Perturbation: judge the files alone, and each case installs."""
+        folder, units = Path(self.env["WEAVER_CONNECTOR_BIN"]), Path(self.env["WEAVER_UNIT_DIR"])
+        units.mkdir(parents=True, exist_ok=True)
+        folder.mkdir(parents=True)
+        for place, mode, named in ((folder, 0o775, folder), (folder, 0o1777, folder), (units, 0o1777, units),
+                                   (folder.parent, 0o1777, folder)):
+            with self.subTest(place=place, mode=oct(mode)):
+                if place == folder.parent:
+                    folder.rmdir()
+                self.log.unlink(missing_ok=True)
+                place.chmod(mode)
+                result = self.run_script("update-stack.sh", "--install")
+                place.chmod(0o755)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(f"the connectors go in {named}, and ", result.stderr)
+                self.assertFalse([c for c in self.calls() if c[:1] == ["sudo"]], self.calls())
+                shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+
+    def test_an_update_rolls_back_where_a_connector_does_not_stay_up(self):
+        """**A connector that ran must run after its restart** (admin_settled):
+        one that exits at once, or that systemd restarts in the settle, rolls
+        the update back, naming it, and the old files stand again.
+        Perturbation: take try-restart's own answer alone, and the update
+        reports success."""
+        unit = "weaver-web-gate-con@a.service"
+        self.install_connectors()
+        result = self.library_install(CONNECTOR_BUILD="b", UNITS=f"{unit} loaded active running x\n")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for how in ({"UNIT_STATE": f"{unit}=failed"}, {"RESTARTS_GROW": unit}):
+            with self.subTest(how=how):
+                shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+                self.install_connectors()
+                self.env = {k: v for k, v in self.env.items() if k not in ("UNIT_STATE", "RESTARTS_GROW")} | how
+                result = self.run_script("update-stack.sh", "--install")
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("one of them does not stay up", result.stderr)
+                self.assertIn(unit, result.stderr)
+                for path, body in self.connectors().items():
+                    self.assertEqual(path.read_bytes(), body, path)
 
     def test_an_update_that_fails_puts_the_connectors_back(self):
         """**A rolled-back update leaves the connectors as they stood**: those
@@ -17614,6 +17663,7 @@ class CarrySetTests(unittest.TestCase):
             ("lib/sub is neither a file nor a link", lambda: (self.set / "lib" / "sub").mkdir()),
             ("is not a name of printable ASCII", lambda: (self.set / "deploy" / "a b").write_text("x")),
             ("the set holds no connectors/gate-con", lambda: (self.set / "connectors" / "gate-con").unlink()),
+            ("the set holds no connectors/admin-con", lambda: (self.set / "connectors" / "admin-con").unlink()),
             ("connectors/other is not one of the connectors",
              lambda: ((self.set / "connectors" / "other").write_text("x"), (self.set / "connectors" / "other").chmod(0o755))),
             ("connectors/gate-con is not a file of mode 0755", lambda: (self.set / "connectors" / "gate-con").chmod(0o644)),

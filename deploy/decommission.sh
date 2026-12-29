@@ -378,8 +378,8 @@ for u in "${UNITS[@]}"; do
   [ "$st" = active ] && ACTIVE_UNITS+=("$u")
 done
 [ ${#UNITS[@]} -gt 0 ] || plan "no weaver-worker@ units"
-# **Each agent's gate-con instances** (weaver-admin-Spec section 4): Weaver
-# Web's units, which create-agent.sh enabled from Weaver Web's template. An
+# **Each agent's gate-con instances** (weaver-admin-Spec section 4), which
+# create-agent.sh enabled from the template that the stack laid. An
 # agent has them where one is loaded or its `.path` is enabled, stopped and
 # unloaded or not, and both its `.path` and its `.service` are recorded with
 # the units above, so the purge disables and stops the pair, a service the

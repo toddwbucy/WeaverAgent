@@ -2334,7 +2334,7 @@ if admin_systemd; then
   # left as it is.
   if [ ${#CONNECTOR_LAY[@]} -gt 0 ]; then
     CONNECTORS_RESTARTED=1
-    restart_connectors || rollback "systemctl refused to restart the connectors that run"
+    restart_connectors || rollback "systemctl refused to restart the connectors that run, or one of them does not stay up, named above"
     printf '  restarted the connectors where they ran\n'
   fi
 else

@@ -2999,7 +2999,7 @@ console asks them through the service after a loop lands
   from the agent's creation, since the inventory refuses a declaration whose
   `allowed-uids` name a uid outside it (section 6), and the access rule names gate-con's
   uid from the creation on. Before an adopt gate-con holds the door and no config, so its
-  unit does not start. **Neither starts a unit**: gate-con's units are Weaver Web's install's,
+  unit does not start. **Neither starts a unit**: gate-con's units are the stack's install's,
   a `.path` unit watching the config with `PathExists=` starting gate-con's service when
   the config appears (the planning seat's decision of 2026-11-30, its activation named
   2026-12-01).

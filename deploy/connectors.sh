@@ -73,10 +73,24 @@ connector_files() {
 # where a file is another's, with CONNECTOR_WHY saying which and what to do.
 # **The two programs go together**: one alone, laid by no install of ours, is
 # refused even where it is the right one, since it is half of another's.
+# **The two folders are judged first**, each at the nearest directory that
+# stands: held closed by root, by the caller's `held_closed`, and written by no
+# group or other, since another principal that can write there could swap a
+# program that a unit starts, or claim its name.
 connector_judge() {
-  local want path have said ours what="it is not the same"
+  local want path have said ours mode at bad what="it is not the same"
   local -a strange=() alone=()
   CONNECTOR_LAY=() CONNECTOR_KEPT=() CONNECTOR_WHY=""
+  for path in "$CONNECTOR_BIN" "$ADMIN_UNIT_DIR"; do
+    at=$path
+    while [ ! -e "$at" ] && [ ! -L "$at" ]; do at=$(dirname -- "$at"); done
+    bad=$(held_closed "$at") || { CONNECTOR_WHY="the connectors go in $path, and $bad is not held closed by root. Nothing was changed"; return 1; }
+    mode=$(stat -L -c '%a' -- "$at" 2>/dev/null) || mode=777
+    if (( 8#$mode & 8#022 )); then
+      CONNECTOR_WHY="the connectors go in $path, and another principal can make names in $at. Nothing was changed"
+      return 1
+    fi
+  done
   while read -r want path; do
     if [ ! -e "$path" ] && [ ! -L "$path" ]; then
       CONNECTOR_LAY+=("$path")
@@ -88,8 +102,11 @@ connector_judge() {
       have=${have%% *}
     fi
     [ -z "$have" ] || ! grep -qxF -- "$have $path" <<<"$2" || ours=1
-    said=$(stat -c '%u %a' -- "$path" 2>/dev/null) || said="0 777"
-    if [ "$have" = "$want" ] && [ "${said%% *}" = 0 ] && (( (8#${said#* } & 8#022) == 0 )); then
+    # The mode is the one it is laid with: an account that may not read or run
+    # it could not start it.
+    if [ "${path%/*}" = "$CONNECTOR_BIN" ]; then mode=755; else mode=644; fi
+    said=$(stat -c '%u %a' -- "$path" 2>/dev/null) || said=""
+    if [ "$have" = "$want" ] && [ "$said" = "0 $mode" ]; then
       CONNECTOR_KEPT+=("$path")
       [ "$ours" = 1 ] || [ "${path%/*}" != "$CONNECTOR_BIN" ] || alone+=("$path")
     elif [ "$ours" = 1 ]; then
@@ -139,9 +156,14 @@ lay_connectors() {
 
 # **restart_connectors**: every agent's connector that runs is restarted, after
 # systemd has read the units again. systemctl takes the pattern itself and names
-# only units it holds, so a box where none runs is left as it is.
+# only units it holds, so a box where none runs is left as it is. **Each that ran
+# must still run after a settle** (admin_settled, deploy/admin-service.sh): a
+# program that exits at once is a refused step.
 restart_connectors() {
-  sudo systemctl try-restart 'weaver-web-gate-con@*.service' 'weaver-web-admin-con@*.service'
+  local -a ran=() units=('weaver-web-gate-con@*.service' 'weaver-web-admin-con@*.service')
+  mapfile -t ran < <(systemctl list-units --state=active --no-legend --plain "${units[@]}" 2>/dev/null | awk '{print $1}')
+  sudo systemctl try-restart "${units[@]}" || return 1
+  [ ${#ran[@]} -eq 0 ] || admin_settled "${ran[@]}"
 }
 
 # **connectors_stand FILES [FOLDER]**: 0 where each file of FILES, or of FILES in
