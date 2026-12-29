@@ -932,10 +932,13 @@ is built the load and the rebuild stand as stated above.
 
 ### 3.1 The changes file
 
-**Specified, not yet built:** on the operator's approval of 2026-12-29, state's changes
-reach the drive while the agent runs. No build writes a changes file. Until the code
-lands, holdings reach the drive only as a save point, and an unclean stop loses every
-change since the latest published one.
+**On the operator's approval of 2026-12-29, state's changes reach the drive while the
+agent runs.** The state member does what this section says where its opener asks for it,
+by the member `changes` (`weaver-coordinator-state-contract` section 3). **Specified,
+not yet built:** the asking, the `load` event's members, `show`, and `turn.closed` under
+every election. Until those land no build writes a changes file, holdings reach the
+drive only as a save point, and an unclean stop loses every change since the latest
+published one.
 
 **Memory first, then one queue.** A change lands in the state member's memory as
 section 4 states. Then the change itself, as it came to state, which is the line the
@@ -946,29 +949,38 @@ is written, never the whole state again. The writer judges nothing: it writes wh
 landed, and a change that did not land joins no queue.
 
 **The file stands in the state member's own room and names the save point it follows**,
-by that save point's SHA, or none where the run began with no save point. Each change in
-it has its length and a checksum. **A mark at its head says how far the drive has
-confirmed the file**, written after each sync. A change past the mark that is short or
-fails its checksum is a torn end: the drive never confirmed it, and it is dropped with
-all that follows it. One before the mark is damage, and stops the load. **A save point
-taken while the agent runs starts a new file**, which follows that one and holds the
-changes landed after it. The older file is removed once the new save point is read back
-and compared.
+by that save point's SHA, or none where the run began with no save point. Its name is
+`changes-<n>`, `n` one more than the highest that stands. It is begun at the run's first
+change, so a run that changes nothing leaves none. It is made under another name and
+then given its own, so no file ever stands with half a header. Each change in it has its
+length and a checksum. **A mark at its head says how far the drive has confirmed the
+file**, written after each sync. A change past the mark that is short or fails its
+checksum is a torn end: the drive never confirmed it, and it is dropped with all that
+follows it. One before the mark is damage, and stops the load. **A save point taken
+while the agent runs starts a new file**, which follows that one and holds the changes
+landed after it, those between its taking and its acknowledgement included. The older
+file is removed once the new save point is read back and compared.
 
-**At unload** the queue empties, the whole state is saved as a save point as section 3
-states, and the save point is read back. Its SHA must equal the one in memory. A
-difference stops the unload, and it says so in plain words. The changes file is removed
-only after the two are equal.
+**At unload** the whole state is saved as a save point as section 3 states, and the save
+point is read back from the drive. Its SHA must equal the one in memory. A difference
+stops the unload, and it says so in plain words. The changes file is removed only after
+the two are equal. **A member that ends first writes what waits**, for at most 20
+seconds, so a worker that dies alone loses nothing. It then removes a file that holds no
+finished turn, since no load would land any of it.
 
 **At a load after a crash** the newest save point is loaded. Then the changes file is
 landed again if it follows that save point, by the same code that landed each change the
 first time. It stops at the last finished turn: changes after the last `turn.closed` are
 not landed, so the model is never handed half a turn. The half turn stays on the trace.
 **The file is then cut at that place, and the run goes on adding to it**, so a second
-crash lands no half turn either. An older save point that the operator names is loaded
-without the changes file, and so is one that the file does not follow: a new file is
-begun, and the old one stands beside it until the next save point is read back and
-compared. There is no other machinery for crashes. **`turn.closed` crosses the tee under
+crash lands no half turn either. What the operator's rules and the appends answered in
+the ended run is on its record, so none of it is held for the new one.
+
+**Only the newest file is ever landed.** A save point that the operator names is loaded
+without it, and so is one that the file does not follow: a new file is begun, and the
+old one stands beside it until the next save point is read back and compared. The turns
+in the old one were given up when the operator named the save point, so they never come
+back. There is no other machinery for crashes. **`turn.closed` crosses the tee under
 every election**, as its envelope at least, so that the end of a turn is always there to
 stop at (`weaver-trace-Spec` section 11 takes this in the act that builds it).
 
@@ -989,7 +1001,8 @@ save point at that load.
 **A drive that stops or is slow** does not stop the agent. Admin's `show` says how far
 behind the drive is, as the bytes that wait and the age of the oldest. Past 64 MB
 waiting, the writer stops for that run and says so, since a file with a hole is worth
-nothing.
+nothing. It stops the same way where a landing fails, since what follows stands over a
+gap. What the file holds by then is whole, and the next save point begins a new one.
 
 **An install writes no changes file.** A `Seeding` run ends in a save point of its own.
 It loads what stands before it as every load does, a crash's file included, and removes
@@ -1030,8 +1043,9 @@ The invariants, in every state:
 - A load lands the file only over the save point that the file names, and only up to
   the last finished turn.
 
-This section states no instrument yet. Each invariant's test is written in the act that
-builds it. The contents of the agent's files are a later act's.
+The instruments are the tests of `changes.rs`, `changes/keeping.rs` and
+`tests/changes.rs` in this crate, each perturbation named beside its test. The contents
+of the agent's files are a later act's.
 
 ## 4. The ingest and the serve
 
