@@ -254,3 +254,71 @@ sql = """
 SELECT name, value, amount, at, origin FROM working
 WHERE place = :place ORDER BY name LIMIT :most"""
 translate_returns = false
+
+# The list /find shows of the notes, the newest first. `note` is the first 200 characters
+# and `length` the whole's, so the loop can say where it was cut. `below` counts the notes
+# under `before`, and `total` all of them.
+[[query]]
+name = "notes"
+purpose = "The notes below a number, the newest first, each with its beginning."
+words = ["notes", "list"]
+statement = "SELECT"
+parameters = [
+  { name = "before", type = "integer" },
+  { name = "most", type = "integer" },
+  { name = "caller", type = "text" },
+]
+most_rows = 20
+sql = """
+SELECT id, at, origin, substr(note, 1, 200) AS note, length(note) AS length,
+       (SELECT count(*) FROM notes WHERE id < :before) AS below,
+       (SELECT count(*) FROM notes) AS total
+FROM notes WHERE id < :before AND :caller <> '' ORDER BY id DESC LIMIT :most"""
+translate_returns = false
+
+[[query]]
+name = "note"
+purpose = "One note, whole, by its number."
+words = ["note", "open"]
+statement = "SELECT"
+parameters = [
+  { name = "number", type = "integer" },
+  { name = "caller", type = "text" },
+]
+most_rows = 1
+sql = """
+SELECT id, at, origin, note FROM notes WHERE id = :number AND :caller <> ''"""
+translate_returns = false
+
+# A query over a table that is written to selects its `origin`. A place has many rows,
+# and `origin` is that of one of them.
+[[query]]
+name = "working_places"
+purpose = "The places of the working data, each with how many things it holds."
+words = ["places", "working"]
+statement = "SELECT"
+parameters = [
+  { name = "most", type = "integer" },
+  { name = "caller", type = "text" },
+]
+most_rows = 64
+sql = """
+SELECT place, count(*) AS things, origin FROM working
+WHERE :caller <> '' GROUP BY place ORDER BY place LIMIT :most"""
+translate_returns = false
+
+[[query]]
+name = "working_thing"
+purpose = "One thing of the working data, by its place and its name."
+words = ["working", "thing"]
+statement = "SELECT"
+parameters = [
+  { name = "place", type = "text" },
+  { name = "name", type = "text" },
+  { name = "caller", type = "text" },
+]
+most_rows = 1
+sql = """
+SELECT place, name, value, amount, at, origin FROM working
+WHERE place = :place AND name = :name AND :caller <> ''"""
+translate_returns = false

@@ -63,26 +63,47 @@ a schema an agent can grow in. Beside that loop's tables it declares `working` f
 data, the eight vocabulary tables, and `queries`. They stand empty but for `queries`: a
 schema is laid once, so a table left out can never be added.
 
-### The /find command
+### The lines Chat answers itself
 
-`/find` is the first of the base tools: a verb, a noun and the rest. The loop runs a
-prepared query and answers with its own text. It asks for no decode, so the model never
-sees the line or the answer, and no later search finds them.
+`/find`, `/add`, `/change` and `/remove` are the first of the base tools: a verb, a noun
+and the rest. The loop runs a prepared query or one of the schema's writes and answers
+with its own text. It asks for no decode, so the model never sees the line or the
+answer, and no later search of the conversations finds them.
 
-| Line | What it shows |
+| Line | What it does |
 | --- | --- |
-| `/find conversations` | The newest 15 conversations: number, date, exchanges, subject |
-| `/find conversations before 9` | The 15 before number 9 |
-| `/find conversations locker code` | The exchanges that hold the words, as `/remember` searches them, `yesterday`, `last week` and `since 2026-12-20` included |
-| `/find conversation 3` | Conversation 3, as much as fits one answer |
+| `/find conversations` | Shows the newest 15 conversations: number, date, exchanges, subject |
+| `/find conversations before 9` | Shows the 15 before number 9 |
+| `/find conversations locker code` | Shows the exchanges that hold the words, as `/remember` searches them, `yesterday`, `last week` and `since 2026-12-20` included |
+| `/find conversation 3` | Shows conversation 3, as much as fits one answer |
 | `/find conversation 3.15` | The same from its exchange 15 on |
+| `/find notes` | Shows the newest 15 notes: number, date, beginning |
+| `/find notes before 30` | Shows the 15 before number 30 |
+| `/find notes locker code` | Shows the notes that hold the words, 6 at most |
+| `/find note 7` | Shows note 7 whole |
+| `/add note The locker code is 7194.` | Keeps a note, and answers with its number |
+| `/change note 7 The locker code is 7195.` | Gives note 7 another text, and shows the old and the new |
+| `/remove note 7` | Takes note 7 out, and shows what it said |
+| `/find working` | Shows the places of the working data, and how many things each holds |
+| `/find working inventory` | Shows what one place holds |
+| `/add working inventory, lamp, 2, brass` | Adds a thing to a place. A thing that is there is left as it is |
+| `/change working inventory, lamp, 3` | Gives a thing another amount or value |
+| `/remove working inventory, lamp` | Takes a thing out of a place |
 
+- **What is written is kept at the next save, which is at the unload. A crash before
+  that loses it.**
+- A working line's parts are split at commas: the place, the name, then an amount where
+  the third part is a whole number, and the value, which is all that follows and may
+  hold commas. A part a change leaves out stays as it was. A place and a name are at
+  most 200 characters each, and are matched exactly.
+- A removed note's number is not given again.
 - A conversation is one load of the agent. Its number is its place in the record, the
   oldest 1, and never changes.
-- A mark of punctuation at the end of a line counts for nothing.
-- What the model wrote before a closing `</think>` is left out, as Chat leaves it out of
-  its answers.
-- Any other line that begins with `/find` gets the list of these forms. So does one that
-  begins with `/add`, `/change` or `/remove`, which are not built, so that the model
-  never answers such a line as if it had kept something.
-- `tools/find-check/` proves the command on a real agent.
+- A mark of punctuation at the end of a `find` or `remove` line counts for nothing. An
+  `add` or `change` line keeps the last full stop of a note or a value, and drops that of
+  a place or a name.
+- What the model wrote before a closing `</think>` is left out of a conversation, as
+  Chat leaves it out of its answers.
+- Any other line that begins with one of the four verbs gets the list of these forms, so
+  that the model never answers such a line as if it had kept something.
+- `tools/find-check/` proves `/find conversations` on a real agent.
