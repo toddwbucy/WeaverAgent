@@ -1,9 +1,9 @@
 # weaver-harness / weaver-spu - contract
 
 **Status:** MERGED. In `main` and the source of truth. Written with
-`weaver-spu-PRD` as one act, per apex section 10. It governs the coordination seam
-only, which is the residency half of what this pair will eventually agree on. The
-exchanges that carry work arrive with the token workflow.
+`weaver-spu-PRD` as one act, per apex section 10. It governs the residency seam only,
+which is the residency half of what this pair agrees on. The exchanges that carry work
+are `weaver-harness-spu-decode-contract`'s and `weaver-harness-spu-classify-contract`'s.
 
 **Date filed:** 2026-07-31
 **Document ID:** `weaver-harness-spu-contract`
@@ -28,8 +28,8 @@ how any of it is encoded is the Spec's.
 an exchange. That is not a feature this seam happens to have, it is what makes the SPU
 an organ under apex section 5.4, which requires a domain and a two-initiator channel
 with the harness, both properties and not either. This pass charters the exchanges the
-harness opens. The direction the SPU opens is the fault it raises, and its case set is
-deferred with the workflow that produces faults, per section 8.
+harness opens. The direction the SPU opens is the fault it raises, which
+`weaver-harness-spu-decode-contract` carries, its case set closed as section 8 says.
 
 **This document draws its channel from `weaver-organ-channel` rather than describing
 one.** The mechanics of an organ channel, the envelope, the exchange as the unit, what
@@ -364,7 +364,7 @@ run yet for a fault to belong to, which is the same rule `weaver-admin-harness-c
 section 4 applies to a fault before ready. The refusal is the harness's report, not the
 SPU's answer. After the aggregate is answered, the death is a fault the worker survived,
 authored to the stream as the `fault` event per the fault-carrier ruling of
-2026-08-01, its case set deferred per section 8.
+2026-08-01, its case set closed as section 8 says.
 
 **A release that cannot be confirmed is reported unconfirmed.** The harness does not
 synthesize a release from a closure and does not retry one. The release comes before
@@ -494,10 +494,8 @@ crate's register and the authoritative list under G5.
 - `weaver-harness-PRD` section 4. The decode seam resolves through this contract and
   gains no record in that charter, because the organ declares.
 
-**What this document does not close, and the corpus is waiting on it.** The
-fault-carrier ruling of 2026-08-01 made the `fault` event the fault's shape, and
-its case set closes when the organs that can raise a fault have charters naming
-what they raise, `weaver-spu-PRD` first among them, per that charter's section 10.
-This pass charters the residency half of this seam and not the run, so the exit
-condition is unmet and stays unmet. Stated here rather than left to a reader who
-checks.
+**What this document did not close, and where it closed.** The fault-carrier ruling
+of 2026-08-01 made the `fault` event the fault's shape, and its case set waited on the
+organs that can raise a fault having charters naming what they raise, `weaver-spu-PRD`
+first among them, per that charter's section 10. `weaver-types-Spec` section 6 records
+the case set as closed.

@@ -70,14 +70,14 @@ prose because a citation is what it is.
 keeps the old tree's Specs out of the Spec pass. Where a question of fact about
 the old tree mattered, the fact is cited as a fact and decides nothing.
 
-**What this Spec can settle is bounded by what is chartered, and the bound is not
-a gap.** The token workflow and the tool workflow are unchartered, so the decode
-exchanges, the turn ingress traffic, the per-model assembly layer, and tool
-dispatch defer here with their settlers named, the same half-chartered discipline
-the SPU and gate charters run on. What is fully specifiable today is the
-lifecycle interior of loop 0, trace authorship, and the descriptor custody that
-protects the record, which is the spine of the deliverable rather than its
-leftovers.
+**What this Spec could settle at its cut was bounded by what was chartered, and
+the bound was not a gap.** The token workflow and the tool workflow were
+unchartered then, so the decode exchanges, the turn ingress traffic, the
+per-model assembly layer, and tool dispatch deferred here with their settlers
+named, the same half-chartered discipline the SPU and gate charters ran on. What
+was fully specifiable first was the lifecycle interior of loop 0, trace
+authorship, and the descriptor custody that protects the record, which is the
+spine of the deliverable rather than its leftovers.
 
 ## 1. The crate
 
@@ -90,24 +90,34 @@ leftovers.
     src/authorship.rs  trace authorship, section 4
     src/assembly.rs    prompt assembly's deterministic floor, section 5
     src/tools.rs       the granted tool result, section 6
+    src/tools_cgroup.rs  the worker's part of the agent's cgroup, section 2.2
     src/engine.rs      loop 1's seat, the extension seam, sections 6 and 6.1
+    src/contexts.rs    the session's contexts as the harness keeps them, section 6
+    src/seat.rs        the seat a loop composes against, section 2.5
+    src/loop_arm.rs    the run's standing loop, section 2.5
+    src/loop_relay.rs  the relay over the loop's pair, section 2.5
     src/state.rs       the state seam's ask end, section 6
+    src/state_change.rs  a loop's change of a declared table's row, section 6
+    src/filtered.rs    what the operator's rules landed, section 4
+    src/flow.rs        the service's two flow lines, section 4
+    src/lifecycle_table.rs  the in-run event and organ-death tables, section 8
+    src/open_evidence.rs  the check of the SPU's open evidence
     src/replay.rs      the diagnostic replay loop, section 6.2
     src/failure.rs     the failure vocabulary, section 7
     src/record.rs      the run's record, one shape over two mechanisms, section 9
 
     src/bin/worker/main.rs    the composition root, framework, section 6
-    src/bin/worker/dev_loop/  the loop body, the developer's, section 6
     src/bin/weaver-loop-launch/  the loop's launcher, section 2.5
+    dev_ste_driver/    the external STE driver's policy, built by a test
 
-The library holds the framework and the `worker` bin target holds the composition root
-and its Rust loop. The `weaver-loop-launch` bin target is the loop's launcher, which lays
-the loop runner's walls and executes the interpreter (section 2.5). It links nothing of
-the library. The Python worker, its loop scripts, the `pyworker` feature and the
-pyo3 dependency retire on the operator's ruling of 2026-10-20 (#180). The manifest
-instrument checks declared dependencies, including optional ones, and the bin inventory,
-which is exactly `weaver-loop-launch` and `worker`. No pyo3 dependency or second worker
-target is carried.
+The library holds the framework and the `worker` bin target holds the composition root.
+No loop is compiled into it (section 2.5). The `weaver-loop-launch` bin target is the
+loop's launcher, which lays the loop runner's walls and executes the interpreter
+(section 2.5). It links nothing of the library. The Python worker, its loop scripts, the
+`pyworker` feature and the pyo3 dependency retire on the operator's ruling of 2026-10-20
+(#180). The manifest instrument checks declared dependencies, including optional ones,
+and the bin inventory, which is exactly `weaver-loop-launch` and `worker`. No pyo3
+dependency or second worker target is carried.
 
 **`src/classify.rs` leaves the listing, and the disagreement that leaves behind
 is named rather than settled here.** No such file exists and the label seam's
@@ -122,21 +132,17 @@ argues it, for an act reading that clause against the code.
 **The dev boundary is visible in the filesystem, per the architecture seat's
 directive of 2026-08-13.** A directory the developer is meant to edit carries
 the `dev_` prefix, underscore because Rust's module names take no hyphen, and
-no directory without the prefix is theirs to touch. `dev_loop` holds the loop
-body, and the bare decode loop lives there as the worked default, occupying
-the exact location a replacement goes, so the example and the extension point
-are the same place. Everything outside the `dev_` directories is framework,
-and a newcomer listing the crate knows where their code goes before reading a
-single document. The convention is general: a later builder-editable surface
-takes the same prefix at its own directory, named when its act charters it.
-**The placement is forced by the blade, not chosen for tidiness.** A bin
-target compiles as its own crate linking this library, so the crate-private
-constructor stays unreachable from `dev_loop` and the `E0624` pin of section
-8 keeps its subject, where a module inside the library would see private
-items and the blade would die silently. The boundary also carries the
-crossing's whole option space: an alternative realization of `dev_loop`
-composes against the same crossing without the framework moving, which is
-the general form and the only form this document states.
+no directory without the prefix is theirs to touch. `dev_ste_driver/` carries
+it: it holds the external STE driver's policy, which `tests/ste_conversion.rs`
+compiles and the library does not. No loop body stands in this crate, the loop
+being a file in the agent's loop folder. Everything outside the `dev_`
+directories is framework. The convention is general: a later builder-editable
+surface takes the same prefix at its own directory, named when its act charters
+it. **The blade holds at the bin boundary.** A bin target compiles as its own
+crate linking this library, so the crate-private constructor stays unreachable
+from the `worker` bin and the `E0624` pin of section 8 keeps its subject, where
+a module inside the library would see private items and the blade would die
+silently.
 
 **Loops are Python**, on the operator's ruling of 2026-11-29: "Loops are Python. The
 compiled-loop fallback is dropped for this release." A serving run composes with the
@@ -264,10 +270,11 @@ from: weaver-harness
 to: harness-no-runtime-no-logging-no-http
 ```
 
-**This crate spawns no thread.** The one auxiliary thread the merged set names
-is the stream writer's, and it belongs to `weaver-trace`, per that Spec's
-section 5. Everything this crate does in this pass runs on the caller's thread,
-and the writer's existence is why the fork sites of section 2 state their
+**This crate's serving work runs on one thread.** The threads it spawns are
+readers: the sink's flow reader (section 4) and one reader for each organ's last
+words (section 2.2). The stream writer's thread belongs to `weaver-trace`, per
+that Spec's section 5. Everything else this crate does runs on the caller's
+thread, and the other threads are why the fork sites of section 2 state their
 safety bound rather than assuming a single-threaded process. **The organ forks
 run on a thread whose lifetime is the worker's, and the sentence is a
 constraint rather than a description.** The gate's parent-death backing fires
@@ -286,8 +293,8 @@ implication of the posture above. **The constraint grounds in apex section 5.5 a
 the posture does not.** The parent-death backing is a timing guarantee the gate
 relies on and cannot hold from inside its own domain, because which thread forks it
 is a fact only the harness has, so keeping that guarantee true while the interior
-runs is the loop's work by that section's division of answerability. That this crate
-spawns no thread of its own is an interior posture no other organ's ordering reads.
+runs is the loop's work by that section's division of answerability. Which reader
+threads this crate spawns is an interior posture no other organ's ordering reads.
 
 ```graph
 node: harness-spawns-no-thread
@@ -2103,10 +2110,10 @@ from: weaver-harness
 to: harness-assembly-kind-filter-at-read-site
 ```
 
-**The per-model layer is deferred with the token workflow, and the floor
-beneath it is fixed.** What phrasing elicits a tool call from a given decoder
-is re-erected per model, per the charter, and no model is a dependency of this
-crate. What does not vary and is fixed now is the order of parts, the identity
+**The per-model layer is the SPU's, and the floor beneath it is fixed.** What
+phrasing elicits a tool call from a given decoder is re-erected per model in
+`weaver-spu`'s family library, per the charter, and no model is a dependency of
+this crate. What does not vary and is fixed now is the order of parts, the identity
 prefix, then the message sequence, then the tool schemas, per apex section 3
 step 4, and the property that assembly is deterministic over the working
 structure's contents: the same records assemble the same prompt, byte for
@@ -2404,17 +2411,18 @@ the loop composes against, which is the whole of sections 2 through 5, the
 channels and their custody, the run state, trace authorship, and assembly's
 deterministic floor. **The extension seam is crossed at loaded-and-idle
 itself,** the name being the charter's per its sections 2 and 6: loop 0
-hands a standing interior to whatever loop 1 the binary carries, and takes it
+hands a standing interior to whatever loop 1 the run stands, and takes it
 back at the stop and at the leave, the bracket discipline being loop 0's for
 every loop alike. A loop that composes what this surface offers costs nothing
 anywhere else, and a loop that needs a port this surface does not offer is a
 capability change entering through the front door as a charter and contract
-edit. The compiled form enforces that blade structurally: there is no call by
+edit. The library enforces that blade structurally: there is no call by
 which a loop mints a port, because the ports are types these crates own. The
 decode surface a real loop needs, the exchanges, sessions, sampling, and the
-flush call, arrives with the token workflow per `weaver-spu-PRD` section 8,
-the basic loops this program ships land in their binaries by the same path as
-any builder's, and the decode surface is chartered at section 6.1, the executor
+flush call, came with the token workflow per `weaver-spu-PRD` section 8,
+the basic loops this program ships stand in the loop library
+(`weaver-harness-loop-contract` section 8), laid by the same path as any
+builder's, and the decode surface is chartered at section 6.1, the executor
 election closing there in the negative rather than deferring, no runtime
 entering and the serial `poll` loop serving the streaming path. **The blade takes
 the compiler and the seam's position takes review.** A port is a type this crate
@@ -3732,9 +3740,9 @@ elections and one route until then. The rendered contribution and the measuremen
 into their own boxes, one member per box per the streaming ruling, and the harness
 checks each spliced member's conformance to its event's accepting shape at the author
 call, the price the splice's opacity is paid at. **Two members of that declaration are
-not elections and arrive by a third route**, as of 2026-09-03: the loop that composes
-the run's prompts is handed to `serve` by the binary that runs it, since only the binary
-knows whether its loop is compiled in or a file it resolved and read, and whether the
+not elections and arrive by a third route**, as of 2026-09-03: the composer's identity
+is handed to `serve` by the binary that runs it, and a serving run's load carries beside
+it the wire file and digest its enter names. Whether the
 state member stands is the presence of its end on the enter, which this crate receives
 and no one else does. Neither is read from the deployment, so the record cannot disagree
 with what ran. A third member that is not an election joins on 2026-09-04: the
@@ -4190,10 +4198,10 @@ is clerked: the harness authors the `fault` event from what it was handed,
 per the fault-carrier ruling, and answers nothing, the receipt having
 retired with the second ruling of 2026-08-12, and no turn opens and no seat
 is granted. A frame is the one arrival owed an answer, so it and it alone
-grants the seat: loop 0 enters the loop the binary carries, handing the
+grants the seat: loop 0 enters the run's loop (section 2.5), handing the
 granted surface of section 6 and the turn's content, and the entry's return
 is the response the frame's exchange is answered with, the turn opened and
-closed inside by the surface's own turn call per 6.1.
+closed inside by the seat's pass per 6.1.
 
 **A response that answers a turn names it and names the run it belongs to**,
 per `weaver-gate-world-contract` section 3 and the client-facing ruling of
@@ -4343,15 +4351,12 @@ satellite of section 9 the wiring act shapes against the chartered parse,
 and the refused line's bracket, flagged above for the operator.
 
 **The crossing is single and named, per the architecture seat's directive of
-2026-08-13.** Loop 0 calls one named function in `dev_loop`, hands the
-granted seat and the parsed request, and receives the response content, and
-that call is the whole of the traffic across the dev boundary: no harness
-reach into the loop's internals, no loop reach back into harness state
-except through what the seat grants, the blade making any other reach a
-compile error rather than a review comment. A trait would buy nothing the
-one function does not, the loop being compiled in with no dynamic selection
-chartered, so the crossing is a function and its signature is the section 9
-satellite the wiring act shapes.
+2026-08-13.** Loop 0 calls one named function, the loop arm's pass (section
+2.5), hands it the granted seat and the turn's text, and receives the turn's
+outcome, and that call is the whole of the traffic across the dev boundary: no
+harness reach into the loop's internals, no loop reach back into harness state
+except through what the seat grants. The loop is a process of its own and holds
+nothing of the harness but its end of the relay's pair.
 
 ```graph
 node: harness-frame-grants-the-seat

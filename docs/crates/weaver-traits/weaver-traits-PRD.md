@@ -31,8 +31,8 @@ in one place.
 
 ## 2. Why the floor exists here rather than inside the harness
 
-Every trait in this charter is implemented or consumed by the harness today, so the
-obvious question is why they are not harness-internal.
+The harness consumes this crate's message model, so the obvious question is why these
+definitions are not harness-internal.
 
 The answer comes from `weaver-types`, not from any crate not yet chartered. The agent
 config file names a tool set, and the wire carries the message vocabulary (the
@@ -98,8 +98,8 @@ than seam vocabulary a contract could draw. The mode vocabulary is
 `permission-mode-vocabulary` rather than `permission-modes`, because the agent state
 file holds a `permission-mode` field electing one of them and two identifiers a
 character apart are a collision in the graph and on the page both. **Both are retired
-by #29** with the mode, the field leaving the declaration and the vocabulary the crate
-at #29's code act.
+by #29** with the mode, the field having left the declaration and the vocabulary the
+crate at #29's code act.
 
 This crate declares no seam and no floor link. It defines and performs nothing, so
 it signs nothing, and its governance runs entirely through the `draws` edges that
@@ -121,18 +121,18 @@ The vocabulary its signature names comes with it: the schema a tool advertises, 
 input it accepts, the output and outcome it produces, and the error it returns. These
 are pure data the contract requires, with no dependency on anything that does work.
 
-**This definition opened with the tool workflow on 2026-08-17, and the block's
-own terms are what opened it.** The block held because tool dispatch was
-harness-internal and no seam crossed it, so no vocabulary clause could draw
-`tool-trait`. The ratified loop boundary of 2026-08-11 inverted that ground:
-every tool sits outside the reasoning loop, dispatch crosses the gate seam,
-and the tool workflow drew the definition - the clause that could not exist
-while no seam crossed is the clause that demanded it. Its consumer is the
-registered service the agent addresses through the gate (section 3.1 above):
-the gate's shell is its own verb, dispatched with no table, and draws nothing
-from this crate, as `weaver-harness-gate-contract` section 7 records (#172). The block's history
-stands as stated: recorded on the working list from 2026-07-29, landed here
-2026-08-01, held until the workflow demanded the shape.
+**This definition opened with the tool workflow on 2026-08-17, and the block's own
+terms are what opened it.** The block held because tool dispatch was harness-internal
+and no seam crossed it, so no vocabulary clause could draw `tool-trait`. The ratified
+loop boundary of 2026-08-11 inverted that ground: every tool sits outside the
+reasoning loop, dispatch crosses the gate seam, and the tool workflow drew the
+definition - the clause that could not exist while no seam crossed is the clause that
+demanded it. It is kept for the registered service the agent addresses through the
+gate (section 3.1 above), and no crate implements or dispatches it. The gate's shell
+is its own verb, dispatched with no table, and draws nothing from this crate, as
+`weaver-harness-gate-contract` section 7 records (#172). The block's history stands
+as stated: recorded on the working list from 2026-07-29, landed here 2026-08-01, held
+until the workflow demanded the shape.
 
 **What this contract deliberately does not carry is a safety classification.** The
 previous tree made `Tool::invocation_properties` the crate's flagship enforcement type,
@@ -155,7 +155,9 @@ the reason this crate carries no classification.
 `Provider` is the abstraction that keeps the engine transport-agnostic. The harness
 issues decode requests without naming a wire format, and the concrete transport is
 constructed at the worker composition root and injected. That injection has to be
-against something, and this is that something. Its vocabulary comes with it: the
+against something, and this is that something. Its signature is deferred:
+`src/provider.rs` holds its place and defines no trait (`weaver-traits-Spec`
+section 6). Its vocabulary comes with it: the
 request, the streamed response, and the error. **No vocabulary clause draws
 `provider-trait`, and the reason is the same shape as `tool-trait`'s:** its consumer is
 the composition root's injection, inside the body, on the near side of the seam's
@@ -175,7 +177,7 @@ provider signature requires, not part of an agent's declaration.
 
 **Retired by #29** (the operator's rulings of 2026-10-15): the elected tool set and, for
 the shell, its compiled command list are the permission, the kernel the control, which
-is the point this section made. The vocabulary leaves the crate with #29's code act.
+is the point this section made. The vocabulary left the crate with #29's code act.
 
 The operator-facing policy vocabulary: whether the operator wants to be consulted
 before a class of action.

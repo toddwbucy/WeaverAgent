@@ -13,7 +13,7 @@
 //! `weaver-gate-Spec` section 3.
 //!
 //! **The instruction is resolved, never interpreted beyond its fields.** This
-//! crate consumes exactly two things from it: the socket path to bind and the
+//! module consumes two things from the raise: the socket path to bind and the
 //! access rule the predicate judges against.
 //!
 //! **This module exposes the crate's one bind site**, [`Hook::raise`], which

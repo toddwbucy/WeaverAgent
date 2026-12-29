@@ -71,18 +71,13 @@ from: weaver-state
 to: weaver-harness
 ```
 
-**It links `weaver-types` as floor, and the link stands ahead of its consumer.**
-That crate is floor per `weaver-agent-PRD` section 5.1, this crate asks it
-nothing, so the record is a `floor-link` and never a `seam`. **No source file here
-consumes it today, and it stands anyway on the operator's ruling of 2026-09-14:**
-the dependency stays because this crate is not finished, and a link held for work
-not yet done is an election rather than a leftover. The ruling is the whole of the
-reason and this charter adds none, because a declared dependency with no consumer
-and no written reason is what an audit re-reports on every pass, and because a
-reason invented to fill the gap is worse than the gap. **Which member of that crate
-this one will consume is section 5's cell**, opened rather than answered: the one
-candidate this charter could have named is refused by the seam's own contract, whose
-vocabulary clause reads "**From `weaver-types`.** Nothing."
+**It links `weaver-types` as floor, and that link has its consumers.** That crate is
+floor per `weaver-agent-PRD` section 5.1, this crate asks it nothing, so the record is
+a `floor-link` and never a `seam`. The member parses the laid schema the first door's
+opener carries with that crate's `parse_schema` (`src/main.rs`) and stands the declared
+tables from its schema types (`src/engine/sqlite.rs`). The operator's ruling of
+2026-09-14 kept the dependency while no source file consumed it, this crate not being
+finished.
 
 ```graph
 edge: floor-link
@@ -370,12 +365,12 @@ and one on demand, a diagnostic binding taking none because its holdings are a r
 and not the agent's state, when the harness asks. Who triggers an on-demand save point,
 the loop on a setting, a later admin verb or WeaverWeb through admin-con under a role,
 is later work, and the primitive supports the ask. **A load restores a chosen save
-point, the latest by default**, chosen through the declaration's existing `restore`
-member pointed at a save point, data in `agent.toml`, so admin's verbs and answers stay
-as they are. **After an unclean stop, the load resets to the latest published save
-point**, a latest that does not stand refusing the load rather than restoring an older
-one, and the reset is recorded on the trace, so a full rebuild honours it, and there
-is no tail replay by default. **With no save point, state is rebuilt from the trace**,
+point, the latest by default**, chosen by name through admin's `restore` verb, the
+declaration's `restore` retired on the operator's ruling of 2026-12-02. **After an
+unclean stop, the load resets to the latest published save point**, a latest that does
+not stand refusing the load rather than restoring an older one, and the reset is
+recorded on the trace, so a full rebuild honours it, and there is no tail replay by
+default. **With no save point, state is rebuilt from the trace**,
 by the offline builder landing every distillate the record holds through the preload
 door of section 3 and writing a save point the next load restores, so deleting save
 points never loses state while the record stands (for an agent with a laid schema, once
@@ -507,19 +502,13 @@ today.
   The dear reading is that a finished ingest calls into it, which makes the seam real
   and owes it a contract, and owes `weaver-agent-PRD` section 5.1 the retirement of
   "the harness is its only caller".
-- **Which member of `weaver-types` this crate consumes. Opened 2026-09-14.** The
-  floor link is declared at section 1 and the operator has ruled it stays. What the
-  corpus does not carry is what it is for. The store election's block,
-  `state-election`, was the candidate and does not serve: it is shaped at
-  `weaver-types-Spec` section 2 and rides the enter directive rather than this
-  crate's seam, and the seam's own contract answers "**From `weaver-types`.**
-  Nothing" in its vocabulary clause. So the link is sound by the ruling and
-  unexplained by the corpus, and the cell closes when the consumer is written or
-  when a clause names what it draws. The envelope's identifiers do not close it:
-  the floor's session, run and turn types are bare strings with no invariant to
-  check, the envelope crosses as the record spells it, and landing it through them
-  would convert without testing anything. Stated as a cell rather than guessed at,
-  because the guess is what an audit would have to un-write.
+- **Which member of `weaver-types` this crate consumes. Opened 2026-09-14, closed
+  by its consumer.** The floor link is declared at section 1. The consumer is written:
+  the member parses the laid schema with `parse_schema` and stands the declared tables
+  from the crate's schema types (`src/main.rs`, `src/engine/sqlite.rs`). The store
+  election's block, `state-election`, is not that consumer. It is shaped at
+  `weaver-types-Spec` section 2 and rides the enter directive rather than this crate's
+  seam.
 - **The schema extension.** Apex section 9's door names one and this charter
   does not write it: the shape of the distillate the tee emits is settled with
   `weaver-harness-state-contract`, because the schema is the seam's vocabulary

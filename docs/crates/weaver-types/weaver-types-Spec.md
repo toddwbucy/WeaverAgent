@@ -45,7 +45,7 @@ rule: without both halves the traits act either redeclares an edge already
 declared here, which is the duplicate the format forbids, or drops part of its
 crate's assertion set with nothing recording where it went. The charter
 stays the source of the crate node, the `agent-config` artifact, its eight
-`holds` edges, and the twenty-seven vocabulary definitions. What this document
+`holds` edges, and the vocabulary definitions. What this document
 sources is the claims code must conform to, declared at the clauses that argue
 them rather than gathered in one place, per that format's section 6, and
 `asserts` runs from the crate rather than from this document, which is why the
@@ -53,13 +53,18 @@ document needs no node of its own.
 
 ## 1. The crate
 
-**Layout.** One module per charter subsection, re-exported at the root.
+**Layout.** The modules of `src/`, their submodules in folders of their own names.
 
-    src/lib.rs        re-exports, and nothing else
-    src/config.rs     the agent config and the schema file, section 2
-    src/tool_text.rs  the granted tools' terms and their text, section 2.2
-    src/identity.rs   peer identity and the authorization predicate, section 3
-    src/wire.rs       the organ wire vocabulary and the envelope, section 4
+    src/lib.rs            module roots, re-exports and the compile pins
+    src/config.rs         the agent config and the schema file, section 2
+    src/tool_text.rs      the granted tools' terms and their text, section 2.2
+    src/identity.rs       peer identity and the authorization predicate, section 3
+    src/wire.rs           the organ wire vocabulary and the envelope, section 4
+    src/admin_act.rs      one admin act's record
+    src/conversation.rs   a channel's conversation and a held turn's answer
+    src/laid_loop.rs      several loops, by name
+    src/write_grammar.rs  the loop's write grammar
+    src/state_flow/       the vocabulary of the state-management amendments
 
 **Edition and toolchain.** Edition 2024 on the pinned nightly, no nightly feature
 used, for the reason `weaver-traits-Spec` section 1 gives: a nightly requirement
@@ -207,6 +212,8 @@ pub struct AgentConfig {
     pub spu_instruction: SpuInstruction,
     #[serde(default)]
     pub tool_set: Vec<ToolName>,
+    pub tool_answer_bytes: Option<u64>,
+    pub turn_tool_seconds: Option<u64>,
     pub binding_kind: Option<BindingKind>,
     pub gate_instruction: Option<GateInstruction>,
     
@@ -214,6 +221,7 @@ pub struct AgentConfig {
     pub state_store: Option<StateStore>,
     pub lifecycle: Option<Lifecycle>,
     pub turn_context: Option<TurnContext>,
+    pub runner: Option<RunnerBounds>,
 }
 
 pub struct Lifecycle {
@@ -236,7 +244,6 @@ pub struct StateStore {
 }
 
 pub enum StoreEngine {
-    None,
     Sqlite,
 }
 
@@ -273,7 +280,6 @@ pub struct DecoderInstruction {
     pub surprisal_election: bool,
     pub column_permission: bool,
     pub refeed_permission: bool,
-    pub identity: Vec<weaver_traits::Message>,
     pub tunable_values: BTreeMap<String, f64>,
 }
 

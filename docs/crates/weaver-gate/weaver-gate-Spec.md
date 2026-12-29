@@ -1,8 +1,9 @@
 # weaver-gate - Spec
 
-**Status:** MERGED. Cut 2026-08-02, sixth of the Spec pass, specced to the same boundary
-its charter is chartered to: the lifecycle half, with the traffic arriving via the token
-workflow. Code is written against it under the gates of Working Process section 6.
+**Status:** MERGED. Cut 2026-08-02, sixth of the Spec pass, specced then to the
+lifecycle half. It specifies the relay at section 4 and the shell execution and the
+runner's dial at section 8 as well. Code is written against it under the gates of
+Working Process section 6.
 
 **Date filed:** 2026-08-02
 **Document ID:** `weaver-gate-Spec`
@@ -70,7 +71,7 @@ this crate's own wiring rather than a consumer's reach. What
 `tests/manifest.rs` pins is the forward half, that no organ appears in this
 crate's own resolved tree at any depth. **The reverse half is review's, and
 no instrument in this crate holds it:** a workspace member adding
-`weaver-gate` to its dependencies would leave all six of those tests
+`weaver-gate` to its dependencies would leave every one of those tests
 passing. Buying it wants a reverse walk or a workspace-wide manifest scan,
 and it is not bought here.
 
@@ -96,11 +97,13 @@ to: axiom-floor-is-vocabulary-behavior-is-socket
     src/hook.rs     the instruction's resolution, the bind, the predicate, section 3
     src/relay.rs    the pass-through, section 4
     src/tools.rs    the shell execution, section 8, and the runner's dial, section 8.2
+    src/tools/      the submodules of `tools.rs`: the cgroup handles, the shell's
+                    confinement, the answer's cut and the runner's dial
 
-Six files. **`channel.rs` is the seam end and it performs both hygiene
-sets**, `adopt` clearing the dumpable flag and setting close-on-exec and
-electing the parent-death signal before the first read, per section 2, with
-the framed send and recv and the fault render over descriptor 3 beside them.
+Six files beside the submodules under `src/tools/`. **`channel.rs` is the seam end and
+it performs both hygiene sets**, `adopt` clearing the dumpable flag and setting
+close-on-exec and electing the parent-death signal before the first read, per section
+2, with the framed send and recv and the fault render over descriptor 3 beside them.
 `main.rs` calls `adopt` and holds no set of its own: what it holds is the
 serve loop of section 4, the dispatch that drives the raise and the lower of
 section 3, and the response routing, which is why its line reaches three
@@ -449,18 +452,19 @@ to: gate-closure-is-death
 raise directive carries the `gate-instruction` the operator declared and
 admin validated, uninterpreted by the harness, and beside it the socket the
 harness supplies, per `weaver-gate-PRD` section 2. This crate consumes exactly
-three things: that socket path to bind, the access rule the predicate judges
+four things: that socket path to bind, the access rule the predicate judges
 against, and **the shell's grant** where the declaration elects the shell (#29):
 present or absent, and where present the busybox path and the commands directory admin
 authored, section 8.1 building the shell's ruleset from it, and the answer's bound,
-which section 8 cuts to. An absent grant is no shell: an execution naming `sh` refuses
-by name with nothing run (section 8). Where the grant is present, the raise reads the
-Landlock ABI and refuses `BoundaryUnverified` below 6 (section 8.1, failing closed).
-**The socket and the rule arrive as two fields because they have two authors**, the rule
-being the operator's election and the path being the program's deployment fact, and a
-single field carrying both would put the operator's name on a value they do not choose.
-The field list is the floor's satellite, per section 6, and the demand stated here is
-what that satellite must carry.
+which section 8 cuts to, and, where the declaration elects a runner tool, **the
+runner's grant**, section 8.2. An absent shell grant is no shell: an execution naming
+`sh` refuses by name with nothing run (section 8). Where the shell's grant is present,
+the raise reads the Landlock ABI and refuses `BoundaryUnverified` below 6 (section 8.1,
+failing closed). **The socket and the rule arrive as two fields because they have two
+authors**, the rule being the operator's election and the path being the program's
+deployment fact, and a single field carrying both would put the operator's name on a
+value they do not choose. The field list is the floor's satellite, per section 6, and
+the demand stated here is what that satellite must carry.
 
 ```graph
 node: gate-instruction-two-fields-consumed
@@ -1357,8 +1361,9 @@ named below. **Nine in all, and the tag means the instrument was not bought
 and never that none exists**, per apex section 11.
 **The walk behind that reading is over file-level `conforms:` headers alone**
 and finds all nine cited from `src/`. It under-reads in two ways and the
-clearance is weaker than it sounds by both. It does not reach the in-file
-`#[cfg(test)]` suites `channel.rs`, `relay.rs` and `tools.rs` carry, and it
+clearance is weaker than it sounds by both. It does not reach the
+`#[cfg(test)]` suites of `channel.rs`, `relay.rs` and `tools.rs`, which stand in
+files of their own, and it
 does not reach a citation written at an item or at a statement, which the
 Document Format's section 4 admits beside the file header. So it is not a
 clearance against the inverse overclaim and is not offered as one:
@@ -1388,10 +1393,9 @@ to: axiom-floor-is-vocabulary-behavior-is-socket
 
 Each names what settles it, and none is this Spec's to settle alone.
 
-- **The `gate-instruction` field list.** A satellite of
-  `weaver-types-Spec`, with this document's demand stated in section 3:
-  the socket path and the access rule. The demand is recorded here so the
-  satellite is shaped against a consumer rather than invented.
+- **The `gate-instruction` field list, closed.** `weaver-types` defines it with
+  the access rule alone, and the socket path crosses beside it in the raise
+  directive, which the harness supplies (section 3).
 - **The token workflow's half arrived, 2026-08-12, and this entry is the
   register of what still defers.** The turn exchanges, the relay's
   interior, the line bound, concurrency against the one-turn loop, and

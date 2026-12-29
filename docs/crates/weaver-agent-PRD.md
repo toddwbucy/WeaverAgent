@@ -489,15 +489,14 @@ moves from serde to the check at the harness's submit call, which is affordable
 because it is one place, and it is the place where the kind-to-payload pairing
 is already enforced by admission rather than by types.
 
-**The fault path is the standing exception, named rather than silently
-tolerated.** The floor carries `FaultReport` today and the harness renders it,
-which runs this rule backwards, while the generation measurement already runs
+**The fault path was the standing exception, named rather than silently
+tolerated.** The floor's `FaultReport` had the harness rendering the account,
+which ran this rule backwards, while the generation measurement already ran
 it forwards, the SPU rendering and the harness splicing verbatim. Two patterns
 with a reason discovered per case is how a set acquires no rule, and this
-paragraph is the rule. The shape of `FaultReport` is an open election in
-`weaver-types-Spec` section 6, so the fault path's correction lands in the act
-that settles that election, where the custody and the shape are one judgment
-rather than a wording change ahead of its mechanism.
+paragraph is the rule. `weaver-types-Spec` section 6 records the election that
+closed it: the reporting organ renders the `account` of its `FaultReport`, and
+the harness splices it verbatim.
 
 
 ```graph
@@ -1034,14 +1033,14 @@ and nap passes, and any memory substrate. Also out: offline analysis,
 training, and the desktop frontend.
 
 **The identity's source is parked here by name**, on the operator's ruling of
-2026-10-02. Today an agent's system prompt is a file the operator edits, named by the
-declaration and read by admin, and the harness carries it to every load's open, per
-`weaver-harness-Spec` section 6.1, which names the one site where the identity's source
-is read. The operator's long-range direction is for state management to supply that
-identity instead, a semantic-graph store kept current by sleep-cycle consolidation.
-That is the memory leg above and is out, not built here, and it returns by the
-mechanism this section states: naming the site is not a slot, and no field, ask or
-seam is carried for it.
+2026-10-02. Today an agent's system prompt is state: the operator enters it through
+admin, and every load seats what the state member holds, per `weaver-harness-Spec`
+section 6.1, which names the one site where the identity's source is read (the
+operator's ruling of 2026-10-06). The operator's long-range direction is for state
+management to supply that identity instead, a semantic-graph store kept current by
+sleep-cycle consolidation. That is the memory leg above and is out, not built here, and
+it returns by the mechanism this section states: naming the site is not a slot, and no
+field, ask or seam is carried for it.
 
 **External tooling is out entirely as well, and stays out.** This program builds no
 tool crate, and the reason differs on each side of the boundary.
@@ -1060,8 +1059,8 @@ gate, and none of these is a crate here either way.
 `weaver-gate-world-contract` is the grip on the world-opened socket, where the world
 dials the agent and a client holds its own execution. The agent-opened socket is a
 second grip with the trust direction turned around, the agent reaching a registered tool
-and each end reading the other by kernel-supplied credential, and its contract is the
-tool workflow's to author.
+and each end reading the other by kernel-supplied credential. The contract for the first
+registered tool is `weaver-gate-runner-contract`.
 
 **What the gate owns of that second grip and what the workflow owns are split here, so
 the workflow inherits a boundary rather than a blank page.** The gate binds the
@@ -1096,10 +1095,9 @@ anything.
 **The grip is not a reserved slot and is the clearest case of the difference.** A
 reserved slot is a shape carried for a reader that does not exist. The world-opened
 grip has a reader today: every client that dials the gate uses it. The agent-opened
-grip has none yet, and it is not carried in anticipation either, because nothing is
-built for it until the tool workflow charters its contract and a party to it exists.
-What the ruling of 2026-08-07 added is a requirement in this document, not a shape in
-a crate.
+grip has one too, the runner, which the gate dials
+(`weaver-gate-runner-contract`), and it was not carried in anticipation. What the
+ruling of 2026-08-07 added was a requirement in this document, not a shape in a crate.
 
 **Memory alone stays out, and state management is in**, per the operator's rulings of
 2026-10-02 on issue #1. State management came back through the door this section
@@ -1292,21 +1290,26 @@ corpus is exclusion of the agent rather than evidence against the holder. A char
 appears to defend an artifact against its operator is misread.
 
 **The process topology, stated once so 5.1's test has something to read.** An agent is
-four processes, with its supervisor arriving as an invocation rather than standing
-beside them. The state member is its own binary, which admin stands at the load beside
-the worker, per `weaver-state-Spec` section 2. The worker is the composition root: its binary compiles the harness,
-`weaver-trace` under its contract, and the floor, and it binds the coordination socket
-admin dials, per the inversion of 2026-08-05. The SPU and the gate are each their own
-binary, forked by the harness during enter and holding one channel end each from their
-first instruction. `weaver-admin` is one agent's own organ, its management plane beside
-the gate as its data plane, per the operator's ruling of 2026-10-01: it compiles into
-its own processes and is never linked into a worker. Those processes are the operator's
-verb invocations against that one agent: one runs, dials, directs, and exits, so the
-supervisor is outside the worker's address space and intermittent in time. Managing
-several agents is not an organ's and belongs to WeaverWeb or a separate application,
-which drives each agent through its own admin. A crate calling a crate inside one of
-those binaries is a link seam. Anything else crosses a process line and is a socket, per
-5.1.
+a set of processes, the declaration electing which stand, with its supervisor arriving
+as an invocation rather than standing beside them. The state member is its own binary,
+which admin stands at the load beside the worker, per `weaver-state-Spec` section 2. The
+worker is the composition root: its binary compiles the harness, `weaver-trace` under
+its contract, and the floor, and it binds the coordination socket admin dials, per the
+inversion of 2026-08-05. The SPU and the gate are each their own binary, forked by the
+harness during enter and holding their channel ends from their first instruction. A
+serving enter also starts the laid loop as a process of its own (`weaver-harness-Spec`
+section 2.5). A declaration may add a classify process and the runner
+(`weaver-harness-Spec` section 2, `weaver-admin-Spec` section 6). `weaver-admin` is one
+agent's own organ, its management plane beside the gate as its data plane, per the
+operator's ruling of 2026-10-01: it compiles into its own processes and is never linked
+into a worker. Those processes are the operator's verb invocations against that one
+agent: one runs, dials, directs, and exits, so the supervisor is outside the worker's
+address space and intermittent in time. The box's `weaver-admin` service, which holds
+the record's intake, is no part of one agent (`weaver-admin-operator-contract` section
+8.5). Managing several agents is not an organ's and belongs to WeaverWeb or a separate
+application, which drives each agent through its own admin. A crate calling a crate
+inside one of those binaries is a link seam. Anything else crosses a process line and is
+a socket, per 5.1.
 
 This is systems architecture at the OS level rather than at the network level,
 and the difference is not stylistic. At the network level the unit of

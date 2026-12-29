@@ -76,7 +76,7 @@ and where the manifest test reads the resolved tree. That test asserts the prese
 by an instrument while its reason is unwritten - which is the shape that makes this a
 question rather than an omission. **The question is the operator's**: a dependency no
 source consumes and no contract draws is either removed or given a ground, and it is
-the same question `weaver-state` carries twice at that charter's section 5. Removing
+the same question `weaver-state` carried twice at that charter's section 5. Removing
 it is a code act and fails the test that pins it, so neither half belongs to this
 charter.
 
@@ -123,20 +123,18 @@ substrate's grants:
 - **Gate never starts.** A diagnostic binding declares no Gate, per
   `weaver-agent-PRD` section 6, so nothing enters from outside and the
   wrong arrangement is unrepresentable rather than guarded against.
-- **The working structure is preloaded from a finished trace** and read
-  positionally as the source of prompts, rather than accumulating. Same
-  organ, opposite direction. **Whose structure it is follows the kind and is
-  not settled here.** `weaver-trace-PRD` section 1 has that crate holding the
-  rendering in RAM as the working structure, and a diagnostic binding does not
-  compose that crate, so whether this mechanism stands one up in the same
-  shape is part of the surface election `weaver-harness-Spec` section 9 holds
-  open. The term is the apex's, section 0's, and this bullet uses it in that
-  sense whichever mechanism holds it. The preload crosses
-  `weaver-analysis-state-contract`, whose papers merged 2026-08-24 and whose
-  near side is `weaver-analysis` rather than this crate, per section 6. Two
-  earlier readings of this bullet are corrected together: it called the seam
-  section 6's when that section now disclaims holding one, and it called the
-  refusal not yet drivable when the papers had already landed.
+- **The working structure is preloaded from a finished trace** and read positionally
+  as the source of prompts, rather than accumulating. Same organ, opposite
+  direction. **Whose structure it is follows the kind.** `weaver-trace-PRD` section
+  1 has that crate holding the rendering in RAM as the working structure, a
+  diagnostic binding does not compose that crate, and this mechanism stands none up,
+  per `weaver-diagnostic-Spec` section 5. The term is the apex's, section 0's, and
+  this bullet uses it in that sense. The preload crosses
+  `weaver-analysis-state-contract`, whose papers merged 2026-08-24 and whose near
+  side is `weaver-analysis` rather than this crate, per section 6. Two earlier
+  readings of this bullet are corrected together: it called the seam section 6's
+  when that section now disclaims holding one, and it called the refusal not yet
+  drivable when the papers had already landed.
 - **Nothing writes back**, so the substrate under examination is immutable
   for the loop's duration.
 

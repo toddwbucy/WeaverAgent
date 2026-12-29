@@ -99,7 +99,7 @@ apply: `newgrp` selects one group in one shell.
 ## 1. Before you start
 
 - The stack is installed: `ls /opt/weaver/bin` shows the members (`deploy/REDEPLOY.md`
-  section 1's table) and the shell's `busybox` and
+  section 0's table) and the shell's `busybox` and
   `busybox.applets` (#29), `ls /etc/weaver/stack` shows the stack
   record, and `ls /etc/weaver/admin` shows the agents already admitted, one root each.
 - On a box whose stack was installed from a carry set (`deploy/REDEPLOY.md` section
@@ -702,7 +702,9 @@ gate-con is refused and an ordinary turn as the operator is answered, force-unlo
 root of an older layout, the agent's own uid refused at the weaver-admin service's
 socket, and
 take-down. It plans unless given `--apply`, and `--keep` stops it before the take-down
-so the checks it cannot make are made against the loaded agent.
+so the checks it cannot make are made against the loaded agent. **With `--apply` it stops
+at the first load today**: it lays no loop, and a load with none refuses `ConfigInvalid`
+naming `loop`.
 
 **On a single-purpose appliance root runs it with `--root-operator`** (#576), from
 root's own login, and passes the flag to `create-agent.sh`. Root steps run directly, the

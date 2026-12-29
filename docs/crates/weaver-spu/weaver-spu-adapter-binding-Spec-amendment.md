@@ -31,7 +31,7 @@ declaration carries no adapter and every production load is base-only.
 | ADP-1 | `weaver-types-Spec` 2, `weaver-admin-Spec` 4, the harness-spu contract, `weaver-trace` serving payloads | The optional `adapter` table in the model binding, carried wherever the binding is |
 | ADP-2 | SPU Spec 3 | Admission builds the adapter request from the declaration, on the fixture's path, with the observer installed for serving |
 | ADP-3 | SPU Spec 6, the harness replay and Open evidence, diagnostic, the analysis-state contract | The adapter identity in every record that carries the base identity |
-| ADP-4 | `weaver-harness` dev_loop (`Loops/`) | The loop's compiled prompt yields to a seated one |
+| ADP-4 | The loop (`weaver-harness` `Loops/basic-inference-loop.md`) | The loop's own prompt yields to a seated one |
 | ADP-5 | Deploy runbooks | `create-agent.sh` declares the adapter |
 | ADP-6 | SPU Spec 10 | Instruments |
 | ADP-7 | SPU Spec 10 | Open cells |
@@ -250,6 +250,10 @@ changes with this clause, not by a member added from the fixture (the LoRA
 amendment's section 6 rule).
 
 ## 4. The loop's compiled prompt yields to a seated one
+
+**This section argues from the compiled loop of the baseline, which is gone.** Its rule
+stands, and `loop-runner/library/context-keeping.py` holds it. No loop is compiled into
+the worker (`weaver-harness-Spec` section 2.5).
 
 **ADP-4.** The system prompt is state (the ruling of 2026-10-06): admin's `seed`
 verb enters it (the ruling of 2026-12-02, `weaver-admin-Spec`), and every later

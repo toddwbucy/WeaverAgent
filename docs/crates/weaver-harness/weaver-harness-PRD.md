@@ -99,9 +99,9 @@ binds (`weaver-harness-Spec` section 2.5).
 **Loop 0, and the machinery loop 1 composes against.** The harness owns the lifecycle
 interior of loop 0, the load and the unload, the same for every agent, together with the
 engine machinery a loop is built from: tool dispatch, batch partitioning, and the
-surfaces the rest of this section names. The loop itself, loop 1, is written at the
-worker composition root, per the composability ruling of 2026-08-02, against what this
-crate exposes, which is the extension seam the children list of section 6 names. **The
+surfaces the rest of this section names. The loop itself, loop 1, is the builder's, per
+the composability ruling of 2026-08-02, written against what this crate exposes, which
+is the extension seam the children list of section 6 names. **The
 deployed loop 1 is state management**, per the operator's rulings of 2026-10-02 on issue
 #1 and `weaver-agent-PRD` section 5.5: it is the wire file the operator laid in the
 agent's loop folder, no default loop being laid until a release decides one, and a
@@ -378,10 +378,8 @@ itself, and a registered service's *through the gate's* agent-opened socket. So 
 crate's counterparty is the gate it already holds a seam with, and what is new is a
 direction on that seam rather than a party. The tool is the gate's peer and not this crate's,
 which is why no row below is the tool's and why nothing here authenticates a tool. **The
-exchange that carries a tool call is owed by `weaver-harness-gate-contract`**, which
-closes its enumeration at five and says in its section 7 that the clause is drawn
-again on the day that exchange arrives, so this seam's traffic is chartered ahead of
-the document that must admit it.
+exchange that carries a tool call is the execution exchange of
+`weaver-harness-gate-contract` section 2**, which this crate opens.
 
 Every request carrying work across these seams carries the turn context and returns
 it, per apex 5.2. Lifecycle directives on the coordination seam carry no turn context

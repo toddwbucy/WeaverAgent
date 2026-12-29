@@ -309,18 +309,18 @@ token function the harness calls, one interior step of a turn, and each pass run
 the loop ends it or the operator interrupts it, per `weaver-harness-PRD` section 2 and
 `weaver-harness-loop-contract` section 3, the interrupt arriving as the stop exchange.
 
-**The loop's prompt rule, as `dev_loop` holds it today, is ADP-4's**
-(`weaver-spu-adapter-binding-Spec-amendment` section 4). The system prompt is state, so
-where the seat reads seated (`weaver-harness-Spec` section 6, the seated read) the loop
-pushes no compiled prompt and no continuity line, on a run's first turn or at the
-re-entry after a flush, and the re-entry is the recall text alone, the seated prefix
-having survived the flush. Where nothing is seated, an agent not yet seeded,
-the loop leads a run's first turn with its compiled prompt (`SYSTEM_PROMPT`), the
-continuity line beneath it only where the state member's session shape reports an
-earlier run (none on a session's first run, none where the shape is unavailable), and
-opens each re-entry with the compiled prompt and no continuity line. The worker takes no
-identity argument: the prefix comes from the state member's answer at the enter and from
-nowhere else.
+**The prompt rule of ADP-4** (`weaver-spu-adapter-binding-Spec-amendment` section 4)
+is held by the library's context-keeping loop,
+`loop-runner/library/context-keeping.py`. The system prompt is state, so where the seat
+reads seated (`weaver-harness-Spec` section 6, the seated read) that loop pushes no
+prompt of its own and no continuity line, on a run's first turn or at the re-entry
+after a flush, and the re-entry is the recall text alone, the seated prefix having
+survived the flush. Where nothing is seated, an agent not yet seeded, the loop leads a
+run's first turn with its own prompt (`SYSTEM_PROMPT`), the continuity line beneath it
+only where the state member's session shape reports an earlier run (none on a session's
+first run, none where the shape is unavailable), and opens each re-entry with that
+prompt and no continuity line. The worker takes no identity argument: the prefix comes
+from the state member's answer at the enter and from nowhere else.
 
 What the harness does in this loop: it serves the contract's exchanges, it
 authors every event and places each at its position, it fans turn content to the
