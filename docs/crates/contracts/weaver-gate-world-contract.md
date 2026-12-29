@@ -185,12 +185,14 @@ line is. **Holding the reply is what it says**, and not that a person has read i
 client may send it on the connection the reply came by or on a new one, and a client
 that sends none is served as before.
 
-**Specified, not yet built:** `conversation` and `person`. A build that does not take a
-member, or takes no report, refuses a line that carries one, by the rule on an unknown
-member. **The client's own
-configuration for the agent says whether it sends them, and says no by default**, on the
-planning seat's answer of 2026-12-29: this page names no version, and a client does not
-find out by trying.
+**Specified, not yet built:** the channel's setting, which waits for the loop's code act
+D4b (`weaver-trace-Spec` section 3). Until then a turn whose line names no conversation
+is recorded with none.
+
+A build that does not take a member, or takes no report, refuses a line that carries
+one, by the rule on an unknown member. **The client's own configuration for the agent
+says whether it sends them, and says no by default**, on the planning seat's answer of
+2026-12-29: this page names no version, and a client does not find out by trying.
 
 ## 3. What crosses out, and its format
 

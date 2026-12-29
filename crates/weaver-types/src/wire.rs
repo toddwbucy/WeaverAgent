@@ -1821,19 +1821,22 @@ pub fn echoed(content: &str) -> std::borrow::Cow<'_, str> {
 
 /// A request line as the harness parses it, per `weaver-gate-world-contract`
 /// section 2 and `weaver-gate-Spec` section 4: one JSON object carrying `text`,
-/// a string, and at most `role` beside it, each member once. **Typed rather
-/// than read as a value**, because a value's map collapses a repeated member
-/// to its last spelling; the typed decode refuses a repeated member, an
+/// a string, and at most `role`, `conversation` and `person` beside it, each
+/// member once. **Typed rather than read as a value**, because a value's map
+/// collapses a repeated member to its last spelling; the typed decode refuses a repeated member, an
 /// unknown member and a missing `text` by name. `role` is carried as whatever
 /// the line wrote, `null` included, so the harness refuses every value of it,
 /// naming it, per `weaver-coordinator-Spec` section 6.1: every `system` line is
 /// refused, the system prompt entering state through admin's `seed` alone.
-#[derive(Debug, Clone, PartialEq, Deserialize)]
-#[serde(deny_unknown_fields)]
+/// `conversation` and `person` are names by one rule
+/// (`weaver-gate-world-contract` section 2), and only [`TurnRequest::parse`]
+/// makes one of these from a line, so none holds a name outside it.
+#[derive(Debug, Clone, PartialEq)]
 pub struct TurnRequest {
     pub text: String,
-    #[serde(default, deserialize_with = "present_as_written")]
     pub role: Option<serde_json::Value>,
+    pub conversation: Option<String>,
+    pub person: Option<String>,
 }
 
 impl TurnRequest {
@@ -1849,12 +1852,47 @@ impl TurnRequest {
             Some(b'{') => {}
             _ => return Err("a request is one JSON object".into()),
         }
-        serde_json::from_slice::<TurnRequest>(octets).map_err(|error| {
+        // The line as written, before the two names are judged.
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Written {
+            text: String,
+            #[serde(default, deserialize_with = "present_as_written")]
+            role: Option<serde_json::Value>,
+            #[serde(default, deserialize_with = "present_as_written")]
+            conversation: Option<serde_json::Value>,
+            #[serde(default, deserialize_with = "present_as_written")]
+            person: Option<serde_json::Value>,
+        }
+        let written = serde_json::from_slice::<Written>(octets).map_err(|error| {
             format!(
-                "a request is one JSON object carrying the text member, a string, and at most the role member beside it, each once: {}",
+                "a request is one JSON object carrying the text member, a string, and at most the role, conversation and person members beside it, each once: {}",
                 echoed(&error.to_string())
             )
+        })?;
+        Ok(TurnRequest {
+            text: written.text,
+            role: written.role,
+            conversation: line_name("conversation", written.conversation)?,
+            person: line_name("person", written.person)?,
         })
+    }
+}
+
+/// A request's `conversation` or `person`, absent or a name by the rule of
+/// `set_conversation`'s (`weaver-gate-world-contract` section 2). Any other
+/// value refuses the line by the member's name. The value is not quoted: it
+/// is a client's key for a person, and the reason has no need of it.
+fn line_name(member: &str, written: Option<serde_json::Value>) -> Result<Option<String>, String> {
+    match written {
+        None => Ok(None),
+        Some(serde_json::Value::String(name)) if crate::conversation::name_admitted(&name) => {
+            Ok(Some(name))
+        }
+        Some(_) => Err(format!(
+            "a request's {member} member is a string of 1 to {} bytes of ASCII letters, digits, '.', '_' and '-'",
+            crate::conversation::NAME_BOUND
+        )),
     }
 }
 

@@ -2252,16 +2252,15 @@ digits, `.`, `_` and `-`, the rule of `set_conversation`'s name, and any other v
 `null` included, refuses the line by the member's name. **`WorldLine` is the line in
 either form**: an object with a `delivered` member and no other is the report, which
 carries `run` and `exchange` and nothing else, and every other object is read as a
-request, so a line that mixes the two refuses. **Specified, not yet built:** the two
-members. The parse is `TurnRequest::parse`, which refuses a
-line that does not open an object before the typed decode, since serde reads a struct
-from an array by position and `["x","system"]` would otherwise read as a `system` line.
-Its refusal quotes serde's error text, which names an unknown member whole, through
-`echoed`: text carrying client content is quoted whole up to `ECHO_BOUND`, 256 octets,
-and past it cut on a character boundary with a marker naming the quoted text's full
-length (serde's whole message here, whose tail of column and expected members a long
-name pushes past the cut), so a refusal's close always fits the envelope it returns in
-(#504). Beside it the floor holds `TOOL_ANSWER_LEAD`, 100 bytes, the most the harness
+request, so a line that mixes the two refuses. The parse is `TurnRequest::parse`, which
+refuses a line that does not open an object before the typed decode, since serde reads a
+struct from an array by position and `["x","system"]` would otherwise read as a `system`
+line. Its refusal quotes serde's error text, which names an unknown member whole,
+through `echoed`: text carrying client content is quoted whole up to `ECHO_BOUND`, 256
+octets, and past it cut on a character boundary with a marker naming the quoted text's
+full length (serde's whole message here, whose tail of column and expected members a
+long name pushes past the cut), so a refusal's close always fits the envelope it returns
+in (#504). Beside it the floor holds `TOOL_ANSWER_LEAD`, 100 bytes, the most the harness
 sets before a tool's answer, which the gate leaves out of `tool-answer-bytes`
 (`weaver-coordinator-gate-contract` section 2). The encoding is RFC 4648 section 4's
 standard alphabet, padded, with no line breaks and no interior whitespace, and the
