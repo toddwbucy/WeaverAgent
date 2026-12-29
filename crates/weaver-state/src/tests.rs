@@ -407,6 +407,13 @@ impl weaver_state::Store for RefusingLand {
     fn append_named(&self, d: &weaver_state::Distillate) -> Option<bool> {
         self.0.append_named(d)
     }
+    fn prepare(
+        &self,
+        name: &str,
+        values: &[(String, weaver_types::write_grammar::Strict)],
+    ) -> Result<weaver_state::PrepareAnswer, weaver_state::CustodyFault> {
+        self.0.prepare(name, values)
+    }
     fn tables(&self) -> Result<Option<String>, weaver_state::CustodyFault> {
         self.0.tables()
     }

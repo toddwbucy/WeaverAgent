@@ -1801,7 +1801,7 @@ operator rules a kind of its own.
 folder, a read of anything in it but the wire file, and any history of loops. Version
 10 opens the list of the laid loops and the removal of one, on its own line.
 
-**Version 10 names the loop**, with the loop seam's version 6
+**Version 10 names the loop**, with the loop seam's version 7
 (`weaver-harness-loop-contract` section 2.5), on the operator's rulings of 2026-12-16
 that every source at the gate is declared to a predefined loop
 (`state-management-spec-15` VB-LOOP and VB-ROUTE). An agent lays up to 8 loops by

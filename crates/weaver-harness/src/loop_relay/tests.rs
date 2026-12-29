@@ -5,6 +5,7 @@
 use super::*;
 use crate::engine::{Delivered, Generated, Halt};
 use crate::state::{ReadAnswer, RunShape};
+use crate::state_change::{Changed, StateChanged};
 use nix::sys::socket::{AddressFamily, Shutdown, SockFlag, SockType, shutdown, socketpair};
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -137,7 +138,7 @@ impl Far {
 }
 
 fn hello_text() -> String {
-    format!(r#"{{"kind":"hello","version":"weaver-loop/5","wires_sha256":"{DIGEST}"}}"#)
+    format!(r#"{{"kind":"hello","version":"weaver-loop/6","wires_sha256":"{DIGEST}"}}"#)
 }
 
 fn quick() -> Bounds {
@@ -219,6 +220,7 @@ enum Call {
     Read(String),
     /// A query's name and its `params` as the relay spelled them.
     Query(String, String),
+    Change(String, Vec<(String, Strict)>),
     /// The delta's messages, the step's sampling and its adapter.
     Decode(
         Vec<(String, Vec<String>)>,
@@ -288,6 +290,8 @@ struct Stand {
     refuse_write: bool,
     /// Whether a `read` finds the member silent.
     silent_member: bool,
+    /// What a change comes to.
+    change: Changed,
     /// What a `query` answers, `None` the member's silence.
     query: Option<QueryAnswer>,
     /// Time the seat takes in `query`, which the pass's bound counts.
@@ -342,6 +346,7 @@ fn stand() -> Stand {
         refuse_record: false,
         refuse_write: false,
         silent_member: false,
+        change: StateChanged::Landed.into(),
     }
 }
 
@@ -446,7 +451,7 @@ impl Seat for Stand {
                 written: weaver_trace::Written {
                     run: "r-1".into(),
                     sequence: 7,
-                    landed: 3,
+                    landed: Some(3),
                 },
             },
             None => ReadAnswer::Absent,
@@ -457,6 +462,16 @@ impl Seat for Stand {
             .push(Call::Query(name.to_string(), params.get().to_string()));
         thread::sleep(self.query_takes);
         self.query.clone()
+    }
+    fn change_state(&mut self, name: &str, values: &[(String, Strict)]) -> Option<Changed> {
+        self.calls
+            .push(Call::Change(name.to_string(), values.to_vec()));
+        thread::sleep(self.query_takes);
+        if self.refuse_write {
+            self.halt.get_or_insert(Halt::Lost);
+            return None;
+        }
+        Some(self.change.clone())
     }
     fn open_pass(&mut self, request: &str) -> Result<TurnKey, TurnError> {
         self.calls.push(Call::Open(request.to_string()));
@@ -1934,7 +1949,7 @@ fn the_write_and_the_read_reach_their_seat_calls_and_splice_their_values() {
     let chosen = weaver_trace::Written {
         run: "r-1".into(),
         sequence: 7,
-        landed: 3,
+        landed: Some(3),
     };
     assert_eq!(
         seat.asked
@@ -2161,6 +2176,156 @@ fn a_halted_pass_answers_a_query_null_and_asks_nothing() {
         seat.calls
     );
     assert_eq!(seat.asked[0].ask, "query");
+}
+
+/// **A change reaches its seat call and its value the loop** (the contract's
+/// row 13): the name and the values as sent, no table and no origin among them,
+/// each of its three values as the contract spells it, one `loop.ask` each,
+/// which names the record the change made where one stands.
+///
+/// Perturbations: answer a refusal as `null`; sort the values; drop `written`
+/// from the ask; each fails here.
+#[test]
+fn a_change_reaches_its_seat_call_and_answers_in_its_three_forms() {
+    let made_record = weaver_trace::Written {
+        run: "r-1".into(),
+        sequence: 9,
+        landed: None,
+    };
+    for (came_to, value, record) in [
+        (
+            StateChanged::Landed,
+            json!({"landed": true}),
+            Some(made_record.clone()),
+        ),
+        (
+            StateChanged::Refused("no-row"),
+            json!({"refused": "no-row"}),
+            None,
+        ),
+        (StateChanged::Unanswered, Value::Null, Some(made_record)),
+    ] {
+        let (mut relay, far, _lines) = made(wide());
+        let mut seat = stand();
+        seat.change = Changed {
+            came_to,
+            written: record.clone(),
+        };
+        let (result, returned) = drive(&mut relay, &far, &mut seat, "x", |far| {
+            far.frame().expect("the pass");
+            far.ask(
+                1,
+                0,
+                "change_state",
+                r#","name":"change_working","values":{ "place":"bag", "amount" : 3,"value":null}"#,
+            );
+            let returned = far.frame().expect("a return");
+            far.end(1, 1, "null");
+            returned
+        });
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(returned["value"], value);
+        assert_eq!(
+            seat.calls[1],
+            Call::Change(
+                "change_working".into(),
+                vec![
+                    ("place".into(), Strict::Str("bag".into())),
+                    ("amount".into(), Strict::Int(3)),
+                    ("value".into(), Strict::Null),
+                ]
+            )
+        );
+        let asked = &seat.asked[0];
+        assert_eq!(asked.ask, "change_state");
+        assert_eq!(
+            asked.rendered,
+            (
+                r#"{"name":"change_working","values":{"place":"bag","amount":3,"value":null}}"#
+                    .to_string(),
+                value.to_string()
+            )
+        );
+        assert_eq!(asked.origin, None);
+        assert_eq!(asked.written, record, "the record it made, on its ask");
+        assert!(returned.get("written").is_none(), "{returned}");
+    }
+}
+
+/// **A halted pass makes no change** (the contract's section 3.2): `null` to
+/// the loop, nothing asked of the seat, its `loop.ask` still written.
+///
+/// Perturbation: ask the seat in a halted pass, and this fails.
+#[test]
+fn a_halted_pass_makes_no_change() {
+    let (mut relay, far, _lines) = made(wide());
+    let mut seat = stand();
+    seat.halt_on_wait = Some(Halt::Directive);
+    let (_, returned) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        far.ask(
+            1,
+            0,
+            "change_state",
+            r#","name":"remove_note","values":{"id":7}"#,
+        );
+        let returned = far.frame().expect("a return");
+        far.end(1, 1, "null");
+        returned
+    });
+    assert!(seat.halt.is_some(), "the pass halted");
+    assert_eq!(returned["value"], Value::Null);
+    let changed = |call: &Call| matches!(call, Call::Change(..));
+    assert!(!seat.calls.iter().any(changed), "{:?}", seat.calls);
+    assert_eq!(seat.asked[0].ask, "change_state");
+}
+
+/// **A change the record did not take sends the loop nothing more** (section
+/// 3.2), as a write's record does: no return, no `loop.ask`, the pass lost.
+///
+/// Perturbation: answer the loop `null` instead, and a return reaches it.
+#[test]
+fn a_change_the_record_did_not_take_ends_the_relay() {
+    let (mut relay, far, _lines) = made(wide());
+    let mut seat = stand();
+    seat.refuse_write = true;
+    let (result, returned) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        far.ask(
+            1,
+            0,
+            "change_state",
+            r#","name":"remove_note","values":{"id":7}"#,
+        );
+        far.raw(300)
+    });
+    assert!(matches!(result, Err(TurnError::ChannelLost)), "{result:?}");
+    assert!(returned.is_none(), "{returned:?}");
+    assert!(seat.asked.is_empty(), "no loop.ask of it");
+}
+
+/// **A change's time counts toward the pass's bound** as a query's does
+/// (section 5). Perturbation: leave it out of the budget, and the return comes.
+#[test]
+fn a_changes_time_counts_toward_the_pass_bound() {
+    let (mut relay, far, lines) = made(Bounds {
+        pass: Duration::from_millis(300),
+        ..wide()
+    });
+    let mut seat = stand();
+    seat.query_takes = Duration::from_millis(400);
+    let (result, returned) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        far.ask(
+            1,
+            0,
+            "change_state",
+            r#","name":"remove_note","values":{"id":7}"#,
+        );
+        far.frame().is_some()
+    });
+    assert!(broke(&result), "{result:?} {}", lines.text());
+    assert!(!returned, "the bound had passed before the return");
 }
 
 /// **A query's time counts toward the pass's bound** (the contract's section

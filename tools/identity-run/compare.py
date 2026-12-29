@@ -73,7 +73,7 @@ CLOCKS = ("wall_ms", "monotonic_ns")
 ADMIN_ACT = "admin.act"
 TIMINGS = {"model.measurement": (("payload", "timings", "prefill_ns"),
                                  ("payload", "timings", "decode_ns")),
-           # The clock readings and elapsed times the harness takes (version 6 of the
+           # The clock readings and elapsed times the harness takes (version 7 of the
            # loop contract, section 2.5, and `weaver-trace-Spec` section 3).
            "match": (("payload", "started_ns"), ("payload", "script_ns"),
                      ("payload", "translate_ns")),

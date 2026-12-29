@@ -26,10 +26,11 @@ the same day:
 
 - The tee's election picks payload members of each kind into the store's `event` and
   `field` rows (`weaver-trace-Spec` section 11, `weaver-state-Spec` section 4).
-- A named append fills a declared table only when an action fires it. The member lands
+- A named append fills a declared table only when an action fires it or a loop names it
+  (`weaver-harness-loop-contract` section 2.2, `change_state`). The member lands
   it and holds its outcome for the `append` ask (`weaver-state-Spec` section 4,
   `state-management-spec-15` VB-APPEND). The behaviour rows and the lookup that fire it
-  belong to act S15-C, and no harness site authors a `state.append` before then.
+  belong to act S15-C, and before then a `state.append` is a loop's alone.
 - The store's own `turn` table is the one fixed projection of an event into a table
   (`weaver-state-Spec` section 3).
 
@@ -90,7 +91,8 @@ copy = [
   (`weaver-harness-Spec` section 6.1). So a misspelled kind never lays, and never stands
   a rule that silently matches nothing. It names none of these: - `save_point` and
   `admin.act`, which the tee never carries; - `state.write`, `state.append`,
-  `state.clear` and `state.filtered`, which are themselves state's records (TF-WRITE).
+  `state.change`, `state.remove`, `state.clear` and `state.filtered`, which are
+  themselves state's records (TF-WRITE).
 - **`match`** lists 0 to 8 conditions (`RULE_MATCH_BOUND`), and the rule matches an
   event only where every condition holds. A condition is a `path` and an `equals`. - The
   path names a member of the event's payload, in the election's path grammar
@@ -460,8 +462,9 @@ Spec's change.
 2026-12-17, and the filter leaves it as it is. A rule never names `state.write`, so
 under the cut of 2026-12-11 a loop's write still never lands in a declared table
 (`weaver-state-Spec` section 4), whatever rules the operator lays. The other state kinds
-are refused for the same reason: a `state.append` and a `state.clear` are already
-state's records, and a rule on `state.filtered` would record its own outcomes.
+are refused for the same reason: a `state.append`, a `state.change`, a `state.remove`
+and a `state.clear` are already state's records, and a rule on `state.filtered` would
+record its own outcomes.
 
 ## 10. What is enforced, and by which instrument
 

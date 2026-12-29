@@ -7957,7 +7957,7 @@ fn a_found_reads_loop_ask_names_the_write_in_either_form() {
     let chosen = weaver_trace::Written {
         run: "r-seed".into(),
         sequence: 2,
-        landed: 9,
+        landed: Some(9),
     };
     let (_, run) = with_pass(vec![], false, |ports| {
         ports.open_pass("ask me").expect("the pass opens");
@@ -8453,7 +8453,7 @@ fn the_read_port_carries_the_members_value_as_it_crossed() {
                 weaver_trace::Written {
                     run: "r-1".into(),
                     sequence: 4,
-                    landed: 2
+                    landed: Some(2)
                 },
                 "the port carries the write the member chose"
             );
@@ -9195,4 +9195,435 @@ fn the_query_port_carries_the_members_value_and_retires_on_a_malformed_answer() 
         ),
         "three asks, none after the malformed answer"
     );
+}
+
+/// **A member that answers each change as the script says**, over the tee's own
+/// socket as a serving run's is: every line it heard comes back when the
+/// harness's end closes. `None` in the script closes its end there.
+fn changing_member(
+    script: Vec<Option<&'static str>>,
+) -> (
+    weaver_trace::Tee,
+    crate::state::StateSeam,
+    std::thread::JoinHandle<Vec<String>>,
+) {
+    use std::io::{BufRead, Write};
+    let (ours, theirs) = tee_pair();
+    let leg = ours.try_clone().expect("the state leg's clone");
+    let election = weaver_trace::Election {
+        all_kinds: false,
+        keys: Vec::new(),
+        carried: Vec::new(),
+    };
+    let tee = weaver_trace::Tee::open(ours, "s-1".into(), election, None).expect("the tee");
+    let member = std::thread::spawn(move || {
+        let mut answers = theirs.try_clone().expect("clone");
+        let mut script = script.into_iter();
+        let mut heard = Vec::new();
+        for line in std::io::BufReader::new(theirs)
+            .lines()
+            .map_while(Result::ok)
+        {
+            let asked = line.starts_with(r#"{"ask":"#);
+            heard.push(line);
+            if !asked {
+                continue;
+            }
+            match script.next() {
+                Some(Some(answer)) => writeln!(answers, "{answer}").expect("the member answers"),
+                _ => break,
+            }
+        }
+        heard
+    });
+    (tee, crate::state::StateSeam::new(leg), member)
+}
+
+const LANDED: &str = r#"{"answer":{"append":"landed"}}"#;
+
+/// The change's values as the relay hands them over.
+fn changed_values(spelled: &str) -> Vec<(String, weaver_types::write_grammar::Strict)> {
+    match weaver_types::write_grammar::parse_strict(spelled.as_bytes()).expect("parses") {
+        weaver_types::write_grammar::Strict::Object(members) => members,
+        other => panic!("no object: {other:?}"),
+    }
+}
+
+/// **A change is prepared, recorded, landed and answered, in that order**
+/// (`weaver-harness-state-contract` section 2, `weaver-harness-loop-contract`
+/// row 13): the member is asked before any record stands; the record is the
+/// kind the change is, inside the turn, its values the loop's then the
+/// harness's columns, the old row whole, its origin computed, `derived_from`
+/// this turn's `turn.started`; the record crosses the tee before its outcome is
+/// asked, by its own run and sequence, which the answer names.
+///
+/// Perturbations: record before the prepare; ask the outcome of another
+/// sequence; drop `before`; each fails here.
+#[test]
+fn a_change_is_prepared_recorded_landed_and_answered() {
+    use crate::state_change::StateChanged;
+    let (tee, mut seam, member) = changing_member(vec![
+        Some(
+            r#"{"answer":{"prepare":{"does":"add","table":"notes","fills":{"turn":"turn","origin":"origin"}}}}"#,
+        ),
+        Some(LANDED),
+        Some(
+            r#"{"answer":{"prepare":{"does":"change","table":"notes","fills":{"origin":"origin"},"before":{"id":7,"note":"old","origin":"model"}}}}"#,
+        ),
+        Some(LANDED),
+        Some(
+            r#"{"answer":{"prepare":{"does":"remove","table":"notes","fills":{},"before":{"id":7,"note":"new","origin":"operator"}}}}"#,
+        ),
+        Some(LANDED),
+    ]);
+    let (changes, run) = with_pass_seam(vec![], vec![], false, Some(&mut seam), |ports| {
+        assert!(ports.recorder.attach_tee(tee), "the serving arm");
+        let unopened = ports.change_state("add_note", &[]);
+        assert!(unopened.is_none(), "with no pass the port does nothing");
+        ports.line_is_the_operators();
+        ports.open_pass("note 7: new").expect("the pass opens");
+        let changes = [
+            ("add_note", r#"{"note":"made here"}"#),
+            ("change_note", r#"{"id":7,"note":"new"}"#),
+            ("remove_note", r#"{"id":7}"#),
+        ]
+        .map(|(name, given)| ports.change_state(name, &changed_values(given)));
+        let _ = ports.close_pass(PassEnd::Ended);
+        changes
+    });
+    drop(seam);
+    let heard = member.join().expect("the member ends");
+    let opened = &run.of("turn.started")[0];
+    let mut asked = Vec::new();
+    for (change, (kind, payload)) in changes.iter().zip([
+        (
+            "state.append",
+            serde_json::json!({"table":"notes","append":"add_note",
+                "values":{"note":"made here","turn":"r-1/t-1","origin":"loop"},"origin":"loop"}),
+        ),
+        (
+            "state.change",
+            serde_json::json!({"table":"notes","write":"change_note",
+                "values":{"id":7,"note":"new","origin":"operator"},
+                "before":{"id":7,"note":"old","origin":"model"},"origin":"operator"}),
+        ),
+        (
+            "state.remove",
+            serde_json::json!({"table":"notes","write":"remove_note","values":{"id":7},
+                "before":{"id":7,"note":"new","origin":"operator"},"origin":"operator"}),
+        ),
+    ]) {
+        let events = run.of(kind);
+        assert_eq!(events.len(), 1, "{kind}");
+        let mut held = events[0]["payload"].clone();
+        let from = held.as_object_mut().unwrap().remove("derived_from");
+        assert_eq!(held, payload, "{kind}");
+        assert_eq!(
+            from,
+            Some(serde_json::json!([{"run": opened["run"], "sequence": opened["sequence"]}]))
+        );
+        assert_eq!(events[0]["turn"], opened["turn"]);
+        let change = change.as_ref().expect("recorded");
+        assert_eq!(change.came_to, StateChanged::Landed, "{kind}");
+        let written = change.written.as_ref().expect("names its record");
+        assert_eq!(written.sequence.to_string(), events[0]["sequence"]);
+        assert_eq!(written.landed, None);
+        asked.push(written.sequence);
+    }
+    let order: Vec<&str> = heard
+        .iter()
+        .filter_map(|line| {
+            [
+                r#"{"ask":"prepare""#,
+                r#""kind":"state.append""#,
+                r#""kind":"state.change""#,
+                r#""kind":"state.remove""#,
+                r#"{"ask":"append""#,
+            ]
+            .into_iter()
+            .find(|needle| line.contains(needle))
+        })
+        .collect();
+    assert_eq!(
+        order,
+        [
+            r#"{"ask":"prepare""#,
+            r#""kind":"state.append""#,
+            r#"{"ask":"append""#,
+            r#"{"ask":"prepare""#,
+            r#""kind":"state.change""#,
+            r#"{"ask":"append""#,
+            r#"{"ask":"prepare""#,
+            r#""kind":"state.remove""#,
+            r#"{"ask":"append""#,
+        ],
+        "{heard:?}"
+    );
+    let asks: Vec<&String> = heard
+        .iter()
+        .filter(|line| line.starts_with(r#"{"ask":"#))
+        .collect();
+    assert_eq!(
+        asks[2],
+        r#"{"ask":"prepare","name":"change_note","values":{"id":7,"note":"new"}}"#
+    );
+    assert_eq!(
+        asks[3],
+        &format!(r#"{{"ask":"append","run":"r-1","sequence":{}}}"#, asked[1])
+    );
+}
+
+/// **What a change comes to where it does not land**, and what the record holds
+/// of each: a refused prepare and an unanswered one leave no record; one whose
+/// record stands and whose outcome is refused or never comes names that record;
+/// and with the leg retired, no change is made at all.
+///
+/// Perturbations: record a refused change; answer `landing-refused` where no
+/// outcome came; ask again on a dead leg; each fails here.
+#[test]
+fn a_change_that_does_not_land_says_so_and_its_record_is_named() {
+    use crate::state_change::StateChanged;
+    let prepared = r#"{"answer":{"prepare":{"does":"add","table":"notes","fills":{}}}}"#;
+    let refused = |reason| Some((StateChanged::Refused(reason), false));
+    for (row, script, came_to, records) in [
+        (
+            "refused before the record",
+            vec![Some(r#"{"answer":{"prepare":{"refused":"no-row"}}}"#)],
+            refused("no-row"),
+            0,
+        ),
+        (
+            "no prepare answer",
+            vec![None],
+            Some((StateChanged::Unanswered, false)),
+            0,
+        ),
+        (
+            "a malformed prepare answer",
+            vec![Some(r#"{"answer":{"prepare":{}}}"#)],
+            Some((StateChanged::Unanswered, false)),
+            0,
+        ),
+        (
+            "refused at the landing",
+            vec![
+                Some(prepared),
+                Some(r#"{"answer":{"append":{"refused":"landing-refused"}}}"#),
+            ],
+            Some((StateChanged::Refused("landing-refused"), true)),
+            1,
+        ),
+        (
+            "no record of the landing",
+            vec![
+                Some(prepared),
+                Some(r#"{"answer":{"append":{"refused":"no-record"}}}"#),
+            ],
+            Some((StateChanged::Refused("landing-refused"), true)),
+            1,
+        ),
+        (
+            "no outcome",
+            vec![Some(prepared), None],
+            Some((StateChanged::Unanswered, true)),
+            1,
+        ),
+    ] {
+        let dead = came_to.as_ref().unwrap().0 == StateChanged::Unanswered;
+        let (tee, mut seam, member) = changing_member(script);
+        let ((first, second), run) =
+            with_pass_seam(vec![], vec![], false, Some(&mut seam), |ports| {
+                assert!(ports.recorder.attach_tee(tee));
+                ports.open_pass("x").expect("the pass opens");
+                let given = changed_values(r#"{"note":"a"}"#);
+                let first = ports.change_state("add_note", &given);
+                let second = dead.then(|| ports.change_state("add_note", &given));
+                assert!(!ports.pass_halted(), "{row}");
+                let _ = ports.close_pass(PassEnd::Ended);
+                (first, second)
+            });
+        drop(seam);
+        let _ = member.join();
+        let read = first.map(|each| (each.came_to, each.written.is_some()));
+        assert_eq!(read, came_to, "{row}");
+        assert_eq!(run.of("state.append").len(), records, "{row}");
+        if let Some(second) = second {
+            assert_eq!(second, Some(StateChanged::Unanswered.into()), "{row}");
+        }
+    }
+}
+
+/// **No tee, no member and no room each make no change, and a latched record
+/// halts the pass** (`weaver-harness-Spec` section 6): with no tee the member is
+/// asked nothing; values past the bound with the harness's columns are refused
+/// before a record, which would otherwise be refused by the recorder and end
+/// the pass.
+///
+/// Perturbations: prepare with no tee; record without judging the whole
+/// spelling; answer a latched record `null`; each fails here.
+#[test]
+fn a_change_that_could_not_be_recorded_is_never_recorded() {
+    use crate::state_change::StateChanged;
+    let small = changed_values(r#"{"note":"a"}"#);
+    let (answers, run) = with_pass(vec![], false, |ports| {
+        ports.open_pass("x").expect("the pass opens");
+        let untaken = ports.change_state("add_note", &small);
+        ports.latch_record();
+        let latched = ports.change_state("add_note", &small);
+        let halted = ports.pass_halted();
+        let _ = ports.close_pass(PassEnd::Ended);
+        (untaken, latched, halted)
+    });
+    assert_eq!(answers, (Some(StateChanged::Unanswered.into()), None, true));
+    assert!(run.of("state.append").is_empty());
+
+    // The member stands and no tee does.
+    let (tee, mut seam, member) = changing_member(vec![Some(LANDED)]);
+    let (untaken, run) = with_pass_seam(vec![], vec![], false, Some(&mut seam), |ports| {
+        ports.open_pass("x").expect("the pass opens");
+        let untaken = ports.change_state("add_note", &small);
+        let _ = ports.close_pass(PassEnd::Ended);
+        untaken
+    });
+    drop((seam, tee));
+    assert_eq!(untaken, Some(StateChanged::Unanswered.into()));
+    assert!(run.of("state.append").is_empty());
+    let heard = member.join().expect("the member ends");
+    assert!(
+        !heard.iter().any(|line| line.contains("\"ask\"")),
+        "{heard:?}"
+    );
+
+    let (tee, mut seam, member) = changing_member(vec![Some(
+        r#"{"answer":{"prepare":{"does":"add","table":"notes","fills":{"origin":"origin"}}}}"#,
+    )]);
+    let room = weaver_types::write_grammar::WRITTEN_BOUND - r#"{"note":""}"#.len();
+    let long = changed_values(&format!(r#"{{"note":"{}"}}"#, "x".repeat(room)));
+    let (answers, run) = with_pass_seam(vec![], vec![], false, Some(&mut seam), |ports| {
+        assert!(ports.recorder.attach_tee(tee));
+        ports.open_pass("x").expect("the pass opens");
+        let answers = (ports.change_state("add_note", &long), ports.pass_halted());
+        let _ = ports.close_pass(PassEnd::Ended);
+        answers
+    });
+    drop(seam);
+    let _ = member.join();
+    assert_eq!(
+        answers,
+        (Some(StateChanged::Refused("values").into()), false)
+    );
+    assert!(run.of("state.append").is_empty());
+}
+
+/// **What the pass handed the loop marks a copy of it, and stands among its
+/// sources** (`state-management-spec-15` VB-ORIGIN): a row holding a query's
+/// `external` text is `external`, and `derived_from` names the turn's line and
+/// each such ask, in record order; an ask that hands no text is not named.
+///
+/// Perturbations: hold no answer, and the row is the loop's own; name the line
+/// alone; each fails here.
+#[test]
+fn a_copy_of_what_the_pass_handed_keeps_its_mark_and_its_source() {
+    let add = r#"{"answer":{"prepare":{"does":"add","table":"notes","fills":{}}}}"#;
+    let (tee, mut seam, member) = changing_member(vec![Some(add), Some(LANDED)]);
+    let (_, run) = with_pass_seam(vec![], vec![], false, Some(&mut seam), |ports| {
+        assert!(ports.recorder.attach_tee(tee));
+        ports.line_is_the_operators();
+        ports.open_pass("copy it").expect("the pass opens");
+        let rows = serde_json::json!({"columns": ["v"], "rows": [["a stranger's words"]]});
+        let marked = Some(weaver_trace::Origin::External);
+        let none = raw(serde_json::json!({}));
+        ports.record_ask_marked("query", 0, &none, &raw(rows), None, marked);
+        ports.record_ask("seated", 1, &none, &raw(serde_json::json!(true)), None);
+        let given = changed_values(r#"{"note":"a stranger's words"}"#);
+        let _ = ports.change_state("add_note", &given);
+        ports.close_pass(PassEnd::Ended)
+    });
+    drop(seam);
+    let _ = member.join();
+    let added = &run.of("state.append")[0]["payload"];
+    assert_eq!(added["origin"], "external");
+    let sources: Vec<_> = added["derived_from"]
+        .as_array()
+        .expect("sources")
+        .iter()
+        .map(|source| source["sequence"].clone())
+        .collect();
+    assert_eq!(
+        sources,
+        [
+            run.of("turn.started")[0]["sequence"].clone(),
+            run.of("loop.ask")[0]["sequence"].clone()
+        ]
+    );
+}
+
+/// **A decode's answer is the model's, or `external` where it holds what a
+/// tool returned** (`state-management-spec-15` VB-ORIGIN), and a read's and a
+/// recall's, which name no mark, are `external`.
+///
+/// Perturbation: mark every decode `model`, and the second fails.
+#[test]
+fn a_decode_that_holds_a_tools_words_is_marked_external() {
+    use weaver_trace::Origin;
+    let (marks, _) = with_pass(vec![], false, |ports| {
+        ports.open_pass("x").expect("the pass opens");
+        let none = raw(serde_json::json!({}));
+        let answer = raw(serde_json::json!({"decode": 1, "text": "It says: 42 files here."}));
+        ports.record_ask("decode", 0, &none, &answer, None);
+        let pass = ports.pass.as_mut().expect("open");
+        pass.tool_results
+            .push(r#"{"stdout":"42 files here"}"#.into());
+        ports.record_ask("decode", 1, &none, &answer, None);
+        let found = raw(serde_json::json!({"found": true, "value": "v"}));
+        ports.record_ask("read", 2, &none, &found, None);
+        ports.record_ask("recall", 3, &none, &raw(serde_json::json!(null)), None);
+        ports.record_ask("recall", 4, &none, &raw(serde_json::json!([])), None);
+        let held = &ports.pass.as_ref().expect("open").handed;
+        let marks: Vec<Origin> = held.iter().map(|each| each.origin).collect();
+        let _ = ports.close_pass(PassEnd::Ended);
+        marks
+    });
+    let external = Origin::External;
+    assert_eq!(marks, [Origin::Model, external, external, external]);
+}
+
+/// **The widest change crosses the tee in one piece** (`weaver-trace-Spec`
+/// section 11): values and an old row at their bounds and a source for each ask
+/// of a full pass, under the longest run id, into a socket nobody reads, whose
+/// buffer is the default 212,992 bytes. No line of the record is wider.
+///
+/// Perturbation: raise `WRITTEN_BOUND` by half, and the tee is lost.
+#[test]
+fn the_widest_change_crosses_the_tee_whole() {
+    let (ours, theirs) = tee_pair();
+    let election = weaver_trace::Election {
+        all_kinds: true,
+        keys: Vec::new(),
+        carried: Vec::new(),
+    };
+    let mut tee = weaver_trace::Tee::open(ours, "s-1".into(), election, None).expect("the tee");
+    let bound = weaver_trace::STATE_WRITE_VALUE_BOUND;
+    let row = format!(r#"{{"a":"{}"}}"#, "x".repeat(bound - 8));
+    assert_eq!(row.len(), bound);
+    let run = r#"\""#.repeat(128);
+    let source = format!(r#"{{"run":"{run}","sequence":"{}"}}"#, u64::MAX);
+    let sources = vec![source; 64].join(",");
+    let line = format!(
+        concat!(
+            r#"{{"session":"s-1","run":"{}","turn":"t-1","kind":"state.change","#,
+            r#""sequence":"9","subsystem":"harness","wall_ms":1,"monotonic_ns":"1","#,
+            r#""payload":{{"table":"{}","write":"{}","values":{},"before":{},"#,
+            r#""origin":"external","derived_from":[{}]}}}}"#
+        ),
+        run,
+        "t".repeat(63),
+        "w".repeat(63),
+        row,
+        row,
+        sources
+    );
+    assert!(line.len() > 140_000, "{}", line.len());
+    assert!(tee.feed(&line), "the tee stands after {} bytes", line.len());
+    drop(theirs);
 }

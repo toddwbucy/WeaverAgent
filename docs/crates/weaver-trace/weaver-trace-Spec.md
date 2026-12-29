@@ -235,6 +235,8 @@ pub enum Kind {
     #[serde(rename = "state.append")]         StateAppend,
     #[serde(rename = "conversation.set")]     ConversationSet,
     #[serde(rename = "state.filtered")]       StateFiltered,
+    #[serde(rename = "state.change")]         StateChange,
+    #[serde(rename = "state.remove")]         StateRemove,
 }
 
 #[serde(untagged)]
@@ -720,7 +722,7 @@ the derive default emits `"MessageUser"` and `rename_all = "snake_case"` emits
 it to a scheme would put a second spelling of every kind on the wire, which is the
 one-name-two-nodes defect the Document Format rules against for identifiers and
 which reads the same way for a consumer keying on a kind. The mapping is total:
-thirty-six variants, thirty-six renames, and the wire spelling is the charter's.
+thirty-eight variants, thirty-eight renames, and the wire spelling is the charter's.
 
 ```graph
 node: trace-kind-explicit-renames
@@ -808,22 +810,23 @@ from: weaver-trace
 to: trace-subsystem-case-set
 ```
 
-**Thirty-six kinds, exhaustive.** `loop.ask`
-joined on the operator's ruling of 2026-12-02 ("Each ask writes an event with its name
-and what it returned"), the charter edited in the same act, `state.write` on the
-planning seat's acceptance of 2026-12-03 of act 4's plan, the charter edited in that
-act, and `admin.act` on the operator's word of 2026-12-11 that every admin act on an
-agent writes a timed record to its trace, the charter edited in that act. `model.context`
-joins on the operator's approval of 2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`,
-SCL-4). `turn.path`, `match`, `state.clear` and `state.append` join on the operator's
-approval of 2026-12-15 of `state-management-spec-15` and its rulings of 2026-12-16, and
-`conversation.set` on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC, and
-`state.filtered` on the operator's approval of 2026-12-17 of `state-management-spec-16`.
-Charter section 3.1 lists each of them. The enum is
-exhaustive rather than `#[non_exhaustive]` because the set is closed by ruling and
-adding one is an edit to the charter and to every contract naming the set: an
-attribute that let a consumer absorb a further kind into a wildcard would defeat
-the closure the corpus keys on.
+**Thirty-eight kinds, exhaustive.** `state.change` and `state.remove` join on the
+operator's approval of 2026-12-28 that an agent changes and removes rows of its own
+tables, the charter edited in that act. `loop.ask` joined on the operator's ruling of
+2026-12-02 ("Each ask writes an event with its name and what it returned"), the charter
+edited in the same act, `state.write` on the planning seat's acceptance of 2026-12-03 of
+act 4's plan, the charter edited in that act, and `admin.act` on the operator's word of
+2026-12-11 that every admin act on an agent writes a timed record to its trace, the
+charter edited in that act. `model.context` joins on the operator's approval of
+2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`, SCL-4). `turn.path`, `match`,
+`state.clear` and `state.append` join on the operator's approval of 2026-12-15 of
+`state-management-spec-15` and its rulings of 2026-12-16, and `conversation.set` on the
+operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC, and `state.filtered` on the
+operator's approval of 2026-12-17 of `state-management-spec-16`. Charter section 3.1
+lists each of them. The enum is exhaustive rather than `#[non_exhaustive]` because the
+set is closed by ruling and adding one is an edit to the charter and to every contract
+naming the set: an attribute that let a consumer absorb a further kind into a wildcard
+would defeat the closure the corpus keys on.
 
 ```graph
 node: trace-kind-enum-exhaustive
@@ -973,13 +976,13 @@ to: trace-payload-untagged-kind-discriminant
 `turn.started` was among them until the operator's ruling
 of 2026-12-02 and carries `TurnStarted` from then: `request`, the pass's text as the
 harness received it, so the record shows what the loop was handed before any ask.
-**From the loop contract's version 6 it carries `source` and `loop`** as well
+**From the loop contract's version 7 it carries `source` and `loop`** as well
 (`weaver-harness-loop-contract` section 2.5): `source` is the frame's `dialer`, its
 `groups` as the gate read them, and `route`, the `position` of the `routes` row that
 matched (`state-management-spec-15` VB-ROUTE). `loop` is the name of the laid loop the
 route names. Both are absent on Loop 0's own turn, which no source opened.
 **Specified, not yet built:** no build writes `source` or `loop`; they arrive with the
-code act of the loop contract's version 6 (the same section 2.5).
+code act of the loop contract's version 7 (the same section 2.5).
 **`conversation` is the channel's current conversation when the turn starts**, on the
 operator's ruling of 2026-12-16 at 18:42 UTC: the channel is the matched route, by its
 `position`, and its conversation is the one the operator last set for it through admin
@@ -1058,91 +1061,89 @@ from: weaver-trace
 to: trace-turn-close-internally-tagged
 ```
 
-**The kind-to-payload mapping is total, thirty-six kinds and thirty-one
-dispositions**,
-the payload-free case counting as one of them. `refusal` carries `Refusal`, spliced, the
-organ's own account of what it turned away. `session.closed` carries
-`None`, `turn.started` carries `TurnStarted`, and `unload` carries `UnloadClose`, its grant surface present where a member
-stood, its cause where a leave directive asked, and, as of A3.2 on the operator's
-ruling of 2026-10-06 on #1 (A3.0 item 6), `forced`, the leave's state at its end per
-`weaver-admin-Spec` section 3's definition (directed forced, joined, a declared bound passing, or a dead gate or SPU), a forced leave lowering the gate
-at once and cancelling the turn in flight. **A load's
+**The kind-to-payload mapping is total, thirty-eight kinds and thirty-two
+dispositions**, the payload-free case counting as one of them. `refusal` carries
+`Refusal`, spliced, the organ's own account of what it turned away. `session.closed`
+carries `None`, `turn.started` carries `TurnStarted`, and `unload` carries
+`UnloadClose`, its grant surface present where a member stood, its cause where a leave
+directive asked, and, as of A3.2 on the operator's ruling of 2026-10-06 on #1 (A3.0 item
+6), `forced`, the leave's state at its end per `weaver-admin-Spec` section 3's
+definition (directed forced, joined, a declared bound passing, or a dead gate or SPU), a
+forced leave lowering the gate at once and cancelling the turn in flight. **A load's
 rollback also writes `forced` true and is the named exemption from I2**
 (`weaver-admin-Spec` section 3, S1 x Leave): the harness tells it by the `Leave`'s
 `rollback`, never by its own position, takes no save point for it, and admin leaves the
-marker `Open` once `load` is on the trace, so its `unload` says `forced` over a run that kept nothing and agrees
-with no closed marker. Since the
-lifecycle act (2026-10-09, the lifecycle state table approved by the operator that day,
-recorded on #1, which `weaver-admin-Spec` section 3 holds) `forced` no longer says the
-leave's save point was lost: a forced leave takes it as any leave does, and whether it
-was taken is told by the `save_point` event before `unload`, or, where it could not be,
-by a `refusal` of the leave naming `save_point_not_taken` and its leg, so the record
-says what state the operator's choice kept. **`forced_by` names the account that forced
-a leave another account asked for** (`weaver-admin-Spec` section 3, the forced unload,
-joining, and I2): where a `force-unload` joined a graceful unload's pending leave,
-`cause` stays the leave's own, the graceful caller's, and `forced_by` carries the cause
-of the first force that turned the still-graceful leave forced, so the record keeps both
-accounts rather than attributing the force to the caller who asked for a graceful
-unload. A later join receives the same answer and is named nowhere, as is a join into a
-leave a declared bound already turned forced, the bound having been first. It is absent
-where no force joined, a sole forced unload included, whose `cause` already names it,
-and a leave turned forced by a declared bound, whose `cause` stays the graceful
-caller's, and is never written null. It is absent at the read in a record written before
-the lifecycle act, which no force could join, so the absence reads the same, per section
-3's rule for an added member. An optional member on a standing kind's payload, it names
-no new kind. **`release` says how the run's organs let go**, on the lifecycle act's I9
+marker `Open` once `load` is on the trace, so its `unload` says `forced` over a run that
+kept nothing and agrees with no closed marker. Since the lifecycle act (2026-10-09, the
+lifecycle state table approved by the operator that day, recorded on #1, which
+`weaver-admin-Spec` section 3 holds) `forced` no longer says the leave's save point was
+lost: a forced leave takes it as any leave does, and whether it was taken is told by the
+`save_point` event before `unload`, or, where it could not be, by a `refusal` of the
+leave naming `save_point_not_taken` and its leg, so the record says what state the
+operator's choice kept. **`forced_by` names the account that forced a leave another
+account asked for** (`weaver-admin-Spec` section 3, the forced unload, joining, and I2):
+where a `force-unload` joined a graceful unload's pending leave, `cause` stays the
+leave's own, the graceful caller's, and `forced_by` carries the cause of the first force
+that turned the still-graceful leave forced, so the record keeps both accounts rather
+than attributing the force to the caller who asked for a graceful unload. A later join
+receives the same answer and is named nowhere, as is a join into a leave a declared
+bound already turned forced, the bound having been first. It is absent where no force
+joined, a sole forced unload included, whose `cause` already names it, and a leave
+turned forced by a declared bound, whose `cause` stays the graceful caller's, and is
+never written null. It is absent at the read in a record written before the lifecycle
+act, which no force could join, so the absence reads the same, per section 3's rule for
+an added member. An optional member on a standing kind's payload, it names no new kind.
+**`release` says how the run's organs let go**, on the lifecycle act's I9
 (`weaver-admin-Spec` section 3): the SPU and the member are released before `unload` is
 authored, so `unload` is the run's terminal event and carries the outcome. The SPU's is
 `Confirmed` or `Unconfirmed`, its `Release` answered `Released` or not, per
 `weaver-harness-spu-contract` section 5, and an SPU that dies in its release is a
-`fault` authored before `unload`, its outcome `Unconfirmed`. The member's is
-`Closed` or `Unconfirmed`, absent where the run stands no member: the member has no
-release exchange, so this crate closes its ask end of the state seam, the tee's end
-closing with the writer after `unload` crosses it, and the member retires on its own
-(`weaver-admin-Spec` section 6), and `Closed` says only that the ask end was closed, never
-that the member was seen to exit. `Unconfirmed` says the seam was already dead or the
-close failed. **`release` is optional
-at the read**, per section 3's rule for an added member: this crate always writes it,
-so a current record always carries it, and its absence means only that the record was
-written before the member existed and the release was not recorded, never that it was
-confirmed. The
-`unload` event's `forced` and `forced_by` agree with the `Left` answer's
-`forced`, each the leave's state at its end, and the marker is the conclusion's outcome
-row for that `Left` (`weaver-admin-Spec` section 3), per I2, the rollback excepted by name. `load` carries `Elections`. The five
+`fault` authored before `unload`, its outcome `Unconfirmed`. The member's is `Closed` or
+`Unconfirmed`, absent where the run stands no member: the member has no release
+exchange, so this crate closes its ask end of the state seam, the tee's end closing with
+the writer after `unload` crosses it, and the member retires on its own
+(`weaver-admin-Spec` section 6), and `Closed` says only that the ask end was closed,
+never that the member was seen to exit. `Unconfirmed` says the seam was already dead or
+the close failed. **`release` is optional at the read**, per section 3's rule for an
+added member: this crate always writes it, so a current record always carries it, and
+its absence means only that the record was written before the member existed and the
+release was not recorded, never that it was confirmed. The `unload` event's `forced` and
+`forced_by` agree with the `Left` answer's `forced`, each the leave's state at its end,
+and the marker is the conclusion's outcome row for that `Left` (`weaver-admin-Spec`
+section 3), per I2, the rollback excepted by name. `load` carries `Elections`. The five
 message kinds carry `Message`. `turn.closed` carries `TurnClosed`. `fault` carries
 `Fault`. `flush` carries `FlushCounts`, the `keep` the flush was asked with and the
 resident token counts before and after, all plain integers, `keep` added on the
-operator's ruling of 2026-12-02 so a loop's cut reads back off the record. **`elision` carries `ElisionSpan` and not those counts**: an elision
-names the interior span it made absent, `from` and `to` beside the resident counts
-either side, and a flush that returned the context to its prefix names no span. **Both
-carry `scale`**, the number of the context they cut, `null` on a base-only load, taken
-from the SPU's answer and never from the loop's argument, on the operator's approval
-of 2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`, SCL-4). A cut refused
-`ScaleCacheFailed` records the refusal with its scale, so the record holds the close of
-that context. A `flush` or `elision` event without `scale` predates that amendment, and
-the replay refuses it by name once the election lands its replay rows. Until then the
-interim replay reads a recall that carries no scale and refuses neither (SCL-4's
-interim). The two
-were one shape in the first draft of the act that added elision and have not been since.
-The six model kinds carry their six own shapes, one each, `model.unrecovered_call`'s
-`UnrecoveredCall` spliced and `model.context`'s `ModelContext` shaped. The classify pair
-carries
-its two own shapes, `ClassifyAsk` and `ClassifyScored`. **A refused classify authors no
-output at all** and reaches the record under `refusal`, so a refusal the exchange met is
-still the record's fact and never a fabricated answer, carried by the kind the class
-gives it rather than by the outcome's own variant. The tool bracket's two carry
-`Deferred`. `recall` carries `RecallAccount`. `score` carries `TaskScore`. `save_point`
-carries `SavePointTaken`. `loop.ask` carries `LoopAsk`, `state.write` carries
-`StateWrite` (below), and `admin.act` carries `AdminAct`, spliced, the floor's
-`AdminActRecord`. `turn.path` carries `TurnPath`, `match` carries `Match`,
-`state.clear` carries `StateClear` and `state.append` carries `StateAppend` (below),
-`conversation.set` carries `ConversationSet`, and `state.filtered` carries
-`StateFiltered` (below).
+operator's ruling of 2026-12-02 so a loop's cut reads back off the record. **`elision`
+carries `ElisionSpan` and not those counts**: an elision names the interior span it made
+absent, `from` and `to` beside the resident counts either side, and a flush that
+returned the context to its prefix names no span. **Both carry `scale`**, the number of
+the context they cut, `null` on a base-only load, taken from the SPU's answer and never
+from the loop's argument, on the operator's approval of 2026-12-15
+(`weaver-spu-adapter-scale-Spec-amendment`, SCL-4). A cut refused `ScaleCacheFailed`
+records the refusal with its scale, so the record holds the close of that context. A
+`flush` or `elision` event without `scale` predates that amendment, and the replay
+refuses it by name once the election lands its replay rows. Until then the interim
+replay reads a recall that carries no scale and refuses neither (SCL-4's interim). The
+two were one shape in the first draft of the act that added elision and have not been
+since. The six model kinds carry their six own shapes, one each,
+`model.unrecovered_call`'s `UnrecoveredCall` spliced and `model.context`'s
+`ModelContext` shaped. The classify pair carries its two own shapes, `ClassifyAsk` and
+`ClassifyScored`. **A refused classify authors no output at all** and reaches the record
+under `refusal`, so a refusal the exchange met is still the record's fact and never a
+fabricated answer, carried by the kind the class gives it rather than by the outcome's
+own variant. The tool bracket's two carry `Deferred`. `recall` carries `RecallAccount`.
+`score` carries `TaskScore`. `save_point` carries `SavePointTaken`. `loop.ask` carries
+`LoopAsk`, `state.write` carries `StateWrite` (below), and `admin.act` carries
+`AdminAct`, spliced, the floor's `AdminActRecord`. `turn.path` carries `TurnPath`,
+`match` carries `Match`, `state.clear` carries `StateClear` and `state.append` carries
+`StateAppend` (below), `conversation.set` carries `ConversationSet`, `state.filtered`
+carries `StateFiltered`, and `state.change` and `state.remove` carry `RowWrite` (below).
 Three plus one plus five plus one plus one plus two plus six plus two plus two plus one
-plus one plus one plus one plus one plus one plus one plus four plus one plus one is
-thirty-six: the twenty-nine kinds through `admin.act`, `model.context`, the four of
-`state-management-spec-15`, `conversation.set` and `state.filtered`, each in charter
-section 3.1.
+plus one plus one plus one plus one plus one plus one plus four plus one plus one plus
+two is thirty-eight: the twenty-nine kinds through `admin.act`, `model.context`, the
+four of `state-management-spec-15`, `conversation.set`, `state.filtered`, `state.change`
+and `state.remove`, each in charter section 3.1.
 
 **The count is stated because it has twice been wrong, and the second time
 it was wrong silently.** An earlier draft assigned thirteen and left
@@ -1558,14 +1559,14 @@ version what it does not own.
 **`StopReason` gains `Unload`, and the tool outcome's `by` gains `unload` and `fault`**,
 with the lifecycle act (2026-10-09), `fault` closing a call the gate's death left
 unanswered, which the harness synthesizes and which reads outcome indeterminate, never
-re-run automatically, unlike an unload's (`weaver-admin-Spec` section 3, the
-organ-death table, and Codex on #109, round 38), so the record names an unload's
-interruption and not only that something stopped the turn. **A turn that finished closes
-`Clean`** during a graceful unload as at any other time (`weaver-admin-Spec` section 3,
-S4 x turn closes), and **only a turn the unload ended closes `Stopped { reason: unload,
-cause }`** with the leave's cause: a forced leave's cancelled turn (the forced unload),
-and a graceful leave's turn that closed without a tool return the drain blocked (S4 x
-tool return). That call completes interrupted, `by: unload` in the `tool.call.completed`
+re-run automatically, unlike an unload's (`weaver-admin-Spec` section 3, the organ-death
+table, and Codex on #109, round 38), so the record names an unload's interruption and
+not only that something stopped the turn. **A turn that finished closes `Clean`** during
+a graceful unload as at any other time (`weaver-admin-Spec` section 3, S4 x turn
+closes), and **only a turn the unload ended closes `Stopped { reason: unload, cause }`**
+with the leave's cause: a forced leave's cancelled turn (the forced unload), and a
+graceful leave's turn that closed without a tool return the drain blocked (S4 x tool
+return). That call completes interrupted, `by: unload` in the `tool.call.completed`
 outcome per `weaver-types-Spec` section 4.1, the gate's answer to the harness's
 `ToolInterrupt`, as does a call the wind-down asked for, which is never sent and which
 the harness completes in its own word (S5 x tool return), so the call reads as never
@@ -1581,26 +1582,25 @@ addition is the charter's rather than a naming choice: a close that cannot say a
 ended the turn says something else instead. **`StopReason` gains `Loop`**, on the
 operator's answer of 2026-12-02 to the survey's first choice: the loop refused its pass
 (`weaver-harness-loop-contract` section 4), or the pass broke, in which case a `fault`
-of the case `loop_broken`, carrying the break's reason line, stands directly before
-the close (`weaver-types-Spec` section 4, `FaultCase::LoopBroken`), which is
-`Stopped { reason: loop }`, or the halt's close where the pass had halted. Both keep service,
-and the fault before the close is what tells them apart. **The run goes on after
+of the case `loop_broken`, carrying the break's reason line, stands directly before the
+close (`weaver-types-Spec` section 4, `FaultCase::LoopBroken`), which is `Stopped {
+reason: loop }`, or the halt's close where the pass had halted. Both keep service, and
+the fault before the close is what tells them apart. **The run goes on after
 `loop_broken`**, on the operator's approval of 2026-12-28: a fresh copy of the loop is
 started, with no second `load` and no `unload`. Under a held leave none is started, and
-the leave's own events follow. The same case stands turnless where the
-loop is found broken between two turns, and a fresh copy that did not start is the
-turnless `loop_not_started`, after which the run stands without a loop until a later
-message starts one. **`StopReason` gains `Held`**,
-on the loop contract's version 6 (`weaver-harness-loop-contract` section 2.5): a pass a
-hold ended without a release closes `Stopped { reason: held }`, and the `turn.path`
-`refused` before it names the cause. **Specified, not yet built:** no build closes a
-turn `held`; it arrives with the code act of the loop contract's version 6 (the same
-section 2.5). **A decode naming an adapter by
-string halts `refused`** until the SPU holds a declared adapter set and switches per
-generation, on the planning seat's decision of 2026-12-03: the harness turns the name
-away without asking the SPU, so the halt stands in that decode's `loop.ask` and in the
-close `Stopped { reason: refused }`, and no `refusal` event is authored, no seam having
-refused an ask.
+the leave's own events follow. The same case stands turnless where the loop is found
+broken between two turns, and a fresh copy that did not start is the turnless
+`loop_not_started`, after which the run stands without a loop until a later message
+starts one. **`StopReason` gains `Held`**, on the loop contract's version 7
+(`weaver-harness-loop-contract` section 2.5): a pass a hold ended without a release
+closes `Stopped { reason: held }`, and the `turn.path` `refused` before it names the
+cause. **Specified, not yet built:** no build closes a turn `held`; it arrives with the
+code act of the loop contract's version 7 (the same section 2.5). **A decode naming an
+adapter by string halts `refused`** until the SPU holds a declared adapter set and
+switches per generation, on the planning seat's decision of 2026-12-03: the harness
+turns the name away without asking the SPU, so the halt stands in that decode's
+`loop.ask` and in the close `Stopped { reason: refused }`, and no `refusal` event is
+authored, no seam having refused an ask.
 
 **A clean close names its reply**, on the operator's answer of 2026-12-02 to the
 survey's third choice: `reply` is `null` where the loop ended its pass with no reply
@@ -1621,29 +1621,29 @@ in every case. Loop 0's wind-down turn closes
 `Clean` with `reply` `null`.
 
 **`loop.ask` is the record of one answered ask**, authored by the harness inside the
-pass's turn after the ask's port authored its own events and before the `return` is
-sent (`weaver-harness-loop-contract` section 2.2). `ask` is the ask's name, `tag` the
-loop's tag, `arguments` the ask's arguments as the relay parsed them, rendered
-canonically, and the value is one of two forms: `value`, the value returned rendered
-canonically, where the event's line stays within the recorder's line bound, else
-`value_sha256` and `value_bytes`, the digest and byte length of that rendering, so a
-large recall or a long generation is named and not copied (the generation's text stands
-whole on its `message.assistant`). Exactly one form is present. **The arguments take
-the same two forms** (CodeRabbit on #716): `arguments`, rendered canonically, where the
-line stays within the bound with the value already in whichever form it takes, else
+pass's turn after the ask's port authored its own events and before the `return` is sent
+(`weaver-harness-loop-contract` section 2.2). `ask` is the ask's name, `tag` the loop's
+tag, `arguments` the ask's arguments as the relay parsed them, rendered canonically, and
+the value is one of two forms: `value`, the value returned rendered canonically, where
+the event's line stays within the recorder's line bound, else `value_sha256` and
+`value_bytes`, the digest and byte length of that rendering, so a large recall or a long
+generation is named and not copied (the generation's text stands whole on its
+`message.assistant`). Exactly one form is present. **The arguments take the same two
+forms** (CodeRabbit on #716): `arguments`, rendered canonically, where the line stays
+within the bound with the value already in whichever form it takes, else
 `arguments_sha256` and `arguments_bytes`, so a `decode` whose delta is near its 8 MiB
 bound is named and not copied. Where that decode ran a generation, the delta stands
 whole on its `model.request`. A decode answered from a halt runs none and authors no
-`model.request`, so its digested arguments are then all the record keeps of that
-delta: the digest and the length, not the text. The value gives way first: the
-arguments take the digest form only where the line still passes the bound with the
-value digested. Exactly one form of each is present. **A `translate` ask's record
-carries `translate_ns`**, the adapter decode's time, and **a `script` ask's carries
+`model.request`, so its digested arguments are then all the record keeps of that delta:
+the digest and the length, not the text. The value gives way first: the arguments take
+the digest form only where the line still passes the bound with the value digested.
+Exactly one form of each is present. **A `translate` ask's record carries
+`translate_ns`**, the adapter decode's time, and **a `script` ask's carries
 `script_ns`**, the script's own time (`weaver-harness-loop-contract` section 2.5). Both
 are absent on every other `loop.ask`, never cross to the loop, and a replay sets them
 aside (that contract's section 6, step 1). **Specified, not yet built:** no build writes
 `translate_ns` or `script_ns`; they arrive with the `translate` and `script` asks, in
-the code act of the loop contract's version 6 (its section 2.5). **The line bound is
+the code act of the loop contract's version 7 (its section 2.5). **The line bound is
 `LOOP_ASK_LINE_BOUND`, 1 MiB (1048576 bytes)**, a constant of this crate beside the
 kind, over the whole rendered `loop.ask` line with its newline, on the planning seat's
 word of 2026-12-03: it matches the state member's 1 MiB answer line, keeps a turn's text
@@ -1651,11 +1651,11 @@ and an ordinary generation whole, and stays far under the tee's 8 MiB frame, tho
 line past the tee socket's send buffer, 212,992 bytes by default, loses the tee where an
 election carries its paths (`weaver-harness-loop-contract` section 2.2). It bounds
 `loop.ask` alone, and the recorder refuses a `loop.ask` line past it before the line
-takes a sequence. `end` and `refuse` author none. The event requires a turn: the recorder refuses one without. **It
-crosses the state tee by the election, as any kind does, and has no floor**
-(section 11): a deployment that elects no `loop.ask` paths tees its envelope alone, so
-no ask's value reaches state through this kind. A state write's value reaches state on
-a record of its own, `state.write`, below.
+takes a sequence. `end` and `refuse` author none. The event requires a turn: the
+recorder refuses one without. **It crosses the state tee by the election, as any kind
+does, and has no floor** (section 11): a deployment that elects no `loop.ask` paths tees
+its envelope alone, so no ask's value reaches state through this kind. A state write's
+value reaches state on a record of its own, `state.write`, below.
 
 **`state.write` is the record of one value a loop wrote into state**, on the planning
 seat's acceptance of 2026-12-03 of act 4's plan (`weaver-harness-loop-contract` version
@@ -1752,11 +1752,15 @@ copy (TRACE-COPY's `source_envelope`) carries its `channel` too.
 instead of rerunning the race." Where the member answered a write, the event carries
 `written`, beside the value: the chosen write's `run` and `sequence`, which name its
 `state.write` on the record, and `landed`, its place in the landing order of the
-holdings the member read it from (`weaver-harness-state-contract` section 2). It is
-absent on every other `loop.ask`, a read that found nothing or that the member did not
-answer included, and absent on every read recorded before this act, which carries no
-landing ordinal. `written` stays whole in either form of the value, and the line bound
-counts it (`weaver-harness-loop-contract` section 2.2).
+holdings the member read it from (`weaver-harness-state-contract` section 2). **A
+`change_state` ask carries `written` too**, wherever a record of its change stands,
+landed, refused at its landing or not known: the `run` and `sequence` of that
+`state.append`, `state.change` or `state.remove`, and no `landed`, which only a read's
+holds. So a reader pairs each change with what came of it. It is absent on every other
+`loop.ask`, a change refused before its record, a read that found nothing or that the
+member did not answer included, and absent on every read recorded before this act, which
+carries no landing ordinal. `written` stays whole in either form of the value, and the
+line bound counts it (`weaver-harness-loop-contract` section 2.2).
 
 **A query's `loop.ask` carries its answer whole**, on the operator's ruling of
 2026-12-02 that each ask writes an event with its name and what it returned, so a replay
@@ -1889,7 +1893,7 @@ match has ended, since it records how it ended.
 
 **`turn.path` records one state of a turn's path, the thirty-first kind.**
 **Specified, not yet built:** no build writes this kind; it arrives with the code act
-of the loop contract's version 6 (`weaver-harness-loop-contract` section 2.5). Its
+of the loop contract's version 7 (`weaver-harness-loop-contract` section 2.5). Its
 payload is `TurnPath`, tagged by `state`. One kind carries every state, because a reader
 follows a turn by its turn and its sequence and needs no second key. Each state but one
 is turned:
@@ -1943,7 +1947,7 @@ that answers `Unloaded` (`weaver-admin-operator-contract` section 8.17).
 
 **`match` records one match, once, at its end, the thirty-second kind.**
 **Specified, not yet built:** no build writes this kind; it arrives with the `lookup`
-ask, in the code act of the loop contract's version 6 (`weaver-harness-loop-contract`
+ask, in the code act of the loop contract's version 7 (`weaver-harness-loop-contract`
 section 2.5). Its payload is `Match`. `state` says how the match ended: `no_match`,
 `failed`, `stopped` or `acted`.
 These are VB-MATCH's NoMatch, Failed and Stopped, and an Acted match whose action ended.
@@ -2045,30 +2049,56 @@ the member did other than as named. **It crosses the tee whole under every elect
 `Seeding` forms on the record by its `load`'s `lineage` and by this record. A
 prompt-form or state-form run names neither.
 
-**`state.append` records one row an action appended, the thirty-fourth kind**, on the
-operator's approval of 2026-12-16 at 01:06 UTC (`state-management-spec-15` VB-APPEND).
-**Specified, not yet built:** no build writes this kind; it arrives with the behaviour
+**`state.append` records one row an action or a loop appended, the thirty-fourth kind**,
+on the operator's approval of 2026-12-16 at 01:06 UTC (`state-management-spec-15`
+VB-APPEND). A loop's `change_state` writes it for an add (`weaver-harness-loop-contract`
+section 2.2). **An action's is specified, not yet built**: it arrives with the behaviour
 rows' actions, in the code act that builds `state-management-spec-15` (its section 11).
-Its payload is `StateAppend`: `table`, the declared table; `append`, the named append;
-`values`, the values the append binds, spliced as one object of column to value;
-`origin`, the origin the harness bound; and `derived_from`, the records of its sources,
-as for `state.write`. It is turned. The harness authors it before it
-asks the member to run the append, so the record holds every append asked, a refused
-one included. **A reader tells a landed append by its match**: an `acted` match whose
-action was the append names its `state.append` by `causal_parent`, as an
-`append_refused` match does. An append with neither, its worker having died between
-the two, is held only where a `save_point` of its run taken after it stands, since a
-save point holds what the member held. A run whose worker died takes none after it, and
-the rebuild follows save points, so such an append is in no later holding. The spelling
-of `values` is at most `STATE_WRITE_VALUE_BOUND`, 61440
-bytes. The harness measures that spelling before it authors the record, and a longer one
-is a Failed match, `value_bound`, with no `state.append`. The recorder refuses one past
-it before the line takes a sequence, as a second wall, and refuses `values` that are
-not one object the same way. **It crosses the
-tee whole under every election** (section 11), so the store's event rows hold it. The
-rebuild of a declared table from these records is written in `weaver-state-Spec` section
-3, the rebuild's own section, when it lands, and `weaver-harness-state-contract` section
-2 cites it then.
+Its payload is `StateAppend`: `table`, the declared table; `append`, the named append,
+or the prepared write that adds; `values`, the values the append binds, spliced as one
+object of column to value; `origin`, the origin the harness bound; and `derived_from`,
+the records of its sources, as for `state.write`. It is turned. The harness authors it
+before it asks the member to run the append, so the record holds an append the member
+then refused. **A reader tells a loop's landed append by its ask**: the `change_state`
+`loop.ask` whose `written` names it answers `{"landed":true}`, a refusal, or `null`
+where it is not known. **A reader tells an action's by its match**: an `acted` match
+whose action was the append names its `state.append` by `causal_parent`, as an
+`append_refused` match does. An append with neither, its worker having died between the
+two, is held only where a `save_point` of its run taken after it stands, since a save
+point holds what the member held. A run whose worker died takes none after it, and the
+rebuild follows save points, so such an append is in no later holding. The spelling of
+`values` is at most `STATE_WRITE_VALUE_BOUND`, 61440 bytes. The harness measures that
+spelling before it authors the record, and a longer one is a Failed match,
+`value_bound`, with no `state.append`. The recorder refuses one past it before the line
+takes a sequence, as a second wall, and refuses `values` that are not one object the
+same way. **It crosses the tee whole under every election** (section 11), so the store's
+event rows hold it. The rebuild of a declared table from these records is written in
+`weaver-state-Spec` section 3, the rebuild's own section, when it lands, and
+`weaver-harness-state-contract` section 2 cites it then.
+
+**`state.change` and `state.remove` record a loop's change and removal of one row of a
+declared table, the thirty-seventh and thirty-eighth kinds**, on the operator's approval
+of 2026-12-28 that each is recorded first, with the old value. The payload of both is
+`RowWrite`:
+
+- `table`, the declared table, and `write`, the prepared write the loop named;
+- `values`, one object of column to value: the columns the write takes, and in a change
+  the three the harness fills. A remove's are the row's key;
+- `before`, the whole old row as the state member spelled it (`weaver-state-Spec`
+  section 4);
+- `origin`, the mark the harness computed for the values, and `derived_from`, the
+  records of what the pass was handed, as for `state.write` (`state-management-spec-15`
+  VB-ORIGIN).
+
+Each is the harness's, `subsystem` `harness`, a state record as `state.append` is,
+turned, and in no diagnostic vocabulary. The harness authors it after the state member
+said the change can run and before the member runs it (`weaver-harness-state-contract`
+section 2), so no row changes without a record of it, and a change that names no row
+leaves none. **What came of it is on its `change_state` ask**, as for a loop's append.
+`values` and `before` are at most `STATE_WRITE_VALUE_BOUND` of spelling each, and the
+recorder refuses one past it, or one that is not one object, before the line takes a
+sequence. No filter rule names either (`weaver-types-Spec` section 2.1). **Both cross
+the tee whole under every election** (section 11).
 
 **`state.filtered` records what the operator's rules landed, the thirty-sixth kind**,
 on the operator's approval of 2026-12-17 (`state-management-spec-16` TF-RECORD).
@@ -2705,14 +2735,15 @@ turn's bracket, and its entries name their events by sequence.
 
 **The turn rule for the four kinds of `state-management-spec-15`** (section 3):
 `turn.path` requires a turn, save its `answer_dropped`, which forbids one; `match` and
-`state.append` require a turn; `state.clear` forbids a turn and is refused outside
-`TurnlessWrites::Tables`, and a second one in the run is refused. Under
-`TurnlessWrites::Tables` the recorder also refuses a turnless `state.write` before the
-run's `state.clear`, and a `state.clear` whose `tables` is neither the nine of section 3
-nor `routes` alone, in their order, either with or without `queries` last, so the record
-never names a write the clear then deletes, or a clear the member refuses. The recorder
-reads the `turn.path` state from the payload's `state` member, the one place the rule
-reads a payload, since one kind spans a turned state and a turnless one.
+`state.append` require a turn, as `state.change` and `state.remove` do; `state.clear`
+forbids a turn and is refused outside `TurnlessWrites::Tables`, and a second one in the
+run is refused. Under `TurnlessWrites::Tables` the recorder also refuses a turnless
+`state.write` before the run's `state.clear`, and a `state.clear` whose `tables` is
+neither the nine of section 3 nor `routes` alone, in their order, either with or without
+`queries` last, so the record never names a write the clear then deletes, or a clear the
+member refuses. The recorder reads the `turn.path` state from the payload's `state`
+member, the one place the rule reads a payload, since one kind spans a turned state and
+a turnless one.
 
 **`Recorder` is the crate's principal type and owns both sinks.** The emit path
 fans out to the working structure and the writer's queue in one act, so one item
@@ -3261,6 +3292,12 @@ the fact exists.
 - A found read's `loop.ask` carries `written` and no other `loop.ask` does, per section
   3: watched to fail when the relay drops it, when it copies `written` onto the
   `return` the loop reads, and when the value's digest form drops it.
+- A loop's change authors one `state.append`, `state.change` or `state.remove` before
+  its `loop.ask`, per section 3: the recorder refuses one with no turn, a source that
+  does not precede it, and `values` or a `before` that is not one object inside the
+  bound, each watched to fail when its check is dropped; the ask's `written` names the
+  record wherever one stands and never on the `return`; and the widest one crosses the
+  tee in one piece.
 - A query's `loop.ask` carries `name` and `params` as its arguments and the value the
   loop received whole, per section 3: watched to fail when the relay drops `params` from
   the arguments, when it records the member's answer frame in place of the value
@@ -3486,19 +3523,22 @@ whole too**, as of the loop contract's version 3 (`weaver-harness-loop-contract`
 where they stand, `origin` and `derived_from`, each that member's canonical JSON. The
 instrument is perturbation: a write under an election that names no kind, `all_kinds`
 false and `keys` empty, distills with every pair, watched to fail when the floor is
-removed. **A `state.clear` line and a `state.append` line distill whole too**, by the
-same match before the election and one pair per top-level payload member (section 3):
-the clear's `tables`, and the append's `table`, `append`, `values`, `origin` and, where
-it stands, `derived_from`. Each is a change of state, and the store's event rows must
-hold it whatever the operator elected, as they hold a write. **A `conversation.set` line
-distills whole too**, by the same match, `channel`, `conversation` and `uid`. **A
-`turn.started` line carries its `source`, `loop` and `conversation` under every
-election**, on the planning seat's note of 2026-12-16 that the store lands a turn's keys
-whatever the operator elected: `distill` adds the three as pairs before the election is
-consulted, wherever they stand, and the election adds any other pair it names, so the
-store's `turn` table and a rebuild of it never depend on the election
-(`weaver-state-Spec` section 3). **A `turn.path` line and a `match` line cross by the
-election as their envelopes only** (section 3): the election decides whether the
+removed. **A `state.clear` line, a `state.append` line, a `state.change` line and a
+`state.remove` line distill whole too**, by the same match before the election and one
+pair per top-level payload member (section 3): the clear's `tables`; the append's
+`table`, `append`, `values`, `origin` and, where it stands, `derived_from`; and the
+other two's `table`, `write`, `values`, `before`, `origin` and, where it stands,
+`derived_from`. Were a remove left out, a rebuild from what the store holds would bring
+the row back, and a changed one as it was. Each is a change of state, and the store's
+event rows must hold it whatever the operator elected, as they hold a write. **A
+`conversation.set` line distills whole too**, by the same match, `channel`,
+`conversation` and `uid`. **A `turn.started` line carries its `source`, `loop` and
+`conversation` under every election**, on the planning seat's note of 2026-12-16 that
+the store lands a turn's keys whatever the operator elected: `distill` adds the three as
+pairs before the election is consulted, wherever they stand, and the election adds any
+other pair it names, so the store's `turn` table and a rebuild of it never depend on the
+election (`weaver-state-Spec` section 3). **A `turn.path` line and a `match` line cross
+by the election as their envelopes only** (section 3): the election decides whether the
 envelope crosses, as for every kind, and no election carries a member of their payloads.
 The instrument is perturbation: a run whose election names `all_kinds` true distills
 each with no pair, watched to fail when the rule is removed. **A `save_point` line never

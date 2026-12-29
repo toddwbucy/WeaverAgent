@@ -75,15 +75,15 @@ construction and no document owes a placement clause to put it there.
 
 ## 1. The channel
 
-The named endpoint the raise directive carries, named by admin's start step, supplied
-by the harness and bound by the gate, per `weaver-gate-PRD` section 2. **What kind of endpoint it is and where it
-lives are the Spec's**, and a consumer needs neither: it is given the name and finds a
-listener there. The access rule beside it is the operator's, so what the world meets is
-a door the program placed and a predicate the operator wrote. **From the loop seam's
-version 6 the operator writes it as routes** (below). It exists from the raise
-until an unload closes it, at the quiesce of a graceful unload or the lower of a forced
-one, and at no other time: a dial before ready or after that close finds no listener,
-which is the boundary the lifecycle protects.
+The named endpoint the raise directive carries, named by admin's start step, supplied by
+the harness and bound by the gate, per `weaver-gate-PRD` section 2. **What kind of
+endpoint it is and where it lives are the Spec's**, and a consumer needs neither: it is
+given the name and finds a listener there. The access rule beside it is the operator's,
+so what the world meets is a door the program placed and a predicate the operator wrote.
+**From the loop seam's version 7 the operator writes it as routes** (below). It exists
+from the raise until an unload closes it, at the quiesce of a graceful unload or the
+lower of a forced one, and at no other time: a dial before ready or after that close
+finds no listener, which is the boundary the lifecycle protects.
 
 **Admission is by verified peer identity.** Every connection carries a principal
 identity **the channel authenticates rather than the caller asserts**, and that

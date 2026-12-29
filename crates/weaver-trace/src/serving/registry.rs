@@ -68,6 +68,9 @@ vocabulary!(Kind {
     // The legacy record's thirty-sixth kind (`state-management-spec-16`),
     // carried by name as `admin.act` is.
     StateFiltered => "state.filtered",
+    // The legacy record's thirty-seventh and thirty-eighth kinds, a prepared
+    // write's, carried by name as `admin.act` is.
+    StateChange => "state.change", StateRemove => "state.remove",
 });
 
 /// The finite selectable shape, not a decoder for event-specific metadata.
@@ -132,7 +135,9 @@ pub fn content_schema(kind: Kind) -> ContentSchema {
         | K::StateClear
         | K::StateAppend
         | K::ConversationSet
-        | K::StateFiltered => S::None,
+        | K::StateFiltered
+        | K::StateChange
+        | K::StateRemove => S::None,
     }
 }
 
@@ -166,7 +171,9 @@ pub fn turn_rule(kind: Kind) -> TurnRule {
         | K::LoopAsk
         | K::StateWrite
         | K::Match
-        | K::StateAppend => T::Required,
+        | K::StateAppend
+        | K::StateChange
+        | K::StateRemove => T::Required,
         K::Load
         | K::Unload
         | K::SessionClosed

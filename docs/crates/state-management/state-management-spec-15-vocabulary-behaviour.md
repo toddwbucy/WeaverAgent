@@ -147,7 +147,7 @@ those actions may or may not trigger other actions, but any input not labeled fo
 processing is rejected at the gate."
 
 - **A loop is an operator's Python wire file**, laid by name with admin's
-  `install-loop`, under `weaver-harness-loop-contract` (section 2.5, version 6). It
+  `install-loop`, under `weaver-harness-loop-contract` (section 2.5, version 7). It
   composes the harness's primitives as asks, in any order and as often as its bounds
   allow: `translate`, `tripwire`, `hold`, `lookup` and `script` (this Spec's), and
   `decode`, `read`, `write`, `query`, `recall`, `flush` and `end` (the contract's). The
@@ -528,13 +528,14 @@ uses the trace's spellings (`weaver-trace-Spec-amendment` TRACE-ENVELOPE).
 
 **Where the link lives.**
 
-- **On a state record**, as `derived_from` on `state.write` and `state.append`
+- **On a state record**, as `derived_from` on `state.write`, `state.append`,
+  `state.change` and `state.remove`
   (`weaver-trace-Spec` section 3): the records that carried the item's sources, each
   named by its run and its sequence, in record order. A source in an earlier run (a
   write of an earlier load, an install's turnless write) is named the same way. It
   names a source by its record, never by its bytes, and it is one member whether there
   is one source or many, so `causal_parent` keeps its own meaning. **It crosses into
-  state with the origin**, since the tee's floor carries every member of the two records
+  state with the origin**, since the tee's floor carries every member of these records
   whole, and the member keeps it with the write's event row, so a save point holds it.
 - **A declared table's row carries no record sequence**, so its link is its stored
   `origin` and nothing more. An item made from a row names the record that handed the
@@ -561,7 +562,7 @@ internal tool's output come back from a process the harness cannot see inside**,
 harness tells a copy from a derived item by comparing canonical JSON with what it handed
 that process. For a loop, that is the frames of the write's pass before it: the pass's
 `text`, a `decode`'s answer with the mark the harness computed for it (below), a
-`read`'s value, a `query`'s rows and a `recall`'s events, and from version 6 a
+`read`'s value, a `query`'s rows and a `recall`'s events, and from version 7 a
 `translate`'s STE (`model`), a `script`'s output (`tool`), each answer a `lookup`
 returned and each answer of the pass's `carried`, each with its own mark. A pass's
 `text` keeps its dialer's mark (rule 1), whatever loop runs it. A decode's tool results
@@ -586,6 +587,36 @@ handed text is a JSON string.
 - **Anything else is derived.** It carries the producer's mark and names the records of
   every item handed in the pass, or in the call, since the harness cannot see which
   ones the process used.
+
+**What is built judges a loop's change of a row**, on the operator's approval of
+2026-12-28 (`weaver-harness-loop-contract` section 2.2, `change_state`). No build marks
+a loop's `write` yet. A changed row's values are judged one by one, and the least
+trusted mark is the record's and the row's:
+
+1. A value that stands letter for letter in the turn's line has the line's mark:
+   `operator` where the dialer is the operator's uid, else `external`. An integer is
+   looked for as its digits.
+2. In a change, a value equal to the one the old row held in that column has the mark
+   the old row holds, `external` where that is none the harness knows.
+3. Any other value is `loop`, or the mark of the turn's line where the text holds the
+   whole line, or of an answer the pass handed the loop where the text copies one,
+   wherever that mark is less trusted. A decode's is `model`, or
+   `external` where it holds what a tool returned in the pass; a query's is the one the
+   member named; a read's and a recall's are `external`, since neither names one. An
+   integer or a boolean made by no line and no row is `loop`.
+4. A `null` and an empty text hold nothing and are not judged.
+5. **What a change leaves as it is keeps its mark.** Where the old row holds something
+   in a column the write does not take, the row's `origin` is written anew over it, so
+   the old row's mark is judged with the others.
+
+**It differs from the rules above in four ways.** The line is judged first, at any
+length: what a person typed in the turn is theirs, though an answer of the pass holds
+the same letters, so a short text a loop made can take the line's mark by chance. The
+other three go to the less trusted side or to a longer list of sources. A text of 8
+bytes or more that is a piece of a handed text is a copy too. A read's and a recall's
+texts take `external` whatever mark they were stored with. And `derived_from` names the
+turn's line and every such answer of the pass, a copy or not, so it never says which of
+them a value came from.
 
 **A tool's result is marked by where the tool lives**, on the operator's word of
 2026-12-16 at about 14:00 UTC: a tool that is the agent's own internal process gives
@@ -1276,6 +1307,10 @@ deletes, no dropped tables. The cut stands for a loop's `write`.
   `weaver-harness-loop-contract`), so the trace record crosses the tee whole. The
   harness measures that spelling, and a longer one is Failed, `value_bound`, before the
   trace record is written.
+- **A loop runs an append too**, by its `change_state` ask
+  (`weaver-harness-loop-contract` section 2.2), which hands over the columns bound to
+  `received` or `noun`. What follows holds for it as well, its refusal reaching the loop
+  as `landing-refused`.
 - **The trace records the append first**, as `state.append` (`weaver-trace-Spec` section
   3), naming the table, the named append, the values, the origin and the sources
   (`derived_from`), and the member then runs it. A refused append (a type, a constraint
@@ -1354,7 +1389,7 @@ that act claims it.
 **Written in the pull request that made the turn a loop** (2026-12-16, VB-LOOP and
 VB-ROUTE):
 
-- `weaver-harness-loop-contract` section 2.5: version 6, its five asks, the loops by
+- `weaver-harness-loop-contract` section 2.5: version 7, its five asks, the loops by
   name and by source, the decode cap per loop, `carried` and `carry`, and the halt
   `"held"`. Sections 0, 2.2, 6, 8 and 10 there point to it.
 - `weaver-trace-Spec` section 3: `turn.started`'s `source` and `loop`, `loop.ask`'s
@@ -1386,7 +1421,7 @@ VB-ROUTE):
   turn's `Refused` before the close; and the tables form of the `Seeding` enter,
   naming its lineage and carrying no prompt, with its state table.
 - `weaver-harness-Spec` sections 2.5, 6 and 6.1: a runner per laid loop with its state
-  table, the turn under version 6, the tripwire only where a loop asks it, the nine
+  table, the turn under version 7, the tripwire only where a loop asks it, the nine
   tables read at load and the access rule derived from `routes` before the raise, and
   the tables-form run's clear and its read-back of its own writes alone.
 - `weaver-types-Spec` sections 2 and 3 and `weaver-gate-Spec` section 3: the

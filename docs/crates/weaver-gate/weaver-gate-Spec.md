@@ -877,7 +877,7 @@ Closure of the channel stays only the escalation, where this crate does not answ
 peer uid, the kernel credential the predicate judged at accept, as its `dialer`, on
 every inbound frame and never on a response, per `weaver-harness-gate-contract`
 section 2, and its groups as `dialer_groups`, which the harness reads from the loop
-seam's version 6 and a harness below it ignores: those of
+seam's version 7 and a harness below it ignores: those of
 the `groups` the predicate judged that the access rule's allowed gids name, in
 ascending order, so the harness picks the route on the same facts the gate admitted,
 and the member is bounded by the rule's gids, one per `group` route, whatever a peer

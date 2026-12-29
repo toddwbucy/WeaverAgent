@@ -19,6 +19,7 @@ use crate::store::{
 
 mod laid;
 use crate::typed::{MeasurementRow, MessageRow, PartRow, SeriesRow, Typed, served, split};
+use laid::writes::Change;
 
 /// The embedded engine: one sqlite database in memory, per
 /// `weaver-state-Spec` section 3, the store the 2026-08-18 ruling elected and
@@ -45,6 +46,10 @@ pub struct Sqlite {
     /// The laid schema's prepared writes as proved at open
     /// (`weaver-state-Spec` section 3).
     writes: Vec<ProvenWrite>,
+    /// **Each numbered table's highest removed number** (`weaver-state-Spec`
+    /// section 4), read from the `state.remove` records at open and raised as
+    /// one lands, so no number is given twice.
+    removed_through: std::collections::BTreeMap<String, i64>,
     /// **The newest event a save point brought**, by its `id`, 0 where none
     /// did: a turnless write of a declared table up to it is an earlier
     /// install's, which `read` never answers (`weaver-state-Spec` section 4).
@@ -118,6 +123,7 @@ impl Sqlite {
             rows_proven: Ok(Vec::new()),
             appends: Vec::new(),
             writes: Vec::new(),
+            removed_through: std::collections::BTreeMap::new(),
             restored_through: 0,
             rules: Vec::new(),
             rule_tables: 0,
@@ -171,12 +177,33 @@ impl Sqlite {
         &self.rules
     }
 
-    /// The proven append a `state.append` names by its `append` pair, read as
-    /// a JSON string.
-    fn named_append(&self, distillate: &Distillate) -> Option<&ProvenAppend> {
-        let (_, name) = distillate.pairs.iter().find(|(key, _)| key == "append")?;
-        let name: String = serde_json::from_str(name).ok()?;
-        self.appends.iter().find(|append| append.name == name)
+    /// The append or the prepared write of the laid schema under `name`: no
+    /// name stands for both, which the parse holds.
+    fn named_change(&self, name: &str) -> Option<Change<'_>> {
+        let append = self.appends.iter().find(|append| append.name == name);
+        append.map(Change::Append).or_else(|| {
+            let write = self.writes.iter().find(|write| write.name == name);
+            write.map(Change::Write)
+        })
+    }
+
+    /// **The change a record names**, by its `append` or its `write` pair read
+    /// as a JSON string, where that does what the record's kind says.
+    fn recorded_change(&self, distillate: &Distillate) -> Option<Change<'_>> {
+        let (does, member) = change_kind(&distillate.kind)?;
+        let name: String = serde_json::from_str(pair(distillate, member)?).ok()?;
+        self.named_change(&name)
+            .filter(|change| change.does() == does)
+    }
+
+    /// Each table whose rows' numbers the store assigns and a write may
+    /// remove, with its key's column.
+    fn numbered(&self) -> std::collections::BTreeMap<String, String> {
+        self.writes
+            .iter()
+            .filter(|write| write.does == weaver_types::WriteAction::Remove)
+            .filter_map(|write| Some((write.table.clone(), write.numbered.clone()?)))
+            .collect()
     }
 
     /// **The tables a `state.clear` must name**, in the nine's order: those of
@@ -242,6 +269,18 @@ fn pair<'a>(distillate: &'a Distillate, key: &str) -> Option<&'a str> {
         .iter()
         .find(|(each, _)| each == key)
         .map(|(_, value)| value.as_str())
+}
+
+/// **What a record of a row's change does, and the member that names it**, by
+/// the record's kind.
+fn change_kind(kind: &str) -> Option<(weaver_types::WriteAction, &'static str)> {
+    use weaver_types::WriteAction;
+    match kind {
+        "state.append" => Some((WriteAction::Add, "append")),
+        "state.change" => Some((WriteAction::Change, "write")),
+        "state.remove" => Some((WriteAction::Remove, "write")),
+        _ => None,
+    }
 }
 
 impl Store for Sqlite {
@@ -327,24 +366,28 @@ impl Store for Sqlite {
         } else {
             None
         };
-        // **A `state.append` runs its named append** in the same transaction
-        // as its event row (`weaver-state-Spec` section 4): one the laid
-        // schema declares, naming its own table, or nothing of it lands.
-        let append = if distillate.kind == "state.append" {
-            let Some(append) = self.named_append(distillate).cloned() else {
-                return Err(CustodyFault::LandingRefused(
-                    "a state.append naming no append of the laid schema".into(),
-                ));
+        // **A record of a row's change runs its append or its write** in the
+        // same transaction as its event row (`weaver-state-Spec` section 4):
+        // one the laid schema declares, that does what the record's kind says
+        // and names its own table, or nothing of it lands.
+        let changed = if change_kind(&distillate.kind).is_some() {
+            let Some(change) = self.recorded_change(distillate) else {
+                return Err(CustodyFault::LandingRefused(format!(
+                    "a {} naming no such change of the laid schema",
+                    distillate.kind
+                )));
             };
             let table: Option<String> =
                 pair(distillate, "table").and_then(|table| serde_json::from_str(table).ok());
-            if table.as_deref() != Some(append.table.as_str()) {
+            let declared = self.declared.get(change.table());
+            let Some(declared) = declared.filter(|d| table.as_ref() == Some(&d.name)) else {
                 return Err(CustodyFault::LandingRefused(format!(
-                    "a state.append of {} naming another table than {}",
-                    append.name, append.table
+                    "a {} naming another table than {}",
+                    distillate.kind,
+                    change.table()
                 )));
-            }
-            Some(append)
+            };
+            Some((change.owned(), declared.clone()))
         } else {
             None
         };
@@ -427,14 +470,20 @@ impl Store for Sqlite {
                 .execute(&format!("DELETE FROM \"{table}\""), [])
                 .map_err(landing_fault)?;
         }
-        let mut appended_origin = None;
-        if let Some(append) = &append {
-            let values = pair(distillate, "values").unwrap_or("null");
-            appended_origin =
-                laid::land_append(&transaction, append, values).map_err(|fault| match fault {
-                    laid::RowsFault::Shape(why) => CustodyFault::LandingRefused(why),
-                    laid::RowsFault::Engine(e) => landing_fault(e),
-                })?;
+        let mut landed_origin = None;
+        if let Some((change, table)) = &changed {
+            landed_origin = laid::writes::land_write(
+                &transaction,
+                table,
+                change.borrowed(),
+                pair(distillate, "values").unwrap_or("null"),
+                pair(distillate, "before"),
+                self.removed_through.get(&table.name).copied(),
+            )
+            .map_err(|fault| match fault {
+                laid::RowsFault::Shape(why) => CustodyFault::LandingRefused(why),
+                laid::RowsFault::Engine(e) => landing_fault(e),
+            })?;
         }
         let landings =
             laid::rules::run_rules(&mut transaction, &self.rules, distillate, &mut rule_tables)
@@ -448,9 +497,20 @@ impl Store for Sqlite {
                 lowered.push((rule.table.clone(), origin_rank(laid::rules::FILTER_ORIGIN)));
             }
         }
-        if let Some(append) = &append {
-            let rank = origin_rank(appended_origin.as_deref().unwrap_or(""));
-            lowered.push((append.table.clone(), rank));
+        if let Some((change, table)) = &changed {
+            let does = change.borrowed().does();
+            if does == weaver_types::WriteAction::Remove {
+                // **A removed row's number is not given again.**
+                let removed = self.numbered().get(&table.name).and_then(|key| {
+                    laid::writes::number_of(key, pair(distillate, "before").unwrap_or("null"))
+                });
+                if let Some(number) = removed {
+                    laid::writes::raise(&mut self.removed_through, table.name.clone(), number);
+                }
+            } else {
+                let rank = origin_rank(landed_origin.as_deref().unwrap_or(""));
+                lowered.push((table.name.clone(), rank));
+            }
         }
         for (table, rank) in lowered {
             self.marks
@@ -469,7 +529,21 @@ impl Store for Sqlite {
     }
 
     fn append_named(&self, distillate: &Distillate) -> Option<bool> {
-        (distillate.kind == "state.append").then(|| self.named_append(distillate).is_some())
+        change_kind(&distillate.kind).map(|_| self.recorded_change(distillate).is_some())
+    }
+
+    fn prepare(
+        &self,
+        name: &str,
+        values: &[(String, weaver_types::write_grammar::Strict)],
+    ) -> Result<crate::store::PrepareAnswer, CustodyFault> {
+        let change = self.named_change(name);
+        let Some((change, table)) = change.and_then(|c| Some((c, self.declared.get(c.table())?)))
+        else {
+            return Ok(crate::store::PrepareAnswer::Refused("unknown-write"));
+        };
+        laid::writes::prepare(&self.connection, table, change, values)
+            .map_err(|e| CustodyFault::StoreUnavailable(e.to_string()))
     }
 
     fn tables(&self) -> Result<Option<String>, CustodyFault> {
@@ -940,6 +1014,9 @@ impl Store for Sqlite {
         self.marks = self
             .read_marks()
             .map_err(|e| fault("the appended and rules' tables' origins", e))?;
+        // **So are the numbers removed rows held** (section 4).
+        self.removed_through = laid::writes::read_removed(&self.connection, &self.numbered())
+            .map_err(|e| fault("the removed rows' numbers", e))?;
         // **So is the rules' tables' sum** (`weaver-state-Spec` section 3).
         self.rule_tables = laid::rules::tables_size(&self.connection, &self.declared, &self.rules)
             .map_err(|e| fault("the rules' tables' sum", e))?;

@@ -150,6 +150,32 @@ fn the_tables_and_append_asks_parse_exactly() {
     }
 }
 
+/// **The `prepare` ask is read as strictly as `query`**: `name` a string and
+/// `values` an object, and nothing else, so no member of another name crosses
+/// as one. Perturbation: read either ask's object under the other's name.
+#[test]
+fn the_prepare_ask_parses_exactly() {
+    use weaver_types::write_grammar::Strict;
+    assert_eq!(
+        parse_ask(r#"{"ask":"prepare","name":"w","values":{"b":-1,"a":null}}"#),
+        Some(Ask::Prepare {
+            name: "w".into(),
+            values: vec![("b".into(), Strict::Neg(-1)), ("a".into(), Strict::Null)],
+        })
+    );
+    for frame in [
+        r#"{"ask":"prepare","name":"w"}"#,
+        r#"{"ask":"prepare","name":"w","params":{}}"#,
+        r#"{"ask":"query","name":"w","values":{}}"#,
+        r#"{"ask":"prepare","name":7,"values":{}}"#,
+        r#"{"ask":"prepare","name":"w","values":[]}"#,
+        r#"{"ask":"prepare","name":"w","values":{},"table":"notes"}"#,
+        r#"{"ask":"prepare","name":"w","values":{"a":1,"a":2}}"#,
+    ] {
+        assert_eq!(parse_ask(frame), None, "{frame}");
+    }
+}
+
 /// **The `query` ask names itself as a string**, with exactly a string `name`
 /// and an object `params`, read strictly so its members keep their order and
 /// their types for the member's judgment; any other member, a member of

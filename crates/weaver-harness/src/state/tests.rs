@@ -88,7 +88,7 @@ fn the_read_answer_parses_whole_or_not_at_all() {
                 weaver_trace::Written {
                     run: "r-seed".into(),
                     sequence: 2,
-                    landed: 9
+                    landed: Some(9)
                 }
             );
         }

@@ -378,6 +378,13 @@ impl Seat for Recording {
     fn read(&mut self, _key: &str) -> Option<weaver_harness::ReadAnswer> {
         None
     }
+    fn change_state(
+        &mut self,
+        _name: &str,
+        _values: &[(String, weaver_types::write_grammar::Strict)],
+    ) -> Option<weaver_harness::Changed> {
+        None
+    }
     fn query(
         &mut self,
         name: &str,

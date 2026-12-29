@@ -567,6 +567,19 @@ recv_all(harness)
 answer(harness, 2, None)
 check("a query the member did not answer gives None", board.query("entry", {"key": "k"}) is None)
 recv_all(harness)
+answer(harness, 3, {"landed": True})
+check("a change gives what came of it",
+      board.change_state("change_working", {"place": "bag", "amount": -(1 << 63), "value": None}) == {"landed": True})
+check("the change was sent with its name and its values alone, compactly",
+      recv_all(harness)[-1] == b'{"kind":"ask","pass":1,"tag":3,"ask":"change_state","name":"change_working","values":{"place":"bag","amount":-9223372036854775808,"value":null}}')
+for name, change, values in [
+        ("an empty name", "", {}), ("a name of 65 bytes", "n" * 65, {}), ("a list for its values", "w", []),
+        ("a value that is a list", "w", {"note": ["a"]}), ("a value with a fraction", "w", {"n": 1.5}),
+        ("an integer past 2^63 - 1", "w", {"n": 1 << 63}),
+        ("values past the bound", "w", {"note": "x" * wb.WRITTEN_BOUND})]:
+    check("a change with %s is a Mistake before the send" % name,
+          raises(wb.Mistake, board.change_state, change, values) and recv_all(harness) == [])
+
 for name, query, params in [
         ("an empty name", "", {}), ("a name of 65 bytes", "n" * 65, {}),
         ("params that are a list", "q", []), ("a null parameter", "q", {"k": None}),

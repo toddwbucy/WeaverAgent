@@ -675,6 +675,48 @@ impl StateSeam {
         self.await_answer(ANSWER_BOUND_MS, parse_query_answer)
     }
 
+    /// **The `prepare` ask**, per the contract's ask of 2026-12-29: what an
+    /// append or a write of the laid schema would do with `values`, judged by
+    /// the member before any record of it stands. `None` is the contract's dead
+    /// peer, as for `query`; a refusal is an answer and retires nothing.
+    pub(crate) fn ask_prepare(
+        &mut self,
+        name: &str,
+        values: &str,
+    ) -> Option<crate::state_change::PrepareAnswer> {
+        let frame = format!(
+            "{{\"ask\":\"prepare\",\"name\":{},\"values\":{values}}}\n",
+            weaver_types::write_grammar::quoted(name),
+        );
+        self.small_ask(&frame, crate::state_change::parse_prepare_answer)
+    }
+
+    /// **The `append` ask**, per the contract's ask of 2026-12-16: whether the
+    /// change recorded at `run` and `sequence` landed. `None` is the dead peer,
+    /// so the row may stand.
+    pub(crate) fn ask_append(&mut self, run: &str, sequence: u64) -> Option<bool> {
+        let frame = format!(
+            "{{\"ask\":\"append\",\"run\":{},\"sequence\":{sequence}}}\n",
+            weaver_types::write_grammar::quoted(run),
+        );
+        self.small_ask(&frame, crate::state_change::parse_append_answer)
+    }
+
+    /// One ask and its answer inside the harness's two seconds. A miss retires
+    /// the serve direction.
+    fn small_ask<T>(&mut self, frame: &str, parse: fn(&str) -> Option<T>) -> Option<T> {
+        if self.dead {
+            return None;
+        }
+        let answered = if self.send(frame.as_bytes()) {
+            self.await_answer(ANSWER_BOUND_MS, parse)
+        } else {
+            None
+        };
+        self.dead = answered.is_none();
+        answered
+    }
+
     /// **The `filtered` ask**, per the contract's twelfth ask of 2026-12-17:
     /// what the operator's rules did, `ordinal` this ask's number in the run
     /// and `acknowledged` the highest outcome number recorded. `None` is the
@@ -1459,7 +1501,7 @@ fn parse_read_answer(line: &str) -> Option<ReadAnswer> {
                 written: weaver_trace::Written {
                     run: written.run,
                     sequence: written.sequence,
-                    landed: written.landed,
+                    landed: Some(written.landed),
                 },
             })
         }

@@ -115,6 +115,7 @@ mod replay;
 mod seat;
 mod spawn;
 mod state;
+mod state_change;
 mod tools;
 mod tools_cgroup;
 
@@ -140,6 +141,7 @@ pub use state::{
     AnswerOrigin, FILTER_OUTCOME_BOUND, FilteredAnswer, QueryAnswer, ReadAnswer, Recalled,
     ReplayAnswer, RunShape, SessionShape, StateSeam, filtered_ask,
 };
+pub use state_change::{Changed, StateChanged};
 pub use tools::ToolResult;
 pub use weaver_trace::LoopIdentity;
 

@@ -1067,7 +1067,7 @@ the launcher's path and the grant file's as `--loop-launcher` and `--loop-grant`
   the launcher's exec, and it survives the launcher's exec and the interpreter's, so the
   runner dies with the worker.
 
-**From the loop seam's version 6, one launcher per laid loop**
+**From the loop seam's version 7, one launcher per laid loop**
 (`weaver-harness-loop-contract` section 2.5, `state-management-spec-15` VB-LOOP). The
 enter carries every laid loop admin found, each by name with its wire file, digest and
 `max_decodes`, at most `LOOPS_LAID` (8), and every name a route names must be among
@@ -1080,7 +1080,7 @@ its own passes. **One pass is open in the agent at any time**: a turn's loop is
 its route's, read from the frame's `dialer` and `dialer_groups` by the first `routes`
 row that matches, and the harness opens that loop's pass only once the turn before it
 has closed, in whatever loop. The stop takes every arm, in name order, under the one
-shared deadline. **Before version 6 the enter already carries `loops`**, from the
+shared deadline. **Before version 7 the enter already carries `loops`**, from the
 operator contract's version 10 (`weaver-types-Spec` section 4): the harness writes them
 on the `load` event and launches one runner alone, the loop `wires` names, as above.
 
@@ -1131,7 +1131,7 @@ name order under the one shared deadline. A runner that dies while Idle is met w
 the harness reads its last word's end of file, which it reads throughout the run (the
 last word, above), or at the latest when a pass is sent to it.
 
-**The turn under version 6** is the loop's composition of the asks of
+**The turn under version 7** is the loop's composition of the asks of
 `weaver-harness-loop-contract` section 2.5, and this crate answers each as that section
 and `state-management-spec-15` state. It counts the loop's `decode` and `translate`
 asks against that loop's `max_decodes`. It runs the matches and actions of a `lookup`
@@ -2842,20 +2842,38 @@ leg shares the socket where part of the losing feed may stand. **A halted pass c
 not at all**: the relay answers the loop `null` and authors the `loop.ask` with it, as
 it answers a halted `flush` (the loop contract's section 3.2), so a stop or a forced
 unload waits on no query. **The port's time counts toward the pass's bound**: the relay
-times its `query` call from the call to its return, whatever it returned, the one
-`Ports` call whose time does (the loop contract's section 5). **The relay judges the
-shape alone**: `name` a string of 1 to 64 bytes, and `params` an object whose members
-are strings, integers from -2^63 to 2^63 - 1 or booleans, its spelling at most
-`QUERY_PARAMS_BOUND`, 4096 bytes, by the loop contract's section 2.2, a shape outside it
-being a break of its section 4. The relay parses no schema, so whether the name is
-declared and the parameters are the declared ones is the member's judgment, and it
-reaches the loop as a refusal. **It authors no event of its own**, as the read port
+times its `query` call from the call to its return, whatever it returned, with
+`change_state` the `Ports` calls whose time does (the loop contract's section 5). **The
+relay judges the shape alone**: `name` a string of 1 to 64 bytes, and `params` an object
+whose members are strings, integers from -2^63 to 2^63 - 1 or booleans, its spelling at
+most `QUERY_PARAMS_BOUND`, 4096 bytes, by the loop contract's section 2.2, a shape
+outside it being a break of its section 4. The relay parses no schema, so whether the
+name is declared and the parameters are the declared ones is the member's judgment, and
+it reaches the loop as a refusal. **It authors no event of its own**, as the read port
 authors none: the relay's `loop.ask` carries `name`, `params` and the answer whole
 (`weaver-trace-Spec` section 3). **The value is spliced, never re-rendered**, as the
 read's is: the port carries the member's value as the raw JSON it served into the
 `loop.ask` and the `return` alike, so both hold the bytes the member measured against
 the bound. Like the write and the read, it is the loop seam's alone: a `Seeding` run
 forks no loop and asks none.
+
+**The seat carries the change of a row, 2026-12-29, with `weaver-harness-loop-contract`
+version 6**, on the operator's approval of 2026-12-28. `Ports` grows one call,
+`change_state(name, values)`, the loop contract's row 13: one row of a declared table
+added, changed or removed through an append or a prepared write of the laid schema. It
+runs the state table of `weaver-harness-state-contract` section 2: it asks `prepare`,
+fills the columns the member names, computes the origin (`state-management-spec-15`
+VB-ORIGIN), authors `state.append`, `state.change` or `state.remove`, and reads the
+outcome by the `append` ask. **It answers the outcome and the record it made**, which
+the relay names as `written` on the `loop.ask` and leaves off the `return`. A record
+that does not take the change halts the pass `"lost"`, as a `write`'s does. With no tee
+standing it asks nothing and records nothing, since the change could not reach the
+member. **The turn's line is the operator's own** where the frame's `dialer` is the
+enter's `operator`, and `external` otherwise. **For the origin the seat holds the pass's
+answers**: each `decode`, `query`, `read` and `recall` the relay recorded, with its mark
+and its sequence, and what the decodes' tool calls returned, all dropped at the close.
+Its time counts toward the pass's bound, as the query's does, and a halted pass calls it
+not at all. Like the write, it is the loop seam's alone.
 
 **The loop these ports serve is state management**, per the operator's rulings of
 2026-10-02 on issue #1 and `weaver-agent-PRD` section 5.5. **The loop is the wire file

@@ -177,43 +177,43 @@ party owes, how the seam fails, and what neither party may do. It is read alongs
 
 ## 2. The traffic
 
-**Ingest, flowing, one direction, and the election opens it.** The first
-traffic on every standing of the channel is the election itself, whole: the
-elected kinds and their payload key paths, as the load declared them, and the agent's
-laid schema, its bytes and their sha256, which the harness carries from the enter where
-the enter carried one, a serving or `Seeding` enter (`weaver-admin-harness-contract`
-section 3). **The opener is sent blocking, under a send timeout of ten seconds, before the
-channel turns nonblocking** (`weaver-trace-Spec` section 11), since the schema grows it by up to
-65536 bytes plus their escapes, and an opener that large is never a single nonblocking
-write. The timeout bounds each wait for room in the member's buffer, not the whole send:
-a member that reads nothing fails the send ten seconds after its buffer fills. Room
-frees only as the member reads whole a buffer the send queued, since the socket keeps a
-partly read buffer until it is read whole, so a member that reads in small pieces can
-also meet the timeout while it is still reading, and the send fails as any other. **A send that fails, times out or returns short shuts the channel down for both
-directions** (`shutdown(2)`), so every clone of the descriptor, the state seam's
-included, meets the end: the member never waits on half an opener, and refuses what
-reached it as a malformed opener. The whole send is spent inside the load bound admin
-holds for `Ready` (`weaver-admin-Spec` section 2, `load-bound-seconds`, 900 by default),
-and a load bound below the opener's timeout is the operator's to avoid. Under a
-diagnostic binding the harness's opener carries the default election and no schema, and
-the preload door's opener carries no schema in this act, so a diagnostic member stands
-no declared table (`weaver-state-Spec` section 4). The custodian needs the election
-before the first distillate, because its indexes are built from it and its schema stood
-from it at load, and a restarted member receives the identical election with its
-reopened channel, which is what keeps the selection deterministic across the processes
-of one load. After the opener, the harness sends a `distillate` per elected event, in
-sequence order, and per event the tee carries whole whatever the election: a turnless
-`message.system`, a `message.restored` and, as of `weaver-harness-loop-contract` version
-3, a `state.write`, the value a loop wrote, whose whole point is to reach the holdings
-(`weaver-trace-Spec` section 11), and, as of `state-management-spec-15`, a
-`state.append` and a `state.clear`, an action's row for a declared table and the
-clearing of the nine tables before a tables-form install lands their rows. Each crosses
-as the distillate's own shape, one pair per top-level payload member, so nothing in this
-seam's vocabulary is added for it. The
-harness is owed nothing back: the fact has one home, state's holdings, and a
-confirmation whose one reader would discard it is the retired receipt's error again. The
-harness does not wait, and a distillate is not a turn's work: nothing about a turn's
-completion depends on this seam accepting anything.
+**Ingest, flowing, one direction, and the election opens it.** The first traffic on
+every standing of the channel is the election itself, whole: the elected kinds and their
+payload key paths, as the load declared them, and the agent's laid schema, its bytes and
+their sha256, which the harness carries from the enter where the enter carried one, a
+serving or `Seeding` enter (`weaver-admin-harness-contract` section 3). **The opener is
+sent blocking, under a send timeout of ten seconds, before the channel turns
+nonblocking** (`weaver-trace-Spec` section 11), since the schema grows it by up to 65536
+bytes plus their escapes, and an opener that large is never a single nonblocking write.
+The timeout bounds each wait for room in the member's buffer, not the whole send: a
+member that reads nothing fails the send ten seconds after its buffer fills. Room frees
+only as the member reads whole a buffer the send queued, since the socket keeps a partly
+read buffer until it is read whole, so a member that reads in small pieces can also meet
+the timeout while it is still reading, and the send fails as any other. **A send that
+fails, times out or returns short shuts the channel down for both directions**
+(`shutdown(2)`), so every clone of the descriptor, the state seam's included, meets the
+end: the member never waits on half an opener, and refuses what reached it as a
+malformed opener. The whole send is spent inside the load bound admin holds for `Ready`
+(`weaver-admin-Spec` section 2, `load-bound-seconds`, 900 by default), and a load bound
+below the opener's timeout is the operator's to avoid. Under a diagnostic binding the
+harness's opener carries the default election and no schema, and the preload door's
+opener carries no schema in this act, so a diagnostic member stands no declared table
+(`weaver-state-Spec` section 4). The custodian needs the election before the first
+distillate, because its indexes are built from it and its schema stood from it at load,
+and a restarted member receives the identical election with its reopened channel, which
+is what keeps the selection deterministic across the processes of one load. After the
+opener, the harness sends a `distillate` per elected event, in sequence order, and per
+event the tee carries whole whatever the election: a turnless `message.system`, a
+`message.restored` and, as of `weaver-harness-loop-contract` version 3, a `state.write`,
+the value a loop wrote, whose whole point is to reach the holdings (`weaver-trace-Spec`
+section 11), and, as of `state-management-spec-15`, a `state.append`, a `state.change`,
+a `state.remove` and a `state.clear`, an action's or a loop's change of a declared table
+and the clearing of the nine tables before a tables-form install lands their rows. Each
+crosses as the distillate's own shape, one pair per top-level payload member, so nothing
+in this seam's vocabulary is added for it. The harness is owed nothing back: the fact
+has one home, state's holdings, and a confirmation whose one reader would discard it is
+the retired receipt's error again. The harness does not wait, and a distillate is not a
+turn's work: nothing about a turn's completion depends on this seam accepting anything.
 
 **Serve, flowing, the second direction, asked and answered on the one
 channel.** The cell that stood here closed 2026-08-19: the first asker
@@ -542,22 +542,23 @@ harness gives the answer that origin, never one read from its columns
 `state-management-spec-15` on the operator's approval of 2026-12-16 at 01:06 UTC
 (VB-APPEND): a behaviour row or a supervisory rule may append a row to a declared table
 through a named append of the laid schema. **The row travels in the record, and the ask
-reads the outcome.** The harness authors `state.append` (`weaver-trace-Spec` section
-3), naming the table, the named append, the values, the origin and the sources. The tee
+reads the outcome.** The harness authors `state.append` (`weaver-trace-Spec` section 3),
+naming the table, the named append, the values, the origin and the sources. The tee
 carries it whole whatever the election. The member lands the event row and the appended
 row in one transaction and holds the outcome by the record's `run` and `sequence`
 (`weaver-state-Spec` section 4). The harness then asks
 `{"ask":"append","run":R,"sequence":S}` and the member answers `"landed"` or
-`{"refused":R}`, `R` one of `landing-refused`, `unknown-append` and `no-record`, each
-of which makes the action Failed, `append_refused` (`weaver-trace-Spec` section 3). So
-the record of an append always stands before its row, as VB-APPEND requires, and the
-row never lands without the record. The harness awaits the answer inside two seconds,
-as it awaits `query`; a missed answer is the dead peer of section 5, and the action is
-Failed, `append_unanswered`. **The harness asks each append's outcome before it
-authors its next `state.append`**, so the member holds at most one outcome unread. **A
-missed answer does not say the row is absent**: the row may have landed, and the record
-names the append either way, so a reader of the record finds
-what was asked and the state the next `query` reads finds what landed.
+`{"refused":R}`, `R` one of `landing-refused`, `unknown-append` and `no-record`, each of
+which makes the action Failed, `append_refused` (`weaver-trace-Spec` section 3). So the
+record of an append always stands before its row, as VB-APPEND requires, and the row
+never lands without the record. **A loop's `change_state` takes the same path** (below).
+The harness awaits the answer inside two seconds, as it awaits `query`; a missed answer
+is the dead peer of section 5, and the action is Failed, `append_unanswered`. **The
+harness asks each outcome before it authors its next `state.append`, `state.change` or
+`state.remove`**, so the member holds at most one outcome unread. **A missed answer does
+not say the row is absent**: the row may have landed, and the record names the append
+either way, so a reader of the record finds what was asked and the state the next
+`query` reads finds what landed.
 
 | State (the harness's, for one append) | Entered when | Leaves to | What holds |
 | --- | --- | --- | --- |
@@ -570,12 +571,39 @@ what was asked and the state the next `query` reads finds what landed.
 | Refused | `{"refused":R}` | The action is Failed, `append_refused` | Nothing of the landing stands, or no record reached the member |
 | Missed | No answer in two seconds, or the channel dead | The action is Failed, `append_unanswered` | The row may stand; the next `query` reads what did |
 
-The member's side has two events: a `state.append` distillate, which lands or rolls back
-and records its outcome, and the ask, which reads it. A distillate that does not parse
-is dropped whole and records no outcome, so its ask answers `no-record`. The member
-drops an outcome when its ask reads it, and every `state.append` it records an outcome
-for, landed or refused, while one stands
-unread drops that one, so it holds at most one under every election.
+The member's side has two events: a `state.append`, `state.change` or `state.remove`
+distillate, which lands or rolls back and records its outcome, and the ask, which reads
+it. A distillate that does not parse is dropped whole and records no outcome, so its ask
+answers `no-record`. The member drops an outcome when its ask reads it, and every such
+distillate it records an outcome for, landed or refused, while one stands unread drops
+that one, so it holds at most one under every election.
+
+**The `prepare` ask answers what a loop's change would do**, added with version 6 of
+`weaver-harness-loop-contract` on the operator's approval of 2026-12-28.
+`{"ask":"prepare","name":N,"values":{...}}` names an append or a prepared write of the
+laid schema, and the values the loop handed over. The member answers what it does, its
+table, the columns the harness fills and the whole old row, or `{"refused":R}`, `R` one
+of `unknown-write`, `values`, `no-row` and `row-stands` (`weaver-state-Spec` section 4).
+It changes nothing and is awaited inside two seconds. **The ask is made first so that a
+change that cannot run leaves no record of one, and so that the record of one that can
+holds the old row.** The harness then records the change as `state.append`,
+`state.change` or `state.remove`, and reads its outcome by the `append` ask.
+
+| State (the harness's, for one change) | Entered when | Leaves to | What holds |
+| --- | --- | --- | --- |
+| Not asked | The pass has halted, or no tee stands | Unknown | Nothing is recorded and nothing changed |
+| Preparing | The `prepare` ask is on the channel | Refused by its reason, Unknown at two seconds or a dead peer, or Prepared | Nothing is recorded and nothing changed |
+| Prepared | The answer names what it does | Refused `values` where the values with the harness's columns pass 61440 bytes, or Recorded | The old row is in hand, and nothing changed |
+| Not recorded | The recorder refuses the submission | The pass is lost (`weaver-harness-loop-contract` section 3.2) | No row changed |
+| Recorded | The recorder accepts the change | Asked, or Unknown where the tee fell at this record | The record precedes the row |
+| Asked | The `append` ask is on the channel, behind the record | Landed; Refused `landing-refused`, whatever reason the member names; or Unknown at two seconds or a dead peer | The member has run the record, or refused it whole |
+| Landed | `"landed"` | The loop reads `{"landed": true}` | The change and its event row committed together |
+| Refused | A reason | The loop reads `{"refused": r}` | Nothing was changed |
+| Unknown | No answer | The loop reads `null` | The change may stand only where it was recorded. The next `query` reads what did |
+
+The harness serves one turn at a time and answers one ask at a time, so no other change
+comes between `prepare` and the record. The member still compares the row with the
+record's `before` as it lands, since the record and not the order is what it trusts.
 
 **The `filtered` ask answers what the operator's rules landed**, added with
 `state-management-spec-16` on the operator's approval of 2026-12-17 (goal g18). Every
