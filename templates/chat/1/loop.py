@@ -5,13 +5,19 @@ queries.toml) and leads the request with what it finds; where nothing is found, 
 search does not run, the pass ends with a plain sentence and no decode. Every other line
 is one decode of the request. Where the context passes three quarters of capacity it is
 flushed, and the last of this conversation is read back from the record into the
-request, as it is where a stop left the context empty.
+request, as it is where a stop left the context empty. A line "/find REST" lists, opens or
+searches the earlier conversations in the loop's own words, with no decode; "/add",
+"/change" and "/remove" are answered with the /find forms.
 crates/weaver-harness/tests/recorded_loops.rs holds it to its cases."""
 import json
 import re
 
 # The command in either form, in ASCII letters of any case, then white space or the end.
 COMMAND = r"\s*(?:((?ai:/remember))|(?ai:examine your memory for))(?!\S)"
+# These end at any mark of punctuation too, so "/add: a thing" is no line for the model.
+FIND = r"\s*(?ai:/find)(?=[\s.,:;!?]|\Z)"
+# Words kept for later, which must not reach the model as talk meanwhile.
+NOT_YET = r"\s*(?ai:/add|/change|/remove)(?=[\s.,:;!?]|\Z)"
 WHEN = r"(?ai:(yesterday|last week|since ([0-9]{4}-[0-9]{2}-[0-9]{2})))"
 # Words that are in nearly every exchange, so a search for them finds everything.
 COMMON = """about after again all also am an and any are aren't as at be because been
@@ -25,6 +31,11 @@ wasn't we were weren't what when where which while who whom why will with won't 
 wouldn't you your yours i'm i've i'd i'll you're you've it'll"""
 NO_WORDS = "Write what to look for after /remember, for example: /remember when does my dog eat"
 NO_DATE = "This conversation's date is not known. Write the date instead: since 2026-12-20."
+LINES = ("/find takes one of these:\n/find conversations\n/find conversations before 9\n"
+         "/find conversations locker code\n/find conversation 3\n/find conversation 3.15\n"
+         "/add, /change and /remove are not there yet.")
+# The bytes of exchanges one opening shows, beyond the first.
+SHOWN_ROOM = 12000
 MARK = "[From the record]"
 # What ends a thought in the family's writing. The model may write it with no thought open.
 THOUGHT = "</think>"
@@ -94,13 +105,23 @@ def words_of(rest):
     return [word[:64] for word in sorted(words, key=len, reverse=True)[:5]]
 
 
-def search(board, rest):
-    """(the block of what was found, None), or (None, the sentence that ends the pass)."""
-    when, asked = split_when(rest[:-1] if rest.endswith(".") else rest)
+def unrun(found, what="search"):
+    """The sentence for a query that did not run, or None."""
+    if found is None or "refused" in found:
+        reason = "no answer" if found is None else found["refused"]
+        return ("The %s did not run (%s). This does not say that the record holds nothing."
+                % (what, reason))
+    return None
+
+
+def looked(board, asked):
+    """(search_said's answer, the words asked, the span, None) where something was found, else
+    (None, None, None, the sentence that ends the pass)."""
+    when, asked = split_when(asked)
     since, until, span = "", "~", ""
     if when and when[2]:
         if calendar(when[2]) is None:
-            return None, "%s is not a date." % when[2]
+            return None, None, None, "%s is not a date." % when[2]
         since = when[2]
         span = " since " + since
     elif when:
@@ -108,7 +129,7 @@ def search(board, rest):
         # The last run is this load's, and its name begins with the day it loaded.
         today = calendar(shape["runs"][-1]["run"]) if shape and shape["runs"] else None
         if today is None:
-            return None, NO_DATE
+            return None, None, None, NO_DATE
         if when[1].lower() == "yesterday":
             since, until = days_before(today, 1), days_before(today, 0)
             span = " on " + since
@@ -117,7 +138,7 @@ def search(board, rest):
             span = " since " + since
     words = words_of(asked)
     if not words:
-        return None, NO_WORDS
+        return None, None, None, NO_WORDS
     while True:
         # Unescaped, so five long words stay inside the bound on a query's params.
         found = board.query("search_said", {"words": json.dumps(words, ensure_ascii=False),
@@ -128,16 +149,128 @@ def search(board, rest):
             words = words[:2]
             continue
         break
-    if found is None or "refused" in found:
-        reason = "no answer" if found is None else found["refused"]
-        return None, "The search did not run (%s). This does not say that the record holds nothing." % reason
+    if unrun(found):
+        return None, None, None, unrun(found)
     if not found["rows"]:
-        return None, "Nothing in the record%s matches: %s." % (span, ", ".join(words))
+        return None, None, None, "Nothing in the record%s matches: %s." % (span, ", ".join(words))
+    return found, words, span, None
+
+
+def search(board, rest):
+    """(the block of what was found, None), or (None, the sentence that ends the pass)."""
+    found, _, _, ending = looked(board, rest[:-1] if rest.endswith(".") else rest)
+    if ending is not None:
+        return None, ending
     # A query held as a row may carry the operator's own sentence for its rows.
     block = MARK + "\n" + found["frame"] if "frame" in found else FOUND
     for run, _, said in found["rows"]:
         block = block + "\n\n" + run[:10] + "\n" + said
     return block + "\n\n", None
+
+
+def gate_input(verb, noun):
+    """The row for a verb and a noun, in the columns of the schema's gate_input table, or None."""
+    # verb, noun_kind, action_kind, action, receives. A function, as a constant holds no rows.
+    rows = (("find", "conversations", "named-query", "conversations", "rest"),
+            ("find", "conversation", "named-query", "conversation", "rest"))
+    for row in rows:
+        if row[0] == verb and row[1] == noun:
+            return row
+    return None
+
+
+def listed(board, before):
+    """The newest conversations, those numbered below before where one is given."""
+    # The stand-in is above every number that can be written.
+    found = board.query("conversations", {"before": 1000000000 if before is None else before,
+                                          "most": 15, "caller": "operator"})
+    if unrun(found, "look into the record"):
+        return unrun(found, "look into the record")
+    rows = found["rows"]
+    if not rows:
+        if before is None:
+            return "No conversation is recorded yet."
+        return "There is no conversation before %d." % before
+    largest, smallest = rows[0][0], rows[-1][0]
+    lines = ["Conversations %d to %d of %d, the newest first." % (smallest, largest, rows[0][3]),
+             " No.  Date        Exchanges  Subject"]
+    for number, run, exchanges, _, subject in rows:
+        subject = " ".join((subject or "").split()) or "(no subject)"
+        lines.append("%4d  %s  %9d  %s" % (number, run[:10], exchanges, subject))
+    lines.append("To read one: /find conversation %d" % largest)
+    if smallest > 1:
+        lines.append("For older ones: /find conversations before %d" % smallest)
+    return "\n".join(lines)
+
+
+def opened(board, number, place):
+    """Conversation number from exchange place on; place is None where none was written."""
+    found = board.query("conversation", {"number": number, "place": 1 if place is None else place,
+                                         "most": 20, "caller": "operator"})
+    if unrun(found, "look into the record"):
+        return unrun(found, "look into the record")
+    rows = found["rows"]
+    if not rows:
+        if place is None:
+            return "There is no conversation %d. To see them all: /find conversations" % number
+        return ("There is no exchange %d.%d. To see the conversation: /find conversation %d"
+                % (number, place, number))
+    shown, size = [], 0
+    for _, at, _, length, said in rows:
+        block = "\n\n%d.%d\n%s%s" % (number, at, said, " [cut]" if length > 4000 else "")
+        size = size + len(block.encode("utf-8"))
+        if shown and size > SHOWN_ROOM:
+            break
+        shown.append(block)
+    run, first, total = rows[0][0], rows[0][1], rows[0][2]
+    last = rows[len(shown) - 1][1]
+    where = "Exchanges %d to %d of %d." % (first, last, total)
+    if last < total:
+        where = where + " For more: /find conversation %d.%d" % (number, last + 1)
+    head = "No. %d  %s  %d exchange%s\n" % (number, run[:10], total, "" if total == 1 else "s")
+    return head + where + "".join(shown)
+
+
+def searched(board, asked):
+    """The exchanges that hold the words, each under its conversation's number and date."""
+    found, words, span, ending = looked(board, asked)
+    if ending is not None:
+        return LINES if ending == NO_WORDS else ending
+    runs = []
+    for run, _, _ in found["rows"]:
+        if run not in runs:
+            runs.append(run)
+    answered = board.query("conversation_numbers", {"runs": json.dumps(runs, ensure_ascii=False),
+                                                    "caller": "operator"})
+    # What was found is shown even where its numbers are not to be had.
+    numbers = {} if unrun(answered) else {run: number for run, number in answered["rows"]}
+    text = "Found in earlier conversations%s: %s." % (span, ", ".join(words))
+    for run, _, said in found["rows"]:
+        under = "No. %d  %s" % (numbers[run], run[:10]) if run in numbers else run[:10]
+        text = text + "\n\n" + under + "\n" + said
+    first = found["rows"][0][0]
+    if first in numbers:
+        text = text + "\n\nTo read one: /find conversation %d" % numbers[first]
+    return text
+
+
+def find(board, rest):
+    """The text that answers "/find REST"."""
+    asked = rest.strip(" \t\r\n.,:;!?")
+    parts = asked.split(None, 1)
+    row = gate_input("find", parts[0].lower()) if parts else None
+    if row is None:
+        return LINES
+    action, tail = row[3], parts[1] if len(parts) > 1 else ""
+    if action == "conversations":
+        older = re.match(r"(?ai:before)\s+([0-9]{1,9})\Z", tail)
+        if older:
+            return listed(board, int(older[1]))
+        return searched(board, tail) if tail else listed(board, None)
+    named = re.match(r"([0-9]{1,9})(?:\.([0-9]{1,9}))?\Z", tail)
+    if named:
+        return opened(board, int(named[1]), int(named[2]) if named[2] else None)
+    return LINES
 
 
 def said_in(content):
@@ -250,6 +383,13 @@ def converse(board, texts):
 
 
 def on_turn(board, text):
+    finding = re.match(FIND, text)
+    if finding:
+        board.end({"text": find(board, text[finding.end():].strip())})
+        return
+    if re.match(NOT_YET, text):
+        board.end({"text": LINES})
+        return
     command = re.match(COMMAND, text)
     if not command:
         converse(board, [text])

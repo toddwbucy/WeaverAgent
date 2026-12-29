@@ -9,8 +9,8 @@ connector = "gate-con"
 
 [files]
 "schema.toml" = "5a2510fdff006cc0f1b401dcb0103a5f0a243c3d4fb6a31389a51318b317446f"
-"queries.toml" = "52be085df6e96662c60619d2b3cbfae32ac3da58976308f4a5872707c37e397d"
-"loop.py" = "ae6da75e71b31281df85edb6e0bb6e38a0bea574ff0ccae5417bc168b896ccbb"
+"queries.toml" = "06043b7826091858673f55150afe3152d9f486d1f92f6b19744458ed1cc4ace7"
+"loop.py" = "70f494b63eceb455fdb85257bb3e31f0e2e79f76bf78b84b675c895a8f6d1826"
 "prompt.md" = "a2e6b128a3fe67c1fb87b6a726056e1b75516ab5a9d788d6157eadaa8edd8e49"
 
 [loop]
