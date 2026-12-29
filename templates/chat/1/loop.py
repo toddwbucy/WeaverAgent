@@ -182,18 +182,18 @@ def search(board, rest):
 def gate_input(verb, noun):
     """The row for a verb and a noun, in the columns of the schema's gate_input table, or None."""
     # verb, noun_kind, action_kind, action, receives. A function, as a constant holds no rows.
-    # A line that writes is an "append" row, the kind of a row that writes a declared table.
+    # "write" names one of the schema's writes, and is this loop's own word: the table has none.
     rows = (("find", "conversations", "named-query", "conversations", "rest"),
             ("find", "conversation", "named-query", "conversation", "rest"),
             ("find", "notes", "named-query", "notes", "rest"),
             ("find", "note", "named-query", "note", "rest"),
             ("find", "working", "named-query", "working_places", "rest"),
             ("add", "note", "append", "add_note", "rest"),
-            ("change", "note", "append", "change_note", "rest"),
-            ("remove", "note", "append", "remove_note", "rest"),
-            ("add", "working", "append", "add_working", "rest"),
-            ("change", "working", "append", "change_working", "rest"),
-            ("remove", "working", "append", "remove_working", "rest"))
+            ("change", "note", "write", "change_note", "rest"),
+            ("remove", "note", "write", "remove_note", "rest"),
+            ("add", "working", "write", "add_working", "rest"),
+            ("change", "working", "write", "change_working", "rest"),
+            ("remove", "working", "write", "remove_working", "rest"))
     for row in rows:
         if row[0] == verb and row[1] == noun:
             return row
