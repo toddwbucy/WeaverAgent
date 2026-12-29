@@ -964,7 +964,8 @@ not landed, so the model is never handed half a turn. The half turn stays on the
 **The file is then cut at that place, and the run goes on adding to it**, so a second
 crash lands no half turn either. An older save point that the operator names is loaded
 without the changes file, and so is one that the file does not follow: a new file is
-begun. There is no other machinery for crashes. **`turn.closed` crosses the tee under
+begun, and the old one stands beside it until the next save point is read back and
+compared. There is no other machinery for crashes. **`turn.closed` crosses the tee under
 every election**, as its envelope at least, so that the end of a turn is always there to
 stop at (`weaver-trace-Spec` section 11 takes this in the act that builds it).
 
@@ -1006,7 +1007,7 @@ the same.
 | F1, F2 | a crash | F3 |
 | F1 | a save point while the agent runs | F1, on a new file that follows it |
 | F3 | a load of the newest save point, which the file follows | F1: landed up to the last `turn.closed`, cut there, and added to |
-| F3 | a load of a save point the file does not follow, or of an older one the operator names | F0: the file is removed once the load has answered, and none of it is landed |
+| F3 | a load of a save point the file does not follow, or of an older one the operator names | F1, on a new file: none of the old one is landed, and it stands beside the new one until the next save point is read back and compared |
 | F3 | a load that cannot read the file or land a change of it | F3: the load is refused |
 
 The invariants, in every state:
