@@ -86,6 +86,7 @@ source "$REPO/deploy/engine-libraries.sh"
 source "$REPO/deploy/install-tuple.sh"
 source "$REPO/deploy/loop-grant.sh"
 source "$REPO/deploy/admin-service.sh"
+source "$REPO/deploy/selinux.sh"
 if [ "$GATE_CON_GIVEN" = 1 ]; then
   refusal=$(gate_con_refusal "$GATE_CON")
   [ -z "$refusal" ] || die "$refusal"
@@ -870,6 +871,9 @@ printf '  driver        %s\n' "${DRIVER:-none}"
 # it the engine does not compile, and a failure here is cheaper than one
 # twenty minutes into a build. A version that cannot be read refuses: on a
 # box without pacman the check once passed unread.
+SELINUX_REFUSAL=$(selinux_build_refusal)
+[ -n "$SELINUX_REFUSAL" ] || SELINUX_REFUSAL=$(selinux_tools_refusal)
+[ -z "$SELINUX_REFUSAL" ] || die "$SELINUX_REFUSAL"
 cccl_read || die "the CCCL version nvcc reads cannot be read: $CCCL_WHY. The build's CCCL window is unchecked, so nothing is built"
 printf '  cccl          %s (%s)\n' "$CCCL_READ" "$CCCL_HEADER"
 cccl_in_window "$CCCL_READ" || die "cccl $CCCL_READ is outside the 3.1.4-3.3.4 window #397 measured. Fix the pin first."
@@ -1122,6 +1126,7 @@ build_busybox() {
   fi
 }
 build_busybox || die "the shell's busybox did not build"
+build_selinux_module "$REPO/deploy/selinux" "$BUILT" || die "the SELinux module did not build (make said why above)"
 printf '  engine out    %s\n' "$SYS_OUT"
 printf '  ok\n'
 
@@ -1348,6 +1353,7 @@ if [ ${#CHANGED[@]} -eq 0 ] && [ ${#RETIRED[@]} -eq 0 ] && [ ${#LIB_CHANGED[@]} 
   && [ "$LDSO_WRITE" -eq 0 ] && [ ${#LOOP_CHANGED[@]} -eq 0 ] && [ "$LOOP_PYCACHE_NEW" -eq 0 ] \
   && [ ${#UNITS_CHANGED[@]} -eq 0 ]; then
   printf '  every deployed binary, engine library, loop runner file and unit already matches the build\n'
+  printf '  the SELinux module is not compared: --install loads it again\n'
   if [ "$INSTALL" -eq 0 ]; then
     say "the box is current at $AFTER"
     exit 0
@@ -1605,6 +1611,11 @@ restore() {
       || { printf '  FAILED to remove %s\n' "$LOOP_DIR" >&2; failed=1; }
     [ "$LOOP_PYCACHE_NEW" -eq 0 ] || sudo rmdir -- "$LOOP_PYCACHE" \
       || { printf '  FAILED to remove %s\n' "$LOOP_PYCACHE" >&2; failed=1; }
+  fi
+  # What was put back or left standing takes its label again, before the
+  # service starts on it.
+  if [ "$INSTALL_DONE" -eq 1 ]; then
+    label_selinux || { printf '  FAILED to label the folders for SELinux\n' >&2; failed=1; }
   fi
   # **The service's units go back as the binaries do**: a unit the box held
   # is put back from the backup, one it never held is removed, and systemd
@@ -1999,6 +2010,12 @@ if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} 
       printf '  laid %s\n' "$ADMIN_UNIT_DIR/$unit"
     done
   fi
+  # **The SELinux module and the labels** (deploy/selinux.sh), once all this
+  # run places stands: a program placed anew takes its folder's label until it
+  # is given its own. A rollback leaves the new module loaded, since its
+  # domains block nothing, and labels what it put back (restore).
+  load_selinux_module "$BUILT/$SELINUX_MODULE.pp" "$(tuple_selinux_policy)" || rollback "the SELinux module could not be loaded, or a folder not labelled"
+  printf '  %s\n' "$(selinux_plan)"
   if [ "$LDSO_WRITE" -eq 1 ] || [ $(( ${#LIB_CHANGED[@]} + ${#LIB_LINKS[@]} + ${#LIB_STALE[@]} )) -gt 0 ]; then
     sudo ldconfig
     printf '  ran ldconfig\n'
@@ -2023,7 +2040,10 @@ if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} 
   printf '  previous binaries and libraries kept at %s\n' "$BACKUP"
 else
   say "install"
-  printf '  nothing to install; continuing to reconcile and verify\n'
+  # The module alone may be new: what stands of it is not compared.
+  load_selinux_module "$BUILT/$SELINUX_MODULE.pp" "$(tuple_selinux_policy)" || rollback "the SELinux module could not be loaded, or a folder not labelled"
+  printf '  %s\n' "$(selinux_plan)"
+  printf '  nothing else to install; continuing to reconcile and verify\n'
 fi
 
 # **Admin's answer on stdout and its cause on stderr, both kept.** Admin
