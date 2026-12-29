@@ -972,6 +972,11 @@ not landed, so the model is never handed half a turn. The half turn stays on the
 crash lands no half turn either. What the operator's rules and the appends answered in
 the ended run is on its record, so none of it is held for the new one.
 
+**A turn answered within some milliseconds of the crash can be lost, and it is lost
+whole**, since no answer waits for the drive. Measured on 2026-12-29 on a virtual
+machine's virtual disk, every process of the agent killed at once: 10 ms after the answer
+and later, each turn came back; at 5 ms and less, some did not. A power cut is not tested.
+
 **Only the newest file is ever landed.** A save point that the operator names is loaded
 without it, and so is one that the file does not follow: a new file is begun, and the
 old one stands beside it until the next save point is read back and compared. The turns
