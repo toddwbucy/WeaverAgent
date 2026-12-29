@@ -60,6 +60,14 @@ pub fn start_in<T>(
     start_through(Path::new(ATTRIBUTES), child, program, start)
 }
 
+/// **This thread's own type, where it is a domain of ours**: a start from it
+/// names its child's. A caller that forks by itself reads it before the fork,
+/// to have [`refused`]'s words ready for a child that may build none.
+pub fn own() -> Option<String> {
+    let own = current(Path::new(ATTRIBUTES))?;
+    type_of(&own).filter(|own| is_ours(own)).map(str::to_string)
+}
+
 fn start_through<T>(
     attributes: &Path,
     child: Domain,

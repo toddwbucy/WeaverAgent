@@ -4039,6 +4039,7 @@ impl Harness {
         };
         let spu_pid = match unsafe {
             crate::spawn::fork_organ(
+                weaver_types::domain::Domain::Spu,
                 &self.organs.spu,
                 &[lifecycle_child.as_fd(), decode_child.as_fd()],
                 &self.parameters.spu_arguments(),
@@ -4212,6 +4213,7 @@ impl Harness {
             };
             let pid = match unsafe {
                 crate::spawn::fork_organ(
+                    weaver_types::domain::Domain::Spu,
                     binary,
                     &[child.as_fd()],
                     &arguments,
@@ -5829,7 +5831,16 @@ unsafe fn fork_gate(
     let mut ends = vec![end.as_fd(), tools];
     ends.extend(runner);
     // SAFETY: the caller's.
-    unsafe { crate::spawn::fork_organ(binary, &ends, &[], &[], stderr) }
+    unsafe {
+        crate::spawn::fork_organ(
+            weaver_types::domain::Domain::Gate,
+            binary,
+            &ends,
+            &[],
+            &[],
+            stderr,
+        )
+    }
 }
 
 use crate::tools_cgroup::Contained;

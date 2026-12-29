@@ -17,6 +17,7 @@ fn organ_parent_stand_in() {
     };
     let pid = unsafe {
         fork_organ(
+            weaver_types::domain::Domain::Spu,
             std::path::Path::new("/bin/sleep"),
             &[],
             &["60".to_string()],

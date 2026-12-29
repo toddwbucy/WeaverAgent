@@ -7038,9 +7038,6 @@ and the runner names nothing: its own walls reach no such file, and no other dom
 wanted. **The launcher closes itself in with Landlock before it becomes Python**, so it
 writes the name first, since its own rules would refuse the write.
 
-**Specified, not yet built:** the worker's starts, of the model's program, the
-classifier, the gate and the launcher.
-
 | Parent | Children |
 | --- | --- |
 | admin, run as root | the worker, the state member at a load and at an install, the runner, the gate-con command |
