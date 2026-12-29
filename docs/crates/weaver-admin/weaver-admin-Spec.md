@@ -1620,10 +1620,12 @@ opened and judged as the load judges it below before the verb answers, gone refu
 a line whose file has since gone or changed. **The verb makes the named save point the
 latest** (the operator's ruling of 2026-10-08 on #99): a listed one that a newer line
 outranks is named again under the next ordinal, marked as named at a restore, so the load
-that follows continues from it. **From S0d, and from S8b once the run lock is freed, the
-verb first publishes the room's finished save points as recovered** (section 6), as a
-`load` from there does and refusing as it refuses, and only then writes its line, so no
-recovered save point outranks the name (CodeRabbit on #715). **The line it writes keeps
+that follows continues from it. **The line it writes gives up the changes that no save
+point holds** (below), so the latest is named again too where a load would land some.
+**From S0d, and from S8b once the run lock is freed, the verb first publishes the room's
+finished save points as recovered** (section 6), as a `load` from there does and
+refusing as it refuses, and only then writes its line, so no recovered save point
+outranks the name (CodeRabbit on #715). **The line it writes keeps
 its source's `prompt` state**: the same digest where the source line names one, `null`
 where it holds none, and no member where the source carries none or no line names the
 file, so `read-prompt` answers `PromptUnknown` over it. A line `restore`
@@ -1667,6 +1669,25 @@ at the spawn alone, per section 6 and `weaver-state-Spec` section 2, so no path 
 the vector and the agent, whose worker never holds the descriptor, never reaches the
 save point. No save point selected is an absent descriptor and no refusal, the member
 standing empty.
+
+**A load lands what the last run did not save, unless a `restore` gave it up**, on the
+operator's approval of 2026-12-29 (`weaver-state-Spec` section 3.1). The state member's
+room holds that run's changes in `changes-<n>`. At a `restore` this crate writes the
+highest `n` that stands into its line, as `changes_given_up`. At a load it lists the room
+again, and the enter's `land_changes` is true where a changes file stands and the
+manifest's latest is no `restore`'s line, or is one that gave up a lower `n`. So:
+
+- the operator who names a save point loses the turns after it, also where it is the
+  latest already, and they do not come back at any later load;
+- the turns of a run that stood after the `restore` land after a crash, although the
+  `restore`'s line is still the latest;
+- a new save point's line ends what was given up, so it does not matter that the member
+  counts from one again once a save point has removed its files.
+
+A room that does not list refuses `BoundaryUnverified`, so no load passes over turns it
+could not see. This crate reads the names alone, and the member judges the file. A
+text-form install's run starts from nothing, so nothing lands there. `admin.log` says it
+where a load asks for the landing.
 
 **The clean-unload marker is written at both ends, and a write that fails refuses the
 verb at that end**: at the load after the enter answers, where a failed write rolls the
@@ -4390,8 +4411,11 @@ event's own run and sequence as the harness reported them in its `Left` or
 differing after a restore until a distillate lands, or
 absent where the file was recovered from the room after an unclean stop and no answer
 carried it; and `arrived`, one of `leave`, `demand`, `recovered`, or `restore` for a
-line the `restore` verb appended for a file it judged. **The manifest is this crate's own file and is judged on its descriptor before a byte
-is read or written**: opened `O_NOFOLLOW` and close-on-exec, read-only or append-only,
+line the `restore` verb appended for a file it judged; and on such a line alone
+`changes_given_up`, the number of the newest changes file it gave up, absent where none
+stood (section 4). **The manifest is this crate's own file and is judged on its
+descriptor before a byte is read or written**: opened `O_NOFOLLOW` and close-on-exec,
+read-only or append-only,
 and judged by `fstat` as a regular file, uid 0, gid 0, mode `0644` exactly, link count
 one; anything else refuses `BoundaryUnverified` naming what was found, so a manifest the
 operator pre-created or replaced refuses by uid, a second link refuses by count, and a
@@ -4428,11 +4452,10 @@ member's holdings only at a load, through the descriptor this crate hands it, th
 `save-point`, `restore` and `force-unload` are the operator contract's**, per section 2,
 and the publication itself carries nothing across it.
 
-**Specified, not yet built:** on the operator's approval of 2026-12-29, the state
-member keeps a changes file in its room and, after a crash, lands it over the newest
-save point where the file follows that one (`weaver-state-Spec` section 3.1). The
-changes file is no save point, and this crate does not publish it. A `Seeding` run
-writes none.
+**The state member keeps a changes file in its room**, on the operator's approval of
+2026-12-29, and after a crash lands it over the save point it follows where the load
+asks (section 4, `weaver-state-Spec` section 3.1). The changes file is no save point,
+and this crate does not publish it. A `Seeding` run writes none.
 
 **The one name left stands under the member's territory, and it is derived
 rather than told.** Per the operator's ruling of 2026-08-26 the preload name

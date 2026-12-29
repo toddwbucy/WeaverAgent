@@ -2837,6 +2837,9 @@ Each enum spells its cases in snake case, and every struct refuses an unknown me
   carries is, and the floor's `conversation` module holds its grammar, the file's and
   the two lines' readers, and the bound: each line at most 127 bytes as the enter spells
   it, the member at most 8209.
+- **`land_changes`** on the enter says whether the load lands what the last run did not
+  save (`weaver-admin-Spec` section 4). It is required on the wire with no default, so
+  turns are never lost behind an absence.
 
   A declaration that does not parse is `ConfigInvalid` as the parse names it, one whose
   binding stands no declared table is `ConfigInvalid` naming `state-schema`, and a laid
@@ -3021,6 +3024,7 @@ pub struct EnterPayload {
     pub acts: Option<HandedActs>,
     pub schema: Option<CarriedSchema>,
     pub conversations: Vec<ConversationLine>,
+    pub land_changes: bool,
 }
 
 pub struct ConversationLine {
