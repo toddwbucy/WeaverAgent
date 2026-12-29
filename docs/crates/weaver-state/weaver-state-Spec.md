@@ -80,6 +80,7 @@ writes**, a new file each and never one rewritten, per the operator's ruling of
 finished one into the territory's `save-points/` at the next load or unload or at once
 on the operator's `save-point`, under a manifest it keeps there, per `weaver-admin-Spec`
 section 6.
+**Specified, not yet built:** the room also holds the changes file (section 3.1).
 **The save point a load restores arrives as a descriptor and never as a path**, per
 `weaver-admin-Spec` section 6: admin opens the chosen save point in the territory's
 `save-points/` for reading, the manifest's latest, which admin's `restore` verb sets by name, and the member
@@ -160,6 +161,9 @@ local-first deployment's implementation of it, and another deployment may implem
 the same contract with another engine**, on the operator's ruling of 2026-10-05 (#86).
 The port is the one place a query language is spelled, and a further engine is an
 implementation of the port in its own act.
+
+**Specified, not yet built:** the changes file of section 3.1 is a second way holdings
+reach the drive. The engine is still opened in memory, with no file of its own.
 
 ```graph
 node: state-store-is-a-port
@@ -524,6 +528,10 @@ is admin's and the harness's to judge, not the member's (`weaver-admin-Spec` sec
 a `Seeding` run stands a schema laid before `routes`, so its agent's state can be read
 and carried into a new agent.
 
+**Specified, not yet built:** section 3.1 narrows what an unclean stop loses, the
+appended rows, the rules' rows and every other change alike. Until it is built the
+loss stands as this section states it.
+
 **Each named append is proved at open, after the named queries**, on the same scratch
 connection standing the schema (`state-management-spec-15` VB-APPEND). The member builds
 its one statement from the file's bindings and nothing else: `INSERT INTO "<table>"
@@ -837,6 +845,10 @@ and what a save point taken of one is stamped with is the save-point act's provi
 election, no run and sequence zero, pending the operator's ruling on the carried item
 r4170886146 in A3.0, the member learning no run until a distillate lands.
 
+**Specified, not yet built:** between save points each change also reaches the drive,
+and a load after a crash lands it again (section 3.1). Until then a save point is the
+one form in which holdings reach the drive.
+
 **A load restores a save point and replays no tail.** At the spawn the member reads the
 save point through the descriptor and checks it; once the opener lands it judges the
 image against the opener and seats it, holding the stamp, per the operator's rulings of
@@ -911,6 +923,104 @@ act, and the one exception section 4 names, a `state.write` under a preload elec
 that does not carry both its `key` and its `value`, and section 5 names the instrument
 that holds them equal. Which party runs the builder before a serving load whose record
 holds events and no save point stands is section 6's to elect.
+
+**Specified, not yet built:** after a crash the load then lands the changes file over
+the save point (section 3.1). The holdings are then more than the save point that the
+`load` event's `lineage` names, and the same event says how many changes were landed,
+which the rebuild here and a reader of the trace need. Until it is built the load and
+the rebuild stand as stated above.
+
+### 3.1 The changes file
+
+**Specified, not yet built:** on the operator's approval of 2026-12-29, state's changes
+reach the drive while the agent runs. No build writes a changes file. Until the code
+lands, holdings reach the drive only as a save point, and an unclean stop loses every
+change since the latest published one.
+
+**Memory first, then one queue.** A change lands in the state member's memory as
+section 4 states. Then the change itself, as it came to state, which is the line the
+tee brought, joins one queue. One writer thread in the state member empties the queue
+to one file, the changes file, and syncs it. Nothing in the agent waits for the writer.
+Queries read memory alone, and the drive is never read during a turn. Only the change
+is written, never the whole state again. The writer judges nothing: it writes what
+landed, and a change that did not land joins no queue.
+
+**The file stands in the state member's own room and names the save point it
+follows**, by that save point's SHA, or none where the run began with no save point.
+Each change in it has its length and a checksum. A torn end, a last entry that is short
+or fails its checksum, is dropped. **A save point taken while the agent runs starts a
+new file**, which follows that one and holds the changes landed after it. The older
+file is removed once the new save point is read back and compared.
+
+**At unload** the queue empties, the whole state is saved as a save point as section 3
+states, and the save point is read back. Its SHA must equal the one in memory. A
+difference stops the unload, and it says so in plain words. The changes file is removed
+only after the two are equal.
+
+**At a load after a crash** the newest save point is loaded. Then the changes file is
+landed again if it follows that save point, by the same code that landed each change the
+first time. It stops at the last finished turn: changes after the last `turn.closed` are
+not landed, so the model is never handed half a turn. The half turn stays on the trace.
+**The file is then cut at that place, and the run goes on adding to it**, so a second
+crash lands no half turn either. An older save point that the operator names is loaded
+without the changes file, and so is one that the file does not follow: a new file is
+begun. There is no other machinery for crashes. **`turn.closed` crosses the tee under
+every election**, as its envelope at least, so that the end of a turn is always there to
+stop at (`weaver-trace-Spec` section 11 takes this in the act that builds it).
+
+**A file whose first entry cannot be read, or a change that fails to land again, stops
+the load**, in plain words, since a load never starts on less without saying so. The
+operator names a save point to go on without the file.
+
+**What a load landed is on the record.** The `load` event says how many changes were
+landed over the save point its `lineage` names, and the last of their sequence numbers.
+
+**A drive that stops or is slow** does not stop the agent. Admin's `show` says how far
+behind the drive is, as the bytes that wait and the age of the oldest. Past 64 MB
+waiting, the writer stops for that run and says so, since a file with a hole is worth
+nothing.
+
+**An install writes no changes file.** A `Seeding` run ends in a save point of its own.
+It loads what stands before it as every load does, a crash's file included, and removes
+that file once its own save point is read back and compared. A diagnostic run neither
+reads a changes file nor writes one.
+
+**The SHA is compared on the saved whole**, never on a store built up again from the
+changes file. SQLite's own counters in the file's head differ there, while every row is
+the same.
+
+| State | The changes file |
+|---|---|
+| F0, none | no changes file stands |
+| F1, writing | it follows a save point, and the writer adds to it |
+| F2, stopped | the writer has stopped for this run, and the file stands short |
+| F3, left | the run ended in a crash, and the file stands for the next load |
+
+| From | Event | To, and what happens |
+|---|---|---|
+| F0 | the writer writes a change | F1 |
+| F1 | the drive stops or is slow | F1: the agent goes on, `show` says how far behind |
+| F1 | more than 64 MB waits | F2: the writer says so |
+| F1, F2 | unload, and the save point read back has the SHA in memory | F0: the file is removed |
+| F1, F2 | unload, and the two differ | unchanged: the unload stops and says so |
+| F1, F2 | a crash | F3 |
+| F1 | a save point while the agent runs | F1, on a new file that follows it |
+| F3 | a load of the newest save point, which the file follows | F1: landed up to the last `turn.closed`, cut there, and added to |
+| F3 | a load of a save point the file does not follow, or of an older one the operator names | F0: the file is removed once the load has answered, and none of it is landed |
+| F3 | a load that cannot read the file or land a change of it | F3: the load is refused |
+
+The invariants, in every state:
+
+- Nothing in the agent waits for the writer.
+- The drive is never read during a turn.
+- The file holds changes in the order they landed, with no hole, and never the whole
+  state.
+- The file is removed only after a save point has been read back and compared.
+- A load lands the file only over the save point that the file names, and only up to
+  the last finished turn.
+
+This section states no instrument yet. Each invariant's test is written in the act that
+builds it. The contents of the agent's files are a later act's.
 
 ## 4. The ingest and the serve
 
@@ -1278,6 +1388,9 @@ the save point holds, and raises one as a remove lands. A new row takes the numb
 it where no higher row stands, and otherwise the engine's next. **What this does not
 cover**: after a stop that took no save point, the remove and the number are lost
 together, with every other change since the last save.
+
+**Specified, not yet built:** section 3.1's changes file narrows that loss to the
+changes it does not land.
 
 **Every distillate runs the laid schema's rules after its event row lands**, in the
 same transaction (`state-management-spec-16` TF-RUN): each rule whose `kind` is the

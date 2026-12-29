@@ -1218,6 +1218,13 @@ the dump at unload, the save point, and by nothing else while the agent runs, bu
 the one exception below. "We have a single user doing a single task with a single
 database."
 
+**Specified, not yet built:** on the operator's approval of 2026-12-29, one writer
+thread of the state member also writes each change to the drive while the agent runs,
+into the changes file (`weaver-state-Spec` section 3.1). Queries still read memory
+alone, and nothing in the agent waits for the writer. This replaces the operator's rule
+of 2026-12-15 that nothing but the unload's save writes to the drive while the agent
+runs. Until it is built, the paragraph above stands.
+
 **The trace is no exception.** It touches no drive of the agent's machine: it streams
 through the weaver-admin service, held in RAM until Weaver Web takes it, on the
 operator's approval of 2026-12-17 (`weaver-admin-operator-contract` section 8.5), which
@@ -1323,7 +1330,8 @@ deletes, no dropped tables. The cut stands for a loop's `write`.
 - **An append is held as a declared table's rows are.** The save point holds it. An
   append since the last save point is lost on an unclean stop: the record holds it, and
   no act rebuilds a declared table from the record yet (`weaver-state-Spec` section 3,
-  the rebuild).
+  the rebuild). **Specified, not yet built:** the changes file narrows that loss
+  (`weaver-state-Spec` section 3.1).
 - **The append crosses a process line.** The record carries the row to the state
   member, and the harness reads the outcome with the `append` ask, whose state table is
   in `weaver-coordinator-state-contract` section 2.
