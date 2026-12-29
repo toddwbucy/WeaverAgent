@@ -7040,6 +7040,10 @@ the version of its macros, as `selinux-policy` in the install tuple and in a car
 half of it, and it is built with the version that the appliance runs. The refusal of a
 module that does not load names both versions.
 
+**The engine's libraries take Fedora's own label for a library**, which its policy gives
+`/opt/weaver/lib`. An install puts it right, since a file placed from a temporary folder
+keeps that folder's label.
+
 **The labels stand on the default folders.** An install under another prefix, or an
 agent under another agent directory, keeps Fedora's types there. That blocks nothing
 while the domains are permissive. The act that enforces a domain says what such a folder

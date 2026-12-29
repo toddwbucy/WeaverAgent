@@ -16817,8 +16817,13 @@ class SelinuxModuleTests(unittest.TestCase):
         SELINUX_PATHS, and every such path is matched by a pattern, but for
         the models mount /mnt/weaver/models, labelled by its mount option
         later, and the general `/run/weaver-.*`, which names no folder to
-        walk. Perturbation: drop /srv/weaver-state from SELINUX_PATHS."""
+        walk. The engine's libraries are listed though Fedora's own policy
+        labels them: on 2026-12-29 an install left them with the label of a
+        temporary folder. Perturbations: drop /srv/weaver-state, or
+        /opt/weaver/lib, from SELINUX_PATHS."""
         listed = re.search(r'^SELINUX_PATHS="([^"]*)"', (DEPLOY / "selinux.sh").read_text(), re.M).group(1).split()
+        self.assertIn("/opt/weaver/lib", listed)
+        listed.remove("/opt/weaver/lib")
         patterns = [p for p, _ in self.fc()]
         apart = ("/mnt/weaver/models(/.*)?", "/run/weaver-.*")
         for pattern in apart:

@@ -24,8 +24,10 @@ SELINUX_MODULE=weaver
 SELINUX_FILES="weaver.te weaver.fc weaver.if"
 SELINUX_DEVEL=${WEAVER_SELINUX_DEVEL:-/usr/share/selinux/devel}
 # The folders and files the module labels (deploy/selinux/weaver.fc), each as
-# restorecon takes it. SelinuxModuleTests holds the two lists equal.
-SELINUX_PATHS="/opt/weaver/bin /opt/weaver-web/bin /etc/weaver /var/lib/weaver-agent /srv/weaver-state /run/weaver.run /run/weaver-admin.sock /srv/weaver-models"
+# restorecon takes it. SelinuxModuleTests holds the two lists equal, but for
+# /opt/weaver/lib, which Fedora's own policy labels: a library placed from a
+# temporary folder keeps that folder's label until it is put right.
+SELINUX_PATHS="/opt/weaver/bin /opt/weaver/lib /opt/weaver-web/bin /etc/weaver /var/lib/weaver-agent /srv/weaver-state /run/weaver.run /run/weaver-admin.sock /srv/weaver-models"
 
 # **selinux_loads**: SELinux is on here and its module tools stand.
 selinux_loads() {
