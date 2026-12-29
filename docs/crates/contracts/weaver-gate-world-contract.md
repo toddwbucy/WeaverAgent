@@ -230,9 +230,9 @@ loop's to declare (the operator's ruling of 2026-12-02,
   (`weaver-coordinator-loop-contract` section 3.3, invariant 10). **An answer too long
   for one message to the gate** answers `the answer is too long to send in one message`:
   the turn closed clean, the record holds the answer whole, no part of it is sent, and
-  the agent serves the next request. At most 48,973 bytes of plain ASCII fit, fewer as
-  the run's name and the turn's number grow longer, and fewer where JSON escapes a
-  character.
+  the agent serves the next request. **An answer of 8,108 bytes always fits**, whatever
+  the bytes and the names are, since JSON spells a control character in six. Of text that
+  JSON does not escape 48,650 bytes always fit, and 48,973 with the shortest names.
 - `refused`, carrying `reason`: the request was refused and its work never ran, by
   section 2's rules or the agent's state. An agent whose loop broke and whose fresh copy
   did not start answers `the agent's loop did not start`, naming no turn, and tries once

@@ -12103,6 +12103,45 @@ fn a_gate_that_dies_with_a_call_open_leaves_the_reply_failed() {
     );
 }
 
+/// **How long an answer always fits** (`weaver-gate-world-contract` section
+/// 3): the longest names, the largest numbers, a cut to name, and every byte
+/// one that JSON spells in six. Perturbation: one byte more, and it does not.
+#[test]
+fn an_answer_of_the_stated_length_always_fits() {
+    let exchange = ExchangeId {
+        opener: Opener::Gate,
+        ordinal: u64::MAX,
+    };
+    let (run, turn) = ("\"".repeat(128), format!("t-{}", u64::MAX));
+    let size = |text: String| {
+        let close = render_close_with_finish(
+            "answered",
+            "text",
+            &text,
+            Some((&TurnKey(turn.clone()), &weaver_types::RunId(run.clone()))),
+            Some("capacity"),
+        );
+        let envelope = OrganEnvelope {
+            exchange: exchange.clone(),
+            position: Position::Close,
+            payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(
+                close_of(&close, &exchange).0.as_bytes(),
+            )),
+        };
+        serde_json::to_vec(&envelope).expect("renders").len()
+    };
+    for (unit, most) in [("x", 48_650), ("\u{1}", 8_108)] {
+        assert!(
+            size(unit.repeat(most)) <= weaver_types::MAX_ENVELOPE_BYTES,
+            "{unit:?}"
+        );
+        assert!(
+            size(unit.repeat(most + 1)) > weaver_types::MAX_ENVELOPE_BYTES,
+            "{unit:?}"
+        );
+    }
+}
+
 /// **An answer that no message to the gate carries ends its turn and not the
 /// run** (`weaver-gate-world-contract` section 3, `weaver-coordinator-Spec`
 /// section 6.2, REPLY-ENDED). The longest answer that fits is sent whole. One
