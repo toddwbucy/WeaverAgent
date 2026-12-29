@@ -60,11 +60,13 @@ the floor edit it needs, which lands with it or is named as owed.
 
 ### 2.1 The agent config
 
-The declarative document that defines an agent. The operator produces it, and both
-`weaver-admin` and the harness read it. Neither crate in this program authors it,
+The declarative document that defines an agent. The operator produces it,
+`weaver-admin` reads it, and the harness takes its elections from the enter directive.
+Neither crate authors it,
 because creating an agent is an operator act and the file is its declaration, per
-`weaver-admin-PRD` section 1. Admin validates it before a process exists and the harness
-consumes the elections it carries.
+`weaver-admin-PRD` section 1. One table of it is admin's to add, `[state-schema]`, which
+`lay-schema` appends when it lays the schema file. Admin validates it before a process
+exists and the harness consumes the elections it carries.
 
 **The system prompt is state and not a declaration's text or a file it names, on the
 operator's ruling of 2026-10-06 (#1)**, which supersedes the ruling of 2026-10-02 that
@@ -267,16 +269,10 @@ kind: vocabulary
 node: tool-set
 kind: vocabulary
 
-node: permission-mode
-kind: vocabulary
-
 node: residual-readout-election
 kind: vocabulary
 
 node: gate-instruction
-kind: vocabulary
-
-node: trace-sink
 kind: vocabulary
 
 node: state-election
@@ -291,6 +287,30 @@ kind: vocabulary
 node: refusal-record
 kind: vocabulary
 
+node: session
+kind: vocabulary
+
+node: tool-answer-bytes
+kind: vocabulary
+
+node: turn-tool-seconds
+kind: vocabulary
+
+node: state-schema
+kind: vocabulary
+
+node: state-store
+kind: vocabulary
+
+node: lifecycle-bounds
+kind: vocabulary
+
+node: turn-context
+kind: vocabulary
+
+node: runner-bounds
+kind: vocabulary
+
 edge: defines
 from: weaver-types
 to: model-binding
@@ -302,10 +322,6 @@ to: binding-kind
 edge: defines
 from: weaver-types
 to: tool-set
-
-edge: defines
-from: weaver-types
-to: permission-mode
 
 edge: defines
 from: weaver-types
@@ -329,11 +345,39 @@ to: gate-instruction
 
 edge: defines
 from: weaver-types
-to: trace-sink
+to: state-election
 
 edge: defines
 from: weaver-types
-to: state-election
+to: session
+
+edge: defines
+from: weaver-types
+to: tool-answer-bytes
+
+edge: defines
+from: weaver-types
+to: turn-tool-seconds
+
+edge: defines
+from: weaver-types
+to: state-schema
+
+edge: defines
+from: weaver-types
+to: state-store
+
+edge: defines
+from: weaver-types
+to: lifecycle-bounds
+
+edge: defines
+from: weaver-types
+to: turn-context
+
+edge: defines
+from: weaver-types
+to: runner-bounds
 
 edge: holds
 from: agent-config
@@ -349,10 +393,6 @@ to: tool-set
 
 edge: holds
 from: agent-config
-to: permission-mode
-
-edge: holds
-from: agent-config
 to: residual-readout-election
 
 edge: holds
@@ -361,55 +401,76 @@ to: gate-instruction
 
 edge: holds
 from: agent-config
-to: trace-sink
+to: field-election
 
 edge: holds
 from: agent-config
-to: state-election
+to: surprisal-election
 
-edge: elects
-from: permission-mode
-to: permission-mode-vocabulary
+edge: holds
+from: agent-config
+to: session
+
+edge: holds
+from: agent-config
+to: tool-answer-bytes
+
+edge: holds
+from: agent-config
+to: turn-tool-seconds
+
+edge: holds
+from: agent-config
+to: state-schema
+
+edge: holds
+from: agent-config
+to: state-store
+
+edge: holds
+from: agent-config
+to: lifecycle-bounds
+
+edge: holds
+from: agent-config
+to: turn-context
+
+edge: holds
+from: agent-config
+to: runner-bounds
 
 edge: elects
 from: tool-set
 to: tool-trait
 ```
 
-The last two are the floor's own argument in edge form. `weaver-traits-PRD` section 2
-rests the two-crate floor on one fact, that the config file names a tool set, and once
-a permission mode (retired by #29), whose definitions therefore cannot sit above the
-floor, and the wire's message vocabulary keeps the edge as well. Those are fields
-here electing from vocabulary that crate defines, and without an edge the single
-argument the floor's structure rests on is prose the graph cannot see.
+The last edge is the floor's own argument in edge form. `weaver-traits-PRD` section 2
+rests the two-crate floor on two facts, that the config file names a tool set, whose
+definitions therefore cannot sit above the floor, and that the wire carries the message
+vocabulary. The tool set is a field here electing from vocabulary that crate defines,
+and without an edge the argument from it is prose the graph cannot see.
 
 Each field is a vocabulary node this crate defines and the artifact holds, because a
 contract's clause draws a field rather than the whole file and an edge needs
 something to point at.
 
-**Which fields a contract draws, and why the rest are internal rather than owed.** Seven
+**Which fields a contract draws, and why the rest are internal rather than owed.** Six
 are drawn: `model-binding`, `residual-readout-election`, `field-election`,
 and `surprisal-election` by
 `weaver-harness-spu-contract` and by `weaver-admin-harness-contract`,
 `binding-kind` by `weaver-admin-harness-contract` alone as of 2026-08-24,
 the seam it crosses and the only one, its consumer being the harness that
-stands up what it declares,
+stands up what it declares, and
 `gate-instruction` by its three, `weaver-admin-harness-contract` joining the
 two gate seams as of 2026-08-17, the seam it crosses first joining the seams
-that consume it, and `state-election` by `weaver-admin-harness-contract` as
-of 2026-08-19, the seam it crosses first and today the only seam that
-carries it, its consumer being the tee the harness applies. The other three
-are read from the artifact
-rather than across a seam, which `weaver-admin-PRD` section 3 distinguishes in its own
-words, a field read out of a file and a definition drawn by a contract being answerable
-to different checks. `trace-sink` is retired on the operator's approval of 2026-12-17:
-the record's sink is the weaver-admin service's intake, which admin connects at every
-load and no declaration names (`weaver-admin-Spec` section 5), and a declaration that
-still names it refuses `ConfigInvalid` naming it (`weaver-types-Spec` section 2).
-`permission-mode` is retired by #29, the elected
-tool set and the shell's compiled command list being the permission. `tool-set` elects
-the registered tools, `sh`, `run_python` and `write_file`, judged at the parse
-(`weaver-types-Spec` section 2).
+that consume it. No contract's graph draws the other nine, and `weaver-admin-PRD`
+section 3 distinguishes the two in its own words, a field read out of a file and a
+definition drawn by a contract being answerable to different checks. `state-election`
+is drawn by `weaver-admin-harness-contract` as of 2026-08-19, its consumer being the tee
+the harness applies, and it is no key of the declaration: the election is the schema
+file's `[election]` (`weaver-types-Spec` section 2). `tool-set` elects the registered
+tools, `sh`, `run_python` and `write_file`, judged at the parse (`weaver-types-Spec`
+section 2).
 
 **`field-election` was added to this file on 2026-08-21 and drawn by
 neither contract until this act, which is the same defect one paragraph
@@ -461,36 +522,35 @@ follows loop 0, the readout above all, is roadmap the graph carries rather than 
 commitment the first build answers for. What the first coding run builds is scoped
 against the graph after it exists, and the per-binary registration of section 2.1
 already makes the config surface honest at every stage: a binary that does not
-register a field does not carry it. The ten field records above are the ten fields
-this section lists, so a clause naming an eleventh has no target and the mapping says
-so. The block above carries twelve node records and not ten, the two that are not fields
-being `agent-config`, the artifact the fields are held by, and `refusal-record`,
-which is wire vocabulary this section argues beside them.
+register a field does not carry it. The fifteen field records above are the fifteen
+fields this section lists, so a clause naming a sixteenth has no target and the mapping
+says so. The block above carries eighteen node records and not fifteen, the three that
+are not fields being `agent-config`, the artifact the fields are held by, and
+`state-election` and `refusal-record`, which are wire vocabulary.
 
-There is no `writes` edge from any crate, because the writer is the operator and the
-operator is not a node the graph carries. Both crates that touch the file declare
-`reads`, each in its own charter, and section 6 rules the once-deferred contract out
-rather than deferring it.
+The writer is the operator, and the operator is not a node the graph carries. Admin
+writes one table: `lay-schema` appends `[state-schema]` to a declaration that lacks it
+(`weaver-admin-Spec` section 4). This charter declares no `writes` edge for that. Admin
+declares `reads` in its own charter, the harness never opens it, and section 6 rules the
+once-deferred contract out rather than deferring it.
 
-Known fields, from the passes already done: the model binding, the tool set, the
-permission mode (retired by #29), the residual-readout election, the gate instruction,
-and the trace sink (retired on 2026-12-17). Four joined after this sentence was written,
-the binding kind, the state election, the field election and the surprisal election,
-each named where this section argues it, so the set this section lists is ten today and
-this sentence is the six it stood at. The last three of those six arrived from the gate
-and operator-contract passes and from the trace pass rather than from this crate's own
-reasoning, which is the demand rule working as intended. The gate instruction names the
-seams the gate holds, two as of the egress ruling of 2026-08-07, and it travels the way
-the model binding does: the operator writes it, admin validates it, the harness carries
-it uninterpreted, and the gate resolves it, per `weaver-gate-PRD` section 10. The trace
-sink, which named where the stream lands, is retired: the stream goes to the
-weaver-admin service's intake at every load, and the service carries it to Weaver Web
-(`weaver-admin-operator-contract` section 8.5).
-
-Two of those fields are named in `weaver-harness-trace-contract`'s vocabulary clause,
-so the config file is already a declared dependency of a contract this crate is not
-party to. That is the normal shape: this crate supplies vocabulary that agreements
-between other crates are written in.
+The declaration has twelve top-level keys: `session`, `spu-instruction`, `tool-set`,
+`tool-answer-bytes`, `turn-tool-seconds`, `binding-kind`, `gate-instruction`,
+`state-schema`, `state-store`, `lifecycle`, `turn-context` and `runner`
+(`weaver-types-Spec` section 2). `spu-instruction` is the SPU's declaration moving as
+one thing, and this section names four settings inside it: the model binding, the
+residual-readout election, the field election and the surprisal election. Those four and
+the other eleven keys are the fifteen fields. `session` names the session a run belongs
+to. `tool-answer-bytes` bounds what the model is given of one tool answer, and
+`turn-tool-seconds` the time one turn's tool calls take together. `state-schema` binds
+the laid schema file, and `state-store` elects the store the state member stands on.
+`lifecycle` bounds the graceful unload and `runner` bounds the runner. `turn-context` is
+ruled to retire: it still parses, and one harness behaviour still follows from it, the
+cut before the wind-down where it reads `independent`. The gate
+instruction names the seams the gate holds, two as of the egress ruling of 2026-08-07,
+and it travels the way the model binding does: the operator writes it, admin validates
+it, the harness carries it uninterpreted, and the gate resolves it, per
+`weaver-gate-PRD` section 10.
 
 **The file's reader is a human writing it, and that is a requirement rather than a
 preference.** The operator hand-authors this declaration, often on a box under load and
@@ -872,13 +932,14 @@ is present even when the answer is nothing. The union of those clauses is this c
 required surface: a definition no clause names is unused, and a definition a clause
 names and this crate lacks is a gap.
 
-**The producer and the consumers are all bound.** The agent config has one writer,
-the operator, who stands outside the program, and two readers inside it, admin
-validating before a process exists and the harness consuming the elections it
-carries. The format is an obligation on all three. A producer that emits a shape a
-consumer does not accept, or a consumer that tolerates a shape the producer never
-emits, are the same defect seen from two ends, and two readers that disagree about
-one file is that defect a third way.
+**The producer and the consumers are all bound.** The agent config's writer is the
+operator, who stands outside the program, save the one table admin's `lay-schema`
+appends. Admin alone reads the file, and validates it before a process exists. The
+harness never opens it, and consumes the elections that the enter directive carries. The
+format is an obligation on all three. A producer that emits a shape a consumer does not
+accept, or a consumer that tolerates a shape the producer never emits, are the same
+defect seen from two ends, and a reader and a consumer that disagree about one election
+is that defect a third way.
 
 **Compatibility posture is stated, not assumed.** A field added, removed, or given a
 new meaning is a change to every producer and consumer of the file, and each is named
@@ -901,8 +962,9 @@ The agent config is a real producer-to-consumer agreement, but its producer is t
 operator and its parties are not two crates. An earlier form of this paragraph
 deferred a contract between `weaver-admin` and the harness to the admin pass, and that
 pass ruled the other way, in `weaver-admin-PRD` section 10: authorship moved to the
-operator, both crates that touch the file read it, so there is no producer inside the
-program and no producer-consumer agreement between two crates to write. Only seams
+operator, and admin alone reads the file. The one table admin appends
+since, `[state-schema]`, is admin's own to read, so there is no producer-consumer
+agreement between two crates to write. Only seams
 take contracts, per Working Process section 4. This charter is the named authority on
 the format under G5, each reading charter carries its own validation obligations, and
 no third document exists.

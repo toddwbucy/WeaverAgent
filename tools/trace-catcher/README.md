@@ -210,5 +210,5 @@ the service's rows, the intake's and the loaded rows, 73, every one passing. The
 replace the first live run's of 2026-12-19, whose I10, under a name of no agent then,
 led to `agent_unknown`. The session ran CT3 and CT4 together from the catcher at
 `572a01a8`, CT4's head, whose row modules here are this branch's and whose fixture
-writer also stands in a peer's `groups` as `<gid>`. The buffer's rows and the restarts' land with
-CT4.
+writer also stands in a peer's `groups` as `<gid>`. The buffer's rows and the restarts'
+are not among them: theirs are CT4's first live session's, described above.

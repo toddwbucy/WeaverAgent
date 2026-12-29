@@ -1,5 +1,7 @@
 # Remember loop
 
+**Status:** MERGED.
+
 **Version:** 0.1, 2026-12-28
 **Document ID:** `remember-loop`
 **Parent:** `weaver-harness-PRD`

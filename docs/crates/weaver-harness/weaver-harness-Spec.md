@@ -17,15 +17,13 @@ Build instructions for `weaver-harness`: the module layout, the item signatures,
 the channel mechanics this crate holds, the descriptor custody as code, and the
 elections a builder would otherwise invent. It is derived from
 `weaver-harness-PRD` and from the contracts this crate is party to, which that
-charter's section 4 counts at eight: `weaver-admin-harness-contract`,
+charter's section 4 counts at nine: `weaver-admin-harness-contract`,
 `weaver-harness-gate-contract`, `weaver-harness-spu-contract`,
 `weaver-harness-spu-decode-contract`, `weaver-harness-spu-classify-contract`,
-`weaver-harness-state-contract`, `weaver-harness-trace-contract`, and
-`weaver-harness-diagnostic-contract`, together with `weaver-organ-channel`, the
-drawn material the three organ-channel contracts share. **This document derives
-from seven of the eight**, the label seam's representation being owed to the act
-that builds the classify leg, which is why the count here and the citations
-below differ by one.
+`weaver-harness-state-contract`, `weaver-harness-trace-contract`,
+`weaver-harness-diagnostic-contract`, and `weaver-harness-loop-contract`, together with
+`weaver-organ-channel`, the drawn material the three organ-channel contracts share.
+**This document derives from all nine.**
 
 Level discipline. The charter says what the crate needs and why. This document
 says how it is represented, and per gate G2 it elects against grounds the charter
@@ -44,7 +42,7 @@ with nothing recording where it went. **The rule admitting a second `asserts` ed
 owed to `WeaverTools-Document-Format`**, whose section 4 states no cardinality for
 that edge, and issue #631 carries the debt. The disposition is argued at that Spec's
 section 7 rather than here. The charter stays the source of this crate's node, its
-parent edge, its two floor links, its one declared seam, and its artifact edges, and a
+parent edge, its two floor links, its declared seams, and its artifact edges, and a
 Spec that restated any of them would give the mapper two sources for one record, per
 that format's section 1. What this document sources is the claims code must conform
 to, declared at the clauses that argue them rather than gathered in one place, per
@@ -119,15 +117,8 @@ loop's launcher, which lays the loop runner's walls and executes the interpreter
 and the bin inventory, which is exactly `weaver-loop-launch` and `worker`. No pyo3
 dependency or second worker target is carried.
 
-**`src/classify.rs` leaves the listing, and the disagreement that leaves behind
-is named rather than settled here.** No such file exists and the label seam's
-ask end is in the tree all the same: the arm stands on the run in
-`lifecycle.rs`, its channel is `channel.rs`'s, and the port is `engine.rs`'s.
-Section 6 elects the module by name and the tree elects three others, so one of
-the two is behind and this section is not where that is decided. A listing says
-what the tree holds and a placement election is section 6's to make, so the
-listing names where the ask end is and the election stays at the clause that
-argues it, for an act reading that clause against the code.
+**The label seam's ask end has no module of its own.** Section 6 says where it
+stands.
 
 **The dev boundary is visible in the filesystem, per the architecture seat's
 directive of 2026-08-13.** A directory the developer is meant to edit carries
@@ -173,7 +164,7 @@ to: harness-dev-boundary-in-the-filesystem
 **Edition and toolchain.** Edition 2024 on the pinned nightly, no nightly
 feature used.
 
-**The dependency set is four internal crates and two external ones, and each is
+**The dependency set is four internal crates and four external ones, and each is
 argued.** **It became four when `weaver-diagnostic` was built**, that crate being the
 mechanism this crate authors a diagnostic-trace through per the ruling of 2026-08-24,
 and a mechanism this crate authors through is linked rather than dialed, which is the
@@ -215,9 +206,12 @@ first and the act that wrote the crate moved the second, and the second has land
 checks it, and `tests/manifest.rs` asserts the four-crate set and cites this
 section for it, so a list at three was the list being behind rather than the tree
 being ahead. `serde_json` encodes and decodes the loop 0 envelopes, whose JSON
-election is `weaver-types-Spec` section 4.3's. `nix` is the OS surface, elected in
-section 2.4 where the grounds and the record live. **The set and the feature are two
-records rather than one.** Gate H2 reads the internal edges against
+election is `weaver-types-Spec` section 4.3's. `serde` carries the loop relay's
+strict read of the loop's frames, since a derive or `serde_json`'s value takes what
+`weaver-harness-loop-contract` section 2 makes a break. `sha2` takes the sha256
+digests this crate checks named files against and records. `nix` is the OS surface,
+elected in section 2.4 where the grounds and the record live. **The set and the feature
+are two records rather than one.** Gate H2 reads the internal edges against
 the graph and reads no feature list, and the featureless take is a `Cargo.toml` fact of
 its own, so a single record would hand one instrument's read to a claim it does not
 cover. **The set grounds in the socket invariant and the feature grounds in nothing.**
@@ -320,7 +314,7 @@ to: axiom-harness-integrates-by-the-loop
 
 ## 2. The channels, and custody as code
 
-This crate is party to six socket seams and creates the pair behind four of
+This crate is party to seven socket seams and creates the pair behind five of
 them. The two it does not create are the coordination seam, a named socket this
 crate binds rather than a pair, and the state seam, whose pair admin creates at
 the member's spawn and whose near end arrives here inside the enter directive,
@@ -335,10 +329,11 @@ named.
 `weaver-types-Spec` section 4 rather than re-deciding it.** That Spec elects the
 type for the organ channels and names this document as a landing site: the
 boundary property of `weaver-organ-channel` section 2 comes from the socket
-type, and of the four pairs this crate creates the residency and gate pairs are
+type, and of the five pairs this crate creates the residency and gate pairs are
 the two that carry the organ envelope. The decode and classify pairs are not
-organ channels, per `weaver-spu-PRD` sections 13.2 and 15.2, so what reaches
-them is the sentence above rather than that Spec's naming. The election arrives
+organ channels, per `weaver-spu-PRD` sections 13.2 and 15.2, and neither is the
+loop pair, per `weaver-harness-loop-contract` section 0, so what reaches them is
+the sentence above rather than that Spec's naming. The election arrives
 with its obligation. **The receive buffer is sized to the maximum envelope of
 64 kibibytes, and a read that returns with `MSG_TRUNC` set is a channel fault
 and never a message.** Verified against a live kernel rather than reasoned:
@@ -434,10 +429,11 @@ to: harness-coordination-door-states-its-mode
 
 **Both ends of every created pair carry close-on-exec from the creating act,
 by `SOCK_CLOEXEC` in the `socketpair` call rather than by a later `fcntl`.**
-This crate creates four pairs across a run, the residency and decode pairs in
-one act before the SPU fork, the classify pair before the classify fork, and the
-gate pair before the gate fork, and the rule is the same at each. It creates
-three where the agent declares no classifier, that submodule being optional by
+This crate creates five pairs across a serving run, the residency and decode
+pairs in one act before the SPU fork, the classify pair before the classify fork,
+the gate pair before the gate fork, and the loop pair before the launcher's fork
+(section 2.5), and the rule is the same at each. It creates
+four where the agent declares no classifier, that submodule being optional by
 presence per `weaver-spu-PRD` section 15.3, and the rule does not change with
 the count.
 `weaver-harness-spu-contract` section 1 requires the harness's own end flagged
@@ -2735,8 +2731,9 @@ door, with the classifier code act's opening.** `Ports` grows one call:
 content in, the artifact's scored labels back, or nothing where the leg is
 down, was never declared, refused typed, or answered malformed, each
 converted at the seat into the same absence a missing leg serves. The
-seam's ask end lives in `src/classify.rs`, a clone of `src/state.rs` at
-the label seam's size, holding the channel end the enter fan-out stood up:
+seam's ask end is `ClassifyChannel` in `src/channel.rs`, holding the channel
+end the enter fan-out stood up, the run keeps its arm in `src/lifecycle.rs`,
+and the port is `src/engine.rs`'s:
 where the declaration's `spu-instruction` carries a `classify` subsection
 the fan-out grows an arm per `weaver-spu-PRD` section 15.3, the harness
 creating the pair before the fork like the other two SPU seams and holding
@@ -3778,8 +3775,8 @@ caller rather than a message to record**, and it refuses on the same reasoning t
 tool-result door refuses in the message door: a door that writes what it was not built
 for launders a bad line into a record that looks well formed. **It judges the four rules
 of `weaver-types-Spec` section 5 itself**, the role, each block's licence, a message
-carrying nothing and a text block carrying no text, the `Seeding` run's door as much as
-any: an empty prefix is the empty turn by another route. **The system-only
+carrying nothing and a text block carrying no text, in the `Seeding` run that writes the
+prompt: an empty prefix is the empty turn by another route. **The system-only
 rule has no exception**: the record restore of issue #432, which wrote a restored
 conversation through this door as `message.restored`, retires with the operator's
 rulings of 2026-10-02 on #58, and a restoring load seats the identity alone, per section
@@ -4068,9 +4065,8 @@ preload is what arrived owed an answer, the certification is the answer it
 is owed, and no frame ever grants this seat because no Gate exists to carry
 one. The two criteria partition by binding and neither widens the other: a
 serving seat still waits on the frame and nothing else, and a diagnostic
-seat runs from the opening and takes no frame ever. The loop entry's
-concrete signature is the frameless form of the serving entry, listed with
-section 9's satellites, and the entered-state wait under this binding spans
+seat runs from the opening and takes no frame ever. Its entry is the
+frameless form of the serving entry, and the entered-state wait under this binding spans
 the coordination listener and the decode channel alone, the gate channel
 having no end to poll.
 
@@ -4346,9 +4342,9 @@ to: harness-parse-refuses-not-faults
 corpus's.** The frame's interior closed on 2026-08-12, `weaver-types-Spec`
 section 4.1 electing base64-carried octets by argument, and the parse
 closed the same date with the turn-half act, the clause above spending what
-the election bought. What stays open is the entry's concrete signature, a
-satellite of section 9 the wiring act shapes against the chartered parse,
-and the refused line's bracket, flagged above for the operator.
+the election bought. The entry is `LoopArm::pass(&mut self, seat, text)`
+(section 2.5). What stays open is the refused line's bracket, flagged above for
+the operator.
 
 **The crossing is single and named, per the architecture seat's directive of
 2026-08-13.** Loop 0 calls one named function, the loop arm's pass (section
@@ -4580,7 +4576,7 @@ number twenty: ten to `axiom-floor-is-vocabulary-behavior-is-socket`, four to
 nothing from this crate,** which reads oddly for the hub that invariant names and
 is right: the hub property is topology, which crate holds a two-initiator channel
 with which, and this document sources no topological record. The charter sources this
-crate's node, its parent edge, its floor links, and its one declared seam, per
+crate's node, its parent edge, its floor links, and its declared seams, per
 section 0, and everything below that line is this crate's interior or its
 channels' mechanics. A crate is an organ or is not by a test read against the
 apex, and no claim here is that reading. **That 5.4 still takes nothing while 5.5
@@ -4942,8 +4938,6 @@ Each names what settles it, and none is this Spec's to settle alone.
 - **The satellite types.** `AdoptionFault`'s case set, `OrganChannel`'s
   exchange-surface spelling, `SpuChannels`' name, the licensing error's shape,
   `DecodeChannel`'s token send and receive surface, now chartered in section
-  6.1, the loop entry's concrete signature, deferred with the client line's
-  parse per section 6.2, and the
-  channel-state enum's name. Identifier and shape choices with no
+  6.1, and the channel-state enum's name. Identifier and shape choices with no
   cross-crate consequence, listed so what this Spec leaves to a builder is
   complete rather than implied.

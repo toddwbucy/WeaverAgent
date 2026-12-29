@@ -48,7 +48,9 @@ anticipation.
 
 ## 3. What it holds
 
-Everything here is present because the harness demonstrably needs it. The set grows
+Everything here is present because the harness demonstrably needs it, with one
+exception: `Tool` is kept for the first registered service the agent addresses through
+the gate (section 3.1), and no crate implements or uses it. The set grows
 when a later crate demands more, and it grows by the ritual: a crate PRD added or
 changed names the floor edit it needs, which lands with it or is named as owed.
 
@@ -63,9 +65,6 @@ node: provider-trait
 kind: vocabulary
 
 node: message-model
-kind: vocabulary
-
-node: permission-mode-vocabulary
 kind: vocabulary
 
 edge: parent
@@ -83,27 +82,14 @@ to: provider-trait
 edge: defines
 from: weaver-traits
 to: message-model
-
-edge: defines
-from: weaver-traits
-to: permission-mode-vocabulary
 ```
 
 Identifiers are kebab-case per the Document Format, so the `Tool` and `Provider`
-traits are `tool-trait` and `provider-trait` here. **`permission-mode-vocabulary` is
-drawn by no contract and the reason is the `elects` edge**: its consumer is the
-config's `permission-mode` field, the floor's own argument in edge form per
-`weaver-types-PRD` section 2.1, so the definition is internal to that argument rather
-than seam vocabulary a contract could draw. The mode vocabulary is
-`permission-mode-vocabulary` rather than `permission-modes`, because the agent state
-file holds a `permission-mode` field electing one of them and two identifiers a
-character apart are a collision in the graph and on the page both. **Both are retired
-by #29** with the mode, the field having left the declaration and the vocabulary the
-crate at #29's code act.
+traits are `tool-trait` and `provider-trait` here.
 
 This crate declares no seam and no floor link. It defines and performs nothing, so
 it signs nothing, and its governance runs entirely through the `draws` edges that
-contracts declare against these four.
+contracts declare against these three.
 
 ### 3.1 The tool contract
 

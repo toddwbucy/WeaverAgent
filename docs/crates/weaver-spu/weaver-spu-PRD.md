@@ -214,7 +214,7 @@ at section 4.1 step 2, so a further engine arrives with a container and never wi
 protocol.
 
 **The agent's configuration file.** `weaver-types-PRD` section 2.1 has one writer, the
-operator, and two readers, admin and the harness. This crate is not a third. The model
+operator, and one reader, admin. This crate is not a second. The model
 binding reaches it across the seam because the harness was handed it in the enter
 directive, so a read here would be a second interpretation of a file admin already
 validated, with no way to disagree usefully and every way to disagree quietly.

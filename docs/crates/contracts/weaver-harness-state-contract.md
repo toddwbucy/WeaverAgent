@@ -64,10 +64,12 @@ is a projection of the canonical form and never a reshaping of it, so every
 name that crosses this seam is a name the record already carries. The harness
 draws it.
 
-**From `weaver-types`.** Nothing. The distillate's shape is this seam's own
-vocabulary, defined below, and the floor carries no member for it, per the
-custody rule of apex section 5.2: the floor carries only what the harness
-itself consumes, and what crosses here is consumed by state.
+**From `weaver-types`.** The schema file's grammar, `weaver-types-Spec` section 2.1, in
+which the opener's `schema` is written: the harness carries the file's bytes and state
+parses them. The term is this seam's own and is defined below, so no edge names a node of
+that crate. The distillate's shape is this seam's own too, and the floor carries no
+member for it, per the custody rule of apex section 5.2: the floor carries only what the
+harness itself consumes, and what crosses here is consumed by state.
 
 **From `weaver-traits`.** The message model. A pair elected from a message kind's
 `role` or `content`, and every pair of a message kind that crosses whole, carries that

@@ -466,65 +466,26 @@ every field of a present section is required, absence of a required field
 refuses the load, and the depth
 at which a field sits changes nothing about what its absence means.
 
-**The identity material rides the decoder's section**, resolving the open
-exchange's source per the harness handoff's first question: the canonical
-messages the identity prefix is rendered from are state rather than
-configuration since the operator's ruling of 2026-10-06 (#1): the operator enters
-them through admin's `install-state` verb (the ruling of 2026-12-02), the state
-member holds them, the
-harness seats what the member answers at every load and carries them
-uninterpreted, and the SPU consumes them at the session's open. The declaration
-names none, and an agent not yet seeded opens with no prefix, which is
-a declaration the operator made, an agent with no identity prefix being a
-legitimate agent, where an absent key is a file unfinished. The messages
-are `weaver-traits`' `Message`, drawn rather than restated, and the field is
-representation interior to the section the way the gate instruction's access
-rule is, no vocabulary node moving.
+**The identity is state, and no declaration carries it**, on the operator's rulings of
+2026-10-06 (#1) and 2026-12-02. The operator enters the prompt through admin's
+`install-state` verb, the state member holds it, the harness seats what the member
+answers at every load and carries it uninterpreted, and the SPU consumes it at the
+session's open. An agent not yet seeded opens with no prefix and is a legitimate agent.
+The messages are `weaver-traits`' `Message`, drawn rather than restated.
 
-**Every message of the identity carries `role: system`, and this clause states
-the rule ahead of the instrument that will hold it.** The identity door of
-`weaver-harness-Spec` section 6 writes `message.system` and refuses every
-other role, per `harness-identity-door-writes-system-only`, so a declaration
-carrying any other role seats a prefix into the decode context that the record
-cannot show - the condition `weaver-harness-PRD` section 5's fifth case exists
-to report, found in the field and filed as issue #369. Every message carries
-at least one `Text` block, each with text in it and nothing else, per
-`weaver-traits-Spec` section 3, and the parse judges that beside the role: the
-door refuses both, and judging one here would leave the other to be met as a
-fault in a running agent. **The rule belongs
-here rather than at the door.** The door refuses what the declaration should
-never have contained, which makes it the last place the condition can be
-caught rather than the first, and a rule enforced only at the last place is a
-rule the operator meets as a fault in a running agent instead of as a refusal
-to load. Where declarations are judged is the parse, and the judgment is this
-crate's.
+**An identity message holds to four rules**: its role is `system`, each of its blocks is
+one `weaver-traits-Spec` section 3 licenses for that role, it carries at least one block,
+and no text block of it is empty. A prefix that broke one would stand in the decode
+context where the record cannot show it, the condition `weaver-harness-PRD` section 5's
+fifth case exists to report, filed from the field as issue #369.
 
-**The check is the parse's, and it is in force.** The instrument is the shape
-`model-binding`'s empty device list already takes: a `ConfigErrorKind::BadValue`
-naming `identity.<n>.role`, so a declaration that would seat an unwritable
-prefix does not parse and never reaches a door. The index rides the name
-because a list with several messages needs to say which one, as
-`tunable-values.<name>` already does. **Since 2026-10-02 the declaration cannot
-write a message the check refuses**: the file seats one `system` message with one
-non-empty `Text` block or seats nothing, so the role, the block and the empty text are
-held by the seating's construction and the check runs over what was seated. It stays in
-`parse` on the reasoning above, the door's refusal being the last place and the parse
-the first, and an `identity.<n>` name it returns now names a defect in the seating
-rather than a line the operator wrote.
-
-**It was written as owed for two days and the reason is worth keeping.**
-Changing a declaration's identity role changes the prompt - a system role
-renders `<|im_start|>system` where a user role renders `<|im_start|>user` - so
-the tokens differ and every run made under the old role stops being a
-baseline. The cross-precision deposit of 2026-08-25 and the determinism matrix
-of 2026-08-27 were both produced under `role: user`, and a refusal landing
-before issue #346's cross-architecture arms ran would have voided that
-comparison rather than delayed it. Those arms deposited 2026-08-27 and
-2026-08-28, and the operator's ruling of 2026-08-28 retires those deposits as
-a comparison basis in favour of a re-baseline on one frozen build, which is
-what dissolved the gate. **An empty identity still parses**, an agent with no
-prefix being a legitimate agent: the rule judges the messages present and does
-not require one to be.
+**The harness's identity door judges them where the prompt is written**, in the `Seeding`
+run, and writes `message.system` or refuses (`weaver-harness-Spec` section 6,
+`harness-identity-door-writes-system-only`). A load writes no identity message and judges
+none again: it seats what the member answers, and the member answers what that door wrote.
+The parse judges nothing of it, since no declaration reaches it. This crate keeps the
+same four rules as `check_identity_roles`, which names the message and the block at
+fault. Its tests alone call it.
 
 ```graph
 node: types-identity-role-is-system
@@ -678,8 +639,9 @@ so a declaration carrying it refuses `UnknownField` naming `turn-context`, as
 `[restore]` does. Until that act it still parses, `continuous` or `independent`, a value
 outside the two or one that is not a string refusing `BadValue` naming `turn-context`;
 admin still resolves it onto the enter, `continuous` where the declaration is silent,
-and the `load` event still names it (`weaver-trace-Spec` section 3), but no harness
-behaviour follows from it.
+and the `load` event still names it (`weaver-trace-Spec` section 3). One harness
+behaviour still follows from it: where it reads `independent`, every context is cut
+before the wind-down's turn (`weaver-harness-Spec` section 6).
 
 ```graph
 node: types-required-field-refuses
@@ -4526,21 +4488,6 @@ left uncopied, a column copied twice, an empty path or segment, and an election 
 `carried` past 8192 bytes each refuse naming its place. Watched to fail when each check is removed
 from the parse.
 
-**Enforced by a perturbation-verified test at the parse.** Section 2's rule
-that every identity message carries `role: system` is a `BadValue` naming
-`identity.<n>.role`, beside the empty-device-list check. The test declares
-each of the three refused roles in turn and watches the parse refuse, and it
-is watched to fail when the call is removed from `parse` - which is not a
-hypothetical state but the one that produced the cross-precision deposit of
-2026-08-25, a run whose prefix named the agent and whose record never said so.
-
-**This entry read "enforced by nothing today" for two days**, carrying its
-date and its reason, because the instrument was withheld on an experimental
-ground rather than a technical one. It is recorded here rather than quietly
-overwritten: an unenforced rule that no section admits is indistinguishable
-from an enforced one, and the corpus is better served by a reader being able
-to see that the gap was known and named while it stood.
-
 **Which invariant each claim serves, and why most serve none.** Seven of the twenty
 carry a `grounds` edge, five to `axiom-floor-is-vocabulary-behavior-is-socket` and two
 to `axiom-contract-is-a-complete-interface`. The other three axioms take nothing from
@@ -4599,36 +4546,27 @@ already discharged.
 - In this crate: the declaration `deploy/create-agent.sh` writes parses with every set
   of the registered tools, over a fixture that `deploy/test_plans.py` holds the script's
   written text to.
-- In this crate: an identity message refuses the parse unless it is a
+- In this crate: `check_identity_roles` refuses an identity message unless it is a
   `System` message carrying at least one `Text` block and every block carries
   text. **Four ways of seating nothing or seating the unwritable, and each is
   watched:**
     - a role the door does not write, naming `identity.<n>.role`, confirmed by
-      watching all three refused roles parse when `check_identity_roles` is
-      removed from `parse` - the state that produced the cross-precision
+      watching all three refused roles pass when the role's check is
+      removed - the state that produced the cross-precision
       deposit of 2026-08-25, a run whose prefix named the agent and whose
       record never said so
     - an empty content list, naming `identity.<n>.content`, confirmed by
-      watching it parse when its check is removed
+      watching it pass when its check is removed
     - a block the licensing rule does not admit, naming
-      `identity.<n>.content.<m>`, confirmed by watching a `tool_call` parse
+      `identity.<n>.content.<m>`, confirmed by watching a `tool_call` pass
       when the block loop is removed
     - a `Text` block carrying no text, naming
-      `identity.<n>.content.<m>.text`, confirmed by watching it parse when
+      `identity.<n>.content.<m>.text`, confirmed by watching it pass when
       that arm is removed
 
-  **The door refuses the role and the block both**, so judging only the role
-  left half of it at runtime: a `role: system` declaration carrying a
-  `tool_call` parsed clean, authored a fault without aborting the load, and
-  was refused at the SPU's open. An empty `identity` list stays lawful, that
-  being an agent with no prefix. **This entry read "enforced by
-  nothing today" from 2026-08-26 to 2026-08-28**, carrying its date and the
-  experimental reason the instrument was withheld. It is recorded rather than
-  quietly overwritten: an unenforced rule that no section admits is
-  indistinguishable from an enforced one. **Since 2026-10-06 no declaration
-  carries an identity at all**, so the watches call the check over the messages
-  directly, as the harness's identity door and the `Seeding` run apply it, and
-  keep their perturbations unchanged.
+  The harness's identity door judges the same four rules where a prefix is written, and
+  its own tests hold it there (section 5). An empty `identity` list stays lawful, that
+  being an agent with no prefix.
 - In this crate: the declaration carries no identity, per section 2 on the ruling of
   2026-10-06, and both earlier forms refuse `UnknownField` by name, the
   `[[spu-instruction.decoder.identity]]` table and the `identity-file` key, each

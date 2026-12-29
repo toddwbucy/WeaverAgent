@@ -258,9 +258,9 @@ whose weights load once (LORA-3).
 - **Room.** On an adapted load, admission charges two contexts: two KV caches and their
   compute and output buffers (LORA-2, PAIR-4), so a load that cannot hold both refuses
   at load. Where admission charges by the file's fraction, with no layout or with a
-  recurrent or hybrid layout PAIR-4 defers, it charges no KV cache for either context
-  and adds the second context's headroom alone, until PAIR-4's second child act
-  classifies those layouts.
+  recurrent or hybrid layout, it charges no KV cache for either context and adds the
+  second context's headroom alone. PAIR-4 owes the recurrent and hybrid charges, and
+  they are not built yet.
 - **Readouts per context.** Each context is made with the session's residual-readout
   and probability-field elections (SPU Spec sections 7 and 7.5), its eval callback
   installed as on the first, and its own tap state, so a generation at any scale

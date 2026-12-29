@@ -409,9 +409,10 @@ Open cells, each named rather than implied:
   `weaver-trace`'s receive and submit surface and shares no type with it, so one
   call site in the harness serves both mechanisms and neither crate depends on the
   other. `weaver-harness-Spec` section 9's item closes in the same act.
-- **The null replay** of section 4 is owed behind both, and it is the run
-  that certifies this mechanism rather than a property this charter can
-  assert.
+- **The null replay** of section 4 has run, and a live one was certified on
+  2026-12-28. It is the run that certifies this mechanism's token path rather than a
+  property this charter can assert. That a read is passive is the comparison with the
+  readout elected, and that run does not show it.
 - **What this charter no longer carries.** The licence boundary, the capture
   artifact, the instrument suite, and the parser's obligations moved to
   `weaver-analysis-PRD` with the reading, on the operator's ruling of

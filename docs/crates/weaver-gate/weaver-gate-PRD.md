@@ -260,7 +260,12 @@ seam. A crate that read the file would put a second reading of the operator's
 declaration beside admin's, the same argument the SPU charter makes for the model
 binding.
 
-**No process it spawns, and two seams and no third.** The two seams of section 2, each
+**Two seams and no third, and no process but a call's shell.** This crate starts one
+shell for each call of the shell tool and nothing else (`weaver-gate-Spec` section 8).
+The tool workflow's opening act of 2026-08-17 chose that fork (section 7). The
+operator's ruling of 2026-10-15 (#172) says that the shell is external, and it leaves
+open whether the shell becomes a service behind a Unix socket. The runner is admin's to
+start. The two seams of section 2, each
 established once per raise and neither more than once, are the whole of this crate's
 surface area. **Established rather than bound**, because which end binds the
 agent-opened seam is the tool-seam contract's, per section 2, and the first one has
@@ -509,8 +514,8 @@ that settles it there.
 
 **Wire framing at the client socket is closed.** Newline-delimited JSON, one request
 line and one response line per turn, ruled at `weaver-gate-world-contract` section 2 on
-2026-08-01. The field shapes stay with the spec seat and streaming with the token
-workflow, per that contract's section 3.
+2026-08-01. The field shapes stay with the spec seat, and streaming stays deferred, per
+section 8.
 
 **The gate instruction's home is closed.** A field of the agent's configuration
 file, defined at `weaver-types-PRD` section 2.1 beside `model-binding`, on the
@@ -583,10 +588,12 @@ that is enforced rather than promised.
 **The relay has a second leg, and it runs the other way.** On the world-opened
 socket a request arrives and this crate opens an exchange toward the harness. On
 the agent-opened socket the harness opens the exchange and this crate carries it
-out to the registered tool, whose answer returns by the path it took. The
-opacity rule is the same on both legs and so is the retention rule: octets in
-order, nothing read, nothing kept past the answer. What differs is only which
-side opens, which is the axis section 2 draws. The exchanges this leg carries,
+out to the tool, whose answer returns by the path it took. The
+retention rule is the same on both legs: nothing is kept past the answer. **The opacity
+rule is the world's leg alone.** On the second leg this crate reads what it carries,
+since it runs the call: it parses a call's arguments, and it cuts an answer to its bound
+(`weaver-gate-Spec` section 8). It holds no opinion on what either says. Which side
+opens differs too, which is the axis section 2 draws. The exchanges this leg carries,
 how a tool is addressed among several, and what a tool's death mid-call means
 are not shaped here: they are `weaver-harness-gate-contract` section 2's and
 `weaver-gate-runner-contract`'s.

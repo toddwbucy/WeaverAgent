@@ -842,9 +842,8 @@ here would have broken.
 Six of the fifteen kinds the set held at the time carried no chartered
 shape, and this subsection settles four of them on the token workflow's
 acts of 2026-08-02: `fault` and the three `model.*` kinds. **The fifteen is
-the count of that date and not of this document**, the set standing at
-twenty since the elision joined it. The tool bracket's two are the remaining pair and
-stay deferred with the tool workflow, per section 9. What follows is content
+the count of that date and not of this document**. The tool bracket's two came with
+the tool workflow and are stated at the end of this subsection. What follows is content
 and its obligations, which is this document's level. How any of it is
 represented is the Spec's.
 
@@ -1018,10 +1017,12 @@ derivation wrong without making it wrong visibly. A reading whose
 decomposition depends on a fact outside the record is a reading this charter
 cannot claim is joinable by position.
 
-**These four shapes close the deferral this charter carried, and the tool
-bracket's two are what remain.** Section 9's staged list keeps them, and
-nothing here shapes them, because a payload shaped against an unchartered
-protocol is the reserved slot apex section 9 forbids.
+**The tool bracket carries the call and its outcome.** `tool.call.started` carries
+`name` and `arguments`, as the family's parse recovered them from the emission.
+`tool.call.completed` carries the outcome under `outcome`, one of four: `result` with the
+tool's `content`, `refused` with the `reason` nothing ran, `errored` with the `detail` of
+the machinery that failed, and `killed` with `by`, what ended the call, and `partial`,
+the output drained before it or `null`.
 
 ## 4. What producing the trace requires
 

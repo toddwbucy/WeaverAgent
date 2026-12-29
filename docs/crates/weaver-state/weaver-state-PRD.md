@@ -505,10 +505,7 @@ today.
 - **Which member of `weaver-types` this crate consumes. Opened 2026-09-14, closed
   by its consumer.** The floor link is declared at section 1. The consumer is written:
   the member parses the laid schema with `parse_schema` and stands the declared tables
-  from the crate's schema types (`src/main.rs`, `src/engine/sqlite.rs`). The store
-  election's block, `state-election`, is not that consumer. It is shaped at
-  `weaver-types-Spec` section 2 and rides the enter directive rather than this crate's
-  seam.
+  from the crate's schema types (`src/main.rs`, `src/engine/sqlite.rs`).
 - **The schema extension.** Apex section 9's door names one and this charter
   does not write it: the shape of the distillate the tee emits is settled with
   `weaver-harness-state-contract`, because the schema is the seam's vocabulary
@@ -523,8 +520,8 @@ today.
   surface's mechanism is `weaver-trace`'s, per the ruling of 2026-08-18,
   its paper standing at `weaver-trace-PRD` section 11 since the seam act,
   and the deployment's shape settled with the declaration act: the
-  election's block is `state-election` in the agent's file, shaped at
-  `weaver-types-Spec` section 2, riding the enter directive per
+  election is the laid schema file's `[election]`, shaped at
+  `weaver-types-Spec` section 2.1, riding the enter directive per
   `weaver-admin-harness-contract`, absent meaning section 4's ruled
   default.
 - **A further engine.** The port admits an engine by an integration of its

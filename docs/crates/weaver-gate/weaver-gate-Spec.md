@@ -992,8 +992,7 @@ response per the world contract. `refused` carrying `reason`, the answer a
 line earns when it does not parse as the request this paragraph fixes. The
 harness renders every one of them, per its guarantee in
 `weaver-harness-gate-contract` section 4, and their Rust representation is
-the wiring act's satellite, no floor type minted ahead of the loop entry's
-signature.
+the harness's own.
 
 What the merged contracts fixed before this act still binds: the relay reads
 no content, and a line that does not parse is refused by the harness with
@@ -1402,9 +1401,9 @@ Each names what settles it, and none is this Spec's to settle alone.
   drain on stop are chartered at section 4 and charter section 13.
   **Charter section 8 defers three:** streaming responses with the partial
   output they carry, the connection the hook holds open while the interior
-  generates, and the backpressure that rides them, all arriving with the
-  token workflow's extensions to the world contract's section 3 at the
-  memory round's architecture pass. **Cancellation of an execution no
+  generates, and the backpressure that rides them. No act is named for them:
+  each arrives when a client needs it, as an extension to the world contract's
+  section 3. **Cancellation of an execution no
   longer defers**: it landed at section 8 and at the contract's section 2
   on the operator's ruling of 2026-09-22, after the W1c characterization of
   #646 measured a stop waiting the whole invocation out, and the charter
@@ -1480,7 +1479,13 @@ command that left its group running past its execution's end. **This crate
 never answers an execution it cannot contain**: a failed write of
 `tools/cgroup.kill`, or a `tools/` not empty within the bound, ends this crate
 with the execution unanswered, so the harness meets the gate's death and
-closes the execution itself, as `weaver-admin-Spec` section 6.1 says.
+closes the execution itself, as `weaver-admin-Spec` section 6.1 says. **Nor does it wait
+past the containment bound to deliver the answer of a call that ran**: where the channel
+takes no answer by then, this crate writes one `bounded_nondelivery` line to standard
+error, naming the exchange and what was undelivered, and exits as failed. A call
+refused before its clock starts holds no such bound, and its answer waits for the
+channel. Once a runner call's clock has started, its answer holds the bound even where
+nothing was sent to the runner.
 
 **The shell starts in the uid's home with `HOME`, `PATH` and `TMPDIR` and no other variable.**
 This crate runs with the agent's environment, per `weaver-harness-Spec` section 2.2
