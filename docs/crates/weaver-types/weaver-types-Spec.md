@@ -2253,7 +2253,7 @@ digits, `.`, `_` and `-`, the rule of `set_conversation`'s name, and any other v
 either form**: an object with a `delivered` member and no other is the report, which
 carries `run` and `exchange` and nothing else, and every other object is read as a
 request, so a line that mixes the two refuses. **Specified, not yet built:** the two
-members, `WorldLine` and the report. The parse is `TurnRequest::parse`, which refuses a
+members. The parse is `TurnRequest::parse`, which refuses a
 line that does not open an object before the typed decode, since serde reads a struct
 from an array by position and `["x","system"]` would otherwise read as a `system` line.
 Its refusal quotes serde's error text, which names an unknown member whole, through

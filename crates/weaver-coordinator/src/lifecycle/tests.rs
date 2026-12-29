@@ -408,6 +408,7 @@ fn entered_run_on(
             turn_in_flight: turn.map(|t| TurnKey(t.to_string())),
             line_exchange: None,
             world_refusals: 0,
+            replies: std::collections::VecDeque::new(),
             spu_ordinal: 0,
             gate_ordinal: 0,
             held_frames: std::collections::VecDeque::new(),
@@ -9328,7 +9329,7 @@ fn an_unparseable_line_refuses_and_the_channel_stands() {
 /// passes the bound.
 #[test]
 fn the_request_parse_refuses_every_role() {
-    let parsed = |line: &[u8]| parse_request(&weaver_types::TurnFrame::carry(line));
+    let parsed = |line: &[u8]| asked_text(&weaver_types::TurnFrame::carry(line));
     assert_eq!(parsed(b"{\"text\":\"hi\"}").as_deref(), Ok("hi"));
     for (line, named) in [
         (
@@ -11112,7 +11113,7 @@ fn a_parse_refusal_for_any_carried_line_fits_the_return_envelope() {
         ),
     ];
     for (name, line) in lines {
-        let reason = parse_request(&TurnFrame::carry(&line)).expect_err(name);
+        let reason = asked_text(&TurnFrame::carry(&line)).expect_err(name);
         let close = render_close("refused", "reason", &reason, None);
         let envelope = OrganEnvelope {
             exchange: ExchangeId {
@@ -11317,6 +11318,12 @@ fn an_answer_cut_at_capacity_says_so_at_the_close() {
         );
     }
     decode_peer.join().expect("the decode peer finishes");
+    // Each of the four was handed to the gate, so each may be reported.
+    assert_eq!(
+        say_line(&mut harness, &gate_peer, 5, &report_of("r-1", 2)),
+        serde_json::json!({"kind": "noted", "exchange": {"opener": "gate", "ordinal": 5}}),
+        "the second turn's reply, reported"
+    );
 }
 
 /// **What the dialer receives follows the pass's close** (`weaver-coordinator-Spec`
@@ -11863,6 +11870,23 @@ fn the_runner_identity_is_the_grants_path_unchanged() {
     );
 }
 
+/// The text of a line that asks for a turn.
+fn asked_text(frame: &weaver_types::TurnFrame) -> Result<String, String> {
+    match parse_line(frame)? {
+        Asked::Turn(text) => Ok(text),
+        Asked::Report(report) => panic!("a report is no request: {report:?}"),
+    }
+}
+
+/// The world's report of the reply to the gate's exchange `ordinal`.
+fn report_of(run: &str, ordinal: u64) -> Vec<u8> {
+    serde_json::json!({
+        "delivered": {"run": run, "exchange": {"opener": "gate", "ordinal": ordinal}},
+    })
+    .to_string()
+    .into_bytes()
+}
+
 /// Sends one line at the gate's peer, serves it, and answers the close.
 fn say_line(
     harness: &mut Harness,
@@ -11870,6 +11894,19 @@ fn say_line(
     ordinal: u64,
     line: &[u8],
 ) -> serde_json::Value {
+    say_as(harness, gate_peer, ordinal, None, line)
+}
+
+/// [`say_line`] from the account `dialer`.
+fn say_as(
+    harness: &mut Harness,
+    gate_peer: &OrganChannel,
+    ordinal: u64,
+    dialer: Option<u32>,
+    line: &[u8],
+) -> serde_json::Value {
+    let mut frame = weaver_types::TurnFrame::carry(line);
+    frame.dialer = dialer;
     gate_peer
         .send(&OrganEnvelope {
             exchange: ExchangeId {
@@ -11877,7 +11914,7 @@ fn say_line(
                 ordinal,
             },
             position: Position::Open,
-            payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(line)),
+            payload: weaver_types::Payload::Frame(frame),
         })
         .expect("the line sends");
     harness.serve_gate_wake(&mut None).expect("the wake serves");
@@ -12078,4 +12115,196 @@ fn a_gate_that_dies_with_a_call_open_leaves_the_reply_failed() {
             "exchange": {"opener": "gate", "ordinal": 1},
         })
     );
+}
+
+/// The events of one kind that a sink holds, in order.
+fn events_in(sink_path: &crate::scratch::Scratch, kind: &str) -> Vec<serde_json::Value> {
+    crate::scratch::read_sink(sink_path)
+        .expect("the sink")
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("a record line"))
+        .filter(|event| event["kind"] == kind)
+        .collect()
+}
+
+/// **A report of a reply is written, then answered `noted`, and opens no
+/// turn** (`weaver-coordinator-Spec` section 6.2, REPLY-ENDED), and that at an
+/// agent with no model, no loop and a refused load, since it asks nothing of
+/// them. Perturbation: judge the report after any of the three, and it is
+/// refused; author no event, and the record holds none.
+#[test]
+fn a_report_is_recorded_and_noted_and_opens_no_turn() {
+    let (mut run, gate_peer, _spare, sink_path) = run_with_a_gate();
+    assert!(kept_as_sent(&mut run, true, 5, "t-3", Some(1000)));
+    run.spu = None;
+    run.enter_refused = true;
+    let turns = run.turn_ordinal;
+    let (mut harness, _dir) = harness_entered(run);
+    let close = say_as(
+        &mut harness,
+        &gate_peer,
+        6,
+        Some(1000),
+        &report_of("r-1", 5),
+    );
+    assert_eq!(
+        close,
+        serde_json::json!({"kind": "noted", "exchange": {"opener": "gate", "ordinal": 6}})
+    );
+    let ChannelState::Entered(run) = &harness.state else {
+        panic!("the run stands");
+    };
+    assert_eq!(run.turn_ordinal, turns, "no turn opened");
+    drop(harness);
+    let ended = events_in(&sink_path, "reply.ended");
+    assert_eq!(ended.len(), 1, "{ended:?}");
+    assert!(ended[0]["turn"].is_null(), "turnless: {}", ended[0]);
+    assert_eq!(
+        ended[0]["payload"],
+        serde_json::json!({
+            "exchange": {"opener": "gate", "ordinal": 5},
+            "turn": "t-3",
+            "end": "delivered",
+            "report": {"opener": "gate", "ordinal": 6},
+        })
+    );
+    assert!(refusals_in(&sink_path).is_empty());
+}
+
+/// **A report that names no reply of this caller's is refused, with one
+/// reason for every such case** (`weaver-coordinator-Spec` section 6.2,
+/// REPLY-ENDED): one reported before, one never sent, one that went to another
+/// account, and one under another party's exchange. Another run has a case of
+/// its own. None writes an end. Perturbation: leave out the account, the mark
+/// of a delivered reply, or the opener, and that row is answered `noted`.
+#[test]
+fn a_report_of_no_reply_of_the_callers_is_refused_with_one_reason() {
+    let (mut run, gate_peer, _spare, sink_path) = run_with_a_gate();
+    assert!(kept_as_sent(&mut run, true, 1, "t-1", Some(1000)));
+    assert!(kept_as_sent(&mut run, true, 2, "t-2", Some(1001)));
+    assert!(!kept_as_sent(&mut run, false, 3, "t-3", Some(1000)));
+    assert!(kept_as_sent(&mut run, true, 4, "t-4", Some(1000)));
+    let (mut harness, _dir) = harness_entered(run);
+    let first = say_as(
+        &mut harness,
+        &gate_peer,
+        10,
+        Some(1000),
+        &report_of("r-1", 1),
+    );
+    assert_eq!(first["kind"], "noted", "{first}");
+    let of_the_loops = String::from_utf8(report_of("r-1", 4))
+        .unwrap()
+        .replace("\"gate\"", "\"harness\"");
+    let cases: [(&str, Vec<u8>, &str); 6] = [
+        ("reported before", report_of("r-1", 1), "report_unknown"),
+        ("another account's", report_of("r-1", 2), "report_unknown"),
+        ("a failed send", report_of("r-1", 3), "report_unknown"),
+        ("never sent", report_of("r-1", 99), "report_unknown"),
+        (
+            "another opener",
+            of_the_loops.into_bytes(),
+            "report_unknown",
+        ),
+        ("another run", report_of("r-0", 4), "report_other_run"),
+    ];
+    let mut reasons = Vec::new();
+    for (ordinal, (name, line, _)) in (11u64..).zip(&cases) {
+        let close = say_as(&mut harness, &gate_peer, ordinal, Some(1000), line);
+        assert_eq!(close["kind"], "refused", "{name}: {close}");
+        reasons.push(close["reason"].clone());
+    }
+    assert!(
+        reasons[..5].iter().all(|reason| *reason == reasons[0]),
+        "one reason, so an account learns nothing of another's: {reasons:?}"
+    );
+    assert_ne!(reasons[5], reasons[0]);
+    drop(harness);
+    assert_eq!(events_in(&sink_path, "reply.ended").len(), 1);
+    let refusals = refusals_in(&sink_path);
+    assert_eq!(refusals.len(), cases.len());
+    for (refusal, (name, _, case)) in refusals.iter().zip(&cases) {
+        assert_eq!(refusal["payload"]["case"], *case, "{name}: {refusal}");
+    }
+}
+
+/// **A run keeps its last replies and no more** (`REPLIES_KEPT`), so a client
+/// that never reports costs a bounded memory. Perturbation: drop the bound,
+/// and the oldest is still known.
+#[test]
+fn a_run_keeps_its_last_replies_alone() {
+    let (mut run, gate_peer, _spare, _sink_path) = run_with_a_gate();
+    for ordinal in 1..=REPLIES_KEPT as u64 + 1 {
+        assert!(kept_as_sent(&mut run, true, ordinal, "t", None));
+    }
+    assert_eq!(run.replies.len(), REPLIES_KEPT);
+    let (mut harness, _dir) = harness_entered(run);
+    let oldest = say_line(&mut harness, &gate_peer, 5000, &report_of("r-1", 1));
+    assert_eq!(oldest["kind"], "refused", "{oldest}");
+    let next = say_line(&mut harness, &gate_peer, 5001, &report_of("r-1", 2));
+    assert_eq!(next["kind"], "noted", "{next}");
+}
+
+/// **A report that waits when a graceful unload begins is recorded and
+/// noted**, whether this crate holds it or the gate had sent it, where a
+/// request there is refused (`weaver-coordinator-Spec` section 6.2,
+/// REPLY-ENDED). Perturbation: refuse every frame at the drain as before, and
+/// both reports are refused `unloading`.
+#[test]
+fn a_report_that_waits_at_a_graceful_unload_is_noted() {
+    use crate::lifecycle_table::Leave;
+    let (mut run, gate_peer, _spare, sink_path) = run_with_a_gate();
+    assert!(kept_as_sent(&mut run, true, 1, "t-1", None));
+    assert!(kept_as_sent(&mut run, true, 2, "t-2", None));
+    let line = |ordinal: u64, line: &[u8]| OrganEnvelope {
+        exchange: ExchangeId {
+            opener: Opener::Gate,
+            ordinal,
+        },
+        position: Position::Open,
+        payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(line)),
+    };
+    run.held_frames.push_back(line(3, &report_of("r-1", 1)));
+    run.held_frames.push_back(line(4, br#"{"text":"hello"}"#));
+    gate_peer
+        .send(&line(5, &report_of("r-1", 2)))
+        .expect("the gate's frame");
+    let stand_in = std::thread::spawn(move || {
+        let mut closes = Vec::new();
+        while closes.len() < 3 {
+            let met = gate_peer.recv().expect("the drain speaks");
+            match met.payload {
+                weaver_types::Payload::Frame(frame) => closes.push(
+                    serde_json::from_slice::<serde_json::Value>(&frame.octets().expect("decodes"))
+                        .expect("one value"),
+                ),
+                weaver_types::Payload::Directive(LifecycleDirective::Quiesce) => gate_peer
+                    .send(&OrganEnvelope {
+                        exchange: met.exchange,
+                        position: Position::Close,
+                        payload: weaver_types::Payload::Answer(LifecycleAnswer::GateQuiesced),
+                    })
+                    .expect("quiesced"),
+                other => panic!("the drain sends closes and the quiesce: {other:?}"),
+            }
+        }
+        closes
+    });
+    let (listener, _listener_dir) = test_listener();
+    let (mut leave, _admin) = pending_leave(Leave::Graceful, Leave::Graceful, false);
+    drain_gate(&mut run, &listener, &mut leave);
+    let closes = stand_in.join().expect("the stand-in");
+    let said: Vec<_> = closes
+        .iter()
+        .map(|close| {
+            (
+                close["kind"].as_str().expect("a kind"),
+                close["exchange"]["ordinal"].as_u64().expect("an ordinal"),
+            )
+        })
+        .collect();
+    assert_eq!(said, [("noted", 3), ("refused", 4), ("noted", 5)]);
+    drop(run);
+    assert_eq!(events_in(&sink_path, "reply.ended").len(), 2);
+    assert_eq!(refusals_in(&sink_path).len(), 1, "the request alone");
 }
