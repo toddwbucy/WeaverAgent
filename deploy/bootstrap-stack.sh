@@ -69,6 +69,8 @@
 #   NVCC_CCBIN           /usr/bin/g++-15        the host compiler nvcc builds the engine's kernels
 #                                               with, a path or a name on PATH; refused before the
 #                                               build unless an executable file
+#   WEAVER_SELINUX_DEVEL /usr/share/selinux/devel  the macros the SELinux module is built
+#                                               with (deploy/selinux.sh)
 #   CARGO_TARGET_DIR     honoured; give the install its own, never a gate's
 #
 # The feature set and the member list are update-stack.sh's, stated again
@@ -89,6 +91,7 @@ source "$REPO/deploy/engine-libraries.sh"
 source "$REPO/deploy/install-tuple.sh"
 source "$REPO/deploy/loop-grant.sh"
 source "$REPO/deploy/admin-service.sh"
+source "$REPO/deploy/selinux.sh"
 
 # The operator's cargo, rustup and PATH do the building; root has none of
 # them. Measured 2026-09-30: under sudo the toolchain read empty and nvcc
@@ -199,12 +202,14 @@ plan "will build    $FEATURES"
 # The line names all three things this script installs: the members, the
 # shell and the engine libraries. It named the members alone.
 if [ -n "$CARRY" ]; then
-  plan "will carry    $MEMBERS, the shell ($SHELL_FILES), the engine libraries ($LIB_GLOBS) built by $ENGINE_CRATE, the CUDA runtime files ($TUPLE_RUNTIME), the deploy copy, the weaver-admin service's unit templates ($ADMIN_UNITS) and the loop runner ($LOOP_FILES, its grant computed by the run box's install)"
+  plan "will carry    $MEMBERS, the shell ($SHELL_FILES), the engine libraries ($LIB_GLOBS) built by $ENGINE_CRATE, the CUDA runtime files ($TUPLE_RUNTIME), the deploy copy, the weaver-admin service's unit templates ($ADMIN_UNITS), the SELinux module ($SELINUX_MODULE) and the loop runner ($LOOP_FILES, its grant computed by the run box's install)"
 else
   plan "will install  $MEMBERS, the shell ($SHELL_FILES), the loop runner ($LOOP_FILES grant, in $LOOP_DIR, and its pycache folder), the weaver-admin service's units ($ADMIN_UNITS, in $ADMIN_UNIT_DIR), and the engine libraries ($LIB_GLOBS) built by $ENGINE_CRATE"
 fi
 
 command -v nvcc >/dev/null || die "no nvcc on PATH and the build carries $SPU_FEATURES"
+SELINUX_REFUSAL=$(selinux_build_refusal)
+[ -z "$SELINUX_REFUSAL" ] || die "$SELINUX_REFUSAL"
 # **The cccl window is read from the header nvcc reads, by no package
 # manager, and a version that cannot be read refuses** (deploy/install-tuple.sh,
 # `cccl_read`): on a box without pacman the check once skipped itself.
@@ -524,6 +529,7 @@ build_busybox() {
   fi
 }
 build_busybox || die "the shell's busybox did not build"
+build_selinux_module "$REPO/deploy/selinux" "$BUILT" || die "the SELinux module did not build (make said why above)"
 LIBS=()
 LIB_NAMES=()
 for g in $LIB_GLOBS; do for f in "$SYS_OUT"/$g; do [ -e "$f" ] && LIBS+=("$f"); done; done
@@ -557,7 +563,7 @@ write_carry() {
   fi
   staging=$(mktemp -d "$CARRY_PARENT/.carry-XXXXXX") || die "no directory to fill could be made in $CARRY_PARENT"
   trap 'rm -rf -- "$staging"' EXIT
-  mkdir -m 0755 -- "$staging/bin" "$staging/lib" "$staging/deploy" "$staging/units" "$staging/loop"
+  mkdir -m 0755 -- "$staging/bin" "$staging/lib" "$staging/deploy" "$staging/units" "$staging/loop" "$staging/selinux"
   for b in $MEMBERS busybox; do install -m 0755 -- "$BUILT/$b" "$staging/bin/$b"; done
   install -m 0644 -- "$BUILT/busybox.applets" "$staging/bin/busybox.applets"
   for f in "${LIBS[@]}"; do
@@ -582,6 +588,7 @@ write_carry() {
   # run box's bin folder and lays it where systemd reads units, never under
   # the prefix (deploy/install-carry.sh).
   for unit in $ADMIN_UNITS; do install -m 0644 -- "$REPO/deploy/units/$unit.in" "$staging/units/$unit.in"; done
+  install -m 0644 -- "$BUILT/$SELINUX_MODULE.pp" "$staging/selinux/$SELINUX_MODULE.pp"
   # **The loop runner's files travel without their grant** (deploy/loop-grant.sh):
   # the grant names the interpreter and the libraries of the box that runs
   # the loop, so the run box's install computes it there.
@@ -658,6 +665,7 @@ if admin_systemd; then
 else
   plan "systemd does not manage this box: the units are laid, and nothing enables or starts them"
 fi
+plan "$(selinux_plan)"
 [ -d "$PREFIX/models" ] && plan "$PREFIX/models stands: $(ls "$PREFIX/models" | wc -l) entries" || plan "$PREFIX/models is absent: copy the artifacts before declaring an agent"
 [ "$INSTALL" -eq 1 ] || { say "plan only. rerun with --install"; exit 0; }
 
@@ -726,6 +734,12 @@ plan "admin base $ADMIN_BASE (empty)"
 # The territories' base is root's, so no other principal can make a name in it
 # and each territory is reached by group, never by an access entry (#28).
 sudo install -d -o root -g root -m 0755 "$AGENT_DIR"
+
+# **The SELinux module** (deploy/selinux.sh), before the service's units, so
+# the service starts in its own domain.
+say "selinux"
+load_selinux_module "$BUILT/$SELINUX_MODULE.pp" || die "the SELinux module could not be loaded, or a folder not labelled (said above)"
+plan "$(selinux_plan)"
 
 # **The weaver-admin service's units** (deploy/admin-service.sh, the operator
 # contract section 8): laid, enabled, and started where both accounts they name

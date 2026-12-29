@@ -86,6 +86,7 @@ source "$REPO/deploy/engine-libraries.sh"
 source "$REPO/deploy/install-tuple.sh"
 source "$REPO/deploy/loop-grant.sh"
 source "$REPO/deploy/admin-service.sh"
+source "$REPO/deploy/selinux.sh"
 if [ "$GATE_CON_GIVEN" = 1 ]; then
   refusal=$(gate_con_refusal "$GATE_CON")
   [ -z "$refusal" ] || die "$refusal"
@@ -870,6 +871,8 @@ printf '  driver        %s\n' "${DRIVER:-none}"
 # it the engine does not compile, and a failure here is cheaper than one
 # twenty minutes into a build. A version that cannot be read refuses: on a
 # box without pacman the check once passed unread.
+SELINUX_REFUSAL=$(selinux_build_refusal)
+[ -z "$SELINUX_REFUSAL" ] || die "$SELINUX_REFUSAL"
 cccl_read || die "the CCCL version nvcc reads cannot be read: $CCCL_WHY. The build's CCCL window is unchecked, so nothing is built"
 printf '  cccl          %s (%s)\n' "$CCCL_READ" "$CCCL_HEADER"
 cccl_in_window "$CCCL_READ" || die "cccl $CCCL_READ is outside the 3.1.4-3.3.4 window #397 measured. Fix the pin first."
@@ -1118,6 +1121,7 @@ build_busybox() {
   fi
 }
 build_busybox || die "the shell's busybox did not build"
+build_selinux_module "$REPO/deploy/selinux" "$BUILT" || die "the SELinux module did not build (make said why above)"
 printf '  engine out    %s\n' "$SYS_OUT"
 printf '  ok\n'
 
@@ -1980,6 +1984,12 @@ if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} 
       printf '  laid %s\n' "$ADMIN_UNIT_DIR/$unit"
     done
   fi
+  # **The SELinux module and the labels** (deploy/selinux.sh), once all this
+  # run places stands: a program placed anew takes its folder's label until it
+  # is given its own. A rollback leaves the new module loaded, since its
+  # domains block nothing, and labels what it put back.
+  load_selinux_module "$BUILT/$SELINUX_MODULE.pp" || rollback "the SELinux module could not be loaded, or a folder not labelled"
+  printf '  %s\n' "$(selinux_plan)"
   if [ "$LDSO_WRITE" -eq 1 ] || [ $(( ${#LIB_CHANGED[@]} + ${#LIB_LINKS[@]} + ${#LIB_STALE[@]} )) -gt 0 ]; then
     sudo ldconfig
     printf '  ran ldconfig\n'

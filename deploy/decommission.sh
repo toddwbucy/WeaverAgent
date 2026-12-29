@@ -91,6 +91,9 @@ die()  { printf '\nREFUSED: %s\n' "$*" >&2; exit 1; }
 # folder (ADMIN_UNIT_DIR) and their names (ADMIN_UNITS), one definition for
 # every script, and whether systemd manages this box (admin_systemd).
 source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/admin-service.sh"
+source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/selinux.sh"
+# This script is root, so nothing here goes through sudo.
+admin_root() { "$@"; }
 
 MODE=plan
 DEST=""
@@ -2151,6 +2154,13 @@ for p in "${PURGED_PREFIXES[@]}"; do [ -d "$p" ] && find "$p" -maxdepth 1 -minde
 getent passwd | awk -F: '$1 ~ /^weaver-/ {print "   account still present: "$1}'
 # shellcheck disable=SC2086
 systemctl list-units 'weaver-worker@*' 'weaver-web-gate-con@*' $ADMIN_UNITS --all --no-legend 2>/dev/null | sed 's/^/   unit still present: /' || true
+# **The SELinux module stays loaded** (deploy/selinux.sh): a program of ours
+# that still runs, a connector of Weaver Web's among them, would be left with
+# no valid domain, which Fedora's own enforced policy then blocks. It blocks
+# nothing itself, and the next install loads its own over it.
+if selinux_module_stands; then
+  plan "the SELinux module $SELINUX_MODULE stays loaded and blocks nothing. To remove it, once no program of ours runs: semodule -r $SELINUX_MODULE, then restorecon -R on each folder of ours that still stands"
+fi
 # **The record goes last**, and only once every removal it names was made: a
 # removal that failed keeps it, so the rerun finds the work left.
 if [ "$PURGE_FAILED" = 1 ]; then

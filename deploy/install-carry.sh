@@ -79,6 +79,11 @@
 # folder empty, and the install tuple gains `loop.grant`, the build half
 # carrying the two files' digests.
 #
+# **The SELinux module** (deploy/selinux.sh, weaver-admin-Spec section 12) is
+# loaded from root's checked copy of the set once the record stands, and every
+# folder of ours labelled, before the service starts. Its domains record and
+# block nothing. Where SELinux is off nothing is loaded.
+#
 # **One install at a time on a box** (#708, the state table in
 # deploy/REDEPLOY.md section 3a). With --install, once sudo answers, the run
 # takes the install lock, a kernel flock on WEAVER_INSTALL_LOCK, before it
@@ -124,6 +129,7 @@ die()  { printf '\nREFUSED: %s\n' "$*" >&2; exit 1; }
 HERE=$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")
 source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/retired-python.sh"
 source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/admin-service.sh"
+source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/selinux.sh"
 source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/loop-grant.sh"
 
 [ "$(id -u)" -ne 0 ] || die "run as the operator, not under sudo; the install step asks for sudo itself"
@@ -325,7 +331,7 @@ LOOP_GRANT=$(loop_grant "$LOOP_PYTHON" "$LOOP_PYCACHE") \
 
 say "plan"
 plan "copy the set into a directory root makes closed under $PREFIX, and check it there"
-plan "install -d $PREFIX/bin $PREFIX/lib $PREFIX/deploy  (root, 0755), and each entry from the checked copy but the unit templates, which are laid rendered, and the loop runner's files, which go in its folder"
+plan "install -d $PREFIX/bin $PREFIX/lib $PREFIX/deploy  (root, 0755), and each entry from the checked copy but the unit templates, which are laid rendered, the SELinux module, which is loaded, and the loop runner's files, which go in its folder"
 plan "install -d $LOOP_DIR (root:root 0755): $LOOP_FILES from the set's loop/ and grant (root:root 0644), the grant computed from $(sed -n 's/^interpreter [0-9a-f]* //p' <<<"$LOOP_GRANT")"
 plan "install -d $LOOP_PYCACHE (root:root 0755), empty"
 plan "no loader entry and no ldconfig: library-path = $PREFIX/lib"
@@ -354,6 +360,7 @@ if admin_systemd; then
 else
   plan "systemd does not manage this box: the units are laid, and nothing enables or starts them"
 fi
+plan "$(selinux_plan)"
 [ -d "$PREFIX/models" ] && plan "$PREFIX/models stands: $(ls "$PREFIX/models" | wc -l) entries" || plan "$PREFIX/models is absent: copy the artifacts before declaring an agent"
 [ "$INSTALL" -eq 1 ] || { say "plan only. rerun with --install"; exit 0; }
 
@@ -445,7 +452,7 @@ make_dir() {
 }
 make_dir "$PREFIX"
 STAGING=$(sudo mktemp -d "$PREFIX/.carry-XXXXXX") || die "root could not make the directory to check the set in"
-sudo install -d -o root -g root -m 0755 "$STAGING/bin" "$STAGING/lib" "$STAGING/deploy" "$STAGING/units" "$STAGING/loop"
+sudo install -d -o root -g root -m 0755 "$STAGING/bin" "$STAGING/lib" "$STAGING/deploy" "$STAGING/units" "$STAGING/loop" "$STAGING/selinux"
 sudo install -o root -g root -m 0644 "$SET/MANIFEST" "$STAGING/MANIFEST"
 while IFS=$'\t' read -r kind _ mode path; do
   if [ "$kind" = link ]; then
@@ -480,7 +487,7 @@ sudo install -d -o root -g root -m 0755 "$LOOP_DIR" "$LOOP_PYCACHE"
 # The loop runner's files, files alone (carry_set.py), go in its folder.
 while IFS=$'\t' read -r kind _ mode path; do
   case $path in
-    build-tuple | units/*) continue ;;
+    build-tuple | units/* | selinux/*) continue ;;
     loop/*) dest=$LOOP_DIR/${path#loop/} ;;
     *) dest=$PREFIX/$path ;;
   esac
@@ -581,6 +588,13 @@ PLACED=0
 MADE=()
 trap 'exit 130' INT
 trap 'exit 143' TERM HUP
+
+# **The SELinux module, before the service**, so the service starts in its own
+# domain. The stack stands from here, so a refusal names it as installed.
+say "selinux"
+load_selinux_module "$STAGING/selinux/$SELINUX_MODULE.pp" \
+  || die "the SELinux module could not be loaded, or a folder not labelled (said above). The stack stands installed at $PREFIX and its record at $STACK, and the weaver-admin service's units are not laid; put the cause right, then $TAKE_DOWN."
+plan "$(selinux_plan)"
 
 # **The weaver-admin service's units**, rendered from root's checked copy:
 # its directory is made passable, never writable, by the operator whose
