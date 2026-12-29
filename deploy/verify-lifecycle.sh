@@ -817,8 +817,20 @@ near_miss() {
   expect_kind "$label: validate" boundary_unverified
 }
 
+# **A signal runs the conclusion itself** (`leave`), and one that follows is
+# held until what was changed is put back: a second signal, which a dropped
+# connection sends, would otherwise end the EXIT trap with nothing restored.
+leave() {
+  conclude "$1"
+  trap - EXIT
+  exit "$1"
+}
 on_exit() {
-  local rc=$?
+  conclude "$?"
+}
+conclude() {
+  local rc=$1
+  trap 'printf "   concluding; a signal now is held\n" >&2' INT TERM HUP
   restore_now || true
   if [ "$rc" -ne 0 ] && [ "$CREATED" -eq 1 ]; then
     printf '\n   %s is left as it stands. Look, then take it down with:\n' "$A" >&2
@@ -831,7 +843,7 @@ on_exit() {
   fi
 }
 trap on_exit EXIT
-trap 'exit 130' INT TERM HUP
+trap 'leave 130' INT TERM HUP
 
 script_env() { WEAVER_ADMIN_CONFIG="$ADMIN_BASE" WEAVER_STACK_RECORD="$STACK" "$@"; }
 
