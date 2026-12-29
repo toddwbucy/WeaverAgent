@@ -17,7 +17,7 @@
 //! conforms: harness-dumpable-flag-cleared
 //! conforms: harness-binds-coordination-socket-first
 //! conforms: harness-loop-zero-takes-no-abstraction
-//! conforms: harness-spawns-no-thread
+//! conforms: harness-threads-are-readers-only
 //! conforms: harness-organ-forks-on-worker-lifetime-thread
 //! conforms: harness-internal-dependency-set
 //! conforms: harness-session-opens-at-enter
@@ -31,10 +31,10 @@
 //! loop is the interval between two directives, its state is the [`Run`]
 //! struct, and its control flow is the serial service below, so an
 //! abstraction would have no second implementor and no caller that varies.
-//! This crate spawns no thread - the one auxiliary thread the merged set
-//! names is the stream writer's, and it belongs to `weaver-trace` - so the
-//! organ forks run on a thread whose lifetime is the worker's, which is the
-//! timing guarantee the gate's parent-death backing relies on.
+//! The threads this crate starts read and nothing more, the flow's from the
+//! sink and one from each organ's standard error, and none of them forks. So
+//! the organ forks run on a thread whose lifetime is the worker's, which is
+//! the timing guarantee the gate's parent-death backing relies on.
 
 use std::os::fd::OwnedFd;
 use std::path::PathBuf;

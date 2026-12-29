@@ -299,8 +299,9 @@ the floor states and the efficient encoding being section 8's open election besi
 seam's own at `weaver-spu-Spec` section 12. **Authored only where the ask stood, and
 under a standing ask a sampled position without one is charter 13.10's fault**, owned
 there since this act and cited rather than restated: an elected observation that
-silently stopped observing. This record's `Failure` enum cannot yet express it, and the
-case lands with the code act that builds the seam, named in section 8 as owed. The
+silently stopped observing. The SPU refuses the decode there
+(`weaver-spu-Spec` section 7). This record's `Failure` enum tells why a submission to
+the record failed, and a missing column is not that, so no case is owed. The
 record's identity is its provenance and never a member, per section 4's discriminant and
 the parent charter's 2026-08-24 correction, so nothing here reads the kind's presence as
 identifying anything. **The exhaustiveness grounds in apex section 5.3, and not on the
@@ -407,7 +408,9 @@ to: diagnostic-identity-refuses-an-unaccounted-input
 
 **What `reader_elected` separates is the null replay from the pass beside it**, per
 that loop's section 3 step 3, each pass running as its own run under its own
-reference, so the flag rather than the reference is what a reader keys on.
+reference, so the flag rather than the reference is what a reader keys on. The null
+replay of the charter's section 4 is what certifies this mechanism. It has run, and a
+live one was certified on 2026-12-28.
 
 ```graph
 node: diagnostic-identity-absent-not-invented
@@ -886,17 +889,9 @@ about.
   framing are one question answered twice if settled apart: `weaver-spu-Spec`
   section 12 holds the seam's half, and both land in the act that measures
   the consumer draining them, per the same rule stated there.
-- **The column fault's case.** Charter 13.10 owns the fault of a sampled
-  position without its asked column, and this record's `Failure` enum cannot
-  yet express it. The case lands with the code act that builds the seam,
-  owed rather than seated now, a variant standing for what nothing yet
-  produces being the reserved slot this Spec refuses elsewhere.
-
 - **The satellite types.** `Sequence`, `Subsystem`'s spelling here, `FieldName`,
   `WriteError`, `AbandonReason`'s case set, and `RunRef`, `SessionRef`, and
   `TurnRef` as this crate's own newtypes over owned strings, on the same
   no-dependency ground the sibling writer states. Identifier choices with no
   cross-crate consequence, listed so what this Spec leaves to a builder is complete
   rather than implied.
-- **The null replay** of the charter's section 4 is what certifies this mechanism,
-  and it is owed behind this document rather than asserted in it.

@@ -336,40 +336,36 @@ own contract, per apex 5.1, and this crate gains a seam rather than a dependency
 
 ## 4. The seams
 
-The harness is party to eight seams by this section's own enumeration, and every one
-of them is governed by a named contract, per apex 5.1. **The enumeration counted six
-until this act, and the gap it disclosed was two seams rather than the one it
-named.** It named the classify seam and owed itself the act that would carry it, and
-this is that act. What it did not name is the seam the decoder cut of 2026-08-02
-landed: this section carried one seam to `weaver-spu`, called it the decode seam, and
-resolved it through `weaver-harness-spu-contract`, which is the residency seam's
-contract, so the token seam was named in the table and absent from the count. Both
-are `weaver-spu`'s and both are carried below. Six cross a process line and are Unix
-sockets that authenticate their peer, by credential where the channel has a name and
-by possession where it has none. The coordination seam is a named socket this crate
-binds and authenticates by credential, root or refused, per
-`weaver-admin-harness-contract` section 2 as of the inversion of 2026-08-05. Four are
+The harness is party to nine seams by this section's own enumeration, and every one
+of them is governed by a named contract, per apex 5.1. Seven cross a process line and
+are Unix sockets that authenticate their peer, by credential where the channel has a
+name and by possession where it has none. The coordination seam is a named socket this
+crate binds and authenticates by credential, root or refused, per
+`weaver-admin-harness-contract` section 2 as of the inversion of 2026-08-05. Five are
 unnamed pairs this crate creates before the far end exists and authenticate by
 possession: the boundary pair, the residency and decode pairs whose far ends the SPU
-child carries, and the classify pair of the classify process, which this crate starts
-beside its siblings per `weaver-spu-PRD` section 15.3. **Not all four are organ
-forks**, the classify process being no organ and its seam no organ channel per the
-record paragraph of this section, so what the four share is the creating act rather
-than the kind of peer at the far end. **Three of them stand in every run and the
-classify pair stands in some**, that submodule being optional by presence, so an agent
-declaring no classifier has this crate creating three. The seam is in the count all
-the same, this enumeration counting the seams the corpus holds and not the channels a
-run opens. The sixth is the state seam of the 2026-08-18 charter, an unnamed pair
-since the operator's ruling of 2026-08-26: admin creates it at the member's spawn and
-this crate receives its end inside the enter directive, beside the sink, so it
-authenticates by possession like the pairs this crate makes itself.
+child carries, the classify pair of the classify process, which this crate starts
+beside its siblings per `weaver-spu-PRD` section 15.3, and the loop pair, whose far end
+the loop's runner carries, per `weaver-harness-loop-contract` section 1. **Not all five
+are organ forks**, the classify process and the loop being no organs and their seams no
+organ channels, so what the five share is the creating act rather than the kind of peer
+at the far end. **Not every pair stands in every run.** A serving run stands the
+boundary, residency, decode and loop pairs, and the classify pair where a classifier is
+declared, that submodule being optional by presence. A diagnostic run stands no
+boundary pair and no loop pair, and a `Seeding` run stands none of the five. The
+classify seam is in the count all the same, this enumeration counting the seams the
+corpus holds and not the channels a run opens. The seventh socket seam is the state
+seam of the 2026-08-18 charter, an unnamed pair since the operator's ruling of
+2026-08-26: admin creates it at the member's spawn and this crate receives its end
+inside the enter directive, beside the sink, so it authenticates by possession like the
+pairs this crate makes itself.
 
-The seventh and eighth seams are the ones to `weaver-trace` and to
-`weaver-diagnostic`, the two record mechanisms this crate authors through. Neither
-crosses a process line, so both are library boundaries tagged `link` rather than
-`socket`, and neither authenticates anything because there is no second process to
-identify. They are seams under contracts all the same, which is why the count here
-is eight and the table below is six.
+The eighth and ninth seams are the ones to `weaver-trace` and to `weaver-diagnostic`,
+the two record mechanisms this crate authors through. Neither crosses a process line,
+so both are library boundaries tagged `link` rather than `socket`, and neither
+authenticates anything because there is no second process to identify. They are seams
+under contracts all the same, which is why the count here is nine and the table below
+is seven.
 
 **The egress ruling of 2026-08-07 adds no seam here, and the socket count above it is a
 claim worth checking rather than an omission.** Apex section 3 step 7 has the harness
@@ -395,7 +391,7 @@ name stands unchanged where the two later names take one. `weaver-spu-PRD` secti
 is the authority on that crate's seams and names the same three residency, token and
 label, in that order.
 
-The six sockets:
+The seven sockets:
 
 | Seam | Peer | The harness's role |
 |---|---|---|
@@ -405,6 +401,7 @@ The six sockets:
 | Classify | `weaver-spu` | Sends content with the turn's trace context to the classify submodule and consumes every label that artifact defines, each scored. The submodule's readiness and its faults arrive here. The submodule is optional by presence per `weaver-spu-PRD` section 15.3, so an agent declaring no classifier stands no end of it. |
 | Coordination | `weaver-admin` | Receives lifecycle sequencing, the trace descriptor of section 5, and the operator's intent to stop. Reports readiness, confirmation, and the turn's fate on a stop. Opens no exchange of its own, the fault travelling as a `fault` event on the stream per the fault-carrier ruling of 2026-08-01. |
 | State | `weaver-state` | Sends the tee's election at the channel's opening, the distillate stream after it, and its loops' asks on the same channel, each answered once against the holdings the stream carried before it. A dead peer costs the distillate or the answer and never the turn, per the contract's failure vocabulary. |
+| Loop | the loop's runner | Opens a pass for each turn over `weaver-harness-loop-contract`, answers the loop's asks through the granted ports, records each answered ask, and closes the turn however the pass ended. The loop authors no event. |
 
 **A fault the worker survives is a `fault` event, and the stream is its carrier.** The
 fault-carrier ruling of 2026-08-01 retired the alert exchange: with one outbound path
@@ -511,7 +508,9 @@ they stand: the boundary seam, named turn ingress until the egress ruling gave i
 a second direction, resolves through `weaver-harness-gate-contract` as of the gate
 pair's merge on 2026-08-01, and the SPU's three through
 `weaver-harness-spu-contract`, `weaver-harness-spu-decode-contract` and
-`weaver-harness-spu-classify-contract`.
+`weaver-harness-spu-classify-contract`. The loop seam resolves through
+`weaver-harness-loop-contract`. No record is declared for it here, its asking side
+being the loop and not this crate.
 
 The coordination seam is no longer in that state. `weaver-admin-harness-contract` is
 written and declares the seam from admin's side, per the Document Format rule that on

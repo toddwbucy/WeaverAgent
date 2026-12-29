@@ -66,11 +66,11 @@ crate defines, and this contract does not redefine them. The harness draws it. T
 recorder does not, because those five payloads are opaque to it per `weaver-trace-PRD`
 section 3, so this name crosses the seam in one direction only.
 
-**From `weaver-types`.** Nothing. The clause is present with that answer because
-`weaver-types-PRD` section 5 asks for it even when it is empty. An earlier version
-drew the verbosity ceiling election, which left the agent config entirely under the
-ruling of 2026-08-02, and no other field of that artifact crosses this seam: the
-recorder receives events and never reads the operator's declaration.
+**From `weaver-types`.** Four shapes the harness renders and the recorder splices without
+reading: `fault-report` on `fault`, `refusal-record` on `refusal`, the admin act record
+on `admin.act`, and the tool's outcome on `tool.call.completed`. The first two are nodes
+of that charter and are drawn below. The recorder receives events and never reads the
+operator's declaration, no field of which crosses this seam.
 
 **From `weaver-trace`.** The event envelope and its field set, the closed event-kind
 vocabulary, the per-kind payload shapes, the three commit-boundary states, the
@@ -86,6 +86,14 @@ and touches no third.
 edge: draws
 from: weaver-harness-trace-contract
 to: message-model
+
+edge: draws
+from: weaver-harness-trace-contract
+to: fault-report
+
+edge: draws
+from: weaver-harness-trace-contract
+to: refusal-record
 
 edge: draws
 from: weaver-harness-trace-contract

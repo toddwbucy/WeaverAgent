@@ -1,6 +1,6 @@
 //! conforms: gate-cancel-past-the-answer-is-dropped
 //! conforms: gate-out-of-order-refused
-//! conforms: gate-channel-state-three-positions
+//! conforms: gate-channel-state-positions
 //! conforms: gate-closure-is-death
 //!
 //! Entry, the serve loop, and the dispatch, per `weaver-gate-Spec` section 1.

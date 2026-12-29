@@ -1,5 +1,7 @@
 # Bare loop
 
+**Status:** MERGED.
+
 **Version:** 0.1, 2026-12-22
 **Document ID:** `bare-loop`
 **Parent:** `weaver-harness-PRD`

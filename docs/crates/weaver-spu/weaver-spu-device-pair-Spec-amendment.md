@@ -1,5 +1,7 @@
 # weaver-spu Spec: device pair amendment
 
+**Status:** MERGED.
+
 **Version:** 0.1
 **Date filed:** 2026-11-08
 **Document ID:** `weaver-spu-device-pair-Spec-amendment`
@@ -17,10 +19,9 @@ Amend SPU Spec sections 1.2, 3, 4.1 and 10, and `weaver-harness-Spec` section
 2.2, as mapped below.
 The grounds are SPU PRD sections 4.1, 7 and 13.6.
 These clauses authorize code after merge. They do not claim that the mechanic
-exists at the source baseline. Until the PAIR-1 to PAIR-4 code lands, a
-multi-device load keeps today's behaviour: no visibility mask, no identity
-judgment and the engine's free-memory split. A deployment that needs these
-properties waits for that code.
+exists at the source baseline. A multi-device load sets the visibility mask and
+judges that the members are identical. The GGUF backend splits the layers evenly
+and judges room per device.
 
 | Clause | Destination | Addition |
 | --- | --- | --- |

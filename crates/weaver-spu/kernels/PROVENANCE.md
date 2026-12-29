@@ -231,9 +231,10 @@ than a surprise. None of them is reachable today, no launcher having crossed.
 
 Review of 2026-09-14, filed as issue #561 against `transformer.cu` and widened
 to `build.rs` by the review of PR #573. Both files open on prose written for
-the previous program, and every claim in it is false against this corpus. The
-carry rule keeps them unedited for the same reason it keeps the kernel defects
-above unfixed, so they are recorded here instead.
+the previous program, and every claim in it is false against this corpus. It is
+recorded here rather than corrected there, for the same reason the kernel defects
+above stay unfixed: an edit is for something the carry cannot keep, and a wrong
+sentence is answered by this entry.
 
 **`kernels/transformer.cu` opens on a conformance header naming an apparatus
 this program excludes.** It cites `docs/architecture/weaver-spu/`, and no
@@ -253,13 +254,11 @@ It says the kernel sources were folded in from `weaver-inference` in `PR-0.5.C`
 and that a Persephone proto step retired in `PR-1.J`. Those four strings appear
 in no other tracked file.
 
-**Neither is corrected in place, and the reason is the carry itself.** Editing
-either file changes the hash recorded above and falsifies
-`spu-kernels-cross-with-their-fixtures`, a merged assertion of the Spec's
-section 10 cited from `src/lib.rs`. A code act may not do that, so the honest
-disposition is the one this section exists for: name the false claim where the
-reader meets the carry, and leave the carried bytes alone. The first draft of
-PR #573 deleted the header and was withdrawn on exactly this ground.
+**`transformer.cu` alone is still as it was carried**, and its hash above holds.
+`build.rs` was edited once, in another comment line, and the edit is recorded under the
+table above as `weaver-spu-Spec` section 10 asks. Its migration note stands as it
+crossed. The first draft of PR #573 deleted the kernel's header, with no rule then for
+an edit that is recorded, and was withdrawn.
 
 **What that means for H1.** `transformer.cu`'s header is not a `conforms:`
 citation this corpus can resolve, and it must not be read as one. The rule that

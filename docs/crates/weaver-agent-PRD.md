@@ -1063,15 +1063,15 @@ and each end reading the other by kernel-supplied credential. The contract for t
 registered tool is `weaver-gate-runner-contract`.
 
 **What the gate owns of that second grip and what the workflow owns are split here, so
-the workflow inherits a boundary rather than a blank page.** The gate binds the
-listener, judges every connection by peer credential against the registered-tool
-allow-list, and relays octets in order without reading them, which is the same three
-things it already does on the world-opened socket. The workflow owns what a credential
-means: which identity a registered tool presents and how that maps to its registration,
-how a tool is addressed among several, what a call and its answer are, and how a tool
-is provisioned and supervised. The split is the ordinary one between a socket's
-mechanics and a seam's meaning, and it lands in two documents, the tool-seam contract
-and `weaver-gate-Spec`, neither of which this act writes.
+the workflow inherits a boundary rather than a blank page.** The registered tool binds
+its listener, in a folder that only root and the tool's own account can write. The gate
+dials it once for each call, judges the listener by its kernel-supplied credential
+before it sends, and carries the call out and the answer back. The workflow owns what a
+credential means: which identity a registered tool presents and how that maps to its
+registration, how a tool is addressed among several, what a call and its answer are, and
+how a tool is provisioned and supervised. The split is the ordinary one between a
+socket's mechanics and a seam's meaning, and it lands in two documents,
+`weaver-gate-runner-contract` and `weaver-gate-Spec`.
 
 This paragraph once named the world contract alone and said
 the tool case was that same path with a different thing on the far side, which was true

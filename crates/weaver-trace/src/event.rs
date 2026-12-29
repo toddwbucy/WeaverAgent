@@ -451,10 +451,9 @@ pub enum Payload {
     /// One context the session made (SCL-4), shaped on `model.field`'s
     /// ground with its placement spliced.
     ModelContext(ModelContext),
-    /// The payloads whose shapes their own workflows settle, since the trace
-    /// act of 2026-08-02 the tool bracket's two alone. Raw bytes in the
-    /// interim rather than a placeholder struct, because a struct shaped
-    /// against no chartered content would be a reserved slot.
+    /// The tool bracket's two payloads, spliced as raw bytes: the call at the
+    /// start, and the floor's `ToolOutcome` at the end, per
+    /// `weaver-trace-Spec` section 3. A typed variant would change no byte.
     Deferred(Box<RawValue>),
     /// What the turn was handed, on the operator's ruling of 2026-12-02: the
     /// pass's text, or loop 0's own turn's user text, so the record shows the

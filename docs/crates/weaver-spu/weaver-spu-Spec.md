@@ -4564,6 +4564,10 @@ was left behind, a test being unable to detect its own absence. Whether the
 comparisons crossed is therefore a fact about the carry that a reader
 establishes and a runner cannot.
 
+**A carried file may be edited afterwards where the edit is recorded** in
+`kernels/PROVENANCE.md`, with its commit, what it changed and the file's hash after it.
+The hash at the carry stays beside it.
+
 **Which invariant each claim serves, and why most serve none.** Fourteen `grounds`
 edges run from eleven of the eighty-seven: four to
 `axiom-contract-is-a-complete-interface`, six to

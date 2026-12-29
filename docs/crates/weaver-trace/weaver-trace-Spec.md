@@ -2579,14 +2579,20 @@ from: weaver-trace
 to: trace-payload-serialize-only
 ```
 
-**`Deferred` holds the payloads whose shapes their own workflows settle**, which
-since the trace act of 2026-08-02 is the tool bracket's two alone, the fault and
-the three model kinds having landed at charter section 3.2. It is listed in
-section 12 with what settles it. The variant holds raw bytes in the interim
-rather than a
-placeholder struct, because a struct shaped against no chartered content would be
-the reserved slot apex section 9 forbids, and because a kind whose payload has no
-chartered shape cannot be submitted with a shape this crate invented.
+**`Deferred` holds the tool bracket's two payloads**, spliced as raw bytes. Their shape is
+chartered at section 3.2 of the charter and is the floor's:
+`tool.call.started` carries `{"name", "arguments"}`, `arguments` a string, and
+`tool.call.completed` carries `weaver-types`' `ToolOutcome` whole, tagged by `outcome`:
+
+| `outcome` | Members |
+|---|---|
+| `result` | `content` |
+| `refused` | `reason` |
+| `errored` | `detail` |
+| `killed` | `partial`, a string or `null`, and `by`: `clock`, `cancel`, `unload`, `flow_failure` or `fault` |
+
+The harness renders both. A typed variant in this one's place would change no byte of the
+record, and section 12 holds it.
 
 **What admission may judge is bounded by that split**, per the contract's refusal
 case: the envelope binds, the required fields are present, the kind is known, and
@@ -3693,13 +3699,8 @@ to: trace-tee-no-turn-backpressure
   `Sequence` and `MonotonicNs` carry the decimal-string rendering of section 2,
   which is a constraint on their serde implementation rather than on their Rust
   shape.
-- **The deferred payload shape**, singular since the trace act of 2026-08-02.
-  The tool bracket's content waits on the tool workflow, which
-  `weaver-traits-PRD` section 3.1 holds blocked, and until it lands its two
-  kinds cannot be submitted with a shape this crate invented, which is the
-  half-chartered discipline read forward. The fault and the three model
-  payloads left this entry with that act, shaped in section 3 against charter
-  section 3.2.
+- **A typed variant for the tool bracket's two payloads**, which cross as `Deferred`.
+  Their shape is stated in section 3, and a variant changes no byte of the record.
 - **The weight this crate carries at all.** The charter stages the question of how
   much durability machinery survives its obligations. This Spec's answer is the
   six modules of section 1 and nothing further, and the entry condition is the

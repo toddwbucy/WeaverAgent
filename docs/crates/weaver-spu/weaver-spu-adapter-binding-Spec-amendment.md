@@ -1,5 +1,7 @@
 # weaver-spu Spec: adapter binding amendment
 
+**Status:** MERGED.
+
 **Version:** 0.1
 **Date filed:** 2026-11-08
 **Document ID:** `weaver-spu-adapter-binding-Spec-amendment`
@@ -23,8 +25,8 @@ and Open evidence, the diagnostic identity carrier, the
 `weaver-analysis-state` contract (this repository's copy, the authoritative
 one) and the deploy runbooks, as mapped below. The grounds are SPU PRD
 sections 4.1, 7 and 14 and the LoRA amendment LORA-1 to LORA-5. These clauses
-authorize code after merge. Until the ADP-1 to ADP-3 code lands, a
-declaration carries no adapter and every production load is base-only.
+authorize code after merge. A declaration may carry one adapter, and a load whose
+declaration carries none is base-only.
 
 | Clause | Destination | Addition |
 | --- | --- | --- |

@@ -1,5 +1,7 @@
 # weaver-spu Spec: template identity amendment
 
+**Status:** MERGED.
+
 **Version:** 0.1
 **Date filed:** 2026-11-08
 **Document ID:** `weaver-spu-template-identity-Spec-amendment`

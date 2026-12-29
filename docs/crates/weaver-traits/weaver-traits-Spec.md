@@ -26,7 +26,7 @@ the charter yields nothing and this document is corrected.
 **This document declares its crate's assertion records, less one edge stated
 elsewhere,** per Document Format sections 3 and 4 as of the notation of
 2026-08-03. The charter stays the source of this
-crate's node and its four vocabulary definitions, and a Spec that restated them
+crate's node and its three vocabulary definitions, and a Spec that restated them
 would give the mapper two sources for one record, per Document Format section 1.
 The exception is the tagging test this crate shares with `weaver-types`: one
 claim is one node with an `asserts` edge per bound crate, the node lives at the
@@ -36,14 +36,13 @@ format forbids, and dropping it silently would leave part of this crate's
 assertion set with nothing recording where it went.
 
 **What this Spec can settle is bounded by what is chartered, and the bound is not
-a gap.** Three of the four definitions are fully specifiable: the harness and
-the trace pair demanded two from the start, and `tool-trait` joined them with
-the tool workflow's opening of 2026-08-17, chartered at section 5 against its
-consumers. The fourth stays named, placed, and deliberately unshaped:
-`provider-trait` carries the decode seam's shapes, which `weaver-spu-PRD`
-section 8 defers to the token workflow, and specifying it would be the
-anticipatory contract charter section 4 forbids, written in Rust rather than
-in prose.
+a gap.** Two of the three definitions are fully specifiable: the harness and
+the trace pair demanded the message model from the start, and `tool-trait`
+joined it with the tool workflow's opening of 2026-08-17, chartered at section 5
+against its consumers. The third stays named, placed, and deliberately unshaped:
+`provider-trait` would carry a decode request, its response and its error, and no
+crate implements or injects it. Specifying it would be the anticipatory contract
+charter section 4 forbids, written in Rust rather than in prose.
 
 ## 1. The crate
 
@@ -515,11 +514,11 @@ harness runs beside its control loops and reach no trait here.
 
 `Provider` is the abstraction that keeps the engine transport-agnostic, per
 charter section 3.2, and its vocabulary is the request, the streamed response, and
-the error. Every one of those three is decode-seam material, which
-`weaver-spu-PRD` section 8 defers to the token workflow by name, so this Spec
-fixes the trait's role and defers its signature.
+the error. No crate implements or injects it: the harness asks the SPU over the
+decode seam, whose shapes are `weaver-types`' (`weaver-types-Spec` section 4.4). So
+this Spec fixes the trait's role and defers its signature.
 
-**Three constraints the token workflow inherits.** The trait is dyn-compatible for
+**Three constraints the signature inherits.** The trait is dyn-compatible for
 the same reason the tool trait is: the concrete transport is constructed at the
 worker composition root and injected, per charter section 3.2, and injection
 against a trait object is what lets the composition root be the only place a wire
@@ -527,9 +526,9 @@ format is named. Its futures carry `+ Send`, for the reason section 5 gives. And
 the streamed response is expressed without a `futures` dependency on the floor,
 the candidate being a boxed future yielding a receiver the caller drains, which
 keeps the floor free of an async ecosystem crate that everything above would then
-carry. If the token workflow finds that shape costs measurable latency on the
-decode path, the dependency is a decision that pass makes with the measurement in
-hand, which is the only ground on which the floor takes a second dependency.
+carry. If that shape is measured to cost latency on the decode path, the
+dependency is a decision the act that shapes the trait makes with the measurement
+in hand, which is the only ground on which the floor takes a second dependency.
 
 ```graph
 node: traits-provider-dyn-compatible
@@ -732,5 +731,5 @@ to: traits-non-exhaustive-pinned-by-doctest
 Each names what settles it, and none is this Spec's to settle alone.
 
 - **The provider trait's signature, and whether the floor takes a second
-  dependency.** Deferred, per section 6. Settled by the token workflow with a
-  latency measurement on the decode path.
+  dependency.** Deferred, per section 6. Settled by the act that shapes the trait,
+  with a latency measurement on the decode path.

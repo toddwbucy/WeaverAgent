@@ -116,7 +116,7 @@ its own yet. The appliance's list of parts gives each part's source.
   `realpath` and `dirname` find the walk's own folder before any check runs, so no check
   can speak for them.
 - **The accounts** `weaver-gatecon`, `weaver-admincon`, `weaver-pair`, `weaver-admin` and
-  `nobody`. The first four must have the box's shape (WeaverAgent's `deploy/HowToDeployANewAgent.md`:50-51):
+  `nobody`. The first four must have the box's shape (WeaverAgent's `deploy/HowToDeployANewAgent.md`:55-57):
   a uid above 0 and below `UID_MIN`, a nologin shell, and a primary group of their own with
   no member. The connectors' real readers, `request` and `create-agent.sh`, each change the
   machine. Other groups are not judged, because agents' groups join these accounts at the

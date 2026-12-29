@@ -418,16 +418,16 @@ edge: grounds
 from: gate-out-of-order-refused
 to: axiom-harness-integrates-by-the-loop
 
-node: gate-channel-state-three-positions
+node: gate-channel-state-positions
 kind: assertion
 tag: compile-pin
 
 edge: asserts
 from: weaver-gate
-to: gate-channel-state-three-positions
+to: gate-channel-state-positions
 
 edge: grounds
-from: gate-channel-state-three-positions
+from: gate-channel-state-positions
 to: axiom-contract-is-a-complete-interface
 ```
 
@@ -467,13 +467,13 @@ value they do not choose. The field list is the floor's satellite, per section 6
 the demand stated here is what that satellite must carry.
 
 ```graph
-node: gate-instruction-two-fields-consumed
+node: gate-instruction-fields-consumed
 kind: assertion
 tag: review
 
 edge: asserts
 from: weaver-gate
-to: gate-instruction-two-fields-consumed
+to: gate-instruction-fields-consumed
 ```
 
 **The client socket is `SOCK_STREAM`, elected on its contract's framing.**
@@ -1402,9 +1402,9 @@ Each names what settles it, and none is this Spec's to settle alone.
   drain on stop are chartered at section 4 and charter section 13.
   **Charter section 8 defers three:** streaming responses with the partial
   output they carry, the connection the hook holds open while the interior
-  generates, and the backpressure that rides them, all arriving with the
-  token workflow's extensions to the world contract's section 3 at the
-  memory round's architecture pass. **Cancellation of an execution no
+  generates, and the backpressure that rides them. No act is named for them:
+  each arrives when a client needs it, as an extension to the world contract's
+  section 3. **Cancellation of an execution no
   longer defers**: it landed at section 8 and at the contract's section 2
   on the operator's ruling of 2026-09-22, after the W1c characterization of
   #646 measured a stop waiting the whole invocation out, and the charter
@@ -1480,7 +1480,10 @@ command that left its group running past its execution's end. **This crate
 never answers an execution it cannot contain**: a failed write of
 `tools/cgroup.kill`, or a `tools/` not empty within the bound, ends this crate
 with the execution unanswered, so the harness meets the gate's death and
-closes the execution itself, as `weaver-admin-Spec` section 6.1 says.
+closes the execution itself, as `weaver-admin-Spec` section 6.1 says. **Nor does it wait
+past the call's deadline to deliver**: where the channel takes no answer before the
+containment deadline, this crate writes one `bounded_nondelivery` line to standard
+error, naming the exchange and what was undelivered, and exits as failed.
 
 **The shell starts in the uid's home with `HOME`, `PATH` and `TMPDIR` and no other variable.**
 This crate runs with the agent's environment, per `weaver-harness-Spec` section 2.2
