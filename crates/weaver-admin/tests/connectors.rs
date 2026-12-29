@@ -5,7 +5,7 @@
 //! No code of either is linked here: each guard reads their sources, or
 //! cargo's own word on what a package is built with.
 //!
-//! The guard on time bounds is a file of its own.
+//! The guard on time bounds is `connectors_time_bounds.rs`.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};

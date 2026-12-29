@@ -55,8 +55,9 @@ stay as they came:
   script, the runbook or CI: cargo would join the features that both ask for, and the
   programs would come out with other bytes (measured on 2026-12-29).
 
-**Specified, not yet built:** every time bound of tokio's in the two packages stands on a
-list with its reason.
+**Every time bound of tokio's in the two packages stands on a list with its reason**, in
+`crates/weaver-admin/tests/connectors_time_bounds.rs`. A new one, or one that goes or
+moves to another function, fails that test.
 
 ## 4. Tests
 
