@@ -186,8 +186,10 @@ client may send it on the connection the reply came by or on a new one, and a cl
 that sends none is served as before.
 
 **Specified, not yet built:** a build that takes neither member and no report refuses a
-line that carries one, by the rule on an unknown member. A client sends them only to an
-agent whose build takes them.
+line that carries one, by the rule on an unknown member. **The client's own
+configuration for the agent says whether it sends them, and says no by default**, on the
+planning seat's answer of 2026-12-29: this page names no version, and a client does not
+find out by trying.
 
 ## 3. What crosses out, and its format
 
