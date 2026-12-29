@@ -22,7 +22,7 @@ const REMEMBER: &str =
 /// (`templates/README.md`), and never after.
 const HELD: &[(&str, &str)] = &[(
     "chat/1",
-    "1b41e6b84cb54f03848a0411450bd079017bbf9d940e3b1b0406c2528ba2de7b",
+    "5ca9ccb1fa475f318ca9fc832a96ffef4ba1f7932e16a41139422ef53cb1d110",
 )];
 
 fn sha(bytes: &[u8]) -> String {
@@ -177,8 +177,10 @@ fn every_template_is_the_version_held() {
 
 /// **An install of the template's rows passes admin's checks, the store proves
 /// every query as a load does, and the loop asks only for what stands**, with
-/// exactly its parameters. Perturbations: rename a row; add a parameter to one;
-/// route to a loop of another name.
+/// exactly its parameters, and changes rows only by the schema's writes and
+/// appends, with exactly what each takes. Perturbations: rename a row; add a
+/// parameter to one; route to a loop of another name; leave a column out of a
+/// change.
 #[test]
 fn every_templates_rows_prove_and_its_loop_finds_them() {
     for template in templates() {
@@ -229,25 +231,46 @@ fn every_templates_rows_prove_and_its_loop_finds_them() {
             let names = names.map(|p| p["name"].as_str().unwrap().to_string());
             standing.insert(row["name"].as_str().unwrap().into(), names.collect());
         }
-        let asked = asks(&template.text("loop.py"));
+        let source = template.text("loop.py");
+        let asked = asks(&source, "board.query(");
         assert!(!asked.is_empty(), "{at}: the scan reads the loop's asks");
         for (name, parameters) in asked {
             assert_eq!(standing.get(&name), Some(&parameters), "{at}: {name}");
         }
+
+        // What a change takes from the loop: a write's `takes`, and the columns
+        // of an append that the harness does not fill.
+        let mut taken: BTreeMap<String, BTreeSet<String>> = BTreeMap::new();
+        for write in &schema.write {
+            taken.insert(write.name.clone(), write.takes.iter().cloned().collect());
+        }
+        for append in &schema.append {
+            use weaver_types::AppendInput::{Origin, Time, Turn};
+            let bound = append.binding.iter();
+            let bound = bound.filter(|b| !matches!(b.input, Turn | Time | Origin));
+            taken.insert(
+                append.name.clone(),
+                bound.map(|b| b.column.clone()).collect(),
+            );
+        }
+        for (name, columns) in asks(&source, "board.change_state(") {
+            assert_eq!(taken.get(&name), Some(&columns), "{at}: {name}");
+        }
     }
 }
 
-/// The loop's `board.query("NAME", {...})` calls: each name and the members of
-/// its object. A call in another form stops the test, so none goes unread.
-fn asks(source: &str) -> Vec<(String, BTreeSet<String>)> {
+/// The loop's `board.query("NAME", {...})` or `board.change_state("NAME",
+/// {...})` calls, as `call` says: each name and the members of its object. A call
+/// in another form stops the test, so none goes unread.
+fn asks(source: &str, call: &str) -> Vec<(String, BTreeSet<String>)> {
     source
-        .split("board.query(")
+        .split(call)
         .skip(1)
         .map(|call| {
             let (name, rest) = call
                 .strip_prefix('"')
                 .and_then(|rest| rest.split_once("\", {"))
-                .expect("a query is asked by its name and an object");
+                .expect("an ask is by its name and an object");
             let body = rest.split_once("})").expect("the object ends").0;
             let members = body.split('"').collect::<Vec<_>>();
             let names = members
