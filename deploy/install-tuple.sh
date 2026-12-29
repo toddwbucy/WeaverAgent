@@ -46,6 +46,9 @@
 #                         `<major>.<minor>.<patch>`, read from the CCCL header
 #                         nvcc reads first, by no package manager (cccl_read
 #                         below)
+#   selinux-policy        the policy whose macros the SELinux module was built
+#                         with, as `<version>-<release>` (tuple_selinux_policy
+#                         below)
 #
 # **Build facts only** (the operator's rulings of 2026-11-14: one appliance
 # image serves any host's cards). Nothing here reads the hardware: no driver,
@@ -187,6 +190,7 @@ install_tuple() {
   done
   n=$(tuple_cccl)
   printf 'cccl = %s\n' "${n:-unknown}"
+  printf 'selinux-policy = %s\n' "$(tuple_selinux_policy)"
 }
 
 # build_tuple REPO COMMIT BIN_DIR LIB_DIR FEATURES "MEMBER..." "LIBRARY..." RESOLVED LOOP_DIR
@@ -220,6 +224,17 @@ build_tuple() {
   done
   n=$(tuple_cccl)
   printf 'cccl = %s\n' "${n:-unknown}"
+  printf 'selinux-policy = %s\n' "$(tuple_selinux_policy)"
+}
+
+# **tuple_selinux_policy: the policy whose macros build the SELinux module**
+# (deploy/selinux.sh), as the package that holds the macros' makefile states
+# itself, or `unknown` where no package holds it.
+tuple_selinux_policy() {
+  local v
+  v=$(rpm -qf --qf '%{VERSION}-%{RELEASE}\n' -- "${WEAVER_SELINUX_DEVEL:-/usr/share/selinux/devel}/Makefile" 2>/dev/null) || v=""
+  [[ "$v" =~ ^[0-9A-Za-z.~^_+-]+$ ]] || v=unknown
+  printf '%s\n' "$v"
 }
 
 # tuple_os [FILE]: the build box's distribution as `<ID> <VERSION_ID>`, or
