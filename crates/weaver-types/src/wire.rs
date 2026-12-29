@@ -986,8 +986,8 @@ pub enum LifecycleRefusal {
     /// Another invocation holds this agent's invocation lock, so this one
     /// touched nothing.
     InvocationInFlight,
-    /// The run lock was held and no process holding it could be found, so no
-    /// signal was sent.
+    /// The run lock was held and no process of the agent's scope holds it, so
+    /// no signal was sent.
     LockHolderUnknown,
     /// A constituent of the run still held the run lock after the unload's
     /// escalation, so the agent was not reported unloaded.
