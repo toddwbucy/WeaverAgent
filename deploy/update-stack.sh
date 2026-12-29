@@ -1770,7 +1770,7 @@ rollback() {
 # **A held connector rule comes back on every path** (#99 area 2 review,
 # R2): success puts the rules back after the verify, and this trap puts back
 # any still held after a rollback, a refusal, or an INT, TERM or HUP, each
-# made an exit so the trap runs. A SIGKILL or a host stop runs no trap, and
+# of which runs the same conclusion. A SIGKILL or a host stop runs no trap, and
 # the next --install refuses on the `.updating` name it left.
 # **A signal during the conclusion is held, not obeyed** (Codex on #126,
 # round 6): an `exit` trap firing inside this one leaves at once, the EXIT
@@ -1783,8 +1783,23 @@ rollback() {
 # process group, so the `sleep` the wait sits in dies with 130, and on a
 # hangup every write to stderr fails; either status would end the trap
 # under `set -e` with nothing concluded.
+#
+# **A signal concludes the run itself and never by leaving to the EXIT trap**
+# (measured 2026-12-29): a second signal, which a dropped connection sends,
+# or one behind a command that failed, can arrive once the EXIT trap has
+# begun and before its handlers stand. An `exit` there left at once and put
+# nothing back, the connector's rules among it. `leave` runs the whole
+# conclusion, so whichever of the two is cut short, the other completes it.
+leave() {
+  conclude "$1"
+  trap - EXIT
+  exit "$1"
+}
 on_exit() {
-  local rc=$?
+  conclude "$?"
+}
+conclude() {
+  local rc=$1
   set +e
   trap 'printf "  the run is concluding; a signal now is held until the restore is done\n" >&2' INT TERM HUP
   conclude_pending_unload
@@ -1804,9 +1819,9 @@ on_exit() {
 SUDOERS_D=/etc/sudoers.d
 HELD_RULES=()
 trap on_exit EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
+trap 'leave 129' HUP
+trap 'leave 130' INT
+trap 'leave 143' TERM
 
 # **The connector's rules are held out for the install window** (#99 area 2
 # review, R2), as decommission.sh holds them for its snapshot: each

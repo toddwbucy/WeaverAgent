@@ -7868,10 +7868,11 @@ esac
                    + shell_function(text, "unload_verified") + shell_function(text, "await_unload")
                    + shell_function(text, "conclude_pending_unload")
                    + shell_function(text, "answered_state") + shell_function(text, "on_exit")
+                   + shell_function(text, "leave") + shell_function(text, "conclude")
                    + f'restore() {{ echo restore >> {calls}; }}\n'
                    + 'restore_rules() { :; }\n'
                    + 'COMPLETED=0 INSTALL_DONE=1 HELD_RULES=()\n'
-                   + "trap on_exit EXIT\ntrap 'exit 130' INT\n"
+                   + "trap on_exit EXIT\ntrap 'leave 130' INT\n"
                    + '( sleep 0.5; kill -INT $$ ) &\n'
                    + 'unload_verified m1\n')
         env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
@@ -7925,10 +7926,11 @@ esac
                            + shell_function(text, "unload_verified") + shell_function(text, "await_unload")
                            + shell_function(text, "conclude_pending_unload")
                            + shell_function(text, "answered_state") + shell_function(text, "on_exit")
+                   + shell_function(text, "leave") + shell_function(text, "conclude")
                            + f'restore() {{ echo restore >> {calls}; }}\n'
                            + 'restore_rules() { :; }\n'
                            + 'COMPLETED=0 INSTALL_DONE=1 HELD_RULES=()\n'
-                           + "trap on_exit EXIT\ntrap 'exit 130' INT\n"
+                           + "trap on_exit EXIT\ntrap 'leave 130' INT\n"
                            + injected
                            + 'unload_verified m1\n')
                 ran = subprocess.run(["bash", "-c", program], env=env,
@@ -7961,10 +7963,11 @@ esac
                    + shell_function(text, "unload_verified") + shell_function(text, "await_unload")
                    + shell_function(text, "conclude_pending_unload")
                    + shell_function(text, "answered_state") + shell_function(text, "on_exit")
+                   + shell_function(text, "leave") + shell_function(text, "conclude")
                    + f'restore() {{ echo restore >> {calls}; }}\n'
                    + 'restore_rules() { :; }\n'
                    + 'COMPLETED=0 INSTALL_DONE=1 HELD_RULES=()\n'
-                   + "trap on_exit EXIT\ntrap 'exit 130' INT\n"
+                   + "trap on_exit EXIT\ntrap 'leave 130' INT\n"
                    + 'mktemp() { command mktemp "$@"; kill -INT $$; }\n'
                    + 'sleep() { kill -INT $$; command sleep "$@"; return 130; }\n'
                    + 'unload_verified m1\n')
@@ -7975,6 +7978,45 @@ esac
         self.assertEqual(ran.returncode, 130, ran.stderr)
         self.assertEqual(calls.read_text().splitlines(), ["unload done", "restore"], ran.stderr)
         self.assertIn("the run is concluding; a signal now is held until the restore is done", ran.stderr)
+
+    def test_a_second_signal_as_the_run_ends_never_skips_the_conclusion(self):
+        """**A signal that arrives as the run ends leaves the conclusion
+        whole** (measured 2026-12-29 on a check that found the connector's rule
+        still held): a dropped connection sends two, and a command it killed
+        may already have ended the run under `set -e`. Here a HUP lands on the
+        first line of each function the ending runs through, before that
+        function holds signals, in each of the three scripts that put things
+        back. Each concludes exactly once. Perturbation: let the script's HUP
+        trap `exit` again, and the run leaves with nothing put back."""
+        concluded = self.root / "concluded"
+        for script, ends, shared, stand_ins in (
+                ("update-stack.sh", "on_exit", ["conclude", "conclude_pending_unload"],
+                 "COMPLETED=0 INSTALL_DONE=1 HELD_RULES=(one)\n"
+                 "restore() { :; }\nrestore_rules() { echo done >> \"$SAID\"; }\n"),
+                ("install-carry.sh", "undo", [],
+                 "PLACED=0 STAGING='' RECORD='' MADE=(one)\nsudo() { echo done >> \"$SAID\"; }\n"),
+                ("verify-lifecycle.sh", "on_exit", ["conclude", "restore_now"],
+                 "CREATED=0 LOGDIR='' RESTORE=(put_back)\nput_back() { echo done >> \"$SAID\"; }\n")):
+            text = (DEPLOY / script).read_text()
+            hangup = re.findall(r"^trap '([^']*)' (?:HUP|TERM HUP|INT TERM HUP)$", text, re.M)
+            self.assertTrue(hangup, script)
+            for start in ("kill -HUP $$; :", "false"):
+                for at in (ends, "leave", *shared[:1]):
+                    with self.subTest(script=script, start=start, at=at):
+                        concluded.unlink(missing_ok=True)
+                        program = ("set -euo pipefail\n" + stand_ins
+                                   + "".join(shell_function(text, name) for name in (ends, "leave", *shared))
+                                   + f"trap {ends} EXIT\ntrap '{hangup[-1]}' HUP\nSENT=''\nset -T\n"
+                                   + f"trap 'if [ -z \"$SENT\" ] && [ \"${{FUNCNAME[0]:-}}\" = {at} ]; "
+                                     "then SENT=1; kill -HUP $$; fi' DEBUG\n"
+                                   + start + "\necho went on\n")
+                        ran = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=30,
+                                             env={**{k: v for k, v in os.environ.items() if k != "BASH_ENV"},
+                                                  "SAID": str(concluded)})
+                        self.assertNotEqual(ran.returncode, 0, ran.stderr)
+                        self.assertNotIn("went on", ran.stdout)
+                        self.assertTrue(concluded.exists(), ran.stderr)
+                        self.assertEqual(concluded.read_text(), "done\n", ran.stderr)
 
     def unload_program(self, admin_text, prelude="", call="unload_verified m1"):
         """`unload_verified` and `await_unload` as the script defines them,
