@@ -238,6 +238,15 @@ impl Stub {
         else {
             panic!("AppendAndGenerate answers Generated");
         };
+        // Each output token's bytes of the emission, which sum to it, as the
+        // real SPU's.
+        let measurement: serde_json::Value =
+            serde_json::from_str(generation.measurement.get()).unwrap();
+        assert_eq!(
+            measurement["output_token_bytes"],
+            serde_json::json!([generation.emission.len()])
+        );
+        assert_eq!(measurement["output_tokens"].as_array().unwrap().len(), 1);
         (generation, size)
     }
 
