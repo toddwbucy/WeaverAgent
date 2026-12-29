@@ -72,6 +72,7 @@
 //!         Kind::StateFiltered => "state.filtered",
 //!         Kind::StateChange => "state.change",
 //!         Kind::StateRemove => "state.remove",
+//!         Kind::ReplyEnded => "reply.ended",
 //!     }
 //! }
 //! ```
@@ -168,15 +169,16 @@ pub use event::REPLY_TEXT_BOUND;
 pub use event::{
     ADMIN_ACT_BOUND, BehaviourSide, BoundHit, Branch, CLEARED_QUERIES, CLEARED_TABLES, Candidate,
     Cause, ClassifyAsk, ClassifyScored, ContextAdapter, ConversationSet, Elections, ElisionSpan,
-    Envelope, Event, FailedCause, Finish, FlushCounts, GrantSurface, HeldBy, InvalidUtf8, Kind,
-    LOOP_ASK_LINE_BOUND, LaidLoopIdentity, Line, Lineage, LoopAsk, LoopIdentity, Match, MatchEnd,
-    MemberRelease, ModelContext, ModelField, ModelOutput, Origin, Pair, Payload, QueryIdentity,
-    RecallAccount, RecallAsk, RecallVerb, RecalledIdentity, RefusedCause, Release, ReleaseOutcome,
-    Reply, Reset, RiskyHit, RowRef, RowWrite, RuleGap, RuleOutcome, RuleRefusal, RuleResult,
-    RunRef, RunnerIdentity, STATE_WRITE_VALUE_BOUND, SavePointTaken, SchemaIdentity, ScoreRatio,
-    SessionRef, Side, SourceRef, StateAppend, StateClear, StateFiltered, StateWrite, StopReason,
-    StoreIdentity, Subsystem, TaskScore, Translation, TurnClose, TurnContext, TurnPath, TurnRef,
-    TurnSource, TurnStarted, UnloadClose, Written, raw_payload,
+    Envelope, Event, Exchange, FailedCause, Finish, FlushCounts, GrantSurface, HeldBy, InvalidUtf8,
+    Kind, LOOP_ASK_LINE_BOUND, LaidLoopIdentity, Line, Lineage, LoopAsk, LoopIdentity, Match,
+    MatchEnd, MemberRelease, ModelContext, ModelField, ModelOutput, Opener, Origin, Pair, Payload,
+    QueryIdentity, RecallAccount, RecallAsk, RecallVerb, RecalledIdentity, RefusedCause, Release,
+    ReleaseOutcome, Reply, ReplyEnd, ReplyEnded, Reset, RiskyHit, RowRef, RowWrite, RuleGap,
+    RuleOutcome, RuleRefusal, RuleResult, RunRef, RunnerIdentity, STATE_WRITE_VALUE_BOUND,
+    SavePointTaken, SchemaIdentity, ScoreRatio, SessionRef, Side, SourceRef, StateAppend,
+    StateClear, StateFiltered, StateWrite, StopReason, StoreIdentity, Subsystem, TaskScore,
+    Translation, TurnClose, TurnClosed, TurnContext, TurnPath, TurnRef, TurnSource, TurnStarted,
+    UnloadClose, Written, raw_payload,
 };
 pub use failure::{Failure, FieldName, SubmitRefusal, WriteError};
 pub use structure::{Record, WorkingStructure};

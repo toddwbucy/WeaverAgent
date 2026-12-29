@@ -114,12 +114,12 @@ pub enum Subsystem {
     Tool,
 }
 
-/// The thirty-eight event kinds, exhaustive, matching the charter's section 3.1
+/// The thirty-nine event kinds, exhaustive, matching the charter's section 3.1
 /// exactly. Every kind carries an explicit rename because no scheme produces
 /// the charter's dotted names, and the enum is exhaustive because the set is
 /// closed by ruling: an attribute that let a consumer absorb a further kind
 /// into a wildcard would defeat the closure the corpus keys on. **The count
-/// is pinned in `tests/kinds.rs`**, an array of thirty-eight checked against an
+/// is pinned in `tests/kinds.rs`**, an array of thirty-nine checked against an
 /// exhaustive match over this enum, so a kind added here and answered in the
 /// crate's own matches stops at that file's match. An act that writes the new
 /// arm there too and leaves the array alone still passes, which is issue
@@ -285,6 +285,11 @@ pub enum Kind {
     /// kind, on the same approval. Turned.
     #[serde(rename = "state.remove")]
     StateRemove,
+    /// What became of a reply that went to the gate, per section 3's
+    /// thirty-ninth kind, on the operator's approval of 2026-12-29. Turnless:
+    /// its turn is closed by then, and the payload names it.
+    #[serde(rename = "reply.ended")]
+    ReplyEnded,
 }
 
 impl Kind {
@@ -342,7 +347,7 @@ pub(crate) const STATE_WRITE_KEY_BOUND: usize = 255;
 /// back, the working structure holding rendered lines, and the asymmetry is a
 /// compile property pinned at the crate root.
 ///
-/// The kind-to-payload mapping is total, thirty-eight kinds and thirty-three
+/// The kind-to-payload mapping is total, thirty-nine kinds and thirty-four
 /// dispositions, the payload-free case counting as one of them.
 /// **`pairing_licensed` in `writer.rs` enforces the mapping and is the
 /// authority on it**, this comment naming only which variant of this enum
@@ -369,7 +374,7 @@ pub enum Payload {
     /// A message payload the harness pre-rendered, spliced as the bytes stand.
     Message(Box<RawValue>),
     /// The turn's close, the one payload the merged corpus fixes today.
-    TurnClosed(TurnClose),
+    TurnClosed(TurnClosed),
     /// The leave's reading of the store's boundary, per `weaver-trace-PRD`
     /// section 3.1 as of 2026-09-04, carried where a member stood and
     /// absent where none did.
@@ -482,6 +487,70 @@ pub enum Payload {
     StateChange(RowWrite),
     /// One row a prepared write removed, per section 3.
     StateRemove(RowWrite),
+    /// What became of a reply, per section 3.
+    ReplyEnded(ReplyEnded),
+}
+
+/// **One crossing of the gate, by the exchange ID the channel gave it**
+/// (`weaver-trace-Spec` section 3, `exchange`): who opened it, and its number
+/// on that side. Unique within its run. This crate links no crate of the
+/// program, so the shape stands here, spelled as the floor's exchange ID is,
+/// and the coordinator loop's tests hold the two spellings together.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Exchange {
+    pub opener: Opener,
+    pub ordinal: u64,
+}
+
+/// Who opened an exchange at the gate: the gate, for a line of the world's,
+/// or the coordinator loop, for a call.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum Opener {
+    Gate,
+    Harness,
+}
+
+/// `turn.closed`'s payload: how the turn closed, and the request whose turn
+/// it was, absent on a turn that nobody asked for.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct TurnClosed {
+    #[serde(flatten)]
+    pub close: TurnClose,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exchange: Option<Exchange>,
+}
+
+impl From<TurnClose> for TurnClosed {
+    /// A close that answers no line of the world's.
+    fn from(close: TurnClose) -> Self {
+        TurnClosed {
+            close,
+            exchange: None,
+        }
+    }
+}
+
+/// `reply.ended`'s payload, per `weaver-trace-Spec` section 3: the reply's
+/// exchange and turn, what became of it, and the exchange of the line that
+/// said so, which a failed send has none of.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReplyEnded {
+    pub exchange: Exchange,
+    pub turn: TurnRef,
+    pub end: ReplyEnd,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub report: Option<Exchange>,
+}
+
+/// What became of a reply.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReplyEnd {
+    /// The world reported that it holds the reply.
+    Delivered,
+    /// The coordinator loop could not hand the reply to the gate.
+    Failed,
 }
 
 /// `turn.started`'s payload, per `weaver-trace-Spec` section 3: the text the
@@ -503,6 +572,9 @@ pub struct TurnStarted {
     pub loop_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub conversation: Option<Option<String>>,
+    /// The request that opened the turn, absent on Loop 0's own turn.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exchange: Option<Exchange>,
 }
 
 /// **The verified dialer a turn came from**, and the route that matched it

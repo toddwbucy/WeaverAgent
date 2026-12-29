@@ -344,6 +344,7 @@ fn entered_run_on(
                     source: None,
                     loop_name: None,
                     conversation: None,
+                    exchange: None,
                 })),
             )
             .expect("turn started");
@@ -405,6 +406,8 @@ fn entered_run_on(
             contexts: crate::contexts::Contexts::default(),
             pressure_reported: false,
             turn_in_flight: turn.map(|t| TurnKey(t.to_string())),
+            line_exchange: None,
+            world_refusals: 0,
             spu_ordinal: 0,
             gate_ordinal: 0,
             held_frames: std::collections::VecDeque::new(),
@@ -1289,7 +1292,11 @@ fn a_line_to_a_run_holding_no_loop_is_refused_before_the_seat() {
             event["kind"].as_str().unwrap_or_default().to_string()
         })
         .collect();
-    assert_eq!(kinds, ["load"], "nothing past the load is authored");
+    assert_eq!(
+        kinds,
+        ["load", "refusal"],
+        "no turn opens, and the refused line is on the record"
+    );
 }
 
 /// **Every leave stops the loop after the lower**, per `weaver-coordinator-Spec`
@@ -3314,6 +3321,7 @@ fn a_save_point_after_the_tee_was_lost_is_refused() {
                     source: None,
                     loop_name: None,
                     conversation: None,
+                    exchange: None,
                 })),
             )
             .expect("authored");
@@ -3656,6 +3664,11 @@ fn a_frame_admitted_while_the_gate_lowers_is_recorded_and_not_answered() {
         refusal["payload"]["refusal"]["kind"], "unloading",
         "{refusal}"
     );
+    assert_eq!(
+        refusal["payload"]["exchange"],
+        serde_json::json!({"opener": "gate", "ordinal": 7}),
+        "the line it answered: {refusal}"
+    );
 }
 
 /// **A frame queued at the gate when a graceful leave arrives is refused
@@ -3697,6 +3710,10 @@ fn a_frame_queued_at_the_gate_is_refused_unloading_at_the_drain() {
         read[at("<answered 1>")].contains("unloading"),
         "the refused close names the unload: {read:?}"
     );
+    assert!(
+        read[at("<answered 1>")].contains(r#""exchange":{"opener":"gate","ordinal":1}"#),
+        "the refused close names its line: {read:?}"
+    );
     let refusal = events
         .iter()
         .find(|e| e["kind"] == "refusal")
@@ -3705,6 +3722,11 @@ fn a_frame_queued_at_the_gate_is_refused_unloading_at_the_drain() {
     assert_eq!(
         refusal["payload"]["refusal"]["kind"], "unloading",
         "{refusal}"
+    );
+    assert_eq!(
+        refusal["payload"]["exchange"],
+        serde_json::json!({"opener": "gate", "ordinal": 1}),
+        "the line it answered: {refusal}"
     );
 }
 
@@ -6971,6 +6993,34 @@ fn a_gate_dying_while_the_spu_generates_is_a_fault_and_the_run_serves_on() {
             .any(|e| e["kind"] == "fault" && e["payload"]["account"]["organ"] == "gate"),
         "the gate's death is a fault: {events:?}"
     );
+    the_reply_failed(&events, true);
+}
+
+/// **A reply that the gate could not be handed has its end**
+/// (`weaver-coordinator-Spec` section 6.2, REPLY-ENDED): one `reply.ended`,
+/// `failed`, naming the request's exchange and the turn, turnless, after the
+/// turn's close, and before the gate's death where the send itself finds the
+/// gate dead. Perturbation: author nothing on a
+/// failed send, or author it after the death is met, and this fails.
+fn the_reply_failed(events: &[serde_json::Value], before_its_death: bool) {
+    let at = |what: &dyn Fn(&serde_json::Value) -> bool| {
+        let found: Vec<usize> = (0..events.len()).filter(|n| what(&events[*n])).collect();
+        assert_eq!(found.len(), 1, "one of each: {events:?}");
+        found[0]
+    };
+    let ended = at(&|e| e["kind"] == "reply.ended");
+    assert_eq!(
+        events[ended]["payload"],
+        serde_json::json!({
+            "exchange": {"opener": "gate", "ordinal": 1},
+            "turn": "t-1",
+            "end": "failed",
+        })
+    );
+    assert!(events[ended]["turn"].is_null(), "{}", events[ended]);
+    assert!(at(&|e| e["kind"] == "turn.closed") < ended);
+    let death = at(&|e| e["kind"] == "fault" && e["payload"]["account"]["organ"] == "gate");
+    assert_eq!(ended < death, before_its_death, "{events:?}");
 }
 
 /// **A gate dying mid-turn with a graceful leave held turns the leave
@@ -9117,7 +9167,7 @@ fn a_frame_grants_the_seat_and_is_answered() {
     // rather than slipping past a contains check.
     assert_eq!(
         line,
-        r#"{"kind":"answered","run":"r-1","text":"one word","turn":"t-1"}"#
+        r#"{"exchange":{"opener":"gate","ordinal":1},"kind":"answered","run":"r-1","text":"one word","turn":"t-1"}"#
     );
 
     // The bracket authored whole, in order.
@@ -9163,7 +9213,16 @@ fn a_frame_grants_the_seat_and_is_answered() {
     assert_eq!(asked["payload"]["value"]["text"], "one word", "{asked}");
     assert_eq!(
         line(Kind::TurnClosed)["payload"],
-        serde_json::json!({"close": "clean", "reply": {"decode": 1}})
+        serde_json::json!({
+            "close": "clean",
+            "reply": {"decode": 1},
+            "exchange": {"opener": "gate", "ordinal": 1},
+        })
+    );
+    // The request that opened the turn, by the exchange it crossed under.
+    assert_eq!(
+        line(Kind::TurnStarted)["payload"]["exchange"],
+        serde_json::json!({"opener": "gate", "ordinal": 1})
     );
 }
 
@@ -9397,7 +9456,17 @@ fn a_system_line_from_every_dialer_refuses_and_the_channel_stands() {
         .iter()
         .map(|r| r.kind)
         .collect();
-    assert_eq!(kinds, vec![Kind::Load], "nothing was authored: {kinds:?}");
+    assert_eq!(
+        kinds,
+        vec![
+            Kind::Load,
+            Kind::Refusal,
+            Kind::Refusal,
+            Kind::Refusal,
+            Kind::Refusal
+        ],
+        "each line leaves its refusal, and none a message"
+    );
 }
 
 /// **The run's turn key stands while a turn runs**, per
@@ -9515,8 +9584,8 @@ fn the_turn_key_stands_while_a_turn_runs() {
     };
 
     let expected = [
-        r#"{"kind":"answered","run":"r-1","text":"one word","turn":"t-1"}"#,
-        r#"{"kind":"stopped","reason":"the ask was out of order for the seam","run":"r-1","turn":"t-2"}"#,
+        r#"{"exchange":{"opener":"gate","ordinal":1},"kind":"answered","run":"r-1","text":"one word","turn":"t-1"}"#,
+        r#"{"exchange":{"opener":"gate","ordinal":2},"kind":"stopped","reason":"the ask was out of order for the seam","run":"r-1","turn":"t-2"}"#,
     ];
     for (ordinal, line) in (1u64..).zip(expected) {
         gate_peer
@@ -9544,6 +9613,18 @@ fn the_turn_key_stands_while_a_turn_runs() {
         let ChannelState::Entered(run) = &harness.state else {
             panic!("the position stays entered");
         };
+        let closed: Vec<serde_json::Value> = run
+            .recorder
+            .structure()
+            .expect("the serving record")
+            .by_kind(Kind::TurnClosed)
+            .map(|r| serde_json::from_str(r.line.as_ref()).expect("one value"))
+            .collect();
+        assert_eq!(
+            closed.last().expect("the turn closed")["payload"]["exchange"]["ordinal"],
+            ordinal,
+            "clean or refused, the close names its request"
+        );
         assert!(
             run.turn_in_flight.is_none(),
             "the close of turn {ordinal} cleared the run's key"
@@ -11205,10 +11286,10 @@ fn an_answer_cut_at_capacity_says_so_at_the_close() {
     };
 
     let expected = [
-        r#"{"finish":"capacity","kind":"answered","run":"r-1","text":"one word","turn":"t-1"}"#,
-        r#"{"kind":"answered","run":"r-1","text":"one word","turn":"t-2"}"#,
-        r#"{"finish":"length","kind":"answered","run":"r-1","text":"one word","turn":"t-3"}"#,
-        r#"{"kind":"answered","run":"r-1","text":"one word","turn":"t-4"}"#,
+        r#"{"exchange":{"opener":"gate","ordinal":1},"finish":"capacity","kind":"answered","run":"r-1","text":"one word","turn":"t-1"}"#,
+        r#"{"exchange":{"opener":"gate","ordinal":2},"kind":"answered","run":"r-1","text":"one word","turn":"t-2"}"#,
+        r#"{"exchange":{"opener":"gate","ordinal":3},"finish":"length","kind":"answered","run":"r-1","text":"one word","turn":"t-3"}"#,
+        r#"{"exchange":{"opener":"gate","ordinal":4},"kind":"answered","run":"r-1","text":"one word","turn":"t-4"}"#,
     ];
     for (ordinal, line) in (1u64..).zip(expected) {
         gate_peer
@@ -11354,12 +11435,15 @@ fn each_end_a_loop_chooses_reaches_the_dialer() {
     let cases = [
         (
             "text",
-            r#"{"kind":"answered","run":"r-1","text":"the loop's own","turn":"t-1"}"#,
+            r#"{"exchange":{"opener":"gate","ordinal":1},"kind":"answered","run":"r-1","text":"the loop's own","turn":"t-1"}"#,
         ),
-        ("nothing", r#"{"kind":"ended","run":"r-1","turn":"t-2"}"#),
+        (
+            "nothing",
+            r#"{"exchange":{"opener":"gate","ordinal":2},"kind":"ended","run":"r-1","turn":"t-2"}"#,
+        ),
         (
             "refuse",
-            r#"{"kind":"stopped","reason":"the agent's loop refused the turn","run":"r-1","turn":"t-3"}"#,
+            r#"{"exchange":{"opener":"gate","ordinal":3},"kind":"stopped","reason":"the agent's loop refused the turn","run":"r-1","turn":"t-3"}"#,
         ),
     ];
     let mut ordinal = 0;
@@ -11776,5 +11860,222 @@ fn the_runner_identity_is_the_grants_path_unchanged() {
     assert_eq!(
         runner_identity(&binding).map(|identity| identity.interpreter),
         parsed.interpreter.to_str().map(str::to_string),
+    );
+}
+
+/// Sends one line at the gate's peer, serves it, and answers the close.
+fn say_line(
+    harness: &mut Harness,
+    gate_peer: &OrganChannel,
+    ordinal: u64,
+    line: &[u8],
+) -> serde_json::Value {
+    gate_peer
+        .send(&OrganEnvelope {
+            exchange: ExchangeId {
+                opener: Opener::Gate,
+                ordinal,
+            },
+            position: Position::Open,
+            payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(line)),
+        })
+        .expect("the line sends");
+    harness.serve_gate_wake(&mut None).expect("the wake serves");
+    let answer = gate_peer.recv().expect("the close returns");
+    assert_eq!(answer.exchange.ordinal, ordinal);
+    let weaver_types::Payload::Frame(frame) = answer.payload else {
+        panic!("a frame answers a frame");
+    };
+    serde_json::from_slice(&frame.octets().expect("decodes")).expect("one value")
+}
+
+/// An entered run with a gate raised over a pair, and the pair's far end.
+fn run_with_a_gate() -> (Run, OrganChannel, OrganChannel, crate::scratch::Scratch) {
+    let (mut run, spare, sink_path) = entered_run(None);
+    let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
+    run.gate = Some(GateChannel {
+        channel: gate_end,
+        pid: nix::unistd::Pid::from_raw(1),
+        last_word: crate::spawn::LastWord::quiet(),
+        granted: crate::tools::GrantedTools::of(true, None),
+    });
+    (run, gate_peer.into_channel(), spare, sink_path)
+}
+
+/// The refusals a sink holds, in order.
+fn refusals_in(sink_path: &crate::scratch::Scratch) -> Vec<serde_json::Value> {
+    crate::scratch::read_sink(sink_path)
+        .expect("the sink")
+        .lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("a record line"))
+        .filter(|event| event["kind"] == "refusal")
+        .collect()
+}
+
+/// **A line that opens no turn leaves its case and its exchange**
+/// (`weaver-coordinator-Spec` section 6.2), and never its own text, and the
+/// close it is answered with names the same exchange. One line to a run whose
+/// load was refused, one to a run with no model, one unreadable, and one to a
+/// run with no loop. Perturbation: author one of the four with another's case,
+/// or none, and its row fails.
+#[test]
+fn a_line_that_opens_no_turn_leaves_its_case_and_its_exchange() {
+    type Made = fn(&mut Run);
+    let cases: [(&str, &[u8], Made); 4] = [
+        ("load_refused", br#"{"text":"hello"}"#, |run| {
+            run.enter_refused = true
+        }),
+        ("no_model", br#"{"text":"hello"}"#, |run| run.spu = None),
+        ("unreadable", b"SECRET words", |_| {}),
+        ("no_loop", br#"{"text":"hello"}"#, |_| {}),
+    ];
+    for (case, line, made) in cases {
+        let (mut run, gate_peer, _spare, sink_path) = run_with_a_gate();
+        made(&mut run);
+        let (mut harness, _dir) = harness_entered(run);
+        let close = say_line(&mut harness, &gate_peer, 5, line);
+        let exchange = serde_json::json!({"opener": "gate", "ordinal": 5});
+        assert_eq!(close["kind"], "refused", "{case}: {close}");
+        assert_eq!(close["exchange"], exchange, "{case}: {close}");
+        drop(harness);
+        let refusals = refusals_in(&sink_path);
+        assert_eq!(refusals.len(), 1, "{case}: {refusals:?}");
+        assert_eq!(
+            refusals[0]["payload"],
+            serde_json::json!({"seam": "world", "case": case, "exchange": exchange})
+        );
+        assert!(refusals[0]["turn"].is_null(), "{case}: no turn opened");
+        let record = crate::scratch::read_sink(&sink_path).expect("the sink");
+        assert!(!record.contains("SECRET"), "the line's text stays out");
+    }
+}
+
+/// **A client that sends unreadable lines without end cannot fill the record**
+/// (`weaver-coordinator-Spec` section 6.2, `WORLD_REFUSALS_KEPT`): the run
+/// records the bound's count, then one line that says there are more, and
+/// every line is answered all the same, by its own exchange. Perturbation:
+/// drop the bound, and the record holds every line; drop the `more`, and its
+/// last says `unreadable`.
+#[test]
+fn unreadable_lines_without_end_leave_a_bounded_record() {
+    let (run, gate_peer, _spare, sink_path) = run_with_a_gate();
+    let (mut harness, _dir) = harness_entered(run);
+    let past = WORLD_REFUSALS_KEPT + 40;
+    for ordinal in 1..=past {
+        let close = say_line(&mut harness, &gate_peer, ordinal, b"not a request");
+        assert_eq!(close["kind"], "refused", "{close}");
+        assert_eq!(close["exchange"]["ordinal"], ordinal, "{close}");
+    }
+    drop(harness);
+    let refusals = refusals_in(&sink_path);
+    assert_eq!(refusals.len() as u64, WORLD_REFUSALS_KEPT + 1);
+    let (last, before) = refusals.split_last().expect("some");
+    assert!(before.iter().all(|r| r["payload"]["case"] == "unreadable"));
+    assert_eq!(last["payload"]["case"], "more");
+    assert_eq!(
+        last["payload"]["exchange"]["ordinal"],
+        WORLD_REFUSALS_KEPT + 1
+    );
+}
+
+/// **A gate that dies while a call is open leaves the turn's reply `failed`
+/// too**: the turn closes on the loss, the death is met there, and no gate
+/// stands to send to. A turn opened, so nothing is recorded as refused.
+/// Perturbations: answer nothing where no gate stands, as before, and the
+/// reply has no end; read the turn from the death's own close alone, and the
+/// record holds a refusal that never was.
+#[test]
+fn a_gate_that_dies_with_a_call_open_leaves_the_reply_failed() {
+    use std::os::fd::AsRawFd;
+
+    use nix::sys::socket::{
+        AddressFamily, MsgFlags, SockFlag, SockType, recv as sock_recv, send as sock_send,
+        socketpair,
+    };
+
+    let (mut run, gate_peer, _spare, sink_path) = run_with_a_gate();
+    run.gate.as_mut().expect("the gate").pid = nix::unistd::Pid::from_raw(i32::MAX);
+    let (near, far) = socketpair(
+        AddressFamily::Unix,
+        SockType::SeqPacket,
+        None,
+        SockFlag::SOCK_CLOEXEC,
+    )
+    .expect("socketpair");
+    run.spu.as_mut().expect("the arm").decode = crate::channel::decode_from_owned(near);
+    let decode_peer = std::thread::spawn(move || {
+        let mut buf = vec![0u8; 65536];
+        let _ = sock_recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).expect("the append");
+        let call = weaver_types::TokenAnswer::Generated(weaver_types::Generation {
+            invalid_utf8: Vec::new(),
+            unrecovered: vec![],
+            content: vec![weaver_traits::ContentBlock::ToolCall(
+                weaver_traits::ToolCall {
+                    name: "sh".into(),
+                    arguments: r#"{"command":"ls"}"#.into(),
+                },
+            )],
+            emission: "calling".into(),
+            finish: weaver_types::Finish::Completed,
+            resident: 64,
+            capacity: 4096,
+            request: serde_json::value::RawValue::from_string(r#"{"rendered":"r"}"#.into())
+                .unwrap(),
+            measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
+            scale: None,
+        });
+        sock_send(
+            far.as_raw_fd(),
+            &serde_json::to_vec(&call).unwrap(),
+            MsgFlags::empty(),
+        )
+        .expect("the call");
+        far
+    });
+    gate_peer
+        .send(&OrganEnvelope {
+            exchange: ExchangeId {
+                opener: Opener::Gate,
+                ordinal: 1,
+            },
+            position: Position::Open,
+            payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(
+                b"{\"text\":\"run something\"}",
+            )),
+        })
+        .expect("the line sends");
+    let gate_stand_in = std::thread::spawn(move || {
+        let open = gate_peer.recv().expect("the call");
+        assert!(matches!(open.payload, weaver_types::Payload::Tool(_)));
+    });
+    let (echo, _echo_dir) = echo_arm();
+    run.loop_arm = Some(echo);
+    let (mut harness, _dir) = harness_entered(run);
+    let served = harness.serve_gate_wake(&mut None);
+    gate_stand_in.join().expect("the gate stand-in");
+    drop(harness);
+    drop(decode_peer.join());
+    let events: Vec<serde_json::Value> = crate::scratch::read_sink(&sink_path)
+        .expect("the sink")
+        .lines()
+        .map(|line| serde_json::from_str(line).expect("a record line"))
+        .collect();
+    assert!(served.is_ok(), "the run serves on: {events:?}");
+    assert!(
+        events.iter().all(|e| e["kind"] != "refusal"),
+        "a turn opened, so the line was not refused: {events:?}"
+    );
+    the_reply_failed(&events, false);
+    let closed = events
+        .iter()
+        .find(|e| e["kind"] == "turn.closed")
+        .expect("the turn closed");
+    assert_eq!(
+        closed["payload"],
+        serde_json::json!({
+            "close": "stopped",
+            "reason": "fault",
+            "exchange": {"opener": "gate", "ordinal": 1},
+        })
     );
 }

@@ -193,6 +193,7 @@ fn started(source: Option<TurnSource>, conversation: Option<Option<String>>) -> 
         loop_name: source.as_ref().map(|_| "gate".to_string()),
         source,
         conversation,
+        exchange: None,
     })
 }
 
@@ -839,10 +840,13 @@ fn each_payload_renders_as_section_three_spells_it() {
     r.submit(event(
         Kind::TurnClosed,
         Some("t-3"),
-        Some(Payload::TurnClosed(TurnClose::Stopped {
-            reason: StopReason::Held,
-            cause: None,
-        })),
+        Some(Payload::TurnClosed(
+            TurnClose::Stopped {
+                reason: StopReason::Held,
+                cause: None,
+            }
+            .into(),
+        )),
     ))
     .unwrap();
     assert_eq!(
@@ -852,10 +856,13 @@ fn each_payload_renders_as_section_three_spells_it() {
     r.submit(event(
         Kind::TurnClosed,
         Some("t-3"),
-        Some(Payload::TurnClosed(TurnClose::Stopped {
-            reason: StopReason::Capped,
-            cause: None,
-        })),
+        Some(Payload::TurnClosed(
+            TurnClose::Stopped {
+                reason: StopReason::Capped,
+                cause: None,
+            }
+            .into(),
+        )),
     ))
     .unwrap();
     assert_eq!(

@@ -575,7 +575,7 @@ impl ReplayPorts<'_, '_> {
             Kind::TurnClosed,
             Subsystem::Harness,
             Some(turn),
-            Some(Payload::TurnClosed(close)),
+            Some(Payload::TurnClosed(close.into())),
         )?;
         let control = self.management.replay.as_mut().unwrap();
         control.turn = None;
