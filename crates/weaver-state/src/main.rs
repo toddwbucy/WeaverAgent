@@ -888,8 +888,17 @@ fn drain_harness_lines(
             // only that (`weaver-state-Spec` section 3.1).
             if land_or_note(custody, &distillate)
                 && let Some(keeping) = &mut custody.keeping
+                && !keeping.landed(line.as_bytes(), distillate.kind == TURN_CLOSED)
+                && let Some(pending) = custody.pending.take()
             {
-                keeping.landed(line.as_bytes(), distillate.kind == TURN_CLOSED);
+                custody.room.discard_part(&pending.name);
+                eprintln!(
+                    "{}",
+                    serde_json::json!({"state_fault": format!(
+                        "the save point of ask {} was never acknowledged and too much landed since, so it is given up",
+                        pending.ordinal
+                    )})
+                );
             }
             continue;
         }
@@ -1039,6 +1048,9 @@ fn answer_frame(
             // answer names the finished name the file will take, and a part
             // whose acknowledgement never comes is never published.
             custody.pending = None;
+            if let Some(keeping) = &mut custody.keeping {
+                keeping.abandoned();
+            }
             let name = custody
                 .room
                 .write_part_within(&save_point, custody.save_point_bound)

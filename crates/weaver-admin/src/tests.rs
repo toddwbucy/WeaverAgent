@@ -3920,6 +3920,7 @@ fn a_clean_unload_whose_save_point_did_not_publish_stops() {
         position: None,
         arrived: save_points::Arrival::Leave,
         entries: None,
+        changes_given_up: 0,
     };
     let reports = vec![(report(), save_points::Arrival::Leave)];
     assert_eq!(unpublished_leave(&reports, &Ok(vec![line])), None);
@@ -4121,6 +4122,74 @@ fn restore_recovers_the_room_before_it_names() {
             name: lines[0].name.clone(),
         })
     );
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **A `restore` gives up the turns that no save point holds, and no others**
+/// (`weaver-admin-Spec` section 4, `weaver-state-Spec` section 3.1), through
+/// the verb's own path and the load's own look at the room. A changes file
+/// lands at the next load. Naming the latest save point gives it up, although
+/// the file follows that very save point. A second load still passes over it
+/// where the run between them left no file of its own. The turns of a run
+/// after the `restore` land. A new save point ends what was given up, so a
+/// file numbered from one again lands too. Perturbations: write no
+/// line where the latest is named, and the given-up turns come back; take
+/// `land` from the line's arrival alone, and the later run's turns are lost.
+#[test]
+fn a_restore_gives_up_the_unsaved_turns_and_no_later_ones() {
+    let agent = AgentName("alpha".into());
+    let (config, report, base) = territory_with_one_room_file("restore-gives-up");
+    let mine = save_points::Owner {
+        uid: nix::unistd::getuid().as_raw(),
+        gid: nix::unistd::getgid().as_raw(),
+    };
+    let room = config.territory.join(save_points::ROOM);
+    let latest = || {
+        manifest_lines(&config)
+            .into_iter()
+            .max_by_key(|line| line.ordinal)
+    };
+    let lands = || lands_changes(&config, latest().as_ref()).unwrap();
+    assert!(!lands(), "nothing stands");
+    publish_from_room(&config, &agent, &[]).unwrap();
+    std::fs::write(room.join("changes-3"), b"").unwrap();
+    for strange in [
+        "changes-",
+        "changes-07",
+        "changes-9x",
+        ".new-changes-8",
+        "changes-+5",
+    ] {
+        std::fs::write(room.join(strange), b"").unwrap();
+    }
+    assert!(lands(), "the crash's turns land");
+    // The operator names the save point that is the latest already.
+    name_recovering(&config, &agent, &report.save_point, mine).unwrap();
+    let lines = manifest_lines(&config);
+    assert_eq!(lines.len(), 2, "the latest is named again: {lines:?}");
+    assert_eq!(
+        (lines[1].arrived, lines[1].changes_given_up),
+        (save_points::Arrival::Restore, 3)
+    );
+    assert!(!lands(), "they are given up");
+    assert!(!lands(), "and stay so where the next run left no file");
+    // Nothing is left to give up, so the same name writes no third line.
+    name_recovering(&config, &agent, &report.save_point, mine).unwrap();
+    assert_eq!(manifest_lines(&config).len(), 2);
+    // A run after the restore crashed too: its turns land.
+    std::fs::write(room.join("changes-4"), b"").unwrap();
+    assert!(lands(), "a later run's turns are not given up");
+    // A save point of that run removes every file, and the numbers start again.
+    for file in ["changes-3", "changes-4"] {
+        std::fs::remove_file(room.join(file)).unwrap();
+    }
+    assert!(!lands());
+    let bytes = save_points::tests::save_point("r-2", 9, 1, 2_000_000_000, b"later");
+    let digest = save_points::judge(&bytes).unwrap().digest;
+    std::fs::write(room.join(format!("{digest}.save-point")), &bytes).unwrap();
+    publish_from_room(&config, &agent, &[]).unwrap();
+    std::fs::write(room.join("changes-1"), b"").unwrap();
+    assert!(lands(), "file 1 after file 3 was given up lands");
     let _ = std::fs::remove_dir_all(&base);
 }
 
@@ -5498,6 +5567,7 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
             turn_tool_seconds: 180,
         },
         lineage: None,
+        land_changes: false,
         member_account: member,
         shell: None,
         runner: None,
@@ -6248,6 +6318,7 @@ fn the_runners_grant_refuses_without_its_keys() {
         declaration: String::new(),
         binding: weaver_types::EnterBinding::Diagnostic,
         lineage: None,
+        land_changes: false,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         runner: None,
@@ -6337,6 +6408,7 @@ fn runner_fixture(tag: &str) -> RunnerFixture {
             turn_tool_seconds: 180,
         },
         lineage: None,
+        land_changes: false,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         runner: None,
@@ -6740,6 +6812,7 @@ fn only_a_serving_binding_looks_for_the_loop() {
         declaration: String::new(),
         binding,
         lineage: None,
+        land_changes: false,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         runner: None,
@@ -6837,6 +6910,7 @@ fn an_agents_folder_under_an_ancestor_others_can_write_refuses() {
             turn_tool_seconds: 180,
         },
         lineage: None,
+        land_changes: false,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         runner: None,
@@ -6930,6 +7004,7 @@ fn a_serving_binding_with_no_loop_laid_refuses_naming_loop() {
             turn_tool_seconds: 180,
         },
         lineage: None,
+        land_changes: false,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         runner: None,
@@ -7124,6 +7199,7 @@ fn a_seeding_inventory_passes_with_no_loop_and_a_serving_one_refuses() {
             turn_tool_seconds: 180,
         },
         lineage: None,
+        land_changes: false,
         member_account: inventory::MemberAccount {
             uid: 4242,
             gid: 4242,
@@ -7246,6 +7322,7 @@ fn the_laid_schema_is_judged_under_serving_and_seeding_alone() {
         declaration: String::new(),
         binding,
         lineage: None,
+        land_changes: false,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         runner: None,
@@ -8131,6 +8208,7 @@ fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
         declaration: inventory::declaration_digest(&source),
         binding: weaver_types::EnterBinding::Diagnostic,
         lineage: None,
+        land_changes: false,
         member_account: inventory::MemberAccount { uid: 1, gid: 1 },
         shell: None,
         runner: None,

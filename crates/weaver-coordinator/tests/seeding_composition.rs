@@ -242,6 +242,7 @@ fn seeding_enter(
             schema: None,
             acts: None,
             conversations: Vec::new(),
+            land_changes: false,
         }),
     }
 }

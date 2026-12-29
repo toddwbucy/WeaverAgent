@@ -116,6 +116,16 @@ pub struct LaidSchema {
     pub bytes: String,
 }
 
+/// **What the opener asks of the member's changes file**
+/// (`weaver-coordinator-state-contract` section 2, `weaver-state-Spec` section
+/// 3.1): `land`, whether to land what the last run did not save, and `keep`,
+/// whether to write this run's changes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct Changes {
+    pub land: bool,
+    pub keep: bool,
+}
+
 /// **The opener's send timeout** (`weaver-trace-Spec` section 11): the opener
 /// is sent blocking under it, before the channel turns nonblocking. It bounds
 /// each wait for room in the member's buffer, not the whole send.
@@ -151,17 +161,30 @@ fn opener_send_timeout() -> std::time::Duration {
 /// (`weaver-trace-Spec` section 11): `schema`, an object holding exactly
 /// `sha256` and `bytes`, the bytes one JSON string. Absent otherwise.
 pub fn opener(session: &str, election: &Election, schema: Option<&LaidSchema>) -> String {
+    opener_over(session, election, schema, None)
+}
+
+/// [`opener`] with `changes`, which a load's opener names and no other does.
+fn opener_over(
+    session: &str,
+    election: &Election,
+    schema: Option<&LaidSchema>,
+    changes: Option<Changes>,
+) -> String {
     #[derive(Serialize)]
     struct Opener<'a> {
         session: &'a str,
         election: &'a Election,
         #[serde(skip_serializing_if = "Option::is_none")]
         schema: Option<&'a LaidSchema>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        changes: Option<Changes>,
     }
     let mut frame = serde_json::to_string(&Opener {
         session,
         election,
         schema,
+        changes,
     })
     .expect("the election renders");
     frame.push('\n');
@@ -439,7 +462,19 @@ impl Tee {
         election: Election,
         schema: Option<LaidSchema>,
     ) -> std::io::Result<Tee> {
-        let frame = opener(&session, &election, schema.as_ref());
+        Tee::open_over(channel, session, election, schema, None)
+    }
+
+    /// [`Tee::open`] for a load, whose opener says what is to happen with the
+    /// member's changes file.
+    pub fn open_over(
+        channel: UnixStream,
+        session: String,
+        election: Election,
+        schema: Option<LaidSchema>,
+        changes: Option<Changes>,
+    ) -> std::io::Result<Tee> {
+        let frame = opener_over(&session, &election, schema.as_ref(), changes);
         if let Err(error) = send_opener(&channel, frame.as_bytes()) {
             let _ = channel.shutdown(std::net::Shutdown::Both);
             return Err(error);

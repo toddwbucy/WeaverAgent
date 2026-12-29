@@ -1004,6 +1004,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
         schema: None,
         acts: None,
         conversations: Vec::new(),
+        land_changes: false,
     }
 }
 

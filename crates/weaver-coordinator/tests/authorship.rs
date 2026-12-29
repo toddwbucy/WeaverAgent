@@ -100,6 +100,7 @@ fn unlicensed_message_is_refused_before_submit() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");
@@ -254,6 +255,7 @@ fn timestamps_are_stamped_at_authoring() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");
@@ -328,6 +330,7 @@ fn assembly_sees_only_message_kinds() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .unwrap();
@@ -451,6 +454,7 @@ fn assembly_is_deterministic() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .unwrap();
@@ -537,6 +541,7 @@ fn prompt_part_order_is_fixed() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .unwrap();
@@ -608,6 +613,7 @@ fn fault_payload_is_carried_unchanged() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .unwrap();
@@ -676,6 +682,7 @@ fn undecodable_message_records_are_counted() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .unwrap();
@@ -761,6 +768,7 @@ fn an_undecodable_record_refuses_the_seat_and_authors_a_fault() {
                     schema: None,
                     turn_context: weaver_trace::TurnContext::Continuous,
                     runner: None,
+                    changes: None,
                 }))),
             )
             .unwrap();
