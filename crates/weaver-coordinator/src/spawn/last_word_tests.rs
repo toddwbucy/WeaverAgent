@@ -99,6 +99,7 @@ fn the_last_word_survives_a_real_death() {
     let (word, write_end) = LastWord::stand().expect("a pipe");
     let pid = unsafe {
         fork_organ(
+            weaver_types::domain::Domain::Spu,
             std::path::Path::new("/bin/sh"),
             &[],
             &[
@@ -132,6 +133,7 @@ fn the_last_word_survives_a_real_death() {
     let (quiet_word, unused) = LastWord::stand().expect("a pipe");
     let pid = unsafe {
         fork_organ(
+            weaver_types::domain::Domain::Spu,
             std::path::Path::new("/bin/sh"),
             &[],
             &["-c".to_string(), "echo '{\"x\":1}' >&2".to_string()],
@@ -149,6 +151,40 @@ fn the_last_word_survives_a_real_death() {
     );
 }
 
+/// **An exec refused from a domain of ours says which program and which
+/// rule** (`weaver-admin-Spec` section 12.3), as the organ's last word and with
+/// the exit that the death is read by. No domain named, it says nothing. The
+/// refusal here is the kernel's own for a file that may not run.
+///
+/// Perturbations: leave out the child's `write`, or its choice by the cause.
+#[test]
+fn an_exec_refused_from_a_domain_of_ours_names_the_rule() {
+    use weaver_types::domain::Domain;
+    let binary = std::path::Path::new("/etc/passwd");
+    let end = |named: bool| {
+        let (word, write_end) = LastWord::stand().expect("a pipe");
+        let refusals = named.then(|| exec_refusals("weaver_agent_t", Domain::Spu, binary));
+        let stderr = Some(std::os::fd::AsRawFd::as_raw_fd(&write_end));
+        let pid = unsafe { fork_child(binary, &[], &[], &[], stderr, refusals) }.expect("the fork");
+        drop(write_end);
+        let status = nix::sys::wait::waitpid(pid, None).unwrap();
+        assert_eq!(status, nix::sys::wait::WaitStatus::Exited(pid, EXEC_FAILED));
+        word.take()
+    };
+    let said = end(true).expect("the refusal is the last word");
+    let said: serde_json::Value = serde_json::from_str(&said).unwrap();
+    let said = said["start_refused"].as_str().unwrap();
+    for part in [
+        "/etc/passwd did not start in the SELinux domain weaver_spu_t, from weaver_agent_t",
+        "Permission denied",
+        "allow weaver_agent_t weaver_spu_t:process transition",
+        "allow weaver_agent_t weaver_spu_t:process2 nnp_transition",
+    ] {
+        assert!(said.contains(part), "{part} is not in: {said}");
+    }
+    assert_eq!(end(false), None);
+}
+
 /// **The organ starts with the worker's environment**, per
 /// `weaver-coordinator-Spec` section 2.2 and the operator's ruling of
 /// 2026-10-01, so a variable admin's start step composes for the worker
@@ -164,6 +200,7 @@ fn an_organ_inherits_the_workers_environment() {
     let (word, write_end) = LastWord::stand().expect("a pipe");
     let pid = unsafe {
         fork_organ(
+            weaver_types::domain::Domain::Spu,
             std::path::Path::new("/bin/sh"),
             &[],
             &[

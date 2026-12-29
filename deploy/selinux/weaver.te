@@ -123,6 +123,7 @@ files_type(weaver_model_t)
 # weaver_start(PARENT, PROGRAM, CHILD): PARENT starts PROGRAM, which runs in
 # CHILD.
 define(`weaver_start',`
+	allow $1 self:process setexec;
 	domtrans_pattern($1, $2, $3)
 	allow $1 $3:process2 { nnp_transition nosuid_transition };
 ')

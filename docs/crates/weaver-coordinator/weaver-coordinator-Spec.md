@@ -539,17 +539,16 @@ to: harness-child-flag-clear-unconditional
 ```
 
 **Between fork and exec the child performs six calls, `prctl`, `getppid`, `_exit` where
-the parent is gone, `dup2`, `fcntl`, and `execve`, and nothing else.** All six are
-async-signal-safe, and the bound
-is stated because the worker holds the writer's thread at every fork: a child
-of a multithreaded process may safely run only async-signal-safe calls before
-its exec, so the enumeration is the safety argument and not a style. An
-earlier draft elected two calls and leaned on the duplicate law without its
-corner, and the review caught that the tight bound and the silent corner were
-one defect, so the middle call is the corner's repair made unconditional. **The
-bound is review's by election,** a seccomp filter or a traced exec reaching the
-call list between fork and exec, and this suite buying the walks of section 8
-instead.
+the parent is gone, `dup2`, `fcntl`, and `execve`, and nothing else**, but for one
+`write` after an `execve` that was refused, below. All of them are async-signal-safe,
+and the bound is stated because the worker holds the writer's thread at every fork: a
+child of a multithreaded process may safely run only async-signal-safe calls before its
+exec, so the enumeration is the safety argument and not a style. An earlier draft
+elected two calls and leaned on the duplicate law without its corner, and the review
+caught that the tight bound and the silent corner were one defect, so the middle call is
+the corner's repair made unconditional. **The bound is review's by election,** a seccomp
+filter or a traced exec reaching the call list between fork and exec, and this suite
+buying the walks of section 8 instead.
 
 ```graph
 node: harness-fork-to-exec-bounded-calls
@@ -561,10 +560,15 @@ from: weaver-coordinator
 to: harness-fork-to-exec-bounded-calls
 ```
 
-**Specified, not yet built:** on the operator's approval of 2026-12-29, each of the
-worker's starts, the SPU, the classify arm, the gate and the loop's launcher, names the
-SELinux domain its child is to run in, the child writing it before its exec, a step the
-six calls above do not count (`weaver-admin-Spec` section 12).
+**Each of the worker's starts names the SELinux domain its child is to run in**, on the
+operator's approval of 2026-12-29: the SPU, the classify arm, the gate and the loop's
+launcher (`weaver-admin-Spec` section 12.3). The serving thread writes the name before
+the fork and clears it after, so the child's calls stay the ones above. A name that the
+kernel does not take forks nothing, and the worker's log says why. **Where the exec is
+refused, the child writes one finished line to its error stream before it exits**, and
+the death's account carries it as the last word. The line names the program, the two
+domains and the rules that the start needs. It is built before the fork, and only where
+a domain was named.
 
 **The organs die with the worker, so an orphaned SPU never holds the device**, on the
 operator's ruling of 2026-10-03 on #50 that the agent leaves systemd, whose cgroup ended
