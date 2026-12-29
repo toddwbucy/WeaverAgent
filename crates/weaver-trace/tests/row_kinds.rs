@@ -78,7 +78,8 @@ fn row(values: &str, before: &str) -> RowWrite {
     }
 }
 
-const BOTH: [(Kind, fn(RowWrite) -> Payload); 2] = [
+type Wraps = fn(RowWrite) -> Payload;
+const BOTH: [(Kind, Wraps); 2] = [
     (Kind::StateChange, Payload::StateChange),
     (Kind::StateRemove, Payload::StateRemove),
 ];
