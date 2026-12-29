@@ -926,9 +926,9 @@ holds events and no save point stands is section 6's to elect.
 
 **Specified, not yet built:** after a crash the load then lands the changes file over
 the save point (section 3.1). The holdings are then more than the save point that the
-`load` event's `lineage` names, and the same event says how many changes were landed,
-which the rebuild here and a reader of the trace need. Until it is built the load and
-the rebuild stand as stated above.
+`load` event's `lineage` names, and the same event says which run's changes were landed
+and how many. The rebuild here needs that, and so does a reader of the trace. Until it
+is built the load and the rebuild stand as stated above.
 
 ### 3.1 The changes file
 
@@ -973,8 +973,15 @@ stop at (`weaver-trace-Spec` section 11 takes this in the act that builds it).
 the load**, in plain words, since a load never starts on less without saying so. The
 operator names a save point to go on without the file.
 
-**What a load landed is on the record.** The `load` event says how many changes were
-landed over the save point its `lineage` names, and the last of their sequence numbers.
+**What a load landed is on the record.** The `load` event names the run that the changes
+came from, how many were landed over the save point its `lineage` names, and the last of
+their sequence numbers. A run that crashed has no save point, and its finished turns
+live on in the state of the next run: this event is what tells it.
+
+**A forced unload that took no save point counts as a crash**, on the planning seat's
+answer of 2026-12-29: the writer empties what it can within the unload's time, the file
+stands, and the next load lands it. An operator who wants to lose the last turns names a
+save point at that load.
 
 **A drive that stops or is slow** does not stop the agent. Admin's `show` says how far
 behind the drive is, as the bytes that wait and the age of the oldest. Past 64 MB
@@ -995,7 +1002,7 @@ the same.
 | F0, none | no changes file stands |
 | F1, writing | it follows a save point, and the writer adds to it |
 | F2, stopped | the writer has stopped for this run, and the file stands short |
-| F3, left | the run ended in a crash, and the file stands for the next load |
+| F3, left | the run ended without a save point of its own, and the file stands for the next load |
 
 | From | Event | To, and what happens |
 |---|---|---|
@@ -1004,7 +1011,7 @@ the same.
 | F1 | more than 64 MB waits | F2: the writer says so |
 | F1, F2 | unload, and the save point read back has the SHA in memory | F0: the file is removed |
 | F1, F2 | unload, and the two differ | unchanged: the unload stops and says so |
-| F1, F2 | a crash | F3 |
+| F1, F2 | a crash, or a forced unload that took no save point | F3 |
 | F1 | a save point while the agent runs | F1, on a new file that follows it |
 | F3 | a load of the newest save point, which the file follows | F1: landed up to the last `turn.closed`, cut there, and added to |
 | F3 | a load of a save point the file does not follow, or of an older one the operator names | F1, on a new file: none of the old one is landed, and it stands beside the new one until the next save point is read back and compared |
