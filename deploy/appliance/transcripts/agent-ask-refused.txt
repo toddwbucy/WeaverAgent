@@ -7,12 +7,12 @@ The weaver-admin service is running. The management link asks it on /run/weaver-
 The management link's service, weaver-web-admin-con@first.service, is running.
 
 == The model ==
-In Weaver Web, pick the agent's model and press Confirm.
+In Weaver Web, pick the agent's model and press "Use this model". Pick its cards and press "Use this placement". Then press "Build it".
 The model then moves onto the models disk at /mnt/weaver/models over the management link. Weaver Web shows its progress, and says when it is done.
-If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+If Weaver Web says the move failed or ended, press "Build it" there again, and it resumes.
 
 == The agent ==
-Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed.
+Once the model is on this machine, setup sets up the agent from what you chose in Weaver Web.
 
 Weaver Web would not say how to set up the agent: it refused the question (already_connected).
 Its reason is in /var/lib/weaver-setup/describe.log. Type weaver-setup to try again.
