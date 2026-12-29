@@ -475,3 +475,65 @@ fn the_preload_opener_retires_its_sessions_turn_rows() {
     let runs: BTreeSet<String> = turn_rows(&store).into_iter().map(|row| row.0).collect();
     assert_eq!(runs, BTreeSet::from(["r-new".to_string()]));
 }
+
+/// **A line's names land as the Spec says** (`weaver-state-Spec` section 3):
+/// the `turn` row takes the `conversation`, and holds no `person`, which stands
+/// among the event's own fields and in no other table. Perturbation: take the
+/// row's `conversation` from the `person` pair, and the row differs and `turn`
+/// holds the person.
+#[test]
+fn a_person_stands_in_the_events_fields_alone() {
+    let store = landed_all(&[distillate(
+        "s-1",
+        "r-1",
+        Some("t-1"),
+        "turn.started",
+        0,
+        &[
+            ("conversation", "\"garden\""),
+            ("person", "\"pe-0123456789abcdef\""),
+        ],
+    )]);
+    assert_eq!(
+        turn_rows(&store),
+        [(
+            "r-1".into(),
+            "t-1".into(),
+            None,
+            None,
+            Some("garden".into()),
+            None
+        )]
+    );
+    let strings = |sql: &str| -> Vec<String> {
+        store
+            .connection
+            .prepare(sql)
+            .unwrap()
+            .query_map([], |row| row.get(0))
+            .unwrap()
+            .collect::<Result<_, _>>()
+            .unwrap()
+    };
+    let holding: Vec<String> = strings("SELECT name FROM sqlite_master WHERE type = 'table'")
+        .into_iter()
+        .filter(|table| {
+            let columns = strings(&format!("SELECT name FROM pragma_table_info('{table}')"));
+            let any = columns
+                .iter()
+                .map(|column| format!("instr(\"{column}\", 'pe-0123456789abcdef') > 0"))
+                .collect::<Vec<_>>()
+                .join(" OR ");
+            let found: i64 = store
+                .connection
+                .query_row(
+                    &format!("SELECT count(*) FROM \"{table}\" WHERE {any}"),
+                    [],
+                    |row| row.get(0),
+                )
+                .unwrap();
+            found > 0
+        })
+        .collect();
+    assert_eq!(holding, ["field"]);
+}

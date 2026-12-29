@@ -278,6 +278,7 @@ fn diagnostic_record_keeps_its_shapes_under_loop_v2() {
             source: None,
             loop_name: None,
             conversation: None,
+            person: None,
             exchange: None,
         })),
     );

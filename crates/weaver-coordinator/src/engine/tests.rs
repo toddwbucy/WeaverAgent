@@ -7495,6 +7495,7 @@ fn a_recall_inside_a_pass_carries_its_turn() {
                 source: None,
                 loop_name: None,
                 conversation: None,
+                person: None,
                 exchange: None,
             })),
         )
