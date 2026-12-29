@@ -1032,15 +1032,14 @@ operator's ruling of 2026-12-16 at 18:42 UTC: the channel is the matched route, 
 no source opened. **It stands on every `turn.started` the harness authors once the
 store's `turn` table stands**, so its presence is the marker: a `turn.started` without
 it was written before, and lands no `turn` row (`weaver-state-Spec` section 3).
-**Specified, not yet built:** no build writes `conversation`. The line's name arrives
-with the code act of the gate table that carries it, and the channel's setting with the
-loop's code act D4b (`weaver-coordinator-Spec` section 2.5). Until D4b a line that names
-none leaves the member absent.
+**Specified, not yet built:** no build writes the channel's setting or `null` as
+`conversation`, so the member does not yet stand on every `turn.started`; both arrive
+with the loop's code act D4b (`weaver-coordinator-Spec` section 2.5). Until D4b a line
+that names none leaves the member absent.
 **`person` is who sent the message, as the request's line names them**, on the same
 approval, and absent where the line names nobody and on Loop 0's own turn. It is the
 dialer's word and not the kernel's: `source.dialer` is the account that the channel
-verified, and that account answers for the name. **Specified, not yet built:** it
-arrives in the same code act as the line's `conversation`.
+verified, and that account answers for the name.
 **Absent and `null` are two values**: the floor reads the member with a deserializer
 that keeps them apart (`absent_or_null`, `weaver-types-Spec` section 4.3, absent reading
 `None` and `null` reading `Some(None)`), since serde's plain `Option` reads both as

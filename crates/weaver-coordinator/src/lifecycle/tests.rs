@@ -344,6 +344,7 @@ fn entered_run_on(
                     source: None,
                     loop_name: None,
                     conversation: None,
+                    person: None,
                     exchange: None,
                 })),
             )
@@ -3322,6 +3323,7 @@ fn a_save_point_after_the_tee_was_lost_is_refused() {
                     source: None,
                     loop_name: None,
                     conversation: None,
+                    person: None,
                     exchange: None,
                 })),
             )
@@ -11873,7 +11875,7 @@ fn the_runner_identity_is_the_grants_path_unchanged() {
 /// The text of a line that asks for a turn.
 fn asked_text(frame: &weaver_types::TurnFrame) -> Result<String, String> {
     match parse_line(frame)? {
-        Asked::Turn(text) => Ok(text),
+        Asked::Turn(request) => Ok(request.text),
         Asked::Report(report) => panic!("a report is no request: {report:?}"),
     }
 }
@@ -12307,4 +12309,114 @@ fn a_report_that_waits_at_a_graceful_unload_is_noted() {
     drop(run);
     assert_eq!(events_in(&sink_path, "reply.ended").len(), 2);
     assert_eq!(refusals_in(&sink_path).len(), 1, "the request alone");
+}
+
+/// An entered run with a gate and the echo loop, in a harness.
+fn harness_with_the_echo_loop() -> (
+    Harness,
+    OrganChannel,
+    OrganChannel,
+    [crate::scratch::Scratch; 3],
+) {
+    let (mut run, gate_peer, spare, sink_path) = run_with_a_gate();
+    let (echo, echo_dir) = echo_arm();
+    run.loop_arm = Some(echo);
+    let (coordination, coordination_dir) = test_listener();
+    let harness = Harness {
+        coordination,
+        organs: OrganBinaries {
+            loop_launch: None,
+            classify: None,
+            spu: "/nonexistent".into(),
+            gate: "/nonexistent".into(),
+        },
+        parameters: OrganParameters::default(),
+        state: ChannelState::Entered(Box::new(run)),
+        composer: Some(weaver_trace::LoopIdentity::compiled("test")),
+    };
+    (
+        harness,
+        gate_peer,
+        spare,
+        [sink_path, echo_dir, coordination_dir],
+    )
+}
+
+/// **A line's `conversation` and `person` are written on its own turn's
+/// `turn.started`, beside the exchange, and nowhere else**
+/// (`weaver-coordinator-Spec` section 2.5). The next line's turn holds its own
+/// names, and a line that names none leaves both members out. Neither reaches
+/// the loop or the model, so no other event holds them. Perturbations: do not
+/// hand the names to the seat, and the first turn holds neither; write an
+/// unnamed conversation as `null`, and the third turn holds the member; hand
+/// the loop the person with the text, and a message holds it too.
+#[test]
+fn a_lines_names_stand_on_its_own_turn_started_alone() {
+    let (mut harness, gate_peer, _spare, [sink_path, ..]) = harness_with_the_echo_loop();
+    for (ordinal, line) in [
+        (
+            1,
+            r#"{"text":"one","conversation":"garden","person":"pe-first"}"#,
+        ),
+        (
+            2,
+            r#"{"text":"two","conversation":"shed","person":"pe-second"}"#,
+        ),
+        (3, r#"{"text":"three"}"#),
+    ] {
+        let close = say_line(&mut harness, &gate_peer, ordinal, line.as_bytes());
+        assert_eq!(close["kind"], "answered", "{close}");
+    }
+    let opened = events_in(&sink_path, "turn.started");
+    assert_eq!(opened.len(), 3, "{opened:?}");
+    for (at, (conversation, person)) in [("garden", "pe-first"), ("shed", "pe-second")]
+        .into_iter()
+        .enumerate()
+    {
+        let payload = &opened[at]["payload"];
+        assert_eq!(payload["conversation"], conversation, "{payload}");
+        assert_eq!(payload["person"], person, "{payload}");
+        assert_eq!(payload["exchange"]["ordinal"], at + 1, "{payload}");
+    }
+    let unnamed = opened[2]["payload"].as_object().expect("a payload");
+    assert!(!unnamed.contains_key("conversation"), "{unnamed:?}");
+    assert!(!unnamed.contains_key("person"), "{unnamed:?}");
+    assert_eq!(unnamed["exchange"]["ordinal"], 3);
+    let sink = crate::scratch::read_sink(&sink_path).expect("the sink");
+    for name in ["garden", "pe-first", "shed", "pe-second"] {
+        assert_eq!(sink.matches(name).count(), 1, "{name}");
+    }
+}
+
+/// **A refused line leaves neither name on the record**: one whose name breaks
+/// the rule and one that carries a `role` beside good names each answer
+/// `refused` and open no turn (`weaver-gate-world-contract` section 2).
+/// Perturbations: admit any string as a name, and the first opens a turn; put
+/// the line's person in the role's refusal reason, and the reason holds it.
+#[test]
+fn a_refused_line_leaves_no_name_on_the_record() {
+    let (mut harness, gate_peer, _spare, [sink_path, ..]) = harness_with_the_echo_loop();
+    for (ordinal, line, named) in [
+        (
+            1,
+            r#"{"text":"hi","conversation":"no such","person":"pe-refused"}"#,
+            "conversation",
+        ),
+        (
+            2,
+            r#"{"text":"hi","role":"system","conversation":"attic","person":"pe-refused"}"#,
+            "system",
+        ),
+    ] {
+        let close = say_line(&mut harness, &gate_peer, ordinal, line.as_bytes());
+        assert_eq!(close["kind"], "refused", "{close}");
+        let reason = close["reason"].as_str().expect("a reason");
+        assert!(reason.contains(named), "{reason}");
+        assert!(!reason.contains("pe-refused"), "{reason}");
+    }
+    assert!(events_in(&sink_path, "turn.started").is_empty());
+    let sink = crate::scratch::read_sink(&sink_path).expect("the sink");
+    for name in ["no such", "attic", "pe-refused"] {
+        assert!(!sink.contains(name), "{name}");
+    }
 }

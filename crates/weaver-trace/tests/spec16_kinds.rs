@@ -148,6 +148,7 @@ fn started() -> Payload {
         source: None,
         loop_name: None,
         conversation: None,
+        person: None,
         exchange: None,
     })
 }
