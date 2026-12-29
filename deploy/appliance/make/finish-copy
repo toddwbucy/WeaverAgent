@@ -154,8 +154,6 @@ case $VERB in plan | start | job) ;; *) usage ;; esac
 [[ $WA =~ ^[0-9a-f]{40}$ ]] || { echo "The WeaverAgent commit must be 40 lowercase hex digits, not $WA."; usage; }
 [[ $WW =~ ^[0-9a-f]{40}$ ]] || { echo "The WeaverWeb commit must be 40 lowercase hex digits, not $WW."; usage; }
 [ -z "$R" ] || [ -d "$R" ] || { echo "MAKE_ROOT names $R, which is not a folder."; exit 2; }
-# The unit that reads the parts starts in /, so the folder is named from / or not at all.
-case ${WEAVER_WEB_UNITS:-/} in /*) ;; *) echo "WEAVER_WEB_UNITS names $WEAVER_WEB_UNITS, which does not start at /. Name the folder by its whole path."; exit 2 ;; esac
 [ "$(id -u)" = 0 ] || refuse "finish-copy runs only as root." "Run it again with sudo."
 [ "$(stat -c %d:%i -- "$ROOTED" 2>/dev/null)" = "$(stat -c %d:%i -- / 2>/dev/null)" ] \
     || refuse "finish-copy acts on the running copy, and MAKE_ROOT names another root." "Run it on the copy, with MAKE_ROOT empty."
@@ -191,8 +189,7 @@ accounts() {
 
 # check_parts: check-parts's lines and status. The job reads in its own unit. plan and
 # start read in a unit of their own with the job's options, waited for, so that the
-# reading is the job's. The unit inherits no environment, so the tests' two settings and
-# WEAVER_WEB_UNITS, the folder of WeaverWeb's rendered units that I6 compares with, go by
+# reading is the job's. The unit inherits no environment, so the tests' two settings go by
 # name.
 check_parts() {
     if [ "$VERB" = job ]; then
@@ -201,7 +198,6 @@ check_parts() {
     fi
     systemd-run --unit="$READ_UNIT" --wait --pipe --quiet --collect "${UNIT_OPTS[@]}" \
         --description="Reading the parts as the job will" -E "MAKE_ROOT=$R" ${MAKE_SCRATCH+-E "MAKE_SCRATCH=$MAKE_SCRATCH"} \
-        ${WEAVER_WEB_UNITS+-E "WEAVER_WEB_UNITS=$WEAVER_WEB_UNITS"} \
         -- /usr/bin/bash "$HERE/check-parts" </dev/null 2>&1
 }
 # not_a_part OUT: the first line of check-parts's output that is not a part's line or the
@@ -472,11 +468,9 @@ start)
     out=$({ mkdir -p -- "$R${RUN_DIR%/*}" && mkdir -m 0700 -- "$R$RUN_DIR" && mkdir -- "$R$RUN_DIR/make" "$R$RUN_DIR/walk" \
         && cp -p -- "$HERE/check-parts" "$HERE/seal" "$HERE/finish" "$HERE/finish-copy" "$R$RUN_DIR/make/" \
         && mkdir -- "$R$RUN_DIR/make/program-check" && cp -p -- "$PC_DIR"/program_check*.py "$R$RUN_DIR/make/program-check/" \
-        && cp -p -- "$REPO"/walk/* "$R$RUN_DIR/walk/" \
-        && { [ -z "${WEAVER_WEB_UNITS:-}" ] || { mkdir -- "$R$RUN_DIR/units" && cp -p -- "${WEAVER_WEB_UNITS%/}"/* "$R$RUN_DIR/units/"; }; }; } 2>&1) \
+        && cp -p -- "$REPO"/walk/* "$R$RUN_DIR/walk/"; } 2>&1) \
         || refuse "The kit could not be copied into $RUN_DIR: $(said "$out" "$?")" "Check that $RUN_DIR can be written, then run start again."
     out=$(systemd-run --unit="$UNIT" --collect --no-block "${UNIT_OPTS[@]}" --description="Finishing this copy as an appliance" \
-        ${WEAVER_WEB_UNITS:+-E "WEAVER_WEB_UNITS=$RUN_DIR/units"} \
         -- /usr/bin/bash "$RUN_DIR/make/finish-copy" job "$ACCOUNT" "$VERSION" "$WA" "$WW" 2>&1) \
         || refuse "systemd-run did not start the job: $(said "$out" "$?")" "Read systemctl status $UNIT, then run start again."
     say "The job runs as the unit $UNIT. Log out now."

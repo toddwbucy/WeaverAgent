@@ -419,7 +419,7 @@ cat >"$B/systemctl" <<'SCEOF'
 # it, with colour escapes (tracing-subscriber 0.3.23). The world chooses, in its folder
 # link: outcome (admitted, the default; silent; late N, the admission written at the Nth
 # read of the run's lines), enable-refuses and start-refuses. A start reads what the unit
-# would: the template laid, and admin-con's config at the path %I names.
+# would: the template laid, and admin-con's config at the path %i names, the instance as written.
 import hashlib, os, sys
 w = os.environ["WALK_WORLD"]; r = os.environ.get("WALK_ROOT", "")
 args = sys.argv[1:]
@@ -471,15 +471,6 @@ if unit in ("weaver-admin.socket", "weaver-admin.service"):
 if not (unit.startswith("weaver-web-admin-con@") and unit.endswith(".service")) or unit == TEMPLATE:
     print("the stand-in systemctl knows only admin-con's instances, not %s" % unit, file=sys.stderr); sys.exit(2)
 inst = unit[len("weaver-web-admin-con@"):-len(".service")]
-def unescape(s):
-    # systemd's unescaping, as %I gives it: \xNN is that byte, and a - is a /
-    out, i = "", 0
-    while i < len(s):
-        if s.startswith("\\x", i):
-            out += chr(int(s[i + 2:i + 4], 16)); i += 4
-        else:
-            out += "/" if s[i] == "-" else s[i]; i += 1
-    return out
 def f(n):
     return os.path.join(units, unit + "." + n)
 def runs():
@@ -517,7 +508,7 @@ if verb in ("start", "restart"):
         sys.exit(0)
     inv = hashlib.sha256(("%s %d" % (unit, len(runs()) + 1)).encode()).hexdigest()[:32]
     open(f("runs"), "a").write(inv + "\n"); open(f("active"), "w").close()
-    cfg = "/etc/weaver-web/connectors/%s/admin/admin-con.toml" % unescape(inst)
+    cfg = "/etc/weaver-web/connectors/%s/admin/admin-con.toml" % inst
     lines = []
     # The config read as admin-con's AdminConConfig::load_unkeyed reads it (WeaverWeb
     # src/link/admin_con.rs and client.rs at e63ef31c): TOML that does not parse, a retired
@@ -553,7 +544,7 @@ if verb in ("start", "restart"):
     elif why is not None:
         lines.append(HEAD % ("31", "ERROR", "admin_con") + "Error: " + why)
     else:
-        agent = str(table.get("agent", unescape(inst)))
+        agent = str(table.get("agent", inst))
         sock = [str(table["admin_socket"])] if "admin_socket" in table else []
         if sock:
             lines.append(HEAD % ("32", "INFO", "admin_con") + "admin-con for %s, server weaver-web.example:7443: asking the service at %s" % (agent, sock[0]))
@@ -2598,7 +2589,7 @@ want "W7: a config is not laid with no models disk's place on record" config-no-
 
 # ---------------------------------------------------------------- W7: the management link
 # admin-con's unit (the appliance's part I6) is WeaverWeb's, rendered from its template and
-# tested there. The walk's side: the config it lays where the unit's %I reads it.
+# tested there. The walk's side: the config it lays where the unit's %i reads it.
 grep -qxF 'CONNECTORS=$WEB/connectors' "$ROOT/walk/weaver-setup" && grep -qxF 'WEB=$R/etc/weaver-web' "$ROOT/walk/weaver-setup" \
     && ok "I6: the walk lays admin-con's config under /etc/weaver-web/connectors, where the unit reads it" \
     || bad "I6: the walk's config place for admin-con's unit"
@@ -2624,15 +2615,15 @@ grep -qx "journalctl -a -o cat --no-pager -n 200 _SYSTEMD_INVOCATION_ID=$inv" "$
 n1=$(grep -n "^The management link to Weaver Web is up" "$T/clean-pass.txt" | head -n 1 | cut -d: -f1); n2=$(grep -n '^The survey of this machine, /etc/weaver/survey.json, reached' "$T/clean-pass.txt" | cut -d: -f1)
 [ -n "$n1" ] && [ -n "$n2" ] && [ "$n1" -lt "$n2" ] && ok "  and the link is said up before the survey's line and the end" || bad "the order of the link's line"
 world lk1; echo my-agent >"$S/w/lk1/web/agent"
-rc=$(rc_of walk root lk1 link-escaped "The agent's name holds a -: its instance is named by systemd-escape." < <(printf %s "$DISKS$PAIR"))
+rc=$(rc_of walk root lk1 link-dashed "The agent's name holds a -: its instance is the name as written." < <(printf %s "$DISKS$PAIR"))
 # The pairing and the link take the name. The walk refuses it before the model step:
 # create-agent.sh takes no - in a name, so the walk ends there with 1.
-want "W7: an agent name with a - names its instance escaped, and the unit reads the config at the agent's folder" link-escaped 1 "$rc" \
+want "W7: an agent name with a - names its instance as written, and the unit reads the config at the agent's folder" link-dashed 1 "$rc" \
     '^The management link to Weaver Web is up: Weaver Web admitted it\.$' 'as the agent my-agent' \
     '^This machine is paired as the agent my-agent, a name create-agent\.sh does not take, so setup cannot set the agent up\.$'
-grep -qx 'systemctl enable --quiet -- weaver-web-admin-con@my\\x2dagent.service' "$S/w/lk1/calls" \
-    && grep -qx 'systemctl restart -- weaver-web-admin-con@my\\x2dagent.service' "$S/w/lk1/calls" && [ -f "$S/w/lk1/root/etc/weaver-web/connectors/my-agent/admin/admin-con.toml" ] \
-    && ok "  and the instance is weaver-web-admin-con@my\\x2dagent.service" || bad "the escaped instance: $(grep '^systemctl' "$S/w/lk1/calls")"
+grep -qx 'systemctl enable --quiet -- weaver-web-admin-con@my-agent.service' "$S/w/lk1/calls" \
+    && grep -qx 'systemctl restart -- weaver-web-admin-con@my-agent.service' "$S/w/lk1/calls" && [ -f "$S/w/lk1/root/etc/weaver-web/connectors/my-agent/admin/admin-con.toml" ] \
+    && ok "  and the instance is weaver-web-admin-con@my-agent.service" || bad "the instance: $(grep '^systemctl' "$S/w/lk1/calls")"
 world lk2; mkdir -p "$S/w/lk2/link"; echo "late 3" >"$S/w/lk2/link/outcome"
 rc=$(rc_of walk root lk2 link-late "Weaver Web admits the link at the third look." < <(printf %s "$DISKS$PAIR"))
 want "W7: an admission that comes later in the bound is waited for" link-late 0 "$rc" '^The management link to Weaver Web is up: Weaver Web admitted it\.$' '== Done =='
