@@ -1,4 +1,4 @@
-//! conforms: gate-instruction-fields-consumed
+//! conforms: gate-instruction-two-fields-consumed
 //! conforms: gate-client-socket-stream
 //! conforms: gate-ready-follows-bind
 //! conforms: gate-unlinks-nothing

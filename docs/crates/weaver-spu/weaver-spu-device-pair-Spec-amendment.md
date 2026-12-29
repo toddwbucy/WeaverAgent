@@ -21,8 +21,9 @@ The grounds are SPU PRD sections 4.1, 7 and 13.6.
 These clauses authorize code after merge. They do not claim that the mechanic
 exists at the source baseline. A multi-device load sets the visibility mask and
 judges that the members are identical. The GGUF backend splits the layers evenly
-and judges room per device, for recurrent and hybrid layouts still by the file over the
-devices with no KV cache charged (PAIR-4).
+and judges room per device (PAIR-4). For recurrent and hybrid layouts PAIR-4's charges are
+not built yet: admission still judges them by the file over the devices, with no KV
+cache charged.
 
 | Clause | Destination | Addition |
 | --- | --- | --- |

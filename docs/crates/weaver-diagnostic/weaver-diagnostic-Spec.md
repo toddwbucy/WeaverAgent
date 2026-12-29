@@ -299,7 +299,7 @@ the floor states and the efficient encoding being section 8's open election besi
 seam's own at `weaver-spu-Spec` section 12. **Authored only where the ask stood, and
 under a standing ask a sampled position without one is charter 13.10's fault**, owned
 there since this act and cited rather than restated: an elected observation that
-silently stopped observing. The SPU refuses the decode there
+silently stopped observing. The SPU faults the session there
 (`weaver-spu-Spec` section 7). This record's `Failure` enum tells why a submission to
 the record failed, and a missing column is not that, so no case is owed. The
 record's identity is its provenance and never a member, per section 4's discriminant and
@@ -409,8 +409,9 @@ to: diagnostic-identity-refuses-an-unaccounted-input
 **What `reader_elected` separates is the null replay from the pass beside it**, per
 that loop's section 3 step 3, each pass running as its own run under its own
 reference, so the flag rather than the reference is what a reader keys on. The null
-replay of the charter's section 4 is what certifies this mechanism. It has run, and a
-live one was certified on 2026-12-28.
+replay of the charter's section 4 is what certifies this mechanism's token path. It has
+run, and a live one was certified on 2026-12-28. The pass beside it, with the reader
+elected, is what shows that the read is passive.
 
 ```graph
 node: diagnostic-identity-absent-not-invented

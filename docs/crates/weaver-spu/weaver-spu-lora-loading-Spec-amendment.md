@@ -185,8 +185,8 @@ llama_adapter_lora_init_impl records that map each target to its buffer type.
 Require one placement observation for every requested target pair. Match each
 target's buffer to the device that the backend's assignment record (LORA-7)
 gives that target's layer. That device must be a member of the assigned set.
-Each target's buffer also matches the device that PAIR-3 of the device pair
-amendment gives that target's layer. Missing,
+On a load over more than one device, each target's buffer also matches the device that
+PAIR-3 of the device pair amendment gives that target's layer. Missing,
 ambiguous or unmapped observations fail qualification, rather than implying
 device placement from the absence of a warning.
 

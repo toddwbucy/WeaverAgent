@@ -71,7 +71,8 @@ reading: `fault-report` on `fault`, `refusal-record` on `refusal`, the admin act
 on `admin.act`, the unrecovered call's report on `model.unrecovered_call`, and the tool's
 outcome on `tool.call.completed`. The first two are nodes
 of that charter and are drawn below. The recorder receives events and never reads the
-operator's declaration, no field of which crosses this seam.
+operator's declaration. Values the harness resolved from it reach the recorder as event
+payloads, the elections on `load` among them.
 
 **From `weaver-trace`.** The event envelope and its field set, the closed event-kind
 vocabulary, the per-kind payload shapes, the three commit-boundary states, the

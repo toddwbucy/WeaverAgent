@@ -283,5 +283,7 @@ re-feed whose answer reports an unrecovered call, confirming the record carries
 `model.unrecovered_call` for it.
 
 **The null replay of `weaver-diagnostic-PRD` section 4 is what certifies the
-mechanism**. It has run, live on 2026-12-28 (`weaver-diagnostic-Spec`), and is
-a run rather than a property asserted here.
+mechanism's token path**, no reader being elected in it. It has run, live on
+2026-12-28 (`weaver-diagnostic-Spec`), and is a run rather than a property asserted
+here. It does not show that a read is passive: the reader pass of
+`diagnostic-replay-loop` section 3 step 3 is what shows that.

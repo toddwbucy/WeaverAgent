@@ -934,11 +934,12 @@ names and this crate lacks is a gap.
 
 **The producer and the consumers are all bound.** The agent config's writer is the
 operator, who stands outside the program, save the one table admin's `lay-schema`
-appends. It has two readers inside the program, admin validating before a process exists
-and the harness consuming the elections it carries. The format is an obligation on all
-three. A producer that emits a shape a consumer does not accept, or a consumer that
-tolerates a shape the producer never emits, are the same defect seen from two ends, and
-two readers that disagree about one file is that defect a third way.
+appends. Admin alone reads the file, and validates it before a process exists. The
+harness never opens it, and consumes the elections that the enter directive carries. The
+format is an obligation on all three. A producer that emits a shape a consumer does not
+accept, or a consumer that tolerates a shape the producer never emits, are the same
+defect seen from two ends, and a reader and a consumer that disagree about one election
+is that defect a third way.
 
 **Compatibility posture is stated, not assumed.** A field added, removed, or given a
 new meaning is a change to every producer and consumer of the file, and each is named

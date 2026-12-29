@@ -291,13 +291,13 @@ runs is the loop's work by that section's division of answerability. Which reade
 threads this crate spawns is an interior posture no other organ's ordering reads.
 
 ```graph
-node: harness-threads-are-readers-only
+node: harness-spawns-no-thread
 kind: assertion
 tag: review
 
 edge: asserts
 from: weaver-harness
-to: harness-threads-are-readers-only
+to: harness-spawns-no-thread
 
 node: harness-organ-forks-on-worker-lifetime-thread
 kind: assertion

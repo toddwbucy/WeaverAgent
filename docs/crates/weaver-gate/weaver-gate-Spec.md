@@ -418,16 +418,16 @@ edge: grounds
 from: gate-out-of-order-refused
 to: axiom-harness-integrates-by-the-loop
 
-node: gate-channel-state-positions
+node: gate-channel-state-three-positions
 kind: assertion
 tag: compile-pin
 
 edge: asserts
 from: weaver-gate
-to: gate-channel-state-positions
+to: gate-channel-state-three-positions
 
 edge: grounds
-from: gate-channel-state-positions
+from: gate-channel-state-three-positions
 to: axiom-contract-is-a-complete-interface
 ```
 
@@ -467,13 +467,13 @@ value they do not choose. The field list is the floor's satellite, per section 6
 the demand stated here is what that satellite must carry.
 
 ```graph
-node: gate-instruction-fields-consumed
+node: gate-instruction-two-fields-consumed
 kind: assertion
 tag: review
 
 edge: asserts
 from: weaver-gate
-to: gate-instruction-fields-consumed
+to: gate-instruction-two-fields-consumed
 ```
 
 **The client socket is `SOCK_STREAM`, elected on its contract's framing.**
@@ -1482,8 +1482,10 @@ with the execution unanswered, so the harness meets the gate's death and
 closes the execution itself, as `weaver-admin-Spec` section 6.1 says. **Nor does it wait
 past the containment bound to deliver the answer of a call that ran**: where the channel
 takes no answer by then, this crate writes one `bounded_nondelivery` line to standard
-error, naming the exchange and what was undelivered, and exits as failed. An answer for a
-call of which nothing ran holds no such bound, and waits for the channel.
+error, naming the exchange and what was undelivered, and exits as failed. A call
+refused before its clock starts holds no such bound, and its answer waits for the
+channel. Once a runner call's clock has started, its answer holds the bound even where
+nothing was sent to the runner.
 
 **The shell starts in the uid's home with `HOME`, `PATH` and `TMPDIR` and no other variable.**
 This crate runs with the agent's environment, per `weaver-harness-Spec` section 2.2

@@ -17,7 +17,7 @@
 //! conforms: harness-dumpable-flag-cleared
 //! conforms: harness-binds-coordination-socket-first
 //! conforms: harness-loop-zero-takes-no-abstraction
-//! conforms: harness-threads-are-readers-only
+//! conforms: harness-spawns-no-thread
 //! conforms: harness-organ-forks-on-worker-lifetime-thread
 //! conforms: harness-internal-dependency-set
 //! conforms: harness-session-opens-at-enter
