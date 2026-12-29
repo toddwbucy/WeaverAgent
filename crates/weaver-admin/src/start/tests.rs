@@ -122,11 +122,11 @@ fn the_escalation_kills_a_holder_that_ignores_term() {
     let _ = child.wait();
 }
 
-/// **The escalation ends every holder**, per Spec section 3: two
-/// constituents holding the description, as a worker and a member do, are
-/// both signalled and the lock reads free. Perturbation: signal only the
-/// first holder the scan finds and the second keeps the lock, refusing
-/// `WorkerWouldNotExit`.
+/// **The escalation ends every holder**, per Spec section 3: three
+/// processes holding the description, as a worker, a member and a child of
+/// either do, are each signalled and the lock reads free. Perturbation:
+/// signal only the first holder the scan finds, and after both passes the
+/// third keeps the lock, refusing `WorkerWouldNotExit`.
 #[test]
 fn the_escalation_ends_every_holder() {
     if crate::test_isolation::isolated!(the_escalation_ends_every_holder) {
@@ -136,11 +136,12 @@ fn the_escalation_ends_every_holder() {
     let lock = take_run_lock(dir.0.as_path()).unwrap().unwrap();
     let mut first = holding_child(&lock);
     let mut second = holding_child(&lock);
+    let mut third = holding_child(&lock);
     drop(lock);
-    // Both stand-ins are found at the inherited run-lock descriptor.
+    // Every stand-in is found at the inherited run-lock descriptor.
     let mut found: Vec<i32> = holders(dir.0.as_path()).iter().map(|h| h.pid).collect();
     found.sort_unstable();
-    let mut expected = vec![first.id() as i32, second.id() as i32];
+    let mut expected = vec![first.id() as i32, second.id() as i32, third.id() as i32];
     expected.sort_unstable();
     assert_eq!(found, expected);
     escalate_within(
@@ -148,9 +149,10 @@ fn the_escalation_ends_every_holder() {
         Duration::from_secs(5),
         Duration::from_secs(5),
     )
-    .expect("both end");
+    .expect("all end");
     let _ = first.wait();
     let _ = second.wait();
+    let _ = third.wait();
     assert!(!run_lock_held(dir.0.as_path()).unwrap());
 }
 

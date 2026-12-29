@@ -1263,8 +1263,9 @@ held lock with an `l_pid` of `-1`, so this crate stats `run.lock` for its device
 inode, reads the pids of `/weaver.slice/weaver-<agent>.scope` and of every cgroup
 beneath it (section 6.1), and scans `/proc/<pid>/fd` of each for a descriptor referring
 to that file, root reading every table, its own process excluded, since it holds a
-descriptor of its own to read the lock. **No process outside the scope is looked at or
-signalled.** No process of the agent stands outside it (6.1, C2 and C4). **A descriptor
+descriptor of its own to read the lock. **This search looks at no process
+outside the scope, and none is signalled.** No process of the agent stands outside it
+(6.1, C2 and C4). **A descriptor
 is a holder only where its description holds the lock**: `/proc/<pid>/fdinfo/<n>` lists
 a description lock (`OFDLCK`) only on the descriptors sharing the description that took
 it, so a process with the file merely open, such as a concurrent `show` reading the
@@ -1281,6 +1282,7 @@ and stands nothing, and a process outside the agent that was handed the open fil
 root must not kill on the agent's word. The refusal says on standard error that
 something outside the agent holds the lock, to try again after a minute, and the command
 by which root finds the holder, `fuser -v` on the lock file.
+
 **An agent reported unloaded while any constituent still runs is the one report this
 verb must never produce**: where the lock is still held after the escalation, the verb
 refuses `WorkerWouldNotExit` and answers no state, which the rollback of this section
@@ -1299,6 +1301,7 @@ too, and a cgroup that does not empty within the containment bound refuses
 |---|---|
 | the record's intake (section 5), the connect and the answer together | 10 seconds |
 | the shell's binary asked for its applets | 10 seconds, then it is killed |
+| PID1's collection of an old scope that stands empty (6.1) | 10 seconds |
 | the request to PID1 and the move (6.1) | 10 seconds, then the helper is killed |
 | the save points and the other files read, hashed and written | none in time, only what the files hold |
 | an account's name looked up | none of this crate's: the C library's own, not measured |
