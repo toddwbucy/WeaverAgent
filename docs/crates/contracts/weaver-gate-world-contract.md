@@ -227,7 +227,12 @@ loop's to declare (the operator's ruling of 2026-12-02,
   loop's own number (`weaver-coordinator-loop-contract` section 2.2). A loop that broke answers `the agent's loop
   failed`, or the reason of what had halted the turn before it broke, such as the
   operator's stop or a refusal, and the agent serves the next request
-  (`weaver-coordinator-loop-contract` section 3.3, invariant 10).
+  (`weaver-coordinator-loop-contract` section 3.3, invariant 10). **An answer too long
+  for one message to the gate** answers `the answer is too long to send in one message`:
+  the turn closed clean, the record holds the answer whole, no part of it is sent, and
+  the agent serves the next request. At most 48,973 bytes of plain ASCII fit, fewer as
+  the run's name and the turn's number grow longer, and fewer where JSON escapes a
+  character.
 - `refused`, carrying `reason`: the request was refused and its work never ran, by
   section 2's rules or the agent's state. An agent whose loop broke and whose fresh copy
   did not start answers `the agent's loop did not start`, naming no turn, and tries once
