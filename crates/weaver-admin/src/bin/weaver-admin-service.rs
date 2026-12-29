@@ -1,5 +1,5 @@
 //! The service, `weaver-admin-service`, per `weaver-admin-operator-contract`
-//! section 8 and `weaver-admin-Spec` sections 1 and 2: admin's third binary,
+//! section 8 and `weaver-admin-Spec` sections 1 and 2: admin's second binary,
 //! kept standing by systemd under the weaver-admin account, which holds every
 //! agent's sudo rule and is every agent's trace's custodian. It answers the
 //! admin connector on one local socket. Version 1 carries four exchanges: the

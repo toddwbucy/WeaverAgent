@@ -1,6 +1,6 @@
 # weaver-gate / weaver-runner - contract
 
-**Status:** DRAFT, in act `act/runner` (the brief of 2026-12-19). The runner's account,
+**Status:** MERGED. In `main` and the source of truth. The runner's account,
 `weaver-<agent>-runner`, is a seventh account for each agent, on the operator's ruling
 of 2026-12-19: `create-agent.sh` makes it, admin stands the runner under it as it
 stands the state member, and it is in no other account's group and has no sudo.
@@ -9,6 +9,7 @@ stands the state member, and it is in no other account's group and has no sudo.
 **Document ID:** `weaver-gate-runner-contract`
 **Parent:** `weaver-gate-PRD` section 2, the agent-opened seam
 **Editorial:** Per the Working Rules.
+**Landing PR:** #858
 
 ---
 

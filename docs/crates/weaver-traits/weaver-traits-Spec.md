@@ -16,8 +16,7 @@ merged charter. Code is written against it under the gates of Working Process se
 Build instructions for `weaver-traits`: the module layout, the item signatures, the
 dependency set, and the elections a builder would otherwise have to invent. It is
 derived from `weaver-traits-PRD` and from every contract that draws this crate,
-which today is `weaver-harness-trace-contract` drawing the message model and
-nothing else.
+each drawing the message model: the trace, state, diagnostic and decode contracts.
 
 Level discipline, stated once. The charter says what the crate holds and why. This
 document says how it is represented, and it is the only kind of document in this
@@ -52,7 +51,7 @@ in prose.
 writes `weaver_traits::Message` rather than tracking module paths that exist for
 the author's convenience.
 
-    src/lib.rs          re-exports, and nothing else
+    src/lib.rs          module roots, re-exports and the compile pins of section 7
     src/message.rs      the message model, section 3
     src/tool.rs         the tool contract, section 5
     src/provider.rs     the provider contract, section 6, deferred
@@ -187,11 +186,9 @@ to: traits-non-exhaustive-per-charter
 
 ## 3. The message model
 
-Provider-agnostic conversation content, per charter section 3.3. It is one of
-the two definitions in this crate a merged contract draws, the message model
-by the trace contract and `tool-trait` by the harness-gate contract as of the
-tool workflow's opening, and its shape is fixed by what two consumers need:
-the harness assembles prompts from it, and the trace
+Provider-agnostic conversation content, per charter section 3.3. It is the one
+definition in this crate a merged contract draws, and its shape is fixed by what
+two consumers need: the harness assembles prompts from it, and the trace
 records `message.system`, `message.user`, `message.assistant`, and
 `message.tool_result` payloads
 carrying it, opaque to the recorder per `weaver-trace-PRD` section 3.
@@ -500,8 +497,8 @@ to: traits-tool-no-safety-classification
 ```
 
 
-**The tool taxonomy of `weaver-tools-vision` section 6 reaches this trait when the
-workflow charters it, and that section now cuts on two axes rather than one.** An action
+**The tool taxonomy of `weaver-tools-vision` section 6 reaches this trait, and that
+section now cuts on two axes rather than one.** An action
 is elected when the model emits it and autonomic when the loop fires it on a condition
 the loop set, and it is dispatched inward to an organ or outward through the gate.
 **This trait serves the elected and outward corner's registered services alone**: its
@@ -512,8 +509,7 @@ external,
 the gate being the agent's boundary, and the shell the gate runs per call is external
 with them. It is still outside this trait, being the gate's own verb dispatched directly
 with no table, and `weaver-gate` links no `weaver-traits`. The inward corners are function loops the
-harness runs beside its control loops and reach no trait here. Which shape the trait
-takes is still the workflow's question, and the classification no longer is.
+harness runs beside its control loops and reach no trait here.
 
 ## 6. The provider contract, deferred
 
@@ -583,7 +579,7 @@ how an absence becomes mechanical rather than remembered.
 - No `Default` on any type here: a doctest requiring `Message: Default` fails to
   compile. The day someone adds the derive that code starts compiling and the
   `compile_fail` test starts failing, which is the instrument firing.
-- No safety classification on the eventual tool trait, when that trait exists.
+- No safety classification on the tool trait.
 - The non-exhaustive elections of section 2, pinned from the outside: doctests
   matching `Role` and `ContentBlock` without a wildcard arm fail to compile,
   which is `#[non_exhaustive]` doing its work where a consumer would feel it.
@@ -605,8 +601,8 @@ a claim nothing runs.
 twenty-one carry a `grounds` edge and all four run to
 `axiom-floor-is-vocabulary-behavior-is-socket`. The other three axioms take
 nothing from this crate: it makes no claim about a turn key, it is not an organ,
-and the contracts that draw it draw the message model and the tool contract
-rather than anything this Spec settles about representing either. **The test
+and the contracts that draw it draw the message model
+rather than anything this Spec settles about representing it. **The test
 applied is whether the axiom
 is the reason the claim exists.** Remove the floor invariant and this crate has no
 reason to refuse an internal dependency, no reason to keep an async runtime out of
@@ -678,8 +674,9 @@ tags said no instrument stood, which is that rule's sighting, and the file's own
 header already called its tests the perturbation-verified tests of this section.
 What the act bought is the `Perturbation:` line each now carries: the tags were
 the clauses' error and the watches were owed rather than run. **That file holds
-five tests under four citations**, the fifth reading the role claim at the arm
-the identity door writes, and it now names its watch too.
+six tests under four citations**, the fifth reading the role claim at the arm
+the identity door writes and the sixth the `UnrecoveredCall` block, and each names
+its watch.
 
 **This crate has no threat walk of its own, and the absence is stated rather than
 left blank.** The security mechanisms this program relies on live where processes
@@ -734,10 +731,6 @@ to: traits-non-exhaustive-pinned-by-doctest
 
 Each names what settles it, and none is this Spec's to settle alone.
 
-- **The tool trait's shape.** Blocked, per section 5. Settled by the tool
-  workflow's charter pass, against the taxonomy the vision holds.
 - **The provider trait's signature, and whether the floor takes a second
   dependency.** Deferred, per section 6. Settled by the token workflow with a
   latency measurement on the decode path.
-- **The `ToolCall` and `ToolResultBlock` field lists.** Deferred with the tool
-  protocol, per section 3.

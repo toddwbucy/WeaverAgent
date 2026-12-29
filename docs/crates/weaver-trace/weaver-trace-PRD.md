@@ -483,8 +483,8 @@ event like every other, recorded whenever it occurs because a fault absent from 
 account would be the silently partial record this charter forbids. Weaver
 Web keys on it from the stream and comes back through the operator
 surface with a verb. Its payload names the raising organ and carries what that
-organ reported, and the case set behind it is deferred to the token workflow with
-the organs' own charters, per `weaver-spu-PRD` section 10.
+organ reported, and the case set behind it closed with the organs' own charters,
+per `weaver-spu-PRD` section 10.
 
 **Apex section 8's deterministic re-feed rests on five inputs, and since the
 trace act of 2026-08-02 they span two kinds of one turn rather than one
@@ -595,18 +595,18 @@ payload paths ride with them, per `weaver-harness-state-contract` section 2.
 **Which loop composed the run, and whether the state member stood, are two more and were
 left out.** Both decide what a record is a record of and neither is an election about
 what the model reports. The loop is the party that assembles every prompt the model
-sees. The deployed loop is compiled into the Rust worker, per `weaver-harness-Spec`
-section 6. Historical records may instead name a file read by the Python worker, retired
-on 2026-10-20 (#180). Two loops assemble different prompts from one declaration, so two
-records that do not say which loop composed them cannot be compared, and a reissue whose
-loop injects the session's past is not byte-comparable with a source whose loop did not,
-which is the finding of 2026-09-03 on issues #381 and #382. The state member's standing
-is the same shape one leg over: admin elects it from where a binary sits on disk, per
-issue #381, and no record said whether it stood, so a record taken with the member
-standing and one taken without are not comparable either. **From this act the `load`
-event names both**, the loop by the binary that ran it, with the wire file's path and
-digest where a serving run composes with a laid loop (a diagnostic run composes none and
-authors no `load`), and the
+sees. The deployed loop is the wire file laid in the agent's loop folder, run behind the
+harness's relay, per `weaver-harness-Spec` section 2.5. Historical records may instead
+name a file read by the Python worker, retired on 2026-10-20 (#180). Two loops assemble
+different prompts from one declaration, so two records that do not say which loop
+composed them cannot be compared, and a reissue whose loop injects the session's past is
+not byte-comparable with a source whose loop did not, which is the finding of 2026-09-03
+on issues #381 and #382. The state member's standing is the same shape one leg over:
+admin elects it from where a binary sits on disk, per issue #381, and no record said
+whether it stood, so a record taken with the member standing and one taken without are
+not comparable either. **From this act the `load` event names both**, the loop by the
+binary that ran it, with the wire file's path and digest where a serving run composes
+with a laid loop (a diagnostic run composes none and authors no `load`), and the
 member not by that election but by whether its end arrived on the enter, which is the
 harness's own knowledge whatever admin decided from. **The loop's settings are one more
 such fact**, on the operator's ruling of 2026-10-02 on issue #1: the loop's

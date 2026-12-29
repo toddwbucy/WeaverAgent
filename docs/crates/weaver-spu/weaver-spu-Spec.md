@@ -16,10 +16,10 @@ Code is written against it under the gates of Working Process section 6.
 Build instructions for `weaver-spu`: the binary's layout, the two channel ends
 it holds, the residency mechanics, the decode submodule's interior, the family
 libraries' shape, and the elections a builder would otherwise invent. It is
-derived from `weaver-spu-PRD` and from the two contracts this crate is party
-to, `weaver-harness-spu-contract` and `weaver-harness-spu-decode-contract`,
-together with `weaver-organ-channel`, the drawn material the first of them
-draws.
+derived from `weaver-spu-PRD` and from the contracts this crate is party
+to, `weaver-harness-spu-contract`, `weaver-harness-spu-decode-contract` and
+`weaver-harness-spu-classify-contract`, together with `weaver-organ-channel`,
+the drawn material the first of them draws.
 
 Level discipline. The charter says what the crate needs and why. This document
 says how it is represented, and per gate G2 it elects against grounds the
@@ -95,14 +95,14 @@ to: axiom-floor-is-vocabulary-behavior-is-socket
 **Layout.** The crate is the umbrella's substrate, per charter section 2: the
 family libraries and the socket presentation, with each semantic domain in its
 own submodule. One submodule exists. The rows below are read from
-`crates/weaver-spu` rather than kept beside it: twenty-five modules under `src`,
-the seven family modules standing on one line here, with the build script and the
-kernels directory. The test targets are section 1.2's and are not repeated here.
-**Nothing holds this table to the tree**, and it drifted to two paths no file
-answered to and six unlisted modules before the reading of 2026-09-15. The walk
-that would catch the next drift belongs beside the fixture surface's own, which
-section 1.2 names, and is not bought here, so a reader wanting the rows current
-takes the walk rather than trusting them.
+`crates/weaver-spu` rather than kept beside it: the modules under `src` other
+than the STE100 duty's and the test modules, the family modules standing on one
+line here, with the build script and the kernels directory. The test targets are section
+1.2's and are not repeated here. **Nothing holds this table to the tree**, and it
+drifted to two paths no file answered to and six unlisted modules before the reading of
+2026-09-15. The walk that would catch the next drift belongs beside the fixture
+surface's own, which section 1.2 names, and is not bought here, so a reader wanting the
+rows current takes the walk rather than trusting them.
 
     src/lib.rs                  the module declarations, and the lib target the
                                 doctest instruments run under
@@ -117,18 +117,29 @@ takes the walk rather than trusting them.
     src/readout.rs              the residual tap and its reduction, section 7
     src/sampling.rs             the carried set, its ranges, and the session
                                 parameters' dispositions, section 8
+    src/artifact/directory.rs   a GGUF file's metadata and tensor directory
+    src/devices.rs              the admission judgments that read the process
+                                environment or the driver, section 3
+    src/division.rs             the even layer split of a multi-device GGUF load
+    src/room.rs                 room per device for a GGUF artifact
+    src/placement.rs            placement facts on the decode owner
+    src/emission.rs             the emission's text from its bytes, section 6
+    src/lora/                   the adapter request, its preflight and the
+                                placement observer
     src/family/mod.rs           the family surface and its registry, section 5
     src/family/rendered.rs      a render, its spans of outside text and the pieces the
                                 tokenizer takes, section 5
     src/family/recorded.rs      a recorded render's markers, read by the recorded
                                 identifiers, section 4.6
-    src/family/<name>.rs        one module per family, seven of them, template
-                                and parsing
+    src/family/<name>.rs        one module per family
     src/decoder/mod.rs          the decode submodule, section 4
     src/decoder/session.rs      the resident session and its append path
     src/decoder/backend.rs      the backend seam, GGUF and native as peers
     src/decoder/gguf.rs         the GGUF backend
     src/decoder/gguf_tap.rs     the GGUF tap, the readout's one unsafe surface
+    src/decoder/gguf/theta.rs   the `engine` and `device` blocks on GGUF,
+                                sections 3.1.1 and 3.1.2
+    src/decoder/scales.rs       one context per adapter scale
     src/decoder/native.rs       the candle-native backend
     src/decoder/native_pair.rs  the native forward sharded across two devices
     src/gpu/mod.rs              the device queries the admission judgment reads,
@@ -152,8 +163,9 @@ exempted, an exemption being a hole where a reading is an answer, and until rele
 nothing reads its standing, the census that read it having retired on 2026-09-27.
 
 **`src/bin/classify.rs` is a second `[[bin]]` target, and `spu-one-binary` above
-reads as one.** The manifest declares two, and section 11 states the second in
-prose, so this table and the clause that opens this section disagree. **This act
+reads as one.** The manifest declares more than one, and section 11 states the
+classify arm's in prose, so this table and the clause that opens this section
+disagree. **This act
 reads the layout and does not re-cut the record**, because which way the clause
 settles is not a layout reading: narrowed to the serving binary it leaves the
 classify arm as a declared second target, retired it takes with it whatever the
@@ -161,12 +173,10 @@ record was buying, which on the prose beside it is that nothing links this crate
 rather than that one target exists. The second moves the record set and the
 counts section 10 states. The finding is at
 `docs/project/audit-2026-09-14-the-corpus-against-v5.md` under the heading on a
-manifest tag its own manifest falsifies. **The sharper half is that the
-instrument does not exist**: the manifest's own comment says a manifest test
-checks for exactly one `[[bin]]` target and `crates/weaver-spu/tests/manifest.rs`
-checks nothing of the kind, which is the unenforced-read-as-enforced conversion
-apex section 11 warns against. That comment and that file are the crate's to
-answer, as is `src/lib.rs`'s header, which states the claim a third time.
+manifest tag its own manifest falsifies. **The instrument
+that stands pins the declared set of bins**, in
+`crates/weaver-spu/tests/manifest.rs`, and not one target, while `src/lib.rs`'s
+header still cites `spu-one-binary`.
 
 **A later operation type is a sibling of `decoder/`, in its own process.**
 Per charter section 13.1 the encoder and the other operation types arrive as

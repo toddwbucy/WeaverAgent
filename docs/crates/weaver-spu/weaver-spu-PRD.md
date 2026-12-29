@@ -1,11 +1,10 @@
 # weaver-spu - PRD (crate charter)
 
-**Status:** MERGED. In `main` and the source of truth. It is chartered to the
-end of the lifecycle workflow, an agent loaded, idle, and traced, and its remaining
-sections arrive with the token workflow, gate to harness to SPU and back. **Half
-chartered by ruling rather than incomplete:** a crate is chartered workflow by workflow
-and this crate's part in the workflow now finishing is one thing, admitting a model and
-later releasing it.
+**Status:** MERGED. In `main` and the source of truth. It was first chartered to the
+end of the lifecycle workflow, an agent loaded, idle, and traced, and its later
+sections arrived with the token workflow and the acts after it. **Chartered by ruling
+workflow by workflow:** this crate's part in the lifecycle workflow is one thing,
+admitting a model and later releasing it.
 
 **Date filed:** 2026-07-31
 **Document ID:** `weaver-spu-PRD`
@@ -19,10 +18,11 @@ later releasing it.
 ## 0. What this document is
 
 The charter of the crate that holds the model on the device. It is drafted together with
-`weaver-harness-spu-contract`, which governs the residency seam, the first of the two
+`weaver-harness-spu-contract`, which governs the residency seam, the first of those
 this crate holds, and neither is complete without the other. The token seam arrived with
-the decoder cut of 2026-08-02 under `weaver-harness-spu-decode-contract`, and section 6
-carries both.
+the decoder cut of 2026-08-02 under `weaver-harness-spu-decode-contract`, the label seam
+with the classifier act under `weaver-harness-spu-classify-contract`, and section 6
+carries all three.
 
 Level discipline, stated once. This document carries what the crate needs and why,
 including the order in which it admits and releases, because that order is this crate's
@@ -30,17 +30,18 @@ own work rather than a wire agreement. What crosses the seam, what it means, and
 fails is the contract's. How any of it is represented is the Spec's and appears in
 neither.
 
-**What this charter reaches, and what it holds open.** It reaches the two exchanges the
-enter and leave directives of `weaver-admin-harness-contract` section 3 fan out into,
-the residency those exchanges move between, and the process facts a charter has to state
-before another crate can build against it. It does not reach the decode seam or anything
-crossing it, sessions, turn processing, measurement payloads, residual readout,
-sampling, or the fault cases this crate raises. Each of those is named as
-deferred in section 8 or as a cell in section 10 rather than left out, because an
-omission and a deferral read alike to a later reader and only one of them is a decision.
+**What this charter reached first, and what later acts added.** The first pass reached
+the two exchanges the enter and leave directives of `weaver-admin-harness-contract`
+section 3 fan out into, the residency those exchanges move between, and the process
+facts a charter has to state before another crate can build against it. It did not reach
+the decode seam or anything crossing it, sessions, turn processing, measurement
+payloads, residual readout, sampling, or the fault cases this crate raises. Each of
+those was named as deferred in section 8 or as a cell in section 10 rather than left
+out, because an omission and a deferral read alike to a later reader and only one of
+them is a decision. Sections 13 to 15 charter them now, with the classify submodule.
 
-The test that drew the line is mechanical. A clause not needed to make enter and leave
-true is out of this pass.
+The test that drew that line was mechanical. A clause not needed to make enter and leave
+true was out of that pass.
 
 ```graph
 node: weaver-spu
@@ -130,8 +131,7 @@ the cache.** **The harness owns the flush decision,** per `weaver-harness-PRD` s
 2, so flushed on the harness's terms is an obligation of the seam rather than a policy
 this crate elects. **The harness is forbidden to touch it,** holds no handle to it, and
 so cannot protect or corrupt any region of it. What this pass does not state is how a
-flush is expressed on the wire, which belongs to the decode seam and is deferred with
-it.
+flush is expressed on the wire, which belongs to the decode seam and its contract.
 
 **A live restore of state is a flush trigger**, on the operator's ruling of
 2026-10-02 on
@@ -483,8 +483,8 @@ one of the two properties of an organ, and the property does not bend. Both exch
 chartered here are opened by the harness. The direction this crate opens is the fault it
 raises, which reaches the record through the harness as author, written as the `fault`
 event of `weaver-trace-PRD` section 3.1 per the fault-carrier ruling of 2026-08-01, and
-the case set for it is deferred with a named exit in section 10. A reader should not
-take a half-chartered direction for an absent one.
+the case set for it is closed, as section 10 records. A reader should not take a
+half-chartered direction for an absent one.
 
 **One channel carries the organ's traffic, and decode does not share it.** Apex section
 5.4 names a two-initiator channel, singular, and `weaver-types-PRD` section 2.3 has
@@ -709,9 +709,9 @@ organs owing an enumeration. Section 13.10 carries it, the token workflow's
 act having chartered the run this crate's faults occur in, and the remaining
 two organs landed in the same workflow's gate act of 2026-08-02, the gate's
 at `weaver-gate-PRD` section 13.4 and the harness's at `weaver-harness-PRD`
-section 5, which closed the set across all three. What remains is the payload's
-shape, which the trace act elects against the closed set rather than against
-a guess, and that is the trace's work rather than a cell of this charter's.
+section 5, which closed the set across all three. The payload's shape is elected
+against the closed set at `weaver-types-Spec` section 4.2, and it is no cell of this
+charter's.
 
 **Device-state reporting, which the old tree answers in a way this corpus has not ruled
 on.** That tree read free memory from the device driver through a command-line tool and
@@ -1192,8 +1192,8 @@ the diagnostic-Spec's and lands with the code act, named there as owed.
 
 An overflow is a typed refusal on the exchange rather than a fault, and a
 death is observed through closure rather than reported, both per the
-contracts. The gate's cases arrive with its turn direction, and the
-corpus-wide case set closes there, per section 10.
+contracts. The gate's cases are `weaver-gate-PRD` section 13.4's, and the
+corpus-wide case set is closed, per section 10.
 
 ### 13.11 The probability field
 

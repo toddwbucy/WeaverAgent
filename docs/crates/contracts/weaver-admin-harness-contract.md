@@ -23,10 +23,10 @@ party may open an exchange by the channel's mechanics, and the two-initiator cha
 what makes admin an organ: an organ owns a domain and holds a two-initiator channel with
 the harness, both properties and not either, and admin owns the lifecycle domain. The
 property is the channel's rather than the exchange census's, the same reading the
-half-chartered organ seams take, so the census standing at six exchanges since the join
-exchange of the lifecycle act (2026-10-09), all admin's since the fault-carrier ruling
-of 2026-08-01 rerouted the fault to the stream, retires no half of what makes admin an
-organ. The invariant is authored in the apex and this document is downstream of it.
+half-chartered organ seams take, so section 3's census, all admin's since the
+fault-carrier ruling of 2026-08-01 rerouted the fault to the stream, retires no half of
+what makes admin an organ. The invariant is authored in the apex and this document is
+downstream of it.
 
 **Two layers meet in this document and the boundary between them is a draw.** Sections 1
 and 2 draw `weaver-organ-channel`, which states the channel mechanics once for every
@@ -69,8 +69,7 @@ and nothing of it is restated here.
 
 One fact of this seam lands at that layer. Either party may open an exchange on this
 channel, the census of chartered exchanges is section 3's, and every one of them is
-admin's today, per the fault-carrier ruling of 2026-08-01, and the census is six since
-the join exchange of the lifecycle act (2026-10-09).
+admin's today, per the fault-carrier ruling of 2026-08-01.
 
 ## 2. The channel
 
@@ -699,11 +698,9 @@ same fact was a channel earning nothing.
 **A fault the worker does not survive is not a `fault` event.** Death is observed
 through closure per section 4, and the harness does not report its own death.
 
-**The fault's case set is open with a defined exit.** The candidates named so far
-originate in the SPU and reach the record through the harness as author. The set
-closes when the organs that can raise a fault have charters naming what they raise,
-and the first of those is `weaver-spu-PRD`. This document binds nothing of it, the
-shape now being the event kind's, per `weaver-trace-PRD` section 3.1.
+**The fault's case set is closed**, as `weaver-types-Spec` section 6 records. A fault
+reaches the record through the harness as author. This document binds nothing of the
+set, the shape being the event kind's, per `weaver-trace-PRD` section 3.1.
 
 **Handles cross once, in the enter exchange, under either kind.** None is
 re-sent, revoked, or replaced. A harness that needs a handle it was not given

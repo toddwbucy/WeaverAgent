@@ -3,7 +3,7 @@
 **Status:** MERGED. In `main` and the source of truth, per the human's ruling
 of 2026-08-01 that a document on `main` is merged and not a draft. It reaches the
 lifecycle half of this crate, the hook the enter and leave directives raise and
-lower. The exchanges that carry work arrive with the token workflow.
+lower, and the exchanges that carry work, at section 13.
 
 **Date filed:** 2026-07-31
 **Document ID:** `weaver-gate-PRD`
@@ -29,10 +29,11 @@ appears in neither.
 the enter and leave directives of `weaver-admin-harness-contract` section 3 fan out
 into on this seam, the hook those exchanges raise and lower, the boundary predicate at
 the client socket, and the process facts a charter has to state before another crate
-can build against it. It does not reach the traffic: the turn exchanges this crate
-will open toward the harness, the framing a client speaks at the socket, streaming,
-backpressure, drain on stop, or the fault cases a running hook raises.
-Each of those is named as deferred in section 8 or as a cell in section 10 rather than
+can build against it. Section 13 reaches the traffic: the turn exchanges this crate
+opens toward the harness, drain on stop, and the fault cases a running hook raises.
+The framing a client speaks at the socket is `weaver-gate-world-contract`'s. It does
+not reach streaming or backpressure.
+Each of those two is named as deferred in section 8 rather than
 left out, because an omission and a deferral read alike to a later reader and only one
 of them is a decision. Cancellation stood in this list from the drafting until
 2026-09-22 while neither section named it, a gap `weaver-gate-Spec` section 7
@@ -96,14 +97,13 @@ the ability to refer, which is the smallest thing that answers the need.
 organ test of apex section 5.4 is a domain and a two-initiator channel with the
 harness, both properties and neither alone, and this crate passes it: its domain is
 the agent's external boundary, the crossing that brackets every turn, and its channel
-with the harness has two initiators, this pass chartering the direction the harness
-opens and the turn direction arriving with the token workflow, the same half-chartered
-shape the SPU carries. What the demotion kills is the acquired-parts argument, protocol
-termination and authentication and translation as future member crates, so the root
-has no members, which the Document Format's membership rule names as the ordinary
-state of a root whose members have not been discovered. Admin brackets the
-run and this crate brackets the turn, the same mechanism pointed at two scopes, and
-neither is a member of the domain it borders.
+with the harness has two initiators, the harness opening the lifecycle direction and
+this crate the turn direction of section 13. What the demotion kills is the
+acquired-parts argument, protocol termination and authentication and translation as
+future member crates, so the root has no members, which the Document Format's
+membership rule names as the ordinary state of a root whose members have not been
+discovered. Admin brackets the run and this crate brackets the turn, the same
+mechanism pointed at two scopes, and neither is a member of the domain it borders.
 
 **It writes nothing.** The harness is the sole writer of the trace, and both of a
 turn's crossings are witnessed by the harness's authorship, the open off the inbound
@@ -310,9 +310,8 @@ sent only after all of them are closed, which the egress ruling of 2026-08-07 tu
 from one into two: a stopped answered with the agent-opened seam still reachable
 would tell the harness the boundary is down while a door still stands, which is the
 same half-open the raise refuses in the other direction. What happens to a connection
-accepted and in flight at that moment is drain, and drain is the token workflow's,
-deferred in section 8, and it reaches both seams for the same reason the close does.
-In this pass no traffic exists, so closed is the whole of it.
+accepted and in flight at that moment is drain, which section 13.3 states, and it
+reaches both seams for the same reason the close does.
 
 **Never outliving.** A gate process never outlives the worker interior it protects,
 per apex section 6. The mechanism this pass states is the channel: the pair closes
@@ -358,7 +357,7 @@ tag: socket
 **The contract's name stands as filed.** The Format names a contract for its parties,
 initiator first, and the harness initiates the governed signals: the data flows
 inward, the ask flows outward, and the name follows the ask. The open-items note that
-the direction was unsettled settles with this act. When the token workflow adds
+the direction was unsettled settles with this act. With the token workflow's
 gate-opened turn exchanges the channel carries two initiators and the name does not
 change, because the name records the governed signal's initiator and not the traffic's
 direction.
@@ -546,8 +545,7 @@ open-items entry on this contract's name settled with the name standing as filed
 
 ## 12. Children
 
-Specs to be written against this charter once the PRD set is ratified. Named so the
-set is bounded, not drafted here, and incomplete for the same reason the charter is.
+`weaver-gate-Spec` is written against this charter. It covers these, among others:
 
 - The hook, covering the bind, the instruction's resolution, the predicate, and the
   refusal set.
@@ -590,7 +588,8 @@ opacity rule is the same on both legs and so is the retention rule: octets in
 order, nothing read, nothing kept past the answer. What differs is only which
 side opens, which is the axis section 2 draws. The exchanges this leg carries,
 how a tool is addressed among several, and what a tool's death mid-call means
-are the tool workflow's to charter, and nothing is shaped here ahead of it.
+are not shaped here: they are `weaver-harness-gate-contract` section 2's and
+`weaver-gate-runner-contract`'s.
 
 ### 13.2 Concurrency, and where it resolves
 

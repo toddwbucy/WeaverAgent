@@ -26,9 +26,9 @@ script's output.
 
 **No system prompt passes the gate** (weaver-gate-world-contract section 2, the
 operator's ruling of 2026-12-02): every `system` line is refused from every dialer,
-and the prompt enters state through admin's `seed` verb, from a root shell or
-admin-con (deploy/HowToDeployANewAgent.md section 4). The `--system` flag that sent
-the prompt draft as the seeding turn retired with it, and is refused by name.
+and the prompt enters state through admin's `install-state` verb, from a root
+shell or admin-con (deploy/HowToDeployANewAgent.md section 4). The `--system` flag that
+sent the prompt draft as the seeding turn retired with it, and is refused by name.
 """
 import json
 import os
