@@ -342,6 +342,8 @@ fn an_acknowledgement_finishes_only_on_its_number_and_digest() {
         schema_refused: None,
         append: None,
         filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
     };
     let finished = |dir: &std::path::Path| {
         std::fs::read_dir(dir)
@@ -528,6 +530,8 @@ fn a_landing_the_schema_refuses_poisons_nothing() {
         schema_refused: None,
         append: None,
         filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
     };
     let (mut ours, _theirs) = std::os::unix::net::UnixStream::pair().expect("pair");
     let mut reader = LineReader::new(&mut ours);
@@ -581,6 +585,8 @@ fn a_landing_that_fails_refuses_every_later_snapshot() {
         schema_refused: None,
         append: None,
         filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
     };
     answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
         .expect("before any failed landing the snapshot answers");
@@ -661,6 +667,8 @@ fn a_part_refused_at_landing_refuses_every_later_snapshot() {
         schema_refused: None,
         append: None,
         filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
     };
     land_or_note(
         &mut custody,
@@ -728,6 +736,8 @@ fn a_snapshot_past_the_bound_answers_nothing_and_leaves_no_part() {
         schema_refused: None,
         append: None,
         filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
     };
     let answered = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
         .expect("at the standing bound the snapshot answers");
@@ -777,6 +787,8 @@ fn a_snapshot_under_a_refused_schema_answers_nothing() {
         schema_refused: Some("query-refused: wipe".into()),
         append: None,
         filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
     };
     let refused = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
         .expect_err("under a refused schema the snapshot answers nothing");
@@ -968,6 +980,8 @@ fn a_snapshot_over_a_run_past_the_bound_answers_nothing() {
         schema_refused: None,
         append: None,
         filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
     };
     let refused = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
         .expect_err("a run past 128 bytes answers nothing");
@@ -1214,6 +1228,8 @@ fn a_written_value_reads_back_through_the_member_byte_for_byte() {
         schema_refused: None,
         append: None,
         filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
     };
     let read = |custody: &mut Custody<'_>, key: &str| {
         answer_frame(&Ask::Read { key: key.into() }, custody).expect("answers")
@@ -1323,6 +1339,8 @@ fn an_appends_outcome_is_held_for_its_ask_and_read_once() {
         schema_refused: None,
         append: None,
         filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
     };
     let append = |sequence: i64, name: &str, values: &str| weaver_state::Distillate {
         carried: Vec::new(),
@@ -1453,6 +1471,8 @@ fn the_restored_answer_names_the_queries_and_no_bad_row_is_saved() {
             schema_refused: None,
             append: None,
             filter: weaver_state::RuleHolding::default(),
+            keeping: None,
+            landed: None,
         };
         let restored = one_line_of(answer_frame(&Ask::Restored, &mut custody).expect("answers"));
         let saved = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody);
@@ -1550,6 +1570,8 @@ fn a_query_answer_carries_its_mark_beside_the_value() {
         schema_refused: None,
         append: None,
         filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
     };
     let ask = |custody: &mut Custody<'_>, name: &str| {
         one_line_of(
@@ -1647,6 +1669,8 @@ fn an_engine_refusal_answers_on_the_seam_and_a_full_answer_is_one_line() {
         schema_refused: None,
         append: None,
         filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
     };
     let query = |custody: &mut Custody<'_>, name: &str, params| {
         answer_frame(
@@ -1762,6 +1786,8 @@ fn a_filtered_ask_is_answered_against_the_lines_before_it() {
         schema_refused: None,
         append: None,
         filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
     };
     let ask = |ordinal: u64, acknowledged: u64| {
         format!(
@@ -1838,6 +1864,8 @@ fn through_does_not_move_past_a_line_not_landed() {
             schema_refused: None,
             append: None,
             filter,
+            keeping: None,
+            landed: None,
         };
         let line = weaver_state::parse_distillate(&tool_frame(5, "7")).expect("parses");
         land_or_note(&mut custody, &line);
@@ -1881,3 +1909,7 @@ fn a_burst_of_whole_frames_is_taken_and_one_frame_past_the_bound_ends_the_channe
     assert_eq!(run(frame(bound), 1).0, 1, "a frame at the bound");
     assert_eq!(run(frame(bound + 1), 1).0, 0, "one byte past it");
 }
+
+#[cfg(feature = "sqlite")]
+#[path = "tests/changes.rs"]
+mod changes;

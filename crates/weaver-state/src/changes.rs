@@ -33,6 +33,10 @@ use nix::fcntl::OFlag;
 use nix::sys::stat::Mode;
 use sha2::Digest;
 
+mod keeping;
+
+pub use keeping::{Keeping, Landed, Wanted};
+
 /// **The longest change the file holds.** A change is the line the tee
 /// brought, so this is the largest frame the member reads from the tee:
 /// `LineReader::FRAME_BOUND` in the member's binary, which the library
@@ -50,6 +54,9 @@ pub const HEADER_BYTES: u64 = MARK_AT + 40;
 /// Where the mark stands, inside the drive's first sector, which a drive
 /// writes whole.
 const MARK_AT: u64 = 73;
+
+/// What a file's name begins with while it is being made.
+const MADE: &str = ".new-";
 
 const MAGIC: [u8; 8] = *b"WVCHG\0\0\x01";
 
@@ -194,6 +201,8 @@ pub struct ChangesWriter {
 impl ChangesWriter {
     /// Create the file, never over another, write its header and sync the
     /// file and the room, so that the file stands before a change joins it.
+    /// **It is made under a name of its own and then given the finished one**,
+    /// so a power cut leaves no file with half a header.
     pub fn begin(
         room: BorrowedFd<'_>,
         name: &str,
@@ -209,9 +218,12 @@ impl ChangesWriter {
         drive: impl FnOnce(File) -> D,
     ) -> Result<ChangesWriter, ChangesFault> {
         checked_name(name)?;
+        let made = format!("{MADE}{name}");
+        // What a begin that was cut off left behind.
+        remove(room, &made)?;
         let fd = nix::fcntl::openat(
             room,
-            name,
+            made.as_str(),
             OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_EXCL | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC,
             Mode::S_IRUSR | Mode::S_IWUSR,
         )
@@ -222,14 +234,25 @@ impl ChangesWriter {
                 .map_err(|e| ChangesFault::new(name, format!("write header: {e}")))?;
             file.sync_all()
                 .map_err(|e| ChangesFault::new(name, format!("sync: {e}")))?;
-            nix::unistd::fsync(room)
-                .map_err(|e| ChangesFault::new(name, format!("sync room: {e}")))?;
-            Self::start(name, drive(file), HEADER_BYTES)
+            // The link refuses a name that stands.
+            nix::unistd::linkat(
+                room,
+                made.as_str(),
+                room,
+                name,
+                nix::fcntl::AtFlags::empty(),
+            )
+            .map_err(|e| ChangesFault::new(name, format!("name: {e}")))?;
+            // The removal below syncs the room, the new name with it.
+            let started =
+                remove(room, &made).and_then(|()| Self::start(name, drive(file), HEADER_BYTES));
+            if started.is_err() {
+                let _ = remove(room, name);
+            }
+            started
         })();
-        // A file this call created and could not finish is taken away, so
-        // the name is free to be begun again. The first fault is the answer.
         if outcome.is_err() {
-            let _ = remove(room, name);
+            let _ = remove(room, &made);
         }
         outcome
     }

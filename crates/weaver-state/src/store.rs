@@ -915,7 +915,11 @@ pub enum Restored {
 /// table and nothing was refused**: a list of each row's [`RowIdentity`], or
 /// `{"refused":"<name>"}` for the first row that does not prove. The
 /// answer of a schema without the table is as it was.
-pub fn render_restored_answer(restored: &Restored, queries: &RowQueries) -> String {
+pub fn render_restored_answer(
+    restored: &Restored,
+    queries: &RowQueries,
+    landed: Option<&crate::changes::Landed>,
+) -> String {
     let mut body = match restored {
         Restored::Lineage { digest, stamp } => serde_json::json!({"lineage": {
             "digest": digest,
@@ -927,6 +931,15 @@ pub fn render_restored_answer(restored: &Restored, queries: &RowQueries) -> Stri
         Restored::Refused(reason) => serde_json::json!({"refused": reason}),
     };
     if !matches!(restored, Restored::Refused(_)) {
+        // What the load landed over it from the changes file, per
+        // `weaver-state-Spec` section 3.1.
+        if let Some(landed) = landed {
+            body["changes"] = serde_json::json!({
+                "run": landed.run,
+                "count": landed.changes,
+                "sequence": landed.sequence,
+            });
+        }
         match queries {
             RowQueries::Undeclared => {}
             RowQueries::Proved(held) => {
