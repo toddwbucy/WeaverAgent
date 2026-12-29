@@ -25,14 +25,16 @@
 /var/lib/weaver-agent/[^/]+/home(/.*)?		gen_context(system_u:object_r:weaver_home_t,s0)
 /var/lib/weaver-agent/[^/]+/weaver-[^/]+/state(/.*)?		gen_context(system_u:object_r:weaver_room_t,s0)
 /var/lib/weaver-agent/[^/]+/weaver-[^/]+/state/[^/]+\.sock	-s	gen_context(system_u:object_r:weaver_run_t,s0)
-/var/lib/weaver-agent/[^/]+/weaver-[^/]+/(admin|worker|state|runner)\.log	--	gen_context(system_u:object_r:weaver_log_t,s0)
+/var/lib/weaver-agent/[^/]+/weaver-[^/]+/state/state\.log	--	gen_context(system_u:object_r:weaver_log_t,s0)
+/var/lib/weaver-agent/[^/]+/weaver-[^/]+/(admin|worker|runner)\.log	--	gen_context(system_u:object_r:weaver_log_t,s0)
 
 # The same folders where the setup keeps them on the system's own disk.
 /srv/weaver-state(/.*)?		gen_context(system_u:object_r:weaver_territory_t,s0)
 /srv/weaver-state/[^/]+/home(/.*)?		gen_context(system_u:object_r:weaver_home_t,s0)
 /srv/weaver-state/[^/]+/weaver-[^/]+/state(/.*)?		gen_context(system_u:object_r:weaver_room_t,s0)
 /srv/weaver-state/[^/]+/weaver-[^/]+/state/[^/]+\.sock	-s	gen_context(system_u:object_r:weaver_run_t,s0)
-/srv/weaver-state/[^/]+/weaver-[^/]+/(admin|worker|state|runner)\.log	--	gen_context(system_u:object_r:weaver_log_t,s0)
+/srv/weaver-state/[^/]+/weaver-[^/]+/state/state\.log	--	gen_context(system_u:object_r:weaver_log_t,s0)
+/srv/weaver-state/[^/]+/weaver-[^/]+/(admin|worker|runner)\.log	--	gen_context(system_u:object_r:weaver_log_t,s0)
 
 # The service's socket and each agent's folders of sockets and locks.
 /run/weaver\.run(/.*)?		gen_context(system_u:object_r:weaver_run_t,s0)

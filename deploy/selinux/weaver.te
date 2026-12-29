@@ -152,8 +152,9 @@ allow weaver_agent_t weaver_loop_t:process2 { nnp_transition nosuid_transition }
 files_pid_filetrans(weaver_admin_t, weaver_run_t, { dir file sock_file })
 filetrans_pattern(weaver_admin_t, weaver_territory_t, weaver_log_t, file, "admin.log")
 filetrans_pattern(weaver_admin_t, weaver_territory_t, weaver_log_t, file, "worker.log")
-filetrans_pattern(weaver_admin_t, weaver_territory_t, weaver_log_t, file, "state.log")
 filetrans_pattern(weaver_admin_t, weaver_territory_t, weaver_log_t, file, "runner.log")
+filetrans_pattern(weaver_admin_t, weaver_territory_t, weaver_room_t, dir, "state")
+filetrans_pattern(weaver_admin_t, weaver_room_t, weaver_log_t, file, "state.log")
 filetrans_pattern(weaver_state_t, weaver_room_t, weaver_run_t, sock_file)
 
 ########################################

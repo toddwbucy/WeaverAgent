@@ -1407,6 +1407,11 @@ elif name == 'sudo':
         assert file.is_relative_to(root), file
         sys.exit(subprocess.run(['/usr/bin/' + op, *rest[:-1], str(file)]).returncode)
     elif op in ('semodule', 'restorecon'): sys.exit(selinux_tool(op, rest))
+    elif op == 'sha256sum':
+        # Root's digest of a file under the fixture (deploy/selinux.sh).
+        file = pathlib.Path(mapped(rest[-1]))
+        assert file.is_relative_to(root), file
+        sys.exit(privileged([file], lambda: subprocess.run(['/usr/bin/sha256sum', '--', str(file)]).returncode))
     elif (op == 'test' and not identity and os.environ.get('FIXTURE_SELINUX') and rest[:1] == ['-e']
           and not pathlib.Path(mapped(rest[-1])).is_relative_to(root)):
         # **Root's look for a folder of ours** (label_selinux), a path of the
@@ -14934,7 +14939,7 @@ class ProgramCheckTests(unittest.TestCase):
         self.assertEqual(sorted((s, p) for s, p, _, _ in pc.GUARDED),
                          [("decommission.sh", "nvcc"), ("decommission.sh", "rustup"), ("selinux.sh", "make"),
                           ("selinux.sh", "restorecon"), ("selinux.sh", "restorecon"), ("selinux.sh", "rpm"),
-                          ("selinux.sh", "selinuxenabled"), ("selinux.sh", "selinuxenabled"),
+                          ("selinux.sh", "selinuxenabled"),
                           ("selinux.sh", "semodule"), ("selinux.sh", "semodule"), ("selinux.sh", "semodule")])
         self.assertFalse({"nvcc", "rustup", *selinux} & programs)
         with tempfile.TemporaryDirectory() as scratch:
@@ -16777,10 +16782,11 @@ class SelinuxModuleTests(unittest.TestCase):
         return where
 
     def sourced(self, program, path, **env):
-        """PROGRAM under deploy/selinux.sh, root's steps run as they stand."""
+        """PROGRAM under deploy/selinux.sh, root's steps run as they stand,
+        its PREFIX the folder CALLS lies in."""
         text = (f"set -euo pipefail\nsource {shlex.quote(str(DEPLOY / 'admin-service.sh'))}\n"
                 f"source {shlex.quote(str(DEPLOY / 'selinux.sh'))}\n"
-                'admin_root() { "$@"; }\n' + program)
+                'admin_root() { "$@"; }\nPREFIX=${CALLS%/*}\n' + program)
         return subprocess.run([shutil.which("bash", path=BOX_PATH), "-c", text],
                               env={**os.environ, "PATH": path, **env}, text=True, capture_output=True, timeout=60)
 
@@ -16843,12 +16849,13 @@ class SelinuxModuleTests(unittest.TestCase):
         loaded first and then each path that stands labelled**
         (`weaver-admin-Spec` section 12, deploy/selinux.sh): a failing
         semodule or restorecon answers non-zero. Perturbations: drop the
-        `selinux_loads || return 0` of either function; drop the `test -e`;
-        join the load and the labels with `;` rather than `&&`."""
+        `selinux_on || return 0` of either function; drop the `test -e`;
+        answer 0 where semodule failed."""
         box = self.scratch()
+        (box / "weaver.pp").write_text("module")
         for name in ("a", "b"): (box / name).mkdir()
         calls = box / "calls"
-        def run(on=True, program="load_selinux_module /m/weaver.pp\n", **fail):
+        def run(on=True, program=f"load_selinux_module {box}/weaver.pp\n", **fail):
             calls.unlink(missing_ok=True)
             bodies = {"selinuxenabled": f"exit {0 if on else 1}\n",
                       "semodule": f"exit {fail.get('semodule', 0)}\n",
@@ -16859,22 +16866,145 @@ class SelinuxModuleTests(unittest.TestCase):
             ran = self.sourced(f"SELINUX_PATHS='{box}/a {box}/missing {box}/b'\n" + program.strip() + " || exit 1\n",
                                str(stubs) + os.pathsep + os.environ["PATH"], CALLS=str(calls))
             made = calls.read_text().splitlines() if calls.exists() else []
-            return ran, [c for c in made if not c.startswith("selinuxenabled")]
-        for program in ("load_selinux_module /m/weaver.pp\n", "label_selinux\n", f"label_selinux {box}/a\n"):
+            self.assertEqual(list(box.glob(".selinux-*")), [], "root's copy is removed")
+            return ran, [re.sub(r"\.selinux-\w+", "COPY", c) for c in made if not c.startswith("selinuxenabled")]
+        load = f"semodule -i {box}/COPY/weaver.pp"
+        for program in (f"load_selinux_module {box}/weaver.pp\n", "label_selinux\n", f"label_selinux {box}/a\n"):
             with self.subTest(off=program):
                 ran, made = run(on=False, program=program)
                 self.assertEqual((ran.returncode, made), (0, []), ran.stderr)
         ran, made = run()
         self.assertEqual(ran.returncode, 0, ran.stderr)
-        self.assertEqual(made, ["semodule -i /m/weaver.pp", f"restorecon -R -- {box}/a", f"restorecon -R -- {box}/b"])
+        self.assertEqual(made, [load, f"restorecon -R -- {box}/a", f"restorecon -R -- {box}/b"])
         ran, made = run(program=f"label_selinux {box}/b {box}/missing\n")
         self.assertEqual((ran.returncode, made), (0, [f"restorecon -R -- {box}/b"]), ran.stderr)
         ran, made = run(semodule=1)
         self.assertNotEqual(ran.returncode, 0)
-        self.assertEqual(made, ["semodule -i /m/weaver.pp"])
+        self.assertEqual(made, [load])
         ran, made = run(restorecon=1)
         self.assertNotEqual(ran.returncode, 0)
-        self.assertEqual(made, ["semodule -i /m/weaver.pp", f"restorecon -R -- {box}/a"])
+        self.assertEqual(made, [load, f"restorecon -R -- {box}/a"])
+
+    def test_root_loads_its_own_copy_and_only_of_what_was_built(self):
+        """**No caller hands root a file that another account writes**
+        (`weaver-admin-Spec` section 12.6, `load_selinux_module`): semodule
+        reads a copy in a folder closed to all but root, holding the bytes of
+        the file, and a file changed since the build is not loaded.
+        Perturbations: load "$1"; make the folder open; drop the digest's
+        comparison."""
+        box = self.scratch()
+        module, calls, seen = box / "weaver.pp", box / "calls", box / "seen"
+        stubs = self.stand_ins(box / "bin", self.TOOLS, {
+            "semodule": f'cp -- "$2" {seen}; stat -c %a "$(dirname -- "$2")" >> {seen}\nexit 0\n'})
+        path = str(stubs) + os.pathsep + os.environ["PATH"]
+        module.write_text("as built\n")
+        built = hashlib.sha256(b"as built\n").hexdigest()
+        for text, digest, loads in (("as built\n", built, True), ("carried\n", "", True), ("changed since\n", built, False)):
+            with self.subTest(text=text):
+                module.write_text(text)
+                calls.unlink(missing_ok=True); seen.unlink(missing_ok=True)
+                ran = self.sourced(f"SELINUX_PATHS=\nSELINUX_BUILT_SHA256={digest}\n"
+                                   f"load_selinux_module {module} || exit 1\n", path, CALLS=str(calls))
+                self.assertEqual(ran.returncode, 0 if loads else 1, ran.stderr)
+                self.assertEqual(seen.exists(), loads)
+                if loads:
+                    self.assertEqual(seen.read_text(), text + "700\n")
+                    self.assertNotIn(str(module), calls.read_text())
+                else:
+                    self.assertIn("is not the one that was built", ran.stderr)
+                self.assertEqual(list(box.glob(".selinux-*")), [])
+
+    def test_selinux_on_without_its_tools_refuses_and_off_does_not(self):
+        """**A machine that runs SELinux and cannot load the module is told
+        so, with the package to install** (`weaver-admin-Spec` section 12.6,
+        `selinux_tools_refusal`): the plan's line says the same, and a load
+        and a labelling fail; without selinuxenabled the kernel's files
+        answer; where SELinux is off nothing is asked for. Perturbations: read
+        a missing tool as SELinux off; drop the look at the kernel's files."""
+        box = self.scratch()
+        for tool in ("cut", "sha256sum", "mktemp", "rm", "install", "bash", "sh"):
+            (box / "bin").mkdir(exist_ok=True)
+            (box / "bin" / tool).symlink_to(shutil.which(tool, path=BOX_PATH))
+        (box / "fs").mkdir()
+        ask = f"SELINUX_FS={box}/fs\nSELINUX_PATHS=\nselinux_tools_refusal; echo; selinux_plan; echo\n"
+        rest = "label_selinux && echo labelled\nload_selinux_module /nowhere && echo loaded\nexit 0\n"
+        def run(*tools, on=True, kernel=False):
+            for name in self.TOOLS: (box / "bin" / name).unlink(missing_ok=True)
+            self.stand_ins(box / "bin", tools, {"selinuxenabled": f"exit {0 if on else 1}\n"})
+            (box / "fs" / "enforce").unlink(missing_ok=True)
+            if kernel: (box / "fs" / "enforce").write_text("1")
+            return self.sourced("set +e\n" + ask + rest, str(box / "bin"), CALLS=str(box / "calls"))
+        for missing, kernel in (("semodule", False), ("restorecon", False), ("selinuxenabled", True)):
+            have = [t for t in self.TOOLS if t != missing and not (kernel and t == "semodule")]
+            with self.subTest(missing=missing):
+                ran = run(*have, kernel=kernel)
+                said, plan = ran.stdout.splitlines()[:2]
+                self.assertIn("install Fedora's policycoreutils", said)
+                self.assertEqual(plan, said)
+                self.assertEqual(ran.stdout.splitlines()[2:], [], ran.stderr)
+        for tools, on in ((("selinuxenabled",), False), ((), True)):
+            with self.subTest(off=tools):
+                ran = run(*tools, on=on)
+                self.assertEqual(ran.stdout.splitlines()[0], "")
+                self.assertIn("SELinux is off here", ran.stdout)
+                self.assertEqual(ran.stdout.splitlines()[2:], ["labelled", "loaded"], ran.stderr)
+
+    def test_an_install_with_selinux_on_and_no_tools_changes_nothing(self):
+        """**The refusal comes before any change** (`weaver-admin-Spec`
+        section 12.6): each of the three installs and create-agent.sh refuse
+        with the package's name, having run nothing as root that makes a
+        thing. Perturbation: drop the check from any one script."""
+        without = self.scratch()
+        for folder in os.environ["PATH"].split(os.pathsep):
+            for program in Path(folder).iterdir() if Path(folder).is_dir() else ():
+                if program.name != "semodule" and not (without / program.name).is_symlink():
+                    (without / program.name).symlink_to(program)
+        for script, run in (
+                ("bootstrap-stack.sh", PlanTests.bootstrap_once),
+                ("update-stack.sh", lambda rig: rig.run_script("update-stack.sh", "--install")),
+                ("install-carry.sh", None), ("create-agent.sh", lambda rig: rig.create("--apply"))):
+            with self.subTest(script=script):
+                rig = self.plan_tests()
+                if run is None:
+                    carried, sha = rig.carried()
+                    for made in ("run-prefix", "run-stack", "run-admin"): shutil.rmtree(rig.root / made, ignore_errors=True)
+                    run = lambda rig: rig.install_carry(carried, sha, "--install")
+                rig.env.update(CARGO_EXECUTABLE="1", FIXTURE_SELINUX="1")
+                (rig.bin / "semodule").unlink()
+                rig.env["PATH"] = str(rig.bin) + os.pathsep + str(without)
+                rig.log.unlink(missing_ok=True)
+                result = run(rig)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("install Fedora's policycoreutils", result.stderr)
+                self.assertFalse([c for c in rig.calls() if c[:1] == ["sudo"]
+                                  and c[1] in ("install", "mktemp", "mv", "tee", "cp", "rm", "useradd", "groupadd")], rig.calls())
+
+    def test_every_log_and_the_state_room_take_their_own_label(self):
+        """**Each log gets `weaver_log_t` where admin opens it, and the state
+        room its own type** (`weaver-admin-Spec` section 12.4), by the labels
+        and by the rules for a new file: three logs lie in the territory and
+        state.log in the room that a load makes, as the code reads. The most
+        exact pattern wins, as libselinux orders them. Perturbations: name
+        state.log with the other three in weaver.fc, or in weaver.te; drop
+        the room's own rule."""
+        main = (DEPLOY.parent / "crates/weaver-admin/src/main.rs").read_text()
+        for name in ("admin", "worker", "runner"):
+            self.assertIn(f'self.territory.join("{name}.log")', main)
+        self.assertIn('&territory.join("state.log")', main[main.index("let territory = prepare_territory("):])
+        stem = lambda p: len(re.match(r"[^.^$?*+|\[({\\]*", p).group())
+        def label(path):
+            fits = [(stem(p), len(p), t) for p, t in self.fc() if re.fullmatch(p, path) and "sock" not in p]
+            return max(fits)[2]
+        for base in ("/var/lib/weaver-agent", "/srv/weaver-state"):
+            at = f"{base}/a/weaver-a"
+            for name in ("admin.log", "worker.log", "runner.log", "state/state.log"):
+                self.assertEqual(label(f"{at}/{name}"), "weaver_log_t", name)
+            for name in ("state", "state/changes"):
+                self.assertEqual(label(f"{at}/{name}"), "weaver_room_t", name)
+        made = re.findall(r'^filetrans_pattern\(weaver_admin_t, (\w+), (\w+), (\w+), "([\w.]+)"\)', self.te(), re.M)
+        self.assertEqual(sorted(made), sorted(
+            [("weaver_territory_t", "weaver_log_t", "file", f"{n}.log") for n in ("admin", "worker", "runner")]
+            + [("weaver_territory_t", "weaver_room_t", "dir", "state"), ("weaver_room_t", "weaver_log_t", "file", "state.log")]))
 
     def test_a_box_that_cannot_build_the_module_is_told_what_it_lacks(self):
         """**The build's refusal names what is missing** (`weaver-admin-Spec`
@@ -17010,7 +17140,8 @@ class SelinuxModuleTests(unittest.TestCase):
     def test_the_carried_install_loads_roots_copy_before_the_service(self):
         """**The install loads the module from root's checked copy, once the
         stack record stands and before the service's units** (`weaver-admin-Spec`
-        section 12, deploy/install-carry.sh): never from the operator's set and
+        section 12, deploy/install-carry.sh), a second one beside it that the
+        loader makes: never from the operator's set and
         never placed under the prefix; a load that fails refuses, saying the
         stack stands installed, and lays no unit; where SELinux is off the
         install goes on, the plan says so and nothing is loaded or labelled.
@@ -17042,7 +17173,9 @@ class SelinuxModuleTests(unittest.TestCase):
         self.assertEqual(len(loads), 1, called())
         load = loads[0]
         file = calls[load][3]
-        self.assertTrue(file.startswith(f"{rig.run_prefix}/.carry-") and file.endswith("/selinux/weaver.pp"), file)
+        self.assertTrue(file.startswith(f"{rig.run_prefix}/.selinux-") and file.endswith("/weaver.pp"), file)
+        source = next(c for c in reversed(calls[:load]) if c[:2] == ["sudo", "install"])[-2]
+        self.assertTrue(source.startswith(f"{rig.run_prefix}/.carry-") and source.endswith("/selinux/weaver.pp"), source)
         recorded = next(i for i, c in enumerate(calls) if c[:2] == ["sudo", "mv"] and c[-1] == str(rig.run_stack))
         reload = calls.index(["sudo", "systemctl", "daemon-reload"])
         labels = [i for i, c in enumerate(calls) if c[:2] == ["sudo", "restorecon"]]

@@ -6997,6 +6997,8 @@ The labels follow these rules.
 - Every type is declared with Fedora's own macros.
 - Unit files and what systemd reads keep Fedora's types.
 - The sockets get a run-file type.
+- Each log gets the log type where admin opens it: `state.log` in state's room, the other
+  three in the territory. The room gets its own type as a load makes it.
 - An install runs `restorecon` on its folders once all of it stands, since a move keeps
   the old label. The making of an agent runs it on the agent's folder.
 - A state drive from another VM gets `restorecon` once at its adoption.
@@ -7027,12 +7029,14 @@ empty. It is built with the stack, from Fedora's own macros, on the machine that
 (`selinux-policy-devel`, `m4` and `make`). The machine that runs the agent needs none of
 the three. A carry set holds it as `selinux/weaver.pp`.
 
-**An install loads it once the stack stands, before the admin service starts**, from
-root's own checked copy, and then labels every folder of ours that stands. A module that
-does not load, or a folder that takes no label, refuses the install in plain words. An
-update does the same at every `--install`, whatever else it finds unchanged, and a
-refusal there rolls the update back. The rollback leaves the new module loaded, since it
-blocks nothing, and labels what it put back.
+**An install loads it once the stack stands, before the admin service starts**, and then
+labels every folder of ours that stands. **Root loads its own copy**, made in a folder
+that root alone reaches and compared with what was built, or with what the carry set
+holds once root has checked it. A module that does not load, or a folder that takes no
+label, refuses the install in plain words. An update does the same at every `--install`,
+whatever else it finds unchanged, and a refusal there rolls the update back. The
+rollback leaves the new module loaded, since it blocks nothing, and labels what it put
+back.
 
 **The module must load on the policy that the machine runs.** Built with the macros of a
 newer one, it may ask for something that the machine's policy lacks. So the build states
@@ -7050,6 +7054,8 @@ while the domains are permissive. The act that enforces a domain says what such 
 needs.
 
 **Where SELinux is off nothing is loaded and nothing labelled**, and the plan says so.
+Where it is on and `semodule` or `restorecon` is missing, an install, an update and
+`create-agent.sh` refuse before they change anything and name the package to install.
 
 **The take-down leaves the module loaded** and prints the command that removes it. A
 program of ours that still ran, a connector among them, would be left with no valid

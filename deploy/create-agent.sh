@@ -831,6 +831,8 @@ bad=$(held_closed "$ADMIN_BINARY") || die "weaver-admin at $ADMIN_BINARY is not 
 # below and the declaration's parse. **No loop is laid** (the operator's
 # ruling of 2026-12-08): an agent is admitted with none, and the operator
 # builds its first in Weaver Web, which lays it through `install-loop`.
+refusal=$(selinux_tools_refusal)
+[ -z "$refusal" ] || die "$refusal"
 command -v python3 >/dev/null || die "python3 is not on PATH, and this script judges the box and the declaration with it"
 # **The stack's file names are judged as admin judges them, before anything is
 # provisioned.** Admin keys the load record's stack by file name, and

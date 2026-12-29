@@ -872,6 +872,7 @@ printf '  driver        %s\n' "${DRIVER:-none}"
 # twenty minutes into a build. A version that cannot be read refuses: on a
 # box without pacman the check once passed unread.
 SELINUX_REFUSAL=$(selinux_build_refusal)
+[ -n "$SELINUX_REFUSAL" ] || SELINUX_REFUSAL=$(selinux_tools_refusal)
 [ -z "$SELINUX_REFUSAL" ] || die "$SELINUX_REFUSAL"
 cccl_read || die "the CCCL version nvcc reads cannot be read: $CCCL_WHY. The build's CCCL window is unchecked, so nothing is built"
 printf '  cccl          %s (%s)\n' "$CCCL_READ" "$CCCL_HEADER"

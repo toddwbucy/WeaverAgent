@@ -121,18 +121,17 @@ GUARDED = (
     ("decommission.sh", "rustup", "as_op rustup show active-toolchain 2>/dev/null | cut -d' ' -f1 || echo unknown)",
      "under pipefail the archive's record reads toolchain unknown"),
     # **The SELinux module** (deploy/selinux.sh). A box that lacks a tool of
-    # it loads and labels nothing: every call but the build's is reached only
-    # once selinux_loads has looked each up and asked selinuxenabled, and
-    # the build's only once selinux_build_refusal has found make.
-    *(("selinux.sh", program, "command -v selinuxenabled >/dev/null && command -v semodule >/dev/null "
-       "&& command -v restorecon >/dev/null", "a lookup whose failure ends selinux_loads with SELinux off")
-      for program in ("selinuxenabled", "semodule", "restorecon")),
-    ("selinux.sh", "selinuxenabled", "&& selinuxenabled",
-     "asked only after the lookups of the line before, and its failure reads SELinux off"),
+    # it loads and labels nothing, and refuses in words where SELinux is on:
+    # every call but the build's is reached only once each was looked up,
+    # and the build's only once selinux_build_refusal has found make.
+    ("selinux.sh", "selinuxenabled", "if command -v selinuxenabled >/dev/null; then selinuxenabled;",
+     "without it the kernel's own files say whether SELinux is on"),
+    *(("selinux.sh", program, "{ command -v semodule >/dev/null && command -v restorecon >/dev/null; }",
+       "a lookup whose failure refuses in words where SELinux is on") for program in ("semodule", "restorecon")),
     ("selinux.sh", "restorecon", 'then admin_root restorecon -R -- "$p"',
-     "label_selinux returns before it where selinux_loads fails"),
-    ("selinux.sh", "semodule", 'admin_root semodule -i "$1"',
-     "load_selinux_module returns before it where selinux_loads fails"),
+     "label_selinux returns before it where a tool is missing"),
+    ("selinux.sh", "semodule", 'admin_root semodule -i "$copy/$SELINUX_MODULE.pp"',
+     "load_selinux_module returns before it where a tool is missing"),
     ("selinux.sh", "semodule", "listed=$(admin_root semodule -l)",
      "selinux_module_stands returns before it where selinux_loads fails"),
     ("selinux.sh", "rpm", "v=$(rpm -q --qf '%{VERSION}-%{RELEASE}\\n' selinux-policy 2>/dev/null) || v=unknown",

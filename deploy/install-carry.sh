@@ -165,6 +165,8 @@ SET=$(realpath -e -- "$SET_ARG" 2>/dev/null) && [ -d "$SET" ] || die "the carry 
   || die "this script runs from $HERE, not from the deploy copy of the set it installs ($SET/deploy): run that set's own install-carry.sh"
 command -v python3 >/dev/null || die "no python3 on PATH, which the set's check needs"
 command -v ldd >/dev/null || die "no ldd on PATH, which the resolution check needs"
+refusal=$(selinux_tools_refusal)
+[ -z "$refusal" ] || die "$refusal"
 
 PREFIX=${WEAVER_PREFIX:-/opt/weaver}
 ADMIN_BASE=${WEAVER_ADMIN_CONFIG:-/etc/weaver/admin}
