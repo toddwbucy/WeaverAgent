@@ -6907,8 +6907,8 @@ other documents cite it.
 **Specified, not yet built:** each of our programs gets its own SELinux domain and our
 folders their own types. Account rights stay the first wall. SELinux adds to them and
 takes nothing's place. Our domains are permissive at first: they record what they would
-refuse and block nothing. Fedora's own policy stays enforcing. Later acts enforce one domain at a time,
-the shell first, before an image is released.
+refuse and block nothing. Fedora's own policy stays enforcing. Later acts enforce one
+domain at a time, the shell first, before an image is released.
 
 **Specified, not yet built:** all agents of one VM share these names. Their accounts
 keep them apart, as today.
