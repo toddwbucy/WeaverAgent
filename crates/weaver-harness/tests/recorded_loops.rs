@@ -3183,7 +3183,7 @@ fn a_place_and_a_name_lose_the_marks_at_their_end() {
             "/change working inventory, lamp.",
             "/remove working ;, lamp",
         ]
-        .map(|line| not_understood(line)),
+        .map(not_understood),
     );
     find_held_to(cases);
 }
@@ -3877,6 +3877,6 @@ fn a_note_or_working_line_that_is_not_understood_gets_the_lines() {
         "/remove working , lamp",
         "/find workings",
     ]
-    .map(|line| not_understood(line));
+    .map(not_understood);
     find_held_to(cases.to_vec());
 }
