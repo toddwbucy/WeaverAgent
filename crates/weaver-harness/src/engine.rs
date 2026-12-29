@@ -382,6 +382,10 @@ pub struct Ports<'a> {
     /// loop 0's cut before its own turns reads it, until the election's
     /// code retires (`weaver-harness-Spec` section 6.1).
     turn_context: weaver_types::TurnContext,
+    /// **The mark of the turn's line** (`state-management-spec-15` VB-ORIGIN):
+    /// `operator` where the frame's dialer is the operator's uid, and
+    /// `external` for every other and for a seat no frame opened.
+    line_origin: weaver_trace::Origin,
     /// What every generation this seat runs carries, the run's own lent at
     /// the grant. `None` where the run opened no serving session.
     carried: Option<Carried>,
@@ -399,6 +403,14 @@ pub struct Ports<'a> {
 #[derive(Debug)]
 struct Pass {
     turn: TurnKey,
+    /// The turn's line, which the origin of a changed row's values is judged
+    /// against, and the sequence of the `turn.started` that carries it.
+    line: String,
+    opened: weaver_trace::Sequence,
+    /// Every answer the pass handed the loop that holds a text, and what the
+    /// tool calls of its decodes returned to the model.
+    handed: Vec<crate::state_change::Handed>,
+    tool_results: Vec<String>,
     decodes: u64,
     /// The stop directive heard in a decode, answered after the close.
     stop: StopSlot,
@@ -427,9 +439,13 @@ struct Pass {
 }
 
 impl Pass {
-    fn opened(turn: TurnKey) -> Self {
+    fn opened(turn: TurnKey, line: String, opened: weaver_trace::Sequence) -> Self {
         Self {
             turn,
+            line,
+            opened,
+            handed: Vec::new(),
+            tool_results: Vec::new(),
             decodes: 0,
             stop: None,
             halt: None,
@@ -785,6 +801,7 @@ impl<'a> Ports<'a> {
             interrupted_at: std::cell::Cell::new(None),
             seated,
             turn_context,
+            line_origin: weaver_trace::Origin::External,
             carried,
             pass: None,
         }
@@ -1445,6 +1462,150 @@ impl<'a> Ports<'a> {
         self.state.as_mut()?.ask_query(name, params)
     }
 
+    /// The turn's line is the operator's own.
+    pub(crate) fn line_is_the_operators(&mut self) {
+        self.line_origin = weaver_trace::Origin::Operator;
+    }
+
+    /// **The change port**, per `weaver-harness-Spec` section 6 and
+    /// `weaver-harness-loop-contract` section 2.2's row 13: one row of a
+    /// declared table added, changed or removed through an append or a write of
+    /// the laid schema. In the order of `weaver-harness-state-contract` section
+    /// 2: the member says what the change would do and refuses here, before any
+    /// record stands; the harness fills its columns, computes the origin and
+    /// records the change whole, the old row in it; the tee carries the record
+    /// to the member, which runs it; and the member's outcome is read.
+    ///
+    /// `None` is a record that did not take the change, as for the write port:
+    /// the pass halts `"lost"`, and the relay sends the loop nothing more.
+    pub fn change_state(
+        &mut self,
+        name: &str,
+        values: &[(String, weaver_types::write_grammar::Strict)],
+    ) -> Option<crate::state_change::Changed> {
+        use crate::state_change::{
+            Changed, Does, PrepareAnswer, StateChanged, filled, origin_of_row,
+        };
+        use weaver_types::write_grammar::{Strict, written};
+        let turn = self.pass.as_ref().map(|pass| pass.turn.clone())?;
+        if self.recorder.failed() {
+            self.halt_lost();
+            return None;
+        }
+        // With no tee the change could not reach the member, so none is made.
+        if !self.recorder.tee_standing() {
+            return Some(StateChanged::Unanswered.into());
+        }
+        let Some(state) = self.state.as_mut() else {
+            return Some(StateChanged::Unanswered.into());
+        };
+        let Ok(spelled) = written(&Strict::Object(values.to_vec())) else {
+            return Some(StateChanged::Refused("values").into());
+        };
+        let prepared = match state.ask_prepare(name, &spelled) {
+            None => return Some(StateChanged::Unanswered.into()),
+            Some(PrepareAnswer::Refused(reason)) => {
+                return Some(StateChanged::Refused(reason).into());
+            }
+            Some(PrepareAnswer::Prepared(prepared)) => prepared,
+        };
+        let run = self.author.run().to_owned();
+        let pass = self.pass.as_ref()?;
+        let origin = origin_of_row(
+            values,
+            &prepared,
+            &pass.line,
+            self.line_origin,
+            &pass.handed,
+        );
+        // Every record that handed the loop something in this pass, the turn's
+        // line first, since which of them it used cannot be seen.
+        let derived_from = std::iter::once(pass.opened)
+            .chain(pass.handed.iter().map(|each| each.sequence))
+            .map(|sequence| weaver_trace::SourceRef {
+                run: run.clone(),
+                sequence,
+            })
+            .collect();
+        let Some(values) = filled(
+            values,
+            &prepared.fills,
+            &format!("{run}/{}", turn.0),
+            origin,
+            crate::authorship::wall_clock_millis(),
+        ) else {
+            return Some(StateChanged::Refused("values").into());
+        };
+        let table = prepared.table;
+        let (kind, payload) = match (prepared.does, prepared.before) {
+            (Does::Change, Some(before)) => (
+                Kind::StateChange,
+                Payload::StateChange(weaver_trace::RowWrite {
+                    table,
+                    write: name.to_owned(),
+                    values,
+                    before: before.spelled,
+                    origin,
+                    derived_from,
+                }),
+            ),
+            (Does::Remove, Some(before)) => (
+                Kind::StateRemove,
+                Payload::StateRemove(weaver_trace::RowWrite {
+                    table,
+                    write: name.to_owned(),
+                    values,
+                    before: before.spelled,
+                    origin,
+                    derived_from,
+                }),
+            ),
+            // The parse holds `before` to a change and a remove.
+            (Does::Add, _) | (_, None) => (
+                Kind::StateAppend,
+                Payload::StateAppend(weaver_trace::StateAppend {
+                    table,
+                    append: name.to_owned(),
+                    values,
+                    origin,
+                    derived_from,
+                }),
+            ),
+        };
+        let recorded = self.author.author(
+            self.recorder,
+            kind,
+            Subsystem::Harness,
+            Some(&turn),
+            Some(payload),
+        );
+        let Ok(sequence) = recorded else {
+            self.halt_lost();
+            return None;
+        };
+        // A tee lost at this record leaves the member to run nothing or all of
+        // it, so nothing is asked.
+        let landed = if self.recorder.tee_standing() {
+            self.state
+                .as_mut()
+                .and_then(|state| state.ask_append(&run, sequence.0))
+        } else {
+            None
+        };
+        Some(Changed {
+            came_to: match landed {
+                Some(true) => StateChanged::Landed,
+                Some(false) => StateChanged::Refused("landing-refused"),
+                None => StateChanged::Unanswered,
+            },
+            written: Some(weaver_trace::Written {
+                run,
+                sequence: sequence.0,
+                landed: None,
+            }),
+        })
+    }
+
     /// The classify port, per `weaver-harness-Spec` section 6: content in,
     /// the artifact's scored labels back in the head's own order, or `None`
     /// where the leg is down, was never declared, refused typed, or
@@ -1772,10 +1933,9 @@ impl<'a> Ports<'a> {
         let Some(turn) = self.pass.as_ref().map(|pass| pass.turn.clone()) else {
             return false;
         };
-        if self.recorder.failed()
-            || self
-                .author
-                .author_loop_ask(
+        let recorded = (!self.recorder.failed())
+            .then(|| {
+                self.author.author_loop_ask(
                     self.recorder,
                     &turn,
                     ask,
@@ -1785,12 +1945,62 @@ impl<'a> Ports<'a> {
                     written,
                     origin,
                 )
-                .is_err()
-        {
+            })
+            .and_then(Result::ok);
+        let Some(sequence) = recorded else {
             self.halt_lost();
             return false;
-        }
+        };
+        self.hold_handed(ask, sequence, value.get(), origin);
         true
+    }
+
+    /// **Hold an answer a changed row's text may copy**, by the mark
+    /// `state-management-spec-15` VB-ORIGIN gives it: a decode's is `model`, or
+    /// `external` where it holds what a tool returned; a query's is the one the
+    /// member named; a `read`'s and a `recall`'s, which name none, are
+    /// `external`, the least trusted. An answer of any other ask holds no text
+    /// but the harness's own.
+    fn hold_handed(
+        &mut self,
+        ask: &str,
+        sequence: weaver_trace::Sequence,
+        value: &str,
+        marked: Option<weaver_trace::Origin>,
+    ) {
+        use weaver_trace::Origin;
+        let Some(pass) = self.pass.as_mut() else {
+            return;
+        };
+        let mut said = None;
+        let origin = match ask {
+            _ if value == "null" => return,
+            "decode" => {
+                let answer: Option<serde_json::Value> = serde_json::from_str(value).ok();
+                said = answer.and_then(|answer| answer["text"].as_str().map(str::to_owned));
+                let held = said.as_ref().is_some_and(|text| {
+                    let results = &pass.tool_results;
+                    results
+                        .iter()
+                        .any(|result| crate::state_change::holds_of(text, result))
+                });
+                if held {
+                    Origin::External
+                } else {
+                    Origin::Model
+                }
+            }
+            // A query with no mark read the operator's own rows alone.
+            "query" => marked.unwrap_or(Origin::Operator),
+            "read" | "recall" => Origin::External,
+            _ => return,
+        };
+        pass.handed.push(crate::state_change::Handed {
+            sequence,
+            origin,
+            value: value.to_owned(),
+            said,
+        });
     }
 
     /// **The relay's wait on the loop, with the harness's ear open**
@@ -1884,7 +2094,8 @@ impl<'a> Ports<'a> {
         self.clear_pressure_if_under();
         *self.turn_ordinal += 1;
         let turn = TurnKey(format!("t-{}", self.turn_ordinal));
-        self.author
+        let opened = self
+            .author
             .author(
                 self.recorder,
                 Kind::TurnStarted,
@@ -1902,7 +2113,7 @@ impl<'a> Ports<'a> {
         // slot is what the observe and stop arms read, and it is set at the
         // one site that knows the key rather than predicted by a caller.
         *self.turn_in_flight = Some(turn.clone());
-        self.pass = Some(Pass::opened(turn.clone()));
+        self.pass = Some(Pass::opened(turn.clone(), request.to_owned(), opened));
         Ok(turn)
     }
 
@@ -2456,6 +2667,9 @@ impl<'a> Ports<'a> {
                 self.author
                     .author_tool_result(self.recorder, &grant, turn)
                     .map_err(|_| TurnError::ChannelLost)?;
+                if let Some(pass) = self.pass.as_mut() {
+                    pass.tool_results.push(grant.block().content);
+                }
                 next_delta.push(message);
             }
             delta = next_delta;

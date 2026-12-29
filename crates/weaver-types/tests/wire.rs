@@ -608,7 +608,7 @@ fn the_dialer_rides_inbound_frames_only() {
 
 /// **A frame carrying `dialer_groups` reads in a party built before the
 /// member** (`weaver-harness-gate-contract` section 2: a harness below the
-/// loop seam's version 6 ignores it): the frame as the floor declared it
+/// loop seam's version 7 ignores it): the frame as the floor declared it
 /// before the member, a mirror here, reads the gate's frame with its octets
 /// and dialer, because the frame denies no unknown member. Perturbation: give
 /// the mirror `deny_unknown_fields`, as the frame would need to refuse the

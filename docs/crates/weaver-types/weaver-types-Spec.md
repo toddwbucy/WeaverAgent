@@ -849,7 +849,7 @@ for shape alone. The SPU checks them at admission (ADP-2). The table is boxed so
 binding keeps its size inside the organ channel's payload enums, and the box is not
 visible on the wire.
 
-**From the loop seam's version 6 the declaration carries no access rule**, on the
+**From the loop seam's version 7 the declaration carries no access rule**, on the
 operator's ruling of 2026-12-16 at about 17:25 UTC that every source is declared to a
 loop: the harness derives the rule from the `routes` table at load and the raise
 carries it (`weaver-harness-gate-contract` section 2, `state-management-spec-15`
@@ -1562,8 +1562,11 @@ statement, and the member builds the one `INSERT` from the bindings
   `append.<n>.table`. It names none of the nine tables below nor `queries`, else
   `BadValue` naming it, so a running agent never changes its own vocabulary, rules,
   tools, settings or routes.
-- `binding` lists, for each column the append fills, the input it binds: `received`,
-  the action's received text; `noun`, the matched noun; `turn`, the turn's identity;
+- `binding` lists, for each column the append fills, the input it binds. **A loop's
+  `change_state` hands over the columns bound to `received` or `noun`, by their column
+  names**, and the harness fills the others. For an action, the inputs are: `received`,
+  the action's received text; `noun`, the matched noun; `turn`, the turn's identity,
+  spelled `<run>/<turn>`;
   `time`, the UTC time of the append; and `origin`, the origin the harness computes
   (`state-management-spec-15` VB-ORIGIN). Each input is a string, so each bound column
   is a `text` column, and a column of another type refuses `BadValue` naming
@@ -1587,9 +1590,9 @@ statement, and the member builds the one `INSERT` from the bindings
 **A prepared write is a name, an `about`, what it `does`, one declared table and the
 columns it `takes`**, from 0 to 32 writes a file, on the operator's approval of
 2026-12-28. It carries no SQL: the member builds the one statement (`weaver-state-Spec`
-section 3). It reaches one row and never more. **Nothing asks for one yet**: the ask,
-its record and what a refused write answers are a later act's, and a behaviour row's
-`append` names an append alone. Each refusal is `BadValue` unless said:
+section 3). It reaches one row and never more. **A loop's `change_state` runs one by its
+name**, as it runs an append (`weaver-harness-loop-contract` section 2.2), and a
+behaviour row's `append` names an append alone. Each refusal is `BadValue` unless said:
 
 - `does` is `add`, `change` or `remove`, naming `write.<n>.does`.
 - `table` names a declared table of the file, none of the nine below nor `queries`, with
@@ -1634,9 +1637,10 @@ state member runs every rule as it lands each line, so the loop never runs one
 from the copies, as it does an append's. The parse judges, each refusal `BadValue`:
 
 - `kind` is one of `TRACE_KINDS` and none of `save_point`, `admin.act`, `state.write`,
-  `state.append`, `state.clear` and `state.filtered`, naming `rule.<n>.kind`
+  `state.append`, `state.change`, `state.remove`, `state.clear` and `state.filtered`,
+  naming `rule.<n>.kind`
   (`state-management-spec-16` TF-RULE and TF-WRITE). **`TRACE_KINDS` is the trace's
-  vocabulary as the floor holds it**, the thirty-six spellings of `weaver-trace-Spec`
+  vocabulary as the floor holds it**, the thirty-eight spellings of `weaver-trace-Spec`
   section 3: `load`, `unload`, `session.closed`, `turn.started`, `turn.closed`,
   `flush`, `elision`, `refusal`, `message.system`, `message.user`,
   `message.assistant`, `message.tool_result`, `tool.call.started`,
@@ -1644,7 +1648,8 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `model.measurement`, `model.context`, `classify.request`, `classify.output`,
   `recall`, `message.restored`, `score`, `save_point`, `model.unrecovered_call`,
   `loop.ask`, `state.write`, `admin.act`, `turn.path`, `match`, `state.clear`,
-  `state.append`, `conversation.set` and `state.filtered`. Weaver Web checks a rule
+  `state.append`, `conversation.set`, `state.filtered`, `state.change` and
+  `state.remove`. Weaver Web checks a rule
   against this list before it lays one. The floor links no trace crate, so a test in
   `weaver-harness`, which links both, pins the list to the trace's kinds, and the
   harness judges each rule's kind again at the enter (`weaver-harness-Spec` section
@@ -2008,7 +2013,7 @@ so it is never empty. `authorized` admits a peer where `allowed_gids` holds any 
 supplementary groups and runs under the primary group G is admitted on G and matches
 a `group` route of G. `TurnFrame` carries them as `dialer_groups` (section 2, the
 frame below), on every inbound frame and never on a response; the harness reads the
-member from the loop seam's version 6, and a harness below it ignores the member. A
+member from the loop seam's version 7, and a harness below it ignores the member. A
 peer the coordination seam judges carries its groups too, and its rule names no gid, so
 nothing there changes. **The declaration's rule names at most 16 gids**, on the
 operator's ruling of 2026-12-17 that a frame's `dialer_groups` holds at most 16
@@ -3226,33 +3231,35 @@ reads none at a load, and the record of which prompt was in force is the
 `message.system` event the `Seeding` run authors, per `weaver-trace-Spec` section 3.
 **`operator` rides the enter as of 2026-10-06**, the uid the root's `operator` key
 names, per `weaver-admin-Spec` section 9; it is admin's fact, copied from the root and
-read from no deployment by the harness. **`turn_context` rides the enter as of
-2026-11-10** (#423), the declaration's election resolved by admin, `continuous` where
-the declaration is silent, and required on the wire, per section 2's `turn-context`.
-**`wires` rides the enter as of 2026-11-26**, the loop admin found standing in the
-agent's own folder (`weaver-admin-Spec` section 4): the wire file's path as admin read
-it, and `sha256`, the lowercase hex sha256 of the bytes it read, which the relay
-compares with the runner's `hello` (`weaver-harness-loop-contract`). It is absent under
-a diagnostic binding alone, never null: a serving binding with no loop folder is refused
-before the enter. An unknown member of it refuses. The interpreter and the grant are not
-in it: the launcher reads them from the grant file the stack laid (`weaver-harness-Spec`
-section 2.5). **`loops` rides the enter from the operator contract's version 10**
-(`weaver-admin-Spec` section 4, several loops, by name), beside `wires`: an array of
-every laid loop, 1 to `LOOPS_LAID` (8), in name order, each a `LaidLoop`,
-`{"name","file","sha256","max_decodes"}`, the name under the grammar `[a-z0-9-]{1,64}`
-other than `wires`, `file` the wire file's path as admin read it, as `wires` names it,
-`sha256` the lowercase hex sha256 of the bytes admin read, and `max_decodes` from 1 to
-63, no name twice. `wires` names the one the run composes with, the loop `default` where
-it is laid and the first by name otherwise. It is empty and absent on the wire under a
-`Seeding` or diagnostic binding, and an unknown member of a loop refuses. **The harness
-judges it at the enter** (`EnterPayload::well_formed`, by `laid_loop::loops_admitted`):
-more than 8, out of name order or a name twice, a name, cap or digest out of its shape,
-an empty `file`, or any loop under a `Seeding` or diagnostic binding refuses the enter
-`Malformed` before anything is taken. That a serving enter carries a loop at all is
-admin's to judge, as it judges `wires`. The route grammar's loop name
-(`config::loop_name_admitted`) and its bound are this module's own, so a route never
-names a loop no install can lay. **From the loop seam's version 6, `loops` replaces
-`wires`** (`weaver-harness-Spec` section 2.5), one launcher per laid loop.
+read from no deployment by the harness, which marks a turn's line `operator` where its
+`dialer` is this uid (`state-management-spec-15` VB-ORIGIN). **`turn_context` rides the
+enter as of 2026-11-10** (#423), the declaration's election resolved by admin,
+`continuous` where the declaration is silent, and required on the wire, per section 2's
+`turn-context`. **`wires` rides the enter as of 2026-11-26**, the loop admin found
+standing in the agent's own folder (`weaver-admin-Spec` section 4): the wire file's path
+as admin read it, and `sha256`, the lowercase hex sha256 of the bytes it read, which the
+relay compares with the runner's `hello` (`weaver-harness-loop-contract`). It is absent
+under a diagnostic binding alone, never null: a serving binding with no loop folder is
+refused before the enter. An unknown member of it refuses. The interpreter and the grant
+are not in it: the launcher reads them from the grant file the stack laid
+(`weaver-harness-Spec` section 2.5). **`loops` rides the enter from the operator
+contract's version 10** (`weaver-admin-Spec` section 4, several loops, by name), beside
+`wires`: an array of every laid loop, 1 to `LOOPS_LAID` (8), in name order, each a
+`LaidLoop`, `{"name","file","sha256","max_decodes"}`, the name under the grammar
+`[a-z0-9-]{1,64}` other than `wires`, `file` the wire file's path as admin read it, as
+`wires` names it, `sha256` the lowercase hex sha256 of the bytes admin read, and
+`max_decodes` from 1 to 63, no name twice. `wires` names the one the run composes with,
+the loop `default` where it is laid and the first by name otherwise. It is empty and
+absent on the wire under a `Seeding` or diagnostic binding, and an unknown member of a
+loop refuses. **The harness judges it at the enter** (`EnterPayload::well_formed`, by
+`laid_loop::loops_admitted`): more than 8, out of name order or a name twice, a name,
+cap or digest out of its shape, an empty `file`, or any loop under a `Seeding` or
+diagnostic binding refuses the enter `Malformed` before anything is taken. That a
+serving enter carries a loop at all is admin's to judge, as it judges `wires`. The route
+grammar's loop name (`config::loop_name_admitted`) and its bound are this module's own,
+so a route never names a loop no install can lay. **From the loop seam's version 7,
+`loops` replaces `wires`** (`weaver-harness-Spec` section 2.5), one launcher per laid
+loop.
 
 **`schema` rides the enter as of 2026-12-11**, on the operator's rulings of that day that
 the agent owns its schema and nothing on the agent's side changes it: the laid schema

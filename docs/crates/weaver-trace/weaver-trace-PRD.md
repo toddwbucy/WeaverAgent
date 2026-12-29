@@ -329,11 +329,13 @@ its closure.
 | `turn.path` | one state of a turn's path through its loop, the tripwire's hold and a hold's end among them |
 | `match` | one match the lookup made, once, at its end: how it ended, its side, its place in the text and the pair it found |
 | `state.clear` | the clearing of the nine tables an install lays, before it writes their rows |
-| `state.append` | one row an action appended to a table taking appends, with its origin |
+| `state.append` | one row an action or a loop appended to a declared table, with its origin |
 | `conversation.set` | a channel's current conversation as the operator set it through admin, at each serving load's opening and at each change |
 | `state.filtered` | what the operator's rules landed in state and what they refused, after each turn and once in a leave, where a rule is laid |
+| `state.change` | one row of a declared table a loop changed: the new values with their origin, and the whole old row |
+| `state.remove` | one row of a declared table a loop removed: its key, and the whole old row |
 
-Thirty-six kinds. Adding one is an edit to this charter and to every contract whose
+Thirty-eight kinds. Adding one is an edit to this charter and to every contract whose
 vocabulary clause names the set, because consumers key on the closure.
 **`model.field` is the nineteenth**, added 2026-08-21 on `weaver-spu-PRD`
 section 13.11's election. It is the first kind recorded per decode position
@@ -376,16 +378,18 @@ argues the shape.
 **`loop.ask` is the twenty-seventh, `state.write` the twenty-eighth and `admin.act` the
 twenty-ninth**, each with its charter edit in its own act (`weaver-trace-Spec` section
 3). **`model.context` is the thirtieth**, on the operator's approval of 2026-12-15
-(`weaver-spu-adapter-scale-Spec-amendment` SCL-4). **`turn.path`, `match`,
-`state.clear` and `state.append` are the thirty-first to the thirty-fourth**, on the
-operator's approval of 2026-12-15 of `state-management-spec-15` and its rulings of
-2026-12-16. **`conversation.set` is the thirty-fifth**, on the operator's rulings of
-2026-12-16 at 18:42 and 18:43 UTC that only the operator sets a channel's current
-conversation and that it is on the record. **`state.filtered` is the thirty-sixth**, on
-the operator's approval of 2026-12-17 that state fills itself from the trace by rules
-the operator lays (`state-management-spec-16`). Each was named in `weaver-trace-Spec`
-section 3 with its emitter before this table caught up with it, the gap this edit
-closes. `weaver-trace-Spec` section 3 argues each shape.
+(`weaver-spu-adapter-scale-Spec-amendment` SCL-4). **`turn.path`, `match`, `state.clear`
+and `state.append` are the thirty-first to the thirty-fourth**, on the operator's
+approval of 2026-12-15 of `state-management-spec-15` and its rulings of 2026-12-16.
+**`conversation.set` is the thirty-fifth**, on the operator's rulings of 2026-12-16 at
+18:42 and 18:43 UTC that only the operator sets a channel's current conversation and
+that it is on the record. **`state.filtered` is the thirty-sixth**, on the operator's
+approval of 2026-12-17 that state fills itself from the trace by rules the operator lays
+(`state-management-spec-16`). **`state.change` and `state.remove` are the thirty-seventh
+and thirty-eighth**, on the operator's approval of 2026-12-28 that a running agent
+changes and removes rows of its own tables, each recorded first with the old value. Each
+was named in `weaver-trace-Spec` section 3 with its emitter before this table caught up
+with it, the gap this edit closes. `weaver-trace-Spec` section 3 argues each shape.
 
 **Every judgment the loop makes is a fact on the record**, on the operator's ruling of
 2026-10-02 on issue #1, and the kinds above are its precedents. The loop is state

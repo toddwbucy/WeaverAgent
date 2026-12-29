@@ -460,14 +460,15 @@ fn frame_of(kind: &str, turn: Option<&str>, pairs: &str) -> String {
     )
 }
 
-/// **A `state.clear`, a `state.append` and a `conversation.set` line distill
-/// whole under every election**, per `weaver-trace-Spec` section 11: one pair
+/// **Every change of state's line distills whole under every election**: a
+/// `state.clear`, a `state.append`, a `state.change`, a `state.remove` and a
+/// `conversation.set`, per `weaver-trace-Spec` section 11: one pair
 /// per top-level member, each its canonical JSON as it stands.
 ///
-/// Perturbation: drop any of the three from the whole-distill arm and its line
+/// Perturbation: drop any of the five from the whole-distill arm and its line
 /// under the election naming nothing is not distilled.
 #[test]
-fn the_three_changes_of_state_distill_whole_under_every_election() {
+fn the_changes_of_state_distill_whole_under_every_election() {
     let all = Election {
         all_kinds: true,
         keys: Vec::new(),
@@ -485,6 +486,18 @@ fn the_three_changes_of_state_distill_whole_under_every_election() {
             Some("t-1"),
             r#"{"table":"ledger","append":"note","values":{"b":1,"a":2},"origin":"external"}"#,
             r#"{"append":"note","origin":"external","table":"ledger","values":{"b":1,"a":2}}"#,
+        ),
+        (
+            "state.change",
+            Some("t-1"),
+            r#"{"table":"notes","write":"change_note","values":{"id":7,"note":"b"},"before":{"id":7,"note":"a"},"origin":"loop"}"#,
+            r#"{"before":{"id":7,"note":"a"},"origin":"loop","table":"notes","values":{"id":7,"note":"b"},"write":"change_note"}"#,
+        ),
+        (
+            "state.remove",
+            Some("t-1"),
+            r#"{"table":"notes","write":"remove_note","values":{"id":7},"before":{"id":7,"note":"a"},"origin":"loop"}"#,
+            r#"{"before":{"id":7,"note":"a"},"origin":"loop","table":"notes","values":{"id":7},"write":"remove_note"}"#,
         ),
         (
             "conversation.set",

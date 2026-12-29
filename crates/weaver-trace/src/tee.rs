@@ -262,7 +262,8 @@ pub fn distill(line: &str, election: &Election) -> Option<String> {
     // (`weaver-trace-Spec` section 11): it is a value a loop put into state,
     // and reaching the store is its whole point, so its `key` and `value`
     // cross whatever the operator elected. **So do `state.clear`,
-    // `state.append` and `conversation.set`** (`weaver-trace-Spec` section
+    // `state.append`, `state.change`, `state.remove` and
+    // `conversation.set`** (`weaver-trace-Spec` section
     // 11): each is a change of state, which the store's event rows must hold
     // whatever the operator elected.
     if (event.kind == "message.system" && event.turn.is_none())
@@ -270,6 +271,8 @@ pub fn distill(line: &str, election: &Election) -> Option<String> {
         || event.kind == "state.write"
         || event.kind == "state.clear"
         || event.kind == "state.append"
+        || event.kind == "state.change"
+        || event.kind == "state.remove"
         || event.kind == "conversation.set"
     {
         if let Some(payload) = event.payload {

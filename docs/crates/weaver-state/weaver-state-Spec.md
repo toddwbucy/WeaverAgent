@@ -394,116 +394,111 @@ carries it in the opener, per `weaver-harness-state-contract` section 2, so a re
 member stands the identical schema with its reopened channel exactly as it builds the
 identical indexes. **The store stands each declared table beside `event` and `field` at
 open, as a `STRICT` table**, as the schema file of `weaver-types-Spec` section 2.1
-declares it: the table under its name, its key the `PRIMARY KEY` (one column, or two
-as `PRIMARY KEY ("<a>", "<b>")` in the order the file names them, which for the nine
-tables is the order `weaver-types-Spec` section 2.1 fixes and the parse holds), a `text`
-column `TEXT`, an `integer` column `INTEGER`, a `boolean` column `INTEGER` with
-`CHECK (<col> IN (0, 1))`, holding 1 for true and 0 for false, a `json` column `TEXT`
-with `CHECK (json_valid(<col>))`, holding the value's compact spelling under the write
-grammar, and a `required` column `NOT NULL`. **The table enforces its column types
-itself**, so a value its column cannot hold is refused by the store and not only by
-admin's judgment at Install state (`weaver-admin-Spec` section 4): `STRICT` refuses a
-value the column's type cannot hold without loss, the first check refuses a `boolean`
-other than 0 and 1, and the second refuses text that is not well-formed JSON. A null
-passes both checks, and `NOT NULL` alone refuses it where the column is required. An
-`integer` or `boolean` key of one column is the table's rowid, which the engine assigns
-where none is bound, past `NOT NULL`, so the member refuses a row holding no key, absent
-or null,
-before the insert, **except a named append's**, whose table's integer key no append
-binds and the engine assigns on purpose (section 3, the named append). The rowid takes
-an integer alone and the engine answers any other value with a type mismatch, no
-constraint's refusal, so the member also refuses, before
-the insert, an `integer` key that is not a JSON integer and a `boolean` key that is
-neither a JSON boolean nor an integer: each answers `LandingRefused`, never a store's
-failure.
-`STRICT` converts a value it can hold without loss, the text `7` in an `integer` column
-among them, so admin's judgment of each value's JSON type stays the exact rule and the
-table is the floor under it. The two checks are the store's spelling of the file's
-types and not check expressions of the file's, which the grammar holds none of. The
-store builds and enforces the schema and holds no
-opinion about it, so a schema is never this crate's to write, repair or extend, and
-nothing on the agent's side changes it: a changed schema is a new agent, so the store
-migrates nothing and rebuilds no holdings under another schema. The one exception is
-the store's own `turn` table, which a save point taken before it lacks: the adoption
-stands it empty (section 4), so that save point restores with an empty `turn` and its
-history carries no keys. Its rows are never derived from the older events. **The member
-proves each named query at open**: on a scratch connection standing the schema, it
-prepares the query's `sql` under an authorizer (`sqlite3_set_authorizer`) that allows
-the `SQLITE_SELECT` and `SQLITE_RECURSIVE` actions, `SQLITE_FUNCTION` for every function
-but those the live connection refuses (`rtreecheck`, which reads a table by its argument, and `load_extension`, which the store's connection
-never enables, so a query calling it would prove and then fail on every call), allows
-`SQLITE_READ`
-only of a table the laid schema declares and does not hide (`access`, below), a search
-index of such a table (below), the
-eponymous `json_each` and `json_tree`, and, on the operator's ruling of 2026-12-16 at
-18:43 UTC, the store's `turn`, `event`, `message` and `part` across every session the
-store holds (the standing asks keep the
-opener's bound, and a named query alone reads past it), and denies every other action
-and every other read, a read of the store's other tables (`field`, `measurement`,
-`series` and the rest) and of the engine's own (`sqlite_schema`, `sqlite_sequence`,
-`sqlite_stat*`) among them. The engine raises `SQLITE_RECURSIVE` for every `WITH
-RECURSIVE`, so a recursive common table expression over declared tables proves, a laid
-query walking a declared table's hierarchy, and the engine raises no `SQLITE_READ` for a column of a
-common table expression or a subquery, only for the tables beneath it. The table-valued
-functions `json_each` and `json_tree` are admitted as `SQLITE_READ`, the engine raising
-their columns' reads as reads of a table of that name, and a scalar function beside
-them, such as `json_extract`, as `SQLITE_FUNCTION`. **The read allowed by name closes
-SQLite's `pragma_*` eponymous virtual tables** (`pragma_table_info`,
-`pragma_database_list`, `pragma_compile_options` and the rest): the engine raises their
-columns' reads as reads of a table of that name, and the `PRAGMA` inside one runs only
-when the statement steps, so a proof that denied `SQLITE_PRAGMA` and allowed every read
-would pass it. The member refuses the query where it does not prepare as exactly one
-statement, where the authorizer denied an action or a read, where
-`sqlite3_stmt_readonly` reports that it writes, where `sqlite3_stmt_isexplain` is
-non-zero, or where the parameters it names are not exactly the declared ones, each
-spelled `:name`. **The member reads each parameter by `sqlite3_bind_parameter_name`**,
-its prefix included, and refuses a query holding an anonymous `?`, a numbered `?N`, an
-`@name` or a `$name`, so no parameter is left unbound to read as a null. **The member
-finds each result column's origin at the proof**, by `sqlite3_column_table_name` and
-`sqlite3_column_origin_name`, and marks a result column that is a declared table's
-`json` column read as it is, whose values the `query` ask splices raw (section 4). The
-engine names a compound `SELECT`'s column by its leftmost arm's origin, so the mark is
-not proof that every value came from a `json` column, and section 4 judges each value
-it splices. Both
-need the engine built with column metadata (`SQLITE_ENABLE_COLUMN_METADATA`), which the
-member's build turns on. A result column whose origin is no table's, a table-valued
-function's column among them, is no declared `json` column and is not marked. **The
-read-only report alone does not make a statement a `SELECT`**: `sqlite3_stmt_readonly`
-is true for `ATTACH`, `DETACH`, `BEGIN` and `SAVEPOINT`, which
-change the connection without writing a table, and for a `PRAGMA` that only reads. The
-authorizer refuses each of them by its action, and an `EXPLAIN` of a `SELECT`, whose
-actions are the `SELECT`'s own, is refused by `sqlite3_stmt_isexplain`. A refused
-query, like a schema the member cannot stand whole,
+declares it: the table under its name, its key the `PRIMARY KEY` (one column, or two as
+`PRIMARY KEY ("<a>", "<b>")` in the order the file names them, which for the nine tables
+is the order `weaver-types-Spec` section 2.1 fixes and the parse holds), a `text` column
+`TEXT`, an `integer` column `INTEGER`, a `boolean` column `INTEGER` with `CHECK (<col>
+IN (0, 1))`, holding 1 for true and 0 for false, a `json` column `TEXT` with `CHECK
+(json_valid(<col>))`, holding the value's compact spelling under the write grammar, and
+a `required` column `NOT NULL`. **The table enforces its column types itself**, so a
+value its column cannot hold is refused by the store and not only by admin's judgment at
+Install state (`weaver-admin-Spec` section 4): `STRICT` refuses a value the column's
+type cannot hold without loss, the first check refuses a `boolean` other than 0 and 1,
+and the second refuses text that is not well-formed JSON. A null passes both checks, and
+`NOT NULL` alone refuses it where the column is required. An `integer` or `boolean` key
+of one column is the table's rowid, which the engine assigns where none is bound, past
+`NOT NULL`, so the member refuses a row holding no key, absent or null, before the
+insert, **except a named append's or a prepared add's**, whose table's integer key no
+caller hands over and the store assigns on purpose (section 3, the named append). The
+rowid takes an integer alone and the engine answers any other value with a type
+mismatch, no constraint's refusal, so the member also refuses, before the insert, an
+`integer` key that is not a JSON integer and a `boolean` key that is neither a JSON
+boolean nor an integer: each answers `LandingRefused`, never a store's failure. `STRICT`
+converts a value it can hold without loss, the text `7` in an `integer` column among
+them, so admin's judgment of each value's JSON type stays the exact rule and the table
+is the floor under it. The two checks are the store's spelling of the file's types and
+not check expressions of the file's, which the grammar holds none of. The store builds
+and enforces the schema and holds no opinion about it, so a schema is never this crate's
+to write, repair or extend, and nothing on the agent's side changes it: a changed schema
+is a new agent, so the store migrates nothing and rebuilds no holdings under another
+schema. The one exception is the store's own `turn` table, which a save point taken
+before it lacks: the adoption stands it empty (section 4), so that save point restores
+with an empty `turn` and its history carries no keys. Its rows are never derived from
+the older events. **The member proves each named query at open**: on a scratch
+connection standing the schema, it prepares the query's `sql` under an authorizer
+(`sqlite3_set_authorizer`) that allows the `SQLITE_SELECT` and `SQLITE_RECURSIVE`
+actions, `SQLITE_FUNCTION` for every function but those the live connection refuses
+(`rtreecheck`, which reads a table by its argument, and `load_extension`, which the
+store's connection never enables, so a query calling it would prove and then fail on
+every call), allows `SQLITE_READ` only of a table the laid schema declares and does not
+hide (`access`, below), a search index of such a table (below), the eponymous
+`json_each` and `json_tree`, and, on the operator's ruling of 2026-12-16 at 18:43 UTC,
+the store's `turn`, `event`, `message` and `part` across every session the store holds
+(the standing asks keep the opener's bound, and a named query alone reads past it), and
+denies every other action and every other read, a read of the store's other tables
+(`field`, `measurement`, `series` and the rest) and of the engine's own
+(`sqlite_schema`, `sqlite_sequence`, `sqlite_stat*`) among them. The engine raises
+`SQLITE_RECURSIVE` for every `WITH RECURSIVE`, so a recursive common table expression
+over declared tables proves, a laid query walking a declared table's hierarchy, and the
+engine raises no `SQLITE_READ` for a column of a common table expression or a subquery,
+only for the tables beneath it. The table-valued functions `json_each` and `json_tree`
+are admitted as `SQLITE_READ`, the engine raising their columns' reads as reads of a
+table of that name, and a scalar function beside them, such as `json_extract`, as
+`SQLITE_FUNCTION`. **The read allowed by name closes SQLite's `pragma_*` eponymous
+virtual tables** (`pragma_table_info`, `pragma_database_list`, `pragma_compile_options`
+and the rest): the engine raises their columns' reads as reads of a table of that name,
+and the `PRAGMA` inside one runs only when the statement steps, so a proof that denied
+`SQLITE_PRAGMA` and allowed every read would pass it. The member refuses the query where
+it does not prepare as exactly one statement, where the authorizer denied an action or a
+read, where `sqlite3_stmt_readonly` reports that it writes, where
+`sqlite3_stmt_isexplain` is non-zero, or where the parameters it names are not exactly
+the declared ones, each spelled `:name`. **The member reads each parameter by
+`sqlite3_bind_parameter_name`**, its prefix included, and refuses a query holding an
+anonymous `?`, a numbered `?N`, an `@name` or a `$name`, so no parameter is left unbound
+to read as a null. **The member finds each result column's origin at the proof**, by
+`sqlite3_column_table_name` and `sqlite3_column_origin_name`, and marks a result column
+that is a declared table's `json` column read as it is, whose values the `query` ask
+splices raw (section 4). The engine names a compound `SELECT`'s column by its leftmost
+arm's origin, so the mark is not proof that every value came from a `json` column, and
+section 4 judges each value it splices. Both need the engine built with column metadata
+(`SQLITE_ENABLE_COLUMN_METADATA`), which the member's build turns on. A result column
+whose origin is no table's, a table-valued function's column among them, is no declared
+`json` column and is not marked. **The read-only report alone does not make a statement
+a `SELECT`**: `sqlite3_stmt_readonly` is true for `ATTACH`, `DETACH`, `BEGIN` and
+`SAVEPOINT`, which change the connection without writing a table, and for a `PRAGMA`
+that only reads. The authorizer refuses each of them by its action, and an `EXPLAIN` of
+a `SELECT`, whose actions are the `SELECT`'s own, is refused by
+`sqlite3_stmt_isexplain`. A refused query, like a schema the member cannot stand whole,
 refuses the opener and never stands in part: the member proves every query before it
-stands a table, says the query's name and its
-fault on its standard error and answers the `restored` ask with the refusal
-`query-refused: <name>` (section 4), so the load refuses before the harness authors
-`load`. A schema whose bytes do not digest to the opener's sha256, or that the floor's
-schema grammar refuses, answers `schema-refused: file`, and one with a table the engine
-will not stand answers `schema-refused: <table>`. No table takes the name `file`
-(`weaver-types-Spec` section 2.1). A store that fails while the schema stands, a
-scratch store that does not stand, a transaction that does not open or commit, or a
-store full, out of memory, failing its I/O, corrupt, busy, locked or read-only under a
-table's creation or a query's preparation, is no refusal of the schema's: the member exits as it does for every store fault at open,
-says the fault on its standard error and answers no `restored`. Every run, a `Seeding` run
-included, asks `restored` before `load` (`weaver-harness-Spec` section 6.1), so the
-refusal stops the load or the install. A member whose laid schema did not stand also
-answers no `snapshot`, so no save point is stamped with a laid file whose tables the
-holdings lack, whatever asks it. **What a declared table does not admit has nowhere to land**: the rows a
-`Seeding` run's turnless `state.write` carries land in the same transaction as its event
-and field rows (section 4), so a row the table refuses rolls the landing back whole, by
-the transaction rule of section 4, and answers `LandingRefused`: the trace keeps the
-event and the store holds nothing of it. Where the table crosses in several parts, the
-parts before the refused one landed in their own transactions and stand, so the table
-stands in part and no later `snapshot` answers (below). A loop's `write` never lands in
-a declared table, a cut the operator approved on 2026-12-11, and lands in `event` and
-`field` as before. **An action row's append is apart from that cut**: on the operator's
-approval of 2026-12-16 at 01:06 UTC, a behaviour row may append to a declared table
-through a named append, a pre-written `INSERT` proved at open with no update, no delete
-and no dropped table (`state-management-spec-15` VB-APPEND), proved at open and landed
-as the two paragraphs below and section 4 state. Nothing appends so until that Spec's
-code act lands. An appended row is held as the table's rows are, by the
-save point: one appended since the latest save point is lost on an unclean stop, and the
+stands a table, says the query's name and its fault on its standard error and answers
+the `restored` ask with the refusal `query-refused: <name>` (section 4), so the load
+refuses before the harness authors `load`. A schema whose bytes do not digest to the
+opener's sha256, or that the floor's schema grammar refuses, answers `schema-refused:
+file`, and one with a table the engine will not stand answers `schema-refused: <table>`.
+No table takes the name `file` (`weaver-types-Spec` section 2.1). A store that fails
+while the schema stands, a scratch store that does not stand, a transaction that does
+not open or commit, or a store full, out of memory, failing its I/O, corrupt, busy,
+locked or read-only under a table's creation or a query's preparation, is no refusal of
+the schema's: the member exits as it does for every store fault at open, says the fault
+on its standard error and answers no `restored`. Every run, a `Seeding` run included,
+asks `restored` before `load` (`weaver-harness-Spec` section 6.1), so the refusal stops
+the load or the install. A member whose laid schema did not stand also answers no
+`snapshot`, so no save point is stamped with a laid file whose tables the holdings lack,
+whatever asks it. **What a declared table does not admit has nowhere to land**: the rows
+a `Seeding` run's turnless `state.write` carries land in the same transaction as its
+event and field rows (section 4), so a row the table refuses rolls the landing back
+whole, by the transaction rule of section 4, and answers `LandingRefused`: the trace
+keeps the event and the store holds nothing of it. Where the table crosses in several
+parts, the parts before the refused one landed in their own transactions and stand, so
+the table stands in part and no later `snapshot` answers (below). A loop's `write` never
+lands in a declared table, a cut the operator approved on 2026-12-11, and lands in
+`event` and `field` as before. **An action row's append is apart from that cut**: on the
+operator's approval of 2026-12-16 at 01:06 UTC, a behaviour row may append to a declared
+table through a named append, a pre-written `INSERT` proved at open with no update, no
+delete and no dropped table (`state-management-spec-15` VB-APPEND), proved at open and
+landed as the two paragraphs below and section 4 state. Nothing appends so until that
+Spec's code act lands. An appended row is held as the table's rows are, by the save
+point: one appended since the latest save point is lost on an unclean stop, and the
 rebuild below does not restore it. **The queries held as rows are proved as the rows
 change**, on the operator's approval of 2026-12-28 (`state-management-spec-15`
 VB-QUERIES). Where the laid schema declares `queries`, the member reads the table's rows
@@ -528,17 +523,18 @@ a `Seeding` run stands a schema laid before `routes`, so its agent's state can b
 and carried into a new agent.
 
 **Each named append is proved at open, after the named queries**, on the same scratch
-connection standing the schema (`state-management-spec-15` VB-APPEND). The member
-builds its one statement from the file's bindings and nothing else:
-`INSERT INTO "<table>" ("<c1>", "<c2>", ...) VALUES (:c1, :c2, ...)`, one parameter per
-bound column, named after the column and bound by that name, with no conflict clause, so
-no `REPLACE`, no `INSERT OR REPLACE` and no upsert can stand. It prepares that statement
-under an authorizer that allows `SQLITE_INSERT` of that one table and nothing else: no
-`SQLITE_READ`, no `SQLITE_UPDATE`, no `SQLITE_DELETE`, no `DROP` and no other action. A
-statement the engine will not prepare under it refuses the open. **A table taking
-appends is keyed by the store**: its key is one `integer` column that no append binds
-(`weaver-types-Spec` section 2.1), so the statement leaves it out and the engine assigns
-the next rowid, and two appends of one turn never collide on a key. The member also
+connection standing the schema (`state-management-spec-15` VB-APPEND). The member builds
+its one statement from the file's bindings and nothing else: `INSERT INTO "<table>"
+("<key>", "<c1>", "<c2>", ...) VALUES (:key, :c1, :c2, ...)`, one parameter per bound
+column and one for the key, named after the column and bound by that name, with no
+conflict clause, so no `REPLACE`, no `INSERT OR REPLACE` and no upsert can stand. It
+prepares that statement under an authorizer that allows `SQLITE_INSERT` of that one
+table and nothing else: no `SQLITE_READ`, no `SQLITE_UPDATE`, no `SQLITE_DELETE`, no
+`DROP` and no other action. A statement the engine will not prepare under it refuses the
+open. **A table taking appends is keyed by the store**: its key is one `integer` column
+that no append binds (`weaver-types-Spec` section 2.1), so the member binds it itself:
+`NULL`, for which the engine assigns the next rowid, or the number section 4 gives where
+a row was removed, and two appends of one turn never collide on a key. The member also
 refuses an append whose table is one of the nine, or carries no required `text` `origin`
 column the append binds to `origin`, or that binds one column twice, as the backstop to
 the parse. **A named query that reads a table some append names must select its `origin`
@@ -589,7 +585,8 @@ UPDATE "<table>" SET "<c1>" = :c1, ... WHERE "<k1>" = :k1 AND "<k2>" = :k2
 DELETE FROM "<table>" WHERE "<k1>" = :k1 AND "<k2>" = :k2
 ```
 
-An add inserts the taken columns and the three the harness fills, a change sets the
+An add inserts the taken columns and the three the harness fills, and binds a key the
+store assigns as an append does; a change sets the
 taken columns outside the key and those three, and a remove binds the key. None carries
 a conflict clause, and a change and a remove name the whole key, so each reaches one row
 at most. The authorizer allows the write's one action on its one table: `SQLITE_INSERT`
@@ -599,8 +596,8 @@ backstop to the parse, the member refuses a write whose table is a fixed one, is
 declared, carries a search index, takes no such write by its `access` or does not fit
 it. A refused write refuses the opener whole and answers `restored` with `write-refused:
 <name>` (section 4). A table a write names marks its readers' answers as one taking
-appends does, and a query that reads it selects its `origin`. **The proven writes are
-held and none is run**: the landing is a later act's.
+appends does, and a query that reads it selects its `origin`. **The member holds
+each proven write and runs it for a loop's `change_state`** (section 4).
 
 **Each rule is proved at open, after the prepared writes**, the same way
 (`state-management-spec-16` TF-RULE): the member builds
@@ -857,33 +854,36 @@ first load. **A rebuild from the trace is the offline save-point builder's**, pe
 `weaver-state-PRD` section 3 and the operator's ruling of 2026-10-02 on #58: the builder
 lands the record through the preload door of section 4 by the same path as every other
 landing, honouring every reset the record names, and writes a save point the next load
-restores. **A rebuild reproduces the event and field rows, and no declared table's rows
-in this act**: the schema file's bytes are not on the record, whose `load` names only
-their `sha256`, `version` and `origin` (`weaver-trace-Spec` section 3), and the preload
-door does not carry them (section 4), so the builder stands no declared table. A record
-whose loads name a schema rebuilds its event and field rows, and the typed rows they
-land, and the builder says on its standard error that it rebuilt no declared table. Its
-save point stands no declared table either, so a serving load under the laid schema
-refuses it `schema-mismatch` (above): **under a laid schema the builder, which is still
-to be built, writes no save point a serving load restores until the preload seam carries
-the schema**, and until then a lost save point is not recovered from the record for such
-an agent. Bringing the schema to the preload seam, and with it the declared tables'
-rows, is a later act's, reaching WeaverAnalysis. A record whose `load` events name more
-than one schema sha256 is refused whole: a changed schema is a new agent (the operator's
-ruling of 2026-12-11), so such a record is not one agent's. **The count reads every
-serving and `Seeding` `load`**: a `load` under a diagnostic binding is not counted, a
-diagnostic run authoring none (`weaver-admin-harness-contract` section 3), and a serving
-or `Seeding` `load` that names no `schema`, one written before this act, counts as a
-value of its own. So a record mixing such a `load` with loads that name a schema is
-refused whole, and a record whose loads name none anywhere is outside this act, since an
-agent made before it is recreated (no old layout is carried forward, the operator's
-ruling of 2026-10-08). The count needs no schema bytes, only the `sha256` each `load`
-names. The count is the builder's, as the rebuild is, and lands in the builder's act.
-**The rebuild follows the lineage the record names**, so a restore and a rebuild agree
-wherever a load restored something other than everything before it, an install's
-replacement among them (`weaver-admin-Spec` section 4, the operator's ruling of
-2026-12-10 that a seed replaces all of state): the holdings at a position are those the
-`load` opening its run held, then that run's own distillates up to the position. A
+restores. **A rebuild reproduces the event and field rows of the kinds that change no
+table, and no declared table's rows in this act**: the schema file's bytes are not on
+the record, whose `load` names only their `sha256`, `version` and `origin`
+(`weaver-trace-Spec` section 3), and the preload door does not carry them (section 4),
+so the builder stands no declared table. A record whose loads name a schema rebuilds its
+event and field rows, and the typed rows they land, and the builder says on its standard
+error that it rebuilt no declared table. Its save point stands no declared table either.
+**A `state.append`, a `state.change` and a `state.remove` are not run again on the
+tables**, and since each lands with its row or not at all, the member drops the line
+whole, its event row with it (section 4, the preload door). So a serving load under the
+laid schema refuses it `schema-mismatch` (above): **under a laid schema the builder,
+which is still to be built, writes no save point a serving load restores until the
+preload seam carries the schema**, and until then a lost save point is not recovered
+from the record for such an agent. Bringing the schema to the preload seam, and with it
+the declared tables' rows, is a later act's, reaching WeaverAnalysis. A record whose
+`load` events name more than one schema sha256 is refused whole: a changed schema is a
+new agent (the operator's ruling of 2026-12-11), so such a record is not one agent's.
+**The count reads every serving and `Seeding` `load`**: a `load` under a diagnostic
+binding is not counted, a diagnostic run authoring none (`weaver-admin-harness-contract`
+section 3), and a serving or `Seeding` `load` that names no `schema`, one written before
+this act, counts as a value of its own. So a record mixing such a `load` with loads that
+name a schema is refused whole, and a record whose loads name none anywhere is outside
+this act, since an agent made before it is recreated (no old layout is carried forward,
+the operator's ruling of 2026-10-08). The count needs no schema bytes, only the `sha256`
+each `load` names. The count is the builder's, as the rebuild is, and lands in the
+builder's act. **The rebuild follows the lineage the record names**, so a restore and a
+rebuild agree wherever a load restored something other than everything before it, an
+install's replacement among them (`weaver-admin-Spec` section 4, the operator's ruling
+of 2026-12-10 that a seed replaces all of state): the holdings at a position are those
+the `load` opening its run held, then that run's own distillates up to the position. A
 `load` whose `lineage` names a save point held what the record holds at that save
 point's position, its `run` and `sequence`, found the same way, and a `load` with no
 `lineage` held nothing (`weaver-trace-Spec` section 3). A prompt-form or state-form
@@ -899,16 +899,16 @@ the restore does. A run on no load's chain, an install refused before its save p
 among them, lands nothing. The chain needs no kind or event beyond what `load` already
 carries. **The rebuild of a declared table's rows from the record is written in this
 section when it lands**, and `weaver-harness-state-contract` section 2 cites it then: it
-reads the install's turnless writes, each `state.clear` and each `state.append`
-(`weaver-trace-Spec` section 3), which the tee carries whole whatever the election, so
-the record holds what such a rebuild needs, and runs the laid schema's rules over every
-line, whose members the record holds whole (`state-management-spec-16` TF-RAM). A
-restore and a rebuild to the same position arrive at the same holdings by construction,
-save the declared tables' rows, which the rebuild does not stand in this act, and the
-one exception section 4 names, a `state.write` under a preload election that does not
-carry both its `key` and its `value`, and section 5 names the instrument that holds them
-equal. Which party runs the builder before a serving load whose record holds events and
-no save point stands is section 6's to elect.
+reads the install's turnless writes, each `state.clear`, `state.append`, `state.change`
+and `state.remove` (`weaver-trace-Spec` section 3), which the tee carries whole whatever
+the election, so the record holds what such a rebuild needs, and runs the laid schema's
+rules over every line, whose members the record holds whole (`state-management-spec-16`
+TF-RAM). A restore and a rebuild to the same position arrive at the same holdings by
+construction, save the declared tables' rows, which the rebuild does not stand in this
+act, and the one exception section 4 names, a `state.write` under a preload election
+that does not carry both its `key` and its `value`, and section 5 names the instrument
+that holds them equal. Which party runs the builder before a serving load whose record
+holds events and no save point stands is section 6's to elect.
 
 ## 4. The ingest and the serve
 
@@ -1214,25 +1214,68 @@ not the processor's**, so a member the machine starves may answer `interrupted` 
 search that is cheap. **A searched table's rows are Install state's**
 (`weaver-types-Spec` section 2.1), so a query that reads its index answers no mark.
 
-**A `state.append` distillate runs its named append in the same transaction as its event
-row**, per the contract's `append` ask (`weaver-harness-state-contract` section 2). The
-tee carries every `state.append` whole whatever the election (`weaver-trace-Spec`
-section 11). The member finds the named append the record names, binds each column's
-parameter from the record's `values` by the column's name, and runs the statement
-section 3 proved. The event row, its field rows and the appended row commit together, or
-the landing rolls back whole and nothing of it stands. **The member holds the outcome by
-the record's `run` and `sequence`**: `landed`, or `refused` with its reason,
-`landing-refused` where the table refused the row (a type, a constraint, a key it
-already holds), where the record's `table` is not the append's, or where its `values` is
-not one object holding a string or `null` for the columns the append binds, each member
+**A `state.append` distillate runs what it names in the same transaction as its event
+row**, the named append or the prepared write that adds, per the contract's `append` ask
+(`weaver-harness-state-contract` section 2). The tee carries every `state.append` whole
+whatever the election (`weaver-trace-Spec` section 11). The member finds the append or
+the write the record names, binds each column's parameter from the record's `values` by
+the column's name, and runs the statement section 3 proved. The event row, its field
+rows and the appended row commit together, or the landing rolls back whole and nothing
+of it stands. **The member holds the outcome by the record's `run` and `sequence`**:
+`landed`, or `refused` with its reason, `landing-refused` where the table refused the
+row (a type, a constraint, a key it already holds), where the record's `table` is not
+the append's, or where its `values` is not one object holding a value of the column's
+type, or `null` where it may be empty, for the columns the append binds, each member
 named once, and no other member, and `unknown-append` where the laid schema declares no
-append of that name. A store that fails under the landing records no outcome, so the ask
-answers `no-record`. **It drops an outcome when the `append` ask reads it.** The harness
-asks each append's outcome before it authors its next `state.append`
-(`weaver-harness-state-contract` section 2), so at most one outcome stands unread, and
-every `state.append` the member records an outcome for, landed or refused, drops the one
-that stands, since no ask can still reach it. The holding is one outcome under every
-election, since it rests on no other kind.
+append of that name and no write that adds. A store that fails under the landing records
+no outcome, so the ask answers `no-record`. **It drops an outcome when the `append` ask
+reads it.** The harness asks each append's outcome before it authors its next
+`state.append` (`weaver-harness-state-contract` section 2), so at most one outcome
+stands unread, and every `state.append` the member records an outcome for, landed or
+refused, drops the one that stands, since no ask can still reach it. The holding is one
+outcome under every election. A `state.change` and a `state.remove` share it.
+
+**A `state.change` and a `state.remove` distillate run their prepared write the same
+way**, in one transaction with the event row, on the operator's approval of 2026-12-28.
+The member finds the write by the record's `write`, and refuses where it does not do
+what the kind says or its table is not the record's. It reads the row the record's
+`values` name and compares it with the record's `before`, member by member. **Where the
+row is gone, or is not the one `before` holds, nothing is changed** and the outcome is
+`landing-refused`, as it is where the statement reaches other than one row or the table
+refuses it. The outcome is held and read as an append's is.
+
+**The `prepare` ask says what a change would do, before any record of it stands**:
+`{"ask":"prepare","name":N,"values":{...}}`. It changes nothing. It answers
+
+```json
+{"answer":{"prepare":{"does":D,"table":T,"fills":{"<column>":"turn"|"time"|"origin"},"before":{...}}}}
+{"answer":{"prepare":{"refused":R}}}
+```
+
+`does` is `add`, `change` or `remove`, `fills` names the columns the harness fills and
+from what, and `before` is the whole old row, absent for an add. **The old row is
+spelled as an object of every column in the table's order**: an empty one `null`, a
+`boolean` `true` or `false`, and a `json` column's text as a string. `R` is the first of
+these that holds:
+
+| `R` | When |
+| --- | --- |
+| `unknown-write` | the schema declares no append and no write of that name |
+| `values` | a column is not one the change takes, is named twice, or has a value of another type; a required column or one of the key is `null`; a change or a remove leaves a column out, or an add leaves out a required one |
+| `row-stands` | an add's key is there |
+| `no-row` | a change's or a remove's row is not there |
+| `values` | the old row's spelling is past 61440 bytes, so no record could hold it |
+
+An add whose key the store assigns meets neither of the row refusals. The ask is
+answered against the holdings the stream carried before it, immediately, parking never.
+
+**A number the store gave a row is not given again**, so a note's number names one note
+for good. For each table whose key the store assigns, the member holds the highest
+number a `state.remove` took out. It reads them at the open from the `state.remove` rows
+the save point holds, and raises one as a remove lands. A new row takes the number after
+it where no higher row stands, and otherwise the engine's next. **What this does not
+cover**: after a stop that took no save point, the remove and the number are lost
+together, with every other change since the last save.
 
 **Every distillate runs the laid schema's rules after its event row lands**, in the
 same transaction (`state-management-spec-16` TF-RUN): each rule whose `kind` is the
@@ -1286,15 +1329,16 @@ carried before it, immediately, parking never, so it covers every line the harne
 recorded before it asked. `through` is absent where the member has landed no line of the
 run the ask names, `outcomes` is then empty, and that ask drops nothing.
 
-**The `append` ask answers one append's outcome**: `{"ask":"append","run":R,
-"sequence":S}` answers `{"answer":{"append":"landed"}}`,
+**The `append` ask answers one append's, change's or remove's outcome**:
+`{"ask":"append","run":R, "sequence":S}` answers `{"answer":{"append":"landed"}}`,
 `{"answer":{"append":{"refused":"landing-refused"}}}`,
 `{"answer":{"append":{"refused":"unknown-append"}}}`, or
 `{"answer":{"append":{"refused":"no-record"}}}` where no outcome is held for that run
-and sequence: no `state.append` there has been carried, or the store failed under its
-landing and recorded none (above), or the ask already read it. It is answered against
-the holdings the stream carried before it, immediately, parking never, so the record
-always precedes the ask that reads its outcome.
+and sequence: no `state.append`, `state.change` or `state.remove` there has been
+carried, or the store failed under its landing and recorded none (above), or the ask
+already read it. It is answered against the holdings the stream carried before it,
+immediately, parking never, so the record always precedes the ask that reads its
+outcome.
 
 **A `state.clear` distillate deletes the rows it names**, in one transaction with its
 event row (`weaver-trace-Spec` section 3): every row of each table its `tables` names.
@@ -1426,9 +1470,9 @@ receiving the preload election deletes the declared session's event, field and t
 rows in the same transaction that records the opener, before any distillate lands, per
 the contract's section 2. The same transaction drops every elected index standing and
 builds the preload election's, as an adoption does (section 3). An election is the
-store's, not a session's, since its indexes are partial over the whole `field` table,
-so after a preload the indexes standing are that election's alone, and a save point
-taken under it loads under it. The path is thereby idempotent at the preload grain -
+store's, not a session's, since its indexes are partial over the whole `field` table, so
+after a preload the indexes standing are that election's alone, and a save point taken
+under it loads under it. The path is thereby idempotent at the preload grain -
 re-running it replaces the session's holdings rather than appending to them - and a dead
 driver's prefix needs no cleanup act, the next opener being the cleanup. The first
 door's path performs no retirement and gains no branch: the delete hangs on the preload
@@ -1436,16 +1480,19 @@ opener alone. **The preload opener carries no schema in this act**: the door sta
 under a diagnostic binding alone, whose enter names no schema (`weaver-admin-Spec`
 section 4), so the member the door stands holds no declared table and proves no named
 query, and the election its landings follow is the one the preload opener declares, as
-above. Bringing the schema to this opener is a
-later act's, reaching WeaverAnalysis (section 3, the rebuild). **A tail, where one is
-ever elected over a save point, is the one preload that must not retire**, landing on
-top of the save point section 3 loaded, so its opener names the position it follows
-and retires nothing, where the builder's rebuild opener retires everything the member
-held and honours every reset the record names. `weaver-analysis-state-contract` carries
-neither the tail opener nor the reset event yet, and the charter's section 5 names both
-owed. What is new is the door's standing and its judgment, and both are conditioned
-facts: the member binds the preload name only where the party that stands it names one,
-and that party names it under a diagnostic binding alone, the record restore of issue
+above. **It lands no `state.append`, `state.change` or `state.remove`**: with no schema
+the member knows no write of the name, so each is refused as it lands and dropped whole,
+its event row included, and the member says nothing of it. Bringing the schema to this
+opener is a later act's, reaching WeaverAnalysis (section 3, the rebuild). **A tail,
+where one is ever elected over a save point, is the one preload that must not retire**,
+landing on top of the save point section 3 loaded, so its opener names the position it
+follows and retires nothing, where the builder's rebuild opener retires everything the
+member held and honours every reset the record names. `weaver-analysis-state-contract`
+carries neither the tail opener nor the reset event yet, and the charter's section 5
+names both owed. What is new is the door's standing and its judgment, and both are
+conditioned facts: the member binds the preload name only where the party that stands it
+names one, and that party names it under a diagnostic binding alone, the record restore
+of issue
 #432 retiring on the operator's rulings of 2026-10-02 on #58, holding the resolved kind
 from the inventory per `weaver-admin-Spec` section 4. **That party is `weaver-admin` and
 the name rides the vector**, per that Spec's section 6 as amended 2026-08-25, no
@@ -1646,6 +1693,13 @@ the `preload_door` suite beside the room's own unit tests.
   over a hidden one and over a read one; the hidden table's search index
   and its shadow tables; a run held to the lock after its proof; each write's statement,
   its proof under each of the others' leave, and the one row it reaches.
+- **A loop's change of a row** is watched by itself
+  (`crates/weaver-state/src/engine/sqlite/laid/tests/writes.rs`): what `prepare`
+  answers, each of its reasons and that it changes nothing; the old row past its bound;
+  a change and a remove run only over the row `before` holds, one changed or gone since
+  then left as it is with no event row; an add under a key that stands; a removed row's
+  number not given again, in the run and after a save point is loaded; and the origin a
+  changed row lowers a query's mark to.
 - The `query` ask refuses by name, by parameters and by value type, per section 4,
   each watched under template 1 (`weaver-types-Spec` section 2.1), a row keyed `7`
   among its installed rows, with three more laid queries beside its `entry`. A name the

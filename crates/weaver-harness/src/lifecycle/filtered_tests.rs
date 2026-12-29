@@ -379,7 +379,7 @@ const QUERYING: &str = "def on_turn(board, text):\n    \
 
 /// The state member's own binary, over `territory`, its end of the seam at
 /// descriptor 3 as admin's start step places it.
-fn start_member(territory: &std::path::Path, end: OwnedFd) -> std::process::Child {
+pub(super) fn start_member(territory: &std::path::Path, end: OwnedFd) -> std::process::Child {
     use std::os::fd::AsRawFd;
     use std::os::unix::process::CommandExt;
     let binary = std::env::var_os("WEAVER_STATE_BIN").map_or_else(

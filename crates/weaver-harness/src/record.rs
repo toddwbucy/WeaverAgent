@@ -361,7 +361,10 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         | Kind::ConversationSet
         // Nor `state.filtered`, which is in no diagnostic vocabulary
         // (`weaver-trace-Spec` section 3).
-        | Kind::StateFiltered => {
+        | Kind::StateFiltered
+        // Nor a prepared write's two, which a loop's pass alone makes.
+        | Kind::StateChange
+        | Kind::StateRemove => {
             return Err(RecordFailure::OutsideDiagnosticVocabulary);
         }
     };
@@ -518,6 +521,9 @@ fn convert_shared(
         | K::ConversationSet
         // Nor `state.filtered` of `state-management-spec-16`.
         | K::StateFiltered
+        // Nor a prepared write's two.
+        | K::StateChange
+        | K::StateRemove
         // Serving recall has no legacy RecallAccount payload variant.
         | K::Recall
         | K::ToolReturnRejected

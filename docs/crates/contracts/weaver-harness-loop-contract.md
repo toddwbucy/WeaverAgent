@@ -1,15 +1,15 @@
 # weaver-harness / the loop - contract
 
-**Status:** MERGED. Version 5 of the loop seam, `weaver-loop/5`, on the operator's
+**Status:** MERGED. Version 6 of the loop seam, `weaver-loop/6`, on the operator's
 rulings of 2026-12-02 (Loop Page v0.3, amendment 2, with the answers to its survey), for
 the state write, the planning seat's acceptance of 2026-12-03 of act 4's plan, for the
 adapter's scale, the operator's approval of 2026-12-15
-(`weaver-spu-adapter-scale-Spec-amendment`, SCL-0 and SCL-1), and, for the named query,
-the operator's rulings of 2026-12-11 (section 0). Version 6, the loops by source and the vocabulary's asks,
-is drafted here ahead of its code on the operator's rulings of 2026-12-16 (section 2.5).
-It governs the loop seam: how the operator's wires ask the harness, one socket, one
-closed list of asks, and who ends a turn. Merged on the operator's call like every
-document.
+(`weaver-spu-adapter-scale-Spec-amendment`, SCL-0 and SCL-1), for the named query, the
+operator's rulings of 2026-12-11, and, for the change of a row, the operator's approval
+of 2026-12-28 (section 0). Version 7, the loops by source and the vocabulary's asks, is
+drafted here ahead of its code on the operator's rulings of 2026-12-16 (section 2.5). It
+governs the loop seam: how the operator's wires ask the harness, one socket, one closed
+list of asks, and who ends a turn. Merged on the operator's call like every document.
 
 **Date filed:** 2026-11-25
 **Document ID:** `weaver-harness-loop-contract`
@@ -38,7 +38,7 @@ as it chooses and ends the pass with or without a reply, and the harness closes 
 bracket however the pass ended: "the harness closes every opened turn on the trace and
 records why, if the loop fails or never ends it."
 
-**The relay is the worker's one loop**, and from version 6 each laid loop has its own
+**The relay is the worker's one loop**, and from version 7 each laid loop has its own
 (section 2.5). Loops are Python, on the operator's ruling of
 2026-11-29, and no loop is compiled into the worker (`weaver-harness-Spec` section 1).
 The worker hands the harness one function, called once per turn with the granted `Ports`
@@ -51,18 +51,25 @@ holds no exchange of its own with admin or with any organ, and the organ envelop
 not cross here. The one piece of organ channel mechanics it takes, the segment series,
 is stated in section 2.4 as its own.
 
-**What builds against version 5:** version 2's turn split (the bracket per pass and the
+**What builds against version 6:** version 2's turn split (the bracket per pass and the
 decode port), its relay with the record of every ask, and its board client and runner,
 version 3's state write and read (`write` and `read` in section 2.2), and version 4's
 adapter scale, `decode`, `flush` and `fullness` each carrying `scale` (section 2.2, the
 adapter scale amendment, SCL-1), all of which stand. Then the named query (`query` in
 section 2.2): the query port, the relay's row 10, the member's ask and the board's
-method. **The version is the runner's and the relay's, not the wire file's.** The runner sends the `hello` with its
-own version (section 7), and a wire file names none. A runner of another version does
-not run under this relay: its `hello` names the other version and the load refuses it
-(section 3.1), so a runner and a relay installed out of step are refused at the load and
-not broken in a pass. A wire file written for version 2, 3 or 4 runs under version 5's
-runner unchanged: every ask of those versions keeps its row's meaning, and the board
+method, which version 5 took. Then the change of a row (`change_state` in section 2.2),
+which version 6 takes: the change port, the relay's row 13, the member's `prepare` ask,
+the two kinds that record a change and a remove, and the board's method. **The version
+is the runner's and the relay's, not the wire file's.** The runner sends the `hello`
+with its own version (section 7), and a wire file names none. A runner of another
+version does not run under this relay: its `hello` names the other version and the load
+refuses it (section 3.1), so a runner and a relay installed out of step are refused at
+the load and not broken in a pass. **An agent that stands loaded keeps the runner and
+the worker it was loaded with**, and meets the new ones at its next load. A copy of its
+loop started after the runner under it was replaced names the new version to the old
+relay and is refused (invariant 10), so the operator unloads an agent before its
+binaries are replaced. A wire file written for version 2, 3, 4 or 5 runs under version
+6's runner unchanged: every ask of those versions keeps its row's meaning, and the board
 sends `scale` `null`, the declared scale, on `decode`, `flush` and `fullness` where the
 wire file names none (section 7). A frame written for version 3 sends those three asks
 without `scale`, and breaks (section 4), so a frame fixture carried forward adds
@@ -114,7 +121,7 @@ decodes to a lone surrogate is a break.
 | `return` | harness to loop | `pass`, `tag`, `value` | answers one ask |
 | `refuse` | loop to harness | `pass` | ends a pass, its turn closing stopped by the loop |
 
-- **`hello`:** `version` is `"weaver-loop/5"`. `wires_sha256` is the lowercase hex
+- **`hello`:** `version` is `"weaver-loop/6"`. `wires_sha256` is the lowercase hex
   sha256 of the bytes the runner read and compiled, 64 characters. The relay compares it
   with the digest admin handed the worker for the laid wire file.
 - **`pass`:** `pass` is an integer, counting up from 1 within one load. `text` is the
@@ -129,9 +136,9 @@ a break, though each is a known kind with valid members.
 
 ### 2.2 The closed list of asks
 
-A pass asks in whatever order its wires choose. Rows 1 to 10 are answered by a `return`.
-Row 11, `end`, and the frame `refuse`, row 12, end the pass and are answered by nothing.
-Version 6's rows 13 to 17 are answered by a `return` as well (section 2.5).
+A pass asks in whatever order its wires choose. Rows 1 to 10 and row 13 are answered by
+a `return`. Row 11, `end`, and the frame `refuse`, row 12, end the pass and are answered
+by nothing. Version 7's rows 14 to 18 are answered by a `return` as well (section 2.5).
 
 | # | `ask` | Arguments | `Ports` call | `value` | Events the call authors |
 | --- | --- | --- | --- | --- | --- |
@@ -147,6 +154,7 @@ Version 6's rows 13 to 17 are answered by a `return` as well (section 2.5).
 | 10 | `query` | `name`: a string; `params`: an object (below); both present always | `query(name, params)` | `null`, `{"refused": r}` or `{"columns": [s, ...], "rows": [[v, ...], ...], "more": b}`, with `"frame": s` last where the query is a row that holds one | `loop.ask` |
 | 11 | `end` | `reply`: `null`, `{"text": s}` or `{"decode": n}`, present either way | none, the harness closes the turn | no return, it ends the pass | `turn.closed` |
 | 12 | the frame `refuse`, not an ask | none | none, the harness closes the turn | no return, it ends the pass | `turn.closed`, stopped by the loop |
+| 13 | `change_state` | `name`: a string; `values`: an object (below); both present always | `change_state(name, values)` | `null`, `{"landed": true}` or `{"refused": r}` | `state.append`, `state.change` or `state.remove` where the member would run it, then `loop.ask` |
 
 - **Every ask that is answered is recorded**, on the operator's ruling of 2026-12-02
   ("Each ask writes an event with its name and what it returned"): one `loop.ask` event
@@ -512,9 +520,9 @@ SQL (`weaver-types-Spec` section 2.1).
 - **Declared tables carry no session**, so a query reads the agent's declared tables
   whole, the rows Install state laid, and not the declared session's alone. A loop's
   `write` never lands in a declared table (above), so no query reads a loop's write, and
-  the loop reads its own writes through `read`. An action row's append does land in
-  one, on the operator's approval of 2026-12-16 (`state-management-spec-15`
-  VB-APPEND), so a query may read the rows actions appended. A query over a table
+  the loop reads its own writes through `read`. A loop's `change_state` (below) and an
+  action row's append do land in one, so a query reads the rows they left
+  (`state-management-spec-15` VB-APPEND). A query over a table
   that takes appends selects its `origin` column, or the laying is refused and the
   member refuses it at open, so the reader sees whose rows the answer holds. The
   harness never reads an origin out of the columns: the answer's mark is the member's
@@ -523,6 +531,56 @@ SQL (`weaver-types-Spec` section 2.1).
   the value returned whole (`weaver-trace-Spec` section 3), the two bounds keeping the
   line far inside its own (the table below), so a replay answers the query from the
   record. The query authors no other event.
+
+**A change** adds, changes or removes one row of a declared table, by the `prepare` and
+`append` asks of `weaver-harness-state-contract` section 2, on the operator's approval
+of 2026-12-28. The loop names an append or a prepared write of the laid schema
+(`weaver-types-Spec` section 2.1) and hands it values. It names no table, supplies no
+SQL and states no origin. The order is fixed: the member says what the change would do,
+the harness records it, the member runs the record, and the harness reads the outcome.
+
+- **`name`** is the name of an `[[append]]` or a `[[write]]` the laid schema declares.
+  **`values`** is an object of column to value. Both are present always.
+- **The relay judges the shape and nothing else**: `name` a string of 1 to 64 bytes, and
+  `values` an object whose members are strings, integers from -2^63 to 2^63 - 1, `true`,
+  `false` or `null`, its spelling, the spelling of a written value above, at most 61,440
+  bytes. A shape outside that is a break (section 4). Whether the name is declared and
+  the values are its own is the member's to judge, and reaches the loop as a refusal.
+- **`values` names the columns the change takes**, those the harness fills left out. A
+  change and a remove name every one of them, `null` where the column may be empty and
+  is no part of the key, so nothing is emptied by being left out. An add may leave out a
+  column the table does not require. To keep a value, a loop reads the row and sends the
+  value back.
+- **The value returned** is one of three. `{"landed": true}` says the row stands, or is
+  gone, as asked. `{"refused": r}` says nothing was changed. `null` says it is not
+  known: the change may have landed, and a query reads whether it did.
+
+  | `r` | When | What the record holds |
+  | --- | --- | --- |
+  | `unknown-write` | the schema declares no append and no write of that name | the `loop.ask` alone |
+  | `values` | the values are not the change's columns, by name, type and presence, or they, with what the harness fills, or the old row, pass 61,440 bytes of spelling | the `loop.ask` alone |
+  | `no-row` | a change or a remove names a row that is not there | the `loop.ask` alone |
+  | `row-stands` | an add names a key that is there | the `loop.ask` alone |
+  | `landing-refused` | the change was recorded and the member did not run it: the table refused it, the row was no longer the recorded one, or the member holds no outcome for it | the change's record, then the `loop.ask` |
+
+- **`null`** answers a halted pass, whose change asks nothing (section 3.2), a tee that
+  is lost or was never stood, and a member that did not answer inside its bound. A
+  record of the change stands only where the tee fell at it or the member did not answer
+  after it.
+- **The record** is `state.append` for an add, `state.change` for a change and
+  `state.remove` for a remove, authored before the `loop.ask` (`weaver-trace-Spec`
+  section 3). The last two hold the whole old row. **The change's `loop.ask` names that
+  record** as `written`, its `run` and `sequence`, wherever one stands, and carries no
+  `written` where none does, so a reader tells a refused add from a landed one. The
+  `return` the loop reads never carries it.
+- **The harness fills the columns the schema gives it**, and a value for one is refused
+  `values`. In a prepared write these are `turn`, `at` and `origin`, and in an append
+  the ones bound to those inputs: the turn, spelled `<run>/<turn>`; the UTC time,
+  `YYYY-MM-DDTHH:MM:SSZ`; and the origin, which it computes from the turn's line, the
+  old row and what the pass was handed (`state-management-spec-15` VB-ORIGIN).
+- **A number the store gave a row is not given again** (`weaver-state-Spec` section 4).
+- **Not kept until the save.** A change stands in the member's memory at once, and is
+  kept at the next save point, as every holding is.
 
 **Why 61440 bytes: the value crosses every line whole, the tee's socket among them.**
 Every spelling on the path splices the value as written: the tee's distillate and the
@@ -557,6 +615,10 @@ characters, a name of 64 `U+0001` characters where the shape alone is judged, an
 | the state member's answer to a `query` | 1 MiB, the state seam's answer line | 65,322 bytes with its newline | the answer carries no envelope, so the line is the value and 42 bytes, its mark `origin` included (`weaver-state-Spec` section 4). A refusal is at most 49 bytes |
 | the query's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 69,544 bytes of payload, its `origin` included | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 979,032 bytes, and the line stays well under the tee socket's default buffer where an election carries its paths |
 | the `query` return on this seam | one message, 64 KiB, section 2.4 | 65,361 bytes | it needs no series, 175 bytes inside the message |
+| the `state.change` distillate on the tee's socket | the send buffer above, 212,992 bytes by default | under 150,000 bytes: the values and the old row at 61,440 bytes of spelling each, and a source for each of a pass's asks at a run id's bound | it crosses in one piece. No other line of the record is as wide |
+| the `change_state` ask on this seam | one message, 64 KiB, section 2.4 | 61,440 bytes of values, the name and the frame's own members, under 62,000 bytes | it needs no series |
+| the `prepare` ask on the state seam | the member's inbound frame, 8 MiB | under 62,000 bytes with its newline | the ask carries the loop's name and values |
+| the state member's answer to a `prepare` | 1 MiB, the state seam's answer line | under 62,000 bytes with its newline | the old row at its bound, and the names of the table and the filled columns |
 
 The bound is a fixed number and not the buffer read at run time: a box whose default is
 smaller loses the tee by the rule that already stands for any distillate.
@@ -612,8 +674,9 @@ other than M is a break.
 state seam reads an answer line of up to 1 MiB (`state.rs`:64) and a generation's text
 has no bound of this seam's, and so can a `decode` ask, which carries a re-entry and the
 turn's text, and an `end` whose reply carries text. A `write` ask, a `read` return, a
-`query` ask and a `query` return never do: the bound on a written value, and the bounds
-on a query's `params` and its answer, keep each within one message (section 2.2). **A
+`query` ask, a `query` return and a `change_state` ask never do: the bound on a written
+value, which a change's values take too, and the bounds on a query's `params` and its
+answer, keep each within one message (section 2.2). **A
 `pass` frame never does.** Its text is the decoded member of a gate line of at most
 48,894 bytes (`weaver-gate` `relay.rs`:52), and `serde_json` writes the shortest escape
 for every character, so no text re-encodes longer than it arrived. Encoding the worst
@@ -627,18 +690,18 @@ takes the send as a closure, which `send_decode` (`channel.rs`) calls, and the
 reassembler is `reassemble_if_series`, over bytes. The relay supplies its own send and
 receive, which wait under the pass's deadline.
 
-### 2.5 Version 6: loops by source, and the vocabulary's asks
+### 2.5 Version 7: loops by source, and the vocabulary's asks
 
-**Version 6 is drafted here ahead of its code**, as the named query was, on the
+**Version 7 is drafted here ahead of its code**, as the named query was, on the
 operator's rulings of 2026-12-16 that every source at the gate is declared to a
 predefined loop (`state-management-spec-15` VB-LOOP and VB-ROUTE). In his words of about
 17:25 UTC: "Input from the gate should ALWAYS be explicitly declared for processing.
 Input comes in and is pointed at an existing set of actions, those actions may or may
 not trigger other actions, but any input not labeled for processing is rejected at the
 gate." And in chat: "this way any set of predefined loops defined within our agent can
-be called based upon the source coming from the gate". Version 6 is `weaver-loop/6`, and
-it takes the number after the named query's version 5. Its code act amends sections
-2.1, 2.2, 3.2 and 4 in its own act. Until then, this section is the whole of version 6,
+be called based upon the source coming from the gate". Version 7 is `weaver-loop/7`, and
+it takes the number after the change of a row's version 6. Its code act amends sections
+2.1, 2.2, 3.2 and 4 in its own act. Until then, this section is the whole of version 7,
 and a sentence elsewhere in this document that it changes is named here.
 
 **Several named loops, one per source.**
@@ -678,15 +741,15 @@ pass returned. An entry naming any other match is a break. The harness holds wha
 carried in memory until the next pass opens, in whatever loop. An unload drops it, and
 the trace records the drop (`weaver-trace-Spec` section 3, `answer_dropped`).
 
-**Five asks join the closed list**, answered by a `return`, as rows 13 to 17:
+**Five asks join the closed list**, answered by a `return`, as rows 14 to 18:
 
 | # | `ask` | Arguments | `value` | Events the call authors |
 | --- | --- | --- | --- | --- |
-| 13 | `translate` | `text`: a string | `{"ste": s}`, `{"untranslated": true}`, or `{"capped": n}` | `turn.path` `untranslated` where it fails, then `loop.ask` carrying `translate_ns` |
-| 14 | `tripwire` | `text`: a string or `null`; `of`: a tag or `null`; exactly one of the two not `null` | `{"held": false}`, `{"held": true, "released": true}` after a person's release, or `{"held": true, "refused": c}` | where it holds, `turn.path` `held`, then the hold's end, then `loop.ask` |
-| 15 | `hold` | none | `{"held": true, "released": true}`, or `{"held": true, "refused": c}` | `turn.path` `held`, then the hold's end, then `loop.ask` |
-| 16 | `lookup` | `side`: `"gate_input"` or `"model_output"`; `text`: a string | `{"answers": [{"match": m, "answer": s, "origin": o}, ...], "withheld": b}` | the `match` records of the pass and its chains, each action's own records, then `loop.ask` |
-| 17 | `script` | `tool`: a string; `input`: a string | `{"output": s}` or `{"failed": c}` | `loop.ask` carrying `script_ns` |
+| 14 | `translate` | `text`: a string | `{"ste": s}`, `{"untranslated": true}`, or `{"capped": n}` | `turn.path` `untranslated` where it fails, then `loop.ask` carrying `translate_ns` |
+| 15 | `tripwire` | `text`: a string or `null`; `of`: a tag or `null`; exactly one of the two not `null` | `{"held": false}`, `{"held": true, "released": true}` after a person's release, or `{"held": true, "refused": c}` | where it holds, `turn.path` `held`, then the hold's end, then `loop.ask` |
+| 16 | `hold` | none | `{"held": true, "released": true}`, or `{"held": true, "refused": c}` | `turn.path` `held`, then the hold's end, then `loop.ask` |
+| 17 | `lookup` | `side`: `"gate_input"` or `"model_output"`; `text`: a string | `{"answers": [{"match": m, "answer": s, "origin": o}, ...], "withheld": b}` | the `match` records of the pass and its chains, each action's own records, then `loop.ask` |
+| 18 | `script` | `tool`: a string; `input`: a string | `{"output": s}` or `{"failed": c}` | `loop.ask` carrying `script_ns` |
 
 - **`translate`** is one pass of the STE adapter at scale 1, under the harness's own
   instruction and the token bound the code act sets (`state-management-spec-15`
@@ -733,7 +796,7 @@ the trace records the drop (`weaver-trace-Spec` section 3, `answer_dropped`).
 The pass's close is `Stopped { reason: held }` (`weaver-trace-Spec` section 3), and the
 reply is not delivered.
 
-**What version 6 changes in the sentences above:** `hello`'s `version` (section 2.1),
+**What version 7 changes in the sentences above:** `hello`'s `version` (section 2.1),
 the `pass` frame's members (2.1), `end`'s arguments (2.2), what the decode cap counts,
 `translate` beside `decode` (2.2), "The relay is the worker's one loop" (section 0),
 the relay's rows for the five asks (3.2), the breaks they add
@@ -787,6 +850,8 @@ names both.
 | `Halted(N, a, d, r)` | an `ask` of row 4, as above | loop | `Halted(N, a+1, d, r)` | asks the seat nothing, authors `loop.ask` with `null`, sends `return` `null` |
 | `Open(N, a, d)` | an `ask` of row 10 (`query`), as above | loop | `Open(N, a+1, d)` | calls `query(name, params)`, its time counted toward the pass's bound (section 5), authors `loop.ask`, sends `return` |
 | `Halted(N, a, d, r)` | an `ask` of row 10, as above | loop | `Halted(N, a+1, d, r)` | asks the member nothing, authors `loop.ask` with `null`, sends `return` `null` |
+| `Open(N, a, d)` | an `ask` of row 13 (`change_state`), as above | loop | `Open(N, a+1, d)` | calls `change_state(name, values)`, its time counted toward the pass's bound (section 5), which authors the change's record where the member would run it; authors `loop.ask`, sends `return` |
+| `Halted(N, a, d, r)` | an `ask` of row 13, as above | loop | `Halted(N, a+1, d, r)` | asks the member nothing and records no change, authors `loop.ask` with `null`, sends `return` `null` |
 | `Open(N, a, d)`, `d` below the loop's cap | an `ask` of row 7 (`decode`), as above, and the seat completes it | loop | `Open(N, a+1, d+1)` | calls `decode`, authors `loop.ask`, sends the generation |
 | `Open(N, a, d)`, `d` at the loop's cap | an `ask` of row 7, as above | loop | `Open(N, a+1, d)` | calls no port, authors `loop.ask`, sends `{"capped": n}` (2.2) |
 | `Open(N, a, d)`, `d` below the loop's cap | an `ask` of row 7, as above, and the seat does not complete it | loop, harness or an organ | `Halted(N, a+1, d+1, r)` | authors `loop.ask`, sends the halt |
@@ -799,7 +864,7 @@ names both.
 | `Halted(N, a, d, r)` | a `refuse` for pass N | loop | `Idle` | closes the turn with `r`'s close |
 | `Open` or `Halted` | any frame section 4 names a break | loop | `Broken` | authors the break's `fault`, closes the turn (below), answers `Err(LoopBroken)`, or as `r` does where the pass had halted (invariant 11) |
 | `Open` or `Halted` | the pass's bound expires, in a read or in a send, or what a stop left of it does | loop | `Broken` | as a break |
-| `Open` or `Halted` | the `loop.ask` of an answered ask, or the `state.write` of a `write`, cannot be authored | harness | `Broken` | sends the loop nothing more, closes the turn with the pass's halt (authoring nothing over a latched record), answers `Err(ChannelLost)`; no `fault`, the loop having broken nothing |
+| `Open` or `Halted` | the `loop.ask` of an answered ask, the `state.write` of a `write`, or the record of a `change_state`, cannot be authored | harness | `Broken` | sends the loop nothing more, closes the turn with the pass's halt (authoring nothing over a latched record), answers `Err(ChannelLost)`; no `fault`, the loop having broken nothing |
 | `Open` or `Halted` | end of file, a failed read, or a failed or unfinished send | loop | `Broken` | as a break |
 | `Broken` | the harness calls the entry | harness | `Broken` | opens no turn, sends nothing, answers `Err(LoopBroken)` naming no turn, at once |
 
@@ -825,13 +890,14 @@ generation so far**, the generation that asked the call, with `cut` `"unload"` i
 answer and in its `loop.ask`: a call out waits on outside input, so the leave
 interrupts it and runs no further round, and the loop decides what the pass does next.
 
-**A halted pass still writes and reads, and answers a query `null`.** A `write` reaches
-the record and the tee, and a `read` the state member, and neither reaches the SPU, so a
-pass the directive or an unload halted answers them as an open pass does, and a loop
-that was stopped may record why. A `query` asks the member nothing and returns `null`,
-as a halted `flush` asks the seat nothing (the table above), so a stop or a forced
-unload waits on no query. Where the pass halted `"lost"` on a latched record, the
-write's `state.write` cannot be authored, and the pass breaks by the row above.
+**A halted pass still writes and reads, and answers a query and a change `null`.** A
+`write` reaches the record and the tee, and a `read` the state member, and neither
+reaches the SPU, so a pass the directive or an unload halted answers them as an open
+pass does, and a loop that was stopped may record why. A `query` and a `change_state`
+ask the member nothing and return `null`, as a halted `flush` asks the seat nothing (the
+table above), so a stop or a forced unload waits on neither, and a stopped pass changes
+no row. Where the pass halted `"lost"` on a latched record, the write's `state.write`
+cannot be authored, and the pass breaks by the row above.
 
 ### 3.3 Invariants
 
@@ -855,7 +921,8 @@ write's `state.write` cannot be authored, and the pass breaks by the row above.
    keys its generations' seeds (`weaver-spu-Spec` section 8.5).
 9. Every event in the record is the harness's. Each answered ask authors exactly one
    `loop.ask` beside what its `Ports` call authors, a `write` its one `state.write`
-   before it, and the close records `end` and `refuse`.
+   before it and a `change_state` at most one record of its change, and the close
+   records `end` and `refuse`.
 10. **The harness replaces a broken loop**, on the operator's approval of 2026-12-28. It
     kills and reaps the copy that broke before the dialer is answered, and after the
     answer it starts a fresh copy by the enter's steps (`weaver-harness-Spec` section
@@ -914,7 +981,8 @@ the relay meets it, and the same line in the `loop_broken` fault's reason:
   255 bytes, a scale outside section 2's form (below 0, or not finite once narrowed), a
   reply outside its form or naming no generation of the pass, a key or a
   written value outside its form, the value's spelling past 61,440 bytes included, or a
-  query's `name` or `params` outside the shape the relay judges (section 2.2).
+  query's `name` or `params`, or a change's `name` or `values`, outside the shape the
+  relay judges (section 2.2).
 - The pass's bound expiring in a read or a send, or what the operator's stop left of it.
 - End of file, a failed read, or a send that fails or does not finish.
 
@@ -924,13 +992,14 @@ the relay meets it, and the same line in the `loop_broken` fault's reason:
 one pass, reads and sends together, the slices of a series included, are summed, and the
 pass breaks when the sum passes 10 seconds. The harness's time inside a `Ports` call, a
 decode's generations and tool rounds among them, is not the loop's and is not counted,
-except a query's: the relay adds the time its `query` call took, from the call to its
-return, whatever the call returned, a late or malformed answer's wait included, so the
-queries of one pass share its 10 seconds, and a pass whose queries took the sum past them breaks at its next read or
-send, as a slow loop does. The member's time bound holds each query far inside them
-(section 2.2).
-A loop that stops reading in the middle of a segmented `return`, or a slice that never
-comes, meets the bound like silence does.
+except a query's and a change's: the relay adds the time its `query` or `change_state`
+call took, from the call to its return, whatever the call returned, a late or malformed
+answer's wait included, so the queries and changes of one pass share its 10 seconds, and
+a pass whose calls took the sum past them breaks at its next read or send, as a slow
+loop does. The member's time bound holds each query far inside them (section 2.2), and a
+change waits at most two seconds on each of its two asks. A loop that stops reading in
+the middle of a segmented `return`, or a slice that never comes, meets the bound like
+silence does.
 
 **The `hello` has its own 10 seconds**, from the moment the relay's making begins.
 
@@ -985,7 +1054,7 @@ exactly these three steps and no others, and under the digest rule that follows 
    Stopped `match`'s `payload.bound.value` where `payload.bound.name` is
    `turn_internal_ms`, each `held` `turn.path`'s `payload.deadline_ns` and
    `payload.deadline_wall_ms`, and each `loop.ask`'s `payload.translate_ns` and
-   `payload.script_ns` (version 6, section 2.5) (`weaver-trace-Spec` section 3), whose
+   `payload.script_ns` (version 7, section 2.5) (`weaver-trace-Spec` section 3), whose
    presence is still compared. The clocks differ between any two runs, and the two
    timings are elapsed times as the clocks are, taken by the SPU (`weaver-spu`
    `decoder/session.rs`) and rendered into every measurement (`main.rs`); the six of
@@ -1122,6 +1191,10 @@ never a field to add after the fact. Adding a step or a field is a change of thi
   the columns, the rows, `more` and any `frame` parsed. It checks the name's and the
   parameters' shape by the rules of section 2.2 before it sends, the shape the relay
   judges, and leaves the schema's judgment to the member.
+- **The board's `change_state`**, `board.change_state(name, values)`, asks
+  `change_state` and returns its value: `None` where it is not known what came of it,
+  and otherwise `{"landed": True}` or the refusal. It checks the shape of section 2.2
+  before it sends and leaves the schema's judgment to the member.
 - **The runner** reads the wire file once, hashes those bytes, compiles from them and
   not from the path, checks the grammar below, sends the `hello`, and calls
   `on_turn(board, text)` once per pass. Where `on_turn` fails before its pass ends (it
@@ -1206,7 +1279,7 @@ are what hold the loop.
 
 **No default loop is laid** until a release decides one (the operator's ruling of
 2026-12-08, `weaver-harness-Spec` section 1). No loop ships with the stack, and an
-agent is laid with none. From version 6 an agent lays several loops by name, and a
+agent is laid with none. From version 7 an agent lays several loops by name, and a
 serving run stands only where every loop its routes name is laid (section 2.5). The
 operator builds its first loop in Weaver Web, which lays it through admin's
 `install-loop` (`weaver-admin-Spec` section 4). A serving run with
@@ -1242,7 +1315,7 @@ fixed sentence.
 
 **The library's second loop is `ste-default.py`**, the default loop of
 `state-management-spec-15` VB-LOOP: the nine stages of that Spec, composed from version
-6's asks (section 2.5). Version 6's code act writes it, and no install lays it. It is a
+7's asks (section 2.5). Version 7's code act writes it, and no install lays it. It is a
 worked example an operator may lay, change or ignore.
 
 **The library's third loop is the bare loop, `bare.py`**, the workflow document
@@ -1269,13 +1342,14 @@ query is declared by `Loops/remember-schema.toml`, which an operator lays. No in
 lays the loop. `crates/weaver-harness/tests/recorded_loops.rs` holds it to its cases,
 written in the test.
 
-**The library speaks version 5.** The board, `loop-runner/weaver_board.py`, which every
-loop of the library imports, holds the version the runner's `hello` names, sends
-`scale` on `decode`, `flush` and `fullness`, and asks `query` through `board.query`
-(section 7). The frame fixture it shares with the relay,
-`crates/weaver-harness/tests/fixtures/loop-frames.json`, names version 5, carries
-`"scale": null` on each of those three asks and the `query` frames, valid and broken,
-and a `weaver-loop/4` `hello` is refused as any other version is (section 3.1).
+**The library speaks version 6.** The board, `loop-runner/weaver_board.py`, which every
+loop of the library imports, holds the version the runner's `hello` names, sends `scale`
+on `decode`, `flush` and `fullness`, asks `query` through `board.query` and changes a
+row through `board.change_state` (section 7). The frame fixture it shares with the
+relay, `crates/weaver-harness/tests/fixtures/loop-frames.json`, names version 6, carries
+`"scale": null` on each of those three asks and the `query` and `change_state` frames,
+valid and broken, and a `weaver-loop/5` `hello` is refused as any other version is
+(section 3.1).
 
 **The fixed text, byte for byte.** Each block is one string, with no newline at its end
 unless one is written as `\n`.
@@ -1477,7 +1551,21 @@ The named query landed with these, and its code act took version 5:
   `QUERY_PARAMS_BOUND` at the relay and the board, the frame fixture, the board's
   `query`, the relay's row, the port and the member's ask.
 
-Version 6 lands with these, in the same act (the loops by source, section 2.5):
+Version 6 landed with these, in one act with its code (the change of a row):
+
+- `weaver-harness-state-contract` section 2: the `prepare` ask, the change's state
+  table, and the two new kinds on the tee.
+- `weaver-harness-Spec` section 6: the change port.
+- `weaver-state-Spec` sections 3 and 4: the proven writes run, the `prepare` ask, the
+  three landings, the numbers not given again, and what a rebuild drops.
+- `weaver-trace-PRD` section 3.1 and `weaver-trace-Spec` sections 3, 5, 10 and 11:
+  `state.change` and `state.remove`, a loop's `state.append`, and `written` on the ask.
+- `weaver-types-Spec` section 2.1: the two kinds in the floor's vocabulary, which no
+  rule names, and the ask that runs a prepared write.
+- `state-management-spec-15` VB-ORIGIN and VB-APPEND, and `state-management-spec-16`
+  TF-RULE and TF-WRITE.
+
+Version 7 lands with these, in the same act (the loops by source, section 2.5):
 
 - `state-management-spec-15` sections 1, 4, 5, 6, 7, 8, 10 and 11: VB-LOOP and
   VB-ROUTE, the nine stages as the default loop, and the `routes` table.

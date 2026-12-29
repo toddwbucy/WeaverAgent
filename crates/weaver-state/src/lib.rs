@@ -26,11 +26,12 @@ pub use filter::{
 };
 pub use store::render_replay_past_bound;
 pub use store::{
-    AppendOutcome, Ask, CustodyFault, Distillate, Election, HeldWrite, ImageFacts, ORIGINS,
-    ProvenAppend, ProvenCopy, ProvenQuery, ProvenRule, ProvenWrite, QUERY_ANSWER_BOUND,
-    QUERY_LENGTH_BOUND, QUERY_TIME_BOUND, QueryAnswer, RecalledEvent, Restored, RowIdentity,
-    RowQueries, RowRefused, RunShape, SavePointAnswer, SchemaRefusal, Store, TABLES_ANSWER_BOUND,
-    is_shape_ask, origin_rank, parse_ask, parse_distillate, render_finished_answer,
-    render_grants_answer, render_identity_answer, render_read_answer, render_recall_answer,
-    render_replay_answer, render_restored_answer, render_shape_answer, render_snapshot_answer,
+    AppendOutcome, Ask, CustodyFault, Distillate, Election, FillInput, HeldWrite, ImageFacts,
+    ORIGINS, PrepareAnswer, PreparedChange, ProvenAppend, ProvenCopy, ProvenQuery, ProvenRule,
+    ProvenWrite, QUERY_ANSWER_BOUND, QUERY_LENGTH_BOUND, QUERY_TIME_BOUND, QueryAnswer,
+    RecalledEvent, Restored, RowIdentity, RowQueries, RowRefused, RunShape, SavePointAnswer,
+    SchemaRefusal, Store, TABLES_ANSWER_BOUND, is_shape_ask, origin_rank, parse_ask,
+    parse_distillate, render_finished_answer, render_grants_answer, render_identity_answer,
+    render_read_answer, render_recall_answer, render_replay_answer, render_restored_answer,
+    render_shape_answer, render_snapshot_answer,
 };

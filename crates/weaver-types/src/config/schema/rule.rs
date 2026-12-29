@@ -17,16 +17,18 @@ use super::{
 use crate::config::ConfigError;
 
 /// **The kinds a rule never names** (TF-RULE and TF-WRITE): `save_point` and
-/// `admin.act`, which the tee never carries, and the four that are themselves
+/// `admin.act`, which the tee never carries, and the six that are themselves
 /// state's records, `state.filtered` among them, so no rule records its own
 /// outcomes.
-const RULE_REFUSED_KINDS: [&str; 6] = [
+const RULE_REFUSED_KINDS: [&str; 8] = [
     "save_point",
     "admin.act",
     "state.write",
     "state.append",
     "state.clear",
     "state.filtered",
+    "state.change",
+    "state.remove",
 ];
 
 /// **The three columns the state member fills in a rule's table**, each a
@@ -72,7 +74,7 @@ pub(super) fn trace_rule(
     let name = unique_name(entry, at, seen, is_identifier)?;
     let about = about(entry, at)?;
 
-    // The kind: one of the trace's vocabulary, and none of the six.
+    // The kind: one of the trace's vocabulary, and none of the refused.
     let kind = string(entry, at, "kind")?;
     if !TRACE_KINDS.contains(&kind) || RULE_REFUSED_KINDS.contains(&kind) {
         return Err(bad(place(at, "kind")));

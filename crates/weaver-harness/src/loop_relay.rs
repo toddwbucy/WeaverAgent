@@ -39,9 +39,10 @@ use crate::engine::{Decoded, LoopWait, PassEnd, StepSampling, TurnError, TurnOut
 use crate::failure::ChannelFault;
 use crate::seat::{Seat, wait_alone};
 use crate::state::{AnswerOrigin, QueryAnswer, ReadAnswer, Recalled, SessionShape};
+use crate::state_change::{Changed, StateChanged};
 
 /// The `hello`'s `version`, the contract's section 2.1.
-pub const LOOP_VERSION: &str = "weaver-loop/5";
+pub const LOOP_VERSION: &str = "weaver-loop/6";
 
 /// **A query's `params` bound**, 4096 bytes of its spelling as a written
 /// value's, `QUERY_PARAMS_BOUND` (the contract's section 2.2), so a `query`
@@ -450,6 +451,38 @@ impl<W: Write> LoopRelay<W> {
                                 }
                             };
                             ("query", arguments, value)
+                        }
+                        // **A changed row's record lands before its
+                        // `loop.ask`** (row 13), and a change the record did
+                        // not take sends the loop nothing more, as a write's
+                        // is. A halted pass's asks the member nothing and
+                        // returns `null` (section 3.2), and its time counts
+                        // toward the pass's bound as a query's does.
+                        Ask::ChangeState {
+                            name,
+                            values,
+                            spelled: sent,
+                        } => {
+                            let arguments =
+                                spelled(format!(r#"{{"name":{},"values":{sent}}}"#, quoted(&name)));
+                            let changed = if seat.halted() {
+                                Changed::from(StateChanged::Unanswered)
+                            } else {
+                                let since = Instant::now();
+                                let changed = seat.change_state(&name, &values);
+                                budget.spend(since);
+                                match changed {
+                                    Some(changed) => changed,
+                                    None => return Ok(None),
+                                }
+                            };
+                            // The record it made, on the `loop.ask` alone.
+                            written = changed.written;
+                            (
+                                "change_state",
+                                arguments,
+                                rendered(&changed.came_to.value()),
+                            )
                         }
                         Ask::Decode {
                             delta,
@@ -934,6 +967,13 @@ enum Ask {
         name: String,
         params: Box<RawValue>,
     },
+    /// The name of an append or a write of the laid schema, its `values` as
+    /// read, and their spelling as a written value's (the contract's row 13).
+    ChangeState {
+        name: String,
+        values: Vec<(String, Strict)>,
+        spelled: String,
+    },
     End(Reply),
 }
 
@@ -1003,6 +1043,7 @@ fn loop_frame(raw: &[u8]) -> Result<LoopFrame, Break> {
                 "write" => &["key", "value"],
                 "read" => &["key"],
                 "query" => &["name", "params"],
+                "change_state" => &["name", "values"],
                 "end" => &["reply"],
                 _ => return Err(Break::NotListed(name)),
             };
@@ -1034,6 +1075,14 @@ fn loop_frame(raw: &[u8]) -> Result<LoopFrame, Break> {
                     name: query_name(frame.get("name"))?,
                     params: query_params(frame.get("params"))?,
                 },
+                "change_state" => {
+                    let (values, spelled) = change_values(frame.get("values"))?;
+                    Ask::ChangeState {
+                        name: change_name(frame.get("name"))?,
+                        values,
+                        spelled,
+                    }
+                }
                 _ => Ask::Decode {
                     delta: delta(frame.get("delta"))?,
                     sampling: sampling(frame.get("sampling"))?,
@@ -1202,6 +1251,34 @@ fn query_params(value: &Strict) -> Result<Box<RawValue>, Break> {
     Ok(spelled(spelling))
 }
 
+/// **A change's name**: a string of 1 to 64 bytes (the contract's section
+/// 2.2). Whether the schema lays it is the member's to judge.
+fn change_name(value: &Strict) -> Result<String, Break> {
+    query_name(value).map_err(|_| Break::ChangeName)
+}
+
+/// **A change's `values`, checked and spelled** (the contract's section 2.2):
+/// an object whose members are strings, integers from -2^63 to 2^63 - 1,
+/// `true`, `false` or `null`, spelled as a written value is and inside its
+/// bound. Whether they are the change's own is the member's to judge.
+fn change_values(value: &Strict) -> Result<(Vec<(String, Strict)>, String), Break> {
+    let Strict::Object(members) = value else {
+        return Err(Break::ChangeValues);
+    };
+    let shaped = members.iter().all(|(_, member)| match member {
+        Strict::Str(_) | Strict::Bool(_) | Strict::Neg(_) | Strict::Null => true,
+        Strict::Int(number) => i64::try_from(*number).is_ok(),
+        _ => false,
+    });
+    if !shaped {
+        return Err(Break::ChangeValues);
+    }
+    match write_grammar::written(value) {
+        Ok(spelling) => Ok((members.clone(), spelling)),
+        Err(_) => Err(Break::ChangeValuesBound),
+    }
+}
+
 /// **A written value, checked and spelled** (the contract's section 2.2), by
 /// the floor's grammar (`write_grammar::written`): objects, arrays, strings,
 /// integers from -2^63 to 2^64 - 1, `true`, `false` and `null`, `null` never the
@@ -1363,6 +1440,9 @@ enum Break {
     QueryName,
     QueryParams,
     QueryParamsBound,
+    ChangeName,
+    ChangeValues,
+    ChangeValuesBound,
     WrittenNull,
     WrittenNumber,
     WrittenDepth,
@@ -1439,6 +1519,15 @@ impl fmt::Display for Break {
             ),
             Break::QueryParamsBound => {
                 f.write_str("query params whose spelling is past 4,096 bytes")
+            }
+            Break::ChangeName => {
+                f.write_str("a change's name that is not a string of 1 to 64 bytes")
+            }
+            Break::ChangeValues => f.write_str(
+                "a change's values that are not an object of strings, integers from -2^63 to 2^63 - 1, true, false or null",
+            ),
+            Break::ChangeValuesBound => {
+                f.write_str("a change's values whose spelling is past 61,440 bytes")
             }
             Break::WrittenNull => f.write_str("a written value that is null as a whole"),
             Break::WrittenNumber => f.write_str(

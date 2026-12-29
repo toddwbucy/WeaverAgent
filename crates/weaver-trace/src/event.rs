@@ -114,12 +114,12 @@ pub enum Subsystem {
     Tool,
 }
 
-/// The thirty-six event kinds, exhaustive, matching the charter's section 3.1
+/// The thirty-eight event kinds, exhaustive, matching the charter's section 3.1
 /// exactly. Every kind carries an explicit rename because no scheme produces
 /// the charter's dotted names, and the enum is exhaustive because the set is
 /// closed by ruling: an attribute that let a consumer absorb a further kind
 /// into a wildcard would defeat the closure the corpus keys on. **The count
-/// is pinned in `tests/kinds.rs`**, an array of thirty-six checked against an
+/// is pinned in `tests/kinds.rs`**, an array of thirty-eight checked against an
 /// exhaustive match over this enum, so a kind added here and answered in the
 /// crate's own matches stops at that file's match. An act that writes the new
 /// arm there too and leaves the array alone still passes, which is issue
@@ -277,6 +277,14 @@ pub enum Kind {
     /// names its event by sequence.
     #[serde(rename = "state.filtered")]
     StateFiltered,
+    /// One row a loop's prepared write changed, per section 3's
+    /// thirty-seventh kind, on the operator's approval of 2026-12-28. Turned.
+    #[serde(rename = "state.change")]
+    StateChange,
+    /// One row a loop's prepared write removed, per section 3's thirty-eighth
+    /// kind, on the same approval. Turned.
+    #[serde(rename = "state.remove")]
+    StateRemove,
 }
 
 impl Kind {
@@ -334,7 +342,7 @@ pub(crate) const STATE_WRITE_KEY_BOUND: usize = 255;
 /// back, the working structure holding rendered lines, and the asymmetry is a
 /// compile property pinned at the crate root.
 ///
-/// The kind-to-payload mapping is total, thirty-six kinds and thirty-one
+/// The kind-to-payload mapping is total, thirty-eight kinds and thirty-three
 /// dispositions, the payload-free case counting as one of them.
 /// **`pairing_licensed` in `writer.rs` enforces the mapping and is the
 /// authority on it**, this comment naming only which variant of this enum
@@ -471,13 +479,17 @@ pub enum Payload {
     ConversationSet(ConversationSet),
     /// What the operator's rules landed and refused, per section 3.
     StateFiltered(StateFiltered),
+    /// One row a prepared write changed, per section 3.
+    StateChange(RowWrite),
+    /// One row a prepared write removed, per section 3.
+    StateRemove(RowWrite),
 }
 
 /// `turn.started`'s payload, per `weaver-trace-Spec` section 3: the text the
 /// turn was handed. A pass's is the text the harness received; loop 0's own
 /// turns carry their own user text, the wind-down its request.
 ///
-/// **From the loop contract's version 6** it carries `source`, the verified
+/// **From the loop contract's version 7** it carries `source`, the verified
 /// dialer and the route that matched it, and `loop`, the laid loop the route
 /// names, both absent on Loop 0's own turn; and `conversation`, the channel's
 /// current conversation when the turn starts, `null` where none is set. Absent
@@ -766,6 +778,22 @@ pub struct StateAppend {
     pub derived_from: Vec<SourceRef>,
 }
 
+/// **One row a prepared write changed or removed** (`weaver-trace-Spec`
+/// section 3, `state.change` and `state.remove`): the declared table, the
+/// write, the values it binds as one object, `before`, the whole row as it
+/// stood, the origin the harness computed and the records of its sources. The
+/// state member runs the write only where the row is still `before`.
+#[derive(Debug, Clone, Serialize)]
+pub struct RowWrite {
+    pub table: String,
+    pub write: String,
+    pub values: Box<RawValue>,
+    pub before: Box<RawValue>,
+    pub origin: Origin,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub derived_from: Vec<SourceRef>,
+}
+
 /// **What the operator's rules landed in state and what they refused**
 /// (`weaver-trace-Spec` section 3, `state-management-spec-16` TF-RECORD), as
 /// the state member answered the harness's `filtered` ask. Each member is
@@ -866,13 +894,14 @@ pub struct LoopAsk {
     pub value_bytes: Option<u64>,
     /// **The write a found `read` answered**, as the state member named it
     /// (`weaver-trace-Spec` section 3, on the operator's ruling of 2026-12-09
-    /// that state records the order it admits writes in): present on a found
-    /// read's `loop.ask` alone, and whole in either form of the value.
+    /// that state records the order it admits writes in), or **the record a
+    /// `change_state` made**: present on a found read's `loop.ask` and on a
+    /// change's whose record stands, and whole in either form of the value.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub written: Option<Written>,
     /// **The adapter decode's time** where a `translate` ask ran one, and a
     /// script's own time where a tool ask ran one, in nanoseconds (the loop
-    /// contract's version 6); a replay sets both values aside.
+    /// contract's version 7); a replay sets both values aside.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub translate_ns: Option<u64>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -885,12 +914,15 @@ pub struct LoopAsk {
 /// **The write a found `read` answered**, as the state member named it: its
 /// `run` and `sequence`, which name its `state.write` on the record, and
 /// `landed`, its place in the landing order of the holdings the member read
-/// it from (`weaver-harness-state-contract` section 2).
+/// it from (`weaver-harness-state-contract` section 2). A `change_state` names
+/// the record it made the same way and has no `landed`, since a table's row has
+/// no such place; whether it landed is the ask's value.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct Written {
     pub run: String,
     pub sequence: u64,
-    pub landed: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub landed: Option<u64>,
 }
 
 impl LoopAsk {
@@ -986,7 +1018,7 @@ pub enum StopReason {
     /// what tells the two apart.
     Loop,
     /// **A hold ended the pass without a release** (the loop contract's
-    /// version 6, section 2.5): the `turn.path` `refused` before the close
+    /// version 7, section 2.5): the `turn.path` `refused` before the close
     /// names its cause.
     Held,
     /// **The loop asked past its decode cap and gave the pass no reply** (`weaver-harness-loop-contract` section 2.2): the `loop.ask`

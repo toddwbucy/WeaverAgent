@@ -696,8 +696,18 @@ fn admit(
     {
         return refuse(SubmitRefusal::PayloadMalformed);
     }
+    // **A changed or removed row's values and its `before` are one object
+    // each, and each holds within that bound** (section 3).
+    if let Some(Payload::StateChange(written) | Payload::StateRemove(written)) = &event.payload
+        && [&written.values, &written.before].into_iter().any(|row| {
+            row.get().len() > crate::event::STATE_WRITE_VALUE_BOUND
+                || !row.get().trim_start().starts_with('{')
+        })
+    {
+        return refuse(SubmitRefusal::PayloadMalformed);
+    }
     // **A source in this run is one already recorded, named in record
-    // order** (`weaver-trace-Spec` section 3): a write's or an append's
+    // order** (`weaver-trace-Spec` section 3): a state record's
     // `derived_from` naming this run at a sequence at or above the line's own,
     // or this run's references out of record order, is refused before the
     // line takes a sequence. A source in another run is not this recorder's
@@ -705,6 +715,9 @@ fn admit(
     let sources = match &event.payload {
         Some(Payload::StateWrite(written)) => written.derived_from.as_slice(),
         Some(Payload::StateAppend(appended)) => appended.derived_from.as_slice(),
+        Some(Payload::StateChange(written) | Payload::StateRemove(written)) => {
+            written.derived_from.as_slice()
+        }
         _ => &[],
     };
     let mut own = sources
@@ -837,7 +850,9 @@ fn turn_required(kind: Kind) -> bool {
         | Kind::LoopAsk
         | Kind::StateWrite
         | Kind::Match
-        | Kind::StateAppend => true,
+        | Kind::StateAppend
+        | Kind::StateChange
+        | Kind::StateRemove => true,
         // **`turn.path` takes its rule from its state** in `admit`, and the
         // two run-level kinds of `state-management-spec-15` carry no turn,
         // nor does `state.filtered`, which follows a turn's close.
@@ -861,7 +876,7 @@ pub struct Pressure {
     pub peak: usize,
 }
 
-/// The total kind-to-payload mapping, thirty-six kinds and thirty-one
+/// The total kind-to-payload mapping, thirty-eight kinds and thirty-three
 /// dispositions, matching charter section 3.1 whole, enforced here because
 /// the untagged payload leaves serde unable to. **`load` stopped being
 /// payload-free 2026-08-21**: it carries the diagnostic elections of its
@@ -872,8 +887,9 @@ pub struct Pressure {
 /// 2026-12-02**, the request the turn was handed, so it left the set too,
 /// `loop.ask` carries `LoopAsk`, `state.write` carries `StateWrite`,
 /// `admin.act` carries `AdminAct`, spliced, the five kinds of
-/// `state-management-spec-15` carry their five own, and `state.filtered`
-/// carries `StateFiltered`.
+/// `state-management-spec-15` carry their five own, `state.filtered`
+/// carries `StateFiltered`, and `state.change` and `state.remove` carry
+/// `RowWrite`, each under its own variant.
 /// This pure shape check grants no recorder admission, sequence or writer access.
 /// Converters may reuse it before mapping an event to another record vocabulary.
 pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
@@ -919,6 +935,8 @@ pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
             | (Kind::StateAppend, Some(Payload::StateAppend(_)))
             | (Kind::ConversationSet, Some(Payload::ConversationSet(_)))
             | (Kind::StateFiltered, Some(Payload::StateFiltered(_)))
+            | (Kind::StateChange, Some(Payload::StateChange(_)))
+            | (Kind::StateRemove, Some(Payload::StateRemove(_)))
             | (
                 Kind::ToolCallStarted | Kind::ToolCallCompleted,
                 Some(Payload::Deferred(_))

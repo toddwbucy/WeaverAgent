@@ -171,7 +171,10 @@ fn a_named_append_proves_at_open() {
             name: "note_it".into(),
             table: "ledger".into(),
             columns: vec!["origin".into(), "body".into()],
-            sql: r#"INSERT INTO "ledger" ("origin", "body") VALUES (:origin, :body)"#.into(),
+            fills: vec![("origin".into(), crate::store::FillInput::Origin)],
+            numbered: "id".into(),
+            sql: r#"INSERT INTO "ledger" ("id", "origin", "body") VALUES (:id, :origin, :body)"#
+                .into(),
         }]
     );
 }
@@ -444,8 +447,6 @@ fn an_appends_values_name_each_member_once() {
         ))
         .expect("a string holding commas, braces and escapes lands");
     assert_eq!(count(&store, "ledger"), 1);
-    assert_eq!(members_written("{}"), 0);
-    assert_eq!(members_written(r#"{"a":[1,{"b":2,"c":3}],"d":"e,f"}"#), 2);
 }
 
 fn clear(sequence: i64, tables: &str) -> Distillate {

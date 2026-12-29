@@ -1505,8 +1505,10 @@ pub struct EnterPayload {
     /// The operator's uid, the value the agent root's `operator` key names,
     /// per `weaver-types-Spec` section 4 on the operator's ruling of
     /// 2026-10-06: admin's fact, copied from the root, which the harness
-    /// reads for no judgment since every `system` line is refused from every
-    /// dialer (the operator's ruling of 2026-12-02).
+    /// compares with a turn's `dialer` for one thing, the mark of the turn's
+    /// line where a loop's change of a row copies it (`weaver-harness-Spec`
+    /// section 6). It admits no line by it: every `system` line is refused
+    /// from every dialer (the operator's ruling of 2026-12-02).
     pub operator: u32,
     /// The engine libraries' directory where the agent's root names one,
     /// judged by admin and recorded on the load event beside the stack.
@@ -1877,7 +1879,7 @@ pub struct TurnFrame {
     /// The dialer's peer uid, the kernel credential the gate judged at
     /// accept, on every inbound frame and absent on a response, per
     /// `weaver-harness-gate-contract` section 2 on the operator's ruling of
-    /// 2026-10-06, which the harness carries and judges no line by.
+    /// 2026-10-06, which the harness refuses no line by and marks the turn's line by.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub dialer: Option<u32>,
     /// The dialer's groups that the gate's access rule names, its primary

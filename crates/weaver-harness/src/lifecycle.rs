@@ -467,6 +467,9 @@ struct Run {
     /// `weaver-harness-Spec` section 6's turn-context read): resolved by
     /// admin, lent to every seat and named on the load event.
     turn_context: weaver_types::TurnContext,
+    /// The operator's uid, from the enter: a turn whose frame names it as its
+    /// dialer has the operator's line.
+    operator: u32,
     /// The run's own reference, retained so a close can name the run a turn
     /// belongs to, per `weaver-gate-world-contract` section 3. The author
     /// holds its own converted copy for the record, and this is the floor's,
@@ -1558,6 +1561,12 @@ impl Harness {
                     run.carried,
                 );
                 ports.hold_leave(&mut run.leave, run.drain_bound);
+                // **The line's mark**: the operator's own where the gate read
+                // the operator's uid at the dialer, the world's for any other
+                // (`state-management-spec-15` VB-ORIGIN).
+                if frame.dialer == Some(run.operator) {
+                    ports.line_is_the_operators();
+                }
                 let ran = arm.pass(&mut ports, &text);
                 let broken = arm.broken();
                 // The interrupt's instant anchors the leave this turn held.
@@ -3355,6 +3364,7 @@ impl Harness {
             held_prompt: Vec::new(),
             seeded_entries: None,
             turn_context: payload.turn_context,
+            operator: payload.operator,
             run: payload.run.clone(),
             spu: None,
             gate: None,

@@ -48,7 +48,7 @@ import socket
 import struct
 import types
 
-VERSION = "weaver-loop/5"
+VERSION = "weaver-loop/6"
 ENVELOPE = 64 * 1024
 TOTAL = 8 * 1024 * 1024
 OUTSTANDING = 4
@@ -63,13 +63,14 @@ QUERY_NAME_BYTES = 64
 QUERY_PARAMS_BOUND = 4096
 PARAMETER_MAX = (1 << 63) - 1
 ASKS = ("seated", "first_turn", "fullness", "flush", "recall", "shape", "decode", "write", "read",
-        "query", "end")
+        "query", "change_state", "end")
 # Read only, so no wire file can loosen the board's own checks between passes.
 ARGUMENTS = types.MappingProxyType({"fullness": ("scale",), "flush": ("keep", "scale"),
                                     "recall": ("last_turns",),
                                     "decode": ("delta", "sampling", "adapter", "scale"),
                                     "write": ("key", "value"), "read": ("key",),
-                                    "query": ("name", "params"), "end": ("reply",)})
+                                    "query": ("name", "params"),
+                                    "change_state": ("name", "values"), "end": ("reply",)})
 _NEGATIVE = re.compile(r"-[1-9][0-9]*\Z")
 
 
@@ -321,6 +322,28 @@ def check_query_params(params):
         raise Refused("query params whose spelling is past 4,096 bytes")
 
 
+def check_change(name, values):
+    """A change's name, a string of 1 to 64 bytes, and its values (section 2.2): an object
+    whose members are strings, integers from -2^63 to 2^63 - 1, true, false or null, at most
+    61,440 bytes in its spelling, the compact one encode writes. Whether they are the
+    change's own is the state member's to judge."""
+    if not isinstance(name, str) or not 1 <= len(name.encode("utf-8", "surrogatepass")) <= QUERY_NAME_BYTES:
+        raise Refused("a change's name that is not a string of 1 to 64 bytes")
+    if type(values) is not dict or not all(isinstance(k, str) for k in values):
+        raise Refused("a change's values that are not an object of strings, integers from -2^63"
+                      " to 2^63 - 1, true, false or null")
+    for value in values.values():
+        if value is None or isinstance(value, str) or type(value) is bool:
+            continue
+        integer = _written_integer(value)
+        if integer is None or not WRITTEN_MIN <= integer <= PARAMETER_MAX:
+            raise Refused("a change's values that are not an object of strings, integers from"
+                          " -2^63 to 2^63 - 1, true, false or null")
+    _no_surrogates(values)
+    if len(encode(exact(values))) > WRITTEN_BOUND:
+        raise Refused("a change's values whose spelling is past 61,440 bytes")
+
+
 def _written_integer(item):
     """The int an integer of a written value stands for, or None where it is none. Read
     off the wire, a negative integer is a Number holding its literal text; built by the
@@ -449,6 +472,8 @@ def check_loop_frame(frame, open_pass):
         elif name == "query":
             check_query_name(frame["name"])
             check_query_params(frame["params"])
+        elif name == "change_state":
+            check_change(frame["name"], frame["values"])
         elif name == "end":
             check_reply(frame["reply"])
     elif kind == "hello":
@@ -606,6 +631,8 @@ class Board:
             frame = dict(frame, value=exact(frame["value"]))
         elif frame.get("ask") == "query":
             frame = dict(frame, params=exact(frame["params"]))
+        elif frame.get("ask") == "change_state":
+            frame = dict(frame, values=exact(frame["values"]))
         try:
             send_frame(self._sock, encode(frame))
         except Closed as e:
@@ -736,6 +763,14 @@ class Board:
         the sentence that hands its rows to the model. The name's and the params' shape is
         checked before the send."""
         return exact(self.wait(self.ask("query", name=name, params=params)))
+
+    def change_state(self, name, values):
+        """One row of a declared table added, changed or removed, by an append or a write of
+        the agent's laid schema (row 13): {"landed": True}, {"refused": reason} where nothing
+        was changed, or None where no answer came in time, so the row may stand. A change
+        names every column it takes: one left out is refused, and None empties it. The name's
+        and the values' shape is checked before the send."""
+        return exact(self.wait(self.ask("change_state", name=name, values=values)))
 
     def end(self, reply=None):
         """End the pass with its reply, which the harness answers with no return."""

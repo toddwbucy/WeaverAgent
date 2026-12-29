@@ -12,6 +12,7 @@ use weaver_types::TurnKey;
 
 use crate::engine::{Decoded, LoopWait, PassEnd, Ports, StepSampling, TurnError, TurnOutcome};
 use crate::state::{QueryAnswer, ReadAnswer, Recalled, SessionShape};
+use crate::state_change::Changed;
 
 /// **The seat as a loop composes it**: the reads and asks a loop makes, and
 /// the pass that brackets them, named once so a loop's own suite can drive it
@@ -45,6 +46,14 @@ pub trait Seat {
     /// the relay judged and spelled, or `None` where the member did not
     /// answer (row 10).
     fn query(&mut self, name: &str, params: &serde_json::value::RawValue) -> Option<QueryAnswer>;
+    /// The change port: one row of a declared table added, changed or removed
+    /// through an append or a write of the laid schema, or `None` where the
+    /// record did not take it (row 13).
+    fn change_state(
+        &mut self,
+        name: &str,
+        values: &[(String, weaver_types::write_grammar::Strict)],
+    ) -> Option<Changed>;
     /// Opens the pass's turn: `request` is the text the relay received, which
     /// opens the bracket as `turn.started`'s payload.
     fn open_pass(&mut self, request: &str) -> Result<TurnKey, TurnError>;
@@ -134,6 +143,13 @@ impl Seat for Ports<'_> {
     }
     fn query(&mut self, name: &str, params: &serde_json::value::RawValue) -> Option<QueryAnswer> {
         Ports::query(self, name, params)
+    }
+    fn change_state(
+        &mut self,
+        name: &str,
+        values: &[(String, weaver_types::write_grammar::Strict)],
+    ) -> Option<Changed> {
+        Ports::change_state(self, name, values)
     }
     fn open_pass(&mut self, request: &str) -> Result<TurnKey, TurnError> {
         Ports::open_pass(self, request)

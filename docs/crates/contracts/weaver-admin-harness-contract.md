@@ -413,7 +413,7 @@ resolved to `continuous` where the declaration is silent and always present, whi
 harness only records until a code act retires it, context management being the loop's
 (`weaver-types-Spec` section 2), the loop admin found standing in the agent's own folder
 where one stands under a serving binding, the wire file's path and the sha256 of the
-bytes admin read, and none otherwise, and from the loop seam's version 6 every laid loop
+bytes admin read, and none otherwise, and from the loop seam's version 7 every laid loop
 in name order, each with its name, path, sha256 and `max_decodes`, as `loops`
 (`weaver-types-Spec` section 4, `weaver-harness-Spec` section 2.5), and every channel's
 current conversation as admin keeps it, each with its `channel`, `conversation` and

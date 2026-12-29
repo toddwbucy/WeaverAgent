@@ -149,20 +149,24 @@ pub struct RowRefused {
 
 /// **A named append the member proved at open**, per `weaver-state-Spec`
 /// section 3 (`state-management-spec-15` VB-APPEND): its table, the columns
-/// its bindings fill in the file's order, and the one `INSERT` the member
-/// built from them and prepared under an authorizer that allows inserting
-/// into that table alone.
+/// its bindings fill in the file's order, those of them the harness fills, the
+/// key's column, whose number the store assigns, and the one `INSERT` the
+/// member built from them and prepared under an authorizer that allows
+/// inserting into that table alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProvenAppend {
     pub name: String,
     pub table: String,
     pub columns: Vec<String>,
+    pub fills: Vec<(String, FillInput)>,
+    pub numbered: String,
     pub sql: String,
 }
 
 /// **A prepared write the member proved at open**, per `weaver-state-Spec`
-/// section 3: what it does, its table, the columns its statement binds, and
-/// the one statement the member built, prepared under an authorizer that
+/// section 3: what it does, its table, the columns its statement binds, those
+/// of them the harness fills, the key's column where the table's key is one
+/// number the store assigns, and the one statement the member built, prepared under an authorizer that
 /// allows that action on that table alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProvenWrite {
@@ -170,7 +174,80 @@ pub struct ProvenWrite {
     pub does: weaver_types::WriteAction,
     pub table: String,
     pub columns: Vec<String>,
+    pub fills: Vec<(String, FillInput)>,
+    pub numbered: Option<String>,
     pub sql: String,
+}
+
+/// **What the harness fills in a change of a declared table's row**, each a
+/// text: the turn's identity, the UTC time and the origin it computes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FillInput {
+    Turn,
+    Time,
+    Origin,
+}
+
+impl FillInput {
+    fn spelled(self) -> &'static str {
+        match self {
+            FillInput::Turn => "turn",
+            FillInput::Time => "time",
+            FillInput::Origin => "origin",
+        }
+    }
+}
+
+/// **What the `prepare` ask answers** (`weaver-state-Spec` section 4): the
+/// change as the member would run it, or why it would not, one of
+/// `unknown-write`, `values`, `no-row` and `row-stands`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PrepareAnswer {
+    Refused(&'static str),
+    Prepared(PreparedChange),
+}
+
+/// **A change the member would run**: what it does, its table, the columns the
+/// harness fills and by what, and the whole row that stands where it changes or
+/// removes one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreparedChange {
+    pub does: weaver_types::WriteAction,
+    pub table: String,
+    pub fills: Vec<(String, FillInput)>,
+    pub before: Option<String>,
+}
+
+impl PrepareAnswer {
+    /// The `prepare` ask's answer value, spelled.
+    pub fn answer(&self) -> String {
+        use weaver_types::WriteAction;
+        use weaver_types::write_grammar::quoted;
+        let prepared = match self {
+            PrepareAnswer::Refused(reason) => return format!("{{\"refused\":{}}}", quoted(reason)),
+            PrepareAnswer::Prepared(prepared) => prepared,
+        };
+        let does = match prepared.does {
+            WriteAction::Add => "add",
+            WriteAction::Change => "change",
+            WriteAction::Remove => "remove",
+        };
+        let fills: Vec<String> = prepared
+            .fills
+            .iter()
+            .map(|(column, input)| format!("{}:{}", quoted(column), quoted(input.spelled())))
+            .collect();
+        let before = prepared
+            .before
+            .as_deref()
+            .map(|row| format!(",\"before\":{row}"))
+            .unwrap_or_default();
+        format!(
+            "{{\"does\":\"{does}\",\"table\":{},\"fills\":{{{}}}{before}}}",
+            quoted(&prepared.table),
+            fills.join(",")
+        )
+    }
 }
 
 /// **A trace filter rule the member proved at open**, per `weaver-state-Spec`
@@ -335,11 +412,21 @@ pub trait Store {
     /// refusal as it holds a failed landing, and no save point is taken over
     /// the parts that landed before it.
     fn is_table_part(&self, distillate: &Distillate) -> bool;
-    /// **Whether a distillate is a `state.append` naming a laid append**:
-    /// `None` for any other kind, `Some(false)` where its `append` names no
-    /// append of the laid schema. The member sorts the append's outcome from
-    /// this and the landing (`weaver-state-Spec` section 4).
+    /// **Whether a distillate is a change of a declared table's row that the
+    /// laid schema holds**: `None` for any kind but `state.append`,
+    /// `state.change` and `state.remove`, `Some(false)` where it names no
+    /// append or write of the laid schema that does what its kind says. The
+    /// member sorts the outcome from this and the landing
+    /// (`weaver-state-Spec` section 4).
     fn append_named(&self, distillate: &Distillate) -> Option<bool>;
+    /// **What an append or a write of the laid schema would do with
+    /// `values`**, judged before any record of it stands and changing nothing
+    /// (`weaver-state-Spec` section 4, the `prepare` ask).
+    fn prepare(
+        &self,
+        name: &str,
+        values: &[(String, weaver_types::write_grammar::Strict)],
+    ) -> Result<PrepareAnswer, CustodyFault>;
     /// **The nine tables' rows**, the `tables` ask's value spelled
     /// (`weaver-state-Spec` section 4): one member for each of the nine the
     /// laid schema declares, each row an object of its columns in the table's
@@ -523,6 +610,13 @@ pub enum Ask {
         name: String,
         params: Vec<(String, weaver_types::write_grammar::Strict)>,
     },
+    /// **What a change of a row would do**, per the contract's `prepare` ask
+    /// of 2026-12-29: `{"ask":"prepare","name":N,"values":{...}}`, the name an
+    /// append's or a write's of the laid schema, read strictly as `query` is.
+    Prepare {
+        name: String,
+        values: Vec<(String, weaver_types::write_grammar::Strict)>,
+    },
 }
 
 /// Parse a seam frame as an ask, or nothing where it is not one. **An ask
@@ -567,10 +661,15 @@ pub fn parse_ask(frame: &str) -> Option<Ask> {
                 ordinal: frame.get("ordinal")?.as_u64()?,
                 acknowledged: frame.get("acknowledged")?.as_u64()?,
             }),
-            // A backstop: `parse_query` reads the frame strictly, so a member
-            // named twice is no frame and only `ask`, `name` and `params`
+            // A backstop: `parse_named` reads the frame strictly, so a member
+            // named twice is no frame and only `ask`, `name` and the object
             // admit, which makes three; no frame reaches this guard failing.
-            "query" if frame.len() == 3 => parse_query(raw),
+            "query" if frame.len() == 3 => {
+                parse_named(raw, "params").map(|(name, params)| Ask::Query { name, params })
+            }
+            "prepare" if frame.len() == 3 => {
+                parse_named(raw, "values").map(|(name, values)| Ask::Prepare { name, values })
+            }
             _ => None,
         };
     }
@@ -620,28 +719,29 @@ pub fn parse_ask(frame: &str) -> Option<Ask> {
     }
 }
 
-/// **The `query` ask's frame read strictly**, so `params` keeps its members
-/// as written and a member named twice is no ask, as the relay never sends
-/// one: `name` a string and `params` an object, and nothing else.
-fn parse_query(frame: &str) -> Option<Ask> {
+/// An object's members as the strict reading holds them, in order.
+type Members = Vec<(String, weaver_types::write_grammar::Strict)>;
+
+/// **The `query` or the `prepare` ask's frame read strictly**, so its object
+/// keeps its members as written and a member named twice is no ask, as the
+/// harness never sends one: `name` a string and `object` an object, and nothing
+/// else.
+fn parse_named(frame: &str, object: &str) -> Option<(String, Members)> {
     use weaver_types::write_grammar::{Strict, parse_strict};
     let Strict::Object(members) = parse_strict(frame.as_bytes()).ok()? else {
         return None;
     };
     let mut name = None;
-    let mut params = None;
+    let mut held = None;
     for (member, value) in members {
         match (member.as_str(), value) {
             ("ask", _) => {}
             ("name", Strict::Str(text)) => name = Some(text),
-            ("params", Strict::Object(held)) => params = Some(held),
+            (member, Strict::Object(value)) if member == object => held = Some(value),
             _ => return None,
         }
     }
-    Some(Ask::Query {
-        name: name?,
-        params: params?,
-    })
+    Some((name?, held?))
 }
 
 /// The bound on a `read` ask's key, 255 bytes, per the contract's eighth ask:

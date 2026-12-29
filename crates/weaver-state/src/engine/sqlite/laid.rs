@@ -20,8 +20,8 @@ use weaver_types::{
 };
 
 use crate::store::{
-    ProvenAppend, ProvenQuery, ProvenWrite, QUERY_ANSWER_BOUND, QUERY_LENGTH_BOUND, QueryAnswer,
-    RowRefused, SchemaRefusal, TABLES_ANSWER_BOUND, origin_rank,
+    FillInput, ProvenAppend, ProvenQuery, ProvenWrite, QUERY_ANSWER_BOUND, QUERY_LENGTH_BOUND,
+    QueryAnswer, RowRefused, SchemaRefusal, TABLES_ANSWER_BOUND, origin_rank,
 };
 
 /// **The nine tables are checked at open**, per `weaver-state-Spec` section
@@ -578,7 +578,7 @@ pub(crate) fn prove_appends(
             name: append.name.clone(),
             fault,
         };
-        let statement = append_statement(schema, append).map_err(refused)?;
+        let (statement, numbered) = append_statement(schema, append).map_err(refused)?;
         match prove_insert(scratch, &append.table, &statement) {
             Ok(()) => {}
             Err(InsertFault::Store(e)) => {
@@ -592,10 +592,27 @@ pub(crate) fn prove_appends(
             name: append.name.clone(),
             table: append.table.clone(),
             columns: append.binding.iter().map(|b| b.column.clone()).collect(),
+            fills: append
+                .binding
+                .iter()
+                .filter_map(|b| Some((b.column.clone(), fill_of(b.input)?)))
+                .collect(),
+            numbered,
             sql: statement,
         });
     }
     Ok(proven)
+}
+
+/// What the harness fills for one of an append's inputs, and nothing where the
+/// caller hands the value over.
+fn fill_of(input: AppendInput) -> Option<FillInput> {
+    match input {
+        AppendInput::Received | AppendInput::Noun => None,
+        AppendInput::Turn => Some(FillInput::Turn),
+        AppendInput::Time => Some(FillInput::Time),
+        AppendInput::Origin => Some(FillInput::Origin),
+    }
 }
 
 /// Why a member-built insert did not prove: the store failed under it, or the
@@ -692,7 +709,14 @@ pub(crate) fn prove_writes(
             name: write.name.clone(),
             does: write.does,
             table: built.table,
+            fills: WRITE_FILLED_COLUMNS
+                .into_iter()
+                .zip([FillInput::Turn, FillInput::Time, FillInput::Origin])
+                .filter(|(column, _)| built.binds.iter().any(|bound| bound == column))
+                .map(|(column, input)| (column.to_string(), input))
+                .collect(),
             columns: built.binds,
+            numbered: built.numbered,
             sql: built.sql,
         });
     }
@@ -708,8 +732,11 @@ struct WriteStatement {
     key: Vec<String>,
     /// The columns a change sets.
     sets: Vec<String>,
-    /// Every column the statement binds, each by its own name.
+    /// Every column the statement binds, each by its own name, but the key an
+    /// add leaves to the store.
     binds: Vec<String>,
+    /// The key's column where it is one number the store assigns.
+    numbered: Option<String>,
     sql: String,
 }
 
@@ -784,10 +811,11 @@ fn write_statement(schema: &SchemaFile, write: &NamedWrite) -> Result<WriteState
     let name = &table.name;
     let row: Vec<String> = key.iter().map(|c| format!("\"{c}\" = :{c}")).collect();
     let row = row.join(" AND ");
+    let numbered = integer_key(table).map(str::to_string);
     let (sets, binds, sql) = match write.does {
         WriteAction::Add => {
             let binds: Vec<String> = write.takes.iter().cloned().chain(filled).collect();
-            let columns: Vec<&str> = binds.iter().map(String::as_str).collect();
+            let columns: Vec<&str> = numbered.iter().chain(&binds).map(String::as_str).collect();
             let sql = insert_statement(name, &columns);
             (Vec::new(), binds, sql)
         }
@@ -810,6 +838,7 @@ fn write_statement(schema: &SchemaFile, write: &NamedWrite) -> Result<WriteState
         key,
         sets,
         binds,
+        numbered,
         sql,
     })
 }
@@ -839,9 +868,10 @@ fn integer_key(table: &DeclaredTable) -> Option<&str> {
     }
 }
 
-/// One append's statement, built from its bindings, or why the append is
-/// refused before any statement is prepared.
-fn append_statement(schema: &SchemaFile, append: &NamedAppend) -> Result<String, String> {
+/// One append's statement, built from its bindings, and the key's column whose
+/// number the store assigns, or why the append is refused before any statement
+/// is prepared.
+fn append_statement(schema: &SchemaFile, append: &NamedAppend) -> Result<(String, String), String> {
     if weaver_types::fixed_table(&append.table).is_some() {
         return Err(format!("its table {} is one of the nine", append.table));
     }
@@ -875,96 +905,9 @@ fn append_statement(schema: &SchemaFile, append: &NamedAppend) -> Result<String,
     if let Some(twice) = append.binding.iter().find(|b| !bound.insert(&b.column)) {
         return Err(format!("it binds {} twice", twice.column));
     }
-    let columns: Vec<&str> = append.binding.iter().map(|b| b.column.as_str()).collect();
-    Ok(insert_statement(&table.name, &columns))
-}
-
-/// **Land one append's row, inside the caller's transaction**, per
-/// `weaver-state-Spec` section 4: each bound column's parameter from the
-/// record's `values` by the column's name, a string as text and an absent or
-/// `null` value as `NULL`. A `values` that is no object, holds a member no
-/// binding fills or a value that is no string is the record's shape fault,
-/// and a row the table refuses fails the statement. Answers the origin the
-/// row holds, for the mark.
-pub(crate) fn land_append(
-    transaction: &rusqlite::Transaction<'_>,
-    append: &ProvenAppend,
-    values: &str,
-) -> Result<Option<String>, RowsFault> {
-    let text = values;
-    let values: BTreeMap<String, serde_json::Value> = serde_json::from_str(text)
-        .map_err(|e| RowsFault::Shape(format!("its values are not one object: {e}")))?;
-    if members_written(text) != values.len() {
-        return Err(RowsFault::Shape("its values name one member twice".into()));
-    }
-    if let Some(extra) = values.keys().find(|key| !append.columns.contains(key)) {
-        return Err(RowsFault::Shape(format!(
-            "its values name {extra}, which {} binds no input to",
-            append.name
-        )));
-    }
-    let mut bound = Vec::with_capacity(append.columns.len());
-    for column in &append.columns {
-        bound.push(match values.get(column) {
-            None | Some(serde_json::Value::Null) => rusqlite::types::Value::Null,
-            Some(serde_json::Value::String(text)) => rusqlite::types::Value::Text(text.clone()),
-            Some(_) => {
-                return Err(RowsFault::Shape(format!(
-                    "its value for {column} is not a string"
-                )));
-            }
-        });
-    }
-    let mut statement = transaction
-        .prepare_cached(&append.sql)
-        .map_err(RowsFault::Engine)?;
-    // Each value is bound by its column's name, so no order is assumed
-    // between the statement and the bindings.
-    for (column, value) in append.columns.iter().zip(bound) {
-        let index = statement
-            .parameter_index(&format!(":{column}"))
-            .map_err(RowsFault::Engine)?
-            .ok_or_else(|| RowsFault::Shape(format!("{} binds no {column}", append.name)))?;
-        statement
-            .raw_bind_parameter(index, value)
-            .map_err(RowsFault::Engine)?;
-    }
-    statement.raw_execute().map_err(RowsFault::Engine)?;
-    Ok(values
-        .get("origin")
-        .and_then(|origin| origin.as_str())
-        .map(str::to_string))
-}
-
-/// **The count of an object's top-level members as written**, on text that
-/// already parsed as one object: serde's map keeps the last of a member named
-/// twice, so a count above the map's length is a member named twice. Commas
-/// outside every string and at the object's own depth separate its members.
-fn members_written(object: &str) -> usize {
-    let (mut depth, mut in_string, mut escaped) = (0usize, false, false);
-    let (mut commas, mut any) = (0usize, false);
-    for c in object.chars() {
-        if in_string {
-            match (escaped, c) {
-                (true, _) => escaped = false,
-                (false, '\\') => escaped = true,
-                (false, '"') => in_string = false,
-                _ => {}
-            }
-            continue;
-        }
-        match c {
-            '"' => {
-                in_string = true;
-                any |= depth == 1;
-            }
-            '{' | '[' => depth += 1,
-            '}' | ']' => depth = depth.saturating_sub(1),
-            ',' if depth == 1 => commas += 1,
-            _ => {}
-        }
-    }
-    if any { commas + 1 } else { 0 }
+    let bound = append.binding.iter().map(|b| b.column.as_str());
+    let columns: Vec<&str> = std::iter::once(key).chain(bound).collect();
+    Ok((insert_statement(&table.name, &columns), key.to_string()))
 }
 
 /// **Each table taking appends or rules' least trusted origin**, read from the rows it
@@ -1318,6 +1261,7 @@ fn bound(
 }
 
 pub(crate) mod search;
+pub(crate) mod writes;
 
 #[cfg(test)]
 mod tests;

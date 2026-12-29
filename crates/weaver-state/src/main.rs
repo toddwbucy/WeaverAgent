@@ -519,8 +519,8 @@ struct Custody<'a> {
 fn land_or_note(custody: &mut Custody<'_>, distillate: &weaver_state::Distillate) {
     let named = custody.store.append_named(distillate);
     let landed = custody.store.land(distillate);
-    // **A `state.append`'s outcome is held for its ask**: landed, the table
-    // refused it, or no append of its name is laid. A store that failed
+    // **A changed row's outcome is held for its ask**: landed, the store
+    // refused it, or no such append or write is laid. A store that failed
     // under it records none, so its ask answers `no-record`.
     if let Some(named) = named {
         use weaver_state::AppendOutcome;
@@ -1041,6 +1041,14 @@ fn answer_frame(
                 })
             })
         }
+        // **What a change of a row would do**, answered against the holdings
+        // the stream carried before it, changing nothing, parking never.
+        Ask::Prepare { name, values } => custody.store.prepare(name, values).map(|answer| {
+            one_line(format!(
+                "{{\"answer\":{{\"prepare\":{}}}}}",
+                answer.answer()
+            ))
+        }),
         // **The nine tables' rows**, or `bound` past the answer's bound.
         Ask::Tables => custody.store.tables().map(|tables| {
             one_line(match tables {

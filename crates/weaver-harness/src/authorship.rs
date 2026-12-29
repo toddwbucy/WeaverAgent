@@ -47,6 +47,11 @@ impl Author {
         }
     }
 
+    /// The run every event of this author stands in.
+    pub(crate) fn run(&self) -> &str {
+        &self.run.0
+    }
+
     /// Authors one event and submits it. Both timestamps are stamped here.
     ///
     /// A refusal is not treated as recorded, not projected, and not retried
@@ -636,7 +641,7 @@ fn convert_turn(turn: &TurnKey) -> TurnRef {
     TurnRef(turn.0.clone())
 }
 
-fn wall_clock_millis() -> u64 {
+pub(crate) fn wall_clock_millis() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map(|d| d.as_millis() as u64)
