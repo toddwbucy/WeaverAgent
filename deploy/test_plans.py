@@ -21127,6 +21127,57 @@ class PurgeRecordTests(unittest.TestCase):
         self.assertIn(f"kept {prefix}: not the directory this purge judged", ran.stdout)
         self.assertTrue(prefix.is_dir())
 
+    def rewrite_record(self, box, change):
+        """The record's lines after CHANGE, under a sum of their own."""
+        record = self.record(box)
+        lines = record.read_text().split("\n", 3)
+        body = "".join(change(line) + "\n" for line in lines[3].splitlines())
+        record.write_text("\n".join(lines[:2]) + "\nacted " + hashlib.sha256(body.encode()).hexdigest() + "\n" + body)
+        record.chmod(0o600)
+
+    def test_a_prefix_made_again_in_the_same_second_on_the_same_inode_is_kept(self):
+        """#961: ext4 gives a folder made again at once the old inode, so
+        only the fraction of the birth time tells the two apart. The
+        recorded line of the folder that stands gets another fraction, which
+        is that reuse on every filesystem. Perturbation: read the birth
+        time in whole seconds (`%W`), and the new folder goes."""
+        box = self.box()
+        self.assertEqual(self.run_purge(box, phases=3).returncode, 0)
+        prefix = box / "opt/weaver"
+        held = []
+
+        def change(line):
+            if not (line.startswith("held ") and line.endswith(f" {prefix}")): return line
+            whole, dot, fraction = line.split(" ", 2)[1].partition(".")
+            held.append(line)
+            return f"held {whole}{dot}{''.join('1' if digit == '0' else '0' for digit in fraction)} {prefix}"
+        self.rewrite_record(box, change)
+        self.assertEqual(len(held), 1, held)
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn(f"kept {prefix}: not the directory this purge judged", ran.stdout)
+        self.assertTrue(prefix.is_dir())
+
+    def test_a_record_of_whole_seconds_still_ends_its_purge(self):
+        """#961: a purge begun with an earlier script recorded whole
+        seconds, and its rerun compares whole seconds. Another second is
+        still another object. Perturbation: drop the second comparison of
+        `same_object`, and the rerun refuses."""
+        old = lambda line: re.sub(r"^((?:held|entry) \d+:\d+:\d+:\d+)\.\d+ ", r"\1 ", line)
+        box = self.box()
+        self.assertEqual(self.run_purge(box, phases=1).returncode, 0)
+        self.rewrite_record(box, old)
+        self.assertNotRegex(self.record(box).read_text(), r"(?m)^(held|entry) \S*\.\d+ ")
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assert_purged(box)
+        box = self.box()
+        self.assertEqual(self.run_purge(box, phases=1).returncode, 0)
+        self.rewrite_record(box, lambda line: re.sub(r"^((?:held|entry) \d+:\d+:\d+):\d+ ", r"\1:1 ", old(line)))
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+        self.assertIn("not the object this purge judged", ran.stderr)
+
     def test_a_root_that_cannot_be_withdrawn_refuses_before_any_path_goes(self):
         """Perturbation: go on past a root not withdrawn, and its territory
         goes while it stands, which its admin then refuses."""
