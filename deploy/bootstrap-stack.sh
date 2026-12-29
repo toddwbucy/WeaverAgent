@@ -738,7 +738,7 @@ sudo install -d -o root -g root -m 0755 "$AGENT_DIR"
 # **The SELinux module** (deploy/selinux.sh), before the service's units, so
 # the service starts in its own domain.
 say "selinux"
-load_selinux_module "$BUILT/$SELINUX_MODULE.pp" || die "the SELinux module could not be loaded, or a folder not labelled (said above)"
+load_selinux_module "$BUILT/$SELINUX_MODULE.pp" "$(tuple_selinux_policy)" || die "the SELinux module could not be loaded, or a folder not labelled (said above)"
 plan "$(selinux_plan)"
 
 # **The weaver-admin service's units** (deploy/admin-service.sh, the operator

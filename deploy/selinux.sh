@@ -81,11 +81,29 @@ label_selinux() {
   done
 }
 
-# **load_selinux_module FILE**: root loads FILE, over any earlier one of its
-# name, and every folder of ours is labelled.
+# **selinux_standing_policy**: this machine's policy, as its package states
+# itself, or `unknown`.
+selinux_standing_policy() {
+  local v
+  v=$(rpm -q --qf '%{VERSION}-%{RELEASE}\n' selinux-policy 2>/dev/null) || v=unknown
+  printf '%s\n' "$v"
+}
+
+# **load_selinux_module FILE BUILT_WITH**: root loads FILE, over any earlier
+# one of its name, and every folder of ours is labelled. A module may ask for
+# something this machine's policy lacks and then does not load, so the refusal
+# names both versions: BUILT_WITH is the install tuple's `selinux-policy`.
 load_selinux_module() {
   selinux_loads || return 0
-  admin_root semodule -i "$1" && label_selinux
+  admin_root semodule -i "$1" || {
+    printf 'the SELinux module %s does not load on this machine. It is built for the policy %s, and this machine runs the policy %s. semodule says above what it lacks.\n' \
+      "$SELINUX_MODULE" "${2:-unknown}" "$(selinux_standing_policy)" >&2
+    return 1
+  }
+  label_selinux || {
+    printf 'a folder of ours could not be labelled for SELinux. restorecon says above which.\n' >&2
+    return 1
+  }
 }
 
 # **selinux_module_stands**: 0 where the module is loaded here.

@@ -311,6 +311,15 @@ conversation, and both cross the tee under every election. Adding the kind moves
 `weaver-trace-PRD` section 3.1 and this contract together, per section 7, and the
 charter's table lists it.
 
+**What crosses the gate, by its exchange ID.** On the operator's approval of 2026-12-29
+of the gate table, the coordinator loop writes the exchange ID on `turn.started`,
+`turn.closed`, `refusal`, `tool.call.started` and `tool.call.completed`, each where a
+crossing stands behind the line (`weaver-trace-Spec` section 3, `exchange`). **It
+authors one `reply.ended`** when the world reports a reply delivered, or when the send
+of a reply failed, and at most one for each reply (`weaver-coordinator-Spec` section
+6.2, REPLY-ENDED). Adding the kind moves `weaver-trace-PRD` section 3.1 and this
+contract together, per section 7.
+
 **Faults as the floor's report.** A fault the worker survives is submitted as
 a `fault` event carrying `weaver-types`' `fault-report`, the same shape the
 reporting organ handed the harness, against the case set closed across the

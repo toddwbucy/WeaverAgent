@@ -592,7 +592,7 @@ trap 'exit 143' TERM HUP
 # **The SELinux module, before the service**, so the service starts in its own
 # domain. The stack stands from here, so a refusal names it as installed.
 say "selinux"
-load_selinux_module "$STAGING/selinux/$SELINUX_MODULE.pp" \
+load_selinux_module "$STAGING/selinux/$SELINUX_MODULE.pp" "$(sed -n 's/^selinux-policy = //p' <<<"$TUPLE")" \
   || die "the SELinux module could not be loaded, or a folder not labelled (said above). The stack stands installed at $PREFIX and its record at $STACK, and the weaver-admin service's units are not laid; put the cause right, then $TAKE_DOWN."
 plan "$(selinux_plan)"
 

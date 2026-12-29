@@ -987,6 +987,11 @@ one ladder**, and every `show` cell of section 3 cites it rather than restating 
   nothing answers `InTransition` naming none, a `show` a moment later reading what
   the exit left.
 
+**Specified, not yet built:** `show` also says how far behind the drive is, on the
+operator's approval of 2026-12-29 (`weaver-state-Spec` section 3.1). The member of the
+answer, and the path by which the state member's figure reaches admin, are written in
+the act that builds it.
+
 A name with no root
 refuses `NoSuchAgent` as every verb does, and whether a declaration validates stays
 `validate`'s own answer, since no verb chains another. No verb answers for more than the
@@ -4429,6 +4434,12 @@ member's holdings only at a load, through the descriptor this crate hands it, th
 `save-point`, `restore` and `force-unload` are the operator contract's**, per section 2,
 and the publication itself carries nothing across it.
 
+**Specified, not yet built:** on the operator's approval of 2026-12-29, the state
+member keeps a changes file in its room and, after a crash, lands it over the newest
+save point where the file follows that one (`weaver-state-Spec` section 3.1). The
+changes file is no save point, and this crate does not publish it. A `Seeding` run
+writes none.
+
 **The one name left stands under the member's territory, and it is derived
 rather than told.** Per the operator's ruling of 2026-08-26 the preload name
 is the territory with a fixed leaf, so no value the invocation's input
@@ -6906,22 +6917,22 @@ Each names what settles it, and none is this Spec's to settle alone.
 
 ## 12. SELinux domains and types
 
-**Specified, not yet built:** no build holds anything this section states. It is stated
-here once for every program of the agent, on the operator's approval of 2026-12-29, and
-other documents cite it.
+**This section states SELinux once for every program of the agent**, on the operator's
+approval of 2026-12-29, and other documents cite it. The module of section 12.6 holds
+the domains, the types and the labels. What a program does itself at a start (12.3), and
+what a later act enforces, are marked where they stand.
 
-**Specified, not yet built:** each of our programs gets its own SELinux domain and our
-folders their own types. Account rights stay the first wall. SELinux adds to them and
-takes nothing's place. Our domains are permissive at first: they record what they would
-refuse and block nothing. Fedora's own policy stays enforcing. Later acts enforce one
-domain at a time, the shell first, before an image is released.
+**Each of our programs has its own SELinux domain and our folders their own types.**
+Account rights stay the first wall. SELinux adds to them and takes nothing's place. Our
+domains are permissive: they record what they would refuse and block nothing. Fedora's
+own policy stays enforcing. **Specified, not yet built:** later acts enforce one domain
+at a time, the shell first, before an image is released.
 
-**Specified, not yet built:** all agents of one VM share these names. Their accounts
-keep them apart, as today.
+All agents of one VM share these names. Their accounts keep them apart, as today.
 
 ### 12.1 The domains
 
-**Specified, not yet built:** the domains are these and no more.
+The domains are these and no more.
 
 | Domain | Program |
 | --- | --- |
@@ -6943,7 +6954,7 @@ today.
 
 ### 12.2 The types
 
-**Specified, not yet built:** the types are these.
+The types are these.
 
 | Type | On |
 | --- | --- |
@@ -6994,15 +7005,16 @@ neither sets `no_new_privs`.
 
 ### 12.4 The labels
 
-**Specified, not yet built:** the labels follow these rules.
+The labels follow these rules.
 
 - Every type is declared with Fedora's own macros.
 - Unit files and what systemd reads keep Fedora's types.
 - The sockets get a run-file type.
-- An install ends with `restorecon` on its folders, since a move keeps the old label.
+- An install runs `restorecon` on its folders once all of it stands, since a move keeps
+  the old label. The making of an agent runs it on the agent's folder.
 - A state drive from another VM gets `restorecon` once at its adoption.
-- The models drive takes one label as a mount option, and so does a tmpfs, whose new
-  files take its label.
+- **Specified, not yet built:** the models drive takes one label as a mount option, and
+  so does a tmpfs, whose new files take its label.
 
 ### 12.5 People and domains
 
@@ -7019,3 +7031,36 @@ are Weaver Web's, and not those of the sudo rules in section 2.
 | observer, to read | admin-con | `weaver-admincon` | `weaver_admincon_t` |
 | nobody (the agent itself) | none | `weaver-<agent>` | `weaver_agent_t` |
 | nobody (the agent's shell) | none | the agent's, as the shell runs today | `weaver_shell_t` |
+
+### 12.6 The module
+
+**One module, `weaver`, declares all of it.** Its source is `deploy/selinux/`:
+`weaver.te` the types, the domains and the starts, `weaver.fc` the labels, `weaver.if`
+empty. It is built with the stack, from Fedora's own macros, on the machine that builds
+(`selinux-policy-devel`, `m4` and `make`). The machine that runs the agent needs none of
+the three. A carry set holds it as `selinux/weaver.pp`.
+
+**An install loads it once the stack stands, before the admin service starts**, from
+root's own checked copy, and then labels every folder of ours that stands. A module that
+does not load, or a folder that takes no label, refuses the install in plain words. An
+update does the same at every `--install`, whatever else it finds unchanged, and a
+refusal there rolls the update back. The rollback leaves the new module loaded, since it
+blocks nothing, and labels what it put back.
+
+**The module must load on the policy that the machine runs.** Built with the macros of a
+newer one, it may ask for something that the machine's policy lacks. So the build states
+the version of its macros, as `selinux-policy` in the install tuple and in a carry set's
+half of it, and it is built with the version that the appliance runs. The refusal of a
+module that does not load names both versions.
+
+**The labels stand on the default folders.** An install under another prefix, or an
+agent under another agent directory, keeps Fedora's types there. That blocks nothing
+while the domains are permissive. The act that enforces a domain says what such a folder
+needs.
+
+**Where SELinux is off nothing is loaded and nothing labelled**, and the plan says so.
+
+**The take-down leaves the module loaded** and prints the command that removes it. A
+program of ours that still ran, a connector among them, would be left with no valid
+domain, and Fedora's enforced policy then blocks it. The next install loads its own
+module over the one that stands.

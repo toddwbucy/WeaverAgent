@@ -119,6 +119,25 @@ GUARDED = (
      "a lookup whose failure leaves NVCC empty, so the archive's record reads nvcc none"),
     ("decommission.sh", "rustup", "as_op rustup show active-toolchain 2>/dev/null | cut -d' ' -f1 || echo unknown)",
      "under pipefail the archive's record reads toolchain unknown"),
+    # **The SELinux module** (deploy/selinux.sh). A box that lacks a tool of
+    # it loads and labels nothing: every call but the build's is reached only
+    # once selinux_loads has looked each up and asked selinuxenabled, and
+    # the build's only once selinux_build_refusal has found make.
+    *(("selinux.sh", program, "command -v selinuxenabled >/dev/null && command -v semodule >/dev/null "
+       "&& command -v restorecon >/dev/null", "a lookup whose failure ends selinux_loads with SELinux off")
+      for program in ("selinuxenabled", "semodule", "restorecon")),
+    ("selinux.sh", "selinuxenabled", "&& selinuxenabled",
+     "asked only after the lookups of the line before, and its failure reads SELinux off"),
+    ("selinux.sh", "restorecon", 'then admin_root restorecon -R -- "$p"',
+     "label_selinux returns before it where selinux_loads fails"),
+    ("selinux.sh", "semodule", 'admin_root semodule -i "$1"',
+     "load_selinux_module returns before it where selinux_loads fails"),
+    ("selinux.sh", "semodule", "listed=$(admin_root semodule -l)",
+     "selinux_module_stands returns before it where selinux_loads fails"),
+    ("selinux.sh", "rpm", "v=$(rpm -q --qf '%{VERSION}-%{RELEASE}\\n' selinux-policy 2>/dev/null) || v=unknown",
+     "a lookup whose failure leaves the refusal's text naming this machine's policy unknown"),
+    ("selinux.sh", "make", '|| make -C "$work"',
+     "the build scripts refuse by selinux_build_refusal, naming make, before they build"),
 )
 
 _STARTS = r"(?:system|popen|exec\w*|spawn\w*|posix_spawn\w*|fork\w*)"

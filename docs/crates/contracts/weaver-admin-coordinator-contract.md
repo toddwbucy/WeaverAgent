@@ -286,6 +286,9 @@ points an `install-state` from S0d first recovers from an ended run are that rec
 published before the `Seeding` run stands, as a `load` from S0d publishes them, and
 stand whatever the run then answers (`weaver-admin-Spec` section 6).
 
+**Specified, not yet built:** a `Seeding` run writes no changes file, and ends in a save
+point of its own (`weaver-state-Spec` section 3.1).
+
 **A tables-form `Seeding` enter installs the nine tables alone**, on the operator's
 ruling of 2026-12-16 at 03:49 UTC (OPEN-10), stood by admin's `install-tables`
 (`weaver-admin-Spec` section 4, the nine tables; `weaver-admin-operator-contract`
@@ -684,6 +687,11 @@ exchange to open and answers by `weaver-admin-Spec` section 3's ladder for `show
 only once it is free and no process of the agent stands, `InTransition` naming those
 that do, the one place residency is read.
 
+**Specified, not yet built:** `show` says how far behind the drive is in writing
+state's changes (`weaver-state-Spec` section 3.1). No member of this exchange carries
+that figure yet. Whether it crosses here, and as what, is written in the act that
+builds it.
+
 **There is no alert exchange, per the fault-carrier ruling of 2026-08-01.** A fault
 the worker survives is a `fault` event, authored by the harness into the stream
 like every other event, per `weaver-trace-PRD` section 3.1, and the stream is the
@@ -804,6 +812,11 @@ caller's cause on a join, the engine libraries' directory where the agent's root
 one, and the intent to stop. Admin never writes the trace: it hands these facts to the
 harness, the single writer, as it hands the declaration's digest, and its own act
 records the same way, queued and handed at the next enter (section 3).
+
+**Specified, not yet built:** after a crash the state member lands its changes file
+over the save point that this lineage names (`weaver-state-Spec` section 3.1). The
+reset is still named, and the `load` event says which run's
+changes were landed and how many.
 
 **Admin guarantees** that the trace sink handle it passes is a connection to the
 weaver-admin service's intake, opened for this run and admitted by the service

@@ -1348,6 +1348,7 @@ if [ ${#CHANGED[@]} -eq 0 ] && [ ${#RETIRED[@]} -eq 0 ] && [ ${#LIB_CHANGED[@]} 
   && [ "$LDSO_WRITE" -eq 0 ] && [ ${#LOOP_CHANGED[@]} -eq 0 ] && [ "$LOOP_PYCACHE_NEW" -eq 0 ] \
   && [ ${#UNITS_CHANGED[@]} -eq 0 ]; then
   printf '  every deployed binary, engine library, loop runner file and unit already matches the build\n'
+  printf '  the SELinux module is not compared: --install loads it again\n'
   if [ "$INSTALL" -eq 0 ]; then
     say "the box is current at $AFTER"
     exit 0
@@ -1605,6 +1606,11 @@ restore() {
       || { printf '  FAILED to remove %s\n' "$LOOP_DIR" >&2; failed=1; }
     [ "$LOOP_PYCACHE_NEW" -eq 0 ] || sudo rmdir -- "$LOOP_PYCACHE" \
       || { printf '  FAILED to remove %s\n' "$LOOP_PYCACHE" >&2; failed=1; }
+  fi
+  # What was put back or left standing takes its label again, before the
+  # service starts on it.
+  if [ "$INSTALL_DONE" -eq 1 ]; then
+    label_selinux || { printf '  FAILED to label the folders for SELinux\n' >&2; failed=1; }
   fi
   # **The service's units go back as the binaries do**: a unit the box held
   # is put back from the backup, one it never held is removed, and systemd
@@ -1987,8 +1993,8 @@ if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} 
   # **The SELinux module and the labels** (deploy/selinux.sh), once all this
   # run places stands: a program placed anew takes its folder's label until it
   # is given its own. A rollback leaves the new module loaded, since its
-  # domains block nothing, and labels what it put back.
-  load_selinux_module "$BUILT/$SELINUX_MODULE.pp" || rollback "the SELinux module could not be loaded, or a folder not labelled"
+  # domains block nothing, and labels what it put back (restore).
+  load_selinux_module "$BUILT/$SELINUX_MODULE.pp" "$(tuple_selinux_policy)" || rollback "the SELinux module could not be loaded, or a folder not labelled"
   printf '  %s\n' "$(selinux_plan)"
   if [ "$LDSO_WRITE" -eq 1 ] || [ $(( ${#LIB_CHANGED[@]} + ${#LIB_LINKS[@]} + ${#LIB_STALE[@]} )) -gt 0 ]; then
     sudo ldconfig
@@ -2014,7 +2020,10 @@ if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} 
   printf '  previous binaries and libraries kept at %s\n' "$BACKUP"
 else
   say "install"
-  printf '  nothing to install; continuing to reconcile and verify\n'
+  # The module alone may be new: what stands of it is not compared.
+  load_selinux_module "$BUILT/$SELINUX_MODULE.pp" "$(tuple_selinux_policy)" || rollback "the SELinux module could not be loaded, or a folder not labelled"
+  printf '  %s\n' "$(selinux_plan)"
+  printf '  nothing else to install; continuing to reconcile and verify\n'
 fi
 
 # **Admin's answer on stdout and its cause on stderr, both kept.** Admin
