@@ -6,9 +6,10 @@
 use std::os::fd::OwnedFd;
 
 use weaver_trace::{
-    ConversationSet, Envelope, Event, Failure, Kind, MonotonicNs, Payload, Recorder, RuleGap,
-    RuleOutcome, RuleRefusal, RuleResult, RunRef, Sequence, SessionRef, StateFiltered, StateWrite,
-    SubmitRefusal, Subsystem, TurnClose, TurnRef, TurnStarted, TurnlessWrites, raw_payload,
+    ConversationSet, Envelope, Event, Exchange, Failure, Kind, MonotonicNs, Opener, Payload,
+    Recorder, ReplyEnd, ReplyEnded, RuleGap, RuleOutcome, RuleRefusal, RuleResult, RunRef,
+    Sequence, SessionRef, StateFiltered, StateWrite, SubmitRefusal, Subsystem, TurnClose, TurnRef,
+    TurnStarted, TurnlessWrites, raw_payload,
 };
 
 struct Scratch(std::path::PathBuf);
@@ -148,6 +149,7 @@ fn started() -> Payload {
         source: None,
         loop_name: None,
         conversation: None,
+        exchange: None,
     })
 }
 
@@ -243,10 +245,13 @@ fn state_filtered_forbids_a_turn_under_every_turnless_rule() {
         r.submit(event(
             Kind::TurnClosed,
             Some("t-1"),
-            Some(Payload::TurnClosed(TurnClose::Clean {
-                reply: None,
-                reply_text: None,
-            })),
+            Some(Payload::TurnClosed(
+                TurnClose::Clean {
+                    reply: None,
+                    reply_text: None,
+                }
+                .into(),
+            )),
         ))
         .unwrap();
         // After the turn's close, naming no turn.
@@ -459,5 +464,77 @@ fn a_state_filtered_payload_reads_back_as_it_was_written() {
             refused: gap["refused"].as_u64().unwrap(),
         }),
         sent.gap
+    );
+}
+
+/// **`reply.ended` is turnless and pairs with its own payload alone**
+/// (`weaver-trace-Spec` sections 3 and 5): its turn is closed by then, so the
+/// payload names it. `report` is absent on a failed send. Perturbations: let
+/// the kind take a turn, or drop its pair, and a refusal here is admitted or
+/// an admission refused.
+#[test]
+fn a_reply_ended_names_its_turn_in_the_payload() {
+    let ended = |end, report| {
+        Some(Payload::ReplyEnded(ReplyEnded {
+            exchange: Exchange {
+                opener: Opener::Gate,
+                ordinal: 5,
+            },
+            turn: TurnRef("t-1".into()),
+            end,
+            report,
+        }))
+    };
+    let failed = || ended(ReplyEnd::Failed, None);
+    let (mut r, _path) = recorder(TurnlessWrites::Refused);
+    assert!(malformed(r.submit(event(
+        Kind::ReplyEnded,
+        None,
+        filtered(two_outcomes())
+    ))));
+    assert!(malformed(r.submit(event(
+        Kind::StateFiltered,
+        None,
+        failed()
+    ))));
+    r.submit(event(Kind::TurnStarted, Some("t-1"), Some(started())))
+        .unwrap();
+    assert!(malformed(r.submit(event(
+        Kind::ReplyEnded,
+        Some("t-1"),
+        failed()
+    ))));
+    r.submit(event(Kind::ReplyEnded, None, failed()))
+        .expect("turnless");
+    let report = Exchange {
+        opener: Opener::Gate,
+        ordinal: 6,
+    };
+    r.submit(event(
+        Kind::ReplyEnded,
+        None,
+        ended(ReplyEnd::Delivered, Some(report)),
+    ))
+    .expect("turnless");
+    let payloads: Vec<serde_json::Value> = r
+        .structure()
+        .by_kind(Kind::ReplyEnded)
+        .map(|record| {
+            serde_json::from_str::<serde_json::Value>(record.line.as_ref()).expect("one value")
+                ["payload"]
+                .clone()
+        })
+        .collect();
+    assert_eq!(
+        payloads,
+        [
+            serde_json::json!({
+                "exchange": {"opener": "gate", "ordinal": 5}, "turn": "t-1", "end": "failed",
+            }),
+            serde_json::json!({
+                "exchange": {"opener": "gate", "ordinal": 5}, "turn": "t-1", "end": "delivered",
+                "report": {"opener": "gate", "ordinal": 6},
+            }),
+        ]
     );
 }

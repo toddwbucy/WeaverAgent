@@ -237,12 +237,13 @@ pub enum Kind {
     #[serde(rename = "state.filtered")]       StateFiltered,
     #[serde(rename = "state.change")]         StateChange,
     #[serde(rename = "state.remove")]         StateRemove,
+    #[serde(rename = "reply.ended")]          ReplyEnded,
 }
 
 #[serde(untagged)]
 pub enum Payload {
     Message(Box<serde_json::value::RawValue>),
-    TurnClosed(TurnClose),
+    TurnClosed(TurnClosed),
     Unload(UnloadClose),
     Fault(Box<serde_json::value::RawValue>),
     ModelRequest(Box<serde_json::value::RawValue>),
@@ -271,6 +272,7 @@ pub enum Payload {
     StateAppend(StateAppend),
     ConversationSet(ConversationSet),
     StateFiltered(StateFiltered),
+    ReplyEnded(ReplyEnded),
 }
 
 pub struct TurnStarted {
@@ -281,7 +283,43 @@ pub struct TurnStarted {
     pub loop_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub conversation: Option<Option<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exchange: Option<Exchange>,
 }
+
+/// One crossing of the gate (section 3, `exchange`). This crate links no crate
+/// of the program, so the shape stands here, and a test of the coordinator
+/// loop's holds its spelling to the floor's `ExchangeId`.
+pub struct Exchange {
+    pub opener: Opener,
+    pub ordinal: u64,
+}
+
+#[serde(rename_all = "snake_case")]
+pub enum Opener { Gate, Harness }
+
+/// How the turn closed, and the request whose turn it was.
+pub struct TurnClosed {
+    #[serde(flatten)]
+    pub close: TurnClose,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exchange: Option<Exchange>,
+}
+
+/// What became of a reply that went to the gate (section 3, `reply.ended`).
+/// `exchange` is the reply's, `report` the exchange of the line that said it.
+pub struct ReplyEnded {
+    pub exchange: Exchange,
+    pub turn: TurnRef,
+    pub end: ReplyEnd,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub report: Option<Exchange>,
+}
+
+#[serde(rename_all = "snake_case")]
+pub enum ReplyEnd { Delivered, Failed }
 
 /// A channel's current conversation, as the operator set it through admin
 /// (section 3, `conversation.set`). `conversation` null clears it.
@@ -729,7 +767,7 @@ the derive default emits `"MessageUser"` and `rename_all = "snake_case"` emits
 it to a scheme would put a second spelling of every kind on the wire, which is the
 one-name-two-nodes defect the Document Format rules against for identifiers and
 which reads the same way for a consumer keying on a kind. The mapping is total:
-thirty-eight variants, thirty-eight renames, and the wire spelling is the charter's.
+thirty-nine variants, thirty-nine renames, and the wire spelling is the charter's.
 
 ```graph
 node: trace-kind-explicit-renames
@@ -817,23 +855,24 @@ from: weaver-trace
 to: trace-subsystem-case-set
 ```
 
-**Thirty-eight kinds, exhaustive.** `state.change` and `state.remove` join on the
-operator's approval of 2026-12-28 that an agent changes and removes rows of its own
-tables, the charter edited in that act. `loop.ask` joined on the operator's ruling of
-2026-12-02 ("Each ask writes an event with its name and what it returned"), the charter
-edited in the same act, `state.write` on the planning seat's acceptance of 2026-12-03 of
-act 4's plan, the charter edited in that act, and `admin.act` on the operator's word of
-2026-12-11 that every admin act on an agent writes a timed record to its trace, the
-charter edited in that act. `model.context` joins on the operator's approval of
-2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`, SCL-4). `turn.path`, `match`,
-`state.clear` and `state.append` join on the operator's approval of 2026-12-15 of
-`state-management-spec-15` and its rulings of 2026-12-16, and `conversation.set` on the
-operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC, and `state.filtered` on the
-operator's approval of 2026-12-17 of `state-management-spec-16`. Charter section 3.1
-lists each of them. The enum is exhaustive rather than `#[non_exhaustive]` because the
-set is closed by ruling and adding one is an edit to the charter and to every contract
-naming the set: an attribute that let a consumer absorb a further kind into a wildcard
-would defeat the closure the corpus keys on.
+**Thirty-nine kinds, exhaustive.** `reply.ended` joins on the operator's approval of
+2026-12-29 of the gate table, the charter edited in that act. `state.change` and
+`state.remove` join on the operator's approval of 2026-12-28 that an agent changes and
+removes rows of its own tables, the charter edited in that act. `loop.ask` joined on the
+operator's ruling of 2026-12-02 ("Each ask writes an event with its name and what it
+returned"), the charter edited in the same act, `state.write` on the planning seat's
+acceptance of 2026-12-03 of act 4's plan, the charter edited in that act, and
+`admin.act` on the operator's word of 2026-12-11 that every admin act on an agent writes
+a timed record to its trace, the charter edited in that act. `model.context` joins on
+the operator's approval of 2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`,
+SCL-4). `turn.path`, `match`, `state.clear` and `state.append` join on the operator's
+approval of 2026-12-15 of `state-management-spec-15` and its rulings of 2026-12-16, and
+`conversation.set` on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC, and
+`state.filtered` on the operator's approval of 2026-12-17 of `state-management-spec-16`.
+Charter section 3.1 lists each of them. The enum is exhaustive rather than
+`#[non_exhaustive]` because the set is closed by ruling and adding one is an edit to the
+charter and to every contract naming the set: an attribute that let a consumer absorb a
+further kind into a wildcard would defeat the closure the corpus keys on.
 
 ```graph
 node: trace-kind-enum-exhaustive
@@ -990,15 +1029,25 @@ matched (`state-management-spec-15` VB-ROUTE). `loop` is the name of the laid lo
 route names. Both are absent on Loop 0's own turn, which no source opened.
 **Specified, not yet built:** no build writes `source` or `loop`; they arrive with the
 code act of the loop contract's version 7 (the same section 2.5).
-**`conversation` is the channel's current conversation when the turn starts**, on the
+**`conversation` is the one the request's line names**, on the operator's approval of
+2026-12-29, and that name wins over the channel's setting
+(`weaver-gate-world-contract` section 2). **Where the line names none, `conversation` is
+the channel's current conversation when the turn starts**, on the
 operator's ruling of 2026-12-16 at 18:42 UTC: the channel is the matched route, by its
 `position`, and its conversation is the one the operator last set for it through admin
 (`conversation.set`, below), `null` where none is set and on Loop 0's own turn, which
 no source opened. **It stands on every `turn.started` the harness authors once the
 store's `turn` table stands**, so its presence is the marker: a `turn.started` without
 it was written before, and lands no `turn` row (`weaver-state-Spec` section 3).
-**Specified, not yet built:** no build writes `conversation`; it arrives with the loop's
-code act D4b (`weaver-coordinator-Spec` section 2.5).
+**Specified, not yet built:** no build writes `conversation`. The line's name arrives
+with the code act of the gate table that carries it, and the channel's setting with the
+loop's code act D4b (`weaver-coordinator-Spec` section 2.5). Until D4b a line that names
+none leaves the member absent.
+**`person` is who sent the message, as the request's line names them**, on the same
+approval, and absent where the line names nobody and on Loop 0's own turn. It is the
+dialer's word and not the kernel's: `source.dialer` is the account that the channel
+verified, and that account answers for the name. **Specified, not yet built:** it
+arrives in the same code act as the line's `conversation`.
 **Absent and `null` are two values**: the floor reads the member with a deserializer
 that keeps them apart (`absent_or_null`, `weaver-types-Spec` section 4.3, absent reading
 `None` and `null` reading `Some(None)`), since serde's plain `Option` reads both as
@@ -1068,7 +1117,7 @@ from: weaver-trace
 to: trace-turn-close-internally-tagged
 ```
 
-**The kind-to-payload mapping is total, thirty-eight kinds and thirty-two
+**The kind-to-payload mapping is total, thirty-nine kinds and thirty-three
 dispositions**, the payload-free case counting as one of them. `refusal` carries
 `Refusal`, spliced, the organ's own account of what it turned away. `session.closed`
 carries `None`, `turn.started` carries `TurnStarted`, and `unload` carries
@@ -1145,12 +1194,13 @@ own variant. The tool bracket's two carry `Deferred`. `recall` carries `RecallAc
 `AdminAct`, spliced, the floor's `AdminActRecord`. `turn.path` carries `TurnPath`,
 `match` carries `Match`, `state.clear` carries `StateClear` and `state.append` carries
 `StateAppend` (below), `conversation.set` carries `ConversationSet`, `state.filtered`
-carries `StateFiltered`, and `state.change` and `state.remove` carry `RowWrite` (below).
-Three plus one plus five plus one plus one plus two plus six plus two plus two plus one
-plus one plus one plus one plus one plus one plus one plus four plus one plus one plus
-two is thirty-eight: the twenty-nine kinds through `admin.act`, `model.context`, the
-four of `state-management-spec-15`, `conversation.set`, `state.filtered`, `state.change`
-and `state.remove`, each in charter section 3.1.
+carries `StateFiltered`, `state.change` and `state.remove` carry `RowWrite`, and
+`reply.ended` carries `ReplyEnded` (below). Three plus one plus five plus one plus one
+plus two plus six plus two plus two plus one plus one plus one plus one plus one plus
+one plus one plus four plus one plus one plus two plus one is thirty-nine: the
+twenty-nine kinds through `admin.act`, `model.context`, the four of
+`state-management-spec-15`, `conversation.set`, `state.filtered`, `state.change`,
+`state.remove` and `reply.ended`, each in charter section 3.1.
 
 **The count is stated because it has twice been wrong, and the second time
 it was wrong silently.** An earlier draft assigned thirteen and left
@@ -2152,6 +2202,45 @@ whose condition's member the tee left out for size reads as one that did not mat
 (section 11), and nothing on the record tells the two apart
 (`state-management-spec-16` TF-CARRY names the frames where that can be).
 
+**`exchange` names the crossing of the gate that a line tells of**, on the operator's
+approval of 2026-12-29 of the gate table. It is the channel's own exchange ID
+(`weaver-types-Spec` section 4), spelled as an envelope spells it,
+`{"opener":"gate","ordinal":5}`, and it is unique within its run. **The coordinator
+loop writes it, and nothing mints a second one.** Two lines with one ID tell of one
+exchange, so no reader pairs a request with a reply by their order.
+
+| Kind | It names | Absent |
+|---|---|---|
+| `turn.started` | the request that opened the turn | on Loop 0's own turn, which nobody asked |
+| `turn.closed` | the same request, clean or stopped | the same |
+| `refusal` | the line that was refused before a turn opened | on every refusal that answers no line of the gate's |
+| `tool.call.started` | the execution that carries the call | on a call that is never sent |
+| `tool.call.completed` | the same execution | the same |
+| `reply.ended` | the request whose reply it tells of | never |
+
+**So the ID itself says whether a call was sent.** The coordinator loop judges a call
+before it writes `tool.call.started` (`weaver-coordinator-Spec` section 6). A member
+added to a standing kind, it names no new kind, and a record written before it carries
+it nowhere.
+
+**`reply.ended` records what became of a reply, the thirty-ninth kind**, on the same
+approval. Its payload is `ReplyEnded`:
+
+- `exchange`, the request whose reply it was, and `turn`, the turn that the reply
+  closed. The turn stands in the payload, since its bracket is closed by then and the
+  event is turnless (section 5);
+- `end`, `delivered` where the world reported that it holds the reply, and `failed`
+  where the coordinator loop could not hand the reply to the gate;
+- `report`, the exchange of the line that said `delivered`, which crossed the gate too.
+  A failed send has none.
+
+It is the coordinator loop's, `subsystem` `harness`, a serving record, and in no
+diagnostic vocabulary. A reply has at most one. **A reply without one is not known to
+have arrived**, and that is all its absence says: the world may not report, or the
+agent may have stopped first. **`delivered` is the world's word**: the caller that holds
+the reply says so, and no part of the agent saw it arrive. **Specified, not yet built:**
+no build writes `delivered` or `report`, which arrive with the world's report.
+
 **`conversation.set` records a channel's current conversation, the thirty-fifth
 kind**, on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC: only the
 operator sets it, through admin from Weaver Web, one conversation at a time per channel,
@@ -2608,6 +2697,9 @@ chartered at section 3.2 of the charter and is the floor's:
 | `errored` | `detail` |
 | `killed` | `partial`, a string or `null`, and `by`: `clock`, `cancel`, `unload`, `flow_failure` or `fault` |
 
+Both carry `exchange` beside these where the call was sent (above, `exchange`), once a
+build writes it.
+
 The harness renders both. A typed variant in this one's place would change no byte of the
 record, and section 12 holds it.
 
@@ -2760,6 +2852,9 @@ pub enum TurnlessWrites { Refused, Admitted, Tables }
 **`state.filtered` forbids a turn** (section 3): the harness authors it after a turn's
 close or in a leave, so it is turnless under every `TurnlessWrites` and never breaks a
 turn's bracket, and its entries name their events by sequence.
+
+**`reply.ended` forbids a turn** (section 3), for the reason `state.filtered` does: the
+turn it tells of is closed, and its payload names it.
 
 **The turn rule for the four kinds of `state-management-spec-15`** (section 3):
 `turn.path` requires a turn, save its `answer_dropped`, which forbids one; `match` and
@@ -3550,16 +3645,16 @@ distilling, the guard standing against a caller outside custody rather than a ca
 inside it. **A `message.restored` line distills whole too**, as of 2026-09-26 (#697): it
 is the conversation a branch's run opened under, and a restore from that branch rebuilds
 it from what custody holds, so no election may thin it. **A `state.write` line distills
-whole too**, as of the loop contract's version 3 (`weaver-coordinator-loop-contract` section
-2.2): it is a value a loop put into state, and reaching the store is its whole point, so
-`distill` matches it before the election is consulted, as it matches the turnless
-`message.system`, and carries one pair per top-level payload member, `key`, `value` and,
-where they stand, `origin` and `derived_from`, each that member's canonical JSON. The
-instrument is perturbation: a write under an election that names no kind, `all_kinds`
-false and `keys` empty, distills with every pair, watched to fail when the floor is
-removed. **A `state.clear` line, a `state.append` line, a `state.change` line and a
-`state.remove` line distill whole too**, by the same match before the election and one
-pair per top-level payload member (section 3): the clear's `tables`; the append's
+whole too**, as of the loop contract's version 3 (`weaver-coordinator-loop-contract`
+section 2.2): it is a value a loop put into state, and reaching the store is its whole
+point, so `distill` matches it before the election is consulted, as it matches the
+turnless `message.system`, and carries one pair per top-level payload member, `key`,
+`value` and, where they stand, `origin` and `derived_from`, each that member's canonical
+JSON. The instrument is perturbation: a write under an election that names no kind,
+`all_kinds` false and `keys` empty, distills with every pair, watched to fail when the
+floor is removed. **A `state.clear` line, a `state.append` line, a `state.change` line
+and a `state.remove` line distill whole too**, by the same match before the election and
+one pair per top-level payload member (section 3): the clear's `tables`; the append's
 `table`, `append`, `values`, `origin` and, where it stands, `derived_from`; and the
 other two's `table`, `write`, `values`, `before`, `origin` and, where it stands,
 `derived_from`. Were a remove left out, a rebuild from what the store holds would bring
@@ -3571,21 +3666,24 @@ event rows must hold it whatever the operator elected, as they hold a write. **A
 the store lands a turn's keys whatever the operator elected: `distill` adds the three as
 pairs before the election is consulted, wherever they stand, and the election adds any
 other pair it names, so the store's `turn` table and a rebuild of it never depend on the
-election (`weaver-state-Spec` section 3). **A `turn.path` line and a `match` line cross
-by the election as their envelopes only** (section 3): the election decides whether the
-envelope crosses, as for every kind, and no election carries a member of their payloads.
-The instrument is perturbation: a run whose election names `all_kinds` true distills
-each with no pair, watched to fail when the rule is removed. **A `save_point` line never
-crosses**, whatever the election, per section 3 and the charter's section 3: `distill`
-refuses the kind before the election is consulted, `all_kinds` and an election naming it
-included. **An `admin.act` line never crosses either**, by the same refusal and per
-section 3: it is admin's record of the agent, which the agent's loop must never read
-back through a holding. **A `model.unrecovered_call` line takes the election like every
-turned kind**, its envelope crossing under the default and its payload's paths where an
-election names them, no rule of its own standing here, per section 3, and the fragment
-reaches state in the conversation's view too, as the `UnrecoveredCall` block of the
-turn's `message.assistant`, wherever the election carries that kind's content. Two
-properties of the read carry assertions.
+election (`weaver-state-Spec` section 3). **`exchange` and `person` are no such
+members**: they cross as any member does, by the election or because one of the
+operator's rules reads them (`state-management-spec-16` TF-CARRY). **A `turn.path` line
+and a `match` line cross by the election as their envelopes only** (section 3): the
+election decides whether the envelope crosses, as for every kind, and no election
+carries a member of their payloads. The instrument is perturbation: a run whose election
+names `all_kinds` true distills each with no pair, watched to fail when the rule is
+removed. **A `save_point` line never crosses**, whatever the election, per section 3 and
+the charter's section 3: `distill` refuses the kind before the election is consulted,
+`all_kinds` and an election naming it included. **An `admin.act` line never crosses
+either**, by the same refusal and per section 3: it is admin's record of the agent,
+which the agent's loop must never read back through a holding. **A
+`model.unrecovered_call` line takes the election like every turned kind**, its envelope
+crossing under the default and its payload's paths where an election names them, no rule
+of its own standing here, per section 3, and the fragment reaches state in the
+conversation's view too, as the `UnrecoveredCall` block of the turn's
+`message.assistant`, wherever the election carries that kind's content. Two properties
+of the read carry assertions.
 
 **The envelope is not electable, and no election can produce an unattributable
 row.** Every distilled event carries session, run, turn, kind, and sequence as

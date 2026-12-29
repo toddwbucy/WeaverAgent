@@ -561,6 +561,11 @@ from: weaver-coordinator
 to: harness-fork-to-exec-bounded-calls
 ```
 
+**Specified, not yet built:** on the operator's approval of 2026-12-29, each of the
+worker's starts, the SPU, the classify arm, the gate and the loop's launcher, names the
+SELinux domain its child is to run in, the child writing it before its exec, a step the
+six calls above do not count (`weaver-admin-Spec` section 12).
+
 **The organs die with the worker, so an orphaned SPU never holds the device**, on the
 operator's ruling of 2026-10-03 on #50 that the agent leaves systemd, whose cgroup ended
 every process of the unit when the unit stopped. The worker owns its organs now: the
@@ -1088,17 +1093,21 @@ operator contract's version 10 (`weaver-types-Spec` section 4): the harness writ
 on the `load` event and launches one runner alone, the loop `wires` names, as above.
 
 **Each channel's current conversation is the harness's to hold while a serving run
-stands**, on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC. A channel is
-a route, named by its `position`. The enter names each channel's conversation as admin
+stands**, on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC. A channel is a
+route, named by its `position`. The enter names each channel's conversation as admin
 keeps it, and the harness authors one `conversation.set` for each, directly after the
 `admin.act` records, then holds them. Admin's `set-conversation` changes one while the
 run stands, by the exchange of that name, and the harness authors `conversation.set`
-before it answers (`weaver-admin-coordinator-contract` section 3). When a turn opens, the
-harness reads its route's conversation and writes it on the `turn.started` as
+before it answers (`weaver-admin-coordinator-contract` section 3). When a turn opens,
+the harness reads its route's conversation and writes it on the `turn.started` as
 `conversation`, `null` where the channel has none and on Loop 0's own turn
-(`weaver-trace-Spec` section 3). A
-change taken while a turn is in flight holds from that channel's next `turn.started`.
-No loop sets it, and the dialer's line carries no key.
+(`weaver-trace-Spec` section 3). A change taken while a turn is in flight holds from
+that channel's next `turn.started`. No loop sets it. **A request's line may name its own
+conversation, and that name is written in its place** for that turn, on the operator's
+approval of 2026-12-29 (`weaver-gate-world-contract` section 2). It changes no channel's
+setting. The line's `person` is written beside it as it came. Neither is handed to the
+loop, so naming a conversation does not yet keep two of them apart in what the model
+reads: that is the loop's work and another act's.
 
 **Until the loop's code act D4b, the harness's side of the held turn's and the
 conversation's exchanges is a stub** (`state-management-spec-15`'s code plan): the
@@ -2385,6 +2394,17 @@ sends each call's clock, and no other party reads it.
 - **A leave is judged first.** A call asked after the leave was heard is closed
   `Killed { by: unload }`, never refused for time, since it can run in a later turn.
 
+**A call is judged before its start line is written**, on the operator's approval of
+2026-12-29 of the gate table: whether its tool is elected, whether it fits one message,
+whether the turn has tool time left, and whether a leave was heard, in that order. Each
+reads memory alone. So `tool.call.started` carries the execution's exchange ID where the
+call goes out and none where it does not, and the completed line carries the same
+(`weaver-trace-Spec` section 3, `exchange`). **Nothing refuses between the start line
+and the send.** Where the send itself fails, this crate writes `tool.call.completed`
+with `errored`, the ID and the subsystem `harness`, and then treats the gate as lost, as
+before: a call that has a start line has an end on every path but the worker's own
+death.
+
 **No diagnostic or `Seeding` run has a tool time.** Neither raises a gate, so neither
 runs a tool, and their bindings do not carry the number.
 
@@ -3049,20 +3069,21 @@ S3 x unload); heard mid-turn, its dialer's connection leaves the turn's verb slo
 listener is heard again, and it runs at the turn's close before any held request is
 served.
 
-1. **Quiesce** (step 2; S4). Where a gate stands (a diagnostic binding has none, and skips
-   this item and item 4's lower), this crate sends `Quiesce` once the turn in flight has
-   finished (item 2), or at once where none runs: the drain's wait for `GateQuiesced` then
-   never shares the gate channel with the turn's own exchanges, a gate executing a tool
-   reading only that execution's continuation until it ends, and the interrupt of item 2
-   always precedes it. A frame the gate admits meanwhile waits on the channel and is
-   refused below, so no request opens a turn once the leave is heard (I5). It reads the
-   gate channel until `GateQuiesced`, which the gate sends only after every frame it
-   admitted, per `weaver-coordinator-gate-contract` section 2. Every frame met there, and
-   every frame this crate held unserved behind the turn is
+1. **Quiesce** (step 2; S4). Where a gate stands (a diagnostic binding has none, and
+   skips this item and item 4's lower), this crate sends `Quiesce` once the turn in
+   flight has finished (item 2), or at once where none runs: the drain's wait for
+   `GateQuiesced` then never shares the gate channel with the turn's own exchanges, a
+   gate executing a tool reading only that execution's continuation until it ends, and
+   the interrupt of item 2 always precedes it. A frame the gate admits meanwhile waits
+   on the channel and is refused below, so no request opens a turn once the leave is
+   heard (I5). It reads the gate channel until `GateQuiesced`, which the gate sends only
+   after every frame it admitted, per `weaver-coordinator-gate-contract` section 2.
+   Every frame met there, and every frame this crate held unserved behind the turn is
    refused on its own exchange with the `refused` close naming the unload, `the agent is
    unloading`, while its connection still stands, and is recorded as a refusal of the
-   leave carrying `Unloading`; none opens a turn (S4 x dialer request, S5 x dialer
-   request, I5).
+   leave carrying `Unloading`, with its exchange ID; none opens a turn (S4 x dialer
+   request, S5 x dialer request, I5). **A report among them is recorded and answered
+   `noted`** (section 6.2, REPLY-ENDED), since it asks for no turn.
 2. **The turn in flight finishes** what it can without further input, its answer going
    to its dialer through the still-standing connection (step 3; S4 x turn closes). A tool
    call out at the gate when the leave is heard has its return blocked: this crate sends
@@ -4310,27 +4331,68 @@ Working Process section 6, and that act retires the characterization test
 of issue #646, which asserts the deaf interval and must fail once the
 interval is closed.
 
-**The frame's parse is loop 0's, at the seat's threshold, and it refuses
-rather than faults.** A frame's member decodes per the election of
-`weaver-types-Spec` section 4.1, and the octets parse as one JSON value
-against the request shape `weaver-gate-Spec` section 4 fixes: one object,
-one `text` member and nothing else: a `role` member, of any value and from any dialer,
-is a refused turn, on the operator's ruling of 2026-12-02 (section 6.1). What parses
-becomes the turn's text, handed to the loop as the pass's `text`, roles never the
-client's to name. What does not parse, the
-transport decode included, answers as a refused turn on the frame's
-exchange, the response frame's `refused` kind with its reason, and the
-channel stands: the failure is the content's and never the channel's, which
-is the layer split the frame election bought and this clause spends. **The
-election flagged for the operator: whether a refused line takes a
-bracket.** Two readings stand. Unrecorded, the refusal is answered and no
-turn opens, which keeps the trace's kind set closed and leaves the record
-blind to an authenticated client probing the mouth. Bracketed, the refusal
-opens and closes a turn with its refusal marked, which accounts every
-answered line and costs a front-door edit to the close's reason set. The
-wiring act takes the unrecorded reading unless the operator rules otherwise
-at this act's review, that being the reading no merged document contradicts,
-and the ruling is owed before the epic's wiring act closes.
+**The frame's parse is loop 0's, at the seat's threshold, and it refuses rather than
+faults.** A frame's member decodes per the election of `weaver-types-Spec` section 4.1,
+and the octets parse as one JSON value against the request shape `weaver-gate-Spec`
+section 4 fixes: one object with its `text`, at most `conversation` and `person` beside
+it, and nothing else: a `role` member, of any value and from any dialer, is a refused
+turn, on the operator's ruling of 2026-12-02 (section 6.1). What parses becomes the
+turn's text, handed to the loop as the pass's `text`, roles never the client's to name.
+What does not parse, the transport decode included, answers as a refused turn on the
+frame's exchange, the response frame's `refused` kind with its reason, and the channel
+stands: the failure is the content's and never the channel's, which is the layer split
+the frame election bought and this clause spends. **A refused line takes no bracket and
+leaves a `refusal`**, on the operator's approval of 2026-12-29 of the gate table: no
+turn opens for it, and the record holds the exchange it crossed under and the case, by
+`RefusalRecord`'s `World` arm (`weaver-types-Spec` section 4). So the record is not
+blind to an admitted client that probes the mouth. The refusal is written before the
+answer is sent.
+
+**What bounds the record against a client that sends such lines without end.** A run
+records `WORLD_REFUSALS_KEPT`, 1024, of them. The next one is written with the case
+`more`, and that one and every later one are still answered and leave nothing further.
+The count begins again with each run. **While a turn waits on a call**, 64 lines are
+held for after it (`MAX_HELD_FRAMES`), and a line past those is dropped unanswered. The
+first one dropped in each call leaves one `fault`, `client_connection_failed_mid_turn`,
+and the later ones leave nothing, since each would say the same words. The turn in
+flight goes on unharmed. A refusal of a waiting line at an unload is outside the count:
+the drain's own clock bounds those.
+
+**REPLY-ENDED: what became of a reply**, on the same approval. The world may send a
+report that it holds a reply (`weaver-gate-world-contract` section 2). The coordinator
+loop reads it and the gate does not. A reply is in one of these states, and it is kept
+in memory for the run alone:
+
+| State | Entered when | Leaves to |
+| --- | --- | --- |
+| Sent | the reply of a turn was handed to the gate. The coordinator loop keeps its exchange ID, its turn and the account that dialed | Delivered; Forgotten |
+| Delivered | a report names it, from the same account, in the same run | none |
+| Failed | the send to the gate failed | none |
+| Forgotten | it is no longer among the last 1024 replies kept (`REPLIES_KEPT`), or the run ended | none |
+
+| The report comes | What the coordinator loop does |
+| --- | --- |
+| at rest | writes `reply.ended`, then answers `noted` |
+| during a turn, or while the service holds the agent | nothing until that ends. It waits in its place among the requests, and counts among the 64 lines that may wait |
+| before a graceful unload, and is still waiting | the same as at rest, in the drain, and not the refusal that a waiting request gets |
+| into a forced unload | records it refused with `unloading`, as every frame met there |
+| for another run | refuses it, `report_other_run` |
+| for a reply that is Delivered, Failed, Forgotten or never sent, or that went to another account | refuses it, `report_unknown`, with one reason for all of them, so that the answer tells an account nothing of another's replies |
+
+Invariants: a reply has at most one `reply.ended`. A report opens no turn, moves no
+turn's number, reaches no loop and no model, and changes nothing but the record. The
+event is written before `noted` is sent, and where the record has failed nothing is
+answered. A `noted`, and a refused line's close, are no turn's reply, so a report of one
+is `report_unknown`. **What the account check does not do:** all of one client's people
+share its account, so one of them can report another's reply. The channel gives nothing
+finer.
+
+**A reply that cannot be handed to the gate** leaves `reply.ended` with `failed`: the
+send failed, or the gate died in the turn and none stands to send to. Where the send
+finds the gate dead, the event is written before that death is met. Where a loss inside
+the turn ends service, the turn's close stands and its reply is never sent, so the event
+is written before service ends. A close that names no turn is no reply and leaves none. **Specified, not yet built:** the report, and with
+it Delivered and the replies kept. `failed` is built.
 
 ```graph
 node: harness-parse-refuses-not-faults
@@ -4347,8 +4409,7 @@ corpus's.** The frame's interior closed on 2026-08-12, `weaver-types-Spec`
 section 4.1 electing base64-carried octets by argument, and the parse
 closed the same date with the turn-half act, the clause above spending what
 the election bought. The entry is `LoopArm::pass(&mut self, seat, text)`
-(section 2.5). What stays open is the refused line's bracket, flagged above for
-the operator.
+(section 2.5).
 
 **The crossing is single and named, per the architecture seat's directive of
 2026-08-13.** Loop 0 calls one named function, the loop arm's pass (section

@@ -4006,6 +4006,10 @@ The worker binds its own coordination socket in the runtime directory, per
 worker kills its organs when it dies, per `weaver-coordinator-Spec` section 2, so an
 orphaned SPU never holds the device.
 
+**Specified, not yet built:** on the operator's approval of 2026-12-29, each of admin's
+starts of the worker, the state member, the runner and the gate-con command
+names the SELinux domain its child is to run in, per section 12.
+
 **The agent's lifetime is its scope's, and this crate depends on no supervisor**, on the
 operator's ruling of 2026-11-07 on #166, which replaced the binding to the invoker's
 containment (the ruling of 2026-10-03 on #72). The new session leaves the terminal, and
@@ -6931,3 +6935,108 @@ Each names what settles it, and none is this Spec's to settle alone.
 
   **Settled 2026-11-10** by the operator's election of the exec of `busctl`, which
   #524 landed.
+
+## 12. SELinux domains and types
+
+**Specified, not yet built:** no build holds anything this section states. It is stated
+here once for every program of the agent, on the operator's approval of 2026-12-29, and
+other documents cite it.
+
+**Specified, not yet built:** each of our programs gets its own SELinux domain and our
+folders their own types. Account rights stay the first wall. SELinux adds to them and
+takes nothing's place. Our domains are permissive at first: they record what they would
+refuse and block nothing. Fedora's own policy stays enforcing. Later acts enforce one
+domain at a time, the shell first, before an image is released.
+
+**Specified, not yet built:** all agents of one VM share these names. Their accounts
+keep them apart, as today.
+
+### 12.1 The domains
+
+**Specified, not yet built:** the domains are these and no more.
+
+| Domain | Program |
+| --- | --- |
+| `weaver_service_t` | the admin service |
+| `weaver_admin_t` | admin, run as root |
+| `weaver_agent_t` | the worker and the loop's launcher |
+| `weaver_loop_t` | the operator's loop, in Python |
+| `weaver_spu_t` | the model's program and the classifier |
+| `weaver_state_t` | the state member |
+| `weaver_gate_t` | the gate |
+| `weaver_shell_t` | the shell |
+| `weaver_runner_t` | the runner and its Python |
+| `weaver_admincon_t` | admin-con |
+| `weaver_gatecon_t` | gate-con |
+| `weaver_pairing_t` | the pairing |
+
+The last three are the connectors' and the pairing's, which are Weaver Web's programs
+today.
+
+### 12.2 The types
+
+**Specified, not yet built:** the types are these.
+
+| Type | On |
+| --- | --- |
+| one `_exec_t` for each program | `/opt/weaver/bin` |
+| `weaver_conf_t` | `/etc/weaver` |
+| `weaver_territory_t` | the agent's folder |
+| `weaver_room_t` | the state member's room |
+| `weaver_home_t` | the agent's home |
+| `weaver_log_t` | the logs |
+| `weaver_run_t` | the sockets and run folders |
+| `weaver_model_t` | the models drive |
+
+### 12.3 The starts
+
+**Specified, not yet built:** each start below names the domain it wants: the child
+writes it before it starts the program. Our programs set `no_new_privs`, and SELinux
+otherwise starts the child in its parent's domain, silently, once domains are enforced.
+With the name given, a missing rule refuses the start, and the refusal says in plain
+words which program and which rule. Where SELinux is off, nothing is written. The policy
+rule each start needs is `allow <parent> <child>:process2 nnp_transition`.
+
+Two starts stay in their parent's domain, the worker's of the loop's launcher and the
+runner's of its Python. They name it all the same and need no such rule. **A child that
+closes itself in with Landlock writes the name first**, since its own rules would refuse
+the write.
+
+| Parent | Children |
+| --- | --- |
+| admin, run as root | the worker, the state member at a load and at an install, the runner, the gate-con command |
+| the worker | the model's program, the classifier, the gate, the loop's launcher |
+| the loop's launcher | Python |
+| the gate | the shell |
+| the runner | Python |
+
+systemd's start of the admin service and sudo's start of admin are not in the table:
+neither sets `no_new_privs`.
+
+### 12.4 The labels
+
+**Specified, not yet built:** the labels follow these rules.
+
+- Every type is declared with Fedora's own macros.
+- Unit files and what systemd reads keep Fedora's types.
+- The sockets get a run-file type.
+- An install ends with `restorecon` on its folders, since a move keeps the old label.
+- A state drive from another VM gets `restorecon` once at its adoption.
+- The models drive takes one label as a mount option, and so does a tmpfs, whose new
+  files take its label.
+
+### 12.5 People and domains
+
+**Specified, not yet built:** a person exists only in Weaver Web, and a person's ID
+grants nothing on the VM. People, roles and grants reach the VM through admin-con alone,
+never through gate-con. This table links role, connector, account and domain. The roles
+are Weaver Web's, and not those of the sudo rules in section 2.
+
+| Role | Connector | Account | Domain |
+| --- | --- | --- | --- |
+| admin (setup and connections) | admin-con | `weaver-admincon` | `weaver_admincon_t` |
+| operator, to load and stop | admin-con, then the admin service | `weaver-admin` | `weaver_service_t` for the service, `weaver_admin_t` for admin as root |
+| operator, to talk | gate-con | `weaver-gatecon` | `weaver_gatecon_t` |
+| observer, to read | admin-con | `weaver-admincon` | `weaver_admincon_t` |
+| nobody (the agent itself) | none | `weaver-<agent>` | `weaver_agent_t` |
+| nobody (the agent's shell) | none | the agent's, as the shell runs today | `weaver_shell_t` |

@@ -22,6 +22,7 @@ fn started() -> Option<Payload> {
         source: None,
         loop_name: None,
         conversation: None,
+        exchange: None,
     }))
 }
 

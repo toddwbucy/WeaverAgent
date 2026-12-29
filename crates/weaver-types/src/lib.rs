@@ -198,7 +198,7 @@ pub use wire::{
     SavePointReport, ScaleStage, SchemaInput, ScoredLabel, SeedEntries, SeededEntry,
     SegmentPreamble, SessionId, TOOL_ANSWER_LEAD, TablesInput, TokenAnswer, TokenAsk,
     TokenDirective, TokenRefusal, ToolExecution, ToolOutcome, TurnFrame, TurnKey, TurnRequest,
-    UnrecoveredCall, UnrecoveredReason, WiresElection, echoed, field_below_cutoff, is_sha256_hex,
-    normalized_scale, prompt_admits, prompt_escaped_length, scale_admitted, scale_key,
-    scale_member,
+    UnrecoveredCall, UnrecoveredReason, WiresElection, WorldRefusal, echoed, field_below_cutoff,
+    is_sha256_hex, normalized_scale, prompt_admits, prompt_escaped_length, scale_admitted,
+    scale_key, scale_member,
 };

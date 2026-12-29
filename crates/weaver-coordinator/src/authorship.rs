@@ -565,6 +565,40 @@ impl Author {
     }
 }
 
+/// **The record's spelling of a crossing of the gate** (`weaver-trace-Spec`
+/// section 3, `exchange`): the channel's own exchange ID, and nothing minted.
+/// None for an exchange of another channel, which never crossed the gate.
+pub(crate) fn crossing(exchange: &weaver_types::ExchangeId) -> Option<weaver_trace::Exchange> {
+    let opener = match exchange.opener {
+        weaver_types::Opener::Gate => weaver_trace::Opener::Gate,
+        weaver_types::Opener::Harness => weaver_trace::Opener::Harness,
+        weaver_types::Opener::Admin | weaver_types::Opener::Spu => return None,
+    };
+    Some(weaver_trace::Exchange {
+        opener,
+        ordinal: exchange.ordinal,
+    })
+}
+
+/// One of the tool bracket's two payloads with the exchange that carried the
+/// call beside its members, absent where the call was never sent.
+#[derive(serde::Serialize)]
+struct Crossed<'a, T: serde::Serialize> {
+    #[serde(flatten)]
+    of: &'a T,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    exchange: Option<weaver_trace::Exchange>,
+}
+
+/// Renders a tool bracket's payload, none where it will not render.
+pub(crate) fn crossed_payload<T: serde::Serialize>(
+    of: &T,
+    exchange: Option<weaver_trace::Exchange>,
+) -> Option<Payload> {
+    let rendered = serde_json::to_string(&Crossed { of, exchange }).ok()?;
+    raw_payload(&rendered).map(Payload::Deferred)
+}
+
 /// A report of this crate's own, the harness being an organ too, per apex
 /// section 5.4, and therefore the renderer of its own accounts. The account
 /// arrives as the JSON this crate wrote, and a string that does not parse is
