@@ -261,8 +261,10 @@ declaration beside admin's, the same argument the SPU charter makes for the mode
 binding.
 
 **Two seams and no third, and no process but a call's shell.** This crate starts one
-shell for each call of the shell tool and nothing else (`weaver-gate-Spec` section 8),
-on the operator's ruling of 2026-10-15 that the gate runs it. The runner is admin's to
+shell for each call of the shell tool and nothing else (`weaver-gate-Spec` section 8).
+The tool workflow's opening act of 2026-08-17 chose that fork (section 7). The
+operator's ruling of 2026-10-15 (#172) says that the shell is external, and it leaves
+open whether the shell becomes a service behind a Unix socket. The runner is admin's to
 start. The two seams of section 2, each
 established once per raise and neither more than once, are the whole of this crate's
 surface area. **Established rather than bound**, because which end binds the
