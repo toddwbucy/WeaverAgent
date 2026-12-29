@@ -563,6 +563,8 @@ pub enum ReplyEnd {
 /// current conversation when the turn starts, `null` where none is set. Absent
 /// and `null` are two values of `conversation`: `None` renders it absent, and
 /// `Some(None)` renders `null`, and the floor reads it back the same way.
+/// `person` is who sent the message, as the request's line names them, absent
+/// where it names nobody and on Loop 0's own turn.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct TurnStarted {
     pub request: String,
@@ -572,6 +574,8 @@ pub struct TurnStarted {
     pub loop_name: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub conversation: Option<Option<String>>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub person: Option<String>,
     /// The request that opened the turn, absent on Loop 0's own turn.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub exchange: Option<Exchange>,
