@@ -551,6 +551,7 @@ pub struct Elections {
     pub loops: Vec<LaidLoopIdentity>,
     pub tee: Option<Election>,
     pub lineage: Option<Lineage>,
+    pub changes: Option<LandedChanges>,
     pub reset: Option<Reset>,
     pub stack: BTreeMap<String, String>,
     pub boundary: Option<String>,
@@ -606,6 +607,12 @@ pub struct Branch {
     pub parent: String,
     pub run: String,
     pub through: u64,
+}
+
+pub struct LandedChanges {
+    pub run: String,
+    pub count: u64,
+    pub sequence: u64,
 }
 
 pub struct Reset {
