@@ -50,7 +50,11 @@ fn a_capped_loop_ends_its_turn_in_its_words_or_the_harness_does() {
         assert_eq!(closes[1]["payload"]["reply"]["decode"], cap);
         assert_eq!(
             closes[2]["payload"],
-            serde_json::json!({"close": "stopped", "reason": "capped"})
+            serde_json::json!({
+                "close": "stopped",
+                "reason": "capped",
+                "exchange": {"opener": "gate", "ordinal": 3},
+            })
         );
         let capped: Vec<_> = of(&events, "loop.ask")
             .into_iter()

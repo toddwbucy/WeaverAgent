@@ -2639,6 +2639,16 @@ pub enum RefusalRecord {
     Lifecycle {
         asked: LifecycleAsk,
         refusal: LifecycleRefusal,
+        /// The line of the world's that the refusal answered, a request that
+        /// waited when an unload began. Absent on every other refusal.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        exchange: Option<ExchangeId>,
+    },
+    /// **A line of the world's that opened no turn**: the exchange it
+    /// crossed the gate under and the case, never the line's own text.
+    World {
+        case: WorldRefusal,
+        exchange: ExchangeId,
     },
     /// An admitted internal plan operation, separate from a root management ask.
     #[serde(deserialize_with = "plan::operation_refusal")]
@@ -2668,6 +2678,24 @@ pub enum RefusalRecord {
         case: crate::state_flow::InstructionRefusal,
         detail: String,
     },
+}
+
+/// Why a line of the world's was refused before any turn opened, per
+/// `weaver-types-Spec` section 4.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorldRefusal {
+    /// The line is not a request.
+    Unreadable,
+    /// The load was refused and is being rolled back.
+    LoadRefused,
+    NoModel,
+    NoLoop,
+    /// The prompt holds a hole, which the fault beside this names.
+    PromptHole,
+    /// The run has recorded as many of these as it keeps. This line, and
+    /// each after it that opens no turn, was answered and is not recorded.
+    More,
 }
 
 /// Which decode ask a refusal answered.

@@ -126,14 +126,19 @@ fn compatible() -> Vec<(Event, s::Event)> {
             ));
         }};
     }
-    case!(
-        TurnClosed,
-        TurnClosed,
-        t::TurnClose::Clean {
-            reply: None,
-            reply_text: None,
-        }
-    );
+    // The legacy close carries the exchange beside it, which a replay has none
+    // of, and the serving vocabulary's does not yet.
+    let close = t::TurnClose::Clean {
+        reply: None,
+        reply_text: None,
+    };
+    cases.push((
+        legacy(
+            Kind::TurnClosed,
+            Some(t::Payload::TurnClosed(close.clone().into())),
+        ),
+        shared(s::Kind::TurnClosed, Some(s::Payload::TurnClosed(close))),
+    ));
     case!(MessageSystem, Message, raw());
     case!(MessageUser, Message, raw());
     case!(MessageAssistant, Message, raw());
@@ -273,14 +278,18 @@ fn diagnostic_record_keeps_its_shapes_under_loop_v2() {
             source: None,
             loop_name: None,
             conversation: None,
+            exchange: None,
         })),
     );
     let closed = legacy(
         Kind::TurnClosed,
-        Some(t::Payload::TurnClosed(t::TurnClose::Clean {
-            reply: Some(t::Reply::Decode(1)),
-            reply_text: None,
-        })),
+        Some(t::Payload::TurnClosed(
+            t::TurnClose::Clean {
+                reply: Some(t::Reply::Decode(1)),
+                reply_text: None,
+            }
+            .into(),
+        )),
     );
     let mut flushed = legacy(
         Kind::Flush,

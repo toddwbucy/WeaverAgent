@@ -255,19 +255,93 @@ fn author_lifecycle_refusal(run: &mut Run, refusal: &LifecycleRefusal) {
     // admin, but cannot precede replay.opened on the diagnostic record (Spec 3).
     // Serving has already authored load and owes this refusal inside that run.
     if run.diagnostic.is_none() {
-        author_refusal_on(run, weaver_types::LifecycleAsk::Enter, refusal);
+        author_refusal_on(run, weaver_types::LifecycleAsk::Enter, refusal, None);
     }
 }
 
-/// A lifecycle refusal on the record, naming the ask it answered.
-fn author_refusal_on(run: &mut Run, asked: weaver_types::LifecycleAsk, refusal: &LifecycleRefusal) {
+/// A lifecycle refusal on the record, naming the ask it answered, and the
+/// line of the world's where it answered one.
+fn author_refusal_on(
+    run: &mut Run,
+    asked: weaver_types::LifecycleAsk,
+    refusal: &LifecycleRefusal,
+    exchange: Option<ExchangeId>,
+) {
     let record = weaver_types::RefusalRecord::Lifecycle {
         asked,
         refusal: refusal.clone(),
+        exchange,
     };
     // Latched on a failure, a render's included (#116): an answer to admin
     // reads the latch first, and the leave's seal refuses on it.
     let _ = run.author.author_refusal(&mut run.recorder, None, &record);
+}
+
+/// **How many lines that opened no turn a run records** (`weaver-coordinator-Spec`
+/// section 6.2): a refused line costs its sender nothing and the record one
+/// event, so one client could otherwise fill the record and the memory that
+/// holds it.
+pub(crate) const WORLD_REFUSALS_KEPT: u64 = 1024;
+
+/// **A line of the world's that opened no turn, on the record**, per
+/// `weaver-coordinator-Spec` section 6.2: the exchange it crossed under and
+/// the case. Written before the dialer is answered, and latched on a failure
+/// (#116), which the answer reads. Past [`WORLD_REFUSALS_KEPT`] one event says
+/// that there are more, and the rest are answered alone.
+fn author_world_refusal(run: &mut Run, exchange: &ExchangeId, case: weaver_types::WorldRefusal) {
+    if run.world_refusals > WORLD_REFUSALS_KEPT {
+        return;
+    }
+    let case = if run.world_refusals == WORLD_REFUSALS_KEPT {
+        weaver_types::WorldRefusal::More
+    } else {
+        case
+    };
+    run.world_refusals += 1;
+    let record = weaver_types::RefusalRecord::World {
+        case,
+        exchange: exchange.clone(),
+    };
+    let _ = run.author.author_refusal(&mut run.recorder, None, &record);
+}
+
+/// **A close with the exchange of the line it answers**
+/// (`weaver-gate-world-contract` section 3), and the turn it names, if it
+/// answers one.
+fn close_of(close: &str, exchange: &ExchangeId) -> (String, Option<String>) {
+    let mut members: serde_json::Map<String, serde_json::Value> =
+        serde_json::from_str(close).expect("a close is one JSON object");
+    let turn = members
+        .get("turn")
+        .and_then(|turn| turn.as_str())
+        .map(str::to_owned);
+    members.insert("exchange".to_string(), serde_json::json!(exchange));
+    (serde_json::Value::Object(members).to_string(), turn)
+}
+
+/// **Service ends with a closed turn unanswered**, so its reply has its end
+/// here (`weaver-coordinator-Spec` section 6.2, REPLY-ENDED). A line that
+/// opened no turn has no reply, and a turn that is not closed has none yet. A
+/// record that has failed takes nothing more, and service ends either way.
+fn reply_never_sent(run: &mut Run, exchange: &ExchangeId, turns_before: u64) {
+    if run.turn_ordinal == turns_before || run.turn_in_flight.is_some() {
+        return;
+    }
+    let Some(exchange) = crate::authorship::crossing(exchange) else {
+        return;
+    };
+    let _ = run.author.author(
+        &mut run.recorder,
+        Kind::ReplyEnded,
+        Subsystem::Harness,
+        None,
+        Some(Payload::ReplyEnded(weaver_trace::ReplyEnded {
+            exchange,
+            turn: weaver_trace::TurnRef(format!("t-{}", run.turn_ordinal)),
+            end: weaver_trace::ReplyEnd::Failed,
+            report: None,
+        })),
+    );
 }
 
 /// **A reset's reason as the record writes it: the wire's own spelling**
@@ -540,6 +614,12 @@ struct Run {
     /// refuses.
     pressure_reported: bool,
     turn_in_flight: Option<TurnKey>,
+    /// The exchange of the line being served, from its frame to its answer,
+    /// so a turn that ends outside the engine's close names it too.
+    line_exchange: Option<ExchangeId>,
+    /// How many lines that opened no turn this run has recorded
+    /// ([`WORLD_REFUSALS_KEPT`]).
+    world_refusals: u64,
     /// The diagnostic run's own facts, present exactly where the binding
     /// is: what the load declared for the replay's opening event, the
     /// artifact the identity step checks the record against, and whether
@@ -1451,6 +1531,7 @@ impl Harness {
         // Taken before the borrow the seat needs, so a close can name the run
         // without holding the run across the grant.
         let run_ref = run.run.clone();
+        run.line_exchange = Some(exchange.clone());
         // **The request is admitted by the lifecycle table** (`weaver-admin-Spec`
         // 3.0): at `S2(Dead)` no model is resident and the request is refused
         // through the gate's refused close (ruling (B),
@@ -1460,19 +1541,29 @@ impl Harness {
             crate::lifecycle_table::Event::DialerRequest,
         ) == crate::lifecycle_table::Response::RefuseNoResidency;
         let response = match parse_request(&frame) {
-            _ if run.enter_refused => render_close(
-                "refused",
-                "reason",
-                "the load was refused and is being rolled back",
-                None,
-            ),
-            _ if no_model => render_close("refused", "reason", "no model is resident", None),
-            Err(reason) => render_close("refused", "reason", &reason, None),
+            _ if run.enter_refused => {
+                author_world_refusal(run, &exchange, weaver_types::WorldRefusal::LoadRefused);
+                render_close(
+                    "refused",
+                    "reason",
+                    "the load was refused and is being rolled back",
+                    None,
+                )
+            }
+            _ if no_model => {
+                author_world_refusal(run, &exchange, weaver_types::WorldRefusal::NoModel);
+                render_close("refused", "reason", "no model is resident", None)
+            }
+            Err(reason) => {
+                author_world_refusal(run, &exchange, weaver_types::WorldRefusal::Unreadable);
+                render_close("refused", "reason", &reason, None)
+            }
             Ok(text) => 'turn: {
                 // **A loop that is gone is replaced before the pass**, once
                 // for this message (`weaver-coordinator-loop-contract` section
                 // 3.3, invariant 10).
                 if !loop_stands(run, self.organs.loop_launch.as_ref()) {
+                    author_world_refusal(run, &exchange, weaver_types::WorldRefusal::NoLoop);
                     break 'turn render_close("refused", "reason", LOOP_NOT_STARTED, None);
                 }
                 // The seat, granted at loaded-and-idle: the assembly read,
@@ -1503,6 +1594,7 @@ impl Harness {
                             &account,
                         ),
                     );
+                    author_world_refusal(run, &exchange, weaver_types::WorldRefusal::PromptHole);
                     break 'turn render_close(
                         "stopped",
                         "reason",
@@ -1510,6 +1602,10 @@ impl Harness {
                         None,
                     );
                 }
+                if run.loop_arm.is_none() {
+                    author_world_refusal(run, &exchange, weaver_types::WorldRefusal::NoLoop);
+                }
+                let turns_before = run.turn_ordinal;
                 let Some(spu) = run.spu.as_ref() else {
                     // A run with no SPU is not loaded, and nothing can
                     // turn against it.
@@ -1561,6 +1657,7 @@ impl Harness {
                     run.carried,
                 );
                 ports.hold_leave(&mut run.leave, run.drain_bound);
+                ports.line_came_by(crate::authorship::crossing(&exchange));
                 // **The line's mark**: the operator's own where the gate read
                 // the operator's uid at the dialer, the world's for any other
                 // (`state-management-spec-15` VB-ORIGIN).
@@ -1582,12 +1679,21 @@ impl Harness {
                 match ran {
                     Ok(outcome) => render_outcome(&outcome, &run_ref),
                     // The engine authored the `loop_broken` before the close.
-                    Err(crate::engine::TurnError::LoopBroken { turn }) => render_close(
-                        "stopped",
-                        "reason",
-                        LOOP_FAILED,
-                        turn.as_ref().map(|turn| (turn, &run_ref)),
-                    ),
+                    Err(crate::engine::TurnError::LoopBroken { turn }) => {
+                        if turn.is_none() {
+                            author_world_refusal(
+                                run,
+                                &exchange,
+                                weaver_types::WorldRefusal::NoLoop,
+                            );
+                        }
+                        render_close(
+                            "stopped",
+                            "reason",
+                            LOOP_FAILED,
+                            turn.as_ref().map(|turn| (turn, &run_ref)),
+                        )
+                    }
                     Err(crate::engine::TurnError::Refused { turn, refusal }) => render_close(
                         "stopped",
                         "reason",
@@ -1633,6 +1739,7 @@ impl Harness {
                     // `Left` claiming a clean close (the security review of
                     // 1b50cae).
                     Err(crate::engine::TurnError::ChannelLost) if !organ_hung_up(run) => {
+                        reply_never_sent(run, &exchange, turns_before);
                         return Err(ChannelFault::Closed);
                     }
                     // **An organ that died mid-turn is met by the table**
@@ -1645,10 +1752,27 @@ impl Harness {
                     // 2026-10-09): it carries on, turned forced by (A). Only
                     // a worker that dies leaves admin no `Left`.
                     Err(crate::engine::TurnError::ChannelLost) => {
-                        let turn = close_turn_on_death(run, death_context(run))?;
+                        // The engine may have closed the turn itself, so the
+                        // run's count says whether the line opened one.
+                        let opened = (run.turn_ordinal != turns_before)
+                            .then(|| TurnKey(format!("t-{}", run.turn_ordinal)));
+                        let turn = match close_turn_on_death(run, death_context(run)) {
+                            Ok(turn) => turn.or(opened),
+                            Err(fault) => {
+                                reply_never_sent(run, &exchange, turns_before);
+                                return Err(fault);
+                            }
+                        };
                         if let Some(held) = run.leave.as_mut() {
                             held.progress.leave =
                                 crate::lifecycle_table::leave_on_arrival(held.progress.leave, true);
+                        }
+                        if turn.is_none() {
+                            author_world_refusal(
+                                run,
+                                &exchange,
+                                weaver_types::WorldRefusal::NoModel,
+                            );
                         }
                         render_close(
                             "stopped",
@@ -1666,16 +1790,42 @@ impl Harness {
         if run.recorder.failed() {
             return Err(ChannelFault::Closed);
         }
-        let Some(gate) = run.gate.as_ref() else {
+        run.line_exchange = None;
+        let (response, answered) = close_of(&response, &exchange);
+        let reply = crate::authorship::crossing(&exchange);
+        // None where the gate died in the turn and its death is met already.
+        let sent = run.gate.as_ref().map(|gate| {
+            gate.channel.send(&OrganEnvelope {
+                exchange,
+                position: Position::Close,
+                payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(
+                    response.as_bytes(),
+                )),
+            })
+        });
+        // **A reply that could not be handed to the gate has its end**
+        // (`weaver-coordinator-Spec` section 6.2, REPLY-ENDED), written before
+        // the gate's death is met here. Latched on a failure (#116), read at
+        // the next wake.
+        if !matches!(sent, Some(Ok(())))
+            && let (Some(turn), Some(exchange)) = (answered, reply)
+        {
+            let _ = run.author.author(
+                &mut run.recorder,
+                Kind::ReplyEnded,
+                Subsystem::Harness,
+                None,
+                Some(Payload::ReplyEnded(weaver_trace::ReplyEnded {
+                    exchange,
+                    turn: weaver_trace::TurnRef(turn),
+                    end: weaver_trace::ReplyEnd::Failed,
+                    report: None,
+                })),
+            );
+        }
+        let (Some(sent), Some(gate)) = (sent, run.gate.as_ref()) else {
             return Ok(());
         };
-        let sent = gate.channel.send(&OrganEnvelope {
-            exchange,
-            position: Position::Close,
-            payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(
-                response.as_bytes(),
-            )),
-        });
         match sent {
             Ok(()) => Ok(()),
             // **The gate died while the turn ran** (3.0, S3 and S4 x the gate
@@ -2204,7 +2354,12 @@ impl Harness {
                     let refusal = LifecycleRefusal::SavePointNotTaken { missed };
                     match respond(Position::S6(leave), Event::LegMissed) {
                         Response::ForcedMissToS7 => {
-                            author_refusal_on(run, weaver_types::LifecycleAsk::Leave, &refusal);
+                            author_refusal_on(
+                                run,
+                                weaver_types::LifecycleAsk::Leave,
+                                &refusal,
+                                None,
+                            );
                             None
                         }
                         // `StopInS9`, the one other answer to a missed leg.
@@ -2560,9 +2715,15 @@ impl Harness {
                             Kind::TurnClosed,
                             Subsystem::Harness,
                             Some(&turn),
-                            Some(Payload::TurnClosed(TurnClose::Stopped {
-                                reason: weaver_trace::StopReason::Directive,
-                                cause: Some(crate::engine::trace_cause(cause)),
+                            Some(Payload::TurnClosed(weaver_trace::TurnClosed {
+                                close: TurnClose::Stopped {
+                                    reason: weaver_trace::StopReason::Directive,
+                                    cause: Some(crate::engine::trace_cause(cause)),
+                                },
+                                exchange: run
+                                    .line_exchange
+                                    .as_ref()
+                                    .and_then(crate::authorship::crossing),
                             })),
                         );
                         LifecycleAnswer::TurnAborted {
@@ -3422,6 +3583,8 @@ impl Harness {
             contexts: crate::contexts::Contexts::default(),
             pressure_reported: false,
             turn_in_flight: None,
+            line_exchange: None,
+            world_refusals: 0,
             spu_ordinal: 0,
             gate_ordinal: 0,
             held_frames: std::collections::VecDeque::new(),
@@ -4602,6 +4765,7 @@ fn lower_exchange(
                     run,
                     weaver_types::LifecycleAsk::Leave,
                     &LifecycleRefusal::Unloading,
+                    Some(envelope.exchange),
                 );
             }
             weaver_types::Payload::Fault(report) => {
@@ -5158,15 +5322,17 @@ fn drain_gate(
             run,
             weaver_types::LifecycleAsk::Leave,
             &LifecycleRefusal::Unloading,
+            Some(exchange.clone()),
         );
         if !run.recorder.failed()
             && let Some(gate) = run.gate.as_ref()
         {
+            let (close, _) = close_of(&refused, &exchange);
             let _ = gate.channel.send(&OrganEnvelope {
                 exchange,
                 position: Position::Close,
                 payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(
-                    refused.as_bytes(),
+                    close.as_bytes(),
                 )),
             });
         }
@@ -5287,9 +5453,15 @@ fn close_turn_on_death(
                 Subsystem::Harness,
                 Some(turn),
                 Some(weaver_trace::Payload::TurnClosed(
-                    weaver_trace::TurnClose::Stopped {
-                        reason: weaver_trace::StopReason::Fault,
-                        cause: None,
+                    weaver_trace::TurnClosed {
+                        close: weaver_trace::TurnClose::Stopped {
+                            reason: weaver_trace::StopReason::Fault,
+                            cause: None,
+                        },
+                        exchange: run
+                            .line_exchange
+                            .as_ref()
+                            .and_then(crate::authorship::crossing),
                     },
                 )),
             )

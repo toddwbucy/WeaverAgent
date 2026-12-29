@@ -7,6 +7,7 @@ fn world_request_is_a_distinct_lifecycle_refusal_ask_and_never_a_directive() {
     let record = RefusalRecord::Lifecycle {
         asked: LifecycleAsk::WorldRequest,
         refusal: LifecycleRefusal::NoResidency,
+        exchange: None,
     };
     assert_eq!(serde_json::to_string(&record).unwrap(), expected);
     assert_eq!(
@@ -22,7 +23,8 @@ fn world_request_is_a_distinct_lifecycle_refusal_ask_and_never_a_directive() {
             record,
             RefusalRecord::Lifecycle {
                 asked: ask,
-                refusal: LifecycleRefusal::NoResidency
+                refusal: LifecycleRefusal::NoResidency,
+                exchange: None,
             }
         );
     }
@@ -260,6 +262,7 @@ fn input_refusal_does_not_change_existing_refusal_shapes() {
             RefusalRecord::Lifecycle {
                 asked: LifecycleAsk::Observe,
                 refusal: LifecycleRefusal::OutOfOrder,
+                exchange: None,
             },
             r#"{"seam":"lifecycle","asked":{"ask":"observe"},"refusal":{"kind":"out_of_order"}}"#,
         ),
@@ -982,4 +985,47 @@ fn absent_or_null_keeps_the_two_apart() {
         Some(Some("billing".to_string()))
     );
     assert!(serde_json::from_str::<Keyed>(r#"{"conversation":7}"#).is_err());
+}
+
+/// **A refused line of the world's is a refusal of its own seam**
+/// (`weaver-types-Spec` section 4): the case and the exchange, each case in
+/// its own word. A lifecycle refusal that answered a line carries that line's
+/// exchange beside what it carried. Perturbation: respell a case, and its row
+/// fails.
+#[test]
+fn a_refused_line_names_its_case_and_its_exchange() {
+    let exchange = ExchangeId {
+        opener: Opener::Gate,
+        ordinal: 5,
+    };
+    for (case, word) in [
+        (WorldRefusal::Unreadable, "unreadable"),
+        (WorldRefusal::LoadRefused, "load_refused"),
+        (WorldRefusal::NoModel, "no_model"),
+        (WorldRefusal::NoLoop, "no_loop"),
+        (WorldRefusal::PromptHole, "prompt_hole"),
+        (WorldRefusal::More, "more"),
+    ] {
+        let record = RefusalRecord::World {
+            case,
+            exchange: exchange.clone(),
+        };
+        let expected = format!(
+            r#"{{"seam":"world","case":"{word}","exchange":{{"opener":"gate","ordinal":5}}}}"#
+        );
+        assert_eq!(serde_json::to_string(&record).unwrap(), expected);
+        assert_eq!(
+            serde_json::from_str::<RefusalRecord>(&expected).unwrap(),
+            record
+        );
+    }
+    let waiting = RefusalRecord::Lifecycle {
+        asked: LifecycleAsk::Leave,
+        refusal: LifecycleRefusal::Unloading,
+        exchange: Some(exchange),
+    };
+    assert_eq!(
+        serde_json::to_string(&waiting).unwrap(),
+        r#"{"seam":"lifecycle","asked":{"ask":"leave"},"refusal":{"kind":"unloading"},"exchange":{"opener":"gate","ordinal":5}}"#
+    );
 }

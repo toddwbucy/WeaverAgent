@@ -243,7 +243,7 @@ pub enum Kind {
 #[serde(untagged)]
 pub enum Payload {
     Message(Box<serde_json::value::RawValue>),
-    TurnClosed(TurnClose),
+    TurnClosed(TurnClosed),
     Unload(UnloadClose),
     Fault(Box<serde_json::value::RawValue>),
     ModelRequest(Box<serde_json::value::RawValue>),
@@ -286,17 +286,36 @@ pub struct TurnStarted {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub person: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub exchange: Option<ExchangeId>,
+    pub exchange: Option<Exchange>,
+}
+
+/// One crossing of the gate (section 3, `exchange`). This crate links no crate
+/// of the program, so the shape stands here, and a test of the coordinator
+/// loop's holds its spelling to the floor's `ExchangeId`.
+pub struct Exchange {
+    pub opener: Opener,
+    pub ordinal: u64,
+}
+
+#[serde(rename_all = "snake_case")]
+pub enum Opener { Gate, Harness }
+
+/// How the turn closed, and the request whose turn it was.
+pub struct TurnClosed {
+    #[serde(flatten)]
+    pub close: TurnClose,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub exchange: Option<Exchange>,
 }
 
 /// What became of a reply that went to the gate (section 3, `reply.ended`).
 /// `exchange` is the reply's, `report` the exchange of the line that said it.
 pub struct ReplyEnded {
-    pub exchange: ExchangeId,
+    pub exchange: Exchange,
     pub turn: TurnRef,
     pub end: ReplyEnd,
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub report: Option<ExchangeId>,
+    pub report: Option<Exchange>,
 }
 
 #[serde(rename_all = "snake_case")]
@@ -2185,7 +2204,7 @@ exchange, so no reader pairs a request with a reply by their order.
 **So the ID itself says whether a call was sent.** The coordinator loop judges a call
 before it writes `tool.call.started` (`weaver-coordinator-Spec` section 6). A member
 added to a standing kind, it names no new kind, and a record written before it carries
-it nowhere. **Specified, not yet built:** no build writes `exchange`.
+it nowhere.
 
 **`reply.ended` records what became of a reply, the thirty-ninth kind**, on the same
 approval. Its payload is `ReplyEnded`:
@@ -2203,7 +2222,7 @@ diagnostic vocabulary. A reply has at most one. **A reply without one is not kno
 have arrived**, and that is all its absence says: the world may not report, or the
 agent may have stopped first. **`delivered` is the world's word**: the caller that holds
 the reply says so, and no part of the agent saw it arrive. **Specified, not yet built:**
-no build writes this kind.
+no build writes `delivered` or `report`, which arrive with the world's report.
 
 **`conversation.set` records a channel's current conversation, the thirty-fifth
 kind**, on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC: only the

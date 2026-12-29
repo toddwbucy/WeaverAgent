@@ -778,6 +778,8 @@ fn turn_forbidden(kind: Kind) -> bool {
             // leave, so a turn on it would stand a record inside a bracket
             // already closed.
             | Kind::StateFiltered
+            // A reply ends after its turn's close, and its payload names it.
+            | Kind::ReplyEnded
     )
 }
 
@@ -856,7 +858,12 @@ fn turn_required(kind: Kind) -> bool {
         // **`turn.path` takes its rule from its state** in `admit`, and the
         // two run-level kinds of `state-management-spec-15` carry no turn,
         // nor does `state.filtered`, which follows a turn's close.
-        Kind::TurnPath | Kind::StateClear | Kind::ConversationSet | Kind::StateFiltered => false,
+        // `reply.ended` tells of a turn that is closed.
+        Kind::TurnPath
+        | Kind::StateClear
+        | Kind::ConversationSet
+        | Kind::StateFiltered
+        | Kind::ReplyEnded => false,
     }
 }
 
@@ -876,7 +883,7 @@ pub struct Pressure {
     pub peak: usize,
 }
 
-/// The total kind-to-payload mapping, thirty-eight kinds and thirty-three
+/// The total kind-to-payload mapping, thirty-nine kinds and thirty-four
 /// dispositions, matching charter section 3.1 whole, enforced here because
 /// the untagged payload leaves serde unable to. **`load` stopped being
 /// payload-free 2026-08-21**: it carries the diagnostic elections of its
@@ -889,7 +896,8 @@ pub struct Pressure {
 /// `admin.act` carries `AdminAct`, spliced, the five kinds of
 /// `state-management-spec-15` carry their five own, `state.filtered`
 /// carries `StateFiltered`, and `state.change` and `state.remove` carry
-/// `RowWrite`, each under its own variant.
+/// `RowWrite`, each under its own variant, and `reply.ended` carries
+/// `ReplyEnded`.
 /// This pure shape check grants no recorder admission, sequence or writer access.
 /// Converters may reuse it before mapping an event to another record vocabulary.
 pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
@@ -937,6 +945,7 @@ pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
             | (Kind::StateFiltered, Some(Payload::StateFiltered(_)))
             | (Kind::StateChange, Some(Payload::StateChange(_)))
             | (Kind::StateRemove, Some(Payload::StateRemove(_)))
+            | (Kind::ReplyEnded, Some(Payload::ReplyEnded(_)))
             | (
                 Kind::ToolCallStarted | Kind::ToolCallCompleted,
                 Some(Payload::Deferred(_))

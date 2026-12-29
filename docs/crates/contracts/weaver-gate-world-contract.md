@@ -241,8 +241,9 @@ caller was not given or has reported before. A client sends no report of a `note
 **Every close carries `exchange`**, on the same approval, the ID under which the line it
 answers crossed: `{"opener":"gate","ordinal":5}`, a `refused` close and a `noted` one
 included. It counts within the run. On a `refused` close it is the one thing by which
-the line can be found on the record. **Specified, not yet built:** no build writes
-`exchange` or answers `noted`.
+the line can be found on the record, which holds the first 1024 such lines of a run
+(`weaver-coordinator-Spec` section 6.2). **Specified, not yet built:** no build answers
+`noted`.
 
 **A close that answers a turn names it, and names the run that turn belongs
 to**, per `weaver-gate-PRD` section 1, so a client can refer to a turn rather

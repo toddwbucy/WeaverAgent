@@ -1608,7 +1608,7 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `state.append`, `state.change`, `state.remove`, `state.clear` and `state.filtered`,
   naming `rule.<n>.kind`
   (`state-management-spec-16` TF-RULE and TF-WRITE). **`TRACE_KINDS` is the trace's
-  vocabulary as the floor holds it**, the thirty-eight spellings of `weaver-trace-Spec`
+  vocabulary as the floor holds it**, the thirty-nine spellings of `weaver-trace-Spec`
   section 3: `load`, `unload`, `session.closed`, `turn.started`, `turn.closed`,
   `flush`, `elision`, `refusal`, `message.system`, `message.user`,
   `message.assistant`, `message.tool_result`, `tool.call.started`,
@@ -1616,8 +1616,8 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `model.measurement`, `model.context`, `classify.request`, `classify.output`,
   `recall`, `message.restored`, `score`, `save_point`, `model.unrecovered_call`,
   `loop.ask`, `state.write`, `admin.act`, `turn.path`, `match`, `state.clear`,
-  `state.append`, `conversation.set`, `state.filtered`, `state.change` and
-  `state.remove`. Weaver Web checks a rule
+  `state.append`, `conversation.set`, `state.filtered`, `state.change`,
+  `state.remove` and `reply.ended`. Weaver Web checks a rule
   against this list before it lays one. The floor links no trace crate, so a test in
   `weaver-coordinator`, which links both, pins the list to the trace's kinds, and the
   harness judges each rule's kind again at the enter (`weaver-coordinator-Spec` section
@@ -3801,6 +3801,7 @@ pub enum WorldRefusal {
     NoModel,
     NoLoop,
     PromptHole,
+    More,
     ReportOtherRun,
     ReportUnknown,
 }
@@ -3942,11 +3943,12 @@ here so a reader does not take the lifecycle arm as covering it.
 the record held neither. It names the exchange and the case, and never the line's text,
 which the reason sent back quotes in part. `unreadable` is a line that is neither a
 request nor a report, a `role` among them. `load_refused`, `no_model` and `no_loop` are
-the agent's state. `prompt_hole` stands beside the fault that names the hole.
+the agent's state. `prompt_hole` stands beside the fault that names the hole. `more` is
+the last that a run records (`weaver-coordinator-Spec` section 6.2).
 `report_other_run` and `report_unknown` are the refused reports
 (`weaver-coordinator-Spec` section 6.2, REPLY-ENDED). **`Lifecycle` carries `exchange`
 where the refusal answered a line**, the unload's refusals of waiting lines, and leaves
-it absent elsewhere. **Specified, not yet built:** the arm and the member.
+it absent elsewhere. **Specified, not yet built:** the two reports' cases.
 
 **The three arms before it are the seams that produce typed refusals**, per the
 inventory of 2026-08-22: the decode seam, the lifecycle seams which share

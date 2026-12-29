@@ -364,7 +364,9 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         | Kind::StateFiltered
         // Nor a prepared write's two, which a loop's pass alone makes.
         | Kind::StateChange
-        | Kind::StateRemove => {
+        | Kind::StateRemove
+        // Nor a reply's end: a replay raises no gate.
+        | Kind::ReplyEnded => {
             return Err(RecordFailure::OutsideDiagnosticVocabulary);
         }
     };
@@ -400,7 +402,10 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         Some(payload) => {
             use weaver_trace::Payload as P;
             let raw = match payload {
-                P::TurnClosed(TurnClose::Clean { .. }) => diagnostic_raw(&serde_json::json!({
+                P::TurnClosed(weaver_trace::TurnClosed {
+                    close: TurnClose::Clean { .. },
+                    ..
+                }) => diagnostic_raw(&serde_json::json!({
                     "close": "clean"
                 }))?,
                 // **The diagnostic cuts keep their own shapes, with no scale**,
@@ -524,6 +529,8 @@ fn convert_shared(
         // Nor a prepared write's two.
         | K::StateChange
         | K::StateRemove
+        // Nor a reply's end.
+        | K::ReplyEnded
         // Serving recall has no legacy RecallAccount payload variant.
         | K::Recall
         | K::ToolReturnRejected
@@ -549,7 +556,7 @@ fn convert_shared(
         None => None,
         Some(payload) => Some(match payload {
             P::Message(value) => weaver_trace::Payload::Message(value),
-            P::TurnClosed(value) => weaver_trace::Payload::TurnClosed(value),
+            P::TurnClosed(value) => weaver_trace::Payload::TurnClosed(value.into()),
             P::Fault(value) => weaver_trace::Payload::Fault(value),
             P::ModelRequest(value) => weaver_trace::Payload::ModelRequest(value),
             P::ModelOutput(value) => weaver_trace::Payload::ModelOutput(value),

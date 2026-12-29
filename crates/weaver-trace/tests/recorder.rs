@@ -115,6 +115,7 @@ fn started() -> Option<Payload> {
         source: None,
         loop_name: None,
         conversation: None,
+        exchange: None,
     }))
 }
 
@@ -268,10 +269,13 @@ fn structure_bytes_are_stream_bytes() {
     r.submit(event(
         Kind::TurnClosed,
         Some("t-1"),
-        Some(Payload::TurnClosed(TurnClose::Stopped {
-            reason: StopReason::Directive,
-            cause: Some(weaver_trace::Cause { uid: 1000 }),
-        })),
+        Some(Payload::TurnClosed(
+            TurnClose::Stopped {
+                reason: StopReason::Directive,
+                cause: Some(weaver_trace::Cause { uid: 1000 }),
+            }
+            .into(),
+        )),
     ))
     .unwrap();
     r.drain().unwrap();
@@ -452,10 +456,13 @@ fn turn_close_is_internally_tagged() {
         r.submit(event(
             Kind::TurnClosed,
             Some("t-1"),
-            Some(Payload::TurnClosed(TurnClose::Clean {
-                reply: reply.clone(),
-                reply_text: text.map(str::to_string),
-            })),
+            Some(Payload::TurnClosed(
+                TurnClose::Clean {
+                    reply: reply.clone(),
+                    reply_text: text.map(str::to_string),
+                }
+                .into(),
+            )),
         ))
         .unwrap();
     }
@@ -481,10 +488,13 @@ fn mismatched_payload_refuses() {
         .submit(event(
             Kind::Load,
             None,
-            Some(Payload::TurnClosed(TurnClose::Clean {
-                reply: None,
-                reply_text: None,
-            })),
+            Some(Payload::TurnClosed(
+                TurnClose::Clean {
+                    reply: None,
+                    reply_text: None,
+                }
+                .into(),
+            )),
         ))
         .unwrap_err();
     assert!(matches!(
