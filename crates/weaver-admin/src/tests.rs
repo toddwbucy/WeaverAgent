@@ -5407,7 +5407,8 @@ fn the_territory_is_owned_by_the_member_and_closed_on_every_load() {
 /// Perturbations, each watched failing 2026-09-26 through the namespace
 /// watch: remove `become_member` from the spawn's pre-exec and the member
 /// runs as uid 0; hand `drop_to` root's group beside the member's and the
-/// supplementary set carries 0.
+/// supplementary set carries 0. Watched failing 2026-12-29: take the `prctl`
+/// out of `become_member` and `NoNewPrivs:` reads 0.
 ///
 /// conforms: admin-member-spawn-drops-to-its-account
 #[test]
@@ -5557,6 +5558,7 @@ fn the_member_spawn_lands_the_members_identity_as_root() {
         "4243",
         "its own group alone: not the access group, none of root's"
     );
+    assert_eq!(line("NoNewPrivs:"), "1", "no new privileges");
     let fd3 = std::fs::read_to_string(territory.join("fd3")).expect("the end was read");
     assert!(
         fd3.starts_with("socket:"),
