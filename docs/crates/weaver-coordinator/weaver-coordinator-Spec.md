@@ -540,16 +540,15 @@ to: harness-child-flag-clear-unconditional
 
 **Between fork and exec the child performs six calls, `prctl`, `getppid`, `_exit` where
 the parent is gone, `dup2`, `fcntl`, and `execve`, and nothing else**, but for one
-`write` after an `execve` that was refused, below. All of them are async-signal-safe, and the bound
-is stated because the worker holds the writer's thread at every fork: a child
-of a multithreaded process may safely run only async-signal-safe calls before
-its exec, so the enumeration is the safety argument and not a style. An
-earlier draft elected two calls and leaned on the duplicate law without its
-corner, and the review caught that the tight bound and the silent corner were
-one defect, so the middle call is the corner's repair made unconditional. **The
-bound is review's by election,** a seccomp filter or a traced exec reaching the
-call list between fork and exec, and this suite buying the walks of section 8
-instead.
+`write` after an `execve` that was refused, below. All of them are async-signal-safe,
+and the bound is stated because the worker holds the writer's thread at every fork: a
+child of a multithreaded process may safely run only async-signal-safe calls before its
+exec, so the enumeration is the safety argument and not a style. An earlier draft
+elected two calls and leaned on the duplicate law without its corner, and the review
+caught that the tight bound and the silent corner were one defect, so the middle call is
+the corner's repair made unconditional. **The bound is review's by election,** a seccomp
+filter or a traced exec reaching the call list between fork and exec, and this suite
+buying the walks of section 8 instead.
 
 ```graph
 node: harness-fork-to-exec-bounded-calls

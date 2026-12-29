@@ -3024,10 +3024,11 @@ standard input. In order:
 3. **The command runs as root, and gains no privilege by an exec** (`no_new_privs`):
    `gate-con request --key-file <gate-con-key> --group weaver-gatecon`. It must be root
    today, for one reason: the key is root's file in a folder that root alone writes, and
-   gate-con's account, which reads it by its group, must not be able to replace it. Weaver Web's command makes the key into a new file of gate-con's
-   group at mode 0640, before the first key byte is written, and prints one `request`
-   line. Any other end refuses `GateRefused` `request`, naming its exit and its reason,
-   and a key it left is removed.
+   gate-con's account, which reads it by its group, must not be able to replace it.
+   Weaver Web's command makes the key into a new file of gate-con's group at mode 0640,
+   before the first key byte is written, and prints one `request` line. Any other end
+   refuses `GateRefused` `request`, naming its exit and its reason, and a key it left is
+   removed.
 4. **The request is kept beside the key**, at `<gate-con-key>.request`, the line as
    printed: `root:weaver-gatecon 0640`, written to a temporary file made with `O_EXCL`,
    synced and renamed over its name, and the key's folder synced, carrying no access

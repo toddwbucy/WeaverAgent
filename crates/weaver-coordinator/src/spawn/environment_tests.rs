@@ -79,7 +79,7 @@ fn a_forked_organ_sees_the_mask() {
     let (word, write_end) = LastWord::stand().expect("a pipe");
     let pid = unsafe {
         fork_organ(
- weaver_types::domain::Domain::Spu,
+            weaver_types::domain::Domain::Spu,
             std::path::Path::new("/bin/sh"),
             &[],
             &[
