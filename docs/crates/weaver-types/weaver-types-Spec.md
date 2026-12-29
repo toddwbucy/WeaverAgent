@@ -1608,7 +1608,7 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `state.append`, `state.change`, `state.remove`, `state.clear` and `state.filtered`,
   naming `rule.<n>.kind`
   (`state-management-spec-16` TF-RULE and TF-WRITE). **`TRACE_KINDS` is the trace's
-  vocabulary as the floor holds it**, the thirty-nine spellings of `weaver-trace-Spec`
+  vocabulary as the floor holds it**, the thirty-eight spellings of `weaver-trace-Spec`
   section 3: `load`, `unload`, `session.closed`, `turn.started`, `turn.closed`,
   `flush`, `elision`, `refusal`, `message.system`, `message.user`,
   `message.assistant`, `message.tool_result`, `tool.call.started`,
@@ -1616,8 +1616,8 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `model.measurement`, `model.context`, `classify.request`, `classify.output`,
   `recall`, `message.restored`, `score`, `save_point`, `model.unrecovered_call`,
   `loop.ask`, `state.write`, `admin.act`, `turn.path`, `match`, `state.clear`,
-  `state.append`, `conversation.set`, `state.filtered`, `state.change`,
-  `state.remove` and `reply.ended`. Weaver Web checks a rule
+  `state.append`, `conversation.set`, `state.filtered`, `state.change` and
+  `state.remove`. Weaver Web checks a rule
   against this list before it lays one. The floor links no trace crate, so a test in
   `weaver-coordinator`, which links both, pins the list to the trace's kinds, and the
   harness judges each rule's kind again at the enter (`weaver-coordinator-Spec` section
