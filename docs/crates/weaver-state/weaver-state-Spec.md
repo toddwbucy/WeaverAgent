@@ -430,10 +430,11 @@ history carries no keys. Its rows are never derived from the older events. **The
 proves each named query at open**: on a scratch connection standing the schema, it
 prepares the query's `sql` under an authorizer (`sqlite3_set_authorizer`) that allows
 the `SQLITE_SELECT` and `SQLITE_RECURSIVE` actions, `SQLITE_FUNCTION` for every function
-but those the live connection refuses (`load_extension`, which the store's connection
+but those the live connection refuses (`rtreecheck`, which reads a table by its argument, and `load_extension`, which the store's connection
 never enables, so a query calling it would prove and then fail on every call), allows
 `SQLITE_READ`
-only of a table the laid schema declares, a search index it declares (below), the
+only of a table the laid schema declares and does not hide (`access`, below), a search
+index of such a table (below), the
 eponymous `json_each` and `json_tree`, and, on the operator's ruling of 2026-12-16 at
 18:43 UTC, the store's `turn`, `event`, `message` and `part` across every session the
 store holds (the standing asks keep the
@@ -554,13 +555,61 @@ or not. A refused append refuses the opener whole, like a refused query: the mem
 its name and fault on its standard error and answers `restored` with `append-refused:
 <name>` (section 4), so the load refuses before `load` is authored.
 
-**Each rule is proved at open, after the named appends**, the same way
+**The proof judges a query twice**, on the operator's ruling of 2026-12-28 that some
+tables are read by no query. The authorizer is the first judge, and the engine does not
+ask it of every column a statement matches. So the member prepares the statement again
+on a second scratch store, which holds the history tables, the declared tables a query
+may read and their search indexes, and no other table of the store or of the schema. The
+engine's own tables, `dbstat` and each `pragma_<name>` among them, are shut there too,
+and `json_each` and `json_tree` stand. A statement that names any other does not prepare
+there. The member lists the statement's
+program on it (`EXPLAIN`, never run) and refuses a statement that opens any table but
+those, the engine's catalog and an index's shadow tables among them. The tables the
+program opens join those the authorizer named in what the proof records, so the mark
+and the rule on `origin` below judge both.
+
+**A table's `access` is held here** (`weaver-types-Spec` section 2.1, the same ruling),
+by the one list of tables a query may read. A table marked `hidden` is left out of that
+list with its search index, so neither judge passes a query that names either, whether
+the schema lays it or a row of `queries` holds it. Each run prepares the proven text
+under the authorizer with the same list again, and the run's list for the module's own
+tables leaves a hidden table's out too. An append and a rule refuse at open where their
+table takes no row. **What the lock does not cover**: the operator and root; the
+harness, which may read a hidden table by the `tables` ask to apply the operator's
+rules, an act that is not built; and a text a person writes into a message, which is
+history.
+
+**Each prepared write is proved at open, after the named appends**, on the same scratch
+connection. The member builds its one statement from the file's `does`, `table` and
+`takes` and nothing else:
+
+```sql
+INSERT INTO "<table>" ("<c1>", ...) VALUES (:c1, ...)
+UPDATE "<table>" SET "<c1>" = :c1, ... WHERE "<k1>" = :k1 AND "<k2>" = :k2
+DELETE FROM "<table>" WHERE "<k1>" = :k1 AND "<k2>" = :k2
+```
+
+An add inserts the taken columns and the three the harness fills, a change sets the
+taken columns outside the key and those three, and a remove binds the key. None carries
+a conflict clause, and a change and a remove name the whole key, so each reaches one row
+at most. The authorizer allows the write's one action on its one table: `SQLITE_INSERT`
+for an add; `SQLITE_UPDATE` of the columns it sets, with `SQLITE_READ` of the key's, for
+a change; `SQLITE_DELETE`, with the same reads, for a remove; and nothing else. As the
+backstop to the parse, the member refuses a write whose table is a fixed one, is not
+declared, carries a search index, takes no such write by its `access` or does not fit
+it. A refused write refuses the opener whole and answers `restored` with `write-refused:
+<name>` (section 4). A table a write names marks its readers' answers as one taking
+appends does, and a query that reads it selects its `origin`. **The proven writes are
+held and none is run**: the landing is a later act's.
+
+**Each rule is proved at open, after the prepared writes**, the same way
 (`state-management-spec-16` TF-RULE): the member builds
 `INSERT INTO "<table>" ("<c1>", ...) VALUES (:c1, ...)` from the rule's copies and the
 three columns it fills, `event_run`, `event_sequence` and `origin`, with no conflict
 clause, and prepares it under the authorizer that allows `SQLITE_INSERT` of that one
 table and nothing else. As the backstop to the parse, it refuses a rule whose table is
-one of the nine, is an append's table, is not keyed by one `integer` column, or lacks
+one of the nine, is an append's or a prepared write's table, is not keyed by one
+`integer` column, or lacks
 any of the three columns. **A named query that reads a rule's table must select its
 `origin` column**, by the same proof as an append's table. A refused rule refuses the
 opener whole and answers `restored` with `rule-refused: <name>` (section 4). **The
@@ -1007,10 +1056,14 @@ later act that removes or replaces a row in place does it by the plain `DELETE` 
 its rows otherwise, past the triggers, names the index's rebuild before its save point
 is taken. **A
 row of a declared table is not found by
-`read`**, which answers from `event` and `field` by the write's key: a `read` of the
-table's name or of a part's key answers that entry's value as written, its rows whole,
-and a row's own key
-names no write. A loop finds a row by the named query ask (`weaver-harness-loop-contract`
+`read`**, which answers from `event` and `field` by the write's key.
+**An installed table answers no `read` in a later load**, whatever its `access`: a
+turnless write whose key is a declared table's name or a part's, among the holdings a
+save point brought, is passed over, so a query is the one way to a table's rows. The
+member holds the newest event's `id` at the adoption and judges by it, so the run that
+lands such a write reads it back, its rows whole, which is how the install proves it. A
+loop's own `write` under such a key carries its turn and answers as any other does. A
+row's own key names no write. A loop finds a row by the named query ask (`weaver-harness-loop-contract`
 section 2.2, below). So an existing agent recreated under template 1 has its entries
 installed as keyed entries, keys that name no table, which `read` finds as before, and
 they are rows of `entries`, found by the template's named query, only where the
@@ -1294,8 +1347,9 @@ the stamp it restored, its `lineage` carrying `digest`, `run`, `sequence` and `t
 `{"answer":{"restored":{"refused":"<reason>"}}}`, the reason among them
 `schema-mismatch` where the save point's schema is not the opener's, `query-refused:
 <name>` where a named query of the laid schema does not prove (section 3),
-`append-refused: <name>` where a named append does not (section 3), `rule-refused:
-<name>` where a rule does not (section 3), and `stamp
+`append-refused: <name>` where a named append does not (section 3), `write-refused:
+<name>` where a prepared write does not (section 3), `rule-refused: <name>` where a rule
+does not (section 3), and `stamp
 disagrees with the image` where the image's own last landing is not the stamp's,
 immediately and
 parking never. **Where the laid schema declares `queries`, the first two of these carry
@@ -1584,7 +1638,14 @@ the `preload_door` suite beside the room's own unit tests.
   by ascending `id`, which answers the oldest of two writes, and by dropping the key
   predicate, which answers another key's value. Its `written` names the chosen row,
   watched by answering the first row's `sequence` or `id` beside the newest row's
-  value.
+  value. An installed table's name and a part's answer no write after an adoption, and
+  answer in the run that landed them, watched by answering the restored writes; a key in
+  other letters, one that begins alike and one of no part's number answer as before.
+- **A table's `access` and the prepared writes** are watched each by itself
+  (`crates/weaver-state/src/engine/sqlite/laid/tests/access.rs`): the ways a statement names a table, those the engine raises no read for among them,
+  over a hidden one and over a read one; the hidden table's search index
+  and its shadow tables; a run held to the lock after its proof; each write's statement,
+  its proof under each of the others' leave, and the one row it reaches.
 - The `query` ask refuses by name, by parameters and by value type, per section 4,
   each watched under template 1 (`weaver-types-Spec` section 2.1), a row keyed `7`
   among its installed rows, with three more laid queries beside its `entry`. A name the

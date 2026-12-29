@@ -42,6 +42,9 @@ pub struct SchemaFile {
     pub query: Vec<NamedQuery>,
     #[serde(default)]
     pub append: Vec<NamedAppend>,
+    /// The prepared writes, 0 to [`SCHEMA_WRITE_BOUND`].
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub write: Vec<NamedWrite>,
     /// The operator's trace filter, 0 to [`SCHEMA_RULE_BOUND`] rules
     /// (`state-management-spec-16` TF-RULE).
     #[serde(default)]
@@ -104,6 +107,61 @@ impl SchemaFile {
     pub fn declares_routes(&self) -> bool {
         self.table.iter().any(|table| table.name == "routes")
     }
+
+    /// **What a running agent may do to a declared table**, on the operator's
+    /// ruling of 2026-12-28 (`weaver-types-Spec` section 2.1): the table's
+    /// `access` where the file states one. Where it states none the table is
+    /// read only, and [`TableAccess::Adds`] where the same file lays an append
+    /// or a rule for it, so a file laid before the member reads as it did. A
+    /// name the file declares no table under is [`TableAccess::Hidden`].
+    pub fn access(&self, name: &str) -> TableAccess {
+        let Some(table) = self.table.iter().find(|table| table.name == name) else {
+            return TableAccess::Hidden;
+        };
+        table.access.unwrap_or_else(|| {
+            let adds = self.append.iter().any(|append| append.table == name)
+                || self.rule.iter().any(|rule| rule.table == name);
+            if adds && fixed_table(name).is_none() {
+                TableAccess::Adds
+            } else {
+                TableAccess::Read
+            }
+        })
+    }
+}
+
+/// **What a running agent may do to a declared table**, on the operator's
+/// ruling of 2026-12-28 (`weaver-types-Spec` section 2.1). The operator states
+/// it in the file, the state member holds it, and nothing a running agent does
+/// changes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum TableAccess {
+    /// Rows are added, changed, removed and read.
+    Open,
+    /// Rows are added and read.
+    Adds,
+    /// Rows are read.
+    Read,
+    /// No query reads the table and nothing writes it.
+    Hidden,
+}
+
+impl TableAccess {
+    /// Whether an append, a rule or an adding write may name the table.
+    pub fn adds(self) -> bool {
+        matches!(self, TableAccess::Open | TableAccess::Adds)
+    }
+
+    /// Whether a write may change or remove a row of the table.
+    pub fn changes(self) -> bool {
+        self == TableAccess::Open
+    }
+
+    /// Whether a named query may read the table.
+    pub fn reads(self) -> bool {
+        self != TableAccess::Hidden
+    }
 }
 
 /// **A declared table**: a name, an `about`, one key and 1 to 32 columns.
@@ -118,6 +176,10 @@ pub struct DeclaredTable {
     pub column: Vec<DeclaredColumn>,
     /// The search index the table carries, if any ([`TableSearch`]).
     pub search: Option<TableSearch>,
+    /// What a running agent may do to the table, as the file states it, read
+    /// through [`SchemaFile::access`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub access: Option<TableAccess>,
 }
 
 /// **A table's search index**, its `search` member, on the operator's
@@ -255,6 +317,99 @@ pub enum AppendInput {
     Origin,
 }
 
+/// **A prepared write**, on the operator's approval of 2026-12-28
+/// (`weaver-types-Spec` section 2.1): one row of one declared table added,
+/// changed or removed. No SQL: the member builds the one statement from
+/// `does`, `table` and `takes`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct NamedWrite {
+    pub name: String,
+    pub about: Option<String>,
+    pub does: WriteAction,
+    pub table: String,
+    /// The columns the caller hands over, each once. A change and a remove
+    /// take the table's whole key, so each reaches one row at most.
+    pub takes: Vec<String>,
+}
+
+impl NamedWrite {
+    /// Whether a table of this `access` takes the write.
+    pub fn admitted(&self, access: TableAccess) -> bool {
+        match self.does {
+            WriteAction::Add => access.adds(),
+            WriteAction::Change | WriteAction::Remove => access.changes(),
+        }
+    }
+
+    /// **What is wrong with the write over its table**, the parse's rule and
+    /// the member's backstop to it. An add takes the key, unless the key is
+    /// one `integer` column, which the store assigns, and every other required
+    /// column. A change takes the whole key and one column beside it at least.
+    /// A remove takes the key and nothing else. An add and a change write a
+    /// table that carries the three columns the harness fills, and a table a
+    /// remove names carries them too, so one table's rows are of one kind.
+    pub fn fault(&self, table: &DeclaredTable) -> Option<WriteFault> {
+        let filled = WRITE_FILLED_COLUMNS.iter().all(|filled| {
+            table.column.iter().any(|c| {
+                c.name == *filled
+                    && c.required
+                    && c.column_type == ColumnType::Text
+                    && !table.key.columns().contains(&c.name)
+            })
+        });
+        if !filled {
+            return Some(WriteFault::Table);
+        }
+        let taken = |name: &String| self.takes.contains(name);
+        let key = table.key.columns();
+        let assigned = matches!(&table.key, TableKey::One(key) if table
+            .column
+            .iter()
+            .any(|c| &c.name == key && c.column_type == ColumnType::Integer));
+        let held = match self.does {
+            WriteAction::Add => {
+                table
+                    .column
+                    .iter()
+                    .filter(|c| {
+                        c.required
+                            && !WRITE_FILLED_COLUMNS.contains(&c.name.as_str())
+                            && !(assigned && key.contains(&c.name))
+                    })
+                    .all(|c| taken(&c.name))
+                    && !(assigned && key.iter().any(taken))
+            }
+            WriteAction::Change => key.iter().all(taken) && self.takes.len() > key.len(),
+            WriteAction::Remove => key.iter().all(taken) && self.takes.len() == key.len(),
+        };
+        (!held).then_some(WriteFault::Takes)
+    }
+}
+
+/// Where a prepared write does not fit its table ([`NamedWrite::fault`]).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum WriteFault {
+    /// The table lacks one of the three columns the harness fills.
+    Table,
+    /// `takes` is not what the action needs.
+    Takes,
+}
+
+/// **What a prepared write does to its one row.**
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum WriteAction {
+    Add,
+    Change,
+    Remove,
+}
+
+/// **The three columns an adding or a changing write fills itself**, each a
+/// required `text` column of its table that no write takes: the turn's
+/// identity, the UTC time and the origin the harness computes.
+pub const WRITE_FILLED_COLUMNS: [&str; 3] = ["turn", "at", "origin"];
+
 /// **A trace filter rule**, on the operator's approval of 2026-12-17
 /// (`state-management-spec-16` TF-RULE): one event kind, the conditions an
 /// event of it must meet, one declared table and the members the rule copies
@@ -332,6 +487,9 @@ pub const SCHEMA_COLUMN_BOUND: usize = 32;
 pub const SCHEMA_QUERY_BOUND: usize = 32;
 /// **At most 32 appends a file.**
 pub const SCHEMA_APPEND_BOUND: usize = 32;
+
+/// The most prepared writes a schema file declares.
+pub const SCHEMA_WRITE_BOUND: usize = 32;
 /// **At most 32 rules a file** (`state-management-spec-16` TF-BOUND).
 pub const SCHEMA_RULE_BOUND: usize = 32;
 /// **At most 8 conditions a rule** (`state-management-spec-16` TF-BOUND).

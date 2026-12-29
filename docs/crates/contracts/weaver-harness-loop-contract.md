@@ -374,7 +374,8 @@ refuses is the row of section 3.2 for a record that cannot be authored.
 ask of `weaver-harness-state-contract` section 2. `key` is a string of 1 to 255 bytes,
 as the write's. **The value returned** is `null` where the member did not answer (its
 leg down, its answer malformed or late, as `recall` and `shape` answer `null`),
-`{"found": false}` where it holds no write under the key, and `{"found": true, "value":
+`{"found": false}` where it holds no write under the key, the name of a table an
+install filled among such keys (`weaver-state-Spec` section 4), and `{"found": true, "value":
 v}` otherwise, `v` the written value in the spelling the record holds, so the loop reads
 back the value it wrote. **The record names the write a read answered**, on the
 operator's ruling of 2026-12-09 that state clerks the order it admits writes in: the

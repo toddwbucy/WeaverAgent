@@ -4,10 +4,15 @@ about = "The Chat template, version 1: a person talks with the agent, and can as
 # stands here from the first day, most of them empty. A query that may change is a row of
 # `queries` (queries.toml), and only two stand here: the value of an entry, and the query
 # that finds a row of `queries` from a verb and a noun.
+#
+# `access` is what the running agent may do to a table, and the store holds it: `open` is
+# add, change, remove and read, `adds` is add and read, `read` is read alone, and `hidden`
+# is nothing. The operator's installs, with the agent down, replace a table all the same.
 
 [[table]]
 name = "entries"
 about = "One value under each key."
+access = "read"
 key = "key"
 
 [[table.column]]
@@ -25,6 +30,7 @@ about = "The entry's value, in its compact spelling."
 [[table]]
 name = "routes"
 about = "Which laid loop serves each caller. The rules are read in position order, and the first match wins."
+access = "read"
 key = "position"
 
 [[table.column]]
@@ -76,11 +82,13 @@ about = "The value under one key."
 sql = "SELECT value FROM entries WHERE key = :key"
 parameters = [{ name = "key", type = "text" }]
 
-# The agent's own notes. A row is added and never changed. What a person tells the agent
-# is never put here: that is in the messages, under the person's own turn.
+# The agent's notes: its own, and those a person asks it to keep. The writes below
+# may add, change and remove them. What was said is in the messages, and nothing
+# changes it there.
 [[table]]
 name = "notes"
-about = "What the agent chose to keep, in its own words. Empty until an act fills it."
+about = "What the agent keeps. Empty until an act fills it."
+access = "open"
 key = "id"
 
 [[table.column]]
@@ -122,12 +130,27 @@ binding = [
   { column = "origin", input = "origin" },
 ]
 
+[[write]]
+name = "change_note"
+about = "Another text for one note."
+does = "change"
+table = "notes"
+takes = ["id", "note"]
+
+[[write]]
+name = "remove_note"
+about = "One note taken out."
+does = "remove"
+table = "notes"
+takes = ["id"]
+
 # A text beside its STE form. An append hands a row one received text, so the four facts
 # stand in one JSON text:
 #   {"original": s, "ste": s or null, "passed": true, false or null, "made_by": s}
 [[table]]
 name = "ste_pairs"
 about = "A text beside its STE form. Empty until an act fills it."
+access = "adds"
 key = "id"
 
 [[table.column]]
@@ -174,6 +197,7 @@ binding = [
 [[table]]
 name = "working"
 about = "What the agent is working with, such as the things a player carries. Empty until an act fills it."
+access = "open"
 key = ["place", "name"]
 
 [[table.column]]
@@ -218,11 +242,33 @@ type = "text"
 required = true
 about = "The origin the harness computes for the row."
 
+[[write]]
+name = "add_working"
+about = "One thing more. A thing that is there already is refused."
+does = "add"
+table = "working"
+takes = ["place", "name", "value", "amount"]
+
+[[write]]
+name = "change_working"
+about = "Another value or amount for one thing."
+does = "change"
+table = "working"
+takes = ["place", "name", "value", "amount"]
+
+[[write]]
+name = "remove_working"
+about = "One thing taken out."
+does = "remove"
+table = "working"
+takes = ["place", "name"]
+
 # The eight vocabulary tables, whole or not at all. No row stands in them yet, and a turn
 # that finds none goes on as it would without them.
 [[table]]
 name = "vocabulary"
 about = "The words the agent knows, and what each one is."
+access = "read"
 key = ["word", "part"]
 
 [[table.column]]
@@ -268,6 +314,7 @@ required = false
 [[table]]
 name = "gate_input"
 about = "What a verb and a noun in a person's line do."
+access = "read"
 key = ["verb", "noun_kind"]
 
 [[table.column]]
@@ -318,6 +365,7 @@ required = true
 [[table]]
 name = "state_output"
 about = "What a verb and a noun in an answer from state do."
+access = "read"
 key = ["verb", "noun_kind"]
 
 [[table.column]]
@@ -368,6 +416,7 @@ required = true
 [[table]]
 name = "model_output"
 about = "What a verb and a noun in the model's text do."
+access = "read"
 key = ["verb", "noun_kind"]
 
 [[table.column]]
@@ -418,6 +467,7 @@ required = true
 [[table]]
 name = "supervisory"
 about = "The operator's rules over the others."
+access = "hidden"
 key = "id"
 
 [[table.column]]
@@ -468,6 +518,7 @@ required = true
 [[table]]
 name = "risky_words"
 about = "Words that hold a turn for a person."
+access = "hidden"
 key = ["word", "risky_verb"]
 
 [[table.column]]
@@ -488,6 +539,7 @@ required = true
 [[table]]
 name = "tools"
 about = "The scripts a rule may run."
+access = "read"
 key = "name"
 
 [[table.column]]
@@ -538,6 +590,7 @@ required = true
 [[table]]
 name = "settings"
 about = "Limits of a turn, each with a default."
+access = "read"
 key = "name"
 
 [[table.column]]
@@ -554,6 +607,7 @@ required = true
 [[table]]
 name = "queries"
 about = "The queries held as rows, installed by the operator alone."
+access = "read"
 key = "name"
 
 [[table.column]]

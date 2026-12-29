@@ -22,7 +22,7 @@ const REMEMBER: &str =
 /// (`templates/README.md`), and never after.
 const HELD: &[(&str, &str)] = &[(
     "chat/1",
-    "9cf22ffe5c678fad1d3094fa4e253317c0f425fe65598f6939a0b1e51c03d005",
+    "1b41e6b84cb54f03848a0411450bd079017bbf9d940e3b1b0406c2528ba2de7b",
 )];
 
 fn sha(bytes: &[u8]) -> String {
@@ -371,5 +371,38 @@ fn the_chat_templates_rows_answer() {
             ["coin", "brass", 3, "2026-12-20T09:01:00Z", "operator"],
             ["lamp", "brass", 1, "2026-12-20T09:01:00Z", "operator"]
         ])
+    );
+}
+
+/// **Every table of Chat's schema states its access**, on the operator's
+/// approval of 2026-12-28: the notes and the working data are the agent's own,
+/// a pair is added and never changed, the rules and the risky words are
+/// hidden, and every other table is read. Its five writes prove.
+#[test]
+fn every_table_of_chat_states_its_access() {
+    use weaver_types::TableAccess::{Adds, Hidden, Open, Read};
+    let source = include_str!("../../../../../../../templates/chat/1/schema.toml");
+    let schema = weaver_types::parse_schema(source.as_bytes()).expect("it parses");
+    for table in &schema.table {
+        let stated = match table.name.as_str() {
+            "notes" | "working" => Open,
+            "ste_pairs" => Adds,
+            "supervisory" | "risky_words" => Hidden,
+            _ => Read,
+        };
+        assert_eq!(table.access, Some(stated), "{}", table.name);
+    }
+    let mut store = Sqlite::stand().expect("stands");
+    store.stand_schema(&schema).expect("the schema stands");
+    let named: Vec<&str> = store.writes().iter().map(|w| w.name.as_str()).collect();
+    assert_eq!(
+        named,
+        [
+            "change_note",
+            "remove_note",
+            "add_working",
+            "change_working",
+            "remove_working"
+        ]
     );
 }

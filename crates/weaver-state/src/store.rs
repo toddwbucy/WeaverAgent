@@ -160,6 +160,19 @@ pub struct ProvenAppend {
     pub sql: String,
 }
 
+/// **A prepared write the member proved at open**, per `weaver-state-Spec`
+/// section 3: what it does, its table, the columns its statement binds, and
+/// the one statement the member built, prepared under an authorizer that
+/// allows that action on that table alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProvenWrite {
+    pub name: String,
+    pub does: weaver_types::WriteAction,
+    pub table: String,
+    pub columns: Vec<String>,
+    pub sql: String,
+}
+
 /// **A trace filter rule the member proved at open**, per `weaver-state-Spec`
 /// section 3 (`state-management-spec-16` TF-RULE): the kind and the conditions
 /// it matches a line by, its table, its copies in the file's order, and the
@@ -271,6 +284,7 @@ pub enum SchemaRefusal {
     Table { name: String, fault: String },
     Query { name: String, fault: String },
     Append { name: String, fault: String },
+    Write { name: String, fault: String },
     Rule { name: String, fault: String },
     Store { fault: String },
 }
@@ -278,7 +292,8 @@ pub enum SchemaRefusal {
 impl SchemaRefusal {
     /// The reason the `restored` ask answers: `query-refused: <name>` for a
     /// query, per `weaver-harness-state-contract` section 2, `append-refused:
-    /// <name>` for an append, `rule-refused: <name>` for a rule, and
+    /// <name>` for an append, `write-refused: <name>` for a prepared write,
+    /// `rule-refused: <name>` for a rule, and
     /// `schema-refused: <name>` for a table the engine would not stand.
     /// A store's failure is no refusal and the member answers none for it, so
     /// its reason names the store and never the schema.
@@ -287,6 +302,7 @@ impl SchemaRefusal {
             SchemaRefusal::Table { name, .. } => format!("schema-refused: {name}"),
             SchemaRefusal::Query { name, .. } => format!("query-refused: {name}"),
             SchemaRefusal::Append { name, .. } => format!("append-refused: {name}"),
+            SchemaRefusal::Write { name, .. } => format!("write-refused: {name}"),
             SchemaRefusal::Rule { name, .. } => format!("rule-refused: {name}"),
             SchemaRefusal::Store { .. } => "store-failed".into(),
         }
@@ -378,7 +394,10 @@ pub trait Store {
     /// in the session whose `key` pair is the key's canonical JSON and which
     /// carries a `value` pair, or `None` where the session holds none, with
     /// the row's `run`, `sequence` and `id`, which name the write the answer
-    /// chose (`weaver-harness-state-contract` section 2, `written`).
+    /// chose (`weaver-harness-state-contract` section 2, `written`). **A
+    /// declared table's rows are read by a named query and not here**: a
+    /// turnless write of a table's name, or of a part of it, that a save point
+    /// brought is no write this answers, whatever the table's `access`.
     fn read(&self, session: &str, key: &str) -> Result<Option<HeldWrite>, CustodyFault>;
     /// The whole database serialized, the save point's image, per
     /// `weaver-state-Spec` section 3.

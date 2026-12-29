@@ -1,4 +1,4 @@
-//! **A named query that reads a table some named append or some rule names
+//! **A named query that reads a table some named append, prepared write or rule names
 //! selects that table's `origin`** (`state-management-spec-15` VB-APPEND,
 //! `state-management-spec-16` TF-ROW, `weaver-admin-Spec` section 4), read
 //! from the statement's text.
@@ -20,6 +20,7 @@ pub(super) fn query_hiding_origin(schema: &weaver_types::SchemaFile) -> Option<u
         .append
         .iter()
         .map(|append| &append.table)
+        .chain(schema.write.iter().map(|write| &write.table))
         .chain(schema.rule.iter().map(|rule| &rule.table))
         .map(|table| table.to_ascii_lowercase())
         .collect();
@@ -30,6 +31,47 @@ pub(super) fn query_hiding_origin(schema: &weaver_types::SchemaFile) -> Option<u
         .query
         .iter()
         .position(|query| hides_origin(&query.sql, &marked))
+}
+
+/// **The place of the first named query that reads a hidden table**, or its
+/// search index, if any (`weaver-types-Spec` section 2.1, a table's
+/// `access`). The state member's proof refuses it at open, and a laid schema
+/// is never replaced, so the lay refuses it first.
+pub(super) fn query_reading_hidden(schema: &weaver_types::SchemaFile) -> Option<usize> {
+    let hidden: Vec<String> = schema
+        .table
+        .iter()
+        .filter(|table| !schema.access(&table.name).reads())
+        .flat_map(|table| {
+            let index = table.search.as_ref().map(|search| &search.name);
+            std::iter::once(&table.name).chain(index)
+        })
+        .map(|name| name.to_ascii_lowercase())
+        .collect();
+    if hidden.is_empty() {
+        return None;
+    }
+    schema.query.iter().position(|query| {
+        let tokens = sql_tokens(&query.sql);
+        read_tables(&tokens)
+            .iter()
+            .any(|read| read.table == UNREAD || hidden.contains(&read.table))
+            || in_names(&tokens).any(|name| hidden.iter().any(|held| held == name))
+    })
+}
+
+/// The name standing after each `IN`, which names a table where no list is
+/// written (`id IN ledger`), a schema's name before it passed over.
+fn in_names(tokens: &[String]) -> impl Iterator<Item = &str> {
+    tokens
+        .iter()
+        .enumerate()
+        .filter(|(_, token)| *token == "in")
+        .filter_map(|(at, _)| {
+            let qualified = tokens.get(at + 2).is_some_and(|token| token == ".");
+            tokens.get(at + if qualified { 3 } else { 1 })
+        })
+        .map(|token| ident(token))
 }
 
 /// **Whether the statement reads one of `marked`, the tables whose rows carry
@@ -150,6 +192,9 @@ const KEYWORDS: &[&str] = &[
     "all",
 ];
 
+/// The token a string literal leaves, its text dropped.
+const UNREAD: &str = "'";
+
 /// One table the statement reads: its name, whether it stands in the first
 /// select's own `FROM` (so a `*` there takes its columns), and the alias it
 /// is read under.
@@ -203,6 +248,17 @@ fn read_tables(tokens: &[String]) -> Vec<Read> {
                 };
                 stack.push(paren);
                 in_from.push(paren == Paren::Tables);
+                index += 1;
+                continue;
+            }
+            // The engine takes a string where a table's name is due, and the
+            // tokens drop a string's text, so it stands as a table unread.
+            if token == UNREAD {
+                reads.push(Read {
+                    table: UNREAD.to_string(),
+                    direct: false,
+                    alias: None,
+                });
                 index += 1;
                 continue;
             }
@@ -266,6 +322,8 @@ fn read_tables(tokens: &[String]) -> Vec<Read> {
                     in_from.push(false);
                 }
             }
+            // `IS DISTINCT FROM` compares two values and names no table.
+            "from" if index > 0 && tokens[index - 1] == "distinct" => {}
             "from" | "join" => {
                 in_from[depth] = true;
                 expect_table = true;

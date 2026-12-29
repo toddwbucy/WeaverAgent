@@ -454,7 +454,10 @@ bytes. The custodian finds the held `state.write` events of the declared session
 the newest by landing order as
 `{"answer":{"read":{"found":true,"value":V,"written":{"run":R,"sequence":N,"landed":L}}}}`,
 `V` that event's `value` pair spliced exactly as it crossed, as every answer serves a
-pair, or as `{"answer":{"read":{"found":false}}}` where it holds none. **`written` names
+pair, or as `{"answer":{"read":{"found":false}}}` where it holds none. **A declared
+table's rows are no value of a key**: a turnless write of a table's name or of a part's,
+brought by the save point the load restored, is passed over (`weaver-state-Spec` section
+4), and the `query` ask is the way to a table. **`written` names
 the write the answer chose**, on the operator's ruling of 2026-12-09: "State records the
 order it admits writes in, as a sequence the trace can replay, even while only one
 writer exists." `R` and `N` are that event's run and sequence, which name its

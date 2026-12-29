@@ -685,6 +685,11 @@ this." It is "the place for safety and alignment rules".
 | `approved_by` | text | The person who approved the rule, 1 to 255 printable ASCII bytes |
 | `approved_at` | text | When, as `YYYY-MM-DDTHH:MM:SSZ` (RFC 3339 in UTC, whole seconds) |
 
+**A table may be `hidden`, and this one is meant to be** (`weaver-types-Spec` section
+2.1, on the operator's ruling of 2026-12-28): no query answers its rows, and the harness is
+to read them to run them. So every record and every answer the loop or the model may see
+names a rule by its `id` and never by its conditions.
+
 **When it runs.** Once per turn, when the loop ends the pass (`end` or `refuse`), and
 before the gate releases anything. A condition is met when the lookup on its side found
 its pair during this turn, and a pair under a negation (VB-NEGATION) meets none. On the
@@ -1240,7 +1245,8 @@ deletes, no dropped tables. The cut stands for a loop's `write`.
 - **No named append targets the nine tables of section 8**, on the ruling of OPEN-4.
   Admin's `lay-schema` refuses a schema whose named append names one of them, and the
   member refuses it at open as the backstop. So a running agent never changes its own
-  vocabulary, rules, tools or settings.
+  vocabulary, rules, tools or settings. The laid schema's `access` marks say the same of
+  each table, and may hide one from every query (`weaver-types-Spec` section 2.1).
 - **It is proved at open as a named query is.** Under `sqlite3_set_authorizer`, the
   member allows `SQLITE_INSERT` into that one table and denies `SQLITE_UPDATE`,
   `SQLITE_DELETE`, every `DROP` and every other write. A named append that does not

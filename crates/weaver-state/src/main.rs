@@ -1440,6 +1440,9 @@ fn stand_laid_schema(store: &mut dyn Store, laid: &LaidSchema) -> Result<(), Lai
                 weaver_state::SchemaRefusal::Append { name, fault } => {
                     format!("append {name}: {fault}")
                 }
+                weaver_state::SchemaRefusal::Write { name, fault } => {
+                    format!("write {name}: {fault}")
+                }
                 weaver_state::SchemaRefusal::Rule { name, fault } => {
                     format!("rule {name}: {fault}")
                 }

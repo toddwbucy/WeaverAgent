@@ -20,7 +20,7 @@ use weaver_types::{FieldName, LifecycleAnswer, LifecycleRefusal, SchemaInput, St
 
 use crate::log::SchemaLogged;
 use crate::{ServiceConfig, loop_folder};
-use query_origin::query_hiding_origin;
+use query_origin::{query_hiding_origin, query_reading_hidden};
 
 /// The laid schema file's name in the territory.
 pub(crate) const SCHEMA_FILE: &str = "schema.toml";
@@ -439,9 +439,19 @@ pub(crate) fn lay(
             field: None,
         });
     }
+    if let Some(index) = query_reading_hidden(&parsed) {
+        diag!(
+            "weaver-admin: lay-schema: the named query {} reads a table whose access is hidden",
+            weaver_types::write_grammar::quoted(&parsed.query[index].name)
+        );
+        return Err(LifecycleRefusal::SchemaRefused {
+            cause: SchemaInput::Grammar,
+            field: Some(FieldName(format!("query.{index}"))),
+        });
+    }
     if let Some(index) = query_hiding_origin(&parsed) {
         diag!(
-            "weaver-admin: lay-schema: the named query {} reads a table a named append or a rule names and selects no origin column",
+            "weaver-admin: lay-schema: the named query {} reads a table a named append, a prepared write or a rule names and selects no origin column",
             weaver_types::write_grammar::quoted(&parsed.query[index].name)
         );
         return Err(LifecycleRefusal::SchemaRefused {
