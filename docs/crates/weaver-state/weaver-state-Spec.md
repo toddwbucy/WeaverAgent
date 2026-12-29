@@ -926,9 +926,9 @@ holds events and no save point stands is section 6's to elect.
 
 **Specified, not yet built:** after a crash the load then lands the changes file over
 the save point (section 3.1). The holdings are then more than the save point that the
-`load` event's `lineage` names, and the same event says whose changes were landed, how many,
-which the rebuild here and a reader of the trace need. Until it is built the load and
-the rebuild stand as stated above.
+`load` event's `lineage` names, and the same event says which run's changes were landed
+and how many. The rebuild here needs that, and so does a reader of the trace. Until it
+is built the load and the rebuild stand as stated above.
 
 ### 3.1 The changes file
 
