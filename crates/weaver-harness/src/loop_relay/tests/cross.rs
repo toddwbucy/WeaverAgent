@@ -50,7 +50,13 @@ fn the_relay_and_the_python_runner_cross_passes_a_refusal_and_series_both_ways()
     drop(far);
     let digest = format!("{:x}", Sha256::digest(std::fs::read(WIRES).unwrap()));
     let lines = Lines::default();
-    let mut relay = LoopRelay::make(near, &digest, lines.clone()).expect("the runner's hello");
+    let mut relay = LoopRelay::make(
+        near,
+        &digest,
+        weaver_types::laid_loop::DECODES_DEFAULT,
+        lines.clone(),
+    )
+    .expect("the runner's hello");
 
     // Pass 1: an ask and a turn.
     let mut seat = stand();
@@ -185,9 +191,14 @@ fn a_wire_file_changed_between_the_two_reads_refuses_the_hello() {
         .expect("the interpreter at /usr/bin/python3");
     drop(far);
     let lines = Lines::default();
-    let refused = LoopRelay::make(near, &admins, lines.clone())
-        .err()
-        .expect("the hello of the file laid again is refused");
+    let refused = LoopRelay::make(
+        near,
+        &admins,
+        weaver_types::laid_loop::DECODES_DEFAULT,
+        lines.clone(),
+    )
+    .err()
+    .expect("the hello of the file laid again is refused");
     assert_eq!(
         refused.reason,
         "a hello whose digest is not the wire file's"

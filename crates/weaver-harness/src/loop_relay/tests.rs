@@ -146,13 +146,14 @@ fn quick() -> Bounds {
         pass: Duration::from_millis(400),
         stop: Duration::from_millis(100),
         asks: LOOP_PASS_ASKS,
+        decodes: weaver_types::laid_loop::DECODES_DEFAULT,
     }
 }
 
 /// The contract's bounds, for the tests that do not wait for a bound to pass: a loaded
 /// machine slows their round trips, and only the tests of the bound need a short one.
 fn wide() -> Bounds {
-    Bounds::contract()
+    Bounds::contract(weaver_types::laid_loop::DECODES_DEFAULT)
 }
 
 fn pair() -> (OwnedFd, Far) {
@@ -271,6 +272,8 @@ struct Stand {
     /// A halt the harness hears in the relay's first wait on the loop, as a
     /// stop directive heard there halts the pass.
     halt_on_wait: Option<Halt>,
+    /// The answered ask, from 1, after which a stop directive is heard.
+    stop_at_ask: Option<u64>,
     /// The relay's waits on the loop through the seat.
     waits: usize,
     decodes: u64,
@@ -334,6 +337,7 @@ fn stand() -> Stand {
         query_takes: Duration::ZERO,
         halt: None,
         halt_on_wait: None,
+        stop_at_ask: None,
         waits: 0,
         decodes: 0,
         slow: Duration::ZERO,
@@ -518,6 +522,7 @@ impl Seat for Stand {
             (None, PassEnd::Decode(_)) => Ok(outcome(Delivered::Answer, "the answer", false)),
             (None, PassEnd::Text(text)) => Ok(outcome(Delivered::LoopText, text, false)),
             (None, PassEnd::Ended) => Ok(outcome(Delivered::Nothing, "", false)),
+            (None, PassEnd::Capped(cap)) => Ok(outcome(Delivered::Capped(*cap), "", false)),
             (None, PassEnd::Refused) => Ok(outcome(Delivered::LoopRefused, "", false)),
             (None, PassEnd::Turn) => panic!("the relay never closes loop 0's turn"),
             (None, PassEnd::Broken(_)) => Err(TurnError::LoopBroken { turn: Some(key()) }),
@@ -547,6 +552,9 @@ impl Seat for Stand {
             written: written.cloned(),
             origin,
         });
+        if self.stop_at_ask == Some(self.asked.len() as u64) {
+            self.halt = Some(Halt::Directive);
+        }
         // As `Ports` does: a `loop.ask` the record did not take halts the
         // pass lost.
         if self.refuse_record {
@@ -1367,6 +1375,170 @@ fn sixty_four_asks_end_a_pass_and_a_sixty_fifth_is_a_break() {
         lines.text(),
         format!("{PREFIX}an ask past the 64 one pass may make\n")
     );
+}
+
+// ---- The loop's decode cap (the contract's section 2.2).
+
+/// **A decode past the loop's cap reaches no seat and answers the cap**, at
+/// every cap an install may name: the cap's last decode is answered, the ask
+/// past it returns `{"capped": n}`, is recorded with it and names no decode,
+/// and asking again answers the same. The pass stays open, so an earlier
+/// decode or the loop's own text is its reply, and no reply closes it at the
+/// cap. The next pass has its cap whole.
+///
+/// Perturbations: refuse one decode sooner or later; run the ask past the cap;
+/// leave out its record; count across passes; each fails here.
+#[test]
+fn a_decode_past_the_cap_answers_the_cap_and_the_pass_stays_open() {
+    for cap in [1u8, 2, 8, 61] {
+        let n = u64::from(cap);
+        let (mut relay, far, lines) = made(Bounds {
+            decodes: cap,
+            ..wide()
+        });
+        for (pass, reply, end) in [
+            (1u64, format!(r#"{{"decode":{n}}}"#), PassEnd::Decode(n)),
+            (2, r#"{"text":"own"}"#.into(), PassEnd::Text("own".into())),
+            (3, "null".to_string(), PassEnd::Capped(cap)),
+        ] {
+            let mut seat = stand();
+            let (result, values) = drive(&mut relay, &far, &mut seat, "x", |far| {
+                far.frame().expect("the pass");
+                let values: Vec<Value> = (0..n + 2)
+                    .map(|tag| {
+                        far.decode(pass, tag, "more");
+                        far.frame().expect("a return")["value"].clone()
+                    })
+                    .collect();
+                far.end(pass, n + 2, &reply);
+                values
+            });
+            assert!(result.is_ok(), "{cap}: {result:?}");
+            assert_eq!(values[cap as usize - 1]["decode"], json!(n));
+            assert_eq!(values[cap as usize - 1]["text"], "the answer");
+            assert_eq!(
+                values[cap as usize..],
+                [json!({"capped": n}), json!({"capped": n})]
+            );
+            assert_eq!(seat.decodes, n, "{cap}: the seat runs the cap's decodes");
+            let recorded: Vec<Value> = seat.asked.iter().map(|a| a.value.clone()).collect();
+            assert_eq!(recorded, values);
+            assert_eq!(seat.calls.last(), Some(&Call::Close(end)));
+        }
+        assert_eq!(lines.text(), "");
+    }
+}
+
+/// **A refusal past the cap closes at the cap**, and the relay is `Idle`; one
+/// that met no cap stays the loop's. Perturbation: close each refusal as the
+/// loop's, and the first row fails.
+#[test]
+fn a_refusal_past_the_cap_closes_at_the_cap() {
+    for (asked, end) in [(2u64, PassEnd::Capped(1)), (1, PassEnd::Refused)] {
+        let (mut relay, far, _lines) = made(Bounds {
+            decodes: 1,
+            ..wide()
+        });
+        let mut seat = stand();
+        let (result, _) = drive(&mut relay, &far, &mut seat, "x", |far| {
+            far.frame().expect("the pass");
+            for tag in 0..asked {
+                far.decode(1, tag, "more");
+                far.frame().expect("a return");
+            }
+            far.refuse(1);
+        });
+        assert!(result.is_ok(), "{result:?}");
+        assert_eq!(seat.calls.last(), Some(&Call::Close(end)));
+        assert!(!relay.broken());
+    }
+}
+
+/// **A reply naming a decode the cap refused is a break**, as any that names
+/// no generation is.
+#[test]
+fn a_reply_naming_a_capped_decode_is_a_break() {
+    let (mut relay, far, _lines) = made(Bounds {
+        decodes: 1,
+        ..wide()
+    });
+    let (result, _) = drive(&mut relay, &far, &mut stand(), "x", |far| {
+        far.frame().expect("the pass");
+        for tag in 0..2 {
+            far.decode(1, tag, "more");
+            far.frame().expect("a return");
+        }
+        far.end(1, 2, r#"{"decode":2}"#);
+    });
+    assert!(broke(&result));
+}
+
+/// **A loop that never stops asking ends at the bound of asks**, having run
+/// the cap's decodes and no more.
+#[test]
+fn a_loop_that_never_stops_asking_is_ended_by_the_bound_of_asks() {
+    let (mut relay, far, lines) = made(Bounds {
+        decodes: 3,
+        ..wide()
+    });
+    let mut seat = stand();
+    let (result, _) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        for tag in 0..64 {
+            far.decode(1, tag, "more");
+            far.frame().expect("a return");
+        }
+        far.decode(1, 64, "more");
+    });
+    assert!(broke(&result));
+    assert_eq!(seat.decodes, 3);
+    assert_eq!(
+        lines.text(),
+        format!("{PREFIX}an ask past the 64 one pass may make\n")
+    );
+}
+
+/// **A stop ends the turn as the operator's at every point about the cap**:
+/// heard in a decode before it, in the cap's last, or in the wait after the
+/// refusal. A decode asked after it answers the halt and not the cap, and the
+/// close is the stop's, whatever the loop ends with.
+///
+/// Perturbation: judge the cap before the halt, and the last two rows fail.
+#[test]
+fn a_stop_ends_a_turn_before_at_and_past_the_cap() {
+    for stop_at in 1..=3u64 {
+        let (mut relay, far, _lines) = made(Bounds {
+            decodes: 2,
+            ..wide()
+        });
+        let mut seat = stand();
+        seat.stop_at_ask = Some(stop_at);
+        let (result, values) = drive(&mut relay, &far, &mut seat, "x", |far| {
+            far.frame().expect("the pass");
+            let values: Vec<Value> = (0..4)
+                .map(|tag| {
+                    far.decode(1, tag, "more");
+                    far.frame().expect("a return")["value"].clone()
+                })
+                .collect();
+            far.end(1, 4, "null");
+            values
+        });
+        assert!(
+            matches!(&result, Ok(outcome) if outcome.aborted),
+            "{stop_at}: {result:?}"
+        );
+        for (index, value) in values.iter().enumerate() {
+            let asked = index as u64 + 1;
+            if asked > stop_at {
+                assert_eq!(value["halted"], "directive", "{stop_at}: {value}");
+            } else if asked > 2 {
+                assert_eq!(value, &json!({"capped": 2}), "{stop_at}");
+            } else {
+                assert_eq!(value["text"], "the answer", "{stop_at}: {value}");
+            }
+        }
+    }
 }
 
 // ---- The look before a pass (the contract's section 3.2, ruling 4).

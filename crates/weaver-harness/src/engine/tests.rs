@@ -7736,7 +7736,8 @@ fn a_loops_text_past_the_bound_stands_by_its_digest_alone() {
 /// **Each end the loop sends closes as the contract's section 3.2 says**:
 /// the loop's own text closes `Clean` naming its digest, the text beside it,
 /// and is delivered as it stands, no reply closes `Clean` with `null` and delivers nothing, the
-/// refusal closes stopped by the loop with no fault and keeps service, and
+/// refusal closes stopped by the loop with no fault and keeps service, no
+/// reply past the loop's decode cap closes stopped `capped`, and
 /// a break authors `loop_broken` with its reason directly before the close
 /// stopped by the loop and answers `LoopBroken` naming the turn. Perturbations: drop the
 /// break's fault, author one for a refusal, or drop the text; each fails
@@ -7756,6 +7757,11 @@ fn each_end_closes_as_the_loop_said() {
             PassEnd::Ended,
             serde_json::json!({"close": "clean", "reply": null}),
             Some(Delivered::Nothing),
+        ),
+        (
+            PassEnd::Capped(8),
+            serde_json::json!({"close": "stopped", "reason": "capped"}),
+            Some(Delivered::Capped(8)),
         ),
         (
             PassEnd::Refused,
