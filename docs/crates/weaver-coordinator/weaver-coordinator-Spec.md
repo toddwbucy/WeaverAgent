@@ -4385,8 +4385,8 @@ the turn ends service, the turn's close stands and its reply is never sent, so t
 is written before service ends. A close that names no turn is no reply and leaves none.
 **An answer past `MAX_ENVELOPE_BYTES`** is such a reply: `reply.ended` is written with
 `failed`, the dialer gets the stopped close that says so (`weaver-gate-world-contract`
-section 3), and the run serves on. The turn's own close stays `clean`. **Specified, not yet built:** the report, and with
-it Delivered and the replies kept. `failed` is built.
+section 3), and the run serves on. The turn's own close stays `clean`. **Specified, not
+yet built:** the report, and with it Delivered and the replies kept. `failed` is built.
 
 ```graph
 node: harness-parse-refuses-not-faults
