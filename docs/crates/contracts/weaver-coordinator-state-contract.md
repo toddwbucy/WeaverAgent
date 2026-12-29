@@ -410,6 +410,10 @@ it; an acknowledgement the custodian cannot honour is answered by nothing and th
 is removed. The answer is a stamp and never the holdings: no byte of a save point
 crosses this seam.
 
+**Specified, not yet built:** at an unload the save point is also read back and its SHA
+compared before the changes file is removed (`weaver-state-Spec` section 3.1). How a
+difference crosses this seam is written in the act that builds it.
+
 **The `restored` ask answers what the load restored**, added 2026-10-02 on the Planner's
 ruling on #58's fourth review round, because the opener is one-way and a schema the
 member refuses would otherwise have no path to the enter. The harness sends it at every
@@ -797,6 +801,13 @@ whole. **It is said once**, on the operator's approval of 2026-12-28: the turn l
 nothing, and what follows is not remembered, so the harness authors one `fault`
 `state_lost` a run after the turn's close that finds the tee lost or the seam dead
 (`weaver-coordinator-Spec` section 4).
+
+**Specified, not yet built:** on the operator's approval of 2026-12-29, the state
+member writes each distillate that landed to a changes file in its room while the agent
+runs, and no sender and no ask waits for that write. After a crash the load lands the
+file over the save point it follows, up to the last finished turn
+(`weaver-state-Spec` section 3.1). That narrows the loss above, which stands until it
+is built. This paragraph adds no frame and no ask.
 
 **A malformed distillate is the sender's defect.** State refuses it by
 closing nothing: the event is dropped, the defect is state's to surface when

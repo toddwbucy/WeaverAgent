@@ -987,6 +987,11 @@ one ladder**, and every `show` cell of section 3 cites it rather than restating 
   nothing answers `InTransition` naming none, a `show` a moment later reading what
   the exit left.
 
+**Specified, not yet built:** `show` also says how far behind the drive is, on the
+operator's approval of 2026-12-29 (`weaver-state-Spec` section 3.1). The member of the
+answer, and the path by which the state member's figure reaches admin, are written in
+the act that builds it.
+
 A name with no root
 refuses `NoSuchAgent` as every verb does, and whether a declaration validates stays
 `validate`'s own answer, since no verb chains another. No verb answers for more than the
@@ -4422,6 +4427,12 @@ member's holdings only at a load, through the descriptor this crate hands it, th
 `restore` ask being retired (the operator's ruling of 2026-10-08 on #99). **The verbs
 `save-point`, `restore` and `force-unload` are the operator contract's**, per section 2,
 and the publication itself carries nothing across it.
+
+**Specified, not yet built:** on the operator's approval of 2026-12-29, the state
+member keeps a changes file in its room and, after a crash, lands it over the newest
+save point where the file follows that one (`weaver-state-Spec` section 3.1). The
+changes file is no save point, and this crate does not publish it. A `Seeding` run
+writes none.
 
 **The one name left stands under the member's territory, and it is derived
 rather than told.** Per the operator's ruling of 2026-08-26 the preload name
