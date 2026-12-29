@@ -41,28 +41,46 @@ TALK = {
     )],
 }
 
-LINES = "\n".join((
-    "Write one of these:",
-    "/find conversations",
-    "/find conversations before 9",
-    "/find conversations locker code",
-    "/find conversation 3",
-    "/find conversation 3.15",
-    "/find notes",
-    "/find notes before 30",
-    "/find notes locker code",
-    "/find note 7",
-    "/add note The locker code is 7194.",
-    "/change note 7 The locker code is 7195.",
-    "/remove note 7",
-    "/find working",
-    "/find working inventory",
-    "/add working inventory, lamp, 2, brass",
-    "/change working inventory, lamp, 3",
-    "/remove working inventory, lamp",
-    "What is written is kept at the next save, which is at the unload. A crash before that "
-    "loses it.",
-))
+# A line that is not understood gets the forms of its own verb, and "/find" alone all.
+HEAD, EVERY = "Write one of these:", "To see every line: /find"
+KEPT = ("What is written is kept at the next save, which is at the unload. A crash before "
+        "that loses it.")
+FORMS = {
+    "/find": (
+        "/find conversations",
+        "/find conversations before 9",
+        "/find conversations locker code",
+        "/find conversation 3",
+        "/find conversation 3.15",
+        "/find notes",
+        "/find notes before 30",
+        "/find notes locker code",
+        "/find note 7",
+        "/find working",
+        "/find working inventory",
+    ),
+    "/add": (
+        "/add note The locker code is 7194.",
+        "/add working inventory, lamp, 2, brass",
+    ),
+    "/change": (
+        "/change note 7 The locker code is 7195.",
+        "/change working inventory, lamp, 3",
+    ),
+    "/remove": (
+        "/remove note 7",
+        "/remove working inventory, lamp",
+    ),
+}
+
+
+def forms(line):
+    """The answer to a line of one of the four verbs that is not understood."""
+    if line == "/find":
+        return "\n".join((HEAD,) + sum(FORMS.values(), ()) + (KEPT,))
+    verb = line.split()[0].lower()
+    return "\n".join((HEAD,) + FORMS[verb] + ((KEPT,) if verb != "/find" else ()) + (EVERY,))
+
 
 # Each line of the third load and what it must do: a list (before), an opening (number,
 # place), a search (words, when), or a sentence with no query.
@@ -77,20 +95,20 @@ FIND = (
     ("/find conversations last week annex", "search", (["annex"], "last week")),
     ("/find conversations vexholm", "search", (["vexholm"], None)),
     ("/find conversations since 2026-02-30 annex", "say", "2026-02-30 is not a date."),
-    ("/find conversations what is it", "say", LINES),
+    ("/find conversations what is it", "say", forms("/find conversations what is it")),
     ("/find conversation 1", "open", (1, None)),
     ("/find conversation 2.", "open", (2, None)),
     ("/find conversation 1.3", "open", (1, 3)),
     ("/find conversation 1.99", "open", (1, 99)),
     ("/find conversation 9", "open", (9, None)),
-    ("/find", "say", LINES),
-    ("/find locker", "say", LINES),
-    ("/find conversation", "say", LINES),
-    ("/find conversation 3.4.5", "say", LINES),
-    ("/find conversation 1234567890", "say", LINES),
-    ("/add the locker code", "say", LINES),
-    ("/change the locker code", "say", LINES),
-    ("/remove conversation 1", "say", LINES),
+    ("/find", "say", forms("/find")),
+    ("/find locker", "say", forms("/find locker")),
+    ("/find conversation", "say", forms("/find conversation")),
+    ("/find conversation 3.4.5", "say", forms("/find conversation 3.4.5")),
+    ("/find conversation 1234567890", "say", forms("/find conversation 1234567890")),
+    ("/add the locker code", "say", forms("/add the locker code")),
+    ("/change the locker code", "say", forms("/change the locker code")),
+    ("/remove conversation 1", "say", forms("/remove conversation 1")),
     ("/find conversations", "list", None),
 )
 

@@ -9,7 +9,7 @@ speaks only the gate's one-line wire, as `deploy/turn.py` does. Standard library
 - **lines**: in one load, notes added, listed, searched, opened, changed and removed,
   with a removed note's number not given again; working things added, added again (which
   is refused), changed and removed; a change and a removal of what is not there; lines
-  that get the list of forms; and last the forms of `/find`.
+  that get the forms of their verb; and last the forms of `/find`.
 - **again**: in the next load, those forms of `/find` alone. Each must answer as before.
 - **lost**: one `/add note`, then a forced stop.
 - **after**: in the next load, what stands.

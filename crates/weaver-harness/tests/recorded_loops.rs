@@ -1625,7 +1625,7 @@ fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
 /// Stands in a case for the plain list's `before`, which the design leaves to the
 /// loop: any integer no nine-digit number reaches.
 const EVERY: &str = "every number";
-const FIND_LINES: &str = "Write one of these:
+const EVERY_FORM: &str = "Write one of these:
 /find conversations
 /find conversations before 9
 /find conversations locker code
@@ -1635,15 +1635,43 @@ const FIND_LINES: &str = "Write one of these:
 /find notes before 30
 /find notes locker code
 /find note 7
-/add note The locker code is 7194.
-/change note 7 The locker code is 7195.
-/remove note 7
 /find working
 /find working inventory
+/add note The locker code is 7194.
 /add working inventory, lamp, 2, brass
+/change note 7 The locker code is 7195.
 /change working inventory, lamp, 3
+/remove note 7
 /remove working inventory, lamp
 What is written is kept at the next save, which is at the unload. A crash before that loses it.";
+const FIND_FORMS: &str = "Write one of these:
+/find conversations
+/find conversations before 9
+/find conversations locker code
+/find conversation 3
+/find conversation 3.15
+/find notes
+/find notes before 30
+/find notes locker code
+/find note 7
+/find working
+/find working inventory
+To see every line: /find";
+const ADD_FORMS: &str = "Write one of these:
+/add note The locker code is 7194.
+/add working inventory, lamp, 2, brass
+What is written is kept at the next save, which is at the unload. A crash before that loses it.
+To see every line: /find";
+const CHANGE_FORMS: &str = "Write one of these:
+/change note 7 The locker code is 7195.
+/change working inventory, lamp, 3
+What is written is kept at the next save, which is at the unload. A crash before that loses it.
+To see every line: /find";
+const REMOVE_FORMS: &str = "Write one of these:
+/remove note 7
+/remove working inventory, lamp
+What is written is kept at the next save, which is at the unload. A crash before that loses it.
+To see every line: /find";
 const NO_CONVERSATION: &str = "No conversation is recorded yet.";
 
 /// The cases held to the Chat loop: every ask and the answer. The plain list's
@@ -1677,6 +1705,21 @@ fn find_held_to(cases: Vec<Case>) {
         }
         assert_eq!(&asked, asks, "{name}: {CHAT} asked otherwise");
         assert_eq!(&said, answer, "{name}");
+    }
+}
+
+/// The forms a line that is not understood is answered with: its own verb's, or
+/// every verb's where the line is `/find` alone.
+fn forms_for(line: &str) -> &'static str {
+    let typed = line.trim().trim_end_matches(['.', ',', ':', ';', '!', '?']);
+    let typed = typed.trim_end().to_ascii_lowercase();
+    match typed.as_str() {
+        "/find" => EVERY_FORM,
+        _ if typed.starts_with("/find") => FIND_FORMS,
+        _ if typed.starts_with("/add") => ADD_FORMS,
+        _ if typed.starts_with("/change") => CHANGE_FORMS,
+        _ if typed.starts_with("/remove") => REMOVE_FORMS,
+        other => panic!("no such verb: {other}"),
     }
 }
 
@@ -2115,7 +2158,7 @@ fn find_bounds_a_search_by_its_when_and_says_why_it_asks_none() {
         case.1["shape"] = shape.clone();
         case
     };
-    let lines = |line: &str| find_ends(line, line, json!([]), vec![], FIND_LINES);
+    let lines = |line: &str| find_ends(line, line, json!([]), vec![], forms_for(line));
     let mut unknown = find_ends(
         "no usable date",
         "/find conversations locker yesterday",
@@ -2270,7 +2313,7 @@ fn find_answers_every_other_command_line_with_its_lines() {
         "/remove conversation 3",
         "\n/ReMoVe\nit",
     ]
-    .map(|line| find_ends(line, line, json!([]), vec![], FIND_LINES));
+    .map(|line| find_ends(line, line, json!([]), vec![], forms_for(line)));
     find_held_to(cases.to_vec());
 }
 
@@ -2327,6 +2370,11 @@ fn line_ends(
 /// A line that asks nothing and ends with `sentence`.
 fn unasked(line: &str, sentence: &str) -> Case {
     line_ends(line, line, json!([]), json!([]), vec![], sentence)
+}
+
+/// A line that is not understood asks nothing and gets the forms of its verb.
+fn not_understood(line: &str) -> Case {
+    unasked(line, forms_for(line))
 }
 
 fn landed() -> Value {
@@ -2814,9 +2862,9 @@ fn find_notes_searches_by_its_words() {
         search("/find notes before 1234567890", &["1234567890"]),
         search("/find notes Caf\u{e9}", &["caf\u{e9}"]),
         search("/find notes 3.15", &["15"]),
-        unasked("/find notes what is it", FIND_LINES),
-        unasked("/find notes before", FIND_LINES),
-        unasked("/find notes a", FIND_LINES),
+        not_understood("/find notes what is it"),
+        not_understood("/find notes before"),
+        not_understood("/find notes a"),
     ]);
 }
 
@@ -3135,7 +3183,7 @@ fn a_place_and_a_name_lose_the_marks_at_their_end() {
             "/change working inventory, lamp.",
             "/remove working ;, lamp",
         ]
-        .map(|line| unasked(line, FIND_LINES)),
+        .map(|line| not_understood(line)),
     );
     find_held_to(cases);
 }
@@ -3829,6 +3877,6 @@ fn a_note_or_working_line_that_is_not_understood_gets_the_lines() {
         "/remove working , lamp",
         "/find workings",
     ]
-    .map(|line| unasked(line, FIND_LINES));
+    .map(|line| not_understood(line));
     find_held_to(cases.to_vec());
 }

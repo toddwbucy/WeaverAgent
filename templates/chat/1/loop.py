@@ -30,15 +30,15 @@ wasn't we were weren't what when where which while who whom why will with won't 
 wouldn't you your yours i'm i've i'd i'll you're you've it'll"""
 NO_WORDS = "Write what to look for after /remember, for example: /remember when does my dog eat"
 NO_DATE = "This conversation's date is not known. Write the date instead: since 2026-12-20."
-LINES = ("Write one of these:\n/find conversations\n/find conversations before 9\n"
-         "/find conversations locker code\n/find conversation 3\n/find conversation 3.15\n"
-         "/find notes\n/find notes before 30\n/find notes locker code\n/find note 7\n"
-         "/add note The locker code is 7194.\n/change note 7 The locker code is 7195.\n"
-         "/remove note 7\n/find working\n/find working inventory\n"
-         "/add working inventory, lamp, 2, brass\n/change working inventory, lamp, 3\n"
-         "/remove working inventory, lamp\n"
-         "What is written is kept at the next save, which is at the unload. "
-         "A crash before that loses it.")
+# The forms of each verb, for a line that is not understood.
+FIND_FORMS = ("/find conversations\n/find conversations before 9\n/find conversations locker code\n"
+              "/find conversation 3\n/find conversation 3.15\n/find notes\n/find notes before 30\n"
+              "/find notes locker code\n/find note 7\n/find working\n/find working inventory\n")
+ADD_FORMS = "/add note The locker code is 7194.\n/add working inventory, lamp, 2, brass\n"
+CHANGE_FORMS = "/change note 7 The locker code is 7195.\n/change working inventory, lamp, 3\n"
+REMOVE_FORMS = "/remove note 7\n/remove working inventory, lamp\n"
+KEPT = ("What is written is kept at the next save, which is at the unload. "
+        "A crash before that loses it.")
 NOTES = "look into the notes"
 WORKING = "look into the working data"
 TOO_LONG = "A place and a name are at most 200 characters each."
@@ -253,10 +253,11 @@ def opened(board, number, place):
 
 
 def searched(board, asked):
-    """The exchanges that hold the words, each under its conversation's number and date."""
+    """The exchanges that hold the words, each under its conversation's number and date, or None
+    where no word can be looked for."""
     found, words, span, ending = looked(board, asked)
     if ending is not None:
-        return LINES if ending == NO_WORDS else ending
+        return None if ending == NO_WORDS else ending
     runs = []
     for run, _, _ in found["rows"]:
         if run not in runs:
@@ -332,10 +333,10 @@ def listed_notes(board, before):
 
 
 def searched_notes(board, asked):
-    """The notes that hold the words."""
+    """The notes that hold the words, or None where no word can be looked for."""
     words = words_of(asked)
     if not words:
-        return LINES
+        return None
     while True:
         found = board.query("search_notes", {"words": json.dumps(words, ensure_ascii=False),
                                              "most": 6, "caller": "operator"})
@@ -551,7 +552,7 @@ def listed_place(board, place):
 
 
 def on_working(board, action, tail):
-    """The text that answers a line about the working data."""
+    """The text that answers a line about the working data, or None where it is not understood."""
     if action == "working_places":
         if len(tail) > 200:
             return TOO_LONG
@@ -559,15 +560,15 @@ def on_working(board, action, tail):
     if action == "remove_working":
         parts = [unended(part).strip() for part in tail.split(",")]
         if len(parts) != 2 or not all(parts):
-            return LINES
+            return None
         place, name, amount, value = parts[0], parts[1], None, None
     else:
         read = thing_parts(tail)
         if read is None:
-            return LINES
+            return None
         place, name, amount, value = read
         if action == "change_working" and amount is None and value is None:
-            return LINES
+            return None
     if len(place) > 200 or len(name) > 200:
         return TOO_LONG
     if action == "add_working":
@@ -578,7 +579,8 @@ def on_working(board, action, tail):
 
 
 def on_conversations(board, action, tail):
-    """The text that answers a line about the earlier conversations."""
+    """The text that answers a line about the earlier conversations, or None where it is not
+    understood."""
     if action == "conversations":
         older = re.match(r"(?ai:before)\s+([0-9]{1,9})\Z", tail)
         if older:
@@ -587,34 +589,49 @@ def on_conversations(board, action, tail):
     named = re.match(r"([0-9]{1,9})(?:\.([0-9]{1,9}))?\Z", tail)
     if named:
         return opened(board, int(named[1]), int(named[2]) if named[2] else None)
-    return LINES
+    return None
 
 
 def on_notes(board, action, tail):
-    """The text that answers a line about the notes."""
+    """The text that answers a line about the notes, or None where it is not understood."""
     if action == "notes":
         older = re.match(r"(?ai:before)\s+([0-9]{1,9})\Z", tail)
         if older:
             return listed_notes(board, int(older[1]))
         return searched_notes(board, tail) if tail else listed_notes(board, None)
     if action == "add_note":
-        return added_note(board, tail) if tail else LINES
+        return added_note(board, tail) if tail else None
     if action == "change_note":
         wanted = re.match(r"(?s)([0-9]{1,9})[.,:;]?\s+(.+)\Z", tail)
-        return changed_note(board, int(wanted[1]), wanted[2]) if wanted else LINES
+        return changed_note(board, int(wanted[1]), wanted[2]) if wanted else None
     if not re.match(r"[0-9]{1,9}\Z", tail):
-        return LINES
+        return None
     if action == "note":
         return opened_note(board, int(tail))
     return removed_note(board, int(tail))
 
 
-def answered(board, verb, rest):
-    """The text that answers "/VERB REST"."""
-    parts = re.sub(r"\A[\s.,:;!?]+", "", rest).split(None, 1)
-    row = gate_input(verb, parts[0].rstrip(MARKS).lower()) if parts else None
+def forms(verb):
+    """The lines a person can write with one verb, or with every verb where it is None. What a
+    crash loses stands with the verbs that write."""
+    if verb is None:
+        return "Write one of these:\n" + FIND_FORMS + ADD_FORMS + CHANGE_FORMS + REMOVE_FORMS + KEPT
+    if verb == "find":
+        shown = FIND_FORMS
+    elif verb == "add":
+        shown = ADD_FORMS + KEPT + "\n"
+    elif verb == "change":
+        shown = CHANGE_FORMS + KEPT + "\n"
+    else:
+        shown = REMOVE_FORMS + KEPT + "\n"
+    return "Write one of these:\n" + shown + "To see every line: /find"
+
+
+def understood(board, verb, parts):
+    """The text that answers a verb, its noun and the rest, or None where it is not understood."""
+    row = gate_input(verb, parts[0].rstrip(MARKS).lower())
     if row is None:
-        return LINES
+        return None
     noun, action, tail = row[1], row[3], parts[1].strip() if len(parts) > 1 else ""
     # A note's last full stop is the note's, so what is written is kept as typed.
     if verb in ("find", "remove"):
@@ -624,6 +641,15 @@ def answered(board, verb, rest):
     if noun in ("note", "notes"):
         return on_notes(board, action, tail)
     return on_conversations(board, action, tail)
+
+
+def answered(board, verb, rest):
+    """The text that answers "/VERB REST". "/find" alone shows every form."""
+    parts = re.sub(r"\A[\s.,:;!?]+", "", rest).split(None, 1)
+    if not parts:
+        return forms(None if verb == "find" else verb)
+    text = understood(board, verb, parts)
+    return forms(verb) if text is None else text
 
 
 def said_in(content):

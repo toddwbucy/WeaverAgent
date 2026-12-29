@@ -23,28 +23,46 @@ import urllib.parse
 LINE_BOUND = 48_894
 BOUND = 900
 
-LINES = "\n".join((
-    "Write one of these:",
-    "/find conversations",
-    "/find conversations before 9",
-    "/find conversations locker code",
-    "/find conversation 3",
-    "/find conversation 3.15",
-    "/find notes",
-    "/find notes before 30",
-    "/find notes locker code",
-    "/find note 7",
-    "/add note The locker code is 7194.",
-    "/change note 7 The locker code is 7195.",
-    "/remove note 7",
-    "/find working",
-    "/find working inventory",
-    "/add working inventory, lamp, 2, brass",
-    "/change working inventory, lamp, 3",
-    "/remove working inventory, lamp",
-    "What is written is kept at the next save, which is at the unload. A crash before that "
-    "loses it.",
-))
+# A line that is not understood gets the forms of its own verb, and "/find" alone all.
+HEAD, EVERY = "Write one of these:", "To see every line: /find"
+KEPT = ("What is written is kept at the next save, which is at the unload. A crash before "
+        "that loses it.")
+FORMS = {
+    "/find": (
+        "/find conversations",
+        "/find conversations before 9",
+        "/find conversations locker code",
+        "/find conversation 3",
+        "/find conversation 3.15",
+        "/find notes",
+        "/find notes before 30",
+        "/find notes locker code",
+        "/find note 7",
+        "/find working",
+        "/find working inventory",
+    ),
+    "/add": (
+        "/add note The locker code is 7194.",
+        "/add working inventory, lamp, 2, brass",
+    ),
+    "/change": (
+        "/change note 7 The locker code is 7195.",
+        "/change working inventory, lamp, 3",
+    ),
+    "/remove": (
+        "/remove note 7",
+        "/remove working inventory, lamp",
+    ),
+}
+
+
+def forms(line):
+    """The answer to a line of one of the four verbs that is not understood."""
+    if line == "/find":
+        return "\n".join((HEAD,) + sum(FORMS.values(), ()) + (KEPT,))
+    verb = line.split()[0].lower()
+    return "\n".join((HEAD,) + FORMS[verb] + ((KEPT,) if verb != "/find" else ()) + (EVERY,))
+
 TOO_LONG = "A place and a name are at most 200 characters each."
 
 # Each line and what it means. A new agent numbers its notes from 1 and never gives a
@@ -56,7 +74,7 @@ def understood(line, what, *given):
 
 
 def not_understood(*lines):
-    return [(line, "say", LINES) for line in lines]
+    return [(line, "say", forms(line)) for line in lines]
 
 
 def add_note(line, text):

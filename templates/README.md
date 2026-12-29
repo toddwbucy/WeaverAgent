@@ -104,7 +104,8 @@ answer, and no later search of the conversations finds them.
   a place or a name.
 - What the model wrote before a closing `</think>` is left out of a conversation, as
   Chat leaves it out of its answers.
-- Any other line that begins with one of the four verbs gets the list of these forms, so
-  that the model never answers such a line as if it had kept something.
+- Any other line that begins with one of the four verbs gets the forms of that verb, so
+  that the model never answers such a line as if it had kept something. `/find` alone
+  gets the forms of all four.
 - `tools/find-check/` proves the lines on conversations on a real agent, and
   `tools/lines-check/` the others.

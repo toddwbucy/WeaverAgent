@@ -83,7 +83,8 @@ TWO = [t + S for t in (
 RUNS = {"talk1": "2026-12-20T09:00:00.000Z-a1-one", "talk2": "2026-12-21T09:00:00.000Z-a1-two",
         "find": "2026-12-28T09:00:00.000Z-a1-find"}
 
-LINES = """Write one of these:
+FORMS = {
+    "every": """Write one of these:
 /find conversations
 /find conversations before 9
 /find conversations locker code
@@ -93,16 +94,53 @@ LINES = """Write one of these:
 /find notes before 30
 /find notes locker code
 /find note 7
-/add note The locker code is 7194.
-/change note 7 The locker code is 7195.
-/remove note 7
 /find working
 /find working inventory
+/add note The locker code is 7194.
 /add working inventory, lamp, 2, brass
+/change note 7 The locker code is 7195.
 /change working inventory, lamp, 3
+/remove note 7
 /remove working inventory, lamp
 What is written is kept at the next save, which is at the unload. A crash before that \
-loses it."""
+loses it.""",
+    "/find": """Write one of these:
+/find conversations
+/find conversations before 9
+/find conversations locker code
+/find conversation 3
+/find conversation 3.15
+/find notes
+/find notes before 30
+/find notes locker code
+/find note 7
+/find working
+/find working inventory
+To see every line: /find""",
+    "/add": """Write one of these:
+/add note The locker code is 7194.
+/add working inventory, lamp, 2, brass
+What is written is kept at the next save, which is at the unload. A crash before that \
+loses it.
+To see every line: /find""",
+    "/change": """Write one of these:
+/change note 7 The locker code is 7195.
+/change working inventory, lamp, 3
+What is written is kept at the next save, which is at the unload. A crash before that \
+loses it.
+To see every line: /find""",
+    "/remove": """Write one of these:
+/remove note 7
+/remove working inventory, lamp
+What is written is kept at the next save, which is at the unload. A crash before that \
+loses it.
+To see every line: /find""",
+}
+
+
+def forms(line):
+    return FORMS["every" if line == "/find" else line.split()[0].lower()]
+
 SUBJECT1 = "The spare bicycle padlock opens with 3862, and it hangs on a hook by the back do"
 SUBJECT2 = "The ferry booking reference for the Tansy Isle trip is PLV9KD. Answer in a few w"
 ROW1 = "   1  2026-12-20          6  " + SUBJECT1
@@ -172,7 +210,7 @@ FIND = [
     ("/find conversations vexholm", "Nothing in the record matches: vexholm.",
      [search(["vexholm"])]),
     ("/find conversations since 2026-02-30 annex", "2026-02-30 is not a date.", []),
-    ("/find conversations what is it", LINES, []),
+    ("/find conversations what is it", FORMS["/find"], []),
     ("/find conversation 1", OPEN1, [opening(1)]),
     ("/find conversation 2.", OPEN2, [opening(2)]),
     ("/find conversation 1.3", FROM3, [opening(1, 3)]),
@@ -180,7 +218,7 @@ FIND = [
      "There is no exchange 1.99. To see the conversation: /find conversation 1", [opening(1, 99)]),
     ("/find conversation 9",
      "There is no conversation 9. To see them all: /find conversations", [opening(9)]),
-] + [(line, LINES, []) for line in (
+] + [(line, forms(line), []) for line in (
     "/find", "/find locker", "/find conversation", "/find conversation 3.4.5",
     "/find conversation 1234567890", "/add the locker code", "/change the locker code",
     "/remove conversation 1")] + [("/find conversations", BOTH, [listed()])]
