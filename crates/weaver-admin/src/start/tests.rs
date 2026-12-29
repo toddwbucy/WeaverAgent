@@ -10,7 +10,7 @@ pub(crate) fn scratch(tag: &str) -> crate::scratch::Scratch {
 
 /// A child holding the run lock's description, as a constituent does:
 /// `sleep` started with the description at the run lock's number.
-fn holding_child(lock: &RunLock) -> std::process::Child {
+pub(crate) fn holding_child(lock: &RunLock) -> std::process::Child {
     use std::os::unix::process::CommandExt;
     // A high copy, so the source is never the target number itself.
     // SAFETY: F_DUPFD_CLOEXEC on a descriptor the lock owns.
@@ -152,6 +152,132 @@ fn the_escalation_ends_every_holder() {
     let _ = first.wait();
     let _ = second.wait();
     assert!(!run_lock_held(dir.0.as_path()).unwrap());
+}
+
+/// Reads as the agent's scope the cgroup at `path`, or the test's own.
+fn stand_scope_at(path: Option<&str>) {
+    TEST_SCOPE.with(|named| *named.borrow_mut() = path.map(str::to_owned));
+}
+
+/// **A process outside the agent's scope that holds the lock is refused and
+/// never killed** (section 3): the agent may hand its open lock file to any
+/// process that takes it, and root signals none of them. The scope here is
+/// PID1's own, which stands and holds other processes. Perturbation: look at
+/// every process of the machine, and the stand-in is killed.
+#[test]
+fn a_holder_outside_the_scope_is_refused_and_not_killed() {
+    if crate::test_isolation::isolated!(a_holder_outside_the_scope_is_refused_and_not_killed) {
+        return;
+    }
+    let dir = scratch("outside");
+    let lock = take_run_lock(dir.0.as_path()).unwrap().unwrap();
+    let mut outside = holding_child(&lock);
+    drop(lock);
+    stand_scope_at(Some("/init.scope"));
+    assert_eq!(holders(dir.0.as_path()), Vec::new());
+    assert_eq!(
+        escalate_within(
+            dir.0.as_path(),
+            Duration::from_millis(200),
+            Duration::from_millis(200),
+        ),
+        Err(LifecycleRefusal::LockHolderUnknown),
+        "a held lock is never answered as an ended run"
+    );
+    assert!(run_lock_held(dir.0.as_path()).unwrap());
+    assert_eq!(outside.try_wait().unwrap(), None, "it still runs");
+    let _ = outside.kill();
+    let _ = outside.wait();
+}
+
+/// **A load that systemd has not moved yet is left to root** (section 3):
+/// it holds the lock in its caller's cgroup, and the agent's scope does not
+/// stand. The escalation refuses, signals nothing, and once the load stands
+/// in the scope it ends it. Perturbation: answer an absent scope as an ended
+/// run, and the first escalation answers `Ok`.
+#[test]
+fn a_load_not_yet_in_the_scope_is_refused_and_once_there_is_ended() {
+    if crate::test_isolation::isolated!(
+        a_load_not_yet_in_the_scope_is_refused_and_once_there_is_ended
+    ) {
+        return;
+    }
+    let dir = scratch("not-moved");
+    let lock = take_run_lock(dir.0.as_path()).unwrap().unwrap();
+    let mut load = holding_child(&lock);
+    drop(lock);
+    let escalated = || {
+        escalate_within(
+            dir.0.as_path(),
+            Duration::from_secs(5),
+            Duration::from_secs(5),
+        )
+    };
+    stand_scope_at(Some("/weaver.slice/weaver-no-such-agent.scope"));
+    assert_eq!(escalated(), Err(LifecycleRefusal::LockHolderUnknown));
+    assert_eq!(load.try_wait().unwrap(), None, "it still runs");
+    stand_scope_at(None);
+    assert_eq!(escalated(), Ok(()));
+    let _ = load.wait();
+}
+
+/// **The whole scope is read, and nothing beside it** (section 3): a holder
+/// two cgroups beneath the scope is found and ended, and one in a cgroup
+/// beside the scope is neither named nor signalled, the lock then refused as
+/// held. Perturbations: read the scope's own list alone, and the first is not
+/// found; read the parent's tree, and the second is killed.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_the_holders_are_the_scopes_whole_tree_alone() {
+    use crate::containment::tests::ScratchCgroup;
+    let scope = ScratchCgroup::new("holders-scope");
+    let beside = ScratchCgroup::new("holders-beside");
+    let worker = scope
+        .cgroup
+        .make_child("worker")
+        .expect("the worker's cgroup");
+    let run = worker.make_child("run").expect("the run's cgroup");
+    let place = |child: &std::process::Child, cgroup: &Cgroup| {
+        let procs = cgroup.procs_for_placement().expect("cgroup.procs opens");
+        nix::unistd::write(&procs, child.id().to_string().as_bytes()).expect("the move");
+    };
+    let dir = scratch("scope-tree");
+    let lock = take_run_lock(dir.0.as_path()).unwrap().unwrap();
+    let mut inside = holding_child(&lock);
+    let mut outside = holding_child(&lock);
+    drop(lock);
+    place(&inside, &run);
+    place(&outside, &beside.cgroup);
+    stand_scope_at(Some(scope.cgroup.relative()));
+    let named: Vec<i32> = holders(dir.0.as_path()).iter().map(|h| h.pid).collect();
+    let escalated = escalate_within(
+        dir.0.as_path(),
+        Duration::from_millis(500),
+        Duration::from_millis(500),
+    );
+    stand_scope_at(None);
+    assert_eq!(named, vec![inside.id() as i32]);
+    assert_eq!(escalated, Err(LifecycleRefusal::LockHolderUnknown));
+    assert!(inside.wait().unwrap().code().is_none(), "ended by a signal");
+    assert_eq!(outside.try_wait().unwrap(), None, "it still runs");
+    let _ = outside.kill();
+    let _ = outside.wait();
+}
+
+/// **What a person is told where the holder is outside** (section 3): that
+/// nothing was signalled, to try again, and the command that finds it.
+/// Perturbation: leave the path out, and the command finds nothing.
+#[test]
+fn the_refusal_of_an_outside_holder_says_what_to_do() {
+    let said = outside_holder(Path::new("/run/weaver.run/alpha"));
+    for words in [
+        "outside the agent",
+        "signalled nothing",
+        "wait a minute and try again",
+        "run as root: fuser -v /run/weaver.run/alpha/run.lock",
+    ] {
+        assert!(said.contains(words), "{words}: {said}");
+    }
 }
 
 /// **A pid is pinned only while it still holds the file**, per Spec

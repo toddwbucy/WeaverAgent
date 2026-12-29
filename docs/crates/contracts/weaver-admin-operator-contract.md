@@ -528,32 +528,34 @@ arriving while another invocation holds this agent's invocation lock refuses
 joins, waits or escalates per section 4, and `show` then answers by the ladder above. A
 second `load` of a running agent answers `AgentRunning` and touches nothing, a load
 never ending an existing run, whether or not that run ever entered. A declaration that
-still names `trace-sink` refuses `ConfigInvalid` naming `trace-sink`. An `unload` that
-cannot pin the run lock's holder refuses `LockHolderUnknown`, and one whose worker still
-holds the run lock after the escalation refuses `WorkerWouldNotExit` and answers no
-state. An `unload` whose leave save point was reported and did not publish refuses
-`SavePointNotTaken` naming `published`, admin's own leg, and leaves the marker open for
-the next load's reset, per `weaver-admin-Spec` section 3: unlike every other leg, the
-run has ended and the save point stands unpublished in the member's room. A `save-point`
-whose publication does not land refuses `SavePointNotTaken` naming `published` too, the
-run still open, and so does one whose report names another run than the one the marker
-stands open on: its file is published as recovered, never as this run's save point, so
-no save point of this run was published (`weaver-admin-Spec` 3.0, the `save-point`
-verb's publication; #140, S17). **`SavePointTaken` is the hash-confirmed write** (#157):
-the verb answers it only once the save point's published copy has been read back through
-the territory's `save-points/` and digests to its manifest line, the digest the answer's
-report carries, and a copy that does not read back refuses `SavePointNotTaken` naming
-`published`, as does an `unload` whose leave save point fails the same read-back; a
-`load` whose publication meets one refuses `BoundaryUnverified`, as on any save point
-left in the room. The read-back proves the published file's bytes, as the kernel serves
-them, digest to the line; durability on the device rests on the syncs
-`weaver-admin-Spec` section 6 makes before it. **A member's room past 4096 finished
-names refuses `BoundaryUnverified`** at every verb that publishes (a `load`, an
-`unload`, a `save-point`), until the operator clears it (`weaver-admin-Spec` section 6;
-#140, S16). **Containment refuses in these ways** (`weaver-admin-Spec` section 6.1,
-#111). A `load` on a box without a containment that admits a child made by root and ends
-all of its processes at once (the floor is `weaver-admin-Spec` section 6.1's), one for
-which admin cannot make the agent's scope and read itself inside it within the bound
+still names `trace-sink` refuses `ConfigInvalid` naming `trace-sink`. An `unload` or a
+`force-unload` that finds the run lock held by no process of the agent's scope signals
+nothing and refuses `LockHolderUnknown`, saying on standard error how root finds the
+holder, and one whose worker still holds the run lock after the escalation refuses
+`WorkerWouldNotExit` and answers no state. An `unload` whose leave save point was
+reported and did not publish refuses `SavePointNotTaken` naming `published`, admin's own
+leg, and leaves the marker open for the next load's reset, per `weaver-admin-Spec`
+section 3: unlike every other leg, the run has ended and the save point stands
+unpublished in the member's room. A `save-point` whose publication does not land refuses
+`SavePointNotTaken` naming `published` too, the run still open, and so does one whose
+report names another run than the one the marker stands open on: its file is published
+as recovered, never as this run's save point, so no save point of this run was published
+(`weaver-admin-Spec` 3.0, the `save-point` verb's publication; #140, S17).
+**`SavePointTaken` is the hash-confirmed write** (#157): the verb answers it only once
+the save point's published copy has been read back through the territory's
+`save-points/` and digests to its manifest line, the digest the answer's report carries,
+and a copy that does not read back refuses `SavePointNotTaken` naming `published`, as
+does an `unload` whose leave save point fails the same read-back; a `load` whose
+publication meets one refuses `BoundaryUnverified`, as on any save point left in the
+room. The read-back proves the published file's bytes, as the kernel serves them, digest
+to the line; durability on the device rests on the syncs `weaver-admin-Spec` section 6
+makes before it. **A member's room past 4096 finished names refuses
+`BoundaryUnverified`** at every verb that publishes (a `load`, an `unload`, a
+`save-point`), until the operator clears it (`weaver-admin-Spec` section 6; #140, S16).
+**Containment refuses in these ways** (`weaver-admin-Spec` section 6.1, #111). A `load`
+on a box without a containment that admits a child made by root and ends all of its
+processes at once (the floor is `weaver-admin-Spec` section 6.1's), one for which admin
+cannot make the agent's scope and read itself inside it within the bound
 `weaver-admin-Spec` section 6.1 states, or one whose scope is not delegated, not root's,
 or admits no child, refuses `BoundaryUnverified`, naming what is missing. A `load`
 meeting processes of an ended run still standing, in the agent's scope or its

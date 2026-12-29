@@ -1257,23 +1257,30 @@ after that. **The three waits are fixed**, as the leave's and the stop's are, so
 a `force-unload` holds the invocation lock at most the forced unload's total stated
 above, and a graceful `unload` with both bounds declared at most that total past their
 sum. A graceful `unload` with either bound undeclared has no
-deadline and never escalates (3.0, the bounds). **The holders are found from the kernel's descriptor tables, because
-a description lock names no pid**: `F_OFD_GETLK` reports a held lock with an `l_pid` of
-`-1`, so this crate stats `run.lock` for its device and inode and scans `/proc/<pid>/fd`
-of every process for a descriptor referring to that file, root reading every table, its
-own process excluded, since it holds a descriptor of its own to read the lock. **A
-descriptor is a holder only where its description holds the lock**:
-`/proc/<pid>/fdinfo/<n>` lists a description lock (`OFDLCK`) only on the descriptors
-sharing the description that took it, so a process with the file merely open, such as a
-concurrent `show` reading the lock, is never named a constituent. **Each target is
-pinned before it is signalled**: for each holder found it opens a pidfd (`pidfd_open`),
-confirms through `/proc/<pid>/fd/<n>` and `/proc/<pid>/fdinfo/<n>` that the descriptor
-it found still refers to the same device and inode and still holds the lock, and only
-then signals through the pidfd (`pidfd_send_signal`), so a holder that exited between
-the scan and the signal, and a pid reused since, is never signalled, a reused pid
-holding no descriptor to root's file. **Where the lock is held and the scan finds no
-holder** the verb refuses `LockHolderUnknown` and signals nothing, the description
-having been carried where no table shows it, such as a descriptor in flight on a socket.
+deadline and never escalates (3.0, the bounds). **The holders are looked for in the
+agent's own scope, because a description lock names no pid**: `F_OFD_GETLK` reports a
+held lock with an `l_pid` of `-1`, so this crate stats `run.lock` for its device and
+inode, reads the pids of `/weaver.slice/weaver-<agent>.scope` and of every cgroup
+beneath it (section 6.1), and scans `/proc/<pid>/fd` of each for a descriptor referring
+to that file, root reading every table, its own process excluded, since it holds a
+descriptor of its own to read the lock. **No process outside the scope is looked at or
+signalled.** No process of the agent stands outside it (6.1, C2 and C4). **A descriptor
+is a holder only where its description holds the lock**: `/proc/<pid>/fdinfo/<n>` lists
+a description lock (`OFDLCK`) only on the descriptors sharing the description that took
+it, so a process with the file merely open, such as a concurrent `show` reading the
+lock, is never named a constituent. **Each target is pinned before it is signalled**:
+for each holder found it opens a pidfd (`pidfd_open`), confirms through
+`/proc/<pid>/fd/<n>` and `/proc/<pid>/fdinfo/<n>` that the descriptor it found still
+refers to the same device and inode and still holds the lock, and only then signals
+through the pidfd (`pidfd_send_signal`), so a holder that exited between the scan and
+the signal, and a pid reused since, is never signalled, a reused pid holding no
+descriptor to root's file. **Where the lock is held and no process of the scope holds
+it** the verb refuses `LockHolderUnknown` and signals nothing. Three holders stand
+there: a load that PID1 has not moved into the scope yet, a verb that takes the run lock
+and stands nothing, and a process outside the agent that was handed the open file, which
+root must not kill on the agent's word. The refusal says on standard error that
+something outside the agent holds the lock, to try again after a minute, and the command
+by which root finds the holder, `fuser -v` on the lock file.
 **An agent reported unloaded while any constituent still runs is the one report this
 verb must never produce**: where the lock is still held after the escalation, the verb
 refuses `WorkerWouldNotExit` and answers no state, which the rollback of this section
@@ -1284,6 +1291,22 @@ cgroup whole (section 6.1, the run end). So what no holder scan names, an organ 
 the worker by its death signal's instant or a tool that left its execution, is ended
 too, and a cgroup that does not empty within the containment bound refuses
 `WorkerWouldNotExit` the same way.
+
+**The waits of a load between the run lock and the scope**, read in the code on
+2026-12-29, since the escalation cannot end a load there:
+
+| Wait | Bound |
+|---|---|
+| the record's intake (section 5), the connect and the answer together | 10 seconds |
+| the shell's binary asked for its applets | 10 seconds, then it is killed |
+| the request to PID1 and the move (6.1) | 10 seconds, then the helper is killed |
+| the save points and the other files read, hashed and written | none in time, only what the files hold |
+| an account's name looked up | none of this crate's: the C library's own, not measured |
+| the drive | none that a process can set |
+| standard error, where its reader stops reading | none |
+
+Root can end a load that waits on a name or on standard error. Nobody can end a process
+that waits on a drive that hangs.
 
 **A held lock after a clean leave is the case this clause exists for, and a free lock is
 the ordinary end.** The leave the previous step confirmed causes the worker to exit, the
