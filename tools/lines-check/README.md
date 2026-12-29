@@ -45,7 +45,8 @@ agent's own lines or a run's file from Weaver Web's store as it stands there. Th
 all four loads. The trace must carry the events' payloads.
 
 `BEFORE` and `AFTER` are files of the territory's `save-points/`, which the access group
-reads. The judge opens them read only. It can be given one, or none, and then judges
+reads. The judge reads them as they stand: the stamp, the check and the store's image. It
+refuses a file whose check does not hold. It can be given one, or none, and then judges
 less.
 
 If a phase stops part way, the judge refuses its file. Start again with a new agent.
@@ -63,7 +64,8 @@ For each line, five things:
 - **quiet**: no `model.request`, `model.output`, `message.user` or `state.write`.
 - **record**: a write that landed has one `state.append`, `state.change` or
   `state.remove` before its `loop.ask`, naming the table and the write, with the values,
-  and with the old row for a change or a removal. The `loop.ask` names it in `written`.
+  and with the old row for a change or a removal. Its origin is `external`, the mark of
+  words that a dialer other than the operator's own account sent. The `loop.ask` names it in `written`.
   A line that writes nothing has none, the refused add among them.
 - **closed**: `turn.closed` is clean and its `reply_text` is the reply.
 

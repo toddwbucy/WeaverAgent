@@ -17,7 +17,6 @@ import socket
 import sqlite3
 import sys
 import time
-import urllib.parse
 
 # The gate's line bound (weaver-gate-Spec section 4), as deploy/turn.py holds it.
 LINE_BOUND = 48_894
@@ -387,6 +386,12 @@ def thing_asked(place, name):
     return asked("working_thing", place=place, name=name)
 
 
+# The mark of what a line holds. The lines go as the gate-con account, which is not the
+# operator's, so the harness marks their words `external` (state-management-spec-15
+# VB-ORIGIN, rule 1).
+ORIGIN = "external"
+
+
 class World:
     """The two tables as the lines should leave them. A row's `turn` and `at` are the
     ones its write was recorded with."""
@@ -404,7 +409,7 @@ class World:
         return sentence, [], None
 
     def stamped(self, **row):
-        return dict(row, origin="operator")
+        return dict(row, origin=ORIGIN)
 
     def write(self, kind, table, name, values, before):
         ask = ("change", name, values, {"landed": True})
@@ -635,10 +640,10 @@ def recorded(events, write, stamp, run):
     if (record["kind"] != kind or record["sequence"] >= ask["sequence"]
             or payload.get("table") != table
             or payload.get("append" if kind == "state.append" else "write") != name
-            or payload.get("origin") != "operator"):
+            or payload.get("origin") != ORIGIN):
         return False
     if kind != "state.remove":
-        values = dict(values, turn=stamp[0], at=stamp[1], origin="operator")
+        values = dict(values, turn=stamp[0], at=stamp[1], origin=ORIGIN)
         if not re.match(r"[0-9]{4}-[0-9]{2}-[0-9]{2}T", stamp[1]):
             return False
     if not same_members(payload.get("values"), values):
@@ -663,22 +668,44 @@ def closed(events, reply):
 
 # The save points.
 
+# The version of the file that this reads (crates/weaver-state/src/save_point.rs): one
+# line of JSON that is the stamp, one that holds the check, and the image of the store.
+SAVE_POINT_VERSION = 2
+
 COLUMNS = {"notes": ("id", "note", "turn", "at", "origin"),
            "working": ("place", "name", "value", "amount", "turn", "at", "origin")}
 
 
+def image_of(path):
+    """The store's image in a save point, its length and its check held."""
+    with open(path, "rb") as f:
+        parts = f.read().split(b"\n", 2)
+    if len(parts) != 3:
+        raise ValueError("it has no stamp line and check line")
+    stamp, check, image = parts
+    held, sum_ = json.loads(stamp), json.loads(check)
+    if not isinstance(held, dict) or held.get("weaver-save-point") != SAVE_POINT_VERSION:
+        raise ValueError("it is not a save point of version %d" % SAVE_POINT_VERSION)
+    if held.get("image") != len(image):
+        raise ValueError("its image is not as long as its stamp says")
+    if sum_ != {"check": hashlib.sha256(stamp + b"\n" + image).hexdigest()}:
+        raise ValueError("it fails its check")
+    return image
+
+
 def stored(path):
     """The rows of the two tables of a save point, read and never written."""
-    uri = "file:%s?mode=ro&immutable=1" % urllib.parse.quote(os.path.abspath(path))
     try:
-        store = sqlite3.connect(uri, uri=True)
+        image = image_of(path)
+        store = sqlite3.connect(":memory:")
         try:
+            store.deserialize(image)
             return {table: [dict(zip(columns, row)) for row in store.execute(
                 "SELECT %s FROM %s ORDER BY 1, 2" % (", ".join(columns), table))]
                 for table, columns in COLUMNS.items()}
         finally:
             store.close()
-    except sqlite3.Error as e:
+    except (OSError, ValueError, sqlite3.Error) as e:
         raise Stop("cannot read the save point %s: %s" % (path, e))
 
 
