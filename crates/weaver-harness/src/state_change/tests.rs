@@ -183,6 +183,7 @@ fn a_text_copied_from_a_handed_answer_keeps_its_mark() {
         sequence: weaver_trace::Sequence(4),
         origin,
         value: value.into(),
+        said: None,
     };
     let all = [
         handed(
@@ -222,6 +223,62 @@ fn a_text_copied_from_a_handed_answer_keeps_its_mark() {
         ("repeats 12345678901 as it is", Origin::External),
     ] {
         assert_eq!(judge(note), origin, "{note}");
+    }
+}
+
+/// **What stands in a decode's text has that decode's mark at any length**
+/// (VB-ORIGIN), an integer by its digits: `/add note eggs` of the model's is not
+/// the loop's own. The line and the old row are judged first, a read's short
+/// text and number are matched whole or not at all, and what the answer counts
+/// beside its text is not the model's.
+///
+/// Perturbations: judge a decode's text by the bound of eight bytes; leave the
+/// integers out; look in the whole answer; look in a read's text too; judge the
+/// decode before the line. Each fails here.
+#[test]
+fn a_short_value_of_a_decode_has_the_decodes_mark() {
+    let decode = |origin, text: &str| Handed {
+        sequence: weaver_trace::Sequence(4),
+        origin,
+        value: serde_json::json!({"decode": 1, "text": text, "resident": 777}).to_string(),
+        said: Some(text.into()),
+    };
+    let read = Handed {
+        sequence: weaver_trace::Sequence(5),
+        origin: Origin::External,
+        value: r#"{"found":true,"value":"rice 31"}"#.into(),
+        said: None,
+    };
+    let all = [
+        decode(
+            Origin::Model,
+            "/add note eggs\n/add working shelf, jar, 5, \u{e9}t\u{e9}, -8, keep 6",
+        ),
+        decode(Origin::External, "the count is 42"),
+        read,
+    ];
+    let row = prepared(r#"{"note":"jar","origin":"operator"}"#).before;
+    for (value, origin) in [
+        (r#""eggs""#, Origin::Model),
+        (r#""\u00e9t\u00e9""#, Origin::Model),
+        ("5", Origin::Model),
+        ("-8", Origin::Model),
+        ("42", Origin::External),
+        (r#""42""#, Origin::External),
+        // In the turn's line, then in the old row.
+        (r#""keep""#, Origin::Operator),
+        ("6", Origin::Operator),
+        (r#""jar""#, Origin::Operator),
+        // In no decode's text.
+        (r#""milk""#, Origin::Loop),
+        ("777", Origin::Loop),
+        (r#""rice""#, Origin::Loop),
+        ("31", Origin::Loop),
+        ("true", Origin::Loop),
+    ] {
+        let given = values(&format!(r#"{{"note":{value}}}"#));
+        let judged = origin_of(&given, row.as_ref(), "keep 6", Origin::Operator, &all);
+        assert_eq!(judged, origin, "{value}");
     }
 }
 

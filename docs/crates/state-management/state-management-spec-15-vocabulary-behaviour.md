@@ -602,21 +602,25 @@ trusted mark is the record's and the row's:
    whole line, or of an answer the pass handed the loop where the text copies one,
    wherever that mark is less trusted. A decode's is `model`, or
    `external` where it holds what a tool returned in the pass; a query's is the one the
-   member named; a read's and a recall's are `external`, since neither names one. An
-   integer or a boolean made by no line and no row is `loop`.
+   member named; a read's and a recall's are `external`, since neither names one.
+   **A text or an integer that stands in a decode's text has that decode's mark at any
+   length**, an integer by its digits, on the planning seat's answer of 2026-12-29: the
+   short values are the usual ones where a loop reads a line the model wrote, and a
+   chance match only lowers a mark. An integer found nowhere, and a boolean, is `loop`.
 4. A `null` and an empty text hold nothing and are not judged.
 5. **What a change leaves as it is keeps its mark.** Where the old row holds something
    in a column the write does not take, the row's `origin` is written anew over it, so
    the old row's mark is judged with the others.
 
-**It differs from the rules above in four ways.** The line is judged first, at any
+**It differs from the rules above in five ways.** The line is judged first, at any
 length: what a person typed in the turn is theirs, though an answer of the pass holds
 the same letters, so a short text a loop made can take the line's mark by chance. The
-other three go to the less trusted side or to a longer list of sources. A text of 8
-bytes or more that is a piece of a handed text is a copy too. A read's and a recall's
-texts take `external` whatever mark they were stored with. And `derived_from` names the
-turn's line and every such answer of the pass, a copy or not, so it never says which of
-them a value came from.
+other four go to the less trusted side or to a longer list of sources. What stands in a
+decode's text is looked for with no bound of 8 bytes. A text of 8 bytes or more that is
+a piece of any handed text is a copy too. A read's and a recall's texts take `external`
+whatever mark they were stored with. And `derived_from` names the turn's line and every
+such answer of the pass, a copy or not, so it never says which of them a value came
+from.
 
 **A tool's result is marked by where the tool lives**, on the operator's word of
 2026-12-16 at about 14:00 UTC: a tool that is the agent's own internal process gives

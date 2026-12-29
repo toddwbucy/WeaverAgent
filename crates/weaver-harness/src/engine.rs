@@ -1972,12 +1972,13 @@ impl<'a> Ports<'a> {
         let Some(pass) = self.pass.as_mut() else {
             return;
         };
+        let mut said = None;
         let origin = match ask {
             _ if value == "null" => return,
             "decode" => {
                 let answer: Option<serde_json::Value> = serde_json::from_str(value).ok();
-                let text = answer.as_ref().and_then(|answer| answer["text"].as_str());
-                let held = text.is_some_and(|text| {
+                said = answer.and_then(|answer| answer["text"].as_str().map(str::to_owned));
+                let held = said.as_ref().is_some_and(|text| {
                     let results = &pass.tool_results;
                     results
                         .iter()
@@ -1998,6 +1999,7 @@ impl<'a> Ports<'a> {
             sequence,
             origin,
             value: value.to_owned(),
+            said,
         });
     }
 
