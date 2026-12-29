@@ -9,6 +9,7 @@ verify-load.sh
 account-drop.sh
 retired-python.sh
 admin-service.sh
+selinux.sh
 agent_tuple.py
 turn.py
 install-carry.sh

@@ -1,0 +1,168 @@
+policy_module(weaver, 1.0.0)
+
+# The agent's SELinux domains and types (weaver-admin-Spec section 12, on the
+# operator's approval of 2026-12-29). Every domain here is permissive: it
+# records what it would refuse and blocks nothing. The rules that let one be
+# enforced come with that act, from what the runs recorded. deploy/selinux.sh
+# builds, loads and removes this module.
+
+gen_require(`
+	type bin_t;
+	type unconfined_t;
+	type unconfined_service_t;
+	role system_r;
+	role unconfined_r;
+')
+
+########################################
+# The domains and their programs (section 12.1). The three that systemd starts
+# take its macros, and systemd starts each under NoNewPrivileges=yes.
+
+type weaver_service_t;
+type weaver_service_exec_t;
+init_daemon_domain(weaver_service_t, weaver_service_exec_t)
+init_nnp_daemon_domain(weaver_service_t)
+
+type weaver_gatecon_t;
+type weaver_gatecon_exec_t;
+init_daemon_domain(weaver_gatecon_t, weaver_gatecon_exec_t)
+init_nnp_daemon_domain(weaver_gatecon_t)
+
+type weaver_admincon_t;
+type weaver_admincon_exec_t;
+init_daemon_domain(weaver_admincon_t, weaver_admincon_exec_t)
+init_nnp_daemon_domain(weaver_admincon_t)
+
+type weaver_admin_t;
+type weaver_admin_exec_t;
+application_domain(weaver_admin_t, weaver_admin_exec_t)
+
+type weaver_agent_t;
+type weaver_agent_exec_t;
+application_domain(weaver_agent_t, weaver_agent_exec_t)
+
+type weaver_spu_t;
+type weaver_spu_exec_t;
+application_domain(weaver_spu_t, weaver_spu_exec_t)
+
+type weaver_state_t;
+type weaver_state_exec_t;
+application_domain(weaver_state_t, weaver_state_exec_t)
+
+type weaver_gate_t;
+type weaver_gate_exec_t;
+application_domain(weaver_gate_t, weaver_gate_exec_t)
+
+type weaver_shell_t;
+type weaver_shell_exec_t;
+application_domain(weaver_shell_t, weaver_shell_exec_t)
+
+type weaver_runner_t;
+type weaver_runner_exec_t;
+application_domain(weaver_runner_t, weaver_runner_exec_t)
+
+# The loop is Python, a program of the machine's own, and the pairing is a run
+# of admin-con. No program of its own tells either from another start, so a
+# start gets the domain only where it names it.
+type weaver_loop_t;
+application_domain(weaver_loop_t, bin_t)
+
+type weaver_pairing_t;
+application_domain(weaver_pairing_t, weaver_admincon_exec_t)
+
+permissive weaver_service_t;
+permissive weaver_admin_t;
+permissive weaver_agent_t;
+permissive weaver_loop_t;
+permissive weaver_spu_t;
+permissive weaver_state_t;
+permissive weaver_gate_t;
+permissive weaver_shell_t;
+permissive weaver_runner_t;
+permissive weaver_admincon_t;
+permissive weaver_gatecon_t;
+permissive weaver_pairing_t;
+
+# Everything beneath the service is in systemd's role. Admin started from a
+# root shell keeps that shell's role, and so does all that it starts.
+role system_r types { weaver_admin_t weaver_agent_t weaver_loop_t weaver_spu_t };
+role system_r types { weaver_state_t weaver_gate_t weaver_shell_t weaver_runner_t };
+role system_r types { weaver_gatecon_t weaver_pairing_t };
+role unconfined_r types { weaver_admin_t weaver_agent_t weaver_loop_t weaver_spu_t };
+role unconfined_r types { weaver_state_t weaver_gate_t weaver_shell_t weaver_runner_t };
+role unconfined_r types { weaver_gatecon_t weaver_pairing_t };
+
+########################################
+# The types of the files (section 12.2).
+
+type weaver_conf_t;
+files_config_file(weaver_conf_t)
+
+type weaver_territory_t;
+files_type(weaver_territory_t)
+
+type weaver_room_t;
+files_type(weaver_room_t)
+
+type weaver_home_t;
+files_type(weaver_home_t)
+
+type weaver_log_t;
+logging_log_file(weaver_log_t)
+
+type weaver_run_t;
+files_pid_file(weaver_run_t)
+
+type weaver_model_t;
+files_type(weaver_model_t)
+
+########################################
+# The starts (section 12.3). Each child sets no_new_privs, so each start needs
+# the second rule beside the change of domain.
+
+# weaver_start(PARENT, PROGRAM, CHILD): PARENT starts PROGRAM, which runs in
+# CHILD.
+define(`weaver_start',`
+	domtrans_pattern($1, $2, $3)
+	allow $1 $3:process2 { nnp_transition nosuid_transition };
+')
+
+# sudo runs in the service's own domain and starts admin from there. A root
+# shell starts it from unconfined_t, and a unit's script from
+# unconfined_service_t.
+domtrans_pattern({ unconfined_t unconfined_service_t weaver_service_t }, weaver_admin_exec_t, weaver_admin_t)
+
+weaver_start(weaver_admin_t, weaver_agent_exec_t, weaver_agent_t)
+weaver_start(weaver_admin_t, weaver_state_exec_t, weaver_state_t)
+weaver_start(weaver_admin_t, weaver_runner_exec_t, weaver_runner_t)
+weaver_start(weaver_admin_t, weaver_gatecon_exec_t, weaver_gatecon_t)
+weaver_start(weaver_agent_t, weaver_spu_exec_t, weaver_spu_t)
+weaver_start(weaver_agent_t, weaver_gate_exec_t, weaver_gate_t)
+weaver_start(weaver_gate_t, weaver_shell_exec_t, weaver_shell_t)
+
+# The loop's start names its domain: python3 is no program of ours, so no rule
+# here changes the domain of every python3 that the launcher could start.
+allow weaver_agent_t weaver_loop_t:process transition;
+allow weaver_agent_t weaver_loop_t:process2 { nnp_transition nosuid_transition };
+
+########################################
+# The labels that files get as they are made, where a folder's own type is not
+# theirs (section 12.4).
+
+files_pid_filetrans(weaver_admin_t, weaver_run_t, { dir file sock_file })
+filetrans_pattern(weaver_admin_t, weaver_territory_t, weaver_log_t, file, "admin.log")
+filetrans_pattern(weaver_admin_t, weaver_territory_t, weaver_log_t, file, "worker.log")
+filetrans_pattern(weaver_admin_t, weaver_territory_t, weaver_log_t, file, "runner.log")
+filetrans_pattern(weaver_admin_t, weaver_territory_t, weaver_room_t, dir, "state")
+filetrans_pattern(weaver_admin_t, weaver_room_t, weaver_log_t, file, "state.log")
+filetrans_pattern(weaver_state_t, weaver_room_t, weaver_run_t, sock_file)
+
+########################################
+# What an enforced part of Fedora's needs toward ours, which no permissive
+# domain of ours grants it.
+
+# admin asks systemd for the agent's scope, and systemd answers.
+optional_policy(`
+	dbus_system_bus_client(weaver_admin_t)
+	init_dbus_chat(weaver_admin_t)
+')
