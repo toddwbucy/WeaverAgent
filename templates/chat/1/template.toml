@@ -8,7 +8,7 @@ starts = "a person's line"
 connector = "gate-con"
 
 [files]
-"schema.toml" = "7894b7804a15ee189d7617e6c82e43d0da88f6f22cbc9a03db7b0889536560c6"
+"schema.toml" = "1069125f92c871987355add47741a8805454ad31fee7c8cd53e8144b9645dd39"
 "queries.toml" = "06043b7826091858673f55150afe3152d9f486d1f92f6b19744458ed1cc4ace7"
 "loop.py" = "70f494b63eceb455fdb85257bb3e31f0e2e79f76bf78b84b675c895a8f6d1826"
 "prompt.md" = "a2e6b128a3fe67c1fb87b6a726056e1b75516ab5a9d788d6157eadaa8edd8e49"

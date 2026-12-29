@@ -2656,11 +2656,11 @@ answers `PromptSeeded` and `StateSeeded` keep their names at versions 8 to 12.
   `JOIN`, and whose
   select lists hold no `origin`, `*` or `t.*`, refuses `SchemaRefused` naming `grammar`
   with `field` `query.<n>`, the query's place (`state-management-spec-15` VB-APPEND,
-  `weaver-admin-Spec` section 4). The reading leans to refusal, and the member's proof
-  at open stays the final judge. **A named query that reads a table whose `access` is
-  `hidden` refuses the same way** (`weaver-types-Spec` section 2.1): a query the reading
-  admits and the proof refuses lays,
-  then refuses the first load, and the admin Spec names the forms only the proof
+  `weaver-admin-Spec` section 4). **A named query that
+  reads a table whose `access` is `hidden` refuses the same way** (`weaver-types-Spec`
+  section 2.1). The reading leans to refusal, and the member's proof at open stays the
+  final judge: a query the reading admits and the proof refuses lays, then refuses the
+  first load, and the admin Spec names the forms only the proof
   catches. A laid
   file whose query does not prove refuses the first serving `load` or `install_state`
   that stands the member, the member answering `restored` with

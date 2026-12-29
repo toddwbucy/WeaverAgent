@@ -256,6 +256,8 @@ fn a_query_of_a_hidden_table_is_refused_at_the_lay() {
     // the reading does not keep what it says.
     let named = "SELECT p.rule FROM plain p JOIN 'secret' USING (rule)";
     assert_eq!(query_reading_hidden(&locked("hidden", named)), Some(0));
+    let compared = "SELECT rule FROM plain WHERE rule IS DISTINCT FROM 'a'";
+    assert_eq!(query_reading_hidden(&locked("hidden", compared)), None);
     let plain = "SELECT rule FROM plain WHERE rule = 'from secret'";
     assert_eq!(query_reading_hidden(&locked("hidden", plain)), None);
 }

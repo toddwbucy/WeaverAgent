@@ -430,7 +430,7 @@ history carries no keys. Its rows are never derived from the older events. **The
 proves each named query at open**: on a scratch connection standing the schema, it
 prepares the query's `sql` under an authorizer (`sqlite3_set_authorizer`) that allows
 the `SQLITE_SELECT` and `SQLITE_RECURSIVE` actions, `SQLITE_FUNCTION` for every function
-but those the live connection refuses (`load_extension`, which the store's connection
+but those the live connection refuses (`rtreecheck`, which reads a table by its argument, and `load_extension`, which the store's connection
 never enables, so a query calling it would prove and then fail on every call), allows
 `SQLITE_READ`
 only of a table the laid schema declares and does not hide (`access`, below), a search
@@ -559,8 +559,10 @@ its name and fault on its standard error and answers `restored` with `append-ref
 tables are read by no query. The authorizer is the first judge, and the engine does not
 ask it of every column a statement matches. So the member prepares the statement again
 on a second scratch store, which holds the history tables, the declared tables a query
-may read and their search indexes, and no other table of the store or of the schema. A
-statement that names any other does not prepare there. The member lists the statement's
+may read and their search indexes, and no other table of the store or of the schema. The
+engine's own tables, `dbstat` and each `pragma_<name>` among them, are shut there too,
+and `json_each` and `json_tree` stand. A statement that names any other does not prepare
+there. The member lists the statement's
 program on it (`EXPLAIN`, never run) and refuses a statement that opens any table but
 those, the engine's catalog and an index's shadow tables among them. The tables the
 program opens join those the authorizer named in what the proof records, so the mark

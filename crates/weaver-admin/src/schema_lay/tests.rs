@@ -844,6 +844,34 @@ fn a_lay_refuses_a_query_hiding_the_origin_naming_it() {
     ));
 }
 
+/// **The lay refuses a query over a hidden table**, naming the query's place,
+/// nothing written: a schema laid is never replaced, and no load would stand
+/// this one. Perturbation: drop the reading from the lay.
+#[test]
+fn a_lay_refuses_a_query_over_a_hidden_table_naming_it() {
+    let fx = Fixture::new("lay-table-hidden", DECLARATION_TEXT);
+    let marked = |access: &str| {
+        let source = String::from_utf8(ledger_with(&["SELECT k FROM other"])).unwrap();
+        let name = "name = \"other\"\n";
+        assert_eq!(source.matches(name).count(), 1);
+        source
+            .replace(name, &format!("{name}access = \"{access}\"\n"))
+            .into_bytes()
+    };
+    assert_eq!(
+        fx.lay(&framed(&marked("hidden"), 1, "sv-1")).0,
+        Err(LifecycleRefusal::SchemaRefused {
+            cause: SchemaInput::Grammar,
+            field: Some(FieldName("query.0".into())),
+        })
+    );
+    assert_eq!(fx.read(SCHEMA_FILE), None);
+    assert!(matches!(
+        fx.lay(&framed(&marked("read"), 1, "sv-1")).0,
+        Ok(LifecycleAnswer::SchemaLaid { again: false, .. })
+    ));
+}
+
 /// The frame of `bytes` with the version 9 member.
 fn framed_asking_routes(bytes: &[u8]) -> Vec<u8> {
     let plain = framed(bytes, 1, "sv-1");

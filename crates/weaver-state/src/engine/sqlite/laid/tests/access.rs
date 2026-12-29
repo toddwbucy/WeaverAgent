@@ -414,6 +414,11 @@ fn a_join_the_engine_raises_no_read_for_does_not_prove() {
         "SELECT p.name FROM (SELECT 'field' AS name) p JOIN sqlite_schema USING (name)",
         "SELECT p.id FROM (SELECT 1 AS id) p JOIN library_search_content USING (id)",
         "SELECT p.id FROM (SELECT 1 AS id) p JOIN library_search_docsize USING (id)",
+        "SELECT p.name FROM (SELECT 'a' AS name) p JOIN dbstat USING (name)",
+        "SELECT p.name FROM (SELECT 'a' AS name) p JOIN pragma_table_list USING (name)",
+        "SELECT p.data_version FROM (SELECT 1 AS data_version) p JOIN pragma_data_version USING (data_version)",
+        "SELECT p.n FROM (SELECT 1 AS n) p JOIN measurement ON 1 NATURAL JOIN series",
+        "SELECT rtreecheck('secret') AS n",
     ] {
         if stands(&laid(&query(sql))).is_ok() {
             through.push(sql);
@@ -426,6 +431,8 @@ fn a_join_the_engine_raises_no_read_for_does_not_prove() {
     for sql in [
         "SELECT p.rule FROM plain p JOIN plain q USING (rule)",
         "SELECT p.body FROM (SELECT 'a' AS body) p JOIN library USING (body)",
+        " ;; SELECT rule FROM plain",
+        "SELECT p.value FROM (SELECT 1 AS value) p JOIN json_each('[1]') USING (value)",
     ] {
         stands(&laid(&query(sql))).map(|_| ()).expect(sql);
     }
@@ -478,18 +485,53 @@ fn the_member_refuses_a_rule_past_its_mark() {
     }
 }
 
-/// The engine's own catalog, reached by its `pragma_*` tables under such a
-/// join, answers nothing: the pragma inside one meets the run's authorizer.
+/// **A hidden table named as one of the engine's own tables is hidden still**,
+/// and a readable one so named is read. Perturbation: leave the engine's names
+/// to the engine on the second store.
 #[test]
-fn a_pragmas_table_answers_nothing_by_any_join() {
-    for table in ["pragma_table_list", "pragma_database_list"] {
-        let sql =
-            format!("SELECT p.name FROM (SELECT 'secret' AS name) p JOIN {table} USING (name)");
-        if let Ok(store) = stands(&laid(&query(&sql))) {
-            let answer = store
-                .query("asked", &[], std::time::Instant::now() + QUERY_TIME_BOUND)
-                .expect("the store answers");
-            assert!(!matches!(answer, QueryAnswer::Answered(_)), "{answer:?}");
-        }
+fn a_table_named_as_the_engines_own_is_held_to_its_mark() {
+    for name in ["dbstat", "pragma_table_info", "fts3tokenize"] {
+        let table = format!(
+            "\n[[table]]\nname = \"{name}\"\nkey = \"name\"\naccess = \"read\"\ncolumn = [{{ name = \"name\", type = \"text\", required = true }}]\n"
+        );
+        let sql = format!("SELECT p.name FROM (SELECT 'alpha' AS name) p JOIN {name} USING (name)");
+        let schema = laid(&format!("{table}{}", query(&sql)));
+        stands(&schema).map(|_| ()).expect(name);
+        assert!(
+            stands(&marked(schema, name, TableAccess::Hidden)).is_err(),
+            "{name}"
+        );
+    }
+}
+
+/// **A query that reaches `part` by such a join alone is marked `external`**,
+/// as every query over `part` is. Perturbation: judge the mark by the tables
+/// the authorizer names.
+#[test]
+fn a_join_over_part_marks_the_answer_external() {
+    let sql = "SELECT p.text FROM (SELECT 'a' AS text) p JOIN part USING (text)";
+    let store = stands(&laid(&query(sql))).expect("stands");
+    assert_eq!(store.mark("asked"), Some("external"));
+}
+
+/// The member refuses again what the parse refuses of a prepared write.
+#[test]
+fn the_member_judges_each_write_again() {
+    let schema = laid("");
+    for change in [
+        |w: &mut weaver_types::NamedWrite| w.table = "field".into(),
+        |w: &mut weaver_types::NamedWrite| w.table = "queries".into(),
+        |w: &mut weaver_types::NamedWrite| w.table = "nowhere".into(),
+        |w: &mut weaver_types::NamedWrite| w.takes.push(w.takes[0].clone()),
+        |w: &mut weaver_types::NamedWrite| w.takes.push("origin".into()),
+        |w: &mut weaver_types::NamedWrite| w.takes.push("nothing".into()),
+    ] {
+        let mut schema = schema.clone();
+        change(&mut schema.write[0]);
+        let refused = stands(&schema).map(|_| ());
+        assert!(
+            matches!(refused, Err(SchemaRefusal::Write { .. })),
+            "{refused:?}"
+        );
     }
 }

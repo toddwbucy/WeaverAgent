@@ -169,9 +169,9 @@ pub(crate) const HISTORY_TABLES: [&str; 4] = ["turn", "event", "message", "part"
 
 /// **The functions the live connection refuses**, so the proof refuses them
 /// too (`weaver-state-Spec` section 3): `load_extension`, which the store's
-/// connection never enables, so a query calling it would prove and then fail
-/// on every call.
-const REFUSED_FUNCTIONS: [&str; 1] = ["load_extension"];
+/// connection never enables, and `rtreecheck`, which reads a table its argument
+/// names, so a query calling either would prove and then fail on every call.
+const REFUSED_FUNCTIONS: [&str; 2] = ["load_extension", "rtreecheck"];
 
 /// **The query authorizer's judgment of one action**, the proof's, which the
 /// `query` ask's run prepares under too (`weaver-state-Spec` sections 3 and
@@ -348,7 +348,7 @@ pub(crate) fn prove_queries(
 /// **A store holding the tables a named query may read and no other**
 /// (`weaver-state-Spec` section 3): the history, and the declared tables that
 /// are not hidden, each with its search index. A statement that names any
-/// other table does not prepare on it, whatever its form.
+/// other table does not prepare on it, one the engine itself holds among them.
 struct Bare(Connection);
 
 impl Bare {
@@ -367,7 +367,36 @@ impl Bare {
             .table
             .retain(|table| schema.access(&table.name).reads());
         stand_tables(&connection, &readable)?;
+        // **The engine's own tables**: a module such as `dbstat` stands as a
+        // table under its name with nothing declared, and `pragma_<name>` does
+        // for each pragma. `VOpen` names no page, so a view that cannot be read
+        // takes each name here, and a statement naming one does not prepare. A
+        // readable table of that name stands first and keeps it.
+        for name in Self::module_names(&connection).map_err(|e| fault(e.to_string()))? {
+            connection
+                .execute_batch(&format!(
+                    "CREATE VIEW IF NOT EXISTS \"{name}\" AS SELECT 1 FROM \"no table a query reads\""
+                ))
+                .map_err(|e| fault(e.to_string()))?;
+        }
         Ok(Bare(connection))
+    }
+
+    /// Every name the engine answers as a table with none declared, but the two
+    /// a query may read, `json_each` and `json_tree`.
+    fn module_names(connection: &Connection) -> rusqlite::Result<Vec<String>> {
+        let listed = |pragma: &str, prefix: &str| -> rusqlite::Result<Vec<String>> {
+            connection
+                .prepare(pragma)?
+                .query_map([], |row| {
+                    Ok(format!("{prefix}{}", row.get::<_, String>(0)?))
+                })?
+                .collect()
+        };
+        let mut names = listed("PRAGMA module_list", "")?;
+        names.extend(listed("PRAGMA pragma_list", "pragma_")?);
+        names.retain(|name| name != "json_each" && name != "json_tree");
+        Ok(names)
     }
 
     /// The tables the statement's program opens, by the root pages its
@@ -381,6 +410,8 @@ impl Bare {
                 InsertFault::Refused(format!("it names what no query may read: {e}"))
             }
         };
+        // A statement may begin with empty ones, which `EXPLAIN` may not.
+        let sql = sql.trim_start_matches(|c: char| c == ';' || c.is_ascii_whitespace());
         // The program is listed and never run, so no parameter needs a value.
         let list = || -> rusqlite::Result<Vec<(i64, i64)>> {
             let mut program = self.0.prepare(&format!("EXPLAIN {sql}"))?;

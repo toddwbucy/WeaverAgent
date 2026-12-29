@@ -322,6 +322,8 @@ fn read_tables(tokens: &[String]) -> Vec<Read> {
                     in_from.push(false);
                 }
             }
+            // `IS DISTINCT FROM` compares two values and names no table.
+            "from" if index > 0 && tokens[index - 1] == "distinct" => {}
             "from" | "join" => {
                 in_from[depth] = true;
                 expect_table = true;
