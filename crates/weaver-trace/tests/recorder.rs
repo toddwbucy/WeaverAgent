@@ -139,6 +139,7 @@ fn elections() -> Payload {
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
         runner: None,
+        changes: None,
     }))
 }
 
@@ -1520,6 +1521,7 @@ fn the_load_carries_the_tee_election() {
             schema: None,
             turn_context: weaver_trace::TurnContext::Continuous,
             runner: None,
+            changes: None,
         }))),
     ))
     .unwrap();
@@ -1576,6 +1578,7 @@ fn a_declined_surprisal_election_is_written_down() {
             schema: None,
             turn_context: weaver_trace::TurnContext::Continuous,
             runner: None,
+            changes: None,
         }))),
     ))
     .unwrap();
@@ -2085,6 +2088,7 @@ fn the_load_names_its_loop_and_its_member() {
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
         runner: None,
+        changes: None,
     })
     .expect("renders");
     assert_eq!(rendered["state_member"], serde_json::json!(true));
@@ -2132,6 +2136,7 @@ fn the_load_names_its_loop_and_its_member() {
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
         runner: None,
+        changes: None,
     })
     .expect("renders");
     assert_eq!(
@@ -2199,6 +2204,7 @@ fn the_load_names_the_runner_where_granted() {
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
         runner,
+        changes: None,
     };
     let granted = serde_json::to_value(elections(Some(weaver_trace::RunnerIdentity {
         interpreter: "/nonexistent/python3".into(),
@@ -2259,6 +2265,7 @@ fn the_load_names_every_laid_loop() {
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
         runner: None,
+        changes: None,
     })
     .expect("renders");
     let loops = format!(

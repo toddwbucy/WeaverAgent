@@ -1572,6 +1572,12 @@ pub struct EnterPayload {
     /// where none is set. Required on the wire with no default, as every
     /// member the enter always carries is.
     pub conversations: Vec<crate::conversation::ConversationLine>,
+    /// **Whether the load lands what the last run did not save**
+    /// (`weaver-admin-coordinator-contract` section 3, `weaver-admin-Spec`
+    /// section 4): true where a changes file stands in the member's room that
+    /// no `restore` gave up. Required on the wire with no default, so turns
+    /// are never lost behind an absence.
+    pub land_changes: bool,
 }
 
 /// **The laid schema an enter carries** (`weaver-types-Spec` section 4.2): the

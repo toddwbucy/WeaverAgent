@@ -456,22 +456,19 @@ table is as it was.
 **The opener may say what is to happen with the changes file**, on the operator's
 approval of 2026-12-29 (`weaver-state-Spec` section 3.1): the member `changes`,
 `{"land":B,"keep":B}`, both present and each true or false. `land` asks the member to
-land what a crash left over the save point, and `keep` to write this run's changes. A
-serving load asks for both, and for `keep` alone where the operator named the save
-point. A `Seeding` load asks for `land` alone. A diagnostic opener carries no `changes`,
-and neither does the preload door's, and the member then touches no changes file. Any
-other shape refuses the opener.
+land what the last run did not save, and `keep` to write this run's changes. The harness
+copies `land` from the enter's `land_changes`, admin's decision, and sends `keep` true
+on a serving load and false on a `Seeding` one. A diagnostic opener carries no
+`changes`, and neither does the preload door's, and the member then touches no changes
+file. Any other shape refuses the opener.
 
 **`restored` says what was landed from the file**: where a load landed changes, an
 answer that is not `refused` carries `changes`, `{"run":R,"count":N,"sequence":S}`, the
 run whose change came last, how many were landed and that last one's sequence number.
-The harness writes the three on `load`. A file that is damaged, or a change that does
+The harness writes the three on `load`, and refuses the enter where they stand and it
+sent no `land`. A file that is damaged, or a change that does
 not land again, answers `refused` with `changes-refused: ` and the reason, and the enter
 is refused as on any reason.
-
-**Specified, not yet built:** the harness's half of both. The member takes the opener's
-`changes` and answers them, and no opener carries them yet, so no changes file is
-written.
 
 **The `read` ask returns the newest value a loop wrote under a key**, added 2026-12-03
 with `weaver-coordinator-loop-contract` version 3, on the planning seat's acceptance of act
@@ -824,12 +821,11 @@ nothing, and what follows is not remembered, so the harness authors one `fault`
 `state_lost` a run after the turn's close that finds the tee lost or the seam dead
 (`weaver-coordinator-Spec` section 4).
 
-**Specified, not yet built:** on the operator's approval of 2026-12-29, the state
-member writes each distillate that landed to a changes file in its room while the agent
-runs, and no sender and no ask waits for that write. After a crash the load lands the
-file over the save point it follows, up to the last finished turn
-(`weaver-state-Spec` section 3.1). That narrows the loss above, which stands until it
-is built. This paragraph adds no frame and no ask.
+**The state member writes each distillate that landed to a changes file in its room
+while the agent runs**, on the operator's approval of 2026-12-29, and no sender and no
+ask waits for that write, but once for each file, while it is made. After a crash the
+load lands the file over the save point it follows, up to the last finished turn
+(`weaver-state-Spec` section 3.1). That narrows the loss above.
 
 **A malformed distillate is the sender's defect.** State refuses it by
 closing nothing: the event is dropped, the defect is state's to surface when

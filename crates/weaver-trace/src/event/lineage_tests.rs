@@ -26,6 +26,7 @@ fn elections(lineage: Option<Box<Lineage>>) -> Elections {
         schema: None,
         turn_context: TurnContext::Continuous,
         runner: None,
+        changes: None,
     }
 }
 
