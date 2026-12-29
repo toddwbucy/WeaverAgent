@@ -15,4 +15,3 @@ description = "The diagnostic-trace writer: the replay record's envelope, kinds,
 [dependencies]
 serde.workspace = true
 serde_json = { workspace = true, features = ["raw_value"] }
-weaver-traits = { path = "../weaver-traits" }

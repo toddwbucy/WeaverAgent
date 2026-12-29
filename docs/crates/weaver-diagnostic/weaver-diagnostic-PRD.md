@@ -56,29 +56,14 @@ from: weaver-diagnostic
 to: weaver-harness
 ```
 
-**The `weaver-traits` dependency is not declared here, and the reason is that this
-charter cannot state a ground the seam's own contract allows.** The manifest carries
-that crate and the graph carries no edge for it, which is the H2 breach the audit of
-2026-09-13 found. The obvious ground is the message model, and it does not survive
-reading: `weaver-harness-diagnostic-contract`'s vocabulary clause draws that model
-from `weaver-traits` and then says who draws it, that **the harness draws it and the
-recorder does not**, those payloads being opaque to the recorder. This crate is the
-recorder. Apex section 5.1 has which floor crates a crate links follow from what it
-draws, and section 5.3's mechanical consequence has a party linking the crate that
-defines what it emits, so a floor link declared here would be declared against both.
-**No `.rs` file under `src/` names `weaver_traits`** either, so nothing in the tree
-supplies the ground the contract withholds.
+**This crate links no other crate of the workspace.** The replayed contributions carry
+the message model of `weaver-traits`, and `weaver-harness-diagnostic-contract`'s
+vocabulary clause says who draws it: the harness does, and the recorder does not. The
+harness renders each payload, and this crate splices the bytes it is handed.
 
 **What this crate does not link, and the election behind that absence, are
 `weaver-diagnostic-Spec` section 1's**, where `diagnostic-no-trace-dependency` stands
-and where the manifest test reads the resolved tree. That test asserts the presence of
-`weaver-traits` as well as the absence of `weaver-trace`, so the dependency is pinned
-by an instrument while its reason is unwritten - which is the shape that makes this a
-question rather than an omission. **The question is the operator's**: a dependency no
-source consumes and no contract draws is either removed or given a ground, and it is
-the same question `weaver-state` carried twice at that charter's section 5. Removing
-it is a code act and fails the test that pins it, so neither half belongs to this
-charter.
+and where the manifest test reads the resolved tree.
 
 ## 2. What it is not
 

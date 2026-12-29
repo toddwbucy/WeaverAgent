@@ -24582,6 +24582,31 @@ class LoopGrantTests(unittest.TestCase):
                          % (self.interp, answer))
 
 
+class ImageCheckListsTests(unittest.TestCase):
+    """deploy/appliance/make/check-parts line C1 names every program and every
+    loop runner file the install lays, so an image that lacks one, and so
+    can load no loop, does not pass its own check."""
+
+    REPO = Path(__file__).resolve().parent.parent
+
+    def named(self, script, pattern):
+        found = re.findall(pattern, (self.REPO / "deploy" / script).read_text(), re.M)
+        self.assertEqual(len(found), 1, f"{script}: {pattern}")
+        return sorted(found[0].split())
+
+    def test_c1_names_every_program_the_install_lays(self):
+        members = self.named("bootstrap-stack.sh", r'^MEMBERS="([^"]+)"$')
+        self.assertEqual(
+            self.named("appliance/make/check-parts", r"^for b in (worker [^;]+); do$"),
+            sorted(members + ["busybox"]))
+
+    def test_c1_names_every_file_of_the_loop_runner(self):
+        files = self.named("loop-grant.sh", r'^LOOP_FILES="([^"]+)"$')
+        self.assertEqual(
+            self.named("appliance/make/check-parts", r"^for f in (runner[^;]+); do owned "),
+            sorted(files + ["grant"]))
+
+
 class PromptTrialTests(unittest.TestCase):
     """deploy/prompt-trial.py against a fake service that answers as
     weaver-admin-operator-contract section 8.12 writes, run as its header

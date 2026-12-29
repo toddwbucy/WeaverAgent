@@ -3,7 +3,8 @@
 //!
 //! The manifest assertions of `weaver-diagnostic-Spec` section 1, read from
 //! the resolved tree the way the floor Specs share: `weaver-trace` absent
-//! because the two records share a form and not a type, and no async
+//! because the two records share a form and not a type, no crate of this
+//! workspace because the recorder takes payloads already rendered, and no async
 //! runtime and no socket crate because this crate crosses no process line
 //! and holds a handle rather than a name.
 
@@ -39,9 +40,13 @@ fn no_trace_dependency() {
         !names.iter().any(|n| n == "weaver-trace"),
         "weaver-trace resolved into the tree"
     );
+    let internal: Vec<_> = names
+        .iter()
+        .filter(|n| n.starts_with("weaver-") && *n != "weaver-diagnostic")
+        .collect();
     assert!(
-        names.iter().any(|n| n == "weaver-traits"),
-        "weaver-traits is the one internal dependency and is absent"
+        internal.is_empty(),
+        "the recorder links no crate of this workspace, and {internal:?} resolved"
     );
 }
 
