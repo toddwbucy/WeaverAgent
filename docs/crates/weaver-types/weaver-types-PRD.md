@@ -60,8 +60,9 @@ the floor edit it needs, which lands with it or is named as owed.
 
 ### 2.1 The agent config
 
-The declarative document that defines an agent. The operator produces it, and both
-`weaver-admin` and the harness read it. Neither crate in this program authors it,
+The declarative document that defines an agent. The operator produces it,
+`weaver-admin` reads it, and the harness takes its elections from the enter directive.
+Neither crate authors it,
 because creating an agent is an operator act and the file is its declaration, per
 `weaver-admin-PRD` section 1. One table of it is admin's to add, `[state-schema]`, which
 `lay-schema` appends when it lays the schema file. Admin validates it before a process
@@ -529,9 +530,9 @@ are not fields being `agent-config`, the artifact the fields are held by, and
 
 The writer is the operator, and the operator is not a node the graph carries. Admin
 writes one table: `lay-schema` appends `[state-schema]` to a declaration that lacks it
-(`weaver-admin-Spec` section 4). This charter declares no `writes` edge for that. Both
-crates that touch the file declare `reads`, each in its own charter, and section 6 rules
-the once-deferred contract out rather than deferring it.
+(`weaver-admin-Spec` section 4). This charter declares no `writes` edge for that. Admin
+declares `reads` in its own charter, the harness never opens it, and section 6 rules the
+once-deferred contract out rather than deferring it.
 
 The declaration has twelve top-level keys: `session`, `spu-instruction`, `tool-set`,
 `tool-answer-bytes`, `turn-tool-seconds`, `binding-kind`, `gate-instruction`,
@@ -960,7 +961,7 @@ The agent config is a real producer-to-consumer agreement, but its producer is t
 operator and its parties are not two crates. An earlier form of this paragraph
 deferred a contract between `weaver-admin` and the harness to the admin pass, and that
 pass ruled the other way, in `weaver-admin-PRD` section 10: authorship moved to the
-operator, and both crates that touch the file read it. The one table admin appends
+operator, and admin alone reads the file. The one table admin appends
 since, `[state-schema]`, is admin's own to read, so there is no producer-consumer
 agreement between two crates to write. Only seams
 take contracts, per Working Process section 4. This charter is the named authority on
