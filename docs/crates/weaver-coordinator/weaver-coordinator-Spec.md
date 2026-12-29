@@ -561,6 +561,11 @@ from: weaver-coordinator
 to: harness-fork-to-exec-bounded-calls
 ```
 
+**Specified, not yet built:** on the operator's approval of 2026-12-29, each of the
+worker's starts, the SPU, the classify arm, the gate and the loop's launcher, names the
+SELinux domain its child is to run in, the child writing it before its exec, a step the
+six calls above do not count (`weaver-admin-Spec` section 12).
+
 **The organs die with the worker, so an orphaned SPU never holds the device**, on the
 operator's ruling of 2026-10-03 on #50 that the agent leaves systemd, whose cgroup ended
 every process of the unit when the unit stopped. The worker owns its organs now: the
