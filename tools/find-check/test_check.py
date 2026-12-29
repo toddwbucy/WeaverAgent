@@ -83,9 +83,26 @@ TWO = [t + S for t in (
 RUNS = {"talk1": "2026-12-20T09:00:00.000Z-a1-one", "talk2": "2026-12-21T09:00:00.000Z-a1-two",
         "find": "2026-12-28T09:00:00.000Z-a1-find"}
 
-LINES = ("/find takes one of these:\n/find conversations\n/find conversations before 9\n"
-         "/find conversations locker code\n/find conversation 3\n/find conversation 3.15\n"
-         "/add, /change and /remove are not there yet.")
+LINES = """Write one of these:
+/find conversations
+/find conversations before 9
+/find conversations locker code
+/find conversation 3
+/find conversation 3.15
+/find notes
+/find notes before 30
+/find notes locker code
+/find note 7
+/add note The locker code is 7194.
+/change note 7 The locker code is 7195.
+/remove note 7
+/find working
+/find working inventory
+/add working inventory, lamp, 2, brass
+/change working inventory, lamp, 3
+/remove working inventory, lamp
+What is written is kept at the next save, which is at the unload. A crash before that \
+loses it."""
 SUBJECT1 = "The spare bicycle padlock opens with 3862, and it hangs on a hook by the back do"
 SUBJECT2 = "The ferry booking reference for the Tansy Isle trip is PLV9KD. Answer in a few w"
 ROW1 = "   1  2026-12-20          6  " + SUBJECT1

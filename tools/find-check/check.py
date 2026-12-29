@@ -42,13 +42,26 @@ TALK = {
 }
 
 LINES = "\n".join((
-    "/find takes one of these:",
+    "Write one of these:",
     "/find conversations",
     "/find conversations before 9",
     "/find conversations locker code",
     "/find conversation 3",
     "/find conversation 3.15",
-    "/add, /change and /remove are not there yet.",
+    "/find notes",
+    "/find notes before 30",
+    "/find notes locker code",
+    "/find note 7",
+    "/add note The locker code is 7194.",
+    "/change note 7 The locker code is 7195.",
+    "/remove note 7",
+    "/find working",
+    "/find working inventory",
+    "/add working inventory, lamp, 2, brass",
+    "/change working inventory, lamp, 3",
+    "/remove working inventory, lamp",
+    "What is written is kept at the next save, which is at the unload. A crash before that "
+    "loses it.",
 ))
 
 # Each line of the third load and what it must do: a list (before), an opening (number,

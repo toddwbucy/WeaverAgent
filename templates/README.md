@@ -106,4 +106,5 @@ answer, and no later search of the conversations finds them.
   Chat leaves it out of its answers.
 - Any other line that begins with one of the four verbs gets the list of these forms, so
   that the model never answers such a line as if it had kept something.
-- `tools/find-check/` proves `/find conversations` on a real agent.
+- `tools/find-check/` proves the lines on conversations on a real agent, and
+  `tools/lines-check/` the others.

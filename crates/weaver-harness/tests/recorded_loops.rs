@@ -34,7 +34,7 @@ use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
 use weaver_harness::{
     Decoded, Delivered, Generated, Halt, LoopRelay, PassEnd, Recalled, RunShape, Seat,
-    SessionShape, StepSampling, TurnError, TurnOutcome, place_child_ends,
+    SessionShape, StateChanged, StepSampling, TurnError, TurnOutcome, place_child_ends,
 };
 use weaver_traits::{ContentBlock, Message, Role};
 use weaver_types::{TokenRefusal, TurnKey};
@@ -183,13 +183,16 @@ fn text(value: &Value) -> String {
 /// decode answers a generation of its `made` input, or of the text "the answer", that
 /// ended by its `finish` input, or completed. A case's `query` input, where
 /// present, lists the answers its queries are given in turn: `null` where the member does
-/// not answer, `{"refused": word}`, or the value served.
+/// not answer, `{"refused": word}`, or the value served. A case's `change` input, where
+/// present, lists the answers its changes are given in turn: `null` where what came of
+/// one is not known, `{"landed": true}` or `{"refused": reason}`.
 struct Recording {
     inputs: Value,
     asked: RefCell<Vec<Value>>,
     halt: Option<Halt>,
     decodes: u64,
     queries: usize,
+    changes: usize,
 }
 
 impl Recording {
@@ -200,6 +203,7 @@ impl Recording {
             halt: None,
             decodes: 0,
             queries: 0,
+            changes: 0,
         }
     }
     fn ask(&self, ask: Value) {
@@ -386,10 +390,33 @@ impl Seat for Recording {
     }
     fn change_state(
         &mut self,
-        _name: &str,
-        _values: &[(String, weaver_types::write_grammar::Strict)],
+        name: &str,
+        values: &[(String, weaver_types::write_grammar::Strict)],
     ) -> Option<weaver_harness::Changed> {
-        None
+        use weaver_types::write_grammar::{Strict, written};
+        let spelled = written(&Strict::Object(values.to_vec())).expect("the values");
+        let values: Value = serde_json::from_str(&spelled).expect("an object");
+        self.ask(json!({ "change": [name, values] }));
+        // A case that scripts no changes has no member to answer one.
+        let answer = &self.inputs["change"].as_array()?;
+        let answer = answer.get(self.changes).cloned().unwrap_or(Value::Null);
+        self.changes += 1;
+        let came_to = if answer.is_null() {
+            StateChanged::Unanswered
+        } else if let Some(reason) = answer["refused"].as_str() {
+            StateChanged::Refused(match reason {
+                "values" => "values",
+                "no-row" => "no-row",
+                "row-stands" => "row-stands",
+                "unknown-write" => "unknown-write",
+                "landing-refused" => "landing-refused",
+                other => panic!("a refusal the seat does not script: {other}"),
+            })
+        } else {
+            assert_eq!(answer, json!({"landed": true}), "a scripted change");
+            StateChanged::Landed
+        };
+        Some(came_to.into())
     }
     fn query(
         &mut self,
@@ -1598,7 +1625,25 @@ fn the_remember_loop_clears_a_full_context_and_reads_the_conversation_back() {
 /// Stands in a case for the plain list's `before`, which the design leaves to the
 /// loop: any integer no nine-digit number reaches.
 const EVERY: &str = "every number";
-const FIND_LINES: &str = "/find takes one of these:\n/find conversations\n/find conversations before 9\n/find conversations locker code\n/find conversation 3\n/find conversation 3.15\n/add, /change and /remove are not there yet.";
+const FIND_LINES: &str = "Write one of these:
+/find conversations
+/find conversations before 9
+/find conversations locker code
+/find conversation 3
+/find conversation 3.15
+/find notes
+/find notes before 30
+/find notes locker code
+/find note 7
+/add note The locker code is 7194.
+/change note 7 The locker code is 7195.
+/remove note 7
+/find working
+/find working inventory
+/add working inventory, lamp, 2, brass
+/change working inventory, lamp, 3
+/remove working inventory, lamp
+What is written is kept at the next save, which is at the unload. A crash before that loses it.";
 const NO_CONVERSATION: &str = "No conversation is recorded yet.";
 
 /// The cases held to the Chat loop: every ask and the answer. The plain list's
@@ -1619,6 +1664,11 @@ fn find_held_to(cases: Vec<Case>) {
                 && query[1]["before"].as_i64().is_some_and(|b| b > 999_999_999)
             {
                 query[1]["before"] = json!(EVERY);
+            }
+            if query[0] == "search_notes" {
+                let words = text(&query[1]["words"]);
+                assert!(!words.contains("\\u"), "{name}: the words are escaped");
+                query[1]["words"] = serde_json::from_str(&words).expect("a JSON list");
             }
             if query[0] == "conversation_numbers" {
                 let runs = text(&query[1]["runs"]);
@@ -2180,7 +2230,7 @@ fn find_says_that_a_query_did_not_run() {
 }
 
 /// **Every other line that begins with `/find`, `/add`, `/change` or `/remove`**
-/// ends with the lines of `/find` and asks nothing. Perturbations, each in the
+/// ends with the lines of these commands and asks nothing. Perturbations, each in the
 /// loop: a wrong noun searched or decoded; a number of ten digits opened; `\d` for
 /// `[0-9]`; a mark after `/add` taken for a word's letter; `/add`, `/change` or `/remove` left
 /// to the model.
@@ -2252,5 +2302,1533 @@ fn a_line_like_find_is_an_ordinary_line() {
             json!([["user", [line]]]),
         )
     });
+    find_held_to(cases.to_vec());
+}
+
+// The lines that add, change, remove and find notes and working things (the Chat loop
+// alone): prepared queries, prepared writes and the loop's own text.
+
+/// A line's pass: its queries and changes answered as scripted, the asks in order and
+/// then the loop's own text. It is a later turn of a full context, as `find_ends` is,
+/// so a decode, a flush or a recall would be seen among the asks.
+fn line_ends(
+    name: &str,
+    line: &str,
+    answers: Value,
+    changes: Value,
+    asks: Vec<Value>,
+    sentence: &str,
+) -> Case {
+    let mut case = find_ends(name, line, answers, asks, sentence);
+    case.1["change"] = changes;
+    case
+}
+
+/// A line that asks nothing and ends with `sentence`.
+fn unasked(line: &str, sentence: &str) -> Case {
+    line_ends(line, line, json!([]), json!([]), vec![], sentence)
+}
+
+fn landed() -> Value {
+    json!({"landed": true})
+}
+
+fn refused(reason: &str) -> Value {
+    json!({ "refused": reason })
+}
+
+fn query(name: &str, params: Value) -> Value {
+    json!({ "query": [name, params] })
+}
+
+fn change(name: &str, values: Value) -> Value {
+    json!({ "change": [name, values] })
+}
+
+fn notes_asked(before: u64, most: u64) -> Value {
+    query(
+        "notes",
+        json!({"before": before, "most": most, "caller": "operator"}),
+    )
+}
+
+fn note_asked(number: u64) -> Value {
+    query("note", json!({"number": number, "caller": "operator"}))
+}
+
+fn words_asked(words: &[&str]) -> Value {
+    query(
+        "search_notes",
+        json!({"words": words, "most": 6, "caller": "operator"}),
+    )
+}
+
+fn thing_asked(place: &str, name: &str) -> Value {
+    query(
+        "working_thing",
+        json!({"place": place, "name": name, "caller": "operator"}),
+    )
+}
+
+fn places_asked() -> Value {
+    query("working_places", json!({"most": 50, "caller": "operator"}))
+}
+
+fn place_asked(place: &str) -> Value {
+    query("working_in", json!({"place": place, "most": 50}))
+}
+
+const AT: &str = "2026-12-28T09:00:00Z";
+
+fn served(columns: &[&str], rows: Value, more: bool) -> Value {
+    json!({"columns": columns, "rows": rows, "more": more})
+}
+
+/// The `notes` query's answer.
+fn note_list(rows: Value) -> Value {
+    served(
+        &["id", "at", "origin", "note", "length", "below", "total"],
+        rows,
+        false,
+    )
+}
+
+/// The newest note's row, as the number of an added note is read.
+fn newest(number: u64) -> Value {
+    note_list(json!([[number, AT, "operator", "x", 1, number, number]]))
+}
+
+/// The `note` query's answer: one note.
+fn one_note(number: u64, said: &str) -> Value {
+    served(
+        &["id", "at", "origin", "note"],
+        json!([[number, AT, "operator", said]]),
+        false,
+    )
+}
+
+fn no_note() -> Value {
+    served(&["id", "at", "origin", "note"], json!([]), false)
+}
+
+fn note_hits(rows: Value) -> Value {
+    served(&["id", "at", "origin", "hits", "note"], rows, false)
+}
+
+/// The `working_thing` query's answer: the one thing.
+fn thing(place: &str, name: &str, value: Value, amount: Value) -> Value {
+    served(
+        &["place", "name", "value", "amount", "at", "origin"],
+        json!([[place, name, value, amount, AT, "operator"]]),
+        false,
+    )
+}
+
+fn no_thing() -> Value {
+    served(
+        &["place", "name", "value", "amount", "at", "origin"],
+        json!([]),
+        false,
+    )
+}
+
+fn places(rows: Value, more: bool) -> Value {
+    served(&["place", "things", "origin"], rows, more)
+}
+
+fn things(rows: Value, more: bool) -> Value {
+    served(&["name", "value", "amount", "at", "origin"], rows, more)
+}
+
+/// The values of `add_working` and `change_working`.
+fn columns(place: &str, name: &str, value: Value, amount: Value) -> Value {
+    json!({"place": place, "name": name, "value": value, "amount": amount})
+}
+
+/// An `/add note` line whose write lands and is read back as note 7.
+fn added(line: &str, said: &str) -> Case {
+    line_ends(
+        line,
+        line,
+        json!([newest(7), one_note(7, said)]),
+        json!([landed()]),
+        vec![
+            change("add_note", json!({ "note": said })),
+            notes_asked(1_000_000_000, 1),
+            note_asked(7),
+        ],
+        &format!("Note 7 is added: {said}"),
+    )
+}
+
+/// **`/add note TEXT`** writes the text as typed, its line breaks and its last full
+/// stop kept, then reads the newest note's number and that note. Perturbations, each
+/// in the loop: the last full stop stripped; the lines joined; the noun not put in
+/// small letters; a mark after the verb or the noun kept; the number taken as 1; the
+/// note not read after its number.
+#[test]
+fn add_note_writes_the_text_as_typed_and_reads_its_number() {
+    find_held_to(vec![
+        added(
+            "/add note The locker code is 7194.",
+            "The locker code is 7194.",
+        ),
+        added(
+            " \n\t/ADD Note   Keep IT, please?!  \n",
+            "Keep IT, please?!",
+        ),
+        added("/add: NOTE: the gate is green", "the gate is green"),
+        added("/add,note two marks..", "two marks.."),
+        added(
+            "/add note first line\nsecond line\n\nfourth.",
+            "first line\nsecond line\n\nfourth.",
+        ),
+        added("/add note\nstarts below", "starts below"),
+        added("/add note , a comma leads", ", a comma leads"),
+        added(
+            "/add note yesterday since 2026-12-20",
+            "yesterday since 2026-12-20",
+        ),
+    ]);
+}
+
+/// **An added note that cannot be read back** is still added, and says so, whether
+/// the number or the note gave no row or did not run; the note is not read where its
+/// number was not. Perturbations, each in the loop: the read's own sentence given; a
+/// row taken for granted; the write asked again.
+#[test]
+fn add_note_says_that_it_was_added_but_not_read_back() {
+    let said = "The note is added. It could not be read back. To see: /find notes";
+    let line = "/add note a fig tree";
+    let write = change("add_note", json!({"note": "a fig tree"}));
+    let mut cases = Vec::new();
+    for (name, first) in [
+        ("no number", note_list(json!([]))),
+        ("the number unanswered", json!(null)),
+        ("the number refused", refused("bound")),
+    ] {
+        cases.push(line_ends(
+            name,
+            line,
+            json!([first]),
+            json!([landed()]),
+            vec![write.clone(), notes_asked(1_000_000_000, 1)],
+            said,
+        ));
+    }
+    for (name, second) in [
+        ("no note", no_note()),
+        ("the note unanswered", json!(null)),
+        ("the note refused", refused("interrupted")),
+    ] {
+        cases.push(line_ends(
+            name,
+            line,
+            json!([newest(7), second]),
+            json!([landed()]),
+            vec![write.clone(), notes_asked(1_000_000_000, 1), note_asked(7)],
+            said,
+        ));
+    }
+    find_held_to(cases);
+}
+
+/// **`/change note N TEXT`** reads the note, writes the new text and reads it again,
+/// and shows both. Perturbations, each in the loop: the write without the read
+/// before; `Before` and `Now` swapped; the last full stop stripped; the mark after
+/// the number kept in the text; the lines joined; `id` sent as text.
+#[test]
+fn change_note_shows_what_it_said_and_what_it_says() {
+    let changed = |line: &str, n: u64, new: &str| {
+        line_ends(
+            line,
+            line,
+            json!([one_note(n, "old words."), one_note(n, new)]),
+            json!([landed()]),
+            vec![
+                note_asked(n),
+                change("change_note", json!({"id": n, "note": new})),
+                note_asked(n),
+            ],
+            &format!("Note {n} is changed.\nBefore: old words.\nNow: {new}"),
+        )
+    };
+    let mut cases = vec![
+        changed(
+            "/change note 7 The locker code is 7195.",
+            7,
+            "The locker code is 7195.",
+        ),
+        changed("/CHANGE Note 7, after a comma", 7, "after a comma"),
+        changed("/change note 7. after a stop", 7, "after a stop"),
+        changed("/change note 7: after a colon?", 7, "after a colon?"),
+        changed("/change note 7; after a semicolon", 7, "after a semicolon"),
+        changed("/change note 7\nfirst\nsecond.", 7, "first\nsecond."),
+        changed(
+            "/change note 999999999 the last number",
+            999_999_999,
+            "the last number",
+        ),
+        changed("/change note 7 8 pears", 7, "8 pears"),
+    ];
+    for (name, second) in [
+        ("changed, no note after", no_note()),
+        ("changed, no answer after", json!(null)),
+        ("changed, refused after", refused("bound")),
+    ] {
+        cases.push(line_ends(
+            name,
+            "/change note 7 new words",
+            json!([one_note(7, "old words."), second]),
+            json!([landed()]),
+            vec![
+                note_asked(7),
+                change("change_note", json!({"id": 7, "note": "new words"})),
+                note_asked(7),
+            ],
+            "Note 7 is changed. It could not be read back. To see: /find note 7",
+        ));
+    }
+    cases.push(line_ends(
+        "no such note",
+        "/change note 7 new words",
+        json!([no_note()]),
+        json!([]),
+        vec![note_asked(7)],
+        "There is no note 7. Nothing was changed. To see them all: /find notes",
+    ));
+    find_held_to(cases);
+}
+
+/// **`/remove note N`** reads the note, removes it and says what it said.
+/// Perturbations, each in the loop: the write without the read before; a note that
+/// is not there removed all the same; the last full stop left on the number; a read
+/// after the removal.
+#[test]
+fn remove_note_says_what_it_said() {
+    let removed = |line: &str, n: u64| {
+        line_ends(
+            line,
+            line,
+            json!([one_note(n, "two\nlines.")]),
+            json!([landed()]),
+            vec![note_asked(n), change("remove_note", json!({ "id": n }))],
+            &format!("Note {n} is removed. It said: two\nlines."),
+        )
+    };
+    find_held_to(vec![
+        removed("/remove note 7", 7),
+        removed("/Remove NOTE 7.", 7),
+        removed("/remove, note: 7 ?!\n", 7),
+        removed("/remove note 999999999", 999_999_999),
+        line_ends(
+            "no such note",
+            "/remove note 8",
+            json!([no_note()]),
+            json!([]),
+            vec![note_asked(8)],
+            "There is no note 8. Nothing was changed. To see them all: /find notes",
+        ),
+    ]);
+}
+
+/// **`/find note N`** shows the number, the day and the whole text. Perturbations,
+/// each in the loop: the whole `at` for the day; one space after the number; the
+/// text cut at 4000; its white space made single.
+#[test]
+fn find_note_shows_one_note_whole() {
+    let found = |line: &str, said: &str| {
+        line_ends(
+            line,
+            line,
+            json!([one_note(7, said)]),
+            json!([]),
+            vec![note_asked(7)],
+            &format!("Note 7  2026-12-28\n{said}"),
+        )
+    };
+    let long = format!("{}\n  end.", "n".repeat(4100));
+    let mut whole = found("/find note 7", &long);
+    whole.0 = "a note past 4000 is whole".to_string();
+    find_held_to(vec![
+        found("/find note 7", "two  words\n\nand a line."),
+        found("/FIND Note 7.", "short"),
+        found("/find. note 7?", "short"),
+        whole,
+        line_ends(
+            "no such note",
+            "/find note 8",
+            json!([no_note()]),
+            json!([]),
+            vec![note_asked(8)],
+            "There is no note 8. To see them all: /find notes",
+        ),
+    ]);
+}
+
+/// **`/find notes`**, and `before N`, lists the notes, the newest first: the count,
+/// a line each, the note to read and, where more are below, the older ones.
+/// Perturbations, each in the loop: `most` 14; `%4d` to `%3d`; the white space kept;
+/// ` [cut]` left off, or put on a note of exactly 200; `total` for `below`; the
+/// header's two numbers swapped; `For older ones` naming the first.
+#[test]
+fn find_notes_lists_the_newest_first() {
+    let listed = |name: &str, line: &str, before: u64, answer: Value, sentence: &str| {
+        line_ends(
+            name,
+            line,
+            json!([answer]),
+            json!([]),
+            vec![notes_asked(before, 15)],
+            sentence,
+        )
+    };
+    let every = 1_000_000_000;
+    let row = |n: u64, said: &str, length: usize, below: u64, total: u64| {
+        json!([n, AT, "operator", said, length, below, total])
+    };
+    // 15 of 40, numbers 40 down to 26.
+    let forty: Vec<Value> = (26..=40).rev().map(|n| row(n, "pear", 4, 40, 40)).collect();
+    let mut many = "Showing 15 of 40 notes, the newest first.".to_string();
+    for n in (26..=40).rev() {
+        many.push_str(&format!("\n  {n}  2026-12-28  pear"));
+    }
+    many.push_str("\nTo read one whole: /find note 40\nFor older ones: /find notes before 26");
+    let exact = "e".repeat(200);
+    let cut = "c".repeat(200);
+    let wide = format!("a{}b", "\u{e9}".repeat(198));
+    let five = note_list(json!([
+        row(12345, "Two\nlines  and\t\ttabs.", 21, 5, 5),
+        row(100, &exact, 200, 5, 5),
+        row(7, &cut, 201, 5, 5),
+        row(3, &wide, 4000, 5, 5),
+        row(1, "one", 3, 5, 5),
+    ]));
+    let five_shown = format!(
+        "5 notes, the newest first.\n12345  2026-12-28  Two lines and tabs.\n 100  2026-12-28  {exact}\n   7  2026-12-28  {cut} [cut]\n   3  2026-12-28  {wide} [cut]\n   1  2026-12-28  one\nTo read one whole: /find note 12345"
+    );
+    let older = note_list(json!([
+        row(29, "plum", 4, 20, 40),
+        row(28, "fig", 3, 20, 40)
+    ]));
+    let rest = note_list(json!([row(2, "plum", 4, 2, 40), row(1, "fig", 3, 2, 40)]));
+    find_held_to(vec![
+        listed(
+            "15 of 40",
+            "/find notes",
+            every,
+            note_list(json!(forty)),
+            &many,
+        ),
+        listed("all of five", "/Find NOTES.", every, five, &five_shown),
+        listed(
+            "one note",
+            "/find notes",
+            every,
+            note_list(json!([row(1, "one", 3, 1, 1)])),
+            "1 note.\n   1  2026-12-28  one\nTo read one whole: /find note 1",
+        ),
+        listed(
+            "before, with more below",
+            "/find notes BEFORE   30.",
+            30,
+            older,
+            "Showing 2 of 40 notes, the newest first.\n  29  2026-12-28  plum\n  28  2026-12-28  fig\nTo read one whole: /find note 29\nFor older ones: /find notes before 28",
+        ),
+        listed(
+            "before, down to the first",
+            "/find notes before 3",
+            3,
+            rest,
+            "Showing 2 of 40 notes, the newest first.\n   2  2026-12-28  plum\n   1  2026-12-28  fig\nTo read one whole: /find note 2",
+        ),
+        listed(
+            "no note at all",
+            "/find notes",
+            every,
+            note_list(json!([])),
+            "There are no notes yet. To add one: /add note The locker code is 7194.",
+        ),
+        listed(
+            "none before",
+            "/find notes before 1",
+            1,
+            note_list(json!([])),
+            "There is no note before 1.",
+        ),
+        listed(
+            "none before the largest",
+            "/find notes before 999999999",
+            999_999_999,
+            note_list(json!([])),
+            "There is no note before 999999999.",
+        ),
+    ]);
+}
+
+/// **`/find notes WORDS`** searches by the words `/find conversations` would choose,
+/// with no when, and shows each note found in the query's order. Perturbations, each
+/// in the loop: `most` 5; the when read out of the words; the words in the order
+/// typed or escaped; ` [cut]` left off a text of 2000, or put on one of 1999;
+/// `before N` with more after it listing.
+#[test]
+fn find_notes_searches_by_its_words() {
+    let search = |line: &str, words: &[&str]| {
+        let named = words.join(", ");
+        line_ends(
+            line,
+            line,
+            json!([note_hits(json!([]))]),
+            json!([]),
+            vec![words_asked(words)],
+            &format!("No note holds: {named}."),
+        )
+    };
+    let full = format!("{}\u{e9}", "f".repeat(1999));
+    let short = "s".repeat(1999);
+    let found = note_hits(json!([
+        [7, AT, "operator", 2, "The locker code\n\nis  7194."],
+        [12, "2026-12-20T09:00:00Z", "operator", 1, full],
+        [3, AT, "operator", 1, short],
+    ]));
+    let sentence = format!(
+        "Notes that hold: locker, code.\n\nNote 7  2026-12-28\nThe locker code\n\nis  7194.\n\nNote 12  2026-12-20\n{full} [cut]\n\nNote 3  2026-12-28\n{short}"
+    );
+    find_held_to(vec![
+        line_ends(
+            "found",
+            "/FIND Notes Code locker?",
+            json!([found]),
+            json!([]),
+            vec![words_asked(&["locker", "code"])],
+            &sentence,
+        ),
+        search("/find notes locker code.", &["locker", "code"]),
+        search("/find notes yesterday", &["yesterday"]),
+        search("/find notes pear last week", &["pear", "last", "week"]),
+        search(
+            "/find notes locker since 2026-12-20",
+            &["locker", "since", "2026", "12", "20"],
+        ),
+        search("/find notes before 9 pears", &["pears"]),
+        search("/find notes before 1234567890", &["1234567890"]),
+        search("/find notes Caf\u{e9}", &["caf\u{e9}"]),
+        search("/find notes 3.15", &["15"]),
+        unasked("/find notes what is it", FIND_LINES),
+        unasked("/find notes before", FIND_LINES),
+        unasked("/find notes a", FIND_LINES),
+    ]);
+}
+
+/// **A search of notes answered `interrupted` with more than two words** is asked
+/// once more with the first two, and with two or fewer it is not. Perturbations,
+/// each in the loop: no second ask; the three words asked again, or named in the
+/// answer; a third ask; two words asked again.
+#[test]
+fn find_notes_asks_an_interrupted_search_once_more() {
+    let line = "/find notes pear locker code";
+    let asks = vec![
+        words_asked(&["locker", "pear", "code"]),
+        words_asked(&["locker", "pear"]),
+    ];
+    let interrupted = refused("interrupted");
+    let not_run = "The look into the notes did not run (interrupted). This does not say that the record holds nothing.";
+    let case = |name: &str, second: Value, sentence: &str| {
+        line_ends(
+            name,
+            line,
+            json!([interrupted, second]),
+            json!([]),
+            asks.clone(),
+            sentence,
+        )
+    };
+    find_held_to(vec![
+        case(
+            "found with two",
+            note_hits(json!([[7, AT, "operator", 1, "a locker"]])),
+            "Notes that hold: locker, pear.\n\nNote 7  2026-12-28\na locker",
+        ),
+        case(
+            "nothing with two",
+            note_hits(json!([])),
+            "No note holds: locker, pear.",
+        ),
+        case("interrupted twice", interrupted.clone(), not_run),
+        line_ends(
+            "two words",
+            "/find notes pear locker",
+            json!([interrupted]),
+            json!([]),
+            vec![words_asked(&["locker", "pear"])],
+            not_run,
+        ),
+    ]);
+}
+
+/// An `/add working` line whose write lands and is read back.
+fn kept(line: &str, place: &str, name: &str, value: Value, amount: Value, sentence: &str) -> Case {
+    line_ends(
+        line,
+        line,
+        json!([thing(place, name, value.clone(), amount.clone())]),
+        json!([landed()]),
+        vec![
+            change("add_working", columns(place, name, value, amount)),
+            thing_asked(place, name),
+        ],
+        sentence,
+    )
+}
+
+/// **The parts of a working line** are split at commas: the place and the name as
+/// typed, then an amount where the third part is a whole number, and the rest is the
+/// value, its commas and its last full stop its own. Perturbations, each in the
+/// loop: the value split at every comma; an amount of 0 sent as null; `\d` for
+/// `[0-9]`; 16 digits taken as an amount; `2.` before a comma taken as an amount;
+/// the full stop of a value stripped; an empty value sent as text; the place put in
+/// small letters.
+#[test]
+fn add_working_reads_its_parts_at_the_commas() {
+    let lamp = |line: &str, value: Value, amount: Value, about: &str| {
+        let sentence = format!("inventory now holds lamp{about}");
+        kept(line, "inventory", "lamp", value, amount, &sentence)
+    };
+    let none = json!(null);
+    find_held_to(vec![
+        lamp(
+            "/add working inventory, lamp, 2, brass",
+            json!("brass"),
+            json!(2),
+            ": 2, brass.",
+        ),
+        lamp(
+            "/ADD Working: inventory,lamp,2,brass",
+            json!("brass"),
+            json!(2),
+            ": 2, brass.",
+        ),
+        lamp(
+            "/add working inventory, lamp",
+            none.clone(),
+            none.clone(),
+            ".",
+        ),
+        lamp(
+            "/add working inventory, lamp,",
+            none.clone(),
+            none.clone(),
+            ".",
+        ),
+        lamp(
+            "/add working inventory, lamp, 2",
+            none.clone(),
+            json!(2),
+            ": 2.",
+        ),
+        lamp(
+            "/add working inventory, lamp, 2,  ",
+            none.clone(),
+            json!(2),
+            ": 2.",
+        ),
+        lamp(
+            "/add working inventory, lamp, 2.",
+            none.clone(),
+            json!(2),
+            ": 2.",
+        ),
+        lamp(
+            "/add working inventory, lamp, 2!",
+            none.clone(),
+            json!(2),
+            ": 2.",
+        ),
+        lamp(
+            "/add working inventory, lamp, 2?",
+            none.clone(),
+            json!(2),
+            ": 2.",
+        ),
+        lamp(
+            "/add working inventory, lamp, 0",
+            none.clone(),
+            json!(0),
+            ": 0.",
+        ),
+        lamp(
+            "/add working inventory, lamp, -3.",
+            none.clone(),
+            json!(-3),
+            ": -3.",
+        ),
+        lamp(
+            "/add working inventory, lamp, 999999999999999",
+            none.clone(),
+            json!(999_999_999_999_999u64),
+            ": 999999999999999.",
+        ),
+        lamp(
+            "/add working inventory, lamp, -999999999999999",
+            none.clone(),
+            json!(-999_999_999_999_999i64),
+            ": -999999999999999.",
+        ),
+        lamp(
+            "/add working inventory, lamp, 1234567890123456",
+            json!("1234567890123456"),
+            none.clone(),
+            ": 1234567890123456.",
+        ),
+        lamp(
+            "/add working inventory, lamp, 1234567890123456, tin",
+            json!("1234567890123456, tin"),
+            none.clone(),
+            ": 1234567890123456, tin.",
+        ),
+        lamp(
+            "/add working inventory, lamp, brass",
+            json!("brass"),
+            none.clone(),
+            ": brass.",
+        ),
+        lamp(
+            "/add working inventory, lamp, brass.",
+            json!("brass."),
+            none.clone(),
+            ": brass.",
+        ),
+        lamp(
+            "/add working inventory, lamp, 2, brass, old.",
+            json!("brass, old."),
+            json!(2),
+            ": 2, brass, old.",
+        ),
+        lamp(
+            "/add working inventory, lamp, brass, 2",
+            json!("brass, 2"),
+            none.clone(),
+            ": brass, 2.",
+        ),
+        lamp(
+            "/add working inventory, lamp, 2., brass",
+            json!("2., brass"),
+            none.clone(),
+            ": 2., brass.",
+        ),
+        lamp(
+            "/add working inventory, lamp, 2..",
+            json!("2.."),
+            none.clone(),
+            ": 2..",
+        ),
+        lamp(
+            "/add working inventory, lamp, 2 brass",
+            json!("2 brass"),
+            none.clone(),
+            ": 2 brass.",
+        ),
+        lamp(
+            "/add working inventory, lamp, \u{663}",
+            json!("\u{663}"),
+            none.clone(),
+            ": \u{663}.",
+        ),
+        lamp(
+            "/add working inventory, lamp, +3",
+            json!("+3"),
+            none.clone(),
+            ": +3.",
+        ),
+        lamp(
+            "/add working inventory, lamp, , brass",
+            json!(", brass"),
+            none.clone(),
+            ": , brass.",
+        ),
+        kept(
+            "/add working  Top Shelf , Old  Lamp , 2 ,  Brass and Tin ",
+            "Top Shelf",
+            "Old  Lamp",
+            json!("Brass and Tin"),
+            json!(2),
+            "Top Shelf now holds Old  Lamp: 2, Brass and Tin.",
+        ),
+    ]);
+}
+
+/// **A place and a name lose the marks and the white space at their end**, in an add
+/// and a change as in a removal, and one that is then empty is missing. A value
+/// keeps its last mark. Perturbations, each in the loop: the marks kept on the name,
+/// or on the place; the value's mark taken too; an empty name written.
+#[test]
+fn a_place_and_a_name_lose_the_marks_at_their_end() {
+    let none = json!(null);
+    let added = |line: &str, value: Value, amount: Value, sentence: &str| {
+        kept(line, "inventory", "lamp", value, amount, sentence)
+    };
+    let mut cases = vec![
+        added(
+            "/add working inventory, lamp.",
+            none.clone(),
+            none.clone(),
+            "inventory now holds lamp.",
+        ),
+        added(
+            "/add working inventory ?!, lamp .:; !?",
+            none.clone(),
+            none.clone(),
+            "inventory now holds lamp.",
+        ),
+        added(
+            "/add working inventory., lamp:, 2, tin!",
+            json!("tin!"),
+            json!(2),
+            "inventory now holds lamp: 2, tin!.",
+        ),
+        added(
+            "/add working inventory, lamp!, tin!",
+            json!("tin!"),
+            none.clone(),
+            "inventory now holds lamp: tin!.",
+        ),
+        line_ends(
+            "a change",
+            "/change working inventory;, lamp?, 3",
+            json!([
+                thing("inventory", "lamp", json!(null), json!(2)),
+                thing("inventory", "lamp", json!(null), json!(3)),
+            ]),
+            json!([landed()]),
+            vec![
+                thing_asked("inventory", "lamp"),
+                change(
+                    "change_working",
+                    columns("inventory", "lamp", none.clone(), json!(3)),
+                ),
+                thing_asked("inventory", "lamp"),
+            ],
+            "lamp in inventory is changed.\nBefore: 2\nNow: 3",
+        ),
+        line_ends(
+            "a removal",
+            "/remove working inventory!, lamp.",
+            json!([thing("inventory", "lamp", json!(null), json!(null))]),
+            json!([landed()]),
+            vec![
+                thing_asked("inventory", "lamp"),
+                change(
+                    "remove_working",
+                    json!({"place": "inventory", "name": "lamp"}),
+                ),
+            ],
+            "lamp is taken out of inventory.",
+        ),
+    ];
+    cases.extend(
+        [
+            "/add working inventory, .",
+            "/add working inventory, ?!, 2",
+            "/add working ., lamp",
+            "/change working inventory, ., 2",
+            "/change working :, lamp, 2",
+            "/change working inventory, lamp.",
+            "/remove working ;, lamp",
+        ]
+        .map(|line| unasked(line, FIND_LINES)),
+    );
+    find_held_to(cases);
+}
+
+/// **An add of a thing that is there** reads it and says what stands, and an added
+/// thing that cannot be read back says so. Perturbations, each in the loop: the
+/// refusal given as any other; the values of the line shown for the row's; a row
+/// taken for granted.
+#[test]
+fn add_working_says_what_stands_already() {
+    let line = "/add working inventory, lamp, 5, tin";
+    let asks = vec![
+        change(
+            "add_working",
+            columns("inventory", "lamp", json!("tin"), json!(5)),
+        ),
+        thing_asked("inventory", "lamp"),
+    ];
+    let case = |name: &str, answer: Value, came_to: Value, sentence: &str| {
+        line_ends(
+            name,
+            line,
+            json!([answer]),
+            json!([came_to]),
+            asks.clone(),
+            sentence,
+        )
+    };
+    let there = |about: &str| {
+        format!(
+            "inventory holds lamp already{about} Nothing was changed. To change it: /change working inventory, lamp, ..."
+        )
+    };
+    let stands = refused("row-stands");
+    let back =
+        "lamp is added to inventory. It could not be read back. To see: /find working inventory";
+    find_held_to(vec![
+        case(
+            "there already",
+            thing("inventory", "lamp", json!("brass"), json!(2)),
+            stands.clone(),
+            &there(": 2, brass."),
+        ),
+        case(
+            "there, its value ending in a full stop",
+            thing("inventory", "lamp", json!("brass."), json!(null)),
+            stands.clone(),
+            &there(": brass."),
+        ),
+        case(
+            "there, with nothing about it",
+            thing("inventory", "lamp", json!(null), json!(null)),
+            stands.clone(),
+            &there("."),
+        ),
+        case(
+            "there, no row read",
+            no_thing(),
+            stands.clone(),
+            &there("."),
+        ),
+        case("there, no answer", json!(null), stands.clone(), &there(".")),
+        case(
+            "there, the read refused",
+            refused("bound"),
+            stands,
+            &there("."),
+        ),
+        case("added, no row", no_thing(), landed(), back),
+        case("added, no answer", json!(null), landed(), back),
+        case("added, refused", refused("bound"), landed(), back),
+    ]);
+}
+
+/// **`/change working`** reads the thing, writes all four columns, the one the line
+/// leaves out taken from the row, and reads it again. Perturbations, each in the
+/// loop: the column left out sent as null; an amount of 0 taken for none; the write
+/// without the read before; `Before` and `Now` swapped; `(nothing more)` left out.
+#[test]
+fn change_working_keeps_what_the_line_leaves_out() {
+    let changed =
+        |name: &str, line: &str, old: (Value, Value), new: (Value, Value), sentence: &str| {
+            line_ends(
+                name,
+                line,
+                json!([
+                    thing("inventory", "lamp", old.0, old.1),
+                    thing("inventory", "lamp", new.0.clone(), new.1.clone()),
+                ]),
+                json!([landed()]),
+                vec![
+                    thing_asked("inventory", "lamp"),
+                    change("change_working", columns("inventory", "lamp", new.0, new.1)),
+                    thing_asked("inventory", "lamp"),
+                ],
+                &format!("lamp in inventory is changed.\n{sentence}"),
+            )
+        };
+    let brass = (json!("brass"), json!(2));
+    let nothing = (json!(null), json!(null));
+    let mut cases = vec![
+        changed(
+            "an amount alone",
+            "/change working inventory, lamp, 3",
+            brass.clone(),
+            (json!("brass"), json!(3)),
+            "Before: 2, brass\nNow: 3, brass",
+        ),
+        changed(
+            "an amount alone with a full stop",
+            "/CHANGE Working inventory, lamp, 0.",
+            brass.clone(),
+            (json!("brass"), json!(0)),
+            "Before: 2, brass\nNow: 0, brass",
+        ),
+        changed(
+            "a value alone",
+            "/change working inventory, lamp, tin, bent.",
+            brass.clone(),
+            (json!("tin, bent."), json!(2)),
+            "Before: 2, brass\nNow: 2, tin, bent.",
+        ),
+        changed(
+            "both",
+            "/change working inventory, lamp, -4, tin",
+            brass.clone(),
+            (json!("tin"), json!(-4)),
+            "Before: 2, brass\nNow: -4, tin",
+        ),
+        changed(
+            "from nothing",
+            "/change working inventory, lamp, 1",
+            nothing,
+            (json!(null), json!(1)),
+            "Before: (nothing more)\nNow: 1",
+        ),
+        changed(
+            "a value where the amount was 0",
+            "/change working inventory, lamp, oil",
+            (json!(null), json!(0)),
+            (json!("oil"), json!(0)),
+            "Before: 0\nNow: 0, oil",
+        ),
+    ];
+    let read = thing("inventory", "lamp", json!("brass"), json!(2));
+    let write = change(
+        "change_working",
+        columns("inventory", "lamp", json!("brass"), json!(3)),
+    );
+    for (name, second) in [
+        ("changed, no row after", no_thing()),
+        ("changed, no answer after", json!(null)),
+        ("changed, refused after", refused("bound")),
+    ] {
+        cases.push(line_ends(
+            name,
+            "/change working inventory, lamp, 3",
+            json!([read, second]),
+            json!([landed()]),
+            vec![
+                thing_asked("inventory", "lamp"),
+                write.clone(),
+                thing_asked("inventory", "lamp"),
+            ],
+            "lamp in inventory is changed. It could not be read back. To see: /find working inventory",
+        ));
+    }
+    cases.push(line_ends(
+        "no such thing",
+        "/change working inventory, lamp, 3",
+        json!([no_thing()]),
+        json!([]),
+        vec![thing_asked("inventory", "lamp")],
+        "There is no lamp in inventory. Nothing was changed. To see the place: /find working inventory",
+    ));
+    find_held_to(cases);
+}
+
+/// **`/remove working PLACE, NAME`** reads the thing, removes it and says what it
+/// was. Perturbations, each in the loop: the last full stop left on the name; the
+/// write without the read before; a second full stop after a value's own.
+#[test]
+fn remove_working_says_what_it_was() {
+    let removed = |line: &str, value: Value, amount: Value, sentence: &str| {
+        line_ends(
+            line,
+            line,
+            json!([thing("inventory", "lamp", value, amount)]),
+            json!([landed()]),
+            vec![
+                thing_asked("inventory", "lamp"),
+                change(
+                    "remove_working",
+                    json!({"place": "inventory", "name": "lamp"}),
+                ),
+            ],
+            &format!("lamp is taken out of inventory{sentence}"),
+        )
+    };
+    find_held_to(vec![
+        removed(
+            "/remove working inventory, lamp",
+            json!("brass"),
+            json!(2),
+            ". It was: 2, brass.",
+        ),
+        removed(
+            "/Remove WORKING inventory,lamp.",
+            json!("brass."),
+            json!(null),
+            ". It was: brass.",
+        ),
+        removed(
+            "/remove working inventory , lamp ?!\n",
+            json!(null),
+            json!(null),
+            ".",
+        ),
+        removed(
+            "/remove working inventory, lamp,",
+            json!(null),
+            json!(0),
+            ". It was: 0.",
+        ),
+        line_ends(
+            "no such thing",
+            "/remove working inventory, lamp",
+            json!([no_thing()]),
+            json!([]),
+            vec![thing_asked("inventory", "lamp")],
+            "There is no lamp in inventory. Nothing was changed. To see the place: /find working inventory",
+        ),
+    ]);
+}
+
+/// **`/find working`** lists the places, and with a place what stands in it.
+/// Perturbations, each in the loop: `1 things`; the line for `more` left out, or
+/// always there; the place split at its commas; a value's white space kept; `most`
+/// 64.
+#[test]
+fn find_working_shows_the_places_and_one_place() {
+    let case = |line: &str, answer: Value, asked: Value, sentence: &str| {
+        line_ends(
+            line,
+            line,
+            json!([answer]),
+            json!([]),
+            vec![asked],
+            sentence,
+        )
+    };
+    let two = json!([["inventory", 3, "operator"], ["shed", 1, "operator"]]);
+    let listed = "Places in the working data:\ninventory: 3 things\nshed: 1 thing";
+    let rows = json!([
+        ["lamp", "brass", 2, AT, "operator"],
+        ["map", "of  the\nhills", null, AT, "operator"],
+        ["oar", null, 0, AT, "operator"],
+        ["rope", null, null, AT, "operator"],
+    ]);
+    let held = "inventory holds:\nlamp: 2, brass\nmap: of the hills\noar: 0\nrope";
+    find_held_to(vec![
+        case(
+            "/find working",
+            places(two.clone(), false),
+            places_asked(),
+            listed,
+        ),
+        case(
+            "/FIND Working.",
+            places(two, true),
+            places_asked(),
+            &format!("{listed}\nThere are more places than these."),
+        ),
+        case(
+            "/find working?",
+            places(json!([]), false),
+            places_asked(),
+            "Nothing is in the working data yet. To add something: /add working inventory, lamp, 2, brass",
+        ),
+        case(
+            "/find working inventory",
+            things(rows.clone(), false),
+            place_asked("inventory"),
+            held,
+        ),
+        case(
+            "/find working inventory.",
+            things(rows, true),
+            place_asked("inventory"),
+            &format!("{held}\nThere are more things than these."),
+        ),
+        case(
+            "/find working Top Shelf, left ?!",
+            things(json!([]), false),
+            place_asked("Top Shelf, left"),
+            "There is nothing in Top Shelf, left. To see the places: /find working",
+        ),
+    ]);
+}
+
+/// **A place and a name are at most 200 characters each**, counted in characters,
+/// in every `working` line, and a longer one asks nothing. Perturbations, each in
+/// the loop: the bound counted in bytes; `>= 200`; the name not measured; the place
+/// of `/find working` not measured.
+#[test]
+fn a_place_or_a_name_past_200_characters_is_refused() {
+    let long = "A place and a name are at most 200 characters each.";
+    let fits = "\u{e9}".repeat(200);
+    let over = "\u{e9}".repeat(201);
+    let mut cases = Vec::new();
+    for (place, name) in [(over.as_str(), "lamp"), ("inventory", over.as_str())] {
+        for line in [
+            format!("/add working {place}, {name}, 2"),
+            format!("/change working {place}, {name}, 2"),
+            format!("/remove working {place}, {name}"),
+        ] {
+            cases.push(unasked(&line, long));
+        }
+    }
+    cases.push(unasked(&format!("/find working {over}"), long));
+    cases.push(kept(
+        &format!("/add working {fits}, {fits}"),
+        &fits,
+        &fits,
+        json!(null),
+        json!(null),
+        &format!("{fits} now holds {fits}."),
+    ));
+    cases.push(line_ends(
+        "change at 200",
+        &format!("/change working {fits}, {fits}, 2"),
+        json!([no_thing()]),
+        json!([]),
+        vec![thing_asked(&fits, &fits)],
+        &format!(
+            "There is no {fits} in {fits}. Nothing was changed. To see the place: /find working {fits}"
+        ),
+    ));
+    cases.push(line_ends(
+        "remove at 200",
+        &format!("/remove working {fits}, {fits}"),
+        json!([no_thing()]),
+        json!([]),
+        vec![thing_asked(&fits, &fits)],
+        &format!(
+            "There is no {fits} in {fits}. Nothing was changed. To see the place: /find working {fits}"
+        ),
+    ));
+    cases.push(line_ends(
+        "find at 200",
+        &format!("/find working {fits}"),
+        json!([things(json!([]), false)]),
+        json!([]),
+        vec![place_asked(&fits)],
+        &format!("There is nothing in {fits}. To see the places: /find working"),
+    ));
+    find_held_to(cases);
+}
+
+/// **A long text is cut where it is shown, at a character**: a note at 4000 in what
+/// a write says, a value at 200 after its white space is made single. Perturbations,
+/// each in the loop: the cut in bytes; `>= 4000`; `Before` or `Now` shown whole; the
+/// value cut before its white space is made single.
+#[test]
+fn what_a_write_shows_is_cut_at_a_character() {
+    let exact = format!("{}\u{e9}", "x".repeat(3999));
+    let over = format!("{exact}\u{1f600}tail");
+    let cut = format!("{exact} [cut]");
+    let typed = |said: &str| format!("/add note {said}");
+    let add = |name: &str, said: &str, shown: &str| {
+        line_ends(
+            name,
+            &typed(said),
+            json!([newest(7), one_note(7, said)]),
+            json!([landed()]),
+            vec![
+                change("add_note", json!({ "note": said })),
+                notes_asked(1_000_000_000, 1),
+                note_asked(7),
+            ],
+            &format!("Note 7 is added: {shown}"),
+        )
+    };
+    let value = format!("{}\u{e9}", "v".repeat(199));
+    let long = format!("{value}\u{1f600}");
+    let spaced = format!("{}   \n\t {}", "v".repeat(100), "w".repeat(99));
+    let single = format!("{} {}", "v".repeat(100), "w".repeat(99));
+    let removed = |name: &str, held: &str, sentence: String| {
+        line_ends(
+            name,
+            "/remove working inventory, lamp",
+            json!([thing("inventory", "lamp", json!(held), json!(null))]),
+            json!([landed()]),
+            vec![
+                thing_asked("inventory", "lamp"),
+                change(
+                    "remove_working",
+                    json!({"place": "inventory", "name": "lamp"}),
+                ),
+            ],
+            &sentence,
+        )
+    };
+    find_held_to(vec![
+        add("a note of 4000 is whole", &exact, &exact),
+        add("a note past 4000 is cut", &over, &cut),
+        line_ends(
+            "both texts of a change",
+            &format!("/change note 7 {over}"),
+            json!([one_note(7, &over), one_note(7, &over)]),
+            json!([landed()]),
+            vec![
+                note_asked(7),
+                change("change_note", json!({"id": 7, "note": over})),
+                note_asked(7),
+            ],
+            &format!("Note 7 is changed.\nBefore: {cut}\nNow: {cut}"),
+        ),
+        line_ends(
+            "the text of a removal",
+            "/remove note 7",
+            json!([one_note(7, &over)]),
+            json!([landed()]),
+            vec![note_asked(7), change("remove_note", json!({"id": 7}))],
+            &format!("Note 7 is removed. It said: {cut}"),
+        ),
+        removed(
+            "a value of 200",
+            &value,
+            format!("lamp is taken out of inventory. It was: {value}."),
+        ),
+        removed(
+            "a value past 200",
+            &long,
+            format!("lamp is taken out of inventory. It was: {value} [cut]."),
+        ),
+        removed(
+            "a value of 200 once its white space is single",
+            &spaced,
+            format!("lamp is taken out of inventory. It was: {single}."),
+        ),
+        line_ends(
+            "a value in a place's list",
+            "/find working inventory",
+            json!([things(json!([["lamp", long, 2, AT, "operator"]]), false)]),
+            json!([]),
+            vec![place_asked("inventory")],
+            &format!("inventory holds:\nlamp: 2, {value} [cut]"),
+        ),
+    ]);
+}
+
+/// The six writes: the line, what is read before, the asks up to the write, the
+/// scripted reads and where to look.
+fn writes() -> Vec<(&'static str, Value, Vec<Value>, &'static str)> {
+    let lamp = thing("inventory", "lamp", json!("brass"), json!(2));
+    let read_lamp = thing_asked("inventory", "lamp");
+    vec![
+        (
+            "/add note a fig",
+            json!([]),
+            vec![change("add_note", json!({"note": "a fig"}))],
+            "/find notes",
+        ),
+        (
+            "/change note 7 a fig",
+            json!([one_note(7, "old")]),
+            vec![
+                note_asked(7),
+                change("change_note", json!({"id": 7, "note": "a fig"})),
+            ],
+            "/find note 7",
+        ),
+        (
+            "/remove note 7",
+            json!([one_note(7, "old")]),
+            vec![note_asked(7), change("remove_note", json!({"id": 7}))],
+            "/find note 7",
+        ),
+        (
+            "/add working inventory, lamp, 3",
+            json!([]),
+            vec![change(
+                "add_working",
+                columns("inventory", "lamp", json!(null), json!(3)),
+            )],
+            "/find working inventory",
+        ),
+        (
+            "/change working inventory, lamp, 3",
+            json!([lamp]),
+            vec![
+                read_lamp.clone(),
+                change(
+                    "change_working",
+                    columns("inventory", "lamp", json!("brass"), json!(3)),
+                ),
+            ],
+            "/find working inventory",
+        ),
+        (
+            "/remove working inventory, lamp",
+            json!([lamp]),
+            vec![
+                read_lamp,
+                change(
+                    "remove_working",
+                    json!({"place": "inventory", "name": "lamp"}),
+                ),
+            ],
+            "/find working inventory",
+        ),
+    ]
+}
+
+/// **A write whose end is not known says where to look**, and reads nothing after.
+/// Perturbations, each in the loop: no answer taken for landed or for refused; the
+/// read after made all the same; the write asked again.
+#[test]
+fn a_write_that_is_not_known_says_where_to_look() {
+    let cases = writes()
+        .into_iter()
+        .map(|(line, reads, asks, see)| {
+            let sentence = format!("It is not known whether this was kept. To see: {see}");
+            line_ends(line, line, reads, json!([null]), asks, &sentence)
+        })
+        .collect();
+    find_held_to(cases);
+}
+
+/// **A refused write says that nothing was changed**, with its reason; `no-row` of a
+/// change or a removal is the sentence for no such row. An add of a thing that is
+/// there is held by its own test. Perturbations, each in the loop: a refusal taken
+/// for landed; one sentence for every reason; a read after a refusal.
+#[test]
+fn a_refused_write_says_why() {
+    let mut cases = Vec::new();
+    for (line, reads, asks, _) in writes() {
+        let add = line.starts_with("/add");
+        for reason in [
+            "values",
+            "landing-refused",
+            "unknown-write",
+            "no-row",
+            "row-stands",
+        ] {
+            let sentence = match reason {
+                "no-row" if !add && line.contains("note") => {
+                    "There is no note 7. Nothing was changed. To see them all: /find notes".into()
+                }
+                "no-row" if !add => "There is no lamp in inventory. Nothing was changed. To see the place: /find working inventory".into(),
+                // It reads the thing: the other test holds it.
+                "row-stands" if line.starts_with("/add working") => continue,
+                _ => format!("Nothing was changed ({reason})."),
+            };
+            cases.push(line_ends(
+                &format!("{line}: {reason}"),
+                line,
+                reads.clone(),
+                json!([refused(reason)]),
+                asks.clone(),
+                &sentence,
+            ));
+        }
+    }
+    find_held_to(cases);
+}
+
+/// **A read that does not run says so**, and before a write it adds that nothing was
+/// changed and no write is asked. Perturbations, each in the loop: a refused or
+/// unanswered read taken for no row; the write asked after it; `Nothing was changed`
+/// left off, or added to a `/find`.
+#[test]
+fn a_line_whose_read_did_not_run_says_so() {
+    let not_run = |what: &str, reason: &str| {
+        format!(
+            "The look into the {what} did not run ({reason}). This does not say that the record holds nothing."
+        )
+    };
+    let lines: [(&str, &str, Value, bool); 9] = [
+        (
+            "/find notes",
+            "notes",
+            notes_asked(1_000_000_000, 15),
+            false,
+        ),
+        ("/find notes before 7", "notes", notes_asked(7, 15), false),
+        (
+            "/find notes locker",
+            "notes",
+            words_asked(&["locker"]),
+            false,
+        ),
+        ("/find note 7", "notes", note_asked(7), false),
+        ("/find working", "working data", places_asked(), false),
+        (
+            "/find working inventory",
+            "working data",
+            place_asked("inventory"),
+            false,
+        ),
+        ("/change note 7 a fig", "notes", note_asked(7), true),
+        ("/remove note 7", "notes", note_asked(7), true),
+        (
+            "/remove working inventory, lamp",
+            "working data",
+            thing_asked("inventory", "lamp"),
+            true,
+        ),
+    ];
+    let change_thing = (
+        "/change working inventory, lamp, 3",
+        "working data",
+        thing_asked("inventory", "lamp"),
+        true,
+    );
+    let mut cases = Vec::new();
+    for (line, what, asked, writing) in lines.into_iter().chain([change_thing]) {
+        for (answer, reason) in [
+            (json!(null), "no answer"),
+            (refused("bound"), "bound"),
+            (refused("interrupted"), "interrupted"),
+        ] {
+            let mut sentence = not_run(what, reason);
+            if writing {
+                sentence.push_str(" Nothing was changed.");
+            }
+            cases.push(line_ends(
+                &format!("{line}: {reason}"),
+                line,
+                json!([answer]),
+                json!([]),
+                vec![asked.clone()],
+                &sentence,
+            ));
+        }
+    }
+    find_held_to(cases);
+}
+
+/// **Every working or note line that is not understood** ends with the lines and
+/// asks nothing. Perturbations, each in the loop: a noun of another verb taken; a
+/// number of ten digits read; a change with no amount and no value written; a third
+/// part of `/remove working` dropped; an empty note added.
+#[test]
+fn a_note_or_working_line_that_is_not_understood_gets_the_lines() {
+    let cases = [
+        "/add note",
+        "/add note   \n\t",
+        "/add notes a fig",
+        "/add conversation a fig",
+        "/add work inventory, lamp",
+        "/change note",
+        "/change note 7",
+        "/change note 7 ",
+        "/change note seven a fig",
+        "/change note 7,a fig",
+        "/change note 7! a fig",
+        "/change note 7,, a fig",
+        "/change note -7 a fig",
+        "/change note 1234567890 a fig",
+        "/change notes 7 a fig",
+        "/remove note",
+        "/remove note seven",
+        "/remove note 7 8",
+        "/remove note -7",
+        "/remove note 1234567890",
+        "/remove note \u{663}",
+        "/remove notes 7",
+        "/find note",
+        "/find note seven",
+        "/find note 7 please",
+        "/find note 3.5",
+        "/find note 1234567890",
+        "/find notez",
+        "/add working",
+        "/add working inventory",
+        "/add working inventory,",
+        "/add working , lamp",
+        "/add working inventory, , 2",
+        "/change working",
+        "/change working inventory",
+        "/change working inventory, lamp",
+        "/change working inventory, lamp,",
+        "/change working inventory, lamp,  ",
+        "/change working , lamp, 2",
+        "/remove working",
+        "/remove working inventory",
+        "/remove working inventory, lamp, 2",
+        "/remove working inventory, , lamp",
+        "/remove working , lamp",
+        "/find workings",
+    ]
+    .map(|line| unasked(line, FIND_LINES));
     find_held_to(cases.to_vec());
 }

@@ -8,8 +8,10 @@ Standard library alone.
 
 - **talk 1**: six facts, told in one load.
 - **talk 2**: three facts, told in the next load.
-- **find**: in a third load, every form of `/find`, the refusals, the lines that get the
-  list of forms, and last the plain list again.
+- **find**: in a third load, every form of `/find conversations` and
+  `/find conversation`, the refusals, the lines that get the list of forms, and last the
+  plain list again. The forms that keep notes and working things are
+  `tools/lines-check/`'s.
 
 ## Run it
 
