@@ -162,8 +162,9 @@ dependency, and each descriptor a raw call opens wrapped at once as an owned one
 - **The start step's process set-up** (section 6), in the spawn's pre-exec hooks and
   around them: `chdir`, `umask`, `prctl` (no-new-privileges), `setsid`, `signal`,
   `sigemptyset`, `sigprocmask` and `dup2` in `start.rs` (`dup2` and `fcntl` again in
-  `main.rs`'s member end), the first three again in the
-  seeding spawn (`seed/process.rs`), and `setgroups`, `setresgid` and `setresuid`, the
+  `main.rs`'s member end), `chdir` and `umask` again in the
+  seeding spawn (`seed/process.rs`), `prctl` again in the member's drop (`main.rs`),
+  and `setgroups`, `setresgid` and `setresuid`, the
   drop to an account (`inventory.rs`); and in the runner's child (`runner/spawn.rs`),
   `unshare`, `mount`, `mkdir`, `lstat`, `close` and `write` for its namespace and its
   failed step's name, `prctl`'s `PR_CAPBSET_DROP`, `PR_CAP_AMBIENT`, `PR_SET_SECUREBITS`
@@ -4127,7 +4128,9 @@ to: admin-member-spawn-drops-to-its-account
 is that the spawned process runs as the member and holds no group root left it - the
 supplementary set narrowed to the member's own group alone, then the gids, then the
 uids, in that order, because the two narrowings need the privilege the last one gives
-away. **The member holds its own group alone**, on the operator's ruling of
+away. **It sets `PR_SET_NO_NEW_PRIVS` before the drop**, as the worker's child does, at a
+load and at a seeding alike, so no exec of the member's gains a privilege. **The member
+holds its own group alone**, on the operator's ruling of
 2026-10-08 on #1 (the custody audit's G11): the territory is `0710` under the state
 group, the member's own primary group, so the member passes to its own room by that
 group, and the drop sets the supplementary set
@@ -4139,7 +4142,7 @@ instrument drives `stand_state_member` itself inside a user namespace, where the
 runs as root over the invoking user's subordinate ids: a stand-in member beside the
 worker records the identity it runs under into the territory the real path prepared, and
 the kernel's status after exec must read every uid the member's, every gid its group's,
-and the supplementary set that group alone. **It stood at review
+the supplementary set that group alone, and no new privileges. **It stood at review
 until then** on the
 reading that an unprivileged suite could only assert the three calls' refusal. The store
 probe's namespaced watch of 2026-09-24 disproved that reading, the same calls succeeding
@@ -6599,10 +6602,11 @@ group and `0640`, and an ancestor
   is restored.
 - The member's spawn drops to its account: `stand_state_member` run as root
   inside a user namespace stands a member whose every uid and every gid are its
-  account's and whose supplementary set is its own group alone, the access group not
-  among it, confirmed by watching the member run as uid 0 when `become_member` is removed
-  from the spawn's pre-exec, and carry root's group when `drop_to` is handed it beside
-  the member's.
+  account's, whose supplementary set is its own group alone, the access group not
+  among it, and which holds no new privileges, confirmed by watching the member run as
+  uid 0 when `become_member` is removed from the spawn's pre-exec, carry root's group
+  when `drop_to` is handed it beside the member's, and read `NoNewPrivs` 0
+  when `become_member` does not set it.
 - One write is one read: two envelopes are written back to back on the
   coordination channel and both writes complete before either read, and two
   reads return exactly one envelope each, confirmed by watching the first

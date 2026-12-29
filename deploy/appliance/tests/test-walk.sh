@@ -1284,30 +1284,29 @@ want "the clean pass runs from start to end" clean-pass 0 "$rc" \
     'holds ext4, label old' 'Type erase to erase it' 'The models disk is formatted' \
     'The state disk is mounted at /mnt/weaver/state' 'The models are mounted at /mnt/weaver/models. Their disk holds 500 GiB' \
     'with 10 GB to spare' '^Setup calls Weaver Web at weaver-web\.example, port 7443, from 192\.0\.2\.10\.$' \
-    '^In Weaver Web, open the page "New agent"\.$' \
-    '^Compare the pane "Weaver Web.s fingerprint" with this, four rows of four groups, and tick its box:$' \
-    '^Then, under "Appliances awaiting final initialization", pick this machine, appliance-one\.$' \
-    '^Type the agent.s name in "Name the agent", and this code in "Code from the SSH session":$' \
-    '^      HWX5R 0F74A$' '^Then press "Finalize the pairing"\.$' 'The code is good for 10 more minutes' \
-    '^This screen goes on by itself once the pairing is finalized\.$' \
+    '^In Weaver Web, open the page "Make an agent", at its first step, "Pair"\.$' \
+    '^Compare the fingerprint there with this, four rows of four groups, and tick its box:$' \
+    '^Then, under "Appliances waiting", pick this machine, appliance-one\.$' \
+    '^Type the agent.s name in "Name the agent", and this code in "Code on the console":$' \
+    '^      HWX5R 0F74A$' '^Then press "Pair"\.$' 'The code is good for 10 more minutes' \
+    '^This screen goes on by itself once this machine is paired\.$' \
     'Weaver Web paired this machine, appliance-one, as the agent first' \
     '^Setup waits up to 30 seconds for Weaver Web to admit the management link\.$' '^The management link to Weaver Web is up: Weaver Web admitted it\.$' \
     '^The survey of this machine, /etc/weaver/survey\.json, reached Weaver Web with the pairing\.$' \
     '^Setup.s files and the programs it calls are as this appliance was made\.$' \
-    '^Weaver Web lists this machine under "Appliances awaiting final initialization" by the name typed here\.' \
+    '^Weaver Web lists this machine under "Appliances waiting" by the name typed here\.' \
     '^Its survey is in /etc/weaver/survey\.json\.$' \
     'paired with Weaver Web at weaver-web.example:7443, as the agent first' \
     '^The weaver-admin service is running\. The management link asks it on /run/weaver-admin\.sock\.$' \
-    '^In Weaver Web, pick the agent.s model and press Confirm\.$' \
+    '^In Weaver Web, pick the agent.s model and press "Use this model"\. Pick its cards and press "Use this placement"\. Then press "Build it"\.$' \
     '^The model then moves onto the models disk at /mnt/weaver/models over the management link\. Weaver Web shows its progress, and says when it is done\.$' \
-    '^If Weaver Web says the move failed or ended, press Confirm there again, and it resumes\.$' \
-    '^Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed\.$' \
+    '^If Weaver Web says the move failed or ended, press "Build it" there again, and it resumes\.$' \
+    '^Once the model is on this machine, setup sets up the agent from what you chose in Weaver Web\.$' \
     '^Weaver Web confirmed the agent.s setup\.$' '^The agent.s folder goes on the state disk, at /mnt/weaver/state\.$' \
     '^create-agent\.sh runs as weaver, and asks for that account.s password through sudo where sudo needs it\.$' \
     '^create-agent\.sh ended with 0\. Its last words:$' '^  Made first\.$' \
-    '^Setup leaves the management link as it is, so the model.s move that Confirm started goes on\.$' \
-    '^The agent.s grants show in Weaver Web at the link.s next hello, or when you press "Read the grants again" there\.$' \
-    '^Weaver Web refuses that press while the model moves, so press it once the move is done\.$' \
+    '^Weaver Web finds the agent by itself, in about a minute, and then checks its model\.$' \
+    '^If its page says that a part failed, press the button there again\.$' \
     '^Setup asked weaver-admin to validate the agent first\. It answers config_invalid, naming loop: the agent has no loop yet\.$' \
     '^A new agent answers so\. Its state and its loop come from Weaver Web.s pages\.$' '^The agent first is set up\.$' \
     '^The agent.s folder is under /mnt/weaver/state\.$' \
@@ -1318,12 +1317,12 @@ lacks "  and no longer says the link only holds its certificate" clean-pass 'hol
     && ok "  and calls systemctl for admin-con's instance and the weaver-admin service's units alone, and never touches sshd" || bad "the walk touched SSH, or another unit"
 FP_AUTH_ROWS=('      8f3a 5c01 e722 b4d9' '      06a1 c3d5 f7e9 b2c4' '      1d3f 5b7a 9c0e 2f46' '      a8b6 c4d2 e0f1 937b')
 block "W7: the code screen shows Weaver Web's fingerprint whole, four rows of four groups in their order, before the code" clean-pass \
-    'with this, four rows of four groups, and tick its box:$' "${FP_AUTH_ROWS[@]}" '' 'Then, under "Appliances awaiting final initialization", pick this machine, appliance-one.'
+    'with this, four rows of four groups, and tick its box:$' "${FP_AUTH_ROWS[@]}" '' 'Then, under "Appliances waiting", pick this machine, appliance-one.'
 # The code's screen in the page's order, top to bottom: open the page, compare the
 # fingerprint and tick its box, pick the appliance, name, code, button. Each line is
 # found on its own, so the list is in the page's order, not the file's.
 cs=""
-for pat in '^In Weaver Web, open the page' '^Compare the pane' '^      8f3a' '^Then, under "Appliances' '^Type the agent' '^      HWX5R' '^Then press "Finalize'; do
+for pat in '^In Weaver Web, open the page' '^Compare the fingerprint' '^      8f3a' '^Then, under "Appliances' '^Type the agent' '^      HWX5R' '^Then press "Pair"'; do
     n=$(grep -nE -m1 -- "$pat" "$T/clean-pass.txt" | cut -d: -f1); cs+="${n:-0} "
 done
 [[ " $cs" != *" 0 "* ]] && [ "$cs" = "$(tr ' ' '\n' <<<"$cs" | grep . | sort -n | tr '\n' ' ')" ] \
@@ -2391,7 +2390,7 @@ world pi; echo hang >"$S/w/pi/web/pair-outcomes"
 ( set -m
   walk root pi pair-interrupted "Ctrl-C at the pairing code, while the call waits for it to be entered." < <(printf %s "$DISKS$PAIR") &
   j=$!
-  for i in $(seq 100); do grep -q '^This screen goes on by itself once the pairing is finalized\.$' "$T/pair-interrupted.txt" 2>/dev/null && [ -s "$S/w/pi/pair-pid" ] && break; sleep 0.1; done
+  for i in $(seq 100); do grep -q '^This screen goes on by itself once this machine is paired\.$' "$T/pair-interrupted.txt" 2>/dev/null && [ -s "$S/w/pi/pair-pid" ] && break; sleep 0.1; done
   kill -INT -- "-$j"; wait "$j"; echo "$?" >"$S/w/pi/walk-rc" )
 # A walk that outlived the interrupt waits out the call, which ends by itself, so the
 # call's end below is read only where the interrupt ended the walk at the code.
@@ -2411,7 +2410,7 @@ world pk; echo hang >"$S/w/pk/web/pair-outcomes"
 ( set -m
   walk root pk pair-killed "The walk is killed outright at the pairing code, while the call waits for it to be entered." < <(printf %s "$DISKS$PAIR") &
   j=$!
-  for i in $(seq 100); do grep -q '^This screen goes on by itself once the pairing is finalized\.$' "$T/pair-killed.txt" 2>/dev/null && [ -s "$S/w/pk/pair-pid" ] && break; sleep 0.1; done
+  for i in $(seq 100); do grep -q '^This screen goes on by itself once this machine is paired\.$' "$T/pair-killed.txt" 2>/dev/null && [ -s "$S/w/pk/pair-pid" ] && break; sleep 0.1; done
   kill -KILL -- "-$j"; wait "$j" )
 pp=$(cat "$S/w/pk/pair-pid" 2>/dev/null)
 if [ -n "$pp" ] && alive "$pp"; then ok "W7: a walk killed outright leaves the call waiting for the code"
@@ -2484,7 +2483,7 @@ rc=$(rc_of walk root p2 pair-expired-stop "The code expires, and the person stop
 want "W7: after an expired code the person may stop" pair-expired-stop 1 "$rc" 'Setup stopped before pairing' 'Type weaver-setup to pair later'
 untouched p2 && ok "  and nothing moves" || bad "an expired pairing moved something"
 world pm; printf 'refused:code_missed\npaired\n' >"$S/w/pm/web/pair-outcomes"
-rc=$(rc_of walk root pm pair-code-missed "The code is entered wrong three times on New agent (code_missed); the person asks for a new one." < <(printf %s "$DISKS$PAIR"$'\n\n'))
+rc=$(rc_of walk root pm pair-code-missed "The code is entered wrong three times on the page (code_missed); the person asks for a new one." < <(printf %s "$DISKS$PAIR"$'\n\n'))
 want "W7: a code entered wrong three times offers a new one, as after expired" pair-code-missed 0 "$rc" \
     '^The code was entered wrong three times, so it no longer works\.$' 'Press Enter for a new code' 'Weaver Web paired this machine'
 [ "$(grep -c '^dialed ' "$S/w/pm/calls")" = 2 ] && ok "  and the new code is a new call" || bad "code_missed: the calls"
@@ -2504,9 +2503,9 @@ block "  format_refused says no survey version it reads was found, which holds f
     "Weaver Web found no survey version it reads in this machine's survey." \
     'Check which survey version this Weaver Web reads. The survey is in /etc/weaver/survey.json. Then type weaver-setup.'
 block "  a word the walk does not know, code_misses among them, takes the last branch" pair-refused-code_misses 'The code is good for' \
-    'This screen goes on by itself once the pairing is finalized.' '' 'Weaver Web refused the pairing.' 'The page "New agent" in Weaver Web says why. Then type weaver-setup.'
-block "  setup_closed sends the operator to the page New agent, which says why" pair-refused-setup_closed 'The code is good for' \
-    'This screen goes on by itself once the pairing is finalized.' '' 'Weaver Web did not take this pairing.' 'The page "New agent" in Weaver Web says why. Then type weaver-setup.'
+    'This screen goes on by itself once this machine is paired.' '' 'Weaver Web refused the pairing.' 'The page "Make an agent" in Weaver Web says why. Then type weaver-setup.'
+block "  setup_closed sends the operator to the page Make an agent, which says why" pair-refused-setup_closed 'The code is good for' \
+    'This screen goes on by itself once this machine is paired.' '' 'Weaver Web did not take this pairing.' 'The page "Make an agent" in Weaver Web says why. Then type weaver-setup.'
 ! grep -qE 'pairing page|past its pairing step' "$T"/pair-refused-*.txt && ok "  and no refusal sends the operator to a setup's pairing page" \
     || bad "a refusal sends the operator to a setup's pairing page"
 world p3; printf 'unreachable\npaired\n' >"$S/w/p3/web/pair-outcomes"
@@ -2585,7 +2584,7 @@ rm -f "$S/w/p12/web/adopt-refuses"
 rc=$(rc_of walk root p12 resumed-after-pairing "The walk again, once the refusal is cleared: it goes on after the pairing." </dev/null)
 want "W7: a machine paired before goes on after the pairing, asking nothing" resumed-after-pairing 0 "$rc" 'Weaver Web paired this machine before, as the agent first' \
     '^The survey of this machine, /etc/weaver/survey\.json, reached Weaver Web with the pairing\.$' \
-    '^In Weaver Web, pick the agent.s model and press Confirm\.$' '== Done =='
+    '^In Weaver Web, pick the agent.s model and press "Use this model"\. Pick its cards and press "Use this placement"\. Then press "Build it"\.$' '== Done =='
 [ "$(grep -c '^dialed ' "$S/w/p12/calls")" = 1 ] && ok "  and it does not pair again" || bad "a paired-before machine paired again"
 [ "$(grep -c '^models_dir = "/mnt/weaver/models"$' "$S/w/p12/root/etc/weaver-web/connectors/first/admin/admin-con.toml")" = 1 ] \
     && ok "  and the config laid on the walk again names models_dir from the record" || bad "models_dir on a resumed walk"
@@ -2773,16 +2772,16 @@ grep -q 'admin-con.toml: more than 64 KiB' "$S/w/cxbig/root/var/lib/weaver-setup
     || bad "the model step's calls: $(grep -E "^(admin-con setup|systemctl (stop|start|restart) -- $U1)" "$C/calls" | tr '\n' '|')"
 n2=$(grep -n '^== The model ==$' "$T/clean-pass.txt" | cut -d: -f1)
 n1=$(awk -v n="$n2" 'NR < n && /^The management link to Weaver Web is up/ { k = NR } END { print k }' "$T/clean-pass.txt")
-n3=$(grep -n '^If Weaver Web says the move failed or ended, press Confirm there again, and it resumes\.$' "$T/clean-pass.txt" | cut -d: -f1)
+n3=$(grep -n '^If Weaver Web says the move failed or ended, press "Build it" there again, and it resumes\.$' "$T/clean-pass.txt" | cut -d: -f1)
 n4=$(grep -n '^== Done ==$' "$T/clean-pass.txt" | cut -d: -f1)
 [ -n "$n1" ] && [ -n "$n2" ] && [ -n "$n3" ] && [ -n "$n4" ] && [ "$n1" -lt "$n2" ] && [ "$n2" -lt "$n3" ] && [ "$n3" -lt "$n4" ] \
-    && ok "  and the model step comes after the link is admitted, and ends on Confirm again before Done" || bad "the model step's place: $n1 $n2 $n3 $n4"
+    && ok "  and the model step comes after the link is admitted, and ends on the button pressed again before Done" || bad "the model step's place: $n1 $n2 $n3 $n4"
 lacks "  and asks for no Enter" clean-pass 'press Enter here'
 lacks "  and says no pull and no pause of the link" clean-pass 'pauses while the model|Each file.s line|SHA-256 checked'
 [ "$(stat -L -c %a "$C/root/mnt/weaver/models")" = 755 ] && grep -qx "$C/root/mnt/weaver/models weaver-admincon" "$C/owners" \
     && ok "  and the models disk stands admin-con's account's, 0755, for the transfer" || bad "the models disk at the end: $(grep models "$C/owners") $(stat -L -c %a "$C/root/mnt/weaver/models")"
 want "W9: a paired machine's second run says the model moves at Confirm, after the link" second-run-stop 0 0 \
-    '^In Weaver Web, pick the agent.s model and press Confirm\.$' '^If Weaver Web says the move failed or ended, press Confirm there again, and it resumes\.$'
+    '^In Weaver Web, pick the agent.s model and press "Use this model"\. Pick its cards and press "Use this placement"\. Then press "Build it"\.$' '^If Weaver Web says the move failed or ended, press "Build it" there again, and it resumes\.$'
 lacks "  and asks for no Enter" second-run-stop 'press Enter here'
 world p13; touch "$S/w/p13/survey-fails"
 rc=$(rc_of walk root p13 refused-survey "The survey cannot read the machine." < <(printf %s "$DISKS"))
@@ -2829,19 +2828,17 @@ asked() {
 agent_world ag1
 rc=$(rc_of walk root ag1 agent-made "Confirm stands, and root runs the walk." WEAVER_ADMIN_CONFIG=/elsewhere/admin WEAVER_STACK_RECORD=/elsewhere/stack </dev/null)
 want "The agent: Confirm standing, the agent is made, the link is left as it is, and validate's answer is shown" agent-made 0 "$rc" \
-    '^== The agent ==$' '^Once you press Confirm in Weaver Web, setup sets up the agent from what you confirmed\.$' \
+    '^== The agent ==$' '^Once the model is on this machine, setup sets up the agent from what you chose in Weaver Web\.$' \
     '^Weaver Web confirmed the agent.s setup\.$' '^The agent.s folder goes on the state disk, at /mnt/weaver/state\.$' \
     '^Setup runs create-agent\.sh, which makes the agent.s accounts and its folder\. This takes a minute\.$' \
     '^create-agent\.sh ended with 0\. Its last words:$' '^  Made first\.$' \
-    '^Setup leaves the management link as it is, so the model.s move that Confirm started goes on\.$' \
-    '^The agent.s grants show in Weaver Web at the link.s next hello, or when you press "Read the grants again" there\.$' \
-    '^Weaver Web refuses that press while the model moves, so press it once the move is done\.$' \
+    '^Weaver Web finds the agent by itself, in about a minute, and then checks its model\.$' \
+    '^If its page says that a part failed, press the button there again\.$' \
     '^The agent first is set up\.$' '^Setup runs once on a paired machine, so it stops here\.$'
 block "The agent: the weaver-admin service is looked at once create-agent.sh has ended, then the link's words, then validate's answer for a new agent with what it means" agent-made '^  Made first\.$' \
     'The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.' \
-    "Setup leaves the management link as it is, so the model's move that Confirm started goes on." \
-    "The agent's grants show in Weaver Web at the link's next hello, or when you press \"Read the grants again\" there." \
-    'Weaver Web refuses that press while the model moves, so press it once the move is done.' \
+    'Weaver Web finds the agent by itself, in about a minute, and then checks its model.' \
+    'If its page says that a part failed, press the button there again.' \
     'Setup asked weaver-admin to validate the agent first. It answers config_invalid, naming loop: the agent has no loop yet.' \
     "A new agent answers so. Its state and its loop come from Weaver Web's pages." 'The agent first is set up.'
 lacks "  and no wait for the link follows" agent-made 'Setup waits up to'
@@ -2916,10 +2913,10 @@ grep -qx 'validate=state-schema' "$S/w/ag-ask/root$V/made" && ok "  and the reco
 # busy refusal are each waited on, then the choices come, at the person's Enter. The
 # console's input is a pipe here, which neither create-agent.sh nor weaver-admin reads.
 agent_world ag3; printf '%s\n' "$D_NONE" "$D_NONE" '3 {"event":"unreachable"}' '4 {"event":"refused","reason":"busy"}' "$D_OK" >"$S/w/ag3/web/describe"
-rc=$(rc_of walk root ag3 agent-wait "Weaver Web has no Confirm at two asks, does not answer one, is busy at one, and has Confirm at the fifth." < <(printf '\n\n\n\ntyped at the console\n'))
+rc=$(rc_of walk root ag3 agent-wait "Weaver Web has no choices at two asks, does not answer one, is busy at one, and has them at the fifth." < <(printf '\n\n\n\ntyped at the console\n'))
 want "The agent: before Confirm the walk says so and asks again" agent-wait 0 "$rc" \
-    '^Weaver Web has no Confirm for this agent yet\. Setup asks again every 15 seconds, or at once when you press Enter\.$' '^The agent first is set up\.$'
-[ "$(calls ag3 'admin-con setup describe ')" = 5 ] && [ "$(grep -c '^Weaver Web has no Confirm' "$T/agent-wait.txt")" = 1 ] \
+    '^The agent.s model is not in place yet\. Setup asks again every 15 seconds, or at once when you press Enter\.$' '^The agent first is set up\.$'
+[ "$(calls ag3 'admin-con setup describe ')" = 5 ] && [ "$(grep -c '^The agent.s model is not in place yet' "$T/agent-wait.txt")" = 1 ] \
     && ok "  and asks five times, and says once that it waits for Confirm" || bad "The agent: the asks while waiting: $(calls ag3 'admin-con setup describe ')"
 want "The agent: an ask Weaver Web does not answer is asked again" agent-wait 0 "$rc" \
     '^Weaver Web did not answer\. Setup asks again every 15 seconds, or at once when you press Enter\.$'
@@ -2931,7 +2928,7 @@ n1=$(grep -n '^admin-con setup describe ' "$S/w/ag3/calls" | tail -n 1 | cut -d:
 grep -qx 'weaver-admin as=root validate first stdin=/dev/null WEAVER_ADMIN_CONFIG=unset' "$S/w/ag3/calls" && ok "  and weaver-admin reads /dev/null too" || bad "The agent: weaver-admin's standard input: $(grep '^weaver-admin ' "$S/w/ag3/calls")"
 agent_world ag4; printf '%s\n' "$D_NONE" >"$S/w/ag4/web/describe"
 rc=$(rc_of walk root ag4 agent-wait-ends "No Confirm, and the console's input ends." </dev/null)
-want "The agent: a wait whose input ends stops, and says how to wait again" agent-wait-ends 1 "$rc" '^Setup stopped waiting for Confirm\.$' '^Type weaver-setup to wait again\.$'
+want "The agent: a wait whose input ends stops, and says how to wait again" agent-wait-ends 1 "$rc" '^Setup stopped waiting for the agent.s model\.$' '^Type weaver-setup to wait again\.$'
 [ "$(asked ag4)" = "1 0 0 0" ] && [ ! -e "$S/w/ag4/root$V/making" ] && [ ! -e "$S/w/ag4/root$V/made" ] && [ ! -e "$S/w/ag4/root/etc/weaver/admin" ] \
     && ok "  and nothing is made, started or recorded" || bad "The agent: a wait that ended made or recorded: $(asked ag4)"
 agent_world ag6; printf '%s\n' "0 ${DESC/\"first\"/\"second\"},$CHOSEN}" >"$S/w/ag6/web/describe"
@@ -3049,7 +3046,7 @@ sed -i 's/^agent=Agent1$/agent=admin1/' "$S/w/agn/root$V/paired"; : >"$S/w/agn/u
 rc=$(rc_of walk_more root agn agent-name "The walk again: the machine is paired under a reserved word." </dev/null)
 want "The agent: a paired name that is a reserved word stops the walk as well" agent-name 1 "$rc" \
     '^This machine is paired as the agent admin1, a name create-agent\.sh does not take, so setup cannot set the agent up\.$'
-lacks "  and the operator is not told to press Confirm, which would start the model's move" agent-name '== The model ==|press Confirm|== The agent =='
+lacks "  and the operator is not told to press the button that would start the model's move" agent-name '== The model ==|Build it|== The agent =='
 [ "$(calls agn 'admin-con setup describe ') $(calls agn 'create-agent ') $(calls agn 'weaver-admin ')" = "0 0 0" ] && [ ! -e "$S/w/agn/root$V/making" ] \
     && ok "  and neither asks Weaver Web nor runs create-agent.sh" || bad "The agent: a name create-agent.sh does not take went on: $(grep -c . "$S/w/agn/calls") calls"
 
@@ -3087,9 +3084,9 @@ want "The agent: a record of the files that is damaged stops the step, and says 
 agent_world ag-linkdown; echo linkdown >"$S/w/ag-linkdown/create"
 rc=$(rc_of walk root ag-linkdown agent-link-down "The management link's service ends while create-agent.sh runs." </dev/null)
 want "The agent: a link that does not run once the agent is made is said" agent-link-down 0 "$rc" \
-    "^The management link's service, weaver-web-admin-con@first\\.service, is not running now, so no model moves and Weaver Web cannot reach the agent\\.$" \
+    "^The management link's service, weaver-web-admin-con@first\\.service, is not running now, so Weaver Web cannot reach the agent\\.$" \
     '^Type weaver-setup again once this run has ended, and setup starts it\.$' '^The agent first is set up\.$'
-lacks "  and no move is said to go on" agent-link-down 'Confirm started goes on|grants show'
+lacks "  and Weaver Web is not said to find the agent" agent-link-down 'finds the agent by itself'
 [ "$(asked ag-linkdown)" = "1 1 0 1" ] && ok "  and the link is not started" || bad "The agent: a link that does not run: $(asked ag-linkdown)"
 
 # create-agent.sh's endings, as its exit trap and its refusals end it.
@@ -3223,11 +3220,10 @@ grep -qx 'outcome=made' "$S/w/ag15/root$V/making" && grep -qx 'exit=0' "$S/w/ag1
 rc=$(rc_of walk root ag15 agent-validate-again "The walk again: validate answers as a new agent owes." </dev/null)
 want "The agent: a rerun after the agent was made goes on at validate, saying again what is said of the link" agent-validate-again 0 "$rc" \
     '^Setup made the agent first before, and stopped before its last step\. Setup goes on from there\.$' \
-    '^Setup leaves the management link as it is, so the model.s move that Confirm started goes on\.$' \
-    '^The agent.s grants show in Weaver Web at the link.s next hello, or when you press "Read the grants again" there\.$' \
-    '^Weaver Web refuses that press while the model moves, so press it once the move is done\.$' \
+    '^Weaver Web finds the agent by itself, in about a minute, and then checks its model\.$' \
+    '^If its page says that a part failed, press the button there again\.$' \
     '^The agent first is set up\.$'
-lacks "  and asks Weaver Web nothing" agent-validate-again 'Once you press Confirm|Weaver Web confirmed'
+lacks "  and asks Weaver Web nothing" agent-validate-again 'Once the model is on|Weaver Web confirmed'
 [ "$(asked ag15)" = "1 1 0 2" ] && grep -qx 'confirmed=dt-0123456789abcdef' "$S/w/ag15/root$V/made" && grep -qx 'outcome=made' "$S/w/ag15/root$V/made" \
     && ok "  and runs no create-agent.sh and starts no link, and the record made keeps the first run's identity and outcome" || bad "The agent: the rerun at validate: $(asked ag15) $(cat "$S/w/ag15/root$V/made" 2>&1 | tr '\n' ' ')"
 agent_world ag16; printf '%s\n' '1 {"kind":"config_invalid","field":"declaration"}' >"$S/w/ag16/validate"
@@ -3738,6 +3734,30 @@ laid=$(grep -hvE '^##' "${TX[@]}" | grep -inwE 'lay|laid|laying' | head)
 # Every printed sentence ends at a full stop, a question or a colon: no semicolon.
 semi=$(grep -hvE '^##' "${TX[@]}" | grep -F ';' | head)
 [ -z "$semi" ] && ok "no printed line holds a semicolon" || { bad "a printed line holds a semicolon:"; sed 's/^/      | /' <<<"$semi"; }
+# The names of Weaver Web's pages and buttons stand once each, in the walk's one list, so
+# one edit follows a page that is renamed. Every other line takes a name from the list: no
+# line holds one of two words or more, or tells the person to press or open a name typed
+# in place. No printed line says Confirm, which no page of the Workbench shows.
+walk=$ROOT/walk/weaver-setup; twice=
+while IFS= read -r name; do
+    [ "$(grep -cF -- "$name" "$walk")" = 1 ] || twice+="$name; "
+done < <(sed -nE 's/^PAGE_[A-Z]+="([^$"]* [^$"]*)"$/\1/p' "$walk")
+[ "$(grep -cE '^PAGE_[A-Z]+=' "$walk")" -ge 10 ] && [ -z "$twice" ] \
+    && ok "the names of Weaver Web's pages stand in one place in the walk" || bad "a page's name stands elsewhere too, or the list is gone: $twice"
+typed=$(grep -nE '^[^#]*(press|page|step|under|in) \\"[^$]' "$walk" | head)
+[ -z "$typed" ] && ok "every page and button the walk names comes from the list" || { bad "a name typed in place:"; sed 's/^/      | /' <<<"$typed"; }
+old=$(grep -hvE '^##' "${TX[@]}" | grep -E 'Confirm|New agent|awaiting final|Finalize|SSH session' | sort -u | head)
+[ -z "$old" ] && ok "no printed line holds a name of the older pages" || { bad "a name of the older pages printed:"; sed 's/^/      | /' <<<"$old"; }
+# page-names.sh, over a checkout made here: all there is 0, one renamed is 1 and named, and
+# a folder with no Workbench is 2.
+pn=$S/web/src/surfaces; mkdir -p "$pn/templates" "$pn/setup"
+sed -nE '/^PAGE_AGENT/d; s/^PAGE_[A-Z]+="([^$"]*)"$/<b>\1<\/b>/p' "$walk" >"$pn/templates/workbench_pair.html"; : >"$pn/setup/workbench.rs"
+bash "$ROOT/tests/page-names.sh" "$S/web" >"$S/names" 2>&1; rc=$?
+sed -i 's/Build it/Make it/' "$pn/templates/workbench_pair.html"
+said=$(bash "$ROOT/tests/page-names.sh" "$S/web" 2>&1); rc2=$?
+bash "$ROOT/tests/page-names.sh" "$S/none" >/dev/null 2>&1; rc3=$?
+[ "$rc $rc2 $rc3" = "0 1 2" ] && [ "$(grep '^missing' <<<"$said")" = 'missing  Build it (PAGE_BUILD)' ] \
+    && ok "page-names.sh: a button renamed in Weaver Web is named" || bad "page-names.sh: exits $rc $rc2 $rc3: $said"
 # No transcript holds a control character but the newline: no escape and no carriage
 # return reaches the console, where it would move the cursor over earlier lines (point 3
 # of the walk at the console, 2026-11-28).
