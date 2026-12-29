@@ -102,7 +102,7 @@ Type its address on the management network, with no prefix such as /24,
 or its address and port as Weaver Web shows them, such as 192.0.2.5:7443.
 Weaver Web's address: weaver-web.example:7443
 
-Weaver Web lists this machine under "Appliances awaiting final initialization" by the name typed here. Every appliance starts with the same one, so give this machine its own.
+Weaver Web lists this machine under "Appliances waiting" by the name typed here. Every appliance starts with the same one, so give this machine its own.
 Type this machine's name (letters, digits, dot, underscore and dash): appliance-one
 
 Setup calls Weaver Web at weaver-web.example, port 7443, from 192.0.2.10.
