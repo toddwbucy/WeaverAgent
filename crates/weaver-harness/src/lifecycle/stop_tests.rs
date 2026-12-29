@@ -24,14 +24,14 @@ fn entered(tag: &str) -> (Entered, crate::scratch::Scratch) {
     (entered, dir)
 }
 
-fn run(entered: &mut Entered) -> &mut Run {
+pub(super) fn run(entered: &mut Entered) -> &mut Run {
     match &mut entered.harness.state {
         ChannelState::Entered(run) => run,
         _ => panic!("the agent stays loaded"),
     }
 }
 
-fn pid(entered: &mut Entered) -> nix::unistd::Pid {
+pub(super) fn pid(entered: &mut Entered) -> nix::unistd::Pid {
     run(entered).loop_arm.as_ref().expect("a loop stands").pid()
 }
 
@@ -55,7 +55,7 @@ fn bound_the_pass(entered: &mut Entered, pass: Duration) {
             &wires,
             crate::loop_relay::Bounds {
                 pass,
-                ..crate::loop_relay::Bounds::contract()
+                ..crate::loop_relay::Bounds::contract(run.loop_decodes)
             },
         )
     };
@@ -63,7 +63,7 @@ fn bound_the_pass(entered: &mut Entered, pass: Duration) {
 }
 
 /// One frame served through the gate's wake, and the line the dialer reads.
-fn say(entered: &mut Entered, ordinal: u64, text: &str) -> serde_json::Value {
+pub(super) fn say(entered: &mut Entered, ordinal: u64, text: &str) -> serde_json::Value {
     say_beside(entered, ordinal, text, &mut None)
 }
 
@@ -126,11 +126,11 @@ fn stop() -> LifecycleDirective {
     }
 }
 
-fn of<'a>(events: &'a [serde_json::Value], kind: &str) -> Vec<&'a serde_json::Value> {
+pub(super) fn of<'a>(events: &'a [serde_json::Value], kind: &str) -> Vec<&'a serde_json::Value> {
     events.iter().filter(|e| e["kind"] == kind).collect()
 }
 
-fn cases(events: &[serde_json::Value]) -> Vec<&str> {
+pub(super) fn cases(events: &[serde_json::Value]) -> Vec<&str> {
     of(events, "fault")
         .iter()
         .map(|e| e["payload"]["case"].as_str().expect("a case"))
