@@ -478,6 +478,10 @@ pub(crate) const ADAPTER_REFUSED: &str = "the loop named an adapter this agent d
 /// (`weaver-gate-world-contract` section 3).
 const LOOP_FAILED: &str = "the agent's loop failed";
 
+/// The stopped close of a turn whose answer no message to the gate carries
+/// (`weaver-gate-world-contract` section 3).
+const ANSWER_TOO_LONG: &str = "the answer is too long to send in one message";
+
 /// The refusal of a message that found no loop and whose fresh copy did not
 /// start (`weaver-gate-world-contract` section 3).
 const LOOP_NOT_STARTED: &str = "the agent's loop did not start";
@@ -1903,21 +1907,21 @@ impl Harness {
         let (response, answered) = close_of(&response, &exchange);
         let reply = crate::authorship::crossing(&exchange);
         // None where the gate died in the turn and its death is met already.
-        let sent = run.gate.as_ref().map(|gate| {
-            gate.channel.send(&OrganEnvelope {
-                exchange,
-                position: Position::Close,
-                payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(
-                    response.as_bytes(),
-                )),
-            })
-        });
+        let carried = |close: &str| OrganEnvelope {
+            exchange: exchange.clone(),
+            position: Position::Close,
+            payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(close.as_bytes())),
+        };
+        let mut sent = run
+            .gate
+            .as_ref()
+            .map(|gate| gate.channel.send(&carried(&response)));
         // **A reply that could not be handed to the gate has its end**
         // (`weaver-coordinator-Spec` section 6.2, REPLY-ENDED), written before
         // the gate's death is met here. Latched on a failure (#116), read at
         // the next wake.
         let sent_whole = matches!(sent, Some(Ok(())));
-        if let (Some(turn), Some(exchange)) = (answered, reply)
+        if let (Some(turn), Some(exchange)) = (answered.clone(), reply)
             && !kept_as_sent(run, sent_whole, exchange.ordinal, &turn, frame.dialer)
         {
             let _ = run.author.author(
@@ -1932,6 +1936,16 @@ impl Harness {
                     report: None,
                 })),
             );
+        }
+        // **An answer too long for one message is told in words**
+        // (`weaver-gate-world-contract` section 3): the turn closed and the
+        // record holds the answer, so the run serves on.
+        if matches!(sent, Some(Err(ChannelFault::Truncated { .. })))
+            && let (Some(turn), Some(gate)) = (answered, run.gate.as_ref())
+        {
+            let named = Some((&TurnKey(turn), &run_ref));
+            let close = render_close("stopped", "reason", ANSWER_TOO_LONG, named);
+            sent = Some(gate.channel.send(&carried(&close_of(&close, &exchange).0)));
         }
         let (Some(sent), Some(gate)) = (sent, run.gate.as_ref()) else {
             return Ok(());
