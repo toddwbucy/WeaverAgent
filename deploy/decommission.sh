@@ -1724,16 +1724,21 @@ else:
 PY
 purge_record() { python3 -I -c "$PURGE_RECORD_PY" "$RECORD_PARENT" "$RECORD_DIR_NAME" "$@"; }
 # **path_identity PATH: what a path is, beyond its name** (#140): its device,
-# inode, owner uid and birth time (0 where the filesystem keeps none), read
-# without following a final link. Device and inode alone are reused once a path
-# is gone; a replacement made by another owner, or at another second, differs.
-path_identity() { stat -c '%d:%i:%u:%W' -- "$1" 2>/dev/null; }
+# inode, owner uid and birth time to the nanosecond (0 where the filesystem
+# keeps none), read without following a final link. Device and inode alone are
+# reused once a path is gone; a replacement made by another owner, or at another
+# time, differs.
+path_identity() { LC_ALL=C stat -c '%d:%i:%u:%.9W' -- "$1" 2>/dev/null; }
+# **same_object RECORDED NOW: whether the two identities are one object's**. A
+# record written before 2026-12-29 holds the birth time in whole seconds (#961),
+# and it is compared in whole seconds, so a purge begun then can still end.
+same_object() { [ -n "$1" ] && { [ "$1" = "$2" ] || [ "$1" = "${2%.*}" ]; }; }
 # **held_is PATH: whether PATH is still the object root's record held**, the
 # identity read now equal to the one recorded when the purge judged it.
 held_is() {
   local now
   now=$(path_identity "$1") || return 1
-  [ -n "${HELD["$1"]:-}" ] && [ "${HELD["$1"]}" = "$now" ]
+  same_object "${HELD["$1"]:-}" "$now"
 }
 # **load_held: the identities root's record holds, by name** (#140): a line's
 # name is everything after its identity, blanks and all. Paths and roots are
@@ -1787,7 +1792,7 @@ rerun_unchanged() {
         find "$p" -mindepth 1 -maxdepth 1 -print0 > "$scan" || { rm -f -- "$scan"; printf '%s, whose entries cannot be read\n' "$p"; return 1; }
         while IFS= read -r -d '' entry; do
           now=$(path_identity "$entry" || true)
-          [ -n "${HELD_ENTRY["$entry"]:-}" ] && [ "${HELD_ENTRY["$entry"]}" = "$now" ] \
+          same_object "${HELD_ENTRY["$entry"]:-}" "$now" \
             || { rm -f -- "$scan"; printf '%s in %s, which is not what this purge judged there\n' "$entry" "$p"; return 1; }
         done < "$scan" ;;
       "user "*)

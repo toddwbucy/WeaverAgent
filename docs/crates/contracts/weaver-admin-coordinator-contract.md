@@ -286,8 +286,8 @@ points an `install-state` from S0d first recovers from an ended run are that rec
 published before the `Seeding` run stands, as a `load` from S0d publishes them, and
 stand whatever the run then answers (`weaver-admin-Spec` section 6).
 
-**Specified, not yet built:** a `Seeding` run writes no changes file, and ends in a save
-point of its own (`weaver-state-Spec` section 3.1).
+**A `Seeding` run writes no changes file**, and ends in a save point of its own
+(`weaver-state-Spec` section 3.1).
 
 **A tables-form `Seeding` enter installs the nine tables alone**, on the operator's
 ruling of 2026-12-16 at 03:49 UTC (OPEN-10), stood by admin's `install-tables`
@@ -813,9 +813,10 @@ one, and the intent to stop. Admin never writes the trace: it hands these facts 
 harness, the single writer, as it hands the declaration's digest, and its own act
 records the same way, queued and handed at the next enter (section 3).
 
-**Specified, not yet built:** after a crash the state member lands its changes file
-over the save point that this lineage names (`weaver-state-Spec` section 3.1). The
-reset is still named, and the `load` event says which run's
+**`land_changes` on the enter says whether the state member lands what the last run did
+not save**, over the save point that this lineage names, or over an empty store where it
+names none (`weaver-admin-Spec` section 4, `weaver-state-Spec` section 3.1). It is
+always present. The reset is still named, and the `load` event says in `changes` whose
 changes were landed and how many.
 
 **Admin guarantees** that the trace sink handle it passes is a connection to the

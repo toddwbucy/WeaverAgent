@@ -476,6 +476,7 @@ pub(super) fn enter_over(seating: Seating<'_>) -> Entered {
         schema: None,
         acts: None,
         conversations: Vec::new(),
+        land_changes: false,
     };
     let mut payload = payload;
     let acts_memfd = acts.map(|records| {

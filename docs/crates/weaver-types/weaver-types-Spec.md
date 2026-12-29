@@ -1608,7 +1608,7 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `state.append`, `state.change`, `state.remove`, `state.clear` and `state.filtered`,
   naming `rule.<n>.kind`
   (`state-management-spec-16` TF-RULE and TF-WRITE). **`TRACE_KINDS` is the trace's
-  vocabulary as the floor holds it**, the thirty-eight spellings of `weaver-trace-Spec`
+  vocabulary as the floor holds it**, the thirty-nine spellings of `weaver-trace-Spec`
   section 3: `load`, `unload`, `session.closed`, `turn.started`, `turn.closed`,
   `flush`, `elision`, `refusal`, `message.system`, `message.user`,
   `message.assistant`, `message.tool_result`, `tool.call.started`,
@@ -1616,8 +1616,8 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `model.measurement`, `model.context`, `classify.request`, `classify.output`,
   `recall`, `message.restored`, `score`, `save_point`, `model.unrecovered_call`,
   `loop.ask`, `state.write`, `admin.act`, `turn.path`, `match`, `state.clear`,
-  `state.append`, `conversation.set`, `state.filtered`, `state.change` and
-  `state.remove`. Weaver Web checks a rule
+  `state.append`, `conversation.set`, `state.filtered`, `state.change`,
+  `state.remove` and `reply.ended`. Weaver Web checks a rule
   against this list before it lays one. The floor links no trace crate, so a test in
   `weaver-coordinator`, which links both, pins the list to the trace's kinds, and the
   harness judges each rule's kind again at the enter (`weaver-coordinator-Spec` section
@@ -2253,7 +2253,7 @@ digits, `.`, `_` and `-`, the rule of `set_conversation`'s name, and any other v
 either form**: an object with a `delivered` member and no other is the report, which
 carries `run` and `exchange` and nothing else, and every other object is read as a
 request, so a line that mixes the two refuses. **Specified, not yet built:** the two
-members, `WorldLine` and the report. The parse is `TurnRequest::parse`, which refuses a
+members. The parse is `TurnRequest::parse`, which refuses a
 line that does not open an object before the typed decode, since serde reads a struct
 from an array by position and `["x","system"]` would otherwise read as a `system` line.
 Its refusal quotes serde's error text, which names an unknown member whole, through
@@ -2851,6 +2851,9 @@ Each enum spells its cases in snake case, and every struct refuses an unknown me
   carries is, and the floor's `conversation` module holds its grammar, the file's and
   the two lines' readers, and the bound: each line at most 127 bytes as the enter spells
   it, the member at most 8209.
+- **`land_changes`** on the enter says whether the load lands what the last run did not
+  save (`weaver-admin-Spec` section 4). It is required on the wire with no default, so
+  turns are never lost behind an absence.
 
   A declaration that does not parse is `ConfigInvalid` as the parse names it, one whose
   binding stands no declared table is `ConfigInvalid` naming `state-schema`, and a laid
@@ -3035,6 +3038,7 @@ pub struct EnterPayload {
     pub acts: Option<HandedActs>,
     pub schema: Option<CarriedSchema>,
     pub conversations: Vec<ConversationLine>,
+    pub land_changes: bool,
 }
 
 pub struct ConversationLine {
@@ -3344,15 +3348,15 @@ empty, as does `show`'s rung (0), the holder there being another invocation.
 **Four more cases join it on the same ruling, each one fact.** `InvocationInFlight` says
 another invocation holds this agent's invocation lock, so this one touched nothing, per
 `weaver-admin-Spec` section 3. `LockHolderUnknown` says the run lock was held and no
-process holding it could be found, the description having been carried where no
-descriptor table shows it, so no signal was sent. `WorkerWouldNotExit` says a
-constituent of the run still held the run lock after the unload's escalation, or a
-process of the agent's cgroup outlived the run end's kill bound (`weaver-admin-Spec`
-section 6.1, #111), so the agent was not reported unloaded. `Unanswered` says a stop's or an observation's answer
-did not arrive within its bound, at `stop`, at `show`, or at a `load` meeting a silent
-run, which never ends it, per `weaver-admin-Spec` section 3, so the run was left
-as it stands and the invocation lock released. None claims more than its fact, and each
-tells the caller to read the agent's state with the next `show`.
+process of the agent's scope holds it, so something outside the agent does and no signal
+was sent. `WorkerWouldNotExit` says a constituent of the run still held the run lock
+after the unload's escalation, or a process of the agent's cgroup outlived the run end's
+kill bound (`weaver-admin-Spec` section 6.1, #111), so the agent was not reported
+unloaded. `Unanswered` says a stop's or an observation's answer did not arrive within
+its bound, at `stop`, at `show`, or at a `load` meeting a silent run, which never ends
+it, per `weaver-admin-Spec` section 3, so the run was left as it stands and the
+invocation lock released. None claims more than its fact, and each tells the caller to
+read the agent's state with the next `show`.
 
 **`FaultReport` is two members, and the custody rule of apex section 5.2 is
 the whole argument for the split.** The `case` is what the harness itself
@@ -3801,6 +3805,7 @@ pub enum WorldRefusal {
     NoModel,
     NoLoop,
     PromptHole,
+    More,
     ReportOtherRun,
     ReportUnknown,
 }
@@ -3942,11 +3947,12 @@ here so a reader does not take the lifecycle arm as covering it.
 the record held neither. It names the exchange and the case, and never the line's text,
 which the reason sent back quotes in part. `unreadable` is a line that is neither a
 request nor a report, a `role` among them. `load_refused`, `no_model` and `no_loop` are
-the agent's state. `prompt_hole` stands beside the fault that names the hole.
+the agent's state. `prompt_hole` stands beside the fault that names the hole. `more` is
+the last that a run records (`weaver-coordinator-Spec` section 6.2).
 `report_other_run` and `report_unknown` are the refused reports
 (`weaver-coordinator-Spec` section 6.2, REPLY-ENDED). **`Lifecycle` carries `exchange`
 where the refusal answered a line**, the unload's refusals of waiting lines, and leaves
-it absent elsewhere. **Specified, not yet built:** the arm and the member.
+it absent elsewhere. **Specified, not yet built:** the two reports' cases.
 
 **The three arms before it are the seams that produce typed refusals**, per the
 inventory of 2026-08-22: the decode seam, the lifecycle seams which share

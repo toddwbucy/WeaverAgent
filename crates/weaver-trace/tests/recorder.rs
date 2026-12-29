@@ -115,6 +115,7 @@ fn started() -> Option<Payload> {
         source: None,
         loop_name: None,
         conversation: None,
+        exchange: None,
     }))
 }
 
@@ -138,6 +139,7 @@ fn elections() -> Payload {
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
         runner: None,
+        changes: None,
     }))
 }
 
@@ -268,10 +270,13 @@ fn structure_bytes_are_stream_bytes() {
     r.submit(event(
         Kind::TurnClosed,
         Some("t-1"),
-        Some(Payload::TurnClosed(TurnClose::Stopped {
-            reason: StopReason::Directive,
-            cause: Some(weaver_trace::Cause { uid: 1000 }),
-        })),
+        Some(Payload::TurnClosed(
+            TurnClose::Stopped {
+                reason: StopReason::Directive,
+                cause: Some(weaver_trace::Cause { uid: 1000 }),
+            }
+            .into(),
+        )),
     ))
     .unwrap();
     r.drain().unwrap();
@@ -452,10 +457,13 @@ fn turn_close_is_internally_tagged() {
         r.submit(event(
             Kind::TurnClosed,
             Some("t-1"),
-            Some(Payload::TurnClosed(TurnClose::Clean {
-                reply: reply.clone(),
-                reply_text: text.map(str::to_string),
-            })),
+            Some(Payload::TurnClosed(
+                TurnClose::Clean {
+                    reply: reply.clone(),
+                    reply_text: text.map(str::to_string),
+                }
+                .into(),
+            )),
         ))
         .unwrap();
     }
@@ -481,10 +489,13 @@ fn mismatched_payload_refuses() {
         .submit(event(
             Kind::Load,
             None,
-            Some(Payload::TurnClosed(TurnClose::Clean {
-                reply: None,
-                reply_text: None,
-            })),
+            Some(Payload::TurnClosed(
+                TurnClose::Clean {
+                    reply: None,
+                    reply_text: None,
+                }
+                .into(),
+            )),
         ))
         .unwrap_err();
     assert!(matches!(
@@ -1510,6 +1521,7 @@ fn the_load_carries_the_tee_election() {
             schema: None,
             turn_context: weaver_trace::TurnContext::Continuous,
             runner: None,
+            changes: None,
         }))),
     ))
     .unwrap();
@@ -1566,6 +1578,7 @@ fn a_declined_surprisal_election_is_written_down() {
             schema: None,
             turn_context: weaver_trace::TurnContext::Continuous,
             runner: None,
+            changes: None,
         }))),
     ))
     .unwrap();
@@ -2075,6 +2088,7 @@ fn the_load_names_its_loop_and_its_member() {
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
         runner: None,
+        changes: None,
     })
     .expect("renders");
     assert_eq!(rendered["state_member"], serde_json::json!(true));
@@ -2122,6 +2136,7 @@ fn the_load_names_its_loop_and_its_member() {
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
         runner: None,
+        changes: None,
     })
     .expect("renders");
     assert_eq!(
@@ -2189,6 +2204,7 @@ fn the_load_names_the_runner_where_granted() {
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
         runner,
+        changes: None,
     };
     let granted = serde_json::to_value(elections(Some(weaver_trace::RunnerIdentity {
         interpreter: "/nonexistent/python3".into(),
@@ -2249,6 +2265,7 @@ fn the_load_names_every_laid_loop() {
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
         runner: None,
+        changes: None,
     })
     .expect("renders");
     let loops = format!(

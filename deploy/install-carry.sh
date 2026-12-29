@@ -165,6 +165,8 @@ SET=$(realpath -e -- "$SET_ARG" 2>/dev/null) && [ -d "$SET" ] || die "the carry 
   || die "this script runs from $HERE, not from the deploy copy of the set it installs ($SET/deploy): run that set's own install-carry.sh"
 command -v python3 >/dev/null || die "no python3 on PATH, which the set's check needs"
 command -v ldd >/dev/null || die "no ldd on PATH, which the resolution check needs"
+refusal=$(selinux_tools_refusal)
+[ -z "$refusal" ] || die "$refusal"
 
 PREFIX=${WEAVER_PREFIX:-/opt/weaver}
 ADMIN_BASE=${WEAVER_ADMIN_CONFIG:-/etc/weaver/admin}
@@ -413,6 +415,16 @@ MADE=()
 # runs whatever the one before it met, and a path still standing after its
 # removal is printed, since a rerun refuses while the prefix's bin, lib or
 # deploy stands.
+#
+# **A signal runs the undo itself** (`leave`), and never leaves it to the EXIT
+# trap: a second signal, which a dropped connection sends, can arrive once
+# that trap has begun and before the undo holds signals, and an `exit` there
+# removed nothing.
+leave() {
+  undo
+  trap - EXIT
+  exit "$1"
+}
 undo() {
   local i p left=()
   trap '' INT TERM HUP
@@ -436,8 +448,8 @@ undo() {
   fi
 }
 trap undo EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
+trap 'leave 130' INT
+trap 'leave 143' TERM HUP
 # **make_dir DIR: DIR and each missing directory above it, root's, 0755**,
 # each one this run made named for the undo. A directory that stands is left
 # as it is, its mode included.
@@ -586,8 +598,8 @@ sudo mv -T -n -- "$RECORD" "$STACK" || true
 RECORD=""
 PLACED=0
 MADE=()
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
+trap 'leave 130' INT
+trap 'leave 143' TERM HUP
 
 # **The SELinux module, before the service**, so the service starts in its own
 # domain. The stack stands from here, so a refusal names it as installed.

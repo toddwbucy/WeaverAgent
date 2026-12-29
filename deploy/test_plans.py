@@ -1407,6 +1407,11 @@ elif name == 'sudo':
         assert file.is_relative_to(root), file
         sys.exit(subprocess.run(['/usr/bin/' + op, *rest[:-1], str(file)]).returncode)
     elif op in ('semodule', 'restorecon'): sys.exit(selinux_tool(op, rest))
+    elif op == 'sha256sum':
+        # Root's digest of a file under the fixture (deploy/selinux.sh).
+        file = pathlib.Path(mapped(rest[-1]))
+        assert file.is_relative_to(root), file
+        sys.exit(privileged([file], lambda: subprocess.run(['/usr/bin/sha256sum', '--', str(file)]).returncode))
     elif (op == 'test' and not identity and os.environ.get('FIXTURE_SELINUX') and rest[:1] == ['-e']
           and not pathlib.Path(mapped(rest[-1])).is_relative_to(root)):
         # **Root's look for a folder of ours** (label_selinux), a path of the
@@ -7921,10 +7926,11 @@ esac
                    + shell_function(text, "unload_verified") + shell_function(text, "await_unload")
                    + shell_function(text, "conclude_pending_unload")
                    + shell_function(text, "answered_state") + shell_function(text, "on_exit")
+                   + shell_function(text, "leave") + shell_function(text, "conclude")
                    + f'restore() {{ echo restore >> {calls}; }}\n'
                    + 'restore_rules() { :; }\n'
                    + 'COMPLETED=0 INSTALL_DONE=1 HELD_RULES=()\n'
-                   + "trap on_exit EXIT\ntrap 'exit 130' INT\n"
+                   + "trap on_exit EXIT\ntrap 'leave 130' INT\n"
                    + '( sleep 0.5; kill -INT $$ ) &\n'
                    + 'unload_verified m1\n')
         env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
@@ -7978,10 +7984,11 @@ esac
                            + shell_function(text, "unload_verified") + shell_function(text, "await_unload")
                            + shell_function(text, "conclude_pending_unload")
                            + shell_function(text, "answered_state") + shell_function(text, "on_exit")
+                   + shell_function(text, "leave") + shell_function(text, "conclude")
                            + f'restore() {{ echo restore >> {calls}; }}\n'
                            + 'restore_rules() { :; }\n'
                            + 'COMPLETED=0 INSTALL_DONE=1 HELD_RULES=()\n'
-                           + "trap on_exit EXIT\ntrap 'exit 130' INT\n"
+                           + "trap on_exit EXIT\ntrap 'leave 130' INT\n"
                            + injected
                            + 'unload_verified m1\n')
                 ran = subprocess.run(["bash", "-c", program], env=env,
@@ -8014,10 +8021,11 @@ esac
                    + shell_function(text, "unload_verified") + shell_function(text, "await_unload")
                    + shell_function(text, "conclude_pending_unload")
                    + shell_function(text, "answered_state") + shell_function(text, "on_exit")
+                   + shell_function(text, "leave") + shell_function(text, "conclude")
                    + f'restore() {{ echo restore >> {calls}; }}\n'
                    + 'restore_rules() { :; }\n'
                    + 'COMPLETED=0 INSTALL_DONE=1 HELD_RULES=()\n'
-                   + "trap on_exit EXIT\ntrap 'exit 130' INT\n"
+                   + "trap on_exit EXIT\ntrap 'leave 130' INT\n"
                    + 'mktemp() { command mktemp "$@"; kill -INT $$; }\n'
                    + 'sleep() { kill -INT $$; command sleep "$@"; return 130; }\n'
                    + 'unload_verified m1\n')
@@ -8028,6 +8036,45 @@ esac
         self.assertEqual(ran.returncode, 130, ran.stderr)
         self.assertEqual(calls.read_text().splitlines(), ["unload done", "restore"], ran.stderr)
         self.assertIn("the run is concluding; a signal now is held until the restore is done", ran.stderr)
+
+    def test_a_second_signal_as_the_run_ends_never_skips_the_conclusion(self):
+        """**A signal that arrives as the run ends leaves the conclusion
+        whole** (measured 2026-12-29 on a check that found the connector's rule
+        still held): a dropped connection sends two, and a command it killed
+        may already have ended the run under `set -e`. Here a HUP lands on the
+        first line of each function the ending runs through, before that
+        function holds signals, in each of the three scripts that put things
+        back. Each concludes exactly once. Perturbation: let the script's HUP
+        trap `exit` again, and the run leaves with nothing put back."""
+        concluded = self.root / "concluded"
+        for script, ends, shared, stand_ins in (
+                ("update-stack.sh", "on_exit", ["conclude", "conclude_pending_unload"],
+                 "COMPLETED=0 INSTALL_DONE=1 HELD_RULES=(one)\n"
+                 "restore() { :; }\nrestore_rules() { echo done >> \"$SAID\"; }\n"),
+                ("install-carry.sh", "undo", [],
+                 "PLACED=0 STAGING='' RECORD='' MADE=(one)\nsudo() { echo done >> \"$SAID\"; }\n"),
+                ("verify-lifecycle.sh", "on_exit", ["conclude", "restore_now"],
+                 "CREATED=0 LOGDIR='' RESTORE=(put_back)\nput_back() { echo done >> \"$SAID\"; }\n")):
+            text = (DEPLOY / script).read_text()
+            hangup = re.findall(r"^trap '([^']*)' (?:HUP|TERM HUP|INT TERM HUP)$", text, re.M)
+            self.assertTrue(hangup, script)
+            for start in ("kill -HUP $$; :", "false"):
+                for at in (ends, "leave", *shared[:1]):
+                    with self.subTest(script=script, start=start, at=at):
+                        concluded.unlink(missing_ok=True)
+                        program = ("set -euo pipefail\n" + stand_ins
+                                   + "".join(shell_function(text, name) for name in (ends, "leave", *shared))
+                                   + f"trap {ends} EXIT\ntrap '{hangup[-1]}' HUP\nSENT=''\nset -T\n"
+                                   + f"trap 'if [ -z \"$SENT\" ] && [ \"${{FUNCNAME[0]:-}}\" = {at} ]; "
+                                     "then SENT=1; kill -HUP $$; fi' DEBUG\n"
+                                   + start + "\necho went on\n")
+                        ran = subprocess.run(["bash", "-c", program], text=True, capture_output=True, timeout=30,
+                                             env={**{k: v for k, v in os.environ.items() if k != "BASH_ENV"},
+                                                  "SAID": str(concluded)})
+                        self.assertNotEqual(ran.returncode, 0, ran.stderr)
+                        self.assertNotIn("went on", ran.stdout)
+                        self.assertTrue(concluded.exists(), ran.stderr)
+                        self.assertEqual(concluded.read_text(), "done\n", ran.stderr)
 
     def unload_program(self, admin_text, prelude="", call="unload_verified m1"):
         """`unload_verified` and `await_unload` as the script defines them,
@@ -14934,7 +14981,7 @@ class ProgramCheckTests(unittest.TestCase):
         self.assertEqual(sorted((s, p) for s, p, _, _ in pc.GUARDED),
                          [("decommission.sh", "nvcc"), ("decommission.sh", "rustup"), ("selinux.sh", "make"),
                           ("selinux.sh", "restorecon"), ("selinux.sh", "restorecon"), ("selinux.sh", "rpm"),
-                          ("selinux.sh", "selinuxenabled"), ("selinux.sh", "selinuxenabled"),
+                          ("selinux.sh", "selinuxenabled"),
                           ("selinux.sh", "semodule"), ("selinux.sh", "semodule"), ("selinux.sh", "semodule")])
         self.assertFalse({"nvcc", "rustup", *selinux} & programs)
         with tempfile.TemporaryDirectory() as scratch:
@@ -16777,10 +16824,11 @@ class SelinuxModuleTests(unittest.TestCase):
         return where
 
     def sourced(self, program, path, **env):
-        """PROGRAM under deploy/selinux.sh, root's steps run as they stand."""
+        """PROGRAM under deploy/selinux.sh, root's steps run as they stand,
+        its PREFIX the folder CALLS lies in."""
         text = (f"set -euo pipefail\nsource {shlex.quote(str(DEPLOY / 'admin-service.sh'))}\n"
                 f"source {shlex.quote(str(DEPLOY / 'selinux.sh'))}\n"
-                'admin_root() { "$@"; }\n' + program)
+                'admin_root() { "$@"; }\nPREFIX=${CALLS%/*}\n' + program)
         return subprocess.run([shutil.which("bash", path=BOX_PATH), "-c", text],
                               env={**os.environ, "PATH": path, **env}, text=True, capture_output=True, timeout=60)
 
@@ -16817,8 +16865,13 @@ class SelinuxModuleTests(unittest.TestCase):
         SELINUX_PATHS, and every such path is matched by a pattern, but for
         the models mount /mnt/weaver/models, labelled by its mount option
         later, and the general `/run/weaver-.*`, which names no folder to
-        walk. Perturbation: drop /srv/weaver-state from SELINUX_PATHS."""
+        walk. The engine's libraries are listed though Fedora's own policy
+        labels them: on 2026-12-29 an install left them with the label of a
+        temporary folder. Perturbations: drop /srv/weaver-state, or
+        /opt/weaver/lib, from SELINUX_PATHS."""
         listed = re.search(r'^SELINUX_PATHS="([^"]*)"', (DEPLOY / "selinux.sh").read_text(), re.M).group(1).split()
+        self.assertIn("/opt/weaver/lib", listed)
+        listed.remove("/opt/weaver/lib")
         patterns = [p for p, _ in self.fc()]
         apart = ("/mnt/weaver/models(/.*)?", "/run/weaver-.*")
         for pattern in apart:
@@ -16838,12 +16891,13 @@ class SelinuxModuleTests(unittest.TestCase):
         loaded first and then each path that stands labelled**
         (`weaver-admin-Spec` section 12, deploy/selinux.sh): a failing
         semodule or restorecon answers non-zero. Perturbations: drop the
-        `selinux_loads || return 0` of either function; drop the `test -e`;
-        join the load and the labels with `;` rather than `&&`."""
+        `selinux_on || return 0` of either function; drop the `test -e`;
+        answer 0 where semodule failed."""
         box = self.scratch()
+        (box / "weaver.pp").write_text("module")
         for name in ("a", "b"): (box / name).mkdir()
         calls = box / "calls"
-        def run(on=True, program="load_selinux_module /m/weaver.pp\n", **fail):
+        def run(on=True, program=f"load_selinux_module {box}/weaver.pp\n", **fail):
             calls.unlink(missing_ok=True)
             bodies = {"selinuxenabled": f"exit {0 if on else 1}\n",
                       "semodule": f"exit {fail.get('semodule', 0)}\n",
@@ -16854,22 +16908,145 @@ class SelinuxModuleTests(unittest.TestCase):
             ran = self.sourced(f"SELINUX_PATHS='{box}/a {box}/missing {box}/b'\n" + program.strip() + " || exit 1\n",
                                str(stubs) + os.pathsep + os.environ["PATH"], CALLS=str(calls))
             made = calls.read_text().splitlines() if calls.exists() else []
-            return ran, [c for c in made if not c.startswith("selinuxenabled")]
-        for program in ("load_selinux_module /m/weaver.pp\n", "label_selinux\n", f"label_selinux {box}/a\n"):
+            self.assertEqual(list(box.glob(".selinux-*")), [], "root's copy is removed")
+            return ran, [re.sub(r"\.selinux-\w+", "COPY", c) for c in made if not c.startswith("selinuxenabled")]
+        load = f"semodule -i {box}/COPY/weaver.pp"
+        for program in (f"load_selinux_module {box}/weaver.pp\n", "label_selinux\n", f"label_selinux {box}/a\n"):
             with self.subTest(off=program):
                 ran, made = run(on=False, program=program)
                 self.assertEqual((ran.returncode, made), (0, []), ran.stderr)
         ran, made = run()
         self.assertEqual(ran.returncode, 0, ran.stderr)
-        self.assertEqual(made, ["semodule -i /m/weaver.pp", f"restorecon -R -- {box}/a", f"restorecon -R -- {box}/b"])
+        self.assertEqual(made, [load, f"restorecon -R -- {box}/a", f"restorecon -R -- {box}/b"])
         ran, made = run(program=f"label_selinux {box}/b {box}/missing\n")
         self.assertEqual((ran.returncode, made), (0, [f"restorecon -R -- {box}/b"]), ran.stderr)
         ran, made = run(semodule=1)
         self.assertNotEqual(ran.returncode, 0)
-        self.assertEqual(made, ["semodule -i /m/weaver.pp"])
+        self.assertEqual(made, [load])
         ran, made = run(restorecon=1)
         self.assertNotEqual(ran.returncode, 0)
-        self.assertEqual(made, ["semodule -i /m/weaver.pp", f"restorecon -R -- {box}/a"])
+        self.assertEqual(made, [load, f"restorecon -R -- {box}/a"])
+
+    def test_root_loads_its_own_copy_and_only_of_what_was_built(self):
+        """**No caller hands root a file that another account writes**
+        (`weaver-admin-Spec` section 12.6, `load_selinux_module`): semodule
+        reads a copy in a folder closed to all but root, holding the bytes of
+        the file, and a file changed since the build is not loaded.
+        Perturbations: load "$1"; make the folder open; drop the digest's
+        comparison."""
+        box = self.scratch()
+        module, calls, seen = box / "weaver.pp", box / "calls", box / "seen"
+        stubs = self.stand_ins(box / "bin", self.TOOLS, {
+            "semodule": f'cp -- "$2" {seen}; stat -c %a "$(dirname -- "$2")" >> {seen}\nexit 0\n'})
+        path = str(stubs) + os.pathsep + os.environ["PATH"]
+        module.write_text("as built\n")
+        built = hashlib.sha256(b"as built\n").hexdigest()
+        for text, digest, loads in (("as built\n", built, True), ("carried\n", "", True), ("changed since\n", built, False)):
+            with self.subTest(text=text):
+                module.write_text(text)
+                calls.unlink(missing_ok=True); seen.unlink(missing_ok=True)
+                ran = self.sourced(f"SELINUX_PATHS=\nSELINUX_BUILT_SHA256={digest}\n"
+                                   f"load_selinux_module {module} || exit 1\n", path, CALLS=str(calls))
+                self.assertEqual(ran.returncode, 0 if loads else 1, ran.stderr)
+                self.assertEqual(seen.exists(), loads)
+                if loads:
+                    self.assertEqual(seen.read_text(), text + "700\n")
+                    self.assertNotIn(str(module), calls.read_text())
+                else:
+                    self.assertIn("is not the one that was built", ran.stderr)
+                self.assertEqual(list(box.glob(".selinux-*")), [])
+
+    def test_selinux_on_without_its_tools_refuses_and_off_does_not(self):
+        """**A machine that runs SELinux and cannot load the module is told
+        so, with the package to install** (`weaver-admin-Spec` section 12.6,
+        `selinux_tools_refusal`): the plan's line says the same, and a load
+        and a labelling fail; without selinuxenabled the kernel's files
+        answer; where SELinux is off nothing is asked for. Perturbations: read
+        a missing tool as SELinux off; drop the look at the kernel's files."""
+        box = self.scratch()
+        for tool in ("cut", "sha256sum", "mktemp", "rm", "install", "bash", "sh"):
+            (box / "bin").mkdir(exist_ok=True)
+            (box / "bin" / tool).symlink_to(shutil.which(tool, path=BOX_PATH))
+        (box / "fs").mkdir()
+        ask = f"SELINUX_FS={box}/fs\nSELINUX_PATHS=\nselinux_tools_refusal; echo; selinux_plan; echo\n"
+        rest = "label_selinux && echo labelled\nload_selinux_module /nowhere && echo loaded\nexit 0\n"
+        def run(*tools, on=True, kernel=False):
+            for name in self.TOOLS: (box / "bin" / name).unlink(missing_ok=True)
+            self.stand_ins(box / "bin", tools, {"selinuxenabled": f"exit {0 if on else 1}\n"})
+            (box / "fs" / "enforce").unlink(missing_ok=True)
+            if kernel: (box / "fs" / "enforce").write_text("1")
+            return self.sourced("set +e\n" + ask + rest, str(box / "bin"), CALLS=str(box / "calls"))
+        for missing, kernel in (("semodule", False), ("restorecon", False), ("selinuxenabled", True)):
+            have = [t for t in self.TOOLS if t != missing and not (kernel and t == "semodule")]
+            with self.subTest(missing=missing):
+                ran = run(*have, kernel=kernel)
+                said, plan = ran.stdout.splitlines()[:2]
+                self.assertIn("install Fedora's policycoreutils", said)
+                self.assertEqual(plan, said)
+                self.assertEqual(ran.stdout.splitlines()[2:], [], ran.stderr)
+        for tools, on in ((("selinuxenabled",), False), ((), True)):
+            with self.subTest(off=tools):
+                ran = run(*tools, on=on)
+                self.assertEqual(ran.stdout.splitlines()[0], "")
+                self.assertIn("SELinux is off here", ran.stdout)
+                self.assertEqual(ran.stdout.splitlines()[2:], ["labelled", "loaded"], ran.stderr)
+
+    def test_an_install_with_selinux_on_and_no_tools_changes_nothing(self):
+        """**The refusal comes before any change** (`weaver-admin-Spec`
+        section 12.6): each of the three installs and create-agent.sh refuse
+        with the package's name, having run nothing as root that makes a
+        thing. Perturbation: drop the check from any one script."""
+        without = self.scratch()
+        for folder in os.environ["PATH"].split(os.pathsep):
+            for program in Path(folder).iterdir() if Path(folder).is_dir() else ():
+                if program.name != "semodule" and not (without / program.name).is_symlink():
+                    (without / program.name).symlink_to(program)
+        for script, run in (
+                ("bootstrap-stack.sh", PlanTests.bootstrap_once),
+                ("update-stack.sh", lambda rig: rig.run_script("update-stack.sh", "--install")),
+                ("install-carry.sh", None), ("create-agent.sh", lambda rig: rig.create("--apply"))):
+            with self.subTest(script=script):
+                rig = self.plan_tests()
+                if run is None:
+                    carried, sha = rig.carried()
+                    for made in ("run-prefix", "run-stack", "run-admin"): shutil.rmtree(rig.root / made, ignore_errors=True)
+                    run = lambda rig: rig.install_carry(carried, sha, "--install")
+                rig.env.update(CARGO_EXECUTABLE="1", FIXTURE_SELINUX="1")
+                (rig.bin / "semodule").unlink()
+                rig.env["PATH"] = str(rig.bin) + os.pathsep + str(without)
+                rig.log.unlink(missing_ok=True)
+                result = run(rig)
+                self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+                self.assertIn("install Fedora's policycoreutils", result.stderr)
+                self.assertFalse([c for c in rig.calls() if c[:1] == ["sudo"]
+                                  and c[1] in ("install", "mktemp", "mv", "tee", "cp", "rm", "useradd", "groupadd")], rig.calls())
+
+    def test_every_log_and_the_state_room_take_their_own_label(self):
+        """**Each log gets `weaver_log_t` where admin opens it, and the state
+        room its own type** (`weaver-admin-Spec` section 12.4), by the labels
+        and by the rules for a new file: three logs lie in the territory and
+        state.log in the room that a load makes, as the code reads. The most
+        exact pattern wins, as libselinux orders them. Perturbations: name
+        state.log with the other three in weaver.fc, or in weaver.te; drop
+        the room's own rule."""
+        main = (DEPLOY.parent / "crates/weaver-admin/src/main.rs").read_text()
+        for name in ("admin", "worker", "runner"):
+            self.assertIn(f'self.territory.join("{name}.log")', main)
+        self.assertIn('&territory.join("state.log")', main[main.index("let territory = prepare_territory("):])
+        stem = lambda p: len(re.match(r"[^.^$?*+|\[({\\]*", p).group())
+        def label(path):
+            fits = [(stem(p), len(p), t) for p, t in self.fc() if re.fullmatch(p, path) and "sock" not in p]
+            return max(fits)[2]
+        for base in ("/var/lib/weaver-agent", "/srv/weaver-state"):
+            at = f"{base}/a/weaver-a"
+            for name in ("admin.log", "worker.log", "runner.log", "state/state.log"):
+                self.assertEqual(label(f"{at}/{name}"), "weaver_log_t", name)
+            for name in ("state", "state/changes"):
+                self.assertEqual(label(f"{at}/{name}"), "weaver_room_t", name)
+        made = re.findall(r'^filetrans_pattern\(weaver_admin_t, (\w+), (\w+), (\w+), "([\w.]+)"\)', self.te(), re.M)
+        self.assertEqual(sorted(made), sorted(
+            [("weaver_territory_t", "weaver_log_t", "file", f"{n}.log") for n in ("admin", "worker", "runner")]
+            + [("weaver_territory_t", "weaver_room_t", "dir", "state"), ("weaver_room_t", "weaver_log_t", "file", "state.log")]))
 
     def test_a_box_that_cannot_build_the_module_is_told_what_it_lacks(self):
         """**The build's refusal names what is missing** (`weaver-admin-Spec`
@@ -17005,7 +17182,8 @@ class SelinuxModuleTests(unittest.TestCase):
     def test_the_carried_install_loads_roots_copy_before_the_service(self):
         """**The install loads the module from root's checked copy, once the
         stack record stands and before the service's units** (`weaver-admin-Spec`
-        section 12, deploy/install-carry.sh): never from the operator's set and
+        section 12, deploy/install-carry.sh), a second one beside it that the
+        loader makes: never from the operator's set and
         never placed under the prefix; a load that fails refuses, saying the
         stack stands installed, and lays no unit; where SELinux is off the
         install goes on, the plan says so and nothing is loaded or labelled.
@@ -17037,7 +17215,9 @@ class SelinuxModuleTests(unittest.TestCase):
         self.assertEqual(len(loads), 1, called())
         load = loads[0]
         file = calls[load][3]
-        self.assertTrue(file.startswith(f"{rig.run_prefix}/.carry-") and file.endswith("/selinux/weaver.pp"), file)
+        self.assertTrue(file.startswith(f"{rig.run_prefix}/.selinux-") and file.endswith("/weaver.pp"), file)
+        source = next(c for c in reversed(calls[:load]) if c[:2] == ["sudo", "install"])[-2]
+        self.assertTrue(source.startswith(f"{rig.run_prefix}/.carry-") and source.endswith("/selinux/weaver.pp"), source)
         recorded = next(i for i, c in enumerate(calls) if c[:2] == ["sudo", "mv"] and c[-1] == str(rig.run_stack))
         reload = calls.index(["sudo", "systemctl", "daemon-reload"])
         labels = [i for i, c in enumerate(calls) if c[:2] == ["sudo", "restorecon"]]
@@ -18480,7 +18660,7 @@ class LifecycleNearMissTests(unittest.TestCase):
                         + "export MAIN_PID=$$\n"
                         + lifecycle_functions(script, "fail", "pass", "expect_eq", "json_at", "json_req", "expect_at", "ask",
                                               "expect_kind", "restore_mode", "restore_now",
-                                              "near_miss", "on_exit")
+                                              "near_miss", "on_exit", "conclude", "leave")
                         + "\n".join(traps) + "\n"
                         + 'near_miss "the territory at 0711" restore_mode "$1" 710 -- sudo -n chmod 0711 -- "$1"\n'
                         + 'echo FINISHED\n')
@@ -18599,7 +18779,7 @@ class LifecycleStep5bRestoreTests(unittest.TestCase):
                          + 'STEP_LABEL="step 5b (test)"; RESTORE=(); CREATED=0; LOGDIR=""; A=m1; AU=weaver-m1\n'
                          + f'OPERATOR=op; DECL={shlex.quote(str(self.decl))}\n'
                          + "export MAIN_PID=$$\n"
-                         + lifecycle_functions(script, "holds_group", "restore_rule", "restore_now", "on_exit")
+                         + lifecycle_functions(script, "holds_group", "restore_rule", "restore_now", "on_exit", "conclude", "leave")
                          + "\n".join(traps) + "\n"
                          + 'orig=$(base64 -w0 -- "$DECL")\n'
                          + 'RESTORE=(restore_rule "$orig")\n'
@@ -21593,6 +21773,57 @@ class PurgeRecordTests(unittest.TestCase):
         self.assertIn(f"kept {prefix}: not the directory this purge judged", ran.stdout)
         self.assertTrue(prefix.is_dir())
 
+    def rewrite_record(self, box, change):
+        """The record's lines after CHANGE, under a sum of their own."""
+        record = self.record(box)
+        lines = record.read_text().split("\n", 3)
+        body = "".join(change(line) + "\n" for line in lines[3].splitlines())
+        record.write_text("\n".join(lines[:2]) + "\nacted " + hashlib.sha256(body.encode()).hexdigest() + "\n" + body)
+        record.chmod(0o600)
+
+    def test_a_prefix_made_again_in_the_same_second_on_the_same_inode_is_kept(self):
+        """#961: ext4 gives a folder made again at once the old inode, so
+        only the fraction of the birth time tells the two apart. The
+        recorded line of the folder that stands gets another fraction, which
+        is that reuse on every filesystem. Perturbation: read the birth
+        time in whole seconds (`%W`), and the new folder goes."""
+        box = self.box()
+        self.assertEqual(self.run_purge(box, phases=3).returncode, 0)
+        prefix = box / "opt/weaver"
+        held = []
+
+        def change(line):
+            if not (line.startswith("held ") and line.endswith(f" {prefix}")): return line
+            whole, dot, fraction = line.split(" ", 2)[1].partition(".")
+            held.append(line)
+            return f"held {whole}{dot}{''.join('1' if digit == '0' else '0' for digit in fraction)} {prefix}"
+        self.rewrite_record(box, change)
+        self.assertEqual(len(held), 1, held)
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assertIn(f"kept {prefix}: not the directory this purge judged", ran.stdout)
+        self.assertTrue(prefix.is_dir())
+
+    def test_a_record_of_whole_seconds_still_ends_its_purge(self):
+        """#961: a purge begun with an earlier script recorded whole
+        seconds, and its rerun compares whole seconds. Another second is
+        still another object. Perturbation: drop the second comparison of
+        `same_object`, and the rerun refuses."""
+        old = lambda line: re.sub(r"^((?:held|entry) \d+:\d+:\d+:\d+)\.\d+ ", r"\1 ", line)
+        box = self.box()
+        self.assertEqual(self.run_purge(box, phases=1).returncode, 0)
+        self.rewrite_record(box, old)
+        self.assertNotRegex(self.record(box).read_text(), r"(?m)^(held|entry) \S*\.\d+ ")
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+        self.assert_purged(box)
+        box = self.box()
+        self.assertEqual(self.run_purge(box, phases=1).returncode, 0)
+        self.rewrite_record(box, lambda line: re.sub(r"^((?:held|entry) \d+:\d+:\d+):\d+ ", r"\1:1 ", old(line)))
+        ran = self.run_purge(box)
+        self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+        self.assertIn("not the object this purge judged", ran.stderr)
+
     def test_a_root_that_cannot_be_withdrawn_refuses_before_any_path_goes(self):
         """Perturbation: go on past a root not withdrawn, and its territory
         goes while it stands, which its admin then refuses."""
@@ -21905,7 +22136,7 @@ class RetiredLoopMoveTests(unittest.TestCase):
         restore = shell_function(update, "restore")
         self.assertIn('for agent in "${LOOPS_MOVED[@]}"; do', restore)
         self.assertIn('unmove_retired_loop "$agent"', restore)
-        self.assertIn("[ ${#LOOPS_MOVED[@]} -gt 0 ]", shell_function(update, "on_exit"))
+        self.assertIn("[ ${#LOOPS_MOVED[@]} -gt 0 ]", shell_function(update, "conclude"))
 
 
 class RoundOneOf79Tests(unittest.TestCase):

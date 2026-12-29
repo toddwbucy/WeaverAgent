@@ -2520,6 +2520,18 @@ fn run_load(
         );
     }
     inventory.lineage = selected.as_ref().map(|selected| selected.lineage.clone());
+    // **What the last run did not save lands on what is restored** (Spec
+    // section 4), unless a `restore` gave it up. A text seed's run starts from
+    // nothing, so nothing lands there.
+    inventory.land_changes = (seeding.is_none() || tables)
+        && lands_changes(config, selected.as_ref().map(|selected| &selected.line))?;
+    if inventory.land_changes {
+        record(
+            config,
+            verb,
+            "landing the changes the last run did not save",
+        );
+    }
     // **The record's intake is opened before anything forks** (Spec
     // section 5): no run starts without its custodian, the service.
     let sink = sink::open(agent)?;
@@ -3269,8 +3281,13 @@ fn name_recovering(
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let (_, deferred) = publish_from_room_noting(config, agent, &[])?;
     load_may_select_as(config, "restore", deferred)?;
-    let line =
-        save_points::name_at_restore(config.save_points_fd()?, config.file_owner(), named, owner)?;
+    let line = save_points::name_at_restore(
+        config.save_points_fd()?,
+        config.file_owner(),
+        named,
+        owner,
+        save_points::newest_changes(config.territory_fd()?)?,
+    )?;
     // **The channels' conversations are emptied in the naming step** (Spec
     // section 4, a channel's conversation), once the name is the next
     // load's: a restore brings back the save point's routes, and a name
@@ -3287,6 +3304,16 @@ fn name_recovering(
         save_point: line.digest,
         name: line.name,
     })
+}
+
+/// Whether a load on the manifest's latest `line` lands the changes the last
+/// run left in the member's room (`weaver-admin-Spec` section 4).
+fn lands_changes(
+    config: &ServiceConfig,
+    line: Option<&save_points::ManifestLine>,
+) -> Result<bool, LifecycleRefusal> {
+    let newest = save_points::newest_changes(config.territory_fd()?)?;
+    Ok(save_points::lands_changes(line, newest))
 }
 
 /// **What a refused conclusion of `seed` says of its save point**, by what
@@ -3413,6 +3440,7 @@ fn enter_envelope(
                 schema: enter_schema(inventory),
                 acts,
                 conversations: inventory.conversations.clone(),
+                land_changes: inventory.land_changes,
             }),
         }),
     })

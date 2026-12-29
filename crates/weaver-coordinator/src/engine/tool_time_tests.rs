@@ -354,6 +354,7 @@ fn loaded_record() -> crate::record::Record {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");

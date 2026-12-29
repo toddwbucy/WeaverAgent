@@ -1004,6 +1004,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
         schema: None,
         acts: None,
         conversations: Vec::new(),
+        land_changes: false,
     }
 }
 
@@ -2337,5 +2338,44 @@ fn install_tables_answer_and_refusals_keep_their_wire_shape() {
             serde_json::from_str::<LifecycleRefusal>(&line).unwrap(),
             refused
         );
+    }
+}
+
+/// **A line is a report or a request, and never both** (`weaver-gate-world-contract`
+/// section 2): an object that holds `delivered` is read as a report alone, so
+/// a member beside it, a member missing from it or a repeated one refuses.
+/// Perturbation: let the report take unknown members, and the mixed line
+/// reads as a report with its text dropped.
+#[test]
+fn a_world_line_is_a_report_or_a_request() {
+    use weaver_types::{DeliveryReport, ExchangeId, Opener, RunId, WorldLine};
+    let parse = |line: &str| WorldLine::parse(line.as_bytes());
+    let whole = r#"{"run":"r-1","exchange":{"opener":"gate","ordinal":5}}"#;
+    assert_eq!(
+        parse(&format!(r#"{{"delivered":{whole}}}"#)),
+        Ok(WorldLine::Report(DeliveryReport {
+            run: RunId("r-1".into()),
+            exchange: ExchangeId {
+                opener: Opener::Gate,
+                ordinal: 5,
+            },
+        }))
+    );
+    assert!(matches!(
+        parse(r#"{"text":"delivered"}"#),
+        Ok(WorldLine::Request(request)) if request.text == "delivered"
+    ));
+    for line in [
+        format!(r#"{{"delivered":{whole},"text":"hi"}}"#),
+        format!(r#"{{"delivered":{whole},"delivered":{whole}}}"#),
+        r#"{"delivered":null}"#.into(),
+        r#"{"delivered":{"run":"r-1"}}"#.into(),
+        r#"{"delivered":{"run":"r-1","exchange":{"opener":"gate","ordinal":-1}}}"#.into(),
+        r#"{"delivered":{"run":"r-1","exchange":{"opener":"gate","ordinal":5,"more":1}}}"#.into(),
+        r#"{"delivered":{"run":"r-1","exchange":{"opener":"gate","ordinal":5},"text":"hi"}}"#
+            .into(),
+    ] {
+        let refused = parse(&line).expect_err(&line);
+        assert!(refused.starts_with("a report is"), "{line}: {refused}");
     }
 }

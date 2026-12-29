@@ -2403,7 +2403,7 @@ call goes out and none where it does not, and the completed line carries the sam
 and the send.** Where the send itself fails, this crate writes `tool.call.completed`
 with `errored`, the ID and the subsystem `harness`, and then treats the gate as lost, as
 before: a call that has a start line has an end on every path but the worker's own
-death. **Specified, not yet built.**
+death.
 
 **No diagnostic or `Seeding` run has a tool time.** Neither raises a gate, so neither
 runs a tool, and their bindings do not carry the number.
@@ -3524,24 +3524,28 @@ of the enter's `Lineage`, or be absent where the enter names none, the other mem
 `named_at_restore` and `built_from`, being admin's resolution and never the member's to
 answer, and a refusal, a miss, or a disagreement refuses the enter before it authors
 `load`, through the fan-out's before-load refusal with the stream still clean, so no
-`load` event names state the member did not restore. **A serving load stands only over
-queries that all prove** (`state-management-spec-15` VB-QUERIES): where the `restored`
-answer carries `queries`, a refused row refuses the enter there too, `ConfigInvalid`
-naming `queries.<name>`, and otherwise `load.schema.queries` names each with its digest
-(`weaver-trace-Spec` section 3). A `Seeding` run serves no query, so its `load` names
-none and it does not judge the rows it restored. **A serving load reads the nine tables,
-then derives the gate's access rule, before the raise** (`weaver-coordinator-state-contract`
-section 2, the `tables` ask; `state-management-spec-15` VB-TABLES and VB-ROUTE). After
-`restored` answers, this crate asks `tables` once. It runs the floor's checks of that
-Spec's sections 1, 2, 3, 4 and 7 on the rows and digests every `tools` row, and a
-failure refuses the load before the raise, naming the table and the row. **It derives
-the access rule from `routes`**: every `uid` row's uid into the allowed uids, every
-`group` row's gid into the allowed gids, and the agent's own uid denied, and hands it in
-the raise (`weaver-coordinator-gate-contract` section 2). A serving load whose schema
-declares no `routes`, or whose `routes` holds no row, refuses before the raise, since
-its gate would admit no one. So the rule the gate judges is always the routes this load
-read: a restore that brings back older routes brings back their rule. A `Seeding` run
-asks no `tables` and raises no gate.
+`load` event names state the member did not restore. **The opener hands on the enter's
+`land_changes`, and the event names what landed** (`weaver-state-Spec` section 3.1,
+`weaver-trace-Spec` section 3): the answer's `changes` goes onto `load` as it came, and
+one that stands where the enter asked for no landing refuses the enter the same way. **A
+serving load stands only over queries that all prove** (`state-management-spec-15`
+VB-QUERIES): where the `restored` answer carries `queries`, a refused row refuses the
+enter there too, `ConfigInvalid` naming `queries.<name>`, and otherwise
+`load.schema.queries` names each with its digest (`weaver-trace-Spec` section 3). A
+`Seeding` run serves no query, so its `load` names none and it does not judge the rows
+it restored. **A serving load reads the nine tables, then derives the gate's access
+rule, before the raise** (`weaver-coordinator-state-contract` section 2, the `tables`
+ask; `state-management-spec-15` VB-TABLES and VB-ROUTE). After `restored` answers, this
+crate asks `tables` once. It runs the floor's checks of that Spec's sections 1, 2, 3, 4
+and 7 on the rows and digests every `tools` row, and a failure refuses the load before
+the raise, naming the table and the row. **It derives the access rule from `routes`**:
+every `uid` row's uid into the allowed uids, every `group` row's gid into the allowed
+gids, and the agent's own uid denied, and hands it in the raise
+(`weaver-coordinator-gate-contract` section 2). A serving load whose schema declares no
+`routes`, or whose `routes` holds no row, refuses before the raise, since its gate would
+admit no one. So the rule the gate judges is always the routes this load read: a restore
+that brings back older routes brings back their rule. A `Seeding` run asks no `tables`
+and raises no gate.
 
 **An enter naming a lineage with no member's end refuses the same way** (#99): no member
 stands to have restored it and none can be asked, so the enter refuses before `load`
@@ -4342,8 +4346,17 @@ leaves a `refusal`**, on the operator's approval of 2026-12-29 of the gate table
 turn opens for it, and the record holds the exchange it crossed under and the case, by
 `RefusalRecord`'s `World` arm (`weaver-types-Spec` section 4). So the record is not
 blind to an admitted client that probes the mouth. The refusal is written before the
-answer is sent. **Specified, not yet built:** until then a refused line is answered and
-nothing records it.
+answer is sent.
+
+**What bounds the record against a client that sends such lines without end.** A run
+records `WORLD_REFUSALS_KEPT`, 1024, of them. The next one is written with the case
+`more`, and that one and every later one are still answered and leave nothing further.
+The count begins again with each run. **While a turn waits on a call**, 64 lines are
+held for after it (`MAX_HELD_FRAMES`), and a line past those is dropped unanswered. The
+first one dropped in each call leaves one `fault`, `client_connection_failed_mid_turn`,
+and the later ones leave nothing, since each would say the same words. The turn in
+flight goes on unharmed. A refusal of a waiting line at an unload is outside the count:
+the drain's own clock bounds those.
 
 **REPLY-ENDED: what became of a reply**, on the same approval. The world may send a
 report that it holds a reply (`weaver-gate-world-contract` section 2). The coordinator
@@ -4374,8 +4387,11 @@ is `report_unknown`. **What the account check does not do:** all of one client's
 share its account, so one of them can report another's reply. The channel gives nothing
 finer.
 
-**A send that fails** writes `reply.ended` with `failed` before the gate's death is met.
-**Specified, not yet built:** all of REPLY-ENDED.
+**A reply that cannot be handed to the gate** leaves `reply.ended` with `failed`: the
+send failed, or the gate died in the turn and none stands to send to. Where the send
+finds the gate dead, the event is written before that death is met. Where a loss inside
+the turn ends service, the turn's close stands and its reply is never sent, so the event
+is written before service ends. A close that names no turn is no reply and leaves none.
 
 ```graph
 node: harness-parse-refuses-not-faults

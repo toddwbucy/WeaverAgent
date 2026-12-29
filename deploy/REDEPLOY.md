@@ -329,11 +329,12 @@ rerun trusting it trusts nothing the operator-writable archive directory holds.
   an account made again under its name are never removed as root by name alone. A path's
   identity is its device, inode, owner uid and birth time, read without following a
   final link. Device and inode alone are reused once a path is gone, and the owner and
-  the birth time tell a replacement from the original. The birth time is in whole
-  seconds and reads 0 on a filesystem that keeps none. What the identity cannot rule out
-  is a replacement on the reused device and inode with the same owner, made in the same
-  second, or at any time on a filesystem without a birth time. Only that owner, or root,
-  can make one. Two more it does not reach. A change deeper than a listed directory's
+  the birth time tell a replacement from the original. The birth time is read to the
+  nanosecond and reads 0 on a filesystem that keeps none. What the identity cannot rule
+  out is a replacement on the reused device and inode with the same owner, on a
+  filesystem without a birth time. Only that owner, or root, can make one. A purge begun
+  with a script from before 2026-12-29 (#961) recorded whole seconds, and its rerun
+  compares whole seconds. Two more it does not reach. A change deeper than a listed directory's
   direct entries (a file added two levels down) goes with the directory, as on a first
   run, the archive holding what stood when it was taken. An account made again by hand
   at its recorded number (as the archive's box facts give it) passes as the account

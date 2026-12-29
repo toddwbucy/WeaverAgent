@@ -986,8 +986,8 @@ pub enum LifecycleRefusal {
     /// Another invocation holds this agent's invocation lock, so this one
     /// touched nothing.
     InvocationInFlight,
-    /// The run lock was held and no process holding it could be found, so no
-    /// signal was sent.
+    /// The run lock was held and no process of the agent's scope holds it, so
+    /// no signal was sent.
     LockHolderUnknown,
     /// A constituent of the run still held the run lock after the unload's
     /// escalation, so the agent was not reported unloaded.
@@ -1572,6 +1572,12 @@ pub struct EnterPayload {
     /// where none is set. Required on the wire with no default, as every
     /// member the enter always carries is.
     pub conversations: Vec<crate::conversation::ConversationLine>,
+    /// **Whether the load lands what the last run did not save**
+    /// (`weaver-admin-coordinator-contract` section 3, `weaver-admin-Spec`
+    /// section 4): true where a changes file stands in the member's room that
+    /// no `restore` gave up. Required on the wire with no default, so turns
+    /// are never lost behind an absence.
+    pub land_changes: bool,
 }
 
 /// **The laid schema an enter carries** (`weaver-types-Spec` section 4.2): the
@@ -1849,6 +1855,70 @@ impl TurnRequest {
                 echoed(&error.to_string())
             )
         })
+    }
+}
+
+/// **The world's word that it holds a reply** (`weaver-gate-world-contract`
+/// section 2): the run and the exchange that the reply's close carried.
+#[derive(Debug, Clone, PartialEq)]
+pub struct DeliveryReport {
+    pub run: RunId,
+    pub exchange: ExchangeId,
+}
+
+/// A line of the world's in either of its two forms.
+#[derive(Debug, Clone, PartialEq)]
+pub enum WorldLine {
+    Request(TurnRequest),
+    Report(DeliveryReport),
+}
+
+impl WorldLine {
+    /// The one parse of a line: **an object that holds a `delivered` member is
+    /// a report**, decoded typed and strictly, so a line that mixes the two
+    /// forms, or repeats a member, refuses; every other line is read as a
+    /// request.
+    pub fn parse(octets: &[u8]) -> Result<WorldLine, String> {
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Line {
+            delivered: Delivered,
+        }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Delivered {
+            run: String,
+            exchange: Crossing,
+        }
+        #[derive(Deserialize)]
+        #[serde(deny_unknown_fields)]
+        struct Crossing {
+            opener: Opener,
+            ordinal: u64,
+        }
+        let reports = serde_json::from_slice::<
+            std::collections::BTreeMap<String, serde::de::IgnoredAny>,
+        >(octets)
+        .is_ok_and(|members| members.contains_key("delivered"));
+        if !reports {
+            return TurnRequest::parse(octets).map(WorldLine::Request);
+        }
+        serde_json::from_slice::<Line>(octets)
+            .map(|line| {
+                WorldLine::Report(DeliveryReport {
+                    run: RunId(line.delivered.run),
+                    exchange: ExchangeId {
+                        opener: line.delivered.exchange.opener,
+                        ordinal: line.delivered.exchange.ordinal,
+                    },
+                })
+            })
+            .map_err(|error| {
+                format!(
+                    "a report is one JSON object carrying the delivered member alone, with the reply's run and exchange: {}",
+                    echoed(&error.to_string())
+                )
+            })
     }
 }
 
@@ -2639,6 +2709,16 @@ pub enum RefusalRecord {
     Lifecycle {
         asked: LifecycleAsk,
         refusal: LifecycleRefusal,
+        /// The line of the world's that the refusal answered, a request that
+        /// waited when an unload began. Absent on every other refusal.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        exchange: Option<ExchangeId>,
+    },
+    /// **A line of the world's that opened no turn**: the exchange it
+    /// crossed the gate under and the case, never the line's own text.
+    World {
+        case: WorldRefusal,
+        exchange: ExchangeId,
     },
     /// An admitted internal plan operation, separate from a root management ask.
     #[serde(deserialize_with = "plan::operation_refusal")]
@@ -2668,6 +2748,28 @@ pub enum RefusalRecord {
         case: crate::state_flow::InstructionRefusal,
         detail: String,
     },
+}
+
+/// Why a line of the world's was refused before any turn opened, per
+/// `weaver-types-Spec` section 4.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum WorldRefusal {
+    /// The line is not a request.
+    Unreadable,
+    /// The load was refused and is being rolled back.
+    LoadRefused,
+    NoModel,
+    NoLoop,
+    /// The prompt holds a hole, which the fault beside this names.
+    PromptHole,
+    /// A report of a reply that another run gave.
+    ReportOtherRun,
+    /// A report of no reply that this account may report now.
+    ReportUnknown,
+    /// The run has recorded as many of these as it keeps. This line, and
+    /// each after it that opens no turn, was answered and is not recorded.
+    More,
 }
 
 /// Which decode ask a refusal answered.

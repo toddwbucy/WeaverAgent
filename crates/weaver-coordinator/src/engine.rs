@@ -387,6 +387,10 @@ pub struct Ports<'a> {
     /// `operator` where the frame's dialer is the operator's uid, and
     /// `external` for every other and for a seat no frame opened.
     line_origin: weaver_trace::Origin,
+    /// The crossing of the gate that brought the turn's line
+    /// (`weaver-trace-Spec` section 3, `exchange`), none on a turn that nobody
+    /// asked for.
+    came_by: Option<weaver_trace::Exchange>,
     /// What every generation this seat runs carries, the run's own lent at
     /// the grant. `None` where the run opened no serving session.
     carried: Option<Carried>,
@@ -803,6 +807,7 @@ impl<'a> Ports<'a> {
             seated,
             turn_context,
             line_origin: weaver_trace::Origin::External,
+            came_by: None,
             carried,
             pass: None,
         }
@@ -1463,6 +1468,11 @@ impl<'a> Ports<'a> {
         self.state.as_mut()?.ask_query(name, params)
     }
 
+    /// The turn's line crossed the gate under this exchange.
+    pub(crate) fn line_came_by(&mut self, exchange: Option<weaver_trace::Exchange>) {
+        self.came_by = exchange;
+    }
+
     /// The turn's line is the operator's own.
     pub(crate) fn line_is_the_operators(&mut self) {
         self.line_origin = weaver_trace::Origin::Operator;
@@ -2107,6 +2117,7 @@ impl<'a> Ports<'a> {
                     source: None,
                     loop_name: None,
                     conversation: None,
+                    exchange: self.came_by,
                 })),
             )
             .map_err(|_| TurnError::ChannelLost)?;
@@ -2375,10 +2386,13 @@ impl<'a> Ports<'a> {
             Kind::TurnClosed,
             Subsystem::Harness,
             Some(turn),
-            Some(Payload::TurnClosed(TurnClose::Stopped {
-                reason,
-                // A fault or a refusal, which nobody asked for.
-                cause: None,
+            Some(Payload::TurnClosed(weaver_trace::TurnClosed {
+                close: TurnClose::Stopped {
+                    reason,
+                    // A fault or a refusal, which nobody asked for.
+                    cause: None,
+                },
+                exchange: self.came_by,
             })),
         ) {
             Ok(_) => {
@@ -2510,7 +2524,10 @@ impl<'a> Ports<'a> {
                 Kind::TurnClosed,
                 Subsystem::Harness,
                 Some(&turn),
-                Some(Payload::TurnClosed(close)),
+                Some(Payload::TurnClosed(weaver_trace::TurnClosed {
+                    close,
+                    exchange: self.came_by,
+                })),
             )
             .map_err(|_| TurnError::ChannelLost)?;
         // The close landed, so no turn stands.
@@ -2721,22 +2738,6 @@ impl<'a> Ports<'a> {
         call: &weaver_traits::ToolCall,
         stop: &mut StopSlot,
     ) -> Result<crate::tools::ToolResult, TurnError> {
-        let started = serde_json::json!({
-            "name": call.name,
-            "arguments": call.arguments,
-        })
-        .to_string();
-        let started = weaver_trace::raw_payload(&started).ok_or(TurnError::ChannelLost)?;
-        self.author
-            .author(
-                self.recorder,
-                Kind::ToolCallStarted,
-                Subsystem::Harness,
-                Some(turn),
-                Some(Payload::Deferred(started)),
-            )
-            .map_err(|_| TurnError::ChannelLost)?;
-
         // **A call naming a tool the enter did not grant opens no exchange,
         // and neither does one too large for one message, or one asked with
         // the turn's tool time used up** (#29, `weaver-coordinator-Spec` section
@@ -2752,20 +2753,44 @@ impl<'a> Ports<'a> {
         // the leave's word below.
         let spent = self.pass.as_ref().map(|pass| pass.tool_time);
         let spent = spent.filter(|_| !self.leave_held());
-        let judged = match self.gate.as_ref().map(|gate| gate.judge(call, spent)) {
+        let judged = self.gate.as_ref().map(|gate| gate.judge(call, spent));
+        // **The start line follows the judgement** (`weaver-coordinator-Spec`
+        // section 6): it carries the exchange of a call that goes out, and
+        // none of a call that does not, and nothing refuses between the line
+        // and the send.
+        let crossed = match &judged {
+            Some(Ok(judged)) if !self.leave_held() => {
+                crate::authorship::crossing(&judged.opening.exchange)
+            }
+            _ => None,
+        };
+        let started = serde_json::json!({
+            "name": call.name,
+            "arguments": call.arguments,
+        });
+        let started =
+            crate::authorship::crossed_payload(&started, crossed).ok_or(TurnError::ChannelLost)?;
+        self.author
+            .author(
+                self.recorder,
+                Kind::ToolCallStarted,
+                Subsystem::Harness,
+                Some(turn),
+                Some(started),
+            )
+            .map_err(|_| TurnError::ChannelLost)?;
+        let judged = match judged {
             Some(Err(reason)) => {
                 let outcome = weaver_types::ToolOutcome::Refused { reason };
-                let completed =
-                    serde_json::to_string(&outcome).map_err(|_| TurnError::ChannelLost)?;
-                let completed =
-                    weaver_trace::raw_payload(&completed).ok_or(TurnError::ChannelLost)?;
+                let completed = crate::authorship::crossed_payload(&outcome, None)
+                    .ok_or(TurnError::ChannelLost)?;
                 self.author
                     .author(
                         self.recorder,
                         Kind::ToolCallCompleted,
                         Subsystem::Harness,
                         Some(turn),
-                        Some(Payload::Deferred(completed)),
+                        Some(completed),
                     )
                     .map_err(|_| TurnError::ChannelLost)?;
                 return Ok(crate::tools::ToolResult::granted(
@@ -2785,15 +2810,15 @@ impl<'a> Ports<'a> {
                 partial: None,
                 by: weaver_types::KillCause::Unload,
             };
-            let completed = serde_json::to_string(&outcome).map_err(|_| TurnError::ChannelLost)?;
-            let completed = weaver_trace::raw_payload(&completed).ok_or(TurnError::ChannelLost)?;
+            let completed =
+                crate::authorship::crossed_payload(&outcome, None).ok_or(TurnError::ChannelLost)?;
             self.author
                 .author(
                     self.recorder,
                     Kind::ToolCallCompleted,
                     Subsystem::Harness,
                     Some(turn),
-                    Some(Payload::Deferred(completed)),
+                    Some(completed),
                 )
                 .map_err(|_| TurnError::ChannelLost)?;
             self.unload_interrupted = true;
@@ -2814,10 +2839,27 @@ impl<'a> Ports<'a> {
         *gate.ordinal = opening.exchange.ordinal;
         let exchange = opening.exchange.clone();
         let sent = (gate.now)();
-        gate.channel
-            .send(&opening)
-            .map_err(|_| TurnError::ChannelLost)?;
+        if gate.channel.send(&opening).is_err() {
+            // **A call that has a start line has an end**: the send failed, so
+            // nothing ran, and the turn ends on the loss as it did.
+            let outcome = weaver_types::ToolOutcome::Errored {
+                detail: "the call could not be sent to the gate - nothing ran".into(),
+            };
+            if let Some(completed) = crate::authorship::crossed_payload(&outcome, crossed) {
+                // Best-effort: the turn ends on the loss returned below.
+                let _ = self.author.author(
+                    self.recorder,
+                    Kind::ToolCallCompleted,
+                    Subsystem::Harness,
+                    Some(turn),
+                    Some(completed),
+                );
+            }
+            return Err(TurnError::ChannelLost);
+        }
 
+        // Whether this call has recorded a line dropped past the shelf's bound.
+        let mut dropped = false;
         // Await the completion. A turn frame arriving mid-execution is a
         // client speaking while the turn runs, held for the serve loop per
         // the one-turn discipline; a fault report is held the same way. The
@@ -2861,10 +2903,8 @@ impl<'a> Ports<'a> {
                     partial: None,
                     by: weaver_types::KillCause::Fault,
                 };
-                let completed =
-                    serde_json::to_string(&outcome).map_err(|_| TurnError::ChannelLost)?;
-                let completed =
-                    weaver_trace::raw_payload(&completed).ok_or(TurnError::ChannelLost)?;
+                let completed = crate::authorship::crossed_payload(&outcome, crossed)
+                    .ok_or(TurnError::ChannelLost)?;
                 // The harness's own word: the gate never answered.
                 self.author
                     .author(
@@ -2872,7 +2912,7 @@ impl<'a> Ports<'a> {
                         Kind::ToolCallCompleted,
                         Subsystem::Harness,
                         Some(turn),
-                        Some(Payload::Deferred(completed)),
+                        Some(completed),
                     )
                     .map_err(|_| TurnError::ChannelLost)?;
                 return Ok(crate::tools::ToolResult::granted(
@@ -2930,17 +2970,14 @@ impl<'a> Ports<'a> {
                         partial: None,
                         by: weaver_types::KillCause::Fault,
                     };
-                    if let Some(completed) = serde_json::to_string(&outcome)
-                        .ok()
-                        .and_then(|completed| weaver_trace::raw_payload(&completed))
-                    {
+                    if let Some(completed) = crate::authorship::crossed_payload(&outcome, crossed) {
                         // Best-effort: the turn ends on the loss returned below.
                         let _ = self.author.author(
                             self.recorder,
                             Kind::ToolCallCompleted,
                             Subsystem::Harness,
                             Some(turn),
-                            Some(Payload::Deferred(completed)),
+                            Some(completed),
                         );
                     }
                     return Err(TurnError::ChannelLost);
@@ -2971,7 +3008,11 @@ impl<'a> Ports<'a> {
                 // drain's stack with it - without limit. The surplus envelope
                 // is dropped and the drop is recorded: the connection that
                 // spoke loses its exchange, which is the case the fault
-                // names.
+                // names. **Once for each call**, so the record is bounded as
+                // the shelf is: every further fault would say the same words.
+                if std::mem::replace(&mut dropped, true) {
+                    continue;
+                }
                 let account =
                     format!("{{\"organ\":\"harness\",\"held-frames-bound\":{MAX_HELD_FRAMES}}}");
                 // Latched on a failure (#116), read before the dialer is answered.
@@ -2997,15 +3038,15 @@ impl<'a> Ports<'a> {
             pass.tool_time = pass.tool_time.saturating_add(took);
         }
 
-        let completed = serde_json::to_string(&outcome).map_err(|_| TurnError::ChannelLost)?;
-        let completed = weaver_trace::raw_payload(&completed).ok_or(TurnError::ChannelLost)?;
+        let completed =
+            crate::authorship::crossed_payload(&outcome, crossed).ok_or(TurnError::ChannelLost)?;
         self.author
             .author(
                 self.recorder,
                 Kind::ToolCallCompleted,
                 Subsystem::Gate,
                 Some(turn),
-                Some(Payload::Deferred(completed)),
+                Some(completed),
             )
             .map_err(|_| TurnError::ChannelLost)?;
 
@@ -3548,10 +3589,13 @@ impl<'a> Ports<'a> {
                 Some(turn),
                 // A re-fed turn has no dialer, so its clean close names no
                 // reply.
-                Some(Payload::TurnClosed(TurnClose::Clean {
-                    reply: None,
-                    reply_text: None,
-                })),
+                Some(Payload::TurnClosed(
+                    TurnClose::Clean {
+                        reply: None,
+                        reply_text: None,
+                    }
+                    .into(),
+                )),
             )
             .map_err(|_| TurnError::ChannelLost)?;
         *self.turn_in_flight = None;
@@ -3573,10 +3617,13 @@ impl<'a> Ports<'a> {
                 Kind::TurnClosed,
                 Subsystem::Harness,
                 Some(turn),
-                Some(Payload::TurnClosed(TurnClose::Stopped {
-                    reason,
-                    cause: None,
-                })),
+                Some(Payload::TurnClosed(
+                    TurnClose::Stopped {
+                        reason,
+                        cause: None,
+                    }
+                    .into(),
+                )),
             )
             .map_err(|_| TurnError::ChannelLost)?;
         *self.turn_in_flight = None;
@@ -4003,7 +4050,10 @@ impl<'a> Ports<'a> {
                 Kind::TurnClosed,
                 Subsystem::Harness,
                 Some(turn),
-                Some(Payload::TurnClosed(close)),
+                Some(Payload::TurnClosed(weaver_trace::TurnClosed {
+                    close,
+                    exchange: self.came_by,
+                })),
             )
             .map_err(|_| TurnError::ChannelLost)?;
         // The close landed, so no turn stands.

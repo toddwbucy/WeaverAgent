@@ -356,6 +356,17 @@ fn member_entry(
         }
     };
 
+    let wanted = match parse_changes(&opener) {
+        Ok(wanted) => wanted,
+        Err(why) => {
+            eprintln!(
+                "{}",
+                serde_json::json!({"state_fault": format!("malformed changes in first-door opener: {why}")})
+            );
+            return std::process::ExitCode::FAILURE;
+        }
+    };
+
     // Both doors are poll-driven from here, so the first door stops blocking.
     if lines.stream.set_nonblocking(true).is_err() {
         eprintln!(
@@ -387,14 +398,91 @@ fn member_entry(
         schema_refused,
         append: None,
         filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
     };
+    if let Some(wanted) = wanted {
+        stand_changes(&mut custody, wanted);
+    }
     let code = serve(lines, preload, preload_socket, &mut custody);
     // **An unacknowledged part does not outlive the member**, per
     // `weaver-state-Spec` section 3: whatever part still stands at the exit
     // is removed, so a save point whose acknowledgement never came is never
     // published.
     room.clear_parts();
+    if let Some(keeping) = custody.keeping.take() {
+        keeping.leave();
+    }
     code
+}
+
+/// **The changes files of this load**, per `weaver-state-Spec` section 3.1:
+/// what a crash left behind is landed over the save point by the same code
+/// that landed it the first time, and this run's own file stands ready.
+/// **Anything that fails refuses the load**, by the `restored` answer, since a
+/// load never starts on less without saying so. The outcomes of the operator's
+/// rules and of the appends are the ended run's, which has them on its record,
+/// so none is held for this one.
+fn stand_changes(custody: &mut Custody<'_>, wanted: weaver_state::changes::Wanted) {
+    use weaver_state::changes::{Follows, Keeping, Landed};
+    let follows = match &custody.restored {
+        Restored::Refused(_) => return,
+        Restored::Empty => Follows::None,
+        Restored::Lineage { digest, .. } => match digest_bytes(digest) {
+            Some(digest) => Follows::SavePoint(digest),
+            None => return,
+        },
+    };
+    let read = |change: &[u8]| std::str::from_utf8(change).ok().and_then(parse_distillate);
+    let mut landed: Option<Landed> = None;
+    let store = &mut *custody.store;
+    let stood = Keeping::stand(
+        custody.room.fd(),
+        follows,
+        wanted,
+        |change| read(change).is_some_and(|line| line.kind == TURN_CLOSED),
+        |change| {
+            let line = read(change).ok_or("it is no line of the tee's")?;
+            store.land(&line).map_err(|fault| format!("{fault:?}"))?;
+            let sequence = u64::try_from(line.sequence).unwrap_or_default();
+            let count = landed.as_ref().map_or(0, |landed| landed.changes);
+            landed = Some(Landed {
+                run: line.run,
+                changes: count + 1,
+                sequence,
+            });
+            Ok(())
+        },
+    );
+    match stood {
+        Ok(keeping) => {
+            custody.keeping = Some(keeping);
+            custody.landed = landed;
+        }
+        Err(fault) => {
+            eprintln!(
+                "{}",
+                serde_json::json!({"state_fault": format!("the load is refused: {fault}")})
+            );
+            custody.unlanded.get_or_insert(fault.to_string());
+            custody.restored = Restored::Refused(format!("changes-refused: {fault}"));
+        }
+    }
+}
+
+/// The kind that ends a turn, where a load of a changes file stops.
+const TURN_CLOSED: &str = "turn.closed";
+
+/// A digest's thirty-two bytes from its sixty-four lowercase hex digits.
+fn digest_bytes(digest: &str) -> Option<[u8; 32]> {
+    let mut bytes = [0; 32];
+    if digest.len() != 64 || !digest.is_ascii() {
+        return None;
+    }
+    for (at, byte) in bytes.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&digest[2 * at..2 * at + 2], 16).ok()?;
+    }
+    Some(bytes)
 }
 
 /// **The one rule of a save point's adoption**, per `weaver-state-Spec`
@@ -503,6 +591,10 @@ struct Custody<'a> {
     /// it** (`weaver-state-Spec` section 4): the `filtered` ask answers from
     /// it and drops what the ask acknowledges.
     filter: weaver_state::RuleHolding,
+    /// This load's changes files, `None` where the opener asked for none.
+    keeping: Option<weaver_state::changes::Keeping<'a>>,
+    /// What the load landed from a changes file, for the `restored` answer.
+    landed: Option<weaver_state::changes::Landed>,
 }
 
 /// **Land one distillate, or say it did not land and remember it** (N2):
@@ -516,7 +608,9 @@ struct Custody<'a> {
 /// install, and the parts before it, landed in their own transactions, are
 /// holdings no save point may publish. It is said and held as a failed
 /// landing is.
-fn land_or_note(custody: &mut Custody<'_>, distillate: &weaver_state::Distillate) {
+///
+/// Answers whether the line landed.
+fn land_or_note(custody: &mut Custody<'_>, distillate: &weaver_state::Distillate) -> bool {
     let named = custody.store.append_named(distillate);
     let landed = custody.store.land(distillate);
     // **A changed row's outcome is held for its ask**: landed, the store
@@ -544,7 +638,7 @@ fn land_or_note(custody: &mut Custody<'_>, distillate: &weaver_state::Distillate
             if let Ok(sequence) = u64::try_from(distillate.sequence) {
                 custody.filter.landed(&distillate.run, sequence, landings);
             }
-            return;
+            return true;
         }
         Err(fault @ weaver_state::CustodyFault::LandingFailed(_)) => {
             format!("a distillate failed to land ({fault:?})")
@@ -556,7 +650,7 @@ fn land_or_note(custody: &mut Custody<'_>, distillate: &weaver_state::Distillate
                 "a declared table's part was refused at landing, so its install is not whole ({fault:?})"
             )
         }
-        Err(_) => return,
+        Err(_) => return false,
     };
     eprintln!(
         "{}",
@@ -564,7 +658,11 @@ fn land_or_note(custody: &mut Custody<'_>, distillate: &weaver_state::Distillate
             "{what}; no save point is taken from these holdings"
         )})
     );
+    if let Some(keeping) = &mut custody.keeping {
+        keeping.stop(what.clone());
+    }
     custody.unlanded.get_or_insert(what);
+    false
 }
 
 struct PendingSavePoint {
@@ -786,7 +884,22 @@ fn drain_harness_lines(
 ) -> Option<std::process::ExitCode> {
     while let Some(line) = harness.take_line() {
         if let Some(distillate) = parse_distillate(&line) {
-            land_or_note(custody, &distillate);
+            // **What landed joins the changes file's queue as it came**, and
+            // only that (`weaver-state-Spec` section 3.1).
+            if land_or_note(custody, &distillate)
+                && let Some(keeping) = &mut custody.keeping
+                && !keeping.landed(line.as_bytes(), distillate.kind == TURN_CLOSED)
+                && let Some(pending) = custody.pending.take()
+            {
+                custody.room.discard_part(&pending.name);
+                eprintln!(
+                    "{}",
+                    serde_json::json!({"state_fault": format!(
+                        "the save point of ask {} was never acknowledged and too much landed since, so it is given up",
+                        pending.ordinal
+                    )})
+                );
+            }
             continue;
         }
         let Some(ask) = parse_ask(&line) else {
@@ -935,6 +1048,9 @@ fn answer_frame(
             // answer names the finished name the file will take, and a part
             // whose acknowledgement never comes is never published.
             custody.pending = None;
+            if let Some(keeping) = &mut custody.keeping {
+                keeping.abandoned();
+            }
             let name = custody
                 .room
                 .write_part_within(&save_point, custody.save_point_bound)
@@ -945,6 +1061,9 @@ fn answer_frame(
                 name: name.clone(),
                 digest: digest.clone(),
             });
+            if let Some(keeping) = &mut custody.keeping {
+                keeping.taken();
+            }
             Ok(render_snapshot_answer(
                 &SavePointAnswer {
                     name,
@@ -961,23 +1080,14 @@ fn answer_frame(
         // acknowledgement meant for another exchange (Codex on #94, round
         // 10).
         Ask::Acknowledge { ordinal, digest } => {
-            let Some(pending) = custody.pending.take() else {
-                return Err(CustodyFault::SavePoint(
-                    "an acknowledgement names no part this member holds".into(),
-                ));
-            };
-            if pending.digest != *digest || pending.ordinal != *ordinal {
-                custody.room.discard_part(&pending.name);
-                return Err(CustodyFault::SavePoint(format!(
-                    "the acknowledgement names ask {ordinal} digest {digest} and the part is ask {} digest {}",
-                    pending.ordinal, pending.digest
-                )));
+            let finished = finish_save_point(custody, *ordinal, digest);
+            if let Some(keeping) = &mut custody.keeping {
+                match (&finished, digest_bytes(digest)) {
+                    (Ok(_), Some(digest)) => keeping.proved(digest),
+                    _ => keeping.abandoned(),
+                }
             }
-            custody
-                .room
-                .finish(&pending.name)
-                .map_err(|e| CustodyFault::SavePoint(e.to_string()))?;
-            Ok(render_finished_answer(&pending.name, pending.ordinal))
+            finished
         }
         // What the load restored, held since the opener, per the contract's
         // `restored` ask: answered immediately and parking never.
@@ -986,6 +1096,7 @@ fn answer_frame(
         Ask::Restored => Ok(render_restored_answer(
             &custody.restored,
             &custody.store.row_queries(),
+            custody.landed.as_ref(),
         )),
         // **The newest write under the key**, per the contract's eighth ask:
         // answered against the holdings the stream carried before it, like
@@ -1057,6 +1168,38 @@ fn answer_frame(
             })
         }),
     }
+}
+
+/// The acknowledgement's own work: the part it names is finished, read back
+/// from the drive and compared with the one in memory (`weaver-state-Spec`
+/// sections 3 and 3.1).
+fn finish_save_point(
+    custody: &mut Custody<'_>,
+    ordinal: u64,
+    digest: &str,
+) -> Result<String, weaver_state::CustodyFault> {
+    use weaver_state::CustodyFault;
+    let Some(pending) = custody.pending.take() else {
+        return Err(CustodyFault::SavePoint(
+            "an acknowledgement names no part this member holds".into(),
+        ));
+    };
+    if pending.digest != digest || pending.ordinal != ordinal {
+        custody.room.discard_part(&pending.name);
+        return Err(CustodyFault::SavePoint(format!(
+            "the acknowledgement names ask {ordinal} digest {digest} and the part is ask {} digest {}",
+            pending.ordinal, pending.digest
+        )));
+    }
+    custody
+        .room
+        .finish(&pending.name)
+        .map_err(|e| CustodyFault::SavePoint(e.to_string()))?;
+    custody
+        .room
+        .prove(&pending.name, &pending.digest)
+        .map_err(|e| CustodyFault::SavePoint(e.to_string()))?;
+    Ok(render_finished_answer(&pending.name, pending.ordinal))
 }
 
 /// **An answer is one line**: the harness reads the seam by lines, so a frame
@@ -1393,6 +1536,24 @@ fn parse_laid_schema(line: &str) -> Result<Option<LaidSchema>, &'static str> {
         sha256: sha256.to_string(),
         bytes: bytes.to_string(),
     }))
+}
+
+/// **What the opener asks of the changes file**, per `weaver-state-Spec`
+/// section 3.1: the member `changes`, an object holding `land` and `keep`, each
+/// true or false. An opener that names none asks for neither, and the member
+/// touches no changes file.
+fn parse_changes(line: &str) -> Result<Option<weaver_state::changes::Wanted>, &'static str> {
+    let value: serde_json::Value =
+        serde_json::from_str(line).map_err(|_| "the opener does not parse")?;
+    let Some(changes) = value.get("changes") else {
+        return Ok(None);
+    };
+    let members = changes.as_object().ok_or("changes is not an object")?;
+    let said = |name: &str| members.get(name).and_then(serde_json::Value::as_bool);
+    match (members.len(), said("land"), said("keep")) {
+        (2, Some(land), Some(keep)) => Ok(Some(weaver_state::changes::Wanted { land, keep })),
+        _ => Err("changes does not carry exactly land and keep, each true or false"),
+    }
 }
 
 /// Why the laid schema did not stand: the `restored` refusal it answers, or

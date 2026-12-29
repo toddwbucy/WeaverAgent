@@ -279,7 +279,7 @@ fn the_save_point_asks_cross_and_parse() {
     ] {
         assert_eq!(
             parse_restored_answer(answer),
-            expected.map(|answered| (answered, None)),
+            expected.map(|answered| (answered, None, None)),
             "{answer}"
         );
     }
@@ -316,6 +316,33 @@ fn the_save_point_asks_cross_and_parse() {
         ),
         (r#"{"answer":{"restored":{"queries":1}}}"#, None),
         (r#"{"answer":{"restored":{"queries":[],"other":1}}}"#, None),
+    ] {
+        assert_eq!(
+            parse_restored_answer(answer),
+            expected.map(|(answered, queries)| (answered, queries, None)),
+            "{answer}"
+        );
+    }
+    // **What landed from the changes file stands beside either of the first
+    // two**, with exactly its three members (`weaver-state-Spec` section
+    // 3.1). Perturbation: drop the count of the members, and the fourth is
+    // read as an answer.
+    let landed = weaver_trace::LandedChanges {
+        run: "r-7".into(),
+        count: 12,
+        sequence: 90,
+    };
+    for (answer, expected) in [
+        (
+            r#"{"answer":{"restored":{"changes":{"run":"r-7","count":12,"sequence":90}}}}"#,
+            Some((RestoredAnswer::Empty, None, Some(landed))),
+        ),
+        (r#"{"answer":{"restored":{"changes":{"run":"r-7"}}}}"#, None),
+        (r#"{"answer":{"restored":{"changes":null}}}"#, None),
+        (
+            r#"{"answer":{"restored":{"changes":{"run":"r-7","count":12,"sequence":90,"turn":3}}}}"#,
+            None,
+        ),
     ] {
         assert_eq!(parse_restored_answer(answer), expected, "{answer}");
     }

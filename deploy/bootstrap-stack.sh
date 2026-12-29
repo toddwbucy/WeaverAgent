@@ -210,6 +210,9 @@ fi
 command -v nvcc >/dev/null || die "no nvcc on PATH and the build carries $SPU_FEATURES"
 SELINUX_REFUSAL=$(selinux_build_refusal)
 [ -z "$SELINUX_REFUSAL" ] || die "$SELINUX_REFUSAL"
+# A build that is carried loads nothing here.
+[ -n "$CARRY" ] || SELINUX_REFUSAL=$(selinux_tools_refusal)
+[ -z "$SELINUX_REFUSAL" ] || die "$SELINUX_REFUSAL"
 # **The cccl window is read from the header nvcc reads, by no package
 # manager, and a version that cannot be read refuses** (deploy/install-tuple.sh,
 # `cccl_read`): on a box without pacman the check once skipped itself.

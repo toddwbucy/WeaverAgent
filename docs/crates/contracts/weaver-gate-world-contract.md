@@ -185,8 +185,9 @@ line is. **Holding the reply is what it says**, and not that a person has read i
 client may send it on the connection the reply came by or on a new one, and a client
 that sends none is served as before.
 
-**Specified, not yet built:** a build that takes neither member and no report refuses a
-line that carries one, by the rule on an unknown member. **The client's own
+**Specified, not yet built:** `conversation` and `person`. A build that does not take a
+member, or takes no report, refuses a line that carries one, by the rule on an unknown
+member. **The client's own
 configuration for the agent says whether it sends them, and says no by default**, on the
 planning seat's answer of 2026-12-29: this page names no version, and a client does not
 find out by trying.
@@ -241,8 +242,8 @@ caller was not given or has reported before. A client sends no report of a `note
 **Every close carries `exchange`**, on the same approval, the ID under which the line it
 answers crossed: `{"opener":"gate","ordinal":5}`, a `refused` close and a `noted` one
 included. It counts within the run. On a `refused` close it is the one thing by which
-the line can be found on the record. **Specified, not yet built:** no build writes
-`exchange` or answers `noted`.
+the line can be found on the record, which holds the first 1024 such lines of a run
+(`weaver-coordinator-Spec` section 6.2).
 
 **A close that answers a turn names it, and names the run that turn belongs
 to**, per `weaver-gate-PRD` section 1, so a client can refer to a turn rather

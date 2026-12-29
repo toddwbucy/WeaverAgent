@@ -328,6 +328,7 @@ fn a_refused_turn_closes_once_and_names_the_refusal() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");
@@ -505,6 +506,7 @@ fn a_refused_ask_reaches_the_record() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");
@@ -651,6 +653,7 @@ fn the_elision_event_carries_the_span_the_loop_named() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");
@@ -827,6 +830,7 @@ fn a_turn_authors_the_whole_bracket() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");
@@ -1083,6 +1087,7 @@ fn a_fault_emission_lands_inside_the_bracket_before_the_close() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");
@@ -1366,6 +1371,7 @@ fn tool_rounds(scale: Option<f32>) {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");
@@ -1504,6 +1510,124 @@ fn an_ungranted_shell_call_closes_refused_in_the_harness() {
         r#"{"command":"ls"}"#,
     );
     judged.refused_in_the_harness(&["sh is not a tool", "(it elects no tool)"]);
+}
+
+/// The payload a trace line carries.
+fn payload_of(line: &str) -> serde_json::Value {
+    serde_json::from_str::<serde_json::Value>(line).expect("a record line")["payload"].clone()
+}
+
+/// **A call that goes out carries its exchange on both of its lines, and one
+/// that does not carries none** (`weaver-trace-Spec` section 3, `exchange`):
+/// the ID is the one the envelope crossed under, so the start line itself says
+/// whether the call was sent. Perturbation: write the start line before the
+/// judgement again, and the sent call's has no ID; write the ID on a refused
+/// call, and the second half fails.
+#[test]
+fn a_call_names_its_exchange_only_where_it_was_sent() {
+    let granted = crate::tools::GrantedTools::of(true, None);
+    let judged = a_judged_call(granted, "sh", r#"{"command":"ls"}"#);
+    let crossed =
+        serde_json::to_value(judged.crossed.as_ref().expect("the call crossed")).expect("renders");
+    assert_eq!(crossed["opener"], "harness");
+    assert_eq!(
+        payload_of(&judged.started),
+        serde_json::json!({
+            "name": "sh",
+            "arguments": r#"{"command":"ls"}"#,
+            "exchange": crossed,
+        })
+    );
+    assert_eq!(payload_of(&judged.completed)["exchange"], crossed);
+
+    let refused = a_judged_call(granted, "bash", r#"{"command":"ls"}"#);
+    assert!(refused.crossed.is_none());
+    for line in [&refused.started, &refused.completed] {
+        assert!(payload_of(line).get("exchange").is_none(), "{line}");
+    }
+}
+
+/// **A call whose send fails has an end** (`weaver-coordinator-Spec` section
+/// 6): the gate is gone when the call goes out, and the record holds the
+/// call's start and its `errored` completion, the harness's word, both under
+/// the exchange it was given, before the turn's close. Perturbation: return on
+/// the failed send as before, and the start line stands alone.
+#[test]
+fn a_call_whose_send_fails_is_completed_errored() {
+    let judged = a_judged_call_by(
+        crate::tools::GrantedTools::of(true, None),
+        "sh",
+        r#"{"command":"ls"}"#,
+        GatePeer::Gone,
+    );
+    let completed = payload_of(&judged.completed);
+    assert_eq!(completed["outcome"], "errored", "{completed}");
+    assert!(judged.completed.contains("\"subsystem\":\"harness\""));
+    assert_eq!(completed["exchange"]["opener"], "harness", "{completed}");
+    assert_eq!(
+        completed["exchange"],
+        payload_of(&judged.started)["exchange"]
+    );
+    let last: Vec<Kind> = judged.kinds.iter().rev().take(3).rev().copied().collect();
+    assert_eq!(
+        last,
+        [
+            Kind::ToolCallStarted,
+            Kind::ToolCallCompleted,
+            Kind::TurnClosed
+        ]
+    );
+}
+
+/// **Unreadable lines without end do not harm a turn in flight, nor fill the
+/// record** (`weaver-coordinator-Spec` section 6.2): 200 come while a call is
+/// open. 64 are held for after the turn, the rest are dropped under one fault,
+/// and the turn reads its call's result and completes. Perturbations: record a
+/// fault for each dropped line, and the count is 136; hold every line, and the
+/// held count fails.
+#[test]
+fn unreadable_lines_during_a_call_leave_the_turn_whole() {
+    let judged = a_judged_call_by(
+        crate::tools::GrantedTools::of(true, None),
+        "sh",
+        r#"{"command":"ls"}"#,
+        GatePeer::Answers { after_lines: 200 },
+    );
+    assert!(
+        judged.result.contains("the gate's answer"),
+        "{}",
+        judged.result
+    );
+    assert_eq!(judged.emission, "answered.");
+    assert_eq!(judged.kinds.last(), Some(&Kind::TurnClosed));
+    assert_eq!(judged.held, MAX_HELD_FRAMES);
+    assert_eq!(judged.faults, 1);
+}
+
+/// **The record spells an exchange as the wire does**
+/// (`weaver-trace-Spec` section 3, `exchange`): the trace crate links no crate
+/// of the program, so it holds its own type, and this holds the two together.
+/// An exchange that is not the gate channel's has no crossing. Perturbation:
+/// respell one opener on either side, and its row fails.
+#[test]
+fn the_record_spells_an_exchange_as_the_wire_does() {
+    use weaver_types::Opener as Wire;
+    for (opener, crosses) in [
+        (Wire::Gate, true),
+        (Wire::Harness, true),
+        (Wire::Admin, false),
+        (Wire::Spu, false),
+    ] {
+        let wire = weaver_types::ExchangeId { opener, ordinal: 7 };
+        let written = crate::authorship::crossing(&wire);
+        assert_eq!(written.is_some(), crosses, "{wire:?}");
+        if let Some(written) = written {
+            assert_eq!(
+                serde_json::to_string(&written).expect("renders"),
+                serde_json::to_string(&wire).expect("renders")
+            );
+        }
+    }
 }
 
 /// The second case of the test above.
@@ -1779,6 +1903,20 @@ struct JudgedCall {
     completed: String,
     /// The second generation's emission, the turn's outcome.
     emission: String,
+    /// The exchange the execution crossed under.
+    crossed: Option<weaver_types::ExchangeId>,
+    /// How many lines the turn held, and how many faults it recorded.
+    held: usize,
+    faults: usize,
+}
+
+/// How the gate's peer behaves toward the call.
+#[derive(Clone, Copy, PartialEq)]
+enum GatePeer {
+    /// It sends this many lines of the world's, then the call's result.
+    Answers { after_lines: u64 },
+    /// It is gone before the call is sent.
+    Gone,
 }
 
 impl JudgedCall {
@@ -1841,6 +1979,21 @@ impl JudgedCall {
 /// execution that reaches it with a result, and reads the channel's close
 /// where none does.
 fn a_judged_call(granted: crate::tools::GrantedTools, name: &str, arguments: &str) -> JudgedCall {
+    a_judged_call_by(
+        granted,
+        name,
+        arguments,
+        GatePeer::Answers { after_lines: 0 },
+    )
+}
+
+/// [`a_judged_call`] with the gate's peer behaving as `gate`.
+fn a_judged_call_by(
+    granted: crate::tools::GrantedTools,
+    name: &str,
+    arguments: &str,
+    gate: GatePeer,
+) -> JudgedCall {
     let name = name.to_string();
     let arguments = arguments.to_string();
     let (near, far) = socketpair(
@@ -1893,6 +2046,10 @@ fn a_judged_call(granted: crate::tools::GrantedTools, name: &str, arguments: &st
         // Round two: the tool-result delta arrives, carrying the granted
         // content and nothing the loop invented.
         let n = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).expect("recv round 2");
+        if n == 0 {
+            // The turn ended at the call.
+            return String::new();
+        }
         let directive: weaver_types::TokenDirective =
             serde_json::from_slice(&buf[..n]).expect("round 2 parses");
         let weaver_types::TokenDirective::AppendAndGenerate { delta, .. } = directive else {
@@ -1928,8 +2085,26 @@ fn a_judged_call(granted: crate::tools::GrantedTools, name: &str, arguments: &st
     // when the harness's end drops after the turn, no envelope before it.
     let (gate_near, gate_child) = crate::channel::OrganChannel::pair().expect("gate pair");
     let gate_peer = std::thread::spawn(move || {
+        let GatePeer::Answers { after_lines } = gate else {
+            return None;
+        };
         let gate_far = gate_child.into_channel();
         let envelope = gate_far.recv().ok()?;
+        let crossed = envelope.exchange.clone();
+        for ordinal in 1..=after_lines {
+            gate_far
+                .send(&weaver_types::OrganEnvelope {
+                    exchange: weaver_types::ExchangeId {
+                        opener: weaver_types::Opener::Gate,
+                        ordinal,
+                    },
+                    position: weaver_types::Position::Open,
+                    payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(
+                        b"not a request",
+                    )),
+                })
+                .expect("the line crosses");
+        }
         assert_eq!(envelope.position, weaver_types::Position::Open);
         let weaver_types::Payload::Tool(execution) = envelope.payload else {
             panic!("the exchange carries the call, got {:?}", envelope.payload);
@@ -1943,8 +2118,15 @@ fn a_judged_call(granted: crate::tools::GrantedTools, name: &str, arguments: &st
                 }),
             })
             .expect("the answer closes");
-        Some(execution)
+        Some((execution, crossed))
     });
+    // A gate that is gone is gone before the turn starts.
+    let gate_peer = if gate == GatePeer::Gone {
+        assert!(gate_peer.join().expect("the gate peer finishes").is_none());
+        None
+    } else {
+        Some(gate_peer)
+    };
 
     let session = SessionId("s-t".into());
     let sink = tempfile();
@@ -1983,6 +2165,7 @@ fn a_judged_call(granted: crate::tools::GrantedTools, name: &str, arguments: &st
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");
@@ -2030,14 +2213,22 @@ fn a_judged_call(granted: crate::tools::GrantedTools, name: &str, arguments: &st
                 text: "what is 37 * 43?".into(),
             }],
         }];
-        ports
-            .turn("the request", delta)
-            .expect("the turn completes")
+        ports.line_came_by(Some(weaver_trace::Exchange {
+            opener: weaver_trace::Opener::Gate,
+            ordinal: 9,
+        }));
+        ports.turn("the request", delta)
     };
+    assert_eq!(outcome.is_ok(), gate != GatePeer::Gone, "{outcome:?}");
+    drop(decode);
     let result = peer.join().expect("the decode peer finishes");
     drop(gate_near);
-    let sent = gate_peer.join().expect("the gate peer finishes");
-    assert!(held.is_empty(), "nothing crossed mid-execution to hold");
+    let (sent, crossed) = gate_peer
+        .and_then(|peer| peer.join().expect("the gate peer finishes"))
+        .unzip();
+    if gate == (GatePeer::Answers { after_lines: 0 }) {
+        assert!(held.is_empty(), "nothing crossed mid-execution to hold");
+    }
 
     let kinds: Vec<Kind> = recorder
         .structure()
@@ -2062,7 +2253,14 @@ fn a_judged_call(granted: crate::tools::GrantedTools, name: &str, arguments: &st
         kinds,
         started: line_of(Kind::ToolCallStarted),
         completed: line_of(Kind::ToolCallCompleted),
-        emission: outcome.emission,
+        emission: outcome.map(|turn| turn.emission).unwrap_or_default(),
+        crossed,
+        held: held.len(),
+        faults: recorder
+            .structure()
+            .expect("the serving record")
+            .by_kind(Kind::Fault)
+            .count(),
     }
 }
 
@@ -2173,6 +2371,7 @@ fn each_field_intermediate_authors_its_event() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");
@@ -2525,6 +2724,7 @@ fn dial_mid_stream_ending(
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");
@@ -3062,6 +3262,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");
@@ -4623,6 +4824,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");
@@ -4893,6 +5095,7 @@ fn stop_dialed_mid_stream(latched: bool) {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");
@@ -5407,6 +5610,7 @@ fn loaded_recorder() -> (crate::record::Record, Author) {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");
@@ -5883,6 +6087,7 @@ fn an_unrecovered_call_is_authored_at_the_answer_and_handed_to_the_loop() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");
@@ -6157,6 +6362,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");
@@ -6400,6 +6606,7 @@ fn a_re_fed_unrecovered_call_is_authored_at_the_answer() {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                changes: None,
             }))),
         )
         .expect("load");
@@ -7288,6 +7495,7 @@ fn a_recall_inside_a_pass_carries_its_turn() {
                 source: None,
                 loop_name: None,
                 conversation: None,
+                exchange: None,
             })),
         )
         .expect("the bracket opens");
