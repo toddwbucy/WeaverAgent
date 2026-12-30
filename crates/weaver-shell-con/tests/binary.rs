@@ -20,7 +20,7 @@ fn run(args: &[&str]) -> (Option<i32>, String, String) {
 
 #[test]
 fn a_vector_out_of_its_grammar_writes_vector_and_exits_two() {
-    let (code, stdout, stderr) = run(&["--processes"]);
+    let (code, stdout, stderr) = run(&["--python-processes"]);
     assert_eq!(code, Some(2));
     assert_eq!(stdout, "vector\n");
     assert!(
@@ -37,16 +37,18 @@ fn a_binary_outside_a_prefix_refuses_a_whole_vector() {
     let flags = [
         "--clock-max-seconds",
         "240",
-        "--address-space-bytes",
-        "4294967296",
-        "--processes",
-        "1024",
-        "--open-files",
-        "1024",
-        "--file-size-bytes",
-        "1073741824",
         "--answer-bytes",
         "16384",
+        "--tools",
+        "run_python",
+        "--python-address-space-bytes",
+        "4294967296",
+        "--python-processes",
+        "1024",
+        "--python-open-files",
+        "1024",
+        "--python-file-size-bytes",
+        "1073741824",
         "--interpreter",
         "/opt/weaver/lib/weaver-shell-con-python/bin/python3.10",
         "--agent-uid",

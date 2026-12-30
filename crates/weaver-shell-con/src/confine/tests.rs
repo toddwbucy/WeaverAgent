@@ -1,4 +1,5 @@
 use super::*;
+use std::os::fd::{AsRawFd, OwnedFd};
 
 /// **The filter's verdict for one call**, by walking the program production
 /// loads: `arch`, `nr` and the low words of the first two arguments.
@@ -144,5 +145,69 @@ fn the_floor_is_nine_and_a_failed_query_is_below_it() {
         abi_at_floor(Err(libc::ENOSYS))
             .unwrap_err()
             .contains("query failed")
+    );
+}
+
+/// **Only the config's `starts` may be started, and a domain without a config
+/// grants no execute and nothing of a tree** (contract sections 8.2 and 8.3).
+/// Python's request starts the interpreter and the loader and nothing else.
+///
+/// Perturbations: grant execute on `reads` or `reads_beneath`, or on the work
+/// places, and a descriptor more is executable; add the config's rules where
+/// there is none, and the second half does not build.
+#[test]
+fn only_the_configs_files_may_be_started() {
+    let program = crate::scratch::python_program();
+    let null = || OwnedFd::from(std::fs::File::open("/dev/null").unwrap());
+    let held: [OwnedFd; 9] = std::array::from_fn(|_| null());
+    let [
+        work,
+        tmp,
+        shm,
+        serve,
+        dev_null,
+        urandom,
+        procs,
+        kill,
+        events,
+    ] = &held;
+    let extra = [null()];
+    let places = |config| Places {
+        work,
+        tmp,
+        shm,
+        serve,
+        null: dev_null,
+        urandom,
+        config,
+        request_procs: procs,
+        request_kill: kill,
+        request_events: events,
+        extra_read: &extra,
+    };
+    let fds = |rules: &[(&OwnedFd, u64)], wanted: u64| -> Vec<i32> {
+        rules
+            .iter()
+            .filter(|(_, access)| access & wanted != 0)
+            .map(|(fd, _)| fd.as_raw_fd())
+            .collect()
+    };
+    let with = places(Some(&program.config));
+    let rules = shared_rules(&with);
+    let starts: Vec<i32> = program
+        .config
+        .starts
+        .iter()
+        .map(|fd| fd.as_raw_fd())
+        .collect();
+    assert_eq!(starts.len(), 2, "the interpreter and the loader");
+    assert_eq!(fds(&rules, FS_EXECUTE), starts);
+    let without = places(None);
+    let rules = shared_rules(&without);
+    assert!(fds(&rules, FS_EXECUTE).is_empty());
+    let granted: Vec<i32> = rules.iter().map(|(fd, _)| fd.as_raw_fd()).collect();
+    assert_eq!(
+        granted,
+        [work, tmp, shm, dev_null, urandom].map(|fd| fd.as_raw_fd())
     );
 }

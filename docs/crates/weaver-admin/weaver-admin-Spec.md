@@ -1564,24 +1564,26 @@ without its grant. The grant, which the enter carries, is the two paths this cra
 authors as deployment facts, `shell-binary` and the run directory's `commands/`, the
 gate reading no root of this crate's (`weaver-types-Spec` section 2), and the answer
 bound below. **Where `tool-set` elects `run_python` or `write_file`**, shell-con's
-binary, its interpreter, its account and its folder are judged by section 9's rule, and
-the inventory builds shell-con's grant (`weaver-gate-shell-con-contract` sections 6 and 9,
-`weaver-types-Spec` section 2). **The grant carries one of the `[shell-con]` table's
-bounds as this crate resolves it**, a declared value or the key's default:
-`clock-max-seconds`, the ceiling on each of the shell-con's calls, the call's own clock
-being its tool's and the coordinator loop's to state (the operator's approval of
-2026-12-24, `weaver-coordinator-Spec` section 6). It is the value the start step puts on
-shell-con's argument vector (section 6), so the parties hold one number. **Each grant
-that lets a tool run carries `tool-answer-bytes` as this crate resolves it**, the
-shell's and shell-con's alike and the same number on both, whether or not the
-declaration elects the other (the operator's approval of 2026-12-25, `weaver-types-Spec`
-section 2): each tool's answer is held to it and the tools' text states it. **The
-serving binding itself carries `turn-tool-seconds` as this crate resolves it** (the
-operator's approval of 2026-12-25, `weaver-types-Spec` section 2), beside the grants and
-on neither: it is one number for a turn, whatever tools are elected, and the coordinator
-loop alone reads it. Any failure refuses with `BoundaryUnverified`, nothing is repaired,
-and nothing is built, per charter section 2. **The model binding's artifact is checked
-for presence and never resolved here.** An empty member refuses `ConfigInvalid` naming
+binary, its account and its folder, and where it elects `run_python` its interpreter and
+tree, are judged by section 9's rule, and the inventory builds shell-con's grant
+(`weaver-gate-shell-con-contract` sections 6 and 9, `weaver-types-Spec` section 2).
+**The grant carries bounds of the declaration as this crate resolves them**, a declared
+value or the key's default: in its `python`, the four of `[shell-con.python]`, and of
+`[shell-con]` `clock-max-seconds`, the ceiling on each of the shell-con's calls, the
+call's own clock being its tool's and the coordinator loop's to state (the operator's
+approval of 2026-12-24, `weaver-coordinator-Spec` section 6). Each is the value the
+start step puts on shell-con's argument vector (section 6), so the parties hold one
+number. **Each grant that lets a tool run carries `tool-answer-bytes` as this crate
+resolves it**, the shell's and shell-con's alike and the same number on both, whether or
+not the declaration elects the other (the operator's approval of 2026-12-25,
+`weaver-types-Spec` section 2): each tool's answer is held to it and the tools' text
+states it. **The serving binding itself carries `turn-tool-seconds` as this crate
+resolves it** (the operator's approval of 2026-12-25, `weaver-types-Spec` section 2),
+beside the grants and on neither: it is one number for a turn, whatever tools are
+elected, and the coordinator loop alone reads it. Any failure refuses with
+`BoundaryUnverified`, nothing is repaired, and nothing is built, per charter section 2.
+**The model binding's artifact is checked for presence and never resolved here.** An
+empty member refuses `ConfigInvalid` naming
 `spu-instruction.decoder.model-binding.artifact`, the omission being the declaration's,
 and whether the named artifact resolves is the SPU's at admission under the agent's
 identity, per `weaver-spu-Spec` section 3: a look from here runs as root and cannot see
@@ -3947,12 +3949,13 @@ stands none of the four parts below:
    output a pipe the start step holds and its standard error `shell-con.log` (section
    8), in the steps and the order of contract section 8.1. **The declared bounds reach
    shell-con on its argument vector**, as the worker's socket reaches the worker as
-   `--gate-socket`: the start step renders each value of the validated declaration's
-   `[shell-con]` table, its default where the key is absent, as a decimal integer behind
-   its own flag, `--clock-max-seconds`, `--address-space-bytes`, `--processes`,
-   `--open-files` and `--file-size-bytes`, with `--answer-bytes`, `tool-answer-bytes` as
-   this crate resolves it, `--interpreter`, the root's `python-interpreter`, and
-   `--agent-uid`, the agent's uid shell-con admits at its socket (contract section 1).
+   `--gate-socket`: the start step renders it from the grant the inventory built:
+   `--clock-max-seconds`, `--answer-bytes`, `tool-answer-bytes` as this crate resolves
+   it, `--tools`, the shell-con tools elected, and `--agent-uid`, the agent's uid
+   shell-con admits at its socket (contract section 1); and only where `run_python` is
+   elected, its four limits, `--python-address-space-bytes`, `--python-processes`,
+   `--python-open-files` and `--python-file-size-bytes`, each a decimal integer, and
+   `--interpreter`, the root's `python-interpreter` (`weaver-shell-con-Spec` section 2).
    The vector reads the validated declaration and the root's installed values and
    nothing the invocation composes, as the worker's does. The four values shell-con does
    not apply itself are applied here: `tmp-bytes` and `shm-bytes` are the `size=` of the
@@ -6043,22 +6046,22 @@ value that fails to read fails the invocation as `ConfigInvalid` with no field.
 the boundary file `roles.toml` with the trace door on the operator's approval of
 2026-12-17 (below). Required where the declaration elects the shell (#29):
 `shell-binary`, the stack's statically linked busybox, its applet list beside it
-(section 4). Required where it elects `run_python` or `write_file`: `shell-con-binary` and
-`python-interpreter` (below, `weaver-gate-shell-con-contract` section 9). Optional:
-`headroom-bytes`, `library-path`, per section 6,
-`load-bound-seconds`, per section 2, `install-bound-bytes`, the most bytes one install
-in a series may carry (section 4.1), a decimal integer from 262144 to 67108864 with no
-sign and no leading zero, 67108864 where no file stands, on the operator's ruling of
-2026-12-25, which the machine's operator writes to lower an agent's bound and no script
-of this repository writes. No value of it raises the bound (section 4.1).
-**`install-state` alone judges it, and for a series
-alone**, as `check-model` alone judges `models-root` below: the root's read keeps the
-file's text, and an empty file, a file that does not read or a value out of the rules
-refuses a series `ConfigInvalid` naming `install-bound-bytes`, while every other verb
-and the one-frame forms read on. And `models-root`, the models root `check-model` reads
-beneath (section 4, the model's check at pairing, step 2), `/mnt/weaver/models` where no
-file stands, an absolute path in printable ASCII ending in no space, spelled one way (no
-trailing `/`, no empty, `.` or `..` component) and not `/` itself, the shape
+(section 4). Required where it elects `run_python` or `write_file`: `shell-con-binary`;
+and where it elects `run_python`, `python-interpreter` (below,
+`weaver-gate-shell-con-contract` section 9). Optional: `headroom-bytes`, `library-path`,
+per section 6, `load-bound-seconds`, per section 2, `install-bound-bytes`, the most
+bytes one install in a series may carry (section 4.1), a decimal integer from 262144 to
+67108864 with no sign and no leading zero, 67108864 where no file stands, on the
+operator's ruling of 2026-12-25, which the machine's operator writes to lower an agent's
+bound and no script of this repository writes. No value of it raises the bound (section
+4.1). **`install-state` alone judges it, and for a series alone**, as `check-model`
+alone judges `models-root` below: the root's read keeps the file's text, and an empty
+file, a file that does not read or a value out of the rules refuses a series
+`ConfigInvalid` naming `install-bound-bytes`, while every other verb and the one-frame
+forms read on. And `models-root`, the models root `check-model` reads beneath (section
+4, the model's check at pairing, step 2), `/mnt/weaver/models` where no file stands, an
+absolute path in printable ASCII ending in no space, spelled one way (no trailing `/`,
+no empty, `.` or `..` component) and not `/` itself, the shape
 `deploy/admin-service.sh`'s `models_root_refusal` judges before the scripts write it,
 which `deploy/create-agent.sh` copies from the stack record's `models-root` or writes as
 that default. **It is neither, nor lies inside, nor holds a guarded tree**, since
@@ -6100,41 +6103,40 @@ one edits; `prompts/`, the copies of the prompts `install-state` entered, which 
 crate alone writes and `read-prompt` reads, per section 4; `conversations`, each
 channel's current conversation, which `set-conversation` alone writes and the acts that
 may change the routes empty, per section 4; `admin.log` and `worker.log`, and
-`shell-con.log` where shell-con is elected, per section 8;
-`save-points/`, holding the published save points and `save-points.manifest`, which this
-crate alone writes, per section 6; the trace, per section 5; and the member's room
-`state/`, per section 6. One ownership: root reads and writes root's files in root's
-directory, so no other principal's choice reaches what a root step reads. **The access
-group reads and never writes**: `weaver-<agent>-admin`, the connector's, groups the
-files beneath the territory, whose own group is the state group, and reads the logs and
-the published save points, and the operator joins it to read without sudo; the state
-member is never in it; a declaration, a draft or a manifest the group could write
-refuses, since the connector must not be able to rewrite the declaration. **Removing the
-manifest is root's act**, and doing so makes every published save point unloadable, a
-file no line names being not loadable, until a `restore` names one, which appends the
-line that makes it loadable again; the recovery is the verb and never a hand edit of a
-root-owned file. **Nothing replaces or writes one**: a manifest that is not root's own,
-by uid, gid, mode, link count or kind, refuses at the inventory and at every
-publication, per section 6, so a planted line never names a loadable file. A `validate`,
-`load` or `restore` of a territory holding no `agent.toml` answers `NoSuchAgent`, as a
-root holding none did. **`operator` names the operator's uid**, on the operator's ruling
-of 2026-10-02 on this act's first question: a root-owned key `create-agent.sh` writes
-once, the box's own fact, set by root, about whose data defines the agent, and
-independent of who invokes a verb. **On a single-purpose appliance root is the operator,
-and the key is 0** (the operator's ruling of 2026-11-16, #576): `create-agent.sh
---root-operator` writes it, and this crate parses it as any other uid. The coordination
-name changed hands with the operator socket on 2026-08-05: the operator places it, the
-coordinator loop binds it, and admin dials it, so one value reaches two crates and the
-root is where they agree. These values are not the agent config and no seam carries
-them, which is why the root takes no contract of its own. **The file and its values part
-company at the start step, and the distinction is worth holding.** This crate is the
-only program of the agent that reads the root. The deploy scripts read keys of it as the
-operator, `deploy/turn.py` reads them as the uid that dials the gate, and no organ reads
-it. Three of the values do not stay in it: the coordination socket's name and the two
-organ binary paths reach the worker in section 6's argument vector, at the start step's
-exec rather than over any seam. What is fixed here is that these values exist, that they
-are the operator's to place, and that none of them is discovered at runtime by
-searching.
+`shell-con.log` where shell-con is elected, per section 8; `save-points/`, holding the
+published save points and `save-points.manifest`, which this crate alone writes, per
+section 6; the trace, per section 5; and the member's room `state/`, per section 6. One
+ownership: root reads and writes root's files in root's directory, so no other
+principal's choice reaches what a root step reads. **The access group reads and never
+writes**: `weaver-<agent>-admin`, the connector's, groups the files beneath the
+territory, whose own group is the state group, and reads the logs and the published save
+points, and the operator joins it to read without sudo; the state member is never in it;
+a declaration, a draft or a manifest the group could write refuses, since the connector
+must not be able to rewrite the declaration. **Removing the manifest is root's act**,
+and doing so makes every published save point unloadable, a file no line names being not
+loadable, until a `restore` names one, which appends the line that makes it loadable
+again; the recovery is the verb and never a hand edit of a root-owned file. **Nothing
+replaces or writes one**: a manifest that is not root's own, by uid, gid, mode, link
+count or kind, refuses at the inventory and at every publication, per section 6, so a
+planted line never names a loadable file. A `validate`, `load` or `restore` of a
+territory holding no `agent.toml` answers `NoSuchAgent`, as a root holding none did.
+**`operator` names the operator's uid**, on the operator's ruling of 2026-10-02 on this
+act's first question: a root-owned key `create-agent.sh` writes once, the box's own
+fact, set by root, about whose data defines the agent, and independent of who invokes a
+verb. **On a single-purpose appliance root is the operator, and the key is 0** (the
+operator's ruling of 2026-11-16, #576): `create-agent.sh --root-operator` writes it, and
+this crate parses it as any other uid. The coordination name changed hands with the
+operator socket on 2026-08-05: the operator places it, the coordinator loop binds it,
+and admin dials it, so one value reaches two crates and the root is where they agree.
+These values are not the agent config and no seam carries them, which is why the root
+takes no contract of its own. **The file and its values part company at the start step,
+and the distinction is worth holding.** This crate is the only program of the agent that
+reads the root. The deploy scripts read keys of it as the operator, `deploy/turn.py`
+reads them as the uid that dials the gate, and no organ reads it. Three of the values do
+not stay in it: the coordination socket's name and the two organ binary paths reach the
+worker in section 6's argument vector, at the start step's exec rather than over any
+seam. What is fixed here is that these values exist, that they are the operator's to
+place, and that none of them is discovered at runtime by searching.
 
 **Nothing in one agent's root is read for another.** The box-wide values, the binaries,
 the coordination root, the library path, the headroom and the load bound, are copied into each root by the
@@ -6348,28 +6350,31 @@ opaquely. **No relay account and no trace group are provisioned** for an agent: 
 record leaves through the service (section 5).
 
 **shell-con's keys, account and folder**, where `tool-set` elects `run_python` or
-`write_file` (`weaver-gate-shell-con-contract` sections 6, 8 and 9). Two keys of the root
-are then required, each absolute and judged as `gate-binary` is, root-owned and written
-by root alone: `shell-con-binary`, the program this crate starts, and `python-interpreter`,
-the pinned interpreter's one file, whose tree the stack's scripts lay root's.
-`python-interpreter` is `<prefix>/lib/weaver-shell-con-python/bin/python3.10` exactly,
-where `shell-con-binary` is `<prefix>/bin/weaver-shell-con`, both compared as canonical
-paths, since shell-con reads its own as the kernel's `/proc/self/exe`. The inventory
-refuses `ConfigInvalid` naming `python-interpreter` where the two are not of that shape,
-and shell-con refuses `vector` otherwise (`weaver-shell-con-Spec` section 3). The
-inventory reads the tree's manifest, `<prefix>/lib/weaver-shell-con-python.manifest`,
-judged as `gate-binary` is, and its sha256 is the grant's `tree_sha256`
-(`weaver-types-Spec` section 2); a manifest it cannot read
-refuses `BoundaryUnverified`, naming the interpreter. The inventory resolves the
-account `weaver-<agent>-shellcon` and judges its shape: not uid 0; no login shell, its
-shell one of `/usr/sbin/nologin`, `/sbin/nologin`, `/usr/bin/false` and `/bin/false`,
-judged by the whole path; a primary group of its own, the group of its own name and not
-gid 0, as the member's primary group is judged; and **ids of its own**, its uid neither
-the agent's nor the member's and its gid neither the agent's own group's nor the
-member's. An equal uid would pass the gate's peer check as shell-con or own the
-member's room, and an equal gid would let shell-con write what the agent's group holds,
-`shell-con/cgroup.kill` among it (section 6.1). A missing account, or one out of that
-shape, refuses `BoundaryUnverified` by name, as a missing member account does.
+`write_file` (`weaver-gate-shell-con-contract` sections 6, 8 and 9). A key of the root
+is then required, `shell-con-binary`, the program this crate starts, and where
+`tool-set` elects `run_python` a second, `python-interpreter`, the pinned interpreter's
+one file, whose tree the stack's scripts lay root's. Each is absolute and judged as
+`gate-binary` is, root-owned and written by root alone. **An agent with `write_file`
+alone needs no tree**: what follows of the interpreter, its manifest included, is asked
+only where `run_python` is elected. `python-interpreter` is
+`<prefix>/lib/weaver-shell-con-python/bin/python3.10` exactly, where `shell-con-binary`
+is `<prefix>/bin/weaver-shell-con`, both compared as canonical paths, since shell-con
+reads its own as the kernel's `/proc/self/exe`. The inventory refuses `ConfigInvalid`
+naming `python-interpreter` where the two are not of that shape, and shell-con refuses
+`vector` otherwise (`weaver-shell-con-Spec` section 3). The inventory reads the tree's
+manifest, `<prefix>/lib/weaver-shell-con-python.manifest`, judged as `gate-binary` is,
+and its sha256 is the grant's `python.tree_sha256` (`weaver-types-Spec` section 2); a
+manifest it cannot read refuses `BoundaryUnverified`, naming the interpreter. The
+inventory resolves the account `weaver-<agent>-shellcon` and judges its shape: not uid
+0; no login shell, its shell one of `/usr/sbin/nologin`, `/sbin/nologin`,
+`/usr/bin/false` and `/bin/false`, judged by the whole path; a primary group of its own,
+the group of its own name and not gid 0, as the member's primary group is judged; and
+**ids of its own**, its uid neither the agent's nor the member's and its gid neither the
+agent's own group's nor the member's. An equal uid would pass the gate's peer check as
+shell-con or own the member's room, and an equal gid would let shell-con write what the
+agent's group holds, `shell-con/cgroup.kill` among it (section 6.1). A missing account,
+or one out of that shape, refuses `BoundaryUnverified` by name, as a missing member
+account does.
 
 **The folder** is `shell-con/` in the territory, neither the socket's folder in the run
 directory nor shell-con's cgroup (section 6), beside the member's room `state/` and
@@ -7143,8 +7148,8 @@ The domains are these and no more.
 | `weaver_spu_t` | the model's program and the classifier |
 | `weaver_state_t` | the state member |
 | `weaver_gate_t` | the gate |
-| `weaver_shell_t` | the shell |
-| `weaver_shellcon_t` | shell-con and its Python |
+| `weaver_shell_t` | the shell, and each program that shell-con starts for a call |
+| `weaver_shellcon_t` | shell-con |
 | `weaver_admincon_t` | admin-con |
 | `weaver_gatecon_t` | gate-con |
 | `weaver_pairing_t` | the pairing |
@@ -7186,16 +7191,14 @@ ours is then.
 **The loop's launcher runs in the loop's domain from its start**, so its exec of Python
 changes no domain and names nothing. The kernel clears a parent-death signal at an exec
 that changes the domain, and Python could not arm it again, so the launcher arms it
-(`weaver-coordinator-Spec` section 2.2). shell-con's Python stays in shell-con's domain
-too, and shell-con names nothing: its own walls reach no such file, and no other domain
-is wanted.
+(`weaver-coordinator-Spec` section 2.2).
 
 | Parent | Children |
 | --- | --- |
 | admin, run as root | the worker, the state member at a load and at an install, shell-con, the gate-con command |
 | the worker | the model's program, the classifier, the gate, the loop's launcher |
 | the gate | the shell, whose child enters the domain by itself (below) |
-| shell-con | Python |
+| shell-con | Python, whose child enters the shell's domain by itself (below) |
 
 **The shell's child enters its domain before its exec** (#997). A parent-death signal
 does not live through an exec that changes the domain, and busybox cannot arm it again,
@@ -7206,10 +7209,16 @@ changes no domain. One function of the floor builds the change, and it is there 
 later parent whose program cannot arm the signal. A change that the kernel refuses ends
 the child before its exec, and the refusal names the two rules: `allow weaver_gate_t
 self:process setcurrent` and `allow weaver_gate_t weaver_shell_t:process dyntransition`.
-The gate alone holds them, for that domain alone.
+The gate holds them, for that domain alone.
+
+**A program that shell-con starts for a call enters the same domain in the same way**,
+for the same signal, so the policy can hold it away from shell-con's own socket and
+files. shell-con's Landlock domain grants nothing beneath `/proc`, so its child asks by
+the kernel's call `lsm_set_self_attr` (`weaver-shell-con-Spec` section 6).
+`weaver_shellcon_t` holds the same two rules, for that domain alone.
 
 **What this gives up:** SELinux no longer proves that only busybox enters the shell's
-domain, since the gate's own code may enter it. By the policy, the shell's domain may do
+domain, since the gate's own code and shell-con's may enter it. By the policy, the shell's domain may do
 four things that the gate's may not: execute busybox, use the descriptors and the pipes
 that the gate hands it, search and link the gate's keyring, and tell the gate that it
 ended. So a gate that is broken wins nothing by entering it.

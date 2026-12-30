@@ -5913,24 +5913,26 @@ fn open_shell_con() -> Result<crate::tools_cgroup::ShellConCgroup, LifecycleRefu
         .map_err(|refused| gate_unverified("shell-con/", refused))
 }
 
-/// **The load's `shell_con` member**: the grant's interpreter and tree, where
-/// the enter carries the grant.
+/// **The load's `shell_con` member**: the interpreter and tree of the grant's
+/// `python`, where the enter carries a grant that holds one.
 fn shell_con_identity(
     binding: &weaver_types::EnterBinding,
 ) -> Option<weaver_trace::ShellConIdentity> {
-    match binding {
-        weaver_types::EnterBinding::Serving {
-            shell_con: Some(grant),
-            ..
-        } => Some(weaver_trace::ShellConIdentity {
-            // Lossless: the grant reaches the worker only parsed from the
-            // enter's JSON, whose strings are UTF-8, and a path that is not
-            // cannot be serialized onto the enter at all.
-            interpreter: grant.interpreter.display().to_string(),
-            tree_sha256: grant.tree_sha256.clone(),
-        }),
-        _ => None,
-    }
+    let weaver_types::EnterBinding::Serving {
+        shell_con: Some(grant),
+        ..
+    } = binding
+    else {
+        return None;
+    };
+    let python = grant.python.as_ref()?;
+    Some(weaver_trace::ShellConIdentity {
+        // Lossless: the grant reaches the worker only parsed from the enter's
+        // JSON, whose strings are UTF-8, and a path that is not cannot be
+        // serialized onto the enter at all.
+        interpreter: python.interpreter.display().to_string(),
+        tree_sha256: python.tree_sha256.clone(),
+    })
 }
 
 /// Whether the enter carries shell-con's grant, which a serving binding

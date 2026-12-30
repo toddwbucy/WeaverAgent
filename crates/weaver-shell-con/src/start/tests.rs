@@ -58,9 +58,9 @@ fn the_first_steps_refuse_with_their_words() {
     assert_eq!(word(&scratch), "cgroup", "every fact before step 5 stands");
     let refused = scratch.start_in_thread().err().unwrap().1;
     assert!(refused.contains("not on a cgroup2 filesystem"), "{refused}");
-    scratch.set("--processes", "15");
+    scratch.set("--python-processes", "15");
     assert_eq!(word(&scratch), "vector");
-    scratch.set("--processes", "4096");
+    scratch.set("--python-processes", "4096");
     let status = std::fs::read_to_string(&scratch.layout.status).unwrap();
     std::fs::write(
         &scratch.layout.status,

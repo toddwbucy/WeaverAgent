@@ -1,17 +1,20 @@
 //! **shell-con's deployment** (`weaver-admin-Spec` sections 4, 6, 6.1 and
 //! 9, `weaver-gate-shell-con-contract` sections 1, 6, 8 and 9): where
 //! `tool-set` elects `run_python` or `write_file`, the inventory judges the
-//! root's `shell-con-binary` and `python-interpreter`, the interpreter tree's
-//! manifest, the account `weaver-<agent>-shellcon` and the folder `shell-con/` in
-//! the territory, and builds shell-con's grant; the start step lays the run
-//! directory's `shell-con/`, the socket's folder, and the run end removes it.
-//! shell-con's cgroup is `containment`'s layout.
+//! root's `shell-con-binary`, the account `weaver-<agent>-shellcon` and the
+//! folder `shell-con/` in the territory, and builds shell-con's grant; where it
+//! elects `run_python`, also the root's `python-interpreter` and the
+//! interpreter tree's manifest. The start step lays the run directory's
+//! `shell-con/`, the socket's folder, and the run end removes it. shell-con's
+//! cgroup is `containment`'s layout.
 
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
-use weaver_types::{FieldName, LifecycleRefusal, ShellConGrant, ToolName};
+use weaver_types::{
+    FieldName, LifecycleRefusal, PythonGrant, ResolvedPythonBounds, ShellConGrant, ToolName,
+};
 
 /// The run directory's entry that holds shell-con's socket (contract
 /// section 1). It is neither shell-con's cgroup nor its folder in the
@@ -56,14 +59,21 @@ pub struct Account {
     pub gid: u32,
 }
 
-/// **shell-con as the inventory judged it**: the two keys by their
-/// canonical paths, the manifest's digest, the account, and the folder held
-/// on the descriptor it was judged on, with its project id.
+/// **What `run_python` adds to the judged shell-con**: the interpreter by its
+/// canonical path and the tree manifest's digest.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JudgedPython {
+    pub interpreter: PathBuf,
+    pub tree_sha256: String,
+}
+
+/// **shell-con as the inventory judged it**: the binary by its canonical
+/// path, the tool's tree where `run_python` is elected, the account, and the
+/// folder held on the descriptor it was judged on, with its project id.
 #[derive(Debug, Clone)]
 pub struct Judged {
     pub binary: PathBuf,
-    pub interpreter: PathBuf,
-    pub tree_sha256: String,
+    pub python: Option<JudgedPython>,
     pub account: Account,
     pub folder: Arc<OwnedFd>,
     pub project: u32,
@@ -79,25 +89,33 @@ pub fn elected(tool_set: &[ToolName]) -> Vec<ToolName> {
         .collect()
 }
 
-/// **The two keys, judged** (Spec section 9): each required, absolute, a
-/// regular file at its own name, root's alone and its ancestors closed, then
-/// of the one shape `<prefix>/bin/weaver-shell-con` and
+/// **The keys, judged** (Spec section 9): `shell-con-binary` always, and
+/// `python-interpreter` where `run_python` is elected and not otherwise. Each
+/// that is judged is required, absolute, a regular file at its own name, root's
+/// alone and its ancestors closed, and the two together are of the one shape
+/// `<prefix>/bin/weaver-shell-con` and
 /// `<prefix>/lib/weaver-shell-con-python/bin/python3.10`, compared as canonical
 /// paths. A missing key refuses `ConfigInvalid` with no field, as every root
 /// value that fails to read does; a file out of shape `BoundaryUnverified`;
 /// keys out of that shape `ConfigInvalid` naming `python-interpreter`.
-/// Answers the canonical binary and interpreter.
+/// Answers the canonical binary, and the interpreter where it was judged.
 pub fn judge_keys(
     binary: Option<&Path>,
     interpreter: Option<&Path>,
+    run_python: bool,
     owner: u32,
-) -> Result<(PathBuf, PathBuf), LifecycleRefusal> {
-    let (Some(binary), Some(interpreter)) = (binary, interpreter) else {
+) -> Result<(PathBuf, Option<PathBuf>), LifecycleRefusal> {
+    let lacks = |key: &str| {
         diag!(
             "weaver-admin: the declaration elects a shell-con tool, and the service configuration \
-             lacks shell-con-binary or python-interpreter"
+             lacks {key}"
         );
-        return Err(LifecycleRefusal::ConfigInvalid { field: None });
+        LifecycleRefusal::ConfigInvalid { field: None }
+    };
+    let binary = binary.ok_or_else(|| lacks("shell-con-binary"))?;
+    let interpreter = match run_python {
+        true => Some(interpreter.ok_or_else(|| lacks("python-interpreter"))?),
+        false => None,
     };
     let closed = |key: &str, path: &Path| -> Result<PathBuf, LifecycleRefusal> {
         crate::shell::closed_file(path, owner).map_err(|why| {
@@ -107,10 +125,13 @@ pub fn judge_keys(
         crate::judge_ancestors(path, &[owner, 0])
     };
     let binary = closed("shell-con-binary", binary)?;
+    let Some(interpreter) = interpreter else {
+        return Ok((binary, None));
+    };
     let interpreter = closed("python-interpreter", interpreter)?;
     match prefix_of(&binary) {
         Some(prefix) if interpreter == prefix.join(INTERPRETER_BENEATH) => {
-            Ok((binary, interpreter))
+            Ok((binary, Some(interpreter)))
         }
         _ => {
             diag!(
@@ -141,7 +162,7 @@ fn prefix_of(binary: &Path) -> Option<&Path> {
 
 /// **The interpreter tree's manifest's digest** (Spec section 9):
 /// `<prefix>/lib/weaver-shell-con-python.manifest`, judged as the keys are, its
-/// sha256 in lowercase hex, the grant's `tree_sha256`. A manifest that
+/// sha256 in lowercase hex, the grant's `python.tree_sha256`. A manifest that
 /// cannot be judged or read refuses `BoundaryUnverified`, naming the
 /// interpreter.
 pub fn manifest_digest(binary: &Path, owner: u32) -> Result<String, LifecycleRefusal> {
@@ -656,7 +677,8 @@ pub fn judge_folder(
 
 /// **The grant** (`weaver-types-Spec` section 2): the tools `tool-set`
 /// elects, the socket in the run directory's `shell-con/`, the account's uid,
-/// the canonical interpreter, the manifest's digest, and the declaration's
+/// `python` where the judged shell-con holds the tool's tree, with the limits
+/// of `[shell-con.python]` as resolved, and the declaration's
 /// clock maximum as resolved, which the harness reads. `answer_bytes` is
 /// `tool-answer-bytes` as resolved, which the gate reads too and the shell's
 /// grant carries.
@@ -665,14 +687,22 @@ pub fn grant(
     run_directory: &Path,
     judged: &Judged,
     bounds: &weaver_types::ResolvedShellConBounds,
+    limits: &ResolvedPythonBounds,
     answer_bytes: u64,
 ) -> ShellConGrant {
+    let python = judged.python.as_ref().map(|python| PythonGrant {
+        interpreter: python.interpreter.clone(),
+        tree_sha256: python.tree_sha256.clone(),
+        address_space_bytes: limits.address_space_bytes,
+        processes: limits.processes,
+        open_files: limits.open_files,
+        file_size_bytes: limits.file_size_bytes,
+    });
     ShellConGrant {
         tools,
         socket: run_directory.join(SOCKET_FOLDER).join(SOCKET),
         uid: judged.account.uid,
-        interpreter: judged.interpreter.clone(),
-        tree_sha256: judged.tree_sha256.clone(),
+        python,
         clock_max_seconds: bounds.clock_max_seconds,
         answer_bytes,
     }

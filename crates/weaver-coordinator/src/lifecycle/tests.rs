@@ -8249,8 +8249,14 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
             .collect(),
         socket: "/run/weaver.run/a/shell-con/shell-con.sock".into(),
         uid: 61234,
-        interpreter: "/opt/weaver/python/bin/python3".into(),
-        tree_sha256: "a".repeat(64),
+        python: Some(weaver_types::PythonGrant {
+            interpreter: "/opt/weaver/python/bin/python3".into(),
+            tree_sha256: "a".repeat(64),
+            address_space_bytes: 4_294_967_296,
+            processes: 1_024,
+            open_files: 1_024,
+            file_size_bytes: 1_073_741_824,
+        }),
         clock_max_seconds: 240,
         answer_bytes: 16_384,
     };
@@ -11969,8 +11975,14 @@ fn shell_con_grant() -> weaver_types::ShellConGrant {
         tools: vec![weaver_types::ToolName("run_python".into())],
         socket: "/nonexistent/shell-con.sock".into(),
         uid: 1234,
-        interpreter: "/nonexistent/python3".into(),
-        tree_sha256: "ab".repeat(32),
+        python: Some(weaver_types::PythonGrant {
+            interpreter: "/nonexistent/python3".into(),
+            tree_sha256: "ab".repeat(32),
+            address_space_bytes: 4_294_967_296,
+            processes: 1_024,
+            open_files: 1_024,
+            file_size_bytes: 1_073_741_824,
+        }),
         clock_max_seconds: 240,
         answer_bytes: 16_384,
     }
@@ -12278,14 +12290,15 @@ fn containment_a_death_taking_the_interrupts_kill_still_reaches_shell_con() {
 fn the_shell_con_identity_is_the_grants_path_unchanged() {
     use std::os::unix::ffi::OsStrExt;
     let mut grant = shell_con_grant();
-    grant.interpreter = std::ffi::OsStr::from_bytes(b"/nonexistent/py\xffthon3").into();
+    grant.python.as_mut().unwrap().interpreter =
+        std::ffi::OsStr::from_bytes(b"/nonexistent/py\xffthon3").into();
     assert!(
         serde_json::to_string(&grant).is_err(),
         "a path that is not UTF-8 never reaches the enter"
     );
     let parsed: weaver_types::ShellConGrant =
         serde_json::from_str(&serde_json::to_string(&shell_con_grant()).unwrap()).unwrap();
-    let binding = weaver_types::EnterBinding::Serving {
+    let binding = |grant: &weaver_types::ShellConGrant| weaver_types::EnterBinding::Serving {
         gate_instruction: weaver_types::GateInstruction {
             access_rule: weaver_types::AccessRule {
                 allowed_uids: Default::default(),
@@ -12294,13 +12307,18 @@ fn the_shell_con_identity_is_the_grants_path_unchanged() {
             },
         },
         shell: None,
-        shell_con: Some(parsed.clone()),
+        shell_con: Some(grant.clone()),
         turn_tool_seconds: 180,
     };
+    let python = parsed.python.as_ref().expect("run_python's member");
     assert_eq!(
-        shell_con_identity(&binding).map(|identity| identity.interpreter),
-        parsed.interpreter.to_str().map(str::to_string),
+        shell_con_identity(&binding(&parsed)).map(|identity| identity.interpreter),
+        python.interpreter.to_str().map(str::to_string),
     );
+    // With `write_file` alone the grant holds no tree, and the load names none.
+    let mut alone = parsed.clone();
+    alone.python = None;
+    assert_eq!(shell_con_identity(&binding(&alone)), None);
 }
 
 /// The text of a line that asks for a turn.

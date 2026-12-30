@@ -103,7 +103,7 @@ fn a_tree_out_of_its_shape_refuses() {
     assert!(refused.contains("owned by uid"), "{refused}");
 
     let lib = prefix.path().join("lib");
-    let tree = prefix.path().join(crate::vector::TREE);
+    let tree = prefix.path().join(crate::config::TREE);
     std::fs::set_permissions(&tree, std::fs::Permissions::from_mode(0o775)).unwrap();
     assert!(
         judge_tree(prefix.path(), own())

@@ -1223,8 +1223,14 @@ fn the_shell_con_grant_round_trips_and_is_absent_when_not_elected() {
         ],
         socket: "/run/weaver.run/a/shell-con/shell-con.sock".into(),
         uid: 61234,
-        interpreter: "/opt/weaver/python/bin/python3".into(),
-        tree_sha256: "a".repeat(64),
+        python: Some(weaver_types::PythonGrant {
+            interpreter: "/opt/weaver/python/bin/python3".into(),
+            tree_sha256: "a".repeat(64),
+            address_space_bytes: 4_294_967_296,
+            processes: 1_024,
+            open_files: 1_024,
+            file_size_bytes: 1_073_741_824,
+        }),
         clock_max_seconds: 240,
         answer_bytes: 16_384,
     };
@@ -1299,8 +1305,14 @@ fn whole_shell_con_grant() -> serde_json::Value {
         "tools": ["run_python"],
         "socket": "/run/r.sock",
         "uid": 1,
-        "interpreter": "/opt/p",
-        "tree-sha256": "a",
+        "python": {
+            "interpreter": "/opt/p",
+            "tree-sha256": "a",
+            "address-space-bytes": 4_294_967_296u64,
+            "processes": 1_024,
+            "open-files": 1_024,
+            "file-size-bytes": 1_073_741_824,
+        },
         "clock-max-seconds": 240,
         "answer-bytes": 16_384,
     })
@@ -1318,7 +1330,37 @@ fn whole_shell_con_grant() -> serde_json::Value {
 fn a_shell_con_grant_without_a_member_refuses() {
     let whole = whole_shell_con_grant();
     assert!(serde_json::from_value::<weaver_types::ShellConGrant>(whole.clone()).is_ok());
+    // `python` alone may be absent, where `run_python` is not elected; within
+    // it every member is required, and no other is taken.
+    let mut without = whole.clone();
+    without.as_object_mut().expect("an object").remove("python");
+    let without = serde_json::from_value::<weaver_types::ShellConGrant>(without)
+        .expect("a grant without python parses");
+    assert_eq!(without.python, None);
+    let written = serde_json::to_value(&without).expect("serializes");
+    assert!(written.get("python").is_none(), "{written}");
+    for member in whole["python"].as_object().expect("an object").keys() {
+        let mut grant = whole.clone();
+        grant["python"]
+            .as_object_mut()
+            .expect("an object")
+            .remove(member);
+        let refused = serde_json::from_value::<weaver_types::ShellConGrant>(grant)
+            .expect_err("python without a member refuses");
+        assert!(
+            refused
+                .to_string()
+                .contains(&format!("missing field `{member}`")),
+            "{member}: {refused}"
+        );
+    }
+    let mut stray = whole.clone();
+    stray["python"]["extra"] = serde_json::Value::Bool(true);
+    assert!(serde_json::from_value::<weaver_types::ShellConGrant>(stray).is_err());
     for member in whole.as_object().expect("an object").keys() {
+        if member == "python" {
+            continue;
+        }
         let mut grant = whole.clone();
         grant.as_object_mut().expect("an object").remove(member);
         let refused = serde_json::from_value::<weaver_types::ShellConGrant>(grant)
@@ -1361,6 +1403,28 @@ fn a_shell_con_grant_with_a_number_outside_its_range_refuses() {
         }
         for outside in [0, low - 1, high + 1, u64::MAX] {
             let refused = parse(member, outside).expect_err("a number out of range refuses");
+            let named = format!("{member} {outside}, outside {low} to {high}");
+            assert!(refused.to_string().contains(&named), "{refused}");
+        }
+    }
+    for (member, low, high) in [
+        ("address-space-bytes", 268_435_456, 68_719_476_736),
+        ("processes", 16, 4_096),
+        ("open-files", 64, 65_536),
+        ("file-size-bytes", 1_048_576, 17_179_869_184),
+    ] {
+        let parse = |value: u64| {
+            let mut grant = whole_shell_con_grant();
+            grant["python"][member] = value.into();
+            serde_json::from_value::<weaver_types::ShellConGrant>(grant)
+        };
+        for within in [low, high] {
+            let grant = parse(within).expect("an end of the range parses");
+            let back = serde_json::to_value(&grant).expect("serializes");
+            assert_eq!(back["python"][member], within, "{member}");
+        }
+        for outside in [0, low - 1, high + 1, u64::MAX] {
+            let refused = parse(outside).expect_err("a number out of range refuses");
             let named = format!("{member} {outside}, outside {low} to {high}");
             assert!(refused.to_string().contains(&named), "{refused}");
         }
@@ -1419,8 +1483,14 @@ fn the_shell_con_grant_names_its_tools_in_shape() {
             .collect(),
         socket: "/run/weaver.run/a/shell-con/shell-con.sock".into(),
         uid: 61234,
-        interpreter: "/opt/weaver/python/bin/python3".into(),
-        tree_sha256: "a".repeat(64),
+        python: Some(weaver_types::PythonGrant {
+            interpreter: "/opt/weaver/python/bin/python3".into(),
+            tree_sha256: "a".repeat(64),
+            address_space_bytes: 4_294_967_296,
+            processes: 1_024,
+            open_files: 1_024,
+            file_size_bytes: 1_073_741_824,
+        }),
         clock_max_seconds: 240,
         answer_bytes: 16_384,
     };

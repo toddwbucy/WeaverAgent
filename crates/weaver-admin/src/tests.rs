@@ -6594,6 +6594,10 @@ fn a_serving_inventory_carries_the_shell_cons_grant() {
     fixture.inventory.config.tool_answer_bytes = Some(2_048);
     fixture.inventory.config.shell_con = Some(weaver_types::ShellConBounds {
         clock_max_seconds: Some(77),
+        python: Some(weaver_types::PythonBounds {
+            processes: Some(17),
+            ..Default::default()
+        }),
         ..Default::default()
     });
     grant_shell_con(
@@ -6612,16 +6616,22 @@ fn a_serving_inventory_carries_the_shell_cons_grant() {
             .run_directory()
             .join("shell-con/shell-con.sock"),
         uid: nix::unistd::geteuid().as_raw(),
-        interpreter: std::fs::canonicalize(
-            fixture
-                .prefix
-                .join("lib/weaver-shell-con-python/bin/python3.10"),
-        )
-        .unwrap(),
-        tree_sha256: sha2::Sha256::digest(&manifest)
-            .iter()
-            .map(|byte| format!("{byte:02x}"))
-            .collect(),
+        python: Some(weaver_types::PythonGrant {
+            interpreter: std::fs::canonicalize(
+                fixture
+                    .prefix
+                    .join("lib/weaver-shell-con-python/bin/python3.10"),
+            )
+            .unwrap(),
+            tree_sha256: sha2::Sha256::digest(&manifest)
+                .iter()
+                .map(|byte| format!("{byte:02x}"))
+                .collect(),
+            address_space_bytes: 4_294_967_296,
+            processes: 17,
+            open_files: 1_024,
+            file_size_bytes: 1_073_741_824,
+        }),
         clock_max_seconds: 77,
         answer_bytes: 2_048,
     };
@@ -6638,6 +6648,42 @@ fn a_serving_inventory_carries_the_shell_cons_grant() {
         .expect("shell-con is kept");
     assert_eq!(judged.project, nix::unistd::geteuid().as_raw());
     assert_eq!(judged.account.uid, nix::unistd::geteuid().as_raw());
+}
+
+/// **An agent with `write_file` alone loads where no tree stands** (Spec
+/// sections 4 and 9): the root names no `python-interpreter` and the prefix
+/// holds no tree, and the grant holds no `python`. The same machine refuses the
+/// agent that elects `run_python`.
+///
+/// Perturbation: judge the interpreter or digest the manifest whatever is
+/// elected, and the grant is refused.
+#[test]
+fn a_write_file_agent_is_granted_where_no_tree_stands() {
+    let mut fixture = shell_con_fixture("no-tree");
+    std::fs::remove_dir_all(fixture.prefix.join("lib")).unwrap();
+    fixture.config.python_interpreter = None;
+    let grant = |fixture: &mut ShellConFixture| {
+        grant_shell_con(
+            &fixture.config,
+            &mut fixture.inventory,
+            &shell_con::tests::QUOTA,
+            fixture_accounts,
+        )
+    };
+    assert_eq!(
+        grant(&mut fixture),
+        Err(LifecycleRefusal::ConfigInvalid { field: None }),
+        "run_python needs the key"
+    );
+    fixture.inventory.config.tool_set = vec![weaver_types::ToolName("write_file".into())];
+    assert_eq!(grant(&mut fixture), Ok(()));
+    match &fixture.inventory.binding {
+        weaver_types::EnterBinding::Serving {
+            shell_con: Some(granted),
+            ..
+        } => assert_eq!(granted.python, None),
+        other => panic!("shell-con's grant, not {other:?}"),
+    }
 }
 
 /// **A shell-con sharing the agent's id refuses at the inventory** (Spec
@@ -8219,8 +8265,14 @@ fn both_grants() -> (weaver_types::ShellGrant, weaver_types::ShellConGrant) {
         ],
         socket: "/nonexistent/shell-con.sock".into(),
         uid: 1234,
-        interpreter: "/nonexistent/python3".into(),
-        tree_sha256: "ab".repeat(32),
+        python: Some(weaver_types::PythonGrant {
+            interpreter: "/nonexistent/python3".into(),
+            tree_sha256: "ab".repeat(32),
+            address_space_bytes: 4_294_967_296,
+            processes: 1_024,
+            open_files: 1_024,
+            file_size_bytes: 1_073_741_824,
+        }),
         clock_max_seconds: 77,
         answer_bytes: 2_048,
     };

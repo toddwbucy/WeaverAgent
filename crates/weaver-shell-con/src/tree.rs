@@ -208,7 +208,7 @@ pub fn judge_tree(prefix: &Path, owner: u32) -> Result<Tree, String> {
             .map(|(_, row)| row.clone())
             .ok_or_else(|| format!("the manifest has no row for {path}"))
     };
-    let tree_path = prefix.join(crate::vector::TREE);
+    let tree_path = prefix.join(crate::config::TREE);
     let root = open_judged(&tree_path, |stat| {
         judge(stat, libc::S_IFDIR, owner, Some(0o755)).err()
     })?;

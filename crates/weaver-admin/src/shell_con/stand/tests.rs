@@ -1,90 +1,93 @@
 use super::*;
 use std::path::PathBuf;
+use weaver_types::{PythonGrant, ToolName};
 
 fn bounds() -> ResolvedShellConBounds {
     weaver_types::ShellConBounds::resolve(None)
 }
 
-/// **The vector is `weaver-shell-con-Spec` section 2's**: the eight bounds the
-/// shell-con applies, each once as `--flag value` in decimal, then the
-/// interpreter and the agent's uid, and none of the four the start step
-/// applies itself.
-///
-/// Perturbation: render `--tmp-bytes`, and the flag list fails; drop
-/// `--agent-uid`, and the length fails.
-#[test]
-fn the_vector_is_the_shell_cons_table() {
-    let interpreter = PathBuf::from("/opt/x/lib/weaver-shell-con-python/bin/python3.10");
-    let rendered = vector(&bounds(), 20_000, &interpreter, 980);
-    let rendered: Vec<String> = rendered
-        .iter()
-        .map(|arg| arg.to_str().unwrap().to_string())
-        .collect();
-    assert_eq!(rendered.len(), 16);
-    let flags: Vec<&str> = rendered.iter().step_by(2).map(String::as_str).collect();
-    assert_eq!(
-        flags,
-        [
-            "--clock-max-seconds",
-            "--address-space-bytes",
-            "--processes",
-            "--open-files",
-            "--file-size-bytes",
-            "--answer-bytes",
-            "--interpreter",
-            "--agent-uid",
-        ]
-    );
-    let b = bounds();
-    let values: Vec<&str> = rendered
-        .iter()
-        .skip(1)
-        .step_by(2)
-        .map(String::as_str)
-        .collect();
-    assert_eq!(
-        values,
-        [
-            b.clock_max_seconds.to_string().as_str(),
-            &b.address_space_bytes.to_string(),
-            &b.processes.to_string(),
-            &b.open_files.to_string(),
-            &b.file_size_bytes.to_string(),
-            "20000",
-            interpreter.to_str().unwrap(),
-            "980",
-        ]
-    );
-    for value in &values[..6] {
-        assert!(
-            value.bytes().all(|byte| byte.is_ascii_digit()) && !value.starts_with('0'),
-            "{value}"
-        );
+/// A grant of `tools`, `run_python`'s member as given.
+fn grant(tools: &[&str], python: Option<PythonGrant>) -> ShellConGrant {
+    ShellConGrant {
+        tools: tools
+            .iter()
+            .map(|tool| ToolName(tool.to_string()))
+            .collect(),
+        socket: PathBuf::from("/nonexistent/shell-con.sock"),
+        uid: 990,
+        python,
+        clock_max_seconds: 77,
+        answer_bytes: 20_000,
     }
 }
 
-/// **A declared bound reaches the vector, a default where the key is
-/// absent** (Spec section 6, item 3).
-///
-/// Perturbation: render the defaults whatever is declared, and the declared
-/// clock is lost.
-#[test]
-fn a_declared_bound_reaches_the_vector() {
-    let declared = weaver_types::ShellConBounds {
-        clock_max_seconds: Some(77),
-        ..Default::default()
-    };
-    let rendered = vector(
-        &weaver_types::ShellConBounds::resolve(Some(&declared)),
-        16_384,
-        Path::new("/i"),
-        1,
-    );
-    let at = rendered
+fn rendered(grant: &ShellConGrant) -> Vec<String> {
+    vector(grant, 980)
         .iter()
-        .position(|arg| arg == "--clock-max-seconds")
-        .unwrap();
-    assert_eq!(rendered[at + 1], "77");
+        .map(|arg| arg.to_str().unwrap().to_string())
+        .collect()
+}
+
+/// **The vector is `weaver-shell-con-Spec` section 2's**: the grant's clock,
+/// answer bound and tools, the config's four limits and its interpreter, and
+/// the agent's uid, and none of the four the start step applies itself. A
+/// declared limit reaches it.
+///
+/// Perturbations: render `--tmp-bytes`, and the list fails; render a limit
+/// from another's member, and its value does.
+#[test]
+fn the_vector_is_the_shell_cons_table() {
+    let python = PythonGrant {
+        interpreter: PathBuf::from("/opt/x/lib/weaver-shell-con-python/bin/python3.10"),
+        tree_sha256: "ab".repeat(32),
+        address_space_bytes: 536_870_912,
+        processes: 17,
+        open_files: 65,
+        file_size_bytes: 2_097_152,
+    };
+    assert_eq!(
+        rendered(&grant(&["write_file", "run_python"], Some(python))),
+        [
+            "--clock-max-seconds",
+            "77",
+            "--answer-bytes",
+            "20000",
+            "--tools",
+            "write_file,run_python",
+            "--python-address-space-bytes",
+            "536870912",
+            "--python-processes",
+            "17",
+            "--python-open-files",
+            "65",
+            "--python-file-size-bytes",
+            "2097152",
+            "--interpreter",
+            "/opt/x/lib/weaver-shell-con-python/bin/python3.10",
+            "--agent-uid",
+            "980",
+        ]
+    );
+}
+
+/// **Without `run_python` the vector holds none of the config's five
+/// options.** Perturbation: render a default limit where the member is
+/// absent, and the list is longer.
+#[test]
+fn a_grant_without_python_renders_no_option_of_it() {
+    assert_eq!(
+        rendered(&grant(&["write_file"], None)),
+        [
+            "--clock-max-seconds",
+            "77",
+            "--answer-bytes",
+            "20000",
+            "--tools",
+            "write_file",
+            "--agent-uid",
+            "980",
+        ]
+    );
 }
 
 /// **The namespace's tmpfs data** (contract section 8.1, step 2.5): its

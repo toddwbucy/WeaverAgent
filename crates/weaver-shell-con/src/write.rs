@@ -15,6 +15,10 @@ use sha2::{Digest, Sha256};
 
 use crate::lines::{Answer, By, Fault, Head, Refusal, Tail};
 
+/// The tool that writes, by the name the model calls. It runs no program, so it
+/// has no config.
+pub const WRITE_FILE: &str = "write_file";
+
 /// The largest piece one `write` takes, the clock read before each.
 const PIECE: usize = 1 << 20;
 

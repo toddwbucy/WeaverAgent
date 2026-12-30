@@ -123,7 +123,7 @@ impl Prefix {
     pub(crate) fn with_mode(mode: u32) -> Prefix {
         use std::os::unix::fs::PermissionsExt;
         let folder = Folder::new("prefix");
-        let tree = folder.0.join(crate::vector::TREE);
+        let tree = folder.0.join(crate::config::TREE);
         std::fs::create_dir_all(tree.join("bin")).unwrap();
         std::fs::create_dir_all(folder.0.join("bin")).unwrap();
         let interpreter = tree.join("bin/python3.10");
@@ -159,7 +159,7 @@ impl Prefix {
     }
 
     pub(crate) fn interpreter(&self) -> PathBuf {
-        self.folder.0.join(crate::vector::INTERPRETER)
+        self.folder.0.join(crate::config::INTERPRETER)
     }
 
     pub(crate) fn exe(&self) -> PathBuf {
@@ -182,6 +182,31 @@ pub(crate) fn closure_text() -> String {
         text.push_str(&format!("{kind}\t{path}\n"));
     }
     text
+}
+
+/// A program with `run_python`'s config over no tree, for the judgments that
+/// open nothing: every descriptor is `/dev/null`'s.
+pub(crate) fn python_program() -> crate::start::Program {
+    let null = || OwnedFd::from(std::fs::File::open("/dev/null").unwrap());
+    let values = crate::config::Values {
+        interpreter: PathBuf::from("/opt/weaver").join(crate::config::INTERPRETER),
+        address_space_bytes: 4_294_967_296,
+        processes: 1_024,
+        open_files: 1_024,
+        file_size_bytes: 1_073_741_824,
+    };
+    let tree = crate::tree::Tree {
+        manifest_sha256: "0".repeat(64),
+        root: null(),
+        interpreter: null(),
+        loader: null(),
+        libraries: vec![null()],
+    };
+    crate::start::Program {
+        config: values.config(tree, &crate::layout::Layout::fixed()),
+        domain: null(),
+        selinux: None,
+    }
 }
 
 // ------------------------------------------------------------ a scratch cgroup
@@ -328,6 +353,7 @@ impl Scratch {
             urandom: PathBuf::from("/dev/urandom"),
             status: at("status"),
             own_cgroup: at("own-cgroup"),
+            own_domain: at("own-domain"),
             oom_score_adj: at("oom_score_adj"),
             cgroup_root: root,
             owner: nix::unistd::getuid().as_raw(),
@@ -338,11 +364,12 @@ impl Scratch {
         let interpreter = prefix.interpreter().display().to_string();
         let args = [
             ("--clock-max-seconds", "240"),
-            ("--address-space-bytes", "4294967296"),
-            ("--processes", "4096"),
-            ("--open-files", "1024"),
-            ("--file-size-bytes", "1073741824"),
             ("--answer-bytes", "16384"),
+            ("--tools", "run_python,write_file"),
+            ("--python-address-space-bytes", "4294967296"),
+            ("--python-processes", "4096"),
+            ("--python-open-files", "1024"),
+            ("--python-file-size-bytes", "1073741824"),
             ("--interpreter", interpreter.as_str()),
             ("--agent-uid", own.as_str()),
         ]
@@ -366,6 +393,14 @@ impl Scratch {
             .find(|(at, _)| at == flag)
             .expect("a known flag");
         slot.1 = value.to_string();
+    }
+
+    /// **An agent with `write_file` alone**: the config's five options gone
+    /// from the vector, and no tree, manifest or closure beneath the prefix.
+    pub(crate) fn without_python(&mut self) {
+        self.args.retain(|(flag, _)| !crate::config::is_flag(flag));
+        self.set("--tools", "write_file");
+        std::fs::remove_dir_all(self.prefix.path().join("lib")).unwrap();
     }
 
     pub(crate) fn argv(&self) -> Vec<String> {

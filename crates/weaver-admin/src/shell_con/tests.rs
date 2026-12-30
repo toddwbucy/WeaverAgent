@@ -90,7 +90,8 @@ fn the_keys_of_the_one_shape_pass() {
     let binary = prefix.join("bin/weaver-shell-con");
     let interpreter = prefix.join(INTERPRETER_BENEATH);
     let (judged_binary, judged_interpreter) =
-        judge_keys(Some(&binary), Some(&interpreter), own_uid()).expect("in shape");
+        judge_keys(Some(&binary), Some(&interpreter), true, own_uid()).expect("in shape");
+    let judged_interpreter = judged_interpreter.expect("judged where run_python is elected");
     assert_eq!(judged_binary, std::fs::canonicalize(&binary).unwrap());
     assert_eq!(
         judged_interpreter,
@@ -114,7 +115,7 @@ fn an_absent_key_refuses_with_no_field() {
         (Some(binary.as_path()), None),
     ] {
         assert_eq!(
-            judge_keys(binary, interpreter, own_uid()),
+            judge_keys(binary, interpreter, true, own_uid()),
             Err(LifecycleRefusal::ConfigInvalid { field: None })
         );
     }
@@ -138,6 +139,7 @@ fn keys_out_of_the_shape_refuse_naming_the_interpreter() {
         judge_keys(
             Some(&prefix.join("bin/weaver-shell-con")),
             Some(&elsewhere),
+            true,
             own_uid()
         ),
         named
@@ -148,6 +150,7 @@ fn keys_out_of_the_shape_refuse_naming_the_interpreter() {
         judge_keys(
             Some(&renamed),
             Some(&prefix.join(INTERPRETER_BENEATH)),
+            true,
             own_uid()
         ),
         named
@@ -158,9 +161,37 @@ fn keys_out_of_the_shape_refuse_naming_the_interpreter() {
         judge_keys(
             Some(&unbinned),
             Some(&prefix.join(INTERPRETER_BENEATH)),
+            true,
             own_uid()
         ),
         named
+    );
+}
+
+/// **Without `run_python` the binary alone is judged** (Spec section 9):
+/// `python-interpreter` is not asked for, and one that names nothing, or a
+/// file open to its group, is not looked at.
+///
+/// Perturbation: judge the interpreter whatever is elected, and each case
+/// refuses.
+#[test]
+fn without_run_python_the_interpreter_is_not_judged() {
+    let root = scratch("no-python");
+    let prefix = laid_prefix(&root);
+    let binary = prefix.join("bin/weaver-shell-con");
+    let canonical = std::fs::canonicalize(&binary).unwrap();
+    std::fs::remove_dir_all(prefix.join("lib")).unwrap();
+    let missing = prefix.join(INTERPRETER_BENEATH);
+    for interpreter in [None, Some(missing.as_path())] {
+        assert_eq!(
+            judge_keys(Some(&binary), interpreter, false, own_uid()),
+            Ok((canonical.clone(), None))
+        );
+    }
+    assert_eq!(
+        judge_keys(None, None, false, own_uid()),
+        Err(LifecycleRefusal::ConfigInvalid { field: None }),
+        "the binary is still required"
     );
 }
 
@@ -178,13 +209,13 @@ fn a_key_file_out_of_shape_refuses_unverified() {
     let interpreter = prefix.join(INTERPRETER_BENEATH);
     std::fs::set_permissions(&interpreter, std::fs::Permissions::from_mode(0o775)).unwrap();
     assert_eq!(
-        judge_keys(Some(&binary), Some(&interpreter), own_uid()),
+        judge_keys(Some(&binary), Some(&interpreter), true, own_uid()),
         Err(LifecycleRefusal::BoundaryUnverified),
         "group-writable"
     );
     std::fs::set_permissions(&interpreter, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(
-        judge_keys(Some(&binary), Some(&interpreter), own_uid() + 1),
+        judge_keys(Some(&binary), Some(&interpreter), true, own_uid() + 1),
         Err(LifecycleRefusal::BoundaryUnverified),
         "another owner"
     );
@@ -192,7 +223,7 @@ fn a_key_file_out_of_shape_refuses_unverified() {
     std::fs::rename(&binary, &real).unwrap();
     std::os::unix::fs::symlink(&real, &binary).unwrap();
     assert_eq!(
-        judge_keys(Some(&binary), Some(&interpreter), own_uid()),
+        judge_keys(Some(&binary), Some(&interpreter), true, own_uid()),
         Err(LifecycleRefusal::BoundaryUnverified),
         "a link"
     );
@@ -710,19 +741,24 @@ fn the_grant_carries_what_was_judged() {
     let root = scratch("grant");
     let judged = Judged {
         binary: PathBuf::from("/nonexistent/bin/weaver-shell-con"),
-        interpreter: PathBuf::from("/nonexistent/lib/weaver-shell-con-python/bin/python3.10"),
-        tree_sha256: "ab".repeat(32),
+        python: Some(JudgedPython {
+            interpreter: PathBuf::from("/nonexistent/lib/weaver-shell-con-python/bin/python3.10"),
+            tree_sha256: "ab".repeat(32),
+        }),
         account: Account { uid: 990, gid: 990 },
         folder: Arc::new(territory(&root)),
         project: 4242,
     };
     let mut bounds = weaver_types::ShellConBounds::resolve(None);
     bounds.clock_max_seconds = 77;
+    let mut limits = weaver_types::ShellConBounds::resolve_python(None);
+    limits.processes = 17;
     let grant = grant(
         names(&["run_python"]),
         Path::new("/nonexistent/run/weaver.run/a"),
         &judged,
         &bounds,
+        &limits,
         1_024,
     );
     assert_eq!(grant.tools, names(&["run_python"]));
@@ -731,8 +767,20 @@ fn the_grant_carries_what_was_judged() {
         PathBuf::from("/nonexistent/run/weaver.run/a/shell-con/shell-con.sock")
     );
     assert_eq!(grant.uid, 990);
-    assert_eq!(grant.interpreter, judged.interpreter);
-    assert_eq!(grant.tree_sha256, "ab".repeat(32));
+    let python = grant.python.as_ref().expect("run_python is elected");
+    assert_eq!(
+        python.interpreter,
+        judged.python.as_ref().unwrap().interpreter
+    );
+    assert_eq!(python.tree_sha256, "ab".repeat(32));
+    assert_eq!(
+        (python.address_space_bytes, python.processes),
+        (limits.address_space_bytes, 17)
+    );
+    assert_eq!(
+        (python.open_files, python.file_size_bytes),
+        (limits.open_files, limits.file_size_bytes)
+    );
     assert_eq!(grant.clock_max_seconds, 77);
     assert_eq!(grant.answer_bytes, 1_024);
     assert!(grant.tools_in_shape() && grant.grants("run_python") && !grant.grants("write_file"));

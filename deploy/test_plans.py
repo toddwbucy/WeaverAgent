@@ -2682,14 +2682,14 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def test_a_tool_the_stack_record_cannot_serve_refuses(self):
         """**A tool whose stack key the record lacks refuses** (weaver-admin-
         Spec section 9): admin requires `shell-binary` where `sh` is elected
-        and shell-con's two keys where a shell-con tool is, so an agent made
-        without them would refuse every validate. An agent that elects no tool
-        needs none of the three. Perturbation: drop a key from the check, and
-        its case plans on."""
+        shell-con-binary where a shell-con tool is and python-interpreter where
+        run_python is, so an agent made without them would refuse every
+        validate. An agent that elects no tool needs none of the three.
+        Perturbation: drop a key from the check, and its case plans on."""
         self.env["FIXTURE_MOUNT"] = self.QUOTA_MOUNT
         for key, given in (("shell-binary", ("--tools", "sh")),
                            ("shell-con-binary", ("--tools", "run_python", "--shell-con")),
-                           ("python-interpreter", ("--tools", "write_file", "--shell-con"))):
+                           ("python-interpreter", ("--tools", "run_python", "--shell-con"))):
             with self.subTest(key=key):
                 self.name_the_tools_keys()
                 whole = self.create(*given)
@@ -2701,6 +2701,26 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 plain = self.create("--shell-con")
                 self.assertEqual(plain.returncode, 0, plain.stderr)
         self.assert_unprivileged()
+
+    def test_write_file_alone_needs_no_interpreter_and_no_tree(self):
+        """**The tree is asked for only where the declaration elects
+        run_python** (weaver-admin-Spec section 9): with write_file alone, a
+        record that names no python-interpreter and a prefix that holds no
+        interpreter and no manifest plan and apply. Perturbation: ask for
+        either where any shell-con tool is elected, and this refuses."""
+        self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
+        files = self.name_the_tools_keys()
+        for file in files[3:]:
+            file.unlink()
+        given = ("--tools", "write_file", "--shell-con")
+        for recorded in (True, False):
+            if not recorded:
+                (self.stack / "python-interpreter").unlink()
+            for mode in ((), ("--apply",)):
+                with self.subTest(recorded=recorded, mode=mode):
+                    self.reset_made()
+                    result = self.create(*given, *mode)
+                    self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_the_closing_lines_put_the_tools_text_in_the_prompt(self):
         """**An agent made with a tool is told where its model learns it**
@@ -17778,12 +17798,13 @@ class SelinuxModuleTests(unittest.TestCase):
         `Domain::<child>` that a program's source names, from the domain that
         program runs in, is one `weaver_start`, every `weaver_start` is a start
         that the code names, and no rule beside them lets a program change its
-        domain. **The shell alone is entered another way** (#997): its child
-        changes its own domain, so the gate alone may do that, into that
-        domain alone, and no exec of the gate's changes one. Perturbations:
-        drop shell-con's `weaver_start`, or add one that no program names;
-        give the gate's `weaver_start` of the shell back; let the gate, or
-        another program, change itself into a second domain."""
+        domain. **The shell's domain alone is entered another way** (#997):
+        the child of the gate, or of shell-con, changes its own domain, so
+        those two alone may do that, into that domain alone, and no exec of
+        theirs changes one. Perturbations: drop shell-con's `weaver_start`,
+        or add one that no program names; give the gate's `weaver_start` of
+        the shell back; let either, or another program, change itself into a
+        second domain; name another domain in shell-con's source."""
         crates = DEPLOY.parent / "crates"
         kinds = dict(re.findall(r'Domain::(\w+) => "(\w+)"', (crates / "weaver-types/src/domain.rs").read_text()))
         named, changed = set(), set()
@@ -17798,14 +17819,18 @@ class SelinuxModuleTests(unittest.TestCase):
                 own = set(re.findall(r"\bchange_to\([\w:]*\bDomain::([A-Z]\w+)\)", text))
                 changed |= {(parent, kinds[k]) for k in own}
                 named |= {(parent, kinds[k]) for k in set(re.findall(r"\bDomain::([A-Z]\w+)", text)) - own}
+        # shell-con links no crate of ours, so it names the type itself.
+        own = (crates / "weaver-shell-con/src/selinux.rs").read_text()
+        changed |= {("weaver_shellcon_t", kind) for kind in re.findall(r'"(weaver_\w+_t)"', own)}
         rules = [line for line in self.te().splitlines() if not line.startswith("#")]
         started = {(m[1], m[2]) for r in rules if (m := re.match(r"weaver_start\((\w+), \w+, (\w+)\)$", r))}
         self.assertEqual([r for r in rules if r.startswith("allow") and "transition" in r], [])
         self.assertEqual(started, named)
         self.assertGreaterEqual(len(named), 7, named)
-        self.assertEqual(changed, {("weaver_gate_t", "weaver_shell_t")})
+        self.assertEqual(changed, {(parent, "weaver_shell_t") for parent in ("weaver_gate_t", "weaver_shellcon_t")})
         self.assertEqual([r for r in rules if "dyntrans" in r or "setcurrent" in r],
-                         ["domain_dyntrans_type(weaver_gate_t)", "dyntrans_pattern(weaver_gate_t, weaver_shell_t)"])
+                         [f"{rule}(weaver_{parent}_t{child})" for parent in ("gate", "shellcon")
+                          for rule, child in (("domain_dyntrans_type", ""), ("dyntrans_pattern", ", weaver_shell_t"))])
 
     def test_gate_con_may_not_change_a_files_owner(self):
         """**The program that opens the network has no such right**
