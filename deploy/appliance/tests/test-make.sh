@@ -2008,6 +2008,179 @@ if [ "$rc" = 1 ] && grep -qE '^MISSED   an account at uid 0 passes \(exit 0' <<<
     ok "perturb-make.sh: a row whose suite ends on its own without the catch is missed"
 else bad "perturb-make.sh: a row that is missed: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi
 
+# ---------------------------------------------------------------- the driver's rows side by side
+# The driver in a copy, with a table of its own and a stand-in suite. Row N changes its own
+# line of walk/stand, which is how the stand-in knows its row, and then does what log/plan
+# says for that row. What the stand-ins saw is in log/.
+SD=$S/side SL=$S/side/log
+mkdir -p "$SD/tests" "$SD/walk" "$SD/make"
+unset JOBS
+# side ROWS [CAP]: the copy's driver with ROWS rows, and its cap where one is given.
+side() {
+    local i
+    rm -rf -- "$SL" "$SD/runs"; mkdir -p "$SL/running"; : >"$SD/walk/stand"
+    { sed '/^P=(/,$d' "$ROOT/tests/perturb-make.sh"
+      echo 'P=('
+      for ((i = 1; i <= $1; i++)); do
+          echo "row $i" >>"$SD/walk/stand"
+          printf ' "row %s@@walk/stand@@row %s@@ran %s@@want %s."\n' "$i" "$i" "$i" "$i"
+      done
+      echo ')'
+      sed -n '/^# \*\*Every row/,$p' "$ROOT/tests/perturb-make.sh"; } >"$SD/tests/perturb-make.sh"
+    [ -z "${2:-}" ] || sed -i "s/^CAP=.*/CAP=$2/" "$SD/tests/perturb-make.sh"
+}
+cat >"$SD/tests/test-make.sh" <<'EOF'
+H=$(dirname -- "$(realpath -e -- "$0")"); L=$H/../../../log
+n=$(sed -n 's/^ran //p' "$H/../walk/stand")
+now() { ls "$L/running" | wc -l; }
+caught() { echo "FAIL  want $n."; echo "== 3 checks, 1 wrong"; exit 1; }
+# await FILE: until FILE stands, ten seconds at the most
+await() { local i; for ((i = 0; i < 100; i++)); do [ ! -e "$1" ] || return 0; sleep 0.1; done; return 1; }
+trap 'rm -f -- "$L/running/$n"; : >"$L/ended.$n"' EXIT
+trap ': >"$L/asked.$n"; exit 143' TERM
+echo "${JOBS-unset}" >>"$L/jobs"
+echo "$n" >>"$L/ran"
+: >"$L/running/$n"
+now >>"$L/seen"
+. "$L/plan"
+EOF
+# side_run [VAR=VALUE]: the copy's driver, its lines in said and its status in rc, the
+# random name of a kept output taken out.
+side_run() { said=$(env "$@" timeout 120 bash "$SD/tests/perturb-make.sh" 2>&1); rc=$?; said=$(sed 's/kept in [^)]*)/kept in X)/' <<<"$said"); }
+
+# Five rows, three at once: the first ends last of the first three, the second is missed.
+side 5
+cat >"$SL/plan" <<'EOF'
+[ "$(now)" -lt 3 ] || : >"$L/full"
+await "$L/full"
+now >>"$L/seen"
+case $n in
+    1) await "$L/ended.2" && await "$L/ended.3" || exit 0; caught ;;
+    2) sleep 0.3; echo "FAIL  the text of row 2"; echo "== 3 checks, 1 wrong"; exit 1 ;;
+    *) sleep 0.5; caught ;;
+esac
+EOF
+side_run JOBS=3
+want='CAUGHT   row 1: FAIL  want 1.
+MISSED   row 2 (exit 1, its output kept in X)
+         FAIL  the text of row 2
+         == 3 checks, 1 wrong
+CAUGHT   row 3: FAIL  want 3.
+CAUGHT   row 4: FAIL  want 4.
+CAUGHT   row 5: FAIL  want 5.
+== 5 run, 1 missed or not run, 0 not judged'
+[ "$rc" = 1 ] && [ "$said" = "$want" ] \
+    && ok "perturb-make.sh: side by side, the lines come in the rows' order, a missed row's text under its own" \
+    || { bad "perturb-make.sh: rows side by side: exit $rc"; sed 's/^/      | /' <<<"$said" | head -12; }
+[ "$(sort -n "$SL/seen" | tail -n 1)" = 3 ] \
+    && ok "perturb-make.sh: JOBS=3 runs three rows at once and never more" \
+    || bad "perturb-make.sh: JOBS=3: rows seen at once: $(tr '\n' ' ' <"$SL/seen")"
+[ "$(sort -u "$SL/jobs")" = unset ] \
+    && ok "perturb-make.sh: a row's suite is not given JOBS" \
+    || bad "perturb-make.sh: a row's suite was given JOBS: $(sort -u "$SL/jobs" | tr '\n' ' ')"
+
+# The cap, two at once: row 2 is ended by it the first time only and passes where it then
+# runs alone, after row 3, which is still running when the cap ends row 2. Row 4 is ended
+# by it both times.
+side 4 4
+cat >"$SL/plan" <<'EOF'
+case $n in
+    1) sleep 2 ;;
+    2) if [ ! -e "$L/first" ]; then echo "$$" >"$L/first"; sleep 60; fi
+       [ "$(now)" = 1 ] && [ -e "$L/ended.3" ] || exit 0 ;;
+    3) await "$L/first"; for i in {1..100}; do kill -0 "$(<"$L/first")" 2>/dev/null || break; sleep 0.1; done; sleep 0.5 ;;
+    4) sleep 60 ;;
+esac
+caught
+EOF
+side_run JOBS=2
+alone='[run again alone: the cap ended it beside other rows]'
+want="CAUGHT   row 1: FAIL  want 1.
+CAUGHT   row 2: FAIL  want 2. $alone
+CAUGHT   row 3: FAIL  want 3.
+NOT JUDGED   row 4 (the cap of 4 s ended it; its output kept in X) $alone
+== 4 run, 0 missed or not run, 1 not judged"
+[ "$rc" = 1 ] && [ "$said" = "$want" ] \
+    && ok "perturb-make.sh: a row the cap ends beside others runs again alone, after them, and that verdict counts" \
+    || { bad "perturb-make.sh: a capped row run again: exit $rc"; sed 's/^/      | /' <<<"$said" | head -12; }
+# One row at a time, the cap's verdict stands and the row runs once.
+side 2 2
+echo '[ "$n" = 1 ] || sleep 60; caught' >"$SL/plan"
+side_run JOBS=1
+want='CAUGHT   row 1: FAIL  want 1.
+NOT JUDGED   row 2 (the cap of 2 s ended it; its output kept in X)
+== 2 run, 0 missed or not run, 1 not judged'
+[ "$rc" = 1 ] && [ "$said" = "$want" ] && [ "$(tr '\n' ' ' <"$SL/ran")" = '1 2 ' ] \
+    && ok "perturb-make.sh: with JOBS=1 a row the cap ends is not run again" \
+    || { bad "perturb-make.sh: a capped row at JOBS=1: exit $rc"; sed 's/^/      | /' <<<"$said" | head -12; }
+
+# A JOBS that is no whole number from 1 to 16 is refused by name, and no row runs.
+side 2
+echo caught >"$SL/plan"
+wrong=
+for v in 0 17 x '' 01 -1 '2 '; do
+    said=$(JOBS=$v timeout 30 bash "$SD/tests/perturb-make.sh" 2>&1); rc=$?
+    [ "$rc" = 2 ] && [ "$said" = "REFUSED  JOBS is '$v', and it takes a whole number from 1 to 16, so no row runs" ] \
+        && [ ! -e "$SL/ran" ] || wrong+=" '$v'(exit $rc)"
+done
+side_run JOBS=16
+[ "$rc" = 0 ] || wrong+=" 16(exit $rc)"
+[ -z "$wrong" ] && ok "perturb-make.sh: a JOBS outside 1 to 16 is refused by name before any row runs" \
+    || bad "perturb-make.sh: JOBS read wrongly:$wrong"
+
+# A driver that is ended takes its rows with it. Each stand-in starts two children, one in
+# a session of its own, and where log/deaf stands row 1 one that heeds no termination.
+cat >"$SD/hold" <<'EOF'
+sleep 60 & echo "$!" >>"$L/pids"
+setsid sleep 61 & echo "$!" >>"$L/pids"
+[ "$n" != 1 ] || [ ! -e "$L/deaf" ] || { bash -c 'trap "" TERM; exec sleep 62' & echo "$!" >>"$L/pids"; sleep 0.3; }
+echo "$$" >>"$L/pids"
+: >"$L/up.$n"
+wait
+EOF
+# side_left: what the rows left, processes and folders, after the driver ended
+side_left() {
+    local p st left=
+    while read -r p; do
+        read -r st 2>/dev/null <"/proc/$p/stat" || continue
+        st=${st##*) }; [ "${st%% *}" = Z ] || { left+=" process $p"; kill -KILL "$p" 2>/dev/null; }
+    done <"$SL/pids"
+    [ -z "$(ls -A "$SD/runs")" ] || left+=" $(ls -A "$SD/runs" | tr '\n' ' ')"
+    printf '%s' "$left"
+}
+# side_end NAME SIGNAL TARGET STATUS: three rows of four run, then SIGNAL goes to the
+# driver, to its group where TARGET is -, as a terminal sends it.
+side_end() {
+    local d i left
+    side 4
+    cp "$SD/hold" "$SL/plan"
+    [ "$2" != TERM ] || : >"$SL/deaf"
+    set -m
+    JOBS=3 bash "$SD/tests/perturb-make.sh" >"$SL/said" 2>&1 &
+    d=$!
+    set +m
+    for ((i = 0; i < 200; i++)); do [ -e "$SL/up.1" ] && [ -e "$SL/up.2" ] && [ -e "$SL/up.3" ] && break; sleep 0.1; done
+    kill -s "$2" -- "$3$d"
+    for ((i = 0; i < 300; i++)); do kill -0 "$d" 2>/dev/null || break; sleep 0.1; done
+    kill -KILL "$d" 2>/dev/null
+    wait "$d"; rc=$?
+    left=$(side_left)
+    [ "$rc" = "$4" ] && [ -z "$left" ] && [ -e "$SL/asked.1" ] && [ -e "$SL/asked.2" ] && [ -e "$SL/asked.3" ] && [ ! -e "$SL/up.4" ] \
+        && ok "perturb-make.sh: $1 ends every row that runs, leaving no process and no copy" \
+        || { bad "perturb-make.sh: $1: exit $rc, left:$left, rows asked to end: $(cd "$SL" && echo asked.*)"; head -n 5 "$SL/said" | sed 's/^/      | /'; }
+}
+side_end "a termination" TERM '' 143
+side_end "a terminal's interrupt" INT - 130
+# The same where the reader of the lines has gone: the first line cannot be printed.
+side 3
+{ echo 'if [ "$n" = 1 ]; then await "$L/up.2"; await "$L/go"; caught; fi'; cat "$SD/hold"; } >"$SL/plan"
+JOBS=2 timeout 60 bash "$SD/tests/perturb-make.sh" 2>/dev/null | { for ((i = 0; i < 200; i++)); do [ -e "$SL/up.2" ] && break; sleep 0.1; done; exec <&-; : >"$SL/go"; }
+rc=${PIPESTATUS[0]}
+left=$(side_left)
+[ "$rc" = 141 ] && [ -z "$left" ] \
+    && ok "perturb-make.sh: a closed output ends every row that runs, leaving no process and no copy" \
+    || bad "perturb-make.sh: a closed output: exit $rc, left:$left"
+
 # ---------------------------------------------------------------- the guard and the tripwire
 if [ -s "$S/guard.log" ]; then bad "a call reached the guard: $(head -n 3 "$S/guard.log" | tr '\n' ' ')"; else ok "no call slipped past a stand-in"; fi
 [ "$(trips)" = "$TRIPS_BEFORE" ] && ok "the tripwire was not reached" || bad "the tripwire was reached"

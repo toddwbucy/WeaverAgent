@@ -4,8 +4,21 @@
 # runs the row of that exact name alone, never every row whose name holds it.
 # A test that passes either way is not a test. The walk itself is not touched, and
 # each copy is removed after.
+#
+# JOBS=n, from 1 to 16, runs up to n rows at once, each in its own copy. The lines still
+# come in the rows' order. A row the cap ends beside others runs once more, alone, after all
+# the rest, and that run is its verdict. An interrupt or a termination ends every row that
+# runs and removes its copy.
 set -uo pipefail
 ONLY=${1-}
+# JOBS: how many rows run at once, 1 where it is not set. A row's suite runs a driver of its
+# own in its last checks, which must take the default, so JOBS is not passed on.
+JOBS=${JOBS-1}
+if ! [[ $JOBS =~ ^([1-9]|1[0-6])$ ]]; then
+    echo "REFUSED  JOBS is '$JOBS', and it takes a whole number from 1 to 16, so no row runs" >&2
+    exit 2
+fi
+export -n JOBS
 # The seconds one row's run of the suite may take: about twice a whole run on a machine
 # doing nothing else.
 CAP=1200
@@ -755,17 +768,33 @@ if [ "$anchors_rc" != 0 ] || [ -n "${PERTURB_ANCHORS_ONLY:-}" ]; then
     printf '%s\n' "$anchors_said"
     exit "$anchors_rc"
 fi
-fails=0 runs=0 unjudged=0
+# The rows this run takes. They run beside each other where JOBS is above 1 and there is
+# more than one.
+sel=()
 for spec in "${P[@]}"; do
+    [ -z "$ONLY" ] || [ "${spec%%@@*}" = "$ONLY" ] || continue
+    sel+=("$spec")
+done
+runs=${#sel[@]}
+width=$JOBS
+beside=0; [ "$JOBS" -gt 1 ] && [ "$runs" -gt 1 ] && beside=1
+# Row I says what it has to say in files of its own in D: I.out and I.err, what it prints,
+# and I.is, how it came out, written last. cop[I] is its scratch copy, of[PID] the row a
+# running job holds, and over[I] is set once row I has ended.
+D= cop=() over=()
+declare -A of=()
+if ! mkdir -p -- "$ROOT/runs" || ! D=$(mktemp -d "$ROOT/runs/perturb-rows-XXXXXX") || [ -z "$D" ]; then
+    echo "NOT RUN  every row: the run's scratch folder could not be made"
+    echo "== $runs run, $runs missed or not run, 0 not judged"
+    exit 1
+fi
+
+# row I: row I's run in its copy, as a job of its own.
+row() {
+    set +m
+    local i=$1 spec=${sel[$1]} C=${cop[$1]} name rest rel old new want rc out is=missed
     name=${spec%%@@*}; rest=${spec#*@@}; rel=${rest%%@@*}; rest=${rest#*@@}; old=${rest%%@@*}; rest=${rest#*@@}
     new=${rest%%@@*}; want=${rest#*@@}
-    [ -z "$ONLY" ] || [ "$name" = "$ONLY" ] || continue
-    runs=$((runs + 1))
-    # A row whose scratch folder cannot be made does not run, so nothing is copied or
-    # changed outside it.
-    if ! mkdir -p -- "$ROOT/runs" || ! C=$(mktemp -d "$ROOT/runs/perturb-XXXXXX") || [ -z "$C" ]; then
-        echo "NOT RUN  $name: its scratch folder could not be made"; fails=$((fails + 1)); continue
-    fi
     cp -rp "$ROOT"/{walk,tests} "$C/"
     if ! python3 -I - "$C/$rel" "$old" "$new" <<'PYEOF'
 import sys
@@ -775,7 +804,7 @@ if s.count(old) != 1:
     sys.exit("the text to change stands %d times in %s" % (s.count(old), p))
 open(p, "w").write(s.replace(old, new))
 PYEOF
-    then echo "NOT RUN  $name"; fails=$((fails + 1)); rm -rf -- "$C"; continue; fi
+    then echo "NOT RUN  $name"; rm -rf -- "$C"; echo notrun >"$D/$i.is"; return; fi
     timeout "$CAP" bash "$C/tests/test-walk.sh" >"$C.out" 2>&1; rc=$?
     out=$(<"$C.out")
     # The match reads all its input: a grep -q that stops early can end the first grep by
@@ -785,14 +814,139 @@ PYEOF
     # timeout exits 124 where the cap ended the suite. That row was not judged, so it is
     # neither caught nor missed, whatever the suite had printed by then.
     if [ "$rc" = 124 ]; then
-        echo "NOT JUDGED   $name (the cap of $CAP s ended it; its output kept in $C.out)"; unjudged=$((unjudged + 1))
+        echo "NOT JUDGED   $name (the cap of $CAP s ended it; its output kept in $C.out)"; is=capped
     elif [ "$rc" = 1 ] && grep -qE '^== [0-9]+ checks, [1-9][0-9]* wrong' <<<"$out" && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
-        echo "CAUGHT   $name: $(grep -F FAIL <<<"$out" | grep -F -- "$want" | head -n 1 | cut -c1-120)"; rm -f -- "$C.out"
+        echo "CAUGHT   $name: $(grep -F FAIL <<<"$out" | grep -F -- "$want" | head -n 1 | cut -c1-120)"; rm -f -- "$C.out"; is=caught
     else
-        echo "MISSED   $name (exit $rc; its output kept in $C.out)"; grep -E '^(FAIL|==)' <<<"$out" | sed 's/^/         /'; fails=$((fails + 1))
+        echo "MISSED   $name (exit $rc; its output kept in $C.out)"; grep -E '^(FAIL|==)' <<<"$out" | sed 's/^/         /'
     fi
     rm -rf -- "$C"
+    echo "$is" >"$D/$i.is"
+}
+
+# start I: row I's copy, made here so the driver knows it from the first, and its job, the
+# leader of a process group of its own, so a terminal's interrupt reaches the driver alone.
+start() {
+    local i=$1
+    # A row whose scratch folder cannot be made does not run, so nothing is copied or
+    # changed outside it.
+    if ! cop[i]=$(mktemp -d "$ROOT/runs/perturb-XXXXXX") || [ -z "${cop[i]}" ]; then
+        echo "NOT RUN  ${sel[i]%%@@*}: its scratch folder could not be made" >"$D/$i.out"
+        echo notrun >"$D/$i.is"; over[i]=1; return 1
+    fi
+    set -m
+    row "$i" >"$D/$i.out" 2>"$D/$i.err" &
+    set +m
+    of[$!]=$i
+}
+
+# reap: the next row to end. One that ended without saying how it came out did not run.
+reap() {
+    local gone= i
+    wait -n -p gone "${!of[@]}"
+    i=${of[$gone]}; unset "of[$gone]"; over[i]=1
+    [ -s "$D/$i.is" ] && return
+    echo "NOT RUN  ${sel[i]%%@@*}: its run ended without a verdict" >>"$D/$i.out"
+    echo notrun >"$D/$i.is"
+    chmod -R u+rwX -- "${cop[i]}" 2>/dev/null; rm -rf -- "${cop[i]}"
+}
+
+# flush: print, in the rows' order, each row that has ended and has no row before it still
+# to print. Beside other rows, one the cap ended is held for its run alone.
+printed=0
+flush() {
+    while [ "$printed" -lt "$runs" ] && [ -n "${over[printed]:-}" ]; do
+        [ "$beside" = 0 ] || [ "$(<"$D/$printed.is")" != capped ] || return 0
+        [ ! -s "$D/$printed.err" ] || cat -- "$D/$printed.err" >&2
+        cat -- "$D/$printed.out" || stop 141    # nothing reads the lines any more
+        printed=$((printed + 1))
+    done
+}
+
+# under: in UNDER, every process below this one, at any depth. A row's group is not enough:
+# timeout takes the suite into a group of its own, and what a suite runs may start sessions.
+under() {
+    local f st p i
+    local -A kids=()
+    for f in /proc/[0-9]*/stat; do
+        read -r st 2>/dev/null <"$f" || continue
+        p=${f#/proc/}; st=${st##*) }; st=${st#* }
+        kids[${st%% *}]+=" ${p%/stat}"
+    done
+    UNDER=(${kids[$$]:-})
+    for ((i = 0; i < ${#UNDER[@]}; i++)); do UNDER+=(${kids[${UNDER[i]}]:-}); done
+}
+# runs_still PID: PID names a process that has not ended. A zombie has.
+runs_still() { local st; read -r st 2>/dev/null <"/proc/$1/stat" || return 1; st=${st##*) }; [ "${st%% *}" != Z ]; }
+# stop STATUS: at a signal, every row that runs is ended and its copy removed. The tree is
+# held still while it is read, so none starts a process that the reading misses. Each
+# process is then asked to end, so a suite removes what it made, and one still running five
+# seconds later is killed. One that had left the driver's tree is found by the copy's path.
+stop() {
+    trap '' HUP INT TERM PIPE
+    local p i k held=0 left
+    under
+    while [ "${#UNDER[@]}" -gt "$held" ]; do
+        held=${#UNDER[@]}
+        kill -STOP "${UNDER[@]}" 2>/dev/null
+        under
+    done
+    left=("${UNDER[@]}")
+    if [ "${#left[@]}" -gt 0 ]; then
+        kill -TERM "${left[@]}" 2>/dev/null
+        # The deepest go on first: a process whose parent ends while it is still stopped
+        # is hung up by the kernel, and could not remove what it made.
+        for ((i = ${#left[@]} - 1; i >= 0; i--)); do kill -CONT "${left[i]}" 2>/dev/null; done
+    fi
+    for ((k = 0; k < 50; k++)); do
+        for p in "${left[@]}"; do ! runs_still "$p" || break; p=; done
+        [ -n "${p:-}" ] || break
+        sleep 0.1
+    done
+    under
+    for p in "${left[@]}" "${UNDER[@]}"; do ! runs_still "$p" || kill -KILL "$p" 2>/dev/null; done
+    for i in "${!cop[@]}"; do
+        [ -n "${cop[i]}" ] && [ ! -s "$D/$i.is" ] || continue
+        pkill -KILL -f -- "${cop[i]}/"
+        chmod -R u+rwX -- "${cop[i]}" 2>/dev/null; rm -rf -- "${cop[i]}" "${cop[i]}.out"
+    done
+    rm -rf -- "$D"
+    exit "$1"
+}
+trap 'stop 129' HUP; trap 'stop 130' INT; trap 'stop 143' TERM; trap 'stop 141' PIPE
+
+next=0
+while [ "$next" -lt "$runs" ] || [ "${#of[@]}" -gt 0 ]; do
+    while [ "$next" -lt "$runs" ] && [ "${#of[@]}" -lt "$width" ]; do
+        start "$next"
+        next=$((next + 1))
+    done
+    [ "${#of[@]}" = 0 ] || reap
+    flush
 done
+# A row the cap ended beside others runs once more, alone, and that run is its verdict: the
+# load of the others can carry a slow row past the cap.
+if [ "$beside" = 1 ]; then
+    beside=0 again=()
+    for ((i = 0; i < runs; i++)); do
+        [ "$(<"$D/$i.is")" != capped ] || { again+=("$i"); over[i]=; }
+    done
+    for i in "${again[@]}"; do
+        rm -f -- "$D/$i.is" "${cop[i]}.out"
+        ! start "$i" || reap
+        sed -i '1s/$/ [run again alone: the cap ended it beside other rows]/' "$D/$i.out"
+        flush
+    done
+fi
+fails=0 unjudged=0
+for ((i = 0; i < runs; i++)); do
+    case $(<"$D/$i.is") in
+        caught) ;;
+        capped) unjudged=$((unjudged + 1)) ;;
+        *) fails=$((fails + 1)) ;;
+    esac
+done
+rm -rf -- "$D"
 [ "$runs" -gt 0 ] || { echo "NOT RUN  no row is named $ONLY"; fails=$((fails + 1)); }
 echo "== $runs run, $fails missed or not run, $unjudged not judged"
 [ "$fails" = 0 ] && [ "$unjudged" = 0 ]
