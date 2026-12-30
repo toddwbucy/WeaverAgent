@@ -124,16 +124,16 @@ makes an unconfirmed release expensive: an occupant that is gone but not confirm
 blocks a device that is free. Section 4.2 states the ordering that follows.
 
 **The hot cache, and the rule apex section 2 asks this charter to state.** The cache is
-the one surface in this program holding state that nothing could reconstruct even
-in principle, which is why apex section 2 singles it out by name
-and assigns its ownership rule here rather than to the crate that uses it. The rule has
-three parts and all three are already settled in the merged corpus. **This crate owns
-the cache.** **The harness owns the flush decision,** per `weaver-coordinator-PRD` section
-2, so flushed on the coordinator loop's terms is an obligation of the seam rather than a
-policy this crate elects. **The coordinator loop is forbidden to touch it,** holds no
-handle to it, and so cannot protect or corrupt any region of it. What this pass does not
-state is how a flush is expressed on the wire, which belongs to the decode seam and its
-contract.
+the one surface in this program holding state that nothing could reconstruct even in
+principle, which is why apex section 2 singles it out by name and assigns its ownership
+rule here rather than to the crate that uses it. The rule has three parts and all three
+are already settled in the merged corpus. **This crate owns the cache.** **The
+operator's loop owns the flush decision, and the coordinator loop sends it,** per
+`weaver-coordinator-PRD` section 2, so flushed on the loop's terms is an obligation of
+the seam rather than a policy this crate elects. **The coordinator loop is forbidden to
+touch it,** holds no handle to it, and so cannot protect or corrupt any region of it.
+What this pass does not state is how a flush is expressed on the wire, which belongs to
+the decode seam and its contract.
 
 **A live restore of state is a flush trigger**, on the operator's ruling of
 2026-10-02 on
