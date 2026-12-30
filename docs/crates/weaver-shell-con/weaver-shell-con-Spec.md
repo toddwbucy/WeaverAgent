@@ -787,6 +787,12 @@ need the real namespace or the dropped credentials (steps 3, 4 and 8 of section 
   live session, as contract section 8.3 says. The first measurement on this VM's kernel
   (2026-12-19) read Landlock ABI 11.
 - **The contract's two open questions** (section 10) are open here too.
+- **The files of a run that plays on from a point of a trace**
+  (`weaver-admin-operator-contract` section 8.21.1). Such a run has its tools off, so no
+  files are laid for it and none are saved, and its `load` line names the save point's
+  `files` all the same. Two questions are open for the day such a run may use tools:
+  whether it sees the files of the save point or the agent's files of now, and what its
+  `load` line names as `files` until then. The operator settles both before any code.
 
 ## 11. The store
 
