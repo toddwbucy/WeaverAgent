@@ -17185,6 +17185,30 @@ class SelinuxModuleTests(unittest.TestCase):
         self.assertEqual([r for r in rules if "dyntrans" in r or "setcurrent" in r],
                          ["domain_dyntrans_type(weaver_gate_t)", "dyntrans_pattern(weaver_gate_t, weaver_shell_t)"])
 
+    def test_gate_con_may_not_change_a_files_owner(self):
+        """**The program that opens the network has no such right**
+        (`weaver-admin-Spec` section 12.3): admin gives the key to its group.
+        Perturbation: allow weaver_gatecon_t the capability chown."""
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        self.assertEqual([r for r in rules if "weaver_gatecon_t" in r],
+                         ["type weaver_gatecon_t;", "init_daemon_domain(weaver_gatecon_t, weaver_gatecon_exec_t)",
+                          "init_nnp_daemon_domain(weaver_gatecon_t)", "permissive weaver_gatecon_t;",
+                          "role system_r types { weaver_gatecon_t weaver_pairing_t };",
+                          "role unconfined_r types { weaver_gatecon_t weaver_pairing_t };",
+                          "weaver_start(weaver_admin_t, weaver_gatecon_exec_t, weaver_gatecon_t)"])
+
+    def test_a_cards_devices_are_labelled_and_never_allowed_without_one(self):
+        """**The three names that Fedora's rules lack get the label of a card's
+        device, and no rule of ours reaches a device with none**
+        (`weaver-admin-Spec` section 12.4). Perturbations: drop one name;
+        allow the model's program device_t."""
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        named = [m[1] for r in rules if (m := re.match(
+            r"type_transition \{ named_filetrans_domain kernel_t \} device_t:chr_file "
+            r'xserver_misc_device_t "([\w-]+)";$', r))]
+        self.assertEqual(named, ["nvidia-uvm-tools", "nvidia-cap1", "nvidia-cap2"])
+        self.assertEqual([r for r in rules if "device_t" in r and not r.startswith(("type_transition", "\ttype"))], [])
+
     def test_admin_may_read_every_process_of_the_agents_scope(self):
         """**Admin may read the open files of each domain that stands in the
         agent's scope** (`weaver-admin-Spec` section 12.3): what admin and the

@@ -3022,11 +3022,13 @@ standard input. In order:
    at `<gate-con-key>.request`, stands with no config, each is removed, so the new
    request replaces it.
 3. **The command runs as root, and gains no privilege by an exec** (`no_new_privs`):
-   `gate-con request --key-file <gate-con-key> --group weaver-gatecon`. It must be root
+   `gate-con request --key-file <gate-con-key> --group root`. It must be root
    today, for one reason: the key is root's file in a folder that root alone writes, and
    gate-con's account, which reads it by its group, must not be able to replace it.
-   Weaver Web's command makes the key into a new file of gate-con's group at mode 0640,
-   before the first key byte is written, and prints one `request` line. Any other end
+   The command makes the key into a new file of root's group at mode 0640, before the
+   first key byte is written, and prints one `request` line. **Admin then gives the key
+   to gate-con's group**, so the program that also opens the network needs no right to
+   change a file's owner. A key that cannot be given refuses as below. Any other end
    refuses `GateRefused` `request`, naming its exit and its reason, and a key it left is
    removed.
 4. **The request is kept beside the key**, at `<gate-con-key>.request`, the line as
@@ -7080,6 +7082,10 @@ For the last, sudo starts Fedora's `unix_chkpwd`, which runs in Fedora's domain 
 No domain of ours reads `shadow`. The service itself reads `/etc/passwd`, to look
 the connector's account up by name as it starts. A person's own sudo is not touched.
 
+**gate-con's domain has no right to change a file's owner.** The program opens the
+network, and root runs it once to make the key. Admin gives that key to its group
+(section 4).
+
 **Admin may read the open files of every process in the agent's scope**, those of the
 seven domains that stand there, since it finds the holder of the run lock so (section 3).
 That takes the capability `sys_ptrace`, by which admin only reads. Refused, a forced end
@@ -7153,6 +7159,12 @@ keeps that folder's label.
 agent under another agent directory, keeps Fedora's types there. That blocks nothing
 while the domains are permissive. The act that enforces a domain says what such a folder
 needs.
+
+**A card's device gets its label as it is made.** Fedora's policy names the devices that
+it labels so. The card's driver makes three more, `nvidia-uvm-tools`, `nvidia-cap1` and
+`nvidia-cap2`, and without a rule they keep the label of every unknown device. The module
+names them, with the label that Fedora's own table gives their paths, and grants nobody a
+right by it. No domain of ours has a rule for a device with no label of its own.
 
 **Where SELinux is off nothing is loaded and nothing labelled**, and the plan says so.
 Where it is on and `semodule` or `restorecon` is missing, an install, an update and

@@ -102,8 +102,6 @@ pub(crate) struct Enrollment {
     pub account_groups: Vec<u32>,
     /// Weaver-admin's uid, the one named entry the part admits.
     pub reader_uid: u32,
-    /// The group name `gate-con request` is handed.
-    pub group_name: String,
     /// How long a command runs before it is killed.
     pub bound: Duration,
 }
@@ -155,9 +153,28 @@ pub(crate) fn account_enrollment(name: &str, reader: &str) -> Result<Enrollment,
         account_gid: group.gid.as_raw(),
         account_groups: groups,
         reader_uid,
-        group_name: name.to_string(),
         bound: COMMAND_BOUND,
     })
+}
+
+/// The group `gate-con request` is told to give its key: the one that it runs
+/// in already, so it needs no right to change a file's owner.
+const ROOTS_GROUP: &str = "root";
+
+/// **Gives the key that `gate-con request` made to the connector's group**, by
+/// a descriptor on the file itself and never through a link.
+fn hand_key_to_group(folder: &OwnedFd, name: &Path, group: u32) -> Result<(), String> {
+    let flags = OFlag::O_RDONLY | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK | OFlag::O_CLOEXEC;
+    let handed = || -> std::io::Result<()> {
+        let key = nix::fcntl::openat(folder.as_fd(), name, flags, Mode::empty())?;
+        let key = std::fs::File::from(key);
+        if !key.metadata()?.is_file() {
+            return Err(std::io::Error::other("it is no regular file"));
+        }
+        std::os::unix::fs::fchown(&key, None, Some(group))?;
+        key.sync_all()
+    };
+    handed().map_err(|e| format!("the key cannot be given to gate-con's group ({e})"))
 }
 
 fn config_invalid(name: &str) -> LifecycleRefusal {
@@ -742,7 +759,7 @@ pub(crate) fn request(keys: &Keys, who: &Enrollment) -> Result<LifecycleAnswer, 
         .arg("--key-file")
         .arg(&keys.key)
         .arg("--group")
-        .arg(&who.group_name);
+        .arg(ROOTS_GROUP);
     no_new_privileges(&mut command);
     let ran = match run_bounded(command, who.bound) {
         Ok(ran) => ran,
@@ -769,6 +786,11 @@ pub(crate) fn request(keys: &Keys, who: &Enrollment) -> Result<LifecycleAnswer, 
         };
         return Err(refused(GateCause::Request, ran.exit, reason));
     };
+    // The key's group, set here and not by the command (Spec section 12.3).
+    if let Err(why) = hand_key_to_group(&key_folder, &key_name, who.account_gid) {
+        let _ = remove(&key_folder, &key_name);
+        return Err(refused(GateCause::Request, None, why));
+    }
     // 4. The request kept beside the key, the line as printed.
     let line = std::str::from_utf8(&ran.stdout)
         .ok()
