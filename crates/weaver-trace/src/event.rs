@@ -373,8 +373,10 @@ pub(crate) const STATE_WRITE_KEY_BOUND: usize = 255;
 /// `model.context` carries `ModelContext`, the five kinds of
 /// `state-management-spec-15` carry `TurnPath`, `Match`, `StateClear`,
 /// `StateAppend` and `ConversationSet`, `state.filtered` carries
-/// `StateFiltered`, and the tool bracket's two and `tool.files` carry
-/// `Deferred`.
+/// `StateFiltered`, `state.change` and `state.remove` carry `StateChange` and
+/// `StateRemove`, `reply.ended` carries `ReplyEnded`, `model.unrecovered_call`
+/// carries `UnrecoveredCall`, and the tool bracket's two and `tool.files`
+/// carry `Deferred`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(untagged)]
 pub enum Payload {

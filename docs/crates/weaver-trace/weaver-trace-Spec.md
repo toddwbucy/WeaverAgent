@@ -1122,7 +1122,7 @@ from: weaver-trace
 to: trace-turn-close-internally-tagged
 ```
 
-**The kind-to-payload mapping is total, forty kinds and thirty-three dispositions**, the
+**The kind-to-payload mapping is total, forty kinds and thirty-four dispositions**, the
 payload-free case counting as one of them. `refusal` carries `Refusal`, spliced, the
 organ's own account of what it turned away. `session.closed` carries `None`,
 `turn.started` carries `TurnStarted`, and `unload` carries `UnloadClose`, its grant
