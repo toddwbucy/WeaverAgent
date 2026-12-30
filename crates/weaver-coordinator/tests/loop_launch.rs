@@ -197,9 +197,6 @@ fn find_python() -> PathBuf {
 enum Arm {
     /// The launcher, inside a user namespace where the suite's uid is root.
     Launched,
-    /// The launcher with `setpriv --pdeathsig KILL` before it, armed after
-    /// the namespace is entered, as the organ fork arms it.
-    LaunchedWithParentDeath,
     /// The launcher run as the suite's own uid, with no namespace.
     LaunchedUnmapped,
     /// The probe run by the interpreter directly, with no wall: the control.
@@ -228,12 +225,6 @@ fn start(layout: &Layout, arm: Arm, with_end: bool) -> Started {
         Arm::Launched => {
             let mut c = Command::new("unshare");
             c.arg("--map-root-user").arg("--").arg(LAUNCHER);
-            c
-        }
-        Arm::LaunchedWithParentDeath => {
-            let mut c = Command::new("unshare");
-            c.args(["--map-root-user", "--", "setpriv", "--pdeathsig", "KILL"])
-                .arg(LAUNCHER);
             c
         }
         Arm::LaunchedUnmapped => Command::new(LAUNCHER),
@@ -667,20 +658,28 @@ fn a_runner_board_or_pycache_of_another_owner_refuses_the_launch() {
     }
 }
 
-/// **The parent-death signal survives both execs**, the launcher's and the
-/// interpreter's: the runner, armed before the launcher's exec, dies by
-/// `SIGKILL` when the thread that forked it ends. The control, not armed,
-/// lives on until its end closes. Perturbation: the launcher clearing the
-/// signal makes the armed arm live on.
+/// **A launch whose worker is gone starts no runner**: the worker's end is
+/// closed, so the signal was armed too late to tell. Perturbation: drop
+/// `the_worker_stands`, and the probe runs.
+#[test]
+fn a_launch_whose_worker_is_gone_starts_no_runner() {
+    let layout = Layout::new("gone");
+    let (exit, said) = refused(&layout, Arm::Launched, true);
+    assert!(!exit.success(), "{said}");
+    assert!(said.contains("the worker has gone"), "{said}");
+}
+
+/// **The launcher arms the parent-death signal itself, and it survives the
+/// interpreter's exec**: the runner dies by `SIGKILL` when the thread that
+/// forked it ends, though nothing armed it before the launcher's exec, which
+/// is what a changed SELinux domain leaves of the worker's arming. The
+/// control, a runner with no launcher, lives on until its end closes.
+/// Perturbation: drop the launcher's arming, and the runner lives on.
 #[test]
 fn the_runner_dies_with_its_parent_through_the_launcher() {
     let layout = Layout::new("pdeath");
     for armed in [true, false] {
-        let arm = if armed {
-            Arm::LaunchedWithParentDeath
-        } else {
-            Arm::Launched
-        };
+        let arm = if armed { Arm::Launched } else { Arm::Bare };
         let layout_root = layout.root.clone();
         let interpreter = layout.interpreter.clone();
         let (child, near) = std::thread::spawn(move || {
@@ -692,6 +691,7 @@ fn the_runner_dies_with_its_parent_through_the_launcher() {
             let mut line = String::new();
             started.stderr.read_line(&mut line).unwrap();
             assert!(line.starts_with('{'), "the probe ran: {line:?}");
+            assert!(!line.contains("\"loop\""), "no launch refused: {line:?}");
             std::mem::forget(layout);
             (started.child, started.near)
         })

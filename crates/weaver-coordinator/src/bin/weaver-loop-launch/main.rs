@@ -1,7 +1,8 @@
 //! `weaver-loop-launch`, the loop's launcher, per `weaver-coordinator-Spec`
 //! section 2.5: the worker forks it by the organ fork as it stands, with the
-//! loop's end at descriptor 3 and the last word's pipe at 2. With one thread
-//! it then:
+//! loop's end at descriptor 3 and the last word's pipe at 2, in the loop's own
+//! SELinux domain. With one thread it then arms the parent-death signal, which
+//! the kernel cleared as it changed the domain, and:
 //!
 //! 1. clears the environment to one pair, `LANG=C.UTF-8`, the one variable the
 //!    interpreter is executed with
@@ -10,7 +11,9 @@
 //!    the interpreter's sha256 compared with the grant's
 //! 4. lays no-new-privs, the limits, the filter and Landlock on itself, in
 //!    the shell's order
-//! 5. executes the interpreter on the runner and the wire file.
+//! 5. asks whether the worker still stands, and executes the interpreter on the
+//!    runner and the wire file. That exec changes no domain and keeps the
+//!    signal, so the runner dies with the worker.
 //!
 //! Any step that fails ends it before its exec with one JSON line on standard
 //! error naming why, `{"loop": "launch", "reason": ...}`, so the last word
@@ -29,7 +32,6 @@ use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 
 use nix::libc;
-use weaver_types::domain::{Domain, name_own_exec, refused};
 
 /// The one variable the interpreter is executed with.
 const ENVIRONMENT: &str = "LANG=C.UTF-8";
@@ -62,6 +64,7 @@ fn launch(args: &[OsString]) -> Result<std::convert::Infallible, String> {
     let loop_dir = wire_file
         .parent()
         .ok_or_else(|| "the wire file has no folder".to_string())?;
+    die_with_the_worker()?;
     the_loop_end_at_3()?;
     null_at_0_and_1()?;
     let grant = grant::read_grant_file(&grant_file, OWNER)?;
@@ -94,23 +97,16 @@ fn launch(args: &[OsString]) -> Result<std::convert::Infallible, String> {
     let argv = command(&grant, runner_dir, &wire_file)?;
     let envp = [CString::new(ENVIRONMENT).expect("no NUL")];
     let interpreter = c_path(&grant.interpreter)?;
-    // **The loop's own SELinux domain** (`weaver-admin-Spec` section 12.3),
-    // named before Landlock, whose rules would refuse the write.
-    let parent =
-        name_own_exec(Domain::Loop, &grant.interpreter).map_err(|error| error.to_string())?;
+    the_worker_stands()?;
     confine::apply(&ruleset)?;
     let errno = match nix::unistd::execve(&interpreter, &argv, &envp) {
         Ok(never) => match never {},
         Err(errno) => errno,
     };
-    let why = std::io::Error::from(errno);
-    let why = match &parent {
-        Some(parent) => refused(parent, Domain::Loop, &grant.interpreter, why),
-        None => why,
-    };
     Err(format!(
-        "the interpreter {} did not execute: {why}",
-        grant.interpreter.display()
+        "the interpreter {} did not execute: {}",
+        grant.interpreter.display(),
+        std::io::Error::from(errno)
     ))
 }
 
@@ -144,6 +140,51 @@ fn absolute(arg: &OsString, what: &str) -> Result<PathBuf, String> {
         return Err(format!("{what} {} is not absolute", path.display()));
     }
     Ok(path)
+}
+
+/// **The worker's death ends this process and the runner it becomes**
+/// (`weaver-coordinator-Spec` section 2.2). The organ fork armed the signal,
+/// and the kernel clears it at an exec that changes the SELinux domain.
+fn die_with_the_worker() -> Result<(), String> {
+    // SAFETY: prctl on this process, with a plain signal number.
+    if unsafe {
+        libc::prctl(
+            libc::PR_SET_PDEATHSIG,
+            libc::SIGKILL as libc::c_ulong,
+            0,
+            0,
+            0,
+        )
+    } != 0
+    {
+        return Err(format!(
+            "the parent-death signal is not armed: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    Ok(())
+}
+
+/// **A worker that died before the arming has closed its end**: the kernel
+/// closes a dying process's descriptors before it signals the children. Asked
+/// after the arming, so no moment lies between the two.
+fn the_worker_stands() -> Result<(), String> {
+    let mut asked = libc::pollfd {
+        fd: 3,
+        events: 0,
+        revents: 0,
+    };
+    // SAFETY: one entry, on the descriptor `the_loop_end_at_3` found open.
+    if unsafe { libc::poll(&mut asked, 1, 0) } < 0 {
+        return Err(format!(
+            "the loop's end does not answer: {}",
+            std::io::Error::last_os_error()
+        ));
+    }
+    if asked.revents & libc::POLLHUP != 0 {
+        return Err("the worker has gone".to_string());
+    }
+    Ok(())
 }
 
 /// **Descriptor 3 is the loop's end**, a socket the organ fork placed. A

@@ -333,6 +333,20 @@ struct Reply {
     delivered: bool,
 }
 
+/// **A turn's second close, for an answer that was too long**, or `None` where
+/// the gate is gone. The latch is read once more, since the reply's end was
+/// written after the first reading (#116): a turn whose record misses an event
+/// is not announced.
+fn announced_again(
+    run: &Run,
+    close: &OrganEnvelope,
+) -> Result<Option<Result<(), ChannelFault>>, ChannelFault> {
+    if run.recorder.failed() {
+        return Err(ChannelFault::Closed);
+    }
+    Ok(run.gate.as_ref().map(|gate| gate.channel.send(close)))
+}
+
 /// Keeps a turn's reply that was handed to the gate, for its report, and says
 /// whether it was. The oldest goes past [`REPLIES_KEPT`].
 fn kept_as_sent(run: &mut Run, sent: bool, ordinal: u64, turn: &str, dialer: Option<u32>) -> bool {
@@ -1941,11 +1955,11 @@ impl Harness {
         // (`weaver-gate-world-contract` section 3): the turn closed and the
         // record holds the answer, so the run serves on.
         if matches!(sent, Some(Err(ChannelFault::Truncated { .. })))
-            && let (Some(turn), Some(gate)) = (answered, run.gate.as_ref())
+            && let Some(turn) = answered
         {
             let named = Some((&TurnKey(turn), &run_ref));
             let close = render_close("stopped", "reason", ANSWER_TOO_LONG, named);
-            sent = Some(gate.channel.send(&carried(&close_of(&close, &exchange).0)));
+            sent = announced_again(run, &carried(&close_of(&close, &exchange).0))?;
         }
         let (Some(sent), Some(gate)) = (sent, run.gate.as_ref()) else {
             return Ok(());

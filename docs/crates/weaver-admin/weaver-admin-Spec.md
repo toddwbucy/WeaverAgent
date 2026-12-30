@@ -4903,7 +4903,11 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
   until the move, and the gate's spawn returns only once the child has exec'd, so no
   instant exists in which a tool's instruction runs outside `tools/`, or in which the
   gate or the worker could kill `tools/` and read it empty with the child still outside.
-  A gate that dies first takes the child with it, by the parent-death signal.
+  A gate that dies before the child's exec takes the child with it, by the parent-death
+  signal. The kernel clears that signal at the exec, which changes the SELinux domain, so
+  a gate that dies later leaves the shell to the worker, which kills `tools/` whole when
+  it reads the gate's death. Where the worker dies with the gate, the shell stands in
+  `tools/` until an `unload`, and no load begins beside it.
 
 **Who does what, and when.**
 
@@ -6988,8 +6992,8 @@ The domains are these and no more.
 | --- | --- |
 | `weaver_service_t` | the admin service |
 | `weaver_admin_t` | admin, run as root |
-| `weaver_agent_t` | the worker and the loop's launcher |
-| `weaver_loop_t` | the operator's loop, in Python |
+| `weaver_agent_t` | the worker |
+| `weaver_loop_t` | the loop's launcher, and the operator's loop, in Python, that it becomes |
 | `weaver_spu_t` | the model's program and the classifier |
 | `weaver_state_t` | the state member |
 | `weaver_gate_t` | the gate |
@@ -7033,17 +7037,17 @@ before: SELinux is off, the module is not loaded, or the program lies in a folde
 takes no label of ours. The act that enforces a domain says what a start in no domain of
 ours is then.
 
-The worker's start of the loop's launcher stays in the worker's domain. It names it all
-the same and needs no such rule. The runner's Python stays in the runner's domain too,
-and the runner names nothing: its own walls reach no such file, and no other domain is
-wanted. **The launcher closes itself in with Landlock before it becomes Python**, so it
-writes the name first, since its own rules would refuse the write.
+**The loop's launcher runs in the loop's domain from its start**, so its exec of Python
+changes no domain and names nothing. The kernel clears a parent-death signal at an exec
+that changes the domain, and Python could not arm it again, so the launcher arms it
+(`weaver-coordinator-Spec` section 2.2). The runner's Python stays in the runner's domain
+too, and the runner names nothing: its own walls reach no such file, and no other domain
+is wanted.
 
 | Parent | Children |
 | --- | --- |
 | admin, run as root | the worker, the state member at a load and at an install, the runner, the gate-con command |
 | the worker | the model's program, the classifier, the gate, the loop's launcher |
-| the loop's launcher | Python |
 | the gate | the shell |
 | the runner | Python |
 

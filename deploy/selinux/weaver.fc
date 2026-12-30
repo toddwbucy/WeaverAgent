@@ -4,7 +4,7 @@
 # the deploy copy keep the types that Fedora gives such folders beneath /opt.
 
 /opt/weaver/bin/worker	--	gen_context(system_u:object_r:weaver_agent_exec_t,s0)
-/opt/weaver/bin/weaver-loop-launch	--	gen_context(system_u:object_r:weaver_agent_exec_t,s0)
+/opt/weaver/bin/weaver-loop-launch	--	gen_context(system_u:object_r:weaver_loop_exec_t,s0)
 /opt/weaver/bin/weaver-admin	--	gen_context(system_u:object_r:weaver_admin_exec_t,s0)
 /opt/weaver/bin/weaver-admin-service	--	gen_context(system_u:object_r:weaver_service_exec_t,s0)
 /opt/weaver/bin/weaver-spu	--	gen_context(system_u:object_r:weaver_spu_exec_t,s0)
