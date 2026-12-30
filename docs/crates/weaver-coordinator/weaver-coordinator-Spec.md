@@ -2463,7 +2463,7 @@ before: a call that has a start line has an end on every path but the worker's o
 death.
 
 **The list of the files a call changed is written as it arrives**
-(`weaver-shell-con-amendment` SHC-6). The gate sends it at the continue position of the
+(`weaver-gate-shell-con-contract` section 3). The gate sends it at the continue position of the
 open execution, before the answer (`weaver-coordinator-gate-contract` section 2). This
 crate writes it as `tool.files`, under the subsystem `gate`, in the turn and with the
 execution's `exchange`, so it stands before the call's `tool.call.completed` on every
