@@ -1,4 +1,4 @@
-//! **The loop relay**, per `weaver-coordinator-loop-contract` version 6: the
+//! **The loop relay**, per `weaver-coordinator-loop-contract` version 8: the
 //! harness's function of the entry's type for a loop on the far end of one
 //! `SOCK_SEQPACKET` pair. It opens the pass's turn, sends the pass, and calls,
 //! for each ask the loop makes, the [`Seat`] method its row names, authoring
@@ -31,18 +31,19 @@ use nix::sys::socket::{MsgFlags, recvmsg, sendmsg};
 use serde_json::value::RawValue;
 use serde_json::{Value, json};
 use weaver_traits::{ContentBlock, Message, Role};
+use weaver_types::laid_loop::CONSULTS_DEFAULT;
 use weaver_types::write_grammar::{self, ParseBreak, Strict, WrittenBreak};
 use weaver_types::{LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, LOOP_STOP_BOUND_MS, MAX_ENVELOPE_BYTES};
 
 use crate::channel::{reassemble_if_series, send_segmented};
-use crate::engine::{Decoded, LoopWait, PassEnd, StepSampling, TurnError, TurnOutcome};
+use crate::engine::{Consulted, Decoded, LoopWait, PassEnd, StepSampling, TurnError, TurnOutcome};
 use crate::failure::ChannelFault;
 use crate::seat::{Seat, wait_alone};
 use crate::state::{AnswerOrigin, QueryAnswer, ReadAnswer, Recalled, SessionShape};
 use crate::state_change::{Changed, StateChanged};
 
 /// The `hello`'s `version`, the contract's section 2.1.
-pub const LOOP_VERSION: &str = "weaver-loop/6";
+pub const LOOP_VERSION: &str = "weaver-loop/8";
 
 /// **A query's `params` bound**, 4096 bytes of its spelling as a written
 /// value's, `QUERY_PARAMS_BOUND` (the contract's section 2.2), so a `query`
@@ -86,6 +87,8 @@ pub(crate) struct Bounds {
     pub(crate) asks: u64,
     /// The laid loop's own decode cap, `max_decodes` (section 2.2).
     pub(crate) decodes: u8,
+    /// The consults a pass may make, over all the further models.
+    pub(crate) consults: u8,
 }
 
 impl Bounds {
@@ -98,6 +101,7 @@ impl Bounds {
             stop: Duration::from_millis(LOOP_STOP_BOUND_MS),
             asks: LOOP_PASS_ASKS,
             decodes,
+            consults: CONSULTS_DEFAULT,
         }
     }
 }
@@ -263,6 +267,8 @@ impl<W: Write> LoopRelay<W> {
         let mut generated: Vec<bool> = Vec::new();
         // Whether a decode of this pass met the loop's cap.
         let mut capped = false;
+        // The consults that reached the seat.
+        let mut consulted: usize = 0;
         loop {
             let raw = recv_frame(end, &mut budget, &mut |e, f, u| seat.wait_loop(e, f, u))?;
             match loop_frame(&raw)? {
@@ -515,6 +521,30 @@ impl<W: Write> LoopRelay<W> {
                             };
                             ("decode", rendered(&arguments), rendered(&value))
                         }
+                        Ask::Consult {
+                            name,
+                            messages,
+                            sampling,
+                            parsed,
+                        } => {
+                            let arguments = json!({
+                                "name": name,
+                                "messages": rendered_delta(&messages),
+                                "sampling": parsed,
+                            });
+                            // Past the cap nothing runs and the pass stays
+                            // open, its close untouched: only the decode's
+                            // cap names how a turn ended.
+                            let value = if !seat.halted()
+                                && consulted >= usize::from(self.bounds.consults)
+                            {
+                                json!({"capped": self.bounds.consults})
+                            } else {
+                                consulted += 1;
+                                consulted_value(&seat.consult(&name, messages, sampling))
+                            };
+                            ("consult", rendered(&arguments), rendered(&value))
+                        }
                     };
                     // One `loop.ask` per answered ask, after the port's own
                     // events and before the `return` (the contract's 2.2).
@@ -552,16 +582,32 @@ fn decoded_value(decoded: &Decoded) -> Value {
         Decoded::Generated(generation) => json!({
             "decode": generation.decode,
             "text": generation.text,
-            "finish": match generation.finish {
-                weaver_types::Finish::Completed => "completed",
-                weaver_types::Finish::Stopped => "stopped",
-                weaver_types::Finish::Length => "length",
-            },
+            "finish": finish_word(generation.finish),
             "resident": generation.resident,
             "capacity": generation.capacity,
             "cut": if generation.cut { json!("unload") } else { Value::Null },
         }),
         Decoded::Halted { decode, halted } => json!({"decode": decode, "halted": halted.as_str()}),
+    }
+}
+
+/// A consult's answer as the contract's section 2.2 carries it (row 19).
+fn consulted_value(consulted: &Consulted) -> Value {
+    match consulted {
+        Consulted::Answered { text, finish } => {
+            json!({"text": text, "finish": finish_word(*finish)})
+        }
+        Consulted::Halted(halted) => json!({"halted": halted.as_str()}),
+        Consulted::Refused(reason) => json!({"refused": reason}),
+    }
+}
+
+/// How a generation ended, as a `return` spells it.
+fn finish_word(finish: weaver_types::Finish) -> &'static str {
+    match finish {
+        weaver_types::Finish::Completed => "completed",
+        weaver_types::Finish::Stopped => "stopped",
+        weaver_types::Finish::Length => "length",
     }
 }
 
@@ -953,6 +999,14 @@ enum Ask {
         adapter: Option<String>,
         scale: Scale,
     },
+    /// A further model asked by its name (row 19): the messages in the form
+    /// of a decode's delta, and the sampling as a decode's is held.
+    Consult {
+        name: String,
+        messages: Vec<Message>,
+        sampling: Option<StepSampling>,
+        parsed: Value,
+    },
     /// A key and the written value in its spelling (the contract's row 8).
     Write {
         key: String,
@@ -1040,6 +1094,7 @@ fn loop_frame(raw: &[u8]) -> Result<LoopFrame, Break> {
                 "flush" => &["keep", "scale"],
                 "recall" => &["last_turns"],
                 "decode" => &["delta", "sampling", "adapter", "scale"],
+                "consult" => &["name", "messages", "sampling"],
                 "write" => &["key", "value"],
                 "read" => &["key"],
                 "query" => &["name", "params"],
@@ -1083,6 +1138,12 @@ fn loop_frame(raw: &[u8]) -> Result<LoopFrame, Break> {
                         spelled,
                     }
                 }
+                "consult" => Ask::Consult {
+                    name: further_name(frame.get("name"))?,
+                    messages: delta(frame.get("messages"))?,
+                    sampling: sampling(frame.get("sampling"))?,
+                    parsed: parsed(frame.get("sampling")),
+                },
                 _ => Ask::Decode {
                     delta: delta(frame.get("delta"))?,
                     sampling: sampling(frame.get("sampling"))?,
@@ -1096,6 +1157,19 @@ fn loop_frame(raw: &[u8]) -> Result<LoopFrame, Break> {
         "hello" => Err(Break::SecondHello),
         "pass" | "return" => Err(Break::HarnessKind(kind)),
         _ => Err(Break::UnknownKind(kind)),
+    }
+}
+
+/// A consult's `name`, any string: one the declaration does not hold is
+/// answered, not broken on.
+fn further_name(value: &Strict) -> Result<String, Break> {
+    match value {
+        Strict::Str(name) => Ok(name.clone()),
+        _ => Err(Break::Type {
+            kind: "ask",
+            member: "name".to_string(),
+            want: "a string",
+        }),
     }
 }
 

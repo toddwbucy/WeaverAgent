@@ -9872,6 +9872,36 @@ fn a_decode_that_holds_a_tools_words_is_marked_external() {
     assert_eq!(marks, [Origin::Model, external, external, external]);
 }
 
+/// **A consult's answer is marked as a decode's**, a further model having
+/// said it: `model`, or `external` where it holds what a tool returned, so a
+/// row that copies it is never held as the loop's own words. A halt and a
+/// refusal say nothing the model did.
+///
+/// Perturbation: hold no consult's answer, and nothing is marked.
+#[test]
+fn a_consults_answer_is_marked_as_a_decodes() {
+    use weaver_trace::Origin;
+    let (marks, _) = with_pass(vec![], false, |ports| {
+        ports.open_pass("x").expect("the pass opens");
+        let none = raw(serde_json::json!({}));
+        let answer =
+            raw(serde_json::json!({"text": "It says: 42 files here.", "finish": "completed"}));
+        ports.record_ask("consult", 0, &none, &answer, None);
+        let pass = ports.pass.as_mut().expect("open");
+        pass.tool_results
+            .push(r#"{"stdout":"42 files here"}"#.into());
+        ports.record_ask("consult", 1, &none, &answer, None);
+        let held = &ports.pass.as_ref().expect("open").handed;
+        let said: Vec<_> = held.iter().map(|each| each.said.as_deref()).collect();
+        let text = Some("It says: 42 files here.");
+        assert_eq!(said, [text, text]);
+        let marks: Vec<Origin> = held.iter().map(|each| each.origin).collect();
+        let _ = ports.close_pass(PassEnd::Ended);
+        marks
+    });
+    assert_eq!(marks, [Origin::Model, Origin::External]);
+}
+
 /// **The widest change crosses the tee in one piece** (`weaver-trace-Spec`
 /// section 11): values and an old row at their bounds and a source for each ask
 /// of a full pass, under the longest run id, into a socket nobody reads, whose

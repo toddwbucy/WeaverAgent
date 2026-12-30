@@ -76,6 +76,9 @@ vocabulary!(Kind {
     // The legacy record's fortieth and forty-first kinds, carried by name as
     // `admin.act` is.
     ReplayFed => "replay.fed", ReplayChanged => "replay.changed",
+    // The legacy record's forty-second and forty-third kinds, carried by name
+    // as `admin.act` is.
+    ConsultRequest => "consult.request", ConsultOutput => "consult.output",
 });
 
 /// The finite selectable shape, not a decoder for event-specific metadata.
@@ -145,7 +148,9 @@ pub fn content_schema(kind: Kind) -> ContentSchema {
         | K::StateRemove
         | K::ReplyEnded
         | K::ReplayFed
-        | K::ReplayChanged => S::None,
+        | K::ReplayChanged
+        | K::ConsultRequest
+        | K::ConsultOutput => S::None,
     }
 }
 
@@ -182,7 +187,9 @@ pub fn turn_rule(kind: Kind) -> TurnRule {
         | K::StateAppend
         | K::StateChange
         | K::StateRemove
-        | K::ReplayChanged => T::Required,
+        | K::ReplayChanged
+        | K::ConsultRequest
+        | K::ConsultOutput => T::Required,
         K::Load
         | K::Unload
         | K::SessionClosed

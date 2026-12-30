@@ -127,8 +127,8 @@ pub use channel::{
     place_child_ends,
 };
 pub use engine::{
-    Decoded, Delivered, Generated, Halt, LoopWait, PassEnd, Ports, StepSampling, TurnError,
-    TurnOutcome,
+    Consulted, Decoded, Delivered, Generated, Halt, LoopWait, PassEnd, Ports, StepSampling,
+    TurnError, TurnOutcome,
 };
 pub use failure::{AdoptionFault, ChannelFault, Outcome, UnlicensedMessage};
 pub use lifecycle::{Harness, OrganBinaries, OrganParameters};

@@ -10,7 +10,9 @@ use nix::poll::{PollFd, PollFlags, poll};
 use weaver_traits::Message;
 use weaver_types::TurnKey;
 
-use crate::engine::{Decoded, LoopWait, PassEnd, Ports, StepSampling, TurnError, TurnOutcome};
+use crate::engine::{
+    Consulted, Decoded, LoopWait, PassEnd, Ports, StepSampling, TurnError, TurnOutcome,
+};
 use crate::state::{QueryAnswer, ReadAnswer, Recalled, SessionShape};
 use crate::state_change::Changed;
 
@@ -64,6 +66,13 @@ pub trait Seat {
         adapter: Option<&str>,
         scale: Option<f32>,
     ) -> Decoded;
+    /// A further model asked by its name, from empty (row 19).
+    fn consult(
+        &mut self,
+        name: &str,
+        messages: Vec<Message>,
+        sampling: Option<StepSampling>,
+    ) -> Consulted;
     fn close_pass(&mut self, end: PassEnd) -> Result<TurnOutcome, TurnError>;
     /// Whether the open pass has halted.
     fn halted(&self) -> bool;
@@ -162,6 +171,14 @@ impl Seat for Ports<'_> {
         scale: Option<f32>,
     ) -> Decoded {
         Ports::decode(self, delta, sampling, adapter, scale)
+    }
+    fn consult(
+        &mut self,
+        name: &str,
+        messages: Vec<Message>,
+        sampling: Option<StepSampling>,
+    ) -> Consulted {
+        self.consult(name, messages, sampling)
     }
     fn close_pass(&mut self, end: PassEnd) -> Result<TurnOutcome, TurnError> {
         Ports::close_pass(self, end)

@@ -1,6 +1,6 @@
 //! The further models a declaration names, per `weaver-coordinator-Spec`
 //! section 3: one SPU process for each, stood by a serving load and ended by
-//! the unload. No loop asks one yet.
+//! the unload. A loop asks one by its name, through [`crate::engine::Ports`].
 
 use std::collections::BTreeMap;
 
@@ -15,21 +15,31 @@ use super::{
 };
 
 /// One further model's SPU, standing.
-pub(super) struct ConsultArm {
-    pub(super) name: String,
+pub(crate) struct ConsultArm {
+    pub(crate) name: String,
     channels: SpuChannels,
     /// The last exchange opened on its channel, which numbers its own as the
     /// decoder's does.
     pub(super) ordinal: u64,
-    /// The session's contexts, as its `Opened` answered them. This and the
-    /// two below are held for the ask, which no loop has yet.
-    #[cfg_attr(not(test), expect(dead_code))]
-    pub(super) contexts: crate::contexts::Contexts,
-    #[cfg_attr(not(test), expect(dead_code))]
-    pub(super) generation_limit: u64,
+    /// The session's contexts, as its `Opened` answered them.
+    pub(crate) contexts: crate::contexts::Contexts,
+    pub(crate) generation_limit: u64,
     /// The six sampling defaults of its own tunable values.
-    #[cfg_attr(not(test), expect(dead_code))]
-    pub(super) sampling: weaver_types::Sampling,
+    pub(crate) sampling: weaver_types::Sampling,
+    /// Its process or its channel is gone, and its fault is on the record. It
+    /// is asked nothing more.
+    pub(crate) lost: bool,
+}
+
+impl ConsultArm {
+    pub(crate) fn decode(&self) -> &crate::channel::DecodeChannel {
+        &self.channels.decode
+    }
+
+    /// What its process last said, where it said anything.
+    pub(crate) fn last_word(&self) -> Option<String> {
+        self.channels.last_word.take()
+    }
 }
 
 /// Why a further model did not stand: the step, the refusal the decoder gives
@@ -166,6 +176,7 @@ unsafe fn stand_one(
             contexts,
             generation_limit,
             sampling,
+            lost: false,
         }),
         Err(reason) => Err(unstood("its session did not open", reason, end(channels))),
     }
@@ -204,7 +215,9 @@ pub(super) fn release(run: &mut Run, serving: bool, shared: Option<std::time::In
             "name": arm.name,
             "death": "its channel was lost in the release",
         });
-        release_channels(run, arm.channels, arm.ordinal + 1, lost, serving, shared);
+        // One that was lost in a pass has had its fault.
+        let faults = serving && !arm.lost;
+        release_channels(run, arm.channels, arm.ordinal + 1, lost, faults, shared);
     }
 }
 

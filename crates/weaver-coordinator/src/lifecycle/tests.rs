@@ -11556,6 +11556,9 @@ mod consults;
 #[path = "cap_tests.rs"]
 mod cap;
 
+#[path = "consult_ask_tests.rs"]
+mod consult_ask;
+
 #[path = "seeding_tables_tests.rs"]
 mod seeding_tables;
 

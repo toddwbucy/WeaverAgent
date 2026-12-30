@@ -3,7 +3,7 @@
 //! thread, and a stand-in seat records every call the relay makes.
 
 use super::*;
-use crate::engine::{Delivered, Generated, Halt};
+use crate::engine::{Consulted, Delivered, Generated, Halt};
 use crate::state::{ReadAnswer, RunShape};
 use crate::state_change::{Changed, StateChanged};
 use nix::sys::socket::{AddressFamily, Shutdown, SockFlag, SockType, shutdown, socketpair};
@@ -138,7 +138,7 @@ impl Far {
 }
 
 fn hello_text() -> String {
-    format!(r#"{{"kind":"hello","version":"weaver-loop/6","wires_sha256":"{DIGEST}"}}"#)
+    format!(r#"{{"kind":"hello","version":"weaver-loop/8","wires_sha256":"{DIGEST}"}}"#)
 }
 
 fn quick() -> Bounds {
@@ -148,6 +148,7 @@ fn quick() -> Bounds {
         stop: Duration::from_millis(100),
         asks: LOOP_PASS_ASKS,
         decodes: weaver_types::laid_loop::DECODES_DEFAULT,
+        consults: weaver_types::laid_loop::CONSULTS_DEFAULT,
     }
 }
 
@@ -228,6 +229,8 @@ enum Call {
         Option<StepSampling>,
         Option<String>,
     ),
+    /// The name asked, the messages and the step's sampling.
+    Consult(String, Vec<(String, Vec<String>)>, Option<StepSampling>),
     Close(PassEnd),
 }
 
@@ -279,6 +282,11 @@ struct Stand {
     /// The relay's waits on the loop through the seat.
     waits: usize,
     decodes: u64,
+    /// What a consult comes to on an open pass.
+    consult: Consulted,
+    /// Time the seat takes in `consult`, which is the model's and not the
+    /// loop's.
+    consult_takes: Duration,
     /// Time the seat takes in `seated`, which is the harness's and not the loop's.
     slow: Duration,
     /// Whether each generation answers as one a held graceful leave cut.
@@ -344,6 +352,11 @@ fn stand() -> Stand {
         stop_at_ask: None,
         waits: 0,
         decodes: 0,
+        consult: Consulted::Answered {
+            text: "another's answer".to_string(),
+            finish: weaver_types::Finish::Length,
+        },
+        consult_takes: Duration::ZERO,
         slow: Duration::ZERO,
         cut: false,
         heard_for: Duration::ZERO,
@@ -513,6 +526,23 @@ impl Seat for Stand {
                 capacity: 100,
                 cut: self.cut,
             }),
+        }
+    }
+    fn consult(
+        &mut self,
+        name: &str,
+        messages: Vec<Message>,
+        sampling: Option<StepSampling>,
+    ) -> Consulted {
+        self.calls.push(Call::Consult(
+            name.to_string(),
+            messages_of(&messages),
+            sampling,
+        ));
+        thread::sleep(self.consult_takes);
+        match self.halt {
+            Some(halted) => Consulted::Halted(halted),
+            None => self.consult.clone(),
         }
     }
     /// The engine's close, as far as the relay meets it: a halted pass
@@ -1390,6 +1420,151 @@ fn sixty_four_asks_end_a_pass_and_a_sixty_fifth_is_a_break() {
         lines.text(),
         format!("{PREFIX}an ask past the 64 one pass may make\n")
     );
+}
+
+// ---- A further model asked by its name (row 19).
+
+/// A consult of `name` with one user message of `text` under `tag`.
+fn consult(far: &Far, tag: u64, name: &str, text: &str, sampling: &str) {
+    let messages = json!([{"role": "user", "content": [{"type": "text", "text": text}]}]);
+    far.ask(
+        1,
+        tag,
+        "consult",
+        &format!(r#","name":"{name}","messages":{messages},"sampling":{sampling}"#),
+    );
+}
+
+/// **A consult reaches the seat with its arguments and returns each of its
+/// three forms**, recorded with them: the answer with its finish, the halt,
+/// and the refusal.
+///
+/// Perturbations: render a refusal as the answer and its return differs; drop
+/// `sampling` from the recorded arguments and the record differs.
+#[test]
+fn a_consult_reaches_the_seat_and_returns_each_form() {
+    let cases = [
+        (
+            Consulted::Answered {
+                text: "another's answer".to_string(),
+                finish: weaver_types::Finish::Length,
+            },
+            json!({"text": "another's answer", "finish": "length"}),
+        ),
+        (Consulted::Halted(Halt::Unload), json!({"halted": "unload"})),
+        (
+            Consulted::Refused("unknown_name".to_string()),
+            json!({"refused": "unknown_name"}),
+        ),
+    ];
+    for (comes_to, value) in cases {
+        let (mut relay, far, lines) = made(wide());
+        let mut seat = stand();
+        seat.consult = comes_to;
+        let (result, back) = drive(&mut relay, &far, &mut seat, "x", |far| {
+            far.frame().expect("the pass");
+            consult(far, 4, "second", "and you?", r#"{"seed":9}"#);
+            let back = far.frame().expect("the return");
+            far.end(1, 5, "null");
+            back
+        });
+        assert!(result.is_ok() && lines.text().is_empty(), "{result:?}");
+        assert_eq!(back["value"], value);
+        let step = StepSampling {
+            temperature: None,
+            seed: Some(9),
+        };
+        assert_eq!(
+            seat.calls[1],
+            Call::Consult(
+                "second".to_string(),
+                vec![("user".to_string(), vec!["and you?".to_string()])],
+                Some(step)
+            )
+        );
+        assert_eq!(seat.asked[0].ask, "consult");
+        assert_eq!(seat.asked[0].tag, 4);
+        assert_eq!(
+            seat.asked[0].arguments,
+            json!({
+                "name": "second",
+                "messages": [{"role": "user", "content": [{"type": "text", "text": "and you?"}]}],
+                "sampling": {"seed": 9},
+            })
+        );
+        assert_eq!(seat.asked[0].value, value);
+    }
+}
+
+/// **A consult past the pass's cap reaches no seat**, returns the cap, and
+/// leaves the pass open with its close untouched. The next pass counts from
+/// none. A halted pass's consult past the cap answers its halt.
+///
+/// Perturbations: drop the cap's check and the third reaches the seat; set
+/// `capped` where a consult meets it and the pass closes capped.
+#[test]
+fn a_consult_past_the_cap_runs_nothing() {
+    let mut bounds = wide();
+    assert_eq!(bounds.consults, 8);
+    bounds.consults = 2;
+    let (mut relay, far, _lines) = made(bounds);
+    let mut seat = stand();
+    let (result, backs) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        let backs: Vec<Value> = (0..3)
+            .map(|tag| {
+                consult(far, tag, "second", "q", "null");
+                far.frame().expect("a return")["value"].clone()
+            })
+            .collect();
+        far.end(1, 3, "null");
+        backs
+    });
+    assert_eq!(backs[2], json!({"capped": 2}));
+    assert_eq!(
+        seat.calls
+            .iter()
+            .filter(|call| matches!(call, Call::Consult(..)))
+            .count(),
+        2
+    );
+    assert_eq!(seat.asked.len(), 3, "the capped one is recorded as asked");
+    assert_eq!(seat.calls.last(), Some(&Call::Close(PassEnd::Ended)));
+    assert!(result.is_ok(), "{result:?}");
+
+    let (_, again) = drive(&mut relay, &far, &mut seat, "y", |far| {
+        far.frame().expect("pass 2");
+        let messages = json!([{"role": "user", "content": [{"type": "text", "text": "q"}]}]);
+        far.ask(
+            2,
+            0,
+            "consult",
+            &format!(r#","name":"second","messages":{messages},"sampling":null"#),
+        );
+        let back = far.frame().expect("a return")["value"].clone();
+        far.end(2, 1, "null");
+        back
+    });
+    assert_eq!(again["finish"], "length", "{again}");
+}
+
+/// **A further model's time is not the loop's own**, as a decode's is not: a
+/// consult longer than the pass's bound leaves the loop its bound whole.
+///
+/// Perturbation: spend the consult's time on the pass's budget, and the pass
+/// breaks.
+#[test]
+fn a_consults_time_is_not_the_loops() {
+    let (mut relay, far, lines) = made(quick());
+    let mut seat = stand();
+    seat.consult_takes = Duration::from_millis(700);
+    let (result, _) = drive(&mut relay, &far, &mut seat, "x", |far| {
+        far.frame().expect("the pass");
+        consult(far, 0, "second", "q", "null");
+        far.frame().expect("the return");
+        far.end(1, 1, "null");
+    });
+    assert!(result.is_ok() && lines.text().is_empty(), "{result:?}");
 }
 
 // ---- The loop's decode cap (the contract's section 2.2).

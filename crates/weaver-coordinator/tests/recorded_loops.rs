@@ -33,7 +33,7 @@ use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
 use weaver_coordinator::{
-    Decoded, Delivered, Generated, Halt, LoopRelay, PassEnd, Recalled, RunShape, Seat,
+    Consulted, Decoded, Delivered, Generated, Halt, LoopRelay, PassEnd, Recalled, RunShape, Seat,
     SessionShape, StateChanged, StepSampling, TurnError, TurnOutcome, place_child_ends,
 };
 use weaver_traits::{ContentBlock, Message, Role};
@@ -353,6 +353,14 @@ impl Seat for Recording {
                 cut: false,
             }),
         }
+    }
+    fn consult(
+        &mut self,
+        _name: &str,
+        _messages: Vec<weaver_traits::Message>,
+        _sampling: Option<StepSampling>,
+    ) -> Consulted {
+        Consulted::Refused("unknown_name".into())
     }
     fn close_pass(&mut self, end: PassEnd) -> Result<TurnOutcome, TurnError> {
         self.ask(match &end {

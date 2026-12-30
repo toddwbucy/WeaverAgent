@@ -39,7 +39,7 @@ fn system_prompt() -> String {
 /// The variable that turns [`seated_spu_child`] into the stand-in SPU,
 /// naming the directory it records into. Set only by the wrapper script
 /// [`enter_seated`] writes.
-const SPU_CHILD: &str = "WEAVER_COORDINATOR_SEATED_SPU_CHILD";
+pub(super) const SPU_CHILD: &str = "WEAVER_COORDINATOR_SEATED_SPU_CHILD";
 
 /// The llama family's BOS token, which its renderer prepends to every
 /// identity, an empty one included (`weaver-spu`'s
@@ -467,6 +467,11 @@ pub(super) struct Seating<'a> {
         Vec<u8>,
         weaver_types::Lineage,
     )>,
+    /// The further models the declaration names, each a name and the
+    /// artifact that says how its stand-in behaves.
+    pub(super) consults: &'a [(&'a str, &'a str)],
+    /// The test that is the stand-in SPU, where not [`seated_spu_child`].
+    pub(super) stand_in: Option<&'a str>,
 }
 
 /// The enter, over what the test stands.
@@ -480,7 +485,10 @@ pub(super) fn enter_over(seating: Seating<'_>) -> Entered {
         carried,
         schema,
         play_on,
+        consults,
+        stand_in,
     } = seating;
+    let stand_in = stand_in.unwrap_or("lifecycle::tests::seated::seated_spu_child");
     let wires = wires.map_or(CONTEXT_KEEPING, |wires| wires.to_str().expect("UTF-8"));
     let tag = format!(
         "weaver-seated-{}-{:?}",
@@ -497,7 +505,7 @@ pub(super) fn enter_over(seating: Seating<'_>) -> Entered {
         &spu,
         format!(
             "#!/bin/sh\nexport {SPU_CHILD}={}\nexec {} --exact \
-             lifecycle::tests::seated::seated_spu_child --nocapture -q\n",
+             {stand_in} --nocapture -q\n",
             quote(root.0.to_str().unwrap()),
             quote(std::env::current_exe().unwrap().to_str().unwrap()),
         ),
@@ -548,7 +556,28 @@ pub(super) fn enter_over(seating: Seating<'_>) -> Entered {
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
-            consults: std::collections::BTreeMap::new(),
+            consults: consults
+                .iter()
+                .map(|(name, artifact)| {
+                    let consult = weaver_types::ConsultInstruction {
+                        model_binding: weaver_types::ModelBinding {
+                            artifact: weaver_types::ArtifactRef((*artifact).into()),
+                            devices: vec![weaver_types::DeviceOrdinal(0)],
+                            sha256: None,
+                            file_type: None,
+                            adapter: None,
+                        },
+                        // A seed of its own, so an arm's defaults are
+                        // told from the decoder's.
+                        tunable_values: {
+                            let mut values = crate::lifecycle::test_tunable_values();
+                            values.insert("seed".into(), 23.0);
+                            values
+                        },
+                    };
+                    ((*name).to_string(), consult)
+                })
+                .collect(),
         }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {

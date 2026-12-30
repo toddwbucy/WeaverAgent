@@ -7,6 +7,7 @@ wire at a time or up to four outstanding:
     board.seated()          board.first_turn()       board.fullness(scale=None)
     board.flush(keep, scale=None)  board.recall(last_turns)  board.shape()
     board.decode(delta, sampling=None, adapter=None, scale=None)
+    board.consult(name, messages, sampling=None)
     board.write(key, value) board.read(key)
     board.end(reply=None)   board.refuse()
     board.turn(delta, sampling=None, adapter=None, scale=None)
@@ -19,7 +20,11 @@ refuse end the pass, and each is sent only with no other ask outstanding (the co
 section 3). end's reply is None (the dialer receives the ended close), {"text": s}, or
 {"decode": n} naming a decode of the pass that gave a generation. turn is the loop of one
 decode: it decodes, then ends the pass with that decode as its reply, or with none where
-the decode halted or was capped. write puts a value into state under a key and gives True where the
+the decode halted or was capped. consult asks a further model the declaration names, from
+empty: messages is all it is given, no tool is offered or run, and nothing of its answer
+is a message. It gives {"text": s, "finish": f}, a halt, {"halted": h}, {"capped": n} where
+the loop asked past the n consults of one turn, or {"refused": r}, which leaves the pass
+open: "unknown_name", "lost", or the kind of the model's own refusal. write puts a value into state under a key and gives True where the
 harness's tee took it, False otherwise; read gives None where the state member did not
 answer, {"found": False}, or {"found": True, "value": v}, v the newest value written under
 the key, its integers ints and its members in the order they were written.
@@ -48,7 +53,7 @@ import socket
 import struct
 import types
 
-VERSION = "weaver-loop/6"
+VERSION = "weaver-loop/8"
 ENVELOPE = 64 * 1024
 TOTAL = 8 * 1024 * 1024
 OUTSTANDING = 4
@@ -62,12 +67,13 @@ WRITTEN_BOUND = 61440
 QUERY_NAME_BYTES = 64
 QUERY_PARAMS_BOUND = 4096
 PARAMETER_MAX = (1 << 63) - 1
-ASKS = ("seated", "first_turn", "fullness", "flush", "recall", "shape", "decode", "write", "read",
-        "query", "change_state", "end")
+ASKS = ("seated", "first_turn", "fullness", "flush", "recall", "shape", "decode", "consult",
+        "write", "read", "query", "change_state", "end")
 # Read only, so no wire file can loosen the board's own checks between passes.
 ARGUMENTS = types.MappingProxyType({"fullness": ("scale",), "flush": ("keep", "scale"),
                                     "recall": ("last_turns",),
                                     "decode": ("delta", "sampling", "adapter", "scale"),
+                                    "consult": ("name", "messages", "sampling"),
                                     "write": ("key", "value"), "read": ("key",),
                                     "query": ("name", "params"),
                                     "change_state": ("name", "values"), "end": ("reply",)})
@@ -464,6 +470,12 @@ def check_loop_frame(frame, open_pass):
             check_delta(frame["delta"])
             check_sampling(frame["sampling"])
             check_adapter(frame["adapter"])
+        elif name == "consult":
+            # Any string: a name the declaration does not hold is the harness's to answer.
+            if not isinstance(frame["name"], str):
+                raise Refused("the ask frame's 'name' is not a string")
+            check_delta(frame["messages"])
+            check_sampling(frame["sampling"])
         elif name == "write":
             check_key(frame["key"])
             check_written(frame["value"])
@@ -745,6 +757,13 @@ class Board:
         the declared scale."""
         return self.wait(self.ask("decode", delta=delta, sampling=sampling, adapter=adapter,
                                   scale=scale))
+
+    def consult(self, name, messages, sampling=None):
+        """Ask the further model the declaration names name, from empty: messages, in the
+        form of a decode's delta, is all it is given. Gives {"text": s, "finish": f}, a halt,
+        {"halted": h}, {"capped": n} past the pass's consults, or {"refused": r}, the pass
+        still open."""
+        return self.wait(self.ask("consult", name=name, messages=messages, sampling=sampling))
 
     def write(self, key, value):
         """Put value into state under key: True where the harness's tee took it, False

@@ -2838,6 +2838,14 @@ pub enum RefusalRecord {
         asked: TokenAsk,
         refusal: TokenRefusal,
     },
+    /// A further model's refusal of an ask made for one consult, under the
+    /// name the declaration gives it, apart from the decoder's so a reader
+    /// of decode refusals never takes it for one.
+    Consult {
+        name: String,
+        asked: TokenAsk,
+        refusal: TokenRefusal,
+    },
     /// An attributed placement refusal under TYPES-DECODE. This is an
     /// operation outcome and carries no decoder mutation or halt authority.
     Placement {

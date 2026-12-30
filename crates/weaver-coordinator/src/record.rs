@@ -370,7 +370,10 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         // Nor what a run that plays on says: a replay alone has its own
         // `replay.closed`.
         | Kind::ReplayFed
-        | Kind::ReplayChanged => {
+        | Kind::ReplayChanged
+        // Nor a consult's two: an agent with a further model is not replayed.
+        | Kind::ConsultRequest
+        | Kind::ConsultOutput => {
             return Err(RecordFailure::OutsideDiagnosticVocabulary);
         }
     };
@@ -538,6 +541,8 @@ fn convert_shared(
         // Nor what a run that plays on says.
         | K::ReplayFed
         | K::ReplayChanged
+        | K::ConsultRequest
+        | K::ConsultOutput
         // Serving recall has no legacy RecallAccount payload variant.
         | K::Recall
         | K::ToolReturnRejected

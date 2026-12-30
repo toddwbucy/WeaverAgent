@@ -793,6 +793,15 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
                     }
                 }
             }
+            // **A further model's two are refused by name**: an agent with
+            // one is not replayed yet, and passing its asks by would certify
+            // a record this walk does not hold whole.
+            "consult.request" | "consult.output" => {
+                return Err(format!(
+                    "the holdings carry a {} at sequence {}, and an agent with a further model is not replayed yet",
+                    event.kind, event.sequence
+                ));
+            }
             // Turnless events - the run brackets - inform identity and feed
             // nothing positionally, and kinds this walk does not read pass by, per
             // the versionless-schema rule.

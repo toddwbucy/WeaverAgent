@@ -1973,6 +1973,7 @@ impl Harness {
                     run.carried,
                 );
                 ports.hold_leave(&mut run.leave, run.drain_bound);
+                ports.lend_consults(&mut run.consults);
                 ports.line_came_by(crate::authorship::crossing(&exchange));
                 ports.line_names(request.conversation, request.person);
                 ports.line_changes(run.play_on.as_ref().and_then(feed::PlayOn::change));
@@ -7023,6 +7024,7 @@ mod tests;
 pub(crate) mod diagnostic_admission;
 
 mod consults;
+pub(crate) use consults::ConsultArm;
 
 #[path = "lifecycle/feed.rs"]
 mod feed;

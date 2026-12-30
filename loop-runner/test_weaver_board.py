@@ -420,6 +420,35 @@ sent = frames(harness)
 check("a turn at a scale sends it on its decode", board.ended and sent[0]["ask"] == "decode"
       and sent[0]["scale"] == 0.5)
 
+# A further model asked by its name (row 19): the board sends the three arguments and
+# gives the return as it came, and refuses a shape fault before the send.
+ASKED = [{"role": "user", "content": [{"type": "text", "text": "x"}]}]
+board, harness = opened()
+for tag, value in enumerate([{"text": "t", "finish": "length"}, {"halted": "unload"},
+                             {"capped": 8}, {"refused": "unknown_name"}]):
+    answer(harness, tag, value)
+    got = board.consult("second", ASKED) if tag else board.consult("second", ASKED, {"seed": 4})
+    check("a consult gives %s as it came" % sorted(value), got == value)
+sent = frames(harness)
+check("a consult is sent with its name, messages and sampling, all three always present",
+      sent[0] == {"kind": "ask", "pass": 1, "tag": 0, "ask": "consult", "name": "second", "messages": ASKED,
+                  "sampling": {"seed": 4}} and sent[1]["sampling"] is None and not board.ended)
+for what, name, messages, sampling in [
+        ("no message", "second", [], None),
+        ("a message of the assistant", "second",
+         [{"role": "assistant", "content": [{"type": "text", "text": "x"}]}], None),
+        ("a name that is no string", 7, ASKED, None),
+        ("an empty sampling", "second", ASKED, {})]:
+    check("a consult of %s is a Mistake, not sent, the pass still open" % what,
+          raises(wb.Mistake, board.consult, name, messages, sampling) and frames(harness) == []
+          and not board.ended)
+check("an answered consult names no decode an end may reply with",
+      raises(wb.Mistake, board.end, {"decode": 1}))
+check("the board says what consult is for and what it gives",
+      all(word in wb.__doc__ for word in ("board.consult(name, messages, sampling=None)", '"refused"',
+                                          '"unknown_name"', "no tool is offered or run"))
+      and "from empty" in wb.Board.consult.__doc__)
+
 # Version 2's decode, its sampling and adapter, and the end's reply (the contract's section 2.2).
 USER = [{"role": "user", "content": [{"type": "text", "text": "x"}]}]
 board, harness = opened()
