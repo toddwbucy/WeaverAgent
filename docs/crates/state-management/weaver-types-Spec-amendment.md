@@ -112,9 +112,9 @@ supplied. [FLOW-4, CLASS-6, CLASS-8, FALS-5]
 ExternalDrop and selection metadata shapes. They are per-call values, not a
 state-management.serving declaration or a strategy enum. CandidateOrder is provided,
 recency or current_step_then_recency with its exact condition. Keep
-OutboundCriterion::Identity as the outbound criterion defined by Spec 08. The harness
-owns the private SelectedUnit and PreparedPrefix constructors. [SORT-1, SORT-3, PLACE-4,
-R20-12]
+OutboundCriterion::Identity as the outbound criterion defined by Spec 08. The
+coordinator loop owns the private SelectedUnit and PreparedPrefix constructors. [SORT-1,
+SORT-3, PLACE-4, R20-12]
 
 ReviewSetupRef and plan operation types are Spec 07's shapes. The root plan input
 carries the setup identity. No PlanConfig or ReviewSetup script is loaded by the
@@ -164,8 +164,8 @@ COST-2]
 
 PlacementConfig is {c_head:u64,c_tail:u64,measurement_ref:String} on the wire, with
 kebab-case TOML members. The parser checks positivity, a nonempty reference and checked
-c_head+c_tail arithmetic. After SPU Opened, the harness checks the complete budget
-against the returned capacity, generation_limit and terminal_tokens under Spec 06's
+c_head+c_tail arithmetic. After SPU Opened, the coordinator loop checks the complete
+budget against the returned capacity, generation_limit and terminal_tokens under Spec 06's
 CAPACITY. No parser guesses a compiled SPU limit from an absent tunable key. A failed
 semantic fit refuses enter before user input. [PLACE-1, PLACE-3]
 
@@ -173,8 +173,8 @@ Each PartitionRule has the fields in the example and optional context. When pres
 context is exactly the string "context", selecting that top-level metadata member.
 TRACE-REGISTRY licenses this projection only for named statement kinds. Ordinary message
 and pair rules refuse it. It is not another admission predicate. Kind and envelope
-values are strings at this floor. The harness validates their vocabulary against
-weaver-trace. Blocks accepts `content.text[*]`, `content.text[N]`,
+values are strings at this floor. The coordinator loop validates their vocabulary
+against weaver-trace. Blocks accepts `content.text[*]`, `content.text[N]`,
 `message.content.text[*]`, `message.content.text[N]`, or the complete `pair` projection.
 pair is the sole projection on a pair rule and is licensed only for the two pair event
 kinds in TRACE-REGISTRY. N is a canonical unsigned decimal index, with zero written `0`
@@ -183,9 +183,9 @@ selector is part of this grammar. Reason: these paths address the Message shape 
 preserve complete source blocks. [TAP-1, TAP-5, STORE-3]
 
 At parse, refuse empty rule IDs, empty channel/origin/blocks lists, repeated strings,
-invalid index syntax, overlapping projections, and duplicate IDs. At harness enter,
-refuse unknown kinds or envelope values, unavailable projections, forbidden kinds, and
-overlapping kind/channel/origin tuples. An empty partition list is permitted by the flow
+invalid index syntax, overlapping projections, and duplicate IDs. At coordinator loop
+enter, refuse unknown kinds or envelope values, unavailable projections, forbidden kinds,
+and overlapping kind/channel/origin tuples. An empty partition list is permitted by the flow
 mechanic. A complete deployment must separately satisfy the capability coverage rules of
 its later amendments. Do not infer a hidden default partition. [TAP-1, TAP-2, TAP-3,
 CAP-1]
@@ -239,8 +239,8 @@ ADMIN-ENTER-WINDOW owns its sole producer and HARNESS-ENTER-WINDOW owns receipt 
 expiry. Both retain the original two values. An existing retry does not earn another
 budget. This carrier adds no permission to retry. [CLASS-8, FLOW-3, SEAM-2]
 
-The harness converts StateManagementConfig.flow, .persistence, .reads, .tools and
-.placement into trace::FlowDeclarationRecord. Its verified start becomes
+The coordinator loop converts StateManagementConfig.flow, .persistence, .reads, .tools
+and .placement into trace::FlowDeclarationRecord. Its verified start becomes
 StateStartRecord. There is no floor enum or flatten alias that accepts both serving
 spellings. [TAP-2, TAP-3, FLOW-3]
 
@@ -281,8 +281,8 @@ serving contract remains applicable.
 **TYPES-FILE.** Add public shared types in `weaver-types::state_flow`, exported by the
 crate root, with config parsing still behind the existing config feature. The module
 owns both endpoints' request and response shapes. It links no interior crate. Reason:
-the harness and member must use one representation across their seam. [SEAM-1, SEAM-2,
-STORE-3, STORE-5]
+the coordinator loop and member must use one representation across their seam. [SEAM-1,
+SEAM-2, STORE-3, STORE-5]
 
 | Type | Fields |
 | --- | --- |
@@ -422,9 +422,9 @@ StoredOperationObservation is {request_source:Option<SourceBlockId>,
 observation:StateOperationObservation}. All fields are required. run is a valid RunRef.
 after may be zero, through is the fixed held frontier, and every record's operation_id
 is strictly increasing in (after,through]. Empty records is valid. request_source is
-nonnull exactly for file/file_pair. The harness checks these invariants and selector
-echoes before exposing query data. The query's own response observation remains outside
-this result, with its usual new operation ID. No content unit or automatic argument
+nonnull exactly for file/file_pair. The coordinator loop checks these invariants and
+selector echoes before exposing query data. The query's own response observation remains
+outside this result, with its usual new operation ID. No content unit or automatic argument
 material is implied by either form. Reason: retention and presentation have distinct
 contracts. [SEAM-3, COST-2, R20-19]
 
@@ -432,8 +432,8 @@ Add MemberObservationIdentity with Spec 09's OBSERVATION-IDENTITY shape. opened 
 member_observation, and all other frames refuse that member. Its PID is a u32 JSON
 number and its start/tick values are explicit nullable DecimalU64. A current opened
 requires state-observation/2, the sampling definition in Spec 09 SNAPSHOT-SAMPLING. The
-harness copies it into load, never StartIdentity. Historical observation_run identities
-and observations query results permit /1 or /2 and retain the recorded value. The
+coordinator loop copies it into load, never StartIdentity. Historical observation_run
+identities and observations query results permit /1 or /2 and retain the recorded value. The
 shared validator separates historical identity validation from the current-open version
 check. Unknown versions refuse both contexts. The store retains the run-keyed copy in
 ordinary dumps under R20-19. Missing optional start facts keep their reason and do not
@@ -481,12 +481,12 @@ serving contract remains applicable.
 | TYPES-CONFIG | Table-driven parser perturbation tests in config.rs | Accept a missing bound, legacy serving table, duplicate selector, or zero bound |
 | TYPES-SERVING | Per-call criterion, ratio and snapshot-order corpus | Invent a strategy default or compare unrelated read ranks as chronology |
 | TYPES-ENTER | Serialization fixtures for both binding kinds and exhaustive refusal mapping | Drop validation attribution or require serving bounds for diagnostic replay |
-| TYPES-FILE | Shared round-trip corpus read by harness and state tests | Alter a UTF-8 offset, source ordinal, optional field rule, or raw block spelling |
+| TYPES-FILE | Shared round-trip corpus read by coordinator loop and state tests | Alter a UTF-8 offset, source ordinal, optional field rule, or raw block spelling |
 | TYPES-EFFECT | Strict context/effect corpus and private-constructor compile tests | File an effect without its source context, admit effect on model text, or carry rejected text inside context |
 | TYPES-LOOKUP | Canonical lookup/material corpus with null previous_change, source spans and exact held senses | Accept unknown or duplicate nested fields, invalid counters, or a decoded value as a private grant |
 | TYPES-EMISSION-CHANGE | Splice and offer codec fixtures with all source links and exact before/after text | Lose a chain link, change a byte, accept an invalid span or grant a Y change from decoded data |
 | TYPES-WIRE | Decoder perturbation tests for each frame and refusal | Accept duplicate keys, wrong IDs, or unknown fields |
-| TYPES-FAULT | Exhaustive fault serialization and harness disposition tests | Route state_template_rejected into the component halt |
+| TYPES-FAULT | Exhaustive fault serialization and coordinator loop disposition tests | Route state_template_rejected into the component halt |
 | Dependency boundary | Existing manifest test | Add an interior crate as a production dependency |
 
 ## 4. Frame decoding and classifier targets, destination section 4
@@ -507,12 +507,12 @@ single parse contract must preserve source bytes and refuse ambiguity. [SEAM-2, 
 STORE-3]
 
 **TYPES-LIMITS.** Retain the member's 8 MiB incoming line bound, including newline. The
-harness measures the serialized frame before sending. A larger filing is frame_too_large
-and halts as failed carry with the unsent block still owed. A peer that exceeds the
-bound closes. Control answers retain the 1 MiB line bound, including the outer wrapper
-and newline. Oversized control results are explicit operation refusals, never silence or
-truncation. The read amendment supplies pagination. Reason: removing existing memory
-guards requires separate evidence. [FLOW-4, COST-2, SEAM-2, SEAM-3]
+coordinator loop measures the serialized frame before sending. A larger filing is
+frame_too_large and halts as failed carry with the unsent block still owed. A peer that
+exceeds the bound closes. Control answers retain the 1 MiB line bound, including the outer
+wrapper and newline. Oversized control results are explicit operation refusals, never
+silence or truncation. The read amendment supplies pagination. Reason: removing existing
+memory guards requires separate evidence. [FLOW-4, COST-2, SEAM-2, SEAM-3]
 
 **TYPES-CLASSIFIER.** Retired with the classifier (`state-management-spec-15` section
 0): no `Ste100Target`, `Ste100Request` or `Ste100Reply` stands, and there is no
@@ -534,9 +534,9 @@ and the terminal rules are Spec 05's guards. Both endpoints use these floor defi
 variants and fields are Spec 02 INSTRUCTION-METADATA's table. It lives in state_flow,
 with no untyped metadata member. Add offer {matched:ThesaurusMatch} and SlotClass
 thesaurus_offer under LOOKUP-OFFER. Retry keeps its existing fields and authoring
-conditions. Only the harness's checked lookup owner can supply the new
+conditions. Only the coordinator loop's checked lookup owner can supply the new
 slot's private material. No deserialized floor value grants a template expansion.
-TemplateCertificate is harness-only, private
+TemplateCertificate is the coordinator loop's alone, private
 {run_id:String,scheme_id:String,checker_artifact_sha256:Digest,
 inventory_sha256:Digest,accepted:Vec<TemplateAcceptance>}. TemplateAcceptance is
 {template_id:String,request_id:DecimalU64,result_source:SourcePosition} in inventory
@@ -549,7 +549,7 @@ checks. SeedCertificate is the public exact TYPES-PERSIST struct, not a synonym 
 either private grant. [CLASS-2, FLOW-8, PERSIST-5, PROMPT-2]
 
 **TYPES-LOOKUP.** Add the closed data shapes below in state_flow. These are
-representations, not the harness's private LookupMatch or OfferMaterial grants.
+representations, not the coordinator loop's private LookupMatch or OfferMaterial grants.
 Use TYPES-CANONICAL field order and TYPES-CODEC's duplicate and unknown-field checks
 at every depth. Option fields are required and explicit null when absent. All spans
 use TYPES-FILE's half-open UTF-8 byte convention. Source references preserve original
@@ -579,10 +579,10 @@ reemission field identifies the generation that consumed that instruction's Reco
 grant. Its run and sequence name that transaction's message.assistant event, and block
 is an original Text index in that response. The binding field is the response event's
 envelope causal_parent, which must equal instruction.sequence. It is required for this
-response. The harness obtains the source from the bound transaction's Recorded receipt
-under HARNESS-LOOKUP-OFFER, never from the caller. A different generation or instruction
-parent refuses invalid_context under HARNESS-OUTBOUND-CHANGE, even in the same turn.
-All references belong to the current run and external turn. replaced and replacement
+response. The coordinator loop obtains the source from the bound transaction's Recorded
+receipt under HARNESS-LOOKUP-OFFER, never from the caller. A different generation or
+instruction parent refuses invalid_context under HARNESS-OUTBOUND-CHANGE, even in the same
+turn. All references belong to the current run and external turn. replaced and replacement
 are nonempty. An offer's reemission_span must select exactly replacement. The codec
 grants no authority to apply a change. HARNESS-OUTBOUND-CHANGE owns that private grant
 and all comparisons.
@@ -592,8 +592,8 @@ floor representation under #437, comment 6586494090, of 2026-11-02.
 
 Shared fixtures cover both method variants, all required fields, null previous_change,
 noncanonical counters, reversed or split-UTF-8 spans, changed nested fields and
-duplicate keys. Harness fixtures check source and artifact equality and swap responses
-between two offers in one turn. Trace fixtures retain each response's instruction
+duplicate keys. Coordinator loop fixtures check source and artifact equality and swap
+responses between two offers in one turn. Trace fixtures retain each response's instruction
 parent. Compile-time checks keep a decoded record from constructing a lookup, expansion
 or applied-change grant. Removing each check must fail its fixture. These are code-act
 obligations, not results of this document act.
@@ -638,8 +638,8 @@ is: no RecallRequestRefusal or RefusalRecord::RecallRequest stands. [READ-3, CLA
 ToolInterrupt becomes `ToolInterrupt { by: KillCause }`, allowing only unload or
 flow_failure on this command. Add KillCause::FlowFailure with wire spelling
 flow_failure. It means the live gate contained the call because the serving flow failed.
-Keep Fault's existing meaning: the gate died before answering, so the harness reports an
-indeterminate outcome. Fault, Clock and Cancel are not accepted interrupt-command
+Keep Fault's existing meaning: the gate died before answering, so the coordinator loop
+reports an indeterminate outcome. Fault, Clock and Cancel are not accepted interrupt-command
 causes. A FlowFailure outcome is terminal and is never retried automatically as an
 interrupted unload. [FLOW-4, FLOW-5, PAIR-2] Cancel keeps its existing command. The gate
 returns its existing Killed {by} only after containment. A fault interrupt never
@@ -652,7 +652,7 @@ both absent. The floor defines no second unload payload or operator_leave spelli
 | --- | --- | --- |
 | TYPES-CODEC | Shared raw-spelling round trips and duplicate-key corpus at every nesting level | Deserialize through Value, accept duplicate control keys, or accept extra variant field |
 | TYPES-LIMITS | Exact-bound and one-byte-over socket fixtures | Permit over-bound allocation or silently truncate |
-| TYPES-INPUT | Round trips consumed by harness and gate | Conflate live-gate flow_failure with gate-death fault, encode it as unload, or lose input attribution |
+| TYPES-INPUT | Round trips consumed by coordinator loop and gate | Conflate live-gate flow_failure with gate-death fault, encode it as unload, or lose input attribution |
 | TYPES-WORLD-REQUEST | RefusalRecord round trip and trace payload fixture with WorldRequest and NoResidency | Render another lifecycle ask, lose the input.offered causal parent, or add a directive or world message |
 
 The fixture dictionary is exactly scheme_id fixture-read/1 with verbs [read] and a
@@ -675,8 +675,8 @@ answer_too_large. Reason: reads cannot have a second writer or hidden order toke
 
 ReadLimits is {max_result_bytes:DecimalU64, measurement_ref:String} on the wire. Both
 endpoints require a positive size representable by their allocation index and a nonempty
-measurement reference. The harness sends its loaded declaration's value in open and
-checks the opened echo. The member holds it unchanged for the session. The measure is
+measurement reference. The coordinator loop sends its loaded declaration's value in open
+and checks the opened echo. The member holds it unchanged for the session. The measure is
 not a claim that either codec ran qualification. [STORE-1, SEAM-3, COST-2]
 
 | Control frame | Result frame |
@@ -707,8 +707,8 @@ step_successor:{reference:StepQueryRef,instruction:ReadEntry}, or
 plan_flags:{snapshot:PlanFlagSnapshot}, or observations as TYPES-OBSERVATION-READ
 defines. Every non-entries result belongs only to its same-named selector. Spec 07's
 PLAN-TYPES, PLAN-EFFECT, PLAN-READ and PLAN-FLAG-READ define the exact plan structures.
-The harness checks that exact association before exposing a result. ReadEntry contains
-source (SeedSource or EventSource), raw_block, text, bindings:Vec<ReadBinding>,
+The coordinator loop checks that exact association before exposing a result. ReadEntry
+contains source (SeedSource or EventSource), raw_block, text, bindings:Vec<ReadBinding>,
 selected_span or null, step_query:Option<StepQueryRef>, and pairs:Vec<ReadPair>,
 required even when empty. ReadBinding is {ordinal:DecimalU64,value:Binding}. ordinal is
 the binding's original index in its filed block, never its position in a filtered read.
@@ -736,8 +736,8 @@ No compatibility decoder invents a missing digest or turn. [PLAN-1, PLAN-6, SEAM
 
 PlanFlagSnapshot has exactly {plan,after,through,total_flags,matched_flags,
 unmatched_flags}, with the types in PLAN-FLAG-READ. The codec preserves nonnull
-identities and DecimalU64 counts. The harness checks the plan/after echo and the checked
-count sum. This result cannot be consumed as Entries or as a placement unit.
+identities and DecimalU64 counts. The coordinator loop checks the plan/after echo and
+the checked count sum. This result cannot be consumed as Entries or as a placement unit.
 ReadRefusalCode names STATE-PAGES' closed read refusal set plus the common
 answer_too_large case. Round-trip and wrong-variant fixtures must fail if either
 endpoint accepts missing counts, a mismatched echo, overflow or a different result tag.
@@ -756,8 +756,8 @@ MARK-3, MARK-6, PLAN-2]
 
 **TYPES-INSTRUCTION.** Add RefusalRecord::Instruction with the exact fields and
 InstructionRefusal cases in Spec 02's INSTRUCTION-METADATA. Its seam is instruction. The
-harness owns purpose/reference checks, and the trace mirrors each case. The codec
-fixture must reject a field or code belonging to another refusal family. A refusal
+coordinator loop owns purpose/reference checks, and the trace mirrors each case. The
+codec fixture must reject a field or code belonging to another refusal family. A refusal
 prevents that instruction and operation, never changes store contents or becomes a
 lookup component halt (CLASS-8). [FLOW-8, CLASS-2]
 
@@ -775,11 +775,11 @@ read_refused/null and incompatible case/read_code combinations. read_refused adm
 only the resource/next table's code union. invalid_target admits null or not_found.
 work_changed admits null, invalid_selector, span_pending or partial_pair. Every other
 case requires null. Reject null step_id for every operation except record_break.
-The harness checks selector, leg and private proof association before constructing a
-read-derived record. A local identity refusal preserves the requested identities as
-metadata, while every submitted selector and granted operation requires the loaded
-seed. No refused identity is normalized into a usable one. Codec acceptance alone grants
-no
+The coordinator loop checks selector, leg and private proof association before
+constructing a read-derived record. A local identity refusal preserves the requested
+identities as metadata, while every submitted selector and granted operation requires the
+loaded seed. No refused identity is normalized into a usable one. Codec acceptance alone
+grants no
 operation or continuation. Exhaustive refusal consumers must retain this family and
 its exact nested outcome. Root PlanUpdateRefused and PlanBreakCase are unchanged.
 [PLAN-6, SEAM-2, SEAM-3, FLOW-3]
@@ -824,9 +824,9 @@ Open carries the declared scheme_id and start: StartIdentity {seed_id, artifact_
 dump_sha256, config_sha256, parent_artifact_id, position}, and opened echoes schema_id,
 scheme_id, read_limits and that complete start. position is SourcePosition or null, with
 no second top-level position in opened. The opener refuses a scheme_id unequal to
-store_meta.scheme_id. The harness checks the echoed value before any content read or
-filing. Each filing carries the same scheme_id and the member checks it again. A rebind
-may change partition or bounds, but cannot relabel an existing dump under a different
+store_meta.scheme_id. The coordinator loop checks the echoed value before any content
+read or filing. Each filing carries the same scheme_id and the member checks it again. A
+rebind may change partition or bounds, but cannot relabel an existing dump under a different
 scheme. It refuses scheme_mismatch before publication. No member claims to verify B,
 because it cannot read configuration. Admin verifies the triple before passing start,
 and the member checks the image/schema. SourcePosition is {block_id,
@@ -895,15 +895,15 @@ The correlation is protocol, session_id, run_id, request_id and capture_id. The 
 fresh exchange uses the ID after the original snapshot exchange, not another increment
 for abort. A new capture cannot share it. [SEAM-2, PERSIST-1, PERSIST-4]
 
-Admin-harness adds SavePointPrepared {capture_id, artifact_id, dump_sha256,
+Admin-coordinator adds SavePointPrepared {capture_id, artifact_id, dump_sha256,
 config_sha256} and SavePointCommit {capture_id} on the existing lifecycle channel.
 Existing SavePointTaken/Left retain their role as outcomes. Replace SavePointReport with
 {start:StartIdentity, capture_id:DecimalU64, event_run:RunId,
 event_sequence:DecimalU64}. The event fields name the confirmed save_point record. The
-captured content SourcePosition appears once, at start.position. It is not the harness's
-frozen trace boundary. These fields replace the old one-file name, save_point, run,
-sequence, turn, event_run and position fields, not aliases for them. Only a Published
-capture produces this report. Diagnostic takes no
+captured content SourcePosition appears once, at start.position. It is not the
+coordinator loop's frozen trace boundary. These fields replace the old one-file name,
+save_point, run, sequence, turn, event_run and position fields, not aliases for them. Only a
+Published capture produces this report. Diagnostic takes no
 save point and uses Left.no_state without a report. SavePointNotTaken remains for
 explicit operation refusal. Its missing snapshot/finished use remains under R20-6.
 Prepared is an admin request to confirm a frozen healthy capture. Commit is the worker's
@@ -928,16 +928,16 @@ run-local DecimalU64 starting at 1), and only the listed additional members:
 
 | Variant | Direction | Additional members |
 | --- | --- | --- |
-| SavePointBeginning | harness to admin | window:SaveWindow, tail_window:Option<SaveWindow> |
-| SavePointImage | harness to admin | room_name, size_bytes, position |
-| SavePointImageChecked | admin to harness | dump_sha256 |
-| SavePointImageFinished | harness to admin | room_name |
-| SavePointPrepared | admin to harness | artifact_id, dump_sha256, config_sha256 |
-| SavePointCommit | harness to admin | none |
-| SavePointPublished | admin to harness | artifact_id, dump_sha256, config_sha256 |
-| SavePointCaptureComplete | harness to admin, leave only | none |
+| SavePointBeginning | coordinator loop to admin | window:SaveWindow, tail_window:Option<SaveWindow> |
+| SavePointImage | coordinator loop to admin | room_name, size_bytes, position |
+| SavePointImageChecked | admin to coordinator loop | dump_sha256 |
+| SavePointImageFinished | coordinator loop to admin | room_name |
+| SavePointPrepared | admin to coordinator loop | artifact_id, dump_sha256, config_sha256 |
+| SavePointCommit | coordinator loop to admin | none |
+| SavePointPublished | admin to coordinator loop | artifact_id, dump_sha256, config_sha256 |
+| SavePointCaptureComplete | coordinator loop to admin, leave only | none |
 | SavePointAborted | either direction before Commit | code, detail |
-| SavePointCaptureRefused | harness to admin, leave only before Commit | missed:SavePointLeg |
+| SavePointCaptureRefused | coordinator loop to admin, leave only before Commit | missed:SavePointLeg |
 
 These are ordered continuations of the original SavePoint or Leave exchange, not
 unsolicited new invocations. Each receiver must be in the matching phase of
@@ -962,8 +962,8 @@ the ordering and timing. The next normal outcome is either Left with forced true
 no_state false and no save report, or SavePointNotTaken with the same missed leg for a
 still-graceful leave. Terminal unwind refusals follow ADMIN-SAVE's enumerated negative
 outcomes at every capture receive, local-work checkpoint and joined Leave. FailedRun
-is admin's projection shape, with no current harness producer. Defensive acceptance
-requires the original observed run and, after Beginning, the original capture ID.
+is admin's projection shape, with no current coordinator loop producer. Defensive
+acceptance requires the original observed run and, after Beginning, the original capture ID.
 A join that cannot identify the run rejects that shape. It has no capture ID to compare.
 Neither a worker refusal nor its nested organ reason supplies admin's own publication
 facts. The receiver rejects other refusal codes, a save report, CaptureComplete or a
@@ -1103,8 +1103,8 @@ election. [PERSIST-4, FLOW-5, COST-4]
 Add SavePointLeg::CaptureNotReady, serialized capture_not_ready. It is used only when a
 queued on-demand save's outer deadline expires before its barrier starts.
 LifecycleRefusal::SavePointNotTaken {missed: CaptureNotReady} leaves serving active.
-Admin and harness match it explicitly, never treating it as a component failure or
-reusing Answer/Finished. Other explicit save operation refusals on demand or on a
+Admin and coordinator loop match it explicitly, never treating it as a component failure
+or reusing Answer/Finished. Other explicit save operation refusals on demand or on a
 still-graceful leave use SavePointNotTaken with Answer, Finished, or Published.
 A forced leave follows PERSIST-LEAVE-REFUSAL. For serving, these mean an explicit
 refusal at
@@ -1160,7 +1160,7 @@ No new floor measurement mirror or generation variant is introduced.
 [PLACE-3, PLACE-4, PLACE-5, SEAM-2]
 
 CUT-RELOAD's ReloadTail, ReloadItem, StagedTail, Staged, ReloadRefused, Busy and
-ReloadCode are private harness types defined by Spec 06. They add no wire arm.
+ReloadCode are private coordinator loop types defined by Spec 06. They add no wire arm.
 STAGED-APPEND consumes the pinned tail in the next ordinary AppendAndGenerate. ReFeed's
 rendered string, token path, sampling set and ReFed answer retain their
 diagnostic meaning.
@@ -1172,8 +1172,8 @@ SpanRef and argument occurrences remain separate types. UnitOccurrenceId is
 {span:SpanRef,occurrence_id:MarkOccurrenceId}. ArgumentCursor is externally tagged
 head:{} or message:{message_id:DecimalU64,block_end:DecimalU64,
 byte_end:Option<DecimalU64>}, with Spec 06's exact endpoint rules. Neither occurrence ID
-nor cursor is a token index. The harness alone maps a current cursor to N from SPU
-facts. UnitOccurrenceId cannot stand in for MarkOccurrenceId. [MARK-6, PLACE-5]
+nor cursor is a token index. The coordinator loop alone maps a current cursor to N from
+SPU facts. UnitOccurrenceId cannot stand in for MarkOccurrenceId. [MARK-6, PLACE-5]
 
 | Claim | Instrument | Protective change that must fail |
 | --- | --- | --- |
@@ -1183,10 +1183,10 @@ facts. UnitOccurrenceId cannot stand in for MarkOccurrenceId. [MARK-6, PLACE-5]
 ## 7. Open elections
 
 Measured values are decision-wait.elapsed-ns and cut-wait.elapsed-ns. Their measurement
-method is in the harness amendment. Schema and control vocabulary expansions are named
-dependencies, not an open map for a coder to fill. The scheme declaration is defined
-above. Its production artifact is the scheme that `state-management-spec-15` section 2
-(VB-VOCAB) lays into the vocabulary table, and the tool binding implementation remains
+method is in the coordinator loop amendment. Schema and control vocabulary expansions
+are named dependencies, not an open map for a coder to fill. The scheme declaration is
+defined above. Its production artifact is the scheme that `state-management-spec-15` section
+2 (VB-VOCAB) lays into the vocabulary table, and the tool binding implementation remains
 owed to the pair amendment.
 
 [cutover]:

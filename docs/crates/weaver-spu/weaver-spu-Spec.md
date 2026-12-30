@@ -1619,12 +1619,12 @@ to: spu-session-parameters-carry-dispositions
 
 **Overflow refuses and sheds nothing.** A delta that would exceed the
 session's capacity is refused with the overflow named and the session's own
-account of itself, the harness deciding what a full context means. This crate
+account of itself, the operator's loop deciding what a full context means. This crate
 evicts and compacts nothing, per the charter, because either would be this
 crate deciding which part of the agent's context matters. Review's by
 non-purchase, an overflowing delta being a fixture the family libraries can
 produce with no device present. **It grounds in apex section 5.5.** What a full
-context means is a question about the turn, which is the harness's domain, and
+context means is a question about the turn, which is the operator's loop's domain, and
 an organ that evicted to make room would be reasoning about a domain that is
 not its own, which that invariant names as what a hub carrying traffic alone
 invites. The refusal carrying the session's own account is what lets the loop
@@ -1789,9 +1789,9 @@ to: spu-flush-mechanism-from-declaration
 **The outcome is the concatenation and the mechanism is one, narrower than the charter
 permits.** After an elision the resident sequence is what preceded the span followed by
 what followed it, every surviving position in the order it held, per charter section
-13.13: the harness names a half-open span of resident positions, this crate makes it
-absent, and the confirmation carries the resident counts either side, taken around the
-call. The charter permits a rollback to the span's start where the resolved entry's
+13.13: the coordinator loop names a half-open span of resident positions, this crate
+makes it absent, and the confirmation carries the resident counts either side, taken around
+the call. The charter permits a rollback to the span's start where the resolved entry's
 flush allows one - `resident[..from]` is a prefix of what stood, so an entry whose flush
 truncates could truncate to the span's start and re-decode the tail alone, a primitive
 the backend seam already supplies - and this Spec elects the one path anyway: **the
@@ -2587,12 +2587,12 @@ by its spelling, and keying it on the marker's token identifier is not built. Te
 these limits.
 
 **The family renders an `UnrecoveredCall` block back as written**, the fragment's bytes
-unchanged and no marker added or dropped, so a context the harness rebuilds from the
-message kinds, at a re-entry after a flush or a recall, gives the model what it emitted.
-A renderer that dropped the block would rebuild a turn the model never had, and one that
-rendered it as text would hand the model a call disguised as prose. **A re-feed's answer
-carries the parse as a generation's does**, its content and its report, the diagnostic
-loop replaying a recorded path and regenerating nothing.
+unchanged and no marker added or dropped, so a context the coordinator loop rebuilds
+from the message kinds, at a re-entry after a flush or a recall, gives the model what it
+emitted. A renderer that dropped the block would rebuild a turn the model never had, and one
+that rendered it as text would hand the model a call disguised as prose. **A re-feed's
+answer carries the parse as a generation's does**, its content and its report, the
+diagnostic loop replaying a recorded path and regenerating nothing.
 
 **Modules become member crates when a second operation type consumes them,
 and not before,** per charter section 14. A directory move is what that
@@ -3553,8 +3553,8 @@ election did not stand is the load event's to say rather than this seam's.
 **Every generation carries the values it samples with**, per the operator's ruling of
 2026-11-11. The sampler's mechanism is theta: it is locked at load, and the engine block
 names it (section 3.1.3). Its values ride with the turn. The declaration supplies the
-defaults, the harness's loop sends them with every generation, and the record states the
-values each generation ran under.
+defaults, the coordinator loop sends them with every generation, and the record states
+the values each generation ran under.
 
 **The carried set is six sampling values and one bound.** `AppendAndGenerate` carries
 `sampling`, which holds `temperature`, `top_k`, `top_p`, `repetition_penalty`,
@@ -4634,8 +4634,8 @@ resemble one level up. The three claims are on the other side of that line, each
 being this crate declining what the coordinator loop orchestrates rather than settling
 it here, and each argued at its own clause: the two out-of-order refusals of section 9,
 where the mis-ordering is a timing failure the loop is answerable for, and the
-overflow refusal of section 4.2, where what a full context means is the harness's to
-decide. **Two candidates were weighed and refused.** The envelope's confinement to
+overflow refusal of section 4.2, where what a full context means is the operator's
+loop's to decide. **Two candidates were weighed and refused.** The envelope's confinement to
 the lifecycle channel grounds in the organ axiom, which is the reason it exists, and
 the loop invariant adds no second reason to it. The entry check on the descriptor
 count exists for the first walk above, a writable handle to the agent's own record

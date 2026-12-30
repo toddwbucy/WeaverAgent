@@ -370,7 +370,7 @@ before and after the truncate: the SPU is the one authority on either
 number, and the coordinator loop authors the record's `flush` event from exactly
 them.
 
-**Elide a span.** The harness names a half-open span of the resident
+**Elide a span.** The coordinator loop names a half-open span of the resident
 sequence and the SPU makes it absent: afterward the resident sequence is
 what preceded the span followed by what followed it, the tail
 re-established against the shortened prefix, the outcome fixed against the
@@ -388,9 +388,9 @@ fall back to. **An empty span refuses rather than eliding nothing**, a span
 removing no position being one the loop computed wrongly. The answer
 confirms after the outcome holds and carries the resident counts before and
 after, and it does not echo the span. **Each party writes what it is the
-authority on**: the harness named the span and needs no confirmation of its
+authority on**: the coordinator loop named the span and needs no confirmation of its
 own ask, the SPU is the one authority on either count, and the record's
-`elision` event is authored from the span the harness held and the counts
+`elision` event is authored from the span the coordinator loop held and the counts
 the SPU returned.
 
 **The SPU decides nothing here.** It executes the span the ask names, as
@@ -717,7 +717,7 @@ and it has no exchange in which to ask, per section 2's dataflow rule, so
 an SPU that needs the coordinator loop to act has a fault to report and never a
 request to make. It retains nothing
 across answers and nothing across the residency. It evicts and compacts
-nothing, cognition being the harness's. It reaches no other crate.
+nothing, cognition being the operator's loop's. It reaches no other crate.
 
 **On both.** Neither carries a fact about the other's interior beyond
 what the exchanges state. The coordinator loop does not know how the device is
