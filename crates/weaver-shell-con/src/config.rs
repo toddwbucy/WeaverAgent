@@ -264,7 +264,8 @@ pub fn bash(
         reads_beneath: Vec::new(),
         listed: Some(layout.names.clone()),
         program: path.to_owned(),
-        options: &["--noprofile", "--norc", "-c"],
+        // After `--` a command that starts with `-` or `+` is a command still.
+        options: &["--noprofile", "--norc", "-c", "--"],
         text: Text::Argument,
         variables: variables(layout, layout.names.clone().into_os_string()),
         limits,
@@ -283,6 +284,12 @@ pub enum Text {
     /// cannot hold a NUL, so such a text is refused at its parse.
     Argument,
 }
+
+/// The most one argument may hold with its closing NUL, the kernel's
+/// `MAX_ARG_STRLEN`: every text a request line can carry fits, so no exec
+/// fails for a text's length.
+const ARGUMENT_MOST: usize = 128 * 1024;
+const _: () = assert!(crate::lines::REQUEST_BOUND < ARGUMENT_MOST);
 
 /// **One tool that runs a program.** The files are held open for shell-con's
 /// life, and both domains are built from them.

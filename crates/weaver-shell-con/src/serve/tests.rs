@@ -1454,7 +1454,7 @@ fn what_was_laid_is_not_listed() {
 }
 
 /// **An agent with `bash` alone stands with no Python tree, and a call runs
-/// its command as one argument**: `--noprofile --norc -c <command>`, the text
+/// its command as one argument**: `--noprofile --norc -c -- <command>`, the text
 /// whole, with the four variables and `PATH` the folder of names, no socket of
 /// any family, and no file written beneath `/tmp`. The start line carries each
 /// file's SHA-256 and no tree's.
@@ -1474,7 +1474,7 @@ fn a_command_runs_as_one_argument_with_no_file_and_no_socket() {
     let command = format!("args\nenv\nsockets\nlist {tmp}\n# \"q\" $x `y` \u{e9}");
     let seen = told(&served, &command);
     let layout = &served.scratch.layout;
-    let mut expected = vec!["5 --noprofile --norc -c".to_string()];
+    let mut expected = vec!["6 --noprofile --norc -c --".to_string()];
     expected.extend(command.lines().map(str::to_string));
     expected.extend([
         format!("HOME={}", layout.work.display()),

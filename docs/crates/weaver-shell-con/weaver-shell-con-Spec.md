@@ -516,8 +516,8 @@ in the crate, not yet elected by anything**: `bash`'s config.
 
 `bash` differs from `run_python` in these, and in nothing else: its member is `command`;
 a command that holds a NUL is refused `arguments_refused` at the line's parse; step 1
-below writes no file, the command being the last argument after `--noprofile --norc -c`;
-its `PATH` is `/run/bin`; and its filter refuses every socket family.
+below writes no file, and the command itself is the last argument; its `PATH` is
+`/run/bin`; and its filter refuses every socket family.
 
 **Before step 1** the count of kills for memory is read: `oom_kill` of
 `request/memory.events`, through the descriptor the start opened. Where it does not
@@ -529,10 +529,9 @@ read, the answer is `errored` `cgroup_failed` and nothing is written or spawned.
    section 2.1).
 2. Three pipes are made, `O_CLOEXEC`: standard output, standard error and the status
    pipe. The child is spawned with the standard library's `Command`: the interpreter,
-   `-I` and the code's path, or `bash`, `--noprofile`, `--norc`, `-c` and the command;
-   standard input `/dev/null`; its working folder
-   `/run/work`; its environment cleared and set to the contract's four variables
-   (contract section 8.3, environment).
+   `-I` and the code's path, or `bash`, `--noprofile`, `--norc`, `-c`, `--` and the
+   command; standard input `/dev/null`; its working folder `/run/work`; its environment
+   cleared and set to the contract's four variables (contract section 8.3, environment).
 3. **The child's `pre_exec` takes contract section 8.3's steps 1 to 9 in order.** Every
    step is `nix`'s or a raw call on a descriptor opened before the fork, and allocates
    nothing. The Landlock ruleset and the seccomp program are built in the parent before

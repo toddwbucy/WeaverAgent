@@ -1,7 +1,7 @@
 /*
  * A stand-in for bash and for busybox in shell-con's instruments: static, so
  * that it starts with no loader, as the two files a command may start do. It
- * takes bash's arguments, "--noprofile --norc -c <command>", and reads the
+ * takes bash's arguments, "--noprofile --norc -c -- <command>", and reads the
  * command as one question to a line, "verb" or "verb path", answering each on
  * standard output with what the kernel let it do.
  */
@@ -68,15 +68,16 @@ static void limit(int resource) {
 
 int main(int argc, char **argv) {
     /* Run with no argument, as a program another one starts. */
-    if (argc != 5)
+    if (argc != 6)
         return 0;
-    char *command = strdup(argv[4]);
+    char *command = strdup(argv[5]);
     for (char *line = strtok(command, "\n"); line; line = strtok(NULL, "\n")) {
         char *path = strchr(line, ' ');
         if (path)
             *path++ = '\0';
         if (!strcmp(line, "args")) {
-            printf("%d %s %s %s\n%s\n", argc, argv[1], argv[2], argv[3], argv[4]);
+            printf("%d %s %s %s %s\n%s\n", argc, argv[1], argv[2], argv[3], argv[4],
+                   argv[5]);
         } else if (!strcmp(line, "env")) {
             for (char **variable = environ; *variable; variable++)
                 printf("%s\n", *variable);

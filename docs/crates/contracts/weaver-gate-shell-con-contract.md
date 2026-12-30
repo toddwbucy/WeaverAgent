@@ -200,8 +200,9 @@ folder of command names that sections 8.1 to 8.3 speak of.
 `arguments` is `{"command": "<text>"}`.
 
 - **`command`** is the text of the shell's command. shell-con runs `<bash> --noprofile
-  --norc -c <command>`, the text being one argument, with its working folder the agent's
-  folder. **shell-con writes no file for it**, in `/tmp` or elsewhere.
+  --norc -c -- <command>`, the text being one argument, with its working folder the
+  agent's folder. The `--` ends bash's options, so a command that starts with `-` or `+`
+  is a command still. **shell-con writes no file for it**, in `/tmp` or elsewhere.
 - **A command that holds a NUL is refused `arguments_refused`**, since an argument ends
   at one, and nothing runs.
 - At the clock the request is killed (section 3).
