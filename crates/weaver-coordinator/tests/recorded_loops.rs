@@ -199,10 +199,15 @@ fn a_runner_that_outlasts_the_bound_fails_and_is_killed() {
             .expect("sleep"),
     );
     let pid = nix::unistd::Pid::from_raw(child.0.id().try_into().expect("a pid"));
+    let began = Instant::now();
     let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
         ended_within(child, Duration::from_millis(200))
     }));
     assert!(failed.is_err(), "the wait went past its bound: {failed:?}");
+    assert!(
+        began.elapsed() < Duration::from_secs(10),
+        "the wait ends at its bound, not at the child's own end"
+    );
     assert_eq!(
         nix::sys::signal::kill(pid, None),
         Err(nix::errno::Errno::ESRCH),
