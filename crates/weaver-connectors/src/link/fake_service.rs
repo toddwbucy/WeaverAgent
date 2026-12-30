@@ -210,6 +210,9 @@ pub enum Act {
     /// `tables_refused` naming `digest` where not. What an unscripted
     /// `install_tables` answers.
     InstallTables { bytes: Vec<u8>, sha256: String },
+    /// **A replay** (section 8.21): what [`State::replay_answer`] holds, once
+    /// its last frame is in, or at once where [`State::replay_early`] says so.
+    Replay { whole: Arc<Notify> },
     /// The schema's lay, the bytes and the frame's members: what an
     /// unscripted `lay_schema` answers.
     LaySchema {
@@ -417,7 +420,8 @@ pub struct State {
     pub adopts: Vec<Vec<u8>>,
     /// Every opening the fake answered `open`, by purpose.
     pub opened: Vec<Purpose>,
-    /// The highest version the fake speaks: 10 by default, 9 for a service
+    /// The highest version the fake speaks: 10 by default, 13 for a service
+    /// that takes a replay, 9 for a service
     /// of one loop, 8 for a service
     /// with no held turn's answer and no tables' install, 7 for a service
     /// with no schema lay and no state install, 6 for one whose final lines
@@ -480,6 +484,17 @@ pub struct State {
     /// The bytes of every `install_tables` whose bytes all arrived, in
     /// order (section 8.18).
     pub tables: Vec<Vec<u8>>,
+    /// Every `replay` ask the fake took, its members as they came.
+    pub replays: Vec<serde_json::Value>,
+    /// Each frame of a replay as it came: its number and its bytes.
+    pub replay_frames: Vec<(u64, Vec<u8>)>,
+    /// What the root program answers a replay: its exit and its object.
+    pub replay_answer: (i32, serde_json::Value),
+    /// **The root program answers after this many frames**, before its
+    /// input's end: the service sends its final line in place of a `fed`.
+    pub replay_early: Option<u64>,
+    /// The service's connection closes after this many frames.
+    pub replay_cut: Option<u64>,
 }
 
 /// **Two of the root program's checks of a laying, mirrored** (section
@@ -640,6 +655,11 @@ impl FakeService {
             log_seq: 0,
             opened: Vec::new(),
             speaks: 10,
+            replays: Vec::new(),
+            replay_frames: Vec::new(),
+            replay_answer: (0, serde_json::json!({"kind": "replaying"})),
+            replay_early: None,
+            replay_cut: None,
             gate_dir: Some(crate::test_dir::tempdir().unwrap()),
             adopts: Vec::new(),
             asked: Vec::new(),
@@ -931,9 +951,14 @@ async fn serve(mut stream: UnixStream, state: Arc<Mutex<State>>, mut epoch: watc
             before(&mut s);
         }
         s.asked.push(version);
-        if version > s.speaks {
+        // Version 12 is spoken by no service yet (section 8.21).
+        if version > s.speaks || version == admin_service::UNSPOKEN {
             let mut refusal = Refused::new(word::VERSION_UNKNOWN, "a version above the service's");
-            refusal.versions = Some((1..=s.speaks).collect());
+            refusal.versions = Some(
+                (1..=s.speaks)
+                    .filter(|v| *v != admin_service::UNSPOKEN)
+                    .collect(),
+            );
             return Err(Box::new(refusal));
         }
         match &s.agent {
@@ -983,6 +1008,16 @@ async fn serve(mut stream: UnixStream, state: Arc<Mutex<State>>, mut epoch: watc
                 _ = epoch.changed() => {}
             }
         }
+    }
+}
+
+/// The root program's input of a replay: its end, however it comes, lets the
+/// run go on.
+struct Whole(Arc<Notify>);
+
+impl Drop for Whole {
+    fn drop(&mut self) {
+        self.0.notify_one();
     }
 }
 
@@ -1087,6 +1122,8 @@ async fn control(
     let writer: Writer = Arc::new(tokio::sync::Mutex::new(Some(write_half)));
     let outstanding = Arc::new(AtomicBool::new(false));
     let mut read = BufReader::new(read);
+    // A replay's frames due after the one at hand, and who waits for the last.
+    let mut series: Option<(u64, u64, Whole)> = None;
     loop {
         let next = tokio::select! {
             next = read_line(&mut read, 4096) => next,
@@ -1108,6 +1145,46 @@ async fn control(
                 return;
             }
         };
+        // **A frame of the open series** (section 8.20, steps 3 and 4).
+        if let Some((n, frames, whole)) = series.take()
+            && outstanding.load(Ordering::SeqCst)
+        {
+            let ask: serde_json::Value = serde_json::from_slice(&line).unwrap_or_default();
+            let length = ask["frame"]["length"].as_u64().unwrap_or(0);
+            // Judged before a byte of it is held or waited for.
+            let within = (1..=262_144).contains(&length);
+            let mut bytes = vec![0u8; if within { length as usize } else { 0 }];
+            if !within
+                || read.read_exact(&mut bytes).await.is_err()
+                || ask["frame"]["n"] != n
+                || ask["frame"]["sha256"] != admin_service::sha256_hex(&bytes)
+            {
+                say(
+                    &writer,
+                    &refused(Refused::new(word::ASK_MALFORMED, "not the next frame")),
+                )
+                .await;
+                close(&writer).await;
+                return;
+            }
+            let (early, cut) = {
+                let mut s = state.lock().unwrap();
+                s.replay_frames.push((n, bytes));
+                (s.replay_early == Some(n), s.replay_cut == Some(n))
+            };
+            if cut {
+                close(&writer).await;
+                return;
+            }
+            if early {
+                continue;
+            }
+            say(&writer, &to_line(&serde_json::json!({"fed": {"n": n}}))).await;
+            if n < frames {
+                series = Some((n + 1, frames, whole));
+            }
+            continue;
+        }
         if outstanding.load(Ordering::SeqCst) {
             say(
                 &writer,
@@ -1639,6 +1716,27 @@ async fn control(
                         act,
                     )
                     .await;
+                });
+            }
+            "replay" if version >= admin_service::REPLAY_VERSION => {
+                let (Some(frames), Some(principal)) = (
+                    body.get("frames").and_then(|f| f.as_u64()),
+                    body.get("principal").and_then(principal),
+                ) else {
+                    say(&writer, &malformed()).await;
+                    close(&writer).await;
+                    return;
+                };
+                state.lock().unwrap().replays.push(body.clone());
+                let whole = Arc::new(Notify::new());
+                series = Some((1, frames, Whole(whole.clone())));
+                outstanding.store(true, Ordering::SeqCst);
+                let (state, writer, outstanding) =
+                    (state.clone(), writer.clone(), outstanding.clone());
+                tokio::spawn(async move {
+                    let act = Act::Replay { whole };
+                    let verb = "replay".into();
+                    run(&state, &writer, &outstanding, version, verb, principal, act).await;
                 });
             }
             "held_turn" if version >= 9 => {
@@ -2199,6 +2297,9 @@ async fn run(
     if let Some(gate) = release {
         gate.notified().await;
     }
+    if let Act::Replay { whole } = &act {
+        whole.notified().await;
+    }
     // **A prompt's read's final is its header and bytes, or a bare
     // answer**, never a run's line, and it is kept nowhere (section 8.12).
     if matches!(act, Act::ReadPrompt | Act::PromptRaw(_)) {
@@ -2658,6 +2759,19 @@ async fn run(
                         }),
                     )
                 };
+                Final::Ran(Ran {
+                    run: run.clone(),
+                    verb: verb.clone(),
+                    started_ms: None,
+                    elapsed_ms: None,
+                    exit_code,
+                    answer,
+                    stderr: String::new(),
+                    stderr_cut: false,
+                })
+            }
+            Act::Replay { .. } => {
+                let (exit_code, answer) = s.replay_answer.clone();
                 Final::Ran(Ran {
                     run: run.clone(),
                     verb: verb.clone(),

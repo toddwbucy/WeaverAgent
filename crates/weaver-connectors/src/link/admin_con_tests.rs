@@ -33,6 +33,7 @@ async fn admin_con_answers_an_ask_outside_its_ceiling_and_keeps_the_connection()
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -186,6 +187,7 @@ async fn an_ask_during_the_replay_does_not_wait_behind_a_step() {
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: 16 * 1024 * 1024,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -284,6 +286,7 @@ async fn an_ordinary_verb_asked_during_the_replay_waits_for_caught_up_and_the_dr
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: 4 * 1024 * 1024,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -362,6 +365,7 @@ async fn a_stop_against_a_server_that_stopped_reading_returns_within_the_grace()
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: 32 * 1024 * 1024,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -551,6 +555,7 @@ async fn a_stop_during_an_opening_that_waits_on_its_read_returns_within_the_grac
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -614,6 +619,7 @@ async fn no_opening_is_taken_while_an_openings_hold_stands() {
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -696,6 +702,7 @@ async fn an_openings_show_asked_late_is_still_served_first() {
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -783,6 +790,7 @@ async fn the_openings_hold_covers_the_servers_deadline() {
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -893,6 +901,7 @@ async fn a_hello_answered_late_still_leaves_the_verification_its_reserve() {
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -931,18 +940,18 @@ async fn a_hello_answered_late_still_leaves_the_verification_its_reserve() {
     con.stop().await;
 }
 
-/// **The admission's `show`, asked, answered and reported landed** as the
-/// listener does at every admission where the ceiling grants it: a fake
-/// server owes admin-con this before anything else, since the hello holds
-/// ordinary asks until the server reports that `show` landed.
 /// The frame by which a fake server reports a `show` it asked landed.
-fn landed(id: u64) -> Vec<u8> {
+pub(super) fn landed(id: u64) -> Vec<u8> {
     let mut line = serde_json::to_vec(&ToClient::Landed { id }).unwrap();
     line.push(b'\n');
     line
 }
 
-async fn admission_show<R, W>(reader: &mut super::frames::LineReader<R>, write: &mut W)
+/// **The admission's `show`, asked, answered and reported landed** as the
+/// listener does at every admission where the ceiling grants it: a fake
+/// server owes admin-con this before anything else, since the hello holds
+/// ordinary asks until the server reports that `show` landed.
+pub(super) async fn admission_show<R, W>(reader: &mut super::frames::LineReader<R>, write: &mut W)
 where
     R: tokio::io::AsyncRead + Unpin,
     W: tokio::io::AsyncWrite + Unpin,
@@ -988,6 +997,7 @@ async fn a_faulting_openings_show_keeps_the_hold() {
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -1065,6 +1075,7 @@ async fn a_late_openings_show_still_runs_before_a_queued_verb() {
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -1148,6 +1159,7 @@ async fn a_closed_door_hello_holds_ordinary_asks_until_its_show() {
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -1214,6 +1226,7 @@ async fn a_show_answered_but_not_landed_keeps_the_hold() {
         admin_socket: Some(trace.socket.clone()),
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
         backfill_bytes: admin_con::DEFAULT_BACKFILL_BYTES,
         verb_bound: admin_con::VERB_BOUND,
         check_bound: admin_con::CHECK_BOUND,
@@ -1374,6 +1387,7 @@ async fn admin_con_answers_a_loop_frame_it_may_not_run_without_running_it() {
         drain_bound: admin_con::DRAIN_BOUND,
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
     };
     let con = Running::start(cfg, invoker.clone());
     let (mut reader, mut write) = server.admit(15).await;
@@ -1489,7 +1503,7 @@ const PROMPT_FIFTEEN: [&str; 15] = [
 ];
 
 /// A frame as one line.
-fn frame_line(frame: &ToClient) -> Vec<u8> {
+pub(super) fn frame_line(frame: &ToClient) -> Vec<u8> {
     let mut line = serde_json::to_vec(frame).unwrap();
     line.push(b'\n');
     line
@@ -1497,7 +1511,7 @@ fn frame_line(frame: &ToClient) -> Vec<u8> {
 
 /// The next `verb`, `prompt` or `loop` frame answering `want`, others
 /// passed over.
-async fn answer_to(
+pub(super) async fn answer_to(
     reader: &mut super::frames::LineReader<impl tokio::io::AsyncRead + Unpin>,
     want: u64,
 ) -> FromClient {

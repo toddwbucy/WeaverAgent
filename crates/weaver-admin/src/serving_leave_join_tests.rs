@@ -373,7 +373,7 @@ fn scenario(mode: &str, verb: &str) {
             .joined
             .as_ref()
             .expect("joined invocation evidence");
-        assert_eq!(joined.noted_run, Some(Some(RUN.into())));
+        assert_eq!(joined.noted_run, Some(crate::RunNoted::marked(RUN)));
         if !matches!(mode, "sealed" | "silent") {
             assert_eq!(
                 joined.received.as_ref().unwrap().wire,

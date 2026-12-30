@@ -243,6 +243,7 @@ fn seeding_enter(
             acts: None,
             conversations: Vec::new(),
             land_changes: false,
+            replay: None,
         }),
     }
 }

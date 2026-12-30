@@ -1,5 +1,5 @@
 {"case":"opening refused: version","from":"connector","line":"{\"weaver_admin\":{\"version\":12,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
-{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 11\",\"versions\":[1,2,3,4,5,6,7,8,9,10,11]}}"}
+{"case":"opening refused: version","from":"service","line":"{\"refused\":{\"word\":\"version_unknown\",\"detail\":\"this service speaks versions 1 to 13 but 12\",\"versions\":[1,2,3,4,5,6,7,8,9,10,11,13]}}"}
 {"case":"opening refused: purpose","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"pairing\",\"agent\":\"a1\"}}"}
 {"case":"opening refused: purpose","from":"service","line":"{\"refused\":{\"word\":\"purpose_unknown\",\"detail\":\"the purpose is not one of version 1's\",\"purposes\":[\"control\",\"trace\",\"log\"]}}"}
 {"case":"opening refused: name","from":"connector","line":"{\"weaver_admin\":{\"version\":1,\"purpose\":\"control\",\"agent\":\"admin\"}}"}
@@ -226,3 +226,43 @@
 {"case":"feed again","from":"service","line":"{\"n\":4,\"prev\":\"ce8e209223012c2eb5312c602860d498b5c0cbf946f2dde9862ddca44f09b5e5\",\"end\":{\"reason\":\"closed\"}}"}
 {"case":"feed taken malformed","from":"connector","line":"{\"taken\":{\"n\":9}}"}
 {"case":"feed taken malformed","from":"service","line":"{\"refused\":{\"word\":\"ask_malformed\",\"detail\":\"the taken is above the highest line sent\"}}"}
+{"case":"replay below version 13","from":"connector","line":"{\"weaver_admin\":{\"version\":11,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"replay below version 13","from":"service","line":"{\"open\":{\"version\":11,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"replay below version 13","from":"connector","line":"{\"replay\":{\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"session\":\"s-a1.replay-1\",\"go_on\":null,\"elect\":{\"readout\":false,\"surprisal\":true,\"field\":4},\"frames\":1,\"bytes\":19,\"sha256\":\"0d14895441582edeac0087c2e9f2de09b5d9e45b0b22d762b5df6774db9a3dc6\",\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"replay below version 13","from":"service","line":"{\"refused\":{\"word\":\"ask_unknown\",\"detail\":\"the ask is not one of version 11's\"}}"}
+{"case":"control at version 13","from":"connector","line":"{\"weaver_admin\":{\"version\":13,\"purpose\":\"control\",\"agent\":\"a1\"}}"}
+{"case":"control at version 13","from":"service","line":"{\"open\":{\"version\":13,\"instance\":\"0123456789abcdef\"}}"}
+{"case":"grants at version 13","from":"connector","line":"{\"grants\":{}}"}
+{"case":"grants at version 13","from":"service","line":"{\"grants\":{\"verbs\":[\"show\",\"load\",\"unload\",\"replay\"]}}"}
+{"case":"run at version 13","from":"connector","line":"{\"run\":{}}"}
+{"case":"run at version 13","from":"service","line":"{\"run\":{\"instance\":\"0123456789abcdef\",\"standing\":[],\"ended\":{\"ran\":{\"run\":\"000000000000001d\",\"verb\":\"remove-loop\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"no_loop\"},\"stderr\":\"\",\"stderr_cut\":false}}}}"}
+{"case":"replay","from":"connector","line":"{\"replay\":{\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"session\":\"s-a1.replay-1\",\"go_on\":null,\"elect\":{\"readout\":false,\"surprisal\":true,\"field\":4},\"frames\":2,\"bytes\":26,\"sha256\":\"7336363957c7471cb9bdbf6c0c3ed32f0ee93cb5f0007c7ee0156b241a0ac209\",\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"replay","from":"service","line":"{\"started\":{\"run\":\"000000000000001e\"}}"}
+{"case":"replay","from":"connector","line":"{\"frame\":{\"n\":1,\"length\":19,\"sha256\":\"0d14895441582edeac0087c2e9f2de09b5d9e45b0b22d762b5df6774db9a3dc6\"}}"}
+{"case":"replay","from":"service","line":"{\"fed\":{\"n\":1}}"}
+{"case":"replay","from":"connector","line":"{\"frame\":{\"n\":2,\"length\":7,\"sha256\":\"dd9fc67a5606de84eeefe6df345e60a289f71211db8258967eb18ca774382a62\"}}"}
+{"case":"replay","from":"service","line":"{\"fed\":{\"n\":2}}"}
+{"case":"replay","from":"service","line":"{\"ran\":{\"run\":\"000000000000001e\",\"verb\":\"replay\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"replaying\",\"run\":\"2026-12-30T05:02:41.870Z-a1-fedcba9876543210-replay\",\"session\":\"s-a1.replay-1\",\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"turns\":1},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"replay refused: stream","from":"connector","line":"{\"replay\":{\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"session\":\"s-a1.replay-1\",\"go_on\":null,\"elect\":{\"readout\":false,\"surprisal\":true,\"field\":4},\"frames\":2,\"bytes\":26,\"sha256\":\"7336363957c7471cb9bdbf6c0c3ed32f0ee93cb5f0007c7ee0156b241a0ac209\",\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"replay refused: stream","from":"service","line":"{\"started\":{\"run\":\"000000000000001f\"}}"}
+{"case":"replay refused: stream","from":"connector","line":"{\"frame\":{\"n\":1,\"length\":19,\"sha256\":\"0d14895441582edeac0087c2e9f2de09b5d9e45b0b22d762b5df6774db9a3dc6\"}}"}
+{"case":"replay refused: stream","from":"service","line":"{\"fed\":{\"n\":1}}"}
+{"case":"replay refused: stream","from":"connector","line":"{\"frame\":{\"n\":2,\"length\":7,\"sha256\":\"dd9fc67a5606de84eeefe6df345e60a289f71211db8258967eb18ca774382a62\"}}"}
+{"case":"replay refused: stream","from":"service","line":"{\"fed\":{\"n\":2}}"}
+{"case":"replay refused: stream","from":"service","line":"{\"ran\":{\"run\":\"000000000000001f\",\"verb\":\"replay\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"replay_refused\",\"cause\":\"stream\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"replay refused: go_on","from":"connector","line":"{\"replay\":{\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"session\":\"s-a1.replay-1\",\"go_on\":{\"tools\":\"on\"},\"elect\":{\"readout\":false,\"surprisal\":true,\"field\":4},\"frames\":1,\"bytes\":19,\"sha256\":\"0d14895441582edeac0087c2e9f2de09b5d9e45b0b22d762b5df6774db9a3dc6\",\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"replay refused: go_on","from":"service","line":"{\"started\":{\"run\":\"0000000000000020\"}}"}
+{"case":"replay refused: go_on","from":"connector","line":"{\"frame\":{\"n\":1,\"length\":19,\"sha256\":\"0d14895441582edeac0087c2e9f2de09b5d9e45b0b22d762b5df6774db9a3dc6\"}}"}
+{"case":"replay refused: go_on","from":"service","line":"{\"fed\":{\"n\":1}}"}
+{"case":"replay refused: go_on","from":"service","line":"{\"ran\":{\"run\":\"0000000000000020\",\"verb\":\"replay\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"replay_refused\",\"cause\":\"go_on\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"replay refused: running","from":"connector","line":"{\"replay\":{\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"session\":\"s-a1.replay-1\",\"go_on\":null,\"elect\":{\"readout\":false,\"surprisal\":true,\"field\":4},\"frames\":1,\"bytes\":19,\"sha256\":\"0d14895441582edeac0087c2e9f2de09b5d9e45b0b22d762b5df6774db9a3dc6\",\"principal\":{\"kind\":\"server\"}}}"}
+{"case":"replay refused: running","from":"service","line":"{\"started\":{\"run\":\"0000000000000021\"}}"}
+{"case":"replay refused: running","from":"connector","line":"{\"frame\":{\"n\":1,\"length\":19,\"sha256\":\"0d14895441582edeac0087c2e9f2de09b5d9e45b0b22d762b5df6774db9a3dc6\"}}"}
+{"case":"replay refused: running","from":"service","line":"{\"fed\":{\"n\":1}}"}
+{"case":"replay refused: running","from":"service","line":"{\"ran\":{\"run\":\"0000000000000021\",\"verb\":\"replay\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":1,\"answer\":{\"kind\":\"agent_running\"},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"show while a replay stands","from":"connector","line":"{\"verb\":{\"verb\":\"show\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"show while a replay stands","from":"service","line":"{\"started\":{\"run\":\"0000000000000022\"}}"}
+{"case":"show while a replay stands","from":"service","line":"{\"ran\":{\"run\":\"0000000000000022\",\"verb\":\"show\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"state\",\"state\":\"active\",\"replay\":{\"session\":\"s-a1.replay-1\",\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"turns\":1,\"done\":0,\"outcome\":null}},\"stderr\":\"\",\"stderr_cut\":false}}"}
+{"case":"show while a replay stands","from":"connector","line":"{\"verb\":{\"verb\":\"show\",\"principal\":{\"kind\":\"person\",\"person_id\":\"pe-0123456789abcdef\"}}}"}
+{"case":"show while a replay stands","from":"service","line":"{\"started\":{\"run\":\"0000000000000023\"}}"}
+{"case":"show while a replay stands","from":"service","line":"{\"ran\":{\"run\":\"0000000000000023\",\"verb\":\"show\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"state\",\"state\":\"idle\",\"replay\":{\"session\":\"s-a1.replay-1\",\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"turns\":1,\"done\":1,\"outcome\":{\"kind\":\"certified\"}}},\"stderr\":\"\",\"stderr_cut\":false}}"}

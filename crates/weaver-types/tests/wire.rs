@@ -99,6 +99,7 @@ fn the_boxed_payloads_cross_as_the_payloads_do() {
             wind_down_bound: None,
         })),
         constituents: Vec::new(),
+        replay: None,
     };
     let json = serde_json::to_string(&state).expect("serializes");
     assert_eq!(
@@ -237,6 +238,7 @@ fn the_measurement_splices_and_never_quotes() {
         resident: 64,
         capacity: 4096,
         scale: None,
+        difference: None,
     });
 
     let bytes = serde_json::to_string(&answer).expect("serializes");
@@ -786,6 +788,7 @@ fn the_cause_and_the_constituents_render_as_stated() {
         state: AgentState::Unloaded,
         load: None,
         constituents: Vec::new(),
+        replay: None,
     };
     assert_eq!(
         serde_json::to_string(&bare).unwrap(),
@@ -796,6 +799,7 @@ fn the_cause_and_the_constituents_render_as_stated() {
         state: AgentState::Unloaded,
         load: None,
         constituents: vec![4100, 4101, 4102],
+        replay: None,
     };
     assert_eq!(
         serde_json::to_string(&held).unwrap(),
@@ -1005,6 +1009,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
         acts: None,
         conversations: Vec::new(),
         land_changes: false,
+        replay: None,
     }
 }
 
@@ -1640,13 +1645,15 @@ fn generation_with(unrecovered: Vec<weaver_types::UnrecoveredCall>) -> weaver_ty
         resident: 1,
         capacity: 2,
         scale: None,
+        difference: None,
     }
 }
 
 /// **Two generations at different scales are not equal**, nor two whose
-/// accounts of their invalid bytes differ, and a scale of 0 equals one of
-/// -0 (SCL-2). Perturbation: leave `scale` or `invalid_utf8` out of
-/// `Generation`'s equality and the unequal pairs compare equal.
+/// accounts of their invalid bytes or of their first difference differ, and a
+/// scale of 0 equals one of -0 (SCL-2). Perturbation: leave `scale`,
+/// `invalid_utf8` or `difference` out of `Generation`'s equality and the
+/// unequal pairs compare equal.
 #[test]
 fn a_generations_equality_reads_its_scale_and_its_bytes() {
     let at = |scale| weaver_types::Generation {
@@ -1665,6 +1672,14 @@ fn a_generations_equality_reads_its_scale_and_its_bytes() {
         ..generation_with(vec![])
     };
     assert_ne!(replaced, generation_with(vec![]));
+    let differing = weaver_types::Generation {
+        difference: Some(weaver_types::DifferenceText {
+            recorded: Some("a".into()),
+            recomputed: Some("b".into()),
+        }),
+        ..generation_with(vec![])
+    };
+    assert_ne!(differing, generation_with(vec![]));
 }
 
 #[test]
@@ -1913,6 +1928,107 @@ fn a_seeding_enter_carries_its_prompt_and_no_instruction() {
     let mut bare = sample_enter_payload();
     bare.spu_instruction = None;
     assert!(!bare.well_formed(), "Serving without an instruction");
+}
+
+/// **A replay's stream rides a diagnostic enter alone**
+/// (`weaver-types-Spec` section 4.2), and is absent on the wire where there is
+/// none.
+///
+/// Perturbation: let `well_formed` read no `replay`, and the serving enter
+/// carries one.
+#[test]
+fn a_replay_rides_a_diagnostic_enter_alone() {
+    let bare = serde_json::to_value(sample_enter_payload()).unwrap();
+    assert!(bare.get("replay").is_none(), "{bare}");
+    let mut enter = sample_enter_payload();
+    enter.replay = Some(weaver_types::replay_stream::EnterReplay {
+        source: weaver_types::replay_stream::ReplaySource {
+            session: "s-1".into(),
+            run: "r-1".into(),
+            through: 3,
+        },
+        turns: 3,
+        bytes: 334,
+        sha256: "ab".repeat(32),
+        go_on: None,
+    });
+    assert!(!enter.well_formed(), "a serving enter carries no replay");
+    enter.binding = weaver_types::EnterBinding::Diagnostic;
+    assert!(enter.well_formed());
+    let json = serde_json::to_value(&enter).unwrap();
+    assert_eq!(
+        json["replay"],
+        serde_json::json!({
+            "source": {"session": "s-1", "run": "r-1", "through": 3},
+            "turns": 3, "bytes": 334, "sha256": "ab".repeat(32),
+        })
+    );
+    let back: weaver_types::EnterPayload = serde_json::from_value(json).unwrap();
+    assert_eq!(back, enter);
+}
+
+/// **One that plays on rides a serving enter over a save point**, and lands no
+/// changes file (`weaver-types-Spec` section 4.2). The memfd it names holds
+/// both streams.
+///
+/// Perturbation: drop any of the three from `well_formed`, and its row is
+/// admitted.
+#[test]
+fn a_playing_on_rides_a_serving_enter_over_a_save_point() {
+    use weaver_types::replay_stream::{
+        EnterGoOn, EnterReplay, EnterState, ReplayChange, ReplaySource,
+    };
+    let replay = EnterReplay {
+        source: ReplaySource {
+            session: "s-1".into(),
+            run: "r-1".into(),
+            through: 3,
+        },
+        turns: 3,
+        bytes: 334,
+        sha256: "ab".repeat(32),
+        go_on: Some(EnterGoOn {
+            change: ReplayChange {
+                at: 4,
+                what: "message".into(),
+                from_sha256: None,
+            },
+            state: EnterState {
+                bytes: 100,
+                lines: 4,
+                sequence: 69,
+            },
+        }),
+    };
+    assert_eq!(replay.handed_bytes(), 434);
+    let mut enter = sample_enter_payload();
+    enter.replay = Some(replay);
+    enter.land_changes = false;
+    enter.restore = Some(weaver_types::Lineage {
+        save_point: "ab".repeat(32),
+        run: weaver_types::RunId("r-0".into()),
+        sequence: 5,
+        turn: 1,
+        named_at_restore: true,
+        built_from: None,
+    });
+    assert!(enter.well_formed());
+    let json = serde_json::to_value(&enter).unwrap();
+    assert_eq!(
+        json["replay"]["go_on"],
+        serde_json::json!({"change": {"at": 4, "what": "message", "from_sha256": null}, "state": {"bytes": 100, "lines": 4, "sequence": 69}})
+    );
+    let back: weaver_types::EnterPayload = serde_json::from_value(json).unwrap();
+    assert_eq!(back, enter);
+
+    let mut landing = enter.clone();
+    landing.land_changes = true;
+    assert!(!landing.well_formed(), "a changes file lands under none");
+    let mut empty = enter.clone();
+    empty.restore = None;
+    assert!(!empty.well_formed(), "it stands over a save point");
+    enter.binding = weaver_types::EnterBinding::Diagnostic;
+    assert!(!enter.well_formed(), "it is no diagnostic run");
 }
 
 /// **The laid loops ride a serving enter alone, of their shape**

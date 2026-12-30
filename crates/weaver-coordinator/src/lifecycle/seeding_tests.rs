@@ -46,6 +46,7 @@ pub(super) fn seeding_payload(prompt: &str) -> weaver_types::EnterPayload {
         acts: None,
         conversations: Vec::new(),
         land_changes: false,
+        replay: None,
     }
 }
 
@@ -313,6 +314,7 @@ pub(super) fn seed_carrying(
         entries: memfd,
         schema,
         acts,
+        replay: None,
     };
     let refusal = match harness.enter_handed(payload, Some(sink), handed) {
         Ok(run) => {

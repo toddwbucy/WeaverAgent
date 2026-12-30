@@ -1067,6 +1067,28 @@ The instruments are the tests of `changes.rs`, `changes/keeping.rs` and
 `tests/changes.rs` in this crate, each perturbation named beside its test. The contents
 of the agent's files are a later act's.
 
+### 3.2 An earlier run's lines, from the coordinator
+
+On the operator's rulings of 2026-12-30 on playing on
+(`weaver-admin-operator-contract` section 8.21.1). A load that plays on holds the state
+of an earlier run as it was at a cut. The save point that the run opened on is restored
+as at every load. The run's lines after it, up to the cut, then come from the
+coordinator, announced by `landing` (`weaver-coordinator-state-contract` section 2). The
+trace holds them, as the changes file held them.
+
+- **They land by the code that landed them the first time**, and what the operator's
+  rules and the appends answered then is not held again.
+- **A line that the schema refuses is passed over and not counted**, since it landed
+  nowhere the first time either. The changes file never holds such a line, and a trace
+  does. A part of a declared table is the exception, as in section 4.
+- **Anything else that does not land refuses the load**, by `restored`, and no save
+  point is taken.
+- They are refused where no save point stands, where the load lands or keeps a changes
+  file, and where anything landed before them.
+
+The member writes none of them to the drive. Its instruments are the tests of
+`tests/changes.rs`.
+
 ## 4. The ingest and the serve
 
 The seam's traffic is the contract's `election` opener, its `distillate`

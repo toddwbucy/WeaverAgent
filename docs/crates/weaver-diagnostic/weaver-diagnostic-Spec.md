@@ -237,12 +237,14 @@ ruling of 2026-09-26 that made an answered state-seam ask a serving kind, per
 holdings, and the harness records the answered ask as a `recall` whatever the record's
 mechanism, so a record that could not carry one would refuse the replay's own walk. It
 lands inside the bracket after `replay.opened` and before `replay.identity`, named by
-the holdings' first and last events and their count. The replay's enter records
+the holdings' first and last events and their count. A replay from a page asks no
+member, so it authors none: `replay.identity` names what it was fed. The replay's enter records
 nothing, as it records no load and no prefix, per the same section. It splices the
 serving payload as the other fourteen shared kinds do. The walk reads the source's
 flush and elision since 2026-09-26, and a source's own `recall` since the same day: a
 post-flush request with no recall of the `recall` verb before it refuses at identity on
-a record carrying the kind, per `diagnostic-replay-loop` section 2.
+a record carrying the kind, unless the record's `loop.ask` events show that the loop
+asked for none, per `diagnostic-replay-loop` section 2.
 
 **Setup failure and pre-Ready rollback record nothing**, under harness Spec
 6.1.1 DIAGNOSTIC-SETUP-ROLLBACK. A partial load is cleanup custody rather than an
@@ -289,7 +291,8 @@ granted the loop the elision added the kind with its own argument, above.
 operator's approval of 2026-12-29 of the gate table. A replay raises no gate, so nothing
 crosses one: its `turn.closed` and its `refusal` leave the member out, as the serving
 shape allows, and a source's own exchange IDs are its record's and are not repeated
-here.
+here. **`replay.fed` and `replay.changed` are absent too**: they are a serving run's that
+plays on, and this record has `replay.closed`.
 
 **`residual.column` is carried because the diagnostic binding may ask past the fold**,
 per the operator's ruling of 2026-08-30, `weaver-spu-PRD` section 13.7 as amended, and
@@ -355,6 +358,13 @@ the shape.
         pub model: ModelId,
         pub weights_hash: WeightsHash,
         pub template: TemplateId,
+        pub fed: Option<ReplayFed>,       // its members stand beside the four
+    }
+
+    pub struct ReplayFed {
+        pub replayed_run: String,
+        pub through: u64,
+        pub fed_sha256: String,
     }
 
     pub struct ReplayClosed {
@@ -372,9 +382,19 @@ the shape.
             position: u64,
             recorded: TokenId,
             recomputed: TokenId,
+            recorded_text: Option<String>,
+            recomputed_text: Option<String>,
         },
         Readout { position: u64, layer: u32 },
     }
+
+**A replay's `model.output` and `message.assistant` are the recorded text, and never a
+second answer.** The model is fed each recorded token whatever it would have chosen, so
+the text is the record's also after a difference. **What it chose instead is in
+`replay.closed`**, for the first difference: `recorded` and `recomputed`, the tokens'
+identifiers, and beside them `recorded_text` and `recomputed_text`, as the SPU spelled
+them (`weaver-spu-Spec` section 4.6), absent where a token's bytes alone are no text or
+where there is no token on that side.
 
 **`ReplayOpened` carries only what the load declared, and the provenance rides its
 own kind.** The pass's bracket opens when the run opens, which is before the replay
@@ -389,6 +409,12 @@ checked, not merely read**: a step one that read the holdings and refused them h
 established nothing, so the pass authors no identity event and closes
 `Abandoned`, which is the distinction this kind exists to keep.
 
+**A replay from a page names what it was fed** (`weaver-admin-operator-contract` section
+8.21): `replayed_session` is then the source's session and not the pass's own, and
+beside it stand `replayed_run`, `through`, the last turn that is fed, and `fed_sha256`,
+the sha256 of the stream. A pass whose holdings came by the preload door carries none of
+the three.
+
 **Step one refuses a source whose record does not account for its model's input**,
 as of 2026-09-26 under epic #690. A certification says the recorded path reproduces
 from the recorded input, so a record that cannot say what the model's input was drawn
@@ -396,7 +422,8 @@ from gives it nothing to stand on. Two cases reach step one, per
 `diagnostic-replay-loop` section 2: an open that recorded an
 `identity_prefix_unrecorded` fault, whose opening prefix is missing, and a post-flush
 request with no seat recall before it on a record carrying the `recall` kind, whose
-re-entry's provenance is missing. Each closes `Abandoned` at identity naming what was
+re-entry's provenance is missing. The second is judged by the loop's own asks where the
+record holds them: a loop that asked for no recall there owes none. Each closes `Abandoned` at identity naming what was
 missing, and authors no `replay.identity`, per the paragraph above.
 
 ```graph
@@ -792,7 +819,8 @@ under gate H2. No async runtime and no socket crate in the resolved tree.
   while a refused reading has everything and must still author nothing.
 - An unaccounted input is refused: a source whose open recorded an
   `identity_prefix_unrecorded` fault, and one whose post-flush request has no seat
-  recall before it on a record carrying the kind, each close abandoned at identity,
+  recall before it on a record carrying the kind, the loop's own asks deciding whether
+  one was owed where the record holds them, each close abandoned at identity,
   watched to fail when either refusal is dropped from step one and when a later flush
   goes untracked once one recall has been seen.
 - The prompt seated is the source's: a source whose identity recall names prompts by

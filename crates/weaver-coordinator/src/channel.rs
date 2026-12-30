@@ -501,6 +501,12 @@ impl OrganChannel {
         send_octets(self.end.as_fd(), &self.encode(envelope)?)
     }
 
+    /// **Writes one envelope at once or not at all**, for a sender that may not
+    /// wait on its peer. False where the peer's queue has no room for it.
+    pub(crate) fn send_at_once(&self, envelope: &OrganEnvelope) -> Result<bool, ChannelFault> {
+        managed::try_send(self.end.as_fd(), &self.encode(envelope)?)
+    }
+
     /// Retained management sends use the same encoding.
     pub(crate) fn encode(&self, envelope: &OrganEnvelope) -> Result<Vec<u8>, ChannelFault> {
         let body = serde_json::to_vec(envelope).map_err(|_| ChannelFault::Undecodable)?;

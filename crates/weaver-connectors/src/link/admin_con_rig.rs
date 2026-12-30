@@ -240,6 +240,20 @@ impl Invoker for Service {
         self.invoker.speaks_hold()
     }
 
+    fn speaks_replay(&self) -> bool {
+        self.invoker.speaks_replay()
+    }
+
+    async fn replay(
+        &self,
+        agent: &str,
+        named: &super::replay::Named,
+        bytes: &[u8],
+        principal: &Principal,
+    ) -> Result<VerbOutcome, VerbFault> {
+        Invoker::replay(&self.invoker, agent, named, bytes, principal).await
+    }
+
     async fn held_turn(
         &self,
         agent: &str,
@@ -531,5 +545,6 @@ pub fn prompt_config(server: &FakeServer, trace: &Trace) -> AdminConConfig {
         drain_bound: admin_con::DRAIN_BOUND,
         models_dir: None,
         transfer_pace: Default::default(),
+        replay_waits: Default::default(),
     }
 }

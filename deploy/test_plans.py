@@ -3790,7 +3790,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                           "read-loop", "install-loop", "gate-request", "gate-adopt", "seed", "read-prompt",
                           "list-save-points", "check-model", "lay-schema", "install-state",
                           "release-turn", "refuse-turn", "install-tables", "set-conversation",
-                          "remove-loop"])
+                          "remove-loop", "replay"])
         # **No loop is installed, and the closing lines say so** (the
         # operator's ruling of 2026-12-08): the first loop is built in Weaver
         # Web, and validate follows it, since validate refuses an agent with
@@ -4039,15 +4039,15 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def test_the_connector_role_chooses_the_rules_lines(self):
         # weaver-admin-Spec section 2: the observer's rule grants `show`,
         # `read-loop`, `read-prompt` and `list-save-points`, the operator's
-        # adds the nineteen that change the agent, lay or remove its loop or
+        # adds the twenty that change the agent, lay or remove its loop or
         # its schema, enroll its gate-con, install its state or its tables,
-        # check its model, answer a held turn or set a channel's conversation
-        # as root, each a fixed line (the operator contract sections 2, 8.9,
-        # 8.11, 8.12, 8.13 and 8.16 to 8.19, twenty-three in all). An
+        # check its model, answer a held turn, set a channel's conversation
+        # or replay a run as root, each a fixed line (the operator contract sections 2, 8.9,
+        # 8.11, 8.12, 8.13, 8.16 to 8.19 and 8.21, twenty-four in all). An
         # observer is never granted `seed`, `install-state`, `lay-schema`,
-        # `check-model`, `remove-loop` or any of version 9's four.
+        # `check-model`, `remove-loop`, `replay` or any of version 9's four.
         # Perturbation: ignore --connector-role and the observer gets all
-        # twenty-three.
+        # twenty-four.
         self.env["ALLOW_APPLY_CHECKS"] = "1"
         result = self.create("--connector-role", "observer", "--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -4056,7 +4056,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertNotIn(" check-model m1", self.rule.read_text())
         self.assertNotIn(" install-state m1", self.rule.read_text())
         self.assertNotIn(" lay-schema m1", self.rule.read_text())
-        for line in ("release-turn", "refuse-turn", "install-tables", "set-conversation", "remove-loop"):
+        for line in ("release-turn", "refuse-turn", "install-tables", "set-conversation", "remove-loop", "replay"):
             self.assertNotIn(f" {line} m1", self.rule.read_text())
         self.assertNotIn(" load m1", self.rule.read_text())
         self.assertNotIn(" install-loop m1", self.rule.read_text())

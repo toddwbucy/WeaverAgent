@@ -161,8 +161,8 @@ library of the lock file fetched, since one of them reads the whole graph offlin
 ## 5. What changed since the packages came
 
 These ten rules go beyond `weaver-web-Spec`, or say what it left open (#989, and
-toddwbucy/WeaverWeb#11 for the tenth). None changes a word that a connector and the server
-speak.
+toddwbucy/WeaverWeb#11 for the tenth). None changes a word that a connector and the
+server speak.
 
 1. **A dial that is not admitted reads the config and the key again before the next
    one**, whatever ended it, a refusal's frame of any word among them. A server that
@@ -183,7 +183,8 @@ speak.
    transfer asked in the wait ends `failed` and is not begun.
 6. **An election may name every kind that the tee sends**: the trace's kinds less
    `save_point` and `admin.act`. A test reads them from the agent's source. A trace
-   filter rule may name `reply.ended`, as the agent's own reading of a rule takes it.
+   filter rule may name `reply.ended`, `replay.fed` and `replay.changed`, as the agent's
+   own reading of a rule takes them.
 7. **A line of a read that does not parse, or is past its bound, is admin-con's
    `fault`**: a loop's read, the list of the loops and the prompt's read. A read changes
    nothing, so its outcome is known. A lost connection and a line cut short are still
@@ -197,17 +198,19 @@ speak.
    keeps the lower version for the instance that opened at it. Any other end keeps
    nothing, and the next opening asks again. That is one more dial for each step down.
 9. **The bound of the drain before a verb is held by a test** (`weaver-web-Spec` section
-   7.11). No socket stays readable for as long as that takes, so the drain is written over
-   a trait of the feed's source, and the test gives it a source whose read is always
-   ready. Both of the drain's loops must end at the bound. It changes no behaviour.
+   7.11). No socket stays readable for as long as that takes, so the drain is written
+   over a trait of the feed's source, and the test gives it a source whose read is
+   always ready. Both of the drain's loops must end at the bound. It changes no
+   behaviour.
 10. **The writer's queue holds at most one large frame**, counting the one being written
-    (`weaver-web-Spec` section 7.2). A large frame is an `event` or a `feed`, judged by its
-    kind and never by its length. A trace frame can be near 4 MiB, so a queue of sixteen
-    could hold a verb's answer past its deadline on a slow line. The order of all frames
-    is unchanged, since an answer must not overtake the trace that stands before it. The
-    wait for a large frame's turn has no bound of its own: the writer holds each write to
-    the cadence, and its end ends the wait at once. So in the replay an answer waits behind
-    at most the large frame being written and one more that admin-con's loop had in hand,
-    besides the small frames queued and what the socket holds unsent. The second one is
-    there since that loop reads no ask while a send waits. What goes ahead of an answer by
-    the trace's order is not bounded by this rule.
+    (`weaver-web-Spec` section 7.2). A large frame is an `event` or a `feed`, judged by
+    its kind and never by its length. A trace frame can be near 4 MiB, so a queue of
+    sixteen could hold a verb's answer past its deadline on a slow line. The order of
+    all frames is unchanged, since an answer must not overtake the trace that stands
+    before it. The wait for a large frame's turn has no bound of its own: the writer
+    holds each write to the cadence, and its end ends the wait at once. So in the replay
+    an answer waits behind at most the large frame being written and one more that
+    admin-con's loop had in hand, besides the small frames queued and what the socket
+    holds unsent. The second one is there since that loop reads no ask while a send
+    waits. What goes ahead of an answer by the trace's order is not bounded by this
+    rule.

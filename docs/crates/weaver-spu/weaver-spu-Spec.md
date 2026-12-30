@@ -1752,11 +1752,11 @@ sequence** for exactly this reach: the re-establishing mechanism needs the token
 re-decodes, the identity prefix alone stopped sufficing when the cut became the ask's,
 and the retention is bounded by the capacity the load resolved. **A flush that cuts
 nothing**, its kept length the resident count, does nothing under either mechanism.
-**The registry entry the artifact resolves to declares which it is** and the decode path reads that entry's
-declaration rather than inferring it from a version string, so two architectures in one
-lineage can flush differently, as qwen2 and qwen35 do. Review's by non-purchase, an
-entry declaring each way being two fixtures and one assertion about the resident length
-after the flush.
+**The registry entry the artifact resolves to declares which it is** and the decode path
+reads that entry's declaration rather than inferring it from a version string, so two
+architectures in one lineage can flush differently, as qwen2 and qwen35 do. Review's by
+non-purchase, an entry declaring each way being two fixtures and one assertion about the
+resident length after the flush.
 
 **A flush cuts one context, named by its scale** (the adapter scale amendment, SCL-2
 and SCL-3). `Flush` carries `scale`, `null` naming the declared scale's context, and a
@@ -1919,6 +1919,13 @@ operator's approval of 2026-12-24. The record holds a render's string and not th
 section 5 tokenizes by, so the string alone does not say how a marker spelled in it was
 read. The re-feed therefore carries the `input_tokens` the generation's
 `model.measurement` recorded, beside the string.
+
+**Where a token of the replay is not the record's, the answer spells the first pair**
+(`difference`, `weaver-types-Spec` section 4.4): the recorded token's text and the
+recomputed one's, each token decoded alone. The input is searched before the draws, by
+the floor's `first_difference`, which the harness closes the replay by. A side is absent
+where its list had ended, or where the token's bytes alone are not UTF-8, a part of a
+character and no text. It is judged by nothing and changes nothing of the re-feed.
 
 **The SPU appends its own tokenizer's answer and never the carried list.** It takes
 these steps:
@@ -3951,12 +3958,11 @@ one engine.**
   the two engines.
 - The record names the engine. The `engine` block carries
   `build.ggml_version` and `build.ggml_commit` (section 3.1.1).
-- The replay's input identity (`diagnostic-replay-loop` section 3, step 1)
-  does not judge them yet. A record drawn under one engine and re-fed under
-  another can fail its null replay at the first position whose selected
-  token differs, and the failure names the run, not the engine.
-- **Until input identity judges the engine block, a re-feed certifies only
-  under the engine its record names.**
+- The replay's input identity (`diagnostic-replay-loop` section 3, step 1) judges the
+  engine by its name, version and commit at the first re-fed answer. A record drawn
+  under another engine is abandoned there, naming both, and is no divergence. A re-feed
+  certifies only under the engine its record names. A record that names none is not
+  judged on it.
 
 **Each token that becomes resident enters the window once, in every
 drive.** A window of `repetition_window` tokens holds that many resident
