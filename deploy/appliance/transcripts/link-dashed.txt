@@ -1,5 +1,5 @@
-## link-escaped
-## The agent's name holds a -: its instance is named by systemd-escape.
+## link-dashed
+## The agent's name holds a -: its instance is the name as written.
 
 
 Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.

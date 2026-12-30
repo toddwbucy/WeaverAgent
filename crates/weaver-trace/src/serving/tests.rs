@@ -109,7 +109,7 @@ pub(super) fn line(kind: Kind, channel: Channel, origin: Origin, payload: &str) 
         "\"turn\":\"t-1\","
     };
     format!(
-        "{{\"session\":\"s-1\",\"run\":\"r-1\",{turn}\"sequence\":\"7\",\"kind\":\"{}\",\"channel\":\"{}\",\"origin\":\"{}\",\"subsystem\":\"harness\",\"wall_ms\":1,\"monotonic_ns\":\"9007199254740993\",\"payload\":{payload}}}\n",
+        "{{\"session\":\"s-1\",\"run\":\"r-1\",{turn}\"sequence\":\"7\",\"kind\":\"{}\",\"channel\":\"{}\",\"origin\":\"{}\",\"subsystem\":\"coordinator\",\"wall_ms\":1,\"monotonic_ns\":\"9007199254740993\",\"payload\":{payload}}}\n",
         kind.as_str(),
         channel.as_str(),
         origin.as_str(),
@@ -723,4 +723,25 @@ fn head_is_untapped_and_failure_or_explicit_stop_is_terminal() {
     );
     assert_eq!(failed.tap(&source(), &input), TapOutcome::Stopped);
     assert_eq!(failed.tap(&source(), &head), TapOutcome::Stopped);
+}
+
+/// Old records hold `harness` and new ones `coordinator`: the reader takes
+/// both and no third word.
+///
+/// Perturbation: drop either word from the list in `Record::parse`, and this
+/// fails.
+#[test]
+fn a_record_of_either_coordinator_word_is_read_and_a_third_is_refused() {
+    let new = line(Kind::MessageUser, Channel::Input, Origin::Operator, "{}");
+    for (word, read) in [("coordinator", true), ("harness", true), ("loop", false)] {
+        let spelled = new.replace(
+            "\"subsystem\":\"coordinator\"",
+            &format!("\"subsystem\":\"{word}\""),
+        );
+        assert_eq!(
+            super::record::Record::parse(&source(), &spelled).is_ok(),
+            read,
+            "{word}"
+        );
+    }
 }

@@ -647,7 +647,7 @@ fn a_part_refused_at_landing_refuses_every_later_snapshot() {
         let line = format!(
             concat!(
                 r#"{{"session":"s-1","run":"r-1","kind":"state.write","#,
-                r#""sequence":"{}","subsystem":"harness","wall_ms":1,"monotonic_ns":"1","#,
+                r#""sequence":"{}","subsystem":"coordinator","wall_ms":1,"monotonic_ns":"1","#,
                 r#""payload":{{"key":"{}","value":{}}}}}"#
             ),
             sequence, key, value
@@ -1149,7 +1149,7 @@ fn explicit_empty_keys_and_paths_remain_elections() {
 fn a_distillate_crosses_from_tee_to_row() {
     let line = concat!(
         r#"{"session":"alpha-1","run":"r-1","turn":"t-1","kind":"turn.closed","#,
-        r#""sequence":"7","subsystem":"harness","wall_ms":1,"monotonic_ns":"2","#,
+        r#""sequence":"7","subsystem":"coordinator","wall_ms":1,"monotonic_ns":"2","#,
         r#""payload":{"close":"clean"}}"#
     );
     let election = weaver_trace::Election {
@@ -1205,7 +1205,7 @@ fn a_written_value_reads_back_through_the_member_byte_for_byte() {
         let line = format!(
             concat!(
                 r#"{{"session":"s-1","run":"r-1","turn":"t-1","kind":"state.write","#,
-                r#""sequence":"{}","subsystem":"harness","wall_ms":1,"monotonic_ns":"1","#,
+                r#""sequence":"{}","subsystem":"coordinator","wall_ms":1,"monotonic_ns":"1","#,
                 r#""payload":{{"key":"plan","value":{}}}}}"#
             ),
             sequence, value

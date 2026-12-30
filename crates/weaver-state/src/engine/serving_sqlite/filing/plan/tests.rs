@@ -487,7 +487,7 @@ fn reviewed_close_requires_exact_setup_work_pair_and_fixed_frontier() {
     let ended = PairEnded {
         call_id: start.call_id.clone(),
         execution: Some(weaver_types::ExchangeId {
-            opener: weaver_types::Opener::Harness,
+            opener: weaver_types::Opener::Coordinator,
             ordinal: 1,
         }),
         fate: TerminalPairFate::Completed,
@@ -1028,7 +1028,7 @@ fn reviewed_close_refuses_mismatched_setup_work_and_nonresult_outcome() {
         let ended = PairEnded {
             call_id: start.call_id.clone(),
             execution: Some(weaver_types::ExchangeId {
-                opener: weaver_types::Opener::Harness,
+                opener: weaver_types::Opener::Coordinator,
                 ordinal: 1,
             }),
             fate: TerminalPairFate::Completed,

@@ -24,7 +24,7 @@ use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 use std::os::unix::process::CommandExt;
 use std::path::{Path, PathBuf};
 
-use weaver_coordinator::{Harness, OrganBinaries, Outcome, bind_coordination};
+use weaver_coordinator::{Coordinator, OrganBinaries, Outcome, bind_coordination};
 use weaver_types::{
     ExchangeId, LifecycleAnswer, LifecycleDirective, MAX_ENVELOPE_BYTES, Opener, OrganEnvelope,
     Payload, Position,
@@ -330,7 +330,7 @@ fn compose(
     let socket = scratch.0.join("coordination.sock");
     let listener = bind_coordination(&socket).expect("bind");
     let serving = std::thread::spawn(move || {
-        let harness = Harness::listen(
+        let harness = Coordinator::listen(
             listener,
             OrganBinaries {
                 loop_launch: None,

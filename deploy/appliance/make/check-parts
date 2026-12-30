@@ -4,7 +4,7 @@
 # ours. A machine that is not that is refused, never handled (deploy/appliance/README.md).
 #
 # check-parts: reads a machine being made by hand against the appliance's list of parts,
-# and changes nothing. One line for each part, A1 to I11, and for each item of list 2, 2.1 to 2.25:
+# and changes nothing. One line for each part, A1 to I13, and for each item of list 2, 2.1 to 2.25:
 #
 #   ok        the part stands as the list says
 #   missing   the part is not there, or not as the list says, and what is wrong
@@ -39,12 +39,14 @@ if [ -n "$R" ] && [ ! -d "$R" ]; then
 fi
 ROOTED=${R:-/}
 SCRATCH=${MAKE_SCRATCH:-/run}
-# WEAVER_WEB_UNITS names the folder that holds the connectors' three units as WeaverWeb
-# renders them at the connectors' commit. They are WeaverWeb's files and this repository
-# carries no copy, so I6 compares the laid units with that folder's, and is missing where
-# it names none.
-UNITS=${WEAVER_WEB_UNITS:-}
-UNITS=${UNITS%/}
+# The connectors' programs and units came with the stack's set, and the install wrote each
+# one's sha256 and path in the stack's record. F1 and I6 read the files against it.
+CONNECTORS=/etc/weaver/stack/connectors
+# as_laid PATH: 0 where PATH has the digest that record gives it
+as_laid() {
+    local h
+    h=$(sha256sum <"$R$1" 2>/dev/null) && grep -qxF -- "${h%% *} $1" "$R$CONNECTORS" 2>/dev/null
+}
 # The starting account, by the operator's ruling of 2026-11-25: weaver, a person's account
 # with sudo through wheel.
 STARTING=weaver
@@ -420,7 +422,11 @@ report E
 
 # ------------------------------------------------------------------ Part F
 owned /opt/weaver-web/bin/gate-con root 755 file; owned /opt/weaver-web/bin/admin-con root 755 file
-report F1 "their digests are for the person to set against the ones recorded at their making"
+[ -s "$R$CONNECTORS" ] || M+=("the stack's record of the connectors, $CONNECTORS")
+for u in gate-con admin-con; do
+    [ ! -s "$R$CONNECTORS" ] || [ ! -f "$R/opt/weaver-web/bin/$u" ] || as_laid "/opt/weaver-web/bin/$u" || M+=("/opt/weaver-web/bin/$u, as the install laid it")
+done
+report F1 "each as the install laid it"
 owned /opt/weaver-appliance/bin/weaver-survey root 755 file
 if [ -f "$R/opt/weaver-appliance/bin/weaver-survey" ] && [ "$(head -c 2 -- "$R/opt/weaver-appliance/bin/weaver-survey")" != '#!' ]; then
     M+=("the survey, starting with #!")
@@ -609,21 +615,19 @@ APPLIANCE_NAME=weaver-appliance
 h=$(head -n 1 -- "$R/etc/hostname" 2>/dev/null)
 [ "$h" = "$APPLIANCE_NAME" ] || M+=("the hostname $APPLIANCE_NAME, not ${h:-nothing}")
 report I5 "rests on a lean, not a ruling"
-# I6: the connectors' units, each rendered from WeaverWeb's template at the connectors'
-# commit and laid with no instance enabled. admin-con's: the walk enables the agent's
+# I6: the connectors' units, each as the install laid it and with no instance enabled. admin-con's: the walk enables the agent's
 # instance after the pairing (the note of 2026-11-28: the walk starts admin-con
 # alone). gate-con's two: create-agent.sh enables the agent's .path instance when the agent
 # is made, where the template stands, and the .path starts the service when gate-con's
 # config appears at the loop's install (the ruling of 2026-12-01, K2).
-if [ -z "$UNITS" ] || [ ! -d "$UNITS" ]; then M+=("the connectors' units as WeaverWeb renders them, in a folder WEAVER_WEB_UNITS names"); fi
+[ -s "$R$CONNECTORS" ] || M+=("the stack's record of the connectors, $CONNECTORS")
 for u in weaver-web-admin-con@.service weaver-web-gate-con@.path weaver-web-gate-con@.service; do
     owned "/etc/systemd/system/$u" root 644 file
-    if [ -n "$UNITS" ] && [ -d "$UNITS" ] && [ -f "$R/etc/systemd/system/$u" ] && ! cmp -s -- "$R/etc/systemd/system/$u" "$UNITS/$u"; then M+=("/etc/systemd/system/$u, the same as WeaverWeb's render of $u"); fi
+    [ ! -s "$R$CONNECTORS" ] || [ ! -f "$R/etc/systemd/system/$u" ] || as_laid "/etc/systemd/system/$u" || M+=("/etc/systemd/system/$u, as the install laid it")
 done
 # What the walk rests on in admin-con's unit: admin-con runs as its account, in its group,
-# on the config the walk lays for the agent, the instance unescaped (%I), so an agent's
-# name is the config's folder as given. The unit is WeaverWeb's render, laid byte for byte
-# (above), so it is read in the plain spelling alone: one assignment of each key, at a
+# on the config the walk lays for the agent, the instance as written (%i), so an agent's
+# name is the config's folder as given. The unit is the install's own (above), so it is read in the plain spelling alone: one assignment of each key, at a
 # line's start in a [Service] section, the command with no prefix, and no line continued.
 # A render spelled otherwise is missing here, and nothing beside the file may change how
 # systemd runs it.
@@ -635,8 +639,8 @@ if [ -f "$R$au" ] && [ ! -L "$R$au" ]; then
     one() { [ "$(grep -cE "^[[:space:]]*$1[[:space:]]*=" <<<"$svc")" = 1 ] && grep -qxE -- "$2" <<<"$svc"; }
     one User 'User=weaver-admincon' || M+=("admin-con's unit running it as weaver-admincon")
     one Group 'Group=weaver-admincon' || M+=("admin-con's unit running it in the group weaver-admincon")
-    one ExecStart 'ExecStart=/[^ ]+ (.* )?--config /etc/weaver-web/connectors/%I/admin/admin-con\.toml( .*)?' \
-        || M+=("admin-con's unit reading the config at /etc/weaver-web/connectors/%I/admin/admin-con.toml, where the walk lays it")
+    one ExecStart 'ExecStart=/[^ ]+ (.* )?--config /etc/weaver-web/connectors/%i/admin/admin-con\.toml( .*)?' \
+        || M+=("admin-con's unit reading the config at /etc/weaver-web/connectors/%i/admin/admin-con.toml, where the walk lays it")
     ! grep -qE '^[[:space:]]*DynamicUser[[:space:]]*=' -- "$R$au" || M+=("admin-con's unit with no DynamicUser")
     ! grep -qE '\\[[:space:]]*$' -- "$R$au" || M+=("admin-con's unit with no line continued")
 fi
@@ -763,6 +767,50 @@ if ! lacking systemctl "whether the weaver-admin service's units are enabled and
     done
 fi
 report I11 "$([ "$RUNNING" = 1 ] && echo "both enabled and active" || echo "both enabled. Whether they are active is read on the running machine alone")"
+# I12: the audit log goes on where its disk is full. Fedora's own setting suspends auditd,
+# and nothing wakes it after that (weaver-admin-Spec section 12.7). auditd takes a setting's
+# name and value in any case, and the last line of one name. It wants a space on each side of
+# the equal sign and does not start on a line without them.
+ac=/etc/audit/auditd.conf
+if ! rootonly I12 "the folder of auditd's settings is root's alone"; then
+    if [ ! -f "$R$ac" ]; then
+        M+=("the file $ac")
+    else
+        l=$(grep -vnE '^[[:space:]]*(#|$)' "$R$ac" | grep -vE '^[0-9]+:[[:space:]]*[^[:space:]=]+[[:space:]]+=[[:space:]]' | head -n 1)
+        [ -z "$l" ] || M+=("$ac as auditd reads it, a space on each side of the equal sign, not line $l")
+        for k in admin_space_left_action disk_full_action; do
+            v=$(sed -n "s/^[[:space:]]*${k}[[:space:]][[:space:]]*=[[:space:]][[:space:]]*\([^[:space:]]*\).*/\1/Ip" "$R$ac" | tail -n 1)
+            [ "${v,,}" = rotate ] || M+=("$k = rotate in $ac, not ${v:-nothing}")
+        done
+    fi
+    report I12
+fi
+# I13: the agent's SELinux module stands loaded, and what the install laid has its labels
+# (weaver-admin-Spec section 12). Read from the root's own files, since semodule and
+# restorecon take the policy of the machine that runs them: the module in the root's store,
+# and the labels that its loaded list gives our programs. A program with another label starts
+# in the domain of whoever starts it. A file moved from a temporary folder keeps that
+# folder's label, which a library must not have.
+sm=/var/lib/selinux/targeted/active/modules fc=/etc/selinux/targeted/contexts/files/file_contexts
+# labelled DIR: "TYPE PATH" for DIR and every name beneath it, PATH as the machine names it
+labelled() { [ ! -e "$R$1" ] || find "$R$1" -exec stat -c '%C %n' -- {} + 2>/dev/null | awk -v r="$R" '{ c = $1; sub(/^[^ ]* /, ""); n = split(c, f, ":"); print (n > 2 ? f[3] : "no-label"), substr($0, length(r) + 1) }'; }
+if [ "$sel" = disabled ]; then
+    line I13 waits "SELinux is off in its config, so the install loaded no module"
+elif ! rootonly I13 "the folder of SELinux's modules is root's alone"; then
+    { compgen -G "$R$sm/[0-9]*/weaver/cil" >/dev/null && [ ! -e "$R$sm/disabled/weaver" ]; } || M+=("the SELinux module weaver, loaded")
+    want=$(awk '{ p = $1; gsub(/\\/, "", p) } p ~ /^\/opt\/weaver(-web)?\/bin\/[A-Za-z-]+$/ { split($NF, f, ":"); print f[3], p }' "$R$fc" 2>/dev/null)
+    have=$(labelled /opt/weaver; labelled /opt/weaver-web)
+    for sp in weaver/bin/{worker,weaver-admin,weaver-gate,weaver-spu,weaver-state,weaver-loop-launch,weaver-admin-service,weaver-runner,busybox} weaver-web/bin/{gate-con,admin-con}; do
+        sw=$(awk -v p="/opt/$sp" '$2 == p { print $1; exit }' <<<"$want"); sh=$(awk -v p="/opt/$sp" '$2 == p { print $1; exit }' <<<"$have")
+        if [ -z "$sw" ]; then M+=("a label for /opt/$sp in the loaded policy")
+        elif [ -n "$sh" ] && [ "$sh" != "$sw" ]; then M+=("/opt/$sp with the label $sw, not $sh"); fi
+    done
+    l=$(awk '$1 ~ /(tmp|unlabeled|user_home|default)_t$|^no-label$/ { print $2 " with the label " $1; exit }' <<<"$have")
+    [ -z "$l" ] || M+=("every name under /opt/weaver and /opt/weaver-web with a label of its place, not $l")
+    l=$(labelled /etc/weaver | awk '$1 != "weaver_conf_t" { print $2 " with the label " $1; exit }')
+    [ -z "$l" ] || M+=("every name under /etc/weaver with the label weaver_conf_t, not $l")
+    report I13
+fi
 
 # ------------------------------------------------------------------ List 2
 # 2.1: the machine identity is an empty file, root's, 0444 (part H5). An empty file is no

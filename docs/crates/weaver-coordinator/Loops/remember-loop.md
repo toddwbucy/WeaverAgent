@@ -125,9 +125,9 @@ more tables and three more queries. A schema is laid once and is never replaced
 The loop asks `search_said` alone. Its `caller` parameter changes no row: it records
 who asked.
 
-`search_said` leaves out a turn that holds no `loop.ask`. The harness runs one such turn,
-the request for a summary at an unload (`weaver-coordinator-Spec` section 6). No person said
-it, and the loop did not run it.
+`search_said` leaves out a turn that holds no `loop.ask`. The coordinator loop runs one
+such turn, the request for a summary at an unload (`weaver-coordinator-Spec` section 6).
+No person said it, and the loop did not run it.
 
 **The same question counts once.** Where the person's message holds one of the words,
 turns with the very same message are one row, the newest. So a question asked again and

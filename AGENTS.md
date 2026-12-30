@@ -2,13 +2,13 @@
 
 ## Project Structure & Module Organization
 
-This Rust 2024 workspace holds eleven packages under `crates/weaver-*`, the agent of the
-WeaverTools suite. Each crate keeps implementation in `src/` and integration tests in
-`tests/`, with fixtures where needed. `weaver-traits` and `weaver-types` are the floor;
-the harness connects the organs through contracted seams, every one a Unix socket where
-a process line is crossed. The worker and SPU are Rust implementations. An agent's loop
-is a Python file, run as its own process by `loop-runner/`, and `weaver-runner` runs the
-Python the agent writes.
+This Rust 2024 workspace is the agent of the WeaverTools suite. It holds thirteen
+packages under `crates/weaver-*`, eleven of them the agent's. Each crate keeps
+implementation in `src/` and integration tests in `tests/`, with fixtures where needed.
+`weaver-traits` and `weaver-types` are the floor; the harness connects the organs
+through contracted seams, every one a Unix socket where a process line is crossed. The
+worker and SPU are Rust implementations. An agent's loop is a Python file, run as its
+own process by `loop-runner/`, and `weaver-runner` runs the Python the agent writes.
 
 `docs/crates/` holds crate PRDs, Specs, and contracts. `process/` holds the working
 rules and the lock gate; `deploy/` holds the install scripts and their two guides. Read
@@ -17,7 +17,8 @@ follow merged Specs, and where code and a Spec disagree the change decides which
 wrong and fixes it in the same PR. `CLAUDE.md` carries the rest and is the fuller guide.
 
 The analytical tools and the web frontend live in sibling repositories
-(`toddwbucy/WeaverAnalysis`, `toddwbucy/WeaverWeb`) and never link a crate here.
+(`toddwbucy/WeaverAnalysis`, `toddwbucy/WeaverWeb`) and never link a crate
+here but `weaver-link` and `weaver-connectors`, which WeaverWeb links.
 
 ## Build, Test, and Development Commands
 

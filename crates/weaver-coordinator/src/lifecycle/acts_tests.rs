@@ -341,7 +341,7 @@ fn a_sink_that_does_not_take_the_acts_refuses_after_load() {
     assert_eq!(ACTS_DRAIN_BOUND, std::time::Duration::from_secs(10));
     let form = canonical(&two());
     let dir = crate::scratch::dir(format!("weaver-acts-stalled-{}", std::process::id()));
-    let harness = Harness {
+    let harness = Coordinator {
         coordination: crate::channel::bind_coordination(&dir.join("coordination.sock"))
             .expect("bind"),
         organs: OrganBinaries {

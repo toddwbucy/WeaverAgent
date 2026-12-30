@@ -44,7 +44,7 @@ fn scratch_file(tag: &str) -> std::fs::File {
 fn fault(author: &Author, record: &mut Record) -> Result<Sequence, RecordFailure> {
     author.author_fault(
         record,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
     )
@@ -124,7 +124,7 @@ fn a_refusal_on_submit_is_latched_with_the_writer_sound() {
     let refused = author.author(
         &mut record,
         Kind::ClassifyRequest,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         Some(weaver_trace::Payload::ClassifyRequest(
             weaver_trace::ClassifyAsk {
@@ -184,7 +184,7 @@ fn an_unrecovered_call_reaches_the_diagnostic_record() {
         .author(
             &mut record,
             Kind::TurnStarted,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             Some(&turn),
             None,
         )

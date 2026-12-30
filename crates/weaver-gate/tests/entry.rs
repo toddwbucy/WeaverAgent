@@ -570,7 +570,7 @@ fn a_raise_with_the_grant_and_its_cgroup_at_5_installs_the_dial() {
     let call = |ordinal: u64, name: &str| {
         let execution = weaver_types::OrganEnvelope {
             exchange: weaver_types::ExchangeId {
-                opener: weaver_types::Opener::Harness,
+                opener: weaver_types::Opener::Coordinator,
                 ordinal,
             },
             position: weaver_types::Position::Open,

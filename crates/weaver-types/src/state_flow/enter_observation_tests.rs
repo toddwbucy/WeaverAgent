@@ -152,7 +152,7 @@ fn replacement_observation_rejects_missing_mixed_or_impossible_facts() {
                 v["payload"]["body"].as_object_mut().unwrap().remove("load");
             }
             "unloaded-load" => v["payload"]["body"]["state"] = json!("unloaded"),
-            "opener" => v["exchange"]["opener"] = json!("harness"),
+            "opener" => v["exchange"]["opener"] = json!("coordinator"),
             "position" => v["position"] = json!("open"),
             "unknown-envelope" => v["extra"] = json!(false),
             _ => unreachable!(),

@@ -406,7 +406,7 @@ fn close_report(
         .author(
             &mut run.recorder,
             Kind::ReplyEnded,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::ReplyEnded(weaver_trace::ReplyEnded {
                 exchange: reply,
@@ -450,7 +450,7 @@ fn reply_never_sent(run: &mut Run, exchange: &ExchangeId, turns_before: u64) {
     let _ = run.author.author(
         &mut run.recorder,
         Kind::ReplyEnded,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         Some(Payload::ReplyEnded(weaver_trace::ReplyEnded {
             exchange,
@@ -1251,7 +1251,7 @@ fn record_admin_acts(
             eprintln!(
                 "{}",
                 serde_json::json!({
-                    "organ": "harness",
+                    "organ": "coordinator",
                     "refusal": "admin-acts-undrained",
                     "queued": queued,
                 })
@@ -1286,7 +1286,7 @@ fn offered_schemas(run: &Run) -> Vec<String> {
 
 /// The hub. Adopts the coordination end the unit's declared open delivered,
 /// performs the worker's hygiene as sets and not checks, and serves loop 0.
-pub struct Harness {
+pub struct Coordinator {
     coordination: CoordinationListener,
     organs: OrganBinaries,
     parameters: OrganParameters,
@@ -1297,9 +1297,9 @@ pub struct Harness {
     composer: Option<weaver_trace::LoopIdentity>,
 }
 
-impl Harness {
+impl Coordinator {
     /// The crate's one constructor. There is no second path: the fields are
-    /// private and no other function returns a `Harness`.
+    /// private and no other function returns a `Coordinator`.
     ///
     /// The hygiene is two sets, not two checks: a check that finds the flag
     /// wrong and reports leaves the descriptor inheritable and the process
@@ -1312,7 +1312,7 @@ impl Harness {
         parameters: OrganParameters,
     ) -> Result<Self, AdoptionFault> {
         clear_dumpable()?;
-        Ok(Harness {
+        Ok(Coordinator {
             coordination,
             organs,
             parameters,
@@ -1707,13 +1707,13 @@ impl Harness {
                     // An incomplete prompt does not cross the seam: the hole
                     // becomes the fault event and the turn does not run.
                     let account = format!(
-                        "{{\"organ\":\"harness\",\"undecodable-message-records\":{}}}",
+                        "{{\"organ\":\"coordinator\",\"undecodable-message-records\":{}}}",
                         prompt.undecodable
                     );
                     // Latched on a failure (#116), read before the dialer is answered.
                     let _ = run.author.author_fault(
                         &mut run.recorder,
-                        Subsystem::Harness,
+                        Subsystem::Coordinator,
                         None,
                         &crate::authorship::harness_report(
                             weaver_types::FaultCase::MessageRecordUndecodable,
@@ -1941,7 +1941,7 @@ impl Harness {
             let _ = run.author.author(
                 &mut run.recorder,
                 Kind::ReplyEnded,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 None,
                 Some(Payload::ReplyEnded(weaver_trace::ReplyEnded {
                     exchange,
@@ -2127,11 +2127,11 @@ impl Harness {
                 crate::flow::FlowLine::Hold => run.service_held = true,
                 crate::flow::FlowLine::Go => run.service_held = false,
                 crate::flow::FlowLine::Stray(text) => {
-                    let account = serde_json::json!({"organ": "harness", "flow_line": text});
+                    let account = serde_json::json!({"organ": "coordinator", "flow_line": text});
                     // Latched on a failure (#116), read just below.
                     let _ = run.author.author_fault(
                         &mut run.recorder,
-                        Subsystem::Harness,
+                        Subsystem::Coordinator,
                         run.turn_in_flight.as_ref(),
                         &crate::authorship::harness_report(
                             weaver_types::FaultCase::MessageRecordUndecodable,
@@ -2189,7 +2189,7 @@ impl Harness {
                 run.author
                     .author_fault(
                         &mut run.recorder,
-                        Subsystem::Harness,
+                        Subsystem::Coordinator,
                         run.turn_in_flight.clone().as_ref(),
                         &crate::authorship::harness_report(
                             weaver_types::FaultCase::OrganDeathObserved,
@@ -2589,7 +2589,7 @@ impl Harness {
             };
             let turn = run.turn_in_flight.clone();
             let mut account = serde_json::json!({
-                "organ": "harness",
+                "organ": "coordinator",
                 "service-ended": format!("{fault:?}"),
             });
             // **The dead organ's last word rides the account**, per
@@ -2619,7 +2619,7 @@ impl Harness {
             // to end.
             let _ = run.author.author_fault(
                 &mut run.recorder,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 turn.as_ref(),
                 &crate::authorship::harness_report(case, &account),
             );
@@ -2851,7 +2851,7 @@ impl Harness {
                         let _ = run.author.author(
                             &mut run.recorder,
                             Kind::TurnClosed,
-                            Subsystem::Harness,
+                            Subsystem::Coordinator,
                             Some(&turn),
                             Some(Payload::TurnClosed(weaver_trace::TurnClosed {
                                 close: TurnClose::Stopped {
@@ -2973,7 +2973,7 @@ impl Harness {
                     Err(why) => {
                         eprintln!(
                             "{}",
-                            serde_json::json!({"organ": "harness", "refusal": "admin-acts", "why": why})
+                            serde_json::json!({"organ": "coordinator", "refusal": "admin-acts", "why": why})
                         );
                         return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
                     }
@@ -3006,7 +3006,7 @@ impl Harness {
                     Err(why) => {
                         eprintln!(
                             "{}",
-                            serde_json::json!({"organ": "harness", "refusal": "laid-schema", "why": why})
+                            serde_json::json!({"organ": "coordinator", "refusal": "laid-schema", "why": why})
                         );
                         return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
                     }
@@ -3032,7 +3032,7 @@ impl Harness {
             );
             eprintln!(
                 "{}",
-                serde_json::json!({"organ": "harness", "refusal": "rule-kind", "why": why})
+                serde_json::json!({"organ": "coordinator", "refusal": "rule-kind", "why": why})
             );
             return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
         }
@@ -3068,7 +3068,7 @@ impl Harness {
             if let Some(why) = why {
                 eprintln!(
                     "{}",
-                    serde_json::json!({"organ": "harness", "refusal": "seeding-tables", "why": why})
+                    serde_json::json!({"organ": "coordinator", "refusal": "seeding-tables", "why": why})
                 );
                 return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
             }
@@ -3105,7 +3105,7 @@ impl Harness {
             if let Some(why) = why {
                 eprintln!(
                     "{}",
-                    serde_json::json!({"organ": "harness", "refusal": "seeding-prompt", "why": why})
+                    serde_json::json!({"organ": "coordinator", "refusal": "seeding-prompt", "why": why})
                 );
                 return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
             }
@@ -3178,7 +3178,7 @@ impl Harness {
                     Err(why) => {
                         eprintln!(
                             "{}",
-                            serde_json::json!({"organ": "harness", "refusal": "seeding-entries", "why": why})
+                            serde_json::json!({"organ": "coordinator", "refusal": "seeding-entries", "why": why})
                         );
                         return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
                     }
@@ -3555,7 +3555,7 @@ impl Harness {
                 eprintln!(
                     "{}",
                     serde_json::json!({
-                        "organ": "harness",
+                        "organ": "coordinator",
                         "refusal": "restored-disagrees",
                         "why": why,
                     })
@@ -3573,7 +3573,7 @@ impl Harness {
                 eprintln!(
                     "{}",
                     serde_json::json!({
-                        "organ": "harness",
+                        "organ": "coordinator",
                         "refusal": "restored-disagrees",
                         "why": "the member landed changes the enter did not ask for",
                     })
@@ -3612,7 +3612,7 @@ impl Harness {
                 .author(
                     &mut recorder,
                     Kind::Load,
-                    Subsystem::Harness,
+                    Subsystem::Coordinator,
                     None,
                     Some(Payload::Elections(Box::new(elections))),
                 )
@@ -3807,7 +3807,7 @@ impl Harness {
                         eprintln!(
                             "{}",
                             serde_json::json!({
-                                "organ": "harness",
+                                "organ": "coordinator",
                                 "refusal": "seeding-door",
                                 "why": format!("{} {}", unlicensed.role, unlicensed.block),
                             })
@@ -3845,7 +3845,7 @@ impl Harness {
                     .author(
                         &mut run.recorder,
                         weaver_trace::Kind::StateClear,
-                        weaver_trace::Subsystem::Harness,
+                        weaver_trace::Subsystem::Coordinator,
                         None,
                         Some(weaver_trace::Payload::StateClear(
                             weaver_trace::StateClear { tables: cleared },
@@ -3870,7 +3870,7 @@ impl Harness {
                     let written = run.author.author(
                         &mut run.recorder,
                         weaver_trace::Kind::StateWrite,
-                        weaver_trace::Subsystem::Harness,
+                        weaver_trace::Subsystem::Coordinator,
                         None,
                         Some(weaver_trace::Payload::StateWrite(
                             weaver_trace::StateWrite {
@@ -3914,7 +3914,7 @@ impl Harness {
                         eprintln!(
                             "{}",
                             serde_json::json!({
-                                "organ": "harness",
+                                "organ": "coordinator",
                                 "refusal": "seeding-read-back",
                                 "key": entry.key,
                                 "why": why,
@@ -4105,7 +4105,7 @@ impl Harness {
         } else {
             exchange(
                 &spu.lifecycle,
-                Opener::Harness,
+                Opener::Coordinator,
                 ordinal,
                 weaver_types::RefusingOrgan::Spu,
                 LifecycleDirective::Admit {
@@ -4261,35 +4261,13 @@ impl Harness {
                 pid,
                 last_word: classify_word,
             };
-            // Readiness gates service, per the contract: the seam's first
-            // message is the admission's outcome, and a typed refusal, a
-            // closure, or the bound's expiry refuses the load whole. The
-            // wait is bounded because a child hung mid-admission would
-            // otherwise hold the load forever, and the expiry path kills
-            // before it reaps: a process still loading weights does not
-            // exit on a channel it has not read yet.
-            let ready = if let Some(setup) = setup.as_deref_mut() {
-                let deadline = std::time::Instant::now()
-                    + std::time::Duration::from_millis(CLASSIFY_READY_BOUND_MS);
-                arm.channel
-                    .recv_managed(&mut |fd, events| setup.wait(fd, events, Some(deadline)))
-            } else {
-                arm.channel.recv_reply_within(CLASSIFY_READY_BOUND_MS)
-            };
-            match ready {
-                Ok(crate::channel::ClassifyReply::Answer(weaver_types::LabelAnswer::Ready)) => {
-                    run.classify = Some(arm);
-                }
-                _ => {
-                    if setup.is_some() {
-                        run.classify = Some(arm);
-                        after_load!(run, LifecycleRefusal::NoResidency);
-                    }
-                    drop(arm.channel);
-                    let _ = nix::sys::signal::kill(arm.pid, nix::sys::signal::Signal::SIGKILL);
-                    reap(arm.pid);
-                    after_load!(run, LifecycleRefusal::NoResidency);
-                }
+            if !classifier_stands(
+                &mut run,
+                arm,
+                setup,
+                std::time::Duration::from_millis(CLASSIFY_READY_BOUND_MS),
+            ) {
+                after_load!(run, LifecycleRefusal::NoResidency);
             }
         }
 
@@ -4345,7 +4323,7 @@ impl Harness {
         run.gate_ordinal += 1;
         if let Err(refusal) = exchange(
             &gate,
-            Opener::Harness,
+            Opener::Coordinator,
             run.gate_ordinal,
             weaver_types::RefusingOrgan::Gate,
             raise,
@@ -4431,14 +4409,14 @@ impl Harness {
                 // context and nowhere else.
                 if prompt.undecodable > 0 {
                     let account = format!(
-                        "{{\"organ\":\"harness\",\"undecodable-message-records\":{}}}",
+                        "{{\"organ\":\"coordinator\",\"undecodable-message-records\":{}}}",
                         prompt.undecodable
                     );
                     let turn = run.turn_in_flight.clone();
                     // Latched on a failure (#116), read at the serve loop's next wake.
                     let _ = run.author.author_fault(
                         &mut run.recorder,
-                        Subsystem::Harness,
+                        Subsystem::Coordinator,
                         turn.as_ref(),
                         &crate::authorship::harness_report(
                             weaver_types::FaultCase::MessageRecordUndecodable,
@@ -4575,6 +4553,118 @@ fn leave(
     leave_after(run, cause, forced, None, lowered, shared)
 }
 
+/// **The classifier's readiness gates service**, per the classify contract:
+/// the seam's first message is the admission's outcome, and a typed refusal, a
+/// closure, or the bound's expiry refuses the load whole. The wait is bounded
+/// because a child hung mid-admission would otherwise hold the load forever,
+/// and the expiry path kills before it reaps: a process still loading weights
+/// does not exit on a channel it has not read yet. **One that does not stand
+/// names itself on the record** (#995), since the load's refusal says neither
+/// that it was the classifier nor why. A diagnostic setup keeps the child in
+/// the run, for its rollback to end.
+fn classifier_stands(
+    run: &mut Run,
+    arm: ClassifyArm,
+    mut setup: Option<&mut diagnostic_setup::Setup<'_>>,
+    bound: std::time::Duration,
+) -> bool {
+    let asked = std::time::Instant::now();
+    let ready = if let Some(setup) = setup.as_deref_mut() {
+        arm.channel
+            .recv_managed(&mut |fd, events| setup.wait(fd, events, Some(asked + bound)))
+    } else {
+        arm.channel
+            .recv_reply_within(u64::try_from(bound.as_millis()).unwrap_or(u64::MAX))
+    };
+    if matches!(
+        ready,
+        Ok(crate::channel::ClassifyReply::Answer(
+            weaver_types::LabelAnswer::Ready
+        ))
+    ) {
+        run.classify = Some(arm);
+        return true;
+    }
+    // A seam that is silent and still open is one whose time ran out. The
+    // clock cannot say so, since a wait may end a fraction before its bound.
+    let mut seam = [nix::poll::PollFd::new(
+        std::os::fd::AsFd::as_fd(&arm.channel),
+        nix::poll::PollFlags::POLLIN,
+    )];
+    let late = matches!(nix::poll::poll(&mut seam, 0u8), Ok(0));
+    let why = classify_not_ready(&ready, late);
+    if let Some(setup) = setup {
+        // A wait that a leave or a lost peer ended is no fault of the
+        // classifier's.
+        if setup.checkpoint().is_ok() {
+            author_classify_fault(run, &why, arm.last_word.take());
+        }
+        run.classify = Some(arm);
+        return false;
+    }
+    drop(arm.channel);
+    let _ = nix::sys::signal::kill(arm.pid, nix::sys::signal::Signal::SIGKILL);
+    reap(arm.pid);
+    author_classify_fault(run, &why, arm.last_word.take());
+    false
+}
+
+/// Why the classifier did not stand, from what its seam gave in place of
+/// `Ready` and whether its time was up: its own refusal's reason, an answer
+/// of another kind, the bound passed, or a seam closed before it.
+fn classify_not_ready(
+    unready: &Result<crate::channel::ClassifyReply, ChannelFault>,
+    late: bool,
+) -> String {
+    use crate::channel::ClassifyReply;
+    match unready {
+        Ok(ClassifyReply::Refusal(weaver_types::LabelRefusal::NotAdmitted { reason })) => {
+            format!("refused its start: {reason}")
+        }
+        Ok(_) => "answered something else than its readiness".into(),
+        Err(ChannelFault::Undecodable) => "sent a frame that is no answer of its seam".into(),
+        Err(_) if late => "not ready in its time".into(),
+        Err(_) => "channel closed before it was ready".into(),
+    }
+}
+
+/// **The fault of a classifier that did not stand at a load** (#995,
+/// `weaver-coordinator-Spec` section 6): turnless, of the case an organ's
+/// death has, naming the organ, why, and its last word where it spoke one.
+/// Best-effort: the load is refused already, so a failure has nothing to end.
+fn author_classify_fault(run: &mut Run, why: &str, last_word: Option<String>) {
+    let mut account = serde_json::json!({ "organ": "classify", "death": why });
+    if let Some(line) = last_word {
+        account["last_word"] =
+            serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
+    }
+    let _ = run.author.author_fault(
+        &mut run.recorder,
+        Subsystem::Coordinator,
+        None,
+        &crate::authorship::harness_report(
+            weaver_types::FaultCase::OrganDeathObserved,
+            &account.to_string(),
+        ),
+    );
+}
+
+/// **The fault of a loop that did not start** (`weaver-types-Spec` section
+/// 4), at a load and of a fresh copy alike: turnless, with the reason and the
+/// launcher's or the runner's last line. Latched on a failure (#116).
+fn author_loop_not_started(run: &mut Run, reason: &str, last_word: Option<&str>) {
+    let account = serde_json::json!({ "reason": reason, "last_word": last_word });
+    let _ = run.author.author_fault(
+        &mut run.recorder,
+        Subsystem::Coordinator,
+        None,
+        &crate::authorship::harness_report(
+            weaver_types::FaultCase::LoopNotStarted,
+            &account.to_string(),
+        ),
+    );
+}
+
 /// **Start the loop admin found standing** into `run`, per
 /// `weaver-coordinator-Spec` section 2.5, or name why it did not start: a fork
 /// that failed refuses `BindFailed`, and a launcher that refused, a runner
@@ -4584,6 +4674,8 @@ fn leave(
 /// worker's standard error carries one line naming the reason, the launcher's
 /// and the grant file's paths, and, where one was said, the launcher's or the
 /// runner's last line, so a launcher or a grant that does not stand is named.
+/// The record carries the reason too, a turnless `loop_not_started` before
+/// the rollback (#995).
 ///
 /// # Safety
 ///
@@ -4623,35 +4715,38 @@ unsafe fn start_loop_saying(
         }
         Err(crate::loop_arm::StartRefused::Fork(why)) => {
             say(serde_json::json!({
-                "organ": "harness",
+                "organ": "coordinator",
                 "loop": "not-started",
                 "reason": why,
                 "launcher": launch.launcher.display().to_string(),
                 "grant": launch.grant.display().to_string(),
             }));
+            author_loop_not_started(run, &why, None);
             Err(LifecycleRefusal::BindFailed)
         }
         Err(crate::loop_arm::StartRefused::Config(reason)) => {
             say(serde_json::json!({
-                "organ": "harness",
+                "organ": "coordinator",
                 "loop": "refused",
                 "reason": reason,
                 "launcher": launch.launcher.display().to_string(),
                 "grant": launch.grant.display().to_string(),
             }));
+            author_loop_not_started(run, &reason, None);
             Err(LifecycleRefusal::ConfigInvalid {
                 field: Some(weaver_types::FieldName("loop".into())),
             })
         }
         Err(crate::loop_arm::StartRefused::Hello { reason, last_word }) => {
             say(serde_json::json!({
-                "organ": "harness",
+                "organ": "coordinator",
                 "loop": "refused",
                 "reason": reason,
                 "last_word": last_word,
                 "launcher": launch.launcher.display().to_string(),
                 "grant": launch.grant.display().to_string(),
             }));
+            author_loop_not_started(run, &reason, last_word.as_deref());
             Err(LifecycleRefusal::ConfigInvalid {
                 field: Some(weaver_types::FieldName("loop".into())),
             })
@@ -4688,7 +4783,7 @@ fn loop_stands(run: &mut Run, launch: Option<&crate::loop_arm::LoopLaunch>) -> b
         // Latched on a failure (#116), read before the dialer is answered.
         let _ = run.author.author_fault(
             &mut run.recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(case, &account.to_string()),
         );
@@ -4731,7 +4826,7 @@ fn loop_stands(run: &mut Run, launch: Option<&crate::loop_arm::LoopLaunch>) -> b
                 std::io::stderr(),
                 "{}",
                 serde_json::json!({
-                    "organ": "harness",
+                    "organ": "coordinator",
                     "loop": "not-started",
                     "reason": reason,
                     "last_word": last_word,
@@ -4739,11 +4834,7 @@ fn loop_stands(run: &mut Run, launch: Option<&crate::loop_arm::LoopLaunch>) -> b
                     "grant": launch.grant.display().to_string(),
                 })
             );
-            fault(
-                run,
-                weaver_types::FaultCase::LoopNotStarted,
-                serde_json::json!({ "reason": reason, "last_word": last_word }),
-            );
+            author_loop_not_started(run, &reason, last_word.as_deref());
             false
         }
     }
@@ -4895,7 +4986,7 @@ fn lower_exchange(
     channel
         .send(&OrganEnvelope {
             exchange: ExchangeId {
-                opener: Opener::Harness,
+                opener: Opener::Coordinator,
                 ordinal,
             },
             position: Position::Open,
@@ -4936,7 +5027,7 @@ fn lower_exchange(
             weaver_types::Payload::Answer(_) | weaver_types::Payload::Refusal(_)
                 if envelope.exchange
                     != (ExchangeId {
-                        opener: Opener::Harness,
+                        opener: Opener::Coordinator,
                         ordinal,
                     }) => {}
             weaver_types::Payload::Answer(LifecycleAnswer::GateStopped) => return Ok(()),
@@ -5014,7 +5105,7 @@ fn report_state_lost(run: &mut Run, room: impl Fn(&crate::record::Record) -> boo
     // leave's seal.
     let _ = run.author.author_fault(
         &mut run.recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(
             weaver_types::FaultCase::StateLost,
@@ -5098,7 +5189,7 @@ fn leave_after(
         && has_room(&run.recorder)
     {
         let account = serde_json::json!({
-            "organ": "harness",
+            "organ": "coordinator",
             "forfeited": queued,
             "at": "the leave's shared deadline",
         })
@@ -5107,7 +5198,7 @@ fn leave_after(
         // `DescriptorsUnusable`.
         let _ = run.author.author_fault(
             &mut run.recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::StreamWriteFailed,
@@ -5128,7 +5219,7 @@ fn leave_after(
         let _ = run.author.author(
             &mut run.recorder,
             Kind::Unload,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             payload,
         );
@@ -5221,7 +5312,7 @@ fn release_spu(
     // An answer not read by the shared deadline is `Unconfirmed`.
     let released = exchange_by(
         &spu.lifecycle,
-        Opener::Harness,
+        Opener::Coordinator,
         run.spu_ordinal,
         weaver_types::RefusingOrgan::Spu,
         LifecycleDirective::Release,
@@ -5242,7 +5333,7 @@ fn release_spu(
                 // `DescriptorsUnusable`.
                 let _ = run.author.author_fault(
                     &mut run.recorder,
-                    Subsystem::Harness,
+                    Subsystem::Coordinator,
                     None,
                     &crate::authorship::harness_report(
                         weaver_types::FaultCase::OrganDeathObserved,
@@ -5298,7 +5389,7 @@ pub(crate) fn judge_sampling_defaults(
             diagnostic,
             "{}",
             serde_json::json!({
-                "organ": "harness",
+                "organ": "coordinator",
                 "refusal": "field_depth_below_cutoff",
                 "depth": election.depth,
                 "top_k": sampling.top_k,
@@ -5517,7 +5608,7 @@ fn drain_gate(
     };
     run.gate_ordinal += 1;
     let exchange = ExchangeId {
-        opener: Opener::Harness,
+        opener: Opener::Coordinator,
         ordinal: run.gate_ordinal,
     };
     if gate
@@ -5610,7 +5701,7 @@ fn close_turn_on_death(
             .author(
                 &mut run.recorder,
                 weaver_trace::Kind::TurnClosed,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(turn),
                 Some(weaver_trace::Payload::TurnClosed(
                     weaver_trace::TurnClosed {
@@ -5681,7 +5772,7 @@ fn close_turn_on_death(
             .author
             .author_fault(
                 &mut run.recorder,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 turn.as_ref(),
                 &crate::authorship::harness_report(
                     weaver_types::FaultCase::OrganDeathObserved,
@@ -5989,7 +6080,7 @@ fn author_containment_undelivered(run: &mut Run, contained: Option<Contained>) {
     }
     let _ = run.author.author_fault(
         &mut run.recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(
             weaver_types::FaultCase::ToolsContainmentUndelivered,
@@ -6018,7 +6109,7 @@ fn author_gate_death(
     // `DescriptorsUnusable`.
     let _ = run.author.author_fault(
         &mut run.recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(
             weaver_types::FaultCase::OrganDeathObserved,
@@ -6357,7 +6448,7 @@ fn column_ask_for(diagnostic: bool, readout_elected: bool) -> bool {
 /// mark, does not give.
 fn queue_peak_notice(peak: usize) -> String {
     serde_json::json!({
-        "organ": "harness",
+        "organ": "coordinator",
         "queue": "trace",
         "peak": peak,
         "depth": weaver_trace::QUEUE_DEPTH,
@@ -6371,7 +6462,7 @@ fn queue_peak_notice(peak: usize) -> String {
 /// a diagnostic binding alone, so a serving load names no wait.
 fn parked_ask_notice(bound_ms: u64) -> String {
     serde_json::json!({
-        "organ": "harness",
+        "organ": "coordinator",
         "waiting": "the state member's preload seal",
         "binding": "diagnostic",
         "bound_ms": bound_ms,
@@ -6468,7 +6559,7 @@ fn restored_agrees(
 fn query_refused(name: &str) -> LifecycleRefusal {
     eprintln!(
         "{}",
-        serde_json::json!({"organ": "harness", "refusal": "query-row", "name": name})
+        serde_json::json!({"organ": "coordinator", "refusal": "query-row", "name": name})
     );
     LifecycleRefusal::ConfigInvalid {
         field: Some(weaver_types::FieldName(format!(
@@ -6517,7 +6608,7 @@ fn take_save_point(
         .author(
             &mut run.recorder,
             Kind::SavePoint,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(weaver_trace::Payload::SavePoint(
                 weaver_trace::SavePointTaken {
@@ -6582,14 +6673,14 @@ fn record_enter_ask(
 ) {
     if let Err(failure) = author.author_identity_recall(recorder, answered, seated) {
         let account = serde_json::json!({
-            "organ": "harness",
+            "organ": "coordinator",
             "miss": "recall-unrecorded",
             "failure": format!("{failure:?}"),
         });
         // Latched on a failure (#116): the answer to admin reads the latch first.
         let _ = author.author_fault(
             recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::IdentityPrefixUnrecorded,

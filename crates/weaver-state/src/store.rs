@@ -1108,7 +1108,7 @@ pub(crate) fn branch_record() -> Vec<Distillate> {
         format!(
             concat!(
                 r#"{{"session":"s-branch","run":"r-branch"{turn},"kind":"{kind}","#,
-                r#""sequence":"{sequence}","subsystem":"harness","wall_ms":1,"#,
+                r#""sequence":"{sequence}","subsystem":"coordinator","wall_ms":1,"#,
                 r#""monotonic_ns":"{sequence}","payload":{{"role":"{role}","#,
                 r#""content":[{{"type":"text","text":"{text}"}}]}}}}"#
             ),

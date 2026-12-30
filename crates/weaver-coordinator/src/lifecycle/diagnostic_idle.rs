@@ -51,7 +51,7 @@ impl Setup<'_> {
                         &serde_json::json!({"organ":"spu", "fault":format!("{fault:?}")})
                             .to_string(),
                     );
-                    let _ = self.idle_report(run, Subsystem::Harness, &report);
+                    let _ = self.idle_report(run, Subsystem::Coordinator, &report);
                     return Err(fault);
                 }
             }
@@ -100,7 +100,7 @@ impl Setup<'_> {
         }
         self.idle_report(
             run,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::OrganDeathObserved,
                 &account.to_string(),

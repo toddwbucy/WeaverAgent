@@ -16,7 +16,7 @@ use std::fmt;
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum CaptureSender {
     Admin,
-    Harness,
+    Coordinator,
 }
 
 super::codec::closed_object! {
@@ -258,12 +258,12 @@ impl CaptureEnvelope {
             | SavePointImageFinished(_)
             | SavePointCommit(_)
             | SavePointCaptureRefused(_)
-            | SavePointCaptureComplete(_) => (Position::Continue, Some(CaptureSender::Harness)),
+            | SavePointCaptureComplete(_) => (Position::Continue, Some(CaptureSender::Coordinator)),
             SavePointImageChecked(_) | SavePointPrepared(_) | SavePointPublished(_) => {
                 (Position::Continue, Some(CaptureSender::Admin))
             }
             SavePointAborted(_) => (Position::Continue, None),
-            Answer(_) | Refusal(_) => (Position::Close, Some(CaptureSender::Harness)),
+            Answer(_) | Refusal(_) => (Position::Close, Some(CaptureSender::Coordinator)),
         };
         if self.exchange.opener != Opener::Admin || self.position != position {
             return Err(CaptureCodecError::WrongExchange);

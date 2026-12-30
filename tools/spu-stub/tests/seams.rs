@@ -92,7 +92,7 @@ impl Stub {
     fn exchange(&mut self, directive: serde_json::Value) -> Payload {
         self.ordinal += 1;
         let envelope = serde_json::json!({
-            "exchange": { "opener": "harness", "ordinal": self.ordinal },
+            "exchange": { "opener": "coordinator", "ordinal": self.ordinal },
             "position": "open",
             "payload": { "kind": "directive", "body": directive },
         });
@@ -105,7 +105,7 @@ impl Stub {
         assert_eq!(
             answer.exchange,
             ExchangeId {
-                opener: Opener::Harness,
+                opener: Opener::Coordinator,
                 ordinal: self.ordinal
             }
         );

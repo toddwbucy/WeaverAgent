@@ -58,7 +58,7 @@ fn event(kind: Kind, turn: Option<&str>, payload: Payload) -> Event {
             turn: turn.map(|t| TurnRef(t.into())),
             sequence: Sequence(0),
             kind,
-            subsystem: Subsystem::Harness,
+            subsystem: Subsystem::Coordinator,
             causal_parent: None,
             wall_ms: 1,
             monotonic_ns: MonotonicNs(5),

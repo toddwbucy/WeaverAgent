@@ -135,7 +135,10 @@ pub struct ExchangeId {
 #[serde(rename_all = "snake_case")]
 pub enum Opener {
     Admin,
-    Harness,
+    /// A stored terminal pair written before 2026-12-30 spells this
+    /// `harness`, and the member parses it again, so both words are read.
+    #[serde(alias = "harness")]
+    Coordinator,
     Spu,
     Gate,
 }
@@ -3288,10 +3291,10 @@ pub enum FaultCase {
     /// or the halt's close where the pass had halted. A refusal authors none,
     /// which is how a reader tells the two apart.
     LoopBroken,
-    /// The fresh copy of a loop that broke did not start, per
-    /// `weaver-types-Spec` section 4 (the operator's approval of 2026-12-28):
-    /// turnless, its account naming the reason. The agent stays loaded and the
-    /// next message tries once more.
+    /// A loop did not start, per `weaver-types-Spec` section 4: turnless, its
+    /// account naming the reason. For the fresh copy of a loop that broke (the
+    /// operator's approval of 2026-12-28) the agent stays loaded and the next
+    /// message tries once more. For the loop of a load, the load is refused.
     LoopNotStarted,
     /// Component failure of the one serving flow. The harness owns its account.
     StateFlowFailed,

@@ -1855,7 +1855,7 @@ fn an_answer_that_cannot_be_cut_is_a_loss() {
     ] {
         let reason = carried(answer.as_bytes(), ID, None, MESSAGE).expect_err(case);
         assert!(
-            reason.starts_with("the runner's answer is out of the contract's shape: it is past the answer's room of 65356 bytes, and "),
+            reason.starts_with("the runner's answer is out of the contract's shape: it is past the answer's room of 65352 bytes, and "),
             "{case}: {reason}"
         );
         assert!(reason.ends_with(why), "{case}: {reason}");

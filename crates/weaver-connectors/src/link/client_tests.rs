@@ -415,6 +415,66 @@ async fn a_server_of_another_authority_is_retried_at_the_cap() {
     con.stop().await;
 }
 
+/// **A certificate that the server refuses in the handshake is replaced with
+/// no restart** (#989): the refusal comes in no frame, so the dial reads as
+/// lost, and the config at its path is read again before the next one.
+/// Perturbation: re-read after a refusal's frame alone.
+#[tokio::test]
+async fn a_certificate_refused_in_the_handshake_is_re_read() {
+    let server = FakeServer::start().await;
+    let good = server.link(Plane::Gate);
+    let mut stale = server.link(Plane::Gate);
+    let stray =
+        super::fake_server::FakeAuthority::new("weaver-web").mint_client("karl", Plane::Gate);
+    (stale.certificate, stale.key) = (stray.certificate_pem, stray.key_pem);
+    let (stop, shutdown) = tokio::sync::watch::channel(false);
+    let (status, _seen) = tokio::sync::watch::channel(super::client::LinkStatus::default());
+    let running = tokio::spawn(async move {
+        super::client::run(
+            Link::new(stale).unwrap(),
+            |config: &super::client::LinkConfig| {
+                let hello = FromClient::Hello {
+                    agent: config.agent.clone(),
+                    plane: Plane::Gate,
+                    tail: None,
+                    ceiling: None,
+                    door: None,
+                    no_transfer: None,
+                    uid: None,
+                    capabilities: None,
+                };
+                async move { Ok(hello) }
+            },
+            move || Some(good.clone()),
+            FAST,
+            shutdown,
+            &status,
+            None,
+            |conn| async move {
+                conn.close().await;
+                super::client::Ended::Shutdown
+            },
+        )
+        .await;
+    });
+    let acceptor = tokio_rustls::TlsAcceptor::from(server.tls.clone());
+    let (tcp, _) = server.listener.accept().await.unwrap();
+    assert!(acceptor.accept(tcp).await.is_err(), "the stray is refused");
+    let admitted = tokio::time::timeout(SOON, async {
+        loop {
+            let (tcp, _) = server.listener.accept().await.unwrap();
+            if acceptor.accept(tcp).await.is_ok() {
+                return;
+            }
+        }
+    });
+    admitted
+        .await
+        .expect("the config at its path was read again");
+    stop.send(true).unwrap();
+    tokio::time::timeout(SOON, running).await.unwrap().unwrap();
+}
+
 /// **A stop finishes within the grace even when the server stopped taking
 /// bytes.** The fake server answers the hello with a fifteen-second cadence,
 /// asks for turns with large closes and never reads again, so gate-con's

@@ -328,13 +328,21 @@ fn run_in_home(
     // move that fails fails the spawn: `Errored`, nothing run.
     let handle = tools.raw();
     let gate = nix::unistd::getpid();
+    // **The shell's own SELinux domain** (`weaver-admin-Spec` section 12.3),
+    // which the child enters by itself (#997): busybox could not arm its
+    // parent-death signal again after an exec that changes the domain.
+    let domain = weaver_types::domain::change_to(weaver_types::domain::Domain::Shell);
+    let refused = domain.clone();
     // **The confinement's layers follow the move** (`weaver-gate-Spec`
     // section 8.1): `command` registers the move first and the layers after
     // it, no-new-privs first, and builds no shell command without them.
-    // SAFETY: `move_self` makes only async-signal-safe `nix` calls on
-    // numbers and a path read before the fork.
-    let mut shell =
-        unsafe { shell_program.command(command, move || cgroup::move_self(handle, gate)) };
+    // SAFETY: `bind_self` makes only async-signal-safe calls on values read
+    // before the fork.
+    let mut shell = unsafe {
+        shell_program.command(command, move || {
+            cgroup::bind_self(handle, gate, domain.as_ref())
+        })
+    };
     // The child still leads its own process group, as before the cgroup's
     // kill: the group no longer carries the kill, and keeping it changes
     // nothing else.
@@ -344,11 +352,11 @@ fn run_in_home(
         .stderr(Stdio::piped())
         .process_group(0);
     let program = std::path::PathBuf::from(shell.get_program());
-    // **The shell's own SELinux domain** (`weaver-admin-Spec` section 12.3),
-    // named here, before the child closes itself in.
-    let mut child =
-        weaver_types::domain::start_in(weaver_types::domain::Domain::Shell, &program, || {
-            shell.spawn()
+    let mut child = shell
+        .spawn()
+        .map_err(|error| match &refused {
+            Some(change) => change.refused(&program, error),
+            None => error,
         })
         .map_err(|error| ShellEnd::Errored {
             detail: format!(
@@ -660,7 +668,7 @@ impl<'a> Supervision<'a> {
         // A control can cross an answer and arrive during the next execution.
         // The successful-send set survives that boundary. Discard only a valid
         // control for that exact answered harness exchange, never a new close.
-        if envelope.exchange.opener == weaver_types::Opener::Harness
+        if envelope.exchange.opener == weaver_types::Opener::Coordinator
             && envelope.position == Position::Continue
             && matches!(
                 &envelope.payload,

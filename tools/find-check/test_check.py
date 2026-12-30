@@ -249,7 +249,7 @@ def world():
             def event(kind, payload=None):
                 made = {"session": "a1-001", "run": run_name, "turn": turn,
                         "sequence": str(100 * index + len(events)), "kind": kind,
-                        "subsystem": "harness"}
+                        "subsystem": "coordinator"}
                 if payload is not None:
                     made["payload"] = payload
                 events.append(made)

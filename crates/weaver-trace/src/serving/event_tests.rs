@@ -17,7 +17,7 @@ pub(crate) fn event(
             kind,
             channel,
             origin,
-            subsystem: Subsystem::Harness,
+            subsystem: Subsystem::Coordinator,
             causal_parent: (kind == Kind::StatePlacement).then_some(Sequence(9)),
             wall_ms: 42,
             monotonic_ns: MonotonicNs(9007199254740993),
