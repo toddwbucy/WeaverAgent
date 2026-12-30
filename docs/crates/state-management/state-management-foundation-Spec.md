@@ -864,7 +864,7 @@ absent, the graceful phase remains unbounded. After the lower, at entry to the s
 stage, the coordinator loop samples began_ns and computes the capture
 deadline from save_wait, capped by its existing shared leave deadline. That shared
 window still starts at the recorded interrupt/lower anchor, under coordinator loop's
-Spec 6, and uses LEAVE_BOUND_MS. A rollback or flow halt starts no capture. Reason: a save's
+Spec 6, and uses leave_bound_ms. A rollback or flow halt starts no capture. Reason: a save's
 budget must not replace the operator's graceful-drain election. [PERSIST-4, FLOW-5, admin
 Spec 3.0, coordinator loop's Spec 6]
 
@@ -880,7 +880,7 @@ window. [PERSIST-4, SEAM-2, COST-4]
 Admin validates the run/exchange and capture ID. On demand it requires equality with the
 sent window and null tail_window. On leave it requires began_ns <= now, the declared
 capture duration capped by tail_window, and a leave-window duration equal to checked
-LEAVE_BOUND_MS * 1_000_000 nanoseconds. The leave anchor cannot follow the capture
+leave_bound_ms * 1_000_000 nanoseconds. The leave anchor cannot follow the capture
 anchor. Unknown fields, overflow or incompatible phase/shape are protocol failure. All
 finite windows require began_ns < deadline_ns. If a window has already expired, no
 snapshot or next publication stage begins. [FLOW-5, PERSIST-4]
