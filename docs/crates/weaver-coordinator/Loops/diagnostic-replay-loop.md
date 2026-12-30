@@ -163,6 +163,12 @@ which is also the case of a run with no state member, whose seat has no recall t
 answers nothing then, and the `state_lost` fault (`weaver-coordinator-Spec` section 4) says so.
 That holds for the turn the fault follows and for every later one. A flush in an earlier
 turn still owes its recall.
+**The loop's own asks say what a flush owes, where the record holds them** (#933).
+`loop.ask` names every ask that the loop was answered. A loop that asks for no recall
+between its flush and its next `model.request` put nothing back, so it owes none, and
+its run is replayed as it was. One that asked for a recall there, on a record that holds
+no `recall` between the two, lacks its provenance and is refused as above. Holdings with
+no `loop.ask` are judged by the rule above alone.
 **A flush in a run whose `load` names `turn_context` independent owes no recall**, as of
 2026-11-10 (#423), until the code act that retires the election (`weaver-types-Spec`
 section 2): context management being the loop's, that act has the replay read whether a
@@ -249,7 +255,14 @@ The charter's section 4 procedure, as this loop performs it:
    pass, which is the completeness-is-claim-relative rule doing its work. Where the
    field is elected, a recorded `top_k` above its depth, or zero, fails here too, naming
    both numbers, because every re-feed of that generation would refuse
-   (`weaver-spu-Spec` section 7.5). **A claim
+   (`weaver-spu-Spec` section 7.5). **The weights and the engine are judged at
+   the first answer**, since only the SPU's answer names them: the weights hash, and the
+   engine's name, version and commit (`engine.backend`, `engine.build.ggml_version`,
+   `engine.build.ggml_commit` of `model.measurement`). A difference ends the pass
+   abandoned at identity, naming the member and both values, before a token of that
+   answer is judged. An engine built again from one commit is the same engine, though
+   its files have other digests. A record that names no engine is replayed, and its
+   engine not judged. **A claim
    about the state rests on one fact beyond that list, and it is claim-relative the same
    way**, per the charter's section 4 and `weaver-agent-PRD` section 8: the tee's
    election. It is the rule that decided what the original agent's state held, so a
