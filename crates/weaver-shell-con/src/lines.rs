@@ -1,12 +1,13 @@
 //! **The lines** (`weaver-shell-con-Spec` section 8, contract sections 2, 3 and
 //! 5): the request line's parse and its judgments in order, the cancel line,
 //! and the answer line, written compactly as UTF-8 with no character escaped
-//! but those JSON requires.
+//! but those JSON requires, and built to its room ([`crate::fit`]).
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 
 use serde_json::Value;
 
+use crate::fit::{self, Kept, Kind, Line};
 use crate::vector::Vector;
 
 /// The path grammar's bounds (contract section 2.2).
@@ -110,22 +111,49 @@ impl By {
     }
 }
 
-/// One captured stream: its kept bytes and the count of the rest.
+/// What a drain keeps of one pipe, up to a bound, counting the rest.
+pub trait Capture {
+    /// Keep of `bytes` what the bound leaves to be kept, and count the rest
+    /// as dropped.
+    fn take(&mut self, bytes: &[u8], bound: u64);
+}
+
+/// **Stdout's capture: the first bytes it wrote.**
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Capture {
+pub struct Head {
     pub kept: Vec<u8>,
     pub dropped: u64,
 }
 
-impl Capture {
-    /// Keep `bytes` up to `bound` in all, and count the rest as dropped.
-    pub fn take(&mut self, bytes: &[u8], bound: u64) {
+impl Capture for Head {
+    fn take(&mut self, bytes: &[u8], bound: u64) {
         let room = usize::try_from(bound)
             .unwrap_or(usize::MAX)
             .saturating_sub(self.kept.len());
         let kept = bytes.len().min(room);
         self.kept.extend_from_slice(&bytes[..kept]);
         self.dropped += (bytes.len() - kept) as u64;
+    }
+}
+
+/// **Stderr's capture: the last bytes it wrote**, since an error's last line
+/// is the one that matters. A ring, so a read moves only the bytes it brings
+/// and the ones they push out, and never holds more than the bound.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Tail {
+    pub kept: VecDeque<u8>,
+    pub dropped: u64,
+}
+
+impl Capture for Tail {
+    fn take(&mut self, bytes: &[u8], bound: u64) {
+        let bound = usize::try_from(bound).unwrap_or(usize::MAX);
+        let skipped = bytes.len().saturating_sub(bound);
+        let new = &bytes[skipped..];
+        let pushed = (self.kept.len() + new.len()).saturating_sub(bound);
+        self.kept.drain(..pushed);
+        self.kept.extend(new);
+        self.dropped += (skipped + pushed) as u64;
     }
 }
 
@@ -142,8 +170,8 @@ pub enum Answer {
     Ran {
         id: String,
         ended: Ended,
-        stdout: Capture,
-        stderr: Capture,
+        stdout: Head,
+        stderr: Tail,
         wall_ms: u64,
     },
     Wrote {
@@ -165,8 +193,8 @@ pub enum Answer {
     Killed {
         id: String,
         by: By,
-        stdout: Capture,
-        stderr: Capture,
+        stdout: Head,
+        stderr: Tail,
         wall_ms: u64,
     },
 }
@@ -188,16 +216,17 @@ impl Answer {
         }
     }
 
-    /// **The answer line**, compact UTF-8 ending in one newline. `serde_json`
-    /// escapes the quote, the backslash and the control characters and writes
-    /// every other character as its own bytes (section 8), so a plain stream
-    /// crosses in at most twice its kept bytes.
-    pub fn line(&self) -> Vec<u8> {
-        let string = |text: &str| Value::String(text.to_owned()).to_string();
-        let id = |id: Option<&str>| id.map_or_else(|| "null".to_owned(), string);
-        let mut out = match self {
+    /// **The answer line**, compact UTF-8 ending in one newline, **built to
+    /// its room under `answer_bytes`** and never built and then cut.
+    /// `serde_json` escapes the quote, the backslash and the control
+    /// characters and writes every other character as its own bytes (section
+    /// 8). A result's or a kill's streams are cut to what the object's other
+    /// members leave them, and another answer's one long text is shortened.
+    /// `None` where no cut fits, which no bound of the range comes to.
+    pub fn line(&self, answer_bytes: u64) -> Option<Line> {
+        match self {
             Answer::Ran {
-                id: request,
+                id,
                 ended,
                 stdout,
                 stderr,
@@ -207,85 +236,275 @@ impl Answer {
                     Ended::Exit(code) => format!("\"exit\":{code}"),
                     Ended::Signal(signal) => format!("\"signal\":{signal}"),
                 };
-                format!(
-                    "{{\"result\":{{\"id\":{},{end},{},{},\"stdout_dropped\":{},\"stderr_dropped\":{},\"wall_ms\":{wall_ms}}}}}",
-                    string(request),
-                    stream("stdout", stdout),
-                    stream("stderr", stderr),
-                    stdout.dropped,
-                    stderr.dropped,
-                )
+                let lead = format!("\"id\":{},{end}", string(id));
+                streamed(Kind::Result, &lead, stdout, stderr, *wall_ms, answer_bytes)
             }
-            Answer::Wrote {
-                id: request,
-                path,
-                bytes,
-                sha256,
-            } => format!(
-                "{{\"result\":{{\"id\":{},\"path\":{},\"bytes\":{bytes},\"sha256\":{}}}}}",
-                string(request),
-                string(path),
-                string(sha256),
-            ),
-            Answer::Refused {
-                id: request,
-                word,
-                detail,
-            } => format!(
-                "{{\"refused\":{{\"id\":{},\"word\":{},\"detail\":{}}}}}",
-                id(request.as_deref()),
-                string(word.word()),
-                string(&bounded_detail(detail)),
-            ),
-            Answer::Errored {
-                id: request,
-                word,
-                detail,
-            } => format!(
-                "{{\"errored\":{{\"id\":{},\"word\":{},\"detail\":{}}}}}",
-                string(request),
-                string(word.word()),
-                string(&bounded_detail(detail)),
-            ),
             Answer::Killed {
-                id: request,
+                id,
                 by,
                 stdout,
                 stderr,
                 wall_ms,
-            } => format!(
-                "{{\"killed\":{{\"id\":{},\"by\":{},{},{},\"stdout_dropped\":{},\"stderr_dropped\":{},\"wall_ms\":{wall_ms}}}}}",
-                string(request),
-                string(by.word()),
-                stream("stdout", stdout),
-                stream("stderr", stderr),
-                stdout.dropped,
-                stderr.dropped,
+            } => {
+                let lead = format!("\"id\":{},\"by\":{}", string(id), string(by.word()));
+                streamed(Kind::Killed, &lead, stdout, stderr, *wall_ms, answer_bytes)
+            }
+            Answer::Wrote {
+                id,
+                path,
+                bytes,
+                sha256,
+            } => {
+                // The path's end is kept, the file's own name.
+                shortened(Kind::Result, path, true, answer_bytes, |part, gone| {
+                    let count = count("path_dropped", gone);
+                    format!(
+                        "{{\"id\":{},\"path\":{}{count},\"bytes\":{bytes},\"sha256\":{}}}",
+                        string(id),
+                        string(part),
+                        string(sha256),
+                    )
+                })
+            }
+            Answer::Refused { id, word, detail } => {
+                let id = id.as_deref().map_or_else(|| "null".to_owned(), string);
+                said(Kind::Refused, &id, word.word(), detail, answer_bytes)
+            }
+            Answer::Errored { id, word, detail } => said(
+                Kind::Errored,
+                &string(id),
+                word.word(),
+                detail,
+                answer_bytes,
             ),
         }
-        .into_bytes();
-        out.push(b'\n');
-        out
     }
 }
 
-/// **A captured stream as it crosses** (contract section 3): the plain
-/// member where its kept bytes are valid UTF-8 with no control character but
-/// tab, line feed and carriage return, else the `_base64` member, never both.
-fn stream(name: &str, capture: &Capture) -> String {
-    match std::str::from_utf8(&capture.kept) {
-        Ok(text)
-            if text
-                .chars()
-                .all(|c| !c.is_control() || matches!(c, '\t' | '\n' | '\r')) =>
-        {
-            format!("\"{name}\":{}", Value::String(text.to_owned()))
-        }
-        _ => format!(
-            "\"{name}_base64\":\"{}\"",
-            crate::base64::encode(&capture.kept)
-        ),
+/// `text` as one JSON string.
+fn string(text: &str) -> String {
+    Value::String(text.to_owned()).to_string()
+}
+
+/// The member that counts a shortened text's bytes gone, where any are.
+fn count(member: &str, gone: Option<usize>) -> String {
+    gone.map_or_else(String::new, |gone| format!(",\"{member}\":{gone}"))
+}
+
+/// A `refused` or an `errored`, its `detail`'s start kept, where a sentence
+/// says what failed. `id` is rendered.
+fn said(kind: Kind, id: &str, word: &str, detail: &str, answer_bytes: u64) -> Option<Line> {
+    let detail = bounded_detail(detail);
+    shortened(kind, &detail, false, answer_bytes, |part, gone| {
+        let count = count("detail_dropped", gone);
+        format!(
+            "{{\"id\":{id},\"word\":{},\"detail\":{}{count}}}",
+            string(word),
+            string(part),
+        )
+    })
+}
+
+/// **An answer with one long text**, `text` whole where its object fits, and
+/// otherwise cut on a whole character to what the other members leave it,
+/// its end kept where `end`, the bytes gone counted by `object`. The count is
+/// costed at the digits of the whole text's length, which no cut passes.
+fn shortened(
+    kind: Kind,
+    text: &str,
+    end: bool,
+    answer_bytes: u64,
+    object: impl Fn(&str, Option<usize>) -> String,
+) -> Option<Line> {
+    if let Some(whole) = Line::judged(kind, &object(text, None), answer_bytes) {
+        return Some(whole);
     }
+    let left = kind
+        .room(answer_bytes)
+        .checked_sub(fit::rendered(&object("", Some(text.len()))))?;
+    let unit = |c: char| (fit::cost_twice(c), c.len_utf8());
+    let part = if end {
+        let kept = fit::keep(text.chars().rev().map(unit), left);
+        &text[text.len() - kept.size..]
+    } else {
+        &text[..fit::keep(text.chars().map(unit), left).size]
+    };
+    let cut = object(part, Some(text.len() - part.len()));
+    Line::judged(kind, &cut, answer_bytes)
+}
+
+/// Whether a captured stream crosses as text (contract section 3): no control
+/// character but tab, line feed and carriage return.
+fn is_text(text: &str) -> bool {
+    text.chars()
+        .all(|c| !c.is_control() || matches!(c, '\t' | '\n' | '\r'))
+}
+
+/// One stream as an answer carries it.
+struct Stream<'a> {
+    name: &'static str,
+    /// The bytes it may hand on.
+    bytes: &'a [u8],
+    /// The same as text, where it crosses as the plain member.
+    text: Option<&'a str>,
+    /// The bytes of the program's output that are not among them.
+    dropped: u64,
+    /// Whether a cut keeps the end: stderr's.
+    end: bool,
+}
+
+impl<'a> Stream<'a> {
+    /// **Judged plain or `_base64` on the bytes the drain kept.** Where it
+    /// dropped some, its edge may stand inside a character: at most 3 bytes
+    /// of that character are dropped here, and only where that makes the rest
+    /// text. They count as dropped.
+    fn judged(name: &'static str, kept: &'a [u8], dropped: u64, end: bool) -> Self {
+        let whole = if dropped == 0 {
+            kept
+        } else if end {
+            let tail = kept.iter().take(3).take_while(|b| **b & 0xc0 == 0x80);
+            &kept[tail.count()..]
+        } else {
+            match std::str::from_utf8(kept) {
+                // No length: the bytes end inside a character.
+                Err(error) if error.error_len().is_none() => &kept[..error.valid_up_to()],
+                _ => kept,
+            }
+        };
+        match std::str::from_utf8(whole).ok().filter(|text| is_text(text)) {
+            Some(text) => Stream {
+                name,
+                bytes: whole,
+                text: Some(text),
+                dropped: dropped + (kept.len() - whole.len()) as u64,
+                end,
+            },
+            None => Stream {
+                name,
+                bytes: kept,
+                text: None,
+                dropped,
+                end,
+            },
+        }
+    }
+
+    /// The member holding `size` of its bytes: the first, or for stderr the
+    /// last.
+    fn member(&self, size: usize) -> String {
+        let from = if self.end { self.bytes.len() - size } else { 0 };
+        match self.text {
+            Some(text) => format!("\"{}\":{}", self.name, string(&text[from..from + size])),
+            None => format!(
+                "\"{}_base64\":\"{}\"",
+                self.name,
+                crate::base64::encode(&self.bytes[from..from + size])
+            ),
+        }
+    }
+
+    /// The program's bytes an answer that keeps `size` of these does not
+    /// carry.
+    fn dropped_at(&self, size: usize) -> u64 {
+        self.dropped
+            .saturating_add((self.bytes.len() - size) as u64)
+    }
+
+    /// **What `room` bytes of the message keep of the stream.** A text is cut
+    /// on a character, each costing what it takes escaped inside the object
+    /// and again inside the message. A `_base64` stream is cut on a group of
+    /// 3 of its own bytes, four characters no escape touches, counted from
+    /// the end that is kept, so what is kept decodes alone.
+    fn kept(&self, room: usize) -> Option<Kept> {
+        let unit = |c: char| (fit::cost_twice(c), c.len_utf8());
+        let group = |group: &[u8]| (4, group.len());
+        match self.text {
+            Some(text) if self.end => self.most(text.chars().rev().map(unit), room),
+            Some(text) => self.most(text.chars().map(unit), room),
+            None if self.end => self.most(self.bytes.rchunks(3).map(group), room),
+            None => self.most(self.bytes.chunks(3).map(group), room),
+        }
+    }
+
+    /// **The most whole units, from the first, that fit `room`**: the whole
+    /// stream where it fits, and otherwise the longest cut whose units and
+    /// whose count's added digits together cost at most `room`.
+    ///
+    /// Every cut is judged, and the longest that fits is kept: keeping one
+    /// more unit can shorten the count, so a cut may fit where a shorter one
+    /// does not. The walk ends at the first unit that passes `room` by the
+    /// units alone, so it reads at most `room` units of cost. `None` where
+    /// not even the empty cut fits.
+    fn most(&self, units: impl Iterator<Item = (usize, usize)>, room: usize) -> Option<Kept> {
+        let mut longest = None;
+        let (mut cost, mut size) = (0, 0);
+        for (unit_cost, unit_size) in units {
+            // Short of this unit, the stream is cut at `size`.
+            let charged = cost + digits(self.dropped_at(size)) - digits(self.dropped);
+            if charged <= room {
+                longest = Some(Kept {
+                    size,
+                    cost: charged,
+                    whole: false,
+                });
+            }
+            cost += unit_cost;
+            size += unit_size;
+            if cost > room {
+                return longest;
+            }
+        }
+        Some(Kept {
+            size,
+            cost,
+            whole: true,
+        })
+    }
+}
+
+/// The decimal digits of `count`, as JSON writes it.
+fn digits(count: u64) -> usize {
+    count.checked_ilog10().map_or(1, |log| log as usize + 1)
+}
+
+/// **A `result` or a `killed` with its two streams** (`weaver-shell-con-Spec`
+/// section 8): the object with both streams empty and both counts as the
+/// drain left them is costed first. Of what is left each stream is sure of
+/// half, and takes what the other does not use. A stream that is cut pays
+/// from its own share for the digits its count gains, and its cut bytes are
+/// added to that count, so kept and dropped together are what the program
+/// wrote.
+fn streamed(
+    kind: Kind,
+    lead: &str,
+    stdout: &Head,
+    stderr: &Tail,
+    wall_ms: u64,
+    answer_bytes: u64,
+) -> Option<Line> {
+    let (first, second) = stderr.kept.as_slices();
+    let joined = [first, second].concat();
+    let out = Stream::judged("stdout", &stdout.kept, stdout.dropped, false);
+    let err = Stream::judged("stderr", &joined, stderr.dropped, true);
+    let object = |head: usize, tail: usize, out_dropped: u64, err_dropped: u64| {
+        format!(
+            "{{{lead},{},{},\"stdout_dropped\":{out_dropped},\"stderr_dropped\":{err_dropped},\"wall_ms\":{wall_ms}}}",
+            out.member(head),
+            err.member(tail),
+        )
+    };
+    let frame = fit::rendered(&object(0, 0, out.dropped, err.dropped));
+    let left = kind.room(answer_bytes).checked_sub(frame)?;
+    let alone = err.kept(left)?;
+    let head = out.kept(fit::head_room(left, &alone))?;
+    let tail = err.kept(left - head.cost)?;
+    let built = object(
+        head.size,
+        tail.size,
+        out.dropped_at(head.size),
+        err.dropped_at(tail.size),
+    );
+    Line::judged(kind, &built, answer_bytes)
 }
 
 /// `detail` held to its bound: printable ASCII and space alone, at most 1024

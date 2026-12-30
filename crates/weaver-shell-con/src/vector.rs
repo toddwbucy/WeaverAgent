@@ -6,6 +6,8 @@
 
 use std::path::{Path, PathBuf};
 
+use crate::fit::{ANSWER_LEAST, ANSWER_MOST};
+
 /// The tree's place beneath shell-con's prefix, and the interpreter in it
 /// (section 3). The prefix is read from shell-con's own binary, never from
 /// the key.
@@ -24,7 +26,7 @@ pub const BOUNDS: [(&str, u64, u64); 8] = [
     ("--processes", 16, 4_096),
     ("--open-files", 64, 65_536),
     ("--file-size-bytes", 1_048_576, 17_179_869_184),
-    ("--capture-bytes", 65_536, 16_777_216),
+    ("--answer-bytes", ANSWER_LEAST, ANSWER_MOST),
 ];
 
 /// The vector as parsed.
@@ -37,7 +39,8 @@ pub struct Vector {
     pub processes: u64,
     pub open_files: u64,
     pub file_size_bytes: u64,
-    pub capture_bytes: u64,
+    /// The declaration's `tool-answer-bytes`, which every answer fits.
+    pub answer_bytes: u64,
     /// The pinned interpreter's file, the fixed path under the prefix.
     pub interpreter: PathBuf,
     /// shell-con's prefix, read from its own binary.
@@ -111,7 +114,7 @@ impl Vector {
             processes,
             open_files,
             file_size_bytes,
-            capture_bytes,
+            answer_bytes,
         ] = bounded;
         Ok(Vector {
             code_bytes,
@@ -121,7 +124,7 @@ impl Vector {
             processes,
             open_files,
             file_size_bytes,
-            capture_bytes,
+            answer_bytes,
             interpreter,
             prefix,
             agent_uid,

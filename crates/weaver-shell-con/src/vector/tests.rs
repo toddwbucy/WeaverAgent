@@ -13,7 +13,7 @@ fn defaults() -> Vec<String> {
         ("--processes", "1024"),
         ("--open-files", "1024"),
         ("--file-size-bytes", "1073741824"),
-        ("--capture-bytes", "1048576"),
+        ("--answer-bytes", "16384"),
         (
             "--interpreter",
             "/opt/weaver/lib/weaver-shell-con-python/bin/python3.10",

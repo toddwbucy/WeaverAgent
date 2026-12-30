@@ -15,7 +15,7 @@ fn bounds() -> ResolvedShellConBounds {
 #[test]
 fn the_vector_is_the_shell_cons_table() {
     let interpreter = PathBuf::from("/opt/x/lib/weaver-shell-con-python/bin/python3.10");
-    let rendered = vector(&bounds(), &interpreter, 980);
+    let rendered = vector(&bounds(), 20_000, &interpreter, 980);
     let rendered: Vec<String> = rendered
         .iter()
         .map(|arg| arg.to_str().unwrap().to_string())
@@ -32,7 +32,7 @@ fn the_vector_is_the_shell_cons_table() {
             "--processes",
             "--open-files",
             "--file-size-bytes",
-            "--capture-bytes",
+            "--answer-bytes",
             "--interpreter",
             "--agent-uid",
         ]
@@ -54,7 +54,7 @@ fn the_vector_is_the_shell_cons_table() {
             &b.processes.to_string(),
             &b.open_files.to_string(),
             &b.file_size_bytes.to_string(),
-            &b.capture_bytes.to_string(),
+            "20000",
             interpreter.to_str().unwrap(),
             "980",
         ]
@@ -80,6 +80,7 @@ fn a_declared_bound_reaches_the_vector() {
     };
     let rendered = vector(
         &weaver_types::ShellConBounds::resolve(Some(&declared)),
+        16_384,
         Path::new("/i"),
         1,
     );

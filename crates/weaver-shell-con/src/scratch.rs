@@ -344,7 +344,7 @@ impl Scratch {
             ("--processes", "4096"),
             ("--open-files", "1024"),
             ("--file-size-bytes", "1073741824"),
-            ("--capture-bytes", "65536"),
+            ("--answer-bytes", "16384"),
             ("--interpreter", interpreter.as_str()),
             ("--agent-uid", own.as_str()),
         ]

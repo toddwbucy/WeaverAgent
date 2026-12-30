@@ -13,7 +13,7 @@ use nix::sys::stat::{Mode, fchmod, mkdirat};
 use nix::unistd::{UnlinkatFlags, fsync, unlinkat};
 use sha2::{Digest, Sha256};
 
-use crate::lines::{Answer, By, Capture, Fault, Refusal};
+use crate::lines::{Answer, By, Fault, Head, Refusal, Tail};
 
 /// The largest piece one `write` takes, the clock read before each.
 const PIECE: usize = 1 << 20;
@@ -68,8 +68,8 @@ pub fn write_file(work: &OwnedFd, id: &str, path: &str, bytes: &[u8], deadline: 
         Err(Short::Clock) => Answer::Killed {
             id: id.to_string(),
             by: By::Clock,
-            stdout: Capture::default(),
-            stderr: Capture::default(),
+            stdout: Head::default(),
+            stderr: Tail::default(),
             wall_ms: 0,
         },
     }
