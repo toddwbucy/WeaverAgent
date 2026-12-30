@@ -1571,8 +1571,12 @@ save_point_versions() {
 # and refuses the agent's every load. The admin that stands now reads both, so
 # it names the earlier one again. The verify's run had no turn, so nothing is
 # lost by it, and its save point's file stays.
+# **An agent that had none before starts empty again**, as it would have: its
+# manifest is copied beside itself, and the one that stands is emptied, which
+# both builds read as a first load. No manifest at all beside a save point is
+# refused by a load. Nothing is deleted.
 return_save_points() {
-  local agent now before said bad=0
+  local agent now before said manifest aside bad=0
   for agent in "${!SAVED_BEFORE[@]}"; do
     before=${SAVED_BEFORE[$agent]}
     now=$(latest_save_point "$agent") || now=unread
@@ -1587,6 +1591,17 @@ return_save_points() {
           continue ;;
       esac
       printf '%s\n' "$said" | sed 's/^/  admin: /' >&2
+    elif [ "$now" != unread ]; then
+      manifest=$(territory_of "$agent")/save-points/save-points.manifest
+      aside=$manifest.set-aside-$(date -u +%Y%m%dT%H%M%SZ)
+      if ! sudo test -e "$aside" && sudo cp -a -- "$manifest" "$aside" && sudo truncate -s 0 -- "$manifest"; then
+        printf '  %s had no save point before this run, so its next load starts empty again. The one this run took stays as %s, and its manifest as %s\n' "$agent" "${now% *}" "$aside" >&2
+        continue
+      fi
+      printf '  FAILED: %s had no save point before this run, and the one this run took (%s) may not load with the build put back. To let it start empty as before, copy %s beside itself, then empty it with truncate -s 0. Do not remove it: a load refuses a save point with no manifest.\n' \
+        "$agent" "${now% *}" "$manifest" >&2
+      bad=1
+      continue
     fi
     printf '  FAILED: the latest save point of %s is one of this run (%s), which the build put back may not read. It had %s before. Name a save point of the earlier build with weaver-admin restore before the next load.\n' \
       "$agent" "$now" "${before:-none}" >&2
