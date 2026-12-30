@@ -232,6 +232,8 @@ impl ChangesWriter {
         let outcome = (|| {
             Write::write_all(&mut file, &header(follows))
                 .map_err(|e| ChangesFault::new(name, format!("write header: {e}")))?;
+            #[cfg(test)]
+            waits_for_the_drive();
             file.sync_all()
                 .map_err(|e| ChangesFault::new(name, format!("sync: {e}")))?;
             // The link refuses a name that stands.
@@ -735,7 +737,25 @@ pub fn remove(room: BorrowedFd<'_>, name: &str) -> Result<(), ChangesFault> {
         Ok(()) | Err(Errno::ENOENT) => {}
         Err(e) => return Err(ChangesFault::new(name, format!("remove: {e}"))),
     }
+    #[cfg(test)]
+    waits_for_the_drive();
     nix::unistd::fsync(room).map_err(|e| ChangesFault::new(name, format!("sync room: {e}")))
+}
+
+// The syncs of a file's making and removal on this thread, and how long each
+// one is held, for the test that shows what waits on a slow drive.
+// #118: a test-only hook, kept beside the production code it observes.
+#[cfg(test)]
+thread_local! {
+    static SYNCS: std::cell::Cell<(usize, Duration)> =
+        const { std::cell::Cell::new((0, Duration::ZERO)) };
+}
+
+#[cfg(test)]
+fn waits_for_the_drive() {
+    let (count, held) = SYNCS.get();
+    SYNCS.set((count + 1, held));
+    std::thread::sleep(held);
 }
 
 #[cfg(test)]
