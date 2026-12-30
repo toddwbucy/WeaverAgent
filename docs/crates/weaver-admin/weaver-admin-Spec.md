@@ -7198,6 +7198,7 @@ The types are these.
 | `weaver_conf_t` | `/etc/weaver` |
 | `weaver_territory_t` | the agent's folder |
 | `weaver_room_t` | the state member's room |
+| `weaver_store_t` | the store of the agent's saved files |
 | `weaver_home_t` | the agent's home |
 | `weaver_log_t` | the logs |
 | `weaver_run_t` | the sockets and run folders |

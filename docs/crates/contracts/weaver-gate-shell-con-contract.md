@@ -408,10 +408,9 @@ line from the gate, then shell-con's one answer line, then shell-con's close.
   answer.
 - **A cancel for a `write_file` is dropped.** The gate knows no tool apart from the
   grant's names, so it sends the cancel line for every call, and shell-con drops the one
-  of a call that starts no program, whose own answer then stands. A write is short, its
-  own clock bounds it (section 2.2), and it is not interrupted part way. The gate's wait
-  after the cancel is the same for every call, so a write that a drive holds longer than
-  20 seconds past a cancel is a loss (section 7).
+  of a call that starts no program, whose own answer then stands. A write is short, since
+  the folder is in memory and no write waits for a drive. Its own clock bounds it
+  (section 2.2), and it is not interrupted part way.
 - **The gate's end of the connection before the answer is a cancel `by` `cancel`.**
   shell-con kills the request's cgroup and has no one to answer. A dialer that disappears
   leaves no program running.

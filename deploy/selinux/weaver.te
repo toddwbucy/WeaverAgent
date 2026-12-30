@@ -119,6 +119,9 @@ files_type(weaver_territory_t)
 type weaver_room_t;
 files_type(weaver_room_t)
 
+type weaver_store_t;
+files_type(weaver_store_t)
+
 type weaver_home_t;
 files_type(weaver_home_t)
 
