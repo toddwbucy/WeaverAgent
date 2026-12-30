@@ -766,8 +766,7 @@ landed reads as settled and an entry landed and not cleared reads as outstanding
 - `weaver-coordinator-PRD` section 2: landed in this same act. The framing candidate of
   section 13.4 ratified, the per-model assembly paragraph rescopes, the deterministic
   floor staying the coordinator loop's and the renderer's seating in the family module,
-  with the
-  rendered reality returning on the report path.
+  with the rendered reality returning on the report path.
 - `weaver-trace-PRD`, by the token workflow's trace act: **landed 2026-08-02**
   at that charter's section 3.2 rather than 3.1, which is where the shapes
   went, and covering four payloads rather than the three this entry
@@ -887,8 +886,7 @@ member across the topology's grain. The coordinator loop's deterministic assembl
 floor is untouched: order of parts, the message sequence read from the
 working structure, and everything `weaver-coordinator-PRD` section 2 fixes stay
 the coordinator loop's, and what moves is only the renderer's application of its
-template. The
-trace's authorship is untouched, because the render reports back and the
+template. The trace's authorship is untouched, because the render reports back and the
 coordinator loop authors the report. The operator ratified the candidate with this
 act and directed the whole change in one place, so the
 `weaver-coordinator-PRD` edit lands in this same act rather than riding the
@@ -1136,8 +1134,7 @@ not.
 ### 13.9 The flush
 
 **The operator's loop owns the decision and this seam carries it, the cut included.**
-The flush
-is the coordinator loop's ask on this seam, and since the operator's ruling of
+The flush is the coordinator loop's ask on this seam, and since the operator's ruling of
 2026-08-19 the ask names its cut: after a flush the session's first kept tokens are
 resident and everything beyond them is gone, the kept length being the ask's, bounded
 below by the identity prefix the prefix invariant keeps permanent and above by the
@@ -1333,8 +1330,7 @@ crate twice over, for eviction and for retention, on the ground that it is
 cognition and belongs to the loop. Naming a span is the loop exercising that
 same possession rather than this crate acquiring it: the operator's loop knows what
 it does not want re-read, the coordinator loop says so in positions, and this crate
-executes what
-the ask names exactly as it executes the flush's cut. **A crate that chose
+executes what the ask names exactly as it executes the flush's cut. **A crate that chose
 the span would be judging what a context is worth**, and that is the thing
 the rule refuses in all three directions.
 

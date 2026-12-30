@@ -85,8 +85,7 @@ in Weaver Web, and the holdings are rebuildable from it.
 The **working structure** is the session in RAM: the run's admitted events in the
 same canonical NDJSON form the stream carries, held in order, per the ruling of
 2026-08-01 that retired the relational projection. It is what the coordinator loop
-reasons
-over, which makes it state rather than a report about state, and the loop's reads
+reasons over, which makes it state rather than a report about state, and the loop's reads
 are sequential by design, the message sequence and the tool events in the order
 they landed. It lives for one run, and it runs ahead of the outbound stream by the
 depth of the writer's queue, per section 4.2.
@@ -1164,8 +1163,7 @@ carry the same field under two rules.
 looks like defensive rounding, and the natural response is to store fewer digits.
 That response destroys the measurement. The monotonic clock resolves to nanoseconds
 with a microsecond floor because the coordinator loop runs orders of magnitude faster
-than
-the decoder, which pays network-class millisecond latency, and local latency is the
+than the decoder, which pays network-class millisecond latency, and local latency is the
 reason the model was brought next to the services in the first place. A record that
 cannot resolve finer than the fastest thing it measures makes that advantage
 invisible. This is systems-architecture timing, not network timing, and the decimal
