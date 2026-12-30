@@ -6,8 +6,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 `WeaverAgent` is one agent of the WeaverTools suite, singular by the operator's ruling of
 2026-10-02 (it was `WeaverAgents`): a Rust workspace of thirteen packages, eleven of them
-the agent's, that builds the deployable proto-stateful agent, plus the documents that authorize its code and the
-deploy scripts that install it on a box. It was
+the agent's, that builds the deployable proto-stateful agent, plus the documents that
+authorize its code and the deploy scripts that install it on a box. It was
 split out of the monorepo `toddwbucy/WeaverTools-old2` on 2026-09-30 (root commit
 `a9d9827`, no history on `main`; the local `seed-history` branch holds the monorepo's
 history and is never pushed).
