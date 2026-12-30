@@ -104,7 +104,7 @@ fn sync_path(directory: &Path) -> std::io::Result<()> {
 }
 
 /// The names the directory holds, read through its descriptor.
-fn list_directory(directory: BorrowedFd<'_>) -> nix::Result<Vec<String>> {
+pub(crate) fn list_directory(directory: BorrowedFd<'_>) -> nix::Result<Vec<String>> {
     let mut seen = 0;
     list_kept(
         directory,

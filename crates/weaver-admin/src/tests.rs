@@ -6382,23 +6382,13 @@ fn the_shell_cons_grant_refuses_without_its_keys() {
     let mut config = unread_config();
     let mut inventory = over("[\"sh\"]");
     assert_eq!(
-        grant_shell_con(
-            &config,
-            &mut inventory,
-            &shell_con::Kernel,
-            shell_con::look_up
-        ),
+        grant_shell_con(&config, &mut inventory, shell_con::look_up),
         Ok(())
     );
     assert!(inventory.shell_con.is_none(), "not elected, nothing judged");
     let mut inventory = over("[\"run_python\"]");
     assert_eq!(
-        grant_shell_con(
-            &config,
-            &mut inventory,
-            &shell_con::Kernel,
-            shell_con::look_up
-        ),
+        grant_shell_con(&config, &mut inventory, shell_con::look_up),
         Err(LifecycleRefusal::ConfigInvalid { field: None })
     );
     assert!(inventory.shell_con.is_none());
@@ -6407,12 +6397,7 @@ fn the_shell_cons_grant_refuses_without_its_keys() {
         "/nonexistent/lib/weaver-shell-con-python/bin/python3.10",
     ));
     assert_eq!(
-        grant_shell_con(
-            &config,
-            &mut inventory,
-            &shell_con::Kernel,
-            shell_con::look_up
-        ),
+        grant_shell_con(&config, &mut inventory, shell_con::look_up),
         Err(LifecycleRefusal::BoundaryUnverified)
     );
     assert!(inventory.shell_con.is_none());
@@ -6526,12 +6511,7 @@ fn an_agent_of_the_earlier_layout_refuses_only_with_a_tool() {
     let territory = fixture._root.0.join("territory");
     std::fs::create_dir(territory.join("runner")).unwrap();
     let grant = |fixture: &mut ShellConFixture| {
-        grant_shell_con(
-            &fixture.config,
-            &mut fixture.inventory,
-            &shell_con::tests::QUOTA,
-            fixture_accounts,
-        )
+        grant_shell_con(&fixture.config, &mut fixture.inventory, fixture_accounts)
     };
     assert_eq!(
         grant(&mut fixture),
@@ -6602,13 +6582,8 @@ fn a_serving_inventory_carries_the_shell_cons_grant() {
         }),
         ..Default::default()
     });
-    grant_shell_con(
-        &fixture.config,
-        &mut fixture.inventory,
-        &shell_con::tests::QUOTA,
-        fixture_accounts,
-    )
-    .expect("shell-con judges");
+    grant_shell_con(&fixture.config, &mut fixture.inventory, fixture_accounts)
+        .expect("shell-con judges");
     let manifest =
         std::fs::read(fixture.prefix.join("lib/weaver-shell-con-python.manifest")).unwrap();
     let expected = weaver_types::ShellConGrant {
@@ -6648,7 +6623,6 @@ fn a_serving_inventory_carries_the_shell_cons_grant() {
         .shell_con
         .as_ref()
         .expect("shell-con is kept");
-    assert_eq!(judged.project, nix::unistd::geteuid().as_raw());
     assert_eq!(judged.account.uid, nix::unistd::geteuid().as_raw());
 }
 
@@ -6665,12 +6639,7 @@ fn a_write_file_agent_is_granted_where_no_tree_stands() {
     std::fs::remove_dir_all(fixture.prefix.join("lib")).unwrap();
     fixture.config.python_interpreter = None;
     let grant = |fixture: &mut ShellConFixture| {
-        grant_shell_con(
-            &fixture.config,
-            &mut fixture.inventory,
-            &shell_con::tests::QUOTA,
-            fixture_accounts,
-        )
+        grant_shell_con(&fixture.config, &mut fixture.inventory, fixture_accounts)
     };
     assert_eq!(
         grant(&mut fixture),
@@ -6710,12 +6679,7 @@ fn a_shell_con_with_the_agents_group_refuses_at_the_inventory() {
         other => fixture_accounts(other),
     };
     assert_eq!(
-        grant_shell_con(
-            &fixture.config,
-            &mut fixture.inventory,
-            &shell_con::tests::QUOTA,
-            shared
-        ),
+        grant_shell_con(&fixture.config, &mut fixture.inventory, shared),
         Err(LifecycleRefusal::BoundaryUnverified)
     );
     assert!(fixture.inventory.shell_con.is_none());
@@ -6733,13 +6697,8 @@ fn a_shell_con_with_the_agents_group_refuses_at_the_inventory() {
 #[test]
 fn a_serving_load_alone_lays_the_shell_cons_parts() {
     let mut fixture = shell_con_fixture("laid");
-    grant_shell_con(
-        &fixture.config,
-        &mut fixture.inventory,
-        &shell_con::tests::QUOTA,
-        fixture_accounts,
-    )
-    .expect("shell-con judges");
+    grant_shell_con(&fixture.config, &mut fixture.inventory, fixture_accounts)
+        .expect("shell-con judges");
     let own = (
         nix::unistd::geteuid().as_raw(),
         nix::unistd::getegid().as_raw(),
@@ -9162,27 +9121,19 @@ fn containment_a_joined_force_kills_the_shell_con_with_no_signal() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
-/// **shell-con's stand, up to its fork** (Spec sections 6 and 9): a run
-/// that stands no shell-con forks nothing; a serving one sets the folder's
-/// quota first, a quota that does not read back refusing
-/// `BoundaryUnverified` before anything is opened, and then opens the
-/// shell-con's cgroup, whose absence refuses with the quota already set. The
-/// fork and the readiness wait run as root (the root lane, R3.9).
+/// **shell-con's stand, up to its fork** (Spec section 6): a run that
+/// stands no shell-con forks nothing and opens nothing; a serving one opens
+/// shell-con's cgroup, whose absence refuses `BoundaryUnverified`. The fork
+/// and the readiness wait run as root (the root lane, R3.9).
 ///
-/// Perturbation: skip the quota's set, and the drive records nothing; go on
-/// past a quota that refuses, and the cgroup's reason is logged; stand a
-/// shell-con for a `Seeding` binding, and the first case forks.
+/// Perturbation: stand a shell-con for a `Seeding` binding, and the first
+/// case refuses.
 #[test]
-fn the_shell_cons_stand_sets_its_quota_before_it_opens_its_cgroup() {
+fn the_shell_cons_stand_opens_its_cgroup_for_a_serving_run_alone() {
     let mut fixture = shell_con_fixture("stand");
     fixture.config.territory = fixture.prefix.parent().unwrap().join("territory");
-    grant_shell_con(
-        &fixture.config,
-        &mut fixture.inventory,
-        &shell_con::tests::QUOTA,
-        fixture_accounts,
-    )
-    .expect("shell-con judges");
+    grant_shell_con(&fixture.config, &mut fixture.inventory, fixture_accounts)
+        .expect("shell-con judges");
     let account = AgentAccount {
         uid: 980,
         gid: nix::unistd::getegid().as_raw(),
@@ -9195,55 +9146,25 @@ fn the_shell_cons_stand_sets_its_quota_before_it_opens_its_cgroup() {
         prompt: Some("p".into()),
         entries: None,
     };
-    // Both refusals are `BoundaryUnverified`, so the operations log's reason
-    // tells the quota's from the absent cgroup's.
     let last = || {
         let log = std::fs::read_to_string(fixture.config.admin_log()).unwrap();
         log.lines().last().unwrap().to_owned()
     };
-    let drive = shell_con::tests::Drive::default();
     assert_eq!(
-        stand_shell_con(&fixture.config, "load", &seeding, absent, &account, &drive),
+        stand_shell_con(&fixture.config, "load", &seeding, absent, &account),
         Ok(false)
     );
-    assert_eq!(drive.set.get(), None, "a seeding run sets no quota");
-    let refused = shell_con::tests::Drive {
-        skew: 1,
-        ..shell_con::tests::Drive::default()
-    };
     assert_eq!(
         stand_shell_con(
             &fixture.config,
             "load",
             &fixture.inventory,
             absent,
-            &account,
-            &refused
-        ),
-        Err(LifecycleRefusal::BoundaryUnverified)
-    );
-    assert!(last().contains("reads back"), "{}", last());
-    assert_eq!(
-        stand_shell_con(
-            &fixture.config,
-            "load",
-            &fixture.inventory,
-            absent,
-            &account,
-            &drive
+            &account
         ),
         Err(LifecycleRefusal::BoundaryUnverified)
     );
     assert!(last().contains("its cgroup does not open"), "{}", last());
-    let bounds = weaver_types::ShellConBounds::resolve(None);
-    assert_eq!(
-        drive.set.get(),
-        Some((
-            nix::unistd::geteuid().as_raw(),
-            shell_con::stand::limits(&bounds, 4096)
-        )),
-        "the quota is set before the cgroup is opened"
-    );
 }
 
 /// A serving declaration electing `tools`.
@@ -9364,13 +9285,8 @@ fn the_enter_waits_for_the_lay_where_shell_con_is_granted() {
         enter_bound(secs(900), &fixture.inventory.binding),
         secs(900)
     );
-    grant_shell_con(
-        &fixture.config,
-        &mut fixture.inventory,
-        &shell_con::tests::QUOTA,
-        fixture_accounts,
-    )
-    .expect("shell-con judges");
+    grant_shell_con(&fixture.config, &mut fixture.inventory, fixture_accounts)
+        .expect("shell-con judges");
     assert_eq!(
         enter_bound(secs(900), &fixture.inventory.binding),
         secs(1020)

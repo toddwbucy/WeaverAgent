@@ -69,10 +69,16 @@ fn the_readiness_wait_reads_one_line_within_its_bound() {
 /// child that lays the
 /// namespace and clears the capabilities under the secure bits, staying uid
 /// 0, then execs `sh` to
-/// report from inside. The folder's file reads at `/run/work`, the socket
-/// folder's at `/run/serve`, `/run` refuses a write, `/run/work`, `/tmp`
-/// and `/dev/shm` are `noexec,nosuid,nodev`, `/tmp` carries its declared
-/// size, and every capability set reads empty.
+/// report from inside. The store's file reads at `/run/store`, the socket
+/// folder's at `/run/serve`, `/run` refuses a write, `/run/work` is an
+/// empty tmpfs of its declared size and inodes, `/run/work`,
+/// `/run/store`, `/tmp` and `/dev/shm` are `noexec,nosuid,nodev`, `/tmp`
+/// carries its declared size, and every capability set reads empty.
+///
+/// **The folder's tmpfs is mounted here without `noswap`**, which the
+/// kernel takes from real root alone, as no mapped root is. Its data's bytes
+/// are `stand::tests`', and only a live session shows the mount with
+/// `noswap` in force.
 ///
 /// Run: `unshare --map-root-user --mount <test binary> --ignored --exact
 /// shell_con::spawn::tests::userns_the_namespace_and_credentials_are_laid`.
@@ -88,11 +94,11 @@ fn the_readiness_wait_reads_one_line_within_its_bound() {
 fn userns_the_namespace_and_credentials_are_laid() {
     use std::os::unix::process::CommandExt;
     let root = crate::shell_con::tests::scratch("userns-ns");
-    let folder_path = root.join("folder");
+    let store_path = root.join("store");
     let sockets_path = root.join("sockets");
-    std::fs::create_dir(&folder_path).unwrap();
+    std::fs::create_dir(&store_path).unwrap();
     std::fs::create_dir(&sockets_path).unwrap();
-    std::fs::write(folder_path.join("kept"), "in the folder").unwrap();
+    std::fs::write(store_path.join("kept"), "in the store").unwrap();
     std::fs::write(sockets_path.join("marker"), "in the socket folder").unwrap();
     let open = |path: &Path| {
         nix::fcntl::open(
@@ -102,15 +108,21 @@ fn userns_the_namespace_and_credentials_are_laid() {
         )
         .unwrap()
     };
-    let (folder, sockets) = (open(&folder_path), open(&sockets_path));
+    let (store, sockets) = (open(&store_path), open(&sockets_path));
     let mut bounds = weaver_types::ShellConBounds::resolve(None);
     bounds.tmp_bytes = 67_108_864;
-    let namespace = Namespace::new(folder.as_fd(), sockets.as_fd(), &bounds);
+    bounds.folder_bytes = 134_217_728;
+    bounds.folder_files = 1000;
+    let mut namespace = Namespace::new(store.as_fd(), sockets.as_fd(), &bounds, 0, 0);
+    let work = namespace.work.to_str().unwrap().to_string();
+    namespace.work = CString::new(work.strip_suffix(",noswap").expect("noswap is asked")).unwrap();
     let last_cap = last_cap().unwrap();
     let script = concat!(
-        "cat /run/work/kept; echo; cat /run/serve/marker; echo; ",
+        "cat /run/store/kept; echo; cat /run/serve/marker; echo; ",
+        "echo \"work holds [$(ls -A /run/work)]\"; stat -f -c 'work files %c' /run/work; ",
+        "echo \"work bytes $(df -B1 --output=size /run/work | tail -1)\"; ",
         "if touch /run/x 2>/dev/null; then echo run-writable; else echo run-read-only; fi; ",
-        "grep -E ' /run/work | /tmp | /dev/shm ' /proc/self/mountinfo; ",
+        "grep -E ' /run/work | /run/store | /tmp | /dev/shm ' /proc/self/mountinfo; ",
         "grep -E '^Cap(Inh|Prm|Eff|Bnd|Amb)' /proc/self/status; ",
         "df -B1 /tmp | tail -1",
     );
@@ -139,10 +151,17 @@ fn userns_the_namespace_and_credentials_are_laid() {
         "{out}\n{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert!(out.contains("in the folder"), "{out}");
+    assert!(out.contains("in the store"), "{out}");
+    assert!(out.contains("work holds []"), "{out}");
+    assert!(out.contains("work files 1001"), "{out}");
+    let bytes = out
+        .lines()
+        .find_map(|line| line.strip_prefix("work bytes "))
+        .map(str::trim);
+    assert_eq!(bytes, Some("134217728"), "{out}");
     assert!(out.contains("in the socket folder"), "{out}");
     assert!(out.contains("run-read-only"), "{out}");
-    for target in [" /run/work ", " /tmp ", " /dev/shm "] {
+    for target in [" /run/work ", " /run/store ", " /tmp ", " /dev/shm "] {
         // The last line for a target is the mount on top: a mount laid
         // over the host's lists after it.
         let line = out
@@ -164,6 +183,17 @@ fn userns_the_namespace_and_credentials_are_laid() {
         .and_then(|size| size.parse().ok())
         .unwrap();
     assert_eq!(size, 67_108_864, "{out}");
+    // **A refused folder's mount fails the start, with no second try without
+    // `noswap`**: the data as the start step builds it, which the kernel
+    // refuses to this mapped root.
+    let namespace = Namespace::new(store.as_fd(), sockets.as_fd(), &bounds, 0, 0);
+    let mut command = std::process::Command::new("/bin/true");
+    // SAFETY: the step is async-signal-safe.
+    unsafe {
+        command.pre_exec(move || lay_namespace(&namespace));
+    }
+    let refused = command.output().expect_err("the folder's tmpfs is refused");
+    assert_eq!(refused.raw_os_error(), Some(nix::libc::EINVAL), "{refused}");
 }
 
 /// **The socket folder is judged on the descriptor that is cloned** (Spec

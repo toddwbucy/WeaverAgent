@@ -149,15 +149,10 @@ dependency, and each descriptor a raw call opens wrapped at once as an owned one
 - **Not wrapped by `nix` 0.31**: `fgetxattr`, for the delegate mark section 6.1 reads
   and the access lists the install and the gate lines judge, and `fsetxattr`, for
   weaver-admin's one access entry on the config `gate-adopt` lays (section 4), `nix`
-  0.31 exposing no extended attributes; `ioctl`'s `FS_IOC_FSGETXATTR`, for shell-con's
-  folder's project id the inventory reads (section 9); and, by system call number
+  0.31 exposing no extended attributes; and, by system call number
   through `syscall`, `pidfd_open` and `pidfd_send_signal`, for the escalation's pinned
   signal (section 3), the run end's fallback and shell-con's signal (section 6.1),
-  `close_range`, for the start step's descriptor sweep before exec (section 6),
-  `quotactl_fd`'s `Q_XGETQSTATV` for the project quota's state, for whether the
-  shell-con's folder's drive enforces project limits, and its `Q_XSETQLIM` and
-  `Q_XGETQUOTA` for the folder's hard limits, set and read back in the unit of the
-  drive's block size, which `fstatfs` reads (section 9), and
+  `close_range`, for the start step's descriptor sweep before exec (section 6), and
   `open_tree` and `move_mount`, for shell-con's namespace (section 6).
 - **The start step's process set-up** (section 6), in the spawn's pre-exec hooks and
   around them: `chdir`, `umask`, `prctl` (no-new-privileges), `setsid`, `signal`,
@@ -3973,8 +3968,7 @@ stands none of the four parts below:
    descriptor: a directory, no link followed, shell-con's, the agent's group, `2750`,
    any other shape refusing the load `BoundaryUnverified`. The run end removes it after
    the agent's cgroup (section 6.1), a rollback's included.
-2. **Its cgroup** is made beneath the agent's cgroup (section 6.1), and **the folder's
-   quota** is set from the declaration (section 9).
+2. **Its cgroup** is made beneath the agent's cgroup (section 6.1).
 3. **Its child**, after the fork and as root, places itself in shell-con's `serve/`,
    unshares a mount namespace and lays it, clears and locks its capabilities, drops to
    shell-con's account and execs `shell-con-binary` with no-new-privs, its standard
@@ -3983,7 +3977,8 @@ stands none of the four parts below:
    shell-con on its argument vector**, as the worker's socket reaches the worker as
    `--gate-socket`: the start step renders it from the grant the inventory built:
    `--clock-max-seconds`, `--answer-bytes`, `tool-answer-bytes` as this crate resolves
-   it, `--tools`, the shell-con tools elected, and `--agent-uid`, the agent's uid
+   it, `--store-bytes`, the most the store may hold, `--tools`, the shell-con tools
+   elected, and `--agent-uid`, the agent's uid
    shell-con admits at its socket (contract section 1); and only where `run_python` is
    elected, its four limits, `--python-address-space-bytes`, `--python-processes`,
    `--python-open-files` and `--python-file-size-bytes`, each a decimal integer, and
@@ -3991,12 +3986,17 @@ stands none of the four parts below:
    The vector reads the validated declaration and the root's installed values and
    nothing the invocation composes, as the worker's does. The four values shell-con does
    not apply itself are applied here: `tmp-bytes` and `shm-bytes` are the `size=` of the
-   namespace's two tmpfs mounts, each mounted with the fixed `nr_inodes=65536` beside it
-   (contract sections 4 and 8.1), and `folder-bytes` and `folder-files` are the folder's
-   quota (section 9). A vector shell-con cannot read ends it before `ready`, and the
+   namespace's two tmpfs mounts, each mounted with the fixed `nr_inodes=65536` beside it,
+   and `folder-bytes` and `folder-files` make **the folder in memory** (contract sections
+   4, 6 and 8.1): a tmpfs at `/run/work` with `size=folder-bytes`, `nr_inodes=` one more
+   than `folder-files`, the folder itself taking one, `mode=0700`, the account's uid and
+   gid, and `noswap`, mounted `noexec,nosuid,nodev`. **A mount that is refused refuses the
+   load `BoundaryUnverified`**, `noswap` included, and there is no second try without it:
+   without it the kernel may write the folder to a swap drive. The kernel takes `noswap`
+   from real root alone. A vector shell-con cannot read ends it before `ready`, and the
    load refuses as at readiness (item 4).
 4. **Readiness** (contract section 8.4): the start step waits 30 seconds for one line on
-   the pipe. `ready` stands shell-con, and the load goes on. Each of the ten words of
+   the pipe. `ready` stands shell-con, and the load goes on. Each of the eleven words of
    `weaver-shell-con-Spec` section 4 refuses the load `BoundaryUnverified`, naming the
    word, as that section's table says. The
    shell-con's exit, a line out of shape or the bound's end refuses it
@@ -4017,9 +4017,8 @@ answered `Left` included, an `unload` whose graceful leave turned forced before 
 `Left`, a rollback and a run end over an ended run (S0d) send no signal and take the
 kill alone.
 
-**Specified, not yet built:** `weaver-shell-con-amendment` puts shell-con's folder in
-memory with a save at each save point (SHC-4 and SHC-5), and sets a limit on its memory
-(SHC-7).
+**Specified, not yet built:** `weaver-shell-con-amendment` sets a limit on all of
+shell-con's memory (SHC-7).
 
 **The runtime directory is made by the start step, with its owner and mode stated**:
 `<coordination-root>/weaver-<agent>/`, `/run/weaver-<agent>/` by default, owned by the
@@ -6408,46 +6407,19 @@ agent's group holds, `shell-con/cgroup.kill` among it (section 6.1). A missing a
 or one out of that shape, refuses `BoundaryUnverified` by name, as a missing member
 account does.
 
-**The folder** is `shell-con/` in the territory, neither the socket's folder in the run
+**The store** is `shell-con/` in the territory, neither the socket's folder in the run
 directory nor shell-con's cgroup (section 6), beside the member's room `state/` and
-never beneath it (`weaver-gate-shell-con-contract` section 6). The inventory opens it
-beneath the territory's descriptor with no link followed, and judges it on that
-descriptor: a directory owned by shell-con's account, mode `0700`, carrying no
-access-control entry, and a folder out of that shape refuses the load
-`BoundaryUnverified`, naming the folder. **Its quota is set from the declaration at
-every load** (the planning seat's ruling of 2026-12-19 on #862): the inventory reads the
-folder's project id and flags by `FS_IOC_FSGETXATTR` on the descriptor, and the
-project quota's state by `quotactl_fd`'s `Q_XGETQSTATV`. A project id of 0, a folder
-without `FS_XFLAG_PROJINHERIT`, whose entries would land in project 0 outside its quota,
-a drive that offers no project quota, or one that counts project usage and enforces no
-limit (no `FS_QUOTA_PDQ_ENFD`: ext4 mounted without `prjquota`, XFS with `pqnoenforce`)
-refuses the same way. **The folder's project id is the shell-con account's uid** (the
-planning seat's ruling of 2026-12-22): a folder carrying any other project refuses the
-same way, naming both numbers, so the quota the start step sets is shell-con's own
-project and not one another folder of the drive was laid under. What this does not
-prove: that no other directory on the drive carries the same project id. The kernel
-offers no lookup from a project to its directories, so a directory laid under that id
-elsewhere shares the folder's quota unseen; one shell-con account per agent, and its uid
-laid on its folder alone, is the installer's part. The start step then sets,
-as root and before shell-con stands (section 6), the project's hard limits of bytes and
-of files by `quotactl_fd`'s `Q_XSETQLIM` to the declaration's `folder-bytes` and
-`folder-files` (`weaver-types-Spec` section 2), their defaults where the keys are
-absent, and reads them back by `Q_XGETQUOTA`. The kernel counts the bytes' limit in
-512-byte blocks, and a drive keeps it in its own unit, rounding up: XFS in its filesystem
-blocks, ext4's quota file in 1024 bytes. So `folder-bytes` is set rounded down to a
-multiple of the drive's block size, as `fstatfs` reads it on the folder, and of 1024
-bytes, never above the bound declared, and reads back as set. A block size that is not
-a power of two of at least 512 bytes refuses the same way, and so does a limit that
-rounds to 0 blocks or 0 files, which the kernel reads as no limit; the declaration's
-floors keep both above 0, and the start step does not assume them. A limit it cannot
-set, or one that reads back otherwise, refuses the load
-`BoundaryUnverified`, naming the folder. So raising or lowering a bound in the
-declaration takes effect at the next load, and nothing is fixed by hand. Lowering a
-bound below what the folder already holds leaves the folder over its quota: every
-write a request makes then refuses `folder_full` (contract section 3) until the operator
-empties what is kept or raises the bound. The folder and its project are laid by
-`deploy/create-agent.sh`, which sets no limit, and no verb of this crate makes, repairs
-or empties the folder.
+never beneath it (`weaver-gate-shell-con-contract` section 6). The folder is saved there,
+and the folder itself lives in memory (section 6). The inventory opens the store beneath
+the territory's descriptor with no link followed, and judges it on that descriptor: a
+directory owned by shell-con's account, mode `0700`, carrying no access-control entry,
+and a store out of that shape refuses the load `BoundaryUnverified`, naming it. **It
+holds nothing beside `files/` and `lists/`, which shell-con makes in it**: where it holds
+anything else the load refuses the same way, naming the entry. An earlier build kept the
+folder itself there, and no old layout is carried on. Nothing is removed. No quota of a
+drive bounds the store: shell-con counts what it holds against `store-bytes`
+(`weaver-types-Spec` section 2). The store is laid by `deploy/create-agent.sh`, and no
+verb of this crate makes, repairs or empties it.
 
 **An agent of the earlier layout refuses by name.** Where `tool-set` elects `run_python`
 or `write_file` and the territory holds a folder `runner/`, the inventory refuses

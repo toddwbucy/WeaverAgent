@@ -2,13 +2,13 @@
 //! 9, `weaver-gate-shell-con-contract` sections 1, 6, 8 and 9): where
 //! `tool-set` elects `run_python` or `write_file`, the inventory judges the
 //! root's `shell-con-binary`, the account `weaver-<agent>-shellcon` and the
-//! folder `shell-con/` in the territory, and builds shell-con's grant; where it
+//! store `shell-con/` in the territory, and builds shell-con's grant; where it
 //! elects `run_python`, also the root's `python-interpreter` and the
 //! interpreter tree's manifest. The start step lays the run directory's
 //! `shell-con/`, the socket's folder, and the run end removes it. shell-con's
 //! cgroup is `containment`'s layout.
 
-use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
@@ -24,7 +24,8 @@ pub const SOCKET_FOLDER: &str = "shell-con";
 /// The socket shell-con binds in [`SOCKET_FOLDER`] (contract section 1).
 pub const SOCKET: &str = "shell-con.sock";
 
-/// shell-con's folder in the territory (contract section 6).
+/// shell-con's store in the territory (contract section 6): the folder is
+/// saved there, and the folder itself lives in memory.
 pub const FOLDER: &str = "shell-con";
 
 /// The socket folder's mode: setgid, so the socket takes the agent's
@@ -32,7 +33,7 @@ pub const FOLDER: &str = "shell-con";
 /// section 6).
 pub const SOCKET_FOLDER_MODE: u32 = 0o2750;
 
-/// The folder's mode in the territory (contract section 6).
+/// The store's mode in the territory (contract section 6).
 const FOLDER_MODE: u32 = 0o700;
 
 /// The folder's name in a territory laid when shell-con had its earlier name.
@@ -69,14 +70,13 @@ pub struct JudgedPython {
 
 /// **shell-con as the inventory judged it**: the binary by its canonical
 /// path, the tool's tree where `run_python` is elected, the account, and the
-/// folder held on the descriptor it was judged on, with its project id.
+/// store held on the descriptor it was judged on.
 #[derive(Debug, Clone)]
 pub struct Judged {
     pub binary: PathBuf,
     pub python: Option<JudgedPython>,
     pub account: Account,
-    pub folder: Arc<OwnedFd>,
-    pub project: u32,
+    pub store: Arc<OwnedFd>,
 }
 
 /// **The shell-con tools `tool-set` elects, in its order** (`weaver-types-Spec`
@@ -286,301 +286,6 @@ pub fn look_up(name: &str) -> (Option<Found>, Option<u32>) {
     (found, group)
 }
 
-/// **The folder's drive, as the kernel answers it**: the folder's file
-/// attributes, its flags and its project id, whether the drive enforces
-/// project quota limits, and the project's hard limits, set and read. The
-/// production reading is [`Kernel`]; the tests stand one in, since no drive
-/// they write offers a project quota.
-pub trait ProjectQuota {
-    fn attributes(&self, folder: BorrowedFd<'_>) -> std::io::Result<Attributes>;
-    fn enforced(&self, folder: BorrowedFd<'_>) -> std::io::Result<bool>;
-    fn set_limits(
-        &self,
-        folder: BorrowedFd<'_>,
-        project: u32,
-        limits: stand::Limits,
-    ) -> std::io::Result<()>;
-    fn limits(&self, folder: BorrowedFd<'_>, project: u32) -> std::io::Result<stand::Limits>;
-    /// The folder's drive's block size, as `fstatfs` reads it.
-    fn block_size(&self, folder: BorrowedFd<'_>) -> std::io::Result<u64>;
-}
-
-/// **The folder's quota is set from the declaration and read back** (Spec
-/// section 9), as root before shell-con stands: the project's hard limits
-/// of 512-byte blocks, rounded down to the drive's granule, and of files. A
-/// drive whose block size is out of shape, a limit that rounds to 0, a limit
-/// that does not set, or one that reads back otherwise, refuses, naming the
-/// folder.
-pub(crate) fn set_folder_quota(
-    quota: &impl ProjectQuota,
-    folder: BorrowedFd<'_>,
-    project: u32,
-    bounds: &weaver_types::ResolvedShellConBounds,
-) -> Result<(), String> {
-    let block_size = quota
-        .block_size(folder)
-        .map_err(|why| format!("the folder's drive's block size does not read: {why}"))?;
-    let limits = stand::limits(bounds, stand::granule(block_size)?);
-    // **A limit of 0 is no limit** to the kernel, so one that rounds to 0
-    // refuses rather than leave the folder unbounded.
-    if limits.blocks == 0 || limits.files == 0 {
-        return Err(format!(
-            "the folder's quota rounds to {} blocks and {} files, and the kernel reads 0 as no \
-             limit",
-            limits.blocks, limits.files
-        ));
-    }
-    quota
-        .set_limits(folder, project, limits)
-        .map_err(|why| format!("the folder's quota of project {project} does not set: {why}"))?;
-    let read = quota
-        .limits(folder, project)
-        .map_err(|why| format!("the folder's quota of project {project} does not read: {why}"))?;
-    if read != limits {
-        return Err(format!(
-            "the folder's quota of project {project} reads back {} blocks and {} files, not {} and {}",
-            read.blocks, read.files, limits.blocks, limits.files
-        ));
-    }
-    Ok(())
-}
-
-/// The folder's flags and project id, as `FS_IOC_FSGETXATTR` reads them.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Attributes {
-    pub xflags: u32,
-    pub project: u32,
-}
-
-/// `FS_XFLAG_PROJINHERIT` (`linux/fs.h`): an entry made in the directory
-/// takes its project id. Without it a file a request writes lands in project
-/// 0, outside the folder's quota.
-pub const FS_XFLAG_PROJINHERIT: u32 = 0x0000_0200;
-
-/// The kernel's answers: `FS_IOC_FSGETXATTR` for the attributes, and
-/// `quotactl_fd`'s `Q_XGETQSTATV` for the project quota's state (Spec
-/// section 1's register).
-pub struct Kernel;
-
-/// `struct fsxattr` (`linux/fs.h`).
-#[repr(C)]
-#[derive(Default)]
-pub(crate) struct Fsxattr {
-    pub(crate) xflags: u32,
-    extsize: u32,
-    nextents: u32,
-    pub(crate) projid: u32,
-    cowextsize: u32,
-    pad: [u8; 8],
-}
-
-/// `struct fs_qfilestatv` (`linux/dqblk_xfs.h`).
-#[repr(C)]
-#[derive(Default)]
-struct QFileStatV {
-    ino: u64,
-    nblks: u64,
-    nextents: u32,
-    pad: u32,
-}
-
-/// `struct fs_quota_statv` (`linux/dqblk_xfs.h`): the VFS answers it for
-/// every filesystem that keeps quota, XFS and ext4 alike, mapping its own
-/// state onto these flags.
-#[repr(C)]
-#[derive(Default)]
-pub(crate) struct QuotaStatV {
-    pub(crate) version: i8,
-    pad1: u8,
-    pub(crate) flags: u16,
-    incoredqs: u32,
-    uquota: QFileStatV,
-    gquota: QFileStatV,
-    pquota: QFileStatV,
-    btimelimit: i32,
-    itimelimit: i32,
-    rtbtimelimit: i32,
-    bwarnlimit: u16,
-    iwarnlimit: u16,
-    rtbwarnlimit: u16,
-    pad3: u16,
-    pad4: u32,
-    pad2: [u64; 7],
-}
-
-/// `_IOR('X', 31, struct fsxattr)`.
-const FS_IOC_FSGETXATTR: nix::libc::c_ulong = 0x801C_581F;
-/// `Q_XGETQSTATV`, `XQM_CMD(8)`, and `PRJQUOTA`, joined as `QCMD` joins them.
-const Q_XGETQSTATV: u32 = (b'X' as u32) << 8 | 8;
-const PRJQUOTA: u32 = 2;
-/// `FS_QSTATV_VERSION1`, which the caller sets before the call.
-const FS_QSTATV_VERSION1: i8 = 1;
-/// `FS_QUOTA_PDQ_ENFD`: project quota limits are enforced, not only counted.
-pub const FS_QUOTA_PDQ_ENFD: u16 = 1 << 5;
-/// `Q_XGETQUOTA`, `XQM_CMD(3)`, and `Q_XSETQLIM`, `XQM_CMD(4)`.
-pub(crate) const Q_XGETQUOTA: u32 = (b'X' as u32) << 8 | 3;
-pub(crate) const Q_XSETQLIM: u32 = (b'X' as u32) << 8 | 4;
-/// `FS_DQUOT_VERSION`, `FS_PROJ_QUOTA`, and the two hard limits'
-/// `d_fieldmask` bits, `FS_DQ_IHARD` and `FS_DQ_BHARD`.
-const FS_DQUOT_VERSION: i8 = 1;
-const FS_PROJ_QUOTA: i8 = 2;
-pub(crate) const FS_DQ_IHARD: u16 = 1 << 1;
-pub(crate) const FS_DQ_BHARD: u16 = 1 << 3;
-
-/// `struct fs_disk_quota` (`linux/dqblk_xfs.h`), 112 bytes: the limits in
-/// 512-byte blocks and in inodes, for `Q_XSETQLIM` and `Q_XGETQUOTA`, which
-/// the VFS answers for ext4 and XFS alike.
-#[repr(C)]
-#[derive(Debug, Default, Clone, Copy)]
-pub(crate) struct FsDiskQuota {
-    pub(crate) version: i8,
-    pub(crate) flags: i8,
-    pub(crate) fieldmask: u16,
-    pub(crate) id: u32,
-    pub(crate) blk_hardlimit: u64,
-    blk_softlimit: u64,
-    pub(crate) ino_hardlimit: u64,
-    ino_softlimit: u64,
-    bcount: u64,
-    icount: u64,
-    itimer: i32,
-    btimer: i32,
-    iwarns: u16,
-    bwarns: u16,
-    itimer_hi: i8,
-    btimer_hi: i8,
-    rtbtimer_hi: i8,
-    padding2: i8,
-    rtb_hardlimit: u64,
-    rtb_softlimit: u64,
-    rtbcount: u64,
-    rtbtimer: i32,
-    rtbwarns: u16,
-    padding3: i16,
-    padding4: [u8; 8],
-}
-
-/// **The record `Q_XSETQLIM` takes**: the project's two hard limits, the
-/// field mask naming those two alone, so the soft limits and timers stand.
-pub(crate) fn hard_limits(project: u32, limits: stand::Limits) -> FsDiskQuota {
-    FsDiskQuota {
-        version: FS_DQUOT_VERSION,
-        flags: FS_PROJ_QUOTA,
-        fieldmask: FS_DQ_BHARD | FS_DQ_IHARD,
-        id: project,
-        blk_hardlimit: limits.blocks,
-        ino_hardlimit: limits.files,
-        ..FsDiskQuota::default()
-    }
-}
-
-pub(crate) const fn qcmd(command: u32, kind: u32) -> u32 {
-    (command << 8) | (kind & 0xff)
-}
-
-/// **Whether a `Q_XGETQSTATV` answer enforces project limits**: the
-/// enforcement flag, not the accounting one, since a drive can count project
-/// usage (ext4 without `prjquota`, XFS `pqnoenforce`) and refuse no write.
-pub fn limits_enforced(flags: u16) -> bool {
-    flags & FS_QUOTA_PDQ_ENFD != 0
-}
-
-impl ProjectQuota for Kernel {
-    fn attributes(&self, folder: BorrowedFd<'_>) -> std::io::Result<Attributes> {
-        let mut attributes = Fsxattr::default();
-        // SAFETY: the ioctl writes one `struct fsxattr` into a buffer of that
-        // layout, on a descriptor this frame borrows.
-        let answered = unsafe {
-            nix::libc::ioctl(
-                folder.as_raw_fd(),
-                FS_IOC_FSGETXATTR,
-                &mut attributes as *mut Fsxattr,
-            )
-        };
-        if answered < 0 {
-            return Err(std::io::Error::last_os_error());
-        }
-        Ok(Attributes {
-            xflags: attributes.xflags,
-            project: attributes.projid,
-        })
-    }
-
-    fn enforced(&self, folder: BorrowedFd<'_>) -> std::io::Result<bool> {
-        let mut state = QuotaStatV {
-            version: FS_QSTATV_VERSION1,
-            ..QuotaStatV::default()
-        };
-        // SAFETY: `quotactl_fd` by number, writing one `struct
-        // fs_quota_statv` into a buffer of that layout, on a descriptor this
-        // frame borrows.
-        let answered = unsafe {
-            nix::libc::syscall(
-                nix::libc::SYS_quotactl_fd,
-                folder.as_raw_fd(),
-                qcmd(Q_XGETQSTATV, PRJQUOTA),
-                0,
-                &mut state as *mut QuotaStatV,
-            )
-        };
-        if answered < 0 {
-            return Err(std::io::Error::last_os_error());
-        }
-        Ok(limits_enforced(state.flags))
-    }
-
-    fn set_limits(
-        &self,
-        folder: BorrowedFd<'_>,
-        project: u32,
-        limits: stand::Limits,
-    ) -> std::io::Result<()> {
-        let mut record = hard_limits(project, limits);
-        quotactl_fd(folder, Q_XSETQLIM, project, &mut record)
-    }
-
-    fn limits(&self, folder: BorrowedFd<'_>, project: u32) -> std::io::Result<stand::Limits> {
-        let mut record = FsDiskQuota::default();
-        quotactl_fd(folder, Q_XGETQUOTA, project, &mut record)?;
-        Ok(stand::Limits {
-            blocks: record.blk_hardlimit,
-            files: record.ino_hardlimit,
-        })
-    }
-
-    fn block_size(&self, folder: BorrowedFd<'_>) -> std::io::Result<u64> {
-        let answer = nix::sys::statfs::fstatfs(folder)?;
-        u64::try_from(answer.block_size())
-            .map_err(|_| std::io::Error::other("the block size is negative"))
-    }
-}
-
-/// `quotactl_fd` by number on the project quota, `record` one `struct
-/// fs_disk_quota` the kernel reads or writes.
-fn quotactl_fd(
-    folder: BorrowedFd<'_>,
-    command: u32,
-    project: u32,
-    record: &mut FsDiskQuota,
-) -> std::io::Result<()> {
-    // SAFETY: `quotactl_fd` by number, reading or writing one `struct
-    // fs_disk_quota` in a buffer of that layout, on a descriptor this frame
-    // borrows.
-    let answered = unsafe {
-        nix::libc::syscall(
-            nix::libc::SYS_quotactl_fd,
-            folder.as_raw_fd(),
-            qcmd(command, PRJQUOTA),
-            project,
-            record as *mut FsDiskQuota,
-        )
-    };
-    if answered < 0 {
-        return Err(std::io::Error::last_os_error());
-    }
-    Ok(())
-}
-
 /// **A territory that holds the folder of the earlier layout refuses** (Spec
 /// section 9): no old layout is carried forward, so the text names the folder
 /// and says that the agent is made anew. Judged only where a tool of
@@ -600,21 +305,20 @@ pub fn judge_layout(territory: BorrowedFd<'_>) -> Result<(), String> {
     }
 }
 
-/// **The folder, judged on its descriptor** (Spec section 9, contract
+/// What the store holds, and nothing else (contract section 6).
+const STORE_ENTRIES: [&str; 2] = ["files", "lists"];
+
+/// **The store, judged on its descriptor** (Spec section 9, contract
 /// section 6): `shell-con/` opened beneath the territory's descriptor with no
 /// link followed, a directory owned by shell-con's account, mode `0700`,
-/// carrying no access-control entry, with a project id other than 0 and
-/// equal to shell-con's uid that it passes to what is made in it, on a
-/// drive that enforces project limits. Answers the descriptor and the
-/// project id, or why the folder is out of shape.
-pub fn judge_folder(
-    territory: BorrowedFd<'_>,
-    account: Account,
-    quota: &impl ProjectQuota,
-) -> Result<(OwnedFd, u32), String> {
+/// carrying no access-control entry, and holding nothing beside `files/` and
+/// `lists/`. Anything else in it was left by an earlier build, whose folder
+/// stood there, and no old layout is carried on. Nothing is removed. Answers
+/// the descriptor, or why the store is out of shape.
+pub fn judge_store(territory: BorrowedFd<'_>, account: Account) -> Result<OwnedFd, String> {
     use nix::fcntl::{OFlag, openat};
     use nix::sys::stat::Mode;
-    let folder = openat(
+    let store = openat(
         territory,
         FOLDER,
         OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC,
@@ -622,7 +326,7 @@ pub fn judge_folder(
     )
     .map_err(|errno| format!("does not open as a directory: {errno}"))?;
     let stat =
-        nix::sys::stat::fstat(folder.as_fd()).map_err(|errno| format!("does not stat: {errno}"))?;
+        nix::sys::stat::fstat(store.as_fd()).map_err(|errno| format!("does not stat: {errno}"))?;
     if stat.st_mode & nix::libc::S_IFMT != nix::libc::S_IFDIR {
         return Err("is not a directory".to_string());
     }
@@ -634,45 +338,25 @@ pub fn judge_folder(
             account.uid
         ));
     }
-    match crate::carries_access_entries_fd(folder.as_fd()) {
+    match crate::carries_access_entries_fd(store.as_fd()) {
         Ok(false) => {}
         Ok(true) => return Err("carries an access-control entry".to_string()),
         Err(errno) => return Err(format!("its access-control entries do not read: {errno}")),
     }
-    let attributes = quota
-        .attributes(folder.as_fd())
-        .map_err(|error| format!("its project id does not read: {error}"))?;
-    if attributes.project == 0 {
-        return Err("carries project id 0, so no quota of its own bounds it".to_string());
-    }
-    if attributes.project != account.uid {
+    let entries = crate::save_points::list_directory(store.as_fd())
+        .map_err(|errno| format!("does not list: {errno}"))?;
+    if let Some(other) = entries
+        .iter()
+        .filter(|name| !STORE_ENTRIES.contains(&name.as_str()))
+        .min()
+    {
         return Err(format!(
-            "carries project id {}, not shell-con's uid {}, so its quota is not shown to be \
-             shell-con's own",
-            attributes.project, account.uid
+            "holds {}, beside files/ and lists/: an earlier build made it, and no old layout is \
+             carried on, so the agent is made anew with create-agent.sh --shell-con",
+            other.escape_debug()
         ));
     }
-    if attributes.xflags & FS_XFLAG_PROJINHERIT == 0 {
-        return Err(
-            "does not pass its project to what is made in it (no FS_XFLAG_PROJINHERIT), so a \
-             request's file would land in project 0"
-                .to_string(),
-        );
-    }
-    match quota.enforced(folder.as_fd()) {
-        Ok(true) => {}
-        Ok(false) => {
-            return Err(
-                "is on a drive that counts project usage and enforces no project limit".to_string(),
-            );
-        }
-        Err(error) => {
-            return Err(format!(
-                "is on a drive that offers no project quota: {error}"
-            ));
-        }
-    }
-    Ok((folder, attributes.project))
+    Ok(store)
 }
 
 /// **The grant** (`weaver-types-Spec` section 2): the tools `tool-set`

@@ -1747,13 +1747,12 @@ fn grant_shell(
 /// `run_python` or `write_file`** (Spec sections 4 and 9,
 /// `weaver-gate-shell-con-contract` sections 6 and 9): the two keys judged and
 /// of their one shape, the tree's manifest digested, the account
-/// `weaver-<agent>-shellcon` judged, and the folder `shell-con/` judged on its
+/// `weaver-<agent>-shellcon` judged, and the store `shell-con/` judged on its
 /// descriptor beneath the territory's. Every failure refuses, nothing is
 /// repaired, and the grant goes on a serving binding.
 fn grant_shell_con(
     config: &ServiceConfig,
     inventory: &mut inventory::Inventory,
-    quota: &impl shell_con::ProjectQuota,
     look_up: impl Fn(&str) -> (Option<shell_con::Found>, Option<u32>),
 ) -> Result<(), LifecycleRefusal> {
     let tools = shell_con::elected(&inventory.config.tool_set);
@@ -1819,21 +1818,19 @@ fn grant_shell_con(
         diag!("boundary unverified: {why}");
         LifecycleRefusal::BoundaryUnverified
     })?;
-    let (folder, project) = shell_con::judge_folder(config.territory_fd()?, account, quota)
-        .map_err(|why| {
-            diag!(
-                "boundary unverified: shell-con's folder {}/{} {why}",
-                config.territory.display(),
-                shell_con::FOLDER
-            );
-            LifecycleRefusal::BoundaryUnverified
-        })?;
+    let store = shell_con::judge_store(config.territory_fd()?, account).map_err(|why| {
+        diag!(
+            "boundary unverified: shell-con's store {}/{} {why}",
+            config.territory.display(),
+            shell_con::FOLDER
+        );
+        LifecycleRefusal::BoundaryUnverified
+    })?;
     let judged = shell_con::Judged {
         binary,
         python,
         account,
-        folder: std::sync::Arc::new(folder),
-        project,
+        store: std::sync::Arc::new(store),
     };
     let declared = inventory.config.shell_con.as_ref();
     let bounds = weaver_types::ShellConBounds::resolve(declared);
@@ -1900,9 +1897,8 @@ fn lay_shell_con_socket_folder(
     )
 }
 
-/// **shell-con stood** (Spec section 6, its four parts; section 9, the
-/// quota), where [`stood_shell_con`] stands one: the folder's quota set from the
-/// declaration and read back, then the fork into `shell-con/serve/` with the
+/// **shell-con stood** (Spec section 6, its four parts), where
+/// [`stood_shell_con`] stands one: the fork into `shell-con/serve/` with the
 /// namespace, the credentials and the vector, then the wait for its line.
 /// Answers whether a shell-con was forked. Every refusal is
 /// `BoundaryUnverified`, said in `admin.log`; one past the fork first kills
@@ -1913,7 +1909,6 @@ fn stand_shell_con(
     inventory: &inventory::Inventory,
     agent_cgroup: &str,
     account: &AgentAccount,
-    quota: &impl shell_con::ProjectQuota,
 ) -> Result<bool, LifecycleRefusal> {
     use std::os::fd::{AsFd, AsRawFd};
     let Some((judged, grant)) = stood_shell_con(inventory) else {
@@ -1925,8 +1920,6 @@ fn stand_shell_con(
         LifecycleRefusal::BoundaryUnverified
     };
     let bounds = weaver_types::ShellConBounds::resolve(inventory.config.shell_con.as_ref());
-    shell_con::set_folder_quota(quota, judged.folder.as_fd(), judged.project, &bounds)
-        .map_err(refuse)?;
     let shell_con_cgroup = containment::Cgroup::open(agent_cgroup)
         .and_then(|agent| agent.child(containment::SHELL_CON))
         .map_err(|why| refuse(format!("its cgroup does not open: {why}")))?;
@@ -1948,14 +1941,16 @@ fn stand_shell_con(
     };
     let mut child = shell_con::spawn::spawn(shell_con::spawn::ShellConStart {
         binary: &judged.binary,
-        vector: shell_con::stand::vector(grant, account.uid),
+        vector: shell_con::stand::vector(grant, account.uid, bounds.store_bytes),
         uid: judged.account.uid,
         gid: judged.account.gid,
         placement: placement.as_raw_fd(),
         namespace: shell_con::spawn::Namespace::new(
-            judged.folder.as_fd(),
+            judged.store.as_fd(),
             sockets.as_fd(),
             &bounds,
+            judged.account.uid,
+            judged.account.gid,
         ),
         log,
     })
@@ -2025,12 +2020,7 @@ fn room_inventory(
     // the shell with no grant.
     let mut inventory = inventory;
     grant_shell(config, &mut inventory)?;
-    grant_shell_con(
-        config,
-        &mut inventory,
-        &shell_con::Kernel,
-        shell_con::look_up,
-    )?;
+    grant_shell_con(config, &mut inventory, shell_con::look_up)?;
     Ok(inventory)
 }
 
@@ -2673,14 +2663,7 @@ fn run_load(
     // (Spec section 6), so it is ready before the gate serves a call. One
     // that does not stand refuses the load, and the rollback's run end ends
     // what forked.
-    if stand_shell_con(
-        config,
-        verb,
-        &inventory,
-        &cgroup.record.path,
-        &account,
-        &shell_con::Kernel,
-    )? {
+    if stand_shell_con(config, verb, &inventory, &cgroup.record.path, &account)? {
         standing.forked = true;
     }
     let classify = config

@@ -89,25 +89,30 @@ const SEALED: nix::libc::c_ulong =
     nix::libc::MS_NOEXEC | nix::libc::MS_NOSUID | nix::libc::MS_NODEV;
 
 /// **What the namespace is laid from**, opened before the fork: the
-/// shell-con's folder in the territory and the socket folder in the run
+/// shell-con's store in the territory and the socket folder in the run
 /// directory, as descriptors the child clones before anything is mounted
-/// over them, and the two tmpfs mounts' data.
+/// over them, and the three tmpfs mounts' data.
 pub(crate) struct Namespace {
-    pub(crate) folder: RawFd,
+    pub(crate) store: RawFd,
     pub(crate) sockets: RawFd,
+    pub(crate) work: CString,
     pub(crate) tmp: CString,
     pub(crate) shm: CString,
 }
 
 impl Namespace {
     pub(crate) fn new(
-        folder: BorrowedFd<'_>,
+        store: BorrowedFd<'_>,
         sockets: BorrowedFd<'_>,
         bounds: &weaver_types::ResolvedShellConBounds,
+        uid: u32,
+        gid: u32,
     ) -> Self {
+        let work = stand::work_data(bounds.folder_bytes, bounds.folder_files, uid, gid);
         Namespace {
-            folder: folder.as_raw_fd(),
+            store: store.as_raw_fd(),
             sockets: sockets.as_raw_fd(),
+            work: CString::new(work).expect("no NUL in digits"),
             tmp: CString::new(stand::tmpfs_data(bounds.tmp_bytes)).expect("no NUL in digits"),
             shm: CString::new(stand::tmpfs_data(bounds.shm_bytes)).expect("no NUL in digits"),
         }
@@ -187,12 +192,13 @@ unsafe fn attach(tree: RawFd, target: &std::ffi::CStr) -> std::io::Result<()> {
 }
 
 /// **The mount namespace** (contract section 8.1, step 2), in its order:
-/// the folder and the socket folder cloned as detached trees before
+/// the store and the socket folder cloned as detached trees before
 /// anything is mounted, and before the unshare, since `open_tree` clones
 /// only a mount of the caller's own namespace; the namespace unshared with
-/// propagation private; an empty tmpfs on `/run` holding
-/// `work` and `serve`, the folder attached at `/run/work` and the socket
-/// folder at `/run/serve`, each `noexec,nosuid,nodev`; `/run` remounted
+/// propagation private; an empty tmpfs on `/run` holding `work`, `store`
+/// and `serve`; the folder in memory mounted at `/run/work`, the store
+/// attached at `/run/store` and the socket folder at `/run/serve`, each
+/// `noexec,nosuid,nodev`; `/run` remounted
 /// read-only; `/dev/log` covered with `/dev/null` where it is a socket; and
 /// a private tmpfs on `/tmp` and on `/dev/shm` with their declared sizes.
 ///
@@ -203,7 +209,7 @@ pub(crate) unsafe fn lay_namespace(namespace: &Namespace) -> std::io::Result<()>
     // SAFETY: each call is one async-signal-safe system call on descriptors
     // and strings the caller prepared before the fork.
     unsafe {
-        let work = clone_tree(namespace.folder)?;
+        let store = clone_tree(namespace.store)?;
         let serve = clone_tree(namespace.sockets)?;
         step(nix::libc::unshare(nix::libc::CLONE_NEWNS), b"unshare")?;
         step(
@@ -228,10 +234,26 @@ pub(crate) unsafe fn lay_namespace(namespace: &Namespace) -> std::io::Result<()>
         )?;
         step(nix::libc::mkdir(c"/run/work".as_ptr(), 0o755), b"/run/work")?;
         step(
+            nix::libc::mkdir(c"/run/store".as_ptr(), 0o755),
+            b"/run/store",
+        )?;
+        step(
             nix::libc::mkdir(c"/run/serve".as_ptr(), 0o755),
             b"/run/serve",
         )?;
-        attach(work, c"/run/work")?;
+        // **`noswap` or no load**: without it the kernel may write the
+        // folder to a swap drive.
+        step(
+            nix::libc::mount(
+                c"tmpfs".as_ptr(),
+                c"/run/work".as_ptr(),
+                c"tmpfs".as_ptr(),
+                SEALED,
+                namespace.work.as_ptr().cast(),
+            ),
+            b"the folder's tmpfs",
+        )?;
+        attach(store, c"/run/store")?;
         attach(serve, c"/run/serve")?;
         step(
             nix::libc::mount(
