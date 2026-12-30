@@ -566,6 +566,14 @@ too, and a rollback puts back every move the update may have made. The loop libr
 from the identity prefix, or an empty context where nothing is seated, one decode, for a
 baseline. Seeding the prompt (below) needs no loop.
 
+**Who owns the models folder.** On an appliance the setup hands the model mount to the
+account of admin-con, `weaver-admincon`, mode 0755, and it stays that account's, since a
+model is fetched whenever the operator confirms one in Weaver Web. What the fetch lays is
+that account's too, folders 0755 and files 0644. So every agent's account reads a model
+there and none can write one, and no agent joins a group for it. On a box that root
+provisions by hand, keep the folder and its files root's, or another account's that is no
+agent's, open to read and closed to every other writer.
+
 **Then, the model's check** (`weaver-admin-Spec` section 4, the model's check at
 pairing). With the agent down, `check-model` reads the declared base as root beneath the
 agent's models root, its root's `models-root` (by default the model mount
