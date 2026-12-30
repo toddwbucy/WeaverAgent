@@ -6712,12 +6712,22 @@ fn a_serving_load_alone_lays_the_shell_cons_parts() {
         gate_gid: 982,
         home: PathBuf::from("/nonexistent/home"),
     };
+    let owners = |fixture: &ShellConFixture| layout_owners(&account, &fixture.inventory).shell_con;
     assert_eq!(
-        layout_owners(&account, &fixture.inventory).shell_con,
+        owners(&fixture),
         Some(containment::ShellConOwner {
             uid: own.0,
-            gid: own.1
+            gid: own.1,
+            memory_bytes: 8 << 30,
         })
+    );
+    fixture.inventory.config.shell_con = Some(weaver_types::ShellConBounds {
+        memory_bytes: Some(9 << 30),
+        ..Default::default()
+    });
+    assert_eq!(
+        owners(&fixture).map(|owner| owner.memory_bytes),
+        Some(9 << 30)
     );
     lay_shell_con_socket_folder(&fixture.config, &fixture.inventory, own.1).expect("laid");
     assert_eq!(
@@ -9397,7 +9407,11 @@ fn containment_a_forced_left_kills_the_shell_con_with_no_signal() {
             containment::Owners {
                 uid,
                 gid,
-                shell_con: Some(containment::ShellConOwner { uid, gid }),
+                shell_con: Some(containment::ShellConOwner {
+                    uid,
+                    gid,
+                    memory_bytes: 2 << 30,
+                }),
             },
         );
         let mut shell_con =
@@ -9446,7 +9460,11 @@ fn containment_a_joined_force_kills_the_shell_con_with_no_signal() {
         containment::Owners {
             uid,
             gid,
-            shell_con: Some(containment::ShellConOwner { uid, gid }),
+            shell_con: Some(containment::ShellConOwner {
+                uid,
+                gid,
+                memory_bytes: 2 << 30,
+            }),
         },
     );
     let mut shell_con = containment::tests::escaper_in(&agent.child("shell-con/serve").unwrap());
