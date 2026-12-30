@@ -324,24 +324,34 @@ take_lock() {
     mkdir -p -- "$STATE" || refuse "Setup cannot write its record on this machine." "Start the VM again. If this comes back, the appliance file is damaged."
     exec 9>>"$STATE/lock"
     flock -n 9 || refuse "Setup is already running on this machine." "Finish it or close it in the other session first."
-    # A walk killed outright runs no EXIT trap, and leaves its names here. A session one
-    # names still runs where its pid's start time is the one recorded, in the boot it was
-    # recorded in, and its walk is gone, since this walk holds the lock: it is ended, as
-    # that walk's end would have ended it. The record outlives a reboot, and a start time
-    # counts from the boot, so a pid whose boot or start time differs names another process
-    # now, and is not signalled. Nor is any where the boot cannot be read.
-    local f p t b now
+    # A walk killed outright runs no EXIT trap, and leaves its records here. A record
+    # names a command still running where its pid's start time is the one recorded, in the
+    # boot it was recorded in, and its walk is gone, since this walk holds the lock. The
+    # record outlives a reboot, and a start time counts from the boot, so a pid whose boot
+    # or start time differs names another process now: its record goes, and it is not
+    # signalled. Nor is any where the boot cannot be read. The rest are ended as that walk's
+    # end would have ended them, by end_children, which reaches a command that does not yet
+    # lead its own session and keeps each record until its process has gone.
+    local f p t b now left=()
     now=$(boot_id)
-    for f in "$STATE/children"/*; do
-        [ -f "$f" ] || continue
+    CHILDREN=$STATE/children
+    [ -d "$CHILDREN" ] || mkdir -m 0700 -- "$CHILDREN" \
+        || refuse "Setup cannot write its record on this machine." "Start the VM again. If this comes back, the appliance file is damaged."
+    for f in "$CHILDREN"/*; do
+        [ -e "$f" ] || continue
         p=${f##*/}; t=$(sed -n 1p -- "$f" 2>/dev/null); b=$(sed -n 2p -- "$f" 2>/dev/null)
         if [[ $p =~ ^[0-9]+$ ]] && [ -n "$t" ] && [ -n "$now" ] && [ "$b" = "$now" ] && [ "$(started "$p")" = "$t" ]; then
-            kill -KILL -- "-$p" 2>/dev/null && printf 'A command an earlier walk left running, pid %s, was ended.\n' "$p" >>"$LOGS/start.log"
+            left+=("$p")
+        else
+            rm -rf -- "$f" || refuse "Setup cannot write its record on this machine." "Start the VM again. If this comes back, the appliance file is damaged."
         fi
     done
-    rm -rf -- "$STATE/children" && mkdir -m 0700 -- "$STATE/children" \
-        || refuse "Setup cannot write its record on this machine." "Start the VM again. If this comes back, the appliance file is damaged."
-    CHILDREN=$STATE/children
+    end_children
+    for p in "${left[@]}"; do
+        if [ -e "$CHILDREN/$p" ]; then printf 'A command an earlier walk left running, pid %s, did not end. Its record is kept.\n' "$p"
+        else printf 'A command an earlier walk left running, pid %s, was ended.\n' "$p"
+        fi >>"$LOGS/start.log"
+    done
     trap walk_end EXIT
 }
 
@@ -682,27 +692,41 @@ CONN_PREFIX=weaver-
 # nothing away. The earlier one then steps aside as setup-old-CARD, the new one takes the
 # name, and only then is the earlier one deleted. A step refused puts back each step before
 # it, so the card's connections stand as they were: 1. 3 where putting one back is refused
-# too, so they do not. 2 where the setting was written and did not come up, so an address
-# another connection holds on the card is never read as this one's. A failure of nmcli's
+# too, so they do not, and LEFT names what is left. A refused delete of setup-new-CARD
+# does not keep the earlier connection from its name, where the name is free. 2 where the
+# setting was written and did not come up, so an address another connection holds on the
+# card is never read as this one's. A failure of nmcli's
 # goes to the log. Every connection is named by nmcli's own selector, id NAME: nmcli reads
 # a bare -- as a connection's name (nmcli 1.58.1, measured 2026-12-12).
 # WROTE names each card whose connections the walk changed, for the word unused, and
 # UNSURE each whose connections it could not put back.
-WROTE= UNSURE=
+WROTE= UNSURE= LEFT=
 nm() { nmcli connection "$@" >/dev/null 2>>"$LOGS/network.log"; }
 nm_names() { nmcli -g NAME connection show 2>>"$LOGS/network.log"; }
+# unfinished CARD: CARD's connections could not be put back. LEFT names each connection of
+# setup's own steps that still stands, or both where NetworkManager does not list them.
+unfinished() {
+    local n names
+    UNSURE="$UNSURE $1 " LEFT=
+    if ! names=$(nm_names); then LEFT="setup-new-$1 or setup-old-$1"; return; fi
+    for n in "setup-new-$1" "setup-old-$1"; do
+        if grep -qxF -- "$n" <<<"$names"; then LEFT="$LEFT${LEFT:+ and }$n"; fi
+    done
+}
 write_card() {
-    local c=$1 how=$2 a=${3:-} gw=${4:-} dns=${5:-} name=$CONN_PREFIX$1 new=setup-new-$1 old=setup-old-$1 fam=4 other=6 names had= args
+    local c=$1 how=$2 a=${3:-} gw=${4:-} dns=${5:-} name=$CONN_PREFIX$1 new=setup-new-$1 old=setup-old-$1 fam=4 other=6 names had= stuck= args
     names=$(nm_names) || return 1
     # A walk stopped between two steps leaves setup-new-CARD, which goes, or the earlier
     # connection as setup-old-CARD, which takes its name back where nothing holds it.
-    if grep -qxF -- "$new" <<<"$names"; then nm delete id "$new" || return 1; fi
+    # Nothing is added over a setup-new-CARD that stands: the name would be two connections'.
+    if grep -qxF -- "$new" <<<"$names"; then nm delete id "$new" || stuck=1; fi
     if grep -qxF -- "$old" <<<"$names"; then
-        if grep -qxF -- "$name" <<<"$names"; then nm delete id "$old" || return 1
-        else nm modify id "$old" connection.id "$name" || return 1
+        if ! grep -qxF -- "$name" <<<"$names"; then nm modify id "$old" connection.id "$name" || stuck=1
+        elif [ -z "$stuck" ]; then nm delete id "$old" || return 1
         fi
-        names=$(nm_names) || return 1
     fi
+    if [ -n "$stuck" ]; then unfinished "$c"; return 3; fi
+    names=$(nm_names) || return 1
     grep -qxF -- "$name" <<<"$names" && had=1
     args=(type ethernet con-name "$new" ifname "$c" connection.autoconnect yes connection.autoconnect-priority 100)
     if [ "$how" = dhcp ]; then
@@ -715,17 +739,18 @@ write_card() {
     fi
     nm add "${args[@]}" || return 1
     if [ -n "$had" ] && ! nm modify id "$name" connection.id "$old"; then
-        nm delete id "$new" || { UNSURE="$UNSURE $c "; return 3; }
+        nm delete id "$new" || { unfinished "$c"; return 3; }
         return 1
     fi
     if ! nm modify id "$new" connection.id "$name"; then
-        nm delete id "$new" && { [ -z "$had" ] || nm modify id "$old" connection.id "$name"; } \
-            || { UNSURE="$UNSURE $c "; return 3; }
+        nm delete id "$new" || stuck=1
+        [ -z "$had" ] || nm modify id "$old" connection.id "$name" || stuck=1
+        if [ -n "$stuck" ]; then unfinished "$c"; return 3; fi
         return 1
     fi
     if [ -n "$had" ] && ! nm delete id "$old"; then
         nm modify id "$name" connection.id "$new" && nm modify id "$old" connection.id "$name" && nm delete id "$new" \
-            || { UNSURE="$UNSURE $c "; return 3; }
+            || { unfinished "$c"; return 3; }
         return 1
     fi
     WROTE="$WROTE $c "
@@ -813,7 +838,7 @@ assign_card() {
             again "NetworkManager did not take the setting for $c, so its connections stand as they were." "Its reason is in /var/lib/weaver-setup/network.log. Choose again, or type unused."; continue
         fi
         if [ "$r" = 3 ]; then
-            again "NetworkManager did not take the setting for $c, and refused to put its connections back as they were." "Its reasons are in /var/lib/weaver-setup/network.log. Choose again, or type unused."; continue
+            again "NetworkManager refused to put $c's connections back as they were, and still holds $LEFT." "Its reasons are in /var/lib/weaver-setup/network.log. Choose again, or type unused."; continue
         fi
         if [ "$r" = 0 ] && wait_address "$c" "$how" "$a"; then
             say "$c now holds $(card_addrs "$c")."
@@ -1646,9 +1671,10 @@ boot_id() {
     printf '%s\n' "$b"
 }
 # end_children: each session as_fed left running ended, a termination first, then a kill
-# for any still standing a second later. The walk's EXIT trap. A command started in the
-# instant before an interrupt may not yet lead its own session, so no group bears its pid:
-# it is then signalled by its pid alone, which ends it before setsid makes the session,
+# for any still standing a second later. The walk's EXIT trap, and take_lock's for what a
+# walk killed outright left. A command started in the instant before an interrupt or a kill
+# may not yet lead its own session, so no group bears its pid: it is then signalled by its
+# pid alone, which ends it before setsid makes the session,
 # and only while its start time is still the one recorded, so a pid the kernel gave to
 # another process after the command ended is never signalled. Each record is kept until
 # its command is gone, so a walk typed again still finds one that outlived the kill.

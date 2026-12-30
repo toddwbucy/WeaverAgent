@@ -1812,10 +1812,46 @@ echo setup-new-enp1s0 >"$S/w/npb/nm-modify-fails"; echo setup-new-enp1s0 >"$S/w/
 rc=$(rc_of walk root npb net-put-back-refused "One card with no connection: the new connection can neither take its name nor be deleted, then the card is left unused." \
     < <(printf %s $'dhcp\nyes\nunused\n'))
 want "W2: a refusal NetworkManager will not let setup put back is said as it is" net-put-back-refused 1 "$rc" \
-    '^NetworkManager did not take the setting for enp1s0, and refused to put its connections back as they were\.$' \
+    '^NetworkManager refused to put enp1s0.s connections back as they were, and still holds setup-new-enp1s0\.$' \
     '^Its reasons are in /var/lib/weaver-setup/network\.log\. Choose again, or type unused\.$' \
     '^enp1s0 is left unused\. Setup gives it no plane\. Its connections are not as they were: /var/lib/weaver-setup/network\.log names what NetworkManager refused\.$'
 lacks "  and does not say its connections stand as they were" net-put-back-refused 'stand as they were'
+# A refused delete of the new connection does not keep the earlier one aside: it takes its
+# name back all the same, at the start of a run after a stopped walk, and where the new
+# one cannot take the name. kept_case WORLD CASE DESC INPUT LEFT: after the walk the card
+# holds weaver-enp1s0 as the earlier one was, and setup-new-enp1s0, which is left.
+kept_case() {
+    local w=$1 c=$2 d=$3 in=$4
+    rc=$(rc_of walk root "$w" "$c" "$d" < <(printf %s "$in"))
+    want "W2: $c: the walk names the connection left, and no other" "$c" 1 "$rc" \
+        '^NetworkManager refused to put enp1s0.s connections back as they were, and still holds setup-new-enp1s0\.$' \
+        '^Its reasons are in /var/lib/weaver-setup/network\.log\. Choose again, or type unused\.$' \
+        '^enp1s0 is left unused\. Setup gives it no plane\. Its connections are not as they were: /var/lib/weaver-setup/network\.log names what NetworkManager refused\.$'
+    lacks "  and does not say they stand as they were" "$c" 'stand as they were'
+    [ "$(ls "$S/w/$w/nm" | tr '\n' ' ')" = "setup-new-enp1s0 weaver-enp1s0 " ] && grep -q '"ipv4.method": "auto"' "$S/w/$w/nm/weaver-enp1s0" \
+        && ok "  and the earlier connection has its name back" || bad "$c: the card's connections are now: $(nm_before "$w" | tr '\n' '|')"
+}
+world nsk; mkdir -p "$S/w/nsk/nm"; net nsk "$C1" 'addr 192.0.2.77/24 dynamic'
+printf '{"con-name": "setup-old-enp1s0", "ifname": "enp1s0", "ipv4.method": "auto"}' >"$S/w/nsk/nm/setup-old-enp1s0"
+printf '{"con-name": "setup-new-enp1s0", "ifname": "enp1s0", "ipv4.method": "manual"}' >"$S/w/nsk/nm/setup-new-enp1s0"
+echo setup-new-enp1s0 >"$S/w/nsk/nm-delete-fails"
+kept_case nsk net-new-kept-first "A stopped walk left both setup-new-enp1s0 and setup-old-enp1s0, and the new one cannot be deleted, then the card is left unused." \
+    $'no\ndhcp\nyes\nunused\n'
+! grep -q "^$ADD " "$S/w/nsk/calls" && ok "  and nothing is added over the one left" || bad "a connection added though setup-new-enp1s0 stands"
+world nrk; mkdir -p "$S/w/nrk/nm"; net nrk "$C1" 'addr 192.0.2.77/24 dynamic'
+printf '{"con-name": "weaver-enp1s0", "ifname": "enp1s0", "ipv4.method": "auto"}' >"$S/w/nrk/nm/weaver-enp1s0"
+echo setup-new-enp1s0 >"$S/w/nrk/nm-modify-fails"; echo setup-new-enp1s0 >"$S/w/nrk/nm-delete-fails"
+kept_case nrk net-new-kept-rename "One card with an earlier connection: the new one can neither take its name nor be deleted, then the card is left unused." \
+    $'no\ndhcp\nyes\nunused\n'
+# The other step refused: the earlier connection cannot take its name back, and is named.
+world nok; mkdir -p "$S/w/nok/nm"; net nok "$C1" 'addr 192.0.2.77/24 dynamic'
+printf '{"con-name": "setup-old-enp1s0", "ifname": "enp1s0", "ipv4.method": "auto"}' >"$S/w/nok/nm/setup-old-enp1s0"
+echo setup-old-enp1s0 >"$S/w/nok/nm-modify-fails"
+rc=$(rc_of walk root nok net-old-kept-aside "A stopped walk left setup-old-enp1s0, and it cannot take its name back, then the card is left unused." \
+    < <(printf %s $'no\ndhcp\nyes\nunused\n'))
+want "W2: an earlier connection that cannot take its name back is named as left" net-old-kept-aside 1 "$rc" \
+    '^NetworkManager refused to put enp1s0.s connections back as they were, and still holds setup-old-enp1s0\.$'
+lacks "  and does not say its connections stand as they were" net-old-kept-aside 'stand as they were'
 # A typed IPv6 address
 world n6; net n6 "$C1"; : >"$S/w/n6/route"
 rc=$(rc_of walk root n6 net-typed-ipv6 "One card given an IPv6 address typed, with a link-local gateway and a name server, then both planes." \
@@ -2444,6 +2480,38 @@ if alive "$sp" && ! grep -q '^A command an earlier walk left running' "$S/w/pb/r
     ok "W7: a pid recorded in another boot is not signalled, though its start time matches"
 else bad "W7: the walk typed after a reboot signalled pid $sp, recorded in another boot"; fi
 kill "$sp" 2>/dev/null; wait "$sp" 2>/dev/null
+# A walk killed after a child read its record and before the child ran setsid leaves a
+# record of a process whose pid no group bears. Here a sleep in this script's own group,
+# orphaned as such a child is, stands in for it.
+world pw; mkdir -p "$S/w/pw/root/var/lib/weaver-setup/children"
+( sleep 60 </dev/null >/dev/null 2>&1 & echo $! >"$S/pw-pid" ); sp=$(cat "$S/pw-pid")
+st=$(cat "/proc/$sp/stat" 2>/dev/null); read -ra sf <<<"${st##*) }"
+printf '%s\n%s\n' "${sf[19]:-}" 6f1c2a3e-0000-4000-8000-000000000001 >"$S/w/pw/root/var/lib/weaver-setup/children/$sp"
+rc=$(rc_of walk root pw pair-no-session-yet "The walk typed after one was killed outright while a command it started did not yet lead its own session; stopped at its first question." </dev/null)
+if ! alive "$sp" && grep -qx "A command an earlier walk left running, pid $sp, was ended\." "$S/w/pw/root/var/lib/weaver-setup/start.log" \
+    && [ ! -e "$S/w/pw/root/var/lib/weaver-setup/children/$sp" ]; then
+    ok "W7: a record of a command not yet in its own session: the walk typed again ends it"
+else bad "W7: a record of a command not yet in its own session: the walk typed again left pid $sp"; fi
+kill "$sp" 2>/dev/null
+# The record stays while its process does. take_lock, run alone, with a kill that reaches
+# nothing, so the process stands: then with the kill the shell has, and it goes.
+mkdir -p "$S/tl/state/children"
+tl_fns=$(awk '/^started\(\) \{/,/^}/; /^boot_id\(\) \{/,/^}/; /^take_lock\(\) \{/,/^}/; /^end_children\(\) \{/,/^}/' "$ROOT/walk/weaver-setup")
+tl_out=$(STATE=$S/tl/state LOGS=$S/tl BOOT_ID=/proc/sys/kernel/random/boot_id bash -c "$tl_fns"'
+refuse() { echo refused; exit 1; }
+sleep 60 </dev/null >/dev/null 2>&1 & p=$!
+for i in $(seq 30); do [ -n "$(started "$p")" ] && break; sleep 0.1; done
+printf "%s\n%s\n" "$(started "$p")" "$(boot_id)" >"$STATE/children/$p"
+kill() { return 0; }
+take_lock; trap - EXIT
+[ -e "$STATE/children/$p" ] && echo kept || echo removed
+grep -qx "A command an earlier walk left running, pid $p, did not end\. Its record is kept\." "$LOGS/start.log" && echo logged
+unset -f kill; end_children
+[ -e "$STATE/children/$p" ] && echo kept || echo removed
+kill -KILL "$p" 2>/dev/null')
+[ "$tl_out" = "$(printf 'kept\nlogged\nremoved')" ] \
+    && ok "W7: the record is kept while its process stands, and goes once it has gone" \
+    || bad "W7: the record of a process that stands: $(tr '\n' ' ' <<<"$tl_out")"
 # A command the walk starts in the instant before an interrupt does not yet lead its own
 # session, so no group bears its pid. end_children, run alone, ends one: here a child of the
 # shell that runs it, in that shell's own group, stands in for it, and its record goes
@@ -3659,6 +3727,17 @@ want "W9: a member no version knows, with another value now, is a difference" se
 sed -i 's/"later": 2/"later": true/' "$S/w/sr/survey-print"
 rc=$(rc_of walk ask sr second-run-unknown-kind "The member this setup does not know is 1 in the file and true now." < <(printf '\n'))
 want "W9: a member no version knows, 1 in the file and true now, is a difference" second-run-unknown-kind 0 "$rc" '^This machine differs from its survey file, /etc/weaver/survey\.json, in '
+# 1.0 where the file has 1: a whole number and a fraction are two kinds.
+sed -i 's/"later": true/"later": 1.0/' "$S/w/sr/survey-print"
+rc=$(rc_of walk ask sr second-run-unknown-fraction "The member this setup does not know is 1 in the file and 1.0 now." < <(printf '\n'))
+want "W9: a member no version knows, 1 in the file and 1.0 now, is a difference" second-run-unknown-fraction 0 "$rc" '^This machine differs from its survey file, /etc/weaver/survey\.json, in '
+# Two fractions a float reads as one number.
+sed -i 's/"later": 1\b/"later": 9007199254740992.0/' "$S/w/sr/root/etc/weaver/survey.json"
+sed -i 's/"later": 1\.0/"later": 9007199254740993.0/' "$S/w/sr/survey-print"
+grep -q '"later": 9007199254740992\.0' "$S/w/sr/root/etc/weaver/survey.json" && grep -q '"later": 9007199254740993\.0' "$S/w/sr/survey-print" \
+    || bad "the two fractions' file and report were not made"
+rc=$(rc_of walk ask sr second-run-unknown-precision "The member this setup does not know is a fraction that differs past a float's precision." < <(printf '\n'))
+want "W9: two fractions that differ past a float's precision are a difference" second-run-unknown-precision 0 "$rc" '^This machine differs from its survey file, /etc/weaver/survey\.json, in '
 rm -f "$S/w/sr/survey-print"; mv -f "$S/w/sr/survey.aside" "$S/w/sr/root/etc/weaver/survey.json"
 cp -p "$S/w/sr/net" "$S/w/sr/net.aside"
 sed -i 's#^addr 192\.0\.2\.10/24 dynamic$#addr 192.0.2.11/24 dynamic#' "$S/w/sr/net"
@@ -3816,6 +3895,22 @@ said=$(PERTURB_ANCHORS_ONLY=1 bash "$S/anchors/tests/perturb-walk.sh" "no such r
 if [ "$rc" = 1 ] && grep -qxF 'STALE    no such row: no row has that name' <<<"$said"; then
     ok "perturb-walk.sh: a row name no row has is refused by name"
 else bad "perturb-walk.sh: a row name no row has: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi
+# A row the cap ends is its own outcome, not judged, apart from the misses, and the run
+# still fails. In a copy whose suite is a stand-in and whose cap is one second, a row whose
+# suite runs past the cap is not judged, and one whose suite ends on its own is missed.
+mkdir -p "$S/cap" && cp -rp "$ROOT"/{walk,tests} "$S/cap/"
+sed -i 's/^CAP=.*/CAP=1/' "$S/cap/tests/perturb-walk.sh"
+echo 'sleep 30' >"$S/cap/tests/test-walk.sh"
+said=$(timeout 120 bash "$S/cap/tests/perturb-walk.sh" "the lock holds nothing" 2>&1); rc=$?
+if [ "$rc" = 1 ] && grep -qE '^NOT JUDGED   the lock holds nothing \(the cap of 1 s ended it; its output kept in ' <<<"$said" \
+    && grep -qxF '== 1 run, 0 missed or not run, 1 not judged' <<<"$said" && ! grep -qE '^(CAUGHT|MISSED) ' <<<"$said"; then
+    ok "perturb-walk.sh: a row the cap ends is not judged, apart from the misses, and the run fails"
+else bad "perturb-walk.sh: a row the cap ends: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi
+: >"$S/cap/tests/test-walk.sh"
+said=$(timeout 120 bash "$S/cap/tests/perturb-walk.sh" "the lock holds nothing" 2>&1); rc=$?
+if [ "$rc" = 1 ] && grep -qE '^MISSED   the lock holds nothing \(exit 0' <<<"$said" && grep -qxF '== 1 run, 1 missed or not run, 0 not judged' <<<"$said"; then
+    ok "perturb-walk.sh: a row whose suite ends on its own without the catch is missed"
+else bad "perturb-walk.sh: a row that is missed: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi
 
 # ---------------------------------------------------------------- no wire tripped
 [ -s "$S/guard.log" ] && { bad "a call slipped past the stand-ins:"; sed 's/^/      | /' "$S/guard.log"; } || ok "no call slipped past the stand-ins"
