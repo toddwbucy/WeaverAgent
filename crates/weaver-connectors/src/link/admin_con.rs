@@ -3177,6 +3177,14 @@ async fn relay<I: Invoker>(
                                     }
                                 }
                                 incoming = hear(conn, queue.replay_by()) => {
+                                    let incoming = match incoming {
+                                        Some(incoming) => match begin_nothing(incoming, conn).await {
+                                            Some(incoming) => Some(incoming),
+                                            None => continue,
+                                        },
+                                        // A replay's next part is late, for `handle` to say.
+                                        None => None,
+                                    };
                                     if handle(incoming, conn, &mut queue, &ceiling, &opts.agent, &opts.transfers)
                                         .await
                                         .is_some()
@@ -3587,6 +3595,35 @@ async fn decline_waiting(conn: &Connection, queue: &mut Asks) {
 /// answered as the waiting ones are.
 async fn decline(conn: &Connection, ask: &Ask) {
     let _ = conn.send(not_started(ask.id, &ask.verb)).await;
+}
+
+/// **An ask that would begin at once, met by a stop** that waits for a verb:
+/// a `trace_full` goes to its worker and a transfer to its task without a
+/// place in the queue, so neither is among those that [`decline_waiting`]
+/// answers. Each is answered here and not begun. Every other frame is given
+/// back, for [`handle`] to take.
+async fn begin_nothing(incoming: Incoming, conn: &Connection) -> Option<Incoming> {
+    let answer = match incoming {
+        Incoming::Frame(ToClient::TraceFull { id, .. }) => FromClient::TraceFull {
+            id,
+            answer: None,
+            refused: None,
+            error: Some(VerbFault {
+                kind: VerbFault::NOT_STARTED.into(),
+                message: "admin-con is stopping; trace_full was not asked".to_owned(),
+            }),
+        },
+        Incoming::Frame(ToClient::Transfer { transfer, .. }) => FromClient::TransferDone {
+            transfer,
+            outcome: "failed".to_owned(),
+            reason: Some("admin-con is stopping; the transfer was not begun".to_owned()),
+            files: Vec::new(),
+        },
+        other => return Some(other),
+    };
+    // A connection that is gone is the next read's to say.
+    let _ = conn.send(answer).await;
+    None
 }
 
 /// The `not_started` frame for an ask never invoked.

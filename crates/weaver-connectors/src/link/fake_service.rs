@@ -721,6 +721,25 @@ impl FakeService {
         });
     }
 
+    /// Another run of `verb` came and went while every opening was refused, and
+    /// none is refused from here: in one step, so no opening is answered between
+    /// the end before it and its own.
+    pub fn ended_since(&self, verb: &str) {
+        self.with(|s| {
+            s.ended = Some(Final::Ran(Ran {
+                run: draw(),
+                verb: verb.to_owned(),
+                started_ms: None,
+                elapsed_ms: None,
+                exit_code: 0,
+                answer: serde_json::json!({"kind": "valid"}),
+                stderr: String::new(),
+                stderr_cut: false,
+            }));
+            s.refuse = None;
+        });
+    }
+
     pub fn script(&self, script: Script) {
         self.with(|s| s.scripts.push_back(script));
     }
@@ -1122,11 +1141,12 @@ async fn control(
         {
             let ask: serde_json::Value = serde_json::from_slice(&line).unwrap_or_default();
             let length = ask["frame"]["length"].as_u64().unwrap_or(0);
-            let mut bytes = vec![0u8; length as usize];
-            let read = read.read_exact(&mut bytes).await;
-            if read.is_err()
+            // Judged before a byte of it is held or waited for.
+            let within = (1..=262_144).contains(&length);
+            let mut bytes = vec![0u8; if within { length as usize } else { 0 }];
+            if !within
+                || read.read_exact(&mut bytes).await.is_err()
                 || ask["frame"]["n"] != n
-                || !(1..=262_144).contains(&length)
                 || ask["frame"]["sha256"] != admin_service::sha256_hex(&bytes)
             {
                 say(

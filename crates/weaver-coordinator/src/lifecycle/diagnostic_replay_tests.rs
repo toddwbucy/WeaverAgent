@@ -1158,6 +1158,54 @@ fn diagnostic_replay_output_carries_the_emission_mark() {
     });
 }
 
+/// **A stop heard while a cut still waits to be sent closes the turn as
+/// stopped by the directive**, though the walk, which got no answer to the
+/// cut, asks for a close as refused: the seat's close names what it heard.
+///
+/// Perturbation: let `close` take the reason it is given, and it says refused.
+#[test]
+fn diagnostic_replay_a_stop_at_an_unsent_cut_closes_by_the_directive() {
+    use std::io::Read;
+    use std::os::unix::net::UnixStream;
+    fixture("unsent-cut", |owner, far| {
+        let turn = TurnKey("t-1".into());
+        owner.replay.as_mut().unwrap().turn = Some(turn.clone());
+        let (decode, _spu) = DecodeChannel::pair().unwrap();
+        assert!(full(decode.as_fd()) > 0);
+        let (sink, mut reader) = UnixStream::pair().unwrap();
+        let mut recorder = recorder(sink);
+        let author = Author::new(&SessionId("s".into()), &weaver_types::RunId("r".into()));
+        let mut ports = ReplayPorts {
+            named: None,
+            stream: None,
+            management: owner,
+            decode: &decode,
+            author: &author,
+            recorder: &mut recorder,
+            state: None,
+            failed: false,
+        };
+        let cut = std::thread::scope(|scope| {
+            // Past the look before the send, so the wait for room hears it.
+            scope.spawn(|| {
+                std::thread::sleep(Duration::from_millis(50));
+                stop(far, 2);
+            });
+            ReplaySeat::flush(&mut ports, 30).unwrap()
+        });
+        assert_eq!(cut, Cut::Ended);
+        ports
+            .replay_turn_stopped(&turn, StopReason::Refused)
+            .unwrap();
+        drop(recorder);
+        let mut text = String::new();
+        reader.read_to_string(&mut text).unwrap();
+        let closed: serde_json::Value = serde_json::from_str(text.lines().last().unwrap()).unwrap();
+        assert_eq!(closed["kind"], "turn.closed", "{closed}");
+        assert_eq!(closed["payload"]["reason"], "directive", "{closed}");
+    });
+}
+
 /// **SCL-4's interim row on the managed replay: its re-fed cuts name no
 /// scale**, the recall carrying none for the election act to send, and the
 /// events keep the answer's.

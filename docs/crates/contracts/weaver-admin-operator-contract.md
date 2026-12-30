@@ -2114,7 +2114,8 @@ under admin.
   - `sha256` is the digest of the bytes, as there.
   - A line that frames nothing is refused `ask_malformed` and closes the connection.
 - **The bytes are the console's answer exactly as sent**: the gate plane's answer, in the
-  grammar `gate-con adopt` reads (`weaver-link-PRD` section 2), carrying gate-con's
+  grammar `gate-con adopt` reads (`weaver-web-Spec` section 8.2 in
+  `toddwbucy/WeaverWeb`, as `weaver-link-PRD` section 1 names it), carrying gate-con's
   certificate and the authority, and no admin-con certificate (the planning seat's
   decision of 2026-12-01).
   - Neither the service nor the root program judges its members.
@@ -3806,7 +3807,7 @@ piece of the stream's bytes, cut anywhere, that crosses the socket at once.
 | `source.run` | a string of 1 to 128 printable ASCII bytes that does not end in `-play-on` (section 8.21.1) | compared with the stream's runs, and written on the trace |
 | `source.through` | an integer from 1 to 9007199254740991, the cut's number, the `N` of `t-N` | compared with the stream's last turn, and written on the trace |
 | `session` | as `source.session`, and another name than it | the name that the stream stands under, compared with the opener's, and the second trace's own session |
-| `go_on` | `null` | `null` is the replay alone. An object is playing on (section 8.21.1) |
+| `go_on` | `null`, or the object of section 8.21.1 | `null` is the replay alone. The object is playing on |
 | `elect.readout` | `true` or `false` | whether the model's inner values are written on the second trace (`weaver-diagnostic-Spec` section 3) |
 | `elect.surprisal` | `true` or `false` | whether each token's surprisal is written there |
 | `elect.field` | `null`, or the depth, in the range that `weaver-types-Spec` section 2 gives the declaration's own | how many candidates of each draw are written there |
@@ -3924,7 +3925,8 @@ beside the members it has:
 ```
 
 - `session` is the ask's, the second trace's own. A sender whose connection closed
-  before the answer finds its replay by it.
+  before the answer finds its replay by it. A playing on stands under the source's
+  session (section 8.21.1), and is found by `source` here and by `run` of `load`.
 - `turns` is the number of turns to feed, and `done` the number fed whole. A turn before
   the cut that holds no `model.request` never reached the model: its lines cross, and
   neither number counts it.
@@ -3989,7 +3991,7 @@ program's travel in `ran` at exit 1:
 | the same, `input` | the first line is out of its shape or its ranges | has a defect |
 | the same, `stream` | not an opener, events and one seal, or a line under another session, or an event of another run that is not its prompt, or one past the cut, or no `model.request` in the cut's turn. `stderr` names the line, the column and the kind of the fault, and never a value of the stream | makes the stream again |
 | the same, `model` or `context` | the declaration names another model than the record, or another size of the context. The refusal carries both, `recorded` and `declared` | shows both. The declaration is the operator's to change |
-| the same, `go_on` | `go_on` asks what this program does not do yet. `stderr` names the member | asks for the replay alone |
+| the same, `go_on` | `go_on` is out of its shape, does not fit the source, or asks what is not built, such as `tools` `on` (section 8.21.1). `stderr` names the member | shows it. The replay alone is still possible |
 | `AgentRunning` | a run stands | asks the person first, unloads, and asks again |
 | `InvocationInFlight` | another command holds the agent | asks again once it ends |
 | a load's refusal | as section 5 has it | shows it |

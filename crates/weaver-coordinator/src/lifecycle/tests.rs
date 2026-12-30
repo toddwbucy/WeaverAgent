@@ -1250,7 +1250,8 @@ fn a_loop_that_does_not_start_at_a_load_says_why_on_the_record() {
 /// speaks on the seam's descriptor. Perturbations: author no fault, and the
 /// four rows fail; take the last word before the child is reaped with no
 /// wait, or drop it, and the row that speaks fails; leave the child running,
-/// and the kill's reading fails.
+/// and the kill's reading fails; read a frame past the bound as any other
+/// fault, and its row says that the time ran out.
 #[test]
 fn a_classifier_that_does_not_stand_names_itself_on_the_record() {
     let refused = serde_json::to_string(&weaver_types::LabelRefusal::NotAdmitted {
@@ -1287,6 +1288,14 @@ fn a_classifier_that_does_not_stand_names_itself_on_the_record() {
         (
             "says something else",
             format!("{word}; printf nothing >&3; read x <&3"),
+            20_000,
+            Some("sent a frame that is no answer of its seam"),
+        ),
+        // Past the seam's bound in one write, the seam left open: the frame
+        // came, so its time did not run out.
+        (
+            "says too much",
+            format!("{word}; dd if=/dev/zero bs=70000 count=1 2>/dev/null >&3; read x <&3"),
             20_000,
             Some("sent a frame that is no answer of its seam"),
         ),

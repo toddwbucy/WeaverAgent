@@ -747,8 +747,9 @@ landed reads as settled and an entry landed and not cleared reads as outstanding
 
 - **The harness's never-asks assertions**, owed by 13.7 and 13.14 as amended
   2026-08-31: the discipline that a serving harness never writes the column
-  ask and never opens the re-feed drive is watched on the harness, and each
-  assertion lands with the code act that builds its ask.
+  ask, and opens the re-feed drive only for a run that plays on from an earlier
+  one (13.14), is watched on the harness, and each assertion lands with the code
+  act that builds its ask.
 - `open-items.md`, the note owed to this crate's stub: discharged by section 2 of this
   charter carrying its substance directly, so the item leaves the list rather than
   moving into the stub it was owed to. Named by substance because that list renumbers.

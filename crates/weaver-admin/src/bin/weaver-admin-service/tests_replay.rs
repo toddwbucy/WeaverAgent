@@ -456,6 +456,30 @@ fn a_series_past_its_bound_is_cut() {
     assert_eq!(ended(&fx)["ran"]["verb"], "replay");
 }
 
+/// **Bytes that come after the bound are late**, though a read was under way
+/// when it passed. Perturbation: let each read last 20 ms whatever is left,
+/// and the bytes are taken.
+#[test]
+fn bytes_past_the_bound_are_not_taken() {
+    let (mut near, mut far) = UnixStream::pair().unwrap();
+    let (_run, events) = mpsc::channel();
+    let begun = Instant::now();
+    let sender = std::thread::spawn(move || {
+        std::thread::sleep(Duration::from_millis(12));
+        let _ = far.write_all(ONE);
+        far
+    });
+    let came = series_read(
+        &mut near,
+        &mut Vec::new(),
+        &events,
+        begun + Duration::from_millis(2),
+        Wanted::Bytes(ONE.len()),
+    );
+    assert!(matches!(came, Came::Late));
+    drop(sender.join().unwrap());
+}
+
 /// **A root program that answers before its input ends is heard at once**: its
 /// final line comes in place of the `fed`, whether the connector is to send a
 /// line, is inside a frame or has just sent one, and the connection closes.
