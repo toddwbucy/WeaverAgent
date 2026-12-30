@@ -324,6 +324,9 @@ enum LogOut {
     Close,
 }
 
+/// What a test does to the fake before it judges an opening.
+pub type BeforeOpening = Box<dyn FnOnce(&mut State) + Send>;
+
 /// **What the fake holds**, which a test reads and sets through
 /// `FakeService::with`.
 pub struct State {
@@ -427,7 +430,7 @@ pub struct State {
     pub asked: Vec<u64>,
     /// Run one at each opening, before it is judged: a test replaces the
     /// service between two dials.
-    pub before_openings: VecDeque<Box<dyn FnOnce(&mut State) + Send>>,
+    pub before_openings: VecDeque<BeforeOpening>,
     /// How long an install's bytes may take after its line: the service's
     /// 10 seconds.
     pub bytes_wait: Duration,
