@@ -3829,6 +3829,9 @@ written to no disk.
 and in every line, and is made before the ask. The root program refuses a stream that
 stands under another.
 
+**How the ask crosses the link** from Weaver Web to admin-con is `weaver-link-Spec`
+section 5. admin-con holds the whole stream before it asks the service.
+
 **The exchange** is section 8.20's, from its step 2 on, with these differences: the verb
 is `replay`, the frames are cut anywhere and not between entries, a frame's bytes are
 not JSON of their own, and `buffer_short` is not judged, since a replay's trace is not
@@ -3912,9 +3915,11 @@ long as the source took to generate. Whoever waits reads `show`, or the second t
 beside the members it has:
 
 ```json
-{"kind":"state","state":"active","replay":{"source":{"session":"s-a1","run":"<run>","through":1},"turns":40,"done":17,"outcome":null}}
+{"kind":"state","state":"active","replay":{"session":"s-a1.replay-1","source":{"session":"s-a1","run":"<run>","through":1},"turns":40,"done":17,"outcome":null}}
 ```
 
+- `session` is the ask's, the second trace's own. A sender whose connection closed
+  before the answer finds its replay by it.
 - `turns` is the number of turns to feed, and `done` the number fed whole.
 - `state` is `active` while turns are fed and `idle` after. The run stands until
   `unload` or `force-unload` ends it.
@@ -3932,7 +3937,10 @@ its own:
 
 - **Its run's name ends in `-replay`**, after the instant, the agent and the random part
   that every run's name has. Every line of a trace carries the run's name, so a single
-  line cut out of it says what it is.
+  line cut out of it says what it is. **The whole name is at most 128 characters**, the
+  bound of `source.run` above. Its other parts take 49, so an agent whose name passes 79
+  characters is refused `ConfigInvalid` naming no field. The accounts that
+  `create-agent.sh` makes hold a name far below that.
 - **`replay.identity` names the source**: beside `replayed_session`, which is the
   source's session, it carries `replayed_run`, `through` and `fed_sha256`, the ask's
   `sha256`.
@@ -4084,7 +4092,8 @@ the run it names**: that run's later turns are neither lost nor continued by it.
 **`built_from` means a play-on and nothing else**, so a reader takes such a `load` as no
 part of the agent's own line of runs.
 
-**What the second trace says was changed.** The run's name ends in `-play-on`.
+**What the second trace says was changed.** The run's name ends in `-play-on`, and is at
+most 128 characters, as a replay's is.
 `replay.fed` carries `tools`. The changed message arrives after it, so a line of its own
 follows the first new turn's `turn.started`, the kind `replay.changed`: `at`, `what`,
 `from_sha256`, and `to_sha256`, the digest of what came instead. **The two digests are
