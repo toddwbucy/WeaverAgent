@@ -279,3 +279,97 @@ fn a_standing_replay_spells_its_own_session_beside_its_source() {
         })
     );
 }
+
+/// **A stream weaver-analysis wrote reads whole.** The file is what its
+/// `preload --diagnostic` printed at its commit `a5fd919c` for the first turn
+/// of the second run of its own recording `two-loads.ndjson`. It elects more
+/// than a replay reads, and a line's pairs keep the spelling they came in.
+///
+/// Perturbation: name one more member in `REPLAY_ELECTION`, and the reader
+/// refuses the stream.
+#[test]
+fn the_analysis_programs_own_stream_reads() {
+    let bytes = include_bytes!("../../tests/fixtures/replay-stream.ndjson");
+    let source = ReplaySource {
+        session: "s-1".into(),
+        run: "2026-11-18T21:23:50.100Z-a1-6fce877b6b0deae6".into(),
+        through: 1,
+    };
+    let read = read_replay_stream(bytes, "s-again", &source).expect("reads");
+    assert_eq!((read.events.len(), read.turns), (8, 1));
+    assert_eq!(Vec::from_iter(read.models), ["/models/model.gguf"]);
+    assert_eq!(Vec::from_iter(read.capacities), [32768]);
+    let request = &read.events[4];
+    assert_eq!(request.kind, "model.request");
+    assert!(
+        request
+            .pair("sampling")
+            .unwrap()
+            .contains(r#""generation_seed":14458752852352082704"#),
+        "the seed keeps every digit"
+    );
+}
+
+/// **An array is no first line and no line of a stream.** serde reads a struct
+/// from an array of its values too, and no document here gives that shape.
+///
+/// Perturbation: derive `Deserialize` on one of the types, and its row reads.
+#[test]
+fn an_array_of_values_is_no_object() {
+    let sha = "a".repeat(64);
+    let line = |source: &str, elect: &str| {
+        format!(
+            r#"{{"form":"replay","source":{source},"session":"s-2","go_on":null,"elect":{elect},"frames":1,"bytes":9,"sha256":"{sha}"}}"#
+        )
+    };
+    let source = r#"{"session":"s-1","run":"r-1","through":2}"#;
+    let elect = r#"{"readout":true,"surprisal":true,"field":4}"#;
+    assert!(ReplayLine::read(&line(source, elect)).is_ok());
+    for bad in [
+        line(r#"["s-1","r-1",2]"#, elect),
+        line(source, "[true,true,4]"),
+        format!(r#"["replay",{source},"s-2",null,{elect},1,9,"{sha}"]"#),
+    ] {
+        assert!(ReplayLine::read(&bad).is_err(), "{bad}");
+    }
+    let object = |line: &str| serde_json::from_str::<serde_json::Value>(line).unwrap();
+    // The seal, then the opener, its election, and its election's first entry.
+    let mut lines = good();
+    *lines.last_mut().unwrap() = "[]".into();
+    refused(&lines, "no seal");
+    let whole = object(&good()[0]);
+    let mut election = whole.clone();
+    election["election"] =
+        serde_json::json!([whole["election"]["all_kinds"], whole["election"]["keys"]]);
+    let mut entry = whole.clone();
+    let first = &whole["election"]["keys"][0];
+    entry["election"]["keys"][0] = serde_json::json!([first["kind"], first["paths"]]);
+    for bad in [
+        serde_json::json!([whole["session"], whole["election"]]),
+        election,
+        entry,
+    ] {
+        let mut lines = good();
+        lines[0] = bad.to_string();
+        refused(&lines, "no opener");
+    }
+    // An event, and its envelope.
+    let whole = object(&good()[1]);
+    let mut envelope = whole.clone();
+    let of = &whole["envelope"];
+    envelope["envelope"] = serde_json::json!([
+        of["session"],
+        of["run"],
+        of["turn"],
+        of["kind"],
+        of["sequence"]
+    ]);
+    for bad in [
+        serde_json::json!([whole["envelope"], whole["pairs"]]),
+        envelope,
+    ] {
+        let mut lines = good();
+        lines[1] = bad.to_string();
+        refused(&lines, "is no event");
+    }
+}

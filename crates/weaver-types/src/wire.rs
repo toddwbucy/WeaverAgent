@@ -644,6 +644,16 @@ pub enum LifecycleAnswer {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         replay: Option<Box<crate::replay_stream::ReplayStanding>>,
     },
+    /// **`replay`'s answer** (`weaver-admin-operator-contract` section 8.21):
+    /// the model is loaded and the worker holds the stream. `run` and
+    /// `session` are the second trace's, `source` the run replayed and `turns`
+    /// the number to feed. It says nothing of how the replay ends.
+    Replaying {
+        run: String,
+        session: String,
+        source: crate::replay_stream::ReplaySource,
+        turns: u64,
+    },
     /// **`install-loop`'s answer**, per `weaver-types-Spec` section 4.2: the
     /// sha256 and the byte count of the wire file laid, the loop's name and
     /// the decode cap laid beside it (`weaver-admin-Spec` section 4, several
@@ -1031,6 +1041,16 @@ pub enum LifecycleRefusal {
     PromptRefused {
         cause: PromptInput,
     },
+    /// **`replay` refused** (`weaver-admin-operator-contract` section 8.21),
+    /// no run started: `cause` names which part failed. Beside `model` and
+    /// `context` stand what the record names and what the declaration does.
+    ReplayRefused {
+        cause: ReplayInput,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        recorded: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        declared: Option<String>,
+    },
     /// **`lay-schema` refused, nothing written**, per `weaver-types-Spec`
     /// section 4.2: `cause` names which part failed, and `field`, a sibling
     /// present only beside `grammar`, the member the schema grammar names,
@@ -1163,6 +1183,30 @@ pub enum GateCause {
     Config,
     /// The config could not be laid before its rename landed.
     Laying,
+}
+
+/// **What a refused replay failed on** (`weaver-admin-operator-contract`
+/// section 8.21).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ReplayInput {
+    /// The first line, out of its shape or its ranges.
+    Input,
+    /// A frame's line, a frame missing, the whole's count, or an input cut or
+    /// late.
+    Frame,
+    /// A frame's bytes, or the whole's, against their sha256.
+    Digest,
+    /// Bytes that are not UTF-8.
+    Encoding,
+    /// Not such a stream.
+    Stream,
+    /// The record names another model than the declaration.
+    Model,
+    /// The record names another size of the context.
+    Context,
+    /// `go_on` asks what is not built.
+    GoOn,
 }
 
 /// **What in an install's input failed**, per `weaver-admin-Spec` section 4.

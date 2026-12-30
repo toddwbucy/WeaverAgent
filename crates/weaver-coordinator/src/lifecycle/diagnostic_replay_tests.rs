@@ -42,6 +42,33 @@ fn fixture(name: &str, f: impl FnOnce(&mut Setup<'_>, &OrganChannel)) {
     f(&mut owner, &far);
 }
 
+/// A management peer beside the requester that never reads: its socket is full
+/// and one answer it is owed still waits. Answers its number, its far end and
+/// how many packets fill it.
+fn bystander(owner: &mut Setup<'_>, owed: ExchangeId) -> (usize, OrganChannel, usize) {
+    let (near, far) = OrganChannel::pair().unwrap();
+    let filled = full(near.as_fd());
+    owner.peers.push(Peer {
+        channel: Some(near),
+        replies: VecDeque::new(),
+        first_request_deadline: None,
+        first_request_pending: false,
+    });
+    let peer = owner.peers.len() - 1;
+    owner
+        .queue(
+            peer,
+            OrganEnvelope {
+                exchange: owed,
+                position: Position::Close,
+                payload: weaver_types::Payload::Refusal(LifecycleRefusal::OutOfOrder),
+            },
+            false,
+        )
+        .unwrap();
+    (peer, far.into_channel(), filled)
+}
+
 #[test]
 fn diagnostic_replay_stop_abandons_unsent_request_under_actual_send_pressure() {
     fixture("unsent", |owner, far| {
@@ -260,6 +287,58 @@ fn diagnostic_replay_completed_left_survives_unread_bystander_deadline() {
     });
 }
 
+/// **A bystander that never reads does not keep `Left` from the peer that
+/// asked** (#412): the requester has it long before the leave's deadline, and
+/// the deadline's passing for the bystander alone undoes nothing.
+///
+/// Perturbation: deliver the peers' answers one after another, the last peer
+/// first, and `Left` comes only at the deadline.
+#[test]
+fn diagnostic_replay_left_reaches_its_requester_past_an_unread_bystander() {
+    fixture("left-beside", |owner, far| {
+        let (beside, _unread, _) = bystander(owner, exchange(9));
+        let began = Instant::now();
+        let deadline = began + Duration::from_millis(1500);
+        owner.leaving = Some(Leaving {
+            peer: 0,
+            exchange: exchange(2),
+            cause: weaver_types::Cause { uid: 41 },
+            forced: false,
+            rollback: false,
+            deadline: Some(deadline),
+            joinable: false,
+            joins: Vec::new(),
+        });
+        owner.phase = Phase::Cleanup;
+        owner.queue_left().unwrap();
+        let left = std::thread::scope(|scope| {
+            let requester = scope.spawn(|| {
+                let mut fds = [PollFd::new(far.as_fd(), PollFlags::POLLIN)];
+                let came = poll(&mut fds, 1000_u16).unwrap() == 1;
+                came.then(|| (Instant::now(), far.recv().unwrap()))
+            });
+            owner.deliver_left().expect("a completed leave stays one");
+            requester.join().unwrap()
+        });
+        let left = left.expect("Left comes before the deadline");
+        assert!(
+            left.0 < began + Duration::from_millis(700),
+            "{:?}",
+            left.0 - began
+        );
+        assert_eq!(left.1.exchange, exchange(2));
+        assert_eq!(
+            left.1.payload,
+            weaver_types::Payload::Answer(owner.left.clone().unwrap())
+        );
+        assert!(Instant::now() >= deadline);
+        assert!(
+            owner.peers[beside].channel.is_none(),
+            "let go at the deadline"
+        );
+    });
+}
+
 #[test]
 fn diagnostic_replay_retains_the_exact_interrupted_terminal_until_recorded_close() {
     use std::os::unix::net::UnixStream;
@@ -475,8 +554,14 @@ fn streamed() -> Vec<crate::state::Recalled> {
 /// `replay.identity` names the source and the stream's digest, and what `show`
 /// answers follows the record: the turn fed whole and how the replay ended.
 ///
+/// **A bystander that never reads holds none of it up** (#412): the answer it
+/// is owed waits across Ready and the whole replay, and is delivered once it
+/// reads.
+///
 /// Perturbations: ask the member for the stream, and no event comes; name the
-/// seat's session as the source's, or count the turn before its comparison.
+/// seat's session as the source's, or count the turn before its comparison;
+/// wait for every peer's answers before a frame of the engine's is taken, and
+/// the replay does not end.
 #[test]
 fn diagnostic_replay_of_a_handed_stream_names_its_source_and_answers_show() {
     use std::io::Read as _;
@@ -497,6 +582,7 @@ fn diagnostic_replay_of_a_handed_stream_names_its_source_and_answers_show() {
                 sha256: "ab".repeat(32),
             };
             owner.standing = Some(ReplayStanding::begun("s", &named));
+            let (beside, unread, filled) = bystander(owner, exchange(9));
             let (decode, spu) = DecodeChannel::pair().unwrap();
             let spu = spu.into_channel();
             let (sink, mut reader) = UnixStream::pair().unwrap();
@@ -561,6 +647,17 @@ fn diagnostic_replay_of_a_handed_stream_names_its_source_and_answers_show() {
                 "show answers what the record holds"
             );
             assert_eq!(standing.outcome == Some(ReplayEnd::Certified), certified);
+            assert_eq!(owner.peers[beside].replies.len(), 1, "still owed");
+            let mut bytes = [0; 16_384];
+            for _ in 0..filled {
+                recv(
+                    unread.as_fd().as_raw_fd(),
+                    &mut bytes,
+                    MsgFlags::MSG_DONTWAIT,
+                )
+                .unwrap();
+            }
+            assert_eq!(delivered(owner, &unread).exchange, exchange(9));
         });
     }
 }

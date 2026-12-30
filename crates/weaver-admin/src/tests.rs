@@ -1636,7 +1636,7 @@ fn show_ladder_rung_0_to_iv() {
 }
 
 /// The verb's answer once the run has ended.
-fn unloaded() -> Result<LifecycleAnswer, LifecycleRefusal> {
+pub(crate) fn unloaded() -> Result<LifecycleAnswer, LifecycleRefusal> {
     Ok(LifecycleAnswer::State {
         plan: None,
         state: weaver_types::AgentState::Unloaded,
@@ -1831,7 +1831,7 @@ fn signalled(ended: Option<std::process::ExitStatus>) -> bool {
 }
 
 /// The `Left` a joined leave answers, forced, with no save point named.
-fn left_forced() -> weaver_types::Payload {
+pub(crate) fn left_forced() -> weaver_types::Payload {
     weaver_types::Payload::Answer(LifecycleAnswer::Left {
         save_point: None,
         forced: true,
@@ -1842,7 +1842,7 @@ fn left_forced() -> weaver_types::Payload {
 /// Ends the stand-in `holder` once the run lock has freed, as a concluding
 /// `unload` releases its lock after its run, within ten seconds; answers
 /// whether the run lock freed first.
-fn release_after_the_run(
+pub(crate) fn release_after_the_run(
     config: &ServiceConfig,
     holder: std::process::Child,
 ) -> std::thread::JoinHandle<bool> {
@@ -2886,7 +2886,7 @@ fn an_unload_under_a_bound_near_u64_max_never_escalates_early() {
 
 /// A scratch coordination root for one test, with the agent's run
 /// directory made inside it as this test's user.
-fn scratch_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
+pub(crate) fn scratch_config(tag: &str) -> (ServiceConfig, crate::scratch::Scratch) {
     let base = std::env::temp_dir().join(format!("weaver-admin-{tag}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     let mut config = unread_config();
@@ -3108,7 +3108,7 @@ fn answering_worker(
 
 /// A worker that answers as `answering_worker` does and keeps every
 /// directive it was sent, so a test reads what admin directed.
-fn recording_worker(
+pub(crate) fn recording_worker(
     config: &ServiceConfig,
     answers: Vec<weaver_types::Payload>,
 ) -> std::thread::JoinHandle<Vec<weaver_types::Payload>> {
@@ -3960,7 +3960,7 @@ fn a_clean_unload_whose_save_point_did_not_publish_stops() {
 /// sound finished save point, with a run directory beside it and the
 /// publication run as this test's uid; answers the config, the room
 /// file's report and the base to remove.
-fn territory_with_one_room_file(
+pub(crate) fn territory_with_one_room_file(
     tag: &str,
 ) -> (
     ServiceConfig,
@@ -4590,7 +4590,7 @@ fn seeds_leave_lets_go_of_the_run_lock_before_it_waits() {
 }
 
 /// The lines the scratch territory's manifest holds.
-fn manifest_lines(config: &ServiceConfig) -> Vec<save_points::ManifestLine> {
+pub(crate) fn manifest_lines(config: &ServiceConfig) -> Vec<save_points::ManifestLine> {
     let me = nix::unistd::getuid().as_raw();
     save_points::read_manifest(
         config.save_points_fd().unwrap(),
@@ -5022,7 +5022,7 @@ fn the_rollback_after_load_leaves_the_marker_open() {
 }
 
 /// Short bounds for the unload path, the production values being fixed.
-const TEST_UNLOAD_BOUNDS: UnloadBounds = UnloadBounds {
+pub(crate) const TEST_UNLOAD_BOUNDS: UnloadBounds = UnloadBounds {
     leave: std::time::Duration::from_secs(2),
     after_left: std::time::Duration::from_millis(300),
     term: std::time::Duration::from_secs(2),
@@ -6809,7 +6809,12 @@ fn the_instruments_seam_makes_beneath_the_tests_own_cgroup() {
     let (_scratch, directory) = seam_run_directory("set");
     let own = containment::own_cgroup().unwrap();
     TEST_BENEATH_OWN_CGROUP.with(|seam| seam.set(true));
-    let made = start_agent_cgroup(directory.as_fd(), "seam-fixture", "seam-run", (0, 0).into());
+    let made = start_agent_cgroup(
+        directory.as_fd(),
+        "seam-fixture",
+        "seam-run".into(),
+        (0, 0).into(),
+    );
     TEST_BENEATH_OWN_CGROUP.with(|seam| seam.set(false));
     match made {
         Err(agent_cgroup::StartRefused::Unverified(why)) => {
@@ -6836,7 +6841,7 @@ fn without_the_seam_productions_request_is_refused_in_the_suite() {
     use std::os::fd::AsFd;
     let (_scratch, directory) = seam_run_directory("unset");
     let agent = format!("seam-fixture-{}", std::process::id());
-    match start_agent_cgroup(directory.as_fd(), &agent, "seam-run", (0, 0).into()) {
+    match start_agent_cgroup(directory.as_fd(), &agent, "seam-run".into(), (0, 0).into()) {
         Err(agent_cgroup::StartRefused::Unverified(why)) => assert!(
             why.contains("never asks the system's PID1"),
             "production's request is refused in the suite: {why}"
@@ -7795,7 +7800,11 @@ fn the_binarys_input_takes_one_byte_past_the_frame_and_no_more() {
     nix::unistd::write(&write_end, &sent).expect("the frame");
     drop(write_end);
     assert_eq!(
-        crate::loop_folder::read_loop_frame(input_of(read_end.as_fd())).map(|_| ()),
+        crate::loop_folder::read_loop_frame(input_of(
+            read_end.as_fd(),
+            &surface::Request::InstallLoop(AgentName("alpha".into()))
+        ))
+        .map(|_| ()),
         Err(weaver_types::LoopInput::Frame)
     );
     let mut left = Vec::new();
@@ -8121,7 +8130,7 @@ fn admin_log_counts_a_listing_and_copies_no_line() {
 }
 
 /// A serving inventory whose binding carries `shell` and `runner`.
-fn serving_with(
+pub(crate) fn serving_with(
     shell: Option<weaver_types::ShellGrant>,
     runner: Option<weaver_types::RunnerGrant>,
 ) -> inventory::Inventory {
@@ -8255,7 +8264,7 @@ fn admin_log_names_a_tool_text_and_copies_none() {
 /// characters whatever the file's size, so what a declaration can widen it by
 /// is the members its parse hands on: the session's name above all, which the
 /// grammar does not bound.
-fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
+pub(crate) fn seeding_over(session: &str, prompt: &str) -> inventory::Inventory {
     let source = format!(
         concat!(
             "session = \"{}\"\n",

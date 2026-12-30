@@ -91,6 +91,7 @@
 //!         LifecycleAnswer::SavePoints { .. } => "save_points",
 //!         LifecycleAnswer::ModelChecked { .. } => "model_checked",
 //!         LifecycleAnswer::SchemaLaid { .. } => "schema_laid",
+//!         LifecycleAnswer::Replaying { .. } => "replaying",
 //!     }
 //! }
 //! fn refusal_name(r: &LifecycleRefusal) -> &'static str {
@@ -122,6 +123,7 @@
 //!         LifecycleRefusal::Unloading => "unloading",
 //!         LifecycleRefusal::LoopRefused { .. } => "loop_refused",
 //!         LifecycleRefusal::PromptRefused { .. } => "prompt_refused",
+//!         LifecycleRefusal::ReplayRefused { .. } => "replay_refused",
 //!         LifecycleRefusal::SchemaRefused { .. } => "schema_refused",
 //!         LifecycleRefusal::TablesRefused { .. } => "tables_refused",
 //!         LifecycleRefusal::RestoreUnnamed => "restore_unnamed",
@@ -195,12 +197,12 @@ pub use wire::{
     LOOP_STOP_BOUND_MS, LOWER_BOUND_MS, LOWER_SETTLE_MARGIN_MS, LabelAnswer, LabelDirective,
     LabelRefusal, LifecycleAnswer, LifecycleAsk, LifecycleDirective, LifecycleRefusal, Lineage,
     LoadFacts, Loadable, LoopInput, MAX_ENVELOPE_BYTES, ModelCheck, Opened, Opener, OrganEnvelope,
-    PROMPT_ESCAPED_BOUND, Payload, Position, PromptInput, RefusalRecord, RefusingOrgan, Reset,
-    ResetReason, RunId, SAMPLING_COUNT_CEILING, Sampling, SamplingMember, SavePointHow,
-    SavePointLeg, SavePointLine, SavePointReport, ScaleStage, SchemaInput, ScoredLabel,
-    SeedEntries, SeededEntry, SegmentPreamble, SessionId, TOOL_ANSWER_LEAD, TablesInput,
-    TokenAnswer, TokenAsk, TokenDirective, TokenRefusal, ToolExecution, ToolOutcome, TurnFrame,
-    TurnKey, TurnRequest, UnrecoveredCall, UnrecoveredReason, WiresElection, WorldLine,
+    PROMPT_ESCAPED_BOUND, Payload, Position, PromptInput, RefusalRecord, RefusingOrgan,
+    ReplayInput, Reset, ResetReason, RunId, SAMPLING_COUNT_CEILING, Sampling, SamplingMember,
+    SavePointHow, SavePointLeg, SavePointLine, SavePointReport, ScaleStage, SchemaInput,
+    ScoredLabel, SeedEntries, SeededEntry, SegmentPreamble, SessionId, TOOL_ANSWER_LEAD,
+    TablesInput, TokenAnswer, TokenAsk, TokenDirective, TokenRefusal, ToolExecution, ToolOutcome,
+    TurnFrame, TurnKey, TurnRequest, UnrecoveredCall, UnrecoveredReason, WiresElection, WorldLine,
     WorldRefusal, echoed, field_below_cutoff, is_sha256_hex, normalized_scale, prompt_admits,
     prompt_escaped_length, scale_admitted, scale_key, scale_member,
 };

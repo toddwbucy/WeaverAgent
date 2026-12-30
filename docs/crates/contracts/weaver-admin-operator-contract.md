@@ -4021,7 +4021,8 @@ its gate and the trace of a serving run, and not the diagnostic mode carried on.
   second trace says `off`, since with tools the model might have answered otherwise.
 - **`change`** says what is not the source's: `at` is the turn, `through` + 1, `what` is
   `message`, and `from_sha256` is the digest of the source's own message of that turn,
-  its text's UTF-8 bytes. It is `null` where the source has no later turn.
+  its text's UTF-8 bytes as typed, without the time given with it. It is `null` where
+  the source has no later turn.
 - **`state`** names the save point that the source's run opened on, by the digest in the
   `lineage` of its `load` event, and a second stream, the state's (below). That stream
   follows the first one's seal in the same frames. `bytes` and `sha256` here are its
@@ -4096,9 +4097,11 @@ part of the agent's own line of runs.
 most 128 characters, as a replay's is.
 `replay.fed` carries `tools`. The changed message arrives after it, so a line of its own
 follows the first new turn's `turn.started`, the kind `replay.changed`: `at`, `what`,
-`from_sha256`, and `to_sha256`, the digest of what came instead. **The two digests are
-equal where nothing was changed.** A changed message is another run, and nothing claims
-that its answer is the source's.
+`from_sha256`, and `to_sha256`, the digest of what came instead. **Both digests are of
+the line as typed**, without the time that the agent is given with it, since the present
+time alone would else make an unchanged line a changed one. **They are equal where
+nothing was changed.** A changed message is another run, and nothing claims that its
+answer is the source's.
 
 **The proof is an unchanged message.** The draw hangs on the declared seed, the turn's
 name and the round, and all three are the source's, so the source's own message at
