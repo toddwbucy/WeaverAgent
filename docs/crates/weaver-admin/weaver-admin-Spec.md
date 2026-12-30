@@ -2948,20 +2948,17 @@ console asks them through the service after a loop lands
   base, `/etc/weaver/<name>/gate/`, beside the loop folder, as `gate-con.toml` and
   `gate-con.key`: the operator's rulings of 2026-11-25 and 2026-11-26 place gate-con's
   config there, root-owned, read per part. The binary they name is the stack record's
-  `gate-con-binary`, Weaver Web's gate-con installed by the box's own install and never
-  built here, which the stack scripts write from `--gate-con` and record by digest and
-  path in the install tuple as of that install: bootstrap-stack.sh and update-stack.sh
-  on a box that builds, and install-carry.sh on a box that installs a carry set, by the
-  same option and check. A carry set never carries gate-con, so its build half names
-  none, and since update-stack.sh refuses a carried box, a carried box names gate-con
-  at its install. They write the three keys and lay the
-  part only where the stack record names it. **The binary is resolved once**: the
+  `gate-con-binary`, the gate-con of `crates/weaver-connectors`, which the stack scripts
+  build from the stack's own commit, carry in a set, lay with admin-con in
+  `/opt/weaver-web/bin` and record by digest and path in the install tuple
+  (`deploy/connectors.sh`, on the operator's approval of 2026-12-29). No option names
+  another copy. They write the three keys and lay the part only where the stack record
+  names it. **The binary is resolved once**: the
   resolved file and every folder above it are what is judged, and the resolved path is
   what both commands run, so a link in a folder of the key's spelling cannot be turned
-  between the judgment and the exec; the stack scripts refuse a `--gate-con` that
-  resolves elsewhere, so the record names the file itself, and one outside printable
-  ASCII or ending in a space, which the install tuple's reader or a trimming reader
-  would read as another. A
+  between the judgment and the exec; `create-agent.sh` refuses a record whose path
+  resolves elsewhere, is outside printable ASCII or ends in a space, which a trimming
+  reader would read as another. A
   root holding none of the three refuses either line `ConfigInvalid` naming
   `gate-con-binary`, and one holding some refuses naming the first missing. Each names
   an absolute path to a file, spelled one way: no trailing `/` and no `.` or `..`
@@ -3003,7 +3000,7 @@ console asks them through the service after a loop lands
   from the agent's creation, since the inventory refuses a declaration whose
   `allowed-uids` name a uid outside it (section 6), and the access rule names gate-con's
   uid from the creation on. Before an adopt gate-con holds the door and no config, so its
-  unit does not start. **Neither starts a unit**: gate-con's units are Weaver Web's install's,
+  unit does not start. **Neither starts a unit**: gate-con's units are the stack's install's,
   a `.path` unit watching the config with `PathExists=` starting gate-con's service when
   the config appears (the planning seat's decision of 2026-11-30, its activation named
   2026-12-01).

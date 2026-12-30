@@ -34,11 +34,10 @@ if os.path.exists(os.path.join(w, "program-check-fails")):
     print("decommission.sh:1160: pacman is not on this machine")
     sys.exit(1)
 PY
-# Stand-ins for the connectors' three units as WeaverWeb renders them. They are WeaverWeb's
-# files, and check-parts compares the laid units with the folder WEAVER_WEB_UNITS names.
+# Stand-ins for the connectors' three units as the install lays them.
 WEB_UNITS=$S/web-units
 mkdir -p "$WEB_UNITS"
-printf '[Service]\nUser=weaver-admincon\nGroup=weaver-admincon\nExecStart=/opt/weaver-web/bin/admin-con --config /etc/weaver-web/connectors/%%I/admin/admin-con.toml\n' >"$WEB_UNITS/weaver-web-admin-con@.service"
+printf '[Service]\nUser=weaver-admincon\nGroup=weaver-admincon\nExecStart=/opt/weaver-web/bin/admin-con --config /etc/weaver-web/connectors/%%i/admin/admin-con.toml\n' >"$WEB_UNITS/weaver-web-admin-con@.service"
 printf '[Path]\nPathExists=/etc/weaver/%%i/gate/gate-con.toml\nUnit=weaver-web-gate-con@%%i.service\n' >"$WEB_UNITS/weaver-web-gate-con@.path"
 printf '[Service]\nUser=weaver-gatecon\nExecStart=/opt/weaver-web/bin/gate-con --config /etc/weaver/%%i/gate/gate-con.toml\n' >"$WEB_UNITS/weaver-web-gate-con@.service"
 trap 'exit 143' TERM; trap 'exit 130' INT
@@ -614,6 +613,11 @@ PY
     for u in weaver-web-admin-con@.service weaver-web-gate-con@.path weaver-web-gate-con@.service; do
         cp "$WEB_UNITS/$u" "$r/etc/systemd/system/$u"; chmod 0644 "$r/etc/systemd/system/$u"
     done
+    # the stack's record of the connectors' five files, as the install writes it
+    for p in /opt/weaver-web/bin/gate-con /opt/weaver-web/bin/admin-con /etc/systemd/system/weaver-web-admin-con@.service \
+        /etc/systemd/system/weaver-web-gate-con@.service /etc/systemd/system/weaver-web-gate-con@.path; do
+        printf '%s %s\n' "$(sha256sum <"$r$p" | cut -c1-64)" "$p"
+    done >"$r/etc/weaver/stack/connectors"
     # the weaver-admin service's units, as the carry install lays them from the set's own
     # templates, which it keeps nowhere on the machine
     printf '[Socket]\nListenStream=/run/weaver-admin.sock\n' >"$r/etc/systemd/system/weaver-admin.socket"
@@ -629,10 +633,7 @@ run_cp() {
     local w=$S/w/$1 path=$P_USER
     [ "${3:-}" = root ] && path=$P_ROOT
     [ -z "${DROP_PATH:-}" ] || path=$DROP_PATH
-    local units=$WEB_UNITS
-    [ ! -d "$w/web-units" ] || units=$w/web-units
-    [ ! -e "$w/no-web-units" ] || units=
-    env -i HOME="$S" LANG=C.UTF-8 PATH="$path" MAKE_ROOT="$w/root" MAKE_WORLD="$w" MAKE_SCRATCH="$w/run" ${units:+WEAVER_WEB_UNITS="$units"} \
+    env -i HOME="$S" LANG=C.UTF-8 PATH="$path" MAKE_ROOT="$w/root" MAKE_WORLD="$w" MAKE_SCRATCH="$w/run" \
         bash "$MAKE/check-parts" >"$S/out/$2.txt" 2>&1
     echo $?
 }
@@ -641,7 +642,7 @@ run_seal() {
     local w=$S/w/$1 c=$2 who=$3 path=$P_USER; shift 3
     [ "$who" = root ] && path=$P_ROOT
     [ -z "${DROP_PATH:-}" ] || path=$DROP_PATH
-    env -i HOME="$S" LANG=C.UTF-8 PATH="$path" MAKE_ROOT="$w/root" MAKE_WORLD="$w" MAKE_SCRATCH="$w/run" WEAVER_WEB_UNITS="$WEB_UNITS" \
+    env -i HOME="$S" LANG=C.UTF-8 PATH="$path" MAKE_ROOT="$w/root" MAKE_WORLD="$w" MAKE_SCRATCH="$w/run" \
         bash "${SEAL_KIT:-$MAKE}/seal" "$@" >"$S/out/$c.txt" 2>&1
     echo $?
 }
@@ -650,7 +651,7 @@ run_finish() {
     local w=$S/w/$1 c=$2 who=$3 path=$P_USER; shift 3
     [ "$who" = root ] && path=$P_ROOT
     [ -z "${DROP_PATH:-}" ] || path=$DROP_PATH
-    env -i HOME="$S" LANG=C.UTF-8 PATH="$path" MAKE_ROOT="$w/root" MAKE_WORLD="$w" MAKE_SCRATCH="$w/run" WEAVER_WEB_UNITS="$WEB_UNITS" \
+    env -i HOME="$S" LANG=C.UTF-8 PATH="$path" MAKE_ROOT="$w/root" MAKE_WORLD="$w" MAKE_SCRATCH="$w/run" \
         bash "${FINISH_KIT:-$MAKE}/finish" "$@" >"$S/out/$c.txt" 2>&1
     echo $?
 }
@@ -918,6 +919,7 @@ mutate D3 "no nobody is missing" 'sed -i "/^nobody:/d" root/etc/passwd' 'the acc
 mutate E "a pairing folder of the wrong mode is missing" 'chmod 0755 root/etc/weaver-web/pairing/gate' 'the folder /etc/weaver-web/pairing/gate, owned by weaver-gatecon, mode 0700'
 mutate E "a pairing folder of the wrong owner is missing" 'sed -i "/exchange/d" owners' 'the folder /etc/weaver-web/pairing/exchange, owned by weaver-pair, mode 0755'
 mutate E "a pairing folder on another filesystem is missing" 'echo "$r/etc/weaver-web/pairing/admin 2050" >devices' 'the folder /etc/weaver-web/pairing/admin, on the root filesystem'
+mutate F1 "a connector that differs from the install's is missing" 'echo changed >>root/opt/weaver-web/bin/admin-con' '/opt/weaver-web/bin/admin-con, as the install laid it'
 mutate F1 "a connector that is not executable is missing" 'chmod 0644 root/opt/weaver-web/bin/gate-con' 'the file /opt/weaver-web/bin/gate-con'
 mutate F2 "no survey is missing" 'rm root/opt/weaver-appliance/bin/weaver-survey' 'the file /opt/weaver-appliance/bin/weaver-survey'
 mutate F3 "a stamp whose version is not two numbers is missing" 'echo "appliance.version = test" >root/etc/weaver-appliance/stamp' 'one line appliance.version = N.N'
@@ -981,10 +983,10 @@ mutate I11 "a service unit with no ExecStart is missing" 'sed -i "/^ExecStart=/d
 mutate I11 "the service not enabled is missing" 'sed -i "s/^weaver-admin.service enabled/weaver-admin.service disabled/" units' 'weaver-admin\.service enabled, not disabled'
 mutate I11 "a unit others may write is missing" 'chmod 0666 root/etc/systemd/system/weaver-admin.socket' 'the file /etc/systemd/system/weaver-admin\.socket, owned by root, mode 0644'
 mutate I11 "the service's socket not enabled is missing" 'sed -i "s/^weaver-admin.socket enabled/weaver-admin.socket disabled/" units' 'weaver-admin\.socket enabled, not disabled'
-mutate I6 "no folder of WeaverWeb's rendered units named is missing" 'touch no-web-units' "the connectors' units as WeaverWeb renders them, in a folder WEAVER_WEB_UNITS names"
+mutate "F1 I6" "no record of the connectors is missing" 'rm root/etc/weaver/stack/connectors' "the stack's record of the connectors, /etc/weaver/stack/connectors"
 mutate I6 "admin-con's unit running it as another account is missing" 'sed -i "s/^User=weaver-admincon$/User=root/" "root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit running it as weaver-admincon"
 mutate I6 "admin-con's unit running it in another group is missing" 'sed -i "s/^Group=weaver-admincon$/Group=weaver-pair/" "root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit running it in the group weaver-admincon"
-mutate I6 "admin-con's unit reading the escaped instance's config is missing" 'sed -i "s|connectors/%I/admin|connectors/%i/admin|" "root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit reading the config at /etc/weaver-web/connectors/%I/admin/admin-con\\.toml"
+mutate I6 "admin-con's unit reading the unescaped instance's config is missing" 'sed -i "s|connectors/%i/admin|connectors/%I/admin|" "root/etc/systemd/system/weaver-web-admin-con@.service"' "admin-con's unit reading the config at /etc/weaver-web/connectors/%i/admin/admin-con\\.toml"
 U6=root/etc/systemd/system/weaver-web-admin-con@.service
 mutate I6 "a later assignment running admin-con as another account is missing" 'printf "User=root\n" >>"$U6"' "admin-con's unit running it as weaver-admincon"
 mutate I6 "the account and group outside [Service] are missing" 'sed -i "s/^\[Service\]$/[Unit]/; s/^ExecStart=/[Service]\nExecStart=/" "$U6"' "admin-con's unit running it as weaver-admincon"
@@ -1012,12 +1014,12 @@ else
     bad "check-parts I6: the distribution's drop-ins assigning no key it reads: exit $rc"; grep -E '^I6 ' "$S/out/vsd.txt" | sed 's/^/      | /'
 fi
 mutate I6 "no unit for admin-con is missing" 'rm "root/etc/systemd/system/weaver-web-admin-con@.service"' 'the file /etc/systemd/system/weaver-web-admin-con@\.service'
-mutate I6 "a unit for admin-con that differs from this one is missing" 'echo "# changed" >>"root/etc/systemd/system/weaver-web-admin-con@.service"' "the same as WeaverWeb's render of weaver-web-admin-con@\\.service"
+mutate I6 "a unit for admin-con that differs from this one is missing" 'echo "# changed" >>"root/etc/systemd/system/weaver-web-admin-con@.service"' "/etc/systemd/system/weaver-web-admin-con@\\.service, as the install laid it"
 mutate I6 "a unit for admin-con others may write is missing" 'chmod 0666 "root/etc/systemd/system/weaver-web-admin-con@.service"' 'the file /etc/systemd/system/weaver-web-admin-con@\.service, owned by root, mode 0644'
 mutate I6 "no path unit for gate-con is missing" 'rm "root/etc/systemd/system/weaver-web-gate-con@.path"' 'the file /etc/systemd/system/weaver-web-gate-con@\.path'
 mutate I6 "no service unit for gate-con is missing" 'rm "root/etc/systemd/system/weaver-web-gate-con@.service"' 'the file /etc/systemd/system/weaver-web-gate-con@\.service'
-mutate I6 "a path unit for gate-con that differs from this one is missing" 'echo "# changed" >>"root/etc/systemd/system/weaver-web-gate-con@.path"' "/etc/systemd/system/weaver-web-gate-con@\\.path, the same as WeaverWeb's render of weaver-web-gate-con@\\.path"
-mutate I6 "a service unit for gate-con that differs from this one is missing" 'sed -i "s|/etc/weaver/%i|/etc/weaver/%I|g" "root/etc/systemd/system/weaver-web-gate-con@.service"' "/etc/systemd/system/weaver-web-gate-con@\\.service, the same as WeaverWeb's render of weaver-web-gate-con@\\.service"
+mutate I6 "a path unit for gate-con that differs from this one is missing" 'echo "# changed" >>"root/etc/systemd/system/weaver-web-gate-con@.path"' "/etc/systemd/system/weaver-web-gate-con@\\.path, as the install laid it"
+mutate I6 "a service unit for gate-con that differs from this one is missing" 'sed -i "s|/etc/weaver/%i|/etc/weaver/%I|g" "root/etc/systemd/system/weaver-web-gate-con@.service"' "/etc/systemd/system/weaver-web-gate-con@\\.service, as the install laid it"
 mutate I6 "a gate-con unit others may write is missing" 'chmod 0666 "root/etc/systemd/system/weaver-web-gate-con@.service"' 'the file /etc/systemd/system/weaver-web-gate-con@\.service, owned by root, mode 0644'
 mutate I6 "an instance of gate-con's path unit enabled before an agent is made is missing" 'mkdir -p root/etc/systemd/system/multi-user.target.wants && ln -s /etc/systemd/system/weaver-web-gate-con@.path "root/etc/systemd/system/multi-user.target.wants/weaver-web-gate-con@first.path"' \
     "no instance of gate-con's units enabled before an agent is made, not /etc/systemd/system/multi-user\\.target\\.wants/weaver-web-gate-con@first\\.path"
@@ -1451,20 +1453,11 @@ run_fc() {
     local w=$S/w/$1 c=$2 who=$3 path=$P_USER; shift 3
     [ "$who" = root ] && path=$P_ROOT
     [ -z "${DROP_PATH:-}" ] || path=$DROP_PATH
-    env -i HOME="$S" LANG=C.UTF-8 PATH="$path" MAKE_ROOT="$w/root" MAKE_WORLD="$w" MAKE_SCRATCH="$w/run" WEAVER_WEB_UNITS="$WEB_UNITS" \
+    env -i HOME="$S" LANG=C.UTF-8 PATH="$path" MAKE_ROOT="$w/root" MAKE_WORLD="$w" MAKE_SCRATCH="$w/run" \
         bash "${FC_KIT:-$MAKE}/finish-copy" "$@" >"$S/out/$c.txt" 2>&1
     echo $?
 }
 FC_ARGS=(maker "$V" "$WA" "$WW")
-# A units folder not named from / is refused before any step: the unit that reads the parts
-# starts in /, where the name would read another folder.
-copy fr
-rc=$(cd "$S" && env -i HOME="$S" LANG=C.UTF-8 PATH="$P_ROOT" MAKE_ROOT="$S/w/fr/root" MAKE_WORLD="$S/w/fr" MAKE_SCRATCH="$S/w/fr/run" \
-    WEAVER_WEB_UNITS=web-units bash "$MAKE/finish-copy" plan "${FC_ARGS[@]}" >"$S/out/fc-relative.txt" 2>&1; echo $?)
-[ "$rc" = 2 ] && grep -qx 'WEAVER_WEB_UNITS names web-units, which does not start at /\. Name the folder by its whole path\.' "$S/out/fc-relative.txt" \
-    && ! grep -q '^systemd-run ' "$S/w/fr/calls" \
-    && ok "finish-copy: a units folder not named from / is refused, exit 2, before anything runs" \
-    || { bad "finish-copy: a relative units folder: exit $rc"; sed 's/^/      | /' "$S/out/fc-relative.txt"; }
 COPY_MISSING="F3 H1 2.1 2.2 2.3 2.4 2.5 2.6 2.8 2.12 2.14 2.17 2.18 2.19 2.20 2.21 2.22 2.23 2.24 2.25"
 
 copy c1; listing "$S/w/c1/root" >"$S/c1-before"
@@ -1583,18 +1576,17 @@ rc=$(run_fc s1 fc-start root start "${FC_ARGS[@]}")
 r=$S/w/s1/root
 UNIT_OPTS_LINE="--expand-environment=no -p SELinuxContext=system_u:system_r:unconfined_service_t:s0"
 if [ "$rc" = 0 ] && [ "$(grep -c '^systemd-run --unit=weaver-finish ' "$S/w/s1/calls")" = 1 ] \
-    && grep -qxF "systemd-run --unit=weaver-finish --collect --no-block $UNIT_OPTS_LINE --description=Finishing this copy as an appliance -E WEAVER_WEB_UNITS=/run/weaver-finish/units -- /usr/bin/bash /run/weaver-finish/make/finish-copy job maker $V $WA $WW" "$S/w/s1/calls" \
+    && grep -qxF "systemd-run --unit=weaver-finish --collect --no-block $UNIT_OPTS_LINE --description=Finishing this copy as an appliance -- /usr/bin/bash /run/weaver-finish/make/finish-copy job maker $V $WA $WW" "$S/w/s1/calls" \
     && grep -q '^The job runs as the unit weaver-finish\. Log out now\.$' "$S/out/fc-start.txt"; then
     ok "finish-copy start: it starts the job once, as the transient unit weaver-finish, from /run/weaver-finish"
 else bad "finish-copy start: exit $rc"; sed 's/^/      | /' "$S/out/fc-start.txt"; grep '^systemd-run' "$S/w/s1/calls" | sed 's/^/      | /'; fi
 same=1; for f in check-parts seal finish finish-copy; do cmp -s "$MAKE/$f" "$r/run/weaver-finish/make/$f" || same=0; done
 for f in "$ROOT"/walk/*; do cmp -s "$f" "$r/run/weaver-finish/walk/${f##*/}" || same=0; done
-for f in "$WEB_UNITS"/*; do cmp -s "$f" "$r/run/weaver-finish/units/${f##*/}" || same=0; done
 [ "$same" = 1 ] && [ "$(stat -c %a "$r/run/weaver-finish")" = 700 ] && ! grep -qE '^(userdel|systemctl stop) ' "$S/w/s1/calls" \
-    && ok "  the kit's make/ and walk/ and WeaverWeb's rendered units are copied there, 0700, and nothing else is done" || bad "finish-copy start: the copy in /run/weaver-finish, or an act"
+    && ok "  the kit's make/ and walk/ are copied there, 0700, and nothing else is done" || bad "finish-copy start: the copy in /run/weaver-finish, or an act"
 # The reading before the start is made in a unit of its own with the job's options, waited
 # for, and before the job's unit.
-if grep -qxF "systemd-run --unit=weaver-finish-read --wait --pipe --quiet --collect $UNIT_OPTS_LINE --description=Reading the parts as the job will -E MAKE_ROOT=$S/w/s1/root -E MAKE_SCRATCH=$S/w/s1/run -E WEAVER_WEB_UNITS=$WEB_UNITS -- /usr/bin/bash $MAKE/check-parts" "$S/w/s1/calls" \
+if grep -qxF "systemd-run --unit=weaver-finish-read --wait --pipe --quiet --collect $UNIT_OPTS_LINE --description=Reading the parts as the job will -E MAKE_ROOT=$S/w/s1/root -E MAKE_SCRATCH=$S/w/s1/run -- /usr/bin/bash $MAKE/check-parts" "$S/w/s1/calls" \
     && [ "$(grep -n '^systemd-run --unit=weaver-finish-read ' "$S/w/s1/calls" | cut -d: -f1)" -lt "$(grep -n '^systemd-run --unit=weaver-finish ' "$S/w/s1/calls" | cut -d: -f1)" ]; then
     ok "  the reading before it is made in the unit weaver-finish-read, with the job's own options, waited for"
 else bad "finish-copy start: the reading's unit"; grep '^systemd-run' "$S/w/s1/calls" | sed 's/^/      | /'; fi
@@ -1930,7 +1922,7 @@ chmod 0755 "$S/ns-mounts"
 ns_run() { # ns_run WORLD CASE PROGRAM ARGS...: as run_fc, as root, inside ns-mounts
     local w=$S/w/$1 c=$2 prog=$3; shift 3
     unshare --map-root-user --mount "$S/ns-mounts" "$w/root" "$S/out/$c.keys" env -i HOME="$S" LANG=C.UTF-8 PATH="$P_ROOT" \
-        MAKE_ROOT="$w/root" MAKE_WORLD="$w" MAKE_SCRATCH="$w/run" WEAVER_WEB_UNITS="$WEB_UNITS" bash "$MAKE/$prog" "$@" >"$S/out/$c.txt" 2>&1
+        MAKE_ROOT="$w/root" MAKE_WORLD="$w" MAKE_SCRATCH="$w/run" bash "$MAKE/$prog" "$@" >"$S/out/$c.txt" 2>&1
     echo $?
 }
 if unshare --map-root-user --mount true 2>/dev/null; then
@@ -1981,16 +1973,16 @@ rc=$(run_cp m6 parts-home-link root)
 # before any row runs: in a copy where one row's text stands twice, its check names that
 # row and the count, and no row is run.
 mkdir -p "$S/anchors" && cp -rp "$ROOT"/{walk,tests,make} "$S/anchors/"
-printf '# %s\n' 'case ${WEAVER_WEB_UNITS:-/} in /*) ;;' >>"$S/anchors/make/finish-copy"
+printf '# %s\n' '[ "$#" = 5 ] || usage' >>"$S/anchors/make/finish-copy"
 said=$(PERTURB_ANCHORS_ONLY=1 bash "$S/anchors/tests/perturb-make.sh" 2>&1); rc=$?
-if [ "$rc" = 1 ] && grep -qxF 'STALE    fc takes a relative units folder: its text to change stands 2 times in make/finish-copy' <<<"$said" \
+if [ "$rc" = 1 ] && grep -qxF 'STALE    fc takes four words: its text to change stands 2 times in make/finish-copy' <<<"$said" \
     && ! grep -qE '^(CAUGHT|MISSED|NOT RUN) ' <<<"$said"; then
     ok "perturb-make.sh: a row whose text to change stands twice is refused by name, and no row runs"
 else bad "perturb-make.sh: a row standing twice: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi
 # The same in an ordinary run of that row, which refuses before it, so no row runs: a run
 # past the bound would be the row running.
-said=$(timeout 120 bash "$S/anchors/tests/perturb-make.sh" "fc takes a relative units folder" 2>&1); rc=$?
-if [ "$rc" = 1 ] && grep -qxF 'STALE    fc takes a relative units folder: its text to change stands 2 times in make/finish-copy' <<<"$said" \
+said=$(timeout 120 bash "$S/anchors/tests/perturb-make.sh" "fc takes four words" 2>&1); rc=$?
+if [ "$rc" = 1 ] && grep -qxF 'STALE    fc takes four words: its text to change stands 2 times in make/finish-copy' <<<"$said" \
     && ! grep -qE '^(CAUGHT|MISSED|NOT RUN) ' <<<"$said"; then
     ok "perturb-make.sh: an ordinary run of a row whose text stands twice refuses before any row runs"
 else bad "perturb-make.sh: an ordinary run of a stale row: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi

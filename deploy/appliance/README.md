@@ -36,7 +36,7 @@ act, which the walk's text asks them not to take.
 | `tests/test-walk.sh` | Every step and refusal against stand-ins, behind the tripwire. It writes the transcripts, and compares them with `transcripts/`. |
 | `tests/perturb-walk.sh` | Each property removed in a scratch copy must make its test fail |
 | `transcripts/` | The walk's whole console text from one test run: `clean-pass.txt`, and one file per refusal or stop |
-| `make/check-parts` | Reads a machine being made against the appliance's list of parts, one line a part, and changes nothing. The connectors' three units are WeaverWeb's, rendered from its templates at the connectors' commit, and this folder carries no copy: I6 compares the laid units with the folder `WEAVER_WEB_UNITS` names |
+| `make/check-parts` | Reads a machine being made against the appliance's list of parts, one line a part, and changes nothing. The connectors' two programs and three units are read against the stack's own record of what its install laid, `/etc/weaver/stack/connectors` |
 | `make/seal` | Writes the stamp and the MANIFEST, as root, after every other part |
 | `make/finish` | The last step: removes the random seed, the temporary files and the logs, and powers off |
 | `make/finish-copy` | Finishes a copy of the build target with no console: every step that can refuse while the way in stands, then the cut, then `seal` and `finish`, as a job that goes on after the session ends |
@@ -509,8 +509,8 @@ operator's step 4, and the first page's own order.
   root, and asks Weaver Web for none (the operator's ruling of 2026-11-25, 72 x).
 - **The management link** (the note of 2026-11-28: nothing started admin-con's
   link after the pairing, so Weaver Web showed it never connected). Right after
-  `local_address`, the walk enables admin-con's instance for the agent, named by
-  `systemd-escape --template=weaver-web-admin-con@.service`, so it starts at every boot,
+  `local_address`, the walk enables admin-con's instance for the agent, named by the agent's
+  name as written, so it starts at every boot,
   and starts it again, so it reads the config just adopted. Then it looks once a second,
   for up to 30 seconds, for Weaver Web's admission in admin-con's own line in the journal,
   "`<agent> (admin): admitted by <server>, cadence <n>s`" (WeaverWeb `src/link/client.rs`,
@@ -847,17 +847,14 @@ The walk never calls it. Three rules hold:
    connected (`already_connected`), so admin-con's instance is stopped for the pull.
    **The link is started again before Confirm**, which needs it live.
 
-As root, for the agent `<agent>`, whose unit's instance `<instance>` is the name as
-`systemd-escape -- <agent>` prints it: the two differ where the name holds a `-`, and the
-config's folder takes the name as it is. The unit's name is quoted whole, so the shell
-passes an escaped instance's backslashes to systemctl as they are. This exact form has
-not been run:
+As root, for the agent `<agent>`, whose name as written is its unit's instance. This
+exact form has not been run:
 
-    systemctl stop 'weaver-web-admin-con@<instance>.service'
+    systemctl stop 'weaver-web-admin-con@<agent>.service'
     setpriv --reuid=weaver-admincon --regid=weaver-admincon --init-groups -- \
         sh -c 'umask 022; exec /opt/weaver-web/bin/admin-con setup pull \
             --config /etc/weaver-web/connectors/<agent>/admin/admin-con.toml --into <models_dir>'
-    systemctl start 'weaver-web-admin-con@<instance>.service'
+    systemctl start 'weaver-web-admin-con@<agent>.service'
 
 It writes one JSON line per file, then one for the whole: `pulled` 0, `fault` 1, `usage`
 2, `unreachable` 3, `refused` 4. A run again skips what is right and resumes a cut file.
@@ -979,18 +976,14 @@ machine. **It rests on decision 48 on the operator's list, which the operator ha
 confirmed:** "The January appliance file is made once, by hand, from the clean VM. No build
 step for it yet."
 
-**`WEAVER_WEB_UNITS` names the connectors' rendered units, and `check-parts` needs it.**
-The connectors' three units are WeaverWeb's, rendered from its templates at the
-connectors' commit, and this folder carries no copy. Name the folder that holds the three
-renders in `WEAVER_WEB_UNITS` for `check-parts`, `finish` and `finish-copy`, by its whole
-path from `/`: `finish-copy` reads the parts in a unit that starts in `/`, and refuses a
-folder named any other way. Without it,
-I6 reads missing and names the setting. sudo's `env_reset` drops it, so pass it on the
-command line: `sudo WEAVER_WEB_UNITS=<folder> make/finish-copy plan ...`, and the same
-for `finish` and `check-parts`. `finish-copy` names it to the unit that reads the parts
-and carries the folder into the job's run folder. I6 also reads in the laid admin-con unit
+**The connectors come with the stack's set**, and its install writes the sha256 and the
+path of the two programs and the three units in `/etc/weaver/stack/connectors`. F1 and I6
+read the files against that record. A set that holds no connectors leaves no record, so
+an image made from one reads F1 and I6 missing. **No unit is changed by hand**: the
+templates read the agent's name as written, so the units that the install lays are the
+ones the walk needs. I6 also reads in the laid admin-con unit
 what the walk rests on: admin-con runs as `weaver-admincon`, in its group, on the config
-at `/etc/weaver-web/connectors/%I/admin/admin-con.toml`, the instance unescaped. It reads
+at `/etc/weaver-web/connectors/%i/admin/admin-con.toml`, the instance as written. It reads
 the plain spelling alone (one assignment of each key, the command with no prefix, no line
 continued), and refuses anything beside the unit that would change how systemd runs it:
 another file of its name or an instance's, a drop-in folder that applies to it, and a
@@ -1118,8 +1111,7 @@ here). So 2.2's seed, 2.13 and 2.16 cannot read done on a running machine. The A
 does those three itself in its last step, then powers off. None of the three is in the
 MANIFEST's scope. This follows the lean on decision 48 (c), not a ruling.
 
-**`make/finish`**, as root, with no argument, on the running machine, `WEAVER_WEB_UNITS`
-named (above):
+**`make/finish`**, as root, with no argument, on the running machine:
 - **It refuses** with an argument, not as root, where `MAKE_ROOT` names another root,
   without the stamp or the MANIFEST, where `check-parts` reads any part `missing` or
   `unread`, where `check-parts` does not run to its end, or where the machine is not as
@@ -1153,7 +1145,7 @@ named (above):
 
 **`make/finish-copy plan|start ACCOUNT VERSION WEAVERAGENT-COMMIT WEAVERWEB-COMMIT`**, as
 root on a copy of the build target, over SSH, by the preparing account `ACCOUNT` through
-sudo, `WEAVER_WEB_UNITS` named on sudo's command line (above). The making's "Finishing a
+sudo. The making's "Finishing a
 copy" gives the procedure.
 - **Both verbs refuse** when used wrongly (exit 2), not as root, where `MAKE_ROOT` names
   another root, where `ACCOUNT` does not stand, is root, is the starting account or has a

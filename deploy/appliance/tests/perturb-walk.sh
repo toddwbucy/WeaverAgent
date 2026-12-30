@@ -314,7 +314,7 @@ check_readers@@check_readers@@the console's kernel messages are quieted at the c
         programs.append@@--check: on a build target a file setup needs that is missing is refused, in setup's words"
  "the link's instance is not enabled@@$F@@    timeout 30 systemctl enable --quiet -- \"\$1\" 2>>\"\$LOGS/link.log\" \\@@    true \\@@W7: the link's calls"
  "the link's instance is started, not started again@@$F@@timeout 30 systemctl restart -- \"\$unit\"@@timeout 30 systemctl start -- \"\$unit\"@@W7: a walk started again after no admission does the step again"
- "the link's instance is named unescaped@@$F@@link_unit() { systemd-escape --template=\"\$LINK_TEMPLATE\" -- \"\$1\"; }@@link_unit() { printf '%s' \"weaver-web-admin-con@\$1.service\"; }@@W7: an agent name with a - names its instance escaped"
+ "the link's instance is named escaped@@$F@@link_unit() { printf '%s' \"\${LINK_TEMPLATE/@/@\$1}\"; }@@link_unit() { systemd-escape --template=\"\$LINK_TEMPLATE\" -- \"\$1\"; }@@W7: an agent name with a - names its instance as written"
  "the admission is read in every run of the unit@@$F@@\"_SYSTEMD_INVOCATION_ID=\$id\"@@-u \"\$unit\"@@W7: an admission in an earlier run of the service is not read as this one's"
  "the journal is read without -a@@$F@@journalctl -a -o cat --no-pager -n 200@@journalctl -o cat --no-pager -n 200@@the clean pass runs from start to end"
  "the admission is looked for once@@$F@@        [ \"\$n\" -lt \"\$LINK_WAIT\" ] || break@@        break@@W7: an admission that comes later in the bound is waited for"

@@ -4,8 +4,6 @@
 #
 #   deploy/bootstrap-stack.sh              plan: preflight, test, build; installs nothing, no sudo
 #   deploy/bootstrap-stack.sh --install    then install under sudo
-#   --gate-con <path>                      Weaver Web's installed gate-con, written to
-#                                          the stack record as gate-con-binary
 #   --models-root <path>                   the models root, written to the stack record
 #                                          as models-root (default /mnt/weaver/models)
 #   deploy/bootstrap-stack.sh --carry DIR  preflight, test, build; write a carry set to DIR, no sudo
@@ -15,7 +13,8 @@
 # does, then writes into DIR, which must not stand yet, the members, the
 # shell, the engine libraries, the CUDA runtime files the built SPU resolves
 # from the toolkit whose nvcc built it, the deploy copy
-# (deploy/deployed-copy.txt), the weaver-admin service's unit templates, the
+# (deploy/deployed-copy.txt), the two connectors, the unit templates of the
+# weaver-admin service and of the connectors, the
 # loop runner's two files without the grant, which the run box computes,
 # the build's half of the install tuple
 # (`build-tuple`, deploy/install-tuple.sh) and a manifest
@@ -91,6 +90,7 @@ source "$REPO/deploy/engine-libraries.sh"
 source "$REPO/deploy/install-tuple.sh"
 source "$REPO/deploy/loop-grant.sh"
 source "$REPO/deploy/admin-service.sh"
+source "$REPO/deploy/connectors.sh"
 source "$REPO/deploy/selinux.sh"
 
 # The operator's cargo, rustup and PATH do the building; root has none of
@@ -99,13 +99,6 @@ source "$REPO/deploy/selinux.sh"
 [ "$(id -u)" -ne 0 ] || die "run as the operator, not under sudo; the install step asks for sudo itself"
 
 INSTALL=0
-# **--gate-con PATH: Weaver Web's gate-con, installed by the box's own
-# install**, written to the stack record as `gate-con-binary`, which
-# create-agent.sh copies into each new agent's root (weaver-admin-Spec
-# section 4), and recorded by its digest in the install tuple.
-GATE_CON=""
-# Given, even empty: an empty value is refused, never read as no option.
-GATE_CON_GIVEN=0
 # **--models-root PATH: the models root `check-model` reads beneath**,
 # written to the stack record as `models-root`, which create-agent.sh copies
 # into each new agent's root, and where it is not given create-agent.sh writes
@@ -117,7 +110,6 @@ CARRY_GIVEN=0
 while [ $# -gt 0 ]; do
   case $1 in
     --install) INSTALL=1; shift ;;
-    --gate-con) [ $# -ge 2 ] || die "--gate-con takes the path of an installed gate-con"; GATE_CON=$2; GATE_CON_GIVEN=1; shift 2 ;;
     --models-root) [ $# -ge 2 ] || die "--models-root takes the path of the models root"; MODELS_ROOT=$2; MODELS_ROOT_GIVEN=1; shift 2 ;;
     --carry)
       [ $# -ge 2 ] && [ -n "$2" ] || die "--carry takes one argument, the directory the carry set is written to"
@@ -131,14 +123,9 @@ while [ $# -gt 0 ]; do
     *) die "unknown argument $1" ;;
   esac
 done
-# **--carry stands alone**: a carry set installs nothing on this box, and
-# gate-con is Weaver Web's, installed on the run box and never carried.
-if [ "$CARRY_GIVEN" = 1 ] && { [ "$INSTALL" = 1 ] || [ "$GATE_CON_GIVEN" = 1 ] || [ "$MODELS_ROOT_GIVEN" = 1 ]; }; then
+# **--carry stands alone**: a carry set installs nothing on this box.
+if [ "$CARRY_GIVEN" = 1 ] && { [ "$INSTALL" = 1 ] || [ "$MODELS_ROOT_GIVEN" = 1 ]; }; then
   die "--carry takes one argument, the directory the carry set is written to, and no other option"
-fi
-if [ "$GATE_CON_GIVEN" = 1 ]; then
-  refusal=$(gate_con_refusal "$GATE_CON")
-  [ -z "$refusal" ] || die "$refusal"
 fi
 
 PREFIX=${WEAVER_PREFIX:-/opt/weaver}
@@ -202,9 +189,9 @@ plan "will build    $FEATURES"
 # The line names all three things this script installs: the members, the
 # shell and the engine libraries. It named the members alone.
 if [ -n "$CARRY" ]; then
-  plan "will carry    $MEMBERS, the shell ($SHELL_FILES), the engine libraries ($LIB_GLOBS) built by $ENGINE_CRATE, the CUDA runtime files ($TUPLE_RUNTIME), the deploy copy, the weaver-admin service's unit templates ($ADMIN_UNITS), the SELinux module ($SELINUX_MODULE) and the loop runner ($LOOP_FILES, its grant computed by the run box's install)"
+  plan "will carry    $MEMBERS, the connectors ($CONNECTOR_PROGRAMS), the shell ($SHELL_FILES), the engine libraries ($LIB_GLOBS) built by $ENGINE_CRATE, the CUDA runtime files ($TUPLE_RUNTIME), the deploy copy, the weaver-admin service's unit templates ($ADMIN_UNITS), the connectors' ($CONNECTOR_UNITS), the SELinux module ($SELINUX_MODULE) and the loop runner ($LOOP_FILES, its grant computed by the run box's install)"
 else
-  plan "will install  $MEMBERS, the shell ($SHELL_FILES), the loop runner ($LOOP_FILES grant, in $LOOP_DIR, and its pycache folder), the weaver-admin service's units ($ADMIN_UNITS, in $ADMIN_UNIT_DIR), and the engine libraries ($LIB_GLOBS) built by $ENGINE_CRATE"
+  plan "will install  $MEMBERS, the connectors ($CONNECTOR_PROGRAMS, in $CONNECTOR_BIN), the shell ($SHELL_FILES), the loop runner ($LOOP_FILES grant, in $LOOP_DIR, and its pycache folder), the weaver-admin service's units ($ADMIN_UNITS, in $ADMIN_UNIT_DIR), the connectors' ($CONNECTOR_UNITS), and the engine libraries ($LIB_GLOBS) built by $ENGINE_CRATE"
 fi
 
 command -v nvcc >/dev/null || die "no nvcc on PATH and the build carries $SPU_FEATURES"
@@ -331,7 +318,7 @@ else
   # 0755: admin refuses every verb on a root whose base or any directory above it
   # another principal could write, and verify-load.sh refuses a record that is
   # not closed (Codex on #45).
-  for placed in "$ADMIN_BASE" "$STACK" "$AGENT_DIR"; do
+  for placed in "$ADMIN_BASE" "$STACK" "$AGENT_DIR" "$CONNECTOR_BIN"; do
     at=$placed
     while ! standing "$at"; do at=$(dirname -- "$at"); done
     # Where a component is still missing, the nearest standing directory must be
@@ -498,6 +485,8 @@ run_build() {
     cargo build --release --locked --workspace --exclude weaver-link --exclude weaver-connectors \
       --message-format=json-render-diagnostics \
       --features "$FEATURES" >"$BUILD_MESSAGES" 2>"$log" || rc=$?
+  # **Then the connectors, by a command of their own**, into the same folder.
+  [ "$rc" -ne 0 ] || cargo build --release --locked -p weaver-connectors >>"$log" 2>&1 || rc=$?
   if [ "$rc" -ne 0 ]; then
     rm -f -- "$BUILD_MESSAGES"
     # The cause first, where cargo names one, then the run's end: a long
@@ -522,7 +511,7 @@ trap - EXIT
 engine_without_https "$SYS_OUT"
 engine_lib_dir "$SYS_OUT"
 SYS_OUT=$ENGINE_LIB
-for b in $MEMBERS; do [ -x "$BUILT/$b" ] || die "$BUILT/$b was not built"; done
+for b in $MEMBERS $CONNECTOR_PROGRAMS; do [ -x "$BUILT/$b" ] || die "$BUILT/$b was not built"; done
 # **The agent's shell, built from its pinned source and configuration** (#29,
 # weaver-gate-Spec 8.1): a static busybox and its applet list, written beside
 # the members and installed with them.
@@ -570,7 +559,8 @@ write_carry() {
   fi
   staging=$(mktemp -d "$CARRY_PARENT/.carry-XXXXXX") || die "no directory to fill could be made in $CARRY_PARENT"
   trap 'rm -rf -- "$staging"' EXIT
-  mkdir -m 0755 -- "$staging/bin" "$staging/lib" "$staging/deploy" "$staging/units" "$staging/loop" "$staging/selinux"
+  mkdir -m 0755 -- "$staging/bin" "$staging/lib" "$staging/deploy" "$staging/units" "$staging/loop" "$staging/selinux" "$staging/connectors"
+  for b in $CONNECTOR_PROGRAMS; do install -m 0755 -- "$BUILT/$b" "$staging/connectors/$b"; done
   for b in $MEMBERS busybox; do install -m 0755 -- "$BUILT/$b" "$staging/bin/$b"; done
   install -m 0644 -- "$BUILT/busybox.applets" "$staging/bin/busybox.applets"
   for f in "${LIBS[@]}"; do
@@ -590,11 +580,11 @@ write_carry() {
     install -m "$target" -- "$REPO/deploy/$line" "$staging/deploy/$line"
   done <"$deployed"
   install -m 0644 -- "$deployed" "$staging/deploy/deployed-copy.txt"
-  # **The service's unit templates travel in their own directory**: the
+  # **The units' templates travel in their own directory**: the
   # set's directories hold no folder, and the install renders each with the
   # run box's bin folder and lays it where systemd reads units, never under
   # the prefix (deploy/install-carry.sh).
-  for unit in $ADMIN_UNITS; do install -m 0644 -- "$REPO/deploy/units/$unit.in" "$staging/units/$unit.in"; done
+  for unit in $ADMIN_UNITS $CONNECTOR_UNITS; do install -m 0644 -- "$REPO/deploy/units/$unit.in" "$staging/units/$unit.in"; done
   install -m 0644 -- "$BUILT/$SELINUX_MODULE.pp" "$staging/selinux/$SELINUX_MODULE.pp"
   # **The loop runner's files travel without their grant** (deploy/loop-grant.sh):
   # the grant names the interpreter and the libraries of the box that runs
@@ -635,6 +625,8 @@ fi
 
 # ---------------------------------------------------------------- 5. plan
 say "plan"
+CONNECTOR_FILES=$(connector_files "$BUILT" "$REPO/deploy/units") || die "the connectors or their units could not be read"
+connector_judge "$CONNECTOR_FILES" "" || die "$CONNECTOR_WHY"
 plan "install -d $PREFIX/bin $PREFIX/lib  (root, 0755)"
 for b in $MEMBERS; do plan "install $b -> $PREFIX/bin/$b  $(sha256sum < "$BUILT/$b" | cut -c1-12)"; done
 plan "cp -a ${#LIBS[@]} library files and links -> $PREFIX/lib"
@@ -648,11 +640,8 @@ LOOP_GRANT=$(loop_grant "$LOOP_PYTHON" "$LOOP_PYCACHE") || die "the loop runner'
 plan "install -d $LOOP_DIR (root:root 0755): $LOOP_FILES and grant (root:root 0644), the grant computed from $(sed -n 's/^interpreter [0-9a-f]* //p' <<<"$LOOP_GRANT")"
 plan "install -d $LOOP_PYCACHE (root:root 0755), empty"
 plan "write $STACK/{worker-binary,spu-binary,gate-binary,shell-binary,runner-binary,runner-interpreter,coordination-root,library-path,prefix,agent-directory,install-tuple}  (root, 0755 / 0644)"
-if [ -n "$GATE_CON" ]; then
-  plan "write $STACK/gate-con-binary = $GATE_CON  (--gate-con)"
-else
-  plan "no gate-con-binary written: no --gate-con, so agents made now get no gate-con part"
-fi
+connector_plan "$CONNECTOR_FILES"
+plan "write $STACK/gate-con-binary = $CONNECTOR_BIN/gate-con, and $STACK/$CONNECTOR_RECORD, the digests of the connectors and their units"
 if [ -n "$MODELS_ROOT" ]; then
   plan "write $STACK/models-root = $MODELS_ROOT  (--models-root)"
 else
@@ -734,7 +723,19 @@ w coordination-root /run
 w library-path "$PREFIX/lib"
 w prefix "$PREFIX"
 w agent-directory "$AGENT_DIR"
-[ -z "$GATE_CON" ] || w gate-con-binary "$GATE_CON"
+w gate-con-binary "$CONNECTOR_BIN/gate-con"
+printf '%s\n' "$CONNECTOR_FILES" | sudo tee "$STACK/$CONNECTOR_RECORD" >/dev/null
+sudo chmod 0644 "$STACK/$CONNECTOR_RECORD"
+plan "$CONNECTOR_RECORD: ${CONNECTOR_BIN} and $ADMIN_UNIT_DIR, $(wc -l <<<"$CONNECTOR_FILES") files by digest"
+connectors_adopted_said
+# **The connectors, once the record names them**: a run that ends part way
+# leaves no file of ours that decommission.sh does not know.
+for p in "${CONNECTOR_LAY[@]}"; do
+  [ "${p%/*}" = "$CONNECTOR_BIN" ] || continue
+  lay_connectors "$BUILT" "$REPO/deploy/units" "$p" || die "$p could not be laid"
+  plan "installed $p"
+done
+connectors_stand "$CONNECTOR_FILES" "$CONNECTOR_BIN" || die "a connector is not the one this run built (named above)"
 [ -z "$MODELS_ROOT" ] || w models-root "$MODELS_ROOT"
 sudo install -d -o root -g root -m 0755 "$ADMIN_BASE"
 plan "admin base $ADMIN_BASE (empty)"
@@ -756,6 +757,13 @@ for unit in $ADMIN_UNITS; do
   lay_admin_unit "$REPO/deploy/units" "$PREFIX/bin" "$unit" || die "$ADMIN_UNIT_DIR/$unit could not be laid"
   plan "laid $ADMIN_UNIT_DIR/$unit"
 done
+# The connectors' units, laid and neither enabled nor started: create-agent.sh
+# enables an agent's gate-con, and the pairing its admin-con.
+for p in "${CONNECTOR_LAY[@]}"; do
+  [ "${p%/*}" != "$CONNECTOR_BIN" ] || continue
+  lay_connectors "$BUILT" "$REPO/deploy/units" "$p" || die "$p could not be laid"
+  plan "laid $p"
+done
 if admin_systemd; then
   # A service left running (a purge that kept the box's accounts stops none)
   # is restarted onto what this run laid. One that does not run is left as it
@@ -769,9 +777,7 @@ fi
 # **The install tuple** (deploy/install-tuple.sh), read from what this run
 # installed, the same record update-stack.sh writes after each install.
 say "tuple"
-GATE_CON_RECORDED=""
-[ ! -f "$STACK/gate-con-binary" ] || GATE_CON_RECORDED=$(cat -- "$STACK/gate-con-binary")
-TUPLE=$(install_tuple "$REPO" "$COMMIT" "$PREFIX/bin" "$PREFIX/lib" "$FEATURES" "$MEMBERS $SHELL_FILES" "${LIB_NAMES[*]}" "$LOOP_DIR" "$GATE_CON_RECORDED")
+TUPLE=$(install_tuple "$REPO" "$COMMIT" "$PREFIX/bin" "$PREFIX/lib" "$FEATURES" "$MEMBERS $SHELL_FILES" "${LIB_NAMES[*]}" "$LOOP_DIR" "$CONNECTOR_BIN")
 printf '%s\n' "$TUPLE" | sed 's/^/   /'
 printf '%s\n' "$TUPLE" | sudo tee "$STACK/install-tuple" >/dev/null
 sudo chmod 0644 "$STACK/install-tuple"
