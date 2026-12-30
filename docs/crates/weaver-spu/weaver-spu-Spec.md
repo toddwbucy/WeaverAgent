@@ -2220,11 +2220,13 @@ registry row that writes it, the sum, how far it was tested and where it was rea
 | `Differs` | the row writes other characters than the form | no |
 
 A form that is not listed, or that is listed as differing, refuses `ChatFormUntested`,
-naming the architecture and the sum. A file with no form refuses with `absent` in the
-sum's place, and one with two that differ with `conflict`. An architecture no entry
-carries refuses first, before its form is read. An entry no line names admits nothing,
-Llama 3's at present. The list stands on the floor because admin's `check-model` reads
-it too (`weaver-admin-Spec` section 4) and admin links no organ.
+naming the architecture and the sum. A kind that was served in the wrong form is refused
+until its row is mended, on the operator's approval of 2026-12-30. A file with no form
+refuses with `absent` in the sum's place, and one with two that differ with `conflict`.
+An architecture no entry carries refuses first, before its form is read. An entry no
+line names admits nothing, Llama 3's at present. The list stands on the floor because
+admin's `check-model` reads it too (`weaver-admin-Spec` section 4) and admin links no
+organ.
 
 **A served form is held to a rendering of its own.** `tests/fixtures/chat_forms/` holds
 each served form's text and what Jinja2 writes from it, set as Transformers sets it, for
