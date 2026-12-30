@@ -18,7 +18,7 @@ the three restates another.
 
 ## 0. What this document is
 
-The agreement over the label seam: how the harness's content reaches the
+The agreement over the label seam: how the coordinator loop's content reaches the
 classify artifact and how the scored labels return, what each party may rely
 on, and how it fails. It is read alongside `weaver-coordinator-PRD` and
 `weaver-spu-PRD` section 15, and none of the three is complete without the
@@ -30,7 +30,7 @@ machine, and how any of it is encoded is the Spec's.
 
 **The name carries the seam's traffic, because three seams between one pair
 need three names.** The Document Format names a contract for its parties,
-initiator first, and every seam between this pair has the harness initiating,
+initiator first, and every seam between this pair has the coordinator loop initiating,
 so the party rule alone cannot distinguish them. The `-classify-` infix is the
 distinguisher, naming the governed traffic the way `-decode-` names the token
 seam's, and both older names stand unchanged.
@@ -75,9 +75,10 @@ section 6.** This document names its parties and does not restate the edge.
 
 ## 1. The channel
 
-**An unaddressable connected pair, created by the harness before the child exists,
+**An unaddressable connected pair, created by the coordinator loop before the child exists,
 beside the lifecycle and token pairs.** **The classify process receives one end when it
-is created and the harness retains the other**, per `weaver-spu-PRD` section 15.3, and
+is created and the coordinator loop retains the other**, per `weaver-spu-PRD` section 15.3,
+and
 it holds no handle beyond what that section names. Possession authenticates, because a
 pair
 no third party can address has no second opener, and the channel lives exactly as long
@@ -91,7 +92,7 @@ is the Spec's election. This seam owes no hot-path measurement: its traffic
 is one ask and one whole answer, never a per-token stream.
 
 **Non-inheritance on both ends, by the split the corpus already runs.** The
-harness's end carries the flag from the pair's creation, and the classify
+coordinator loop's end carries the flag from the pair's creation, and the classify
 process's end is set after its final image replacement, so nothing either side later
 spawns inherits a handle to this seam.
 
@@ -102,7 +103,7 @@ never its success, and what a death means is section 5's.
 ## 2. The exchanges
 
 One exchange and two emissions, the dataflow rule of the token seam holding
-here unchanged: a harness-opened exchange asks and its answer returns what
+here unchanged: an exchange the coordinator loop opens asks and its answer returns what
 the ask produced, and an emission is owed nothing back, the trace entry
 being the acknowledgment.
 
@@ -112,12 +113,12 @@ is the admission's outcome: ready, or a typed refusal naming itself the way
 the model's admission refusals do, either traveling in the enter aggregate
 as the fan-out arm's answer. A refusal, and any other end before readiness, is also a
 turnless `fault` on the record that names the classifier and why
-(`weaver-coordinator-Spec` section 6). The harness asks nothing before it, and a
+(`weaver-coordinator-Spec` section 6). The coordinator loop asks nothing before it, and a
 directive arriving before readiness anyway is refused as not ready and
 never answered late, section 3's ordering rule stating the same edge from
 its side.
 
-**Classify.** Opened by the harness, carrying the content to classify and
+**Classify.** Opened by the coordinator loop, carrying the content to classify and
 the turn's trace context, per apex invariant 5.3. The answer returns whole:
 every label the artifact's head defines, each with its score, and the trace
 context echoed back. There is no session and no accumulation: the exchange
@@ -129,7 +130,7 @@ the artifact's and never the ask's: an ask carries content alone, per
 
 **A refused ask reaches the record as a refusal, 2026-08-22.** Per the
 operator's ruling that a refusal is clerked in one kind for every seam. The
-harness authors `classify.request` when it sends and, on a refusal, authors
+coordinator loop authors `classify.request` when it sends and, on a refusal, authors
 `refusal` carrying this seam's own typed case rather than a
 `classify.output`. **The exchange is recorded whole either way**, which is
 what `weaver-spu-PRD` section 15.5 demands, and what changes is which kind
@@ -167,7 +168,7 @@ interleaves an exchange.
 
 ## 4. What each party supplies and guarantees
 
-**The harness supplies** content within the artifact's bound, the turn's
+**The coordinator loop supplies** content within the artifact's bound, the turn's
 trace context on every ask, and nothing else: no label set, no threshold, no
 statement of purpose, per the prohibition below.
 
@@ -182,7 +183,7 @@ the trace context returns exactly as it arrived.
 
 A death is observed through closure, per section 1, and it fails the
 outstanding exchange. The leg is optional by presence, per `weaver-spu-PRD`
-section 15.3: the harness converts the dead seam into the same absence a
+section 15.3: the coordinator loop converts the dead seam into the same absence a
 missing leg serves, the asking loop loses its judgment and never its turn,
 and the death is recorded per the fault custody rule where an account
 exists. A typed refusal is not a death, and the seam keeps serving after
@@ -268,7 +269,7 @@ this act. Owed beyond it, each named per G7: the label trio's definitions in
 `weaver-types-PRD` section 2.3 and their shapes in `weaver-types-Spec`, with
 the floor's act. The classify event kinds in `weaver-trace-PRD` section 3
 and their payloads in `weaver-trace-Spec`, per section 15.5's demand. The
-harness's papers, the fan-out arm and the seat's ask port, at the classifier
+coordinator loop's papers, the fan-out arm and the seat's ask port, at the classifier
 code act's opening through `weaver-coordinator-Spec` section 6's front door. The
 declaration's classify binding beside the model binding, in the declaration's
 papers with the same code act. Until each lands, the owing is this

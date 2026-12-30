@@ -21,8 +21,10 @@ Section 5 states where it files and what marks its kind.
 
 ## 0. What this document is
 
-The mechanics of the channel an organ holds with the harness. Apex section 5.4 makes a
-two-initiator channel with the harness one of the two properties of an organ, so every
+The mechanics of the channel an organ holds with the coordinator loop. Apex section 5.4
+makes a
+two-initiator channel with the coordinator loop one of the two properties of an organ, so
+every
 organ has one of these and every organ contract would otherwise describe it. This
 document describes it once.
 
@@ -53,8 +55,10 @@ domain is each domain's own business, unconstrained per apex section 5.4, and ma
 this section alone if its domain so chooses.
 
 **Either party may open an exchange.** Two initiators exist on an organ channel and both
-directions are first-class. The harness opening an exchange is a normal event rather
-than an intrusion, and an implementation that treats a harness-opened message as a
+directions are first-class. The coordinator loop opening an exchange is a normal event
+rather
+than an intrusion, and an implementation that treats a message the coordinator loop opened
+as a
 protocol error has the seam backwards. The same holds read the other way for the organ.
 
 **Two-initiator is the property's name, per the initiation ruling of 2026-08-07.** The

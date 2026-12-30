@@ -37,7 +37,7 @@ hand to admin's start step (section 14). The shell the gate forks for each call
 
 | Party | Runs as | Does |
 | --- | --- | --- |
-| `weaver-gate` | the agent's uid, `weaver-<agent>` | dials the runner for each request the harness hands it, judges the runner's uid, carries the answer back on the execution exchange (`weaver-coordinator-gate-contract` section 2), and ends a lost runner whole (section 7) |
+| `weaver-gate` | the agent's uid, `weaver-<agent>` | dials the runner for each request the coordinator loop hands it, judges the runner's uid, carries the answer back on the execution exchange (`weaver-coordinator-gate-contract` section 2), and ends a lost runner whole (section 7) |
 | `weaver-runner` | its own uid, `weaver-<agent>-runner` (the operator's ruling of 2026-12-19) | binds the socket, admits the gate's uid alone, runs each request inside its layers, and answers it |
 
 **What crosses:** two requests, `run_python` and `write_file`, their answers, and the
@@ -106,14 +106,17 @@ runner's answer, and the runner gives it no other meaning.
 
 Each request carries **`timeout_ms`**, the caller's clock, an integer from 1 to the
 declared maximum (section 4). Every call has a clock (`weaver-coordinator-gate-contract`
-section 2), and it is the one kill clock of the request. **The caller is the harness,
+section 2), and it is the one kill clock of the request. **The caller is the
+coordinator loop,
 and it states each tool's own clock** by the interim rule of that section (the
 operator's approval of 2026-12-24): the declared maximum for `run_python`, which the
-raise's grant carries to the harness as `clock_max_seconds` (`weaver-types-Spec` section
+raise's grant carries to the coordinator loop as `clock_max_seconds` (`weaver-types-Spec`
+section
 2), and 30 s for `write_file`, or the declared maximum where that is lower.
 
 **A call reaches the gate as one message of at most 65,536 bytes, so code or content
-past about 60 KB is refused before the gate sees it**, by the harness, and less where it
+past about 60 KB is refused before the gate sees it**, by the coordinator loop, and less
+where it
 holds many quotes, backslashes or line ends (`weaver-coordinator-gate-contract` section 2).
 The code and file bounds of section 4 are the runner's own judgment of a request line.
 Their defaults are larger than a call can carry today, and a declaration may set either
@@ -242,7 +245,8 @@ writes much into a false kill.
 answer that fits it crosses as the runner wrote it. Where a `result` or a `killed` does
 not, the gate keeps the start of stdout and the end of the captured stderr, an error's
 last line being the one that matters, and adds the bytes it cuts to that stream's
-`_dropped`, so the member the harness reads counts every byte of the program's output
+`_dropped`, so the member the coordinator loop reads counts every byte of the program's
+output
 the answer does not carry. **The runner keeps the first bytes of a stream, up to the
 capture bound**, so the end of a stderr longer than the bound is already gone, and the
 end the gate keeps is the end of those first bytes. The gate needs a count it can add
@@ -329,7 +333,8 @@ thirds of the bytes it carries. 64 KiB holds the envelope and the path. A stream
 in at most twice its kept bytes (section 3), so four times the capture bound holds two.
 
 **The capture bound is what the runner keeps, and less of it may cross to the
-harness.** The gate cuts the two streams so that the whole answer fits the declaration's
+coordinator loop.** The gate cuts the two streams so that the whole answer fits the
+declaration's
 `tool-answer-bytes` (section 3), 16,384 bytes by default and 61,440 at most, whatever
 the capture bound, with the rest counted in `_dropped`.
 
@@ -394,7 +399,7 @@ line from the gate, then the runner's one answer line, then the runner's close.
   that the runner is lost, and the gate's kill takes at most 10 seconds more (section
   7). The runner's own ending takes at most 15 of the 20 (section 3). So an answered
   call completes by its deadline, and a gate that cannot contain exits by it, the
-  harness's close then falling within twice the bound, that section's second arm.
+  coordinator loop's close then falling within twice the bound, that section's second arm.
 - **The gate runs one call at a time, so the gate's other dialers wait while a request
   runs**, up to the request's clock and the containment bound past it. The clock is at
   most the declared maximum, 240 s by default, and at most what is left of the turn's
@@ -486,7 +491,8 @@ everything the runner started is known gone**:
 
 **Where the gate cannot contain the loss**, because its write of `cgroup.kill` fails or
 the cgroup is not empty within the bound, the gate exits with the call unanswered, as it
-does for a shell it cannot contain. The harness closes the call `Killed { by: fault }`,
+does for a shell it cannot contain. The coordinator loop closes the call `Killed { by: fault
+}`,
 and the worker's kill and wait reach the runner's cgroup as they reach `tools/`
 (`weaver-admin-Spec` section 6.1, in R2).
 

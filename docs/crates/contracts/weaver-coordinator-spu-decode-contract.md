@@ -17,7 +17,7 @@ and neither document restates the other.
 
 ## 0. What this document is
 
-The agreement over the token seam: how the harness's turns reach the resident
+The agreement over the token seam: how the coordinator loop's turns reach the resident
 model and how the generation and its measurement return, what each party may
 rely on, and how it fails. It is read alongside `weaver-coordinator-PRD` and
 `weaver-spu-PRD` section 13, and none of the three is complete without the
@@ -30,7 +30,7 @@ measurement because this is the hot path.
 
 **The name carries the seam's traffic, because three seams between one pair need
 three names.** The Document Format names a contract for its parties, initiator
-first, and all three seams between this pair have the harness initiating, so the
+first, and all three seams between this pair have the coordinator loop initiating, so the
 party rule alone cannot distinguish them. The `-decode-` infix is the
 distinguisher, naming the governed traffic the way the wire vocabulary is
 named for its loop, and the residency contract's name stands unchanged.
@@ -79,9 +79,10 @@ section 6.** This document names its parties and does not restate the edge.
 
 ## 1. The channel
 
-**An unaddressable connected pair, created by the harness before the child exists,
+**An unaddressable connected pair, created by the coordinator loop before the child exists,
 beside the lifecycle pair.** The same act creates both pairs, **the child carries one
-end of each and the harness retains the counterparts**, and `weaver-spu-PRD` section 7
+end of each and the coordinator loop retains the counterparts**, and `weaver-spu-PRD`
+section 7
 counts them: the SPU receives its two channel ends and no other handle. Possession
 authenticates, because a
 pair no third party can address has no second opener, and the channel lives exactly as
@@ -110,8 +111,10 @@ violating the total bound or arriving short is a channel fault, never a
 partial message.
 
 **Non-inheritance on both ends, by the split the corpus already runs.** The
-harness's end carries the flag from the pair's creation, so it cannot survive the exec
-of any organ the harness forks, the gate's included, and so cannot reach any shell the
+coordinator loop's end carries the flag from the pair's creation, so it cannot survive the
+exec
+of any organ the coordinator loop forks, the gate's included, and so cannot reach any shell
+the
 gate forks per tool call: the gate holds an inherited copy only between its fork and its
 exec, which closes it. The SPU's end is set after its final image replacement, a set and
 not a check, so it survives the exec of nothing a later workflow spawns from the SPU
@@ -124,26 +127,26 @@ never its success, and what a death means is section 5's.
 ## 2. The exchanges
 
 Six exchanges, the two the replay alone sends for the adapter's scale (below), and one
-emission. The exchanges are opened by the harness.
+emission. The exchanges are opened by the coordinator loop.
 The emission is the SPU's fault report, the origination the residency
 contract deferred, arriving here because the faults it carries are
 decode-domain traffic, and it is an emission rather than a fifth exchange
 per the receipt's retirement, the second ruling of 2026-08-12.
 
 **The count carries the seam's dataflow rule, stated with the operator's
-ruling of 2026-08-12.** An exchange the harness opens is an ask, expected
+ruling of 2026-08-12.** An exchange the coordinator loop opens is an ask, expected
 to set the SPU producing, and its answer returns what the ask produced:
 the session opened, the generation drawn, the flush's outcome held. What
 the SPU originates is a report, owed nothing back at all. The fact it
-carries has one home, the record, whose custodian is the harness, so the
+carries has one home, the record, whose custodian is the coordinator loop, so the
 trace entry is the acknowledgment and no answer returns to the SPU.
 Nothing that originates on this seam arrives owed work, which is the fact
-the harness charter reads when it names what may drive a turn. The rule
+the coordinator loop's charter reads when it names what may drive a turn. The rule
 is stated for the SPU in particular and generalized to no other organ: a
 later organ's contract states its own dataflow rule at its own chartering
 rather than inheriting this seam's.
 
-**Open the session.** Opened by the harness, once per residency, after
+**Open the session.** Opened by the coordinator loop, once per residency, after
 residency is confirmed on the lifecycle seam. It carries the session's
 identity material, the canonical messages the identity prefix is rendered
 from, per the framing ruling of `weaver-spu-PRD` section 13.4, ratified by
@@ -151,7 +154,7 @@ the operator with this act. The SPU renders through the family library,
 establishes the resident session with the prefix resident, and answers
 opened, or refuses, typed.
 
-**Append and generate.** Opened by the harness, one per generation - a
+**Append and generate.** Opened by the coordinator loop, one per generation - a
 turn running as many generations as its tool rounds, per `weaver-spu-PRD`
 section 13.8's derivation, so a tool round's result re-feeds as its own
 append - carrying the turn's context per apex section 5.2 and that
@@ -161,7 +164,7 @@ the column gloss below made sharp. **It carries the generation's sampling
 values**, per `weaver-spu-Spec` section 8 on the operator's ruling of
 2026-11-11: the six values `Sampling` holds (`weaver-types-Spec` section
 4.4) and the generation's bound, each required and none defaulted by the
-SPU. The harness sends the same set with every generation of a turn, the
+SPU. The coordinator loop sends the same set with every generation of a turn, the
 declaration's defaults in this act. **It carries the generation's key**,
 `draw`, on the operator's ruling of 2026-12-09 that the seed is keyed to the
 loop's ask: the decode ask's `tag`, `null` for loop 0's wind-down, and the
@@ -177,7 +180,7 @@ result's content first of all, per `weaver-spu-Spec` section 5 on the operator's
 approval of 2026-12-24 and within the limits that section states: a marker spelled in it
 reaches the model as ordinary tokens, and the rendered string returns with the spelling
 unchanged. The names and values of a `ToolCall` block in a delta are held to the same
-rule. The harness sends the content as it has it and escapes nothing. The SPU
+rule. The coordinator loop sends the content as it has it and escapes nothing. The SPU
 appends the delta at the resident end and generates, **and the exchange streams as it
 does**, per
 the operator's ruling of 2026-08-11: each token crosses as it is drawn,
@@ -204,14 +207,14 @@ on the operator's ruling of 2026-11-11: the engine settings whose change
 would invalidate the KV cache, and the device settings, the same bytes in
 every generation of a session. On a backend that renders none yet, both
 members stand and state no block, never omitted (`weaver-spu-Spec` section
-3.1.5). The harness carries them opaque. At the foundation cutover the opened answer carries the same two blocks, per the
+3.1.5). The coordinator loop carries them opaque. At the foundation cutover the opened answer carries the same two blocks, per the
 SPU-OPEN amendment (`state-management/weaver-spu-Spec-amendment.md`).
 Beside the two boxes, as the generation's own typed
 members and never inside the measurement, the session's fullness as the
 generation closed: the resident token count and the capacity, added
 2026-08-19 so the loop that elects a flush sees the pressure before the
 wall rather than in the wall's refusal, shaped at `weaver-types-Spec`
-section 4.4 because the harness consumes them. **The emission is the
+section 4.4 because the coordinator loop consumes them. **The emission is the
 replaced decode**, per `weaver-spu-Spec` sections 6 and 9 (#493): bytes
 that are not UTF-8 are kept as U+FFFD, and a third typed member,
 `invalid_utf8`, names each replacement's offset and bytes, absent where
@@ -253,7 +256,8 @@ crosses at admit**: admin sets the permission from the binding's kind inside
 the instruction, so the SPU never learns the kind and never needs to, and an
 open carrying the ask against no admitted permission, or against a family
 whose declaration holds no column, refuses typed at the open. A serving
-harness never writes the ask, the discipline watched on the harness per that
+coordinator loop never writes the ask, the discipline watched on the coordinator loop per
+that
 clause's owed assertion. Where the ask does not stand the message does not
 cross, on the same no-empty-crossing rule as the field's. The column crosses
 in `weaver-types-Spec` section 4.4's provisional bare JSON, the efficient
@@ -269,11 +273,12 @@ turn's context returns with it.
 
 **The answer carries the family's parse of the emission beside it, and the parse's
 report of every call it could not recover**, the report added on the operator's ruling
-of 2026-10-13 on #31. The parse is the canonical form the harness authors as the
+of 2026-10-13 on #31. The parse is the canonical form the coordinator loop authors as the
 message kinds, text, recovered calls, and each unrecovered call kept as written, per
 `weaver-traits-Spec` section 3. The report names, per unrecovered call, the fragment,
 the parse's reason, and the family grammar that judged it, per `weaver-spu-Spec`
-section 5, and the harness authors it as the record's `model.unrecovered_call`. **It is
+section 5, and the coordinator loop authors it as the record's `model.unrecovered_call`.
+**It is
 data on the answer and never a fault or an emission**: an unrecovered call is a fact
 about what the model wrote, the generation answered whole, and before this ruling the
 report reached the SPU's standard error and no record. A completed re-feed's answer
@@ -284,7 +289,7 @@ this seam's**: the SPU reports it and decides nothing, and a loop's response is 
 under state management (#1) on the same ruling, nothing on this seam retrying, per
 section 5.
 
-**Re-feed.** Opened by the harness, one per recorded generation, added
+**Re-feed.** Opened by the coordinator loop, one per recorded generation, added
 2026-08-31 per `diagnostic-replay-loop` section 2's owed act and
 `weaver-spu-PRD` section 13.14, which carries the criterion and the
 permission this exchange cites rather than fixes. It carries the turn's
@@ -302,7 +307,7 @@ none, the SPU then deriving under the first rule (`weaver-spu-Spec` section
 text**, on the operator's approval of 2026-12-24. The SPU appends what its own
 tokenizer gives for the string and never the list itself, and a list the
 string cannot give is no refusal: the answer's input differs from the
-record's, and the harness's comparison reports it (`weaver-spu-Spec` section
+record's, and the coordinator loop's comparison reports it (`weaver-spu-Spec` section
 4.6). The member is always present, and empty where the record's list is. The
 SPU appends the rendered form, runs the forward passes along the recorded
 path, computes each position's draw exactly as
@@ -337,11 +342,11 @@ closes the re-feed first, then the cancel answers at rest. No later recorded-pat
 position is read or appended. A completed re-feed that wins the race retains its
 ordinary answer, and the subsequent cancel answers at rest. A refusal of the re-feed
 that wins the race is likewise its terminal, and the subsequent cancel answers at
-rest. The harness drains both
+rest. The coordinator loop drains both
 exchanges before starting another decode ask or claiming a completed stop. A fault in
 the engine or stream cannot be replaced by the interrupted answer.
 
-**Cancel.** Opened by the harness while a generation or re-feed is in flight,
+**Cancel.** Opened by the coordinator loop while a generation or re-feed is in flight,
 carrying the turn's context and nothing else. The generation stops at the
 next token boundary, the session is left well-framed with the family's
 turn terminator resident, and the outstanding append-and-generate answers
@@ -352,7 +357,7 @@ stop exchange takes on the coordination seam. For a re-feed, its interrupted ans
 above replaces the append-and-generate's stopped partial. A cancel naming a different
 turn is out of order and cannot stop the active re-feed.
 
-**Flush.** Opened by the harness between generations, never while one
+**Flush.** Opened by the coordinator loop between generations, never while one
 is in flight: before a turn's first generation or between two of a pass's
 generations (`weaver-coordinator-loop-contract` section 2.2, the operator's
 ruling of 2026-12-02). The directive names its cut, `keep`, added 2026-08-19 on
@@ -367,7 +372,7 @@ carrying what held in either case, so no outcome is silent. A `keep` of
 zero is the prefix-only state the flush has always meant. The answer
 confirms after the outcome holds, and carries the resident token counts
 before and after the truncate: the SPU is the one authority on either
-number, and the harness authors the record's `flush` event from exactly
+number, and the coordinator loop authors the record's `flush` event from exactly
 them.
 
 **Elide a span.** The harness names a half-open span of the resident
@@ -416,7 +421,7 @@ history.
 re-feed, the delta measurement (`MeasureDelta`), the flush and the elision each carry
 `scale`, present always: `null`, or a finite f32 at least 0. `null` means the declared
 scale where an adapter is resident, and base-only where none is, on every exchange: the
-harness carries the model binding unread, so the SPU resolves `null`.
+coordinator loop carries the model binding unread, so the SPU resolves `null`.
 
 - On append and generate, `scale` is the decode ask's argument unchanged
   (`weaver-coordinator-loop-contract` section 2.2). A generation at a scale with no context
@@ -447,14 +452,15 @@ residency seam's release, which ends the residency.
 `null` for a base-only load, on each generation's answer, the flush confirmation, the
 elision confirmation and the delta measurement's answer. A refusal carries a scale only
 where its case is the scale's own, `ScaleCacheBound`, `ScaleCacheFailed` and
-`NoScaleContext`, and the record names any refused ask's scale from the ask the harness
-sent (below). The harness
+`NoScaleContext`, and the record names any refused ask's scale from the ask the
+coordinator loop
+sent (below). The coordinator loop
 authors the record's `flush` and `elision` events from the answer's number and not from
 the loop's argument. It learns the declared scale from the open's answer, whose
 `adapter` member it already validates, and resolves a loop's `null` to that number
 wherever it keys by scale. **Each new context's opening is reported on the first answer
 after the context stands**, whatever the generation that made it does next, and the
-harness writes it as a `model.context` event before that answer's own events, a
+coordinator loop writes it as a `model.context` event before that answer's own events, a
 generation's or a refusal's (`weaver-trace-Spec` section 3).
 
 **Scales compare as f32 values.** Two numbers that narrow to the same f32 name the same
@@ -472,7 +478,7 @@ message and not an exchange, carrying a `fault-report` naming a case of
 `weaver-spu-PRD` section 13.10 that arose outside any outstanding
 exchange, residency degraded above all. A fault arising inside a
 generation is that exchange's typed answer instead, so one fact never
-travels twice. The harness authors what it is handed as the `fault`
+travels twice. The coordinator loop authors what it is handed as the `fault`
 event, per the fault-carrier ruling, and answers nothing. The receipt
 retired on the second ruling of 2026-08-12: the SPU could do nothing
 with it but discard it, and a confirmation whose one reader discards it
@@ -537,7 +543,7 @@ token intermediates never among them.
   and detokenizing is that consumer's own work.
 - An answer to append-and-generate arrives only after the session is
   well-framed for the next turn, stopped or complete alike, so the
-  harness may rely on the session's coherence without inspecting it.
+  coordinator loop may rely on the session's coherence without inspecting it.
 - A re-feed's interrupted answer arrives only after its retained prefix and terminator
   are resident. Its cancel's at-rest answer follows it. Neither answer certifies a
   completed path, and no new decode ask precedes their complete reception.
@@ -551,7 +557,7 @@ Derived from section 2 rather than prose beside it, because every payload
 change is a supplies change by construction and a Spec writer reads this
 list.
 
-**The harness supplies** the session's identity material at open, the
+**The coordinator loop supplies** the session's identity material at open, the
 column ask where and only where its binding is diagnostic, each
 turn's context and delta, the re-feed's rendered contribution, input
 identifiers and path where and only where its binding is diagnostic, each
@@ -560,7 +566,7 @@ values, bound and `draw`, each re-feed's recorded sampling values and, where
 its record names `seed_rule` 2, its recorded `draw`, the cancel, the flush,
 and the elision's span.
 
-**The harness guarantees** that it opens no session before residency
+**The coordinator loop guarantees** that it opens no session before residency
 confirms and no second session ever. That one generation is in flight at
 a time. Both guarantees are per residency, on the operator's ruling of
 2026-12-09, "Serial rules are per residency." That every ask carries the
@@ -662,9 +668,9 @@ Refusals are typed and enumerable. The cases:
   - a flush, an elision, a re-feed in the replay, or a `CloseScale`, at a scale with no
     context: `NoScaleContext`, cutting nothing
 
-**Every refusal on this seam is clerked, and the harness is the party that
+**Every refusal on this seam is clerked, and the coordinator loop is the party that
 clerks it.** Per the operator's ruling of 2026-08-22. The SPU answers the
-refusal and the harness authors the record's `refusal` event from it, naming
+refusal and the coordinator loop authors the record's `refusal` event from it, naming
 the ask it sent beside the case the SPU returned, per `weaver-trace-PRD`
 section 3.1's twenty-first kind. **A flush's `keep`, an elision's span and
 an append's sampling set and bound ride the record because no other event
@@ -694,17 +700,17 @@ which is the division a fault already runs on here.
 **A fault inside a generation is the exchange's typed answer**, naming the
 fault the way section 13.10 enumerates, and the turn fails with its
 account on the record. **A fault outside any exchange is the SPU's
-emitted report.** **A death is neither:** the harness observes closure, the run's
-account shows what was authored, and what the harness does with a dead
+emitted report.** **A death is neither:** the coordinator loop observes closure, the run's
+account shows what was authored, and what the coordinator loop does with a dead
 decoder is the coordination seam's business, the fault travelling to the
 record as the death's observation rather than the dead party's report.
 
-**Nothing on this seam retries.** A refused ask returns to the harness,
+**Nothing on this seam retries.** A refused ask returns to the coordinator loop,
 and a re-sent generation would put two attempts behind one turn.
 
 ## 6. Prohibitions
 
-**On the harness.** It opens no exchange this document does not
+**On the coordinator loop.** It opens no exchange this document does not
 enumerate. It sends no path. It does not touch, flush by any private
 means, or reason about the cache beyond the flush ask this seam carries.
 It does not resend history the session already holds, because the resend
@@ -714,13 +720,13 @@ treat an answer as authorization beyond its exchange.
 **On the SPU.** It authors no trace event and holds no handle to the
 record. It opens no exchange at all, the fault report being an emission,
 and it has no exchange in which to ask, per section 2's dataflow rule, so
-an SPU that needs the harness to act has a fault to report and never a
+an SPU that needs the coordinator loop to act has a fault to report and never a
 request to make. It retains nothing
 across answers and nothing across the residency. It evicts and compacts
 nothing, cognition being the harness's. It reaches no other crate.
 
 **On both.** Neither carries a fact about the other's interior beyond
-what the exchanges state. The harness does not know how the device is
+what the exchanges state. The coordinator loop does not know how the device is
 allocated, the SPU does not know what a turn means, and the family
 knowledge of `weaver-spu-PRD` section 14 lives on the SPU's side of the
 line, which is the framing candidate's ground.
@@ -781,15 +787,15 @@ as fields of the cases the trio enumerates.
 **Drawn from `weaver-traits`:** the message model, under the framing
 ruling of `weaver-spu-PRD` section 13.4, ratified with this act: the
 canonical messages cross this seam into the family library's render, so
-the name crosses in one direction, the harness supplying and the SPU
+the name crosses in one direction, the coordinator loop supplying and the SPU
 consuming.
 
-**Drawn from `weaver-trace`:** nothing. The SPU reports and the harness
+**Drawn from `weaver-trace`:** nothing. The SPU reports and the coordinator loop
 authors, so no event kind and no envelope field crosses this seam. What
 the answers carry is aligned with the three `model.*` payload shapes the
 token workflow's trace act fixes, and alignment is not a draw: the trace
 defines what the record holds and this contract defines what the seam
-carries, with the harness converting as author.
+carries, with the coordinator loop converting as author.
 
 **No organ envelope.** Stated as a negative deliberately, per section 0:
 this is the one contracted socket seam in the program that does not draw it,
