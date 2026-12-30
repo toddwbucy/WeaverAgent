@@ -1223,11 +1223,14 @@ wind-down bounds where both are declared, and with either undeclared no deadline
 (I3). **The observation before it spends its own bound**, its dial's one second and its
 answer's five, never the leave's (the Planner's ruling of 2026-10-12, Codex on #119,
 round 2): the harness hears the leave only after that send and starts its shared deadline
-at its lower after that (`weaver-coordinator-Spec` section 6, the shared deadline), so this
-crate's window always ends at or after the harness's, and a `Left` seconds away is never
-escalated. The 150 seconds run past the harness's 120 seconds for the save point's answer leg
-and its two-second legs (the operator's ruling of 2026-10-08 on #1, `weaver-coordinator-Spec`
-section 6), so admin never abandons a save point the harness still awaits. A forced
+at its lower after that (`weaver-coordinator-Spec` section 6, the shared deadline). **So the
+coordinator loop's legs, from the lower to the save point, end inside this crate's
+window** wherever the leave is heard within 10 seconds, since they take 140 at most. The trace's drain and the SPU's release have what is left of 150 seconds from that
+hearing, so a drain that uses all of it can end after this window, by the time that the
+leave took to be heard, and what is still queued then is forfeited as at a worker's death
+(`weaver-trace-PRD`). The 150 seconds run past the coordinator loop's 120 seconds for the
+save point's answer leg, its two-second legs and the loop's 2 seconds to exit (the
+operator's ruling of 2026-10-08 on #1, `weaver-coordinator-Spec` section 6), so admin never abandons a save point the harness still awaits. A forced
 `unload` holds the invocation lock at most the observation's six seconds, the leave's
 dial's one, those 150 seconds, the escalation's forty-five and the run end's
 containment bound for the agent's cgroup to empty (section 6.1), 232 in all, and a graceful one those 232 past
