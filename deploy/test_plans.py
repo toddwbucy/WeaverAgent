@@ -2460,6 +2460,22 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             listed.append(tools)
         return listed
 
+    def test_the_shell_cons_copied_numbers_are_the_floors(self):
+        """shell-con links no weaver-* crate, so its room's two bounds and the
+        coordinator loop's lead are copies. Each is read from both sources."""
+        import re as _re
+        crates = DEPLOY.parent / "crates"
+        def one(path, pattern):
+            found = _re.findall(pattern, (crates / path).read_text(), _re.M)
+            self.assertEqual(len(found), 1, pattern)
+            return tuple(int(n.replace("_", "")) for n in (found[0] if isinstance(found[0], tuple) else (found[0],)))
+        _default, least, most = one("weaver-types/src/config.rs",
+            r"^pub const TOOL_ANSWER_BYTES: \(u64, u64, u64\) = \(([\d_]+), ([\d_]+), ([\d_]+)\);$")
+        (lead,) = one("weaver-types/src/wire.rs", r"^pub const TOOL_ANSWER_LEAD: usize = ([\d_]+);$")
+        for name, expected in (("LEAST", least), ("MOST", most), ("LEAD", lead)):
+            self.assertEqual(one("weaver-shell-con/src/fit.rs",
+                rf"^pub const ANSWER_{name}: \w+ = ([\d_]+);$"), (expected,), name)
+
     def name_the_tools_keys(self):
         """The stack record's three keys admin requires where the shell or the
         shell-con is elected, as bootstrap-stack.sh writes them, and the files
@@ -7701,6 +7717,34 @@ esac
                     self.assertFalse([c for c in self.calls() if c[0] in ("cargo", "sudo")], self.calls())
                     self.assertTrue((old_dir / "agent.toml").exists())
                     self.assertTrue((old_root / "declaration-directory").exists())
+
+    def test_stack_refuses_an_agent_whose_runner_account_stands(self):
+        """**An agent made before the runner became shell-con refuses by name,
+        before anything is built or asked of sudo** (the operator's ruling of
+        2026-10-08 on #1): no script of this build takes its account down. An
+        account database that does not answer refuses too, and the account of
+        an agent named `existing-runner` is that agent's own. Perturbations:
+        drop the look, and the first two plan on; drop the look at the other
+        agent's root, and the last refuses."""
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        plain = dict(self.env)
+        for more, said in (({"COLLISION": "weaver-existing-runner"},
+                            "existing: the account weaver-existing-runner stands, of the layout before the runner became shell-con"),
+                           ({"ACCOUNT_FAIL": "1"},
+                            "existing: whether the account weaver-existing-runner stands cannot be read: getent exited 1")):
+            for mode in ((), ("--install",)):
+                with self.subTest(more=more, mode=mode):
+                    self.log.unlink(missing_ok=True)
+                    self.env = plain | more
+                    result = self.run_script("update-stack.sh", *mode)
+                    self.assertEqual(result.returncode, 1, result.stdout)
+                    self.assertIn(said, result.stderr)
+                    self.assertFalse([c for c in self.calls() if c[0] in ("cargo", "sudo")], self.calls())
+        (self.config / "existing-runner").mkdir()
+        self.env = plain | {"COLLISION": "weaver-existing-runner"}
+        result = self.run_script("update-stack.sh")
+        self.assertIn("existing-runner: its root", result.stderr)
+        self.assertNotIn("of the layout before the runner", result.stderr)
 
     def test_an_unload_is_read_from_admins_answer(self):
         """**An unload is verified by its answer** (the #94 survey's S22):

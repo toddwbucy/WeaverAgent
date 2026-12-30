@@ -15,24 +15,22 @@ fn bounds() -> ResolvedShellConBounds {
 #[test]
 fn the_vector_is_the_shell_cons_table() {
     let interpreter = PathBuf::from("/opt/x/lib/weaver-shell-con-python/bin/python3.10");
-    let rendered = vector(&bounds(), &interpreter, 980);
+    let rendered = vector(&bounds(), 20_000, &interpreter, 980);
     let rendered: Vec<String> = rendered
         .iter()
         .map(|arg| arg.to_str().unwrap().to_string())
         .collect();
-    assert_eq!(rendered.len(), 20);
+    assert_eq!(rendered.len(), 16);
     let flags: Vec<&str> = rendered.iter().step_by(2).map(String::as_str).collect();
     assert_eq!(
         flags,
         [
-            "--code-bytes",
-            "--file-bytes",
             "--clock-max-seconds",
             "--address-space-bytes",
             "--processes",
             "--open-files",
             "--file-size-bytes",
-            "--capture-bytes",
+            "--answer-bytes",
             "--interpreter",
             "--agent-uid",
         ]
@@ -47,19 +45,17 @@ fn the_vector_is_the_shell_cons_table() {
     assert_eq!(
         values,
         [
-            b.code_bytes.to_string().as_str(),
-            &b.file_bytes.to_string(),
-            &b.clock_max_seconds.to_string(),
+            b.clock_max_seconds.to_string().as_str(),
             &b.address_space_bytes.to_string(),
             &b.processes.to_string(),
             &b.open_files.to_string(),
             &b.file_size_bytes.to_string(),
-            &b.capture_bytes.to_string(),
+            "20000",
             interpreter.to_str().unwrap(),
             "980",
         ]
     );
-    for value in &values[..8] {
+    for value in &values[..6] {
         assert!(
             value.bytes().all(|byte| byte.is_ascii_digit()) && !value.starts_with('0'),
             "{value}"
@@ -80,6 +76,7 @@ fn a_declared_bound_reaches_the_vector() {
     };
     let rendered = vector(
         &weaver_types::ShellConBounds::resolve(Some(&declared)),
+        16_384,
         Path::new("/i"),
         1,
     );

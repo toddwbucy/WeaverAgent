@@ -1685,10 +1685,7 @@ pub(super) fn shell_con_grant(tools: &[&str], seconds: u64) -> weaver_types::She
         uid: 1234,
         interpreter: "/nonexistent/python3".into(),
         tree_sha256: "ab".repeat(32),
-        capture_bytes: 65536,
         clock_max_seconds: seconds,
-        code_bytes: 1_048_576,
-        file_bytes: 8_388_608,
         answer_bytes: 16_384,
     }
 }

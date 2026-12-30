@@ -1225,10 +1225,7 @@ fn the_shell_con_grant_round_trips_and_is_absent_when_not_elected() {
         uid: 61234,
         interpreter: "/opt/weaver/python/bin/python3".into(),
         tree_sha256: "a".repeat(64),
-        capture_bytes: 1_048_576,
         clock_max_seconds: 240,
-        code_bytes: 1_048_576,
-        file_bytes: 8_388_608,
         answer_bytes: 16_384,
     };
     let mut payload = sample_enter_payload();
@@ -1240,10 +1237,8 @@ fn the_shell_con_grant_round_trips_and_is_absent_when_not_elected() {
     *shell_con = Some(grant.clone());
     let json = serde_json::to_string(&payload).expect("serializes");
     assert!(json.contains("\"tree-sha256\""), "{json}");
-    assert!(json.contains("\"capture-bytes\""), "{json}");
     assert!(json.contains("\"clock-max-seconds\":240"), "{json}");
-    assert!(json.contains("\"code-bytes\":1048576"), "{json}");
-    assert!(json.contains("\"file-bytes\":8388608"), "{json}");
+    assert!(json.contains("\"answer-bytes\":16384"), "{json}");
     assert!(
         json.contains("\"tools\":[\"run_python\",\"write_file\"]"),
         "{json}"
@@ -1287,6 +1282,15 @@ fn a_shell_con_grant_with_an_unknown_member_refuses() {
     // stray member's alone.
     assert!(serde_json::from_value::<weaver_types::ShellConGrant>(grant(false)).is_ok());
     assert!(serde_json::from_value::<weaver_types::ShellConGrant>(grant(true)).is_err());
+    // The three bounds the grant no longer carries are stray members too.
+    for member in ["capture-bytes", "code-bytes", "file-bytes"] {
+        let mut grant = whole_shell_con_grant();
+        grant[member] = 1_048_576.into();
+        assert!(
+            serde_json::from_value::<weaver_types::ShellConGrant>(grant).is_err(),
+            "{member}"
+        );
+    }
 }
 
 /// shell-con's grant as it crosses, every member present.
@@ -1297,10 +1301,7 @@ fn whole_shell_con_grant() -> serde_json::Value {
         "uid": 1,
         "interpreter": "/opt/p",
         "tree-sha256": "a",
-        "capture-bytes": 65536,
         "clock-max-seconds": 240,
-        "code-bytes": 1_048_576,
-        "file-bytes": 8_388_608,
         "answer-bytes": 16_384,
     })
 }
@@ -1351,9 +1352,6 @@ fn a_shell_con_grant_with_a_number_outside_its_range_refuses() {
     };
     for (member, low, high) in [
         ("clock-max-seconds", 1, 3_600),
-        ("capture-bytes", 65_536, 16_777_216),
-        ("code-bytes", 1_024, 4_194_304),
-        ("file-bytes", 1_024, 12_582_912),
         ("answer-bytes", 1_024, 61_440),
     ] {
         for within in [low, high] {
@@ -1423,10 +1421,7 @@ fn the_shell_con_grant_names_its_tools_in_shape() {
         uid: 61234,
         interpreter: "/opt/weaver/python/bin/python3".into(),
         tree_sha256: "a".repeat(64),
-        capture_bytes: 1_048_576,
         clock_max_seconds: 240,
-        code_bytes: 1_048_576,
-        file_bytes: 8_388_608,
         answer_bytes: 16_384,
     };
     let (run, write) = (weaver_types::RUN_PYTHON_TOOL, weaver_types::WRITE_FILE_TOOL);

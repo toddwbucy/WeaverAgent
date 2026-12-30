@@ -934,7 +934,7 @@ struct GateChannel {
 /// grants carried unaltered from the enter, and what the run keeps is the
 /// tools the two elect, each with its clock and its bounds: the shell by its
 /// grant's presence, with its `answer_bytes`, and shell-con's by its grant's
-/// `tools`, `clock_max_seconds`, `code_bytes`, `file_bytes` and
+/// `tools`, `clock_max_seconds` and
 /// `answer_bytes`, the members this crate reads. The binding's
 /// `turn_tool_seconds` is kept beside them and does not ride the raise. A
 /// diagnostic binding raises no gate, and neither does a `Seeding` one. The

@@ -1038,6 +1038,11 @@ first.
 
 ## 7. Taking an agent down
 
+**An agent whose account `weaver-<agent>-runner` stands** was made before the runner
+became shell-con. Take it down by this section as it stands at the commit the agent was
+made from, with that commit's scripts. `update-stack.sh` refuses while the account
+stands.
+
 `deploy/decommission.sh` takes every agent off a box, archiving first, and refuses while
 `show` reports any of them running. To take one agent down by hand, remove the pieces of
 section 0 in reverse. Unload it, and check `show` reads unloaded with no constituent.

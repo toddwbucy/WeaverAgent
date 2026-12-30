@@ -133,8 +133,16 @@ fn answer(stream: &UnixStream) -> Value {
 
 fn run_line(code: &str, timeout_ms: u64) -> String {
     format!(
-        r#"{{"run_python":{{"id":"{ID}","code":{},"timeout_ms":{timeout_ms}}}}}"#,
-        Value::String(code.to_string())
+        r#"{{"call":{{"id":"{ID}","tool":"run_python","arguments":{},"timeout_ms":{timeout_ms}}}}}"#,
+        Value::String(serde_json::json!({ "code": code }).to_string())
+    )
+}
+
+fn write_line(path: &str, content: &str) -> String {
+    let arguments = serde_json::json!({"path": path, "content": content}).to_string();
+    format!(
+        r#"{{"call":{{"id":"{ID}","tool":"write_file","arguments":{},"timeout_ms":5000}}}}"#,
+        Value::String(arguments)
     )
 }
 
@@ -379,10 +387,7 @@ fn no_line_in_ten_seconds_is_request_late() {
 #[test]
 #[ignore = "a cgroup instrument: run under a delegated scope"]
 fn the_refusals_reach_the_client_with_their_words() {
-    let mut scratch = Scratch::delegated();
-    scratch.set("--code-bytes", "1024");
-    scratch.set("--file-bytes", "1024");
-    let served = Served::new(scratch);
+    let served = Served::stood();
     let word = |line: &str| {
         served.ask(line)["refused"]["word"]
             .as_str()
@@ -391,19 +396,42 @@ fn the_refusals_reach_the_client_with_their_words() {
     };
     assert_eq!(word("not json"), "request_malformed");
     assert_eq!(word(&run_line("x", 0)), "timeout_refused");
-    assert_eq!(word(&run_line(&"x".repeat(1025), 1)), "code_too_large");
-    let write = |path: &str, bytes: &[u8]| {
-        format!(
-            r#"{{"write_file":{{"id":"{ID}","path":"{path}","base64":"{}","timeout_ms":1000}}}}"#,
-            crate::base64::encode(bytes)
-        )
-    };
-    assert_eq!(word(&write("../x", b"x")), "path_refused");
-    assert_eq!(word(&write("x", &[0; 1025])), "file_too_large");
-    // 6 KiB and 64 KiB at these bounds: a longer line is refused unread.
-    let mut stream = served.connect();
-    stream.write_all(&vec![b'x'; 80 << 10]).unwrap();
-    assert_eq!(answer(&stream)["refused"]["word"], "request_too_large");
+    assert_eq!(
+        word(&run_line("x", 1).replace("run_python", "bash")),
+        "tool_unknown"
+    );
+    assert_eq!(
+        word(&run_line("x", 1).replace("run_python", "write_file")),
+        "arguments_refused"
+    );
+    assert_eq!(word(&write_line("../x", "x")), "path_refused");
+    // A line of exactly the bound is read and judged, and one byte more is
+    // refused.
+    // The contract's number, written out so the constant is held to it.
+    let bound: usize = 66_560;
+    for (length, expected) in [
+        (bound, "request_malformed"),
+        (bound + 1, "request_too_large"),
+    ] {
+        assert_eq!(word(&"x".repeat(length)), expected, "{length}");
+    }
+}
+
+/// **A cancel of a call that starts no program changes nothing** (contract
+/// section 5): sent with the request, the write is made and its own answer
+/// stands.
+///
+/// Perturbation: judge the bytes after the request line for a write, and the
+/// answer is a kill or the path is not written.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_cancel_of_a_write_file_changes_nothing() {
+    let served = Served::stood();
+    let cancel = format!(r#"{{"cancel":{{"id":"{ID}","by":"cancel"}}}}"#);
+    let answer = served.ask(&format!("{}\n{cancel}", write_line("a.txt", "kept\n")));
+    assert_eq!(answer["result"]["bytes"], 5, "{answer}");
+    let written = served.scratch.layout.work.join("a.txt");
+    assert_eq!(std::fs::read_to_string(written).unwrap(), "kept\n");
 }
 
 /// **I6: a peer of another uid is closed with nothing sent.** The agent's uid
@@ -456,10 +484,7 @@ fn sigterm_while_a_line_is_awaited_answers_stopping() {
 #[ignore = "a cgroup instrument: run under a delegated scope"]
 fn a_written_file_is_read_by_the_next_request() {
     let served = Served::stood();
-    let write = format!(
-        r#"{{"write_file":{{"id":"{ID}","path":"pkg/data.txt","base64":"{}","timeout_ms":5000}}}}"#,
-        crate::base64::encode(b"kept\n")
-    );
+    let write = write_line("pkg/data.txt", "kept\n");
     let wrote = served.ask(&write);
     assert_eq!(wrote["result"]["bytes"], 5, "{wrote}");
     let read = &served.ask(&run_line(

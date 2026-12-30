@@ -872,9 +872,9 @@ its range 1024 to 61440, both ends inclusive. A value outside the range, or one 
 not an integer, refuses `BadValue` naming the key. **So does the key where `tool-set`
 elects no tool**, since it would bound an answer nothing can give. One constant,
 `TOOL_ANSWER_BYTES`, holds the default and the range, and the parse, the resolution
-admin reads and both grants' parses read it. The gate cuts to the number
-(`weaver-gate-Spec` section 8), and `weaver-coordinator-gate-contract` section 2 states what
-it counts.
+admin reads and both grants' parses read it. The gate cuts the shell's answer to the
+number and shell-con builds its own to it (`weaver-gate-Spec` sections 8 and 8.2), and
+`weaver-coordinator-gate-contract` section 2 states what it counts.
 
 - **The default** is 4,000 to 5,000 tokens at three to four bytes a token, about 7
   percent of a context of 70,000 tokens, so a turn can hold ten full answers beside its
@@ -952,10 +952,7 @@ pub struct ShellConGrant {
     pub uid: u32,
     pub interpreter: PathBuf,
     pub tree_sha256: String,
-    pub capture_bytes: u64,
     pub clock_max_seconds: u64,
-    pub code_bytes: u64,
-    pub file_bytes: u64,
     pub answer_bytes: u64,
 }
 ```
@@ -964,37 +961,33 @@ The grant's presence is the operator's election, `tool-set`, and **its `tools` n
 which of the two `tool-set` elects** (the operator's approval of 2026-12-21):
 one or two of `run_python` and `write_file`, each once, so the gate refuses a name the
 grant leaves out by its own knowledge (`weaver-gate-Spec` section 8.2). `grants` and
-`tools_in_shape` are the floor's two readings of it. The other nine members are
+`tools_in_shape` are the floor's two readings of it. The other six members are
 facts admin authors at inventory and the start step: shell-con's socket in
 the run directory's `shell-con/` (`weaver-gate-shell-con-contract` section 1), the uid
 of the account `weaver-<agent>-shellcon`, the pinned interpreter's path, `tree_sha256`,
 the lowercase hex sha256 of the interpreter's tree's manifest (`weaver-shell-con-Spec`
-section 3), the capture bound below, from which the gate derives the answer line's
-bound, three more bounds of the table below as the declaration resolves them,
-`clock_max_seconds`, `code_bytes` and `file_bytes`, and `answer_bytes`, the shell's
-grant's number (above), which the gate cuts to and the tools' text states. **The
-coordinator loop clocks the shell-con's calls by `clock_max_seconds`, and the tools'
-text states `code_bytes` and `file_bytes`** (section 2.2, the operator's approval and
-the review of 2026-12-24, `weaver-coordinator-Spec` sections 5 and 6): the coordinator
-loop reads no declaration, and the grant is what it is handed.
-The gate uses none of `clock_max_seconds`, `code_bytes` and `file_bytes`. **Every member
+section 3), `clock_max_seconds` as the declaration resolves it, and `answer_bytes`, the
+shell's grant's number (above), which shell-con builds its answers to, the gate judges
+them by and the tools' text states. **The coordinator loop clocks the shell-con's calls
+by `clock_max_seconds`** (the operator's approval of 2026-12-24,
+`weaver-coordinator-Spec` sections 5 and 6): the coordinator loop reads no declaration,
+and the grant is what it is handed. The gate does not use it. **Every member
 is required**: the type denies an unknown member and defaults none, so a grant without
 `clock-max-seconds` refuses at the parse, and admin, the worker and the gate change
 together. **Every number of the grant is judged at the parse, wherever the grant is
-read**: each of the four bounds refuses outside its key's range in the table below,
-`clock-max-seconds` outside 1 to 3600, both ends inclusive, `answer-bytes` outside
-`tool-answer-bytes`'s, and `uid` refuses 0, which is root's and never shell-con's
-account's (`weaver-admin-Spec` section 9). The declaration's own check and this one read
-the same ranges, `SHELL_CON_BOUNDS` and `TOOL_ANSWER_BYTES`. A grant that refuses leaves
-its envelope undecodable, as a missing member does, so the enter or the raise carrying
-it is never acted on, and no reader of a parsed grant meets a number no declaration
-could carry. **The gate uses neither `interpreter` nor `tree_sha256`**: they are the
-record's, so a score names the interpreter and the tree it ran on. The gate authors no
-trace event (`weaver-coordinator-gate-contract` section 6), so the coordinator loop,
-which carries the grant to the raise, records it with the raise, and the record names
-the interpreter and the tree every shell-con call of the run ran under. Contract section 9
-places them in the grant. **A diagnostic binding with `tool-set` electing either refuses
-at the parse**, `BadValue` naming `tool-set`, as `sh` does.
+read**: `clock-max-seconds` refuses outside 1 to 3600, both ends inclusive,
+`answer-bytes` outside `tool-answer-bytes`'s, and `uid` refuses 0, which is root's and
+never shell-con's account's (`weaver-admin-Spec` section 9). The declaration's own check
+and this one read the same ranges, `SHELL_CON_BOUNDS` and `TOOL_ANSWER_BYTES`. A grant
+that refuses leaves its envelope undecodable, as a missing member does, so the enter or
+the raise carrying it is never acted on, and no reader of a parsed grant meets a number
+no declaration could carry. **The gate uses neither `interpreter` nor `tree_sha256`**:
+they are the record's, so a score names the interpreter and the tree it ran on. The gate
+authors no trace event (`weaver-coordinator-gate-contract` section 6), so the
+coordinator loop, which carries the grant to the raise, records it with the raise, and
+the record names the interpreter and the tree every shell-con call of the run ran under.
+Contract section 9 places them in the grant. **A diagnostic binding with `tool-set`
+electing either refuses at the parse**, `BadValue` naming `tool-set`, as `sh` does.
 
 **shell-con's bounds are the declaration's `[shell-con]` table**
 (`weaver-gate-shell-con-contract` section 4). Each key is optional, its default the
@@ -1002,8 +995,6 @@ contract's, and a value outside its range refuses `BadValue` naming the key:
 
 | Key | Default | Range |
 | --- | --- | --- |
-| `code-bytes` | 1048576 (1 MiB) | 1024 to 4194304 |
-| `file-bytes` | 8388608 (8 MiB) | 1024 to 12582912 |
 | `clock-max-seconds` | 240 | 1 to 3600 |
 | `address-space-bytes` | 4294967296 (4 GiB) | 268435456 to 68719476736 |
 | `processes` | 1024 | 16 to 4096 |
@@ -1013,10 +1004,9 @@ contract's, and a value outside its range refuses `BadValue` naming the key:
 | `shm-bytes` | 1073741824 (1 GiB) | 67108864 to 34359738368 |
 | `folder-bytes` | 4294967296 (4 GiB) | 67108864 to 1099511627776 |
 | `folder-files` | 100000 | 1000 to 10000000 |
-| `capture-bytes` | 1048576 (1 MiB) | 65536 to 16777216 |
 
-The contract's fixed bounds (the containment bound, no core) and its derived bounds
-(the request line, the answer line) are not keys: a key for a fixed bound would be a
+The contract's fixed bounds (the containment bound, no core, the request line) and its
+derived bound (the answer line) are not keys: a key for a fixed bound would be a
 control nothing reads, and a derived one could disagree with what it derives from.
 **A `[shell-con]` table where `tool-set` elects neither tool refuses**, `BadValue` naming
 `shell-con`, a bound declared for a tool nothing offers being a declaration that says
@@ -1908,15 +1898,14 @@ not be elected:
   the content may hold.
 
 The arguments are `weaver-gate-Spec` section 8.2's: every one a string, every one
-required, no other named. **The most the code or the content may hold is the smaller of
-two numbers** (the review of 2026-12-24): the declared bound shell-con's grant carries,
-`code_bytes` or `file_bytes`, past which shell-con refuses; and 60,000 bytes, which one
-message carries beside its envelope and the longest path when the text needs no
-escaping. Escaped text costs more, so both schemas also state that the whole call must
-fit one message of 65,536 bytes (`weaver-coordinator-Spec` section 6), and what a tab, a
-line end, a double quote and a backslash cost there. **A schema is rendered from the
-grants and the turn's tool time alone**, so the same ones render the same bytes, in
-every crate that links this one, admin built alone included.
+required, no other named. **The most the code or the content may hold is 60,000 bytes**
+(the review of 2026-12-24), which one message carries beside its envelope and the
+longest path when the text needs no escaping. Escaped text costs more, so both schemas
+also state that the whole call must fit one message of 65,536 bytes
+(`weaver-coordinator-Spec` section 6), and what a tab, a line end, a double quote and a
+backslash cost there. **A schema is rendered from the grants and the turn's tool time
+alone**, so the same ones render the same bytes, in every crate that links this one,
+admin built alone included.
 
 **`text()` answers the bytes to seat**: the schemas joined by one line feed, with no
 line feed after the last, and none where no tool is granted. So it holds one line for

@@ -146,7 +146,7 @@ where the declaration elects the shell (#29, `weaver-types-Spec` section 2), and
 shell-con's grant where it elects `run_python` or `write_file`
 (`weaver-gate-shell-con-contract` section 9), each carried unaltered by the coordinator
 loop, which reads only the shell's presence and its `answer_bytes`, and shell-con's
-`tools`, `clock_max_seconds`, `code_bytes`, `file_bytes` and `answer_bytes`
+`tools`, `clock_max_seconds` and `answer_bytes`
 (`weaver-coordinator-Spec` sections 5 and 6), and from the loop seam's version 7 the
 access rule the coordinator loop derives (below). The gate resolves the instruction,
 binds the socket it names, builds the shell's confinement where the grant is present
@@ -298,8 +298,7 @@ arguments are JSON text carried as a JSON string, so the message holds the model
 or content escaped twice: a tab or a line end costs 3 bytes, a double quote or a
 backslash 4, any other control character up to 7, and any other byte itself. **Code or
 content past about 60 KB is therefore refused**, and less where it holds many of those
-characters, though shell-con's own code and file bounds are larger at their defaults
-(`weaver-gate-shell-con-contract` section 4). A schema states the smaller of the two to the
+characters. A schema states 60,000 bytes and what an escaped character costs to the
 model (`weaver-types-Spec` section 2.2). The coordinator loop judges the message before it
 sends and closes the call `Refused` in its own word, naming the bound
 (`weaver-coordinator-Spec` section 6). No exchange opens, the channel takes no fault, and
@@ -414,11 +413,13 @@ being who speaks in the return:
   time from one the operator stopped or one the unload ended and owes a re-run, the
   three being alike in every other field.
 
-**The model is given at most `tool-answer-bytes` of one answer, and the gate cuts to
-it** (the operator's approval of 2026-12-25). The number is the declaration's, 16,384
-where it is silent and 1,024 to 61,440 where it names one (`weaver-types-Spec` section
-2), and each tool's grant carries it. **It bounds every answer of every tool**, a
-refusal, an error and a kill among them, and this is how it is counted:
+**The model is given at most `tool-answer-bytes` of one answer** (the operator's
+approval of 2026-12-25). The shell's answer the gate cuts to it, and shell-con builds
+its own to it (`weaver-shell-con-Spec` section 8), the gate judging the number. The
+number is the declaration's, 16,384 where it is silent and 1,024 to 61,440 where it
+names one (`weaver-types-Spec` section 2), and each tool's grant carries it. **It bounds
+every answer of every tool**, a refusal, an error and a kill among them, and this is how
+it is counted:
 
 - **What is counted is the answer as the JSON string it crosses as**: the text with its
   escapes, and its two quotes. No character is spelled in fewer bytes than it holds, so
@@ -433,19 +434,20 @@ refusal, an error and a kill among them, and this is how it is counted:
 - **What either party says in its own voice fits the least number, 1,024**, whatever is
   declared. A refusal quotes at most 256 bytes of the call. The gate's own text that
   would still pass, a quote of many escaped characters, keeps its start and ends
-  `... [cut: N bytes dropped]`. The coordinator loop's own refusals and kills never cross
-  this seam and are not cut: each is at most 1,024 bytes as counted here, a refused name
-  quoted in fewer bytes where its spelling is long.
+  `... [cut: N bytes dropped]`, and in a `shell_con_` word its `detail` keeps its start and
+  `detail_dropped` counts what is gone. The coordinator loop's own refusals and kills
+  never cross this seam and are not cut: each is at most 1,024 bytes as counted here, a
+  refused name quoted in fewer bytes where its spelling is long.
 
-**The gate keeps the start of stdout and the end of stderr and says what it dropped**,
-the shell's answer by a marked line (`weaver-gate-Spec` section 8) and shell-con's by
-its `_dropped` counts, with `stderr_dropped_before` beside them where the gate cut
-stderr's start (its section 8.2, `weaver-gate-shell-con-contract` section 3). An answer
-that fits crosses uncut. **This is the one cut**: the coordinator loop shortens nothing, so
-the record and the model hold the same answer. **An answer's size is never a channel
-fault**: the number's top is inside the one envelope of at most 65,536 bytes an answer
-crosses in, so the coordinator loop reads every answer the gate sends, and a gate that exits
-with an execution unanswered has met one of section 5's failures, never an output too long.
+**An answer keeps the start of stdout and the end of stderr and says what it
+dropped**, the shell's by a marked line (`weaver-gate-Spec` section 8) and shell-con's
+by its `_dropped` counts (`weaver-gate-shell-con-contract` section 3). An answer that
+fits crosses uncut. **It is cut once**, by the gate or by shell-con: the coordinator loop
+shortens nothing, so the record and the model hold the same answer. **An answer's size
+is never a channel fault**: the number's top is inside the one envelope of at most
+65,536 bytes an answer crosses in, so the coordinator loop reads every answer the gate
+sends, and a gate that exits with an execution unanswered has met one of section 5's
+failures, never an output too long.
 
 **shell-con's calls keep this section's one clock.** The call's deadline is the
 caller's number plus the containment bound, the sum above: shell-con's own kill takes
