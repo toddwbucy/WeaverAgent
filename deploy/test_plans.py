@@ -17119,11 +17119,12 @@ class SelinuxModuleTests(unittest.TestCase):
                                   "weaver_admin_exec_t, weaver_admin_t)"])
         self.assertEqual([r for r in rules if "chk_passwd" in r or "chkpwd" in r or "shadow" in r],
                          ["auth_domtrans_chk_passwd(weaver_sudo_t)"])
-        # What else names the service: its declaration, and that start.
+        # What else names the service: its declaration, that start, and the read of an account's name.
         self.assertEqual([r for r in rules if "weaver_service_t" in r],
                          ["type weaver_service_t;", "init_daemon_domain(weaver_service_t, weaver_service_exec_t)",
                           "init_nnp_daemon_domain(weaver_service_t)", "permissive weaver_service_t;",
-                          "domtrans_pattern(weaver_service_t, sudo_exec_t, weaver_sudo_t)"])
+                          "domtrans_pattern(weaver_service_t, sudo_exec_t, weaver_sudo_t)",
+                          "auth_read_passwd_file(weaver_service_t)"])
 
     def test_the_labelled_paths_are_the_folders_the_module_names(self):
         """**What `restorecon` is run over is what weaver.fc labels**

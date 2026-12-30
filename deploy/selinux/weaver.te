@@ -144,6 +144,9 @@ define(`weaver_start',`
 # never the service's, which listens to the connector. A root shell starts admin
 # from unconfined_t, and a unit's script from unconfined_service_t.
 domtrans_pattern(weaver_service_t, sudo_exec_t, weaver_sudo_t)
+# The service looks the connector's account up by name as it starts. The file
+# holds no password.
+auth_read_passwd_file(weaver_service_t)
 domtrans_pattern({ unconfined_t unconfined_service_t weaver_sudo_t }, weaver_admin_exec_t, weaver_admin_t)
 
 # sudo's account check starts Fedora's unix_chkpwd, which reads shadow. It runs
