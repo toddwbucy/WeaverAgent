@@ -324,6 +324,9 @@ enum LogOut {
     Close,
 }
 
+/// What a test does to the fake before it judges an opening.
+pub type BeforeOpening = Box<dyn FnOnce(&mut State) + Send>;
+
 /// **What the fake holds**, which a test reads and sets through
 /// `FakeService::with`.
 pub struct State {
@@ -425,6 +428,9 @@ pub struct State {
     pub speaks: u64,
     /// Every version an opening asked, in order, refused or not.
     pub asked: Vec<u64>,
+    /// Run one at each opening, before it is judged: a test replaces the
+    /// service between two dials.
+    pub before_openings: VecDeque<BeforeOpening>,
     /// How long an install's bytes may take after its line: the service's
     /// 10 seconds.
     pub bytes_wait: Duration,
@@ -637,6 +643,7 @@ impl FakeService {
             gate_dir: Some(crate::test_dir::tempdir().unwrap()),
             adopts: Vec::new(),
             asked: Vec::new(),
+            before_openings: VecDeque::new(),
             bytes_wait: Duration::from_secs(10),
             loops: std::collections::BTreeMap::new(),
             installs: Vec::new(),
@@ -901,6 +908,9 @@ async fn serve(mut stream: UnixStream, state: Arc<Mutex<State>>, mut epoch: watc
     };
     let judged = judge(&line).and_then(|(version, purpose, agent)| {
         let mut s = state.lock().unwrap();
+        if let Some(before) = s.before_openings.pop_front() {
+            before(&mut s);
+        }
         s.asked.push(version);
         if version > s.speaks {
             let mut refusal = Refused::new(word::VERSION_UNKNOWN, "a version above the service's");

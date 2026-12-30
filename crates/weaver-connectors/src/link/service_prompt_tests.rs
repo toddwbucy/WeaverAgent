@@ -314,6 +314,30 @@ async fn a_prompt_answer_outside_its_shapes_is_a_fault() {
     }
 }
 
+/// **A prompt's read answered by a line it cannot read is admin-con's
+/// `fault`**: a read changes nothing, so its outcome is known. A line that
+/// does not parse as a control line, and one past the bound.
+///
+/// Perturbation (measured 2026-12-30): answer `unknown` in the read's last
+/// arm, as before, and it fails.
+#[tokio::test]
+async fn an_unreadable_line_on_a_prompts_read_is_a_fault() {
+    let mut past = vec![b'x'; admin_service::CONTROL_LINE_BOUND + 1];
+    past.push(b'\n');
+    for (raw, says) in [
+        (b"{\"prompt\":{}}\n".to_vec(), "a malformed line"),
+        (past, "byte bound"),
+    ] {
+        let fake = FakeService::start(&FIFTEEN, "unloaded");
+        fake.script(Script::of(Some("read-prompt"), Act::PromptRaw(raw)));
+        let (invoker, entries) = invoker(&fake);
+        let fault = read(&invoker).await.unwrap_err();
+        assert_eq!(fault.kind, VerbFault::FAULT, "{says}: {fault:?}");
+        assert!(fault.message.contains(says), "{says}: {fault:?}");
+        assert_eq!(kinds(&entries), vec!["service_malformed"], "{says}");
+    }
+}
+
 /// **The prompt's digest and bound are checked before a byte is written**
 /// (Spec 7.4): bytes whose digest is not the one the server named, an empty
 /// prompt, and one past 32,768 bytes are each `not_started`, and no connection

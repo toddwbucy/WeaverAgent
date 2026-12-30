@@ -20,6 +20,45 @@ use crate::link::frames::{FEED_PART_BYTES, FromClient, WireBytes};
 use std::path::PathBuf;
 use std::time::Duration;
 
+/// **What the drain before a verb asks of the feed** (Spec 7.11). The door
+/// is the one source that runs. A test gives the drain another, to hold its
+/// bound against a read that is always ready, which no socket holds to.
+pub(crate) trait FeedSource {
+    fn is_open(&self) -> bool;
+    fn settle_due(&self) -> bool;
+    async fn settle(&mut self) -> Vec<FromClient>;
+    /// Cancel-safe: the drain drops it at its bound.
+    async fn read(&mut self) -> Vec<FromClient>;
+    fn caught(&self) -> bool;
+    fn drain_note(&self, bound: Duration) -> String;
+}
+
+impl FeedSource for FeedDoor {
+    fn is_open(&self) -> bool {
+        FeedDoor::is_open(self)
+    }
+
+    fn settle_due(&self) -> bool {
+        FeedDoor::settle_due(self)
+    }
+
+    async fn settle(&mut self) -> Vec<FromClient> {
+        FeedDoor::settle(self).await
+    }
+
+    async fn read(&mut self) -> Vec<FromClient> {
+        FeedDoor::read(self).await
+    }
+
+    fn caught(&self) -> bool {
+        FeedDoor::caught(self)
+    }
+
+    fn drain_note(&self, bound: Duration) -> String {
+        FeedDoor::drain_note(self, bound)
+    }
+}
+
 /// **One trace connection's state, and the server's word on the feed.**
 pub(crate) struct FeedDoor {
     path: PathBuf,
