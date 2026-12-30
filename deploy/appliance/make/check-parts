@@ -792,14 +792,17 @@ fi
 # in the domain of whoever starts it. A file moved from a temporary folder keeps that
 # folder's label, which a library must not have.
 sm=/var/lib/selinux/targeted/active/modules fc=/etc/selinux/targeted/contexts/files/file_contexts
-# labelled DIR: "TYPE PATH" for DIR and every name beneath it, PATH as the machine names it
+# labelled DIR: "TYPE PATH" for DIR and every name beneath it, PATH as the machine names it.
+# 1 where a folder or a name in it could not be read, so a scan that did not finish is never
+# read as a whole one. A DIR that does not stand holds nothing.
 labelled() { [ ! -e "$R$1" ] || find "$R$1" -exec stat -c '%C %n' -- {} + 2>/dev/null | awk -v r="$R" '{ c = $1; sub(/^[^ ]* /, ""); n = split(c, f, ":"); print (n > 2 ? f[3] : "no-label"), substr($0, length(r) + 1) }'; }
 if [ "$sel" = disabled ]; then
     line I13 waits "SELinux is off in its config, so the install loaded no module"
 elif ! rootonly I13 "the folder of SELinux's modules is root's alone"; then
     { compgen -G "$R$sm/[0-9]*/weaver/cil" >/dev/null && [ ! -e "$R$sm/disabled/weaver" ]; } || M+=("the SELinux module weaver, loaded")
     want=$(awk '{ p = $1; gsub(/\\/, "", p) } p ~ /^\/opt\/weaver(-web)?\/bin\/[A-Za-z-]+$/ { split($NF, f, ":"); print f[3], p }' "$R$fc" 2>/dev/null)
-    have=$(labelled /opt/weaver; labelled /opt/weaver-web)
+    have=$(labelled /opt/weaver) || U+=("every label under /opt/weaver, which could not be read whole")
+    have+=$'\n'$(labelled /opt/weaver-web) || U+=("every label under /opt/weaver-web, which could not be read whole")
     for sp in weaver/bin/{worker,weaver-admin,weaver-gate,weaver-spu,weaver-state,weaver-loop-launch,weaver-admin-service,weaver-runner,busybox} weaver-web/bin/{gate-con,admin-con}; do
         sw=$(awk -v p="/opt/$sp" '$2 == p { print $1; exit }' <<<"$want"); sh=$(awk -v p="/opt/$sp" '$2 == p { print $1; exit }' <<<"$have")
         if [ -z "$sw" ]; then M+=("a label for /opt/$sp in the loaded policy")
@@ -807,7 +810,8 @@ elif ! rootonly I13 "the folder of SELinux's modules is root's alone"; then
     done
     l=$(awk '$1 ~ /(tmp|unlabeled|user_home|default)_t$|^no-label$/ { print $2 " with the label " $1; exit }' <<<"$have")
     [ -z "$l" ] || M+=("every name under /opt/weaver and /opt/weaver-web with a label of its place, not $l")
-    l=$(labelled /etc/weaver | awk '$1 != "weaver_conf_t" { print $2 " with the label " $1; exit }')
+    have=$(labelled /etc/weaver) || U+=("every label under /etc/weaver, which could not be read whole")
+    l=$(awk 'NF && $1 != "weaver_conf_t" { print $2 " with the label " $1; exit }' <<<"$have")
     [ -z "$l" ] || M+=("every name under /etc/weaver with the label weaver_conf_t, not $l")
     report I13
 fi

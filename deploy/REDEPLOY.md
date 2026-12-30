@@ -895,7 +895,26 @@ thing the next box will hit first.
 
 `deploy/selinux-record.py` says whether each program runs in its own SELinux domain and
 what those domains would refuse (`weaver-admin-Spec` section 12.7). No install lays it.
-Copy it and `deploy/selinux.sh` into one folder on the machine, and run it there as root:
+Copy it and `deploy/selinux.sh` into one folder on the machine.
+
+**First set auditd so that it survives a full disk.** Fedora's own setting suspends it
+for good. In `/etc/audit/auditd.conf`, with the spaces, since auditd does not start on a
+line without them:
+
+```text
+admin_space_left_action = rotate
+disk_full_action = rotate
+```
+
+auditd reads the file at its start or when it is told to. Tell it, and see that it took the
+file, which is a `DAEMON_CONFIG` record of this moment that ends in `res=success`:
+
+```bash
+sudo auditctl --signal reload
+sudo ausearch --input-logs -m DAEMON_CONFIG -ts recent
+```
+
+Then run the script there as root:
 
 ```bash
 sudo python3 -I selinux-record.py check <agent>    # with the agent loaded
@@ -908,15 +927,6 @@ sudo python3 -I selinux-record.py stop <new folder>
 off until `stop`, and a reboot does not turn them on again. After a reboot run `stop` all
 the same. A list that says `NOT WHOLE` is not used: the trial runs again. Nobody runs
 `semodule -B` meanwhile, which turns those rules on unseen.
-
-**First set auditd so that it survives a full disk.** Fedora's own setting suspends it
-for good. In `/etc/audit/auditd.conf`, with the spaces, since auditd does not start on a
-line without them:
-
-```text
-admin_space_left_action = rotate
-disk_full_action = rotate
-```
 
 ## 6. The hypervisor, where it differs
 

@@ -732,6 +732,8 @@ async fn a_drop_after_a_show_or_a_fresh_start_takes_no_earlier_end_as_its_own() 
 /// **A drop is `unknown` where another run has ended since** (#989): the
 /// service keeps its last end alone, so a `load` that ran and ended before a
 /// `validate` is named nowhere. With its run's id held and with none alike.
+/// **Every poll is refused until the `validate` has ended**, and the two change
+/// in one step, so none can read the `load` standing or as the last end.
 ///
 /// Perturbations: answer `not_started` where the id is held; answer it where
 /// the last end is not the baseline's.
@@ -739,30 +741,25 @@ async fn a_drop_after_a_show_or_a_fresh_start_takes_no_earlier_end_as_its_own() 
 async fn a_drop_with_another_end_since_is_unknown() {
     for cut in [Cut::WhileRunning, Cut::BeforeStarted] {
         let fake = Arc::new(FakeService::start(&["load", "validate"], "idle"));
-        let (mut slow, _) = invoker(&fake, SOON);
-        slow.poll = Duration::from_millis(700);
-        let (other, _) = invoker(&fake, SOON);
+        let (dropped, _) = invoker(&fake, SOON);
         let release = Arc::new(Notify::new());
         let mut script = Script::answer(Some("load"), json!({"kind": "loaded"}));
         script.release = Some(release.clone());
         script.cut = cut;
-        // The first poll is put off, so no poll sees the run stand.
         let late = fake.clone();
         script.after = Some(Box::new(move || {
             late.refuse(Some(Purpose::Control), word::OPENING_LATE)
         }));
         fake.script(script);
-        let running = tokio::spawn(async move { slow.run(AGENT, "load", &person()).await });
+        let running = tokio::spawn(async move { dropped.run(AGENT, "load", &person()).await });
         while fake.with(|s| s.refuse.is_none()) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
-        tokio::time::sleep(Duration::from_millis(150)).await;
         release.notify_one();
         while !fake.with(|s| s.runs.contains(&"end load".to_owned())) {
             tokio::time::sleep(Duration::from_millis(5)).await;
         }
-        fake.with(|s| s.refuse = None);
-        assert!(run(&other, "validate").await.is_ok());
+        fake.ended_since("validate");
         let fault = tokio::time::timeout(SOON, running)
             .await
             .unwrap()

@@ -415,7 +415,10 @@ for u in gate-con@@for u in gate-con@@check-parts F1 I6: no record of the connec
  "I13 reads no connector@@$C_@@,busybox} weaver-web/bin/{gate-con,admin-con}; do@@,busybox}; do@@check-parts I13: a connector with another label"
  "I13 takes a temporary folder's label@@$C_@@/(tmp|unlabeled|@@/(unlabeled|@@check-parts I13: a library that kept"
  "I13 takes a file with no label@@$C_@@|^no-label\$/@@/@@check-parts I13: a file with no label"
- "I13 does not read the settings@@$C_@@labelled /etc/weaver | awk@@: | awk@@check-parts I13: a setting of the agent's"
+ "I13 does not read the settings@@$C_@@    have=\$(labelled /etc/weaver) ||@@    have= ||@@check-parts I13: a setting of the agent's"
+ "I13 does not say that the programs' labels are unread@@$C_@@(labelled /opt/weaver) || U+=@@(labelled /opt/weaver) || :; true || U+=@@check-parts I13: labels under /opt/weaver not read whole"
+ "I13 does not say that the connectors' labels are unread@@$C_@@(labelled /opt/weaver-web) || U+=@@(labelled /opt/weaver-web) || :; true || U+=@@check-parts I13: labels under /opt/weaver-web not read whole"
+ "I13 does not say that the settings' labels are unread@@$C_@@(labelled /etc/weaver) || U+=@@(labelled /etc/weaver) || :; true || U+=@@check-parts I13: labels under /etc/weaver not read whole"
  "I11 reads no unit file@@$C_@@for u in weaver-admin.socket weaver-admin.service; do
     owned \"/etc/systemd/system/\$u\" root 644 file@@for u in weaver-admin.socket weaver-admin.service; do
     :@@check-parts I11: no socket unit for the weaver-admin service is missing"

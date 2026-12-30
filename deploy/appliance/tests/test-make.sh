@@ -16,6 +16,12 @@ TRIP=${TRIPWIRE:?set TRIPWIRE to the folder whose bin holds the tripwire}
 # Its cases of folders an account cannot write need an account that mode stops, so not root.
 [ "$(id -u)" != 0 ] || { echo "test-make.sh runs as an account, not as root: its unwritable-folder cases need an account that a folder's mode stops." >&2; exit 2; }
 MAKE=${MAKE_DIR:-$ROOT/make}
+# The policy's list of labels, from the deploy folder this kit stands in, found upward, so a
+# copy under runs/ reads the same one. Without it no complete root could be laid, and every
+# row that names I13 or a whole root would fail for that alone.
+POLICY=$ROOT
+until [ -f "$POLICY/selinux/weaver.fc" ] || [ "$POLICY" = / ]; do POLICY=$(dirname -- "$POLICY"); done
+[ -f "$POLICY/selinux/weaver.fc" ] || { echo "no selinux/weaver.fc above $ROOT" >&2; exit 2; }
 mkdir -p "$ROOT/runs" && S=$(mktemp -d "$ROOT/runs/test-make-XXXXXX") && [ -n "$S" ] || { echo "no scratch folder under $ROOT/runs" >&2; exit 2; }
 cleanup() { [ "${KEEP:-0}" = 1 ] || { chmod -R u+rwX -- "$S" 2>/dev/null; rm -rf -- "$S"; }; }
 trap cleanup EXIT
@@ -573,7 +579,7 @@ PY
     mkdir -p "$r/var/lib/selinux/targeted/active/modules/400/weaver" "$r/etc/selinux/targeted/contexts/files"
     echo "(block weaver)" >"$r/var/lib/selinux/targeted/active/modules/400/weaver/cil"
     printf '/usr/bin/callweaver\t--\tsystem_u:object_r:callweaver_exec_t:s0\n' >"$r/etc/selinux/targeted/contexts/files/file_contexts"
-    sed -nE 's/^([^#[:space:]]+)(.*)gen_context\(([^,]*),s0\)$/\1\2\3:s0/p' "$ROOT/../selinux/weaver.fc" >>"$r/etc/selinux/targeted/contexts/files/file_contexts"
+    sed -nE 's/^([^#[:space:]]+)(.*)gen_context\(([^,]*),s0\)$/\1\2\3:s0/p' "$POLICY/selinux/weaver.fc" >>"$r/etc/selinux/targeted/contexts/files/file_contexts"
     awk -v r="$r" '$1 ~ /^\/opt\/weaver(-web)?\/bin\// { split($NF, f, ":"); print r $1, f[3] }' "$r/etc/selinux/targeted/contexts/files/file_contexts" >"$w/labels"
     # list 2 done
     : >"$r/etc/machine-id"; chmod 0444 "$r/etc/machine-id"
@@ -1046,6 +1052,16 @@ mutate I13 "a connector with another label is missing" 'sed -i "/admin-con /s/ .
 mutate I13 "a library that kept a temporary folder's label is missing" 'echo "$w/root/opt/weaver/lib/weaver-loop/grant user_tmp_t" >>labels' 'not /opt/weaver/lib/weaver-loop/grant with the label user_tmp_t'
 mutate I13 "a file with no label is missing" 'echo "$w/root/opt/weaver/lib/weaver-loop/grant ?" >>labels' 'not /opt/weaver/lib/weaver-loop/grant with the label no-label'
 mutate I13 "a setting of the agent's with another label is missing" 'echo "$w/root/etc/weaver/stack/install-tuple etc_t" >>labels' 'not /etc/weaver/stack/install-tuple with the label etc_t'
+# A folder that cannot be read whole leaves I13 unread, never ok, one row for each of the
+# three it reads. Other lines scan the same folders, so I13's line is read alone.
+for d in opt/weaver opt/weaver-web etc/weaver; do
+    c=labels-$(tr / - <<<"$d"); complete "$c"; mkdir -p "$S/w/$c/root/$d/held"; chmod 000 "$S/w/$c/root/$d/held"
+    rc=$(run_cp "$c" "$c" root)
+    chmod 0755 "$S/w/$c/root/$d/held"
+    [ "$rc" != 0 ] && grep -qE "^I13 +unread +Not read: every label under /$d, which could not be read whole\.\$" "$S/out/$c.txt" \
+        && ok "check-parts I13: labels under /$d that cannot be read whole are unread, never right" \
+        || { bad "check-parts I13: labels under /$d not read whole: exit $rc"; grep -E '^I13 ' "$S/out/$c.txt" | sed 's/^/      | /'; }
+done
 complete no-selinux; sed -i s/enforcing/disabled/ "$S/w/no-selinux/root/etc/selinux/config"
 rm -r "$S/w/no-selinux/root/var/lib/selinux"
 rc=$(run_cp no-selinux no-selinux root)

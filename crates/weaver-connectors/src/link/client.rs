@@ -1427,10 +1427,11 @@ pub struct LinkStatus {
 /// `roster_mismatch` mean the credential is revoked or wrong, and a server
 /// certificate the pinned authority did not sign means the server's
 /// authority was rotated: all three retry only at the cap, logged loudly
-/// with what the operator must do, and **before each retry at the cap the
-/// config is re-read through `reload`**, so a config re-installed at its
-/// path is dialed with at the next attempt and no restart is needed, which
-/// is what never exiting requires. `malformed` and `wrong_plane` are this
+/// with what the operator must do. **After every dial that was not admitted,
+/// whatever ended it, the config is re-read through `reload` before the next
+/// one**, so a config re-installed at its path is dialed with at the next
+/// attempt and no restart is needed, which is what never exiting requires.
+/// `malformed` and `wrong_plane` are this
 /// connector's own defect and say so; every other end retries on the normal
 /// backoff. It returns only on shutdown.
 #[allow(clippy::too_many_arguments)]
@@ -1547,7 +1548,10 @@ pub async fn run<S, F, H, HF>(
                 }
                 ended
             }
-            Connect::Refused(reason) => Ended::Refused(reason),
+            Connect::Refused(reason) => {
+                reload_due = true;
+                Ended::Refused(reason)
+            }
             Connect::Untrusted(why) => Ended::Untrusted(why),
             Connect::Failed(why) => {
                 // **A dial that was not admitted re-reads the config too**:
