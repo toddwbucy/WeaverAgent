@@ -1176,7 +1176,7 @@ async fn a_service_replaced_during_the_step_down_is_opened_at_the_higher_version
         // The connection that is used is the newer service's.
         let used = invoker.control().await.unwrap();
         assert!(
-            matches!(&used, super::Opened::Open(conn) if conn.version == VERSION),
+            matches!(&used, super::admin_service::Opened::Open(conn) if conn.version == VERSION),
             "after {passed}"
         );
         drop(used);

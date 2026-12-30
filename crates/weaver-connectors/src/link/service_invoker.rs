@@ -530,7 +530,7 @@ impl ServiceInvoker {
     /// **Open a control connection**, at `VERSION`, or at the highest
     /// version below it that a service speaking no later one names (the
     /// module's note).
-    async fn control(&self) -> Result<Opened, admin_service::OpenError> {
+    pub(super) async fn control(&self) -> Result<Opened, admin_service::OpenError> {
         let below = self.versions.lock().unwrap().below.clone();
         if let Some((instance, version)) = below {
             match self.open_at(version).await? {
