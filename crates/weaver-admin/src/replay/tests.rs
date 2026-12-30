@@ -399,7 +399,8 @@ fn the_end_of_an_unmarked_run_writes_no_marker() {
 /// **A record that does not read never spares a run from the force**: the run
 /// lock's holder is ended all the same, the run's end then refuses on the
 /// record, and the marker of the earlier run stands as it was. Perturbation:
-/// refuse where the run is told, and the holder lives on.
+/// refuse in `behind_another_run` on such a record, and the first assertion
+/// fails, as a force over a capture then ends nothing.
 #[test]
 fn a_force_ends_a_run_whose_record_does_not_read() {
     let (config, _scratch) = scratch_config("replay-bad-record");
@@ -414,6 +415,15 @@ fn a_force_ends_a_run_whose_record_does_not_read() {
         .find(|path| std::fs::read_to_string(path).is_ok_and(|text| text.contains("r-replay")))
         .expect("the record's file");
     std::fs::write(&record, "bad record").unwrap();
+    assert_eq!(
+        crate::behind_another_run(
+            &config,
+            TEST_UNLOAD_BOUNDS,
+            &crate::RunNoted::marked("r-dead")
+        ),
+        Ok(None),
+        "the marker alone tells the run"
+    );
     let mut run = stand_in_holder(&config);
     let answered = crate::unload_within(&config, TEST_UNLOAD_BOUNDS, true);
     assert_eq!(answered, Err(LifecycleRefusal::BoundaryUnverified));
