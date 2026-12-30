@@ -87,16 +87,26 @@ mod feed;
 const LISTENER_FD: RawFd = 3;
 
 /// The contract version this service speaks, section 8.2, and every version
-/// at or below it, each answered as it was written.
-const VERSION: u64 = 11;
+/// at or below it but [`UNSPOKEN`], each answered as it was written.
+const VERSION: u64 = 13;
+
+/// **Version 12 is written ahead of its code** (section 8.20), so an opening
+/// that names it is refused as one past [`VERSION`] is (section 8.21).
+const UNSPOKEN: u64 = 12;
+
+/// The first version that speaks `replay` (section 8.21).
+const REPLAY: u64 = 13;
 
 /// The first version whose `ran` and `fault` carry the run's time,
 /// `started_ms` and `elapsed_ms` (section 8.15).
 const TIMED: u64 = 7;
 
-/// Every version spoken, `[1,...,VERSION]`, a `version_unknown`'s `versions`.
+/// Every version spoken, a `version_unknown`'s `versions`.
 fn versions() -> String {
-    let spoken: Vec<String> = (1..=VERSION).map(|v| v.to_string()).collect();
+    let spoken: Vec<String> = (1..=VERSION)
+        .filter(|v| *v != UNSPOKEN)
+        .map(|v| v.to_string())
+        .collect();
     format!("[{}]", spoken.join(","))
 }
 const PURPOSES: [&str; 3] = ["control", "trace", "log"];
@@ -168,6 +178,11 @@ const NAMED_LOOPS: u64 = 10;
 /// `remove_loop` runs, a verb's run of machine A (section 8.4), busy beside
 /// any run but a `show` or a read. It is no verb of the `verb` ask.
 const NAMED_LINES: [&str; 1] = ["remove-loop"];
+
+/// **Version 13's one line** (section 8.21), named after `remove-loop` in a
+/// grants answer of a version 13 connection: `replay`, which the ask of that
+/// name runs, a verb's run of machine A. It is no verb of the `verb` ask.
+const REPLAY_LINES: [&str; 1] = ["replay"];
 
 /// `read-loop`'s line for the list, the `loops` ask's.
 const LIST_LINE: &str = r#"{"list":{}}"#;
@@ -267,6 +282,8 @@ struct Timing {
     /// A send on a control connection, written whole from its first byte:
     /// 10 seconds (section 8.7).
     send: Duration,
+    /// A series' last byte, from its `started`: 120 seconds (section 8.20).
+    series: Duration,
     /// An `install-loop`'s or a `gate-adopt`'s input, fed whole from the
     /// root program's start:
     /// 30 seconds, the root program's own bound on reading it (section 8.7).
@@ -289,6 +306,7 @@ const PRODUCTION: Timing = Timing {
     grant: Duration::from_secs(10),
     frame: Duration::from_secs(10),
     send: SEND_BOUND,
+    series: Duration::from_secs(120),
     feed: Duration::from_secs(30),
     log_tick: Duration::from_millis(100),
     log_stall: Duration::from_secs(1),
@@ -988,10 +1006,10 @@ fn judge_opening(line: &[u8], peer: Peer) -> Result<Opening, Refusal> {
         .get("agent")
         .and_then(Value::as_str)
         .ok_or_else(|| malformed("the line lacks its agent"))?;
-    if version > VERSION {
+    if version > VERSION || version == UNSPOKEN {
         let mut refusal = Refusal::new(
             "version_unknown",
-            format!("this service speaks versions 1 to {VERSION}"),
+            format!("this service speaks versions 1 to {VERSION} but {UNSPOKEN}"),
         );
         refusal.extra = Some(("versions", versions()));
         return Err(refusal);
@@ -1186,6 +1204,14 @@ enum Ask {
         said: String,
         principal: String,
     },
+    /// Version 13's `replay` (section 8.21): the root line of that name, its
+    /// standard input the line `said`, then `frames` frames as the connector
+    /// sends them, one at a time.
+    Series {
+        said: String,
+        frames: u64,
+        principal: String,
+    },
     /// Version 11's `trace_full` (section 8.5.4): the setting and the size
     /// asked, each optional, the size judged against the ceiling where the
     /// ceiling is known. It runs no root line, and no grant names it.
@@ -1363,18 +1389,11 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
         Some((tag, Value::Object(body))) if top.len() == 1 => (tag.as_str(), body),
         _ => return Err(malformed("the line is not one member naming an ask")),
     };
-    // **An ask of version 9 or 10 names each member once** (section 8.2,
-    // the planning seat's notes of 2026-12-17): the parse above keeps the
-    // last of two, so `{"answer":"refuse","answer":"release"}` would run the
-    // second, and `{"name":"evil","name":"triage"}` would read `triage`. The
-    // older asks keep the parse's reading at every version (#833).
-    if ((version >= CONTROL_ASKS
-        && matches!(tag, "held_turn" | "install_tables" | "set_conversation"))
-        || (version >= NAMED_LOOPS
-            && matches!(tag, "install_loop" | "loop" | "loops" | "remove_loop"))
-        || (version >= FEED && tag == "trace_full"))
-        && !members_once(line)
-    {
+    // **Every ask names each member once** (section 8.2, #833): the parse
+    // above keeps the last of two, so `{"answer":"refuse","answer":"release"}`
+    // would run the second, and `{"name":"evil","name":"triage"}` would read
+    // `triage`.
+    if !members_once(line) {
         return Err(malformed("the line names a member twice"));
     }
     let loop_asks = version >= 2;
@@ -1649,6 +1668,7 @@ fn judge_ask(line: &[u8], version: u64) -> Result<Ask, Judged> {
                 principal,
             })
         }
+        "replay" if version >= REPLAY => judge_replay(body),
         "gate_request" if gate_asks => {
             let principal = judge_principal(body.get("principal"))
                 .ok_or_else(|| malformed("the principal is not of its shape"))?;
@@ -1732,6 +1752,66 @@ fn with_form(ask: Ask, form: FrameForm) -> Ask {
         },
         other => other,
     }
+}
+
+/// **A `replay`'s line judged** (section 8.21): the principal taken off it,
+/// what is left is the root program's first line, by the one reader of that
+/// line's shape and ranges, and is written on as that reader spells it. A
+/// `go_on` that is an object is the root program's to refuse.
+fn judge_replay(body: &serde_json::Map<String, Value>) -> Result<Ask, Judged> {
+    let malformed = |detail: String| Judged::Close(Refusal::new("ask_malformed", detail));
+    let mut line = body.clone();
+    let principal = judge_principal(line.remove("principal").as_ref())
+        .ok_or_else(|| malformed("the principal is not of its shape".into()))?;
+    if line.insert("form".into(), "replay".into()).is_some() {
+        return Err(malformed("the replay names a member form".into()));
+    }
+    let read = weaver_types::replay_stream::ReplayLine::read(&Value::Object(line).to_string())
+        .map_err(|why| malformed(format!("the replay is not of its shape: {why}")))?;
+    let said = serde_json::to_string(&read)
+        .map_err(|why| malformed(format!("the replay does not spell: {why}")))?;
+    Ok(Ask::Series {
+        said,
+        frames: read.frames,
+        principal,
+    })
+}
+
+/// **A frame's line of an open series** (section 8.20, step 3): exactly its
+/// number, which must be `expected`, its length and its digest, each once.
+fn judge_series_frame(line: &[u8], expected: u64) -> Result<(usize, String), Refusal> {
+    let malformed = |detail: String| Refusal::new("ask_malformed", detail);
+    let shape = || malformed(format!("frame {expected}'s line is not of its shape"));
+    let Ok(Value::Object(top)) = serde_json::from_slice::<Value>(line) else {
+        return Err(shape());
+    };
+    let frame = match top.get("frame") {
+        Some(Value::Object(frame)) if top.len() == 1 && frame.len() == 3 && members_once(line) => {
+            frame
+        }
+        _ => return Err(shape()),
+    };
+    let n = frame.get("n").and_then(Value::as_u64).ok_or_else(shape)?;
+    if n != expected {
+        return Err(malformed(format!(
+            "the frame's n is {n} where {expected} is due"
+        )));
+    }
+    let length = frame
+        .get("length")
+        .and_then(Value::as_u64)
+        .filter(|length| (1..=FRAME_BOUND as u64).contains(length))
+        .ok_or_else(|| {
+            malformed(format!(
+                "the frame's length is not an integer from 1 to {FRAME_BOUND}"
+            ))
+        })?;
+    let sha256 = frame
+        .get("sha256")
+        .and_then(Value::as_str)
+        .filter(|text| hex64(text))
+        .ok_or_else(|| malformed("the frame's sha256 is not 64 lowercase hex characters".into()))?;
+    Ok((length as usize, sha256.to_string()))
 }
 
 /// **A frame's line judged** (sections 8.9 and 8.11), for the root line
@@ -1912,7 +1992,7 @@ fn control(
                 verb,
                 principal,
                 asked,
-                None,
+                Input::None,
                 version,
             ),
             Ask::RootLine { line, principal } => asked_run(
@@ -1923,7 +2003,22 @@ fn control(
                 line,
                 principal,
                 asked,
-                None,
+                Input::None,
+                version,
+            ),
+            Ask::Series {
+                said,
+                frames,
+                principal,
+            } => asked_series(
+                service,
+                &mut stream,
+                &mut pending,
+                agent,
+                "replay",
+                principal,
+                asked,
+                (format!("{said}\n").into_bytes(), frames),
                 version,
             ),
             // **A `restore_named` is the verb `restore`** (section 8.12), a
@@ -1943,7 +2038,7 @@ fn control(
                 line,
                 principal,
                 asked,
-                Some(format!("{said}\n").into_bytes()),
+                Input::Whole(format!("{said}\n").into_bytes()),
                 version,
             ),
             // **The ask arrives with its last byte** (sections 8.9, 8.11,
@@ -1998,7 +2093,7 @@ fn control(
                         line,
                         principal,
                         Instant::now(),
-                        Some(input),
+                        Input::Whole(input),
                         version,
                     )
                 }
@@ -2008,6 +2103,7 @@ fn control(
             Flow::Stands => {}
             Flow::Ends => return,
             Flow::Outstanding => return refuse_outstanding(stream, bound),
+            Flow::Refused(refusal) => return refuse_within(stream, refusal, bound),
         }
     }
 }
@@ -2018,26 +2114,44 @@ enum Flow {
     Ends,
     /// A line arrived while the ask was outstanding.
     Outstanding,
+    /// A series' frame was out of order, out of shape or late (section 8.20).
+    Refused(Refusal),
 }
 
-/// **A run asked on a control connection** (sections 8.4, 8.9, 8.11 and
-/// 8.12): a verb, or the root line of an `install_loop`, a `loop`, a
-/// `gate_request`, a `gate_adopt`, an `install_prompt`, a `prompt`, a
-/// `save_points` or a `restore_named`, its grant read and its
-/// run carried in a thread of its own while the connection is watched.
-/// `input`, where given, is the root program's whole standard input.
+/// The root program's standard input, as a run is given it.
+enum Input {
+    None,
+    /// All of it, then its end.
+    Whole(Vec<u8>),
+    /// A line, then each piece as it comes, and the end once no more can.
+    /// How each write went, the line's first, is said on `fed`.
+    Series {
+        line: Vec<u8>,
+        pieces: mpsc::Receiver<Vec<u8>>,
+        fed: mpsc::Sender<std::io::Result<()>>,
+    },
+}
+
+/// A run asked: its own thread's events, and the flag that says the
+/// connection closed before the run was taken.
+struct Asked {
+    events: mpsc::Receiver<Event>,
+    closed: Arc<AtomicBool>,
+}
+
+/// **A run's thread begun**: its grant read and its run carried there while
+/// the connection is watched. An error is the exchange's end.
 #[allow(clippy::too_many_arguments)]
-fn asked_run(
+fn begin_run(
     service: &Arc<Service>,
     stream: &mut UnixStream,
-    pending: &[u8],
     agent: &str,
     verb: &'static str,
     principal: String,
     asked: Instant,
-    input: Option<Vec<u8>>,
+    input: Input,
     version: u64,
-) -> Flow {
+) -> Result<Asked, Flow> {
     let watch = match stream.try_clone() {
         Ok(watch) => watch,
         Err(e) => {
@@ -2045,14 +2159,16 @@ fn asked_run(
                 "not_started",
                 format!("the connection could not be watched, so nothing ran: {e}"),
             );
-            return match send_within(stream, &refusal.line(), service.timing.send) {
-                Ok(()) => Flow::Stands,
-                Err(_) => Flow::Ends,
-            };
+            return Err(
+                match send_within(stream, &refusal.line(), service.timing.send) {
+                    Ok(()) => Flow::Stands,
+                    Err(_) => Flow::Ends,
+                },
+            );
         }
     };
     let closed = Arc::new(AtomicBool::new(false));
-    let (tx, rx) = mpsc::channel();
+    let (tx, events) = mpsc::channel();
     let (svc, name, flag) = (Arc::clone(service), agent.to_string(), Arc::clone(&closed));
     std::thread::spawn(move || {
         svc.verb(
@@ -2066,8 +2182,39 @@ fn asked_run(
             &tx,
         )
     });
+    Ok(Asked { events, closed })
+}
+
+/// **A run asked on a control connection** (sections 8.4, 8.9, 8.11 and
+/// 8.12): a verb, or the root line of an `install_loop`, a `loop`, a
+/// `gate_request`, a `gate_adopt`, an `install_prompt`, a `prompt`, a
+/// `save_points` or a `restore_named`, and what it says carried to the
+/// connector.
+#[allow(clippy::too_many_arguments)]
+fn asked_run(
+    service: &Arc<Service>,
+    stream: &mut UnixStream,
+    pending: &[u8],
+    agent: &str,
+    verb: &'static str,
+    principal: String,
+    asked: Instant,
+    input: Input,
+    version: u64,
+) -> Flow {
+    match begin_run(
+        service, stream, agent, verb, principal, asked, input, version,
+    ) {
+        Ok(run) => carry(service, stream, pending, &run),
+        Err(flow) => flow,
+    }
+}
+
+/// **A run's lines carried to the connector up to its final one**, the
+/// connection watched meanwhile (section 8.4).
+fn carry(service: &Service, stream: &mut UnixStream, pending: &[u8], run: &Asked) -> Flow {
     loop {
-        match outstanding(stream, pending, &rx) {
+        match outstanding(stream, pending, &run.events) {
             Waited::Got(Event::Started(line)) => {
                 if send_within(stream, &line, service.timing.send).is_err() {
                     return Flow::Ends;
@@ -2092,13 +2239,244 @@ fn asked_run(
                 };
             }
             Waited::Outstanding => {
-                closed.store(true, Ordering::SeqCst);
+                run.closed.store(true, Ordering::SeqCst);
                 return Flow::Outstanding;
             }
             Waited::Closed => {
-                closed.store(true, Ordering::SeqCst);
+                run.closed.store(true, Ordering::SeqCst);
                 return Flow::Ends;
             }
+        }
+    }
+}
+
+/// **A series asked** (section 8.20, steps 2 to 6): the run is taken and
+/// started on the ask's line alone, and each frame is then read, written to
+/// the root program and answered `fed` before the next is read, so the
+/// service holds one frame and no more.
+///
+/// **Whatever ends the frames early ends the root program's input**, since
+/// `pieces` goes with this function: a frame late or out of shape, the
+/// connector gone, or a write the root program did not take. The root
+/// program then refuses what it holds, before it takes a lock.
+#[allow(clippy::too_many_arguments)]
+fn asked_series(
+    service: &Arc<Service>,
+    stream: &mut UnixStream,
+    pending: &mut Vec<u8>,
+    agent: &str,
+    verb: &'static str,
+    principal: String,
+    asked: Instant,
+    (line, frames): (Vec<u8>, u64),
+    version: u64,
+) -> Flow {
+    let (pieces, taken) = mpsc::channel();
+    let (say, fed) = mpsc::channel();
+    let input = Input::Series {
+        line,
+        pieces: taken,
+        fed: say,
+    };
+    let run = match begin_run(
+        service, stream, agent, verb, principal, asked, input, version,
+    ) {
+        Ok(run) => run,
+        Err(flow) => return flow,
+    };
+    let bound = service.timing.send;
+    match outstanding(stream, pending, &run.events) {
+        Waited::Got(Event::Started(line)) => {
+            if send_within(stream, &line, bound).is_err() {
+                return Flow::Ends;
+            }
+        }
+        // Refused before it started: no frame was sent.
+        Waited::Got(Event::Final(line)) => {
+            return match send_within(stream, &line, bound) {
+                Ok(()) => Flow::Stands,
+                Err(_) => Flow::Ends,
+            };
+        }
+        Waited::Got(Event::Framed(..)) => return Flow::Ends,
+        Waited::Outstanding => {
+            run.closed.store(true, Ordering::SeqCst);
+            return Flow::Outstanding;
+        }
+        Waited::Closed => {
+            run.closed.store(true, Ordering::SeqCst);
+            return Flow::Ends;
+        }
+    }
+    let whole = Instant::now() + service.timing.series;
+    // The root program ended before its input did: its answer goes in place
+    // of the `fed` the connector waits for, and the connection closes, since
+    // a frame's bytes may be on their way.
+    let early = |stream: &mut UnixStream, line: &str| {
+        let _ = send_within(stream, line, bound);
+        Flow::Ends
+    };
+    match written(&fed, &run.events) {
+        Written::Taken => {}
+        Written::Answered(line) => return early(stream, &line),
+        Written::Failed => return Flow::Ends,
+    }
+    for n in 1..=frames {
+        let late = |what: &str| {
+            Flow::Refused(Refusal::new(
+                "ask_malformed",
+                format!("frame {n}'s {what} did not arrive within its bound"),
+            ))
+        };
+        let by = whole.min(Instant::now() + service.timing.frame);
+        let line = match series_read(stream, pending, &run.events, by, Wanted::Line) {
+            Came::Got(line) => line,
+            Came::Answered(line) => return early(stream, &line),
+            Came::Late => return late("line"),
+            Came::TooLong => {
+                return Flow::Refused(Refusal::new("ask_malformed", "the line is past 4096 bytes"));
+            }
+            Came::Closed => return Flow::Ends,
+        };
+        let (length, sha256) = match judge_series_frame(&line, n) {
+            Ok(judged) => judged,
+            Err(refusal) => return Flow::Refused(refusal),
+        };
+        let by = whole.min(Instant::now() + service.timing.frame);
+        let bytes = match series_read(stream, pending, &run.events, by, Wanted::Bytes(length)) {
+            Came::Got(bytes) => bytes,
+            Came::Answered(line) => return early(stream, &line),
+            Came::Late => return late("bytes"),
+            Came::TooLong | Came::Closed => return Flow::Ends,
+        };
+        let mut piece =
+            format!("{{\"length\":{length},\"sha256\":\"{sha256}\",\"frame\":{n}}}\n").into_bytes();
+        piece.extend_from_slice(&bytes);
+        drop(bytes);
+        // A feed that ended has said why on `fed`, or its run has.
+        let _ = pieces.send(piece);
+        match written(&fed, &run.events) {
+            Written::Taken => {}
+            Written::Answered(line) => return early(stream, &line),
+            Written::Failed => return Flow::Ends,
+        }
+        let line = message("fed", &[("n", n.to_string())]);
+        if send_within(stream, &line, bound).is_err() {
+            return Flow::Ends;
+        }
+    }
+    // **The end of the root program's input**, after the last frame.
+    drop(pieces);
+    carry(service, stream, pending, &run)
+}
+
+/// How a piece of a series went to the root program.
+enum Written {
+    Taken,
+    /// The run ended instead, and this is its final line.
+    Answered(String),
+    /// It was not taken within its bound.
+    Failed,
+}
+
+/// **The next write's outcome.** A root program that ended closes its input,
+/// so a write that fails for that waits for the run's final line, which says
+/// why. The write is looked at first: one that was taken is told so, though
+/// the answer stands already.
+fn written(fed: &mpsc::Receiver<std::io::Result<()>>, events: &mpsc::Receiver<Event>) -> Written {
+    let mut ended = false;
+    loop {
+        if ended {
+            return match events.recv() {
+                Ok(Event::Final(line)) => Written::Answered(line),
+                _ => Written::Failed,
+            };
+        }
+        match fed.recv_timeout(Duration::from_millis(20)) {
+            Ok(Ok(())) => return Written::Taken,
+            Ok(Err(e)) if e.kind() == std::io::ErrorKind::BrokenPipe => ended = true,
+            Ok(Err(_)) => return Written::Failed,
+            // The feed ends with its run, whose final line follows.
+            Err(mpsc::RecvTimeoutError::Disconnected) => ended = true,
+            Err(mpsc::RecvTimeoutError::Timeout) => {}
+        }
+    }
+}
+
+/// What a series reads next of the connection.
+enum Wanted {
+    Line,
+    Bytes(usize),
+}
+
+enum Came {
+    Got(Vec<u8>),
+    /// The run's final line came first.
+    Answered(String),
+    Late,
+    TooLong,
+    Closed,
+}
+
+/// **A line, or a frame's bytes, by `by`**, the run watched meanwhile, since
+/// the root program may answer before its input ends. Bytes past what is
+/// wanted stay in `pending`.
+fn series_read(
+    stream: &mut UnixStream,
+    pending: &mut Vec<u8>,
+    events: &mpsc::Receiver<Event>,
+    by: Instant,
+    wanted: Wanted,
+) -> Came {
+    loop {
+        let take = match wanted {
+            Wanted::Bytes(length) => (pending.len() >= length).then_some(length),
+            Wanted::Line => match pending.iter().position(|b| *b == b'\n') {
+                Some(at) if at + 1 > LINE_BOUND => return Came::TooLong,
+                None if pending.len() >= LINE_BOUND => return Came::TooLong,
+                at => at.map(|at| at + 1),
+            },
+        };
+        if let Some(take) = take {
+            let rest = pending.split_off(take);
+            let mut got = std::mem::replace(pending, rest);
+            if matches!(wanted, Wanted::Line) {
+                got.pop();
+            }
+            return Came::Got(got);
+        }
+        match events.try_recv() {
+            Ok(Event::Final(line)) => return Came::Answered(line),
+            Ok(_) | Err(mpsc::TryRecvError::Disconnected) => return Came::Closed,
+            Err(mpsc::TryRecvError::Empty) => {}
+        }
+        if Instant::now() >= by {
+            return Came::Late;
+        }
+        let room = match wanted {
+            Wanted::Line => LINE_BOUND,
+            Wanted::Bytes(length) => (length - pending.len()).min(64 * 1024),
+        };
+        let mut chunk = vec![0_u8; room];
+        if stream
+            .set_read_timeout(Some(Duration::from_millis(20)))
+            .is_err()
+        {
+            return Came::Closed;
+        }
+        let read = stream.read(&mut chunk);
+        let _ = stream.set_read_timeout(None);
+        match read {
+            Ok(0) => return Came::Closed,
+            Ok(n) => pending.extend_from_slice(&chunk[..n]),
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::WouldBlock
+                        | std::io::ErrorKind::TimedOut
+                        | std::io::ErrorKind::Interrupted
+                ) => {}
+            Err(_) => return Came::Closed,
         }
     }
 }
@@ -2382,15 +2760,15 @@ fn child_command(program: &Path) -> Command {
 /// deadline, so a reader that never reads ends the write rather than holding
 /// it.
 fn feed_within(
-    mut stdin: std::process::ChildStdin,
+    stdin: &mut std::process::ChildStdin,
     bytes: &[u8],
     bound: Duration,
 ) -> std::io::Result<()> {
     use nix::fcntl::{FcntlArg, OFlag, fcntl};
     let deadline = Instant::now() + bound;
-    let flags = fcntl(&stdin, FcntlArg::F_GETFL).map_err(std::io::Error::from)?;
+    let flags = fcntl(&*stdin, FcntlArg::F_GETFL).map_err(std::io::Error::from)?;
     fcntl(
-        &stdin,
+        &*stdin,
         FcntlArg::F_SETFL(OFlag::from_bits_retain(flags) | OFlag::O_NONBLOCK),
     )
     .map_err(std::io::Error::from)?;
@@ -2422,6 +2800,38 @@ fn feed_within(
         }
     }
     Ok(())
+}
+
+/// **A series' pieces written as they come** (section 8.20): `line`, then
+/// each of `pieces`, each write's outcome said on `fed`. It ends where a write
+/// fails, where the sender of the pieces is gone, which is the end of the root
+/// program's input, and where the root program has ended.
+fn feed_series(
+    stdin: &mut std::process::ChildStdin,
+    line: Vec<u8>,
+    pieces: &mpsc::Receiver<Vec<u8>>,
+    fed: &mpsc::Sender<std::io::Result<()>>,
+    bound: Duration,
+    over: &AtomicBool,
+) -> std::io::Result<()> {
+    let mut piece = line;
+    loop {
+        if let Err(e) = feed_within(stdin, &piece, bound) {
+            let _ = fed.send(Err(std::io::Error::new(e.kind(), e.to_string())));
+            return Err(e);
+        }
+        let _ = fed.send(Ok(()));
+        piece = loop {
+            match pieces.recv_timeout(Duration::from_millis(20)) {
+                Ok(piece) => break piece,
+                Err(mpsc::RecvTimeoutError::Disconnected) => return Ok(()),
+                Err(mpsc::RecvTimeoutError::Timeout) if over.load(Ordering::SeqCst) => {
+                    return Ok(());
+                }
+                Err(mpsc::RecvTimeoutError::Timeout) => {}
+            }
+        };
+    }
 }
 
 /// **A run that machine A does not hold** (section 8.8): a `show`, a
@@ -2560,6 +2970,11 @@ impl Service {
         } else {
             &[]
         };
+        let replay_lines: &[&str] = if version >= REPLAY {
+            &REPLAY_LINES
+        } else {
+            &[]
+        };
         for verb in VERBS
             .iter()
             .chain(loop_lines)
@@ -2569,6 +2984,7 @@ impl Service {
             .chain(schema_lines)
             .chain(control_lines)
             .chain(named_lines)
+            .chain(replay_lines)
         {
             match self.read_grant(agent, verb, deadline) {
                 Grant::Granted => granted.push(js(verb)),
@@ -2660,7 +3076,7 @@ impl Service {
         principal: &str,
         asked: Instant,
         (closed, watch): (&AtomicBool, UnixStream),
-        input: Option<Vec<u8>>,
+        input: Input,
         version: u64,
         tx: &mpsc::Sender<Event>,
     ) {
@@ -2671,12 +3087,13 @@ impl Service {
         // list or one loop by name, read from the line the service handed
         // it, its answer judged against what was asked. Below version 10 the
         // line names `default`.
-        let loop_asked = match input
-            .as_deref()
-            .map(weaver_types::laid_loop::read_loop_line)
-        {
-            Some(Ok(asked)) => asked,
-            _ => weaver_types::laid_loop::LoopRead::Named(
+        let said = match &input {
+            Input::Whole(bytes) => weaver_types::laid_loop::read_loop_line(bytes).ok(),
+            Input::None | Input::Series { .. } => None,
+        };
+        let loop_asked = match said {
+            Some(asked) => asked,
+            None => weaver_types::laid_loop::LoopRead::Named(
                 weaver_types::laid_loop::DEFAULT_NAME.into(),
             ),
         };
@@ -2690,6 +3107,7 @@ impl Service {
                     || SCHEMA_LINES.contains(&verb)
                     || CONTROL_LINES.contains(&verb)
                     || NAMED_LINES.contains(&verb)
+                    || REPLAY_LINES.contains(&verb)
                 {
                     format!("the grant read of the root line {verb} answers not granted")
                 } else {
@@ -2731,6 +3149,7 @@ impl Service {
         let out = Arc::new(Mutex::new(Kept::default()));
         let err = Arc::new(Mutex::new(Kept::default()));
         let (done, finished) = mpsc::channel();
+        let over = Arc::new(AtomicBool::new(false));
         let reserved = self
             .reserve_drain("run-stdout", out_keep, &out, done.clone())
             .and_then(|o| {
@@ -2741,8 +3160,8 @@ impl Service {
             })
             .and_then(|(o, e)| {
                 let feed = match input {
-                    Some(bytes) => Some(self.reserve_feed(bytes, self.timing.feed)?),
-                    None => None,
+                    Input::None => None,
+                    input => Some(self.reserve_feed(input, self.timing.feed, &over)?),
                 };
                 Ok((o, e, feed))
             });
@@ -2795,6 +3214,8 @@ impl Service {
         }
         drop((out_pipe, err_pipe));
         let status = child.wait().ok();
+        // A series' feed still waiting for a frame ends with its reader.
+        over.store(true, Ordering::SeqCst);
         // **The run's end is read here** (section 8.15): its duration on the
         // monotonic clock from the moment `started` names.
         let elapsed_ms = (self.elapsed)(started_at);
@@ -2866,25 +3287,35 @@ impl Service {
     /// it, the root program's end of input, and says how the write ended on
     /// the second channel, which the run joins. A process holding the input
     /// unread holds the thread no longer than the bound.
+    ///
+    /// **A series is fed piece by piece**, each within the bound, until no
+    /// more can come or `over` says that the root program has ended.
     #[allow(clippy::type_complexity)]
     fn reserve_feed(
         &self,
-        bytes: Vec<u8>,
+        input: Input,
         bound: Duration,
+        over: &Arc<AtomicBool>,
     ) -> std::io::Result<(
         mpsc::Sender<std::process::ChildStdin>,
         mpsc::Receiver<std::io::Result<()>>,
     )> {
         let (tx, rx) = mpsc::channel::<std::process::ChildStdin>();
         let (fed_tx, fed_rx) = mpsc::channel();
+        let over = Arc::clone(over);
         (self.spawn)(
             "run-stdin",
             Box::new(move || {
-                if let Ok(stdin) = rx.recv() {
-                    let written = feed_within(stdin, &bytes, bound);
-                    drop(bytes);
-                    let _ = fed_tx.send(written);
-                }
+                let Ok(mut stdin) = rx.recv() else { return };
+                let written = match input {
+                    Input::None => Ok(()),
+                    Input::Whole(bytes) => feed_within(&mut stdin, &bytes, bound),
+                    Input::Series { line, pieces, fed } => {
+                        feed_series(&mut stdin, line, &pieces, &fed, bound, &over)
+                    }
+                };
+                drop(stdin);
+                let _ = fed_tx.send(written);
             }),
         )?;
         Ok((tx, fed_rx))
