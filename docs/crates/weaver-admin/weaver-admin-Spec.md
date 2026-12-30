@@ -7062,6 +7062,11 @@ the service's: to become root, to write the audit record, and to have an account
 For the last, sudo starts Fedora's `unix_chkpwd`, which runs in Fedora's domain for it.
 No domain of ours reads `shadow`. A person's own sudo is not touched.
 
+**Admin may read the open files of every process in the agent's scope**, those of the
+seven domains that stand there, since it finds the holder of the run lock so (section 3).
+That takes the capability `sys_ptrace`, by which admin only reads. Refused, a forced end
+would answer `LockHolderUnknown` and end nothing.
+
 ### 12.4 The labels
 
 The labels follow these rules.

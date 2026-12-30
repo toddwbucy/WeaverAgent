@@ -160,6 +160,14 @@ weaver_start(weaver_agent_t, weaver_loop_exec_t, weaver_loop_t)
 weaver_start(weaver_gate_t, weaver_shell_exec_t, weaver_shell_t)
 
 ########################################
+# **Admin finds who holds the agent's run lock** (section 3) by the open files
+# of each process in the agent's scope, which run under other accounts. Without
+# these an unload that has to force a worker finds no holder and ends nothing.
+allow weaver_admin_t self:capability sys_ptrace;
+ps_process_pattern(weaver_admin_t, { weaver_agent_t weaver_state_t weaver_spu_t weaver_gate_t })
+ps_process_pattern(weaver_admin_t, { weaver_loop_t weaver_shell_t weaver_runner_t })
+
+########################################
 # The labels that files get as they are made, where a folder's own type is not
 # theirs (section 12.4).
 

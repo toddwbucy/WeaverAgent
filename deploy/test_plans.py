@@ -17178,6 +17178,24 @@ class SelinuxModuleTests(unittest.TestCase):
         self.assertEqual(started, named)
         self.assertGreaterEqual(len(named), 8, named)
 
+    def test_admin_may_read_every_process_of_the_agents_scope(self):
+        """**Admin may read the open files of each domain that stands in the
+        agent's scope** (`weaver-admin-Spec` section 12.3): what admin and the
+        worker start, and what those start, and nothing beside them, so it
+        finds the holder of the run lock once the domains block. Gate-con's
+        command ends before a run. Perturbation: drop `sys_ptrace`, or one
+        domain of the two lines."""
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        self.assertIn("allow weaver_admin_t self:capability sys_ptrace;", rules)
+        read = [t for r in rules if (m := re.match(r"ps_process_pattern\(weaver_admin_t, \{ (.+) \}\)$", r))
+                for t in m[1].split()]
+        starts = {(m[1], m[2]) for r in rules if (m := re.match(r"weaver_start\((\w+), \w+, (\w+)\)$", r))}
+        stands, fresh = set(), {"weaver_admin_t"}
+        while fresh:
+            fresh = {child for parent, child in starts if parent in fresh} - stands
+            stands |= fresh
+        self.assertEqual(sorted(read), sorted(stands - {"weaver_gatecon_t"}))
+
     def test_a_load_runs_nothing_where_selinux_is_off_and_labels_what_stands_where_on(self):
         """**Off means no semodule and no restorecon; on means the module
         loaded first and then each path that stands labelled**
