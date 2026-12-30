@@ -637,6 +637,9 @@ fn render_line(line: &ManifestLine) -> String {
         "taken": {"wall_ns": line.stamp.wall_ns.to_string()},
         "arrived": line.arrived.word(),
     });
+    if let Some(files) = &line.stamp.files {
+        object["files"] = serde_json::json!(files);
+    }
     if let Some((run, sequence)) = &line.position {
         object["position"] = serde_json::json!({"run": run, "sequence": sequence});
     }
@@ -666,7 +669,18 @@ fn parse_line(text: &str) -> Option<ManifestLine> {
             sequence: stamp.get("sequence")?.as_u64()?,
             turn: stamp.get("turn")?.as_u64()?,
             schema: stamp.get("schema")?.as_str()?.to_string(),
-            files: None,
+            // **A line's `files` is a digest or absent**: anything else is
+            // a line out of shape. A line written before the member existed
+            // carries none.
+            files: match value.get("files") {
+                None => None,
+                Some(files) => Some(
+                    files
+                        .as_str()
+                        .filter(|files| schema_sound(files))?
+                        .to_string(),
+                ),
+            },
             wall_ns: value.get("taken")?.get("wall_ns")?.as_str()?.parse().ok()?,
         },
         position: match value.get("position") {
@@ -1432,6 +1446,26 @@ fn publish_with(
     let remove_from_room = |name: &str| {
         let _ = nix::unistd::unlinkat(room, name, nix::unistd::UnlinkatFlags::NoRemoveDir);
     };
+    // **A report that names another list than the file does refuses the
+    // publication**, before any line is written: the worker runs as the
+    // agent's uid, so the manifest's `files` is the stamp's own, and a report
+    // that disagrees with the file is not believed about it. The file stands
+    // in the room for the next verb.
+    for entry in &entries {
+        if let Some((report, _)) = reports
+            .iter()
+            .find(|(report, _)| report.save_point == entry.digest)
+            && report.files != entry.stamp.files
+        {
+            diag!(
+                "weaver-admin: the report of save point {} names the files {:?} and its stamp {:?}; nothing is published",
+                entry.digest,
+                report.files,
+                entry.stamp.files
+            );
+            return Err(LifecycleRefusal::BoundaryUnverified);
+        }
+    }
     // **Every entry declined stops the verb, never skips it** (the custody
     // audit's G23 and the #94 survey's S3): entries go oldest first and the
     // reported one last, and the latest a load selects is the highest

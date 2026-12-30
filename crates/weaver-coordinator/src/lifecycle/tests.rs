@@ -331,6 +331,7 @@ fn entered_run_on(
                 runner: None,
                 shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -3514,6 +3515,7 @@ fn the_leave_takes_the_save_point_before_unload_and_records_it() {
                 // The digest of `You are Karl.`, the one message seated.
                 prompt: weaver_types::HeldPrompt::One(KARL_PROMPT_SHA256.into()),
                 entries: None,
+                files: None,
             }),
             forced: false,
             no_state: false,
@@ -3733,6 +3735,7 @@ fn a_save_point_on_demand_is_taken_at_rest_recorded_and_reported() {
                     // The digest of `You are Karl.`, the one message seated.
                     prompt: weaver_types::HeldPrompt::One(KARL_PROMPT_SHA256.into()),
                     entries: None,
+                    files: None,
                 },
             }
         ))
@@ -3802,11 +3805,12 @@ fn asked_files(read: &[String]) -> Vec<serde_json::Value> {
 }
 
 /// **Every save point of a run names the list its load brought**
-/// (`weaver-shell-con-amendment` section 5.2), on demand and at the leave;
-/// a run whose member stood empty names none.
+/// (`weaver-shell-con-amendment` section 5.2), on demand and at the leave,
+/// and so do the `load` and `save_point` events and the report; a run whose
+/// member stood empty names none, and writes no member.
 ///
-/// Perturbations: leave `files` unset at the enter, or send `null` in the
-/// ask.
+/// Perturbations: leave `files` unset at the enter, send `null` in the ask,
+/// or leave `files` off the load, the event or the report.
 #[test]
 fn each_save_point_of_a_run_names_the_list_its_load_brought() {
     for mode in [
@@ -3817,14 +3821,40 @@ fn each_save_point_of_a_run_names_the_list_its_load_brought() {
         },
     ] {
         let named = Some(lineage("ab", "r-0", 5, 1));
-        let (_, refusal, read, _, _) =
+        let (events, refusal, read, answer, _) =
             enter_against_a_member_leaving(named, false, LISTED_RESTORED, mode);
         assert!(refusal.is_none(), "{refusal:?}");
         assert_eq!(asked_files(&read), [serde_json::json!(LIST)], "{read:?}");
+        for kind in ["load", "save_point"] {
+            assert_eq!(payload(&events, kind)["files"], LIST, "{kind}");
+        }
+        assert_eq!(reported(answer).files.as_deref(), Some(LIST));
     }
-    let (_, _, read, _, _) =
+    let (events, _, read, answer, _) =
         enter_against_a_member_leaving(None, false, EMPTY_RESTORED, LeaveMode::SavePoint);
     assert_eq!(asked_files(&read), [serde_json::Value::Null], "{read:?}");
+    for kind in ["load", "save_point"] {
+        assert!(payload(&events, kind).get("files").is_none(), "{kind}");
+    }
+    assert_eq!(reported(answer).files, None);
+}
+
+/// The payload of the first event of `kind`.
+fn payload<'a>(events: &'a [serde_json::Value], kind: &str) -> &'a serde_json::Value {
+    let event = events.iter().find(|event| event["kind"] == kind);
+    &event.unwrap_or_else(|| panic!("no {kind}: {events:?}"))["payload"]
+}
+
+/// The save point's report in the answer, on demand or at the leave.
+fn reported(answer: Option<weaver_types::Payload>) -> weaver_types::SavePointReport {
+    match answer {
+        Some(weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken { report }))
+        | Some(weaver_types::Payload::Answer(LifecycleAnswer::Left {
+            save_point: Some(report),
+            ..
+        })) => report,
+        other => panic!("no save point reported: {other:?}"),
+    }
 }
 
 /// **A leave whose `finished` answer never comes does not complete**, per

@@ -292,6 +292,7 @@ fn prompt_seeded_names_a_save_point_the_manifest_holds() {
         position: 4,
         prompt,
         entries: None,
+        files: None,
     };
     let manifest = |prompt: serde_json::Value| {
         let line = serde_json::json!({
@@ -569,6 +570,7 @@ fn state_seeded_names_a_save_point_holding_the_entries() {
         position: 4,
         prompt: weaver_types::HeldPrompt::One(frame.sha256.clone()),
         entries,
+        files: None,
     };
     let manifest = |entries: Option<serde_json::Value>| {
         let mut line = serde_json::json!({
@@ -1623,6 +1625,7 @@ fn an_install_answers_over_a_real_publication() {
             position: at,
             prompt: weaver_types::HeldPrompt::One(frame.sha256.clone()),
             entries: (form != "prompt").then(|| state.named.clone()),
+            files: None,
         };
         let lines = save_points::publish(
             save_points::open_directory(&room).unwrap().as_fd(),

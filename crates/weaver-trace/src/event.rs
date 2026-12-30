@@ -1160,6 +1160,11 @@ pub struct SavePointTaken {
     /// leave's cause.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cause: Option<Cause>,
+    /// The sha256 of the list of the agent's files that the save point
+    /// names (`weaver-shell-con-amendment` section 4). Absent where it names
+    /// none, never null.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub files: Option<String>,
 }
 
 /// The ratio's two terms: what the run measured over what the task supplies,
@@ -1568,6 +1573,12 @@ pub struct Elections {
     /// Absent otherwise, never null.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lineage: Option<Box<Lineage>>,
+    /// **The list of the agent's files that the load lays**
+    /// (`weaver-shell-con-amendment` section 5.2), as the member's `restored`
+    /// answer named it: there only where the load restored a save point that
+    /// names a list, and absent otherwise, never null.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub files: Option<String>,
     /// **What the load landed that no save point held**, per
     /// `weaver-trace-Spec` section 3 on the operator's approval of
     /// 2026-12-29: over the save point `lineage` names, and over an empty

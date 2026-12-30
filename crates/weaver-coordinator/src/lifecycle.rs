@@ -3446,6 +3446,8 @@ impl Coordinator {
                         }),
                 })
             }),
+            // The member's answer below names it.
+            files: None,
             // The member's answer below says what landed.
             changes: None,
             reset: payload.reset.as_ref().map(|reset| weaver_trace::Reset {
@@ -3561,6 +3563,9 @@ impl Coordinator {
             if let Some(Some(crate::state::RestoredAnswer::Lineage(stamp))) = &answered {
                 files = stamp.files.clone();
             }
+            // **The load names the list before anything lays it**, so a load
+            // whose lay fails has named what it could not lay.
+            elections.files = files.clone();
             if let Some(answered) = answered
                 && let Err(why) = restored_agrees(answered.as_ref(), payload.restore.as_ref())
             {
@@ -6636,6 +6641,7 @@ fn take_save_point(
                     // round 7), as `unload` carries its own, so a save point
                     // is attributed to the account that asked for it.
                     cause: cause.map(crate::engine::trace_cause),
+                    files: taken.stamp.files.clone(),
                 },
             )),
         )
@@ -6656,6 +6662,7 @@ fn take_save_point(
         turn: taken.stamp.turn,
         event_run: run.run.clone(),
         position: position.0,
+        files: taken.stamp.files,
         prompt: weaver_types::HeldPrompt::of(&run.held_prompt),
         entries: run.seeded_entries.clone(),
     }))

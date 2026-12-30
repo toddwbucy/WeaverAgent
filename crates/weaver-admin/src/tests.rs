@@ -3175,6 +3175,7 @@ fn report() -> weaver_types::SavePointReport {
         event_run: weaver_types::RunId("r-1".into()),
         position: 7,
         entries: None,
+        files: None,
     }
 }
 
