@@ -16845,7 +16845,7 @@ class SelinuxModuleTests(unittest.TestCase):
         first = lambda text: set(re.findall(r"^\| `(weaver_\w+_t)` \|", text, re.M))
         domains = first(section("### 12.1 The domains", "### 12.2 The types"))
         types = first(section("### 12.2 The types", "### 12.3 The starts"))
-        self.assertEqual((len(domains), len(types)), (12, 7), (domains, types))
+        self.assertEqual((len(domains), len(types)), (13, 7), (domains, types))
         te = self.te()
         declared = re.findall(r"^type (weaver_\w+);", te, re.M)
         self.assertEqual(len(declared), len(set(declared)))
@@ -16858,6 +16858,25 @@ class SelinuxModuleTests(unittest.TestCase):
         paths = [p for p, _ in self.fc()]
         for name in members.split() + ["busybox"]:
             self.assertIn(f"/opt/weaver/bin/{name}", paths)
+
+    def test_the_service_reaches_admin_through_sudo_alone(self):
+        """**The service starts sudo in sudo's domain, and has no start of admin
+        nor of the account check** (`weaver-admin-Spec` section 12.3): it
+        listens to the connector, and what sudo needs is sudo's alone.
+        Perturbations: put the service among those that start admin, or give
+        the account check to the service."""
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        self.assertIn("domtrans_pattern(weaver_service_t, sudo_exec_t, weaver_sudo_t)", rules)
+        starts = [r for r in rules if "weaver_admin_exec_t, weaver_admin_t)" in r and "domtrans" in r]
+        self.assertEqual(starts, ["domtrans_pattern({ unconfined_t unconfined_service_t weaver_sudo_t }, "
+                                  "weaver_admin_exec_t, weaver_admin_t)"])
+        self.assertEqual([r for r in rules if "chk_passwd" in r or "chkpwd" in r or "shadow" in r],
+                         ["auth_domtrans_chk_passwd(weaver_sudo_t)"])
+        # What else names the service: its declaration, and that start.
+        self.assertEqual([r for r in rules if "weaver_service_t" in r],
+                         ["type weaver_service_t;", "init_daemon_domain(weaver_service_t, weaver_service_exec_t)",
+                          "init_nnp_daemon_domain(weaver_service_t)", "permissive weaver_service_t;",
+                          "domtrans_pattern(weaver_service_t, sudo_exec_t, weaver_sudo_t)"])
 
     def test_the_labelled_paths_are_the_folders_the_module_names(self):
         """**What `restorecon` is run over is what weaver.fc labels**

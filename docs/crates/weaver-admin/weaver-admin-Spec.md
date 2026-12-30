@@ -6987,6 +6987,7 @@ The domains are these and no more.
 | Domain | Program |
 | --- | --- |
 | `weaver_service_t` | the admin service |
+| `weaver_sudo_t` | sudo, as the admin service starts it |
 | `weaver_admin_t` | admin, run as root |
 | `weaver_agent_t` | the worker and the loop's launcher |
 | `weaver_loop_t` | the operator's loop, in Python |
@@ -7047,8 +7048,15 @@ writes the name first, since its own rules would refuse the write.
 | the gate | the shell |
 | the runner | Python |
 
-systemd's start of the admin service and sudo's start of admin are not in the table:
-neither sets `no_new_privs`.
+Three starts are not in the table, since none sets `no_new_privs`: systemd's of the
+admin service, the service's of sudo, and sudo's of admin. The policy alone changes
+their domain.
+
+**The admin service starts sudo, and sudo alone starts admin for it** (the operator's
+approval of 2026-12-30). The service listens to the connector, so what sudo needs is not
+the service's: to become root, to write the audit record, and to have an account judged.
+For the last, sudo starts Fedora's `unix_chkpwd`, which runs in Fedora's domain for it.
+No domain of ours reads `shadow`. A person's own sudo is not touched.
 
 ### 12.4 The labels
 
@@ -7075,7 +7083,7 @@ are Weaver Web's, and not those of the sudo rules in section 2.
 | Role | Connector | Account | Domain |
 | --- | --- | --- | --- |
 | admin (setup and connections) | admin-con | `weaver-admincon` | `weaver_admincon_t` |
-| operator, to load and stop | admin-con, then the admin service | `weaver-admin` | `weaver_service_t` for the service, `weaver_admin_t` for admin as root |
+| operator, to load and stop | admin-con, then the admin service | `weaver-admin` | `weaver_service_t` for the service, `weaver_sudo_t` for its sudo, `weaver_admin_t` for admin as root |
 | operator, to talk | gate-con | `weaver-gatecon` | `weaver_gatecon_t` |
 | observer, to read | admin-con | `weaver-admincon` | `weaver_admincon_t` |
 | nobody (the agent itself) | none | `weaver-<agent>` | `weaver_agent_t` |
