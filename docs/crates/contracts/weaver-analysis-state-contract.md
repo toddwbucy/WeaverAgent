@@ -6,17 +6,16 @@
 **Document ID:** `weaver-analysis-state-contract`
 **Editorial:** Per the Working Rules.
 **Landing PR:** #650
-**Copies:** this copy (WeaverAgent) edited by #58; WeaverAnalysis's copy follows under
-WeaverAnalysis#7.
+**Copies:** this copy (WeaverAgent) is the source, and WeaverAnalysis's copy follows it.
 
 ---
 
 ## Parties
 
 - **`weaver-analysis`, the driver and the only sender.** Parses the finished
-  trace outside the agent, read from Weaver Web's store, where every run's record
-  lands per `weaver-admin-operator-contract` section 8.5, and sends across this
-  seam, as an operator principal, what the parse projects. Decides what to
+  trace outside the agent, from the copy that Weaver Web hands it, where every run's
+  record lands per `weaver-admin-operator-contract` section 8.5, and writes what the
+  parse projects to its standard output. It dials nothing. Decides what to
   send from the record's content and the election it declares, and asks
   nothing. It is also what reads the diagnostic-trace the run produces, per
   `weaver-analysis-PRD` section 1, so one crate stands at both ends of the
@@ -26,7 +25,8 @@ WeaverAnalysis#7.
   speaks at no time on this seam. What it holds here is answered on the other
   door, to the harness, exactly as if a tee had landed it.
 
-No third party reaches this seam. The agent holds no end of it: the harness never dials
+No third party reaches this seam's content; the relay that carries it is stated below.
+The agent holds no end of it: the coordinator never dials
 this door, the model has no path to it, and the door refuses the agent's own credential
 at the accept. The one ruled crossing into the agent that is not the two external
 contracts of 2026-08-01, per `weaver-agent-PRD` section 0 as amended 2026-08-24, and it
@@ -38,14 +38,24 @@ door since the first lost its name to the operator's ruling of 2026-08-26, stood
 diagnostic binding or for the offline save-point builder, per section 1, and
 authenticated by credential per the first invariant's rule for a channel with a name.
 Its name stands in the member's own territory on the operator's side, per
-the same ruling: the driver is an operator principal and traverses, the worker's
+the same ruling: the party at the door is the operator's side and traverses, the worker's
 identity holds nothing there, and the squat an agent-writable directory invited is
 unrepresentable rather than defended. The door's absence under every serving load is
-the charter's cheap refusal made structural: a driver pointed at such an agent finds
-nothing to dial. A serving load restores a save point through a descriptor admin hands
+the charter's cheap refusal made structural: a preload carried to such an agent finds
+no door. A serving load restores a save point through a descriptor admin hands
 the member at spawn and never through this door, on the operator's rulings of
 2026-10-02 on WeaverAgent#58, which retire the serving restore from a record (issue
 #432) and its name on the vector.
+
+**The wire is relayed, as of 2026-12-03.** The driver runs as its own program on the
+Weaver Web host and never touches the appliance. It writes the preload to its standard
+output, and whoever carries it on dials the door. **WeaverAgent owns the door and the
+relay.** The stream of the verb `replay` does not come to this door: it crosses in frames
+to the root program and from there to the worker (`weaver-admin-operator-contract`
+section 8.21), and so does the second stream of playing on (section 8.21.1). What still
+comes to it is the preload of a load whose own declaration is diagnostic, which the
+operator carries there by hand (`tools/replay-carry`). The offline save-point builder is
+not built.
 
 ```graph
 node: weaver-analysis-state-contract
@@ -209,7 +219,8 @@ direction still has exactly the two ends it had.
 
 - **The parse kept outside.** State never opens a trace file, per its charter
   and the custody rule: what crosses is distillate-shaped already, the
-  driver having read the record from Weaver Web's store, outside the agent.
+  driver having read the copy of the record that Weaver Web hands it, outside the
+  agent.
 - **The envelope always.** Every distillate carries all five envelope fields
   as the canonical form spelled them, in the record's sequence order. An
   unattributable distillate is a defect in the sender, on this door as on
@@ -219,9 +230,10 @@ direction still has exactly the two ends it had.
   drawn from trace Spec section 11. Other unelected kinds do not cross, and the
   declared session is the explicit destination or the source name retained by
   ordinary reconstruction. The receiving load names that same session.
-- **Its own credential.** The driver dials as an operator principal and never
-  as the agent, and a driver that cannot present that credential has no
-  business this contract recognizes.
+- **No credential of its own.** The driver writes to its standard output and dials
+  nothing, so it presents no credential and mints none. The credential at the door is
+  that of whoever carries the stream there: the operator's, as root, until the door goes.
+  The door still refuses the agent's own credential, per section 4.
 
 ## 4. What state owes
 
