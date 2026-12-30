@@ -81,19 +81,22 @@ config (`weaver-admin-Spec` section 4). The path unit's `PathExists=`, the servi
 `ConditionPathExists=` and its `--config` read one and the same path. So a start with no
 config is skipped and does not fail.
 
-**admin-con's service has two lines more:**
+**admin-con's service has three lines more:**
 
 - **`KillMode=mixed`**: a stop signals admin-con alone. It is the one that knows whether
   a verb is under way, and it decides how long to wait, within its grace.
 - **`TimeoutStopSec=1140`**: the default grace and 60 seconds, so that systemd never
   cuts the grace short.
+- **`Environment=PATH=`**: from the time when admin-con ran sudo and found it by `PATH`.
+  It runs no program today, and the line stayed as it was.
 
 **The connectors' units close nothing that the agent needs open**: no new privileges
 denied, no smaller set of root's capabilities, no filter of system calls, no private or
 read-only view of the files, and no `Limit...=` of any kind.
 `weaver-admin-operator-contract` section 2 asks that of whoever starts admin. That was
-admin-con until the `weaver-admin` service took its place, and admin-con starts no
-program for admin today. The units stay as they are until that section says otherwise.
+admin-con until the `weaver-admin` service took its place, and by section 8 of that
+contract the duty is the service's now. The connectors' units are as they were. To close
+more in them is an act of its own.
 
 **The names keep `weaver-web`** in the units and in `/opt/weaver-web` and
 `/etc/weaver-web`: the move changes no name, account or folder.
