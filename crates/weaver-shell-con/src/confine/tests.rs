@@ -221,6 +221,7 @@ fn only_the_configs_files_may_be_started() {
 /// Perturbation: grant the store or the socket's folder in `shared_rules`, and
 /// the request opens it.
 #[test]
+#[ignore = "a kernel instrument: needs Landlock ABI 9, the floor of shell-con"]
 fn a_requests_domain_grants_nothing_beneath_the_store_or_the_sockets_folder() {
     use std::io::ErrorKind::PermissionDenied;
     let scratch = crate::scratch::Folder::new("domain");
