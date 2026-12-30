@@ -401,7 +401,9 @@ async fn a_stop_against_a_server_that_stopped_reading_returns_within_the_grace()
 /// (#989): under `hold` with a full buffer an `unload` ends only once the
 /// service may drop a line, so the wait would last the whole grace. The
 /// `taken` goes out before the verb has ended, and an ask that comes in the
-/// wait is answered `not_started`. Perturbation: wait for the verb alone.
+/// wait is answered `not_started`, a `trace_full` and a transfer among them,
+/// which begin with no place in the queue. Perturbations: wait for the verb
+/// alone; hand a `trace_full`, or a transfer, on as before the stop.
 #[tokio::test]
 async fn a_stop_that_waits_for_a_verb_still_reports_what_the_server_stored() {
     use super::fake_service::{Act, Script};
@@ -473,6 +475,26 @@ async fn a_stop_that_waits_for_a_verb_still_reports_what_the_server_stored() {
         n: 1,
     };
     write.write_all(&ask(2, "show")).await.unwrap();
+    let full = ToClient::TraceFull {
+        id: 3,
+        on_full: None,
+        buffer: Some(1 << 20),
+    };
+    write.write_all(&send(full)).await.unwrap();
+    let transfer = ToClient::Transfer {
+        transfer: "tr-1".to_owned(),
+        ticket: "ticket".to_owned(),
+        described: Box::new(super::frames::Described {
+            agent: "karl".to_owned(),
+            agent_id: "ag-1".to_owned(),
+            replacement: false,
+            models: None,
+            bytes: 0,
+            laying: None,
+            ssh_keys: Vec::new(),
+        }),
+    };
+    write.write_all(&send(transfer)).await.unwrap();
     write.write_all(&send(stored)).await.unwrap();
     while !fake.with(|s| {
         s.feed_heard
@@ -484,16 +506,32 @@ async fn a_stop_that_waits_for_a_verb_still_reports_what_the_server_stored() {
     }
     release.notify_one();
     let mut answers = Vec::new();
+    let mut transfers = Vec::new();
     while let Line::Frame(line) = tokio::time::timeout(SOON, reader.next()).await.unwrap() {
-        if let FromClient::Verb { id, error, .. } = serde_json::from_str(&line).unwrap() {
-            answers.push((id, error.map(|e| e.kind.to_string())));
+        match serde_json::from_str(&line).unwrap() {
+            FromClient::Verb { id, error, .. } | FromClient::TraceFull { id, error, .. } => {
+                answers.push((id, error.map(|e| e.kind.to_string())));
+            }
+            FromClient::TransferDone {
+                transfer,
+                outcome,
+                reason,
+                ..
+            } => transfers.push((transfer, outcome, reason.unwrap())),
+            _ => {}
         }
     }
     answers.sort();
+    let not_started = Some(VerbFault::NOT_STARTED.to_owned());
     assert_eq!(
         answers,
-        [(1, None), (2, Some(VerbFault::NOT_STARTED.to_owned()))]
+        [(1, None), (2, not_started.clone()), (3, not_started)]
     );
+    let [(transfer, outcome, reason)] = &transfers[..] else {
+        panic!("one end of the one transfer: {transfers:?}");
+    };
+    assert_eq!((transfer.as_str(), outcome.as_str()), ("tr-1", "failed"));
+    assert!(reason.contains("stopping"), "{reason}");
     tokio::time::timeout(SOON, task)
         .await
         .unwrap()

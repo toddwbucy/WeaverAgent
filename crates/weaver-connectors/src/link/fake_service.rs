@@ -721,6 +721,25 @@ impl FakeService {
         });
     }
 
+    /// Another run of `verb` came and went while every opening was refused, and
+    /// none is refused from here: in one step, so no opening is answered between
+    /// the end before it and its own.
+    pub fn ended_since(&self, verb: &str) {
+        self.with(|s| {
+            s.ended = Some(Final::Ran(Ran {
+                run: draw(),
+                verb: verb.to_owned(),
+                started_ms: None,
+                elapsed_ms: None,
+                exit_code: 0,
+                answer: serde_json::json!({"kind": "valid"}),
+                stderr: String::new(),
+                stderr_cut: false,
+            }));
+            s.refuse = None;
+        });
+    }
+
     pub fn script(&self, script: Script) {
         self.with(|s| s.scripts.push_back(script));
     }

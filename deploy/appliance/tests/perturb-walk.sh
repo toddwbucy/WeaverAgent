@@ -370,8 +370,8 @@ finish@@the model step's place"
  "the models disk is handed over closed@@$F@@chown weaver-admincon:weaver-admincon -- \"\$R\$p\" && chmod 0755 -- \"\$R\$p\"@@chown weaver-admincon:weaver-admincon -- \"\$R\$p\" && chmod 0700 -- \"\$R\$p\"@@the place step's hand-over"
  "the models disk is handed to root@@$F@@chown weaver-admincon:weaver-admincon -- \"\$R\$p\" && chmod 0755 -- \"\$R\$p\"@@chown root:root -- \"\$R\$p\" && chmod 0755 -- \"\$R\$p\"@@the place step's hand-over"
  "the state disk is handed over too@@$F@@    if [ \"\$role\" = models ]; then
-        chown weaver-admincon@@    if :; then
-        chown weaver-admincon@@W5: the models disk's hand-over"
+        # Its label@@    if :; then
+        # Its label@@W5: the models disk's hand-over"
  "models_dir is not written@@$F@@facts = {\"local_address\": address, \"admin_socket\": socket, \"models_dir\": models}@@facts = {\"local_address\": address, \"admin_socket\": socket}@@W7: models_dir in admin-con's config"
  "models_dir names the default whatever the record@@$F@@\"\$m\" \"\$ADMIN_SOCKET\" \"\$models\"; rc=\$?@@\"\$m\" \"\$ADMIN_SOCKET\" /mnt/weaver/models; rc=\$?@@the typed place"
  "models_dir is written unquoted@@$F@@% (k, v) for k, v in facts.items())@@% (k, v) for k, v in facts.items()).replace(chr(34), \"\")@@today's admin-con on models_dir"
@@ -395,6 +395,7 @@ if \"models_dir\" not in doc: facts[\"models_dir\"] = models@@W7: a config adopt
  "the disk is not read again before the erase@@$F@@[ \"\${D_SERIAL[\$j]}\" != \"\$serial\" ]@@false@@W4: a disk not as it was shown is not erased"
  "a disk whose partitions changed is erased@@$F@@ || [ \"\${D_DETAIL[\$j]}\" != \"\$detail\" ]@@@@W4: a disk whose partitions changed since it was shown is not erased"
  "a stopped hand-over is chosen again@@$F@@    if { [ -n \"\$f\" ] || [ -n \"\$u\" ]; } && [ -n \"\$p\" ] && fstab_has \"\$role\" \"\$p\" && mounted_here \"\$role\" \"\$p\"; then@@    if false; then@@W5: the next run finishes the hand-over"
+ "a models place is handed over with no label@@$F@@            chown root:root -- \"\$R\$p\" \\@@            true \\@@W5: the next run labels the recorded place too"
  "the models disk is not labelled@@$F@@            restorecon -R -- \"\$R\$p\" 2>>\"\$LOGS/places.log\" \\@@            true \\@@W5: a models disk that takes no label"
  "the models disk is labelled with SELinux off@@$F@@        if [ -e \"\$R/sys/fs/selinux/enforce\" ]; then@@        if true; then@@W5: a label with SELinux off"
  "a models place not handed over is taken as done@@$F@@        && { [ \"\$role\" != models ] || handed_over \"\$p\"; }@@        && true@@W5: a models place recorded and bound but not handed over"
