@@ -261,6 +261,10 @@ fn a_replays_line_is_judged_before_its_grant() {
         with(r#""frames":1"#, r#""frames":257"#),
         with(r#""bytes":"#, r#""bytes":67108865,"was":"#),
         with(r#""readout":false"#, r#""readout":0"#),
+        with(
+            r#"{"readout":false,"surprisal":true,"field":4}"#,
+            "[false,true,4]",
+        ),
         format!(r#"{{"replay":{{{good}}}}}"#),
         format!(r#"{{"replay":{{{good},"principal":{{"kind":"nobody"}}}}}}"#),
     ];
@@ -454,13 +458,15 @@ fn a_series_past_its_bound_is_cut() {
 /// final line comes in place of the `fed`, whether the connector is to send a
 /// line, is inside a frame or has just sent one, and the connection closes.
 ///
-/// Perturbation: look at the run only between frames, and the row waits for
-/// its frame's bound and reads `ask_malformed`.
+/// Perturbations: look at the run only between frames, and the row waits for
+/// its frame's bound and reads `ask_malformed`; or let the feed wait on for a
+/// frame past the root program's end, and the answer comes that much later.
 #[test]
 fn an_early_answer_stands_in_for_the_fed() {
     for (n, sends) in ["nothing", "a line", "a frame"].into_iter().enumerate() {
         let fx = fixture_with(&format!("replay-early-{n}"), |service| {
             service.timing.frame = Duration::from_secs(8);
+            service.timing.feed = Duration::from_secs(8);
         });
         fx.put("granted", "replay\n");
         fx.put(
