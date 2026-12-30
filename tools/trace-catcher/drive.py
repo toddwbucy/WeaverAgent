@@ -218,9 +218,13 @@ def steps(args, run, sums):
     "back" or a take-down part, so a failure runs the take-down of what was laid."""
     t, k = args.target or "<target>", args.key or "<key>"
     q = shlex.quote
+    # Each agent's root names the stand-in driver's folder, since the machine
+    # has no driver of its own (standins.py).
     agents = [
         f"{PREFIX}/deploy/create-agent.sh {a} --artifact {PLACEHOLDER} "
-        f"--sha256 {PLACEHOLDER_SHA} --file-type bf16 --spu {STUB} --apply"
+        f"--sha256 {PLACEHOLDER_SHA} --file-type bf16 --spu {STUB} --apply && "
+        f"echo {standins.DRIVER_FOLDER} | sudo tee /etc/weaver/admin/{a}/driver-folder >/dev/null && "
+        f"sudo chmod 0644 /etc/weaver/admin/{a}/driver-folder"
         for a in AGENTS]
     ids = " ".join(q(i) for i in args.ids)
     rows = (f"set -o pipefail; cd {run} && sudo python3 -I catcher/live.py --out fixtures "
@@ -265,7 +269,7 @@ def nothing_stands_step(root="/"):
     of a stack this run never installed."""
     places = ["/etc/weaver/stack", "/etc/weaver/admin", *(f"{PREFIX}/{p}" for p in
               ("bin", "lib", "deploy")), STUB, *standins.PLACES.values(),
-              dropin.path()]
+              standins.DRIVER_FOLDER, dropin.path()]
     places = [os.path.join(root, p.lstrip("/")) for p in places]
     return ("for p in " + " ".join(shlex.quote(p) for p in places) + "; do "
             "if [ -e \"$p\" ] || [ -L \"$p\" ]; then echo \"$p stands on the target "
