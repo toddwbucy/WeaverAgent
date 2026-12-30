@@ -460,7 +460,7 @@ if \"models_dir\" not in doc: facts[\"models_dir\"] = models@@W7: a config adopt
     for p in@@W7: a record of a command not yet in its own session"
  "an earlier walk's record goes while its process stands@@$F@@    end_children
     for p in@@    end_children; rm -f -- \"\$CHILDREN\"/*
-    for p in@@W7: the record is kept while its process stands"
+    for p in@@W7: the record of a process that stands"
  "a config past 64 KiB is read@@$F@@if len(b) > 65536:@@if False:@@W7: a config in the exchange past 64 KiB is not laid"
  "a name is read by its spelling, not its parsed name@@$F@@any(k in doc for k in (\"key\", \"local_address\", \"admin_socket\", \"models_dir\"))@@any(l.split(\"=\")[0].strip() in (\"key\", \"local_address\", \"admin_socket\", \"models_dir\") for l in text.splitlines())@@W7: a config adopt wrote with a quoted key of its own is not laid"
  "the box facts are written after the document@@$F@@        f.write(head + text)@@        f.write(text + head)@@the box facts of a config ending in a table"
