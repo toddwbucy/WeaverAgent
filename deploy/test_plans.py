@@ -1941,7 +1941,7 @@ class PlanTests(unittest.TestCase):
                      "VISUDO_FAIL", "DROP_FAIL", "UUTILS_TEST", "SUDO_VERSION", "TEE_FAIL", "LOADED_AGENTS", "LOADED_LATER", "CONNECTOR_GROUPS", "UNITS", "UNITS_FAIL", "FIXTURE_ACCOUNT_UID",
                      "COLLISION_GROUP", "KEEP_ALIVE", "TRACE_GROUP_AS", "GROUP_WRITES",
                      "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED", "INSTALL_LOOP_ANSWER", "LAY_SCHEMA_ANSWER", "LAY_SCHEMA_BUSY",
-                     "KEEP_CGROUP", "SHOW_ANSWER", "FIXTURE_ACCOUNT_FOR", "FIXTURE_SKEL_LINK", "SETQUOTA_FAIL", "SETQUOTA_HOLD", "USERADD_FAIL", "STAND_IN_LEAF", "ENGINE_BUILD", "NO_ENGINE_MESSAGE",
+                     "KEEP_CGROUP", "SLOW_END", "SHOW_ANSWER", "FIXTURE_ACCOUNT_FOR", "FIXTURE_SKEL_LINK", "SETQUOTA_FAIL", "SETQUOTA_HOLD", "USERADD_FAIL", "STAND_IN_LEAF", "ENGINE_BUILD", "NO_ENGINE_MESSAGE",
                      "LDD_MISSING", "CUDA_LIB_DIR", "DECOY_ENGINE", "LDD_ELSEWHERE", "LDD_STATIC",
                      "CMAKE_DISABLE_FIND_PACKAGE_OpenSSL", "STALE_ENGINE",
                      "BOX_PASSWD", "BOX_GROUP", "EXTRA_PASSWD", "STANDING_PASSWD", "GATECON_GROUPS", "ADMINCON_GROUPS",
@@ -5341,7 +5341,10 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         process standing in for the run's constituents, lists it in the agent's
         cgroup beneath the agent's scope under a stand-in cgroup mount, `show`
         names it, `unload` ends it and removes the cgroup unless KEEP_ALIVE is
-        set (or, for the cgroup, KEEP_CGROUP)."""
+        set (or, for the cgroup, KEEP_CGROUP). It answers once the process has
+        ended, as admin does, which waits for the empty cgroup: a process just
+        signalled still reads as running for some milliseconds. SLOW_END makes
+        the process take a while to end."""
         # verify-load.sh probes its drop as nobody before anything loads
         # (#590), which the double answers only under ALLOW_APPLY_CHECKS.
         self.env.update(FIXTURE_UID="0", FIXTURE_ACCOUNT_UID=str(os.getuid()), ALLOW_APPLY_CHECKS="1")
@@ -5361,7 +5364,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         stub.write_text(f"""#!/bin/sh
 case "$1" in
   validate) echo '{{"kind":"validated"}}' ;;
-  load) sleep 300 >/dev/null 2>&1 &
+  load) if [ -n "$SLOW_END" ]; then
+          /bin/sh -c 'trap "sleep 0.5; exit 0" TERM; while :; do sleep 0.1; done' >/dev/null 2>&1 &
+        else sleep 300 >/dev/null 2>&1 & fi
         echo $! > {state}/pid
         mkdir -p {agent_cgroup}/constituents {agent_cgroup}/worker/run
         [ -n "$MISPLACED" ] || echo $! > {agent_cgroup}/${{STAND_IN_LEAF:-constituents}}/cgroup.procs
@@ -5370,7 +5375,13 @@ case "$1" in
           echo "{{\\"kind\\":\\"state\\",\\"state\\":\\"idle\\",\\"constituents\\":[$(cat {state}/pid)]}}"
         else echo '{{"kind":"state","state":"unloaded"}}'; fi ;;
   unload) if [ -f {state}/pid ]; then
-            [ -n "$KEEP_ALIVE" ] || kill $(cat {state}/pid)
+            if [ -z "$KEEP_ALIVE" ]; then
+              pid=$(cat {state}/pid); kill "$pid"; looks=0
+              while [ "$looks" -lt 500 ]; do
+                case $(cat "/proc/$pid/stat" 2>/dev/null) in ''|*') Z '*) break ;; esac
+                sleep 0.02; looks=$((looks + 1))
+              done
+            fi
             cp {state}/pid {state}/last; rm {state}/pid
           fi
           [ -n "$KEEP_ALIVE$KEEP_CGROUP" ] || rm -rf {agent_cgroup}
@@ -5919,6 +5930,19 @@ esac
             self.env.pop("KEEP_ALIVE", None)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn("outlived the unload", result.stderr)
+
+    def test_verify_load_passes_a_run_whose_process_is_slow_to_end(self):
+        # The unload answers once the run's processes have ended, so the look
+        # after it meets none, however long one took. Perturbation: drop the
+        # stand-in's wait, and the process still reads as running at the look.
+        state = self.verify_fixture()
+        self.env["SLOW_END"] = "1"
+        try:
+            result = self.run_script("verify-load.sh", "m1")
+        finally:
+            self.end_stand_in(state)
+        self.assertEqual(result.returncode, 0, result.stderr + result.stdout)
+        self.assertIn("every constituent gone", result.stdout)
 
     def test_the_territory_is_passage_for_the_member_and_holds_no_trace(self):
         # The operator's ruling of 2026-10-02 (#28) as refined on #56 and by the
