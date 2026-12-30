@@ -17129,9 +17129,7 @@ class SelinuxModuleTests(unittest.TestCase):
         """**What `restorecon` is run over is what weaver.fc labels**
         (`weaver-admin-Spec` section 12): every pattern lies under a path of
         SELINUX_PATHS, and every such path is matched by a pattern, but for
-        the models mount /mnt/weaver/models, labelled by its mount option
-        later, and the general `/run/weaver-.*`, which names no folder to
-        walk. The engine's libraries are listed though Fedora's own policy
+        the general `/run/weaver-.*`, which names no folder to walk. The engine's libraries are listed though Fedora's own policy
         labels them: on 2026-12-29 an install left them with the label of a
         temporary folder. Perturbations: drop /srv/weaver-state, or
         /opt/weaver/lib, from SELINUX_PATHS."""
@@ -17139,17 +17137,16 @@ class SelinuxModuleTests(unittest.TestCase):
         self.assertIn("/opt/weaver/lib", listed)
         listed.remove("/opt/weaver/lib")
         patterns = [p for p, _ in self.fc()]
-        apart = ("/mnt/weaver/models(/.*)?", "/run/weaver-.*")
-        for pattern in apart:
-            self.assertIn(pattern, patterns)
+        apart = "/run/weaver-.*"
+        self.assertIn(apart, patterns)
         for pattern in patterns:
-            if pattern in apart: continue
+            if pattern == apart: continue
             leading = pattern.replace("\\.", ".")
             self.assertTrue(any(leading == p or leading.startswith((p + "/", p + "(")) for p in listed),
                             f"weaver.fc's {pattern} is under no path of SELINUX_PATHS")
         for path in listed:
             self.assertTrue(any(re.fullmatch(p, path) or re.fullmatch(p, path + "/x")
-                                or p.replace("\\.", ".").startswith(path + "/") for p in patterns if p != apart[0]),
+                                or p.replace("\\.", ".").startswith(path + "/") for p in patterns),
                             f"{path} is labelled by no line of weaver.fc")
 
     def test_every_start_that_the_code_names_has_its_rule(self):

@@ -32,7 +32,7 @@ SELINUX_DEVEL=${WEAVER_SELINUX_DEVEL:-/usr/share/selinux/devel}
 # restorecon takes it. SelinuxModuleTests holds the two lists equal, but for
 # /opt/weaver/lib, which Fedora's own policy labels: a library placed from a
 # temporary folder keeps that folder's label until it is put right.
-SELINUX_PATHS="/opt/weaver/bin /opt/weaver/lib /opt/weaver-web/bin /etc/weaver /var/lib/weaver-agent /mnt/weaver/state /srv/weaver-state /run/weaver.run /run/weaver-admin.sock /srv/weaver-models"
+SELINUX_PATHS="/opt/weaver/bin /opt/weaver/lib /opt/weaver-web/bin /etc/weaver /var/lib/weaver-agent /mnt/weaver/state /srv/weaver-state /run/weaver.run /run/weaver-admin.sock /mnt/weaver/models /srv/weaver-models"
 
 SELINUX_FS=/sys/fs/selinux
 # The digest of the module this run built. Unset where it was carried, whose

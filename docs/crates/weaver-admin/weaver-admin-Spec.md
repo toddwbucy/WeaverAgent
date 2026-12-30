@@ -7097,8 +7097,12 @@ The labels follow these rules.
   the old label. The making of an agent runs it on the agent's folder, and
   on the folder that one stands in, alone: a new disk's top folder holds no label.
 - A state drive from another VM gets `restorecon` once at its adoption.
-- **Specified, not yet built:** the models drive takes one label as a mount option, and
-  so does a tmpfs, whose new files take its label.
+- The appliance's setup runs it on the models drive as it hands that drive to
+  admin-con's account, and what is written into a folder takes the folder's label. A
+  mount option would do the same for a drive, but a folder bound at the place takes
+  none, and a drive whose option names a type the loaded policy lacks does not mount.
+- **Specified, not yet built:** a tmpfs takes its label as a mount option, and its new
+  files take it.
 
 ### 12.5 People and domains
 
