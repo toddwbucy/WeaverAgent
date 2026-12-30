@@ -1669,7 +1669,8 @@ this door lands on top of a restored save point**: every one retires the declare
 session first, and what a reset left standing is the builder's to project
 (`weaver-analysis-state-contract`). The lines that a play-on lands over its save point
 come to a serving member through its worker, before the gate opens
-(`weaver-admin-operator-contract` section 8.21.1), and never by this door. What is new is the door's standing and its judgment, and both are
+(`weaver-admin-operator-contract` section 8.21.1), and never by this door. What is
+new is the door's standing and its judgment, and both are
 conditioned facts: the member binds the preload name only where the party that stands it
 names one, and that party names it under a diagnostic binding alone, the record restore
 of issue
