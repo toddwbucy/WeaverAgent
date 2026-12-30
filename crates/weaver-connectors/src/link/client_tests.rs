@@ -3,16 +3,19 @@
 //! misbehave. No agent is reached: the gate is a `UnixListener` in a
 //! temporary directory speaking the gate's line shapes.
 
-use super::client::{Backoff, Connect, Incoming, Link};
+use super::client::{Backoff, Connect, Connection, Incoming, Link};
+use super::entries::Entries;
 pub(super) use super::fake_server::FakeServer;
-use super::frames::{FromClient, Plane, ToClient};
+use super::frames::{FromClient, Line, LineReader, Plane, Position, ToClient, WireBytes};
 use super::gate_con::{self, GateConConfig};
 pub use super::gate_con_rig::*;
 use super::tests::SOON;
 use crate::adapters::gate::{self, GateError};
+use crate::traceview::TraceEvent;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
-use tokio::io::AsyncWriteExt;
+use tokio::io::{AsyncRead, AsyncWriteExt};
+use tokio::sync::mpsc::error::TrySendError;
 
 /// **The gate's request line bound is 48,894 octets**, the organ
 /// envelope's capacity beside the dialer's 16 groups (`weaver-gate-Spec`
@@ -559,4 +562,264 @@ async fn a_connector_dials_from_its_local_address() {
         drop(stream);
         let _ = tokio::time::timeout(SOON, dialing).await;
     }
+}
+
+/// The bytes of a large frame here: more than the path to a peer that does
+/// not read can hold, so the writer is still on it.
+const LARGE: usize = 3 * 1024 * 1024;
+
+fn part(n: u64) -> FromClient {
+    FromClient::Feed {
+        instance: "a1".into(),
+        n,
+        part: 0,
+        parts: 1,
+        conn: 1,
+        bytes: WireBytes("A".repeat(LARGE)),
+    }
+}
+
+fn event(seq: u64) -> FromClient {
+    FromClient::Event {
+        position: Position {
+            generation: "g".into(),
+            offset: seq,
+            digest: String::new(),
+        },
+        replayed: true,
+        event: TraceEvent {
+            seq,
+            mark: None,
+            run: None,
+            turn: None,
+            kind: None,
+            raw: "A".repeat(LARGE).into(),
+            replayed: false,
+        },
+    }
+}
+
+fn small(id: u64) -> FromClient {
+    FromClient::Turn {
+        id,
+        close: None,
+        error: None,
+    }
+}
+
+/// A connection to a peer that reads only when the test does. Its cadence
+/// is far past [`SOON`], so whatever ends within `SOON` did not end on it.
+async fn quiet_peer() -> (Connection, LineReader<impl AsyncRead + Unpin>, impl Sized) {
+    peer_with(60).await
+}
+
+async fn peer_with(cadence: u64) -> (Connection, LineReader<impl AsyncRead + Unpin>, impl Sized) {
+    let server = FakeServer::start().await;
+    let link = Link::new(server.link(Plane::Admin)).unwrap();
+    let hello = FromClient::Hello {
+        agent: "karl".into(),
+        plane: Plane::Admin,
+        tail: None,
+        ceiling: None,
+        door: None,
+        no_transfer: None,
+        uid: None,
+        capabilities: None,
+    };
+    let ((reader, write), attempt) = tokio::join!(
+        server.admit_with(cadence, Some(64 * 1024)),
+        link.connect(hello)
+    );
+    let Connect::Admitted(conn) = attempt else {
+        panic!("admitted by the fake server");
+    };
+    (conn, reader, write)
+}
+
+/// The next `count` frames the peer reads, each by its name.
+async fn taken(reader: &mut LineReader<impl AsyncRead + Unpin>, count: usize) -> Vec<String> {
+    let read = async {
+        let mut names = Vec::new();
+        while names.len() < count {
+            let Line::Frame(line) = reader.next().await else {
+                panic!("the connection ended after {names:?}");
+            };
+            names.push(match serde_json::from_str::<FromClient>(&line).unwrap() {
+                FromClient::Feed { n, .. } => format!("feed {n}"),
+                FromClient::Event { event, .. } => format!("event {}", event.seq),
+                FromClient::Turn { id, .. } => format!("turn {id}"),
+                FromClient::Entry { .. } => "entry".to_owned(),
+                FromClient::FeedInstance { .. } => "instance".to_owned(),
+                other => panic!("an unlooked-for frame: {other:?}"),
+            });
+        }
+        names
+    };
+    tokio::time::timeout(SOON, read)
+        .await
+        .expect("the frames arrive")
+}
+
+/// **A small frame waits behind one large frame and not behind every large
+/// frame asked before it** (Spec 5, rule 10): the peer reads nothing while
+/// large sends of both kinds are asked, each polled once, and then a small
+/// one. What the peer then finds ahead of the small one is the first large
+/// frame alone. The raw path keeps the same rule.
+///
+/// Perturbation: queue a large frame without the permit, and every one of
+/// them is ahead of the small one.
+#[tokio::test]
+async fn a_small_frame_waits_behind_one_large_frame() {
+    let (conn, mut reader, _write) = quiet_peer().await;
+    let beside = conn.sender().unwrap();
+    conn.send(part(0)).await.unwrap();
+    let mut waiting = Vec::new();
+    for frame in [event(1), part(2), event(3)] {
+        let mut send = Box::pin(conn.send(frame));
+        let _ = futures::poll!(send.as_mut());
+        waiting.push(send);
+    }
+    let mut raw = Box::pin(beside.send(part(4)));
+    let _ = futures::poll!(raw.as_mut());
+    let refused = beside.try_send(part(5));
+    conn.send(small(9)).await.unwrap();
+
+    assert_eq!(taken(&mut reader, 2).await, ["feed 0", "turn 9"]);
+    assert!(
+        matches!(refused, Err(TrySendError::Full(_))),
+        "a large frame was taken beside another"
+    );
+    let (sent, raw, rest) = tokio::join!(
+        futures::future::join_all(waiting),
+        raw,
+        taken(&mut reader, 4)
+    );
+    assert!(sent.iter().all(Result::is_ok), "{sent:?}");
+    assert!(raw.is_ok());
+    assert_eq!(rest, ["event 1", "feed 2", "event 3", "feed 4"]);
+    // A close waits for every holder of the write path.
+    drop(beside);
+    conn.close().await;
+}
+
+/// **Frames sent one after another arrive in that order**, large and small:
+/// there is one queue, and no frame overtakes the one before it.
+///
+/// Perturbation: queue a large frame from a task of its own and answer at
+/// once, and a small one passes it.
+#[tokio::test]
+async fn large_and_small_frames_arrive_in_the_order_sent() {
+    let (conn, mut reader, _write) = quiet_peer().await;
+    let sends = async {
+        for frame in [part(1), small(2), event(3), small(4)] {
+            conn.send(frame).await.unwrap();
+        }
+    };
+    let ((), names) = tokio::join!(sends, taken(&mut reader, 4));
+    assert_eq!(names, ["feed 1", "turn 2", "event 3", "turn 4"]);
+    conn.close().await;
+}
+
+/// **A large send that waits for the permit ends with the writer**: with the
+/// writer's reason where the peer goes, and at once where the writer is
+/// aborted by a close. Neither waits out the cadence, and the permit is
+/// closed.
+///
+/// Perturbation: leave the permit open at the writer's end, and the
+/// assertion that it is closed fails. The send itself still ends, since the
+/// writer's end gives the permit back and drops the queue.
+#[tokio::test]
+async fn a_large_send_waiting_for_the_permit_ends_with_the_writer() {
+    let (conn, reader, write) = quiet_peer().await;
+    let beside = conn.sender().unwrap();
+    conn.send(part(0)).await.unwrap();
+    let mut waiting = Box::pin(conn.send(part(1)));
+    assert!(futures::poll!(waiting.as_mut()).is_pending());
+    drop((reader, write));
+    let why = tokio::time::timeout(SOON, waiting)
+        .await
+        .expect("the waiting send ends when the peer goes")
+        .unwrap_err();
+    assert!(why.contains("writing to the server"), "{why}");
+    assert!(beside.permit_closed());
+    conn.close().await;
+
+    let (conn, _reader, _write) = quiet_peer().await;
+    let beside = conn.sender().unwrap();
+    conn.send(part(0)).await.unwrap();
+    let mut waiting = Box::pin(beside.send(part(1)));
+    assert!(futures::poll!(waiting.as_mut()).is_pending());
+    conn.close_within(Duration::ZERO).await;
+    let sent = tokio::time::timeout(SOON, waiting)
+        .await
+        .expect("the waiting send ends when the writer is aborted");
+    assert!(sent.is_err());
+    assert!(beside.permit_closed());
+}
+
+/// **A large send waits past the cadence for its turn while the writer goes
+/// on**: two writes stand before it, each inside the cadence and the two
+/// together past it, and the connection lives.
+///
+/// Perturbation: hold the wait for the permit to the cadence.
+#[tokio::test]
+async fn a_large_sends_turn_may_come_after_the_cadence() {
+    const CADENCE: u64 = 4;
+    let (conn, mut reader, _write) = peer_with(CADENCE).await;
+    // A long frame of a kind that takes no permit.
+    let long = FromClient::FeedInstance {
+        instance: "A".repeat(LARGE),
+    };
+    conn.send(long).await.unwrap();
+    conn.send(part(2)).await.unwrap();
+    let asked = tokio::time::Instant::now();
+    let slow = async {
+        let mut names = Vec::new();
+        for _ in 0..2 {
+            tokio::time::sleep(Duration::from_secs(CADENCE) * 3 / 5).await;
+            names.append(&mut taken(&mut reader, 1).await);
+        }
+        (names, reader)
+    };
+    let send = async {
+        let sent = conn.send(part(3)).await;
+        (sent, asked.elapsed())
+    };
+    let ((sent, waited), (names, _reader)) = tokio::join!(send, slow);
+    sent.expect("the writer went on writing");
+    assert!(waited > Duration::from_secs(CADENCE), "{waited:?}");
+    assert_eq!(names, ["instance", "feed 2"]);
+}
+
+/// **Small frames are queued while a large one waits**: the gate plane's
+/// answers, a task's beside the connection, and the entries' pump. They all
+/// pass the large frame that is still waiting.
+///
+/// Perturbation: take the permit for every kind, and the small sends do not
+/// return.
+#[tokio::test]
+async fn small_frames_are_queued_while_a_large_one_waits() {
+    let (mut conn, mut reader, _write) = quiet_peer().await;
+    let entries = Entries::new("admin-con");
+    conn.carry(entries.clone());
+    let beside = conn.sender().unwrap();
+    conn.send(part(0)).await.unwrap();
+    let mut waiting = Box::pin(conn.send(part(1)));
+    assert!(futures::poll!(waiting.as_mut()).is_pending());
+    tokio::time::timeout(SOON, async {
+        conn.send(small(2)).await.unwrap();
+        beside.send(small(3)).await.unwrap();
+    })
+    .await
+    .expect("small frames are queued beside a waiting large one");
+    entries.failure("a_test", "an entry met while a large frame waits");
+    assert_eq!(
+        taken(&mut reader, 4).await,
+        ["feed 0", "turn 2", "turn 3", "entry"]
+    );
+    let (sent, rest) = tokio::join!(waiting, taken(&mut reader, 1));
+    sent.unwrap();
+    assert_eq!(rest, ["feed 1"]);
+    drop(beside);
+    conn.close().await;
 }

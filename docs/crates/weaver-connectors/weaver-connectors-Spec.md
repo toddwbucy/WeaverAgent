@@ -160,8 +160,9 @@ library of the lock file fetched, since one of them reads the whole graph offlin
 
 ## 5. What changed since the packages came
 
-These nine rules go beyond `weaver-web-Spec`, or say what it left open (#989). None changes
-a word that a connector and the server speak.
+These ten rules go beyond `weaver-web-Spec`, or say what it left open (#989, and
+toddwbucy/WeaverWeb#11 for the tenth). None changes a word that a connector and the server
+speak.
 
 1. **A dial that is not admitted reads the config and the key again before the next one**,
    whatever ended it. A server that refuses the connector's certificate in the handshake
@@ -197,3 +198,14 @@ a word that a connector and the server speak.
    7.11). No socket stays readable for as long as that takes, so the drain is written over
    a trait of the feed's source, and the test gives it a source whose read is always
    ready. Both of the drain's loops must end at the bound. It changes no behaviour.
+10. **The writer's queue holds at most one large frame**, counting the one being written
+    (`weaver-web-Spec` section 7.2). A large frame is an `event` or a `feed`, judged by its
+    kind and never by its length. A trace frame can be near 4 MiB, so a queue of sixteen
+    could hold a verb's answer past its deadline on a slow line. The order of all frames
+    is unchanged, since an answer must not overtake the trace that stands before it. The
+    wait for a large frame's turn has no bound of its own: the writer holds each write to
+    the cadence, and its end ends the wait at once. So in the replay an answer waits behind
+    at most the large frame being written and one more that admin-con's loop had in hand,
+    besides the small frames queued and what the socket holds unsent. The second one is
+    there since that loop reads no ask while a send waits. What goes ahead of an answer by
+    the trace's order is not bounded by this rule.
