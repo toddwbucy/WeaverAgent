@@ -430,6 +430,31 @@ fn a_failed_save_leaves_the_store_and_the_modes_as_they_were() {
     assert_count(&store, &at);
 }
 
+/// A failed save takes back what is new and leaves a content it wrote in the
+/// place of a cut one, since an earlier list names it. Perturbation: take that
+/// one back too, and the earlier list has no content.
+#[test]
+fn a_failed_save_leaves_a_content_it_mended() {
+    let (from, to, at) = (Folder::new("from"), Folder::new("to"), Folder::new("store"));
+    put(&from.0, "a", &[1; 5000]);
+    put(&from.0, "b", &[2; 5000]);
+    let mut store = opened(&at, AMPLE);
+    let saved = store.save(&from.fd(), far()).unwrap();
+    let content = |bytes: &[u8]| at.0.join("files").join(Sha::of(bytes).to_string());
+    fs::write(content(&[1; 5000]), b"cut").unwrap();
+    put(&from.0, "c", &[3; 6000]);
+
+    // Room for both contents, and none for the list after them.
+    let mut store = opened(&at, AMPLE);
+    store.limit = store.held + 11_000;
+    let failure = store.save(&from.fd(), far()).unwrap_err();
+    assert_eq!(failure.word, Word::StoreFull, "{failure:?}");
+    assert_eq!(fs::read(content(&[1; 5000])).unwrap(), [1; 5000]);
+    assert!(!content(&[3; 6000]).exists());
+    assert_count(&store, &at);
+    store.lay(&to.fd(), saved.list, far()).unwrap();
+}
+
 /// The clock is read between the blocks of one file, so a file far larger than
 /// the time allows ends the save while it is being read. Perturbation: drop
 /// the clock's read from `pieces`, and the save reads all of it first.
