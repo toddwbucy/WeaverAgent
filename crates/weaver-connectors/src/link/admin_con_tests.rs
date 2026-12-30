@@ -151,7 +151,7 @@ async fn an_admin_con_config_that_is_not_trusted_is_refused_at_start() {
     assert!(refused(&big).contains("backfill_bytes"));
 }
 
-/// **An ask during the replay waits behind at most one frame, never a
+/// **An ask during the replay waits behind a few frames, never a
 /// step, and behind no more than the link's unsent bound**: a fake server
 /// with a small receive buffer reads the replay slowly, a millisecond every
 /// four lines, so a megabyte of records, the step a reader might batch,
@@ -159,7 +159,7 @@ async fn an_admin_con_config_that_is_not_trusted_is_refused_at_start() {
 /// `show` once the replay is under way. The answer comes back within a
 /// tenth of such a step and inside that deadline.
 #[tokio::test]
-async fn an_ask_during_the_replay_waits_behind_one_frame_not_a_step() {
+async fn an_ask_during_the_replay_does_not_wait_behind_a_step() {
     let server = FakeServer::start().await;
     let trace = Trace::new();
     let mut body = String::new();

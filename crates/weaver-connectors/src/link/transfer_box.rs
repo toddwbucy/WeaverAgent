@@ -30,7 +30,7 @@ use std::time::Duration;
 use tokio::sync::mpsc;
 
 use crate::hugging_face::cache::{Cache, Hasher};
-use crate::link::client::{Link, LinkConfig};
+use crate::link::client::{FrameSender, Link, LinkConfig};
 use crate::link::dir_at::{Dir, Make};
 use crate::link::frames::{
     Described, FromClient, Refusal, TRANSFER_PROGRESS_SECS, TransferFile, no_transfer,
@@ -143,7 +143,7 @@ impl TransferSlot {
     /// `tx`, the connection's write path.
     pub async fn start(
         &self,
-        tx: mpsc::Sender<FromClient>,
+        tx: FrameSender,
         transfer: String,
         ticket: String,
         described: Described,
@@ -248,7 +248,7 @@ impl TransferSlot {
 /// full path refused is marked changed again** (#276's review), so a later
 /// tick sends the progress though no byte moved since. False where the
 /// path is closed, which ends the ticker.
-pub(crate) fn tick(progress: &Progress, tx: &mpsc::Sender<FromClient>, transfer: &str) -> bool {
+pub(crate) fn tick(progress: &Progress, tx: &FrameSender, transfer: &str) -> bool {
     let Some(files) = progress.take_changed() else {
         return true;
     };
@@ -769,7 +769,7 @@ mod tests {
     #[test]
     fn a_snapshot_the_full_path_refused_is_sent_at_a_later_tick() {
         let progress = Progress::default();
-        let (tx, mut rx) = mpsc::channel(1);
+        let (tx, mut rx) = FrameSender::detached(1);
         tx.try_send(FromClient::TransferProgress {
             transfer: "filler".to_owned(),
             files: Vec::new(),
@@ -778,11 +778,11 @@ mod tests {
         progress.set("b", 10, 3);
         assert!(tick(&progress, &tx, "tr-1"), "a full path ends nothing");
         assert!(matches!(
-            rx.try_recv(),
+            rx.try_recv().map(|queued| queued.frame),
             Ok(FromClient::TransferProgress { transfer, .. }) if transfer == "filler"
         ));
         assert!(tick(&progress, &tx, "tr-1"));
-        match rx.try_recv() {
+        match rx.try_recv().map(|queued| queued.frame) {
             Ok(FromClient::TransferProgress { transfer, files }) => {
                 assert_eq!(transfer, "tr-1");
                 assert_eq!(

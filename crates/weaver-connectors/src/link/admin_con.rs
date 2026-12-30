@@ -139,7 +139,7 @@ struct TraceFullAsk {
 /// confirmed and asks again at the next opening.
 fn trace_full_worker<I: Invoker>(
     invoker: Arc<I>,
-    tx: tokio::sync::mpsc::Sender<FromClient>,
+    tx: client::FrameSender,
 ) -> (tokio::sync::mpsc::Sender<TraceFullAsk>, TraceFullWorker) {
     let (asks, mut taken) = tokio::sync::mpsc::channel::<TraceFullAsk>(TRACE_FULL_WAITING);
     let worker = tokio::spawn(async move {
@@ -2726,8 +2726,10 @@ async fn relay<I: Invoker>(
     );
     // **The replay's frames wait here and go out one at a time**, the
     // connection read and any ask served between each (Spec 7.2), so an ask
-    // waits behind at most one frame and never behind a whole step, which
-    // on a slow link could outlast the admission `show`'s deadline. The
+    // never waits behind a whole step, which on a slow link could outlast
+    // the admission `show`'s deadline. Its answer waits behind at most the
+    // large frame being written and the one more this loop had in hand,
+    // since no ask is read while a send waits (`client::FrameSender`). The
     // frame that ends the replay is the last one queued.
     let mut outbox: VecDeque<Out> = VecDeque::new();
     // **A closed door's hello has no replay**: the server takes `caught_up`
@@ -3130,8 +3132,8 @@ async fn relay<I: Invoker>(
         if replaying {
             // **The connection is read before every frame, the first
             // included**, so a `show` the server asked is served before the
-            // next frame and waits behind at most the one being sent, and
-            // the server's acknowledgements never back up behind the replay.
+            // next frame, and the server's acknowledgements never back up
+            // behind the replay.
             if let Some(end) =
                 take_incoming(conn, &mut queue, &ceiling, &opts.agent, &opts.transfers).await
             {
