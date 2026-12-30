@@ -3586,28 +3586,29 @@ stands to have restored it and none can be asked, so the enter refuses before `l
 rather than skip the comparison. **The run holds the list of the agent's files that the
 answer named**, `files`, the SHA-256 of a list whose format is
 `weaver-shell-con-amendment` section 4, or none where the member stood empty. The `load`
-event names it where there is one, and every `snapshot` ask of the run carries it, at the
-leave and on demand, in a run without a gate too. **The `restored` answer is waited on for 120 seconds**
-(`RESTORED_ANSWER_BOUND_MS`, the operator's ruling of 2026-10-08 on #99): the member
-judges and seats the save point only after the opener reaches it, up to the save point's
-1 GiB bound, and answers after that, so the two seconds of the small asks would refuse
-every load of a large save point. Admin's load bound (`load-bound-seconds`, 900 by
-default) spends this wait with the rest of the enter. **The reset rides the `load`
-event**: where the enter carries `reset`, beside its lineage and whether or not a save
-point stands, resolved by admin from its clean-unload marker per `weaver-admin-Spec`
-section 4, this crate copies it onto the `load` event beside the lineage, per
-`weaver-trace-Spec` section 3, the prior run and the reason, the save point reset to
-being the lineage's or none where the store stands empty, so a rebuild from the record
-honours it, per `weaver-trace-PRD`. **Each enter ask that returns events reaches the
-record as a `recall` before the open is built from it**, as of 2026-09-26 per
-`weaver-trace-Spec` section 3, a recall the recorder will not take being named in an
-`identity_prefix_unrecorded` fault rather than refusing the enter. **The `restored` ask
-is not one**: it returns a stamp or a refusal and no event, and it is answered before
-`load`, so it is recorded by the `load` event's lineage it confirms and never as a
-`recall`. **Under a diagnostic binding the enter records nothing**, its asks being setup
-the diagnostic record does not carry as it carries no load and no prefix: that record
-opens with `replay.opened`, and the ask that feeds the model is the replay port's. **A
-restoring run numbers its turns from one**, on the operator's ruling of 2026-10-02 on
+event names it where there is one, and every `snapshot` ask of the run carries it, at
+the leave and on demand, in a run without a gate too. **The `restored` answer is waited
+on for 120 seconds** (`RESTORED_ANSWER_BOUND_MS`, the operator's ruling of 2026-10-08 on
+#99): the member judges and seats the save point only after the opener reaches it, up to
+the save point's 1 GiB bound, and answers after that, so the two seconds of the small
+asks would refuse every load of a large save point. Admin's load bound
+(`load-bound-seconds`, 900 by default) spends this wait with the rest of the enter.
+**The reset rides the `load` event**: where the enter carries `reset`, beside its
+lineage and whether or not a save point stands, resolved by admin from its clean-unload
+marker per `weaver-admin-Spec` section 4, this crate copies it onto the `load` event
+beside the lineage, per `weaver-trace-Spec` section 3, the prior run and the reason, the
+save point reset to being the lineage's or none where the store stands empty, so a
+rebuild from the record honours it, per `weaver-trace-PRD`. **Each enter ask that
+returns events reaches the record as a `recall` before the open is built from it**, as
+of 2026-09-26 per `weaver-trace-Spec` section 3, a recall the recorder will not take
+being named in an `identity_prefix_unrecorded` fault rather than refusing the enter.
+**The `restored` ask is not one**: it returns a stamp or a refusal and no event, and it
+is answered before `load`, so it is recorded by the `load` event's lineage it confirms
+and never as a `recall`. **Under a diagnostic binding the enter records nothing**, its
+asks being setup the diagnostic record does not carry as it carries no load and no
+prefix: that record opens with `replay.opened`, and the ask that feeds the model is the
+replay port's. **A restoring run numbers its turns from one**, on the operator's ruling
+of 2026-10-02 on
 #59: a restore from a save point is a new branch and so a new run, and a turn key counts
 within its run and restarts with the next, per `weaver-gate-world-contract` section 2.
 The save point's last turn stays on the record as a fact of the lineage and numbers

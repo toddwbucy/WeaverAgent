@@ -212,37 +212,37 @@ them and the invariants I1 to I9 are its. This section names what each row puts 
 seam and cites the row, never restating it, and where this text and the table disagree
 the table holds.
 
-**Save a point**, as of A3.2 on the operator's rulings of 2026-10-06 on #1.
-`SavePoint`, opened by admin, carries the cause; the coordinator loop, at rest, asks the
-member for a save point through `weaver-coordinator-state-contract` section 2's four legs,
-authors the `save_point` event, and answers `SavePointTaken` naming the digest, the finished
-name, the position the save point covers, the trace position of the event, its own
-run and sequence, `files`, the list of the agent's files that the save point names
-(`weaver-shell-con-amendment` section 4), absent where it names none, and `prompt`, the sha256 of the prompt the run seated at its load or
-entered as a `Seeding` run, `null` where it held none, and absent where the save point
-holds more than one prompt message, this run's own seedings where it entered any and
-otherwise what it seated, since no one sha256 names them (the planning seat's decision
-of 2026-12-04) (`weaver-admin-Spec` section 4, the manifest line's `prompt`), and
-`entries`, `{"count":N,"sha256":"<hex>"}`, where the run is a state-form or tables-form
-install's `Seeding` run that wrote and read back every entry, a count of zero included,
-absent otherwise (`weaver-admin-Spec`
-section 4, the manifest line's `entries`)
-(`weaver-admin-Spec` section 3, S2 x save-point and S9 x save-point, a
-run whose unload stopped at its save point taking one at rest as any other does). It
-refuses `ActivityNotAtRest` where a turn runs (S3 x save-point), `SavePointNotTaken`
-naming which leg missed, or `OutOfOrder` where the run takes no save point, a diagnostic
-binding or a serving run with no member seam, which has no member to ask and is never
-reported as the member dead, and wherever a leave is pending (S4 to S7, and S10): while
-the leave's invocation lives admin refuses the verb `InvocationInFlight` before it dials
-(I1), and where it has died, outside the envelope, the verb reaches the coordinator loop and
-is refused here. The legs the coordinator loop names are the answer, the finished answer and
-the member dead, a member's failed write arriving as the answer missed; admin names a fourth
-of its own, `published`, at the unload and the `save-point` verb, where the save point was
-reported and its publication did not land, or, at the `save-point` verb, where the report
-names another run than the one the marker stands open on and its file publishes as
-recovered, per `weaver-admin-operator-contract` section 3. **A report is accepted only for
-the open marker's run** (#140, S17): the position and order it carries are taken for that
-run's save point alone.
+**Save a point**, as of A3.2 on the operator's rulings of 2026-10-06 on #1. `SavePoint`,
+opened by admin, carries the cause; the coordinator loop, at rest, asks the member for a
+save point through `weaver-coordinator-state-contract` section 2's four legs, authors
+the `save_point` event, and answers `SavePointTaken` naming the digest, the finished
+name, the position the save point covers, the trace position of the event, its own run
+and sequence, `files`, the list of the agent's files that the save point names
+(`weaver-shell-con-amendment` section 4), absent where it names none, and `prompt`, the
+sha256 of the prompt the run seated at its load or entered as a `Seeding` run, `null`
+where it held none, and absent where the save point holds more than one prompt message,
+this run's own seedings where it entered any and otherwise what it seated, since no one
+sha256 names them (the planning seat's decision of 2026-12-04) (`weaver-admin-Spec`
+section 4, the manifest line's `prompt`), and `entries`, `{"count":N,"sha256":"<hex>"}`,
+where the run is a state-form or tables-form install's `Seeding` run that wrote and read
+back every entry, a count of zero included, absent otherwise (`weaver-admin-Spec`
+section 4, the manifest line's `entries`) (`weaver-admin-Spec` section 3, S2 x
+save-point and S9 x save-point, a run whose unload stopped at its save point taking one
+at rest as any other does). It refuses `ActivityNotAtRest` where a turn runs (S3 x
+save-point), `SavePointNotTaken` naming which leg missed, or `OutOfOrder` where the run
+takes no save point, a diagnostic binding or a serving run with no member seam, which
+has no member to ask and is never reported as the member dead, and wherever a leave is
+pending (S4 to S7, and S10): while the leave's invocation lives admin refuses the verb
+`InvocationInFlight` before it dials (I1), and where it has died, outside the envelope,
+the verb reaches the coordinator loop and is refused here. The legs the coordinator loop
+names are the answer, the finished answer and the member dead, a member's failed write
+arriving as the answer missed; admin names a fourth of its own, `published`, at the
+unload and the `save-point` verb, where the save point was reported and its publication
+did not land, or, at the `save-point` verb, where the report names another run than the
+one the marker stands open on and its file publishes as recovered, per
+`weaver-admin-operator-contract` section 3. **A report is accepted only for the open
+marker's run** (#140, S17): the position and order it carries are taken for that run's
+save point alone.
 
 **The `Seeding` binding**, on the operator's ruling of 2026-12-02. A third kind beside
 serving and diagnostic, which admin's `install-state` verb stands, and its tables form

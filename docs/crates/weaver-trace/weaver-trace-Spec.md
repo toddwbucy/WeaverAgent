@@ -1396,8 +1396,8 @@ reshaped on the operator's rulings of 2026-10-02 on #58, per the charter's secti
 `lineage` is present where the load restores a save point and absent otherwise, never
 null: `save_point` is the save point's digest, `run` and `sequence` the position it
 covers, `turn` the last turn that run holds in it, `named_at_restore` whether the
-operator named it through admin's `restore` verb rather than the inventory selecting
-the latest published, on the operator's ruling of 2026-10-06 on #1 that there is no
+operator named it through admin's `restore` verb rather than the inventory selecting the
+latest published, on the operator's ruling of 2026-10-06 on #1 that there is no
 operator-supplied save point (`operator_supplied` retired with A3.2), and `built_from`,
 present only where the offline builder made it from a record, carries that record's
 session as `parent`, the run the cut falls in as `run`, and the turn the holdings stop
@@ -1405,18 +1405,19 @@ at as `through`. `reset` stands beside `lineage` and apart from it, present only
 the agent's last run did not end in a clean unload, whether or not a save point stands,
 and carries that run as `prior_run` and the reason as admin resolved it,
 `no-clean-unload` or, as of A3.2, `forced-unload` where the operator's `force-unload`
-closed that run and its leave save point could not be taken. Both are copied from the enter per `weaver-types-Spec`
-section 4 and never the save point's path, which the
+closed that run and its leave save point could not be taken. Both are copied from the
+enter per `weaver-types-Spec` section 4 and never the save point's path, which the
 coordinator loop does not hold. **`files` stands beside `lineage`**: the SHA-256 of the
 list of the agent's files that the load lays, its format in `weaver-shell-con-amendment`
-section 4, as the state member answered it at `restored`. It is there only where the load
-restored a save point that names a list, and is never null. `stack` is the digests of the organ binaries admin
-started and of the agent's SPU and the gate it hands the worker to fork, keyed by the
-binary's name, sha256 hex, copied from the enter, so a record is sufficient for its own
-conditions without a deposit beside it. Both ride the `Elections` payload on the drift
-reason above, and a record older than this act lacks the members, which reads as those
-facts being unrecoverable and never as a default. Neither is read from the deployment:
-the coordinator loop authors what the enter carried, as it authors the store's identity.
+section 4, as the state member answered it at `restored`. It is there only where the
+load restored a save point that names a list, and is never null. `stack` is the digests
+of the organ binaries admin started and of the agent's SPU and the gate it hands the
+worker to fork, keyed by the binary's name, sha256 hex, copied from the enter, so a
+record is sufficient for its own conditions without a deposit beside it. Both ride the
+`Elections` payload on the drift reason above, and a record older than this act lacks
+the members, which reads as those facts being unrecoverable and never as a default.
+Neither is read from the deployment: the coordinator loop authors what the enter
+carried, as it authors the store's identity.
 
 **The `load` event names what it landed that no save point held**, on the operator's
 approval of 2026-12-29 (`weaver-state-Spec` section 3.1): `changes`,

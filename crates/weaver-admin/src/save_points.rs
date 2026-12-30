@@ -401,9 +401,9 @@ pub fn judge(bytes: &[u8]) -> Result<Judged, String> {
 
 /// **Judge a stamp line alone**, per `weaver-state-Spec` section 3: the
 /// version's members, the version, the run, schema, `schema-file` and `files`
-/// bounds, the nonce, and the image length the stamp states. Answers the stamp, that length and the
-/// nonce's process and count; the check and the digest are the whole file's
-/// and `judge`'s.
+/// bounds, the nonce, and the image length the stamp states. Answers the
+/// stamp, that length and the nonce's process and count; the check and the
+/// digest are the whole file's and `judge`'s.
 fn judge_stamp(header: &[u8]) -> Result<(Stamp, u64, Taken), String> {
     let stamp: serde_json::Value = serde_json::from_slice(header)
         .map_err(|e| format!("the stamp line does not parse: {e}"))?;
