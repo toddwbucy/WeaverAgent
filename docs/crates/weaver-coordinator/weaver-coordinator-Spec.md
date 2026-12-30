@@ -3583,7 +3583,11 @@ and raises no gate.
 
 **An enter naming a lineage with no member's end refuses the same way** (#99): no member
 stands to have restored it and none can be asked, so the enter refuses before `load`
-rather than skip the comparison. **The `restored` answer is waited on for 120 seconds**
+rather than skip the comparison. **The run holds the list of the agent's files that the
+answer named**, `files`, the SHA-256 of a list whose format is
+`weaver-shell-con-amendment` section 4, or none where the member stood empty. The `load`
+event names it where there is one, and every `snapshot` ask of the run carries it, at the
+leave and on demand, in a run without a gate too. **The `restored` answer is waited on for 120 seconds**
 (`RESTORED_ANSWER_BOUND_MS`, the operator's ruling of 2026-10-08 on #99): the member
 judges and seats the save point only after the opener reaches it, up to the save point's
 1 GiB bound, and answers after that, so the two seconds of the small asks would refuse

@@ -2524,6 +2524,7 @@ pub struct SavePointReport {
     pub turn: u64,
     pub event_run: RunId,
     pub position: u64,
+    pub files: Option<String>,
     pub prompt: HeldPrompt,
     pub entries: Option<SeedEntries>,
 }
@@ -2555,7 +2556,10 @@ digest, the finished name the member gave it, the position it covers (`run`, `se
 reading the record; `Left` carries none where a forced leave's save point could not be
 taken, the binding is diagnostic, or the leave is a load's rollback, which takes none
 (`weaver-admin-Spec` section 3, S1 x Leave), a forced leave otherwise taking its save
-point as any leave does (the forced unload).
+point as any leave does (the forced unload). `files` is the SHA-256 of the list of the
+agent's files that the save point names, its format in `weaver-shell-con-amendment`
+section 4, and the member is absent where it names none. Admin writes its manifest's from
+the file it reads and never from the report.
 
 **The lifecycle act (2026-10-09) adds six cases and three members**, `Left.forced`, `Left.no_state` and `Leave.rollback`, on the lifecycle
 state table approved by the operator on 2026-10-09, recorded on #1, which
