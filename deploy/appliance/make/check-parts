@@ -795,10 +795,7 @@ sm=/var/lib/selinux/targeted/active/modules fc=/etc/selinux/targeted/contexts/fi
 # labelled DIR: "TYPE PATH" for DIR and every name beneath it, PATH as the machine names it.
 # 1 where a folder or a name in it could not be read, so a scan that did not finish is never
 # read as a whole one. A DIR that does not stand holds nothing.
-labelled() (
-    set -o pipefail
-    [ ! -e "$R$1" ] || find "$R$1" -exec stat -c '%C %n' -- {} + 2>/dev/null | awk -v r="$R" '{ c = $1; sub(/^[^ ]* /, ""); n = split(c, f, ":"); print (n > 2 ? f[3] : "no-label"), substr($0, length(r) + 1) }'
-)
+labelled() { [ ! -e "$R$1" ] || find "$R$1" -exec stat -c '%C %n' -- {} + 2>/dev/null | awk -v r="$R" '{ c = $1; sub(/^[^ ]* /, ""); n = split(c, f, ":"); print (n > 2 ? f[3] : "no-label"), substr($0, length(r) + 1) }'; }
 if [ "$sel" = disabled ]; then
     line I13 waits "SELinux is off in its config, so the install loaded no module"
 elif ! rootonly I13 "the folder of SELinux's modules is root's alone"; then

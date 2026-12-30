@@ -52,28 +52,7 @@ The models disk was chosen before: sdc.
 Each disk or folder is mounted at its own place, and again at every start of the machine.
 State is mounted at /mnt/weaver/state, as set before.
 
-The models disk is mounted at /mnt/weaver/models from before. Setup finishes its step there.
-The models disk is mounted at /mnt/weaver/models.
-
-== The disks are ready ==
-State is mounted at /mnt/weaver/state.
-The models are mounted at /mnt/weaver/models. Their disk holds 500 GiB.
-It must hold the model with 10 GB to spare. Weaver Web checks this when you pick the model.
-
-== The survey ==
-Setup reads this machine's facts for Weaver Web: its CPU, memory, card, disks and network.
-The survey is done. It is kept in /etc/weaver/survey.json, and goes to Weaver Web with the pairing.
-
-== This machine's key ==
-This machine holds a key for its management link to Weaver Web. No key leaves it.
-
-== Pairing with Weaver Web ==
-Setup asks where Weaver Web is on the management network, then this machine's name.
-Then it calls Weaver Web from 192.0.2.10, the management plane's address, and shows a code to enter there.
-
-Where is Weaver Web?
-Type its address on the management network, with no prefix such as /24,
-or its address and port as Weaver Web shows them, such as 192.0.2.5:7443.
-Weaver Web's address: 
+The models disk will be mounted at /mnt/weaver/models.
+Press Enter to keep this place, or type another: 
 Setup stopped without an answer.
 Type weaver-setup to go on from here.

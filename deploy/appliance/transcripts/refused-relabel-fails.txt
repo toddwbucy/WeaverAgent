@@ -1,5 +1,5 @@
 ## refused-relabel-fails
-## The walk again: the recorded models place is closed, and cannot be labelled.
+## The walk again: the recorded models disk is mounted again, and cannot be labelled.
 
 
 Setup reads this machine, sets up its network cards and two disks, then asks where Weaver Web is, and pairs with it.
@@ -52,7 +52,12 @@ The models disk was chosen before: sdc.
 Each disk or folder is mounted at its own place, and again at every start of the machine.
 State is mounted at /mnt/weaver/state, as set before.
 
-The models disk is mounted at /mnt/weaver/models from before. Setup finishes its step there.
+The models disk will be mounted at /mnt/weaver/models.
+Press Enter to keep this place, or type another: 
+That place cannot hold the disk: /mnt/weaver/models belongs to an account, not to root.
+Type another place, or press Enter for /mnt/weaver/models.
 
-Setup cannot label the models disk at /mnt/weaver/models for SELinux.
-Its reason is in /var/lib/weaver-setup/places.log. Type weaver-setup to try again.
+The models disk will be mounted at /mnt/weaver/models.
+Press Enter to keep this place, or type another: 
+Setup stopped without an answer.
+Type weaver-setup to go on from here.
