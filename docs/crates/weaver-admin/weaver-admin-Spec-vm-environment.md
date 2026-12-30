@@ -93,6 +93,10 @@ declaration says what they are:
 - the driver is there where `/proc/driver/nvidia` holds `version`, and the cards are the
   folders in its `gpus`. The root's `driver-folder` names another place for a machine
   with a stand-in;
+- **a machine with no card misses the card, and not its driver**, although the driver
+  does not stay loaded without one: where the driver is away and the machine's bus
+  (`/sys/bus/pci/devices`) holds no NVIDIA display device, the refusal names `card`, with
+  0 found;
 - fewer cards than the need refuse. **More do not**: a machine that a person runs by
   hand may hold a card that this agent does not use.
 

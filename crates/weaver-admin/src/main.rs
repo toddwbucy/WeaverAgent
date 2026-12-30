@@ -2619,7 +2619,11 @@ fn run_load_of(
     // run starts no model, so it asks for none of it.
     if seeding.is_none() {
         judge_models_disk(config, verb)?;
-        ready::judge_cards(&inventory.config, &config.driver_folder)?;
+        ready::judge_cards(
+            &inventory.config,
+            &config.driver_folder,
+            ready::BUS.as_ref(),
+        )?;
     }
     // **The prompt is judged again on the inventory taken under the run
     // lock** (#743, Spec section 4, step 2), before the room is touched or
