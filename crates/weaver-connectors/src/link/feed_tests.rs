@@ -108,7 +108,8 @@ async fn a_line_the_service_does_not_take_ends_at_its_bound() {
     tokio::time::pause();
     let mut sent = 0;
     let why = loop {
-        match client.taken(1).await {
+        let end = tokio::time::timeout(SOON * 60, client.taken(1)).await;
+        match end.expect("a line that nobody takes has no end") {
             Ok(()) => sent += 1,
             Err(feed::Untaken::Failed(why)) => break why,
             Err(other) => panic!("{other:?}"),
