@@ -46,7 +46,7 @@ A member is a callable: it holds no process of its own, binds no socket of its o
 initiates nothing, and answers exactly what it was asked. Who fires it is the
 caller's fact, not the member's. Under the two-axis taxonomy of
 `weaver-tools-vision` section 6 a member serves either corner of the initiation
-axis - elected, when the model emits the call and the harness answers
+axis - elected, when the model emits the call and the coordinator loop answers
 deterministically, or autonomic, when a control loop fires it on a condition the
 loop set - and both corners dispatch inward. Autonomicity is a property of the
 control loop the operator writes, never of the member, which is why this crate is
@@ -55,7 +55,7 @@ not named for it.
 **Framework-shipped members meet the pure bar**: a function of its arguments alone,
 reaching no filesystem, no network, no clock, and no randomness. Purity is what
 lets a recorded call reproduce its answer, which is the property the splice
-mechanism of the harness-SPU amendment prices, and it is the bar the framework
+mechanism of the SPU seam's amendment prices, and it is the bar the framework
 holds itself to because the framework cannot accept risk on an operator's behalf.
 The calculator is the first framework member and the cap: no second framework
 member joins without an act that argues its corner the way the apex argues the
@@ -78,7 +78,7 @@ promoted member is reachable over a Unix socket handoff, the program's standing
 transport for internal traffic, which is where a member that holds state or risk
 belongs so its faults land on a seam rather than inside the caller. Which surface
 the calculator takes, and how the control loop names a member at its surface, is
-settled when the harness-SPU splice amendment lands, because the splice is the
+settled when the SPU seam's splice amendment lands, because the splice is the
 first caller and a surface elected before its caller exists would be a reserved
 slot. Until that act, this cell stands open and nothing builds against it.
 
@@ -100,17 +100,17 @@ enforceable constraint is the uid boundary and a heuristic beside it is hope
 wearing a uniform.
 
 **No initiation.** A member that can act unasked is a control loop, and the control
-loop is the laid loop in the harness's seat, never a member here. The
+loop is the laid loop in the coordinator loop's seat, never a member here. The
 member's whole surface is call in, answer out.
 
 ## 5. The first member
 
 The calculator: a scientific expression evaluator, a pure function from an
 expression string to a value or a refusal in its own words. The apex places it at
-`weaver-agent-PRD` section 4 as a model-elected call whose result the harness
+`weaver-agent-PRD` section 4 as a model-elected call whose result the coordinator loop
 supplies deterministically, and the vision seats it in the elected inward corner.
 An operator control loop may also fire it autonomically for the eviction-and-splice
-pattern of the harness-SPU amendment, and the three-gate ladder of that mechanism -
+pattern of the SPU seam's amendment, and the three-gate ladder of that mechanism -
 signal exists, signal is actionable, beats the deliberate loop head to head -
 governs the framework's autonomic wiring of it. The ladder gates the wiring, not
 the placement: the member lands with this charter and waits.
