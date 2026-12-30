@@ -9560,7 +9560,15 @@ fn a_declaration_electing_a_shell_con_tool_waits_for_the_files() {
 fn containment_a_standing_shell_con_keeps_the_longer_wait() {
     let (config, _report, base) = territory_with_one_room_file("cg-files");
     let (_scratch, agent) = agent_cgroup_for(&config, "cg-files", "r-1");
+    let declaration = config.territory.join("agent.toml");
+    std::fs::write(&declaration, declaration_electing("[]")).unwrap();
+    std::fs::set_permissions(
+        &declaration,
+        std::os::unix::fs::PermissionsExt::from_mode(0o640),
+    )
+    .unwrap();
     assert!(!runs_shell_con(&config), "none was laid");
+    assert_eq!(leave_bound(&config), std::time::Duration::from_secs(150));
     agent.make_child(containment::SHELL_CON).unwrap();
     assert!(runs_shell_con(&config));
     assert_eq!(leave_bound(&config), std::time::Duration::from_secs(270));
