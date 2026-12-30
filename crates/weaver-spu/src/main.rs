@@ -30,6 +30,7 @@ use weaver_spu::decoder::backend::{DecodeFault, TokenId};
 use weaver_spu::decoder::session::{
     CancelPoll, FieldSink, PositionedSinks, SamplerBuild, StopCondition, Stopped,
 };
+use weaver_spu::devices::HEADROOM_BYTES;
 use weaver_spu::emission::{Emission, PieceBuffer, Step};
 use weaver_spu::family;
 use weaver_spu::readout::ReadoutElection;
@@ -53,11 +54,6 @@ mod open_evidence_tests;
 mod placement_tests;
 #[cfg(test)]
 mod refeed_tests;
-
-/// The headroom the worker's composition root supplies. A deployment fact
-/// rather than an operator election, per Spec section 3, and a number a builder
-/// can supply before the measurement that replaces it exists.
-const HEADROOM_BYTES: u64 = 512 * 1024 * 1024;
 
 /// The residency seam's recorded position, per Spec section 9 and
 /// `weaver-coordinator-spu-contract` section 3. The order is judged here, before a

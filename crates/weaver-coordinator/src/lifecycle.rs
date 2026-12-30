@@ -612,6 +612,26 @@ impl OrganParameters {
         }
         arguments
     }
+
+    /// The classifier's vector: its model and its device, then the longest
+    /// text the declaration lets it take, then the parameters the SPU gets,
+    /// so both are judged by one headroom.
+    pub fn classify_arguments(
+        &self,
+        instruction: &weaver_types::ClassifyInstruction,
+        device: &weaver_types::DeviceOrdinal,
+    ) -> Vec<String> {
+        let mut arguments = vec![
+            instruction.model_binding.artifact.0.clone(),
+            device.0.to_string(),
+        ];
+        if let Some(limit) = instruction.max_tokens {
+            arguments.push("--max-tokens".to_string());
+            arguments.push(limit.to_string());
+        }
+        arguments.extend(self.spu_arguments());
+        arguments
+    }
 }
 
 #[cfg(test)]
@@ -4473,10 +4493,7 @@ impl Harness {
                     }
                 );
             };
-            let arguments = vec![
-                instruction.model_binding.artifact.0.clone(),
-                device.0.to_string(),
-            ];
+            let arguments = self.parameters.classify_arguments(instruction, device);
             // SAFETY: as the SPU's fork above, on the serving thread, the
             // child performing only the async-signal-safe calls.
             let (classify_word, classify_stderr) = match crate::spawn::LastWord::stand() {
