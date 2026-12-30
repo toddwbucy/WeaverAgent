@@ -238,6 +238,7 @@ pub enum Kind {
     #[serde(rename = "state.change")]         StateChange,
     #[serde(rename = "state.remove")]         StateRemove,
     #[serde(rename = "reply.ended")]          ReplyEnded,
+    #[serde(rename = "tool.files")]           ToolFiles,
 }
 
 #[serde(untagged)]
@@ -769,7 +770,7 @@ the derive default emits `"MessageUser"` and `rename_all = "snake_case"` emits
 it to a scheme would put a second spelling of every kind on the wire, which is the
 one-name-two-nodes defect the Document Format rules against for identifiers and
 which reads the same way for a consumer keying on a kind. The mapping is total:
-thirty-nine variants, thirty-nine renames, and the wire spelling is the charter's.
+forty variants, forty renames, and the wire spelling is the charter's.
 
 ```graph
 node: trace-kind-explicit-renames
@@ -858,8 +859,10 @@ from: weaver-trace
 to: trace-subsystem-case-set
 ```
 
-**Thirty-nine kinds, exhaustive.** `reply.ended` joins on the operator's approval of
-2026-12-29 of the gate table, the charter edited in that act. `state.change` and
+**Forty kinds, exhaustive.** `tool.files` joins on the operator's approval of 2026-12-29
+of shell-con (`weaver-shell-con-amendment` SHC-6), the charter edited in that act.
+`reply.ended` joins on the operator's approval of 2026-12-29 of the gate table, the
+charter edited in that act. `state.change` and
 `state.remove` join on the operator's approval of 2026-12-28 that an agent changes and
 removes rows of its own tables, the charter edited in that act. `loop.ask` joined on the
 operator's ruling of 2026-12-02 ("Each ask writes an event with its name and what it
@@ -1119,7 +1122,7 @@ from: weaver-trace
 to: trace-turn-close-internally-tagged
 ```
 
-**The kind-to-payload mapping is total, thirty-nine kinds and thirty-three
+**The kind-to-payload mapping is total, forty kinds and thirty-three
 dispositions**, the payload-free case counting as one of them. `refusal` carries
 `Refusal`, spliced, the organ's own account of what it turned away. `session.closed`
 carries `None`, `turn.started` carries `TurnStarted`, and `unload` carries
@@ -1190,7 +1193,7 @@ since. The six model kinds carry their six own shapes, one each,
 `ClassifyScored`. **A refused classify authors no output at all** and reaches the record
 under `refusal`, so a refusal the exchange met is still the record's fact and never a
 fabricated answer, carried by the kind the class gives it rather than by the outcome's
-own variant. The tool bracket's two carry `Deferred`. `recall` carries `RecallAccount`.
+own variant. The tool bracket's two and `tool.files` carry `Deferred`. `recall` carries `RecallAccount`.
 `score` carries `TaskScore`. `save_point` carries `SavePointTaken`. `loop.ask` carries
 `LoopAsk`, `state.write` carries `StateWrite` (below), and `admin.act` carries
 `AdminAct`, spliced, the floor's `AdminActRecord`. `turn.path` carries `TurnPath`,
@@ -1199,10 +1202,10 @@ own variant. The tool bracket's two carry `Deferred`. `recall` carries `RecallAc
 carries `StateFiltered`, `state.change` and `state.remove` carry `RowWrite`, and
 `reply.ended` carries `ReplyEnded` (below). Three plus one plus five plus one plus one
 plus two plus six plus two plus two plus one plus one plus one plus one plus one plus
-one plus one plus four plus one plus one plus two plus one is thirty-nine: the
+one plus one plus four plus one plus one plus two plus one plus one is forty: the
 twenty-nine kinds through `admin.act`, `model.context`, the four of
 `state-management-spec-15`, `conversation.set`, `state.filtered`, `state.change`,
-`state.remove` and `reply.ended`, each in charter section 3.1.
+`state.remove`, `reply.ended` and `tool.files`, each in charter section 3.1.
 
 **The count is stated because it has twice been wrong, and the second time
 it was wrong silently.** An earlier draft assigned thirteen and left
@@ -2231,6 +2234,7 @@ exchange, so no reader pairs a request with a reply by their order.
 | `refusal` | the line that was refused before a turn opened | on every refusal that answers no line of the gate's |
 | `tool.call.started` | the execution that carries the call | on a call that is never sent |
 | `tool.call.completed` | the same execution | the same |
+| `tool.files` | the same execution | - |
 | `reply.ended` | the request whose reply it tells of | never |
 
 **So the ID itself says whether a call was sent.** The coordinator loop judges a call
@@ -2703,7 +2707,8 @@ from: weaver-trace
 to: trace-payload-serialize-only
 ```
 
-**`Deferred` holds the tool bracket's two payloads**, spliced as raw bytes. Their shape is
+**`Deferred` holds the tool bracket's two payloads and `tool.files`'**, spliced as raw
+bytes. Their shape is
 chartered at section 3.2 of the charter and is the floor's:
 `tool.call.started` carries `{"name", "arguments"}`, `arguments` a string, and
 `tool.call.completed` carries `weaver-types`' `ToolOutcome` whole, tagged by `outcome`:
@@ -2718,9 +2723,18 @@ chartered at section 3.2 of the charter and is the floor's:
 Both carry `exchange` beside these where the call was sent (above, `exchange`), once a
 build writes it.
 
-**Specified, not yet built:** `tool.files`, the list of the files that a call changed,
-stands before `tool.call.completed` with the same `exchange`. `by` gains `memory`
-(`weaver-shell-con-amendment` SHC-5 to SHC-7). `load` and `save_point` carry `files`
+**`tool.files` is the list of the files that a call changed, the fortieth kind**
+(`weaver-shell-con-amendment` SHC-6). It stands before the call's `tool.call.completed`
+with the same `exchange`, under the subsystem `gate`, inside the turn, and it opens no
+pair of its own. Its payload is shell-con's object as the gate handed it on, `id`,
+`count`, `digest`, `files`, `left_out` and `unread`
+(`weaver-gate-shell-con-contract` section 3), and `exchange` beside them. **It is on the
+channel `tool`, of the origin `tool`**, and a serving record holds no content of it.
+**It crosses the tee under no election**, and no filter rule names it
+(`weaver-types-Spec` section 2.1), so no state holds it. The model is given none of it.
+
+**Specified, not yet built:** `by` gains `memory`
+(`weaver-shell-con-amendment` SHC-5 and SHC-7). `load` and `save_point` carry `files`
 already (above, `load` and `save_point`), and `load` carries it as null, for an agent
 that elects a tool of shell-con's and restores no list, once something makes one.
 
@@ -2880,6 +2894,8 @@ breaks a turn's bracket, and its entries name their events by sequence.
 
 **`reply.ended` forbids a turn** (section 3), for the reason `state.filtered` does: the
 turn it tells of is closed, and its payload names it.
+
+**`tool.files` requires a turn** (section 3), as the tool bracket that it stands in does.
 
 **The turn rule for the four kinds of `state-management-spec-15`** (section 3):
 `turn.path` requires a turn, save its `answer_dropped`, which forbids one; `match` and

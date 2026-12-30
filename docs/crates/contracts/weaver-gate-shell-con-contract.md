@@ -289,6 +289,51 @@ at the path the call named, whatever is shown of it.
 **The gate shortens nothing.** It reads the line's shape and judges the object against
 its room, and one past the room is a loss (section 7).
 
+**The list of changed files.** Every `result` and every `killed` of a `run_python` or a
+`write_file` has one line before it on the same connection, the `files` line, at `count` 0
+too. A `refused` and an `errored` have none, since nothing ran or nothing was written, and
+a `lay` and a `save` have none. A `shell_con_lost` has none, and a reader then knows that
+nothing is known.
+
+```json
+{"files":{"id":"0123456789abcdef","count":2,"digest":"<64 hex>","files":[{"path":"a.py","kind":"file","what":"changed","bytes":210,"before":"<64 hex>","after":"<64 hex>"},{"path":"out","kind":"folder","what":"made","bytes":null,"before":null,"after":null}],"left_out":0,"unread":0}}
+```
+
+| Member | Says |
+| --- | --- |
+| `id` | the call's `id` |
+| `count` | how many entries changed |
+| `digest` | the SHA-256 over all of them, each as one line of `what`, `kind`, `bytes`, `before`, `after` and `path`, tab-separated, closed by a newline, `-` for a `null`, in the order of the paths as written. It covers those left out |
+| `files` | the entries, in the order of their paths, as many as fit |
+| `left_out` | how many do not fit |
+| `unread` | how many files the time did not reach |
+
+- Each entry has these six members. `kind` is `file`, `folder`, `link` or `other`. `what`
+  is `made`, `changed` or `removed`, and a removed entry has the kind it had. `bytes` is
+  the size of a file that stands, and `null` elsewhere. `before` and `after` are a file's
+  SHA-256, or that of a link's target, and `null` elsewhere. A path is spelled as in a
+  list of the folder's files: `%` and every byte outside `!` to `~` as `%XX`.
+- **A change is a change of content, of kind, of mode or of a link's target.** Where the
+  mode alone changed, `before` and `after` are equal. A new time alone is no change. A
+  rename is one `removed` and one `made`.
+- **The object is at most 60,000 bytes as the message of the gate's channel carries it**,
+  its quotes among them, which is about 250 entries. This is a room of its own, apart from
+  the answer's.
+- **The answer gains `files_changed`**, the count, and `files_unread` where `unread` is not
+  0. Both are inside the answer's room, after `wall_ms` of a `run_python` and after
+  `sha256` of a `write_file`.
+- **The comparison is made after the kill and the emptying**, so nothing runs that could
+  change a file meanwhile. After a program shell-con reads every file again and compares
+  with the picture it holds from the lay or the call before. After a `write_file` it looks
+  at the one path and the folders on the way to it, since nothing else ran.
+- **Its time is 10 seconds of its own.** A file not read in that time keeps its old
+  picture, is counted in `unread` and is read first the next time, so a change in it
+  shows in a later call's list.
+- **What it cannot show:** a file made and removed inside one call, and what lay in
+  `/tmp`.
+- **A call that has no answer to send**, because the gate's end closed, has no list. Its
+  changes show in the next call's list.
+
 **Every end of a `run_python` kills the request's cgroup whole before the answer is
 sent**: the program's own exit, the clock, the cancel and the unload alike.
 
@@ -296,12 +341,13 @@ sent**: the program's own exit, the clock, the cancel and the unload alike.
 2. It waits for the cgroup's `cgroup.events` to read `populated 0`.
 3. It empties the private `/tmp` and `/dev/shm`, whose `nr_inodes` bound what there is
    to empty (section 8.1).
-4. It answers.
+4. It compares the folder, within 10 seconds of its own, and sends the `files` line and
+   the answer.
 
 Steps 1 to 3 together end within 15 seconds of the kill's write, half the containment
 bound (`weaver-admin-Spec` section 6.1, the bound the gate and the worker hold for
-`tools/`), so the gate's kill at a loss fits beside them within the call's deadline
-(section 5).
+`tools/`), so the comparison and the gate's kill at a loss fit beside them within the
+call's deadline (section 5).
 
 A program's children and their children are in the cgroup and end with it, a new
 session or a double fork included.
@@ -341,7 +387,7 @@ together, 180 by default (`weaver-types-Spec` section 2).
 | --- | --- | --- | --- | --- |
 | Request line | 66,560 bytes | fixed | one request line, its newline excluded: the 65,536 bytes of the gate's message and 1,024 for this seam's own members | shell-con's read |
 | Clock | 240 s maximum | 1 s to 3600 s | `timeout_ms`'s largest value | shell-con's kill of the request's cgroup |
-| Containment | 30 s | fixed | a call's ending past its clock: shell-con's kill to an empty request cgroup and two empty temporary mounts within 15 s, and at a loss the gate's kill to an empty shell-con cgroup within 10 s, both before the clock plus 30 s (section 5) | `cgroup.events` |
+| Containment | 30 s | fixed | a call's ending past its clock: shell-con's kill to an empty request cgroup and two empty temporary mounts within 15 s, and at a loss the gate's kill to an empty shell-con cgroup within 10 s; the comparison's 10 s stand beside it, so the call's deadline is the clock plus 40 s (section 5) | `cgroup.events` |
 | Address space | 4 GiB | 256 MiB to 64 GiB | each process of a request, soft and hard alike | `RLIMIT_AS` |
 | Processes | 1024 | 16 to 4096 | every process and thread of shell-con's uid at once | `RLIMIT_NPROC`, soft and hard alike |
 | Open files | 1024 | 64 to 65536 | each process's descriptors | `RLIMIT_NOFILE` |
@@ -351,6 +397,8 @@ together, 180 by default (`weaver-types-Spec` section 2).
 | Private `/dev/shm` | 1 GiB | 64 MiB to 32 GiB | the tmpfs's pages | the tmpfs's `size=` |
 | Entries of `/tmp` and of `/dev/shm` | 65536 each | fixed | the files, folders and links of each mount, a hard link counting as one more, and so what shell-con empties at every end (section 3) | the tmpfs's `nr_inodes=` |
 | The folder | 4 GiB and 100000 files | 64 MiB to 1 TiB, and 1000 to 10000000 files | the folder's bytes and files | the filesystem's project quota (section 6) |
+| Comparison | 10 s | fixed | the reading of the folder for what a call changed (section 3) | shell-con's clock |
+| `files` line | 60,000 bytes as the message carries it; 61,024 bytes as the gate reads the line | fixed | one call's list of changed files (section 3) | shell-con, which builds to it, and the gate, which judges it |
 | Answer | `tool-answer-bytes`, 16,384 | 1,024 to 61,440 | one answer, as `weaver-coordinator-gate-contract` section 2 counts it | shell-con, which builds to it, and the gate, which judges it |
 | Answer line | derived: the answer's number and 1,024; 17,408 bytes at the default | follows the number | one answer line, as the gate reads it | the gate's read |
 
@@ -396,7 +444,8 @@ any other process of the agent's.
 ## 5. Ordering, the cancel and the unload
 
 **On one connection, in this order:** the gate's request line, then at most one cancel
-line from the gate, then shell-con's one answer line, then shell-con's close.
+line from the gate, then the `files` line where a program or a write ran (section 3), then
+shell-con's one answer line, then shell-con's close.
 
 - **The cancel** is `{"cancel":{"id":"...","by":"cancel"|"unload"}}`. For a
   `run_python` it brings the clock forward: shell-con kills the request's cgroup at
@@ -416,15 +465,17 @@ line from the gate, then shell-con's one answer line, then shell-con's close.
   leaves no program running.
 - **shell-con waits for the request line for 10 seconds** from the connect, then
   answers `request_late`.
-- **The call's deadline is the caller's clock plus the containment bound**, the sum
-  `weaver-coordinator-gate-contract` section 2 promises. The gate waits for the answer
-  until 20 seconds past the clock, or past the cancel where it sent one first. Past
-  that shell-con is lost, and the gate's kill takes at most 10 seconds more (section
-  7). shell-con's own ending takes at most 15 of the 20 (section 3). So an answered
-  call completes by its deadline, and a gate that cannot contain exits by it, the
-  coordinator loop's close then falling within twice the bound, that section's second arm.
+- **The call's deadline is the caller's clock plus the containment bound and the
+  comparison's 10 seconds**, 40 seconds past the clock, as
+  `weaver-coordinator-gate-contract` section 2 promises. The gate waits for the answer,
+  and the `files` line before it, until 30 seconds past the clock, or past the cancel
+  where it sent one first. Past that shell-con is lost, and the gate's kill takes at most
+  10 seconds more (section 7). shell-con's own ending takes at most 25 of the 30: 15 to
+  kill and empty and 10 to compare (section 3). So an answered call completes by its
+  deadline, and a gate that cannot contain exits by it, the coordinator loop's close then
+  falling within that section's second arm.
 - **The gate runs one call at a time, so the gate's other dialers wait while a request
-  runs**, up to the request's clock and the containment bound past it. The clock is at
+  runs**, up to 40 seconds past the request's clock. The clock is at
   most the declared maximum, 240 s by default, and at most what is left of the turn's
   tool time, 180 s by default (`weaver-coordinator-Spec` section 6). Weaver Web states, as
   of 2026-12-24, that none of its connectors times out under 240 s and that a person's
@@ -497,8 +548,10 @@ or a `save`:
 - no socket stands for the first dial, or a connect is refused;
 - at a `lay` or a `save`, the peer is not shell-con's uid;
 - it closes a connection before the answer;
-- it sends an answer line past the answer bound, an object past its room (section 4),
-  or a line out of this contract's shape;
+- it sends an answer line past the answer bound, a `files` line past its bound, an object
+  past its room (section 4), or a line out of this contract's shape;
+- it sends a `result` or a `killed` with no `files` line before it, a `refused` or an
+  `errored` with one, or a second `files` line;
 - it sends no answer within the gate's wait (sections 3 and 5).
 
 The request it held may still be running: its processes are in shell-con's cgroup,
@@ -811,7 +864,7 @@ sides.
 | R1 | a connection admitted; reading its request line, at most 10 s |
 | R2 | a `run_python` running in the request's cgroup; draining both pipes |
 | R3 | ending: the request's cgroup killed and emptying, then `/tmp` and `/dev/shm` emptied, at most 15 s together |
-| R4 | the answer sent; closing |
+| R4 | the folder compared where a program or a write ran, at most 10 s; the `files` line and the answer sent; closing |
 
 **The events, and who may cause each:**
 
@@ -871,8 +924,9 @@ sides.
 | shell-con's cgroup | the root-owned cgroup admin makes for shell-con, with leaves `serve/` and `request/` |
 | the request's cgroup | `request/`, where a `run_python` runs |
 | the clock | the caller's `timeout_ms`, the one kill clock |
-| the containment bound | 30 seconds, `weaver-admin-Spec` section 6.1's; a call's ending past its clock fits within it |
-| the call's deadline | the caller's clock plus the containment bound (section 5) |
+| the containment bound | 30 seconds, `weaver-admin-Spec` section 6.1's; a call's kill and emptying, 15 s, and the gate's kill at a loss, 10 s, are within it, and the comparison's 10 s are beside it |
+| the `files` line | the list of what a call changed in the folder, sent before its answer (section 3) |
+| the call's deadline | the caller's clock plus the containment bound and the comparison's 10 seconds (section 5) |
 | a lost shell-con | a shell-con whose request the gate cannot read to its answer (section 7) |
 | the pinned interpreter | the interpreter of section 9, at its root-owned path |
 

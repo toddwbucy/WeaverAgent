@@ -1963,7 +1963,7 @@ bounded; the declared maximum is shell-con's to judge (`timeout_refused`).
    hexadecimal characters, unique within the load, and connects to the grant's socket.
    No socket, or a connect refused, is the loss (below). **The connect is bounded**:
    non-blocking, retried while shell-con's backlog is full, until the call's clock plus
-   the answer's 20 seconds, past which it too is the loss, with nothing sent. **Each
+   the answer's 30 seconds, past which it too is the loss, with nothing sent. **Each
    retry reads the channel**: a cancel or an
    interrupt heard before the connect stands ends the call at once, `Killed` by the
    coordinator loop's own cause with no partial, nothing sent and nothing run, for
@@ -1974,7 +1974,8 @@ bounded; the declared maximum is shell-con's to judge (`timeout_refused`).
    listens only after its drop, only root and shell-con's uid can make an entry in
    `shell-con/`, and a request's code is granted nothing beneath it (contract section 1).
 3. It writes the one request line, `call` with the `id`, the tool's name, the arguments'
-   string and the call's `timeout_ms`, and reads one answer line. A cancel or the
+   string and the call's `timeout_ms`, and reads the `files` line, where one comes, and
+   then the answer line. A cancel or the
    unload's interrupt (`ToolInterrupt`) inside the call is sent as the one cancel line,
    `by` `cancel` or `unload`, for every tool; shell-con drops the one of a call that
    starts no program, whose own answer then stands (contract section 5). **An interrupt
@@ -1986,6 +1987,15 @@ bounded; the declared maximum is shell-con's to judge (`timeout_refused`).
    skipping only the poll, and only the bytes a pass read are searched for the newline,
    so a shell-con that streams holds neither the clock nor a cancel off, and the read
    stays linear toward the bound.
+
+**The `files` line** (contract section 3) comes before a `result` and before a `killed`,
+once. This crate judges its shape as far as one member `files` whose object repeats the
+call's `id`, and its size: the line at most 61,024 bytes and the object at most 60,000 as
+the message carries it. It reads nothing else of it. The object's own text is sent to the
+coordinator loop as `ToolFiles` at the continue position, and the answer then closes the
+exchange. A `result` or a `killed` with no `files` line, a `refused` or an `errored` with
+one, a second one, another `id` and a line past its bound are each the loss, and no list is
+handed on for a call that is lost.
 
 **The answers carried** (contract section 3). shell-con's `result`, `refused`,
 `errored` and `killed` cross as the exchange's `Result`, `Refused`, `Errored` and
@@ -2040,7 +2050,7 @@ past the bound, a `refused`, a word outside those, no answer in the wait, no soc
 connect is refused, when it closes the connection
 before its answer, sends a line past the answer bound, an object past its room or a
 line out of shape, or sends nothing
-until 20 seconds past the call's clock, or past the cancel where one was sent first
+until 30 seconds past the call's clock, or past the cancel where one was sent first
 (contract section 5). The request it held may still run, so this crate answers nothing
 until everything shell-con started is gone:
 
@@ -2050,7 +2060,7 @@ until everything shell-con started is gone:
    `weaver-admin-Spec` section 6.1). The agent's group, `weaver-<agent>`, holds that
    one file, and shell-con's account does not.
 2. It waits for the cgroup's `cgroup.events` to read `populated 0`, within 10 seconds,
-   so the call completes by its deadline, the clock plus the containment bound.
+   so the call completes by its deadline, the clock and 40 seconds.
 3. It writes one line naming the loss to the worker's log, and answers what is open: a
    call `Errored` `shell_con_lost`, whose outcome is indeterminate and which is never
    re-run automatically; a save `failed` `shell_con_lost`; the raise
@@ -2067,9 +2077,10 @@ call
 they reach `tools/` (`weaver-admin-Spec` section 6.1).
 
 **The deadline holds by construction** (contract section 5): shell-con's own ending
-takes at most 15 of the 20 seconds, this crate's kill at a loss at most 10 more, so an
-answered call completes by the clock plus the 30-second containment bound, and a gate
-that cannot contain exits by it.
+takes at most 25 of the 30 seconds, 15 to kill and empty and 10 to compare the folder,
+this crate's kill at a loss at most 10 more, so an answered call completes by the clock and
+40 seconds, the containment bound and the comparison's time, and a gate that cannot contain
+exits by it.
 
 **The watches** are plain tests against a stand-in shell-con: a listener the suite binds,
 which answers as each test scripts it, and a plain folder holding `cgroup.kill` and

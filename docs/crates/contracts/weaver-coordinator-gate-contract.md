@@ -138,8 +138,19 @@ which dials it once for each call of `run_python` or `write_file`
 (`weaver-gate-shell-con-contract` section 1). The coordinator loop opens the execution
 exchange here as for the shell and never meets shell-con.
 
-**Specified, not yet built:** `weaver-shell-con-amendment` adds a list of changed files
-inside an open execution, and takes the shell out of the gate.
+**The list of changed files.** A call of a tool of shell-con's that ran has one message
+before its answer: at the continue position of the open execution, `ToolFiles`, a string,
+which is the object of shell-con's `files` line as it came (`weaver-gate-shell-con-contract`
+section 3). The gate judges the call's `id` and the object's size and reads nothing else of
+it. The exchange then closes with the answer. A `Refused`, an `Errored` and a call of the
+shell have none. **The coordinator loop writes it to the trace as `tool.files`**, under the
+gate, with the call's `exchange` and before its `tool.call.completed`, and gives it to no
+model. A text that is not a list of that contract's shape with this call's `id`, and a
+second one of a call, are not written, and the worker's log says so; the call goes on to
+its answer. One that arrives after its execution has closed is passed by.
+
+**Specified, not yet built:** `weaver-shell-con-amendment` takes the shell out of the
+gate.
 
 **Raise the hook.** Opened by the coordinator loop, last in the enter fan-out, carrying the
 gate instruction admin supplied in the enter directive, and beside it the shell's grant
@@ -288,7 +299,9 @@ clock for that invocation. **The kill fires at the caller's number, and the exch
 completes within the caller's number plus the containment bound, or plus twice it
 where the gate dies during its own wait**, answered by the gate or closed by the
 coordinator loop, the bound being the one `weaver-admin-Spec` section 6.1 states once, the
-wait for the invocation's containment to empty after the kill. That bound is no second
+wait for the invocation's containment to empty after the kill. **A call of a tool of
+shell-con's completes 10 seconds later**, the time of the comparison for its list of changed
+files (below). That bound is no second
 clock: it moves no kill, and a caller that waits for the answer waits on that sum. A clock
 beyond the maximum refuses rather than clamps, because a clamped clock silently changes the
 caller's wait and the two-clock disagreement returns by the back door. **What the clock
@@ -332,7 +345,8 @@ the gate does not exit.
 **The gate runs one call at a time, and other dialers wait while it runs.** The gate
 executes a call on the thread that serves its dialers, so a dialer of the gate's socket
 is neither accepted nor answered until the call ends: up to the caller's number plus the
-containment bound, which at the defaults is at most 180 s and 30 more. The coordinator loop
+containment bound, and 10 seconds more for a tool of shell-con's, which at the defaults
+is at most 180 s and 40 more. The coordinator loop
 serves one turn at a time, so a second dialer's turn waited on the turn in flight before
 this rule: what a long clock adds is the length of the wait, and that the gate accepts
 no dial during it.
@@ -343,8 +357,9 @@ after 60 s by default while the turn goes on. These are the consumer's stated be
 and no guarantee of this repository's. **The turn's tool time is set under the shortest
 of those connector waits**, which is for the whole turn: 180 s of tools leaves 60 s for
 the model's own generations. **The last call's ending comes out of the 60.** Its kill
-fires by 180 s and its answer may take the containment bound more, so in the worst case
-the tools take 210 s and leave 30. Where the gate cannot contain a call it may take
+fires by 180 s and its answer may take the containment bound more, and a call of a tool
+of shell-con's the 10 seconds of its comparison beside it, so in the worst case the tools
+take 220 s and leave 20. Where the gate cannot contain a call it may take
 twice the bound, and that turn is lost (section 5). Nothing here bounds the generations,
 so a slow model can still outlast a connector that waits 240 s. An operator who raises
 `turn-tool-seconds` weighs it against the consumer's waits, and one who wants a program
@@ -474,13 +489,13 @@ is never a channel fault**: the number's top is inside the one envelope of at mo
 sends, and a gate that exits with an execution unanswered has met one of section 5's
 failures, never an output too long.
 
-**shell-con's calls keep this section's one clock.** The call's deadline is the
-caller's number plus the containment bound, the sum above: shell-con's own kill takes
-at most 15 seconds of the bound, the gate waits for the answer until 20 seconds past the
-clock, and its kill at a loss takes at most 10 more (`weaver-gate-shell-con-contract`
-section 5). A gate that cannot contain the loss exits by the deadline, and the
-coordinator loop's close falls within twice the bound, as for the shell. The completion rule
-is unchanged.
+**shell-con's calls keep this section's one clock, and complete 10 seconds later.** The
+call's deadline is the caller's number plus the containment bound and the 10 seconds of the
+comparison for the list of changed files: shell-con's own kill takes at most 15 seconds of
+the bound, the gate waits for the answer until 30 seconds past the clock, and its kill at
+a loss takes at most 10 more (`weaver-gate-shell-con-contract` section 5). A gate that
+cannot contain the loss exits by the deadline, and the coordinator loop's close falls
+within twice the bound and those 10 seconds. The shell's sum is unchanged.
 
 All four are content rather than channel faults, per the layer split every
 seam of this program runs, because each is a fact the model must learn: a

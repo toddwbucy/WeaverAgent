@@ -308,6 +308,7 @@ its closure.
 | `message.assistant` | model output as conversation |
 | `message.tool_result` | a tool result entering the conversation |
 | `tool.call.started` / `tool.call.completed` | the tool bracket |
+| `tool.files` | the files that a call changed in shell-con's folder, inside the tool bracket |
 | `fault` | a fault the worker survived, reported by an organ and authored by the coordinator loop |
 | `model.request` | the decode boundary, request side |
 | `model.output` | the decode boundary, response side, with the session's resident count and capacity as the generation closed |
@@ -336,7 +337,7 @@ its closure.
 | `state.remove` | one row of a declared table a loop removed: its key, and the whole old row |
 | `reply.ended` | what became of a reply that went to the gate: `delivered`, on the world's own report, or `failed`, where the send failed |
 
-Thirty-nine kinds. Adding one is an edit to this charter and to every contract whose
+Forty kinds. Adding one is an edit to this charter and to every contract whose
 vocabulary clause names the set, because consumers key on the closure.
 **`model.field` is the nineteenth**, added 2026-08-21 on `weaver-spu-PRD`
 section 13.11's election. It is the first kind recorded per decode position
@@ -391,7 +392,10 @@ and thirty-eighth**, on the operator's approval of 2026-12-28 that a running age
 changes and removes rows of its own tables, each recorded first with the old value.
 **`reply.ended` is the thirty-ninth**, on the operator's approval of 2026-12-29 of the
 gate table: the close of a turn says that a reply went out, and nothing said that it
-arrived. Each was named in `weaver-trace-Spec` section 3 with its emitter before this
+arrived. **`tool.files` is the fortieth**, on the operator's approval of 2026-12-29 of
+shell-con (`weaver-shell-con-amendment` SHC-6): what a program changed in the agent's files
+is on the record, and the model is told the count alone. Each was named in
+`weaver-trace-Spec` section 3 with its emitter before this
 table caught up with it, the gap this edit closes. `weaver-trace-Spec` section 3 argues
 each shape.
 

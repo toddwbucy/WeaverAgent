@@ -1,5 +1,5 @@
 //! **The list of the files a call changed**, per `weaver-coordinator-Spec`
-//! section 5 and `weaver-gate-shell-con-contract` section 3: shell-con's text,
+//! section 6 and `weaver-gate-shell-con-contract` section 3: shell-con's text,
 //! which the gate hands on unread. It is read here into its shape before the
 //! record takes it, so a text of another shape never stands in the trace as a
 //! list. No model is given it.
