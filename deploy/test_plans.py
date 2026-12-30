@@ -17221,6 +17221,8 @@ class SelinuxModuleTests(unittest.TestCase):
         read = [t for r in rules if (m := re.match(r"ps_process_pattern\(weaver_admin_t, \{ (.+) \}\)$", r))
                 for t in m[1].split()]
         starts = {(m[1], m[2]) for r in rules if (m := re.match(r"weaver_start\((\w+), \w+, (\w+)\)$", r))}
+        # The gate's child enters the shell's domain by itself, before its exec.
+        starts |= {(m[1], m[2]) for r in rules if (m := re.match(r"dyntrans_pattern\((\w+), (\w+)\)$", r))}
         stands, fresh = set(), {"weaver_admin_t"}
         while fresh:
             fresh = {child for parent, child in starts if parent in fresh} - stands
