@@ -10445,8 +10445,8 @@ esac
         refused, though the folder it names is closed, by an absolute link, a
         relative one, and one behind another. A link whose folder is closed is
         taken. Something that is no folder is refused, at the name or above it.
-        Perturbations: judge the resolved folder alone, or drop the folder's
-        test, and a case installs."""
+        Perturbations: judge the resolved folder alone, read a relative link
+        from the root, or drop the folder's test, and a case installs."""
         folder = Path(self.env["WEAVER_CONNECTOR_BIN"])
         held, open_ = self.root / "held", self.root / "open"
         held.mkdir(); open_.mkdir()
@@ -10462,10 +10462,14 @@ esac
 
         (open_ / "abs").symlink_to(held)
         (open_ / "rel").symlink_to("../held")
+        # A closed folder's link that leads through the open one.
+        closed = self.root / "closed"
+        closed.mkdir()
+        (closed / "behind").symlink_to("../open/abs")
         open_.chmod(0o777)
-        for name in ("abs", "rel"):
-            with self.subTest(link=name):
-                folder.symlink_to(open_ / name)
+        for name in (open_ / "abs", open_ / "rel", closed / "behind"):
+            with self.subTest(link=name.name):
+                folder.symlink_to(name)
                 refused(f"{open_} is not held closed by root")
                 folder.unlink()
         for place in (folder, folder.parent):
@@ -17864,25 +17868,21 @@ class CarrySetTests(unittest.TestCase):
 
     def test_reading_refuses_a_manifest_without_a_unit_template(self):
         """**A manifest that names no row for a template an install renders is
-        refused where it is read too**, the set lacking the same file: one
-        written before the rule, or by another writer. The five are those of
-        deploy/units/. Perturbation: judge the units at the writing alone, and
-        the check passes."""
+        refused where it is read too**, by the rule itself: the set still holds
+        the file, so nothing but the manifest's own reading can say it. The
+        five are those of deploy/units/. Perturbation: judge the set alone,
+        and the check says that the manifest does not name it."""
         self.assertEqual(len(self.UNIT_TEMPLATES), 5)
         self.assertEqual(self.write().returncode, 0)
         whole = (self.set / "MANIFEST").read_text()
         for name in self.UNIT_TEMPLATES:
             with self.subTest(name=name):
-                body = (self.set / "units" / name).read_bytes()
-                (self.set / "units" / name).unlink()
                 (self.set / "MANIFEST").write_text(
                     "".join(l for l in whole.splitlines(keepends=True) if not l.endswith(f"\tunits/{name}\n")))
                 sha = hashlib.sha256((self.set / "MANIFEST").read_bytes()).hexdigest()
                 result = self.run_set("check", str(self.set), sha)
                 self.assertEqual(result.returncode, 1, result.stdout)
                 self.assertIn(f"the set holds no units/{name}", result.stderr)
-                (self.set / "units" / name).write_bytes(body)
-                (self.set / "units" / name).chmod(0o644)
 
     def test_a_set_is_checked_against_the_manifest_its_digest_names(self):
         """**`check` refuses a set that is not the one the digest names**: a
