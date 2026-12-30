@@ -110,7 +110,9 @@ being the acknowledgment.
 start, per `weaver-spu-PRD` section 15.3, and its first message on this seam
 is the admission's outcome: ready, or a typed refusal naming itself the way
 the model's admission refusals do, either traveling in the enter aggregate
-as the fan-out arm's answer. The harness asks nothing before it, and a
+as the fan-out arm's answer. A refusal, and any other end before readiness, is also a
+turnless `fault` on the record that names the classifier and why
+(`weaver-coordinator-Spec` section 6). The harness asks nothing before it, and a
 directive arriving before readiness anyway is refused as not ready and
 never answered late, section 3's ordering rule stating the same edge from
 its side.

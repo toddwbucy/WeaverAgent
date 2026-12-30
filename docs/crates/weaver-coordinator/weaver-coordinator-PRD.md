@@ -724,7 +724,8 @@ instead, as `weaver-types-Spec` section 4 and `weaver-coordinator-Spec` section 
 **The eighth is a fresh copy of the loop that did not start**, on the same approval. The
 harness alone starts it, and the loop that is not there cannot say so. That is the
 fault `loop_not_started`, turnless, carrying the reason. The agent stays loaded, and the
-next message tries once more.
+next message tries once more. The loop of a load that does not start is the same fault,
+and that load is refused.
 
 **The ninth is the agent's state that stopped**, on the operator's approval of
 2026-12-28. Where the tee is lost or the state seam died, turns go on and nothing later
