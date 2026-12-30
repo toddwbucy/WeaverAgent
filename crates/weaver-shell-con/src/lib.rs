@@ -10,11 +10,13 @@ pub mod empty;
 pub mod fit;
 pub mod layout;
 pub mod lines;
+pub mod list;
 pub mod run;
 #[cfg(test)]
 mod scratch;
 pub mod serve;
 pub mod start;
+pub mod store;
 pub mod tree;
 pub mod vector;
 pub mod write;
