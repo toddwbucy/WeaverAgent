@@ -64,6 +64,12 @@ pub const LOOP_PASS_BOUND_MS: u64 = 10_000;
 /// ends a loop that does not answer.
 pub const LOOP_STOP_BOUND_MS: u64 = 250;
 
+/// **What the loop has to exit in a leave**, per `weaver-coordinator-Spec`
+/// section 2.5 on the Planner's ruling of 2026-12-30 on #170: its socket is
+/// closed, and past this it is killed, so a loop that does not read its end
+/// of file never holds the save point back, and admin's window outlasts it.
+pub const LOOP_EXIT_BOUND_MS: u64 = 2_000;
+
 /// **The asks one pass may make**, per `weaver-coordinator-loop-contract` section
 /// 3: the relay counts the asks of the open pass, and the next past this is a
 /// break, so a loop that asks without end cannot hold its pass open.
