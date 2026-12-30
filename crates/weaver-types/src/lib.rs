@@ -91,6 +91,7 @@
 //!         LifecycleAnswer::SavePoints { .. } => "save_points",
 //!         LifecycleAnswer::ModelChecked { .. } => "model_checked",
 //!         LifecycleAnswer::SchemaLaid { .. } => "schema_laid",
+//!         LifecycleAnswer::Replaying { .. } => "replaying",
 //!     }
 //! }
 //! fn refusal_name(r: &LifecycleRefusal) -> &'static str {
