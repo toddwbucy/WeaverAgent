@@ -57,7 +57,7 @@ fn a_write_within_the_bound_reaches_the_socket() {
     // on the encoded envelope whatever carries it.
     let envelope = OrganEnvelope {
         exchange: ExchangeId {
-            opener: Opener::Harness,
+            opener: Opener::Coordinator,
             ordinal: 1,
         },
         position: Position::Open,

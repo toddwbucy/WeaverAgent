@@ -102,7 +102,7 @@ pub(super) fn pair() -> (Channel, Channel) {
 
 pub(super) fn exchange() -> ExchangeId {
     ExchangeId {
-        opener: weaver_types::Opener::Harness,
+        opener: weaver_types::Opener::Coordinator,
         ordinal: 1,
     }
 }

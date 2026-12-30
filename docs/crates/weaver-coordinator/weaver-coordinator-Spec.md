@@ -817,7 +817,7 @@ inside the agent's runtime directory, and listens, before any directive can
 arrive. It runs before the serving loop because an admin invocation dials
 immediately after starting the worker and a name not yet bound is the race the
 ordering exists to prevent, admin's bounded retry covering what remains.
-`Harness::adopt` becomes `Harness::listen`, taking the bound listener rather
+`Coordinator::adopt` becomes `Coordinator::listen`, taking the bound listener rather
 than a handed end, and the earlier declared-open route retires with the party
 that placed it.
 
@@ -1059,7 +1059,7 @@ the launcher's path and the grant file's as `--loop-launcher` and `--loop-grant`
   lowers the gate and the SPU. Until it does, the gate stands, and a dialer's request
   that reaches the worker is refused, never turned: a run whose
   enter was refused after the load serves no dialer. The worker's standard error carries
-  one line, `{"organ": "harness", "loop": "refused", ...}` for `ConfigInvalid` and
+  one line, `{"organ": "coordinator", "loop": "refused", ...}` for `ConfigInvalid` and
   `"loop": "not-started"` for `BindFailed`, with the reason, the launcher's and the
   grant file's paths, and, where one was said, the launcher's or the runner's last line,
   so a launcher or a grant that does not stand is named. **The record carries the same
@@ -1327,14 +1327,14 @@ The harness type, the run state, and the fan-out of loop 0, per
 `weaver-admin-coordinator-contract` section 3.
 
 ```rust
-pub struct Harness { /* private */ }
+pub struct Coordinator { /* private */ }
 
 pub struct OrganBinaries {
     pub spu: PathBuf,
     pub gate: PathBuf,
 }
 
-impl Harness {
+impl Coordinator {
     /// The crate's one constructor. Takes the coordination listener this
     /// crate bound and performs the hygiene of section 2.3.
     pub fn listen(coordination: OwnedFd, organs: OrganBinaries)
@@ -1380,7 +1380,7 @@ forbids in data as firmly as in an interface.
 **Construction fails only when a set fails, and a failed set refuses
 construction.** A hygiene call that errors leaves the worker attachable or the
 end inheritable, so `listen` returns the fault naming the set rather than
-proceeding unset, and a `Harness` in hand means the hygiene held. The fault's
+proceeding unset, and a `Coordinator` in hand means the hygiene held. The fault's
 shape is a satellite of section 9. **The one constructor is the compile-fail
 doctest of section 8 and the refusal is review's by election,** an absence being
 what a runtime test structurally cannot demonstrate, and a test failing a hygiene
@@ -2283,7 +2283,7 @@ function that closes a call and nowhere else:
 - the harness's own `Refused` for a call naming a tool the enter did not grant, one too
   large for one message of the gate seam, or one asked with the turn's tool time used
   up, no exchange opened and its `tool.call.completed` authored with the subsystem
-  `harness` (section 6, #29).
+  `coordinator` (section 6, #29).
 
 The grant carries the tool's result, a refusal, the machinery's error, or a kill, on the caller's clock, the gate's death or the unload,
 per the taxonomy the tool boundary ruling of 2026-08-18 settled on that
@@ -2325,7 +2325,7 @@ refusals are judged before the leave's branch, so a call that could never have r
 beside the
 gate: what a trace reader must infer from `Refused` is that nothing ran, true of both,
 and which party refused is on the record already, the `tool.call.completed` event's
-subsystem reading `harness` here and `gate` for the gate's refusals, as the harness's
+subsystem reading `coordinator` here and `gate` for the gate's refusals, as the harness's
 own `Killed { by: fault }` is told apart today. A distinct outcome would change the wire
 to carry no fact the record lacks. So the record holds the call and its
 refusal, the model learns it, and nothing crosses the gate: a trace fact by the kinds
@@ -2396,7 +2396,7 @@ sends each call's clock, and no other party reads it.
   shorter one than an operator could have chosen: a call of a few milliseconds would be
   spent on starting the program. The refusal is this crate's own
   `Refused`: `tool.call.started`, then one `tool.call.completed` under the subsystem
-  `harness`, then the tool-result message. It says that the turn's tool time is used
+  `coordinator`, then the tool-result message. It says that the turn's tool time is used
   up, that no further call runs in this turn, and that the model should answer with what
   it has.
 - **The turn goes on.** A model that keeps calling is refused each time, at no cost but
@@ -2422,7 +2422,7 @@ reads memory alone. So `tool.call.started` carries the execution's exchange ID w
 call goes out and none where it does not, and the completed line carries the same
 (`weaver-trace-Spec` section 3, `exchange`). **Nothing refuses between the start line
 and the send.** Where the send itself fails, this crate writes `tool.call.completed`
-with `errored`, the ID and the subsystem `harness`, and then treats the gate as lost, as
+with `errored`, the ID and the subsystem `coordinator`, and then treats the gate as lost, as
 before: a call that has a start line has an end on every path but the worker's own
 death.
 
@@ -4650,7 +4650,7 @@ paths, not one per row.
 
 **Enforced by compile-fail tests, because the property is an absence.**
 
-- One constructor: code constructing a `Harness` other than through `adopt`
+- One constructor: code constructing a `Coordinator` other than through `adopt`
   fails to compile, the fields being private and no second path existing.
 - No path-taking surface: doctests handing `channel.rs` a `&str`, a `String`,
   and a `PathBuf` where it takes owned descriptors each fail to compile,

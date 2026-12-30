@@ -62,7 +62,7 @@ pub enum Outcome {
 /// Why adoption refused. Adoption fails only when a set fails: a hygiene call
 /// that errors leaves the worker attachable, so `adopt`
 /// returns the fault naming the set rather than proceeding unset, and a
-/// `Harness` in hand means the hygiene held.
+/// `Coordinator` in hand means the hygiene held.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum AdoptionFault {
     /// The dumpable clear failed, leaving the worker attachable.

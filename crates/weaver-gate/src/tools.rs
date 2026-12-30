@@ -668,7 +668,7 @@ impl<'a> Supervision<'a> {
         // A control can cross an answer and arrive during the next execution.
         // The successful-send set survives that boundary. Discard only a valid
         // control for that exact answered harness exchange, never a new close.
-        if envelope.exchange.opener == weaver_types::Opener::Harness
+        if envelope.exchange.opener == weaver_types::Opener::Coordinator
             && envelope.position == Position::Continue
             && matches!(
                 &envelope.payload,

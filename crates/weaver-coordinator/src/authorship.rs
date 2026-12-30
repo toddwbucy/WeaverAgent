@@ -127,7 +127,7 @@ impl Author {
                 // serving road's does.
                 sequence: weaver_diagnostic::Sequence(0),
                 kind,
-                subsystem: weaver_diagnostic::Subsystem::Harness,
+                subsystem: weaver_diagnostic::Subsystem::Coordinator,
                 causal_parent: None,
                 wall_ms: wall_clock_millis(),
                 monotonic_ns: weaver_diagnostic::MonotonicNs(
@@ -191,7 +191,7 @@ impl Author {
         Ok(self.author(
             recorder,
             kind,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             Some(turn),
             Some(Payload::Message(payload)),
         ))
@@ -257,7 +257,7 @@ impl Author {
         Ok(self.author(
             recorder,
             Kind::MessageSystem,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Message(payload)),
         ))
@@ -389,7 +389,7 @@ impl Author {
         for form in forms {
             let event = self.event(
                 Kind::LoopAsk,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(turn),
                 Some(Payload::LoopAsk(form)),
             );
@@ -440,7 +440,7 @@ impl Author {
         self.author(
             recorder,
             Kind::Recall,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             turn,
             Some(Payload::Recall(account)),
         )
@@ -465,7 +465,7 @@ impl Author {
         self.author(
             recorder,
             Kind::MessageToolResult,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             Some(turn),
             Some(Payload::Message(payload)),
         )
@@ -558,7 +558,7 @@ impl Author {
         self.author(
             recorder,
             Kind::Refusal,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             turn,
             Some(Payload::Refusal(payload)),
         )
@@ -571,7 +571,7 @@ impl Author {
 pub(crate) fn crossing(exchange: &weaver_types::ExchangeId) -> Option<weaver_trace::Exchange> {
     let opener = match exchange.opener {
         weaver_types::Opener::Gate => weaver_trace::Opener::Gate,
-        weaver_types::Opener::Harness => weaver_trace::Opener::Harness,
+        weaver_types::Opener::Coordinator => weaver_trace::Opener::Coordinator,
         weaver_types::Opener::Admin | weaver_types::Opener::Spu => return None,
     };
     Some(weaver_trace::Exchange {

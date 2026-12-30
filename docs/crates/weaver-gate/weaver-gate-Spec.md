@@ -1527,7 +1527,7 @@ renders it, after the replacement, and cuts what does not fit:
    partial less 100 more, the harness's own words before it (`TOOL_ANSWER_LEAD`,
    `weaver-coordinator-gate-contract` section 2). A result's exit account takes its line of
    the room first, so no command loses its status to its output. **No room passes the
-   message's**, 65,536 bytes less 180, the longest message with an empty text: the
+   message's**, 65,536 bytes less 184, the longest message with an empty text: the
    exchange with a 20-digit ordinal, the longest position, and the `Killed` outcome with
    the longest cause's word, `flow_failure`, because an unload's kill may be renamed a
    flow failure after the cut. The build refuses a range whose top would pass it.

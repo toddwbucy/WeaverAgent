@@ -196,7 +196,7 @@ pub struct Envelope {
 }
 
 #[serde(rename_all = "snake_case")]
-pub enum Subsystem { Admin, Harness, Spu, SpuDecoder, Gate, Tool }
+pub enum Subsystem { Admin, Coordinator, Spu, SpuDecoder, Gate, Tool }
 
 pub enum Kind {
     #[serde(rename = "load")]                 Load,
@@ -298,7 +298,7 @@ pub struct Exchange {
 }
 
 #[serde(rename_all = "snake_case")]
-pub enum Opener { Gate, Harness }
+pub enum Opener { Gate, Coordinator }
 
 /// How the turn closed, and the request whose turn it was.
 pub struct TurnClosed {
@@ -843,7 +843,8 @@ case, `spu_encoder`, is deliberately absent until the act that builds an
 encoder gives it an emitter, a case with no producer being a reserved slot in
 enum form, per apex section 9. **`admin` gains its first emitter with `admin.act`**,
 the twenty-ninth kind: admin is the producing party and the harness submits, as a
-tool's result reaches the record, so the case says whose act it was.
+tool's result reaches the record, so the case says whose act it was. A record written
+before 2026-12-30 spells the value `coordinator` as `harness`, and a reader takes both.
 
 ```graph
 node: trace-subsystem-case-set
@@ -942,7 +943,7 @@ construction validates, so the check has a mechanism rather than a promise.
 
 **The envelope flattens into the event and the payload does not, which is an
 election and takes an argument.** An event renders as one flat object,
-`{"session":...,"run":0,"kind":"load","subsystem":"harness"}`, rather than nesting
+`{"session":...,"run":0,"kind":"load","subsystem":"coordinator"}`, rather than nesting
 the envelope under a member of its own. The reason is the reader: this line is what
 Weaver Web and every reader after it consume, and every such consumer keys on `kind`
 first, so a
@@ -1955,7 +1956,7 @@ runs as the clocks do, so the replay identity sets every `admin.act` event aside
 **The turn's path and its matches take four kinds**, on the operator's approval of
 2026-12-15 of `state-management-spec-15` and its rulings of 2026-12-16. That Spec's
 VB-LOOP and VB-MATCH say what each state means, and this section says how the record
-spells it. All four are the harness's, `subsystem` `harness`, as `state.write` is.
+spells it. All four are the harness's, `subsystem` `coordinator`, as `state.write` is.
 `state.clear`, `state.append` and `state.filtered` (below) are state records, as
 `state.write` is. None is in the
 diagnostic vocabulary until `weaver-diagnostic-Spec` section 3.2 names it, as
@@ -2162,7 +2163,7 @@ of 2026-12-28 that each is recorded first, with the old value. The payload of bo
   records of what the pass was handed, as for `state.write` (`state-management-spec-15`
   VB-ORIGIN).
 
-Each is the harness's, `subsystem` `harness`, a state record as `state.append` is,
+Each is the harness's, `subsystem` `coordinator`, a state record as `state.append` is,
 turned, and in no diagnostic vocabulary. The harness authors it after the state member
 said the change can run and before the member runs it (`weaver-coordinator-state-contract`
 section 2), so no row changes without a record of it, and a change that names no row
@@ -2186,7 +2187,7 @@ Its payload is `StateFiltered`:
   dead;
 - `tee_lost_at`, the first sequence the tee did not carry, once the tee has detached.
 
-It is the harness's, `subsystem` `harness`, a state record as `state.write` is, and in
+It is the harness's, `subsystem` `coordinator`, a state record as `state.write` is, and in
 no diagnostic vocabulary. **The harness authors it after the member answers the
 `filtered` ask** (`weaver-coordinator-state-contract` section 2), after each serving turn's
 close and once in a leave, carrying only outcomes it has not recorded before, and never
@@ -2234,7 +2235,7 @@ approval. Its payload is `ReplyEnded`:
 - `report`, the exchange of the line that said `delivered`, which crossed the gate too.
   A failed send has none.
 
-It is the coordinator loop's, `subsystem` `harness`, a serving record, and in no
+It is the coordinator loop's, `subsystem` `coordinator`, a serving record, and in no
 diagnostic vocabulary. A reply has at most one. **A reply without one is not known to
 have arrived**, and that is all its absence says: the world may not report, or the
 agent may have stopped first. **`delivered` is the world's word**: the caller that holds

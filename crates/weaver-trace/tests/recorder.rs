@@ -91,7 +91,7 @@ fn envelope(kind: Kind, turn: Option<&str>) -> Envelope {
         turn: turn.map(|t| TurnRef(t.into())),
         sequence: Sequence(0),
         kind,
-        subsystem: Subsystem::Harness,
+        subsystem: Subsystem::Coordinator,
         causal_parent: None,
         wall_ms: 1_754_400_000_000,
         monotonic_ns: MonotonicNs(9_007_199_254_740_993),
@@ -1366,7 +1366,7 @@ fn the_subsystem_spellings_are_pinned_and_the_engine_is_not_the_organ() {
     };
     for (case, wire) in [
         (Subsystem::Admin, "\"subsystem\":\"admin\""),
-        (Subsystem::Harness, "\"subsystem\":\"harness\""),
+        (Subsystem::Coordinator, "\"subsystem\":\"coordinator\""),
         (Subsystem::Spu, "\"subsystem\":\"spu\""),
         (Subsystem::SpuDecoder, "\"subsystem\":\"spu_decoder\""),
         (Subsystem::Gate, "\"subsystem\":\"gate\""),

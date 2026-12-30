@@ -18,11 +18,11 @@
 //!
 //! ```
 //! use weaver_coordinator::{
-//!     AdoptionFault, CoordinationListener, Harness, OrganBinaries, OrganParameters,
+//!     AdoptionFault, CoordinationListener, Coordinator, OrganBinaries, OrganParameters,
 //! };
 //! fn shape(listener: CoordinationListener, organs: OrganBinaries) {
-//!     let _served: Result<Harness, AdoptionFault> =
-//!         Harness::listen(listener, organs, OrganParameters::default());
+//!     let _served: Result<Coordinator, AdoptionFault> =
+//!         Coordinator::listen(listener, organs, OrganParameters::default());
 //! }
 //! ```
 //!
@@ -30,9 +30,9 @@
 //!
 //! ```compile_fail
 //! use std::os::fd::{AsRawFd, OwnedFd};
-//! use weaver_coordinator::{Harness, OrganBinaries};
+//! use weaver_coordinator::{Coordinator, OrganBinaries};
 //! fn f(end: OwnedFd, organs: OrganBinaries) {
-//!     let _ = Harness::adopt(end, organs);
+//!     let _ = Coordinator::adopt(end, organs);
 //!     let _ = end.as_raw_fd();
 //! }
 //! ```
@@ -41,7 +41,7 @@
 //! second path exists, so a struct literal fails to compile.
 //!
 //! ```compile_fail
-//! let _ = weaver_coordinator::Harness { coordination: todo!(), organs: todo!() };
+//! let _ = weaver_coordinator::Coordinator { coordination: todo!(), organs: todo!() };
 //! ```
 //!
 //! No path-taking surface (`harness-path-shapes-pinned-by-doctest`): the three
@@ -51,24 +51,24 @@
 //! argument.
 //!
 //! ```compile_fail
-//! use weaver_coordinator::{Harness, OrganBinaries};
-//! let _ = Harness::adopt("/run/weaver/alpha/coordination.sock", OrganBinaries {
+//! use weaver_coordinator::{Coordinator, OrganBinaries};
+//! let _ = Coordinator::adopt("/run/weaver/alpha/coordination.sock", OrganBinaries {
 //!     spu: "/opt/weaver/bin/spu".into(), gate: "/opt/weaver/bin/gate".into(),
 //! });
 //! ```
 //!
 //! ```compile_fail
-//! use weaver_coordinator::{Harness, OrganBinaries};
+//! use weaver_coordinator::{Coordinator, OrganBinaries};
 //! let path = String::from("/run/weaver/alpha/coordination.sock");
-//! let _ = Harness::adopt(path, OrganBinaries {
+//! let _ = Coordinator::adopt(path, OrganBinaries {
 //!     spu: "/opt/weaver/bin/spu".into(), gate: "/opt/weaver/bin/gate".into(),
 //! });
 //! ```
 //!
 //! ```compile_fail
 //! use std::path::PathBuf;
-//! use weaver_coordinator::{Harness, OrganBinaries};
-//! let _ = Harness::adopt(PathBuf::from("/run/weaver/alpha/coordination.sock"),
+//! use weaver_coordinator::{Coordinator, OrganBinaries};
+//! let _ = Coordinator::adopt(PathBuf::from("/run/weaver/alpha/coordination.sock"),
 //!     OrganBinaries { spu: "/opt/weaver/bin/spu".into(), gate: "/opt/weaver/bin/gate".into() });
 //! ```
 //!
@@ -131,7 +131,7 @@ pub use engine::{
     TurnOutcome,
 };
 pub use failure::{AdoptionFault, ChannelFault, Outcome, UnlicensedMessage};
-pub use lifecycle::{Harness, OrganBinaries, OrganParameters};
+pub use lifecycle::{Coordinator, OrganBinaries, OrganParameters};
 pub use loop_arm::{LoopArm, LoopLaunch, StartRefused};
 pub use loop_relay::{HelloRefused, LOOP_VERSION, LoopRelay};
 pub use record::{Record, RecordFailure};

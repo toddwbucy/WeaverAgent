@@ -1870,7 +1870,7 @@ fn dispatch(
 ) -> Payload {
     // A directive opens its exchange, and only the harness opens on this
     // channel. Anything else is the peer speaking out of turn.
-    if envelope.position != Position::Open || envelope.exchange.opener != Opener::Harness {
+    if envelope.position != Position::Open || envelope.exchange.opener != Opener::Coordinator {
         return Payload::Refusal(LifecycleRefusal::OutOfOrder);
     }
     let Payload::Directive(directive) = &envelope.payload else {

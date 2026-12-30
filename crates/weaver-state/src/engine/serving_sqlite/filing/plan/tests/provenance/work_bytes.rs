@@ -66,7 +66,7 @@ fn completed_work(fixture: &mut Fixture) -> (WorkRef, Vec<u8>) {
     let ended = PairEnded {
         call_id: started.call_id.clone(),
         execution: Some(weaver_types::ExchangeId {
-            opener: weaver_types::Opener::Harness,
+            opener: weaver_types::Opener::Coordinator,
             ordinal: 1,
         }),
         fate: TerminalPairFate::Completed,

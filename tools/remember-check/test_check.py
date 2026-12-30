@@ -121,7 +121,7 @@ def world(loop="remember"):
             def event(kind, payload=None):
                 made = {"session": "a1-001", "run": run_name, "turn": turn,
                         "sequence": str(100 * index + len(events)), "kind": kind,
-                        "subsystem": "harness", "wall_ms": 1795034806995,
+                        "subsystem": "coordinator", "wall_ms": 1795034806995,
                         "monotonic_ns": "13890619057"}
                 if payload is not None:
                     made["payload"] = payload

@@ -135,7 +135,10 @@ pub struct ExchangeId {
 #[serde(rename_all = "snake_case")]
 pub enum Opener {
     Admin,
-    Harness,
+    /// A stored terminal pair written before 2026-12-30 spells this
+    /// `harness`, and the member parses it again, so both words are read.
+    #[serde(alias = "harness")]
+    Coordinator,
     Spu,
     Gate,
 }
