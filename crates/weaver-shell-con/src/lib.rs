@@ -14,6 +14,7 @@ pub mod layout;
 pub mod lines;
 pub mod list;
 pub mod picture;
+pub mod report;
 pub mod run;
 #[cfg(test)]
 mod scratch;

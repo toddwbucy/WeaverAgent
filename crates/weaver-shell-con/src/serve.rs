@@ -21,6 +21,8 @@ use crate::lines::{
     parse_request,
 };
 use crate::list::Sha;
+use crate::picture::Changes;
+use crate::report::{self, Tally};
 use crate::start::{Program, Standing, log_line};
 
 /// R1's wait for the request line, from the accept (contract section 5).
@@ -31,9 +33,9 @@ pub const CONTAIN: Duration = Duration::from_secs(15);
 /// wait that does not block, at least this often, as no descriptor of the
 /// loop's marks it.
 pub const SLICE: Duration = Duration::from_millis(10);
-/// The bound on sending one answer: the gate reads until 20 seconds past the
-/// clock (contract section 5), so a gate that reads nothing for this long has
-/// gone.
+/// The bound on sending one answer, its `files` line with it: the gate reads
+/// until 30 seconds past the clock (contract section 5), so a gate that reads
+/// nothing for this long has gone.
 const SEND: Duration = Duration::from_secs(10);
 /// What one read takes.
 const CHUNK: usize = 64 << 10;
@@ -114,6 +116,47 @@ impl CancelLine {
     }
 }
 
+/// **One connection accepted and judged by `SO_PEERCRED` before a byte is
+/// read or written** (I6): a uid other than the agent's is closed with
+/// nothing sent. `None` where nothing waits or it was not admitted.
+fn admit(standing: &Standing) -> Option<OwnedFd> {
+    let fd = accept4(
+        std::os::fd::AsRawFd::as_raw_fd(&standing.listener),
+        SockFlag::SOCK_CLOEXEC | SockFlag::SOCK_NONBLOCK,
+    )
+    .ok()?;
+    // SAFETY: a fresh descriptor accept4 returned, owned from here.
+    let fd = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd) };
+    let peer = getsockopt(&fd, PeerCredentials).ok()?;
+    (peer.uid() == standing.vector.agent_uid).then_some(fd)
+}
+
+/// **`busy` to every admitted connection while one is served** (R1 to R3),
+/// the state unchanged.
+fn turn_away(standing: &Standing) {
+    let mut tries = 0;
+    while tries < 64 {
+        tries += 1;
+        let Some(conn) = admit(standing) else {
+            // A peer not admitted is closed; one more may wait behind it.
+            if nix::poll::poll(
+                &mut [PollFd::new(standing.listener.as_fd(), PollFlags::POLLIN)],
+                PollTimeout::ZERO,
+            )
+            .unwrap_or(0)
+                == 0
+            {
+                return;
+            }
+            continue;
+        };
+        let busy = Answer::refused(None, Refusal::Busy, "a request is being served");
+        if let Some(line) = busy.line(standing.vector.answer_bytes) {
+            let _ = nix::unistd::write(&conn, line.bytes());
+        }
+    }
+}
+
 struct Server<'a> {
     standing: &'a Standing,
     signals: SignalFd,
@@ -131,48 +174,9 @@ impl Server<'_> {
         term
     }
 
-    /// **One connection accepted and judged by `SO_PEERCRED` before a byte is
-    /// read or written** (I6): a uid other than the agent's is closed with
-    /// nothing sent. `None` where nothing waits or it was not admitted.
-    fn admit(&self) -> Option<OwnedFd> {
-        let fd = accept4(
-            std::os::fd::AsRawFd::as_raw_fd(&self.standing.listener),
-            SockFlag::SOCK_CLOEXEC | SockFlag::SOCK_NONBLOCK,
-        )
-        .ok()?;
-        // SAFETY: a fresh descriptor accept4 returned, owned from here.
-        let fd = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd) };
-        let peer = getsockopt(&fd, PeerCredentials).ok()?;
-        (peer.uid() == self.standing.vector.agent_uid).then_some(fd)
-    }
-
-    /// **`busy` to every admitted connection while one is served** (R1 to R3),
-    /// the state unchanged.
+    /// [`turn_away`], with nothing of the loop's but the standing.
     fn turn_away(&self) {
-        let mut tries = 0;
-        while tries < 64 {
-            tries += 1;
-            let Some(conn) = self.admit() else {
-                // A peer not admitted is closed; one more may wait behind it.
-                if nix::poll::poll(
-                    &mut [PollFd::new(
-                        self.standing.listener.as_fd(),
-                        PollFlags::POLLIN,
-                    )],
-                    PollTimeout::ZERO,
-                )
-                .unwrap_or(0)
-                    == 0
-                {
-                    return;
-                }
-                continue;
-            };
-            let busy = Answer::refused(None, Refusal::Busy, "a request is being served");
-            if let Some(line) = self.judged(&busy) {
-                let _ = nix::unistd::write(&conn, line.bytes());
-            }
-        }
+        turn_away(self.standing);
     }
 
     /// The answer's line, judged to the room of the bound shell-con was told.
@@ -183,10 +187,30 @@ impl Server<'_> {
     /// **R4**: the one answer line, then the close. An answer no cut fits is
     /// not sent, and the gate takes the close as a loss.
     fn send(&self, conn: OwnedFd, answer: &Answer) {
-        let Some(line) = self.judged(answer) else {
-            return;
-        };
-        let mut rest = line.bytes();
+        if let Some(line) = self.judged(answer) {
+            self.write(conn, line.bytes());
+        }
+    }
+
+    /// **R4 of a call that ran**: the `files` line, then the answer line, which
+    /// carries its counts. Where either does not fit, neither is sent.
+    fn send_ran(&mut self, conn: OwnedFd, id: &str, answer: &Answer, changes: &Changes) {
+        if let Some(why) = &changes.cut {
+            log_line(
+                self.log,
+                &format!("weaver-shell-con: the comparison stopped: {why}"),
+            );
+        }
+        let bound = self.standing.vector.answer_bytes;
+        let files = report::line(id, changes);
+        let line = answer.line_counted(bound, Some(Tally::of(changes)));
+        if let (Some(files), Some(line)) = (files, line) {
+            self.write(conn, &[files.bytes(), line.bytes()].concat());
+        }
+    }
+
+    /// Write `rest` whole within [`SEND`], then close.
+    fn write(&self, conn: OwnedFd, mut rest: &[u8]) {
         let deadline = Instant::now() + SEND;
         while !rest.is_empty() {
             match nix::unistd::write(&conn, rest) {
@@ -310,7 +334,16 @@ impl Server<'_> {
                     &bytes,
                     deadline,
                 );
-                self.send(conn, &answer);
+                // **A write that ran has its list**, one of its own path
+                // alone; a refusal and an error changed nothing and have
+                // none.
+                if matches!(answer, Answer::Wrote { .. } | Answer::Killed { .. }) {
+                    let work = &self.standing.folders.work;
+                    let changes = self.files.compare_path(work, &path);
+                    self.send_ran(conn, &id, &answer, &changes);
+                } else {
+                    self.send(conn, &answer);
+                }
             }
             Ok(Request::Program {
                 id,
@@ -497,8 +530,14 @@ impl Server<'_> {
             End::Unload => Some(killed(By::Unload, stdout, stderr)),
             End::Gone => None,
         };
+        // **The folder is read again where there is an answer to carry what
+        // changed.** With none, the changes stand for the next call's list.
         if let Some(answer) = answer {
-            self.send(conn, &answer);
+            let standing = self.standing;
+            let changes = self
+                .files
+                .compare(&standing.folders.work, &mut || turn_away(standing));
+            self.send_ran(conn, id, &answer, &changes);
         }
         if stopping {
             return Next::Exit(self.end(0, "stopping"));
@@ -622,7 +661,7 @@ pub fn serve(standing: Standing, files: Files, log: &mut dyn Write) -> u8 {
         if signal_ready && server.term() {
             return server.end(0, "stopping");
         }
-        if listener_ready && let Some(conn) = server.admit() {
+        if listener_ready && let Some(conn) = admit(server.standing) {
             match server.connection(conn) {
                 Next::Serve => {}
                 Next::Exit(code) => return code,

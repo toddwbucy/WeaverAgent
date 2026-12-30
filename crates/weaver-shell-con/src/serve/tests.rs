@@ -181,9 +181,31 @@ impl Drop for Served {
 }
 
 fn answer(stream: &UnixStream) -> Value {
-    let mut line = String::new();
-    BufReader::new(stream).read_line(&mut line).unwrap();
-    serde_json::from_str(&line).unwrap_or_else(|_| panic!("an answer line: {line:?}"))
+    answered(stream).1
+}
+
+/// A connection's `files` line, where one came, and its answer. **Every
+/// `result` and `killed` of a call has its line before it and no other answer
+/// has one**, which this holds for every test that reads an answer.
+fn answered(stream: &UnixStream) -> (Option<Value>, Value) {
+    let mut reader = BufReader::new(stream);
+    let mut read = || {
+        let mut line = String::new();
+        reader.read_line(&mut line).unwrap();
+        serde_json::from_str::<Value>(&line).unwrap_or_else(|_| panic!("an answer line: {line:?}"))
+    };
+    let first = read();
+    let (files, answer) = match first.get("files") {
+        Some(files) => (Some(files.clone()), read()),
+        None => (None, first),
+    };
+    let ran = answer.get("result").or_else(|| answer.get("killed"));
+    assert_eq!(files.is_some(), ran.is_some(), "{files:?} before {answer}");
+    if let (Some(files), Some(ran)) = (&files, ran) {
+        assert_eq!(files["id"], ran["id"]);
+        assert_eq!(files["count"], ran["files_changed"], "{answer}");
+    }
+    (files, answer)
 }
 
 fn run_line(code: &str, timeout_ms: u64) -> String {
@@ -223,8 +245,13 @@ while True:
 /// A request's one answer line, read within `bound`: `None` where none came.
 fn answer_within(stream: &UnixStream, bound: Duration) -> Option<Value> {
     stream.set_read_timeout(Some(bound)).unwrap();
+    let mut reader = BufReader::new(stream);
     let mut line = String::new();
-    BufReader::new(stream).read_line(&mut line).ok()?;
+    reader.read_line(&mut line).ok()?;
+    if line.starts_with("{\"files\":") {
+        line.clear();
+        reader.read_line(&mut line).ok()?;
+    }
     Some(serde_json::from_str(&line).unwrap_or_else(|_| panic!("an answer line: {line:?}")))
 }
 
@@ -1122,4 +1149,92 @@ fn a_save_past_the_stores_limit_is_store_full() {
     let full = served.save();
     assert_eq!(full["errored"]["word"], "store_full", "{full}");
     assert!(served.ask(&write_line("f", "x")).get("result").is_some());
+}
+
+/// The changes a `files` line names, each as `what path`.
+fn changed(files: &Value) -> Vec<String> {
+    files["files"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|entry| {
+            format!(
+                "{} {}",
+                entry["what"].as_str().unwrap(),
+                entry["path"].as_str().unwrap()
+            )
+        })
+        .collect()
+}
+
+/// One request's `files` line and answer.
+fn ran(served: &Served, line: &str) -> (Value, Value) {
+    let mut stream = served.connect();
+    stream.write_all(format!("{line}\n").as_bytes()).unwrap();
+    let (files, answer) = answered(&stream);
+    (files.unwrap_or(Value::Null), answer)
+}
+
+/// **A write's list is its path and the folders made for it**, and a refused
+/// write has none. Perturbation: send no line after a write.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_write_names_its_path_in_the_files_line() {
+    let served = Served::stood();
+    let (files, answer) = ran(&served, &write_line("pkg/a.txt", "kept\n"));
+    assert_eq!(changed(&files), ["made pkg", "made pkg/a.txt"]);
+    assert_eq!(answer["result"]["files_changed"], 2, "{answer}");
+    assert!(answer["result"].get("files_unread").is_none());
+    let (files, _) = ran(&served, &write_line("pkg/a.txt", "kept\n"));
+    assert_eq!(
+        (files["count"].as_u64(), changed(&files).len()),
+        (Some(0), 0)
+    );
+    let (files, answer) = ran(&served, &write_line("pkg", "x"));
+    assert_eq!(answer["refused"]["word"], "path_refused");
+    assert_eq!(files, Value::Null);
+}
+
+/// **A program's list is what it changed**, a killed one's too, and a save
+/// changes nothing. A program that writes the same bytes again changes
+/// nothing. Perturbation: compare nothing after a program.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_program_names_what_it_changed() {
+    let served = Served::stood();
+    let (files, _) = ran(&served, &run_line("open('a', 'w').write('one')", 30_000));
+    assert_eq!(changed(&files), ["made a"]);
+    let (files, _) = ran(
+        &served,
+        &run_line(
+            "import os\nopen('a', 'w').write('one')\nos.utime('a', (0, 0))",
+            30_000,
+        ),
+    );
+    assert_eq!(changed(&files), Vec::<String>::new());
+    served.saved();
+    let (files, answer) = ran(
+        &served,
+        &run_line(
+            "import os, time\nos.rename('a', 'b c')\nwhile True: time.sleep(1)",
+            2_000,
+        ),
+    );
+    assert_eq!(answer["killed"]["by"], "clock", "{answer}");
+    assert_eq!(changed(&files), ["removed a", "made b%20c"]);
+}
+
+/// **The lay's picture is what the first call is compared with**: what was
+/// laid and not touched is not listed. Perturbation: take no picture at the
+/// lay, and every laid file is listed as made.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn what_was_laid_is_not_listed() {
+    let mut served = Served::stood();
+    ran(&served, &write_line("laid/a", "x"));
+    let list = served.saved();
+    served.restart();
+    assert!(served.lay(Some(&list))["laid"].is_object());
+    let (files, _) = ran(&served, &run_line("open('new', 'w').close()", 30_000));
+    assert_eq!(changed(&files), ["made new"]);
 }
