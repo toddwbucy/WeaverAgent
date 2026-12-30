@@ -3286,6 +3286,35 @@ fn a_listing_refuses_a_manifest_absent_beside_published_files() {
     );
 }
 
+/// **An empty manifest beside a published file is a first load**, the state
+/// `deploy/update-stack.sh` leaves an agent in that had no save point before
+/// an update it rolls back. Perturbation: ask whether the manifest names
+/// anything in place of whether it stands, and the load refuses.
+#[test]
+fn an_empty_manifest_beside_a_published_file_is_a_first_load() {
+    let scratch = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-emptied-{}", std::process::id())),
+    );
+    let dir = scratch.0.clone();
+    std::fs::create_dir_all(&dir).unwrap();
+    let bytes = save_point("r-1", 1, 0, 1_000_000_000, b"set aside");
+    std::fs::write(dir.join(published_name(&judge(&bytes).unwrap())), &bytes).unwrap();
+    std::fs::write(dir.join(MANIFEST), b"").unwrap();
+    std::fs::write(dir.join(format!("{MANIFEST}.set-aside-x")), b"{}\n").unwrap();
+    std::fs::set_permissions(
+        dir.join(MANIFEST),
+        std::os::unix::fs::PermissionsExt::from_mode(0o644),
+    )
+    .unwrap();
+    let mine = Owner {
+        uid: nix::unistd::getuid().as_raw(),
+        gid: nix::unistd::getgid().as_raw(),
+    };
+    let dir_fd = open_directory(&dir).unwrap();
+    let selected = select(dir_fd.as_fd(), (mine.uid, mine.gid), mine);
+    assert!(matches!(selected, Ok(None)));
+}
+
 /// [`save_point`] as version 3, naming `files`.
 fn save_point_naming(files: &str, ordinal: u64) -> Vec<u8> {
     let image = b"image";
