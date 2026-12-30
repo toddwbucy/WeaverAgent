@@ -9,6 +9,7 @@ pub mod confine;
 pub mod empty;
 pub mod layout;
 pub mod lines;
+pub mod list;
 pub mod run;
 #[cfg(test)]
 mod scratch;
