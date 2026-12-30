@@ -30,6 +30,7 @@ sound.save-point sound
 stamp-member-missing.save-point refuses
 stamp-nine-members.save-point refuses
 stamp-not-utf8.save-point refuses
+three-nine-members.save-point refuses
 three-without-files.save-point refuses
 turn-wrong-type.save-point refuses
 two-with-files.save-point refuses

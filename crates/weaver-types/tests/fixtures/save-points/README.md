@@ -31,7 +31,8 @@ Version 3 adds one member, `files`: the SHA-256 of the list of the agent's files
 lowercase hex, or `null`. The member writes version 3 alone, and version 2 still reads
 with exactly its eight members, so `sound` stays a version 2. `sound-three` names a list
 and `sound-three-none` none. `three-without-files` and `two-with-files` each carry the
-other version's members, and `files-short`, `files-long`, `files-uppercase` and
+other version's members, `three-nine-members` a foreign ninth in the place of `files`,
+and `files-short`, `files-long`, `files-uppercase` and
 `files-wrong-type` hold the list's name to its one shape.
 
 **How they are made.** A file is its stamp line, its check line and the image, each line

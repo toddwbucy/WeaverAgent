@@ -752,8 +752,9 @@ as one of another type is; the workspace's save-point corpus carries a case of e
 them, whose format is `weaver-shell-con-amendment` section 4, as 64 lowercase hex, or
 `null`, and it is what the `snapshot` ask named. The member writes version 3 alone. **A
 save point of version 2 is still read**: it carries the other eight members exactly, names
-no files, and keeps the digest of its bytes. The check line names sha256 over the stamp line, its newline and the
-image, so a stamp altered, an image flipped or a file torn short all read as corrupt.
+no files, and keeps the digest of its bytes. The check line names sha256 over the stamp
+line, its newline and the image, so a stamp altered, an image flipped or a file torn
+short all read as corrupt.
 The digest is sha256 over the whole file and the name is the digest with the suffix
 `.save-point`, so two save points with different bytes never share a name and two
 `snapshot` asks on unchanged holdings, differing in `taken`, give two files by

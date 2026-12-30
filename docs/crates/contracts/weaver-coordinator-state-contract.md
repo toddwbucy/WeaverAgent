@@ -367,30 +367,32 @@ store the driver has not yet sealed. Where no door stands it answers immediately
 parking never, like `shape`.
 
 **The `snapshot` ask writes a save point and answers where it stands, and the finished
-name follows the coordinator loop's acknowledgement**, added 2026-10-02 on the operator's
-ruling on issue #1, shaped by the rulings of the same day on #58, and amended on the
-operator's ruling of 2026-10-06 on #1 (A3.0 item 4) to write, answer, acknowledge: the store
-initiates nothing, so a save point is taken when the coordinator loop asks, at every serving
-leave that is not forced and whose tee still stands, and on the operator's demand, and never under a diagnostic binding, per
+name follows the coordinator loop's acknowledgement**, added 2026-10-02 on the
+operator's ruling on issue #1, shaped by the rulings of the same day on #58, and amended
+on the operator's ruling of 2026-10-06 on #1 (A3.0 item 4) to write, answer,
+acknowledge: the store initiates nothing, so a save point is taken when the coordinator
+loop asks, at every serving leave that is not forced and whose tee still stands, and on
+the operator's demand, and never under a diagnostic binding, per
 `weaver-coordinator-Spec` section 6. **The ask carries two members, `ask` and `files`,
-both always.** `files` is the SHA-256 of the list of the agent's files that the save point
-is to name, its format in `weaver-shell-con-amendment` section 4, as 64 lowercase hex, or
-`null`; an ask without it, or with another shape, is no ask. The custodian writes it into
-the save point's stamp. **`ask` is the coordinator loop's ordinal for the exchange**, counted per residency from 1 (Codex on #94,
-round 10), so a late answer is told from the retry's by its number: the custodian echoes it
-on the answer and on the `finished` answer, matches the acknowledgement to the part by
-number and digest both, and the coordinator loop drops an answer carrying another number and
-keeps waiting inside its bound. **A frame of this protocol is never another ask's answer**:
-one that lands while the coordinator loop awaits any other ask is dropped and the wait goes
-on inside that ask's bound. **The answer leg's bound is 120 seconds**, on the operator's
+both always.** `files` is the SHA-256 of the list of the agent's files that the save
+point is to name, its format in `weaver-shell-con-amendment` section 4, as 64 lowercase
+hex, or `null`; an ask without it, or with another shape, is no ask. The custodian
+writes it into the save point's stamp. **`ask` is the coordinator loop's ordinal for the
+exchange**, counted per residency from 1 (Codex on #94, round 10), so a late answer is
+told from the retry's by its number: the custodian echoes it on the answer and on the
+`finished` answer, matches the acknowledgement to the part by number and digest both,
+and the coordinator loop drops an answer carrying another number and keeps waiting
+inside its bound. **A frame of this protocol is never another ask's answer**: one that
+lands while the coordinator loop awaits any other ask is dropped and the wait goes on
+inside that ask's bound. **The answer leg's bound is 120 seconds**, on the operator's
 ruling of 2026-10-08, since the custodian writes the image before it answers and 120
 seconds covers a 1 GiB image; the ask, the `finished` answer and the small asks
 (`shape`, `recall`, `grants`, `read`, `query`, a serving `identity`) are awaited inside
 the coordinator loop's two seconds; `restored` is awaited 120 seconds, and a parked ask
-(`replay`, or `identity` under a diagnostic load) 600 seconds, per `weaver-coordinator-Spec`
-sections 6 and 6.1. The custodian writes the whole of its holdings with the schema they
-stand under as a part in its own room, the territory's `state/`, never overwriting one that
-stands, per `weaver-state-PRD` section
+(`replay`, or `identity` under a diagnostic load) 600 seconds, per
+`weaver-coordinator-Spec` sections 6 and 6.1. The custodian writes the whole of its
+holdings with the schema they stand under as a part in its own room, the territory's
+`state/`, never overwriting one that stands, per `weaver-state-PRD` section
 4. The answer carries seven members: `ask`, the ordinal echoed, `save-point`, the finished
 name the file will take, `run` and `sequence`, the trace position of the last distillate
 it holds, `turn`, the last turn that run's holdings carry, `digest`, the digest of

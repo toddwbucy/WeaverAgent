@@ -2129,7 +2129,7 @@ so none needs a delegated scope. Each is confirmed by the removal named:
   `by` twice in either order. It fails where the object's repeat is ignored, on the
   cases whose acceptable value comes first.
 - **The read hears the channel**: a stand-in streaming whitespace is cancelled and
-  answers. It fails where a pass that read bytes skips the channel.
+  answers. It fails where the channel is read only while no byte of the answer has come.
 - **The connect is bounded**: a shell-con whose backlog is full is lost within the wait,
   and fails where the connect blocks. A cancel, an unload or a flow failure heard while it
   retries ends the call `Killed` by that cause with no partial, and fails where the
