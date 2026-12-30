@@ -95,14 +95,14 @@ fn version_5_names_sixteen_lines() {
 /// the invoker states `check`; the check is a verb ask by `check-model`,
 /// its own ask on the socket, answered by `ran`. `model_checked` at exit 0
 /// and each refusal at exit 1, `model_mismatch` on either check,
-/// `model_unread`, `agent_running`, `invocation_in_flight`,
+/// `model_unread`, `chat_form_untested`, `agent_running`, `invocation_in_flight`,
 /// `config_invalid` and `no_such_agent`, reach the caller as the root
 /// program wrote them, admin-con parsing no refusal class of admin's. The
 /// principal reaches the service with each, and nothing raises an entry.
 ///
 /// Perturbation (measured 2026-12-10): send the check as a plain `verb` ask
 /// naming `check-model`, and the service refuses it `verb_unknown`, not one
-/// of the eight.
+/// of the nine.
 #[tokio::test]
 async fn the_models_check_is_carried_as_admin_answered() {
     let fake = FakeService::start(&SIXTEEN, "unloaded");
@@ -131,6 +131,7 @@ async fn the_models_check_is_carried_as_admin_answered() {
         json!({"kind": "model_mismatch", "check": "file-type", "declared": "bf16", "found": "1", "path": path}),
         json!({"kind": "model_mismatch", "check": "base-sha256", "declared": "a".repeat(64), "found": "b".repeat(64), "path": path}),
         json!({"kind": "model_unread", "path": path, "reason": "off-mount"}),
+        json!({"kind": "chat_form_untested", "architecture": "granite", "form": "c".repeat(64)}),
         json!({"kind": "agent_running"}),
         json!({"kind": "invocation_in_flight"}),
         json!({"kind": "config_invalid", "field": "spu-instruction.decoder.model-binding.sha256"}),

@@ -2047,11 +2047,10 @@ module-boundary test as to a reader and neither being bought here. The registry 
 `family/mod.rs` is where entries are declared, `qwen2::renderer` serves seven entries
 across vendors, SmolLM2's `llama` and NVIDIA's `nemotron_h_moe` among them, and where
 one architecture string carries two formats the module holds both entries and the
-artifact's own template selects between them, which is the contested-architecture
-mechanism below: phi holds two `phi3` entries with disjoint templates and renderers.
-**The code keeps the older name for the key:** `Declaration::family`, the header's
-`FamilyName` and the `UnknownFamily` refusal name the architecture string, not the
-lineage.
+artifact's own chat form selects between them, by the list below: phi holds two `phi3`
+entries with disjoint templates and renderers. **The code keeps the older name for the
+key:** `Declaration::family`, the header's `FamilyName` and the `UnknownFamily` refusal
+name the architecture string, not the lineage.
 
 **Four things own a lineage's facts, per charter section 14, and this table says which
 owns each and where it is read.** A sentence in this document naming a fact's owner
@@ -2073,13 +2072,14 @@ agrees with the table or is a defect.
 | the template identity | | | x | | `Declaration::template` |
 | the generation opener | | | x | | `Declaration::generation_opener` |
 | which renderer | | | x | | `Declaration::renderer` |
-| the markers that select it where contested | | | x | | `Declaration::selecting_markers`, `select` |
+| the chat forms it serves, by its row's name | | | x | | `Declaration::row`, `weaver_types::chat_forms::CHAT_FORMS`, `select` |
+| the markers it is told from its siblings by, an instrument | | | x | | `Declaration::selecting_markers`, `tests/markers.rs` |
 | the flush, and rollback derived from it | | | x | | `Declaration::flush`, `Declaration::permits_truncation` |
 | the readout tap, and the column | | | x | | `Declaration::taps_readout`, `Declaration::taps_column` |
 | the shard widths | | | x | | `Declaration::shard_widths`, `Declaration::shards_across` |
 | the operation served, by the table the entry sits in | | | x | | `REGISTRY` for decode, `modernbert::CLASSIFY_FAMILIES` for classify |
 | the tokenizer | | | | x | `tokenizer.json` beside the weights, or the GGUF vocabulary |
-| the chat template, the selector where contested | | | | x | the header's `tokenizer.chat_template`, read by `select` |
+| the chat template, the selector | | | | x | the header's `tokenizer.chat_template`, or a safetensors export's two files, read by `select` |
 | the weights | | | | x | the container |
 
 **A seated `System` prefix folds where the resolved entry's template names no system
@@ -2147,9 +2147,9 @@ writes, parse an emission into canonical content with its markers recognized,
 declare the stop conditions, and hand over a declaration. **A renderer's facts are read
 from the renderer the resolved entry names, and an entry's from the entry itself, never
 from a module by its name.** The entry is the one admission resolved for the artifact,
-by `lookup` against the architecture its header declares or, where that architecture is
-contested, by `select` against the artifact's own chat template, and that entry is
-retained for the session. `lookup` alone refuses a contested architecture, and the
+by `select` against the architecture its header declares and the artifact's own chat
+template, and that entry is retained for the session. `lookup`, which reads the
+architecture alone, is no admission door and refuses one with several entries, and the
 trait's `declaration()` answers for the entry its module is named after, so neither is
 where a per-artifact fact is read. The entry's declaration carries the capabilities
 admission judges against, per charter section 14, which are the readout tap and **the
@@ -2207,11 +2207,42 @@ than absent. Reading it keeps the key what the artifact's header declares,
 which is what the clause below has always said, and widens what is read from
 one field to two.
 
-**Where one architecture carries one template the key is unchanged**, which is every
-entry this binary carried before this act. Where an architecture carries more than one,
-the artifact's own marker set selects among the entries sharing that architecture, and
-an artifact matching none of them is refused naming the architecture it declared, per
-the rule below rather than as an exception to it.
+**The chat form decides, for every architecture** (the template identity amendment,
+TID-2 to TID-4). The SHA-256 of the artifact's chat template, byte for byte as the file
+carries it, is looked up under its architecture in one list,
+`weaver_types::chat_forms::CHAT_FORMS`. Each line of the list is one form: the kind, the
+registry row that writes it, the sum, how far it was tested and where it was read.
+
+| The word | What it says | Served |
+| --- | --- | --- |
+| `OnACard` | the row writes the form's own characters, and a model of the form has answered on a card | yes |
+| `Compared` | the row writes the form's own characters, and no model of the form has run | yes |
+| `Differs` | the row writes other characters than the form | no |
+
+A form that is not listed, or that is listed as differing, refuses `ChatFormUntested`,
+naming the architecture and the sum. A kind that was served in the wrong form is refused
+until its row is mended, on the operator's approval of 2026-12-30. A file with no form
+refuses with `absent` in the sum's place, and one with two that differ with `conflict`.
+An architecture no entry carries refuses first, before its form is read. An entry no
+line names admits nothing, Llama 3's at present. The list stands on the floor because
+admin's `check-model` reads it too (`weaver-admin-Spec` section 4) and admin links no
+organ.
+
+**A served form is held to a rendering of its own.** `tests/fixtures/chat_forms/` holds
+each served form's text and what Jinja2 writes from it, set as Transformers sets it, for
+a system prompt with a message and for a longer talk, and
+`every_served_form_is_written_in_its_own_characters` holds the row to it. A new form is
+one line and its text. **Two kinds of turn are not compared, and both are named
+limits.** A tool call and its result: Qwen's rows write the call's two members in
+another order than the form does. And an earlier answer that holds a thought: the forms
+of Qwen 3 and of Granite drop the thought when the user speaks again, while the live
+cache keeps what the model drew and a rebuilt turn repeats the cache. Granite's row
+opens with an empty thought, so a model of it seldom meets this. Qwen 3's row leaves the
+thought to the model, so its talks do.
+
+**The header is read a second time beside the weights hash**, and a chat form or any
+other fact that changed between the two refuses `ArtifactUnreadable`, so the record
+never names a form the selection did not see.
 
 **The pair of an architecture and a marker set is unique, and the build is what
 says so.** Two entries sharing both would make the table's order the selector,
@@ -2220,108 +2251,22 @@ resolve differently after a reordering that changed no declaration. The
 uniqueness is a compile-time property of the table for the reason the widths set
 is, so a duplicate stops the build rather than reaching an admit.
 
-**And an ambiguous match refuses rather than picking.** The compile-time check is
-what should make ambiguity unreachable, and the refusal is what happens if it
-ever is reached, because a table this crate cannot read unambiguously is one it
-must not read by position. The two are belt and braces on purpose: order decides
-nothing at either.
+**And a sum names one row at most, which the build also says.** A sum stands once under
+one architecture, every line names exactly one row, and no two rows of an architecture
+share a name, so order decides nothing. One sum may stand under two architectures.
 
-**The artifact's marker set is derived by rendering, not by reading the template text.**
-A template is a program and a marker it emits need not appear in its source: Phi-4-mini
-builds one as `'<|' + message['role'] + '|>'`, so `<|user|>` and `<|system|>` exist only
-after the program runs while `<|assistant|>` and `<|end|>` sit there literally. Measured
-2026-08-17 over a range request against the first-party artifact. A reading derivation
-therefore finds two markers of four and refuses a model that renders exactly what a
-carried entry renders, which is a false refusal naming the architecture as though it
-were uncarried.
+**The markers are an instrument and select nothing.** `tests/markers.rs` renders a
+frozen probe conversation through `llama_chat_apply_template` and matches an entry's
+markers against the output. That call evaluates no template: it matches the text
+against a table of families by substring and emits its own rendering of the one it
+settled on, so every `<|im_start|>` form reads alike to it and Gemma 4's reads as
+nothing. That is why it left admission, where a sum is compared instead.
 
-So a canonical conversation is rendered and the entry's markers are matched
-against the **output**.
-
-**What renders it is a detector, not an evaluator, and the difference is
-load-bearing.** `llama_chat_apply_template` does not evaluate the artifact's
-template. It matches the template text against a table of template families it
-carries, by substring, first match winning, and then emits its own rendering of
-the family it settled on. The upstream source says so in terms: it uses
-heuristic checks and it is not a jinja parser. So the derivation is not the
-artifact's program run to completion, and a clause claiming that would rest on
-a mechanism the dependency does not implement.
-
-**It nonetheless answers the case that motivated it, and that is measured
-rather than reasoned.** Phi-4-mini renders `<|system|>`, `<|user|>`, `<|end|>`
-and `<|assistant|>` through this path, where its template source carries only
-the second pair. The markers arrive because the detector recognised the family
-and knows what that family emits, which is a different reason from the one the
-finding proposed and the same answer.
-
-**The detector's table is a property of the pinned revision, so the measurements
-below name it.** Which families it recognises, and which it settles on first,
-change with the dependency rather than with this crate, so a revision bump can
-move a marker set this crate never edited. Everything measured here was read
-against `llama-cpp-rs` at `277e4100`, the revision this crate pinned when the
-readings were taken. The pin moved to `ecce255b` on 2026-08-17 and these
-readings were not re-taken there, so they stand as readings of the earlier
-revision, and a bump reopens them rather than inheriting them.
-
-**It fails closed on a template it does not recognise, and one lineage this binary
-already carries publishes such a template.** Gemma4 returns an error rather than a
-rendering, measured 2026-08-17 against `gemma4-31b-it-Q8_0.gguf` as this workshop holds
-it. The Phi-4-mini reading above is against `unsloth/Phi-4-mini-instruct-GGUF`, header
-read over a range request rather than a held artifact. An unconditional render would
-therefore refuse an entry the registry serves today, which is why the render is reached
-only where an architecture is contested. An architecture carrying one entry selects on
-the architecture and renders nothing, so the artifacts that fail the detector never meet
-it.
-
-**The residual risk is mis-detection, and filtering narrows it rather than closing it.**
-A first-match heuristic can settle on the wrong family and this crate cannot audit that
-judgment. Because the rendering only ever chooses among entries that already agree with
-the artifact about its architecture, a wrong detection cannot reach an architecture the
-artifact never declared. Within the declared architecture it can still pick the wrong
-sibling, and that outcome is a silent substitution: the artifact would be served a
-template it was not trained against, with nothing refusing. So this act narrows the
-substitution surface from every entry in the table to the entries sharing one
-architecture, and it does not eliminate it. An act that closes the remainder has to
-compare something the detector does not decide.
-
-**The render needs no weights and no model handle, so the refusal lands before
-any weight is read.** The call takes the template text, the canonical messages,
-and an output buffer, and nothing else: no model pointer reaches it, which is
-what lets this run on the string the header already yielded. The safe wrapper
-`LlamaModel::apply_chat_template` requires a `&self` it does not pass down, so
-taking that path would order a weight load ahead of a refusal this crate can
-reach without one. The election is the lower call, and the reason is admission
-order rather than cost.
-
-The probe conversation is a frozen input of this crate, pinned where the marker
-sets are pinned rather than built where it is called, because a derivation whose
-input varies by call site compares two artifacts against two different
-questions.
-
-**It also closes the error the other way.** A marker present in an artifact's
-token table but never emitted by its template would match a vocabulary scan and
-should not, and a rendered probe cannot be fooled by it, because what it reads
-is what the artifact emits.
-
-**Marker sets are compared and templates are not.** A chat template is a program, and
-two that render the same turns can differ in whitespace, in comments, and in branches no
-turn of this program reaches, so comparing them whole would refuse artifacts that agree
-about everything this crate uses. What this crate renders is a renderer's control
-markers, so what it compares is those, and the comparison is the same property
-`spu-marker-promotion` already tests from the other side.
-
-**Two artifacts differing only in whitespace are the standing case rather than
-the hypothetical one.** Phi-3.5-mini and Phi-4-mini render the same markers and
-differ in trailing newlines, so one entry serving both is what this clause buys,
-and a later act proposing to compare more than markers is proposing to refuse
-them.
-
-**The several-templates branch is reachable on the first artifacts anyone
-tries.** This workshop holds SmolLM2 rendering ChatML and Mistral Small
-rendering `[INST]`, both declaring `llama`, beside the Llama 3 artifacts the
-entry was written for. It is not a contingency waiting on an unusual model,
-which is why the code act follows this one closely rather than leaving the
-branch unexercised.
+**Whole forms are compared, whitespace included.** Two forms that differ by one line
+feed are two lines of the list, each held to its own rendering. That costs a line for
+each text a publisher ships and refuses a form nobody has compared, which is the point:
+a model given a shape it was not trained on answers badly, and nothing in the record
+says why.
 
 **The registry is compile-time and admission consults it.** A table of the architecture
 entries this binary carries, keyed by what the artifact's header declares, with no
@@ -2374,12 +2319,12 @@ stands as written, the key the entry declares and the key the artifact carries b
 passing through the same fold before they meet. The registry's spelling is unchanged,
 each entry keeping the spelling it was declared with, and the refusal still names the
 spelling the artifact's header declared. Two entries spelled differently may not fold to
-one key, and the build says so beside the marker-set uniqueness above, so the
-contested-architecture reading is what it was: entries sharing a key compete on their
-markers. **A spelling difference that is a different architecture is not the fold's to
-bridge.** Safetensors `mistral` and the registry's `mistral3` are two names for two
-things and stay two keys, and an architecture the registry spells otherwise than a
-container does is a registry question, answered by a row and never by widening the fold.
+one key, and the build says so beside the marker-set uniqueness above: entries sharing a
+key are told apart by the forms the list names them for. **A spelling difference that is
+a different architecture is not the fold's to bridge.** Safetensors `mistral` and the
+registry's `mistral3` are two names for two things and stay two keys, and an
+architecture the registry spells otherwise than a container does is a registry question,
+answered by a row and never by widening the fold.
 
 **Both directions of the template requirement bind here, per the charter, and both are
 bought.** Inbound, the reference test shape is the archived tree's marker promotion:
