@@ -195,11 +195,12 @@ context the loop composes each turn.
 **Decode against a resident session.** The coordinator loop issues decode requests over
 the decode socket against a resident KV session rather than resending the conversation
 each turn. The identity prefix is rendered once per session and held resident. Each turn
-appends only its delta. The harness owns the flush decision while the SPU owns the
-cache, so "flushed on the harness's terms" is an obligation of the decode seam rather
-than a local policy. Permanence of the identity prefix is an invariant of that same
-seam, honored by the SPU, not a guarantee this crate can hold. The coordinator loop does
-not touch the cache and so cannot protect any region of it.
+appends only its delta. The operator's loop decides when to flush, the coordinator loop
+sends that decision, and the SPU owns the cache, so "flushed on the loop's terms" is an
+obligation of the decode seam rather than a local policy. Permanence of the identity
+prefix is an invariant of that same seam, honored by the SPU, not a guarantee this crate
+can hold. The coordinator loop does not touch the cache and so cannot protect any region
+of it.
 
 The alternative this rules out is resending the full message history every turn. The
 previous tree ran production on that path and measured a single exploration turn
@@ -286,19 +287,20 @@ holds no weights, performs no forward pass, and has no in-process model of eithe
 A coordinator loop that hosts an embedder for latency reasons has taken half the SPU
 into the interior and given up the arbitration that made residency accountable.
 
-The harness decides when a KV flush happens. It does not hold the cache and does
-not reach into it. Eviction granularity is constrained by the append-only session
-protocol and is settled in that crate's PRD and the contract, not here.
+The operator's loop decides when a KV flush happens, and the coordinator loop asks the
+SPU for it. The coordinator loop does not hold the cache and does not reach into it.
+Eviction granularity is constrained by the append-only session protocol and is settled
+in that crate's PRD and the contract, not here.
 
-**The harness also names the span an elision removes**, per the operator's
-rulings of 2026-08-22 and `weaver-spu-PRD` section 13.13. The same division
-holds and is the reason the decision sits here: which part of a context is
-worth keeping is cognition, the SPU judges nothing, and naming positions is
-this crate exercising a possession it already had rather than reaching into
-a cache it still does not hold. **The span is state and never the record.**
-What the elision removes is the SPU's resident sequence, and this crate's
-other obligation is unchanged by it: the trace gains an event and loses
-nothing, because nothing in this program removes anything from a record.
+**The coordinator loop also names the span an elision removes**, per the operator's
+rulings of 2026-08-22 and `weaver-spu-PRD` section 13.13. The same division holds and is
+the reason the span is named on this side: which part of a context is worth keeping is
+cognition and the operator's loop decides it, the SPU judges nothing, and naming
+positions is this crate exercising a possession it already had rather than reaching into
+a cache it still does not hold. **The span is state and never the record.** What the
+elision removes is the SPU's resident sequence, and this crate's other obligation is
+unchanged by it: the trace gains an event and loses nothing, because nothing in this
+program removes anything from a record.
 
 **This crate writes the span it named into that event.** The SPU is the
 authority on the resident counts and this crate is the authority on the

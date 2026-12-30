@@ -124,16 +124,16 @@ makes an unconfirmed release expensive: an occupant that is gone but not confirm
 blocks a device that is free. Section 4.2 states the ordering that follows.
 
 **The hot cache, and the rule apex section 2 asks this charter to state.** The cache is
-the one surface in this program holding state that nothing could reconstruct even
-in principle, which is why apex section 2 singles it out by name
-and assigns its ownership rule here rather than to the crate that uses it. The rule has
-three parts and all three are already settled in the merged corpus. **This crate owns
-the cache.** **The harness owns the flush decision,** per `weaver-coordinator-PRD` section
-2, so flushed on the coordinator loop's terms is an obligation of the seam rather than a
-policy this crate elects. **The coordinator loop is forbidden to touch it,** holds no
-handle to it, and so cannot protect or corrupt any region of it. What this pass does not
-state is how a flush is expressed on the wire, which belongs to the decode seam and its
-contract.
+the one surface in this program holding state that nothing could reconstruct even in
+principle, which is why apex section 2 singles it out by name and assigns its ownership
+rule here rather than to the crate that uses it. The rule has three parts and all three
+are already settled in the merged corpus. **This crate owns the cache.** **The
+operator's loop owns the flush decision, and the coordinator loop sends it,** per
+`weaver-coordinator-PRD` section 2, so flushed on the loop's terms is an obligation of
+the seam rather than a policy this crate elects. **The coordinator loop is forbidden to
+touch it,** holds no handle to it, and so cannot protect or corrupt any region of it.
+What this pass does not state is how a flush is expressed on the wire, which belongs to
+the decode seam and its contract.
 
 **A live restore of state is a flush trigger**, on the operator's ruling of
 2026-10-02 on
@@ -170,8 +170,7 @@ obligation this crate places on the fork.
 
 **A channel to `weaver-admin`.** Admin holds one seam and reaches no organ directly, per
 `weaver-admin-PRD` section 6, so what this crate has to tell admin reaches admin through
-the coordinator loop as hub. That is not a limitation on this crate. It is what makes
-the coordinator loop the coordinator rather than one peer among several.
+the coordinator loop as hub. That is not a limitation on this crate.
 
 **Any state that crosses a residency.** There is no warm reload, no retained
 compiled artifact handed from one residency to the next, and no cached device allocation
@@ -231,8 +230,8 @@ connected.
 this model now, and whether the agent should be loaded at all is the operator's.
 
 **Cognition.** It runs a forward pass and it does not decide what to run one for. The
-prompt is assembled by the harness, the tool decision is the model's, and the
-interpretation of either is the harness's.
+prompt is assembled by the coordinator loop, the tool decision is the model's, and the
+interpretation of either is the operator's loop's.
 
 ## 4. Loading an agent, from this crate's side
 
@@ -766,8 +765,8 @@ landed reads as settled and an entry landed and not cleared reads as outstanding
   neither may depend on the other.
 - `weaver-coordinator-PRD` section 2: landed in this same act. The framing candidate of
   section 13.4 ratified, the per-model assembly paragraph rescopes, the deterministic
-  floor staying the harness's and the renderer's seating in the family module, with the
-  rendered reality returning on the report path.
+  floor staying the coordinator loop's and the renderer's seating in the family module,
+  with the rendered reality returning on the report path.
 - `weaver-trace-PRD`, by the token workflow's trace act: **landed 2026-08-02**
   at that charter's section 3.2 rather than 3.1, which is where the shapes
   went, and covering four payloads rather than the three this entry
@@ -866,8 +865,8 @@ into it.
 **A session that cannot take the next delta refuses, typed, and sheds
 nothing.** There is no eviction and no compaction inside this crate, because
 either would be this crate deciding which part of the agent's context
-matters, which is cognition and the harness's. The refusal names the
-overflow and the harness decides what a full context means for the turn.
+matters, which is cognition and the operator's loop's. The refusal names the
+overflow and the operator's loop decides what a full context means for the turn.
 
 ### 13.4 Framing, and where it is performed
 
@@ -883,11 +882,11 @@ holding both the verbatim emission and the canonical parse.
 
 The grounds. Family knowledge lives in one home, section 14's, rather than
 splitting across two domains or forcing the coordinator loop to link an SPU-domain
-member across the topology's grain. The harness's deterministic assembly
+member across the topology's grain. The coordinator loop's deterministic assembly
 floor is untouched: order of parts, the message sequence read from the
 working structure, and everything `weaver-coordinator-PRD` section 2 fixes stay
-the harness's, and what moves is only the renderer's application of its template. The
-trace's authorship is untouched, because the render reports back and the
+the coordinator loop's, and what moves is only the renderer's application of its
+template. The trace's authorship is untouched, because the render reports back and the
 coordinator loop authors the report. The operator ratified the candidate with this
 act and directed the whole change in one place, so the
 `weaver-coordinator-PRD` edit lands in this same act rather than riding the
@@ -1035,7 +1034,7 @@ mechanism claim.
 **Every generation carries its sampling values, and seed is one of them.** Per
 the operator's ruling of 2026-11-11: the sampler's mechanism is locked at load
 and recorded as theta, and its values ride with the turn. The declaration
-supplies the defaults, the harness's loop sends them with every generation,
+supplies the defaults, the coordinator loop sends them with every generation,
 and the record holds the values each generation ran under. The per-knob
 dispositions of the composability ruling of 2026-08-02 (frozen at the worker's
 composition root or left operator-tunable) retire for the sampling values, as
@@ -1134,8 +1133,8 @@ not.
 
 ### 13.9 The flush
 
-**The harness owns the decision and this seam carries it, the cut included.** The flush
-is the coordinator loop's ask on this seam, and since the operator's ruling of
+**The operator's loop owns the decision and this seam carries it, the cut included.**
+The flush is the coordinator loop's ask on this seam, and since the operator's ruling of
 2026-08-19 the ask names its cut: after a flush the session's first kept tokens are
 resident and everything beyond them is gone, the kept length being the ask's, bounded
 below by the identity prefix the prefix invariant keeps permanent and above by the
@@ -1316,7 +1315,7 @@ rather than about what they cost.
 
 ### 13.13 The elision
 
-**The harness names a span of the resident sequence and this crate makes it
+**The coordinator loop names a span of the resident sequence and this crate makes it
 absent.** Per the operator's rulings of 2026-08-22. The ask carries the
 span's bounds, the session's resident sequence afterward is what stood
 before with those positions gone and what followed them re-established
@@ -1329,9 +1328,9 @@ program removes anything from a trace.
 way.** Section 13.9 places which part of the context matters outside this
 crate twice over, for eviction and for retention, on the ground that it is
 cognition and belongs to the loop. Naming a span is the loop exercising that
-same possession rather than this crate acquiring it: the harness knows what
-it does not want re-read, says so in positions, and this crate executes what
-the ask names exactly as it executes the flush's cut. **A crate that chose
+same possession rather than this crate acquiring it: the operator's loop knows what
+it does not want re-read, the coordinator loop says so in positions, and this crate
+executes what the ask names exactly as it executes the flush's cut. **A crate that chose
 the span would be judging what a context is worth**, and that is the thing
 the rule refuses in all three directions.
 
@@ -1354,7 +1353,7 @@ smaller true version.
 and does not replace. Whatever should stand where the span stood arrives as
 the next contribution and therefore lands at the end, because this seam
 appends and this act does not change that. **Injection is not this act's to
-charter**: apex section 9 already places it with the harness, a function
+charter**: apex section 9 already places it with the coordinator loop, a function
 loop injecting a computed result where a stochastic one would otherwise go,
 so the two halves the calculator work needs are already divided between two
 parties and only this one was missing.
