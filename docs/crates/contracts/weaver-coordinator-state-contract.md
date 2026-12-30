@@ -704,7 +704,8 @@ ordinal (`weaver-coordinator-Spec` section 4). No turn waits on a rule: the rule
 member lands the line, and the ask runs between turns. The state table of one ask is
 `state-management-spec-16` TF-RECORD's.
 
-**The `tables` ask returns the nine tables' rows for the harness's load**, added with
+**The `tables` ask returns the nine tables' rows for the coordinator loop's load**, added
+with
 `state-management-spec-15` (VB-TABLES): "The harness reads them once, at load, across
 the state seam, and runs every turn from what it read". The ask is `{"ask":"tables"}`.
 The member answers each of the nine tables the laid schema declares with its rows, in
