@@ -2114,6 +2114,21 @@ NOT JUDGED   row 2 (the cap of 2 s ended it; its output kept in X)
     && ok "perturb-make.sh: with JOBS=1 a row the cap ends is not run again" \
     || { bad "perturb-make.sh: a capped row at JOBS=1: exit $rc"; sed 's/^/      | /' <<<"$said" | head -12; }
 
+# A row that plants nothing wants a suite that passes, and one that fails there is missed,
+# whatever it says.
+side 2
+sed -i 's/@@want [12]\."$/@@-"/' "$SD/tests/perturb-make.sh"
+echo '[ "$n" = 1 ] && exit 0; echo "FAIL  - of row 2"; echo "== 3 checks, 1 wrong"; exit 1' >"$SL/plan"
+side_run JOBS=1
+want='SOUND    row 1: the suite passes in a copy
+MISSED   row 2 (exit 1, its output kept in X)
+         FAIL  - of row 2
+         == 3 checks, 1 wrong
+== 2 run, 1 missed or not run, 0 not judged'
+[ "$rc" = 1 ] && [ "$said" = "$want" ] \
+    && ok "perturb-make.sh: a row that plants nothing passes with its suite, and is missed where that fails" \
+    || { bad "perturb-make.sh: a row that plants nothing: exit $rc"; sed 's/^/      | /' <<<"$said" | head -12; }
+
 # A JOBS that is no whole number from 1 to 16 is refused by name, and no row runs.
 side 2
 echo caught >"$SL/plan"

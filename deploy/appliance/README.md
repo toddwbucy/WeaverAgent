@@ -1335,12 +1335,14 @@ name, and runs that row alone. Before any row runs, each driver refuses every ro
 text to change does not stand exactly once in the file it perturbs, naming the row and
 the count, and runs none. `PERTURB_ANCHORS_ONLY=1` runs that check alone.
 
-A driver runs one row at a time. `JOBS=n`, a whole number from 1 to 16, runs up to n rows
-at once, each in its own copy, and any other value is refused before any row runs. The
-lines still come in the rows' order, so a row's line waits until every row before it has
-printed. A row the cap ends beside others runs once more, alone, after all the others, and
-that verdict counts; its line says so. An interrupt or a termination of the driver ends
-every row that runs and removes its copy. A driver killed with `SIGKILL` can do neither.
+A driver runs one row at a time. `JOBS=n`, a whole number from 1 to 16, runs up to n
+rows at once, each in its own copy, and any other value is refused before any row runs.
+The lines still come in the rows' order, so a row's line waits until every row before it
+has printed. A row the cap ends beside others runs once more, alone, after all the
+others, and that verdict counts; its line says so. The first row of each table plants
+nothing, and its suite must pass: where it does not, no `CAUGHT` of that run is proof.
+An interrupt or a termination of the driver ends every row that runs and removes its
+copy. A driver killed with `SIGKILL` can do neither.
 
 **One check has
 no test**: the walk's read of adopt's config refuses a file another account owns than the

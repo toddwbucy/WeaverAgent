@@ -27,7 +27,10 @@ CAP=900
 ROOT=$(dirname -- "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")")
 C_=make/check-parts S_=make/seal F_=make/finish FC_=make/finish-copy
 # Fields: name @@ file @@ text to change @@ its replacement @@ the FAIL text that must appear.
+# A row whose FAIL text is - plants nothing, its replacement being the text itself, and the
+# suite must pass: a copy that fails by itself would make other rows read as caught.
 P=(
+ "nothing is planted@@$C_@@# Target: the WeaverTools appliance made from Fedora 45, and its making on our build VM,@@# Target: the WeaverTools appliance made from Fedora 45, and its making on our build VM,@@-"
  "A4's refusal reads as ok@@$C_@@    else line A4 missing \"the program check refuses@@    else line A4 ok \"the program check refuses@@check-parts A4:"
  "a check marked # runs when not root@@$C_@@    [ \"\$AS_ROOT\" = 1 ] && return 1@@    return 1@@check-parts, not as root: exit"
  "mokutil is not a part@@$C_@@    progs \$walk_progs mokutil realpath dirname@@    progs \$walk_progs realpath dirname@@mokutil, which the walk leaves to W3"
@@ -627,7 +630,9 @@ PYEOF
     # neither caught nor missed, whatever the suite had printed by then.
     if [ "$rc" = 124 ]; then
         echo "NOT JUDGED   $name (the cap of $CAP s ended it; its output kept in $C.out)"; is=capped
-    elif [ "$rc" = 1 ] && grep -qE '^== [0-9]+ checks, [1-9][0-9]* wrong' <<<"$out" && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
+    elif [ "$want" = - ] && [ "$rc" = 0 ]; then
+        echo "SOUND    $name: the suite passes in a copy"; rm -f -- "$C.out"; is=caught
+    elif [ "$want" != - ] && [ "$rc" = 1 ] && grep -qE '^== [0-9]+ checks, [1-9][0-9]* wrong' <<<"$out" && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
         echo "CAUGHT   $name: $(grep -F FAIL <<<"$out" | grep -F -- "$want" | head -n 1 | cut -c1-120)"; rm -f -- "$C.out"; is=caught
     else
         echo "MISSED   $name (exit $rc, its output kept in $C.out)"; grep -E '^(FAIL|==)' <<<"$out" | sed 's/^/         /'
