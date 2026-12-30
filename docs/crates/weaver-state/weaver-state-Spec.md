@@ -990,6 +990,10 @@ not landed, so the model is never handed half a turn. The half turn stays on the
 crash lands no half turn either. What the operator's rules and the appends answered in
 the ended run is on its record, so none of it is held for the new one.
 
+**An agent that elects a tool of shell-con's has no changes landed**, at any load: admin
+asks for none, since its files go back to the save point and its state goes with them
+(`weaver-admin-Spec` section 4).
+
 **A turn answered within some milliseconds of the crash can be lost, and it is lost
 whole**, since no answer waits for the drive. Measured on 2026-12-29 on a virtual
 machine's virtual disk, every process of the agent killed at once: 10 ms after the answer

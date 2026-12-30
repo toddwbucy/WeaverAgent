@@ -1836,6 +1836,10 @@ out. It is a regular file of root's, `0640` in shell-con's group, made anew at e
 and never written over, and it is empty where no line names a list. A manifest that does
 not read refuses the load.
 
+**An agent that elects a tool of shell-con's lands nothing** (`weaver-shell-con-amendment`
+5.6): the enter's `land_changes` is false for it, so its state goes back to the save
+point its files go back to.
+
 **A load lands what the last run did not save, unless a `restore` gave it up**, on the
 operator's approval of 2026-12-29 (`weaver-state-Spec` section 3.1). The state member's
 room holds that run's changes in `changes-<n>`. At a `restore` this crate writes the

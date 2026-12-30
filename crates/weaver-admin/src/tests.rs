@@ -6875,6 +6875,30 @@ fn every_list_a_save_point_names_is_kept() {
     TEST_PUBLICATION.with(|cell| cell.set(None));
 }
 
+/// **An agent with a tool of shell-con's lands no changes** (Spec section 4):
+/// its files are as the save point left them, so its state is too. An agent
+/// without one lands what the last run did not save, as before.
+///
+/// Perturbation: drop the tool-set's question, and the first two cases land.
+#[test]
+fn an_agent_with_a_tool_of_shell_cons_lands_no_changes() {
+    let fixture = shell_con_fixture("lands");
+    let room = fixture._root.join("territory").join(save_points::ROOM);
+    std::fs::create_dir_all(&room).unwrap();
+    std::fs::write(room.join("changes-3"), "a turn").unwrap();
+    let lands = |tools: &[&str]| {
+        let tools: Vec<_> = tools
+            .iter()
+            .map(|tool| weaver_types::ToolName((*tool).into()))
+            .collect();
+        lands_changes(&fixture.config, &tools, None)
+    };
+    assert_eq!(lands(&["run_python"]), Ok(false));
+    assert_eq!(lands(&["sh", "write_file"]), Ok(false));
+    assert_eq!(lands(&["sh"]), Ok(true));
+    assert_eq!(lands(&[]), Ok(true));
+}
+
 /// **The run end removes shell-con's socket folder beside `commands/`**
 /// (Spec section 6, step 1): the helper every run end calls after the
 /// agent's cgroup takes the run directory's `shell-con/` with what shell-con

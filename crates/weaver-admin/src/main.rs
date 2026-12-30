@@ -2575,7 +2575,11 @@ fn run_load(
     // section 4), unless a `restore` gave it up. A text seed's run starts from
     // nothing, so nothing lands there.
     inventory.land_changes = (seeding.is_none() || tables)
-        && lands_changes(config, selected.as_ref().map(|selected| &selected.line))?;
+        && lands_changes(
+            config,
+            &inventory.config.tool_set,
+            selected.as_ref().map(|selected| &selected.line),
+        )?;
     if inventory.land_changes {
         record(
             config,
@@ -3357,11 +3361,17 @@ fn name_recovering(
 }
 
 /// Whether a load on the manifest's latest `line` lands the changes the last
-/// run left in the member's room (`weaver-admin-Spec` section 4).
+/// run left in the member's room (`weaver-admin-Spec` section 4). It lands
+/// none for an agent that elects a tool of shell-con: its state goes back
+/// to the save point, as its files do.
 fn lands_changes(
     config: &ServiceConfig,
+    tool_set: &[weaver_types::ToolName],
     line: Option<&save_points::ManifestLine>,
 ) -> Result<bool, LifecycleRefusal> {
+    if !shell_con::elected(tool_set).is_empty() {
+        return Ok(false);
+    }
     let newest = save_points::newest_changes(config.territory_fd()?)?;
     Ok(save_points::lands_changes(line, newest))
 }
