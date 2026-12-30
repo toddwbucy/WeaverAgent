@@ -26,10 +26,10 @@ pub const RULES_BOUND: usize = 32;
 pub const MATCH_BOUND: usize = 8;
 
 /// **The trace's vocabulary as the agent's floor holds it**, `TRACE_KINDS`:
-/// the thirty-nine spellings a rule's `kind` is judged against. The
+/// the forty spellings a rule's `kind` is judged against. The
 /// election's kinds are its own list
 /// ([`crate::declaration::state_election::KINDS`]).
-pub const TRACE_KINDS: [&str; 39] = [
+pub const TRACE_KINDS: [&str; 40] = [
     "load",
     "unload",
     "session.closed",
@@ -69,12 +69,14 @@ pub const TRACE_KINDS: [&str; 39] = [
     "state.change",
     "state.remove",
     "reply.ended",
+    "tool.files",
 ];
 
 /// The kinds no rule names, though the trace holds them.
-pub const REFUSED_KINDS: [&str; 8] = [
+pub const REFUSED_KINDS: [&str; 9] = [
     "save_point",
     "admin.act",
+    "tool.files",
     "state.write",
     "state.append",
     "state.change",
