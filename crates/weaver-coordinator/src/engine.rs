@@ -150,9 +150,9 @@ pub(crate) struct GatePort<'a> {
     /// The handle on `tools/` the worker kills when the gate dies with a call
     /// open (`weaver-admin-Spec` 6.1), `None` where none was opened.
     pub(crate) tools: Option<&'a crate::tools_cgroup::ToolsCgroup>,
-    /// The handle on `runner/` the same death kills beside `tools/`, `None`
-    /// where the runner is not granted (`weaver-coordinator-Spec` section 2.2).
-    pub(crate) runner: Option<&'a crate::tools_cgroup::RunnerCgroup>,
+    /// The handle on `shell-con/` the same death kills beside `tools/`, `None`
+    /// where shell-con is not granted (`weaver-coordinator-Spec` section 2.2).
+    pub(crate) shell_con: Option<&'a crate::tools_cgroup::ShellConCgroup>,
     /// Where that kill's outcome is left for the lifecycle, which names it
     /// in the gate's death and ends service on it while serving.
     pub(crate) contained: Option<&'a mut Option<crate::tools_cgroup::Contained>>,
@@ -2899,7 +2899,7 @@ impl<'a> Ports<'a> {
             // meets the lower.
             if matches!(wake, ExchangeWake::InterruptBound) {
                 let gate = self.gate.as_mut().expect("invocation gate");
-                // No death is read here, so `runner/` is not reached: the
+                // No death is read here, so `shell-con/` is not reached: the
                 // lower reaps the gate, and a gate found dead there is.
                 if let Some(tools) = gate.tools {
                     let context = crate::tools_cgroup::Context::Leave;
@@ -2910,7 +2910,7 @@ impl<'a> Ports<'a> {
                             context,
                             crate::tools_cgroup::CONTAINMENT_BOUND,
                         ),
-                        runner: None,
+                        shell_con: None,
                     };
                     if let Some(slot) = gate.contained.as_mut() {
                         **slot = Some(contained);
@@ -2974,12 +2974,12 @@ impl<'a> Ports<'a> {
                                 revents.intersects(PollFlags::POLLHUP | PollFlags::POLLERR)
                             })
                     };
-                    // The death reaches `runner/` beside `tools/` where the
-                    // runner is granted (`weaver-coordinator-Spec` section 2.2).
+                    // The death reaches `shell-con/` beside `tools/` where the
+                    // shell-con is granted (`weaver-coordinator-Spec` section 2.2).
                     if let Some(tools) = gate.tools.filter(|_| dead) {
                         let contained = crate::tools_cgroup::contain_at_death(
                             tools,
-                            gate.runner,
+                            gate.shell_con,
                             context,
                             crate::tools_cgroup::CONTAINMENT_BOUND,
                         );

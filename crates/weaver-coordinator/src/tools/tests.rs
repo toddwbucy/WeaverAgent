@@ -5,14 +5,14 @@ use super::*;
 pub(crate) trait GrantedFor {
     /// In turns of the most tool time a declaration may name, so each tool's
     /// own clock stands.
-    fn of(shell: bool, runner: Option<&weaver_types::RunnerGrant>) -> GrantedTools {
-        Self::in_turns_of(shell, runner, weaver_types::TURN_TOOL_SECONDS.2)
+    fn of(shell: bool, shell_con: Option<&weaver_types::ShellConGrant>) -> GrantedTools {
+        Self::in_turns_of(shell, shell_con, weaver_types::TURN_TOOL_SECONDS.2)
     }
 
     /// In turns of `seconds` of tool time.
     fn in_turns_of(
         shell: bool,
-        runner: Option<&weaver_types::RunnerGrant>,
+        shell_con: Option<&weaver_types::ShellConGrant>,
         seconds: u64,
     ) -> GrantedTools;
 }
@@ -20,7 +20,7 @@ pub(crate) trait GrantedFor {
 impl GrantedFor for GrantedTools {
     fn in_turns_of(
         shell: bool,
-        runner: Option<&weaver_types::RunnerGrant>,
+        shell_con: Option<&weaver_types::ShellConGrant>,
         seconds: u64,
     ) -> GrantedTools {
         let grant = shell.then(|| weaver_types::ShellGrant {
@@ -28,7 +28,7 @@ impl GrantedFor for GrantedTools {
             commands: "/nonexistent/commands".into(),
             answer_bytes: weaver_types::TOOL_ANSWER_BYTES.0,
         });
-        GrantedTools::granted_by(grant.as_ref(), runner, seconds)
+        GrantedTools::granted_by(grant.as_ref(), shell_con, seconds)
     }
 }
 

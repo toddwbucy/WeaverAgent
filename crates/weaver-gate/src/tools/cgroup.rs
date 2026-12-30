@@ -2,8 +2,8 @@
 //! `weaver-gate-Spec` sections 1, 2 and 8, #111): the handle on `tools/` it
 //! receives at descriptor 4, beneath which each shell's child moves itself in
 //! before its exec, and the kill and the wait at every end of an execution;
-//! and, where the runner is granted, the handle on the runner's cgroup at
-//! descriptor 5, which a lost runner's kill and wait reach (section 8.2).
+//! and, where shell-con is granted, the handle on shell-con's cgroup at
+//! descriptor 5, which a lost shell-con's kill and wait reach (section 8.2).
 //!
 //! The primitives are this crate's own, by the plan of 2026-10-14 (each organ
 //! carries what it calls; no organ links another). Every file is opened by
@@ -21,9 +21,9 @@ use nix::sys::stat::{Mode, SFlag, fstat};
 /// at 3 (`weaver-coordinator-Spec` section 2.2).
 pub const TOOLS_FD: RawFd = 4;
 
-/// The inherited number of the handle on the runner's cgroup, where the
-/// enter carries the runner's grant (`weaver-coordinator-Spec` section 2.2).
-pub const RUNNER_FD: RawFd = 5;
+/// The inherited number of the handle on shell-con's cgroup, where the
+/// enter carries shell-con's grant (`weaver-coordinator-Spec` section 2.2).
+pub const SHELL_CON_FD: RawFd = 5;
 
 /// **The containment bound**: 30 seconds for `populated 0` after a
 /// `cgroup.kill`, `weaver-admin-Spec` section 6.1's election, mirrored here.
@@ -39,8 +39,8 @@ const PROCS: &CStr = c"cgroup.procs";
 /// The handle adopted at entry, read by every execution.
 static ADOPTED: OnceLock<Tools> = OnceLock::new();
 
-/// The runner's handle as entry found it: `None` where nothing stood at 5.
-static RUNNER_ADOPTED: OnceLock<Option<Tools>> = OnceLock::new();
+/// shell-con's handle as entry found it: `None` where nothing stood at 5.
+static SHELL_CON_ADOPTED: OnceLock<Option<Tools>> = OnceLock::new();
 
 /// The gate's handle on `tools/`.
 #[derive(Debug)]
@@ -53,7 +53,7 @@ pub struct Tools {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HandleFault {
     /// Descriptor 4 is not open. (Nothing at 5 is no fault at entry: the
-    /// raise refuses a runner's grant without it.)
+    /// raise refuses shell-con's grant without it.)
     Absent,
     /// It is open and not a directory.
     NotADirectory,
@@ -81,20 +81,22 @@ pub fn adopt() -> Result<(), HandleFault> {
 /// **Entry takes descriptor 5 where it stands** (`weaver-gate-Spec` section
 /// 2), judged as 4 is and marked close-on-exec at once, so no shell and
 /// nothing the gate forks inherits it. Nothing at 5 is held as `None`: a
-/// raise without the runner's grant leaves 5 unused, and one with it refuses
+/// raise without shell-con's grant leaves 5 unused, and one with it refuses
 /// `BoundaryUnverified` (section 8.2).
-pub fn adopt_runner() -> Result<(), HandleFault> {
-    if RUNNER_ADOPTED.get().is_some() {
+pub fn adopt_shell_con() -> Result<(), HandleFault> {
+    if SHELL_CON_ADOPTED.get().is_some() {
         return Err(HandleFault::Hygiene);
     }
-    let held = judged(RUNNER_FD)?.map(|dir| Tools { dir });
-    RUNNER_ADOPTED.set(held).map_err(|_| HandleFault::Hygiene)
+    let held = judged(SHELL_CON_FD)?.map(|dir| Tools { dir });
+    SHELL_CON_ADOPTED
+        .set(held)
+        .map_err(|_| HandleFault::Hygiene)
 }
 
-/// The runner's handle entry adopted, `None` before entry or where nothing
+/// shell-con's handle entry adopted, `None` before entry or where nothing
 /// stood at 5.
-pub fn runner_adopted() -> Option<&'static Tools> {
-    RUNNER_ADOPTED.get().and_then(Option::as_ref)
+pub fn shell_con_adopted() -> Option<&'static Tools> {
+    SHELL_CON_ADOPTED.get().and_then(Option::as_ref)
 }
 
 /// **One judgment for 4 and 5**: open, a directory by `fstat` on the

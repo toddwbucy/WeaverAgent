@@ -327,8 +327,8 @@ else
 fi
 
 no_rpm "the packages sudo and coreutils" || for p in sudo coreutils; do rpm_has "$p" || M+=("the package $p"); done
-# The library the runner's Python needs from the machine and a clean Fedora 45 may lack
-# (weaver-gate-runner-contract section 9), from the package libgomp. The file is read, not
+# The library shell-con's Python needs from the machine and a clean Fedora 45 may lack
+# (weaver-gate-shell-con-contract section 9), from the package libgomp. The file is read, not
 # the package: rpm says libgomp is installed where only its 32-bit build is, or where the
 # file is gone. Its first six bytes say a 64-bit, little-endian ELF file.
 lib=/usr/lib64/libgomp.so.1
@@ -358,7 +358,7 @@ line B waits "the GPU driver and its route are the operator's"
 # are loop-grant.sh's LOOP_FILES and the grant. deploy/test_plans.py holds the two lists
 # equal to these. An image without the launcher or the runner's folder loads no loop.
 grep -qE '^carry = .' -- "$R/etc/weaver/stack/install-tuple" 2>/dev/null || M+=("the install's record, /etc/weaver/stack/install-tuple")
-for b in worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service weaver-runner busybox; do
+for b in worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service weaver-shell-con busybox; do
     [ -f "$R/opt/weaver/bin/$b" ] && [ -x "$R/opt/weaver/bin/$b" ] || M+=("/opt/weaver/bin/$b")
 done
 [ -f "$R/opt/weaver/bin/busybox.applets" ] || M+=("/opt/weaver/bin/busybox.applets")
@@ -800,7 +800,7 @@ elif ! rootonly I13 "the folder of SELinux's modules is root's alone"; then
     { compgen -G "$R$sm/[0-9]*/weaver/cil" >/dev/null && [ ! -e "$R$sm/disabled/weaver" ]; } || M+=("the SELinux module weaver, loaded")
     want=$(awk '{ p = $1; gsub(/\\/, "", p) } p ~ /^\/opt\/weaver(-web)?\/bin\/[A-Za-z-]+$/ { split($NF, f, ":"); print f[3], p }' "$R$fc" 2>/dev/null)
     have=$(labelled /opt/weaver; labelled /opt/weaver-web)
-    for sp in weaver/bin/{worker,weaver-admin,weaver-gate,weaver-spu,weaver-state,weaver-loop-launch,weaver-admin-service,weaver-runner,busybox} weaver-web/bin/{gate-con,admin-con}; do
+    for sp in weaver/bin/{worker,weaver-admin,weaver-gate,weaver-spu,weaver-state,weaver-loop-launch,weaver-admin-service,weaver-shell-con,busybox} weaver-web/bin/{gate-con,admin-con}; do
         sw=$(awk -v p="/opt/$sp" '$2 == p { print $1; exit }' <<<"$want"); sh=$(awk -v p="/opt/$sp" '$2 == p { print $1; exit }' <<<"$have")
         if [ -z "$sw" ]; then M+=("a label for /opt/$sp in the loaded policy")
         elif [ -n "$sh" ] && [ "$sh" != "$sw" ]; then M+=("/opt/$sp with the label $sw, not $sh"); fi

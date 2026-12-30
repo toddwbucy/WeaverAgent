@@ -57,8 +57,8 @@ fn existing_config(root: &Path, agent: String) -> ServiceConfig {
         headroom_bytes: None,
         library_path: None,
         shell_binary: None,
-        runner_binary: None,
-        runner_interpreter: None,
+        shell_con_binary: None,
+        python_interpreter: None,
         load_bound: Duration::from_secs(30),
         models_root: Ok(None),
         territory_fd: Some(save_points::open_directory(&territory).unwrap()),
@@ -176,7 +176,7 @@ fn publish_seed(root: &Path, config: &ServiceConfig, payload: &EnterPayload) -> 
             wind_down_bound: payload.wind_down_bound,
         }),
         turn_context: None,
-        runner: None,
+        shell_con: None,
     };
     let bound = crate::save_points::serving::declaration::render_fixture(&agent, state_management);
     let draft_text = bound

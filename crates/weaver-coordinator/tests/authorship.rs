@@ -100,7 +100,7 @@ fn unlicensed_message_is_refused_before_submit() {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
-                runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -255,7 +255,7 @@ fn timestamps_are_stamped_at_authoring() {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
-                runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -330,7 +330,7 @@ fn assembly_sees_only_message_kinds() {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
-                runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -454,7 +454,7 @@ fn assembly_is_deterministic() {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
-                runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -541,7 +541,7 @@ fn prompt_part_order_is_fixed() {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
-                runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -613,7 +613,7 @@ fn fault_payload_is_carried_unchanged() {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
-                runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -682,7 +682,7 @@ fn undecodable_message_records_are_counted() {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
-                runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -768,7 +768,7 @@ fn an_undecodable_record_refuses_the_seat_and_authors_a_fault() {
                     composer: weaver_trace::LoopIdentity::compiled("test"),
                     schema: None,
                     turn_context: weaver_trace::TurnContext::Continuous,
-                    runner: None,
+                    shell_con: None,
                     changes: None,
                 }))),
             )

@@ -55,9 +55,9 @@ mod prompt_seed;
 mod prompts;
 mod random;
 mod restore_input;
-mod runner;
 mod save_points;
 mod scope;
+mod shell_con;
 // Dormant root lifecycle composition; selected only with the qualified worker.
 mod schema_lay;
 #[allow(dead_code)]
@@ -114,11 +114,11 @@ struct ServiceConfig {
     /// **The shell's static busybox**, per section 9 (#29): required where
     /// the declaration elects `sh`, judged at the inventory (section 4).
     shell_binary: Option<PathBuf>,
-    /// **The runner and its pinned interpreter**, per section 9: required
+    /// **shell-con and its pinned interpreter**, per section 9: required
     /// where the declaration elects `run_python` or `write_file`, judged at
     /// the inventory (section 4).
-    runner_binary: Option<PathBuf>,
-    runner_interpreter: Option<PathBuf>,
+    shell_con_binary: Option<PathBuf>,
+    python_interpreter: Option<PathBuf>,
     /// The bound on the enter's answer, per section 2: 900 seconds, or the
     /// root's `load-bound-seconds`.
     load_bound: std::time::Duration,
@@ -221,9 +221,9 @@ impl ServiceConfig {
         self.territory.join("worker.log")
     }
 
-    /// The runner's standard error, per section 8, beside `worker.log`.
-    fn runner_log(&self) -> PathBuf {
-        self.territory.join("runner.log")
+    /// shell-con's standard error, per section 8, beside `worker.log`.
+    fn shell_con_log(&self) -> PathBuf {
+        self.territory.join("shell-con.log")
     }
 
     /// **The owner of what this crate writes in the territory**: this
@@ -1743,51 +1743,54 @@ fn grant_shell(
     Ok(())
 }
 
-/// **The runner's grant, built at the inventory where `tool-set` elects
+/// **shell-con's grant, built at the inventory where `tool-set` elects
 /// `run_python` or `write_file`** (Spec sections 4 and 9,
-/// `weaver-gate-runner-contract` sections 6 and 9): the two keys judged and
+/// `weaver-gate-shell-con-contract` sections 6 and 9): the two keys judged and
 /// of their one shape, the tree's manifest digested, the account
-/// `weaver-<agent>-runner` judged, and the folder `runner/` judged on its
+/// `weaver-<agent>-shellcon` judged, and the folder `shell-con/` judged on its
 /// descriptor beneath the territory's. Every failure refuses, nothing is
 /// repaired, and the grant goes on a serving binding.
-fn grant_runner(
+fn grant_shell_con(
     config: &ServiceConfig,
     inventory: &mut inventory::Inventory,
-    quota: &impl runner::ProjectQuota,
-    look_up: impl Fn(&str) -> (Option<runner::Found>, Option<u32>),
+    quota: &impl shell_con::ProjectQuota,
+    look_up: impl Fn(&str) -> (Option<shell_con::Found>, Option<u32>),
 ) -> Result<(), LifecycleRefusal> {
-    let tools = runner::elected(&inventory.config.tool_set);
+    let tools = shell_con::elected(&inventory.config.tool_set);
     if tools.is_empty() {
         return Ok(());
     }
     let owner = nix::unistd::geteuid().as_raw();
-    let (binary, interpreter) = runner::judge_keys(
-        config.runner_binary.as_deref(),
-        config.runner_interpreter.as_deref(),
+    let (binary, interpreter) = shell_con::judge_keys(
+        config.shell_con_binary.as_deref(),
+        config.python_interpreter.as_deref(),
         owner,
     )?;
-    let tree_sha256 = runner::manifest_digest(&binary, owner)?;
-    // **The runner's ids are its own** (Spec section 9): none of the
+    let tree_sha256 = shell_con::manifest_digest(&binary, owner)?;
+    // **shell-con's ids are its own** (Spec section 9): none of the
     // agent's, whose uid is the gate's peer and whose own group holds
-    // `runner/cgroup.kill`, nor the member's, whose uid owns the room.
+    // `shell-con/cgroup.kill`, nor the member's, whose uid owns the room.
     let (agent, agent_group) = look_up(&inventory.identity);
-    let Some(agent) = agent.zip(agent_group).map(|(found, gid)| runner::Account {
-        uid: found.uid,
-        gid,
-    }) else {
+    let Some(agent) = agent
+        .zip(agent_group)
+        .map(|(found, gid)| shell_con::Account {
+            uid: found.uid,
+            gid,
+        })
+    else {
         diag!(
             "boundary unverified: the agent's account {} or its own group does not resolve",
             inventory.identity
         );
         return Err(LifecycleRefusal::BoundaryUnverified);
     };
-    let member = runner::Account {
+    let member = shell_con::Account {
         uid: inventory.member_account.uid,
         gid: inventory.member_account.gid,
     };
-    let name = runner::account_name(&inventory.identity);
+    let name = shell_con::account_name(&inventory.identity);
     let (found, group) = look_up(&name);
-    let account = runner::judge_account(
+    let account = shell_con::judge_account(
         &name,
         found,
         group,
@@ -1797,16 +1800,16 @@ fn grant_runner(
         diag!("boundary unverified: {why}");
         LifecycleRefusal::BoundaryUnverified
     })?;
-    let (folder, project) =
-        runner::judge_folder(config.territory_fd()?, account, quota).map_err(|why| {
+    let (folder, project) = shell_con::judge_folder(config.territory_fd()?, account, quota)
+        .map_err(|why| {
             diag!(
-                "boundary unverified: the runner's folder {}/{} {why}",
+                "boundary unverified: shell-con's folder {}/{} {why}",
                 config.territory.display(),
-                runner::FOLDER
+                shell_con::FOLDER
             );
             LifecycleRefusal::BoundaryUnverified
         })?;
-    let judged = runner::Judged {
+    let judged = shell_con::Judged {
         binary,
         interpreter,
         tree_sha256,
@@ -1814,9 +1817,9 @@ fn grant_runner(
         folder: std::sync::Arc::new(folder),
         project,
     };
-    let bounds = weaver_types::RunnerBounds::resolve(inventory.config.runner.as_ref());
-    if let weaver_types::EnterBinding::Serving { runner, .. } = &mut inventory.binding {
-        *runner = Some(runner::grant(
+    let bounds = weaver_types::ShellConBounds::resolve(inventory.config.shell_con.as_ref());
+    if let weaver_types::EnterBinding::Serving { shell_con, .. } = &mut inventory.binding {
+        *shell_con = Some(shell_con::grant(
             tools,
             &config.run_directory(),
             &judged,
@@ -1824,126 +1827,130 @@ fn grant_runner(
             inventory.config.resolved_tool_answer_bytes(),
         ));
     }
-    inventory.runner = Some(judged);
+    inventory.shell_con = Some(judged);
     Ok(())
 }
 
-/// **The runner the start step lays and stands**: the judged runner where
+/// **shell-con the start step lays and stands**: the judged shell-con where
 /// the run raises a gate that holds its grant, a serving load, and `None`
 /// otherwise. A `Seeding` run raises no gate, so nothing would dial the
-/// runner, and it lays none of the runner's parts (Spec section 6).
-fn stood_runner(inventory: &inventory::Inventory) -> Option<&runner::Judged> {
+/// shell-con, and it lays none of shell-con's parts (Spec section 6).
+fn stood_shell_con(inventory: &inventory::Inventory) -> Option<&shell_con::Judged> {
     match &inventory.binding {
         weaver_types::EnterBinding::Serving {
-            runner: Some(_), ..
-        } => inventory.runner.as_ref(),
+            shell_con: Some(_), ..
+        } => inventory.shell_con.as_ref(),
         _ => None,
     }
 }
 
 /// **Who the agent's cgroup's delegated files go to** (Spec 6.1): the agent's
-/// account, and the runner's where [`stood_runner`] stands one.
+/// account, and shell-con's where [`stood_shell_con`] stands one.
 fn layout_owners(account: &AgentAccount, inventory: &inventory::Inventory) -> containment::Owners {
     containment::Owners {
         uid: account.uid,
         gid: account.gid,
-        runner: stood_runner(inventory).map(|judged| containment::RunnerOwner {
+        shell_con: stood_shell_con(inventory).map(|judged| containment::ShellConOwner {
             uid: judged.account.uid,
             gid: judged.account.gid,
         }),
     }
 }
 
-/// **The runner's socket folder, laid empty at a load that stands the
-/// runner** (Spec section 6, step 1), the runner's and the agent's own
+/// **shell-con's socket folder, laid empty at a load that stands the
+/// shell-con** (Spec section 6, step 1), shell-con's and the agent's own
 /// group's; a load that stands none lays none.
-fn lay_runner_socket_folder(
+fn lay_shell_con_socket_folder(
     config: &ServiceConfig,
     inventory: &inventory::Inventory,
     agent_gid: u32,
 ) -> Result<(), LifecycleRefusal> {
-    let Some(judged) = stood_runner(inventory) else {
+    let Some(judged) = stood_shell_con(inventory) else {
         return Ok(());
     };
-    runner::lay_socket_folder(&config.run_directory(), judged.account.uid, agent_gid).map_err(
+    shell_con::lay_socket_folder(&config.run_directory(), judged.account.uid, agent_gid).map_err(
         |why| {
-            diag!("weaver-admin: the runner's socket folder: {why}");
+            diag!("weaver-admin: shell-con's socket folder: {why}");
             LifecycleRefusal::BoundaryUnverified
         },
     )
 }
 
-/// **The runner stood** (Spec section 6, its four parts; section 9, the
-/// quota), where [`stood_runner`] stands one: the folder's quota set from the
-/// declaration and read back, then the fork into `runner/serve/` with the
+/// **shell-con stood** (Spec section 6, its four parts; section 9, the
+/// quota), where [`stood_shell_con`] stands one: the folder's quota set from the
+/// declaration and read back, then the fork into `shell-con/serve/` with the
 /// namespace, the credentials and the vector, then the wait for its line.
-/// Answers whether a runner was forked. Every refusal is
+/// Answers whether a shell-con was forked. Every refusal is
 /// `BoundaryUnverified`, said in `admin.log`; one past the fork first kills
-/// the runner's cgroup.
-fn stand_runner(
+/// shell-con's cgroup.
+fn stand_shell_con(
     config: &ServiceConfig,
     verb: &'static str,
     inventory: &inventory::Inventory,
     agent_cgroup: &str,
     account: &AgentAccount,
-    quota: &impl runner::ProjectQuota,
+    quota: &impl shell_con::ProjectQuota,
 ) -> Result<bool, LifecycleRefusal> {
     use std::os::fd::{AsFd, AsRawFd};
-    let Some(judged) = stood_runner(inventory) else {
+    let Some(judged) = stood_shell_con(inventory) else {
         return Ok(false);
     };
     let refuse = |why: String| {
-        diag!("weaver-admin: the runner: {why}");
-        record(config, verb, &format!("refused: the runner: {why}"));
+        diag!("weaver-admin: shell-con: {why}");
+        record(config, verb, &format!("refused: shell-con: {why}"));
         LifecycleRefusal::BoundaryUnverified
     };
-    let bounds = weaver_types::RunnerBounds::resolve(inventory.config.runner.as_ref());
-    runner::set_folder_quota(quota, judged.folder.as_fd(), judged.project, &bounds)
+    let bounds = weaver_types::ShellConBounds::resolve(inventory.config.shell_con.as_ref());
+    shell_con::set_folder_quota(quota, judged.folder.as_fd(), judged.project, &bounds)
         .map_err(refuse)?;
-    let runner_cgroup = containment::Cgroup::open(agent_cgroup)
-        .and_then(|agent| agent.child(containment::RUNNER))
+    let shell_con_cgroup = containment::Cgroup::open(agent_cgroup)
+        .and_then(|agent| agent.child(containment::SHELL_CON))
         .map_err(|why| refuse(format!("its cgroup does not open: {why}")))?;
-    let placement = runner_cgroup
-        .child(containment::RUNNER_SERVE)
+    let placement = shell_con_cgroup
+        .child(containment::SHELL_CON_SERVE)
         .and_then(|serve| serve.procs_for_placement())
         .map_err(|why| refuse(format!("its serve/ does not open: {why}")))?;
     let sockets =
-        runner::spawn::open_sockets(&config.run_directory(), judged.account.uid, account.gid)
+        shell_con::spawn::open_sockets(&config.run_directory(), judged.account.uid, account.gid)
             .map_err(|why| refuse(format!("its socket folder {why}")))?;
-    // **A refused `runner.log` leaves the runner standing with standard
+    // **A refused `shell-con.log` leaves shell-con standing with standard
     // error at `/dev/null`**, the refusal named (Spec section 8).
-    let log = match start::open_log(&config.runner_log(), Some(config.file_owner())) {
+    let log = match start::open_log(&config.shell_con_log(), Some(config.file_owner())) {
         Ok(log) => std::process::Stdio::from(log),
         Err(refused) => {
-            diag!("weaver-admin: the runner's runner.log is not opened: {refused}");
+            diag!("weaver-admin: shell-con's shell-con.log is not opened: {refused}");
             std::process::Stdio::null()
         }
     };
-    let mut child = runner::spawn::spawn(runner::spawn::RunnerStart {
+    let mut child = shell_con::spawn::spawn(shell_con::spawn::ShellConStart {
         binary: &judged.binary,
-        vector: runner::stand::vector(&bounds, &judged.interpreter, account.uid),
+        vector: shell_con::stand::vector(&bounds, &judged.interpreter, account.uid),
         uid: judged.account.uid,
         gid: judged.account.gid,
         placement: placement.as_raw_fd(),
-        namespace: runner::spawn::Namespace::new(judged.folder.as_fd(), sockets.as_fd(), &bounds),
+        namespace: shell_con::spawn::Namespace::new(
+            judged.folder.as_fd(),
+            sockets.as_fd(),
+            &bounds,
+        ),
         log,
     })
     .map_err(|why| refuse(format!("does not fork: {why}")))?;
     drop(placement);
     drop(sockets);
-    let readiness = runner::spawn::wait_ready(&mut child, runner::stand::READINESS);
-    if readiness == runner::stand::Readiness::Ready {
+    let readiness = shell_con::spawn::wait_ready(&mut child, shell_con::stand::READINESS);
+    if readiness == shell_con::stand::Readiness::Ready {
         record(
             config,
             verb,
-            &format!("the runner stands, pid {}", child.id()),
+            &format!("shell-con stands, pid {}", child.id()),
         );
         return Ok(true);
     }
-    // **Either way the start step kills the runner's cgroup** (Spec section
+    // **Either way the start step kills shell-con's cgroup** (Spec section
     // 6, item 4), and the load rolls back.
-    let _ = runner_cgroup.kill();
-    Err(refuse(runner::stand::said(&readiness)))
+    let _ = shell_con_cgroup.kill();
+    Err(refuse(shell_con::stand::said(&readiness)))
 }
 
 /// [`grant_shell`]'s judgment, of the values alone: `None` where the shell is
@@ -1994,7 +2001,12 @@ fn room_inventory(
     // the shell with no grant.
     let mut inventory = inventory;
     grant_shell(config, &mut inventory)?;
-    grant_runner(config, &mut inventory, &runner::Kernel, runner::look_up)?;
+    grant_shell_con(
+        config,
+        &mut inventory,
+        &shell_con::Kernel,
+        shell_con::look_up,
+    )?;
     Ok(inventory)
 }
 
@@ -2594,11 +2606,11 @@ fn run_load(
             LifecycleRefusal::BoundaryUnverified
         })?;
     }
-    // **The runner's socket folder is laid empty at every load where the
-    // runner is elected** (Spec section 6, step 1), after the agent's
+    // **shell-con's socket folder is laid empty at every load where the
+    // shell-con is elected** (Spec section 6, step 1), after the agent's
     // cgroup so the rollback's run end removes it, and before any
     // constituent forks.
-    lay_runner_socket_folder(config, &inventory, account.gid)?;
+    lay_shell_con_socket_folder(config, &inventory, account.gid)?;
     record(
         config,
         verb,
@@ -2632,17 +2644,17 @@ fn run_load(
         );
         return Err(LifecycleRefusal::BindFailed);
     }
-    // **The runner stands after the state member and before the worker**
+    // **shell-con stands after the state member and before the worker**
     // (Spec section 6), so it is ready before the gate serves a call. One
     // that does not stand refuses the load, and the rollback's run end ends
     // what forked.
-    if stand_runner(
+    if stand_shell_con(
         config,
         verb,
         &inventory,
         &cgroup.record.path,
         &account,
-        &runner::Kernel,
+        &shell_con::Kernel,
     )? {
         standing.forked = true;
     }
@@ -3763,10 +3775,10 @@ fn start_agent_cgroup(
 /// processes standing, and a record that did not remove, are said in
 /// `admin.log`. Past the bound it refuses `WorkerWouldNotExit`, naming the
 /// pids, and a removal or a record that fails refuses `BoundaryUnverified`.
-/// **It takes the kill alone** (6.1, the runner's signal): `force-unload`'s,
+/// **It takes the kill alone** (6.1, shell-con's signal): `force-unload`'s,
 /// a joined force's, a rollback's, an ended run's (S0d) and a run that
 /// answered no `Left`; [`end_agent_cgroup_after_left`] is the one that
-/// signals the runner first.
+/// signals shell-con first.
 fn end_agent_cgroup(
     config: &ServiceConfig,
     verb: &'static str,
@@ -3775,10 +3787,10 @@ fn end_agent_cgroup(
     end_agent_cgroup_with(config, verb, concluding, None)
 }
 
-/// **The run end of a run that answered `Left`** (6.1, the runner's signal,
+/// **The run end of a run that answered `Left`** (6.1, shell-con's signal,
 /// on the operator's approval of 2026-12-21): at the conclusion of an
-/// `unload` whose leave ended graceful the runner is signalled `SIGTERM` and
-/// given [`agent_cgroup::RUNNER_GRACE`] before the kill; a leave directed or
+/// `unload` whose leave ended graceful shell-con is signalled `SIGTERM` and
+/// given [`agent_cgroup::SHELL_CON_GRACE`] before the kill; a leave directed or
 /// turned forced, a joined force and any other verb take the kill alone.
 fn end_agent_cgroup_after_left(
     config: &ServiceConfig,
@@ -3786,22 +3798,22 @@ fn end_agent_cgroup_after_left(
     directed: LeaveDirected,
     concluding: agent_cgroup::Concluding<'_>,
 ) -> Result<(), LifecycleRefusal> {
-    end_agent_cgroup_with(config, verb, concluding, runner_grace(verb, directed))
+    end_agent_cgroup_with(config, verb, concluding, shell_con_grace(verb, directed))
 }
 
-/// The grace the runner's signal waits: an `unload`'s graceful leave's
+/// The grace shell-con's signal waits: an `unload`'s graceful leave's
 /// alone (6.1). The kind the leave ended in, not the verb `admin.log` names,
 /// decides, since a forced leave's conclusion is logged as `unload`'s.
-fn runner_grace(verb: &str, directed: LeaveDirected) -> Option<std::time::Duration> {
+fn shell_con_grace(verb: &str, directed: LeaveDirected) -> Option<std::time::Duration> {
     (verb == "unload" && matches!(directed, LeaveDirected::Graceful))
-        .then_some(agent_cgroup::RUNNER_GRACE)
+        .then_some(agent_cgroup::SHELL_CON_GRACE)
 }
 
 fn end_agent_cgroup_with(
     config: &ServiceConfig,
     verb: &'static str,
     concluding: agent_cgroup::Concluding<'_>,
-    runner_grace: Option<std::time::Duration>,
+    shell_con_grace: Option<std::time::Duration>,
 ) -> Result<(), LifecycleRefusal> {
     use std::os::fd::AsFd;
     let run_directory = agent_cgroup::open_run_directory(&config.run_directory())
@@ -3810,20 +3822,20 @@ fn end_agent_cgroup_with(
         run_directory.as_fd(),
         &config.agent,
         concluding,
-        runner_grace,
+        shell_con_grace,
         containment::CONTAINMENT_BOUND,
     ) {
         Ok(agent_cgroup::Ended::Removed {
             standing,
             record_removed,
-            runner,
+            shell_con,
         }) => {
-            if let agent_cgroup::RunnerSignal::Outlived { standing } = &runner {
+            if let agent_cgroup::ShellConSignal::Outlived { standing } = &shell_con {
                 record(
                     config,
                     verb,
                     &format!(
-                        "the runner outlived its signal's grace ({}); the kill contains it",
+                        "shell-con outlived its signal's grace ({}); the kill contains it",
                         name_pids(standing)
                     ),
                 );
@@ -4698,7 +4710,7 @@ fn end_after_left(
 /// orders it, and the marker written as its row gives. The rollback's row
 /// is the load's (`roll_back`). `directed` is the leave's kind as the
 /// caller directed it, which with the kind its `Left` ended in decides the
-/// runner's signal (6.1).
+/// shell-con's signal (6.1).
 fn conclude_answered(
     config: &ServiceConfig,
     directed: LeaveDirected,
@@ -6069,8 +6081,8 @@ fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<Servi
         headroom_bytes: optional("headroom-bytes")?.filter(|v| !v.is_empty()),
         library_path: optional_path("library-path")?,
         shell_binary: optional_path("shell-binary")?,
-        runner_binary: optional_path("runner-binary")?,
-        runner_interpreter: optional_path("runner-interpreter")?,
+        shell_con_binary: optional_path("shell-con-binary")?,
+        python_interpreter: optional_path("python-interpreter")?,
         load_bound,
         models_root: optional("models-root"),
         territory: path("territory")?,
@@ -6179,7 +6191,7 @@ fn models_root(
 #[cfg(test)]
 mod tests;
 
-/// **The run directory's `commands/`, `runner/` and the empty folder of the
+/// **The run directory's `commands/`, `shell-con/` and the empty folder of the
 /// card's cache, removed after the
 /// agent's cgroup and its record** (#29, Spec sections 6 and 6.1), a
 /// rollback's run end included. A removal that fails is said in
@@ -6194,12 +6206,12 @@ fn remove_commands(config: &ServiceConfig, verb: &'static str) {
             ),
         );
     }
-    if let Err(error) = runner::remove_socket_folder(&config.run_directory()) {
+    if let Err(error) = shell_con::remove_socket_folder(&config.run_directory()) {
         record(
             config,
             verb,
             &format!(
-                "the runner's socket folder did not remove ({error}); the next load removes it"
+                "shell-con's socket folder did not remove ({error}); the next load removes it"
             ),
         );
     }

@@ -596,40 +596,40 @@ fn containment_the_layout_is_0755_by_fchmod() {
     }
 }
 
-/// **The runner's cgroup is laid beside `worker/`, where the runner is
-/// elected** (6.1): `runner/`, `serve/` and `request/` `0755`, the three
-/// `cgroup.procs` the runner's, `request/cgroup.kill` the runner's grouped
-/// to the agent's group at `0660`, `runner/cgroup.kill` root's grouped to
-/// the agent's group at `0620`; a layout with no runner lays none; and the
-/// removal takes the runner's cgroup with the rest. A user scope cannot
+/// **shell-con's cgroup is laid beside `worker/`, where shell-con is
+/// elected** (6.1): `shell-con/`, `serve/` and `request/` `0755`, the three
+/// `cgroup.procs` shell-con's, `request/cgroup.kill` shell-con's grouped
+/// to the agent's group at `0660`, `shell-con/cgroup.kill` root's grouped to
+/// the agent's group at `0620`; a layout with no shell-con lays none; and the
+/// removal takes shell-con's cgroup with the rest. A user scope cannot
 /// give a file to another uid, so the suite's uid stands for root, the agent
-/// and the runner, and its gid for both groups: the owners read here are
+/// and shell-con, and its gid for both groups: the owners read here are
 /// that each file was set, and the modes tell the two kill files apart.
-/// `containment_the_runner_files_go_to_their_own_accounts` tells the
+/// `containment_the_shell_con_files_go_to_their_own_accounts` tells the
 /// accounts apart, as root.
 ///
-/// Perturbation: set `runner/cgroup.kill` to `0660`, and its mode assertion
-/// fails; drop the runner's entries from the removal, and the scratch cgroup
+/// Perturbation: set `shell-con/cgroup.kill` to `0660`, and its mode assertion
+/// fails; drop shell-con's entries from the removal, and the scratch cgroup
 /// stands after it.
 #[test]
 #[ignore = "needs a delegated cgroup scope"]
-fn containment_the_runner_layout_is_laid_where_elected() {
+fn containment_the_shell_con_layout_is_laid_where_elected() {
     let uid = nix::unistd::getuid().as_raw();
     let gid = nix::unistd::getgid().as_raw();
-    let bare = ScratchCgroup::new("runner-none");
+    let bare = ScratchCgroup::new("shell-con-none");
     make_layout(&bare.cgroup, (uid, gid)).expect("the layout is made");
     assert!(
-        !bare.cgroup.has_file("runner"),
-        "no runner elected, none laid"
+        !bare.cgroup.has_file("shell-con"),
+        "no shell-con elected, none laid"
     );
-    let scratch = ScratchCgroup::new("runner-laid");
+    let scratch = ScratchCgroup::new("shell-con-laid");
     let owners = Owners {
         uid,
         gid,
-        runner: Some(RunnerOwner { uid, gid }),
+        shell_con: Some(ShellConOwner { uid, gid }),
     };
     make_layout(&scratch.cgroup, owners).expect("the layout is made");
-    for inner in RUNNER_DEEPEST_FIRST {
+    for inner in SHELL_CON_DEEPEST_FIRST {
         let stat = fstat(scratch.cgroup.child(inner).unwrap().fd()).unwrap();
         assert_eq!(stat.st_mode & 0o7777, DIRECTORY_MODE, "{inner}");
         assert_eq!(stat.st_uid, uid, "{inner}");
@@ -639,13 +639,13 @@ fn containment_the_runner_layout_is_laid_where_elected() {
             .unwrap();
         (stat.st_uid, stat.st_gid, stat.st_mode & 0o7777)
     };
-    for procs in RUNNER_PROCS {
+    for procs in SHELL_CON_PROCS {
         let (owner, group, _) = file(procs);
         assert_eq!((owner, group), (uid, gid), "{procs}");
     }
     assert_eq!(file(REQUEST_KILL.0), (uid, gid, 0o660));
-    assert_eq!(file(RUNNER_KILL.0), (uid, gid, 0o620));
-    remove_layout(&scratch.parent, &scratch.name).expect("removed with the runner's cgroup");
+    assert_eq!(file(SHELL_CON_KILL.0), (uid, gid, 0o620));
+    remove_layout(&scratch.parent, &scratch.name).expect("removed with shell-con's cgroup");
     assert!(
         Cgroup::open_if_present(scratch.cgroup.relative())
             .unwrap()
@@ -653,33 +653,33 @@ fn containment_the_runner_layout_is_laid_where_elected() {
     );
 }
 
-/// **Each of the runner's files goes to its own account** (6.1), root, the
-/// agent and the runner being three uids and the agent's group and the
-/// runner's two: the three `cgroup.procs` the runner's, `request/cgroup.kill`
-/// the runner's in the agent's group, `runner/cgroup.kill` root's in the
+/// **Each of shell-con's files goes to its own account** (6.1), root, the
+/// agent and shell-con being three uids and the agent's group and the
+/// shell-con's two: the three `cgroup.procs` shell-con's, `request/cgroup.kill`
+/// shell-con's in the agent's group, `shell-con/cgroup.kill` root's in the
 /// agent's group, and the agent's own delegated files still the agent's.
 ///
-/// Perturbation: give the runner's files the agent's uid, or either kill
-/// file the runner's group, and its line fails.
+/// Perturbation: give shell-con's files the agent's uid, or either kill
+/// file shell-con's group, and its line fails.
 #[test]
 #[ignore = "needs root over a delegated cgroup scope"]
-fn containment_the_runner_files_go_to_their_own_accounts() {
+fn containment_the_shell_con_files_go_to_their_own_accounts() {
     assert!(
         nix::unistd::geteuid().is_root(),
         "only root gives a file to another uid"
     );
-    let ((uid, gid), runner) = (
+    let ((uid, gid), shell_con) = (
         (61001, 61002),
-        RunnerOwner {
+        ShellConOwner {
             uid: 61003,
             gid: 61004,
         },
     );
-    let scratch = ScratchCgroup::new("runner-owners");
+    let scratch = ScratchCgroup::new("shell-con-owners");
     let owners = Owners {
         uid,
         gid,
-        runner: Some(runner),
+        shell_con: Some(shell_con),
     };
     make_layout(&scratch.cgroup, owners).expect("the layout is made");
     let file = |name: &str| {
@@ -687,11 +687,11 @@ fn containment_the_runner_files_go_to_their_own_accounts() {
             .unwrap();
         (stat.st_uid, stat.st_gid)
     };
-    for procs in RUNNER_PROCS {
-        assert_eq!(file(procs), (runner.uid, runner.gid), "{procs}");
+    for procs in SHELL_CON_PROCS {
+        assert_eq!(file(procs), (shell_con.uid, shell_con.gid), "{procs}");
     }
-    assert_eq!(file(REQUEST_KILL.0), (runner.uid, gid));
-    assert_eq!(file(RUNNER_KILL.0), (0, gid));
+    assert_eq!(file(REQUEST_KILL.0), (shell_con.uid, gid));
+    assert_eq!(file(SHELL_CON_KILL.0), (0, gid));
     for own in DELEGATED_FILES {
         assert_eq!(file(own), (uid, gid), "{own}");
     }

@@ -139,7 +139,7 @@ fn elections() -> Payload {
         composer: weaver_trace::LoopIdentity::compiled("test"),
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
-        runner: None,
+        shell_con: None,
         changes: None,
     }))
 }
@@ -1521,7 +1521,7 @@ fn the_load_carries_the_tee_election() {
             composer: weaver_trace::LoopIdentity::compiled("test"),
             schema: None,
             turn_context: weaver_trace::TurnContext::Continuous,
-            runner: None,
+            shell_con: None,
             changes: None,
         }))),
     ))
@@ -1578,7 +1578,7 @@ fn a_declined_surprisal_election_is_written_down() {
             composer: weaver_trace::LoopIdentity::compiled("test"),
             schema: None,
             turn_context: weaver_trace::TurnContext::Continuous,
-            runner: None,
+            shell_con: None,
             changes: None,
         }))),
     ))
@@ -2088,7 +2088,7 @@ fn the_load_names_its_loop_and_its_member() {
         ),
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
-        runner: None,
+        shell_con: None,
         changes: None,
     })
     .expect("renders");
@@ -2136,7 +2136,7 @@ fn the_load_names_its_loop_and_its_member() {
         composer: weaver_trace::LoopIdentity::compiled("worker"),
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
-        runner: None,
+        shell_con: None,
         changes: None,
     })
     .expect("renders");
@@ -2179,14 +2179,14 @@ fn the_spec_lists_elections_in_the_order_the_record_writes_it() {
     assert_eq!(members(&spec), written);
 }
 
-/// **The `load` event names the runner's interpreter and tree**, per
+/// **The `load` event names shell-con's interpreter and tree**, per
 /// `weaver-trace-Spec` section 3 on the operator's approval of 2026-12-21:
-/// `runner` carries `interpreter` and `tree_sha256`, and where no grant was
+/// `shell_con` carries `interpreter` and `tree_sha256`, and where no grant was
 /// carried no member is written, never null. Perturbation: drop the
 /// member's skip, or spell a field otherwise, and a row fails.
 #[test]
-fn the_load_names_the_runner_where_granted() {
-    let elections = |runner| weaver_trace::Elections {
+fn the_load_names_the_shell_con_where_granted() {
+    let elections = |shell_con| weaver_trace::Elections {
         loops: Vec::new(),
         residual_readout: false,
         field: None,
@@ -2204,21 +2204,21 @@ fn the_load_names_the_runner_where_granted() {
         composer: weaver_trace::LoopIdentity::compiled("worker"),
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
-        runner,
+        shell_con,
         changes: None,
     };
-    let granted = serde_json::to_value(elections(Some(weaver_trace::RunnerIdentity {
+    let granted = serde_json::to_value(elections(Some(weaver_trace::ShellConIdentity {
         interpreter: "/nonexistent/python3".into(),
         tree_sha256: "cd".repeat(32),
     })))
     .expect("renders");
     assert_eq!(
-        granted["runner"],
+        granted["shell_con"],
         serde_json::json!({"interpreter": "/nonexistent/python3", "tree_sha256": "cd".repeat(32)})
     );
     let absent = serde_json::to_value(elections(None)).expect("renders");
     assert!(
-        absent.get("runner").is_none(),
+        absent.get("shell_con").is_none(),
         "no grant writes no member: {absent}"
     );
 }
@@ -2265,7 +2265,7 @@ fn the_load_names_every_laid_loop() {
         ),
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
-        runner: None,
+        shell_con: None,
         changes: None,
     })
     .expect("renders");

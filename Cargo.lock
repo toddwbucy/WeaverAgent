@@ -2918,7 +2918,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "weaver-runner"
+name = "weaver-shell-con"
 version = "0.1.0"
 dependencies = [
  "nix",

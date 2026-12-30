@@ -597,7 +597,7 @@ pub struct Elections {
     pub library_path: Option<String>,
     pub turn_context: TurnContext,
     pub schema: Option<SchemaIdentity>,
-    pub runner: Option<RunnerIdentity>,
+    pub shell_con: Option<ShellConIdentity>,
 }
 
 pub struct LaidLoopIdentity {
@@ -607,7 +607,7 @@ pub struct LaidLoopIdentity {
     pub max_decodes: u8,
 }
 
-pub struct RunnerIdentity {
+pub struct ShellConIdentity {
     pub interpreter: String,
     pub tree_sha256: String,
 }

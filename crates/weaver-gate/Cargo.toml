@@ -29,7 +29,7 @@ path = "src/main.rs"
 # the shell is this crate's own verb, dispatched with no table, and the
 # contract's tool-trait draw retired with the table.
 # serde_json encodes the seam's envelopes and touches no client byte; its
-# `raw_value` carries the runner's answer object as the bytes it sent
+# `raw_value` carries shell-con's answer object as the bytes it sent
 # (weaver-gate-Spec section 8.2), never re-serialized where it fits its
 # message. nix is the
 # OS surface for what the standard library does not give, and which calls those
@@ -49,7 +49,7 @@ path = "src/main.rs"
 [dependencies]
 weaver-types = { path = "../weaver-types", default-features = false }
 serde_json = { workspace = true, features = ["raw_value"] }
-# `serde` for one visitor: the runner's answer is read member by member, so a
+# `serde` for one visitor: shell-con's answer is read member by member, so a
 # repeated key refuses rather than a map keeping the last. Already in the
 # resolved tree through `serde_json` and the floor, so it adds no crate.
 serde = { workspace = true }

@@ -67,9 +67,9 @@ type weaver_shell_t;
 type weaver_shell_exec_t;
 application_domain(weaver_shell_t, weaver_shell_exec_t)
 
-type weaver_runner_t;
-type weaver_runner_exec_t;
-application_domain(weaver_runner_t, weaver_runner_exec_t)
+type weaver_shellcon_t;
+type weaver_shellcon_exec_t;
+application_domain(weaver_shellcon_t, weaver_shellcon_exec_t)
 
 # The loop's launcher becomes Python, a program of the machine's own, and that
 # exec changes no domain.
@@ -91,7 +91,7 @@ permissive weaver_spu_t;
 permissive weaver_state_t;
 permissive weaver_gate_t;
 permissive weaver_shell_t;
-permissive weaver_runner_t;
+permissive weaver_shellcon_t;
 permissive weaver_admincon_t;
 permissive weaver_gatecon_t;
 permissive weaver_pairing_t;
@@ -101,10 +101,10 @@ role system_r types weaver_sudo_t;
 # Everything beneath the service is in systemd's role. Admin started from a
 # root shell keeps that shell's role, and so does all that it starts.
 role system_r types { weaver_admin_t weaver_agent_t weaver_loop_t weaver_spu_t };
-role system_r types { weaver_state_t weaver_gate_t weaver_shell_t weaver_runner_t };
+role system_r types { weaver_state_t weaver_gate_t weaver_shell_t weaver_shellcon_t };
 role system_r types { weaver_gatecon_t weaver_pairing_t };
 role unconfined_r types { weaver_admin_t weaver_agent_t weaver_loop_t weaver_spu_t };
-role unconfined_r types { weaver_state_t weaver_gate_t weaver_shell_t weaver_runner_t };
+role unconfined_r types { weaver_state_t weaver_gate_t weaver_shell_t weaver_shellcon_t };
 role unconfined_r types { weaver_gatecon_t weaver_pairing_t };
 
 ########################################
@@ -162,7 +162,7 @@ auth_domtrans_chk_passwd(weaver_sudo_t)
 
 weaver_start(weaver_admin_t, weaver_agent_exec_t, weaver_agent_t)
 weaver_start(weaver_admin_t, weaver_state_exec_t, weaver_state_t)
-weaver_start(weaver_admin_t, weaver_runner_exec_t, weaver_runner_t)
+weaver_start(weaver_admin_t, weaver_shellcon_exec_t, weaver_shellcon_t)
 weaver_start(weaver_admin_t, weaver_gatecon_exec_t, weaver_gatecon_t)
 weaver_start(weaver_agent_t, weaver_spu_exec_t, weaver_spu_t)
 weaver_start(weaver_agent_t, weaver_gate_exec_t, weaver_gate_t)
@@ -184,7 +184,7 @@ can_exec(weaver_shell_t, weaver_shell_exec_t)
 # these an unload that has to force a worker finds no holder and ends nothing.
 allow weaver_admin_t self:capability sys_ptrace;
 ps_process_pattern(weaver_admin_t, { weaver_agent_t weaver_state_t weaver_spu_t weaver_gate_t })
-ps_process_pattern(weaver_admin_t, { weaver_loop_t weaver_shell_t weaver_runner_t })
+ps_process_pattern(weaver_admin_t, { weaver_loop_t weaver_shell_t weaver_shellcon_t })
 
 ########################################
 # The labels that files get as they are made, where a folder's own type is not
@@ -193,7 +193,7 @@ ps_process_pattern(weaver_admin_t, { weaver_loop_t weaver_shell_t weaver_runner_
 files_pid_filetrans(weaver_admin_t, weaver_run_t, { dir file sock_file })
 filetrans_pattern(weaver_admin_t, weaver_territory_t, weaver_log_t, file, "admin.log")
 filetrans_pattern(weaver_admin_t, weaver_territory_t, weaver_log_t, file, "worker.log")
-filetrans_pattern(weaver_admin_t, weaver_territory_t, weaver_log_t, file, "runner.log")
+filetrans_pattern(weaver_admin_t, weaver_territory_t, weaver_log_t, file, "shell-con.log")
 filetrans_pattern(weaver_admin_t, weaver_territory_t, weaver_room_t, dir, "state")
 filetrans_pattern(weaver_admin_t, weaver_room_t, weaver_log_t, file, "state.log")
 filetrans_pattern(weaver_state_t, weaver_room_t, weaver_run_t, sock_file)
