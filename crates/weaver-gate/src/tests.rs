@@ -46,7 +46,7 @@ fn a_cancel_past_the_answer_is_dropped_in_tools() {
             instruction: instruction(),
             socket: late_cancel.to_path_buf(),
             shell: Some(grant),
-            runner: None,
+            shell_con: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));
@@ -65,7 +65,7 @@ fn a_cancel_past_the_answer_is_dropped_in_tools() {
     };
     for ordinal in [2, 3, 4, 5] {
         let exchange = weaver_types::ExchangeId {
-            opener: Opener::Harness,
+            opener: Opener::Coordinator,
             ordinal,
         };
         write(&OrganEnvelope {
@@ -122,7 +122,7 @@ fn a_cancel_past_the_answer_is_dropped_in_tools() {
     ] {
         write(&OrganEnvelope {
             exchange: weaver_types::ExchangeId {
-                opener: Opener::Harness,
+                opener: Opener::Coordinator,
                 ordinal: 5,
             },
             position,
@@ -183,7 +183,7 @@ fn the_interrupt_then_the_quiesce_through_the_served_loop_in_tools() {
             instruction: instruction(),
             socket: socket.to_path_buf(),
             shell: Some(grant),
-            runner: None,
+            shell_con: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));
@@ -201,7 +201,7 @@ fn the_interrupt_then_the_quiesce_through_the_served_loop_in_tools() {
         serde_json::from_slice::<OrganEnvelope>(&buffer[..n]).unwrap()
     };
     let execution = ExchangeId {
-        opener: Opener::Harness,
+        opener: Opener::Coordinator,
         ordinal: 2,
     };
     write(&OrganEnvelope {
@@ -216,7 +216,7 @@ fn the_interrupt_then_the_quiesce_through_the_served_loop_in_tools() {
     });
     std::thread::sleep(std::time::Duration::from_millis(100));
     let early = ExchangeId {
-        opener: Opener::Harness,
+        opener: Opener::Coordinator,
         ordinal: 3,
     };
     write(&OrganEnvelope {
@@ -265,7 +265,7 @@ fn the_interrupt_then_the_quiesce_through_the_served_loop_in_tools() {
 fn opened(directive: LifecycleDirective) -> OrganEnvelope {
     OrganEnvelope {
         exchange: ExchangeId {
-            opener: Opener::Harness,
+            opener: Opener::Coordinator,
             ordinal: 1,
         },
         position: Position::Open,
@@ -373,7 +373,7 @@ fn any_directive_after_a_lower_answers_out_of_order() {
             instruction: instruction(),
             socket: terminal.to_path_buf(),
             shell: None,
-            runner: None,
+            shell_con: None,
         },
         LifecycleDirective::Lower,
         LifecycleDirective::Stop {
@@ -404,7 +404,7 @@ fn raise_then_lower_walks_before_raise_raised_and_lowered() {
             instruction: instruction(),
             socket: path.to_path_buf(),
             shell: None,
-            runner: None,
+            shell_con: None,
         }),
     );
     assert_eq!(ready, Payload::Answer(LifecycleAnswer::GateReady));
@@ -419,7 +419,7 @@ fn raise_then_lower_walks_before_raise_raised_and_lowered() {
                 instruction: instruction(),
                 socket: path.to_path_buf(),
                 shell: None,
-                runner: None,
+                shell_con: None,
             }),
         ),
         Payload::Refusal(LifecycleRefusal::OutOfOrder)
@@ -452,7 +452,7 @@ fn a_quiesce_from_raised_closes_the_listener_and_drains() {
             instruction: instruction(),
             socket: path.to_path_buf(),
             shell: None,
-            runner: None,
+            shell_con: None,
         }),
     );
     assert!(matches!(state, HookState::Raised(_, _)));
@@ -588,7 +588,7 @@ fn a_refused_raise_holds_nothing_and_is_answered() {
                 instruction: instruction(),
                 socket: unbindable.clone(),
                 shell: None,
-                runner: None,
+                shell_con: None,
             }),
         ),
         Payload::Refusal(LifecycleRefusal::BindFailed),
@@ -620,7 +620,7 @@ fn a_rule_past_sixteen_gids_refuses_the_raise_and_holds_nothing() {
                 instruction: rule,
                 socket: socket.to_path_buf(),
                 shell: None,
-                runner: None,
+                shell_con: None,
             }),
         );
         (answer, state)
@@ -664,7 +664,7 @@ fn a_grant_that_cannot_be_confined_refuses_the_raise() {
             instruction: instruction(),
             socket: socket.to_path_buf(),
             shell,
-            runner: None,
+            shell_con: None,
         })
     };
     assert_eq!(
@@ -687,31 +687,31 @@ fn a_grant_that_cannot_be_confined_refuses_the_raise() {
     );
 }
 
-/// **A runner's grant the raise cannot hold refuses it, with nothing held**
+/// **shell-con's grant the raise cannot hold refuses it, with nothing held**
 /// (`weaver-gate-Spec` sections 2 and 8.2): a grant whose `tools` is not one
-/// or two of the runner's tools, each once, refuses `ConfigInvalid` naming
+/// or two of shell-con's tools, each once, refuses `ConfigInvalid` naming
 /// `tool-set`, and one in shape with nothing at descriptor 5 refuses
-/// `BoundaryUnverified`, since a lost runner's request could not be
+/// `BoundaryUnverified`, since a lost shell-con's request could not be
 /// contained. This suite never adopts 5, so a raise here meets nothing there.
 /// The control: the same raise with no grant binds and answers ready.
 ///
 /// Perturbation: drop the shape check in `prepare`, and the first raise
 /// answers `BoundaryUnverified`; drop the handle check, and the second binds.
 #[test]
-fn a_runner_grant_the_raise_cannot_hold_refuses_it() {
-    let socket = scratch("runner-grant");
+fn a_shell_con_grant_the_raise_cannot_hold_refuses_it() {
+    let socket = scratch("shell-con-grant");
     let mut state = HookState::BeforeRaise;
     let raise = |tools: Option<&[&str]>| {
         opened(LifecycleDirective::Raise {
             instruction: instruction(),
             socket: socket.to_path_buf(),
             shell: None,
-            runner: tools.map(|names| weaver_types::RunnerGrant {
+            shell_con: tools.map(|names| weaver_types::ShellConGrant {
                 tools: names
                     .iter()
                     .map(|name| weaver_types::ToolName((*name).to_string()))
                     .collect(),
-                socket: "/run/weaver.run/a/runner/runner.sock".into(),
+                socket: "/run/weaver.run/a/shell-con/shell-con.sock".into(),
                 uid: 61234,
                 interpreter: "/opt/weaver/python/bin/python3".into(),
                 tree_sha256: "a".repeat(64),
@@ -809,7 +809,7 @@ fn a_directive_outside_the_drawn_vocabulary_refuses() {
                 instruction: instruction(),
                 socket: socket.to_path_buf(),
                 shell: None,
-                runner: None,
+                shell_con: None,
             })
         ),
         Payload::Answer(LifecycleAnswer::GateReady)
@@ -841,7 +841,7 @@ fn a_mis_shapen_exchange_refuses_before_the_directive_runs() {
         instruction: instruction(),
         socket: misshapen.to_path_buf(),
         shell: None,
-        runner: None,
+        shell_con: None,
     });
     closing.position = Position::Close;
     assert_eq!(
@@ -894,12 +894,12 @@ fn the_tools_handle_never_reaches_the_shell_in_tools() {
             instruction: instruction(),
             socket: socket.to_path_buf(),
             shell: Some(grant),
-            runner: None,
+            shell_con: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));
     let execution = ExchangeId {
-        opener: Opener::Harness,
+        opener: Opener::Coordinator,
         ordinal: 2,
     };
     send(
@@ -958,7 +958,7 @@ fn idle_controls_require_a_known_answer_and_valid_cause() {
     ] {
         let mut envelope = OrganEnvelope {
             exchange: ExchangeId {
-                opener: Opener::Harness,
+                opener: Opener::Coordinator,
                 ordinal: 7,
             },
             position: Position::Continue,
@@ -987,7 +987,7 @@ fn idle_controls_require_a_known_answer_and_valid_cause() {
     ] {
         let envelope = OrganEnvelope {
             exchange: ExchangeId {
-                opener: Opener::Harness,
+                opener: Opener::Coordinator,
                 ordinal: 7,
             },
             position: Position::Continue,

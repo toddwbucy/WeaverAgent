@@ -150,9 +150,9 @@ pub(crate) struct GatePort<'a> {
     /// The handle on `tools/` the worker kills when the gate dies with a call
     /// open (`weaver-admin-Spec` 6.1), `None` where none was opened.
     pub(crate) tools: Option<&'a crate::tools_cgroup::ToolsCgroup>,
-    /// The handle on `runner/` the same death kills beside `tools/`, `None`
-    /// where the runner is not granted (`weaver-coordinator-Spec` section 2.2).
-    pub(crate) runner: Option<&'a crate::tools_cgroup::RunnerCgroup>,
+    /// The handle on `shell-con/` the same death kills beside `tools/`, `None`
+    /// where shell-con is not granted (`weaver-coordinator-Spec` section 2.2).
+    pub(crate) shell_con: Option<&'a crate::tools_cgroup::ShellConCgroup>,
     /// Where that kill's outcome is left for the lifecycle, which names it
     /// in the gate's death and ends service on it while serving.
     pub(crate) contained: Option<&'a mut Option<crate::tools_cgroup::Contained>>,
@@ -212,7 +212,7 @@ impl GatePort<'_> {
         };
         let opening = weaver_types::OrganEnvelope {
             exchange: weaver_types::ExchangeId {
-                opener: weaver_types::Opener::Harness,
+                opener: weaver_types::Opener::Coordinator,
                 ordinal: *self.ordinal + 1,
             },
             position: weaver_types::Position::Open,
@@ -253,7 +253,7 @@ pub(crate) fn report_pressure(recorder: &mut Record, author: &Author, reported: 
     }
     *reported = true;
     let account = format!(
-        "{{\"organ\":\"harness\",\"queued\":{},\"mark\":{}}}",
+        "{{\"organ\":\"coordinator\",\"queued\":{},\"mark\":{}}}",
         pressure.queued,
         weaver_trace::HIGH_WATER_MARK
     );
@@ -261,7 +261,7 @@ pub(crate) fn report_pressure(recorder: &mut Record, author: &Author, reported: 
     // leave's seal.
     let _ = author.author_fault(
         recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(
             weaver_types::FaultCase::RecorderCommitPressure,
@@ -1010,7 +1010,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::Flush,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 turn.as_ref(),
                 Some(Payload::Flush(weaver_trace::FlushCounts {
                     keep,
@@ -1181,7 +1181,7 @@ impl<'a> Ports<'a> {
         let authored = self.author.author(
             self.recorder,
             Kind::Elision,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elision(weaver_trace::ElisionSpan {
                 from,
@@ -1352,7 +1352,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::Score,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 None,
                 Some(Payload::Score(weaver_trace::TaskScore {
                     predicate: predicate.to_string(),
@@ -1407,7 +1407,7 @@ impl<'a> Ports<'a> {
                 .author(
                     self.recorder,
                     Kind::StateWrite,
-                    Subsystem::Harness,
+                    Subsystem::Coordinator,
                     Some(&turn),
                     Some(Payload::StateWrite(weaver_trace::StateWrite {
                         key: key.to_owned(),
@@ -1599,7 +1599,7 @@ impl<'a> Ports<'a> {
         let recorded = self.author.author(
             self.recorder,
             kind,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             Some(&turn),
             Some(payload),
         );
@@ -1656,7 +1656,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::ClassifyRequest,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 None,
                 Some(Payload::ClassifyRequest(weaver_trace::ClassifyAsk {
                     content: content.to_string(),
@@ -1685,7 +1685,7 @@ impl<'a> Ports<'a> {
                     .author(
                         self.recorder,
                         Kind::ClassifyOutput,
-                        Subsystem::Harness,
+                        Subsystem::Coordinator,
                         None,
                         Some(Payload::ClassifyOutput(weaver_trace::ClassifyScored {
                             labels: scored.clone(),
@@ -1763,11 +1763,11 @@ impl<'a> Ports<'a> {
     /// never its turn, the leg converting to the same absence a missing one
     /// serves.
     fn author_classify_lost(&mut self) {
-        let account = "{\"organ\":\"harness\",\"leg\":\"classify\"}";
+        let account = "{\"organ\":\"coordinator\",\"leg\":\"classify\"}";
         // Latched on a failure (#116), read before the dialer is answered.
         let _ = self.author.author_fault(
             self.recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::OrganDeathObserved,
@@ -2123,7 +2123,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::TurnStarted,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(&turn),
                 Some(Payload::TurnStarted(weaver_trace::TurnStarted {
                     request: request.to_owned(),
@@ -2328,7 +2328,12 @@ impl<'a> Ports<'a> {
             if self.recorder.failed()
                 || self
                     .author
-                    .author_fault(self.recorder, Subsystem::Harness, Some(&pass.turn), &report)
+                    .author_fault(
+                        self.recorder,
+                        Subsystem::Coordinator,
+                        Some(&pass.turn),
+                        &report,
+                    )
                     .is_err()
             {
                 return Err(TurnError::ChannelLost);
@@ -2400,7 +2405,7 @@ impl<'a> Ports<'a> {
         match self.author.author(
             self.recorder,
             Kind::TurnClosed,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             Some(turn),
             Some(Payload::TurnClosed(weaver_trace::TurnClosed {
                 close: TurnClose::Stopped {
@@ -2538,7 +2543,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::TurnClosed,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(&turn),
                 Some(Payload::TurnClosed(weaver_trace::TurnClosed {
                     close,
@@ -2790,7 +2795,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::ToolCallStarted,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(turn),
                 Some(started),
             )
@@ -2804,7 +2809,7 @@ impl<'a> Ports<'a> {
                     .author(
                         self.recorder,
                         Kind::ToolCallCompleted,
-                        Subsystem::Harness,
+                        Subsystem::Coordinator,
                         Some(turn),
                         Some(completed),
                     )
@@ -2832,7 +2837,7 @@ impl<'a> Ports<'a> {
                 .author(
                     self.recorder,
                     Kind::ToolCallCompleted,
-                    Subsystem::Harness,
+                    Subsystem::Coordinator,
                     Some(turn),
                     Some(completed),
                 )
@@ -2866,7 +2871,7 @@ impl<'a> Ports<'a> {
                 let _ = self.author.author(
                     self.recorder,
                     Kind::ToolCallCompleted,
-                    Subsystem::Harness,
+                    Subsystem::Coordinator,
                     Some(turn),
                     Some(completed),
                 );
@@ -2894,7 +2899,7 @@ impl<'a> Ports<'a> {
             // meets the lower.
             if matches!(wake, ExchangeWake::InterruptBound) {
                 let gate = self.gate.as_mut().expect("invocation gate");
-                // No death is read here, so `runner/` is not reached: the
+                // No death is read here, so `shell-con/` is not reached: the
                 // lower reaps the gate, and a gate found dead there is.
                 if let Some(tools) = gate.tools {
                     let context = crate::tools_cgroup::Context::Leave;
@@ -2905,7 +2910,7 @@ impl<'a> Ports<'a> {
                             context,
                             crate::tools_cgroup::CONTAINMENT_BOUND,
                         ),
-                        runner: None,
+                        shell_con: None,
                     };
                     if let Some(slot) = gate.contained.as_mut() {
                         **slot = Some(contained);
@@ -2926,7 +2931,7 @@ impl<'a> Ports<'a> {
                     .author(
                         self.recorder,
                         Kind::ToolCallCompleted,
-                        Subsystem::Harness,
+                        Subsystem::Coordinator,
                         Some(turn),
                         Some(completed),
                     )
@@ -2969,12 +2974,12 @@ impl<'a> Ports<'a> {
                                 revents.intersects(PollFlags::POLLHUP | PollFlags::POLLERR)
                             })
                     };
-                    // The death reaches `runner/` beside `tools/` where the
-                    // runner is granted (`weaver-coordinator-Spec` section 2.2).
+                    // The death reaches `shell-con/` beside `tools/` where the
+                    // shell-con is granted (`weaver-coordinator-Spec` section 2.2).
                     if let Some(tools) = gate.tools.filter(|_| dead) {
                         let contained = crate::tools_cgroup::contain_at_death(
                             tools,
-                            gate.runner,
+                            gate.shell_con,
                             context,
                             crate::tools_cgroup::CONTAINMENT_BOUND,
                         );
@@ -2991,7 +2996,7 @@ impl<'a> Ports<'a> {
                         let _ = self.author.author(
                             self.recorder,
                             Kind::ToolCallCompleted,
-                            Subsystem::Harness,
+                            Subsystem::Coordinator,
                             Some(turn),
                             Some(completed),
                         );
@@ -3029,12 +3034,13 @@ impl<'a> Ports<'a> {
                 if std::mem::replace(&mut dropped, true) {
                     continue;
                 }
-                let account =
-                    format!("{{\"organ\":\"harness\",\"held-frames-bound\":{MAX_HELD_FRAMES}}}");
+                let account = format!(
+                    "{{\"organ\":\"coordinator\",\"held-frames-bound\":{MAX_HELD_FRAMES}}}"
+                );
                 // Latched on a failure (#116), read before the dialer is answered.
                 let _ = self.author.author_fault(
                     self.recorder,
-                    Subsystem::Harness,
+                    Subsystem::Coordinator,
                     Some(turn),
                     &crate::authorship::harness_report(
                         weaver_types::FaultCase::ClientConnectionFailedMidTurn,
@@ -3583,7 +3589,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::TurnStarted,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(turn),
                 None,
             )
@@ -3601,7 +3607,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::TurnClosed,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(turn),
                 // A re-fed turn has no dialer, so its clean close names no
                 // reply.
@@ -3631,7 +3637,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::TurnClosed,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(turn),
                 Some(Payload::TurnClosed(
                     TurnClose::Stopped {
@@ -3928,7 +3934,7 @@ impl<'a> Ports<'a> {
         );
         let _ = foreign.author_fault(
             self.recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
         );
@@ -4064,7 +4070,7 @@ impl<'a> Ports<'a> {
             .author(
                 self.recorder,
                 Kind::TurnClosed,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(turn),
                 Some(Payload::TurnClosed(weaver_trace::TurnClosed {
                     close,

@@ -5,7 +5,7 @@ use super::*;
 
 /// **No classifier limits gate access, and no tool** (the operator's ruling of
 /// 2026-12-20 that a tool needs no classifier). A declaration electing `sh`, or
-/// a runner tool, with no `[state-management.ste100]` passes the judgment.
+/// a shell-con tool, with no `[state-management.ste100]` passes the judgment.
 ///
 /// Perturbation: restore the `tool_set` refusal in `judge_classifier_election`
 /// and the two tool cases refuse naming `state-management.ste100`.
@@ -24,7 +24,7 @@ fn no_classifier_limits_gate_access_before_host_checks_and_no_tool() {
         "state-management.tools = {}",
         "state-management.tools.sh.clock-ms = 1\nstate-management.tools.sh.measurement-ref = \"fixture\"",
     );
-    let runner = source
+    let shell_con = source
         .replace("tool-set = []", "tool-set = [\"run_python\"]")
         .replace(
             "state-management.tools = {}",
@@ -32,7 +32,7 @@ fn no_classifier_limits_gate_access_before_host_checks_and_no_tool() {
              state-management.tools.run_python.measurement-ref = \"fixture\"",
         );
     assert_ne!(shell, source, "the fixture's tool lines moved");
-    assert_ne!(runner, source, "the fixture's tool lines moved");
+    assert_ne!(shell_con, source, "the fixture's tool lines moved");
     for source in [
         source.clone(),
         source
@@ -42,7 +42,7 @@ fn no_classifier_limits_gate_access_before_host_checks_and_no_tool() {
             .replace("allowed-uids = [0]", "allowed-uids = [1000]")
             .replace("denied-uids = []", "denied-uids = [1000]"),
         shell.clone(),
-        runner,
+        shell_con,
     ] {
         let accepted = weaver_types::parse_serving_draft(&source).unwrap();
         for result in [
@@ -1130,7 +1130,7 @@ fn a_third_party_owned_territory_refuses_the_load() {
     // A directory this test creates is owned by whoever runs it, and the
     // custody check admits root by name, so under root the third-party
     // case cannot be constructed without a second real uid to chown to.
-    // Asserting through it would be a watch that reports on the runner
+    // Asserting through it would be a watch that reports on shell-con
     // rather than on the check.
     if nix::unistd::getuid().is_root() {
         diag!(

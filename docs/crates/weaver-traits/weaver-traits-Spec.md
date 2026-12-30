@@ -36,7 +36,7 @@ format forbids, and dropping it silently would leave part of this crate's
 assertion set with nothing recording where it went.
 
 **What this Spec can settle is bounded by what is chartered, and the bound is not
-a gap.** Two of the three definitions are fully specifiable: the harness and
+a gap.** Two of the three definitions are fully specifiable: the coordinator loop and
 the trace pair demanded the message model from the start, and `tool-trait`
 joined it with the tool workflow's opening of 2026-08-17, chartered at section 5
 against its consumers. The third stays named, placed, and deliberately unshaped:
@@ -187,7 +187,7 @@ to: traits-non-exhaustive-per-charter
 
 Provider-agnostic conversation content, per charter section 3.3. It is the one
 definition in this crate a merged contract draws, and its shape is fixed by what
-two consumers need: the harness assembles prompts from it, and the trace
+two consumers need: the coordinator loop assembles prompts from it, and the trace
 records `message.system`, `message.user`, `message.assistant`, and
 `message.tool_result` payloads
 carrying it, opaque to the recorder per `weaver-trace-PRD` section 3.
@@ -219,7 +219,7 @@ pub enum ContentBlock {
 is total over the declared set.** `weaver-trace-PRD` section 3.1 carries a
 `message.*` kind per role - `message.system`, `message.user`,
 `message.assistant`, `message.tool_result` against the four roles this
-section declares - and the harness authors one kind per message, so a role
+section declares - and the coordinator loop authors one kind per message, so a role
 mapping to no kind or to two would put a judgment on the authoring path
 that the kind set has already made. The invariant is scoped to the
 declared sets rather than claiming either closed: `Role` is non-exhaustive
@@ -253,10 +253,10 @@ holding a `ToolCall` or an `UnrecoveredCall`, a `ToolResult` message holding pro
 Where a system message may sit in a conversation is the loop's composition and no rule
 of this shape.
 
-**The harness refuses an unlicensed message and the recorder does not.** The
-harness is the sole author and the only party that reads a message as a message,
-per `weaver-coordinator-trace-contract`'s vocabulary clause, and a malformed
-conversation message is a defect it catches before submitting, per
+**The coordinator loop refuses an unlicensed message and the recorder does not.** The
+coordinator loop is the sole author and the only party that reads a message as a
+message, per `weaver-coordinator-trace-contract`'s vocabulary clause, and a
+malformed conversation message is a defect it catches before submitting, per
 `weaver-trace-PRD` section 3. The recorder judges the envelope binding and the
 octet well-formedness and never the interior, so a rule it cannot see is a rule it
 must not be given. This is a behavior rather than a type property, so it takes the
@@ -264,10 +264,10 @@ perturbation-verified test of section 7 rather than a pin.
 
 **Content is a sequence of blocks rather than a string, because an assistant turn
 is not one.** An assistant turn carries prose and tool calls in one emission, and
-a string type would force the harness to re-parse its own model's output to find
-the call, which is the shape the previous tree's emitters got wrong. The block
-enum is where a turn's parts stay distinguishable from authoring through to the
-trace.
+a string type would force the coordinator loop to re-parse its own model's output
+to find the call, which is the shape the previous tree's emitters got wrong. The
+block enum is where a turn's parts stay distinguishable from authoring through to
+the trace.
 
 ```graph
 node: traits-content-is-block-sequence
@@ -309,11 +309,11 @@ arriving as prose is a failed call the turn reads as success, and never a `ToolC
 which names a tool and dispatches. The family renders it back as written, the
 fragment's bytes unchanged, so a context rebuilt from the message kinds matches what
 the model emitted, per `weaver-spu-Spec` section 5. It grants nothing and dispatches
-nothing, the harness opening no execution exchange for it, per `weaver-coordinator-Spec`
-section 6. **The block set grows by addition, under `weaver-trace-PRD` section 6's
-rule**, as the kind set does: a reader that skips what it does not know reads a message
-holding the block, and one that keys on the closed set moves with this Spec, as the
-kind set's consumers do.
+nothing, the coordinator loop opening no execution exchange for it, per
+`weaver-coordinator-Spec` section 6. **The block set grows by addition, under
+`weaver-trace-PRD` section 6's rule**, as the kind set does: a reader that skips what it
+does not know reads a message holding the block, and one that keys on the closed set
+moves with this Spec, as the kind set's consumers do.
 
 **The tagging election follows one mechanical test, stated here and applied
 identically in `weaver-types-Spec` so the two floor Specs cannot drift.** A
@@ -508,13 +508,13 @@ external,
 the gate being the agent's boundary, and the shell the gate runs per call is external
 with them. It is still outside this trait, being the gate's own verb dispatched directly
 with no table, and `weaver-gate` links no `weaver-traits`. The inward corners are function loops the
-harness runs beside its control loops and reach no trait here.
+coordinator loop runs beside its control loops and reach no trait here.
 
 ## 6. The provider contract, deferred
 
 `Provider` is the abstraction that keeps the engine transport-agnostic, per
 charter section 3.2, and its vocabulary is the request, the streamed response, and
-the error. No crate implements or injects it: the harness asks the SPU over the
+the error. No crate implements or injects it: the coordinator loop asks the SPU over the
 decode seam, whose shapes are `weaver-types`' (`weaver-types-Spec` section 4.4). So
 this Spec fixes the trait's role and defers its signature.
 
@@ -646,14 +646,15 @@ restated here.
 
 **Requiring a perturbation-verified test.**
 
-- The licensed combinations of section 3: the harness refuses an `Assistant`
+- The licensed combinations of section 3: the coordinator loop refuses an `Assistant`
   message carrying a `ToolResult` block, confirmed by watching the message reach
   the recorder when the check is removed, and it accepts an `Assistant` message
   carrying an `UnrecoveredCall` block and refuses a `User` message carrying one,
   confirmed by watching the first refused when the acceptance arm is removed and the
   second admitted when the refusal is, the licensing match carrying a wildcard that
-  compiles either way. This test lives in the harness's suite, because the harness
-  is the party the rule binds, and it is named here because the rule is stated here.
+  compiles either way. This test lives in the coordinator loop's suite, because the
+  coordinator loop is the party the rule binds, and it is named here because the
+  rule is stated here.
 - A message round-trips through serialization unchanged, block sequence and roles
   intact, an `UnrecoveredCall` block among them, confirmed by watching the test fail
   when a block variant is dropped.

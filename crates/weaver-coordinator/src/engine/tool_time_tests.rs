@@ -1,6 +1,6 @@
 //! A turn's tool time (`weaver-coordinator-Spec` section 6, the operator's
 //! approval of 2026-12-25), on a clock the peers drive: no test here sleeps.
-use super::tests::{runner_grant, send_decode_frame, tempfile, test_listener};
+use super::tests::{send_decode_frame, shell_con_grant, tempfile, test_listener};
 use super::*;
 use crate::tools::tests::GrantedFor as _;
 use nix::sys::socket::{AddressFamily, MsgFlags, SockFlag, SockType, recv, socketpair};
@@ -101,7 +101,7 @@ impl Left {
         ] {
             assert!(self.results[place].contains(words), "{words}");
         }
-        assert_eq!(self.completed[place]["subsystem"], "harness");
+        assert_eq!(self.completed[place]["subsystem"], "coordinator");
         let outcome = self.completed[place]["payload"].to_string();
         assert!(outcome.contains("refused"), "{outcome}");
         assert!(outcome.contains("tool time is used up"), "{outcome}");
@@ -271,7 +271,7 @@ fn drive_ending(
                 ordinal: &mut gate_ordinal,
                 held: &mut held,
                 tools: None,
-                runner: None,
+                shell_con: None,
                 contained: None,
                 granted,
                 now: &now,
@@ -333,7 +333,7 @@ fn loaded_record() -> crate::record::Record {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -354,6 +354,7 @@ fn loaded_record() -> crate::record::Record {
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -361,10 +362,10 @@ fn loaded_record() -> crate::record::Record {
     recorder
 }
 
-/// The shell and both runner tools at the default clocks, in turns of
+/// The shell and both shell-con tools at the default clocks, in turns of
 /// `seconds` of tool time.
 fn granted(seconds: u64) -> crate::tools::GrantedTools {
-    let grant = runner_grant(&["run_python", "write_file"], 240);
+    let grant = shell_con_grant(&["run_python", "write_file"], 240);
     crate::tools::GrantedTools::in_turns_of(true, Some(&grant), seconds)
 }
 
@@ -631,7 +632,7 @@ fn a_call_asked_after_the_leave_is_the_unloads_with_no_time_left() {
                 ordinal: &mut gate_ordinal,
                 held: &mut held,
                 tools: None,
-                runner: None,
+                shell_con: None,
                 contained: None,
                 granted: granted(180),
                 now: &Instant::now,

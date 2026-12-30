@@ -382,7 +382,7 @@ fn image_adoption_keeps_committed_order_across_new_runs_and_refuses_old_run_writ
             kind: "message.assistant".into(),
             channel: "output".into(),
             origin: "model".into(),
-            subsystem: "harness".into(),
+            subsystem: "coordinator".into(),
             causal_parent: None,
             wall_ms: 0,
             monotonic_ns: 1.into(),
@@ -659,7 +659,7 @@ fn pair_image_roundtrip_keeps_whole_result_and_rejects_index_divergence() {
         PairRecord::Ended(PairEnded {
             call_id: started.call_id,
             execution: Some(weaver_types::ExchangeId {
-                opener: weaver_types::Opener::Harness,
+                opener: weaver_types::Opener::Coordinator,
                 ordinal: 1,
             }),
             fate: TerminalPairFate::Completed,

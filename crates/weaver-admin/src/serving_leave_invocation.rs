@@ -366,7 +366,7 @@ fn conclude_workerless(config: &ServiceConfig, verb: &'static str) -> Result<Con
 
 /// The run's end after its leave, `left` the kind the leave ended in where
 /// the run answered `Left`, so an `unload` that ended graceful signals the
-/// runner first (admin Spec 6.1, the runner's signal) and a run that answered
+/// shell-con first (admin Spec 6.1, shell-con's signal) and a run that answered
 /// none takes the kill alone.
 fn end_run(
     config: &ServiceConfig,

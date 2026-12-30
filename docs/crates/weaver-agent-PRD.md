@@ -1063,10 +1063,10 @@ gate, and none of these is a crate here either way.
 dials the agent and a client holds its own execution. The agent-opened socket is a
 second grip with the trust direction turned around, the agent reaching a registered tool
 and each end reading the other by kernel-supplied credential. The contract for the first
-registered tool is `weaver-gate-runner-contract`.
+registered tool is `weaver-gate-shell-con-contract`.
 
 **What the gate owns of that second grip and what the workflow owns are split here, so
-the workflow inherits a boundary rather than a blank page.** For the runner, the first
+the workflow inherits a boundary rather than a blank page.** For shell-con, the first
 registered tool, the tool binds its listener, in a folder that only root and its own
 account can write. The gate dials it once for each call, judges the listener by its
 kernel-supplied credential before it sends, and carries the call out and the answer
@@ -1075,7 +1075,7 @@ credential means: which identity a registered tool presents and how that maps to
 registration, how a tool is addressed among several, what a call and its answer are, and
 how a tool is provisioned and supervised. The split is the ordinary one between a
 socket's mechanics and a seam's meaning, and it lands in two documents,
-`weaver-gate-runner-contract` and `weaver-gate-Spec`.
+`weaver-gate-shell-con-contract` and `weaver-gate-Spec`.
 
 This paragraph once named the world contract alone and said
 the tool case was that same path with a different thing on the far side, which was true
@@ -1099,8 +1099,8 @@ anything.
 **The grip is not a reserved slot and is the clearest case of the difference.** A
 reserved slot is a shape carried for a reader that does not exist. The world-opened
 grip has a reader today: every client that dials the gate uses it. The agent-opened
-grip has one too, the runner, which the gate dials
-(`weaver-gate-runner-contract`), and it was not carried in anticipation. What the
+grip has one too, shell-con, which the gate dials
+(`weaver-gate-shell-con-contract`), and it was not carried in anticipation. What the
 ruling of 2026-08-07 added was a requirement in this document, not a shape in a crate.
 
 **Memory alone stays out, and state management is in**, per the operator's rulings of
@@ -1302,7 +1302,7 @@ its contract, and the floor, and it binds the coordination socket admin dials, p
 inversion of 2026-08-05. The SPU and the gate are each their own binary, forked by the
 harness during enter and holding their channel ends from their first instruction. A
 serving enter also starts the laid loop as a process of its own (`weaver-coordinator-Spec`
-section 2.5). A declaration may add a classify process and the runner
+section 2.5). A declaration may add a classify process and shell-con
 (`weaver-coordinator-Spec` section 2, `weaver-admin-Spec` section 6). `weaver-admin` is one
 agent's own organ, its management plane beside the gate as its data plane, per the
 operator's ruling of 2026-10-01: it compiles into its own processes and is never linked

@@ -24,11 +24,11 @@ WeaverAnalysis#7.
 - **`weaver-state`, the custodian.** The same member, the same charter, the
   same store, a second door. Receives the preload, holds it organized, and
   speaks at no time on this seam. What it holds here is answered on the other
-  door, to the harness, exactly as if a tee had landed it.
+  door, to the coordinator loop, exactly as if a tee had landed it.
 
-No third party reaches this seam. The agent holds no end of it: the harness never dials
-this door, the model has no path to it, and the door refuses the agent's own credential
-at the accept. The one ruled crossing into the agent that is not the two external
+No third party reaches this seam. The agent holds no end of it: the coordinator loop never
+dials this door, the model has no path to it, and the door refuses the agent's own
+credential at the accept. The one ruled crossing into the agent that is not the two external
 contracts of 2026-08-01, per `weaver-agent-PRD` section 0 as amended 2026-08-24, and it
 exists only under a diagnostic binding or for the operator's offline save-point
 builder, per section 1.
@@ -200,7 +200,7 @@ from the record and the shape ask rather than by any confirmation crossing
 here. A driver that died mid-preload leaves a prefix, and the prefix is
 custody doing its job on what arrived.
 
-**No asks cross this door, ever.** The ask vocabulary lives on the harness
+**No asks cross this door, ever.** The ask vocabulary lives on the coordinator loop's
 door alone, and the who-else-may-ask cell of `weaver-state-PRD` section 5
 stands untouched: the driver is a sender and never an asker, so the serve
 direction still has exactly the two ends it had.
@@ -281,7 +281,7 @@ merges the parties of both contracts.
 
 The door is testable against the living pair under a diagnostic load: a real
 member stood with the preload name, a real driver landing a real record's
-projection, and the holdings answering the shape ask on the harness door with
+projection, and the holdings answering the shape ask on the coordinator loop's door with
 exactly the replayed session's runs. The wrong-peer refusal and the
 kind-conditioned standing are perturbation-grade and their assertions live in
 `weaver-state-Spec` section 4. How the member learns the preload name at its

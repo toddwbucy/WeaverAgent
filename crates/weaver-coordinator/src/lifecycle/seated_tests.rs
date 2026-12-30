@@ -209,7 +209,7 @@ fn seated_spu_child() {
 /// A serving run entered through the real enter against the stand-in SPU,
 /// with a gate peer standing where the gate would, ready for frames.
 pub(super) struct Entered {
-    pub(super) harness: Harness,
+    pub(super) harness: Coordinator,
     pub(super) gate: OrganChannel,
     pub(super) root: crate::scratch::Scratch,
     spu: nix::unistd::Pid,
@@ -399,7 +399,7 @@ pub(super) fn enter_over(seating: Seating<'_>) -> Entered {
     let listener =
         crate::channel::bind_coordination(&coordination_dir.0.join("c.sock")).expect("bind");
     let sink = crate::scratch::mirrored_sink(&root.0.join("trace.ndjson"));
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination: listener,
         organs: OrganBinaries {
             loop_launch: some_launch(),
@@ -450,7 +450,7 @@ pub(super) fn enter_over(seating: Seating<'_>) -> Entered {
                 },
             },
             shell: None,
-            runner: None,
+            shell_con: None,
             turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),

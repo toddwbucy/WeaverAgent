@@ -5,7 +5,7 @@
 //! and a JSON string escapes what it holds, so the text's size is measured
 //! here as the message renders it, never as raw bytes. No character renders
 //! shorter than itself, so a text within the bound so measured is within it
-//! as the model reads it too. The shell's answer and the runner's are both
+//! as the model reads it too. The shell's answer and shell-con's are both
 //! cut against the rooms this module states. Nothing here knows either
 //! tool's shape.
 
@@ -18,7 +18,7 @@ use weaver_types::{MAX_ENVELOPE_BYTES, TOOL_ANSWER_BYTES, TOOL_ANSWER_LEAD};
 /// `send_answer` may rewrite `unload` to the flow failure's word after the
 /// text is cut. The text's two quotes are counted here. The suite renders
 /// that envelope and every other and holds this number to the longest.
-pub(super) const ENVELOPE_RESERVE: usize = 180;
+pub(super) const ENVELOPE_RESERVE: usize = 184;
 
 /// **The message's room**: the most bytes an answer's text may take as the
 /// message renders it. A text within it sends whatever exchange and outcome
@@ -85,7 +85,7 @@ pub(super) fn cost(c: char) -> usize {
 }
 
 /// **The bytes `c` takes inside a JSON string that is itself carried inside
-/// a JSON string**, as a stream of the runner's answer is: its escape,
+/// a JSON string**, as a stream of shell-con's answer is: its escape,
 /// escaped again. Derived from [`cost`] over the escape's own characters, so
 /// the two cannot disagree.
 pub(super) fn cost_twice(c: char) -> usize {
@@ -127,7 +127,7 @@ pub(super) fn prose(text: String) -> String {
 
 /// **A text judged to fit its room.** [`Fitted::judged`] is its one
 /// constructor, so a function that answers this type cannot hand on a text
-/// it did not judge: the runner's rebuilt object, whose cut no room makes
+/// it did not judge: shell-con's rebuilt object, whose cut no room makes
 /// pass, has its judgment held here by the compiler.
 #[derive(Debug)]
 pub(super) struct Fitted(String);

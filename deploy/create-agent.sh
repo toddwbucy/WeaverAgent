@@ -39,10 +39,10 @@
 # declaration's `tool-set`: sh, run_python and write_file, each once and in
 # any order; without it the agent has none; a changed tool set makes a new
 # agent, the operator's approval of 2026-12-24),
-# --runner (the runner's account and folder, for an agent whose --tools names
+# --shell-con (shell-con's account and folder, for an agent whose --tools names
 # run_python or write_file, which refuses without it, on a drive that enforces
 # project quotas; without it neither is laid and the drive is not judged for
-# the runner, the operator's approval of 2026-12-22), and
+# shell-con, the operator's approval of 2026-12-22), and
 # --root-operator (root runs it, on a single-purpose appliance where root is
 # the operator), and --schema <file> --schema-version <n> --schema-origin
 # <string>, all three or none: the agent's schema, laid once it is admitted,
@@ -50,7 +50,7 @@
 #
 # **An option that takes a value is given once**: a second one refuses, the
 # same value included, naming both values and taking neither, before anything
-# is read or made. --apply, --runner and --root-operator take no value and may
+# is read or made. --apply, --shell-con and --root-operator take no value and may
 # repeat.
 #
 # **Every agent gets a schema** (the operator's word of 2026-12-12): without
@@ -119,10 +119,10 @@
 # the operator installs from a root shell (deploy/HowToDeployANewAgent.md section
 # 4), and never opens the gate.
 #
-# **One account and two groups beyond the agent's own, and the runner's with
-# --runner**, per weaver-admin-Spec sections 4, 6 and 9: the state member
-# `weaver-<name>-state`; with --runner, the runner `weaver-<name>-runner` that
-# owns the runner's folder (weaver-gate-runner-contract sections 6 and 8, the
+# **One account and two groups beyond the agent's own, and shell-con's with
+# --shell-con**, per weaver-admin-Spec sections 4, 6 and 9: the state member
+# `weaver-<name>-state`; with --shell-con, shell-con `weaver-<name>-shellcon` that
+# owns shell-con's folder (weaver-gate-shell-con-contract sections 6 and 8, the
 # operator's rulings of 2026-12-19 and 2026-12-22); the access group `weaver-<name>-admin`
 # that groups the territory's files, and the gate group `weaver-<name>-gate`
 # the gate's door is grouped to. No relay account and no trace group are laid (section 4); a
@@ -132,13 +132,13 @@
 # **The box's three accounts** (weaver-admin-Spec section 2,
 # weaver-gate-world-contract section 1 and weaver-admin-operator-contract
 # section 8, the operator's rulings of 2026-11-10 and 2026-11-26):
-# - `weaver-gatecon`, which runs WeaverWeb's gate-con and is the one uid the
+# - `weaver-gatecon`, which runs gate-con and is the one uid the
 #   access rule names, joins the agent's gate group, through which the gate's
 #   door admits it, and never the agent's own group.
 # - `weaver-admin`, the weaver-admin account, which runs the service
 #   `weaver-admin-service`, joins the state and access groups, and is the one
 #   user the sudo rule names.
-# - `weaver-admincon`, which runs WeaverWeb's admin-con, holds its own group
+# - `weaver-admincon`, which runs admin-con, holds its own group
 #   alone: no rule, no group of an agent's and no reader role. It asks the
 #   service on its socket, whose group is its own.
 # Each is laid where it is absent and, where an account of the name stands,
@@ -231,18 +231,18 @@ unset TURN_CONTEXT
 MAX_TOKENS_PER_TURN=4096
 # **The home's cap is unset until the flag gives it** (#585).
 unset HOME_QUOTA
-# **The runner's parts are laid only for an agent made for the runner** (the
+# **shell-con's parts are laid only for an agent made for shell-con** (the
 # operator's approval of 2026-12-22): a plain drive still serves an agent that
 # never runs Python.
-RUNNER=0
+SHELL_CON=0
 # **The tool set is unset until the flag gives it**, so a TOOLS the caller's
 # environment carries is not the flag.
 unset TOOLS
-# **The tools the parse registers, in its order**, and those the runner
+# **The tools the parse registers, in its order**, and those shell-con
 # answers (weaver-types-Spec section 2): crates/weaver-types/src/config.rs's
-# REGISTERED_TOOLS and RUNNER_TOOLS, which test_plans.py pins these equal to.
+# REGISTERED_TOOLS and SHELL_CON_TOOLS, which test_plans.py pins these equal to.
 TOOL_NAMES=(sh run_python write_file)
-RUNNER_TOOL_NAMES=(run_python write_file)
+SHELL_CON_TOOL_NAMES=(run_python write_file)
 # **The schema: template 1 unless all three options name another.**
 SCHEMA_FILE='' SCHEMA_VERSION='' SCHEMA_ORIGIN='' SCHEMA_GIVEN=0 NO_SCHEMA=0
 # **An option that takes a value is given once**, judged here for every option
@@ -256,7 +256,7 @@ SCHEMA_FILE='' SCHEMA_VERSION='' SCHEMA_ORIGIN='' SCHEMA_GIVEN=0 NO_SCHEMA=0
 declare -A GIVEN=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --apply|--runner|--root-operator|--no-schema|--schema|--schema-version|--schema-origin) ;;
+    --apply|--shell-con|--runner|--root-operator|--no-schema|--schema|--schema-version|--schema-origin) ;;
     --*)
       if [ $# -ge 2 ]; then
         [ -z "${GIVEN[$1]+given}" ] \
@@ -295,7 +295,8 @@ while [ $# -gt 0 ]; do
     --turn-context)     [ $# -ge 2 ] || die "--turn-context needs continuous or independent"; TURN_CONTEXT=$2; shift ;;
     --home-quota)       [ $# -ge 2 ] || die "--home-quota needs a size, such as 64G"; HOME_QUOTA=$2; shift ;;
     --tools)            [ $# -ge 2 ] || die "--tools needs tool names, such as sh or sh,run_python"; TOOLS=$2; shift ;;
-    --runner)           RUNNER=1 ;;
+    --shell-con)           SHELL_CON=1 ;;
+    --runner) die "--runner is retired: the program is shell-con, so give --shell-con" ;;
     --schema)           [ $# -ge 2 ] || die "--schema needs a path"; SCHEMA_FILE=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
     --schema-version)   [ $# -ge 2 ] || die "--schema-version needs a count"; SCHEMA_VERSION=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
     --schema-origin)    [ $# -ge 2 ] || die "--schema-origin needs a string"; SCHEMA_ORIGIN=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
@@ -509,7 +510,7 @@ named_in() { # named_in WORD NAME...: whether WORD is one of the names
   for name in "$@"; do [ "$name" != "$word" ] || return 0; done
   return 1
 }
-TOOL_SET=() RUNNER_ELECTED=() TOOL_SET_TOML="" TOOLS_SHOWN="none (no --tools)"
+TOOL_SET=() SHELL_CON_ELECTED=() TOOL_SET_TOML="" TOOLS_SHOWN="none (no --tools)"
 if [ -n "${TOOLS+given}" ]; then
   declare -A SEEN_TOOL=()
   rest="$TOOLS,"
@@ -524,16 +525,16 @@ if [ -n "${TOOLS+given}" ]; then
     [ -n "${SEEN_TOOL[$tool]:-}" ] || continue
     TOOL_SET+=("$tool")
     TOOL_SET_TOML="$TOOL_SET_TOML${TOOL_SET_TOML:+, }\"$tool\""
-    ! named_in "$tool" "${RUNNER_TOOL_NAMES[@]}" || RUNNER_ELECTED+=("$tool")
+    ! named_in "$tool" "${SHELL_CON_TOOL_NAMES[@]}" || SHELL_CON_ELECTED+=("$tool")
   done
   TOOLS_SHOWN="${TOOL_SET[*]}"
 fi
-# **A runner tool needs --runner, and --tools does not imply it**: the runner
+# **A shell-con tool needs --shell-con, and --tools does not imply it**: shell-con
 # is an account, a folder and a demand on the drive, so the caller asks for it
 # by name, and a list alone never lays an account. Without them every load
 # would refuse the agent (weaver-admin-Spec section 9).
-[ "${#RUNNER_ELECTED[@]}" -eq 0 ] || [ "$RUNNER" -eq 1 ] \
-  || die "--tools names ${RUNNER_ELECTED[*]}, which the runner answers, so give --runner too: it lays the runner's account and folder, without which every load refuses the agent"
+[ "${#SHELL_CON_ELECTED[@]}" -eq 0 ] || [ "$SHELL_CON" -eq 1 ] \
+  || die "--tools names ${SHELL_CON_ELECTED[*]}, which shell-con answers, so give --shell-con too: it lays shell-con's account and folder, without which every load refuses the agent"
 # **The operator is the account running this script, or root where root is the
 # operator.** On a workstation the operator is the user's own account, which
 # can sudo: the root's `operator` key names their uid, and every root step below
@@ -577,7 +578,7 @@ fi
 AGENT_USER="weaver-$NAME"          # the agent's own uid: the worker's identity
 MEMBER_USER="weaver-$NAME-state"   # the member's uid: owns the state room
 STATE_GROUP="$MEMBER_USER"         # the member's primary group: the territory's, passage alone
-RUNNER_USER="weaver-$NAME-runner"  # the runner's uid: owns the runner's folder, its project's number
+SHELL_CON_USER="weaver-$NAME-shellcon"  # shell-con's uid: owns shell-con's folder, its project's number
 STRAY_TRACE_GROUP="weaver-$NAME-trace"   # never laid: one standing, an older agent's, refuses
 STRAY_RELAY_USER="weaver-$NAME-relay"    # never laid: one standing, an older agent's, refuses
 ACCESS_GROUP="weaver-$NAME-admin"  # the territory's files' group: reads, never writes
@@ -611,14 +612,14 @@ ETC_FOLDER="$(dirname -- "$ADMIN_BASE")/$NAME"
 # reads through one access entry of its own, `r-x` (77 (e)). The root program's
 # `gate-request` writes the key there and `gate-adopt` lays the config, each
 # named to it by the agent's root's `gate-con-config` and `gate-con-key`, the
-# names Weaver Web's unit reads. **Laid only where the stack record names
+# names gate-con's unit reads. **Laid only where the stack record names
 # `gate-con-binary`**, which bootstrap-stack.sh, update-stack.sh and, on a
-# carried box, install-carry.sh write from `--gate-con`: without it the agent
-# has no part, and both lines refuse
-# `ConfigInvalid` naming `gate-con-binary`.
+# carried box, install-carry.sh write (deploy/connectors.sh). Without it, on a
+# stack from before they laid the connectors, the agent has no part, and both
+# lines refuse `ConfigInvalid` naming `gate-con-binary`.
 GATE_PART="$ETC_FOLDER/gate"
-# **Gate-con's start, Weaver Web's units** (the brief's decision 2): the
-# agent's instance of Weaver Web's `.path` template waits for the config and
+# **Gate-con's start** (the brief's decision 2): the agent's instance of the
+# `.path` template that the stack laid waits for the config and
 # starts the service when `gate-adopt` lays it. This script enables that
 # instance alone, where the template stands; admin starts no unit.
 GATE_PATH_TEMPLATE=weaver-web-gate-con@.path
@@ -671,7 +672,7 @@ trim() {
 # for. A key that is absent, empty or unreadable refuses by name; only the
 # optional keys may be absent.
 REQUIRED_KEYS="worker-binary spu-binary gate-binary coordination-root"
-OPTIONAL_KEYS="headroom-bytes library-path load-bound-seconds shell-binary gate-con-binary runner-binary runner-interpreter"
+OPTIONAL_KEYS="headroom-bytes library-path load-bound-seconds shell-binary gate-con-binary shell-con-binary python-interpreter"
 stack_key() { # stack_key KEY required|optional
   local file="$STACK/$1" value
   [ -d "$STACK" ] || die "no stack record at $STACK: bootstrap-stack.sh writes it"
@@ -745,11 +746,10 @@ refuse_python_binary "$WORKER_BINARY" "the stack's worker-binary"
 refuse_python_binary "$SPU_BINARY" "this agent's spu-binary"
 GATE_CON_BINARY=$(stack_key gate-con-binary optional) || exit 1
 if [ -n "$GATE_CON_BINARY" ]; then
-  # **Judged as the stack scripts judged it at --gate-con** (admin-service.sh's
-  # gate_con_refusal, the gate lines' own shape), since the file may have
-  # changed since: a part laid for a binary the lines refuse is never used.
+  # **Judged by admin-service.sh's gate_con_refusal**, the gate lines' own
+  # shape, since the file may have changed since the install: a part laid for a binary the lines refuse is never used.
   refusal=$(gate_con_refusal "$GATE_CON_BINARY")
-  [ -z "$refusal" ] || die "the stack record's gate-con-binary: ${refusal#--gate-con }"
+  [ -z "$refusal" ] || die "the stack record's gate-con-binary: $refusal"
   # **setfacl by the path found here**, since sudo's secure_path may not
   # list the operator's PATH: the call below runs this file, not a lookup.
   SETFACL=$(command -v setfacl) || die "setfacl is needed to lay weaver-admin's one access entry on gate-con's part $GATE_PART, and none is on PATH"
@@ -785,7 +785,7 @@ refuse_python_install "$PREFIX" "$(dirname -- "$WORKER_BINARY")"
 # **What the elected tools need stands before anything is made**: the stack
 # keys admin's inventory requires where `tool-set` elects the tool
 # (weaver-admin-Spec section 9), and the files they lead to, the shell's applet
-# list and the runner's tree manifest among them. Each file is a regular one,
+# list and shell-con's tree manifest among them. Each file is a regular one,
 # no link, held closed by admin's rule. The record names the interpreter
 # whether or not its tree was laid, since the tree is laid apart, and a file
 # missing here would otherwise be met by the closing validate, after the agent
@@ -802,7 +802,7 @@ tool_file() { # tool_file WHAT PATH: refuses where PATH is not such a file
 }
 TOOL_KEYS=()
 ! named_in sh "${TOOL_SET[@]}" || TOOL_KEYS+=(shell-binary)
-[ "${#RUNNER_ELECTED[@]}" -eq 0 ] || TOOL_KEYS+=(runner-binary runner-interpreter)
+[ "${#SHELL_CON_ELECTED[@]}" -eq 0 ] || TOOL_KEYS+=(shell-con-binary python-interpreter)
 for key in "${TOOL_KEYS[@]}"; do
   value=$(stack_key "$key" optional) || exit 1
   [ -n "$value" ] || die "--tools names ${TOOL_SET[*]}, and the stack record $STACK names no $key, so admin would refuse the agent at validate: bootstrap-stack.sh and update-stack.sh write it"
@@ -813,14 +813,14 @@ for key in "${TOOL_KEYS[@]}"; do
     # (weaver-admin-Spec section 9): a folder on the record's path may be a
     # link, and the manifest beside the link is not the one admin judges. The
     # interpreter is the one beneath that same prefix, or admin refuses it.
-    runner-binary)
-      runner_at=$(realpath -e -- "$value") || die "the stack record's runner-binary $(shown "$value") does not resolve"
-      runner_prefix=$(dirname -- "$(dirname -- "$runner_at")")
-      tool_file "the runner's interpreter tree's manifest" "$runner_prefix/lib/weaver-runner-python.manifest" ;;
-    runner-interpreter)
-      interpreter_at=$(realpath -e -- "$value") || die "the stack record's runner-interpreter $(shown "$value") does not resolve"
-      [ "$runner_at" = "$runner_prefix/bin/weaver-runner" ] && [ "$interpreter_at" = "$runner_prefix/lib/weaver-runner-python/bin/python3.10" ] \
-        || die "--tools names ${TOOL_SET[*]}, and the stack record's runner-interpreter $(shown "$interpreter_at") is not lib/weaver-runner-python/bin/python3.10 beneath the prefix that holds its runner-binary $(shown "$runner_at") as bin/weaver-runner, so admin would refuse the agent at validate" ;;
+    shell-con-binary)
+      shell_con_at=$(realpath -e -- "$value") || die "the stack record's shell-con-binary $(shown "$value") does not resolve"
+      shell_con_prefix=$(dirname -- "$(dirname -- "$shell_con_at")")
+      tool_file "shell-con's interpreter tree's manifest" "$shell_con_prefix/lib/weaver-shell-con-python.manifest" ;;
+    python-interpreter)
+      interpreter_at=$(realpath -e -- "$value") || die "the stack record's python-interpreter $(shown "$value") does not resolve"
+      [ "$shell_con_at" = "$shell_con_prefix/bin/weaver-shell-con" ] && [ "$interpreter_at" = "$shell_con_prefix/lib/weaver-shell-con-python/bin/python3.10" ] \
+        || die "--tools names ${TOOL_SET[*]}, and the stack record's python-interpreter $(shown "$interpreter_at") is not lib/weaver-shell-con-python/bin/python3.10 beneath the prefix that holds its shell-con-binary $(shown "$shell_con_at") as bin/weaver-shell-con, so admin would refuse the agent at validate" ;;
   esac
 done
 # **The rule names the program sudo runs as root, so it is judged first**: the
@@ -954,9 +954,9 @@ AGENT_FOLDER="$AGENT_DIR/$NAME"
 HOME_DIR="$AGENT_FOLDER/$AGENT_USER"
 AGENT_HOME="$AGENT_FOLDER/home"
 STATE_DIR="$HOME_DIR/state"
-# **The runner's folder stands beside the state room** (weaver-admin-Spec
-# section 9, weaver-gate-runner-contract section 6), never beneath it.
-RUNNER_FOLDER="$HOME_DIR/runner"
+# **shell-con's folder stands beside the state room** (weaver-admin-Spec
+# section 9, weaver-gate-shell-con-contract section 6), never beneath it.
+SHELL_CON_FOLDER="$HOME_DIR/shell-con"
 # **The declaration, the draft and the save points stand in the territory**
 # (the operator's ruling of 2026-10-07 on #1), which is refused below where it
 # already stands, so no declaration is ever written over.
@@ -987,31 +987,31 @@ if [ -n "${HOME_QUOTA+given}" ]; then
   [[ ",$QUOTA_OPTIONS," == *,prjquota,* ]] \
     || die "--home-quota needs $QUOTA_MOUNT mounted with project quotas (prjquota), and it is mounted $QUOTA_OPTIONS: the drive is formatted with project quotas and mounted prjquota"
 fi
-# **The runner's folder takes a project quota of its own, so the drive must
-# enforce one** (weaver-gate-runner-contract section 6, weaver-admin-Spec
+# **shell-con's folder takes a project quota of its own, so the drive must
+# enforce one** (weaver-gate-shell-con-contract section 6, weaver-admin-Spec
 # section 9): the folder shares its drive with the state room and the save
 # points, and a request that fills it must not fill theirs. The folder is
-# laid only with --runner (the operator's approval of 2026-12-22), and without
-# it the drive is not judged for the runner. The project is the runner
+# laid only with --shell-con (the operator's approval of 2026-12-22), and without
+# it the drive is not judged for shell-con. The project is shell-con
 # account's uid, which admin's load judges, and admin sets its limits at every
 # load: this script sets none. **A drive that counts project usage and
 # enforces no limit refuses as one with none**: ext4 mounted prjquota and XFS
 # mounted prjquota enforce; XFS mounted pqnoenforce, and every other drive,
 # refuse, naming the drive. Checked here, before anything is made, by the
 # tools the folder's project needs.
-if [ "$RUNNER" -eq 1 ]; then
+if [ "$SHELL_CON" -eq 1 ]; then
   for tool in chattr repquota findmnt; do
     command -v "$tool" >/dev/null \
-      || die "--runner lays the runner's folder under a project quota, which needs $tool on PATH: chattr is e2fsprogs', repquota the quota tools', findmnt util-linux's"
+      || die "--shell-con lays shell-con's folder under a project quota, which needs $tool on PATH: chattr is e2fsprogs', repquota the quota tools', findmnt util-linux's"
   done
-  RUNNER_FSTYPE=$(findmnt -n -o FSTYPE --target "$AGENT_DIR") || die "the filesystem under $AGENT_DIR cannot be read"
-  RUNNER_OPTIONS=$(findmnt -n -o OPTIONS --target "$AGENT_DIR") || die "the mount options under $AGENT_DIR cannot be read"
-  RUNNER_MOUNT=$(findmnt -n -o TARGET --target "$AGENT_DIR") || die "the mount point under $AGENT_DIR cannot be read"
-  case "$RUNNER_FSTYPE" in
+  SHELL_CON_FSTYPE=$(findmnt -n -o FSTYPE --target "$AGENT_DIR") || die "the filesystem under $AGENT_DIR cannot be read"
+  SHELL_CON_OPTIONS=$(findmnt -n -o OPTIONS --target "$AGENT_DIR") || die "the mount options under $AGENT_DIR cannot be read"
+  SHELL_CON_MOUNT=$(findmnt -n -o TARGET --target "$AGENT_DIR") || die "the mount point under $AGENT_DIR cannot be read"
+  case "$SHELL_CON_FSTYPE" in
     ext4|xfs)
-      [[ ",$RUNNER_OPTIONS," == *,prjquota,* && ",$RUNNER_OPTIONS," != *,pqnoenforce,* ]] \
-        || die "--runner needs $RUNNER_MOUNT to enforce project quotas for the runner's folder, and it is $RUNNER_FSTYPE mounted $RUNNER_OPTIONS: the drive is formatted with project quotas and mounted prjquota (weaver-gate-runner-contract section 6)" ;;
-    *) die "--runner needs a drive that enforces project quotas for the runner's folder, ext4 or XFS mounted prjquota, and $AGENT_DIR is on $RUNNER_FSTYPE (weaver-gate-runner-contract section 6)" ;;
+      [[ ",$SHELL_CON_OPTIONS," == *,prjquota,* && ",$SHELL_CON_OPTIONS," != *,pqnoenforce,* ]] \
+        || die "--shell-con needs $SHELL_CON_MOUNT to enforce project quotas for shell-con's folder, and it is $SHELL_CON_FSTYPE mounted $SHELL_CON_OPTIONS: the drive is formatted with project quotas and mounted prjquota (weaver-gate-shell-con-contract section 6)" ;;
+    *) die "--shell-con needs a drive that enforces project quotas for shell-con's folder, ext4 or XFS mounted prjquota, and $AGENT_DIR is on $SHELL_CON_FSTYPE (weaver-gate-shell-con-contract section 6)" ;;
   esac
 fi
 
@@ -1198,12 +1198,12 @@ UID_MIN=$(awk '$1 == "UID_MIN" { v = $2 } END { print v }' /etc/login.defs 2>/de
 [[ "$UID_MIN" =~ ^[0-9]+$ ]] || UID_MIN=1000
 # agent_name_ok N: N is a name admin's name check admits (weaver-admin-Spec
 # section 4): ASCII letters, digits, `-` and `_`, no reserved suffix (`-gate`
-# among them, the gate's door group, and `-runner`, the runner's account), not
+# among them, the gate's door group, and `-shellcon`, shell-con's account), not
 # a box account's name, not beginning admin, and not stack.
 agent_name_ok() {
   [[ "$1" =~ ^[A-Za-z0-9_-]+$ ]] || return 1
   case "$1" in
-    *-state|*-trace|*-relay|*-admin|*-admincon|*-gate|*-runner|gatecon|admincon|admin*|stack) return 1 ;;
+    *-state|*-trace|*-relay|*-admin|*-admincon|*-gate|*-shellcon|gatecon|admincon|admin*|stack) return 1 ;;
   esac
   return 0
 }
@@ -1218,7 +1218,7 @@ agent_name_ok() {
 #   weaver-<n>-gate, and nothing else: an agent's own group, weaver-<n>,
 #   refuses.
 # <n> is a name agent_name_ok admits, which refuses every suffix, so a
-# trace, relay, state, access, gate, runner or per-agent connector group is never
+# trace, relay, state, access, gate, shell-con or per-agent connector group is never
 # read as another.
 door_crossings() {
   local held g n crossed=""
@@ -1306,10 +1306,10 @@ box_account_plan() { # box_account_plan LINE: the account's passwd line as read 
 say "plan for agent '$NAME'"
 plan "agent account   $AGENT_USER      (system, nologin, the worker's uid)"
 plan "member account  $MEMBER_USER     (system, nologin, owns the state room, passes the territory by its own group $STATE_GROUP)"
-if [ "$RUNNER" -eq 1 ]; then
-  plan "runner account  $RUNNER_USER    (--runner: system, nologin, its own group, owns the runner's folder, in no group of the agent's)"
+if [ "$SHELL_CON" -eq 1 ]; then
+  plan "shell-con account  $SHELL_CON_USER    (--shell-con: system, nologin, its own group, owns shell-con's folder, in no group of the agent's)"
 else
-  plan "runner          none: no --runner, so no runner account or folder; a declaration that elects run_python or write_file refuses at load"
+  plan "shell-con          none: no --shell-con, so no shell-con account or folder; a declaration that elects run_python or write_file refuses at load"
 fi
 plan "access group    $ACCESS_GROUP    (system group: the territory's files', reads and never writes)"
 plan "gate group      $GATE_GROUP     (system group: the gate's door's, which gate-con holds and the agent does not)"
@@ -1333,8 +1333,8 @@ else
 fi
 plan "territory       $HOME_DIR        root:$STATE_GROUP 0710, passage for the state group alone"
 plan "state room      $STATE_DIR       $MEMBER_USER 0700, which the agent's uid cannot enter"
-if [ "$RUNNER" -eq 1 ]; then
-  plan "runner folder   $RUNNER_FOLDER      $RUNNER_USER 0700, project the runner's uid with the inherit flag, on $RUNNER_MOUNT ($RUNNER_FSTYPE, enforced); no limit set here, admin sets them at every load; refused if the drive already carries the project"
+if [ "$SHELL_CON" -eq 1 ]; then
+  plan "shell-con folder   $SHELL_CON_FOLDER      $SHELL_CON_USER 0700, project shell-con's uid with the inherit flag, on $SHELL_CON_MOUNT ($SHELL_CON_FSTYPE, enforced); no limit set here, admin sets them at every load; refused if the drive already carries the project"
 fi
 plan "store           sqlite in memory, its save points in the state room"
 plan "save points     $SAVE_POINTS     root:$ACCESS_GROUP 0750, the published copies and their manifest"
@@ -1348,7 +1348,7 @@ else
   plan "gate-con part   none: the stack record names no gate-con-binary, so gate-request and gate-adopt refuse ConfigInvalid naming it"
 fi
 # **The template stands where systemd lists it**, in whichever of its unit
-# folders Weaver Web's install laid it, read without privilege. The instance
+# folders the install laid it, read without privilege. The instance
 # is named by the agent alone and its template watches the served base's
 # folder, so an agent under another base gets no instance, as it gets no
 # service step.
@@ -1363,7 +1363,7 @@ gate_path_step_applies() {
 if gate_path_step_applies; then
   plan "gate-con start  systemctl enable --now $GATE_PATH_UNIT, which waits for $GATE_CONFIG; the service starts when gate-adopt lays it"
 elif [ -n "$GATE_CON_BINARY" ]; then
-  plan "gate-con start  none: systemd lists no $GATE_PATH_TEMPLATE, does not manage this box, or $ADMIN_BASE is not the base the service serves; enable $GATE_PATH_UNIT once Weaver Web's install lays the template"
+  plan "gate-con start  none: systemd lists no $GATE_PATH_TEMPLATE, does not manage this box, or $ADMIN_BASE is not the base the service serves; enable $GATE_PATH_UNIT once the stack's install has laid the template (deploy/update-stack.sh)"
 fi
 plan "spu-binary      $SPU_BINARY$( [ -n "$SPU_OVERRIDE" ] && printf '  (--spu, in place of the stack record'"'"'s)' )"
 plan "operator key    $OPERATOR_UID ($OPERATOR)"
@@ -1392,7 +1392,7 @@ fi
 # What must not already be there. Creation is refused rather than merged,
 # because a half-made agent that looks whole is worse than an absent one.
 say "checks"
-for u in "$AGENT_USER" "$MEMBER_USER" "$RUNNER_USER" "$STRAY_RELAY_USER"; do
+for u in "$AGENT_USER" "$MEMBER_USER" "$SHELL_CON_USER" "$STRAY_RELAY_USER"; do
   if getent passwd "$u" >/dev/null; then
     [ "$u" != "$STRAY_RELAY_USER" ] \
       || die "the account $u stands, the relay of an agent laid before the trace streamed to Weaver Web: take that agent down with decommission.sh, then rerun"
@@ -1403,11 +1403,11 @@ for u in "$AGENT_USER" "$MEMBER_USER" "$RUNNER_USER" "$STRAY_RELAY_USER"; do
   fi
 done
 # The groups this run makes, the access and gate groups and the same-named
-# group `useradd --user-group` makes for the agent, the member and the runner, each checked
+# group `useradd --user-group` makes for the agent, the member and shell-con, each checked
 # before anything is provisioned (Codex on #79), and the trace group of an
 # agent laid before the trace streamed to Weaver Web, which this run never
 # makes.
-for g in "$ACCESS_GROUP" "$GATE_GROUP" "$AGENT_USER" "$MEMBER_USER" "$RUNNER_USER" "$STRAY_TRACE_GROUP"; do
+for g in "$ACCESS_GROUP" "$GATE_GROUP" "$AGENT_USER" "$MEMBER_USER" "$SHELL_CON_USER" "$STRAY_TRACE_GROUP"; do
   if getent group "$g" >/dev/null; then
     [ "$g" != "$STRAY_TRACE_GROUP" ] \
       || die "the group $g stands, the trace group of an agent laid before the trace streamed to Weaver Web: take that agent down with decommission.sh, then rerun"
@@ -1700,24 +1700,24 @@ fi
 laying "the account $MEMBER_USER"
 root useradd --system --shell /usr/sbin/nologin --no-create-home --user-group "$MEMBER_USER"
 laid
-# **The runner's account is laid as the member's is, with --runner**: a system
+# **shell-con's account is laid as the member's is, with --shell-con**: a system
 # account with no login shell, no home and a group of its own, joining
 # nothing, so its uid and gid are its own (weaver-admin-Spec section 9, which
 # admin's load judges).
-if [ "$RUNNER" -eq 1 ]; then
-  laying "the account $RUNNER_USER"
-  root useradd --system --shell /usr/sbin/nologin --no-create-home --user-group "$RUNNER_USER"
+if [ "$SHELL_CON" -eq 1 ]; then
+  laying "the account $SHELL_CON_USER"
+  root useradd --system --shell /usr/sbin/nologin --no-create-home --user-group "$SHELL_CON_USER"
   laid
-  # **The runner's project must be free on the drive**, as the home's is: the
-  # project is the runner's uid, which stands only once its account does. A
+  # **shell-con's project must be free on the drive**, as the home's is: the
+  # project is shell-con's uid, which stands only once its account does. A
   # project the drive already carries with any usage or any limit is another's,
-  # or one an earlier agent's runner left, and the run refuses naming it rather
+  # or one an earlier agent's shell-con left, and the run refuses naming it rather
   # than share it.
-  RUNNER_PROJECT=$(id -u "$RUNNER_USER")
-  [[ "$RUNNER_PROJECT" =~ ^[1-9][0-9]*$ ]] || die "$RUNNER_USER carries no uid a project can take: '$RUNNER_PROJECT'"
-  project_free "$RUNNER_PROJECT" "$RUNNER_USER" "$RUNNER_MOUNT" "the runner's folder"
+  SHELL_CON_PROJECT=$(id -u "$SHELL_CON_USER")
+  [[ "$SHELL_CON_PROJECT" =~ ^[1-9][0-9]*$ ]] || die "$SHELL_CON_USER carries no uid a project can take: '$SHELL_CON_PROJECT'"
+  project_free "$SHELL_CON_PROJECT" "$SHELL_CON_USER" "$SHELL_CON_MOUNT" "shell-con's folder"
 else
-  printf "   no runner account or folder: made without --runner, so a declaration that elects run_python or write_file refuses at load\n"
+  printf "   no shell-con account or folder: made without --shell-con, so a declaration that elects run_python or write_file refuses at load\n"
 fi
 laying "the group $ACCESS_GROUP"
 root groupadd --system "$ACCESS_GROUP"
@@ -1790,7 +1790,7 @@ fi
 printf '   %s uid %s, %s uid %s, %s uid %s, %s uid %s\n' \
   "$AGENT_USER" "$(id -u "$AGENT_USER")" "$MEMBER_USER" "$(id -u "$MEMBER_USER")" \
   "$GATECON_USER" "$GATECON_UID" "$ADMIN_USER" "$ADMIN_UID"
-[ "$RUNNER" -eq 0 ] || printf '   %s uid %s\n' "$RUNNER_USER" "$RUNNER_PROJECT"
+[ "$SHELL_CON" -eq 0 ] || printf '   %s uid %s\n' "$SHELL_CON_USER" "$SHELL_CON_PROJECT"
 # **The declaration is rendered again with the uid the gate-con account
 # holds**, and parse-checked again, before it is written.
 DECLARATION_TEXT=$(render_declaration)
@@ -1833,20 +1833,20 @@ root install -d -o root -g "$STATE_GROUP" -m 00710 "$HOME_DIR"
 laid
 root install -d -o "$MEMBER_USER" -g "$MEMBER_USER" -m 0700 "$STATE_DIR"
 root install -d -o root -g "$ACCESS_GROUP" -m 00750 "$SAVE_POINTS"
-# **The runner's folder: the runner's, 0700, on a project of its own that
+# **shell-con's folder: shell-con's, 0700, on a project of its own that
 # passes to what is made in it** (weaver-admin-Spec section 9): the project
-# the runner's uid, set by root before anything stands in it, and the inherit
+# shell-con's uid, set by root before anything stands in it, and the inherit
 # flag, so a request's file counts against the folder's quota. No limit is
 # set: admin's start step sets them from the declaration at every load.
-if [ "$RUNNER" -eq 1 ]; then
-  laying "the runner's folder $RUNNER_FOLDER"
-  root install -d -o "$RUNNER_USER" -g "$RUNNER_USER" -m 0700 "$RUNNER_FOLDER"
+if [ "$SHELL_CON" -eq 1 ]; then
+  laying "shell-con's folder $SHELL_CON_FOLDER"
+  root install -d -o "$SHELL_CON_USER" -g "$SHELL_CON_USER" -m 0700 "$SHELL_CON_FOLDER"
   laid
-  root chattr -p "$RUNNER_PROJECT" "$RUNNER_FOLDER" \
-    || die "$RUNNER_FOLDER could not take project $RUNNER_PROJECT, $RUNNER_USER's uid (chattr)"
-  root chattr +P "$RUNNER_FOLDER" \
-    || die "$RUNNER_FOLDER could not take the project inherit flag (chattr)"
-  printf '   %s laid, %s 0700, project %s with the inherit flag on %s\n' "$RUNNER_FOLDER" "$RUNNER_USER" "$RUNNER_PROJECT" "$RUNNER_MOUNT"
+  root chattr -p "$SHELL_CON_PROJECT" "$SHELL_CON_FOLDER" \
+    || die "$SHELL_CON_FOLDER could not take project $SHELL_CON_PROJECT, $SHELL_CON_USER's uid (chattr)"
+  root chattr +P "$SHELL_CON_FOLDER" \
+    || die "$SHELL_CON_FOLDER could not take the project inherit flag (chattr)"
+  printf '   %s laid, %s 0700, project %s with the inherit flag on %s\n' "$SHELL_CON_FOLDER" "$SHELL_CON_USER" "$SHELL_CON_PROJECT" "$SHELL_CON_MOUNT"
 fi
 
 
@@ -1923,16 +1923,16 @@ if allows "$AGENT_USER" -x "$HOME_DIR"; then
 else
   printf "   the agent's own uid cannot pass the territory, which is the denial admin checks\n"
 fi
-# **The runner's uid cannot pass the territory either** (weaver-gate-runner-
+# **shell-con's uid cannot pass the territory either** (weaver-gate-shell-con-
 # contract section 6): it holds no group of the agent's, so it reaches its
 # folder only as admin's start step hands it the folder's descriptor, and no
 # request reaches the state room's door, the declaration or the logs by path.
-if [ "$RUNNER" -eq 0 ]; then
+if [ "$SHELL_CON" -eq 0 ]; then
   :
-elif allows "$RUNNER_USER" -x "$HOME_DIR"; then
-  die "THE RUNNER'S UID CAN PASS THE TERRITORY $HOME_DIR: $RUNNER_USER holds a group of the territory's, or its mode is open"
+elif allows "$SHELL_CON_USER" -x "$HOME_DIR"; then
+  die "SHELL-CON'S UID CAN PASS THE TERRITORY $HOME_DIR: $SHELL_CON_USER holds a group of the territory's, or its mode is open"
 else
-  printf "   the runner's uid cannot pass the territory: it reaches its folder by the start step's descriptor alone\n"
+  printf "   shell-con's uid cannot pass the territory: it reaches its folder by the start step's descriptor alone\n"
 fi
 
 # **The access group reads and never writes** (the operator's ruling of
@@ -2131,7 +2131,7 @@ elif service_step_applies; then
   printf '   enabled and started weaver-admin.socket and weaver-admin.service, whose accounts stand, the service restarted where it ran so it holds the groups of %s, both active after %s seconds and the service restarted by systemd no time\n' "$NAME" "$ADMIN_SETTLE"
 fi
 # **The agent's gate-con instance waits for its config** (the brief's
-# decision 2): enabled and started where Weaver Web's template stands, the
+# decision 2): enabled and started where the unit's template stands, the
 # `.path` unit alone, so nothing runs until gate-adopt lays the config. A
 # refusal stops the run saying the agent stands made, as the service's does.
 if gate_path_step_applies; then

@@ -18,8 +18,8 @@ previous serving contract applies. [PLACE-1 through PLACE-6, R10]
 At baseline 2eb5c5a2, main.rs::render_delta uses family::render_each, then the
 AppendAndGenerate arm adds the generation opener and tokenizes. Session already owns
 resident, prefix_len, capacity, Flush and Elide. TokenAnswer::Opened is a unit. This
-amendment extends that path. It adds no harness tokenizer, new session owner, saved KV
-representation or replacement decode operation. [PLACE-5, PLACE-6, DEFER-1,
+amendment extends that path. It adds no coordinator loop tokenizer, new session owner,
+saved KV representation or replacement decode operation. [PLACE-5, PLACE-6, DEFER-1,
 weaver-spu-PRD 13.4]
 
 ## 1. Rendering and open facts, destinations sections 4.2, 4.3 and 5
@@ -44,13 +44,13 @@ outside text here. That is one call over the complete string wherever no outside
 spells a marker. Where some does, the string is broken inside that spelling and nowhere
 else. Do not sum independently tokenized fragments otherwise. Reason: measurement and
 append need identical rendering, including schema and boundary tokens, without moving a
-family's markers into the harness, and a tool's output must not write a turn's framing.
-[PLACE-1, PLACE-3, PLACE-5, FLOW-3]
+family's markers into the coordinator loop, and a tool's output must not write a turn's
+framing. [PLACE-1, PLACE-3, PLACE-5, FLOW-3]
 
 The schema Message is an internal rendering adapter. It is not a new gate input or a
-conversation event. The harness records the exact schemas as granted metadata before
-their use, and model.request retains the actual rendered input. The SPU owns no STE100
-check over this metadata. Identity rendering remains render_identity with no schema
+conversation event. The coordinator loop records the exact schemas as granted metadata
+before their use, and model.request retains the actual rendered input. The SPU owns no
+STE100 check over this metadata. Identity rendering remains render_identity with no schema
 Message and no generation opener. No new Family trait method or family-independent
 marker syntax is needed. [FLOW-3, PROMPT-1, PLACE-1, CLASS-4]
 
@@ -61,11 +61,11 @@ Open.session echo, prefix_tokens from
 Session::prefix_len, capacity from Session::capacity, generation_limit from the resolved
 max_tokens_per_turn and terminal_tokens equal to one. Use checked u64 conversion. The
 current renderer supplies one promoted terminator token under SPU Spec 4.3. A different
-convention is outside this wire's admitted behavior. The harness checks its measured
-head/tail budget and foundation serving's positive effective generation requirement
+convention is outside this wire's admitted behavior. The coordinator loop checks its
+measured head/tail budget and foundation serving's positive effective generation requirement
 against these facts before enter can succeed. Report a resolved zero unchanged. It is
-valid Opened evidence and fails that harness fit check. This adds no SPU-side zero-limit
-refusal or change to diagnostic generation. A failed fit closes this residency by
+valid Opened evidence and fails that coordinator loop fit check. This adds no SPU-side
+zero-limit refusal or change to diagnostic generation. A failed fit closes this residency by
 existing failed-enter teardown, not a second Open. Reason: a resolved
 OperatorTunable generation limit is an SPU fact even when no declaration key carries it.
 [PLACE-1, PLACE-3, PLACE-5, PERSIST-6]
@@ -112,8 +112,8 @@ positive-count assumption replaces the family's existing Open validity rules.
 The Open measurement has no timings, output tokens, entropy, surprisal, perplexity,
 generation seed, stop reason or residual reading. Open does not sample. No zero stands
 for an absent reading. Template identity appears only in the request box, as it does in
-the existing generation model.request. The harness carries these two Open boxes in the
-boot placement defined by Spec 06. They are not turnless model.request or
+the existing generation model.request. The coordinator loop carries these two Open boxes
+in the boot placement defined by Spec 06. They are not turnless model.request or
 model.measurement events. The generation events keep the payloads SPU Spec section 6
 defines.
 No prompt is read or filed again. [PROMPT-1, FLOW-3, STORE-8, COST-2]
@@ -158,16 +158,17 @@ never a zero count. [PLACE-3, PLACE-5, FALS-4, FLOW-4]
 | Any active generation or re-feed | MeasureDelta | Refuse OutOfOrder through the existing non-cancel ordering path |
 | Any | Component failure | Existing fault/teardown, no successful measure or fabricated count |
 
-The SPU can see at-rest decode position. The harness owns the stronger between-turn rule
-because only it knows the externally opened turn. It may measure an append between tool
-rounds, with keep equal to resident. A smaller keep proposal, Flush or Elide requires
-the harness's between-turn grant. The measurement adds no turn-close directive or second
+The SPU can see at-rest decode position. The coordinator loop owns the stronger
+between-turn rule because only it knows the externally opened turn. It may measure an append
+between tool rounds, with keep equal to resident. A smaller keep proposal, Flush or Elide
+requires the coordinator loop's between-turn grant. The measurement adds no turn-close
+directive or second
 clock. [MARK-4, PLACE-5, October 18 R7]
 
 The count runs synchronously in the SPU's serial decode dispatcher. It reads no next
-directive while measuring. The harness must not send one until the complete answer
-returns. This is a sender obligation, not a claim that the SPU can infer when an unread
-socket message was written. [PLACE-5, SEAM-2]
+directive while measuring. The coordinator loop must not send one until the complete
+answer returns. This is a sender obligation, not a claim that the SPU can infer when an
+unread socket message was written. [PLACE-5, SEAM-2]
 
 **SPU-UNCHANGED.** Measurement invokes no backend forward, decode, sample, flush,
 elision, readout collection or RNG operation. It does not change the resident vector,
@@ -178,7 +179,7 @@ Flush/Elide behavior and ReFeed's recorded-token path are unchanged. Reason: ask
 whether content fits cannot itself alter the argument being measured. [PLACE-4, PLACE-5,
 PLACE-6, MARK-4]
 
-## 3. Harness and codec agreement, destination sections 2 and 9
+## 3. Coordinator loop and codec agreement, destination sections 2 and 9
 
 This addition applies at the [foundation cutover][cutover]. Until then, the previous
 serving contract remains applicable.
@@ -189,22 +190,22 @@ reply. Opened retains TokenAnswer's adjacent tagging and requires its session, f
 counts and both SPU-OPEN boxes. Neither the old unit nor the four-count-only answer is
 accepted after cutover.
 AppendAndGenerate requires tool_schemas, even when empty. There is no alias for the old
-shape after cutover. The paired harness and SPU amendments must deploy together.
-Diagnostic senders validate the same Opened shape and session echo. They consume the
-answer without authoring a new diagnostic event or a serving placement. They use an
+shape after cutover. The paired coordinator loop and SPU amendments must deploy
+together. Diagnostic senders validate the same Opened shape and session echo. They consume
+the answer without authoring a new diagnostic event or a serving placement. They use an
 empty schema list when their recorded rendering supplies none. ReFeed stays unchanged.
 [SEAM-2, PLACE-3, SCOPE-1]
 
-The harness associates one outstanding MeasureDelta with one complete DeltaMeasured or
-refusal. Fault emissions retain their existing non-answer role. It holds the exact
-proposal until use or refusal. Between a successful measure and append, it permits only
-the planned Flush or suffix Elide, or administrative cancellation. It compares Flushed's
-or Elided's actual counts with the proposal, and invalidates the measurement after any
-other mutation. No counter inferred from message bytes may replace the returned resident
+The coordinator loop associates one outstanding MeasureDelta with one complete
+DeltaMeasured or refusal. Fault emissions retain their existing non-answer role. It holds
+the exact proposal until use or refusal. Between a successful measure and append, it permits
+only the planned Flush or suffix Elide, or administrative cancellation. It compares
+Flushed's or Elided's actual counts with the proposal, and invalidates the measurement after
+any other mutation. No counter inferred from message bytes may replace the returned resident
 or prefix facts. [PLACE-5, PLACE-6, FLOW-4]
 
-**SPU-RELOAD-BOUNDARY.** Spec 06's composite ends Staged in the harness engine. The SPU
-owns rendering, tokenization and cache mutation. Its ReFeed remains the diagnostic
+**SPU-RELOAD-BOUNDARY.** Spec 06's composite ends Staged in the coordinator loop engine.
+The SPU owns rendering, tokenization and cache mutation. Its ReFeed remains the diagnostic
 recorded-path drive in Spec 4.6 and charter 13.14. The next ordinary AppendAndGenerate
 seats the pinned tail and new delta, then samples. MeasureDelta counts that complete
 delta before dispatch. Generated.resident includes input, output and the terminator,
@@ -225,7 +226,7 @@ serving contract remains applicable.
 | SPU-MEASURE | Every protocol row with exact datagram/segment boundaries | Queue an out-of-order request, accept partial answer or truncate a count |
 | SPU-UNCHANGED | Session/backend/RNG counter snapshot around a measurement | Perform any decode, clear a reduction, advance RNG or alter resident tokens |
 | Measure/append agreement | Same proposal measured then appended, compare input count and rendered request bytes | Use another family fold or schema order on append |
-| Prefix and cut | Existing Flush/Elide fixtures plus harness turn-grant test | Permit a cut below prefix or grant one inside an external turn |
+| Prefix and cut | Existing Flush/Elide fixtures plus coordinator loop turn-grant test | Permit a cut below prefix or grant one inside an external turn |
 | SPU-WIRE | Cross-crate enum/serde corpus and one-reader socket fixture, including old unit and four-count Opened | Accept missing/duplicate/unknown evidence, wrong session, missing schemas, wrong reply or concurrent second ask |
 
 These are implementation acceptance instruments, not results from this document pass.
@@ -239,8 +240,8 @@ The head/tail budget, temporary render memory, measure latency and complete cut-
 bound remain measured under the declared tuple. No new numeric timeout or capacity is
 set here. WeaverAnalysis and diagnostic clients must consume the new token shapes before
 this paired cutover, while their separate trace/state authority remains unchanged. C06's
-mark/plan and selected-unit integrations are the harness/store consumers, not additional
-duties of the SPU. [PLACE-3, COST-2, COST-4, SCOPE-1]
+mark/plan and selected-unit integrations are the coordinator loop/store consumers, not
+additional duties of the SPU. [PLACE-3, COST-2, COST-4, SCOPE-1]
 
 ## 6. STE100 duty, retired
 

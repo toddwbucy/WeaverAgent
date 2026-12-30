@@ -386,7 +386,7 @@ def world():
             def event(kind, payload):
                 events.append({"session": "a1-001", "run": run_name, "turn": turn,
                                "sequence": str(1000 * index + len(events) + 1),
-                               "kind": kind, "subsystem": "harness", "wall_ms": WALL_MS,
+                               "kind": kind, "subsystem": "coordinator", "wall_ms": WALL_MS,
                                "payload": payload})
                 return 1000 * index + len(events)
 

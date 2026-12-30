@@ -981,7 +981,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
                 },
             },
             shell: None,
-            runner: None,
+            shell_con: None,
             turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
@@ -1114,7 +1114,7 @@ fn the_shell_grant_round_trips_and_is_absent_when_not_elected() {
         },
         socket: "/run/gate.sock".into(),
         shell,
-        runner: None,
+        shell_con: None,
     };
     let bare = serde_json::to_string(&raise(None)).expect("serializes");
     assert!(!bare.contains("\"shell\""), "{bare}");
@@ -1207,21 +1207,21 @@ fn the_serving_binding_carries_a_turns_tool_time_in_its_range() {
     );
 }
 
-/// **The runner's grant crosses on the enter and the raise where elected, and
+/// **shell-con's grant crosses on the enter and the raise where elected, and
 /// is absent rather than null where not** (`weaver-types-Spec` sections 2 and
 /// 4.2), in kebab-case beside the shell's.
 ///
-/// Perturbation: drop `skip_serializing_if` from either `runner` field and the
-/// absent case carries `"runner":null`; drop `rename_all` from `RunnerGrant`
+/// Perturbation: drop `skip_serializing_if` from either `shell_con` field and the
+/// absent case carries `"shell_con":null`; drop `rename_all` from `ShellConGrant`
 /// and the `tree-sha256` assertion fails.
 #[test]
-fn the_runner_grant_round_trips_and_is_absent_when_not_elected() {
-    let grant = weaver_types::RunnerGrant {
+fn the_shell_con_grant_round_trips_and_is_absent_when_not_elected() {
+    let grant = weaver_types::ShellConGrant {
         tools: vec![
             weaver_types::ToolName(weaver_types::RUN_PYTHON_TOOL.into()),
             weaver_types::ToolName(weaver_types::WRITE_FILE_TOOL.into()),
         ],
-        socket: "/run/weaver.run/a/runner/runner.sock".into(),
+        socket: "/run/weaver.run/a/shell-con/shell-con.sock".into(),
         uid: 61234,
         interpreter: "/opt/weaver/python/bin/python3".into(),
         tree_sha256: "a".repeat(64),
@@ -1233,11 +1233,11 @@ fn the_runner_grant_round_trips_and_is_absent_when_not_elected() {
     };
     let mut payload = sample_enter_payload();
     let json = serde_json::to_string(&payload).expect("serializes");
-    assert!(!json.contains("\"runner\""), "{json}");
-    let weaver_types::EnterBinding::Serving { runner, .. } = &mut payload.binding else {
+    assert!(!json.contains("\"shell_con\""), "{json}");
+    let weaver_types::EnterBinding::Serving { shell_con, .. } = &mut payload.binding else {
         panic!("the sample is serving");
     };
-    *runner = Some(grant.clone());
+    *shell_con = Some(grant.clone());
     let json = serde_json::to_string(&payload).expect("serializes");
     assert!(json.contains("\"tree-sha256\""), "{json}");
     assert!(json.contains("\"capture-bytes\""), "{json}");
@@ -1250,7 +1250,7 @@ fn the_runner_grant_round_trips_and_is_absent_when_not_elected() {
     );
     let back: weaver_types::EnterPayload = serde_json::from_str(&json).expect("parses");
     assert_eq!(back, payload);
-    let raise = |runner| weaver_types::LifecycleDirective::Raise {
+    let raise = |shell_con| weaver_types::LifecycleDirective::Raise {
         instruction: weaver_types::GateInstruction {
             access_rule: weaver_types::AccessRule {
                 allowed_uids: Default::default(),
@@ -1260,24 +1260,24 @@ fn the_runner_grant_round_trips_and_is_absent_when_not_elected() {
         },
         socket: "/run/gate.sock".into(),
         shell: None,
-        runner,
+        shell_con,
     };
     let bare = serde_json::to_string(&raise(None)).expect("serializes");
-    assert!(!bare.contains("\"runner\""), "{bare}");
+    assert!(!bare.contains("\"shell_con\""), "{bare}");
     let granted = raise(Some(grant));
     let json = serde_json::to_string(&granted).expect("serializes");
     let back: weaver_types::LifecycleDirective = serde_json::from_str(&json).expect("parses");
     assert_eq!(back, granted);
 }
 
-/// **A runner grant with a member it does not name refuses** (`weaver-types-Spec`
+/// **A shell-con grant with a member it does not name refuses** (`weaver-types-Spec`
 /// section 2): the grant is closed as the shell's is.
 ///
-/// Perturbation: drop `deny_unknown_fields` from `RunnerGrant` and it parses.
+/// Perturbation: drop `deny_unknown_fields` from `ShellConGrant` and it parses.
 #[test]
-fn a_runner_grant_with_an_unknown_member_refuses() {
+fn a_shell_con_grant_with_an_unknown_member_refuses() {
     let grant = |extra: bool| {
-        let mut grant = whole_runner_grant();
+        let mut grant = whole_shell_con_grant();
         if extra {
             grant["extra"] = serde_json::Value::Bool(true);
         }
@@ -1285,12 +1285,12 @@ fn a_runner_grant_with_an_unknown_member_refuses() {
     };
     // The same grant without the stray member parses, so the refusal is the
     // stray member's alone.
-    assert!(serde_json::from_value::<weaver_types::RunnerGrant>(grant(false)).is_ok());
-    assert!(serde_json::from_value::<weaver_types::RunnerGrant>(grant(true)).is_err());
+    assert!(serde_json::from_value::<weaver_types::ShellConGrant>(grant(false)).is_ok());
+    assert!(serde_json::from_value::<weaver_types::ShellConGrant>(grant(true)).is_err());
 }
 
-/// The runner's grant as it crosses, every member present.
-fn whole_runner_grant() -> serde_json::Value {
+/// shell-con's grant as it crosses, every member present.
+fn whole_shell_con_grant() -> serde_json::Value {
     serde_json::json!({
         "tools": ["run_python"],
         "socket": "/run/r.sock",
@@ -1305,22 +1305,22 @@ fn whole_runner_grant() -> serde_json::Value {
     })
 }
 
-/// **A runner grant that lacks a member refuses, the clock maximum among
+/// **A shell-con grant that lacks a member refuses, the clock maximum among
 /// them** (`weaver-types-Spec` section 2, the operator's approval of
-/// 2026-12-24): the harness clocks the runner's calls by `clock-max-seconds`,
+/// 2026-12-24): the harness clocks shell-con's calls by `clock-max-seconds`,
 /// so a grant from an admin that does not author it never reaches a raise, and
 /// admin, the worker and the gate change together.
 ///
 /// Perturbation: give `clock_max_seconds` a `#[serde(default)]`, and the grant
 /// without it parses with a clock of 0.
 #[test]
-fn a_runner_grant_without_a_member_refuses() {
-    let whole = whole_runner_grant();
-    assert!(serde_json::from_value::<weaver_types::RunnerGrant>(whole.clone()).is_ok());
+fn a_shell_con_grant_without_a_member_refuses() {
+    let whole = whole_shell_con_grant();
+    assert!(serde_json::from_value::<weaver_types::ShellConGrant>(whole.clone()).is_ok());
     for member in whole.as_object().expect("an object").keys() {
         let mut grant = whole.clone();
         grant.as_object_mut().expect("an object").remove(member);
-        let refused = serde_json::from_value::<weaver_types::RunnerGrant>(grant)
+        let refused = serde_json::from_value::<weaver_types::ShellConGrant>(grant)
             .expect_err("a grant without a member refuses");
         assert!(
             refused
@@ -1343,11 +1343,11 @@ fn a_runner_grant_without_a_member_refuses() {
 /// rows parse; judge one member by another's key, and its rows disagree;
 /// exclude either end of the range, and that end's row refuses.
 #[test]
-fn a_runner_grant_with_a_number_outside_its_range_refuses() {
+fn a_shell_con_grant_with_a_number_outside_its_range_refuses() {
     let parse = |member: &str, value: u64| {
-        let mut grant = whole_runner_grant();
+        let mut grant = whole_shell_con_grant();
         grant[member] = value.into();
-        serde_json::from_value::<weaver_types::RunnerGrant>(grant)
+        serde_json::from_value::<weaver_types::ShellConGrant>(grant)
     };
     for (member, low, high) in [
         ("clock-max-seconds", 1, 3_600),
@@ -1372,14 +1372,14 @@ fn a_runner_grant_with_a_number_outside_its_range_refuses() {
     assert!(parse("uid", 1).is_ok());
 
     // The two frames that carry a grant refuse with it.
-    let mut grant: weaver_types::RunnerGrant =
-        serde_json::from_value(whole_runner_grant()).expect("the whole grant parses");
-    let frames = |grant: &weaver_types::RunnerGrant| {
+    let mut grant: weaver_types::ShellConGrant =
+        serde_json::from_value(whole_shell_con_grant()).expect("the whole grant parses");
+    let frames = |grant: &weaver_types::ShellConGrant| {
         let mut payload = sample_enter_payload();
-        let weaver_types::EnterBinding::Serving { runner, .. } = &mut payload.binding else {
+        let weaver_types::EnterBinding::Serving { shell_con, .. } = &mut payload.binding else {
             panic!("the sample is serving");
         };
-        *runner = Some(grant.clone());
+        *shell_con = Some(grant.clone());
         let raise = weaver_types::LifecycleDirective::Raise {
             instruction: weaver_types::GateInstruction {
                 access_rule: weaver_types::AccessRule {
@@ -1390,7 +1390,7 @@ fn a_runner_grant_with_a_number_outside_its_range_refuses() {
             },
             socket: "/run/gate.sock".into(),
             shell: None,
-            runner: Some(grant.clone()),
+            shell_con: Some(grant.clone()),
         };
         [
             serde_json::from_str::<weaver_types::EnterPayload>(
@@ -1408,18 +1408,18 @@ fn a_runner_grant_with_a_number_outside_its_range_refuses() {
     assert_eq!(frames(&grant), [false, false]);
 }
 
-/// **The grant's `tools` is one or two of the runner's tools, each once**
+/// **The grant's `tools` is one or two of shell-con's tools, each once**
 /// (the operator's approval of 2026-12-21), and `grants` names what
 /// it holds. Perturbation: drop the duplicate check, and `[run_python,
 /// run_python]` reads in shape; drop the membership check, and `sh` does.
 #[test]
-fn the_runner_grant_names_its_tools_in_shape() {
-    let grant = |names: &[&str]| weaver_types::RunnerGrant {
+fn the_shell_con_grant_names_its_tools_in_shape() {
+    let grant = |names: &[&str]| weaver_types::ShellConGrant {
         tools: names
             .iter()
             .map(|name| weaver_types::ToolName((*name).to_string()))
             .collect(),
-        socket: "/run/weaver.run/a/runner/runner.sock".into(),
+        socket: "/run/weaver.run/a/shell-con/shell-con.sock".into(),
         uid: 61234,
         interpreter: "/opt/weaver/python/bin/python3".into(),
         tree_sha256: "a".repeat(64),

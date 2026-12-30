@@ -53,6 +53,9 @@
 # coordination root go with the agent. The weaver-admin service's two units go
 # with the box's accounts they name, archived, disabled, stopped and removed,
 # and stay where the purge removes neither (#687).
+# The two connectors and their three units go with the stack, each only where it
+# still has the digest that the stack record's `connectors` holds: a file that
+# another install put there since is named and stays (deploy/connectors.sh).
 #
 # **Three modes, because the archive is verified before anything is removed.**
 # `--archive` writes tarballs, dumps, a box-facts file, LEFT-OUT and a
@@ -91,6 +94,7 @@ die()  { printf '\nREFUSED: %s\n' "$*" >&2; exit 1; }
 # folder (ADMIN_UNIT_DIR) and their names (ADMIN_UNITS), one definition for
 # every script, and whether systemd manages this box (admin_systemd).
 source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/admin-service.sh"
+source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/connectors.sh"
 source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/selinux.sh"
 # This script is root, so nothing here goes through sudo.
 admin_root() { "$@"; }
@@ -251,7 +255,7 @@ declare -A AGENTS=()
 for a in $ALLOWED; do AGENTS["$a"]=1; done
 # **The box's three accounts are not agents** (weaver-admin-Spec sections 2
 # and 4, the operator's rulings of 2026-11-10 and 2026-11-26): `weaver-gatecon`
-# runs WeaverWeb's gate-con and `weaver-admincon` its admin-con, one of each per
+# runs gate-con and `weaver-admincon` runs admin-con, one of each per
 # box, laid by create-agent.sh, and `weaver-admin` is the account the
 # administrative service runs as. They are listed apart, never read as agents,
 # and removed after every agent's accounts. `weaver-admin` would otherwise strip
@@ -261,8 +265,8 @@ is_box_account() {
 }
 box_account_role() {
   case "$1" in
-    weaver-gatecon) printf "the box's gate-con account, which WeaverWeb's gate-con runs under" ;;
-    weaver-admincon) printf "the box's admin-con account, which WeaverWeb's admin-con runs under" ;;
+    weaver-gatecon) printf "the box's gate-con account, which gate-con runs under" ;;
+    weaver-admincon) printf "the box's admin-con account, which admin-con runs under" ;;
     weaver-admin) printf "the box's weaver-admin account, which the administrative service runs under" ;;
   esac
 }
@@ -283,15 +287,15 @@ mapfile -t WEAVER_USERS < <(weaver_names passwd)
 mapfile -t WEAVER_GROUPS < <(weaver_names group)
 # Every account and group the agent's provisioning makes carries one of the
 # reserved suffixes (weaver-admin-Spec section 4), stripped to the agent's name.
-# `-runner` is the runner's account, which an agent made with create-agent.sh's
-# --runner holds (weaver-gate-runner-contract section 8); an agent made without
-# it has none, and nothing of the runner's is planned for it.
+# `-shellcon` is shell-con's account, which an agent made with create-agent.sh's
+# --shell-con holds (weaver-gate-shell-con-contract section 8); an agent made without
+# it has none, and nothing of shell-con's is planned for it.
 # The per-agent `-admincon` stays among them for an agent laid with one, and
 # `-relay` and `-trace` for an agent laid before the trace streamed to Weaver
 # Web, so a stray of either is still taken down by name.
 strip_suffix() {
   local n=${1#weaver-}
-  for suffix in -admincon -runner -state -relay -trace -admin -gate; do
+  for suffix in -admincon -shellcon -state -relay -trace -admin -gate; do
     [ "${n%"$suffix"}" != "$n" ] && { printf '%s' "${n%"$suffix"}"; return; }
   done
   printf '%s' "$n"
@@ -356,7 +360,7 @@ for a in "${!AGENTS[@]}"; do
   line="$a:"
   id "weaver-$a" >/dev/null 2>&1 && line="$line user=weaver-$a"
   id "weaver-$a-state" >/dev/null 2>&1 && line="$line member=weaver-$a-state"
-  id "weaver-$a-runner" >/dev/null 2>&1 && line="$line runner=weaver-$a-runner"
+  id "weaver-$a-shellcon" >/dev/null 2>&1 && line="$line shell-con=weaver-$a-shellcon"
   plan "$line"
 done
 plan "accounts: ${WEAVER_USERS[*]:-none}"
@@ -374,8 +378,8 @@ for u in "${UNITS[@]}"; do
   [ "$st" = active ] && ACTIVE_UNITS+=("$u")
 done
 [ ${#UNITS[@]} -gt 0 ] || plan "no weaver-worker@ units"
-# **Each agent's gate-con instances** (weaver-admin-Spec section 4): Weaver
-# Web's units, which create-agent.sh enabled from Weaver Web's template. An
+# **Each agent's gate-con instances** (weaver-admin-Spec section 4), which
+# create-agent.sh enabled from the template that the stack laid. An
 # agent has them where one is loaded or its `.path` is enabled, stopped and
 # unloaded or not, and both its `.path` and its `.service` are recorded with
 # the units above, so the purge disables and stops the pair, a service the
@@ -399,6 +403,39 @@ for u in "${GATE_UNITS[@]}"; do
 done
 [ ${#GATE_UNITS[@]} -gt 0 ] || plan "no weaver-web-gate-con@ units"
 UNITS+=("${GATE_UNITS[@]}")
+# **Each agent's admin-con**, which the pairing enabled: recorded, disabled and
+# stopped as gate-con's instances are, since its program and its account go. The
+# walk enables it under the name as systemd escapes it, and a person may have
+# used the name as written, so both are asked for.
+declare -A ADMINCON_AGENTS=()
+while IFS= read -r u; do
+  case $u in weaver-web-admin-con@*.service) u=${u#weaver-web-admin-con@}; ADMINCON_AGENTS["${u%.*}"]=1 ;; esac
+done < <(systemctl list-units 'weaver-web-admin-con@*' --all --no-legend --plain 2>/dev/null | awk '{print $1}')
+for a in "${!AGENTS[@]}"; do
+  for i in "$a" "$(systemd-escape -- "$a" 2>/dev/null || true)"; do
+    [ -n "$i" ] || continue
+    case $(systemctl is-enabled "weaver-web-admin-con@$i.service" 2>/dev/null || true) in
+      enabled|enabled-runtime) ADMINCON_AGENTS["$i"]=1 ;;
+    esac
+  done
+done
+ADMINCON_UNITS=()
+for i in $(printf '%s\n' "${!ADMINCON_AGENTS[@]}" | sort); do ADMINCON_UNITS+=("weaver-web-admin-con@$i.service"); done
+for u in "${ADMINCON_UNITS[@]}"; do
+  plan "$u  $(systemctl is-active "$u" 2>/dev/null || true); the purge disables and stops it"
+done
+UNITS+=("${ADMINCON_UNITS[@]}")
+# **The connectors' files that this stack laid**, as its record names them.
+CONNECTOR_RECORDED=""
+if [ -d /etc/weaver/stack ] && [ ! -L /etc/weaver/stack ]; then
+  CONNECTOR_RECORDED=$(read_key /etc/weaver/stack "$CONNECTOR_RECORD")
+fi
+mapfile -t CONNECTOR_PATHS < <(connectors_recorded "$CONNECTOR_RECORDED")
+for p in "${CONNECTOR_PATHS[@]}"; do plan "$p  a connector's, laid by this stack; the purge removes it"; done
+while read -r _ p; do
+  [ -n "$p" ] && [ -e "$p" ] || continue
+  case " ${CONNECTOR_PATHS[*]} " in *" $p "*) ;; *) plan "$p  stays: it is not the file this stack laid" ;; esac
+done <<<"$CONNECTOR_RECORDED"
 # **The weaver-admin service's units go with the box's accounts** (#687, the
 # operator contract section 8): the socket and the service the stack scripts
 # lay in ADMIN_UNIT_DIR, each found where it stands. They name the weaver-admin
@@ -521,7 +558,7 @@ query_runs() {
   # **A process under any agent's account is a run**, whatever its root says:
   # a run whose root was removed or lost is found by its accounts, every
   # constituent running as one of them (Codex on #79). **A process under a box
-  # account is WeaverWeb's connector and not an agent's run**: it is said, and
+  # account is a connector and not an agent's run**: it is said, and
   # the purge removes that account last, where it fails while the connector
   # still runs.
   local u
@@ -894,16 +931,16 @@ plan_home_quotas() {
     fi
   done
 }
-# **runner_projects FOLDER...: "<project> <mount point>" for each agent
-# whose runner account stands, on its folder's drive where that drive keeps
-# project quotas**. The project is the runner account's uid, read from passwd,
-# the number create-agent.sh gives `<territory>/runner` and the one admin's
-# start step sets limits on at every load (weaver-gate-runner-contract
+# **shell_con_projects FOLDER...: "<project> <mount point>" for each agent
+# whose shell-con account stands, on its folder's drive where that drive keeps
+# project quotas**. The project is the shell-con account's uid, read from passwd,
+# the number create-agent.sh gives `<territory>/shell-con` and the one admin's
+# start step sets limits on at every load (weaver-gate-shell-con-contract
 # section 6), and the mount is read off the root-owned agent's folder. **Both
-# are root's facts, and nothing is read off the runner's folder**, which the
-# runner's uid owns: a mark it could change would decide which limit goes, so
-# a re-marked folder would leave the runner's limit for a later account of the
-# same uid. A runner never loaded has no limit, and setting one to none
+# are root's facts, and nothing is read off shell-con's folder**, which
+# shell-con's uid owns: a mark it could change would decide which limit goes, so
+# a re-marked folder would leave shell-con's limit for a later account of the
+# same uid. A shell-con never loaded has no limit, and setting one to none
 # changes nothing. **That the limit is ours is shown by the folder standing in
 # the root-owned territory**: create-agent.sh lays it only once it has found
 # the project free of any usage and any limit, and none but root can lay or
@@ -912,11 +949,11 @@ plan_home_quotas() {
 # "! <project> <mount point>", which is never set to none. A folder
 # whose mount cannot be read is printed as "? mount <folder>", as
 # home_projects prints one.
-runner_projects() {
+shell_con_projects() {
   local f project options mount_point territory ours
   for f in "$@"; do
     [ -d "$f" ] && [ ! -L "$f" ] || continue
-    project=$(getent passwd "weaver-${f##*/}-runner" | cut -d: -f3) || continue
+    project=$(getent passwd "weaver-${f##*/}-shellcon" | cut -d: -f3) || continue
     [[ "$project" =~ ^[1-9][0-9]*$ ]] || continue
     { options=$(findmnt -n -o OPTIONS --target "$f" 2>/dev/null) \
         && mount_point=$(findmnt -n -o TARGET --target "$f" 2>/dev/null); } \
@@ -924,39 +961,39 @@ runner_projects() {
     [[ ",$options," == *,prjquota,* ]] || continue
     territory="$f/weaver-${f##*/}" ours="! "
     if [ -d "$territory" ] && [ ! -L "$territory" ] && [ "$(stat -c %u -- "$territory")" = 0 ] \
-      && [ -d "$territory/runner" ] && [ ! -L "$territory/runner" ]; then
+      && [ -d "$territory/shell-con" ] && [ ! -L "$territory/shell-con" ]; then
       ours=""
     fi
     printf '%s%s %s\n' "$ours" "$project" "$mount_point"
   done
 }
-# **plan_runner_quotas "<project> <mount point>"...: one plan line each, and
+# **plan_shell_con_quotas "<project> <mount point>"...: one plan line each, and
 # HOME_QUOTAS and HOME_QUOTA_UNREAD extended**, after plan_home_quotas fills
-# them, so the runner's limits are archived, purged and rerun as the homes'
+# them, so shell-con's limits are archived, purged and rerun as the homes'
 # are, and a folder that cannot be read refuses the archive and the purge. A
 # project not shown to be ours ("!") is said and left.
-plan_runner_quotas() {
+plan_shell_con_quotas() {
   local q project mount_point
   for q in "$@"; do
     read -r project mount_point <<< "$q"
     if [ "$project" = "?" ]; then
-      plan "runner quota of ${mount_point#mount }: its drive's mount cannot be read (findmnt), so whether a limit stands there is unknown, and the archive and the purge refuse until it reads"
+      plan "shell-con quota of ${mount_point#mount }: its drive's mount cannot be read (findmnt), so whether a limit stands there is unknown, and the archive and the purge refuse until it reads"
       HOME_QUOTA_UNREAD+=("the mount of ${mount_point#mount } (findmnt)")
       continue
     fi
     if [ "$project" = "!" ]; then
-      plan "runner quota of project ${mount_point%% *}, the runner account's uid, on ${mount_point#* }: no runner folder stands in a root-owned territory, so a limit there is not shown to be this agent's, and it is left as it is"
+      plan "shell-con quota of project ${mount_point%% *}, the shell-con account's uid, on ${mount_point#* }: no shell-con folder stands in a root-owned territory, so a limit there is not shown to be this agent's, and it is left as it is"
       continue
     fi
     HOME_QUOTAS+=("$project $mount_point")
-    plan "runner quota of project $project, the runner account's uid, on $mount_point: its limits are set to none at the purge, before the folder"
+    plan "shell-con quota of project $project, the shell-con account's uid, on $mount_point: its limits are set to none at the purge, before the folder"
   done
 }
 # **remove_home_quotas "<project> <mount point>"...: each project's limit set
-# to none**, a home's or a runner folder's, one plan line each, returning 1
+# to none**, a home's or a shell-con folder's, one plan line each, returning 1
 # where any limit stands after it. Setting a project with no limit to none
 # changes nothing, so an agent made without --home-quota on the same drive,
-# or a runner never loaded, is no failure.
+# or a shell-con never loaded, is no failure.
 remove_home_quotas() {
   local q project mount_point failed=0
   for q in "$@"; do
@@ -994,10 +1031,10 @@ HOME_PROJECTS=()
 HOME_PROJECTS_LISTED=$(home_projects "${AGENT_FOLDERS[@]}")
 [ -z "$HOME_PROJECTS_LISTED" ] || mapfile -t HOME_PROJECTS <<< "$HOME_PROJECTS_LISTED"
 plan_home_quotas "${HOME_PROJECTS[@]}"
-RUNNER_PROJECTS=()
-RUNNER_PROJECTS_LISTED=$(runner_projects "${AGENT_FOLDERS[@]}")
-[ -z "$RUNNER_PROJECTS_LISTED" ] || mapfile -t RUNNER_PROJECTS <<< "$RUNNER_PROJECTS_LISTED"
-plan_runner_quotas "${RUNNER_PROJECTS[@]}"
+SHELL_CON_PROJECTS=()
+SHELL_CON_PROJECTS_LISTED=$(shell_con_projects "${AGENT_FOLDERS[@]}")
+[ -z "$SHELL_CON_PROJECTS_LISTED" ] || mapfile -t SHELL_CON_PROJECTS <<< "$SHELL_CON_PROJECTS_LISTED"
+plan_shell_con_quotas "${SHELL_CON_PROJECTS[@]}"
 # **territories_outside FOLDER... -- ROOT...: each root's own territory that no
 # agent's folder covers**, read from the root's `territory` key (the operator's ruling of
 # 2026-10-07 on #1), one per line. Under the new layout a territory is the
@@ -1234,7 +1271,7 @@ fi
 # (deploy/HowToDeployANewAgent.md section 7) and reruns.
 if [ ${#HOME_QUOTA_UNREAD[@]} -gt 0 ]; then
   unread=$(printf '%s; ' "${HOME_QUOTA_UNREAD[@]}")
-  die "${unread%; } cannot be read, so whether that home or runner folder carries a project's limit is unknown, and nothing is archived or purged: a purge would take the folder and the account that name the limit and leave the limit standing. Read or clear the mark by hand by deploy/HowToDeployANewAgent.md section 7, then rerun"
+  die "${unread%; } cannot be read, so whether that home or shell-con folder carries a project's limit is unknown, and nothing is archived or purged: a purge would take the folder and the account that name the limit and leave the limit standing. Read or clear the mark by hand by deploy/HowToDeployANewAgent.md section 7, then rerun"
 fi
 
 # **free_name NAME: a name no archive in DEST holds yet**, NAME itself or the
@@ -1505,6 +1542,7 @@ if [ "$MODE" = archive ]; then
   [ ${#SUDO_RULES[@]} -gt 0 ] && archive_path sudoers-weaver "${SUDO_RULES[@]}"
   [ ${#LDSO_CONFS[@]} -gt 0 ] && archive_path ld-so-conf "${LDSO_CONFS[@]}"
   [ ${#ADMIN_UNITS_TAKEN[@]} -gt 0 ] && archive_path systemd-weaver-admin "${ADMIN_UNITS_TAKEN[@]}"
+  [ ${#CONNECTOR_PATHS[@]} -gt 0 ] && archive_path connectors "${CONNECTOR_PATHS[@]}"
   for p in "${!PREFIXES[@]}"; do
     parts=()
     for sub in bin lib deploy python-spu; do [ -d "$p/$sub" ] && parts+=("$p/$sub"); done
@@ -1559,7 +1597,7 @@ fi
 purge_candidates() {
   local p sub d c a u g
   [ -d /etc/weaver ] && candidate /etc/weaver
-  for p in "${SUDO_RULES[@]}" "${LDSO_CONFS[@]}" "${ADMIN_UNITS_TAKEN[@]}"; do candidate "$p"; done
+  for p in "${SUDO_RULES[@]}" "${LDSO_CONFS[@]}" "${ADMIN_UNITS_TAKEN[@]}" "${CONNECTOR_PATHS[@]}"; do candidate "$p"; done
   for p in "${!PREFIXES[@]}"; do
     for sub in bin lib deploy python-spu; do [ -d "$p/$sub" ] && candidate "$p/$sub"; done
     for sub in "$p"/backup-* "$p"/lib.backup-*; do [ -d "$sub" ] && candidate "$sub"; done
@@ -1967,7 +2005,7 @@ say "units"
 LEGACY_HELD=0
 for u in $(printf '%s\n' "${!HELD_UNIT[@]}" | sort); do
   case $u in
-    weaver-web-gate-con@*)
+    weaver-web-gate-con@* | weaver-web-admin-con@*)
       if systemctl disable --now "$u" 2>/dev/null; then plan "disabled and stopped $u"
       else plan "$u: not disabled: systemctl refused; disable and stop it, then rerun the purge"; PURGE_FAILED=1
       fi ;;
@@ -2051,8 +2089,8 @@ if grep -qxF 'path /etc/weaver' -- "$PURGE_ACTED" && { [ -e /etc/weaver ] || [ -
 fi
 
 say "project quotas"
-# **Each capped home's limit, and each runner folder's, goes before its
-# folder and its account** (#585, weaver-gate-runner-contract section 6),
+# **Each capped home's limit, and each shell-con folder's, goes before its
+# folder and its account** (#585, weaver-gate-shell-con-contract section 6),
 # so no stale limit stands in the drive's quota file for a later account of
 # the same uid. Only the limits this archive's PURGE-LIST names and the
 # derivation holds are removed, as with every other line, and they are on
@@ -2088,6 +2126,9 @@ say "accounts"
 # are gone (#687), before the accounts they name go. A reload refused stops
 # the purge here, the record kept and every account standing, and the rerun
 # reads them again before any account goes.
+for u in $CONNECTOR_UNITS; do
+  ! grep -qxF -- "path $ADMIN_UNIT_DIR/$u" "$PURGE_ACTED" || ADMIN_LISTED+=("$u")
+done
 if [ ${#ADMIN_LISTED[@]} -gt 0 ] && admin_systemd; then
   if systemctl daemon-reload; then plan "systemd read its units again, ${ADMIN_LISTED[*]} among them no longer"
   else die "systemctl daemon-reload was refused (above), so no account is removed: systemd must forget ${ADMIN_LISTED[*]} before the accounts they name go. Root's record is kept at $RECORD_PARENT/$RECORD_DIR_NAME/$COPY_SUM. Run systemctl daemon-reload, then rerun the purge"
@@ -2158,9 +2199,9 @@ say "what remains"
 for p in "${PURGED_PREFIXES[@]}"; do [ -d "$p" ] && find "$p" -maxdepth 1 -mindepth 1 -printf '   %p\n'; done
 getent passwd | awk -F: '$1 ~ /^weaver-/ {print "   account still present: "$1}'
 # shellcheck disable=SC2086
-systemctl list-units 'weaver-worker@*' 'weaver-web-gate-con@*' $ADMIN_UNITS --all --no-legend 2>/dev/null | sed 's/^/   unit still present: /' || true
+systemctl list-units 'weaver-worker@*' 'weaver-web-gate-con@*' 'weaver-web-admin-con@*' $ADMIN_UNITS --all --no-legend 2>/dev/null | sed 's/^/   unit still present: /' || true
 # **The SELinux module stays loaded** (deploy/selinux.sh): a program of ours
-# that still runs, a connector of Weaver Web's among them, would be left with
+# that still runs, a connector among them, would be left with
 # no valid domain, which Fedora's own enforced policy then blocks. It blocks
 # nothing itself, and the next install loads its own over it.
 if selinux_module_stands; then

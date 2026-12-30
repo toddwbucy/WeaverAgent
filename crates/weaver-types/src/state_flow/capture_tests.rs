@@ -12,7 +12,7 @@ fn envelope(kind: &str, body: Value) -> Value {
 fn continuations() -> Vec<(CaptureSender, Value)> {
     vec![
         (
-            CaptureSender::Harness,
+            CaptureSender::Coordinator,
             envelope(
                 "save_point_beginning",
                 json!({
@@ -22,7 +22,7 @@ fn continuations() -> Vec<(CaptureSender, Value)> {
             ),
         ),
         (
-            CaptureSender::Harness,
+            CaptureSender::Coordinator,
             envelope(
                 "save_point_image",
                 json!({
@@ -41,7 +41,7 @@ fn continuations() -> Vec<(CaptureSender, Value)> {
             ),
         ),
         (
-            CaptureSender::Harness,
+            CaptureSender::Coordinator,
             envelope(
                 "save_point_image_finished",
                 json!({
@@ -60,7 +60,7 @@ fn continuations() -> Vec<(CaptureSender, Value)> {
             ),
         ),
         (
-            CaptureSender::Harness,
+            CaptureSender::Coordinator,
             envelope("save_point_commit", json!({"capture_id":"7"})),
         ),
         (
@@ -74,18 +74,18 @@ fn continuations() -> Vec<(CaptureSender, Value)> {
             ),
         ),
         (
-            CaptureSender::Harness,
+            CaptureSender::Coordinator,
             envelope("save_point_capture_complete", json!({"capture_id":"7"})),
         ),
         (
-            CaptureSender::Harness,
+            CaptureSender::Coordinator,
             envelope(
                 "save_point_capture_refused",
                 json!({"capture_id":"7", "missed":"answer"}),
             ),
         ),
         (
-            CaptureSender::Harness,
+            CaptureSender::Coordinator,
             envelope(
                 "save_point_aborted",
                 json!({
@@ -107,16 +107,16 @@ fn refused_capture_acknowledgement_admits_only_cleanup_legs() {
             "save_point_capture_refused",
             json!({"capture_id":"7", "missed":leg}),
         );
-        let decoded = decode(&value, CaptureSender::Harness).unwrap();
+        let decoded = decode(&value, CaptureSender::Coordinator).unwrap();
         assert_eq!(serde_json::to_value(&decoded).unwrap(), value);
-        assert!(decoded.encode(CaptureSender::Harness).is_ok());
+        assert!(decoded.encode(CaptureSender::Coordinator).is_ok());
     }
     for leg in ["capture_not_ready", "member_dead", "unknown"] {
         let value = envelope(
             "save_point_capture_refused",
             json!({"capture_id":"7", "missed":leg}),
         );
-        assert!(decode(&value, CaptureSender::Harness).is_err());
+        assert!(decode(&value, CaptureSender::Coordinator).is_err());
     }
     let invalid = CaptureEnvelope {
         exchange: ExchangeId {
@@ -129,7 +129,7 @@ fn refused_capture_acknowledgement_admits_only_cleanup_legs() {
             missed: SavePointLeg::CaptureNotReady,
         }),
     };
-    assert!(invalid.encode(CaptureSender::Harness).is_err());
+    assert!(invalid.encode(CaptureSender::Coordinator).is_err());
 }
 
 #[test]
@@ -144,8 +144,8 @@ fn capture_codec_uses_the_original_exchange_and_exact_paired_continuation_shapes
         );
         assert!(serde_json::from_value::<crate::OrganEnvelope>(value.clone()).is_err());
         let other = match sender {
-            CaptureSender::Harness => CaptureSender::Admin,
-            CaptureSender::Admin => CaptureSender::Harness,
+            CaptureSender::Coordinator => CaptureSender::Admin,
+            CaptureSender::Admin => CaptureSender::Coordinator,
         };
         if value["payload"]["kind"] == "save_point_aborted" {
             assert!(decode(&value, other).is_ok());
@@ -158,7 +158,7 @@ fn capture_codec_uses_the_original_exchange_and_exact_paired_continuation_shapes
             wrong["position"] = json!(position);
             assert!(decode(&wrong, sender).is_err());
         }
-        for opener in ["harness", "spu", "gate"] {
+        for opener in ["coordinator", "spu", "gate"] {
             let mut wrong = value.clone();
             wrong["exchange"]["opener"] = json!(opener);
             assert!(decode(&wrong, sender).is_err());
@@ -278,13 +278,13 @@ fn capture_codec_final_left_carries_only_the_replacement_success_report() {
         json!({"kind":"save_point_taken","report":report()}),
     ] {
         let value = final_answer("answer", answer);
-        let decoded = decode(&value, CaptureSender::Harness).unwrap();
+        let decoded = decode(&value, CaptureSender::Coordinator).unwrap();
         assert_eq!(serde_json::to_value(&decoded).unwrap(), value);
         assert!(decode(&value, CaptureSender::Admin).is_err());
         assert!(serde_json::from_value::<crate::OrganEnvelope>(value.clone()).is_err());
         let mut continued = value.clone();
         continued["position"] = json!("continue");
-        assert!(decode(&continued, CaptureSender::Harness).is_err());
+        assert!(decode(&continued, CaptureSender::Coordinator).is_err());
         let key = if value["payload"]["body"]["kind"] == "left" {
             "save_point"
         } else {
@@ -297,24 +297,24 @@ fn capture_codec_final_left_carries_only_the_replacement_success_report() {
             let mut wrong = value.clone();
             let slot = wrong.pointer_mut(&path).unwrap();
             *slot = Value::Array(slot.as_object().unwrap().values().cloned().collect());
-            assert!(decode(&wrong, CaptureSender::Harness).is_err());
+            assert!(decode(&wrong, CaptureSender::Coordinator).is_err());
         }
         let mut legacy = value;
         legacy["payload"]["body"][key] = json!({
             "save_point":"a".repeat(64),"name":"old","run":"run-fixture", "sequence":1,
             "turn":1,"event_run":"run-fixture","position":2
         });
-        assert!(decode(&legacy, CaptureSender::Harness).is_err());
+        assert!(decode(&legacy, CaptureSender::Coordinator).is_err());
     }
     let none = final_answer(
         "answer",
         json!({"kind":"left","forced":true,"no_state":false}),
     );
-    assert!(decode(&none, CaptureSender::Harness).is_ok());
+    assert!(decode(&none, CaptureSender::Coordinator).is_ok());
     let mut impossible = none;
     impossible["payload"]["body"]["no_state"] = json!(true);
     impossible["payload"]["body"]["save_point"] = report();
-    assert!(decode(&impossible, CaptureSender::Harness).is_err());
+    assert!(decode(&impossible, CaptureSender::Coordinator).is_err());
 }
 
 #[test]
@@ -324,12 +324,12 @@ fn capture_codec_keeps_failed_run_evidence_separate_from_success_and_retired_mem
             "refusal",
             json!({"kind":"save_point_not_taken","missed":missed}),
         );
-        let decoded = decode(&value, CaptureSender::Harness).unwrap();
+        let decoded = decode(&value, CaptureSender::Coordinator).unwrap();
         assert_eq!(serde_json::to_value(&decoded).unwrap(), value);
         assert_eq!(
             CaptureEnvelope::decode(
-                &decoded.encode(CaptureSender::Harness).unwrap(),
-                CaptureSender::Harness
+                &decoded.encode(CaptureSender::Coordinator).unwrap(),
+                CaptureSender::Coordinator
             )
             .unwrap(),
             decoded
@@ -339,12 +339,12 @@ fn capture_codec_keeps_failed_run_evidence_separate_from_success_and_retired_mem
         "refusal",
         json!({"kind":"save_point_not_taken","missed":"member_dead"}),
     );
-    assert!(decode(&retired, CaptureSender::Harness).is_err());
+    assert!(decode(&retired, CaptureSender::Coordinator).is_err());
     let nested = final_answer(
         "refusal",
         json!({"kind":"organ_refused","organ":"state", "reason":{"kind":"save_point_not_taken","missed":"member_dead"}}),
     );
-    assert!(decode(&nested, CaptureSender::Harness).is_err());
+    assert!(decode(&nested, CaptureSender::Coordinator).is_err());
     let value = final_answer(
         "refusal",
         json!({
@@ -353,17 +353,17 @@ fn capture_codec_keeps_failed_run_evidence_separate_from_success_and_retired_mem
             "detail":"worker exited after actual Commit"
         }),
     );
-    let decoded = decode(&value, CaptureSender::Harness).unwrap();
+    let decoded = decode(&value, CaptureSender::Coordinator).unwrap();
     assert_eq!(decoded.capture_id(), Some(7.into()));
     assert_eq!(serde_json::to_value(&decoded).unwrap(), value);
     for pointer in ["/payload/body/published", "/payload/body/artifacts/0"] {
         let mut wrong = value.clone();
         let slot = wrong.pointer_mut(pointer).unwrap();
         *slot = Value::Array(slot.as_object().unwrap().values().cloned().collect());
-        assert!(decode(&wrong, CaptureSender::Harness).is_err());
+        assert!(decode(&wrong, CaptureSender::Coordinator).is_err());
     }
     let common = final_answer("refusal", json!({"kind":"out_of_order"}));
-    assert!(decode(&common, CaptureSender::Harness).is_ok());
+    assert!(decode(&common, CaptureSender::Coordinator).is_ok());
 }
 
 #[test]
@@ -420,8 +420,8 @@ fn capture_save_point_request_retains_the_required_original_window() {
     assert_eq!(serde_json::to_value(&request).unwrap(), value);
     let carried = request.encode(CaptureSender::Admin).unwrap();
     assert_eq!(serde_json::from_slice::<Value>(&carried).unwrap(), value);
-    assert!(request.encode(CaptureSender::Harness).is_err());
-    assert!(CaptureEnvelope::decode(&raw, CaptureSender::Harness).is_err());
+    assert!(request.encode(CaptureSender::Coordinator).is_err());
+    assert!(CaptureEnvelope::decode(&raw, CaptureSender::Coordinator).is_err());
     let mut malformed = request.clone();
     let CapturePayload::Directive(CaptureDirective::SavePoint { window, .. }) =
         &mut malformed.payload

@@ -310,36 +310,33 @@ models_root_refusal() {
 # empty, `.` or `..` component), a
 # regular file and not a link, root's and written by no group or other, and
 # every folder above it, resolved, root's and written by no group or other
-# unless sticky. Read without privilege, here since every script that names
-# gate-con sources this file: bootstrap-stack.sh and update-stack.sh refuse
-# `--gate-con` with it before anything is built, install-carry.sh before
-# anything is checked or placed, and create-agent.sh refuses the stack
+# unless sticky. Read without privilege. create-agent.sh refuses the stack
 # record's value with it at the plan.
 gate_con_refusal() {
   local path=$1 said real dir
-  [[ "$path" == /* && "$path" != *[[:cntrl:]]* ]] || { printf -- '--gate-con takes an absolute path of one line: %q' "$path"; return; }
+  [[ "$path" == /* && "$path" != *[[:cntrl:]]* ]] || { printf -- 'takes an absolute path of one line: %q' "$path"; return; }
   # **One spelling from the writer to every reader** (#705's review): the
   # install tuple's reader takes ASCII alone, and create-agent.sh and
   # weaver-admin trim white space from the value they read, so a path
   # outside printable ASCII, or ending in a space, is refused here.
   [[ "$(printf '%s' "$path" | LC_ALL=C tr -cd '\40-\176')" == "$path" && "$path" != *" " ]] \
-    || { printf -- '--gate-con takes a path in printable ASCII that ends in no space: %q' "$path"; return; }
+    || { printf -- 'takes a path in printable ASCII that ends in no space: %q' "$path"; return; }
   [[ "$path" != */ && "$path" != *//* && "$path" != */./* && "$path" != */../* && "$path" != */. && "$path" != */.. ]] \
-    || { printf -- '--gate-con %s is not spelled one way: no trailing /, and no empty, . or .. component' "$path"; return; }
-  [ ! -L "$path" ] || { printf -- '--gate-con names a link, %s: name the file it leads to' "$path"; return; }
-  [ -f "$path" ] || { printf -- '--gate-con names no regular file: %s' "$path"; return; }
-  said=$(stat -c '%u %a' -- "$path" 2>/dev/null) || { printf -- '--gate-con %s cannot be read' "$path"; return; }
+    || { printf -- '%s is not spelled one way: no trailing /, and no empty, . or .. component' "$path"; return; }
+  [ ! -L "$path" ] || { printf -- 'names a link, %s: name the file it leads to' "$path"; return; }
+  [ -f "$path" ] || { printf -- 'names no regular file: %s' "$path"; return; }
+  said=$(stat -c '%u %a' -- "$path" 2>/dev/null) || { printf -- '%s cannot be read' "$path"; return; }
   [ "${said%% *}" = 0 ] && (( (8#${said#* } & 8#022) == 0 )) \
-    || { printf -- '--gate-con %s is not root'"'"'s alone (owner and mode %s): the gate lines refuse it' "$path" "$said"; return; }
-  real=$(realpath -e -- "$path" 2>/dev/null) || { printf -- '--gate-con %s does not resolve' "$path"; return; }
+    || { printf -- '%s is not root'"'"'s alone (owner and mode %s): the gate lines refuse it' "$path" "$said"; return; }
+  real=$(realpath -e -- "$path" 2>/dev/null) || { printf -- '%s does not resolve' "$path"; return; }
   # The stack record names the file itself, so what the gate lines resolve
   # and run is the path written: no link in any folder of its spelling.
-  [ "$real" = "$path" ] || { printf -- '--gate-con %s resolves to %s: name the file itself' "$path" "$real"; return; }
+  [ "$real" = "$path" ] || { printf -- '%s resolves to %s: name the file itself' "$path" "$real"; return; }
   dir=$real
   while [ "$dir" != / ]; do
     dir=$(dirname -- "$dir")
-    said=$(stat -c '%u %a' -- "$dir" 2>/dev/null) || { printf -- '--gate-con: %s above it cannot be read' "$dir"; return; }
+    said=$(stat -c '%u %a' -- "$dir" 2>/dev/null) || { printf -- '%s above it cannot be read' "$dir"; return; }
     [ "${said%% *}" = 0 ] && (( (8#${said#* } & 8#022) == 0 || (8#${said#* } & 8#1000) != 0 )) \
-      || { printf -- '--gate-con: %s above %s is not root'"'"'s alone (owner and mode %s): the gate lines refuse it' "$dir" "$path" "$said"; return; }
+      || { printf -- '%s above %s is not root'"'"'s alone (owner and mode %s): the gate lines refuse it' "$dir" "$path" "$said"; return; }
   done
 }

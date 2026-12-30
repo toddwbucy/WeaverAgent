@@ -214,7 +214,7 @@ feed or requiring an inference from the assembled argument. [D5, G7, H1]
 
 ### Open for spec
 
-- How the harness learns that an admitted item reached and was accepted by the
+- How the coordinator loop learns that an admitted item reached and was accepted by the
   store, and how it detects a failed or incomplete carry. The halt is settled.
   [G2, G4]
 - How the agent halts and records tee failure without letting failure reporting
@@ -321,7 +321,7 @@ G2, G4, A3, B1]
 its index fields, turn order, and source spans. The store performs the read. The
 serve-side sort reads over one query seam, with retain as its first party. Reason:
 selection must not depend on a store's private representation or grow a second
-harness path when another permitted source offers material. [H5.1, H5.8, H6,
+coordinator loop path when another permitted source offers material. [H5.1, H5.8, H6,
 P:after/capability]
 
 **SEAM-4.** A future outside organ reads the trace rather than inheriting the store's
@@ -351,7 +351,7 @@ its reason and source.
 | Seed creation | Operator tool to the store's persistence interface, creating schema and the STE100 system prompt with its end mark, then producing an ordinary save point | PERSIST-5 |
 | Boot read | Loaded store through its read contract to place, system prompt through its end mark before the user channel opens | PERSIST-6, PROMPT-1 |
 | Gate input | Sender, the gate admitting a source some route names, and the loop laid for that source, which puts the text into STE, runs the tripwire and looks it up where it asks, with every ask on the trace (`state-management-spec-15` section 1) | CLASS-4, GATE-1 |
-| Plan and step events | Operator or harness through trace and tee to store, then condition selection to place | PLAN-1 through PLAN-6 |
+| Plan and step events | Operator or coordinator loop through trace and tee to store, then condition selection to place | PLAN-1 through PLAN-6 |
 | Marked span | Seeded prompt boundary or recorded runtime boundaries in the store, then address query to a whole span for sort and place | MARK-1 through MARK-6 |
 | Cut readiness | Store filing status and decoder stop through the loop, yielding a permitted cut and valid N or a halt at the declared wait bound | CLASS-8, MARK-2, MARK-4, PLACE-5, PLACE-6 |
 | Deferred prefetch | Live-emission signal on the management plane to serve-side sort, store reads to candidate bins, selected candidates to place between passes | PREFETCH-1 through PREFETCH-3, DEFER-5 |
@@ -552,13 +552,13 @@ write obligation. Selection for placement and retention remain separate decision
 Correct downstream rejection under CLASS-10 ends that block's filing obligation.
 That is distinct from selection for placement. [H1, H5.2, G2, A3]
 
-**SORT-4.** The loop and harness author each sort decision and step outcome as a new
-trace event when it happens. That event then passes the tap like any other. No event
-crosses the tap twice, and nothing is written back into an earlier event. The loop and
-harness supply mechanical review closure in its new event, and sort labels the step from
-that event. The partition decides retention from the tee's copy, with no sort-to-store
-write. Reason: each later selection or outcome must be accountable at its own time in
-the record and use the one operating feed. [D4, G7, P:walk/rung-6, H1, G1, G2, REV4]
+**SORT-4.** The loop and the coordinator loop author each sort decision and step outcome
+as a new trace event when it happens. That event then passes the tap like any other. No
+event crosses the tap twice, and nothing is written back into an earlier event. The loop and
+the coordinator loop supply mechanical review closure in its new event, and sort labels
+the step from that event. The partition decides retention from the tee's copy, with no
+sort-to-store write. Reason: each later selection or outcome must be accountable at its own
+time in the record and use the one operating feed. [D4, G7, P:walk/rung-6, H1, G1, G2, REV4]
 
 ### 6.1 Outbound sort
 
@@ -588,8 +588,8 @@ arrangement are different duties, and neither can silently discard external inpu
 
 **SERVE-3.** Sort labels a step closed from the recorded result that it passed the
 mechanical review setup, tests and gate, and can name its outcome. The loop and
-harness own review and firing the next step. The model does not close a step by
-claiming completion. These labels support cuts at step boundaries and placement of
+the coordinator loop own review and firing the next step. The model does not close a
+step by claiming completion. These labels support cuts at step boundaries and placement of
 later outcomes and forward flags. Reason: a cut requires a named boundary, and the
 return defines closed as passed review rather than a model assertion. [REV4, H5.3,
 P:walk/rung-6]
@@ -836,8 +836,8 @@ filing entered by verb. [H5.8]
 
 **READ-2.** Each deployment declares whether automatic retrieval is enabled and an
 injection budget that is a share of its single decoder C_tail. When enabled, each
-inbound turn has its subject's filed history queried by the harness without the model
-asking. If history exceeds the injection budget, sort selects under a declared
+inbound turn has its subject's filed history queried by the coordinator loop without the
+model asking. If history exceeds the injection budget, sort selects under a declared
 criterion, such as recency or the current step, and records the selection drop on
 the trace. Place lays the selected history in the next argument. Reason: automatic
 retrieval addresses the failure of a recorded fact not reaching a decision, while
@@ -848,10 +848,10 @@ only through a behaviour row whose action is a named query receiving the noun
 (`state-management-spec-15` section 3). The operator wires either. A verb is a recall
 verb where such a row on the `model_output` side answers it. Neither opens a tool-call
 pair or runs a fixed recall call, on the planning seat's ruling of 2026-12-16 after the
-classifier's retirement. Both add reach and never replace the harness-driven floor when
-enabled. They do not become a correctness guarantee when the operator disables that
-floor. Reason: recall that the loop or the model elects supplements automatic retrieval
-rather than making it depend on remembering to ask. [P1, H5.8]
+classifier's retirement. Both add reach and never replace the floor that the coordinator
+loop drives when enabled. They do not become a correctness guarantee when the operator
+disables that floor. Reason: recall that the loop or the model elects supplements
+automatic retrieval rather than making it depend on remembering to ask. [P1, H5.8]
 
 **READ-4.** Retrieval returns the ordered history, and selection and placement still
 obey the single C_tail and indivisible-return rules. Retrieval does not authorize
@@ -881,11 +881,11 @@ window has an exact address for reminder at the tail. [P1, V3:4]
 
 State management holds the plan, files forward flags, and selects statements by
 condition. Its input seam receives operator plan instructions, permitted initial
-plan output, operator updates, and harness closure events through the trace and
+plan output, operator updates, and coordinator loop closure events through the trace and
 tee. Its read seam returns the next step's instructions and statements conditioned
 on that step. Serve-side sort hands them to place for the next argument. The loop
-and harness own review, enforcement of the plan, and progression. No additional
-primitive or store writer is chartered. [REV4, H1, G2]
+and the coordinator loop own review, enforcement of the plan, and progression. No
+additional primitive or store writer is chartered. [REV4, H1, G2]
 
 **PLAN-1.** The operator supplies a plan, or general steps and an instruction to make
 a plan. The step-by-step plan is filed as STE100, one statement per step, with a
@@ -895,8 +895,8 @@ for the plan representation or stable-ID guarantee is supplied in the return.
 [REV4, H1, H5.5]
 
 **PLAN-2.** A step closes only when it passes the mechanical review setup, tests and
-gate. A model assertion of completion does not close it. The loop and harness own
-the review and fire the next step on closure. State management receives the closure
+gate. A model assertion of completion does not close it. The loop and the coordinator
+loop own the review and fire the next step on closure. State management receives the closure
 as an event on the trace and labels the step closed. It does not judge the work.
 Reason: the return gives the closed label the concrete meaning of passed review.
 [REV4]
@@ -919,8 +919,8 @@ lays the result. [D5, REV4, H5.10]
 **PLAN-5.** The plan is locked. Work that deviates from the plan or does not fit its
 categories is rejected, and the agent returns to the user with what it found and
 asks how to address the break. The agent never edits its own locked plan. The loop
-and harness enforce this boundary under the declared plan. The store holds the
-plan and labels, and does not decide whether work fits the user's purpose. Reason:
+and the coordinator loop enforce this boundary under the declared plan. The store holds
+the plan and labels, and does not decide whether work fits the user's purpose. Reason:
 no separate reason for the locked-plan election is supplied in the return.
 [REV4, H0, H1]
 
@@ -945,9 +945,9 @@ also supplies a mark under MARK-1. [REV4, V3:3, V3:4, A5]
 - The initial plan handoff and point at which the supplied or requested plan becomes
   locked, preserving the distinction between authorized creation and operator-only
   updates. [REV4]
-- The loop and harness seam for mechanical review results, next-step identity, and
-  rejection of work outside the plan. State management receives events and performs
-  declared labeling and selection, with no review authority of its own. [REV4]
+- The loop and the coordinator loop seam for mechanical review results, next-step
+  identity, and rejection of work outside the plan. State management receives events and
+  performs declared labeling and selection, with no review authority of its own. [REV4]
 - Condition matching for step IDs and the selected bundle of step instructions and
   all matching flags passed to place. If that bundle cannot fit C_tail, PLACE-4's
   loud failure governs. No flag truncation or chunking is elected here. [REV4, H5.2,
@@ -986,8 +986,8 @@ supplied. [V3:5]
 **PROMPT-3.** The STE100 system prompt must teach all eight duties below. They are
 elected requirements, including the three additions accepted by B10. Reason: these are
 the model behaviors needed by the filing, retrieval, plan, and compaction contracts.
-Teaching them does not transfer enforcement from the loop and harness to the model.
-[B10, B5, V3:5, H5.5, H5.8, REV4]
+Teaching them does not transfer enforcement from the loop and the coordinator loop to
+the model. [B10, B5, V3:5, H5.5, H5.8, REV4]
 
 | Duty to teach | Governing requirement and source |
 | --- | --- |
@@ -1031,8 +1031,8 @@ valid prefix. [B1, B8, V3:4, H1, G2]
 
 **MARK-1.** The store holds marks for the system prompt, task, each subtask, and each
 plan step. A subtask's mark sits within its task, and a step's closure under PLAN-2
-is a mark. The loop and harness supply closure from mechanical review, not from a
-model claim. Reason: the nested boundaries identify spans at the depth where work
+is a mark. The loop and the coordinator loop supply closure from mechanical review, not
+from a model claim. Reason: the nested boundaries identify spans at the depth where work
 changes and where earlier content must remain addressable. [V3:4, REV4]
 
 **MARK-2.** A cut lands at the end mark of the last unchanged span. It keeps the prefix
@@ -1094,8 +1094,8 @@ placement changes. No identity encoding is elected here. [B8]
 
 ## 13. The renderer: place and the engine boundary
 
-The renderer is hosted in the harness and performs place. Its input contract takes
-selected material, the pinned argument head, the declaration's bounds, and the engine
+The renderer is hosted in the coordinator loop and performs place. Its input contract
+takes selected material, the pinned argument head, the declaration's bounds, and the engine
 facts needed to report valid reuse. Its output contract supplies the complete next
 argument and N to the loop for the engine. It does not select or retain material.
 [H1, H7.2 item 1, P:rulings/per-turn-line, P:walk/rung-6]
@@ -1315,7 +1315,7 @@ laid for it under GATE-1. [H5.9, H6, A1, A2, P1, P3, B1, B2, B5, D1, D2, D6, L1]
 | System-prompt boot read | First | Read and place through the prompt's end mark before the user channel opens |
 | STE100 lookup on every side | First | The lookup over the laid vocabulary where a loop's ask runs it (`state-management-spec-15` section 5), measured lag, and bounded filing waits at cuts |
 | Tool-call pair lifecycle | First | Every opened pair reaches an end |
-| Structured retrieval and harness-driven injection | First | Deployment enable control, injection budget, and declared selection under P1 |
+| Structured retrieval, and injection that the coordinator loop drives | First | Deployment enable control, injection budget, and declared selection under P1 |
 | KV caching | Next | First release proves out |
 | Cut and cache, cut and replace, splice and replace | Next | KV caching exists |
 | Buffer-level suspend and restore | Next | KV caching exists |
@@ -1466,7 +1466,7 @@ on the tee's copy. The following terms are central to this charter.
 | Sort | Reading, labeling, joining, and selecting under a declared criterion |
 | Classifier | The primitive performing sort by plain lookup over the laid vocabulary on every side, `state-management-spec-15` section 5 |
 | Place | Laying the argument head and tail into the argument and reporting N |
-| Renderer | The harness-hosted primitive that performs place |
+| Renderer | The primitive hosted in the coordinator loop that performs place |
 | Trace head | The deployment-tuple record for replay, never tapped or stored |
 | Argument head | The pinned system prompt from state, ending at its mark |
 | System prompt | STE100 content inserted first by the seed and read first at each load, living in state rather than configuration |

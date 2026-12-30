@@ -14,6 +14,8 @@ import errno
 import fcntl
 import fnmatch
 import hashlib
+import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -31,6 +33,7 @@ import tempfile
 import termios
 import threading
 import time
+import types
 import unittest
 import unittest.mock
 
@@ -41,6 +44,28 @@ DEPLOY = Path(__file__).resolve().parent
 BASE_DIGEST = "c" * 64
 BASE_FLAGS = ("--sha256", BASE_DIGEST, "--file-type", "bf16")
 ADMIN_UNITS = ("weaver-admin.socket", "weaver-admin.service")
+# The connectors and their units, in deploy/connectors.sh's order.
+CONNECTORS = ("gate-con", "admin-con")
+CONNECTOR_UNITS = ("weaver-web-admin-con@.service", "weaver-web-gate-con@.service", "weaver-web-gate-con@.path")
+# What a connector's unit never sets, by what each would close
+# (weaver-admin-operator-contract section 2). Any `Limit...=` counts beside them.
+CONNECTOR_UNIT_CLOSERS = {
+    "new privileges": "NoNewPrivileges SystemCallFilter SystemCallArchitectures RestrictAddressFamilies "
+                      "RestrictNamespaces PrivateDevices ProtectKernelTunables ProtectKernelModules ProtectKernelLogs "
+                      "ProtectClock MemoryDenyWriteExecute RestrictRealtime RestrictSUIDSGID DynamicUser LockPersonality",
+    "root's capabilities": "CapabilityBoundingSet SecureBits PrivateUsers",
+    "system calls": "SystemCallLog",
+    "the view of the files": "ProtectSystem ProtectHome ProtectControlGroups ProtectProc ProcSubset ReadOnlyPaths "
+                             "InaccessiblePaths TemporaryFileSystem BindReadOnlyPaths RootDirectory RootImage",
+}
+
+
+def connector_unit_closes(text):
+    """The directives in a unit's TEXT that close what the contract leaves
+    open, in their order. A comment is no directive."""
+    closers = {key for keys in CONNECTOR_UNIT_CLOSERS.values() for key in keys.split()}
+    keys = [l.split("=", 1)[0].strip() for l in text.splitlines() if "=" in l and l.lstrip()[:1] not in "#;"]
+    return [key for key in keys if key in closers or key.startswith("Limit")]
 # The text create-agent.sh's `allows` hands `sh -c` for a look as an account
 # (#577), and the call it makes.
 ACCESS_LOOK = 'if [ "$1" "$2" ]; then printf yes; else printf no; fi'
@@ -1051,11 +1076,11 @@ def account_answer(identity, flag):
     agent's own uid enters neither its state room nor its territory unless
     WALL_OPEN, the member reads not the declaration unless
     DECLARATION_OPEN, the weaver-admin account writes nothing of the territory
-    unless GROUP_WRITES, the runner's account, which holds no group of the
-    agent's, passes nothing of it unless RUNNER_WALL_OPEN, and the admin
+    unless GROUP_WRITES, shell-con's account, which holds no group of the
+    agent's, passes nothing of it unless SHELL_CON_WALL_OPEN, and the admin
     connector's account reads nothing of it. Every other look passes."""
     if identity == 'weaver-m1': return bool(os.environ.get('WALL_OPEN'))
-    if identity == 'weaver-m1-runner': return bool(os.environ.get('RUNNER_WALL_OPEN'))
+    if identity == 'weaver-m1-shellcon': return bool(os.environ.get('SHELL_CON_WALL_OPEN'))
     if identity == 'weaver-m1-state' and flag == '-r': return bool(os.environ.get('DECLARATION_OPEN'))
     if identity == 'weaver-admin' and flag == '-w': return bool(os.environ.get('GROUP_WRITES'))
     if identity == 'weaver-admincon': return False
@@ -1148,11 +1173,11 @@ elif name == 'id':
         # FIXTURE_ACCOUNT_FOR names the one account the stand-in runs as.
         named = os.environ.get('FIXTURE_ACCOUNT_FOR', args[1])
         print(os.environ['FIXTURE_ACCOUNT_UID'] if named == args[1] else '54321')
-    elif args[:1] == ['-u'] and len(args) > 1 and args[1].endswith('-runner'):
-        # A runner account's uid, its folder's project: never the operator's,
+    elif args[:1] == ['-u'] and len(args) > 1 and args[1].endswith('-shellcon'):
+        # A shell-con account's uid, its folder's project: never the operator's,
         # which root mode makes 0 (weaver-admin-Spec section 9), and never the
-        # agent's, so a case tells the runner's project from the agent's.
-        print(os.environ.get('FIXTURE_RUNNER_UID', '23456'))
+        # agent's, so a case tells shell-con's project from the agent's.
+        print(os.environ.get('FIXTURE_SHELL_CON_UID', '23456'))
     else: print(os.environ.get('FIXTURE_UID', '12345'))
 elif name == 'systemctl':
     if args[:1] == ['list-units']:
@@ -1160,8 +1185,10 @@ elif name == 'systemctl':
         # Only the lines whose unit the patterns name, as systemctl lists them.
         import fnmatch
         patterns = [a for a in args[1:] if not a.startswith('-')]
+        # One that a try-restart left failed is not among the active ones.
+        gone = os.environ.get('CONNECTOR_FAILS', '').split() if (root / 'connectors-tried').exists() else []
         print(''.join(line for line in os.environ.get('UNITS', '').splitlines(keepends=True)
-                      if any(fnmatch.fnmatch(line.split()[0], p) for p in patterns)), end='')
+                      if line.split()[0] not in gone and any(fnmatch.fnmatch(line.split()[0], p) for p in patterns)), end='')
         sys.exit(0)
     if args[:1] == ['list-unit-files']:
         # The unit files systemd lists: those standing in the fixture's unit
@@ -1234,11 +1261,18 @@ elif name == 'cargo':
         if os.environ.get('BUILD_FAIL'):
             print('fixture build refusal', file=sys.stderr)
             sys.exit(42)
+        # The connectors' own command, after the agent's.
+        if args[-2:] == ['-p', 'weaver-connectors']:
+            for program in ('gate-con', 'admin-con'):
+                made = target.joinpath('release', program)
+                made.write_text(f"fixture connector {program} {os.environ.get('CONNECTOR_BUILD', 'a')}")
+                if os.environ.get('CARGO_EXECUTABLE'): made.chmod(0o755)
+            sys.exit(0)
         target.joinpath('release').mkdir(parents=True)
         if os.environ.get('MOVE_TREE'): (root / 'tree-moved').touch()
         if os.environ.get('TREE_UNTRACKED'): (root / 'tree-untracked').touch()
         for member in ('worker', 'weaver-admin', 'weaver-gate', 'weaver-spu', 'weaver-state',
-                       'weaver-loop-launch', 'weaver-admin-service', 'weaver-runner'):
+                       'weaver-loop-launch', 'weaver-admin-service', 'weaver-shell-con'):
             target.joinpath('release', member).write_text('fixture artifact ' + member)
             # CARGO_EXECUTABLE stands for a build whose members are programs,
             # as a real build's are.
@@ -1362,6 +1396,10 @@ elif name == 'sudo':
         # try-restart or a restart has run: units stopped by hand.
         if not phase.exists():
             for u in os.environ.get('UNIT_INACTIVE_BEFORE', '').split(): named.setdefault(u, 'inactive')
+        # CONNECTOR_FAILS names connectors that a try-restart leaves failed, as
+        # a new program that exits at once does, until a restart names them.
+        if (root / 'connectors-tried').exists():
+            for u in os.environ.get('CONNECTOR_FAILS', '').split(): named.setdefault(u, 'failed')
         # A unit stopped reads inactive until a start or a restart, whatever
         # it read before the stop.
         stopped = root / 'units-stopped'
@@ -1390,6 +1428,9 @@ elif name == 'sudo':
         # back; a try-restart starts no unit that is not running, as systemd
         # does, so it moves no phase; a stop leaves its units inactive, and a
         # stop of the socket stops the service with it, which Requires= it.
+        tried = root / 'connectors-tried'
+        if rest[0] == 'try-restart' and any('weaver-web-' in a for a in rest): tried.write_text('')
+        if rest[0] == 'restart' and set(os.environ.get('CONNECTOR_FAILS', '').split()) & set(rest): tried.unlink(missing_ok=True)
         if rest[0] in ('start', 'restart', 'stop') and os.environ.get('READ_FAIL') != rest[0]:
             stopped = root / 'units-stopped'
             held = set(stopped.read_text().split()) if stopped.exists() else set()
@@ -1569,9 +1610,11 @@ elif name == 'sudo':
                 elif t.exists() or t.is_symlink(): t.unlink()
         privileged(targets, remove)
     elif op == 'rm':
-        target = pathlib.Path(mapped(rest[-1]))
-        assert target.is_relative_to(root), target
-        privileged([target], lambda: target.unlink(missing_ok=True))
+        # Every name after `--`, as rm takes them, or the last word alone.
+        names = rest[rest.index('--') + 1:] if '--' in rest else rest[-1:]
+        targets = [pathlib.Path(mapped(a)) for a in names]
+        assert targets and all(t.is_relative_to(root) for t in targets), targets
+        privileged(targets, lambda: [t.unlink(missing_ok=True) for t in targets] and None)
     elif op == 'python3' and len(rest) > 1 and rest[0] == '-I' and (rest[1] == '-c' or rest[1].endswith('/carry_set.py')):
         # Root's digest check and root's copy of the set's check
         # (install-carry.sh), on files under the fixture; the checker root
@@ -1888,11 +1931,13 @@ class PlanTests(unittest.TestCase):
                     # folder that stands (deploy/admin-service.sh), both the
                     # fixture's, so no case reads the host's.
                     "WEAVER_UNIT_DIR": str(self.root / "systemd-units"),
+                    # The connectors' folder, the fixture's (deploy/connectors.sh).
+                    "WEAVER_CONNECTOR_BIN": str(self.root / "web" / "bin"),
                     "WEAVER_SYSTEMD_RUN": str(self.root / "run-systemd"),
                     # The settle before the units' is-active check, none here.
                     "WEAVER_ADMIN_SETTLE": "0"}
         (self.root / "run-systemd").mkdir()
-        for name in ("BASH_ENV", "UNIT_STATE", "UNIT_FAILS_AFTER", "UNIT_ACTIVATING_AFTER", "UNIT_INACTIVE_BEFORE", "BEFORE_SILENT", "UNIT_RESTARTS", "RESTARTS_GROW", "GROUP_WITHOUT_USER", "FIXTURE_MOUNT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "DECLARATION_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN", "RUNNER_WALL_OPEN",
+        for name in ("BASH_ENV", "UNIT_STATE", "UNIT_FAILS_AFTER", "UNIT_ACTIVATING_AFTER", "UNIT_INACTIVE_BEFORE", "BEFORE_SILENT", "UNIT_RESTARTS", "RESTARTS_GROW", "CONNECTOR_FAILS", "GROUP_WITHOUT_USER", "FIXTURE_MOUNT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "DECLARATION_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN", "SHELL_CON_WALL_OPEN",
                      "VISUDO_FAIL", "DROP_FAIL", "UUTILS_TEST", "SUDO_VERSION", "TEE_FAIL", "LOADED_AGENTS", "LOADED_LATER", "CONNECTOR_GROUPS", "UNITS", "UNITS_FAIL", "FIXTURE_ACCOUNT_UID",
                      "COLLISION_GROUP", "KEEP_ALIVE", "TRACE_GROUP_AS", "GROUP_WRITES",
                      "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED", "INSTALL_LOOP_ANSWER", "LAY_SCHEMA_ANSWER", "LAY_SCHEMA_BUSY",
@@ -1964,6 +2009,35 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             text = (self.repo / "deploy" / "units" / f"{unit}.in").read_text()
             (units / unit).write_text(text.replace("@BIN_DIR@", str(bin_dir)))
 
+    def connectors(self, build="a"):
+        """The five files of the connectors as this fixture's stack lays them
+        (deploy/connectors.sh), path to bytes, the programs of the cargo
+        double's build BUILD."""
+        folder, units = Path(self.env["WEAVER_CONNECTOR_BIN"]), Path(self.env["WEAVER_UNIT_DIR"])
+        made = {folder / name: f"fixture connector {name} {build}".encode() for name in CONNECTORS}
+        for unit in CONNECTOR_UNITS:
+            text = (self.repo / "deploy" / "units" / f"{unit}.in").read_text()
+            account = "weaver-admincon" if "admin-con@" in unit else "weaver-gatecon"
+            for name, value in (("ACCOUNT", account), ("GROUP", account), ("BINARIES", folder),
+                                ("ADMIN_PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin"),
+                                ("CONFIG_ROOT", "/etc/weaver-web"), ("AGENTS_ROOT", self.config.parent)):
+                text = text.replace(f"@{name}@", str(value))
+            made[units / unit] = text.encode()
+        return made
+
+    def connector_record(self, build="a"):
+        """The stack record's `connectors` for that build."""
+        return "".join(f"{hashlib.sha256(body).hexdigest()} {path}\n" for path, body in self.connectors(build).items())
+
+    def install_connectors(self, build="a"):
+        """Lay them and the record's two keys as an install leaves them."""
+        for path, body in self.connectors(build).items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(body)
+            path.chmod(0o644 if path.suffix else 0o755)
+        (self.stack / "connectors").write_text(self.connector_record(build))
+        (self.stack / "gate-con-binary").write_text(self.env["WEAVER_CONNECTOR_BIN"] + "/gate-con\n")
+
     def install_libraries(self, build):
         """Lay the library directory out as an install of the cargo double's
         engine build BUILD leaves it: the versioned files and their links."""
@@ -1982,8 +2056,8 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def script_env(self, name):
         """The environment a run of the script NAME takes. A create-agent.sh
         run that names no mount stands on the stand-in's plain drive, XFS
-        with no quota, which serves every agent made without --runner (the
-        operator's approval of 2026-12-22); a case that passes --runner names
+        with no quota, which serves every agent made without --shell-con (the
+        operator's approval of 2026-12-22); a case that passes --shell-con names
         a drive that enforces project quotas."""
         return self.env
 
@@ -2095,7 +2169,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         streamed to Weaver Web, which the run never makes, named as such.
         Perturbation: drop the stray relay account or trace group from the
         checks and its case passes the plan."""
-        for collision in ("account", "runner account", "relay account", "trace group", "access group", "gate group",
+        for collision in ("account", "shell-con account", "relay account", "trace group", "access group", "gate group",
                           "agent root", "staged root", "agent's folder", "sudo rule", "territory"):
             with self.subTest(collision=collision):
                 self.env.pop("COLLISION", None)
@@ -2106,7 +2180,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 shutil.rmtree(self.folder, ignore_errors=True)
                 shutil.rmtree(self.root / "m1", ignore_errors=True)
                 if collision == "account": self.env["COLLISION"] = "weaver-m1-state"
-                elif collision == "runner account": self.env["COLLISION"] = "weaver-m1-runner"
+                elif collision == "shell-con account": self.env["COLLISION"] = "weaver-m1-shellcon"
                 elif collision == "relay account": self.env["COLLISION"] = "weaver-m1-relay"
                 elif collision == "trace group": self.env["COLLISION_GROUP"] = "weaver-m1-trace"
                 elif collision == "access group": self.env["COLLISION"] = "weaver-m1-admin"
@@ -2122,8 +2196,8 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 self.assertNotEqual(result.returncode, 0)
                 if collision == "relay account":
                     self.assertIn("the account weaver-m1-relay stands, the relay of an agent laid before", result.stderr)
-                elif collision == "runner account":
-                    self.assertIn("the account weaver-m1-runner already exists", result.stderr)
+                elif collision == "shell-con account":
+                    self.assertIn("the account weaver-m1-shellcon already exists", result.stderr)
                 elif collision == "trace group":
                     self.assertIn("the group weaver-m1-trace stands, the trace group of an agent laid before", result.stderr)
                 else:
@@ -2371,13 +2445,13 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 self.assertNotIn("turn-context", decoder)
 
     def floor_tools(self):
-        """The floor's registered tools and the runner's, read from
+        """The floor's registered tools and shell-con's, read from
         crates/weaver-types/src/config.rs in their order."""
         import re as _re
         source = (DEPLOY.parent / "crates" / "weaver-types" / "src" / "config.rs").read_text()
         names = dict(_re.findall(r'^pub const (\w+_TOOL): &str = "([^"]+)";$', source, _re.M))
         listed = []
-        for constant in ("REGISTERED_TOOLS", "RUNNER_TOOLS"):
+        for constant in ("REGISTERED_TOOLS", "SHELL_CON_TOOLS"):
             found = _re.findall(rf"^pub const {constant}: \[&str; (\d+)\] = \[([^\]]*)\];$", source, _re.M)
             self.assertEqual(len(found), 1, constant)
             count, body = found[0]
@@ -2388,30 +2462,30 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
 
     def name_the_tools_keys(self):
         """The stack record's three keys admin requires where the shell or the
-        runner is elected, as bootstrap-stack.sh writes them, and the files
+        shell-con is elected, as bootstrap-stack.sh writes them, and the files
         they lead to. Answers the files."""
         prefix = self.stack_keys["prefix"]
         files = [Path(prefix) / name for name in (
-            "bin/busybox", "bin/busybox.applets", "bin/weaver-runner", "lib/weaver-runner-python/bin/python3.10",
-            "lib/weaver-runner-python.manifest")]
+            "bin/busybox", "bin/busybox.applets", "bin/weaver-shell-con", "lib/weaver-shell-con-python/bin/python3.10",
+            "lib/weaver-shell-con-python.manifest")]
         for file in files:
             file.parent.mkdir(parents=True, exist_ok=True)
             file.unlink(missing_ok=True)
             file.write_text("fixture\n")
-        for key, value in (("shell-binary", f"{prefix}/bin/busybox"), ("runner-binary", f"{prefix}/bin/weaver-runner"),
-                           ("runner-interpreter", f"{prefix}/lib/weaver-runner-python/bin/python3.10")):
+        for key, value in (("shell-binary", f"{prefix}/bin/busybox"), ("shell-con-binary", f"{prefix}/bin/weaver-shell-con"),
+                           ("python-interpreter", f"{prefix}/lib/weaver-shell-con-python/bin/python3.10")):
             (self.stack / key).write_text(value + "\n")
         return files
 
     def test_the_tool_names_are_the_floors(self):
         """**--tools takes the names the parse registers** (weaver-types-Spec
         section 2): the script's two lists equal the floor's REGISTERED_TOOLS
-        and RUNNER_TOOLS, in their order. Perturbation: add, drop or reorder a
+        and SHELL_CON_TOOLS, in their order. Perturbation: add, drop or reorder a
         name in either list, or register a fourth tool, and this fails."""
-        registered, runner = self.floor_tools()
+        registered, shell_con = self.floor_tools()
         script = (DEPLOY / "create-agent.sh").read_text().splitlines()
-        self.assertEqual([line for line in script if line.startswith(("TOOL_NAMES=", "RUNNER_TOOL_NAMES="))],
-                         [f"TOOL_NAMES=({' '.join(registered)})", f"RUNNER_TOOL_NAMES=({' '.join(runner)})"])
+        self.assertEqual([line for line in script if line.startswith(("TOOL_NAMES=", "SHELL_CON_TOOL_NAMES="))],
+                         [f"TOOL_NAMES=({' '.join(registered)})", f"SHELL_CON_TOOL_NAMES=({' '.join(shell_con)})"])
 
     def test_the_script_writes_the_tool_set_the_floor_parses(self):
         """**--tools writes `tool-set`** (weaver-types-Spec section 2, the
@@ -2420,23 +2494,23 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         created-agent.toml with that set, which weaver-types' own test parses
         with each set. The names are written in the registered order whatever
         order they were given in, no `--tools` writes `tool-set = []`, a TOOLS
-        the environment carries is not the flag, and `--runner` with no runner
-        tool lays the runner and elects nothing. Perturbations: write the
+        the environment carries is not the flag, and `--shell-con` with no shell-con
+        tool lays shell-con and elects nothing. Perturbations: write the
         names as given, read TOOLS from the environment, or change the
         declaration's text without the fixture, and a case fails."""
         import itertools
         self.name_the_tools_keys()
         self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_MOUNT=self.QUOTA_MOUNT, TOOLS="sh")
-        registered, runner = self.floor_tools()
+        registered, shell_con = self.floor_tools()
         fixture = (DEPLOY.parent / "crates" / "weaver-types" / "tests" / "fixtures" / "created-agent.toml").read_text()
         every = 'tool-set = ["sh", "run_python", "write_file"]\n'
         self.assertEqual(fixture.count(every), 1)
-        cases = [((), ()), (("--runner",), ())]
+        cases = [((), ()), (("--shell-con",), ())]
         for size in range(1, len(registered) + 1):
             for tools in itertools.combinations(registered, size):
-                with_runner = ("--runner",) if set(tools) & set(runner) else ()
-                cases.append((("--tools", ",".join(tools), *with_runner), tools))
-        cases.append((("--tools", ",".join(reversed(registered)), "--runner"), tuple(registered)))
+                with_shell_con = ("--shell-con",) if set(tools) & set(shell_con) else ()
+                cases.append((("--tools", ",".join(tools), *with_shell_con), tools))
+        cases.append((("--tools", ",".join(reversed(registered)), "--shell-con"), tuple(registered)))
         for given, tools in cases:
             with self.subTest(given=given):
                 self.reset_made()
@@ -2447,29 +2521,29 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 self.assertEqual(written.replace(str(self.artifact), "/opt/weaver/models/base.gguf"),
                                  fixture.replace(every, line))
                 self.assertIn("tools           " + (" ".join(tools) or "none (no --tools)") + "\n", result.stdout)
-                laid = [c for c in self.calls() if c[:2] == ["sudo", "useradd"] and c[-1] == "weaver-m1-runner"]
-                self.assertEqual(len(laid), 1 if "--runner" in given else 0)
+                laid = [c for c in self.calls() if c[:2] == ["sudo", "useradd"] and c[-1] == "weaver-m1-shellcon"]
+                self.assertEqual(len(laid), 1 if "--shell-con" in given else 0)
 
     def test_a_malformed_tool_list_refuses_before_anything(self):
         """**Each refusal names its fault, in both modes, before any command**:
         no value, an empty list or item, a name the floor does not register, a
         name given twice, a second `--tools`, the same list or an empty first
-        one included, and a runner tool without `--runner`, whose account
+        one included, and a shell-con tool without `--shell-con`, whose account
         and folder every load of it requires (weaver-admin-Spec section 9).
         Perturbations: drop any one check, and its cases run on."""
         cases = [(("--tools",), "--tools needs tool names")]
         for bad in ("", ",", "sh,", ",sh", "sh,,run_python"):
-            cases.append((("--tools", bad, "--runner"), "--tools holds an empty item"))
+            cases.append((("--tools", bad, "--shell-con"), "--tools holds an empty item"))
         for bad, named in (("bash", "bash"), ("sh, run_python", " run_python"), ("sh run_python", "sh run_python"),
                            ("Sh", "Sh"), ("sh,write", "write"), ("sh\n", "sh\n"), ('sh"', 'sh"'), ("*", "*")):
-            cases.append((("--tools", bad, "--runner"), f"--tools names '{named}', which is no registered tool"))
+            cases.append((("--tools", bad, "--shell-con"), f"--tools names '{named}', which is no registered tool"))
         for bad, twice in (("sh,sh", "sh"), ("run_python,sh,run_python", "run_python")):
-            cases.append((("--tools", bad, "--runner"), f"--tools names {twice} twice"))
+            cases.append((("--tools", bad, "--shell-con"), f"--tools names {twice} twice"))
         for bad, named in (("run_python", "run_python"), ("sh,write_file", "write_file"),
                            ("write_file,run_python", "run_python write_file")):
-            cases.append((("--tools", bad), f"--tools names {named}, which the runner answers, so give --runner too"))
+            cases.append((("--tools", bad), f"--tools names {named}, which shell-con answers, so give --shell-con too"))
         for first, second in (("sh", "run_python"), ("sh", "sh"), ("", "sh")):
-            cases.append((("--tools", first, "--runner", "--tools", second),
+            cases.append((("--tools", first, "--shell-con", "--tools", second),
                           f"--tools is given twice, '{first}' and then '{second}'"))
         for given, said in cases:
             for mode in ((), ("--apply",)):
@@ -2554,31 +2628,42 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 self.assertEqual(self.calls(), [])
 
     def test_a_switch_may_repeat(self):
-        """**A repeated switch says what one says**: `--runner`,
+        """**A repeated switch says what one says**: `--shell-con`,
         `--root-operator` (which refuses this uid either way) and `--apply`
         (here with no model, so both runs end at that refusal). Perturbation:
         take a switch out of those the head of the loop passes over, and its
         repeat refuses."""
         self.env["FIXTURE_MOUNT"] = self.QUOTA_MOUNT
-        for switch, run in (("--runner", self.create), ("--root-operator", self.create),
+        for switch, run in (("--shell-con", self.create), ("--root-operator", self.create),
                             ("--apply", lambda *given: self.run_script("create-agent.sh", "m1", *given))):
             with self.subTest(switch=switch):
                 once, again = run(switch), run(switch, switch, switch)
                 self.assertEqual((again.returncode, again.stdout, again.stderr),
                                  (once.returncode, once.stdout, once.stderr))
-                self.assertEqual(once.returncode, 0 if switch == "--runner" else 1, once.stderr)
+                self.assertEqual(once.returncode, 0 if switch == "--shell-con" else 1, once.stderr)
+
+    def test_the_runner_flag_is_retired(self):
+        """**`--runner` refuses naming `--shell-con`**, before anything, with
+        or without `--apply` and given once or twice. Perturbation: drop its
+        arm, and it is an unknown argument."""
+        for given in (("--runner",), ("--runner", "--apply"), ("--runner", "--runner")):
+            with self.subTest(given=given):
+                result = self.create(*given)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("give --shell-con", result.stderr)
+        self.assertEqual(self.calls(), [])
 
     def test_a_tool_the_stack_record_cannot_serve_refuses(self):
         """**A tool whose stack key the record lacks refuses** (weaver-admin-
         Spec section 9): admin requires `shell-binary` where `sh` is elected
-        and the runner's two keys where a runner tool is, so an agent made
+        and shell-con's two keys where a shell-con tool is, so an agent made
         without them would refuse every validate. An agent that elects no tool
         needs none of the three. Perturbation: drop a key from the check, and
         its case plans on."""
         self.env["FIXTURE_MOUNT"] = self.QUOTA_MOUNT
         for key, given in (("shell-binary", ("--tools", "sh")),
-                           ("runner-binary", ("--tools", "run_python", "--runner")),
-                           ("runner-interpreter", ("--tools", "write_file", "--runner"))):
+                           ("shell-con-binary", ("--tools", "run_python", "--shell-con")),
+                           ("python-interpreter", ("--tools", "write_file", "--shell-con"))):
             with self.subTest(key=key):
                 self.name_the_tools_keys()
                 whole = self.create(*given)
@@ -2587,7 +2672,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 result = self.create(*given)
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn(f"names no {key}, so admin would refuse the agent at validate", result.stderr)
-                plain = self.create("--runner")
+                plain = self.create("--shell-con")
                 self.assertEqual(plain.returncode, 0, plain.stderr)
         self.assert_unprivileged()
 
@@ -2618,14 +2703,14 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         """**The record names the interpreter whether or not its tree was
         laid**, so each file the elected tools need is looked at in both
         modes, before any account is made: the shell and its applet list, the
-        runner, its interpreter and the tree's manifest (weaver-admin-Spec
+        shell-con, its interpreter and the tree's manifest (weaver-admin-Spec
         sections 4 and 9). An absent file refuses naming it, and so do a link
         in its place and a file another principal can write, which admin
         refuses. An agent that elects no tool needs none of them.
         Perturbations: drop any one file from the check, admit a link, or
         drop the judgment of who can write it, and its case plans on."""
         self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
-        for at, given in enumerate((("--tools", "sh"),) * 2 + (("--tools", "run_python", "--runner"),) * 3):
+        for at, given in enumerate((("--tools", "sh"),) * 2 + (("--tools", "run_python", "--shell-con"),) * 3):
             for shape, said in (("absent", "is not a regular file on this box"),
                                 ("link", "is not a regular file on this box"),
                                 ("open", "is not held closed by root at")):
@@ -2644,8 +2729,8 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 plain = self.create()
                 self.assertEqual(plain.returncode, 0, plain.stderr)
 
-    def test_the_runners_manifest_is_the_one_admin_judges(self):
-        """**The manifest is read beneath runner-binary's canonical prefix**
+    def test_the_shell_cons_manifest_is_the_one_admin_judges(self):
+        """**The manifest is read beneath shell-con-binary's canonical prefix**
         (weaver-admin-Spec section 9), as admin reads it, so a record whose
         path passes a linked folder is judged by admin's own file, in both
         modes: with the manifest beside the link alone it refuses naming the
@@ -2655,18 +2740,18 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         Perturbations: take the prefix from the path as written, or drop the
         interpreter's check, and a case fails."""
         self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
-        given = ("--tools", "run_python", "--runner")
+        given = ("--tools", "run_python", "--shell-con")
         manifest = self.name_the_tools_keys()[4]
         real = self.root / "real-prefix"
-        interpreter = real / "lib" / "weaver-runner-python" / "bin" / "python3.10"
-        for file in (real / "bin" / "weaver-runner", real / "bin" / "other-runner", interpreter):
+        interpreter = real / "lib" / "weaver-shell-con-python" / "bin" / "python3.10"
+        for file in (real / "bin" / "weaver-shell-con", real / "bin" / "other-shell-con", interpreter):
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text("fixture\n")
         linked = Path(self.stack_keys["prefix"]) / "linked-bin"
         linked.symlink_to(real / "bin")
-        beside = (self.stack / "runner-interpreter").read_text()
-        (self.stack / "runner-binary").write_text(f"{linked}/weaver-runner\n")
-        (self.stack / "runner-interpreter").write_text(f"{interpreter}\n")
+        beside = (self.stack / "python-interpreter").read_text()
+        (self.stack / "shell-con-binary").write_text(f"{linked}/weaver-shell-con\n")
+        (self.stack / "python-interpreter").write_text(f"{interpreter}\n")
         judged = real / "lib" / manifest.name
         for mode in ((), ("--apply",)):
             with self.subTest(mode=mode, manifest="beside the link"):
@@ -2682,15 +2767,15 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 self.reset_made()
                 result = self.create(*mode, *given)
                 self.assertEqual(result.returncode, 0, result.stderr)
-        for binary, python in (("weaver-runner", beside), ("other-runner", f"{interpreter}\n")):
-            (self.stack / "runner-binary").write_text(f"{linked}/{binary}\n")
-            (self.stack / "runner-interpreter").write_text(python)
+        for binary, python in (("weaver-shell-con", beside), ("other-shell-con", f"{interpreter}\n")):
+            (self.stack / "shell-con-binary").write_text(f"{linked}/{binary}\n")
+            (self.stack / "python-interpreter").write_text(python)
             for mode in ((), ("--apply",)):
                 with self.subTest(mode=mode, binary=binary, interpreter=python):
                     self.reset_made()
                     result = self.create(*mode, *given)
                     self.assertEqual(result.returncode, 1, result.stderr)
-                    self.assertIn("beneath the prefix that holds its runner-binary", result.stderr)
+                    self.assertIn("beneath the prefix that holds its shell-con-binary", result.stderr)
                     self.assert_no_provisioning()
 
     def test_a_tools_path_cannot_break_the_refusals_line(self):
@@ -2710,36 +2795,36 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             self.assertEqual(set(re.findall(r"\$\w+|\$\{[^}]*\}", said)) - {"$1", "$key", "$STACK", "${TOOL_SET[*]}"},
                              set(), line)
         self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
-        given = ("--tools", "run_python", "--runner")
+        given = ("--tools", "run_python", "--shell-con")
         self.name_the_tools_keys()
         odd = self.root / "a\nREFUSED: b"
         shown = f"$'{self.root}/a\\nREFUSED: b"
-        binary = odd / "bin" / "weaver-runner"
-        interpreter = odd / "lib" / "weaver-runner-python" / "bin" / "python3.10"
-        manifest = odd / "lib" / "weaver-runner-python.manifest"
+        binary = odd / "bin" / "weaver-shell-con"
+        interpreter = odd / "lib" / "weaver-shell-con-python" / "bin" / "python3.10"
+        manifest = odd / "lib" / "weaver-shell-con-python.manifest"
         elsewhere = self.root / "c\nREFUSED: d" / "python3.10"
         for file in (binary, interpreter, elsewhere):
             file.parent.mkdir(parents=True, exist_ok=True)
             file.write_text("fixture\n")
 
-        def refused(runner, python):
-            (self.stack / "runner-binary").write_text(f"{runner}\n")
-            (self.stack / "runner-interpreter").write_text(f"{python}\n")
+        def refused(shell_con, python):
+            (self.stack / "shell-con-binary").write_text(f"{shell_con}\n")
+            (self.stack / "python-interpreter").write_text(f"{python}\n")
             result = self.create(*given)
             self.assertEqual(result.returncode, 1, result.stderr)
             said = [line for line in result.stderr.splitlines() if line]
             self.assertEqual(len(said), 1, result.stderr)
             return said[0]
-        self.assertIn(f"manifest {shown}/lib/weaver-runner-python.manifest' is not a regular file",
+        self.assertIn(f"manifest {shown}/lib/weaver-shell-con-python.manifest' is not a regular file",
                       refused(binary, interpreter))
         manifest.write_text("fixture\n")
         said = refused(binary, elsewhere)
-        self.assertIn(f"runner-interpreter $'{self.root}/c\\nREFUSED: d/python3.10' is not lib/", said)
-        self.assertIn(f"runner-binary {shown}/bin/weaver-runner' as bin/weaver-runner", said)
-        for runner, python, named in ((odd / "bin" / "none", interpreter, "runner-binary"),
-                                      (binary, odd / "none", "runner-interpreter")):
+        self.assertIn(f"python-interpreter $'{self.root}/c\\nREFUSED: d/python3.10' is not lib/", said)
+        self.assertIn(f"shell-con-binary {shown}/bin/weaver-shell-con' as bin/weaver-shell-con", said)
+        for shell_con, python, named in ((odd / "bin" / "none", interpreter, "shell-con-binary"),
+                                      (binary, odd / "none", "python-interpreter")):
             with self.subTest(absent=named):
-                self.assertIn(f"record's {named} {shown}/", refused(runner, python))
+                self.assertIn(f"record's {named} {shown}/", refused(shell_con, python))
 
     def test_a_malformed_decoder_value_refuses_before_anything(self):
         # **#580**: each value refuses in both modes before any command, as a
@@ -2897,7 +2982,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         result = self.create("--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
         # Without --home-quota the home takes no project and no limit is set,
-        # and without --runner no runner's folder takes one.
+        # and without --shell-con no shell-con's folder takes one.
         self.assertFalse([c for c in self.calls() if c[:2] == ["sudo", "setquota"]])
         self.assertFalse([c for c in self.calls() if c[:2] == ["sudo", "chattr"]], self.calls())
         self.assertIn("home quota      none: no --home-quota, so the home is not capped", result.stdout)
@@ -3303,26 +3388,26 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                     self.assertIn(said, result.stderr)
                     self.assertFalse([c for c in self.calls() if c[0] in ("sudo", "runuser", "as-root")], self.calls())
 
-    def test_an_agent_made_with_runner_lays_its_runner_account_and_folder(self):
-        """**The runner's account and folder** (weaver-gate-runner-contract
+    def test_an_agent_made_with_shell_con_lays_its_shell_con_account_and_folder(self):
+        """**shell-con's account and folder** (weaver-gate-shell-con-contract
         sections 6 and 8, weaver-admin-Spec section 9, the operator's approval
-        of 2026-12-22): an agent made with --runner gets the account
-        weaver-<name>-runner, laid as the member's is, after the member, and
-        the folder <territory>/runner, the runner's, 0700, laid once the
-        territory stands and given the runner's uid as its project and the
+        of 2026-12-22): an agent made with --shell-con gets the account
+        weaver-<name>-shellcon, laid as the member's is, after the member, and
+        the folder <territory>/shell-con, shell-con's, 0700, laid once the
+        territory stands and given shell-con's uid as its project and the
         inherit flag, with no limit set. Perturbations: drop the account, the
         folder, its project or its inherit flag, and its assertion fails."""
         self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
-        result = self.create("--apply", "--runner")
+        result = self.create("--apply", "--shell-con")
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.calls()
-        folder = str(self.decl / "runner")
+        folder = str(self.decl / "shell-con")
         member = calls.index(["sudo", "useradd", "--system", "--shell", "/usr/sbin/nologin", "--no-create-home",
                               "--user-group", "weaver-m1-state"])
-        runner = calls.index(["sudo", "useradd", "--system", "--shell", "/usr/sbin/nologin", "--no-create-home",
-                              "--user-group", "weaver-m1-runner"])
-        self.assertLess(member, runner, "the runner's account after the member's")
-        laid = calls.index(["sudo", "install", "-d", "-o", "weaver-m1-runner", "-g", "weaver-m1-runner",
+        shell_con = calls.index(["sudo", "useradd", "--system", "--shell", "/usr/sbin/nologin", "--no-create-home",
+                              "--user-group", "weaver-m1-shellcon"])
+        self.assertLess(member, shell_con, "shell-con's account after the member's")
+        laid = calls.index(["sudo", "install", "-d", "-o", "weaver-m1-shellcon", "-g", "weaver-m1-shellcon",
                             "-m", "0700", folder])
         territory = [i for i, c in enumerate(calls) if c[:2] == ["sudo", "install"] and c[-1] == str(self.decl)]
         self.assertTrue(territory and territory[0] < laid, calls)
@@ -3331,22 +3416,22 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertLess(laid, project)
         self.assertLess(project, inherit)
         self.assertFalse([c for c in calls if c[:2] == ["sudo", "setquota"]], "no limit is set here")
-        self.assertIn("runner account  weaver-m1-runner    (--runner:", result.stdout)
-        self.assertIn(f"runner folder   {folder}      weaver-m1-runner 0700, project the runner's uid", result.stdout)
-        self.assertIn("the runner's uid cannot pass the territory", result.stdout)
-        self.assertNotIn("no --runner", result.stdout)
+        self.assertIn("shell-con account  weaver-m1-shellcon    (--shell-con:", result.stdout)
+        self.assertIn(f"shell-con folder   {folder}      weaver-m1-shellcon 0700, project shell-con's uid", result.stdout)
+        self.assertIn("shell-con's uid cannot pass the territory", result.stdout)
+        self.assertNotIn("no --shell-con", result.stdout)
 
-    def test_an_agent_made_without_runner_lays_none_of_it_on_a_plain_drive(self):
-        """**Without --runner no part of the runner's is laid, and the drive is
+    def test_an_agent_made_without_shell_con_lays_none_of_it_on_a_plain_drive(self):
+        """**Without --shell-con no part of shell-con's is laid, and the drive is
         not judged for it** (the operator's approval of 2026-12-22): on a
         drive with no project quota, with chattr and repquota off the box and
-        the runner's uid able to pass the territory, the plan and the run
-        each say the agent was made without the runner and both succeed: no
-        runner account, no folder, no chattr, no repquota, no wall check.
+        shell-con's uid able to pass the territory, the plan and the run
+        each say the agent was made without shell-con and both succeed: no
+        shell-con account, no folder, no chattr, no repquota, no wall check.
         Perturbations: lay the account or the folder without the option,
         judge the drive or the wall regardless, or drop either line saying
         which way, and an assertion fails."""
-        self.env.update(ALLOW_APPLY_CHECKS="1", RUNNER_WALL_OPEN="1")
+        self.env.update(ALLOW_APPLY_CHECKS="1", SHELL_CON_WALL_OPEN="1")
         self.env.pop("FIXTURE_MOUNT", None)
         box_path = self.env["PATH"]
         for name in ("chattr", "repquota"): (self.bin / name).rename(self.root / f"aside-{name}")
@@ -3354,46 +3439,46 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             self.env["PATH"] = self.path_without("repquota", self.path_without("chattr", box_path))
             plan = self.create()
             self.assertEqual(plan.returncode, 0, plan.stderr)
-            self.assertIn("runner          none: no --runner, so no runner account or folder; a declaration "
+            self.assertIn("shell-con          none: no --shell-con, so no shell-con account or folder; a declaration "
                           "that elects run_python or write_file refuses at load", plan.stdout)
-            self.assertNotIn("runner account  ", plan.stdout)
-            self.assertNotIn("runner folder   ", plan.stdout)
+            self.assertNotIn("shell-con account  ", plan.stdout)
+            self.assertNotIn("shell-con folder   ", plan.stdout)
             result = self.create("--apply")
         finally:
             self.env["PATH"] = box_path
             for name in ("chattr", "repquota"): (self.root / f"aside-{name}").rename(self.bin / name)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("no runner account or folder: made without --runner", result.stdout)
+        self.assertIn("no shell-con account or folder: made without --shell-con", result.stdout)
         calls = self.calls()
         # The name is looked up, as every reserved name is, and nothing of it
         # is made.
-        self.assertFalse([c for c in calls if "weaver-m1-runner" in c and c[0] != "getent"], calls)
-        self.assertFalse([c for c in calls if c[-1:] == [str(self.decl / "runner")]], calls)
+        self.assertFalse([c for c in calls if "weaver-m1-shellcon" in c and c[0] != "getent"], calls)
+        self.assertFalse([c for c in calls if c[-1:] == [str(self.decl / "shell-con")]], calls)
         self.assertFalse([c for c in calls if c[:2] in (["sudo", "chattr"], ["sudo", "repquota"])], calls)
-        self.assertNotIn("the runner's uid cannot pass the territory", result.stdout)
+        self.assertNotIn("shell-con's uid cannot pass the territory", result.stdout)
         self.assertTrue((self.config / "m1").exists(), "admitted")
 
     def test_a_drive_without_enforced_project_quotas_refuses_the_agent(self):
-        """**The runner's folder needs a drive that enforces project quotas**
-        (weaver-gate-runner-contract section 6): in both modes, before any
+        """**shell-con's folder needs a drive that enforces project quotas**
+        (weaver-gate-shell-con-contract section 6): in both modes, before any
         account or file is made, a drive on another filesystem than ext4 or
         XFS, one not mounted prjquota, an XFS drive that counts project usage
         and enforces no limit (pqnoenforce), and a box without chattr,
         repquota or findmnt refuse, naming the drive or the tool; ext4 and XFS
-        mounted prjquota pass. Each refusal is --runner's alone: the same
+        mounted prjquota pass. Each refusal is --shell-con's alone: the same
         drive and box serve an agent made without it (the operator's approval
         of 2026-12-22). Perturbations: drop the pqnoenforce check, and its
         case runs on; drop the drive's check, and every refusing case runs
-        on; judge the drive without --runner, and the plain runs refuse."""
-        cases = [((), "xfs|rw,noquota|/state", "--runner needs /state to enforce project quotas for the runner's folder, and it is xfs mounted rw,noquota"),
-                 ((), "xfs|rw,pqnoenforce|/state", "--runner needs /state to enforce project quotas for the runner's folder, and it is xfs mounted rw,pqnoenforce"),
+        on; judge the drive without --shell-con, and the plain runs refuse."""
+        cases = [((), "xfs|rw,noquota|/state", "--shell-con needs /state to enforce project quotas for shell-con's folder, and it is xfs mounted rw,noquota"),
+                 ((), "xfs|rw,pqnoenforce|/state", "--shell-con needs /state to enforce project quotas for shell-con's folder, and it is xfs mounted rw,pqnoenforce"),
                  ((), "xfs|rw,prjquota,pqnoenforce|/state", "and it is xfs mounted rw,prjquota,pqnoenforce"),
                  ((), "ext4|rw,relatime,usrquota,grpquota|/state", "and it is ext4 mounted rw,relatime,usrquota,grpquota"),
                  ((), "btrfs|rw,relatime|/state", "ext4 or XFS mounted prjquota, and "),
-                 ((), "tmpfs|rw,prjquota|/state", " is on tmpfs (weaver-gate-runner-contract section 6)")]
+                 ((), "tmpfs|rw,prjquota|/state", " is on tmpfs (weaver-gate-shell-con-contract section 6)")]
         box_path = self.env["PATH"]
         for tool in ("chattr", "repquota", "findmnt"):
-            cases.append(((tool,), self.QUOTA_MOUNT, f"--runner lays the runner's folder under a project quota, which needs {tool} on PATH"))
+            cases.append(((tool,), self.QUOTA_MOUNT, f"--shell-con lays shell-con's folder under a project quota, which needs {tool} on PATH"))
         for absent, mount, said in cases:
             for mode in ((), ("--apply",)):
                 with self.subTest(mount=mount, absent=absent, mode=mode):
@@ -3404,9 +3489,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                         if absent:
                             self.env["PATH"] = self.path_without(absent[0], box_path)
                             self.assertIsNone(shutil.which(absent[0], path=self.env["PATH"]))
-                        result = self.create(*mode, "--runner")
+                        result = self.create(*mode, "--shell-con")
                         # The same drive, and the same box, serve an agent
-                        # made without --runner, which judges neither.
+                        # made without --shell-con, which judges neither.
                         plain = self.create()
                     finally:
                         self.env["PATH"] = box_path
@@ -3418,47 +3503,47 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         for mount in (self.QUOTA_MOUNT, "xfs|rw,relatime,attr2,inode64,prjquota|/state"):
             with self.subTest(passes=mount):
                 self.env["FIXTURE_MOUNT"] = mount
-                result = self.create("--runner")
+                result = self.create("--shell-con")
                 self.assertEqual(result.returncode, 0, result.stderr)
 
-    def test_a_runner_project_the_drive_carries_refuses(self):
-        """**The runner's project must be free on the drive**, as the home's
-        is: a project of the runner's uid the drive already carries with any
+    def test_a_shell_con_project_the_drive_carries_refuses(self):
+        """**shell-con's project must be free on the drive**, as the home's
+        is: a project of shell-con's uid the drive already carries with any
         usage or any limit refuses once the account stands, naming the
-        runner's folder, before the folder is laid; a report that cannot be
-        read refuses too. Perturbation: skip the runner's project check, and
+        shell-con's folder, before the folder is laid; a report that cannot be
+        read refuses too. Perturbation: skip shell-con's project check, and
         the folder is laid on a project in use."""
         self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
         for case, env, said in (
                 ("in use", {"FIXTURE_REPQUOTA": "#23456,ok,ok,8,0,0,,1,0,0,"},
-                 "project 23456, weaver-m1-runner's uid, is already in use on /state (repquota: #23456,ok,ok,8,0,0,,1,0,0,), so the runner's folder cannot take it"),
+                 "project 23456, weaver-m1-shellcon's uid, is already in use on /state (repquota: #23456,ok,ok,8,0,0,,1,0,0,), so shell-con's folder cannot take it"),
                 ("limited", {"FIXTURE_REPQUOTA": "#23456,ok,ok,0,0,1024,,0,0,0,"},
-                 "so the runner's folder cannot take it"),
+                 "so shell-con's folder cannot take it"),
                 ("unread", {"FIXTURE_REPQUOTA_FAILS": "1"},
                  "the project quotas on /state cannot be read (repquota), so whether project 23456 is free is unknown"),
-                # The agent's own uid in use is not the runner's project.
+                # The agent's own uid in use is not shell-con's project.
                 ("the agent's uid", {"FIXTURE_REPQUOTA": "#12345,ok,ok,8,0,0,,1,0,0,"}, None)):
             with self.subTest(case=case):
                 self.reset_made()
                 self.env.pop("FIXTURE_REPQUOTA", None)
                 self.env.pop("FIXTURE_REPQUOTA_FAILS", None)
                 self.env.update(env)
-                result = self.create("--apply", "--runner")
+                result = self.create("--apply", "--shell-con")
                 if said is None:
                     self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn(["sudo", "chattr", "-p", "23456", str(self.decl / "runner")], self.calls())
+                    self.assertIn(["sudo", "chattr", "-p", "23456", str(self.decl / "shell-con")], self.calls())
                     continue
                 self.assertEqual(result.returncode, 1, result.stderr)
                 self.assertIn(said, result.stderr)
                 calls = self.calls()
                 self.assertIn(["sudo", "useradd", "--system", "--shell", "/usr/sbin/nologin", "--no-create-home",
-                               "--user-group", "weaver-m1-runner"], calls)
+                               "--user-group", "weaver-m1-shellcon"], calls)
                 self.assertFalse([c for c in calls if c[:2] == ["sudo", "chattr"]], calls)
         self.env.pop("FIXTURE_REPQUOTA", None)
         self.env.pop("FIXTURE_REPQUOTA_FAILS", None)
 
-    def test_the_runner_keys_are_copied_where_the_stack_names_them(self):
-        """**runner-binary and runner-interpreter are stack keys** (weaver-
+    def test_the_shell_con_keys_are_copied_where_the_stack_names_them(self):
+        """**shell-con-binary and python-interpreter are stack keys** (weaver-
         admin-Spec section 9): where the stack record carries them, the
         agent root takes each as written, and where it carries neither, the
         root names neither, since admin requires them only where the tool-set
@@ -3466,8 +3551,8 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         OPTIONAL_KEYS, and its key is missing from the root."""
         self.env["ALLOW_APPLY_CHECKS"] = "1"
         prefix = self.stack_keys["prefix"]
-        written = {"runner-binary": f"{prefix}/bin/weaver-runner\n",
-                   "runner-interpreter": f"{prefix}/lib/weaver-runner-python/bin/python3.10\n"}
+        written = {"shell-con-binary": f"{prefix}/bin/weaver-shell-con\n",
+                   "python-interpreter": f"{prefix}/lib/weaver-shell-con-python/bin/python3.10\n"}
         result = self.create("--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
         for key in written:
@@ -3480,16 +3565,16 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         for key, value in written.items():
             self.assertEqual((self.config / "m1" / key).read_text(), value, key)
 
-    def test_a_runner_that_can_pass_the_territory_refuses(self):
-        """**The runner's uid cannot pass the territory** (weaver-gate-runner-
-        contract section 6): where the look as the runner's account passes the
+    def test_a_shell_con_that_can_pass_the_territory_refuses(self):
+        """**shell-con's uid cannot pass the territory** (weaver-gate-shell-con-
+        contract section 6): where the look as shell-con's account passes the
         territory, the run refuses naming it, the root staged and not
         admitted. Perturbation: drop the check, and the run admits the
         agent."""
-        self.env.update(ALLOW_APPLY_CHECKS="1", RUNNER_WALL_OPEN="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
-        result = self.create("--apply", "--runner")
+        self.env.update(ALLOW_APPLY_CHECKS="1", SHELL_CON_WALL_OPEN="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
+        result = self.create("--apply", "--shell-con")
         self.assertEqual(result.returncode, 1, result.stderr)
-        self.assertIn("THE RUNNER'S UID CAN PASS THE TERRITORY", result.stderr)
+        self.assertIn("SHELL-CON'S UID CAN PASS THE TERRITORY", result.stderr)
         self.assertFalse((self.config / "m1").exists(), "not admitted")
 
     def test_the_rendered_declaration_is_toml_before_anything_is_made(self):
@@ -3752,7 +3837,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
 
     def install_gate_con(self, template=True):
         """The stack record naming gate-con's binary, as bootstrap-stack.sh
-        writes it from --gate-con, and Weaver Web's `.path` template laid in
+        writes it, and the connector's `.path` template laid in
         the units folder where TEMPLATE. Answers the binary's path."""
         # A root-owned file written by no group or other, as the gate lines
         # and gate_con_refusal take it; the fixture never runs it.
@@ -3814,7 +3899,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def test_a_gate_con_binary_out_of_the_gate_lines_shape_is_refused(self):
         # The stack record's gate-con-binary is judged again at the plan
         # (deploy/admin-service.sh's gate_con_refusal), since the file may
-        # have changed since --gate-con: one the suite's own uid owns is
+        # have changed since the install: one the suite's own uid owns is
         # refused before anything is made. Perturbation: drop the judgment,
         # and the plan runs.
         self.install_gate_con()
@@ -4812,10 +4897,23 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         fn = fn[:fn.index("\n}\n") + 3]
         for name, admitted in (("adminx", False), ("stack", False), ("admin", False), ("xadmin", True), ("stacks", True),
                                ("m1-gate", False), ("m1-gates", True), ("gate", True),
-                               ("m1-runner", False), ("m1-runners", True), ("runner", True)):
+                               ("m1-shellcon", False), ("m1-shellcons", True), ("shellcon", True), ("m1-runner", True)):
             with self.subTest(agent_name_ok=name):
                 run = subprocess.run(["bash", "-c", fn + 'agent_name_ok "$1"', "x", name], capture_output=True)
                 self.assertEqual(run.returncode == 0, admitted, name)
+
+    def test_the_longest_agent_name_gives_account_names_linux_takes(self):
+        """**Every account and group of the longest agent name has at most the
+        32 characters that Linux takes** (weaver-gate-shell-con-contract section
+        8). Perturbation: spell the ending `-shell-con`, and it has 33."""
+        script = (DEPLOY / "create-agent.sh").read_text()
+        most = re.search(r'\[\[ "\$NAME" =~ \^\[a-z\]\[a-z0-9\]\{1,(\d+)\}\$ \]\]', script)
+        self.assertIsNotNone(most, "the name's bound is not where this test reads it")
+        endings = sorted(set(re.findall(r'weaver-\$NAME(-[a-z][a-z-]*)', script)))
+        self.assertTrue([e for e in endings if e.startswith("-shell")], endings)
+        for ending in endings:
+            with self.subTest(ending=ending):
+                self.assertLessEqual(len("weaver-") + 1 + int(most[1]) + len(ending), 32)
 
     def test_the_declaration_directory_flag_is_retired(self):
         # The operator's ruling of 2026-10-07 on #1: the declaration lives in
@@ -6484,6 +6582,7 @@ esac
         # The service's unit is the one with the bin folder put in, so it
         # reads unchanged only where the plan renders the template.
         self.install_units(installed)
+        self.install_connectors()
         shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
         result = self.run_script("update-stack.sh")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -6624,10 +6723,13 @@ esac
                                              "weaver-admincon": "weaver-admincon:x:991:991::/:/usr/sbin/nologin"})
         units = Path(self.env["WEAVER_UNIT_DIR"])
         self.install_units(self.root / "installed")
+        self.install_connectors()
         result = self.run_script("update-stack.sh", "--install")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = self.calls()
         self.assertIn(["sudo", "systemctl", "try-restart", "weaver-admin.service"], calls)
+        # Connectors that did not change are not restarted either.
+        self.assertFalse([c for c in calls if c[:3] == ["sudo", "systemctl", "try-restart"] and any("weaver-web" in a for a in c)], calls)
         self.assertFalse([c for c in calls if c[:3] == ["sudo", "systemctl", "try-restart"] and "weaver-admin.socket" in c], calls)
         self.assertFalse([c for c in calls if c[:2] == ["sudo", "mv"] and str(units) in " ".join(c)], calls)
 
@@ -7074,10 +7176,14 @@ esac
         self.assertEqual([build[i + 1] for i, word in enumerate(build) if word == "--exclude"],
                          ["weaver-link", "weaver-connectors"])
         self.assertIn("weaver-spu/cuda", build[-1])
-        # The eight members, the runner among them, the shell's busybox and
+        # They are built by a command of their own, which names no other.
+        own = [c for c in self.calls() if c[:2] == ["cargo", "build"]][1]
+        self.assertEqual(own, ["cargo", "build", "--release", "--locked", "-p", "weaver-connectors"])
+        # The eight members, shell-con among them, the shell's busybox and
         # applet list (#29), the loop runner's two files, the grant and its
-        # pycache folder, and the admin service's two units.
-        self.assertEqual(result.stdout.count("NEW"), 16)
+        # pycache folder, the admin service's two units, and the connectors'
+        # two programs and three units.
+        self.assertEqual(result.stdout.count("NEW"), 21)
         for shell_file in ("busybox ", "busybox.applets "):
             self.assertIn("  " + shell_file, result.stdout)
         self.assertIn("plan only. rerun with --install", result.stdout)
@@ -7085,7 +7191,7 @@ esac
         # The lock's id of the engine's package, for the build's messages
         # (the library step).
         cargo_actions = [c[1] for c in self.calls() if c[0] == "cargo"]
-        self.assertEqual(cargo_actions, ["metadata", "test", "build", "pkgid"])
+        self.assertEqual(cargo_actions, ["metadata", "test", "build", "build", "pkgid"])
 
     def test_stack_test_step_selects_no_package_that_left(self):
         # #33: weaver-analysis left the workspace and cargo refuses a package
@@ -7200,6 +7306,7 @@ esac
         # has no unit of the old layout and the plan goes on. Perturbation: drop
         # the sd_booted mark's check, and the failed look refuses the run.
         (self.root / "run" / "systemd" / "system").rmdir()
+        self.env["WEAVER_SYSTEMD_RUN"] = str(self.root / "run" / "systemd" / "system")
         self.env["UNITS_FAIL"] = "1"
         result = self.run_script("update-stack.sh")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -7501,6 +7608,8 @@ esac
             elif name in ADMIN_UNITS:
                 self.assertIn("the weaver-admin service's units", line)
                 self.assertIn(name, line)
+            elif name in CONNECTOR_UNITS:
+                self.assertRegex(line, r"the connectors \([^)]*, and their units\)")
             elif name.startswith("weaver-loop/") or name == "weaver-loop-pycache":
                 self.assertIn("the loop runner", line)
                 self.assertIn("pycache" if name == "weaver-loop-pycache" else name.removeprefix("weaver-loop/"), line)
@@ -7508,7 +7617,7 @@ esac
                 self.assertIn(name, named)
         bootstrap = (self.repo / "deploy" / "bootstrap-stack.sh").read_text()
         planned, = [l for l in bootstrap.splitlines() if l.lstrip().startswith('plan "will install')]
-        for variable in ("$MEMBERS", "$SHELL_FILES", "$LOOP_FILES", "$ADMIN_UNITS", "$LIB_GLOBS"):
+        for variable in ("$MEMBERS", "$SHELL_FILES", "$LOOP_FILES", "$ADMIN_UNITS", "$LIB_GLOBS", "$CONNECTOR_PROGRAMS"):
             self.assertIn(variable, planned)
         self.assertIn('SHELL_FILES="busybox busybox.applets"', bootstrap)
         redeploy = re.sub(r"\s+", " ", (DEPLOY / "REDEPLOY.md").read_text())
@@ -7625,14 +7734,14 @@ esac
                     self.assertIn("  admin: weaver-admin: the cause", ran.stderr)
 
     def test_gate_con_refusal_judges_the_binary_as_the_gate_lines_do(self):
-        """**--gate-con names a file root's alone** (weaver-admin-Spec
+        """**The stack record's gate-con is a file root's alone** (weaver-admin-Spec
         section 4, deploy/admin-service.sh's gate_con_refusal): a relative
         path, a link, a path naming no regular file, and a file the suite's
         own uid owns are refused, each by its reason; a root-owned file
         written by no group or other is taken, and so is a path outside
         printable ASCII or ending in a space, which the tuple's reader or the
-        trimming readers would read as another (#705's review). Both stack
-        scripts refuse with it before anything else. Perturbation: drop any
+        trimming readers would read as another (#705's review).
+        create-agent.sh refuses with it. Perturbation: drop any
         check, and its case is taken."""
         root_owned = next(p for p in ("/usr/bin/env", "/bin/sh") if os.stat(p).st_uid == 0
                           and os.stat(p).st_mode & 0o022 == 0 and not os.path.islink(p))
@@ -7690,36 +7799,130 @@ esac
                     self.assertEqual(ran.stdout, "")
                 else:
                     self.assertIn(f"{parent} above {root_owned} is not root's alone", ran.stdout)
-        for script in ("bootstrap-stack.sh", "update-stack.sh"):
-            text = (DEPLOY / script).read_text()
-            self.assertIn('refusal=$(gate_con_refusal "$GATE_CON")', text, script)
-            self.assertLess(text.index('refusal=$(gate_con_refusal "$GATE_CON")'), text.index('say "plan"'), script)
-        result = self.bootstrap("--gate-con", "relative/gate-con")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("--gate-con takes an absolute path", result.stderr)
-        # **An empty --gate-con is refused, never read as no option**
-        # (#705's review): each script tracks that the option was given.
-        # Perturbation: guard the refusal on the value again, and the empty
-        # one passes.
-        result = self.bootstrap("--gate-con", "")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("--gate-con takes an absolute path of one line: ''", result.stderr)
-        for script in ("bootstrap-stack.sh", "update-stack.sh"):
-            text = (DEPLOY / script).read_text()
-            self.assertIn('if [ "$GATE_CON_GIVEN" = 1 ]; then\n  refusal=$(gate_con_refusal "$GATE_CON")', text, script)
-            self.assertIn("GATE_CON=$2; GATE_CON_GIVEN=1; shift 2 ;;", text, script)
 
-    def test_bootstrap_writes_gate_cons_key_and_hands_it_to_the_tuple(self):
-        """**bootstrap-stack.sh writes gate-con-binary from --gate-con** and
-        hands the record's value to the install tuple, after the stack's
-        other keys (weaver-admin-Spec section 4). Perturbation: drop the
-        write or the tuple's argument, and the order fails."""
+    def test_no_script_takes_a_connector_from_elsewhere(self):
+        """**The two connectors have one origin**, the commit the stack is
+        built from, and no script takes an option that names another copy (the
+        planning seat's answer of 2026-12-29). Perturbation: keep `--gate-con`
+        in any of the three, and it is taken."""
+        for script, args in (("bootstrap-stack.sh", ()), ("update-stack.sh", ()), ("install-carry.sh", ("set", "0" * 64))):
+            with self.subTest(script=script):
+                result = self.run_script(script, *args, "--gate-con", "/usr/bin/env")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("unknown argument", result.stderr)
+                self.assertNotIn("--gate-con", (DEPLOY / script).read_text())
+
+    def test_bootstrap_lays_the_connectors_and_records_them(self):
+        """**bootstrap-stack.sh judges what stands at the plan**, before its
+        first sudo, writes the record's two keys, then lays the programs, so a
+        run that ends part way leaves no file that decommission.sh does not
+        know, and lays the units last. Perturbation: judge after the
+        credential, drop a key, or lay before the record, and the order
+        fails."""
         text = (DEPLOY / "bootstrap-stack.sh").read_text()
-        write = '[ -z "$GATE_CON" ] || w gate-con-binary "$GATE_CON"'
-        self.assertIn(write, text)
-        self.assertLess(text.index("w agent-directory"), text.index(write))
-        self.assertLess(text.index(write), text.index('GATE_CON_RECORDED=$(cat -- "$STACK/gate-con-binary")'))
-        self.assertIn('"$LOOP_DIR" "$GATE_CON_RECORDED")', text)
+        at = [text.index(s) for s in (
+            'connector_judge "$CONNECTOR_FILES" "" || die "$CONNECTOR_WHY"', "sudo -n true 2>/dev/null",
+            "w agent-directory", 'w gate-con-binary "$CONNECTOR_BIN/gate-con"',
+            'sudo tee "$STACK/$CONNECTOR_RECORD"', 'lay_connectors "$BUILT" "$REPO/deploy/units" "$p" || die',
+            'connectors_stand "$CONNECTOR_FILES" "$CONNECTOR_BIN"',
+            "# The connectors' units, laid and neither enabled nor started", "enable_admin_service $ADMIN_UNITS",
+            '"$LOOP_DIR" "$CONNECTOR_BIN")')]
+        self.assertEqual(at, sorted(at))
+
+    def test_the_connectors_units_keep_weaver_webs_lines_and_are_filled_in(self):
+        """**Every line that systemd reads in the three templates is Weaver
+        Web's**, at the commit the connectors came from, by the digest of the
+        lines that are no comment. The comments are this repository's. The
+        rendered ones hold no parameter. Perturbation: change a directive of a
+        template, or fill one parameter less, and this fails."""
+        digests = {"weaver-web-admin-con@.service": "7279a902817a7ab673e42dc16503d5e5e8a16f50d9b31a1d53c975a86491be67",
+                   "weaver-web-gate-con@.service": "b96ff98969932ac93c4aa114cc51bacad3c7c692e2493a564fe89d9fce9270a6",
+                   "weaver-web-gate-con@.path": "afc5570f4639bb6b9cd03d5dd6b50e1c06da2f811189ee282b4efc8474eae0a3"}
+        self.assertEqual(sorted(digests), sorted(CONNECTOR_UNITS))
+        wanted = self.connectors()
+        for unit, digest in digests.items():
+            with self.subTest(unit=unit):
+                body = (DEPLOY / "units" / f"{unit}.in").read_text()
+                self.assertNotIn("weaver-web-stage", body)
+                read = "".join(l for l in body.splitlines(True) if not l.startswith("#"))
+                self.assertEqual(hashlib.sha256(read.encode()).hexdigest(), digest)
+                rendered = self.rendered_connector_unit(unit)
+                self.assertEqual(rendered.encode(), wanted[Path(self.env["WEAVER_UNIT_DIR"]) / unit])
+                live = [l for l in rendered.splitlines() if not l.startswith("#")]
+                self.assertEqual([l for l in live if re.search("@[A-Z_]+@", l)], [])
+        odd = self.root / "odd-units"
+        odd.mkdir()
+        (odd / "weaver-web-gate-con@.path.in").write_text("# @OF_A_COMMENT@\n[Path]\nPathExists=@NEW_ONE@/x\n")
+        ran = subprocess.run(["bash", "-c", 'source "$1/admin-service.sh"; source "$1/connectors.sh"; '
+                              'render_connector_unit "$2" weaver-web-gate-con@.path', "x", str(DEPLOY), str(odd)],
+                             text=True, capture_output=True, timeout=60)
+        self.assertEqual((ran.returncode, ran.stdout), (1, ""), ran.stderr)
+        self.assertIn("holds a parameter that deploy/connectors.sh does not fill", ran.stderr)
+
+    def rendered_connector_unit(self, unit):
+        """UNIT as deploy/connectors.sh fills it in."""
+        ran = subprocess.run(["bash", "-c", 'source "$1/admin-service.sh"; source "$1/connectors.sh"; '
+                              'render_connector_unit "$1/units" "$2"', "x", str(DEPLOY), unit],
+                             env={k: v for k, v in self.env.items() if k != "BASH_ENV"},
+                             text=True, capture_output=True, timeout=60)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        return ran.stdout
+
+    def test_the_connectors_units_close_nothing_the_operator_contract_leaves_open(self):
+        """**What `weaver-admin-operator-contract` section 2 says the invoker
+        leaves open stays open**: new privileges, root's capabilities, system
+        calls, the view of the files, and the resource limits. sudo gains no
+        root under a unit that closes the first, and a limit passes through
+        to the agent. The list came with the units from Weaver Web. Each group
+        is planted once, so the reader is seen to find it, and a commented
+        line is no directive. Perturbation: add `ProtectSystem=strict` or
+        `LimitNOFILE=1024` to a template, and this fails."""
+        for unit in CONNECTOR_UNITS:
+            text = self.rendered_connector_unit(unit)
+            self.assertEqual(connector_unit_closes(text), [], unit)
+            if not unit.endswith(".service"):
+                continue
+            for plant in ("NoNewPrivileges=yes", "RestrictAddressFamilies=AF_INET", "CapabilityBoundingSet=CAP_NET_RAW",
+                          "SystemCallLog=@privileged", "ProtectSystem=strict", "LimitNOFILE=1024", "LimitCORE = 0"):
+                with self.subTest(unit=unit, plant=plant):
+                    key = re.match(r"\w+", plant).group(0)
+                    put = lambda line: text.replace("[Service]\n", f"[Service]\n{line}\n")
+                    self.assertEqual(connector_unit_closes(put(plant)), [key])
+                    self.assertEqual(connector_unit_closes(put("# " + plant)), [])
+
+    def test_the_connectors_units_read_a_dashed_agents_name_as_written(self):
+        """**A unit is enabled by the agent's name as written**, and `%i` gives
+        that name. `%I` turns a dash into a slash, so `my-agent` would read
+        the folder `my/agent`. The four paths that name the agent are the ones
+        its files stand at. Perturbation: read one of them through `%I`, and
+        this fails."""
+        gate = f"{self.config.parent}/my-agent/gate/gate-con.toml"
+        read = []
+        for unit in CONNECTOR_UNITS:
+            text = self.rendered_connector_unit(unit)
+            self.assertNotIn("%I", text, unit)
+            live = [l for l in text.splitlines() if not l.startswith("#")]
+            read += [w.replace("%i", "my-agent") for l in live for w in re.split("[ =]", l) if w.startswith("/") and "%i" in w]
+        self.assertEqual(sorted(read), sorted(["/etc/weaver-web/connectors/my-agent/admin/admin-con.toml"] + [gate] * 3))
+
+    def test_gate_cons_path_unit_starts_its_service_when_its_config_appears(self):
+        """**gate-con starts when the loop's install lays its config, and not
+        before**: the path unit's `PathExists=`, the service's
+        `ConditionPathExists=` and its `--config` read one and the same path,
+        so the file that starts the service is the one it reads, and a start
+        with no config is skipped and not failed. Perturbation: point one of
+        the three at another file, drop the condition, or name another unit
+        in `Unit=`, and this fails."""
+        path = self.rendered_connector_unit("weaver-web-gate-con@.path").splitlines()
+        service = self.rendered_connector_unit("weaver-web-gate-con@.service").splitlines()
+        config = f"{self.config.parent}/%i/gate/gate-con.toml"
+        only = lambda lines, key: [l for l in lines if l.startswith(key + "=")]
+        self.assertEqual(only(path, "PathExists"), [f"PathExists={config}"])
+        self.assertEqual(only(service, "ConditionPathExists"), [f"ConditionPathExists={config}"])
+        self.assertEqual(only(service, "ExecStart"),
+                         [f"ExecStart={self.env['WEAVER_CONNECTOR_BIN']}/gate-con --config {config}"])
+        self.assertEqual(only(path, "Unit"), ["Unit=weaver-web-gate-con@%i.service"])
+        self.assertEqual(only(path, "WantedBy"), ["WantedBy=multi-user.target"])
 
     def test_bootstrap_writes_the_models_root_from_its_option(self):
         """**bootstrap-stack.sh writes models-root from --models-root**,
@@ -7779,7 +7982,8 @@ esac
         lines = text.splitlines()
         step = "\n".join(lines[lines.index('say "stack record"'):
                                 lines.index('sudo install -d -o root -g root -m 0755 "$ADMIN_BASE"')])
-        stand_in = ('set -euo pipefail\nsay() { :; }\nplan() { :; }\n'
+        # The step lays the connectors too, which has tests of its own: none here.
+        stand_in = ('set -euo pipefail\nsay() { :; }\nplan() { :; }\nCONNECTOR_LAY=()\nconnectors_stand() { :; }\nconnectors_adopted_said() { :; }\n'
                     'sudo() { if [ "$1" = install ]; then shift; local a=(); while [ $# -gt 0 ]; do '
                     'case $1 in -o|-g) shift 2 ;; *) a+=("$1"); shift ;; esac; done; install "${a[@]}"; '
                     'else "$@"; fi; }\n')
@@ -7788,17 +7992,22 @@ esac
                 stack = self.root / f"stack-step-{bool(models_root)}"
                 ran = subprocess.run(["bash", "-c", stand_in + step],
                                      env={**self.env, "STACK": str(stack), "PREFIX": "/opt/weaver",
-                                          "AGENT_DIR": "/var/lib/weaver-agent", "GATE_CON": "",
+                                          "AGENT_DIR": "/var/lib/weaver-agent",
+                                          "CONNECTOR_BIN": "/opt/weaver-web/bin", "CONNECTOR_RECORD": "connectors",
+                                          "ADMIN_UNIT_DIR": "/etc/systemd/system", "CONNECTOR_FILES": "aa /x\nbb /y",
                                           "MODELS_ROOT": models_root},
                                      text=True, capture_output=True, timeout=60)
                 self.assertEqual(ran.returncode, 0, ran.stderr)
                 self.assertEqual((stack / "agent-directory").read_text(), "/var/lib/weaver-agent\n")
-                # The runner's two keys (weaver-admin-Spec section 9), each of
+                self.assertEqual((stack / "gate-con-binary").read_text(), "/opt/weaver-web/bin/gate-con\n")
+                self.assertEqual((stack / "connectors").read_text(), "aa /x\nbb /y\n")
+                self.assertEqual((stack / "connectors").stat().st_mode & 0o777, 0o644)
+                # shell-con's two keys (weaver-admin-Spec section 9), each of
                 # the shape admin's inventory compares, under the prefix.
-                self.assertEqual((stack / "runner-binary").read_text(), "/opt/weaver/bin/weaver-runner\n")
-                self.assertEqual((stack / "runner-interpreter").read_text(),
-                                 "/opt/weaver/lib/weaver-runner-python/bin/python3.10\n")
-                for key in ("runner-binary", "runner-interpreter"):
+                self.assertEqual((stack / "shell-con-binary").read_text(), "/opt/weaver/bin/weaver-shell-con\n")
+                self.assertEqual((stack / "python-interpreter").read_text(),
+                                 "/opt/weaver/lib/weaver-shell-con-python/bin/python3.10\n")
+                for key in ("shell-con-binary", "python-interpreter"):
                     self.assertEqual((stack / key).stat().st_mode & 0o777, 0o644, key)
                 if models_root:
                     self.assertEqual((stack / "models-root").read_text(), models_root + "\n")
@@ -7806,7 +8015,7 @@ esac
                 else:
                     self.assertFalse((stack / "models-root").exists())
 
-    def test_a_rollback_puts_back_the_gate_con_key_its_run_wrote(self):
+    def test_a_rollback_puts_back_the_connectors_keys_its_run_wrote(self):
         """**A rolled-back run leaves the stack record's gate-con-binary as
         it found it**: restore() writes back the value it replaced, removes
         one it added, and leaves a key it did not write. Perturbation: drop
@@ -7826,12 +8035,13 @@ esac
                                       (0, "", "/new/gate-con\n")):
             with self.subTest(written=written, prior=prior):
                 (stack / "gate-con-binary").write_text("/new/gate-con\n")
-                ran = subprocess.run(["bash", "-c", f"GATE_KEY_WRITTEN={written}\nGATE_KEY_PRIOR={shlex.quote(prior)}\n"
+                ran = subprocess.run(["bash", "-c", "declare -A CONNECTOR_KEY_PRIOR=([gate-con-binary]=" + shlex.quote(prior) + ")\n"
+                                      + "CONNECTOR_KEYS_WRITTEN=(" + "gate-con-binary" * written + ")\n"
                                       + program], env=env, text=True, capture_output=True, timeout=60)
                 key = stack / "gate-con-binary"
                 self.assertEqual(key.read_text() if key.exists() else None, after, ran.stderr)
         # A run that wrote only the key still restores (the exit trap's guard).
-        self.assertIn('|| [ "$GATE_KEY_WRITTEN" -eq 1 ] || [ ${#LOOPS_MOVED[@]} -gt 0 ]; }; then', text)
+        self.assertIn('|| [ ${#CONNECTOR_KEYS_WRITTEN[@]} -gt 0 ] || [ ${#LOOPS_MOVED[@]} -gt 0 ]; }; then', text)
 
     def test_a_rollback_removes_the_shell_key_its_run_wrote(self):
         """**A rolled-back run leaves no stack record naming a busybox the
@@ -8512,17 +8722,17 @@ esac
         self.assertTrue([c for c in calls if c[:2] == ["sudo", "tee"] and c[-1].endswith("/shell-binary")],
                         calls)
 
-    def test_stack_installs_the_runner_and_names_it_in_the_record(self):
-        """**The update installs the runner beside the members and names it
+    def test_stack_installs_the_shell_con_and_names_it_in_the_record(self):
+        """**The update installs shell-con beside the members and names it
         and the interpreter in the stack record** (weaver-admin-Spec section
-        9): weaver-runner goes in at 0755, and a record without the runner's
-        keys gains runner-binary, the member's path, and runner-interpreter,
+        9): weaver-shell-con goes in at 0755, and a record without shell-con's
+        keys gains shell-con-binary, the member's path, and python-interpreter,
         under the record's prefix; a record that names them is left as it is.
         The keys are written only where they agree as admin judges them
         (review of #882): the fixture's own record, whose worker stands
         outside <prefix>/bin, gains neither and the run says why, and a
         record whose worker stands in <prefix>/bin gains both, the binary's
-        naming the file the run installed. Perturbations: drop weaver-runner
+        naming the file the run installed. Perturbations: drop weaver-shell-con
         from MEMBERS, or either key's write, or the agreement check, and its
         assertion fails."""
         shutil.rmtree(self.config / "existing")
@@ -8535,13 +8745,13 @@ esac
         result = self.run_script("update-stack.sh", "--install")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = self.calls()
-        runner = [c for c in calls if c[:2] == ["sudo", "install"] and c[-1].endswith("/weaver-runner")]
-        self.assertTrue(runner and "0755" in runner[0], calls)
+        shell_con = [c for c in calls if c[:2] == ["sudo", "install"] and c[-1].endswith("/weaver-shell-con")]
+        self.assertTrue(shell_con and "0755" in shell_con[0], calls)
         prefix = self.stack_keys["prefix"]
         outside = os.path.dirname(self.stack_keys["worker-binary"])
         self.assertNotEqual(outside, f"{prefix}/bin")
-        self.assertEqual(runner[0][-1], f"{outside}/weaver-runner", calls)
-        for key in ("runner-binary", "runner-interpreter"):
+        self.assertEqual(shell_con[0][-1], f"{outside}/weaver-shell-con", calls)
+        for key in ("shell-con-binary", "python-interpreter"):
             self.assertIn(f"the stack record gains no {key}: its worker-binary lies in {outside}, not {prefix}/bin",
                           result.stdout)
             self.assertFalse((self.stack / key).exists(), key)
@@ -8553,17 +8763,17 @@ esac
         result = self.run_script("update-stack.sh", "--install")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = self.calls()
-        runner = [c for c in calls if c[:2] == ["sudo", "install"] and c[-1].endswith("/weaver-runner")]
-        self.assertEqual(runner[0][-1] if runner else None, f"{prefix}/bin/weaver-runner", calls)
-        self.assertNotIn("the stack record gains no runner-", result.stdout)
-        for key, value in (("runner-binary", f"{prefix}/bin/weaver-runner"),
-                           ("runner-interpreter", f"{prefix}/lib/weaver-runner-python/bin/python3.10")):
+        shell_con = [c for c in calls if c[:2] == ["sudo", "install"] and c[-1].endswith("/weaver-shell-con")]
+        self.assertEqual(shell_con[0][-1] if shell_con else None, f"{prefix}/bin/weaver-shell-con", calls)
+        self.assertNotIn("the stack record gains no shell-con-", result.stdout)
+        for key, value in (("shell-con-binary", f"{prefix}/bin/weaver-shell-con"),
+                           ("python-interpreter", f"{prefix}/lib/weaver-shell-con-python/bin/python3.10")):
             self.assertIn(f"the stack record gains {key} = {value}", result.stdout)
             self.assertEqual((self.stack / key).read_text(), value + "\n", key)
         shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
         result = self.run_script("update-stack.sh", "--install")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertNotIn("the stack record gains runner-", result.stdout)
+        self.assertNotIn("the stack record gains shell-con-", result.stdout)
 
     def engine_digest(self, stem, build):
         return hashlib.sha256(f"fixture {stem} {build}".encode()).hexdigest()[:12]
@@ -8600,19 +8810,20 @@ esac
         self.install_libraries("a")
         installed = self.root / "installed"
         for member in ("worker", "weaver-admin", "weaver-gate", "weaver-spu", "weaver-state",
-                       "weaver-loop-launch", "weaver-admin-service", "weaver-runner"):
+                       "weaver-loop-launch", "weaver-admin-service", "weaver-shell-con"):
             installed.joinpath(member).write_text("fixture artifact " + member)
         installed.joinpath("busybox").write_text("fixture busybox")
         installed.joinpath("busybox.applets").write_text("ls\ncat\n")
         self.install_loop(installed)
         self.install_units(installed)
+        self.install_connectors()
         shutil.rmtree(self.root / 'target with "quotes"')
         self.env["ENGINE_BUILD"] = "a"
         result = self.run_script("update-stack.sh")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(f"  {'libllama.so.0.0.1':<22} unchanged\n", result.stdout)
         self.assertNotIn("(library links)", result.stdout)
-        self.assertIn("every deployed binary, engine library, loop runner file and unit already matches the build", result.stdout)
+        self.assertIn("every deployed binary, engine library, loop runner file, connector and unit already matches the build", result.stdout)
         self.assertIn("the box is current at", result.stdout)
 
     def test_a_build_path_holding_a_backslash_plans_by_the_bare_digest(self):
@@ -8626,7 +8837,7 @@ esac
         self.install_libraries("a")
         installed = self.root / "installed"
         for member in ("worker", "weaver-admin", "weaver-gate", "weaver-spu", "weaver-state",
-                       "weaver-loop-launch", "weaver-admin-service", "weaver-runner"):
+                       "weaver-loop-launch", "weaver-admin-service", "weaver-shell-con"):
             installed.joinpath(member).write_text("fixture artifact " + member)
         installed.joinpath("busybox").write_text("fixture busybox")
         installed.joinpath("busybox.applets").write_text("ls\ncat\n")
@@ -8639,12 +8850,13 @@ esac
         (self.stack / "library-path").write_text(str(odd) + "\n")
         self.install_loop(installed)
         self.install_units(installed)
+        self.install_connectors()
         self.env.update(ENGINE_BUILD="a", CARGO_TARGET_DIR=str(self.root / "target with \\ backslash"))
         result = self.run_script("update-stack.sh")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(f"  {'worker':<22} unchanged\n", result.stdout)
         self.assertIn(f"  {'libllama.so.0.0.1':<22} unchanged\n", result.stdout)
-        self.assertIn("every deployed binary, engine library, loop runner file and unit already matches the build", result.stdout)
+        self.assertIn("every deployed binary, engine library, loop runner file, connector and unit already matches the build", result.stdout)
 
     def test_the_plan_refuses_where_the_library_step_cannot_be_named(self):
         """**What cannot be named refuses before anything is planned**: a
@@ -8928,8 +9140,9 @@ esac
                 result = self.run_script("update-stack.sh")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn(f"ccbin         {judged}\n", result.stdout)
-                build = [c for c in self.calls() if c[:2] == ["cargo", "build"]]
-                self.assertEqual(len(build), 1, self.calls())
+                # The agent's build, then the connectors' own.
+                builds = [c for c in self.calls() if c[:2] == ["cargo", "build"]]
+                self.assertEqual([c[4] for c in builds], ["--workspace", "-p"], self.calls())
 
     def test_an_unset_cuda_directory_is_the_toolkits_own_or_the_plan_refuses(self):
         """**An unset CUDA_LIB_DIR is the library directory of the toolkit the
@@ -9105,8 +9318,13 @@ esac
         # The service's unit templates, in their own directory, as the
         # repository holds them.
         self.assertEqual(sorted(p.name for p in (carried / "units").iterdir()),
-                         sorted(f"{unit}.in" for unit in ADMIN_UNITS))
-        for unit in ADMIN_UNITS:
+                         sorted(f"{unit}.in" for unit in ADMIN_UNITS + CONNECTOR_UNITS))
+        # The connectors, programs, in their own directory.
+        self.assertEqual(sorted(p.name for p in (carried / "connectors").iterdir()), sorted(CONNECTORS))
+        for name in CONNECTORS:
+            self.assertEqual((carried / "connectors" / name).read_text(), f"fixture connector {name} a")
+            self.assertEqual(next(r[2] for r in rows if r[3] == f"connectors/{name}"), "0755")
+        for unit in ADMIN_UNITS + CONNECTOR_UNITS:
             self.assertEqual((carried / "units" / f"{unit}.in").read_bytes(),
                              (self.repo / "deploy" / "units" / f"{unit}.in").read_bytes())
             self.assertEqual(next(r[2] for r in rows if r[3] == f"units/{unit}.in"), "0644")
@@ -9121,9 +9339,9 @@ esac
             self.assertEqual(next(r[2] for r in rows if r[3] == f"loop/{name}"), "0644")
         tuple_lines = (carried / "build-tuple").read_text().splitlines()
         keys = [line.split(" = ", 1)[0] for line in tuple_lines]
-        # No gate-con line: gate-con is Weaver Web's, installed on the run
-        # box and never carried, so the build's half names none.
-        expected = [k for k in self.TUPLE_KEYS if not k.startswith("runtime.") and k not in ("loop.grant", "gate-con")]
+        # No line of the connectors: each names where the program stands,
+        # which the run box's install writes.
+        expected = [k for k in self.TUPLE_KEYS if not k.startswith("runtime.") and k not in ("loop.grant", *CONNECTORS)]
         expected.insert(expected.index("ccbin") + 1, "build-os")
         at = expected.index("cccl")
         expected[at:at] = ["build-runtime.cudart", "build-runtime.cublas", "build-runtime.cublaslt",
@@ -9403,13 +9621,13 @@ esac
 
     def assert_record_names_files_that_stand(self):
         """The stack record stands, and each binary it names stands."""
-        for key in ("worker-binary", "spu-binary", "gate-binary", "shell-binary", "runner-binary"):
+        for key in ("worker-binary", "spu-binary", "gate-binary", "shell-binary", "shell-con-binary"):
             named = Path((self.run_stack / key).read_text().strip())
             self.assertTrue(named.exists(), f"{key} names {named}, which does not stand")
         # The interpreter's tree is laid apart from the carry set, so its key
         # names the one shape admin's inventory compares, under the prefix.
-        self.assertEqual((self.run_stack / "runner-interpreter").read_text(),
-                         f"{self.run_prefix}/lib/weaver-runner-python/bin/python3.10\n")
+        self.assertEqual((self.run_stack / "python-interpreter").read_text(),
+                         f"{self.run_prefix}/lib/weaver-shell-con-python/bin/python3.10\n")
         for part in ("bin", "lib", "deploy"):
             self.assertTrue((self.run_prefix / part).is_dir(), part)
 
@@ -9615,7 +9833,7 @@ esac
         self.assertIn(f"installed carry set {sha[:12]} at {self.CARRY_COMMIT}", result.stdout)
         for row in (carried / "MANIFEST").read_text().splitlines()[2:]:
             kind, value, mode, path = row.split("\t")
-            if path == "build-tuple" or path.startswith(("units/", "selinux/")):
+            if path == "build-tuple" or path.startswith(("units/", "selinux/", "connectors/")):
                 continue
             placed = self.run_prefix / ("lib/weaver-" + path if path.startswith("loop/") else path)
             if kind == "link":
@@ -9641,10 +9859,12 @@ esac
         cudart = (self.run_prefix / "lib" / "libcudart.so.99.1.2")
         self.assertEqual(tail, [
             f"loop.grant = {hashlib.sha256((folder / 'grant').read_bytes()).hexdigest()}",
+            *[f"{at.name} = {hashlib.sha256(body).hexdigest()} {at}"
+              for at, body in self.connectors().items() if at.name in CONNECTORS],
             f"runtime.cudart = {hashlib.sha256(cudart.read_bytes()).hexdigest()} {cudart}",
             *[line for line in tail if line.startswith(("runtime.cublas ", "runtime.cublaslt ", "runtime.curand "))],
             f"carry = {sha}"])
-        self.assertEqual(len(tail), 6, tail)
+        self.assertEqual(len(tail), 8, tail)
         install = _agent_tuple().read_install_tuple(self.run_stack / "install-tuple")
         self.assertEqual(install["facts"]["carry"], sha)
         self.assertEqual(sorted(install["loop"]), sorted(["runner.py", "weaver_board.py", "grant"]))
@@ -9686,90 +9906,91 @@ esac
         self.assertIn(f"write {self.run_stack}/models-root = /srv/weaver-models  (--models-root)", result.stdout)
         self.assertEqual((self.run_stack / "models-root").read_text(), "/srv/weaver-models\n")
 
-    def test_install_carry_names_gate_con_as_bootstrap_does(self):
-        """**A carried box gets gate-con where --gate-con names it** (weaver-
-        admin-Spec section 4): install-carry.sh judges the path by
-        bootstrap-stack.sh's one check, gate_con_refusal, before anything
-        else, refusing an empty or relative one with no sudo and nothing
-        placed; the plan names the key; the install writes `gate-con-binary`
-        into the record with the other keys and the run box's tuple a
-        `gate-con` line after `loop.grant`, which the tuple's reader takes.
-        The carried build half names none. **Without the option the record
-        is the same, byte for byte**, less the key and the line.
-        **The line is the path as given**, a backslash and a `\\t` in it
-        included, never read as escapes. Perturbations: drop the check, the
-        key, the line, write the line without the option, or hand awk the
-        line by `-v`, and a case fails."""
+    def test_install_carry_lays_the_connectors_and_writes_them_down(self):
+        """**A carried box gets the set's two connectors and their units**
+        (deploy/connectors.sh): the plan names each and lays none, and the
+        install lays all five, the programs 0755 and the units 0644, enables
+        none, names gate-con in the record for create-agent.sh and all five by
+        digest. Perturbations: place `connectors/` under the prefix, skip the
+        units, or leave the record's file out, and a line fails."""
         carried, sha = self.carried()
-        self.assertNotIn("gate-con", (carried / "build-tuple").read_text())
-        root_owned = self.a_gate_con_the_guard_takes()
-        for value, said in (("", "--gate-con takes an absolute path of one line: ''"),
-                            ("relative/gate-con", "--gate-con takes an absolute path")):
-            with self.subTest(gate_con=value):
-                self.log.unlink(missing_ok=True)
-                result = self.install_carry(carried, sha, "--install", "--gate-con", value)
-                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn(said, result.stderr)
-                self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
-                self.assertFalse(self.run_prefix.exists())
-        result = self.install_carry(carried, sha, "--gate-con", root_owned)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn(f"write {self.run_stack}/gate-con-binary = {root_owned}  (--gate-con)", result.stdout)
+        self.log.unlink(missing_ok=True)
         result = self.install_carry(carried, sha)
-        self.assertIn("no gate-con-binary written: no --gate-con", result.stdout)
-
-        def record():
-            return {p.name: p.read_bytes() for p in self.run_stack.iterdir()}
-
-        def take_down():
-            for made in ("run-prefix", "run-stack", "run-admin", "run-agents"):
-                shutil.rmtree(self.root / made, ignore_errors=True)
-
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for path, body in self.connectors().items():
+            self.assertIn(f"lay {path} (root:root)  {hashlib.sha256(body).hexdigest()[:12]}\n", result.stdout)
+            self.assertFalse(path.exists(), path)
         result = self.install_carry(carried, sha, "--install")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        without = record()
-        self.assertNotIn("gate-con-binary", without)
-        self.assertNotIn(b"gate-con", without["install-tuple"])
-        take_down()
-        result = self.install_carry(carried, sha, "--install", "--gate-con", root_owned)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        named = record()
-        self.assertEqual(named.pop("gate-con-binary"), f"{root_owned}\n".encode())
-        with open(root_owned, "rb") as handle:
-            line = f"gate-con = {hashlib.sha256(handle.read()).hexdigest()} {root_owned}\n".encode()
-        grant = [l for l in named["install-tuple"].splitlines(keepends=True) if l.startswith(b"loop.grant = ")]
-        self.assertEqual(len(grant), 1)
-        self.assertEqual(named["install-tuple"], without["install-tuple"].replace(grant[0], grant[0] + line))
-        named["install-tuple"] = without["install-tuple"]
-        self.assertEqual(named, without, "the record is the same but for the key and the line")
-        install = _agent_tuple().read_install_tuple(self.run_stack / "install-tuple")
-        self.assertEqual(install["facts"]["gate-con"], line.decode().split(" = ", 1)[1].rstrip("\n"))
-        take_down()
-        # The line's step alone, as the script runs it, for a path holding a
-        # backslash and `\t`, which the guard's printable ASCII admits.
-        text = (carried / "deploy" / "install-carry.sh").read_text()
-        start = text.index('if [ -n "$GATE_CON" ]; then\n  n=$(sha256sum')
-        step = text[start:text.index("\nfi\n", start) + 4]
-        odd = self.root / "web\\eb" / "g\\tc"
-        odd.parent.mkdir()
-        odd.write_bytes(b"fixture gate-con")
-        program = ('set -euo pipefail\ndie() { printf "REFUSED: %s\\n" "$*" >&2; exit 1; }\n'
-                   'TUPLE=$(printf "a = 1\\nloop.grant = 2\\nb = 3")\n' + step + 'printf "%s\\n" "$TUPLE"\n')
-        ran = subprocess.run(["bash", "-c", program], env={**self.env, "GATE_CON": str(odd)},
-                             text=True, capture_output=True, timeout=60)
-        self.assertEqual(ran.returncode, 0, ran.stderr)
-        self.assertEqual(ran.stdout, f"a = 1\nloop.grant = 2\ngate-con = {hashlib.sha256(b'fixture gate-con').hexdigest()} "
-                                     f"{odd}\nb = 3\n")
+        for path, body in self.connectors().items():
+            self.assertEqual(path.read_bytes(), body, path)
+            self.assertEqual(path.stat().st_mode & 0o7777, 0o755 if path.name in CONNECTORS else 0o644, path)
+        self.assertFalse((self.run_prefix / "connectors").exists())
+        self.assertEqual((self.run_stack / "gate-con-binary").read_text(),
+                         self.env["WEAVER_CONNECTOR_BIN"] + "/gate-con\n")
+        self.assertEqual((self.run_stack / "connectors").read_text(), self.connector_record())
+        self.assertEqual([c for c in self.calls() if "enable" in c and any("weaver-web" in a for a in c)], [])
 
-    def a_gate_con_the_guard_takes(self):
-        """A root-owned file gate_con_refusal takes, as the guard itself
-        judges it, or the test is skipped saying none stands."""
-        for path in ("/usr/bin/env", "/bin/sh", "/usr/bin/true"):
-            ran = subprocess.run(["bash", "-c", f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}; "
-                                  f"gate_con_refusal {shlex.quote(path)}"], text=True, capture_output=True, timeout=60)
-            if ran.returncode == 0 and ran.stdout == "":
-                return path
-        self.skipTest("no root-owned file here that gate_con_refusal takes")
+    def test_install_carry_refuses_another_installs_connectors(self):
+        """**A connector or a unit that another install laid refuses before
+        anything is changed**, naming each and what to do, in the plan and
+        with --install, and with no sudo. The very same two programs are left
+        as they are, and one of them alone is refused, since it is half of
+        another's (the planning seat's answer of 2026-12-29). Perturbations:
+        drop the judgment and the other file is replaced; take one alone and
+        its case installs."""
+        carried, sha = self.carried()
+        paths = {p.name: p for p in self.connectors()}
+        folder = Path(self.env["WEAVER_CONNECTOR_BIN"])
+
+        def refused(*named, why):
+            for args in ((), ("--install",)):
+                self.log.unlink(missing_ok=True)
+                before = {p: p.read_bytes() for p in paths.values() if p.exists()}
+                result = self.install_carry(carried, sha, *args)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                listed = " ".join(str(paths[n]) for n in named)
+                self.assertIn(f"another install laid {listed}, which this stack brings itself, and {why}. "
+                              "Nothing was changed.", result.stderr)
+                self.assertIn(f"remove it with: sudo rm -- {listed}, and run this again", result.stderr)
+                self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
+                self.assertFalse(self.run_prefix.exists())
+                self.assertEqual({p: p.read_bytes() for p in paths.values() if p.exists()}, before)
+
+        folder.mkdir(parents=True)
+        paths["gate-con"].write_text("another")
+        paths["admin-con"].write_text("another")
+        refused("gate-con", "admin-con", why="it is not the same")
+        paths["gate-con"].write_bytes(self.connectors()[paths["gate-con"]])
+        paths["gate-con"].chmod(0o755)
+        refused("admin-con", why="it is not the same")
+        paths["admin-con"].unlink()
+        refused("gate-con", why="the other of the two programs does not stand beside it")
+        paths["admin-con"].symlink_to(paths["gate-con"])
+        refused("admin-con", why="it is not the same")
+        paths["admin-con"].unlink()
+        paths["admin-con"].write_bytes(self.connectors()[paths["admin-con"]])
+        for mode in (0o775, 0o700):
+            paths["admin-con"].chmod(mode)
+            refused("admin-con", why="it is not the same")
+        paths["admin-con"].chmod(0o755)
+        unit = paths["weaver-web-gate-con@.path"]
+        unit.parent.mkdir(exist_ok=True)
+        unit.write_text("[Path]\n")
+        refused("weaver-web-gate-con@.path", why="it is not the same")
+        unit.unlink()
+        stood = {n: paths[n].stat().st_ino for n in CONNECTORS}
+        result = self.install_carry(carried, sha, "--install")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"{paths['gate-con']} stands already and is the same: left as it is", result.stdout)
+        # Said once, where the record is written, so no one learns it at the
+        # take-down. Perturbation: drop the line from the install.
+        line = ("these stood already, and are the stack's from now on, so a take-down removes them: "
+                f"{paths['gate-con']} {paths['admin-con']}\n")
+        self.assertEqual(result.stdout.count(line), 1, result.stdout)
+        self.assertLess(result.stdout.index("== stack record"), result.stdout.index(line))
+        self.assertEqual({n: paths[n].stat().st_ino for n in CONNECTORS}, stood)
+        self.assertEqual((self.run_stack / "connectors").read_text(), self.connector_record())
 
     def test_install_carry_lays_the_admin_units_from_roots_copy_once_the_record_stands(self):
         """**A carried box gets the weaver-admin service's units**
@@ -9992,18 +10213,28 @@ esac
         the record fails (here the install tuple's, after the keys), the
         record being filled, the placed stack, root's copy and each
         directory the run made are removed, so a rerun is a first install
-        again, `gate-con-binary` with the rest. Perturbations: write the
-        record in place and its keys stay behind; leave the made directories
-        and the prefix stays."""
+        again, the connectors among them, and two that stood already stay.
+        Perturbations: write the record in place and its keys stay behind;
+        leave the made directories and the prefix stays; leave the connectors
+        out of the undo, or take one that stood, and its line fails."""
         carried, sha = self.carried()
-        root_owned = self.a_gate_con_the_guard_takes()
-        result = self.install_carry(carried, sha, "--install", "--gate-con", root_owned, TEE_FAIL="install-tuple")
+        folder = Path(self.env["WEAVER_CONNECTOR_BIN"])
+        result = self.install_carry(carried, sha, "--install", TEE_FAIL="install-tuple")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("worker-binary = ", result.stdout)
-        self.assertIn(f"gate-con-binary = {root_owned}", result.stdout)
+        self.assertIn(f"gate-con-binary = {folder / 'gate-con'}", result.stdout)
+        self.assertFalse(folder.parent.exists())
         self.assertFalse(self.run_stack.exists())
         self.assertEqual([p.name for p in self.root.iterdir() if p.name.startswith(".stack-")], [])
         self.assertFalse(self.run_prefix.exists())
+        folder.mkdir(parents=True)
+        for path, body in self.connectors().items():
+            if path.name in CONNECTORS:
+                path.write_bytes(body)
+                path.chmod(0o755)
+        result = self.install_carry(carried, sha, "--install", TEE_FAIL="install-tuple")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), sorted(CONNECTORS))
         result = self.install_carry(carried, sha, "--install")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
@@ -10180,32 +10411,260 @@ esac
         self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_ADMIN=str(admin), ENGINE_BUILD="b", **env)
         return self.run_script("update-stack.sh", "--install", *args)
 
-    def test_an_update_refuses_an_empty_gate_con(self):
-        """**update-stack.sh refuses an empty --gate-con** (#705's review)
-        before it asks anything, and leaves the stack record's key as it
-        stands. Perturbation: guard the refusal on the value, and the run
-        goes on."""
-        result = self.library_install("--gate-con", "")
+    def test_an_update_lays_the_connectors_and_replaces_its_own(self):
+        """**update-stack.sh lays the connectors where the box holds none,
+        and replaces the ones an install of ours laid**, by the record's
+        digests, keeps the old ones in the backup, restarts the connectors that
+        run, and writes the record and the tuple anew. Perturbations: judge
+        without the record and the second update refuses; drop the restart or a
+        key, and its line fails."""
+        result = self.library_install()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("are the stack's from now on", result.stdout)
+        # None runs, so no chat is said to be cut.
+        self.assertNotIn("is cut for a moment", result.stdout)
+        for path, body in self.connectors().items():
+            self.assertEqual(path.read_bytes(), body, path)
+        self.assertEqual((self.stack / "connectors").read_text(), self.connector_record())
+        # A record that does not name them, on a box that holds the same files:
+        # they are left, and said to be the stack's from now on.
+        (self.stack / "connectors").unlink()
+        shutil.rmtree(self.root / 'target with "quotes"')
+        result = self.run_script("update-stack.sh", "--install")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.count("are the stack's from now on"), 1, result.stdout)
+        self.assertEqual((self.stack / "connectors").read_text(), self.connector_record())
+        shutil.rmtree(self.root / 'target with "quotes"')
+        self.log.unlink()
+        self.env["CONNECTOR_BUILD"] = "b"
+        result = self.run_script("update-stack.sh", "--install")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"  {'gate-con':<22} CHANGED\n", result.stdout)
+        self.assertIn(f"  {'weaver-web-gate-con@.path':<22} unchanged\n", result.stdout)
+        for path, body in self.connectors("b").items():
+            self.assertEqual(path.read_bytes(), body, path)
+        self.assertEqual((self.stack / "connectors").read_text(), self.connector_record("b"))
+        self.assertEqual((self.stack / "gate-con-binary").read_text(), self.env["WEAVER_CONNECTOR_BIN"] + "/gate-con\n")
+        kept = [p.read_text() for p in self.root.glob("backup-*/connectors/*")]
+        self.assertEqual(sorted(kept), ["fixture connector admin-con a", "fixture connector gate-con a"])
+        self.assertIn(["sudo", "systemctl", "try-restart", "weaver-web-gate-con@*.service",
+                       "weaver-web-admin-con@*.service"], self.calls())
+        facts = dict(line.split(" = ", 1) for line in (self.stack / "install-tuple").read_text().splitlines())
+        for path, body in self.connectors("b").items():
+            if path.name in CONNECTORS:
+                self.assertEqual(facts[path.name], f"{hashlib.sha256(body).hexdigest()} {path}")
+
+    def test_an_update_refuses_a_connector_that_was_changed_since(self):
+        """**A connector that no longer has the record's digest is another's**:
+        the update refuses at its plan, before any sudo, and leaves it.
+        Perturbation: take every file at the name for ours, and it is
+        replaced."""
+        self.install_connectors()
+        path = Path(self.env["WEAVER_CONNECTOR_BIN"]) / "admin-con"
+        path.write_text("another")
+        result = self.library_install()
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("--gate-con takes an absolute path of one line: ''", result.stderr)
-        self.assertFalse((self.stack / "gate-con-binary").exists())
+        self.assertIn(f"another install laid {path}, which this stack brings itself, and it is not the same", result.stderr)
+        self.assertEqual(path.read_text(), "another")
         self.assertFalse([c for c in self.calls() if c[:1] == ["sudo"]], self.calls())
 
-    def test_an_update_writes_gate_cons_key_and_the_tuple_records_it(self):
-        """**update-stack.sh --gate-con writes gate-con-binary** and the
-        install tuple records the file it names by digest and path (weaver-
-        admin-Spec section 4); a later run without it leaves the key as it
-        stands. Perturbation: drop the write, and the key is absent."""
-        root_owned = next(p for p in ("/usr/bin/env", "/bin/sh") if os.stat(p).st_uid == 0
-                          and os.stat(p).st_mode & 0o022 == 0 and not os.path.islink(p))
-        result = self.library_install("--gate-con", root_owned)
+    def test_an_update_refuses_a_connectors_folder_another_could_write(self):
+        """**The connectors' folder and the units' are judged at the plan**
+        (connector_judge), as admin judges what root trusts: one that a group
+        or others can write is refused before any sudo, sticky or not, and so
+        is an open folder above a connectors' folder that does not stand yet.
+        Perturbation: judge the files alone, and each case installs."""
+        folder, units = Path(self.env["WEAVER_CONNECTOR_BIN"]), Path(self.env["WEAVER_UNIT_DIR"])
+        units.mkdir(parents=True, exist_ok=True)
+        folder.mkdir(parents=True)
+        for place, mode, named in ((folder, 0o775, folder), (folder, 0o1777, folder), (units, 0o1777, units),
+                                   (folder.parent, 0o777, folder), (folder.parent, 0o1777, folder)):
+            with self.subTest(place=place, mode=oct(mode)):
+                # An open folder above, first with the folder standing closed in
+                # it, then with none.
+                if place == folder.parent and mode == 0o1777:
+                    folder.rmdir()
+                self.log.unlink(missing_ok=True)
+                place.chmod(mode)
+                result = self.run_script("update-stack.sh", "--install")
+                place.chmod(0o755)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(f"the connectors go in {named}, and ", result.stderr)
+                self.assertFalse([c for c in self.calls() if c[:1] == ["sudo"]], self.calls())
+                shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+
+    def test_an_update_rolls_back_where_a_connector_does_not_stay_up(self):
+        """**A connector that ran must run after its restart** (admin_settled):
+        one that exits at once, or that systemd restarts in the settle, rolls
+        the update back, naming it, and the old files stand again.
+        Perturbation: take try-restart's own answer alone, and the update
+        reports success."""
+        unit = "weaver-web-gate-con@a.service"
+        self.install_connectors()
+        result = self.library_install(CONNECTOR_BUILD="b", UNITS=f"{unit} loaded active running x\n")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual((self.stack / "gate-con-binary").read_text(), root_owned + "\n")
-        self.assertIn(f"  gate-con-binary = {root_owned}  (--gate-con)", result.stdout)
-        facts = dict(line.split(" = ", 1) for line in (self.stack / "install-tuple").read_text().splitlines())
-        with open(root_owned, "rb") as handle:
-            digest = hashlib.sha256(handle.read()).hexdigest()
-        self.assertEqual(facts["gate-con"], f"{digest} {root_owned}")
+        # Said at the plan, before anything moves.
+        line = f"--install restarts the connectors that run, so the chat of a running agent is cut for a moment: {unit}\n"
+        self.assertEqual(result.stdout.count(line), 1, result.stdout)
+        self.assertLess(result.stdout.index(line), result.stdout.index("== install\n"))
+        self.assertNotIn("are the stack's from now on", result.stdout)
+        for how in ({"UNIT_STATE": f"{unit}=failed"}, {"RESTARTS_GROW": unit}):
+            with self.subTest(how=how):
+                shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+                self.install_connectors()
+                self.env = {k: v for k, v in self.env.items() if k not in ("UNIT_STATE", "RESTARTS_GROW")} | how
+                result = self.run_script("update-stack.sh", "--install")
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("one of them does not stay up", result.stderr)
+                self.assertIn(unit, result.stderr)
+                # It does not run on the old files either, and that is said.
+                self.assertIn("FAILED to restart the connectors on what was put back", result.stderr)
+                for path, body in self.connectors().items():
+                    self.assertEqual(path.read_bytes(), body, path)
+
+    def test_a_rolled_back_update_starts_the_connectors_that_ran(self):
+        """**The rollback starts each connector that ran before the restart**
+        (return_connectors), once the old files stand again, and no other: the
+        failed one is no longer active, and a try-restart would leave it
+        stopped. One that ran on is restarted too. Perturbations: try-restart in
+        the rollback, take what runs by then alone, or start before the files are
+        back, and it fails."""
+        failed, well = "weaver-web-gate-con@a.service", "weaver-web-admin-con@b.service"
+        self.install_connectors()
+        result = self.library_install(CONNECTOR_BUILD="b", CONNECTOR_FAILS=failed,
+                                      UNITS=f"{failed} loaded active running x\n{well} loaded active running x\n")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("one of them does not stay up", result.stderr)
+        self.assertNotIn("RESTORE INCOMPLETE", result.stderr)
+        self.assertNotIn("FAILED to restart the connectors", result.stderr)
+        for path, body in self.connectors().items():
+            self.assertEqual(path.read_bytes(), body, path)
+        calls = self.calls()
+        restarts = [i for i, c in enumerate(calls)
+                    if c[:3] == ["sudo", "systemctl", "restart"] and any("weaver-web-" in a for a in c)]
+        self.assertEqual([sorted(calls[i][3:]) for i in restarts], [sorted([failed, well])], calls)
+        back = [i for i, c in enumerate(calls)
+                if c[:2] == ["sudo", "cp"] and c[-1] in {str(p) for p in self.connectors()}
+                and "/connectors/" in c[-2]]
+        self.assertTrue(back, calls)
+        self.assertLess(max(back), restarts[0], calls)
+
+    def test_an_update_refuses_a_connectors_folder_reached_by_a_link_another_could_turn(self):
+        """**Each name on the way to the folder is judged as it is written**
+        (connector_way): a link that stands in a folder others can write is
+        refused, though the folder it names is closed, by an absolute link, a
+        relative one, and one behind another. A link whose folder is closed is
+        taken. Something that is no folder is refused, at the name or above it.
+        Perturbations: judge the resolved folder alone, read a relative link
+        from the root, or drop the folder's test, and a case installs."""
+        folder = Path(self.env["WEAVER_CONNECTOR_BIN"])
+        held, open_ = self.root / "held", self.root / "open"
+        held.mkdir(); open_.mkdir()
+        folder.parent.mkdir(parents=True)
+
+        def refused(why):
+            self.log.unlink(missing_ok=True)
+            shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+            result = self.run_script("update-stack.sh", "--install")
+            self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn(f"the connectors go in {folder}, and {why}. Nothing was changed", result.stderr)
+            self.assertFalse([c for c in self.calls() if c[:1] == ["sudo"]], self.calls())
+
+        (open_ / "abs").symlink_to(held)
+        (open_ / "rel").symlink_to("../held")
+        # A closed folder's link that leads through the open one.
+        closed = self.root / "closed"
+        closed.mkdir()
+        (closed / "behind").symlink_to("../open/abs")
+        open_.chmod(0o777)
+        for name in (open_ / "abs", open_ / "rel", closed / "behind"):
+            with self.subTest(link=name.name):
+                folder.symlink_to(name)
+                refused(f"{open_} is not held closed by root")
+                folder.unlink()
+        for place in (folder, folder.parent):
+            with self.subTest(no_folder=place):
+                if place == folder.parent:
+                    folder.parent.rmdir()
+                place.write_text("x")
+                place.chmod(0o644)
+                refused(f"{place} is no folder")
+                place.unlink()
+        open_.chmod(0o755)
+        shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+        folder.parent.mkdir()
+        folder.symlink_to(open_ / "rel")
+        result = self.library_install()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(sorted(p.name for p in held.iterdir()), sorted(CONNECTORS))
+
+    def test_the_plan_names_an_agent_with_another_gate_con(self):
+        """**An agent's root keeps its own `gate-con-binary`** and the plan says
+        so where it is not the path this run writes, as it does for the other
+        keys. Perturbation: drop the key from the loop, or hold it against the
+        old record, and a case fails."""
+        own = self.config / "existing" / "gate-con-binary"
+        said = "= {}, not the stack record's; this run does not update it\n"
+        path = self.env["WEAVER_CONNECTOR_BIN"] + "/gate-con"
+        (self.stack / "gate-con-binary").write_text("/elsewhere/gate-con\n")
+        for value, named in (("/elsewhere/gate-con", True), (path, False)):
+            with self.subTest(value=value):
+                own.write_text(value + "\n")
+                shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+                result = self.run_script("update-stack.sh")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                line = "gate-con-binary " + said.format(value)
+                self.assertEqual(line in result.stdout, named, result.stdout)
+
+    def test_an_update_that_fails_puts_the_connectors_back(self):
+        """**A rolled-back update leaves the connectors as they stood**: those
+        the box held are put back, those it did not hold go, and so do the
+        record's keys. Perturbation: drop either branch of the restore, and its
+        case fails."""
+        result = self.library_install(TEE_FAIL="connectors")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("RESTORE INCOMPLETE", result.stderr)
+        self.assertEqual([p for p in self.connectors() if p.exists()], [])
+        self.assertFalse((self.stack / "gate-con-binary").exists())
+        self.install_connectors()
+        shutil.rmtree(self.root / 'target with "quotes"')
+        self.env.update(CONNECTOR_BUILD="b", TEE_FAIL="connectors")
+        result = self.run_script("update-stack.sh", "--install")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        for path, body in self.connectors().items():
+            self.assertEqual(path.read_bytes(), body, path)
+        self.assertEqual((self.stack / "connectors").read_text(), self.connector_record())
+
+    def test_the_take_down_names_only_the_connectors_this_stack_laid(self):
+        """**A take-down removes a connector's file only where it still has the
+        digest the stack record holds**, and only one of the five names
+        (deploy/connectors.sh's connectors_recorded, which decommission.sh
+        plans, archives and purges by). Perturbations: take every path the
+        record names, or one whose file changed, and it is listed."""
+        self.install_connectors()
+        other = self.root / "other"
+        other.write_text("x")
+        program = 'source "$1/admin-service.sh"; source "$1/connectors.sh"; connectors_recorded "$2"'
+
+        def listed(record):
+            ran = subprocess.run(["bash", "-c", program, "x", str(DEPLOY), record],
+                                 env={k: v for k, v in self.env.items() if k != "BASH_ENV"},
+                                 text=True, capture_output=True, timeout=60)
+            self.assertEqual(ran.returncode, 0, ran.stderr)
+            return ran.stdout.splitlines()
+
+        record = self.connector_record() + f"{hashlib.sha256(b'x').hexdigest()} {other}\n"
+        paths = [str(p) for p in self.connectors()]
+        self.assertEqual(listed(record), paths)
+        Path(paths[1]).write_text("another")
+        self.assertEqual(listed(record), [paths[0], *paths[2:]])
+        self.assertEqual(listed(""), [])
+        text = (DEPLOY / "decommission.sh").read_text()
+        for use in ('mapfile -t CONNECTOR_PATHS < <(connectors_recorded "$CONNECTOR_RECORDED")',
+                    'archive_path connectors "${CONNECTOR_PATHS[@]}"',
+                    '"${ADMIN_UNITS_TAKEN[@]}" "${CONNECTOR_PATHS[@]}"; do candidate "$p"; done',
+                    "weaver-web-gate-con@* | weaver-web-admin-con@*)"):
+            self.assertIn(use, text)
 
     def test_the_engines_common_library_is_not_installed_and_a_carried_one_goes(self):
         """**The stack carries no libllama-common** (deploy/engine-libraries.sh,
@@ -10678,10 +11137,10 @@ esac
     TUPLE_KEYS = ["commit", "toolchain", "features", "engine", "engine-source", "engine-vendored", "nvcc",
                   "ccbin", "member.worker", "member.weaver-admin", "member.weaver-gate",
                   "member.weaver-spu", "member.weaver-state", "member.weaver-loop-launch", "member.weaver-admin-service",
-                  "member.weaver-runner",
+                  "member.weaver-shell-con",
                   "member.busybox", "member.busybox.applets",
                   "library.libggml.so.0.9.1", "library.libllama.so.0.0.1",
-                  "loop.runner.py", "loop.weaver_board.py", "loop.grant", "gate-con",
+                  "loop.runner.py", "loop.weaver_board.py", "loop.grant", "gate-con", "admin-con",
                   "runtime.cudart", "runtime.cublas", "runtime.cublaslt", "runtime.curand", "cccl", "selinux-policy"]
 
     def test_a_verified_install_prints_and_records_the_install_tuple(self):
@@ -10740,7 +11199,9 @@ esac
         # pacman answers another; pacman is never asked.
         self.assertEqual(facts["cccl"], "3.3.4")
         self.assertFalse([c for c in self.calls() if c[0] == "pacman"], self.calls())
-        self.assertEqual(facts["gate-con"], "unknown", "no gate-con is installed beside the members")
+        for path, body in self.connectors().items():
+            if path.name in CONNECTORS:
+                self.assertEqual(facts[path.name], f"{hashlib.sha256(body).hexdigest()} {path}")
         self.assertFalse([key for key in facts if key in ("driver", "gpus") or key.startswith(("gpu.", "runtime.libcuda"))],
                          "the hardware half is read at each load, never stored")
         # The record reads as the helper takes it, a tuple of this form.
@@ -10791,10 +11252,10 @@ esac
         facts = dict(line.split(" = ", 1) for line in ran.stdout.splitlines())
         self.assertEqual(list(facts), ["commit", "toolchain", "features", "engine", "engine-source", "engine-vendored",
                                        "nvcc", "ccbin", "member.worker", "library.libllama.so.0.0.1", "loop.runner.py",
-                                       "loop.weaver_board.py", "loop.grant", "gate-con",
+                                       "loop.weaver_board.py", "loop.grant", "gate-con", "admin-con",
                                        "runtime.cudart", "runtime.cublas", "runtime.cublaslt", "runtime.curand", "cccl", "selinux-policy"])
         for key in ("ccbin", "toolchain", "engine-source", "engine-vendored", "member.worker", "library.libllama.so.0.0.1",
-                    "loop.runner.py", "loop.weaver_board.py", "loop.grant", "gate-con",
+                    "loop.runner.py", "loop.weaver_board.py", "loop.grant", "gate-con", "admin-con",
                     "runtime.cudart", "runtime.cublas", "runtime.cublaslt", "runtime.curand"):
             self.assertEqual(facts[key], "unknown", key)
         self.assertEqual(facts["engine"], "llama-cpp-sys-2 unknown")
@@ -10808,25 +11269,23 @@ esac
                                      text=True, capture_output=True, timeout=60)
                 self.assertEqual(ran.returncode, 0, ran.stderr)
                 self.assertIn("ccbin = unknown\n", ran.stdout)
-        # **Gate-con, where the stack record names it, by its sha256 and
-        # path** (weaver-admin-Spec section 4): Weaver Web's binary, never
-        # built here, handed as the ninth argument; a path that does not hash
-        # reads unknown, and so does one outside printable ASCII, which the
+        # **Each connector by its sha256 and path** (deploy/install-tuple.sh),
+        # read in the folder the ninth argument names. One that does not hash
+        # reads unknown, and so does a path outside printable ASCII, which the
         # tuple's reader refuses (#705's review). Perturbations: digest
         # another file, and the value differs; drop the ASCII check, and the
         # accented path is recorded.
-        gate_con = self.root / "gate-bin" / "gate-con"
-        gate_con.parent.mkdir()
-        gate_con.write_bytes(b"fixture gate-con")
-        accented_gate_con = self.root / "gate-bin" / "gate-con-\u00e9"
-        accented_gate_con.write_bytes(b"fixture gate-con")
-        for path, want in ((gate_con, f"{hashlib.sha256(b'fixture gate-con').hexdigest()} {gate_con}"),
-                           (self.root / "gate-bin" / "absent", "unknown"), (accented_gate_con, "unknown")):
-            ran = subprocess.run(["bash", "-c", f"{script} '' {shlex.quote(str(path))}"], env=env, text=True,
+        plain, accented_folder = self.root / "web-bin", self.root / "web-bin-\u00e9"
+        for folder in (plain, accented_folder):
+            folder.mkdir()
+            (folder / "gate-con").write_bytes(b"fixture gate-con")
+        digest = hashlib.sha256(b"fixture gate-con").hexdigest()
+        for folder, want in ((plain, f"{digest} {plain / 'gate-con'}"), (accented_folder, "unknown")):
+            ran = subprocess.run(["bash", "-c", f"{script} '' {shlex.quote(str(folder))}"], env=env, text=True,
                                  capture_output=True, timeout=60)
             self.assertEqual(ran.returncode, 0, ran.stderr)
             facts = dict(line.split(" = ", 1) for line in ran.stdout.splitlines())
-            self.assertEqual(facts["gate-con"], want)
+            self.assertEqual((facts["gate-con"], facts["admin-con"]), (want, "unknown"))
 
     def toolkits(self):
         """Lay out two CUDA toolkits as NVIDIA's repository installs them, each
@@ -11305,7 +11764,7 @@ esac
         signals the run's whole process group at the reconcile's validate.
         The exit trap restores: no key remains, and the unchanged busybox
         stands. The record names its worker in <prefix>/bin, as
-        bootstrap-stack.sh lays it, so the runner's keys are written too.
+        bootstrap-stack.sh lays it, so shell-con's keys are written too.
         Perturbation: drop SHELL_KEY_WRITTEN from the trap's condition and
         the key stays."""
         rule, held = self.window_admin(
@@ -11317,12 +11776,13 @@ esac
         installed.mkdir(parents=True, exist_ok=True)
         (self.stack / "worker-binary").write_text(str(installed / "worker") + "\n")
         for member in ("worker", "weaver-admin", "weaver-gate",
-                       "weaver-spu", "weaver-state", "weaver-loop-launch", "weaver-admin-service", "weaver-runner"):
+                       "weaver-spu", "weaver-state", "weaver-loop-launch", "weaver-admin-service", "weaver-shell-con"):
             installed.joinpath(member).write_text("fixture artifact " + member)
         installed.joinpath("busybox").write_text("fixture busybox")
         installed.joinpath("busybox.applets").write_text("ls\ncat\n")
         self.install_loop(prefix)
         self.install_units(installed)
+        self.install_connectors()
         key = self.stack / "shell-binary"
         self.assertFalse(key.exists())
         run = subprocess.run(["bash", str(self.repo / "deploy" / "update-stack.sh"), "--install"],
@@ -11332,25 +11792,25 @@ esac
         self.assertIn("nothing else to install", run.stdout)
         self.assertIn("the stack record gains shell-binary", run.stdout)
         self.assertFalse(key.exists(), run.stdout + run.stderr)
-        # The runner's keys this run wrote go with it (weaver-admin-Spec
+        # shell-con's keys this run wrote go with it (weaver-admin-Spec
         # section 9). Perturbation: drop their removal from restore(), and
         # both stay.
-        for runner_key in ("runner-binary", "runner-interpreter"):
-            self.assertIn(f"the stack record gains {runner_key} = ", run.stdout)
-            self.assertFalse((self.stack / runner_key).exists(), runner_key)
+        for shell_con_key in ("shell-con-binary", "python-interpreter"):
+            self.assertIn(f"the stack record gains {shell_con_key} = ", run.stdout)
+            self.assertFalse((self.stack / shell_con_key).exists(), shell_con_key)
         self.assertEqual(installed.joinpath("busybox").read_text(), "fixture busybox")
         self.assertTrue(rule.exists(), "the held rule is put back as before")
 
-    def test_a_signal_after_the_runner_keys_alone_removes_them(self):
-        """**An interrupted run that wrote the runner's keys alone removes
+    def test_a_signal_after_the_shell_con_keys_alone_removes_them(self):
+        """**An interrupted run that wrote shell-con's keys alone removes
         them** (weaver-admin-Spec section 9): the box holds every binary the
         build makes and its record names the shell already, so the run writes
-        only runner-binary and runner-interpreter, and the stand-in admin
+        only shell-con-binary and python-interpreter, and the stand-in admin
         signals the run's whole process group at the reconcile's validate.
         The record names its worker in <prefix>/bin, as bootstrap-stack.sh
         lays it, since the keys are written only there. The exit trap
         restores: neither key remains, and the shell's key, which the run
-        found, stands. Perturbation: drop RUNNER_KEYS_WRITTEN from the
+        found, stands. Perturbation: drop SHELL_CON_KEYS_WRITTEN from the
         trap's condition, and both keys stay."""
         rule, held = self.window_admin(
             f"if [ \"$1\" = validate ] && [ ! -e '{self.root / 'signalled'}' ]; then "
@@ -11361,12 +11821,13 @@ esac
         installed.mkdir(parents=True, exist_ok=True)
         (self.stack / "worker-binary").write_text(str(installed / "worker") + "\n")
         for member in ("worker", "weaver-admin", "weaver-gate",
-                       "weaver-spu", "weaver-state", "weaver-loop-launch", "weaver-admin-service", "weaver-runner"):
+                       "weaver-spu", "weaver-state", "weaver-loop-launch", "weaver-admin-service", "weaver-shell-con"):
             installed.joinpath(member).write_text("fixture artifact " + member)
         installed.joinpath("busybox").write_text("fixture busybox")
         installed.joinpath("busybox.applets").write_text("ls\ncat\n")
         self.install_loop(prefix)
         self.install_units(installed)
+        self.install_connectors()
         shell = self.stack / "shell-binary"
         shell.write_text(str(installed / "busybox") + "\n")
         run = subprocess.run(["bash", str(self.repo / "deploy" / "update-stack.sh"), "--install"],
@@ -11375,9 +11836,9 @@ esac
         self.assertEqual(run.returncode, 143, run.stdout + run.stderr)
         self.assertIn("nothing else to install", run.stdout)
         self.assertNotIn("the stack record gains shell-binary", run.stdout)
-        for runner_key in ("runner-binary", "runner-interpreter"):
-            self.assertIn(f"the stack record gains {runner_key} = ", run.stdout)
-            self.assertFalse((self.stack / runner_key).exists(), run.stdout + run.stderr)
+        for shell_con_key in ("shell-con-binary", "python-interpreter"):
+            self.assertIn(f"the stack record gains {shell_con_key} = ", run.stdout)
+            self.assertFalse((self.stack / shell_con_key).exists(), run.stdout + run.stderr)
         self.assertTrue(shell.exists(), "the key the run found stands")
         self.assertTrue(rule.exists(), "the held rule is put back as before")
 
@@ -11759,32 +12220,32 @@ esac
                 self.assertIn(said, result.stderr)
                 self.assertEqual([c for c in self.calls() if c[0] in ("sudo", "runuser", "as-root")], made)
 
-    def test_lifecycle_takes_the_runner_down_with_its_throwaway_agent(self):
-        """**The verifier's throwaway is made without --runner, and step 9
-        takes the runner down where it stands** (weaver-gate-runner-contract
+    def test_lifecycle_takes_the_shell_con_down_with_its_throwaway_agent(self):
+        """**The verifier's throwaway is made without --shell-con, and step 9
+        takes shell-con down where it stands** (weaver-gate-shell-con-contract
         section 8, the operator's approval of 2026-12-22): create-agent.sh
-        lays weaver-<name>-runner only with --runner, so the verifier does
+        lays weaver-<name>-shellcon only with --shell-con, so the verifier does
         not expect the account at step 1 and serves on any drive, yet step 1
         refuses the account or its group standing, and step 9 sets the
-        runner's project limits to none, from its account's uid and the agent
+        shell-con's project limits to none, from its account's uid and the agent
         folder's mount, where the account stands, before it removes the
         account and the group, and then checks both gone. Perturbations: pass
-        --runner, expect the account to stand, drop the runner from step 1's
+        --shell-con, expect the account to stand, drop shell-con from step 1's
         or the final check, or move the limit's removal after the userdel,
         and a read below fails."""
         script = (DEPLOY / "verify-lifecycle.sh").read_text()
         self.assertIn('ACCOUNTS="$AU $AU-state"\n', script)
-        self.assertIn('GROUPS_MADE="$AU $AU-state $AU-runner $AU-admin $AU-gate"', script)
-        self.assertNotIn("--runner", script.replace("create-agent.sh's\n# --runner", ""))
-        self.assertIn('for u in $ACCOUNTS "$AU-runner"; do lookup passwd "$u" && die "the account $u already exists', script)
-        self.assertIn('for u in $ACCOUNTS "$AU-runner"; do expect_eq "the account $u is gone"', script)
+        self.assertIn('GROUPS_MADE="$AU $AU-state $AU-shellcon $AU-admin $AU-gate"', script)
+        self.assertNotIn("--shell-con", script.replace("create-agent.sh's\n# --shell-con", ""))
+        self.assertIn('for u in $ACCOUNTS "$AU-shellcon"; do lookup passwd "$u" && die "the account $u already exists', script)
+        self.assertIn('for u in $ACCOUNTS "$AU-shellcon"; do expect_eq "the account $u is gone"', script)
         step = script[script.index("step_9() {"):]
         step = step[:step.index("\n}\n")]
-        limit = step.index('root setquota -P "$runner_uid" 0 0 0 0 "$runner_mount"')
-        self.assertLess(step.index('runner_mount=$(findmnt -n -o TARGET --target "$F"'), limit)
-        self.assertLess(step.index('''fail "the drive under $F, whose project limits go before the runner's account"'''), limit)
-        self.assertLess(step.index('if lookup passwd "$AU-runner" && ! root test -d "$T/runner"; then'), limit)
-        self.assertLess(limit, step.index('if lookup passwd "$AU-runner"; then root userdel "$AU-runner"; fi'))
+        limit = step.index('root setquota -P "$shell_con_uid" 0 0 0 0 "$shell_con_mount"')
+        self.assertLess(step.index('shell_con_mount=$(findmnt -n -o TARGET --target "$F"'), limit)
+        self.assertLess(step.index('''fail "the drive under $F, whose project limits go before shell-con's account"'''), limit)
+        self.assertLess(step.index('if lookup passwd "$AU-shellcon" && ! root test -d "$T/shell-con"; then'), limit)
+        self.assertLess(limit, step.index('if lookup passwd "$AU-shellcon"; then root userdel "$AU-shellcon"; fi'))
         self.assertLess(limit, step.index('if lookup passwd "$AU"; then root userdel -r "$AU"; fi'))
 
     def test_lifecycle_cleanup_takes_down_only_an_agent_it_made(self):
@@ -14364,6 +14825,7 @@ class ProgramCheckTests(unittest.TestCase):
                "account-drop.sh": [f"as_account nobody {h}"],
                "retired-python.sh": [f"root {h}"],
                "admin-service.sh": [],
+               "connectors.sh": [],
                "install-carry.sh": [],
                "selinux.sh": [f"admin_root {h}"],
                "loop-grant.sh": [f"loop_grant {h} /dev/null"]}
@@ -15185,9 +15647,9 @@ class ProgramCheckTests(unittest.TestCase):
                 self.assertEqual([n for n, line in enumerate(text.splitlines(), 1) if pattern.search(line)], [])
 
 
-class RunnerTreeTests(unittest.TestCase):
-    """**The runner's interpreter tree, installed from a carried tar file and its
-    manifest** (deploy/runner_tree.py, weaver-runner-Spec section 3), over a
+class ShellConTreeTests(unittest.TestCase):
+    """**shell-con's interpreter tree, installed from a carried tar file and its
+    manifest** (deploy/shell_con_tree.py, weaver-shell-con-Spec section 3), over a
     stand-in tree: this machine's interpreter as bin/python3.10, a module, a
     link, and ELF files the suite builds for the closure's cases. The install
     runs in-process as the suite's own uid, the owner it judges, and once as
@@ -15198,14 +15660,14 @@ class RunnerTreeTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls):
         import importlib.util
-        spec = importlib.util.spec_from_file_location("runner_tree", DEPLOY / "runner_tree.py")
+        spec = importlib.util.spec_from_file_location("shell_con_tree", DEPLOY / "shell_con_tree.py")
         cls.rt = importlib.util.module_from_spec(spec)
         spec.loader.exec_module(cls.rt)
         cls.python = os.path.realpath(sys.executable)
         cls.interp = cls.rt.Elf(cls.python).interp
 
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory(prefix="weaver-runner-tree-test-")
+        self.tmp = tempfile.TemporaryDirectory(prefix="weaver-shell-con-tree-test-")
         self.addCleanup(self.tmp.cleanup)
         self.root = Path(self.tmp.name)
         self.prefix = self.root / "prefix"
@@ -15237,7 +15699,7 @@ class RunnerTreeTests(unittest.TestCase):
                 rows.append(f"file\t{hashlib.sha256(value).hexdigest()}\t{mode:04o}\t{path}")
             else:
                 rows.append(f"link\t{value}\t-\t{path}")
-        text = "# weaver runner interpreter 1\n# python 3.10.22\n# lock " + self.LOCK + "\n"
+        text = "# weaver shell-con interpreter 1\n# python 3.10.22\n# lock " + self.LOCK + "\n"
         return (text + "".join(r + "\n" for r in rows)).encode()
 
     def tar(self, entries, extra=(), name="tree.tar"):
@@ -15276,10 +15738,10 @@ class RunnerTreeTests(unittest.TestCase):
     def standing(self):
         """What the tree, the manifest and the closure stand as: a digest of each."""
         lib = self.prefix / "lib"
-        tree = lib / "weaver-runner-python"
+        tree = lib / "weaver-shell-con-python"
         rows = self.rt.read_tree(str(tree), self.owner) if tree.exists() else None
-        return (rows, (lib / "weaver-runner-python.manifest").read_bytes() if tree.exists() else None,
-                (lib / "weaver-runner-python.closure").read_bytes() if tree.exists() else None)
+        return (rows, (lib / "weaver-shell-con-python.manifest").read_bytes() if tree.exists() else None,
+                (lib / "weaver-shell-con-python.closure").read_bytes() if tree.exists() else None)
 
     # ---- the ELF files the closure is judged on
 
@@ -15355,28 +15817,28 @@ class RunnerTreeTests(unittest.TestCase):
         sha = self.install(entries)
         manifest = self.manifest(entries)
         self.assertEqual(sha, hashlib.sha256(manifest).hexdigest())
-        self.assertEqual(self.lib_listing(), ["weaver-runner-python", "weaver-runner-python.closure",
-                                              "weaver-runner-python.manifest"])
+        self.assertEqual(self.lib_listing(), ["weaver-shell-con-python", "weaver-shell-con-python.closure",
+                                              "weaver-shell-con-python.manifest"])
         lib = self.prefix / "lib"
-        self.assertEqual((lib / "weaver-runner-python.manifest").read_bytes(), manifest)
-        tree = lib / "weaver-runner-python"
+        self.assertEqual((lib / "weaver-shell-con-python.manifest").read_bytes(), manifest)
+        tree = lib / "weaver-shell-con-python"
         self.assertEqual(self.rt.read_tree(str(tree), self.owner), self.rt.parse_manifest(manifest))
         for d in (tree, tree / "bin", tree / "lib", tree / "lib" / "python3.10"):
             self.assertEqual(stat.S_IMODE(d.lstat().st_mode), 0o755, d)
-        for name in ("weaver-runner-python.manifest", "weaver-runner-python.closure"):
+        for name in ("weaver-shell-con-python.manifest", "weaver-shell-con-python.closure"):
             self.assertEqual(stat.S_IMODE((lib / name).stat().st_mode), 0o644, name)
-        closure = (lib / "weaver-runner-python.closure").read_text()
+        closure = (lib / "weaver-shell-con-python.closure").read_text()
         self.assertEqual(closure, self.rt.compute_closure(str(tree), str(tree)))
         self.assertIn(f"exec\t{os.path.realpath(self.interp)}\n", closure)
-        self.assertTrue(closure.startswith("# weaver runner closure 1\n"))
+        self.assertTrue(closure.startswith("# weaver shell-con closure 1\n"))
         self.assertEqual([line.split()[1] for line in self.said], ["1:", "2:", "3:", "4:", "5:", "6:", "7:"])
         # A second install of a changed tree swaps in.
         changed = self.entries(module=b"print('two')\n")
         self.install(changed)
         self.assertEqual((tree / "lib" / "python3.10" / "os.py").read_bytes(), b"print('two')\n")
-        self.assertEqual((lib / "weaver-runner-python.manifest").read_bytes(), self.manifest(changed))
-        self.assertEqual(self.lib_listing(), ["weaver-runner-python", "weaver-runner-python.closure",
-                                              "weaver-runner-python.manifest"])
+        self.assertEqual((lib / "weaver-shell-con-python.manifest").read_bytes(), self.manifest(changed))
+        self.assertEqual(self.lib_listing(), ["weaver-shell-con-python", "weaver-shell-con-python.closure",
+                                              "weaver-shell-con-python.manifest"])
         self.assertIn("the old one swapped into the staging folder", self.said[-2])
 
     def refuses(self, said, **kwargs):
@@ -15465,8 +15927,8 @@ class RunnerTreeTests(unittest.TestCase):
                      entries=entries, tar=self.tar(other, name="other.tar"))
 
     def test_a_manifest_out_of_its_grammar_refuses(self):
-        """**The manifest is parsed in the runner's own grammar**
-        (crates/weaver-runner/src/tree.rs), and every link resolves inside
+        """**The manifest is parsed in shell-con's own grammar**
+        (crates/weaver-shell-con/src/tree.rs), and every link resolves inside
         the tree to a row: a wrong header, a lock line out of shape, rows out
         of C order, a row in no parent dir, a link leaving the tree or naming
         no row, a link loop, and a tree without bin/python3.10 each refuse.
@@ -15507,16 +15969,16 @@ class RunnerTreeTests(unittest.TestCase):
                     raise OSError(errno.EIO, "a rename the test fails", dst)
                 os.rename(src, dst)
             return rename
-        for at in ("weaver-runner-python.manifest", "weaver-runner-python.closure"):
+        for at in ("weaver-shell-con-python.manifest", "weaver-shell-con-python.closure"):
             with self.subTest(first_install=at):
                 self.refuses("put back as they stood", entries=self.entries(), rename=failing(at))
                 self.assertEqual(self.lib_listing(), [])
         self.install(self.entries())
-        for at in ("weaver-runner-python.manifest", "weaver-runner-python.closure"):
+        for at in ("weaver-shell-con-python.manifest", "weaver-shell-con-python.closure"):
             with self.subTest(over_a_standing_tree=at):
                 self.refuses("put back as they stood", entries=self.entries(module=b"print('new')\n"),
                              rename=failing(at))
-                self.assertEqual((self.prefix / "lib" / "weaver-runner-python" / "lib" / "python3.10" / "os.py").read_bytes(),
+                self.assertEqual((self.prefix / "lib" / "weaver-shell-con-python" / "lib" / "python3.10" / "os.py").read_bytes(),
                                  b"print('one')\n")
 
     def test_the_closure_walks_the_loaders_own_order(self):
@@ -15531,7 +15993,7 @@ class RunnerTreeTests(unittest.TestCase):
         staged = self.root / "staged"
         (staged / "bin").mkdir(parents=True)
         (staged / "lib").mkdir()
-        final = "/opt/weaver/lib/weaver-runner-python"
+        final = "/opt/weaver/lib/weaver-shell-con-python"
         (staged / "bin" / "python3.10").write_bytes(self.elf(needed=["libin.so.1"], runpath="$ORIGIN/../lib", interp=self.interp))
         (staged / "lib" / "libin.so.1").write_bytes(self.elf(needed=["libc.so.6"]))
         closure = self.rt.compute_closure(str(staged), final)
@@ -15546,7 +16008,7 @@ class RunnerTreeTests(unittest.TestCase):
         with self.assertRaises(self.rt.Refused) as caught:
             self.rt.compute_closure(str(staged), final)
         self.assertIn("lib/libin.so.1 needs libnot-on-this-box.so.9, which does not resolve on this box", str(caught.exception))
-        # The runner's own closure grammar takes what is written.
+        # shell-con's own closure grammar takes what is written.
         self.assertTrue(closure.endswith("\n"))
         rows = closure.splitlines()[1:]
         self.assertEqual(rows, sorted(rows, key=lambda r: r.split("\t")[1].encode()))
@@ -15568,7 +16030,7 @@ class RunnerTreeTests(unittest.TestCase):
         refuses, and nothing inside the tree is named. Perturbations: search
         the needing file's RPATH alone, skip the already-loaded names, or
         walk no library found inside the tree, and a case refuses."""
-        final = "/opt/weaver/lib/weaver-runner-python"
+        final = "/opt/weaver/lib/weaver-shell-con-python"
         for how in ("rpath", "runpath"):
             with self.subTest(interpreter=how):
                 staged = self.staged_tree()
@@ -15597,7 +16059,7 @@ class RunnerTreeTests(unittest.TestCase):
         self.assertNotIn("sub/", closure)
         self.assertIn("libc.so.6", closure)
 
-    FINAL = "/opt/weaver/lib/weaver-runner-python"
+    FINAL = "/opt/weaver/lib/weaver-shell-con-python"
 
     def lay(self, files, needed=("libc.so.6",), **interpreter):
         """A staged tree of FILES, `{path: ELF bytes}`, under an interpreter that
@@ -15653,7 +16115,7 @@ class RunnerTreeTests(unittest.TestCase):
             place = self.root / "place" / "lib"
             (place / "extra").mkdir(parents=True)
             (place / "extra" / "libout.so").write_bytes(self.elf())
-            final = str(place / "weaver-runner-python")
+            final = str(place / "weaver-shell-con-python")
             for needing in (self.elf(needed=["$ORIGIN/../../extra/libout.so"]),
                             self.elf(needed=[final + "/../extra/libout.so"]),
                             self.elf(needed=["libout.so"], runpath="$ORIGIN/../../extra")):
@@ -15670,7 +16132,7 @@ class RunnerTreeTests(unittest.TestCase):
         marks = ("libtree.so", "libout.so")
         for name in marks:
             (host / name).write_bytes(self.elf())
-        return place, str(place / "weaver-runner-python"), host, self.cache([(m, str(host / m)) for m in marks])
+        return place, str(place / "weaver-shell-con-python"), host, self.cache([(m, str(host / m)) for m in marks])
 
     def reads(self, staged, home, cache):
         closure = self.rt.compute_closure(str(staged), home, cache, defaults=())
@@ -15716,7 +16178,7 @@ class RunnerTreeTests(unittest.TestCase):
               "lib/mod.so": self.elf(needed=["x.so"], rpath="$ORIGIN/a/../../../v")}, link, {}, tree),
             ("a link of the box", {}, {}, dict(needed=["x.so"], runpath="$ORIGIN/../../../../host/l/../y"),
              tree + [f"{host}/p/y/x.so"]),
-            ("out and back", inner, {}, dict(needed=["x.so"], runpath="$ORIGIN/../../weaver-runner-python/lib"), tree),
+            ("out and back", inner, {}, dict(needed=["x.so"], runpath="$ORIGIN/../../weaver-shell-con-python/lib"), tree),
             ("a link of the box into the tree", inner, {}, dict(needed=["x.so"], runpath=f"{host}/t/../lib"), tree),
             ("an absolute link of the tree", inner, {"lib/a": home + "/bin"},
              dict(needed=["$ORIGIN/../lib/a/../lib/x.so"]), tree),
@@ -15854,7 +16316,7 @@ class RunnerTreeTests(unittest.TestCase):
                          "^'lib/my pkg/mod.so' is for ELF machine 40, not the interpreter's [0-9]+$")
 
     def test_every_path_the_installer_prints_is_quoted(self):
-        """**No line of runner_tree.py prints a value as it stands but those
+        """**No line of shell_con_tree.py prints a value as it stands but those
         listed here**, each of which cannot hold a line break: a number, a
         digest, a count, a constant, the system's or tarfile's own words
         (tarfile writes a member's name by its repr), or text already quoted.
@@ -15867,7 +16329,7 @@ class RunnerTreeTests(unittest.TestCase):
                  "error", "len(rows)", "len(members)", "len(found)", "closure_rows", "st.st_uid", "why", "second_why",
                  "where", "problem", "failure.args[0]", "reason", "refusal", "os_error_text(error)", "sha"}
         bare = set()
-        for text in ast.walk(ast.parse((DEPLOY / "runner_tree.py").read_text())):
+        for text in ast.walk(ast.parse((DEPLOY / "shell_con_tree.py").read_text())):
             if not isinstance(text, ast.JoinedStr):
                 continue
             # Words have a space among them; a path or a row the install makes has none.
@@ -15909,12 +16371,12 @@ class RunnerTreeTests(unittest.TestCase):
         fcntl.flock(fd, fcntl.LOCK_EX)
         self.assertEqual(refused(), f"another install holds the lock on {shown}'")
         os.close(fd)
-        left = lib / "weaver-runner-python.manifest.new-x\ny"
+        left = lib / "weaver-shell-con-python.manifest.new-x\ny"
         left.write_text("")
         self.assertTrue(refused().startswith(
-            f"{shown}' holds what an earlier run left: 'weaver-runner-python.manifest.new-x\\ny';"))
+            f"{shown}' holds what an earlier run left: 'weaver-shell-con-python.manifest.new-x\\ny';"))
         left.unlink()
-        for name in ("weaver-runner-python", "weaver-runner-python.manifest"):
+        for name in ("weaver-shell-con-python", "weaver-shell-con-python.manifest"):
             place = lib / name
             place.symlink_to("nowhere")
             self.assertTrue(refused().startswith(f"{shown}/{name}' stands and is not the "))
@@ -15928,12 +16390,12 @@ class RunnerTreeTests(unittest.TestCase):
             self.assertRegex(str(caught.exception), rf"\Athe {what} '[^\n]*\\nREFUSED: b/none[^\n]*' cannot be read: [^\n]*\Z")
 
         def failing(src, dst):
-            if dst.endswith("weaver-runner-python.closure") or dst.endswith("/tree"):
+            if dst.endswith("weaver-shell-con-python.closure") or dst.endswith("/tree"):
                 raise OSError(errno.EIO, "a rename the test fails", dst)
             os.rename(src, dst)
         said = refused(rename=failing)
-        for part in (f"the new tree stands at {shown}/weaver-runner-python';",
-                     f"{shown}/weaver-runner-python.manifest' is the new one;", f"; {shown}/.weaver-runner-python.staging-"):
+        for part in (f"the new tree stands at {shown}/weaver-shell-con-python';",
+                     f"{shown}/weaver-shell-con-python.manifest' is the new one;", f"; {shown}/.weaver-shell-con-python.staging-"):
             self.assertIn(part, said)
         real = self.rt.remove_tree
         real(str(lib))
@@ -15941,7 +16403,7 @@ class RunnerTreeTests(unittest.TestCase):
         lib.chmod(0o755)
         self.rt.remove_tree = lambda path: (_ for _ in ()).throw(OSError(errno.EBUSY, "a removal the test fails", path))
         self.addCleanup(setattr, self.rt, "remove_tree", real)
-        self.assertIn(f"; afterwards the staging folder {shown}/.weaver-runner-python.staging-", refused(tar_sha256=sha))
+        self.assertIn(f"; afterwards the staging folder {shown}/.weaver-shell-con-python.staging-", refused(tar_sha256=sha))
         self.rt.remove_tree = real
         real(str(lib))
         lib.mkdir()
@@ -15949,9 +16411,9 @@ class RunnerTreeTests(unittest.TestCase):
         self.said.clear()
         self.install(self.entries())
         self.assertEqual([line for line in self.said if "\n" in line], [])
-        self.assertIn(f"   step 6: the tree placed at {shown}/weaver-runner-python'", self.said)
+        self.assertIn(f"   step 6: the tree placed at {shown}/weaver-shell-con-python'", self.said)
         self.assertEqual(self.rt.os_error_text(OSError(errno.EIO, "gone", str(left))),
-                         f"{shown}/weaver-runner-python.manifest.new-x\\ny': gone")
+                         f"{shown}/weaver-shell-con-python.manifest.new-x\\ny': gone")
 
     def test_the_loader_is_followed_as_any_path_is(self):
         """**The loader the interpreter names is read where the placed tree
@@ -16177,7 +16639,7 @@ class RunnerTreeTests(unittest.TestCase):
         over for the fit one after it, as the loader passes it. Perturbations:
         keep the first cache entry alone, read no glibc-hwcaps folder, or take
         any file, and a read below fails."""
-        final = "/opt/weaver/lib/weaver-runner-python"
+        final = "/opt/weaver/lib/weaver-shell-con-python"
         host = self.root / "host"
         (host / "glibc-hwcaps" / "x86-64-v3").mkdir(parents=True)
         (host / "glibc-hwcaps" / "x86-64-v3" / "libfake.so.1").write_bytes(self.elf())
@@ -16209,7 +16671,7 @@ class RunnerTreeTests(unittest.TestCase):
         any size Python indexes. Perturbations: drop the reader's catch, the
         segment lookup's default, or OverflowError from the catch, and a case
         raises another error."""
-        final = "/opt/weaver/lib/weaver-runner-python"
+        final = "/opt/weaver/lib/weaver-shell-con-python"
         staged = self.staged_tree()
         (staged / "bin" / "python3.10").write_bytes(self.elf(needed=["libc.so.6"], interp=self.interp))
         cut = self.elf(needed=["libc.so.6"])
@@ -16245,7 +16707,7 @@ class RunnerTreeTests(unittest.TestCase):
         link.symlink_to(self.prefix)
         entries = self.entries()
         entries["bin/python3.10"] = ("file", self.elf(needed=["libin.so.1", "libc.so.6"], interp=self.interp,
-                                                      runpath=f"{link}/lib/weaver-runner-python/lib"), 0o755)
+                                                      runpath=f"{link}/lib/weaver-shell-con-python/lib"), 0o755)
         entries["lib/libin.so.1"] = ("file", self.elf(), 0o755)
         manifest = self.manifest(entries)
         mfile = self.root / "carried.manifest"
@@ -16253,7 +16715,7 @@ class RunnerTreeTests(unittest.TestCase):
         tar = self.tar(entries)
         self.rt.install(str(link), str(tar), hashlib.sha256(tar.read_bytes()).hexdigest(), str(mfile),
                         hashlib.sha256(manifest).hexdigest(), owner=self.owner, say=self.said.append)
-        closure = (self.prefix / "lib" / "weaver-runner-python.closure").read_text()
+        closure = (self.prefix / "lib" / "weaver-shell-con-python.closure").read_text()
         self.assertNotIn("libin", closure)
         self.assertIn("libc.so.6", closure)
         (self.root / "other" / "deep").mkdir(parents=True)
@@ -16261,7 +16723,7 @@ class RunnerTreeTests(unittest.TestCase):
         (self.root / "other" / "p" / "lib").chmod(0o755)
         (self.root / "deep").symlink_to("other/deep")
         entries["bin/python3.10"] = ("file", self.elf(needed=["libin.so.1"], interp=self.interp,
-                                                      runpath=f"{self.root}/p/lib/weaver-runner-python/lib"), 0o755)
+                                                      runpath=f"{self.root}/p/lib/weaver-shell-con-python/lib"), 0o755)
         manifest = self.manifest(entries)
         mfile.write_bytes(manifest)
         tar = self.tar(entries)
@@ -16286,7 +16748,7 @@ class RunnerTreeTests(unittest.TestCase):
             real(a, b)
 
         def rename(src, dst):
-            if dst.endswith("weaver-runner-python.closure"):
+            if dst.endswith("weaver-shell-con-python.closure"):
                 raise OSError(errno.EIO, "a rename the test fails", dst)
             os.rename(src, dst)
         self.rt.renameat2_exchange = exchange
@@ -16298,9 +16760,9 @@ class RunnerTreeTests(unittest.TestCase):
         lib = self.prefix / "lib"
         said = str(caught.exception)
         # The refusal says what stands where, as it stands.
-        self.assertIn(f"the new tree stands at {lib}/weaver-runner-python and the tree that stood is in {kept[0]}/tree", said)
-        self.assertIn(f"{lib}/weaver-runner-python.manifest is the new one, the one that stood kept as {kept[0]}/old.manifest", said)
-        self.assertNotIn("weaver-runner-python.closure is the new one", said)
+        self.assertIn(f"the new tree stands at {lib}/weaver-shell-con-python and the tree that stood is in {kept[0]}/tree", said)
+        self.assertIn(f"{lib}/weaver-shell-con-python.manifest is the new one, the one that stood kept as {kept[0]}/old.manifest", said)
+        self.assertNotIn("weaver-shell-con-python.closure is the new one", said)
         self.assertIn(f"{kept[0]} is kept, and nothing there is removed", said)
         self.assertEqual((kept[0] / "tree" / "lib" / "python3.10" / "os.py").read_bytes(), b"print('one')\n")
         self.assertTrue((kept[0] / "old.manifest").exists())
@@ -16315,7 +16777,7 @@ class RunnerTreeTests(unittest.TestCase):
         failure, and a case fails."""
         def rename(dst_at="\0", src_at="\0"):
             def go(src, dst):
-                if dst.endswith("weaver-runner-python.closure") or dst.endswith(dst_at) or src.endswith(src_at):
+                if dst.endswith("weaver-shell-con-python.closure") or dst.endswith(dst_at) or src.endswith(src_at):
                     raise OSError(errno.EIO, "a rename the test fails", dst)
                 os.rename(src, dst)
             return go
@@ -16323,12 +16785,12 @@ class RunnerTreeTests(unittest.TestCase):
         with self.assertRaises(self.rt.Refused) as caught:
             self.install(self.entries(), rename=rename(dst_at="/tree"))
         said = str(caught.exception)
-        self.assertIn(f"the new tree stands at {lib}/weaver-runner-python;", said)
+        self.assertIn(f"the new tree stands at {lib}/weaver-shell-con-python;", said)
         self.assertNotIn("the tree that stood", said)
-        self.assertIn(f"{lib}/weaver-runner-python.manifest is the new one;", said)
+        self.assertIn(f"{lib}/weaver-shell-con-python.manifest is the new one;", said)
         for kept in [p for p in lib.iterdir() if ".staging-" in p.name]:
             self.rt.remove_tree(str(kept))
-        for name in ("weaver-runner-python", "weaver-runner-python.manifest"):
+        for name in ("weaver-shell-con-python", "weaver-shell-con-python.manifest"):
             path = lib / name
             self.rt.remove_tree(str(path)) if path.is_dir() else path.unlink()
         self.install(self.entries())
@@ -16337,9 +16799,9 @@ class RunnerTreeTests(unittest.TestCase):
         said = str(caught.exception)
         kept = [p for p in lib.iterdir() if ".staging-" in p.name]
         self.assertEqual(len(kept), 1, self.lib_listing())
-        self.assertIn(f"the tree that stood is back at {lib}/weaver-runner-python;", said)
-        self.assertIn(f"{lib}/weaver-runner-python.manifest is the new one, the one that stood kept as {kept[0]}/old.manifest", said)
-        self.assertEqual((lib / "weaver-runner-python" / "lib" / "python3.10" / "os.py").read_bytes(), b"print('one')\n")
+        self.assertIn(f"the tree that stood is back at {lib}/weaver-shell-con-python;", said)
+        self.assertIn(f"{lib}/weaver-shell-con-python.manifest is the new one, the one that stood kept as {kept[0]}/old.manifest", said)
+        self.assertEqual((lib / "weaver-shell-con-python" / "lib" / "python3.10" / "os.py").read_bytes(), b"print('one')\n")
 
     def test_what_an_earlier_run_left_refuses_naming_it_and_runs_never_overlap(self):
         """**A killed run's staging folder or temporary refuses, named, and
@@ -16350,8 +16812,8 @@ class RunnerTreeTests(unittest.TestCase):
         the tree."""
         import fcntl
         lib = self.prefix / "lib"
-        for name in (".weaver-runner-python.staging-x1y2z3", "weaver-runner-python.manifest.new-x1y2z3",
-                     "weaver-runner-python.closure.new-x1y2z3"):
+        for name in (".weaver-shell-con-python.staging-x1y2z3", "weaver-shell-con-python.manifest.new-x1y2z3",
+                     "weaver-shell-con-python.closure.new-x1y2z3"):
             with self.subTest(left=name):
                 path = lib / name
                 path.mkdir(mode=0o700) if "staging" in name else path.write_text("a killed run's\n")
@@ -16369,7 +16831,7 @@ class RunnerTreeTests(unittest.TestCase):
         self.assertEqual(self.lib_listing(), [])
         fcntl.flock(fd, fcntl.LOCK_UN)
         self.install(self.entries())
-        self.assertIn("weaver-runner-python.manifest", self.lib_listing())
+        self.assertIn("weaver-shell-con-python.manifest", self.lib_listing())
 
     def test_an_exception_after_the_swap_puts_back_what_stood(self):
         """**Whatever ends the install after the swap, what stood is put back or
@@ -16391,7 +16853,7 @@ class RunnerTreeTests(unittest.TestCase):
 
         def rename_raising(kind):
             def go(src, dst):
-                if dst.endswith("weaver-runner-python.closure"):
+                if dst.endswith("weaver-shell-con-python.closure"):
                     raise kind()
                 os.rename(src, dst)
             return go
@@ -16427,7 +16889,7 @@ class RunnerTreeTests(unittest.TestCase):
                 raise OSError(errno.ENOSPC, os.strerror(errno.ENOSPC))
             return synced(fd)
         synced = os.fsync
-        for name in ("weaver-runner-python.manifest", "weaver-runner-python.closure"):
+        for name in ("weaver-shell-con-python.manifest", "weaver-shell-con-python.closure"):
             with self.subTest(torn=name):
                 before = self.standing()
                 with unittest.mock.patch.object(self.rt.os, "fsync", torn), self.assertRaises(self.rt.Refused) as caught:
@@ -16448,8 +16910,8 @@ class RunnerTreeTests(unittest.TestCase):
         entries = self.entries(module=b"print('signalled')\n")
         with self.assertRaises(KeyboardInterrupt):
             self.install(entries, say=interrupted)
-        self.assertEqual((lib / "weaver-runner-python.manifest").read_bytes(), self.manifest(entries))
-        self.assertEqual(self.rt.read_tree(str(lib / "weaver-runner-python"), self.owner),
+        self.assertEqual((lib / "weaver-shell-con-python.manifest").read_bytes(), self.manifest(entries))
+        self.assertEqual(self.rt.read_tree(str(lib / "weaver-shell-con-python"), self.owner),
                          self.rt.parse_manifest(self.manifest(entries)))
         self.assertFalse([p for p in lib.iterdir() if ".staging-" in p.name or ".new-" in p.name], self.lib_listing())
         self.assertEqual(signal.pthread_sigmask(signal.SIG_BLOCK, set()) & self.rt.WINDOW_SIGNALS, set())
@@ -16468,11 +16930,11 @@ class RunnerTreeTests(unittest.TestCase):
         tar = self.tar(entries)
         self.rt.install(str(self.prefix), str(tar), hashlib.sha256(tar.read_bytes()).hexdigest(), str(mfile),
                         hashlib.sha256(manifest).hexdigest(), owner=self.owner, say=raising_at("7", BrokenPipeError))
-        tree = lib / "weaver-runner-python"
-        self.assertEqual((lib / "weaver-runner-python.manifest").read_bytes(), manifest)
+        tree = lib / "weaver-shell-con-python"
+        self.assertEqual((lib / "weaver-shell-con-python.manifest").read_bytes(), manifest)
         self.assertEqual(self.rt.read_tree(str(tree), self.owner), self.rt.parse_manifest(manifest))
-        self.assertEqual(self.lib_listing(), ["weaver-runner-python", "weaver-runner-python.closure",
-                                              "weaver-runner-python.manifest"])
+        self.assertEqual(self.lib_listing(), ["weaver-shell-con-python", "weaver-shell-con-python.closure",
+                                              "weaver-shell-con-python.manifest"])
 
     def test_a_signal_in_the_window_waits_until_the_outcome_is_said(self):
         """**A signal held in the window is let go only once the outcome is
@@ -16522,7 +16984,7 @@ class RunnerTreeTests(unittest.TestCase):
             real(a, b)
 
         def rename(src, dst):
-            if dst.endswith("weaver-runner-python.closure"):
+            if dst.endswith("weaver-shell-con-python.closure"):
                 raise OSError(errno.EIO, "a rename the test fails", dst)
             os.rename(src, dst)
         self.rt.renameat2_exchange = exchange
@@ -16592,8 +17054,8 @@ class RunnerTreeTests(unittest.TestCase):
         self.addCleanup(setattr, self.rt, "sync_filesystem", real_fs)
         self.addCleanup(setattr, self.rt, "sync_folder", real_folder)
         self.install(self.entries(module=b"print('two')\n"), rename=rename)
-        self.assertEqual(events, [("syncfs", True), "exchange", ("rename", "weaver-runner-python.manifest"),
-                                  ("rename", "weaver-runner-python.closure"),
+        self.assertEqual(events, [("syncfs", True), "exchange", ("rename", "weaver-shell-con-python.manifest"),
+                                  ("rename", "weaver-shell-con-python.closure"),
                                   ("fsync", str(self.prefix / "lib"))])
 
     def test_what_the_clean_up_cannot_do_is_said_after_the_outcome(self):
@@ -16621,7 +17083,7 @@ class RunnerTreeTests(unittest.TestCase):
             if line.startswith("   afterwards:"):
                 raise BrokenPipeError()
         self.install(self.entries(module=b"print('two')\n"), say=closed)
-        self.assertEqual((lib / "weaver-runner-python.manifest").read_bytes(),
+        self.assertEqual((lib / "weaver-shell-con-python.manifest").read_bytes(),
                          self.manifest(self.entries(module=b"print('two')\n")))
         for kept in [p for p in lib.iterdir() if ".staging-" in p.name]:
             real(str(kept))
@@ -16643,7 +17105,7 @@ class RunnerTreeTests(unittest.TestCase):
         RPATH, and its need is the tree's. Perturbations: keep DT_RPATH beside
         DT_RUNPATH, or search the loaders' RPATH whatever the needing file
         carries, and a case names the tree's file in place of the cache's."""
-        final = "/opt/weaver/lib/weaver-runner-python"
+        final = "/opt/weaver/lib/weaver-shell-con-python"
         host = self.root / "host"
         host.mkdir()
         (host / "libZ.so.1").write_bytes(self.elf())
@@ -16678,7 +17140,7 @@ class RunnerTreeTests(unittest.TestCase):
         passed over for the default folder's file, though the file it names
         fits. Perturbations: drop the default folders' search, or the cache's
         machine flag, and a case refuses or names the cache's file."""
-        final = "/opt/weaver/lib/weaver-runner-python"
+        final = "/opt/weaver/lib/weaver-shell-con-python"
         default = self.root / "default"
         default.mkdir()
         (default / "libdef.so.1").write_bytes(self.elf())
@@ -16731,9 +17193,9 @@ class RunnerTreeTests(unittest.TestCase):
         self.assertEqual(os.listdir(elsewhere / "lib"), [])
         target = self.root / "target"
         target.mkdir()
-        for name, make in (("weaver-runner-python", lambda p: p.symlink_to(target)),
-                           ("weaver-runner-python.manifest", lambda p: p.mkdir()),
-                           ("weaver-runner-python.closure", lambda p: p.symlink_to(target / "closure"))):
+        for name, make in (("weaver-shell-con-python", lambda p: p.symlink_to(target)),
+                           ("weaver-shell-con-python.manifest", lambda p: p.mkdir()),
+                           ("weaver-shell-con-python.closure", lambda p: p.symlink_to(target / "closure"))):
             with self.subTest(standing=name):
                 place = lib / name
                 make(place)
@@ -16770,7 +17232,7 @@ class RunnerTreeTests(unittest.TestCase):
         manifest = self.manifest(entries)
         (self.root / "carried.manifest").write_bytes(manifest)
         tar = self.tar(entries)
-        argv = [sys.executable, str(DEPLOY / "runner_tree.py"), "install", str(self.prefix), str(tar),
+        argv = [sys.executable, str(DEPLOY / "shell_con_tree.py"), "install", str(self.prefix), str(tar),
                 hashlib.sha256(tar.read_bytes()).hexdigest(), str(self.root / "carried.manifest"),
                 hashlib.sha256(manifest).hexdigest()]
         if os.geteuid() != 0:
@@ -16782,12 +17244,244 @@ class RunnerTreeTests(unittest.TestCase):
             self.skipTest("unshare --map-root-user is not available")
         ran = subprocess.run(["unshare", "--map-root-user", *argv], text=True, capture_output=True, timeout=120)
         self.assertEqual(ran.returncode, 0, ran.stderr)
-        self.assertIn(f"installed the runner's interpreter tree {hashlib.sha256(manifest).hexdigest()}", ran.stdout)
-        self.assertEqual(self.lib_listing(), ["weaver-runner-python", "weaver-runner-python.closure",
-                                              "weaver-runner-python.manifest"])
+        self.assertIn(f"installed shell-con's interpreter tree {hashlib.sha256(manifest).hexdigest()}", ran.stdout)
+        self.assertEqual(self.lib_listing(), ["weaver-shell-con-python", "weaver-shell-con-python.closure",
+                                              "weaver-shell-con-python.manifest"])
         ran = subprocess.run(argv[:2], text=True, capture_output=True, timeout=60)
         self.assertEqual(ran.returncode, 2)
-        self.assertIn("runner_tree.py install PREFIX TAR TAR_SHA256 MANIFEST MANIFEST_SHA256", ran.stderr)
+        self.assertIn("shell_con_tree.py install PREFIX TAR TAR_SHA256 MANIFEST MANIFEST_SHA256", ran.stderr)
+
+
+class SelinuxRecordTests(unittest.TestCase):
+    """**deploy/selinux-record.py** (`weaver-admin-Spec` section 12.7), against
+    stand-ins for every tool it calls: an audit log in a file, which
+    `auditctl -m` writes to and `ausearch` prints. The records are a real
+    machine's, of 2026-12-29."""
+
+    AVC = ('type=AVC msg=audit(1798586753.294:2060): avc:  denied  { write } for  pid=2909 comm="weaver-admin" '
+           'name="run" dev="tmpfs" ino=56 scontext=system_u:system_r:weaver_admin_t:s0 '
+           "tcontext=system_u:object_r:var_run_t:s0 tclass=dir permissive=1")
+    REFUSED = ('type=AVC msg=audit(1798586902.842:6375): avc:  denied  { nnp_transition } for  pid=8423 '
+               'comm="weaver-admin" scontext=system_u:system_r:weaver_admin_t:s0 '
+               "tcontext=system_u:system_r:weaver_state_t:s0 tclass=process2 permissive=0")
+    ERR = ("type=SELINUX_ERR msg=audit(1798586902.842:6376): op=security_bounded_transition seresult=denied "
+           "oldcontext=system_u:system_r:weaver_admin_t:s0 newcontext=system_u:system_r:weaver_state_t:s0")
+    OTHERS = ('type=AVC msg=audit(1798586753.300:2061): avc:  denied  { read } for  pid=1 comm="systemd" '
+              "scontext=system_u:system_r:init_t:s0 tcontext=system_u:object_r:etc_t:s0 tclass=file permissive=0")
+
+    def setUp(self):
+        made = tempfile.TemporaryDirectory(prefix="weaver-selinux-record-test-")
+        self.addCleanup(made.cleanup)
+        self.at = Path(made.name)
+        spec = importlib.util.spec_from_file_location("weaver_selinux_record", DEPLOY / "selinux-record.py")
+        self.record = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.record)
+        self.log, self.calls = self.at / "audit.log", self.at / "calls"
+        (self.at / "lost").write_text("0")
+        self.log.write_text(self.OTHERS + "\n")
+        self.calls.write_text("")
+        tools = {
+            "semodule": 'case $1 in -l) /bin/cat "$AT/modules" ;; -DB) [ -e "$AT/state.json" ] && echo "state stands" >> "$AT/calls"; [ ! -e "$AT/no-db" ] || { echo "no policy" >&2; exit 1; } ;; esac',
+            "auditctl": 'case $1 in -s) echo "enabled 1"; echo "lost $(/bin/cat "$AT/lost")" ;; '
+                        '-m) [ -e "$AT/no-log" ] || echo "type=USER msg=audit(1.1:1): pid=1 uid=0 msg=\'text=$2 exe=x\'" >> "$AT/audit.log" ;; esac',
+            "ausearch": '/bin/cat "$AT/audit.log"',
+            "restorecon": '/bin/cat "$AT/wrong-labels" 2>/dev/null || true',
+            "rpm": "echo selinux-policy-45.24-1.fc45.noarch",
+        }
+        bin_dir = self.at / "bin"
+        bin_dir.mkdir()
+        for name, body in tools.items():
+            (bin_dir / name).write_text(f'#!/bin/sh\necho "{name} $*" >> "$AT/calls"\n{body}\n')
+            (bin_dir / name).chmod(0o755)
+        (bin_dir / "bash").symlink_to(shutil.which("bash", path=BOX_PATH))
+        (self.at / "modules").write_text("abrt\nweaver\n")
+        (self.at / "enforce").write_text("1")
+        self.state = self.at / "state.json"
+        r = self.record
+        for patch in (unittest.mock.patch.dict(os.environ, {"PATH": str(bin_dir), "AT": str(self.at)}),
+                      unittest.mock.patch.object(r.os, "geteuid", lambda: 0),
+                      unittest.mock.patch.multiple(r, SELINUX=self.at / "enforce", STATE=self.state, MARK_WAIT_S=0.3,
+                                          PROC=self.at / "proc", CONFIG_ROOTS=self.at / "roots")):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def ask(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = self.record.main(list(argv))
+        return code, out.getvalue() + err.getvalue()
+
+    def write(self, *lines):
+        with open(self.log, "a") as f:
+            f.write("".join(line + "\n" for line in lines))
+
+    def rules(self):
+        return [c for c in self.calls.read_text().splitlines() if c in ("semodule -DB", "semodule -B")]
+
+    def test_a_record_holds_what_lies_between_its_marks(self):
+        """**One line for each kind that touches a type of ours, and the real
+        refusals counted.** What came before `start` and what touches no type
+        of ours stays out of the list. Perturbations: read from the log's
+        beginning, or count no refusal as real."""
+        self.write(self.AVC.replace("{ write }", "{ unlink }"))
+        self.assertEqual(self.ask("start")[0], 0)
+        # auditd's own names after a \x1d, and an event's other lines where
+        # system calls are audited.
+        named = self.OTHERS + "\x1dAUID=\"unset\""
+        call = "type=SYSCALL msg=audit(1798586902.842:6375): arch=c000003e subj=system_u:system_r:weaver_admin_t:s0"
+        self.write(self.AVC, self.AVC.replace("{ write }", "{ write add_name }"), named, self.REFUSED, call, self.ERR)
+        code, said = self.ask("stop", str(self.at / "run-1"))
+        self.assertEqual(code, 0, said)
+        self.assertIn("5 records, 3 kinds of ours, 1 of ours really refused", said)
+        self.assertEqual((self.at / "run-1" / "records.raw").read_text().removesuffix("\n").split("\n"),
+                         [self.AVC, self.AVC.replace("{ write }", "{ write add_name }"), named, self.REFUSED, call,
+                          self.ERR])
+        listed = [l for l in (self.at / "run-1" / "list.txt").read_text().splitlines() if not l.startswith("#")]
+        self.assertEqual([l.split() for l in listed[:2]],
+                         [["weaver_admin_t", "var_run_t", "dir", "add_name:1", "write:2", "[weaver-admin]"],
+                          ["weaver_admin_t", "weaver_state_t", "process2", "nnp_transition:1", "[weaver-admin]"]])
+        self.assertEqual(listed[2:], [f"other: {self.ERR}"])
+        self.assertEqual(self.rules(), ["semodule -DB", "semodule -B"])
+        # A start that is cut there is one that stop knows of.
+        self.assertIn("state stands", self.calls.read_text())
+        self.assertFalse(self.state.exists())
+
+    def test_a_record_that_is_not_whole_says_so(self):
+        """**A first mark that is gone, records the kernel lost, and an auditd
+        that was started again between the marks each make the list say that it is not whole**, and the machine gets its rules
+        back. Perturbations: drop either look."""
+        for case, words in (("turned", "the first mark is no longer in the audit log"), ("lost", "the kernel lost 7 records"),
+                            ("restarted", "auditd was stopped or started between the marks")):
+            with self.subTest(case):
+                self.assertEqual(self.ask("start")[0], 0)
+                if case == "turned":
+                    self.log.write_text(self.AVC + "\n")
+                elif case == "lost":
+                    (self.at / "lost").write_text("7")
+                else:
+                    self.write("type=DAEMON_START msg=audit(1798586903.1:9): op=start ver=4.1 res=success")
+                code, said = self.ask("stop", str(self.at / f"run-{case}"))
+                self.assertEqual(code, 1, said)
+                self.assertIn(f"NOT WHOLE: {words}", said)
+                self.assertIn(f"# NOT WHOLE: {words}", (self.at / f"run-{case}" / "list.txt").read_text())
+                self.assertEqual(self.rules()[-1], "semodule -B")
+                self.assertFalse(self.state.exists())
+
+    def test_a_start_that_cannot_record_changes_nothing(self):
+        """**A stopped audit log, a missing module, SELinux off, an account
+        other than root and an open record each refuse before the policy is
+        touched**, and a policy that does not load is put back. Perturbation:
+        start without looking for the mark."""
+        def refuses(words):
+            code, said = self.ask("start")
+            self.assertEqual((code, self.rules()), (2, []), said)
+            self.assertIn(words, said)
+
+        (self.at / "no-log").touch()
+        refuses("a mark written into the audit log is not found there")
+        self.assertFalse(self.state.exists())
+        (self.at / "no-log").unlink()
+        (self.at / "modules").write_text("weaverbird\n")
+        refuses("the SELinux module weaver is not loaded here")
+        (self.at / "modules").write_text("weaver\n")
+        with unittest.mock.patch.object(self.record, "SELINUX", self.at / "none"):
+            refuses("SELinux is off here")
+        with unittest.mock.patch.object(self.record.os, "geteuid", lambda: 1000):
+            refuses("runs as root")
+        self.state.write_text("{}")
+        refuses("a record is open already")
+        self.state.unlink()
+        (self.at / "no-db").touch()
+        code, said = self.ask("start")
+        self.assertEqual((code, self.rules()), (2, ["semodule -DB", "semodule -B"]), said)
+        self.assertIn("no policy", said)
+        self.assertFalse(self.state.exists())
+
+    def test_a_stop_always_gives_the_machine_its_rules_back(self):
+        """**With no open record, as after a reboot, and with our module gone,
+        `stop` still turns the policy's rules on again.** A folder that stands
+        is never written into, and the record stays open. Perturbation: refuse
+        before `semodule -B`."""
+        code, said = self.ask("stop", str(self.at / "a"))
+        self.assertEqual((code, self.rules()), (2, ["semodule -B"]), said)
+        self.assertIn("no record is open", said)
+        self.assertFalse((self.at / "a").exists())
+        self.assertEqual(self.ask("start")[0], 0)
+        (self.at / "b").mkdir()
+        code, said = self.ask("stop", str(self.at / "b"))
+        self.assertEqual((code, self.rules()[-1], list((self.at / "b").iterdir())), (2, "semodule -DB", []), said)
+        self.assertTrue(self.state.exists())
+        (self.at / "modules").write_text("abrt\n")
+        (self.at / "no-log").touch()
+        code, said = self.ask("stop", str(self.at / "c"))
+        self.assertEqual((code, self.rules()[-1]), (1, "semodule -B"), said)
+        self.assertIn("NOT WHOLE: a mark written into the audit log is not found there", said)
+
+    def process(self, pid, program, uid, domain):
+        at = self.at / "proc" / str(pid)
+        (at / "attr").mkdir(parents=True)
+        (at / "exe").symlink_to(program)
+        (at / "status").write_text(f"Name:\tx\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n")
+        (at / "attr" / "current").write_text(f"system_u:system_r:{domain}:s0\0")
+
+    def test_a_process_in_its_parents_domain_is_found(self):
+        """**Every process of ours is in its own domain, and an empty look is no
+        pass.** The model's program in the worker's domain is what a start
+        falls back to; the loop is the machine's own Python under the agent's
+        account. Perturbations: take any domain of ours for a program, or
+        leave an agent's other programs out."""
+        (self.at / "roots" / "a").mkdir(parents=True)
+        accounts = [types.SimpleNamespace(pw_name=n, pw_uid=u) for n, u in
+                    (("weaver-a", 901), ("weaver-a-state", 902), ("weaver-ab", 903), ("root", 0), ("weaver-admin", 904))]
+        good = [(10, "/opt/weaver/bin/worker", 901, "weaver_agent_t"), (11, "/opt/weaver/bin/weaver-spu", 901, "weaver_spu_t"),
+                (12, "/opt/weaver/bin/weaver-state (deleted)", 902, "weaver_state_t"),
+                (13, "/usr/bin/python3.15", 901, "weaver_loop_t"), (14, "/usr/bin/bash", 0, "unconfined_t"),
+                (15, "/opt/weaver/bin/weaver-admin-service", 904, "weaver_service_t"),
+                (16, "/opt/weaver-web/bin/admin-con", 905, "weaver_pairing_t"), (17, "/usr/bin/x", 903, "unconfined_t")]
+        with unittest.mock.patch.object(self.record.pwd, "getpwall", lambda: accounts):
+            (self.at / "proc").mkdir()
+            code, said = self.ask("check")
+            self.assertEqual(code, 2, said)
+            self.assertIn("no process of ours runs here", said)
+            code, said = self.ask("check", "a")
+            self.assertEqual(code, 2, said)
+            self.assertIn("the agent a is not loaded here", said)
+            for row in good:
+                self.process(*row)
+            code, said = self.ask("check", "a")
+            self.assertEqual(code, 0, said)
+            self.assertIn("6 processes looked at, 0 in the wrong domain. 0 names", said)
+            self.process(20, "/opt/weaver/bin/weaver-spu", 901, "weaver_agent_t")
+            self.process(21, "/usr/bin/python3.15", 901, "weaver_agent_t")
+            self.process(22, "/usr/bin/sudo", 0, "weaver_service_t")
+            code, said = self.ask("check")
+            self.assertEqual(code, 1, said)
+            wrong = [l.split()[1] for l in said.splitlines() if l.startswith("WRONG")]
+            self.assertEqual(wrong, ["20", "21", "22"], said)
+        self.assertEqual(self.rules(), [])
+
+    def test_a_wrong_label_is_found_and_not_changed(self):
+        """**`check` asks restorecon and lets it change nothing.**
+        Perturbation: drop `-n`, or the count of its lines."""
+        (self.at / "proc").mkdir()
+        self.process(10, "/opt/weaver/bin/weaver-admin-service", 904, "weaver_service_t")
+        (self.at / "wrong-labels").write_text("Would relabel /opt/weaver/bin/worker from a to b\n")
+        with unittest.mock.patch.object(self.record, "labelled_paths", lambda: ["/opt/weaver/bin"]):
+            code, said = self.ask("check")
+        self.assertEqual(code, 1, said)
+        self.assertIn("1 names in our folders with a wrong label", said)
+        self.assertIn("restorecon -R -n -v -- /opt/weaver/bin", self.calls.read_text())
+
+    def test_the_programs_are_those_the_module_labels(self):
+        """**The table of programs is weaver.fc's**, which a machine does not
+        carry, and every domain in it is the module's. Perturbation: drop a
+        program from the table."""
+        labelled = {p: t.removesuffix("_exec_t") + "_t" for p, t in SelinuxModuleTests.fc() if t.endswith("_exec_t")}
+        self.assertEqual({p: d[0] for p, d in self.record.PROGRAMS.items()}, labelled)
+        used = {d for ds in self.record.PROGRAMS.values() for d in ds} | set(self.record.BENEATH)
+        declared = set(re.findall(r"^permissive (\w+);", SelinuxModuleTests.te(), re.M))
+        self.assertEqual(declared - used, {"weaver_sudo_t"})
+        self.assertLessEqual(used, declared)
 
 
 class SelinuxModuleTests(unittest.TestCase):
@@ -16847,27 +17541,56 @@ class SelinuxModuleTests(unittest.TestCase):
         first = lambda text: set(re.findall(r"^\| `(weaver_\w+_t)` \|", text, re.M))
         domains = first(section("### 12.1 The domains", "### 12.2 The types"))
         types = first(section("### 12.2 The types", "### 12.3 The starts"))
-        self.assertEqual((len(domains), len(types)), (12, 7), (domains, types))
+        self.assertEqual((len(domains), len(types)), (13, 8), (domains, types))
         te = self.te()
         declared = re.findall(r"^type (weaver_\w+);", te, re.M)
         self.assertEqual(len(declared), len(set(declared)))
         labelled = {t for _, t in self.fc()}
         programs = {t for t in labelled if t.endswith("_exec_t")}
         self.assertEqual(set(declared), domains | types | programs)
-        self.assertEqual(labelled - programs, types)
+        # What a card's driver writes is labelled as it is made, and has no path.
+        self.assertEqual(labelled - programs, types - {"weaver_cardcache_t"})
         self.assertEqual(sorted(re.findall(r"^permissive (\w+);", te, re.M)), sorted(domains))
         members = re.search(r'^MEMBERS="([^"]*)"', (DEPLOY / "bootstrap-stack.sh").read_text(), re.M).group(1)
         paths = [p for p, _ in self.fc()]
         for name in members.split() + ["busybox"]:
             self.assertIn(f"/opt/weaver/bin/{name}", paths)
 
+    def test_every_domain_has_systemds_role(self):
+        """**A domain with no role is refused at its start, permissive or not**:
+        each of ours is in `system_r`, by the macro for what systemd starts or
+        by a line of its own. Perturbation: drop sudo's `role` line."""
+        te = self.te()
+        held = set(re.findall(r"^init_daemon_domain\((\w+),", te, re.M))
+        for listed in re.findall(r"^role system_r types ([^;]+);", te, re.M):
+            held |= set(listed.strip("{ }").split())
+        self.assertEqual(held, set(re.findall(r"^permissive (\w+);", te, re.M)))
+
+    def test_the_service_reaches_admin_through_sudo_alone(self):
+        """**The service starts sudo in sudo's domain, and has no start of admin
+        nor of the account check** (`weaver-admin-Spec` section 12.3): it
+        listens to the connector, and what sudo needs is sudo's alone.
+        Perturbations: put the service among those that start admin, or give
+        the account check to the service."""
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        self.assertIn("domtrans_pattern(weaver_service_t, sudo_exec_t, weaver_sudo_t)", rules)
+        starts = [r for r in rules if "weaver_admin_exec_t, weaver_admin_t)" in r and "domtrans" in r]
+        self.assertEqual(starts, ["domtrans_pattern({ unconfined_t unconfined_service_t weaver_sudo_t }, "
+                                  "weaver_admin_exec_t, weaver_admin_t)"])
+        self.assertEqual([r for r in rules if "chk_passwd" in r or "chkpwd" in r or "shadow" in r],
+                         ["auth_domtrans_chk_passwd(weaver_sudo_t)"])
+        # What else names the service: its declaration, that start, and the read of an account's name.
+        self.assertEqual([r for r in rules if "weaver_service_t" in r],
+                         ["type weaver_service_t;", "init_daemon_domain(weaver_service_t, weaver_service_exec_t)",
+                          "init_nnp_daemon_domain(weaver_service_t)", "permissive weaver_service_t;",
+                          "domtrans_pattern(weaver_service_t, sudo_exec_t, weaver_sudo_t)",
+                          "auth_read_passwd_file(weaver_service_t)"])
+
     def test_the_labelled_paths_are_the_folders_the_module_names(self):
         """**What `restorecon` is run over is what weaver.fc labels**
         (`weaver-admin-Spec` section 12): every pattern lies under a path of
         SELINUX_PATHS, and every such path is matched by a pattern, but for
-        the models mount /mnt/weaver/models, labelled by its mount option
-        later, and the general `/run/weaver-.*`, which names no folder to
-        walk. The engine's libraries are listed though Fedora's own policy
+        the general `/run/weaver-.*`, which names no folder to walk. The engine's libraries are listed though Fedora's own policy
         labels them: on 2026-12-29 an install left them with the label of a
         temporary folder. Perturbations: drop /srv/weaver-state, or
         /opt/weaver/lib, from SELINUX_PATHS."""
@@ -16875,18 +17598,106 @@ class SelinuxModuleTests(unittest.TestCase):
         self.assertIn("/opt/weaver/lib", listed)
         listed.remove("/opt/weaver/lib")
         patterns = [p for p, _ in self.fc()]
-        apart = ("/mnt/weaver/models(/.*)?", "/run/weaver-.*")
-        for pattern in apart:
-            self.assertIn(pattern, patterns)
+        apart = "/run/weaver-.*"
+        self.assertIn(apart, patterns)
         for pattern in patterns:
-            if pattern in apart: continue
+            if pattern == apart: continue
             leading = pattern.replace("\\.", ".")
             self.assertTrue(any(leading == p or leading.startswith((p + "/", p + "(")) for p in listed),
                             f"weaver.fc's {pattern} is under no path of SELINUX_PATHS")
         for path in listed:
             self.assertTrue(any(re.fullmatch(p, path) or re.fullmatch(p, path + "/x")
-                                or p.replace("\\.", ".").startswith(path + "/") for p in patterns if p != apart[0]),
+                                or p.replace("\\.", ".").startswith(path + "/") for p in patterns),
                             f"{path} is labelled by no line of weaver.fc")
+
+    def test_every_start_that_the_code_names_has_its_rule(self):
+        """**Each start of `weaver-admin-Spec` section 12.3 has its rule in the
+        module, and the module lets nothing else start so**: every
+        `Domain::<child>` that a program's source names, from the domain that
+        program runs in, is one `weaver_start`, every `weaver_start` is a start
+        that the code names, and no rule beside them lets a program change its
+        domain. **The shell alone is entered another way** (#997): its child
+        changes its own domain, so the gate alone may do that, into that
+        domain alone, and no exec of the gate's changes one. Perturbations:
+        drop shell-con's `weaver_start`, or add one that no program names;
+        give the gate's `weaver_start` of the shell back; let the gate, or
+        another program, change itself into a second domain."""
+        crates = DEPLOY.parent / "crates"
+        kinds = dict(re.findall(r'Domain::(\w+) => "(\w+)"', (crates / "weaver-types/src/domain.rs").read_text()))
+        named, changed = set(), set()
+        for crate, parent in (("weaver-admin", "weaver_admin_t"), ("weaver-coordinator", "weaver_agent_t"),
+                              ("weaver-gate", "weaver_gate_t"), ("weaver-shell-con", "weaver_shellcon_t"),
+                              ("weaver-state", "weaver_state_t"), ("weaver-spu", "weaver_spu_t")):
+            for source in (crates / crate / "src").rglob("*.rs"):
+                text = source.read_text()
+                # shell-con has a `Domain` of its own, which is Landlock's.
+                if "tests" in source.name or "tests" in source.parts or "weaver_types::domain" not in text:
+                    continue
+                own = set(re.findall(r"\bchange_to\([\w:]*\bDomain::([A-Z]\w+)\)", text))
+                changed |= {(parent, kinds[k]) for k in own}
+                named |= {(parent, kinds[k]) for k in set(re.findall(r"\bDomain::([A-Z]\w+)", text)) - own}
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        started = {(m[1], m[2]) for r in rules if (m := re.match(r"weaver_start\((\w+), \w+, (\w+)\)$", r))}
+        self.assertEqual([r for r in rules if r.startswith("allow") and "transition" in r], [])
+        self.assertEqual(started, named)
+        self.assertGreaterEqual(len(named), 7, named)
+        self.assertEqual(changed, {("weaver_gate_t", "weaver_shell_t")})
+        self.assertEqual([r for r in rules if "dyntrans" in r or "setcurrent" in r],
+                         ["domain_dyntrans_type(weaver_gate_t)", "dyntrans_pattern(weaver_gate_t, weaver_shell_t)"])
+
+    def test_gate_con_may_not_change_a_files_owner(self):
+        """**The program that opens the network has no such right**
+        (`weaver-admin-Spec` section 12.3): admin gives the key to its group.
+        Perturbation: allow weaver_gatecon_t the capability chown."""
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        self.assertEqual([r for r in rules if "weaver_gatecon_t" in r],
+                         ["type weaver_gatecon_t;", "init_daemon_domain(weaver_gatecon_t, weaver_gatecon_exec_t)",
+                          "init_nnp_daemon_domain(weaver_gatecon_t)", "permissive weaver_gatecon_t;",
+                          "role system_r types { weaver_gatecon_t weaver_pairing_t };",
+                          "role unconfined_r types { weaver_gatecon_t weaver_pairing_t };",
+                          "weaver_start(weaver_admin_t, weaver_gatecon_exec_t, weaver_gatecon_t)"])
+
+    def test_a_cards_devices_are_labelled_and_never_allowed_without_one(self):
+        """**The three names that Fedora's rules lack get the label of a card's
+        device, and no rule of ours reaches a device with none**
+        (`weaver-admin-Spec` section 12.4). Perturbations: drop one name;
+        allow the model's program device_t."""
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        named = [m[1] for r in rules if (m := re.match(
+            r"type_transition \{ named_filetrans_domain kernel_t \} device_t:chr_file "
+            r'xserver_misc_device_t "([\w-]+)";$', r))]
+        self.assertEqual(named, ["nvidia-uvm-tools", "nvidia-cap1", "nvidia-cap2"])
+        self.assertEqual([r for r in rules if "device_t" in r and not r.startswith(("type_transition", "\ttype"))], [])
+
+    def test_the_models_program_has_no_right_on_the_home_folder(self):
+        """**A card's driver keeps its files in memory, under a type of their
+        own** (`weaver-admin-Spec` sections 6 and 12.2), so the model's
+        program needs the home folder for nothing. Perturbations: allow it
+        weaver_home_t; drop the rule that labels what it makes."""
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        self.assertEqual([r for r in rules if "weaver_home_t" in r],
+                         ["type weaver_home_t;", "files_type(weaver_home_t)"])
+        self.assertIn("fs_tmpfs_filetrans(weaver_spu_t, weaver_cardcache_t, { dir file })", rules)
+
+    def test_admin_may_read_every_process_of_the_agents_scope(self):
+        """**Admin may read the open files of each domain that stands in the
+        agent's scope** (`weaver-admin-Spec` section 12.3): what admin and the
+        worker start, and what those start, and nothing beside them, so it
+        finds the holder of the run lock once the domains block. Gate-con's
+        command ends before a run. Perturbation: drop `sys_ptrace`, or one
+        domain of the two lines."""
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        self.assertIn("allow weaver_admin_t self:capability sys_ptrace;", rules)
+        read = [t for r in rules if (m := re.match(r"ps_process_pattern\(weaver_admin_t, \{ (.+) \}\)$", r))
+                for t in m[1].split()]
+        starts = {(m[1], m[2]) for r in rules if (m := re.match(r"weaver_start\((\w+), \w+, (\w+)\)$", r))}
+        # The gate's child enters the shell's domain by itself, before its exec.
+        starts |= {(m[1], m[2]) for r in rules if (m := re.match(r"dyntrans_pattern\((\w+), (\w+)\)$", r))}
+        stands, fresh = set(), {"weaver_admin_t"}
+        while fresh:
+            fresh = {child for parent, child in starts if parent in fresh} - stands
+            stands |= fresh
+        self.assertEqual(sorted(read), sorted(stands - {"weaver_gatecon_t"}))
 
     def test_a_load_runs_nothing_where_selinux_is_off_and_labels_what_stands_where_on(self):
         """**Off means no semodule and no restorecon; on means the module
@@ -17034,7 +17845,7 @@ class SelinuxModuleTests(unittest.TestCase):
         state.log with the other three in weaver.fc, or in weaver.te; drop
         the room's own rule."""
         main = (DEPLOY.parent / "crates/weaver-admin/src/main.rs").read_text()
-        for name in ("admin", "worker", "runner"):
+        for name in ("admin", "worker", "shell-con"):
             self.assertIn(f'self.territory.join("{name}.log")', main)
         self.assertIn('&territory.join("state.log")', main[main.index("let territory = prepare_territory("):])
         stem = lambda p: len(re.match(r"[^.^$?*+|\[({\\]*", p).group())
@@ -17043,13 +17854,13 @@ class SelinuxModuleTests(unittest.TestCase):
             return max(fits)[2]
         for base in ("/var/lib/weaver-agent", "/mnt/weaver/state", "/srv/weaver-state"):
             at = f"{base}/a/weaver-a"
-            for name in ("admin.log", "worker.log", "runner.log", "state/state.log"):
+            for name in ("admin.log", "worker.log", "shell-con.log", "state/state.log"):
                 self.assertEqual(label(f"{at}/{name}"), "weaver_log_t", name)
             for name in ("state", "state/changes"):
                 self.assertEqual(label(f"{at}/{name}"), "weaver_room_t", name)
-        made = re.findall(r'^filetrans_pattern\(weaver_admin_t, (\w+), (\w+), (\w+), "([\w.]+)"\)', self.te(), re.M)
+        made = re.findall(r'^filetrans_pattern\(weaver_admin_t, (\w+), (\w+), (\w+), "([\w.-]+)"\)', self.te(), re.M)
         self.assertEqual(sorted(made), sorted(
-            [("weaver_territory_t", "weaver_log_t", "file", f"{n}.log") for n in ("admin", "worker", "runner")]
+            [("weaver_territory_t", "weaver_log_t", "file", f"{n}.log") for n in ("admin", "worker", "shell-con")]
             + [("weaver_territory_t", "weaver_room_t", "dir", "state"), ("weaver_room_t", "weaver_log_t", "file", "state.log")]))
 
     def test_a_box_that_cannot_build_the_module_is_told_what_it_lacks(self):
@@ -17374,20 +18185,25 @@ class CarrySetTests(unittest.TestCase):
 
     COMMIT = "0123456789abcdef0123456789abcdef01234567"
     LOOP_FILES = ("runner.py", "weaver_board.py")
+    UNIT_TEMPLATES = tuple(sorted(p.name for p in (DEPLOY / "units").glob("*.in")))
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="weaver-carry-test-")
         self.addCleanup(self.tmp.cleanup)
         self.set = Path(self.tmp.name) / "set"
-        for d in ("bin", "lib", "deploy", "units", "loop", "selinux"):
+        for d in ("bin", "lib", "deploy", "units", "loop", "selinux", "connectors"):
             (self.set / d).mkdir(parents=True)
+        for name in CONNECTORS:
+            (self.set / "connectors" / name).write_text(f"{name}\n")
+            (self.set / "connectors" / name).chmod(0o755)
         (self.set / "selinux" / "weaver.pp").write_text("module\n")
         (self.set / "selinux" / "weaver.pp").chmod(0o644)
         for name in self.LOOP_FILES:
             (self.set / "loop" / name).write_text(f"{name}\n")
             (self.set / "loop" / name).chmod(0o644)
-        (self.set / "units" / "weaver-admin.service.in").write_text("[Service]\n")
-        (self.set / "units" / "weaver-admin.service.in").chmod(0o644)
+        for name in self.UNIT_TEMPLATES:
+            (self.set / "units" / name).write_text("[Service]\n")
+            (self.set / "units" / name).chmod(0o644)
         (self.set / "bin" / "worker").write_text("worker\n")
         (self.set / "bin" / "worker").chmod(0o755)
         (self.set / "bin" / "Zed").write_text("upper case sorts first in C order\n")
@@ -17437,13 +18253,15 @@ class CarrySetTests(unittest.TestCase):
             f"file\t{digest('bin/Zed')}\t0644\tbin/Zed",
             f"file\t{digest('bin/worker')}\t0755\tbin/worker",
             f"file\t{digest('build-tuple')}\t0644\tbuild-tuple",
+            f"file\t{digest('connectors/admin-con')}\t0755\tconnectors/admin-con",
+            f"file\t{digest('connectors/gate-con')}\t0755\tconnectors/gate-con",
             f"file\t{digest('deploy/turn.py')}\t0755\tdeploy/turn.py",
             "link\tlibllama.so.0.0.1\t-\tlib/libllama.so.0",
             f"file\t{digest('lib/libllama.so.0.0.1')}\t0755\tlib/libllama.so.0.0.1",
             f"file\t{digest('loop/runner.py')}\t0644\tloop/runner.py",
             f"file\t{digest('loop/weaver_board.py')}\t0644\tloop/weaver_board.py",
             f"file\t{digest('selinux/weaver.pp')}\t0644\tselinux/weaver.pp",
-            f"file\t{digest('units/weaver-admin.service.in')}\t0644\tunits/weaver-admin.service.in"])
+            *(f"file\t{digest('units/' + name)}\t0644\tunits/{name}" for name in self.UNIT_TEMPLATES)])
         self.assertEqual((self.set / "MANIFEST").stat().st_mode & 0o7777, 0o644)
         self.assertNotEqual(self.write().returncode, 0, "a set holding a manifest is not written again")
 
@@ -17454,7 +18272,8 @@ class CarrySetTests(unittest.TestCase):
         inside one (deploy/units/ and loop/__pycache__ among them), a name
         with a blank, no build-tuple, no units or loop directory, a loop
         entry that is not one of the runner's files, is a link or is not
-        0644, a runner's file missing, and a commit that is not 40 hex
+        0644, a runner's file missing, a unit template missing or not 0644,
+        and a commit that is not 40 hex
         digits. Perturbation: drop any rule and its case writes a
         manifest."""
         cases = (
@@ -17464,6 +18283,15 @@ class CarrySetTests(unittest.TestCase):
             ("extra is not build-tuple", lambda: (self.set / "extra").write_text("x")),
             ("lib/sub is neither a file nor a link", lambda: (self.set / "lib" / "sub").mkdir()),
             ("is not a name of printable ASCII", lambda: (self.set / "deploy" / "a b").write_text("x")),
+            ("the set holds no connectors/gate-con", lambda: (self.set / "connectors" / "gate-con").unlink()),
+            ("the set holds no connectors/admin-con", lambda: (self.set / "connectors" / "admin-con").unlink()),
+            ("connectors/other is not one of the connectors",
+             lambda: ((self.set / "connectors" / "other").write_text("x"), (self.set / "connectors" / "other").chmod(0o755))),
+            ("connectors/gate-con is not a file of mode 0755", lambda: (self.set / "connectors" / "gate-con").chmod(0o644)),
+            *((f"the set holds no units/{name}", lambda name=name: (self.set / "units" / name).unlink())
+              for name in self.UNIT_TEMPLATES),
+            ("units/weaver-web-gate-con@.path.in is not a file of mode 0644",
+             lambda: (self.set / "units" / "weaver-web-gate-con@.path.in").chmod(0o755)),
             ("the set holds no build-tuple", lambda: (self.set / "build-tuple").unlink()),
             ("the set holds no deploy directory", lambda: shutil.rmtree(self.set / "deploy")),
             ("the set holds no units directory", lambda: shutil.rmtree(self.set / "units")),
@@ -17496,6 +18324,24 @@ class CarrySetTests(unittest.TestCase):
         result = self.write("ABCDEF0")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("is not 40 hex digits", result.stderr)
+
+    def test_reading_refuses_a_manifest_without_a_unit_template(self):
+        """**A manifest that names no row for a template an install renders is
+        refused where it is read too**, by the rule itself: the set still holds
+        the file, so nothing but the manifest's own reading can say it. The
+        five are those of deploy/units/. Perturbation: judge the set alone,
+        and the check says that the manifest does not name it."""
+        self.assertEqual(len(self.UNIT_TEMPLATES), 5)
+        self.assertEqual(self.write().returncode, 0)
+        whole = (self.set / "MANIFEST").read_text()
+        for name in self.UNIT_TEMPLATES:
+            with self.subTest(name=name):
+                (self.set / "MANIFEST").write_text(
+                    "".join(l for l in whole.splitlines(keepends=True) if not l.endswith(f"\tunits/{name}\n")))
+                sha = hashlib.sha256((self.set / "MANIFEST").read_bytes()).hexdigest()
+                result = self.run_set("check", str(self.set), sha)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(f"the set holds no units/{name}", result.stderr)
 
     def test_a_set_is_checked_against_the_manifest_its_digest_names(self):
         """**`check` refuses a set that is not the one the digest names**: a
@@ -17633,7 +18479,7 @@ class CarrySetTests(unittest.TestCase):
             ("build-tuple names no loop.runner.py",
              build.replace(f"loop.runner.py = {digest(self.set / 'loop' / 'runner.py')}\n", "")),
             ("build-tuple carries a key the install writes", build + "loop.grant = " + "0" * 64 + "\n"),
-            ("build-tuple carries a key the install writes, runtime., loop.grant, gate-con or carry",
+            ("build-tuple carries a key the install writes, runtime., loop.grant, gate-con, admin-con or carry",
              build + "gate-con = unknown\n"),
             ("build-tuple names build-runtime cudart, not each of cudart, cublas, cublaslt, curand once",
              "".join(line + "\n" for line in build.splitlines()
@@ -19181,7 +20027,7 @@ class DecommissionTests(unittest.TestCase):
                     self.assertEqual(got, [str(units / f"weaver-admin.{k}") for k in taken])
         self.assertIn('  [ ${#ADMIN_UNITS_TAKEN[@]} -gt 0 ] && archive_path systemd-weaver-admin "${ADMIN_UNITS_TAKEN[@]}"\n',
                       self.script)
-        self.assertIn('  for p in "${SUDO_RULES[@]}" "${LDSO_CONFS[@]}" "${ADMIN_UNITS_TAKEN[@]}"; do candidate "$p"; done\n',
+        self.assertIn('  for p in "${SUDO_RULES[@]}" "${LDSO_CONFS[@]}" "${ADMIN_UNITS_TAKEN[@]}" "${CONNECTOR_PATHS[@]}"; do candidate "$p"; done\n',
                       self.script)
 
     def test_the_archive_reads_cccl_from_the_stack_record(self):
@@ -21025,6 +21871,7 @@ class PurgeRecordTests(unittest.TestCase):
                    # whether systemd manages the box (#687), as the script
                    # sources them.
                    + f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}\n"
+                   + f"source {shlex.quote(str(DEPLOY / 'connectors.sh'))}\n"
                    # What the region asks of the SELinux module (deploy/
                    # selinux.sh), off here by the guard's selinuxenabled.
                    + f"source {shlex.quote(str(DEPLOY / 'selinux.sh'))}\n"
@@ -22615,42 +23462,42 @@ class RoundOneOf79Tests(unittest.TestCase):
                       'remove_home_quotas "${PURGE_QUOTAS[@]}" \\\n'
                       '  || die "a project quota\'s limit above was not removed, so nothing more is removed', step)
 
-    def test_the_runner_account_is_taken_down_with_its_agent(self):
-        """**-runner is an agent's suffix to decommission.sh** (weaver-gate-
-        runner-contract section 8): strip_suffix reads weaver-<name>-runner,
-        and its group, as agent <name>'s, so the runner's account is listed,
-        archived and removed with the agent's, and an agent whose runner
-        account alone stands is still found. Perturbation: drop -runner from
-        the suffixes, and m1-runner reads as an agent of its own."""
+    def test_the_shell_con_account_is_taken_down_with_its_agent(self):
+        """**-shellcon is an agent's suffix to decommission.sh** (weaver-gate-
+        shell-con-contract section 8): strip_suffix reads weaver-<name>-shellcon,
+        and its group, as agent <name>'s, so shell-con's account is listed,
+        archived and removed with the agent's, and an agent whose shell-con
+        account alone stands is still found. Perturbation: drop -shellcon from
+        the suffixes, and m1-shellcon reads as an agent of its own."""
         script = (DEPLOY / "decommission.sh").read_text()
         fn = shell_function(script, "strip_suffix")
-        for account, agent in (("weaver-m1-runner", "m1"), ("weaver-m1-state", "m1"), ("weaver-m1", "m1"),
-                               ("weaver-m1-gate", "m1"), ("weaver-m1runner", "m1runner")):
+        for account, agent in (("weaver-m1-shellcon", "m1"), ("weaver-m1-state", "m1"), ("weaver-m1", "m1"),
+                               ("weaver-m1-gate", "m1"), ("weaver-m1shellcon", "m1shellcon")):
             with self.subTest(account=account):
                 run = subprocess.run(["bash", "-c", fn + 'strip_suffix "$1"', "x", account],
                                      text=True, capture_output=True, timeout=60)
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertEqual(run.stdout, agent)
-        self.assertIn('id "weaver-$a-runner" >/dev/null 2>&1 && line="$line runner=weaver-$a-runner"', script)
+        self.assertIn('id "weaver-$a-shellcon" >/dev/null 2>&1 && line="$line shell-con=weaver-$a-shellcon"', script)
 
-    def test_a_runner_s_limit_is_found_from_root_s_facts_and_removed_with_the_homes(self):
-        """**The runner's project limits go at the purge** (weaver-gate-
-        runner-contract section 6): admin's start step sets them on the
-        runner account's uid at every load, so decommission.sh lists, for
-        each agent's folder whose runner account stands on a drive that keeps
+    def test_a_shell_con_s_limit_is_found_from_root_s_facts_and_removed_with_the_homes(self):
+        """**shell-con's project limits go at the purge** (weaver-gate-
+        shell-con-contract section 6): admin's start step sets them on the
+        shell-con account's uid at every load, so decommission.sh lists, for
+        each agent's folder whose shell-con account stands on a drive that keeps
         project quotas, that uid and the drive's mount, read off passwd and
         the root-owned agent's folder, and adds it to the limits the homes'
-        flow archives, purges and reruns. **Nothing is read off the runner's
-        folder**, which the runner's uid owns. A folder whose runner account
+        flow archives, purges and reruns. **Nothing is read off shell-con's
+        folder**, which shell-con's uid owns. A folder whose shell-con account
         is gone or was never laid (an agent made without create-agent.sh's
-        --runner, the operator's approval of 2026-12-22), a linked folder or a
+        --shell-con, the operator's approval of 2026-12-22), a linked folder or a
         drive without project quotas is passed over, with no failure; a mount that cannot be read refuses as a home's does.
-        **A limit is taken as ours only where the runner's folder stands in
+        **A limit is taken as ours only where shell-con's folder stands in
         a root-owned territory**, which create-agent.sh lays once it has
         found the project free: with no folder, a linked one or a territory
         that is not root's, it is said and left.
         Perturbations: follow a link, skip the prjquota check, read the
-        mount off the runner's folder, drop the plan's call, or list a
+        mount off shell-con's folder, drop the plan's call, or list a
         project whose folder is missing, linked or beneath another's
         territory, and a read below fails."""
         script = (DEPLOY / "decommission.sh").read_text()
@@ -22659,32 +23506,32 @@ class RoundOneOf79Tests(unittest.TestCase):
             base = Path(scratch).resolve() / "state"
             names = ("m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8")
             for name in ("m1", "m2", "m4", "m5", "m6", "m7", "m8"):
-                (base / name / f"weaver-{name}" / "runner").mkdir(parents=True)
+                (base / name / f"weaver-{name}" / "shell-con").mkdir(parents=True)
             (base / "m3").symlink_to(base / "m1")
-            shutil.rmtree(base / "m6" / "weaver-m6" / "runner")
-            shutil.rmtree(base / "m7" / "weaver-m7" / "runner")
-            (base / "m7" / "weaver-m7" / "runner").symlink_to(base / "m1" / "weaver-m1" / "runner")
-            # m1 is laid as create-agent.sh --runner lays it; m2 has no runner
+            shutil.rmtree(base / "m6" / "weaver-m6" / "shell-con")
+            shutil.rmtree(base / "m7" / "weaver-m7" / "shell-con")
+            (base / "m7" / "weaver-m7" / "shell-con").symlink_to(base / "m1" / "weaver-m1" / "shell-con")
+            # m1 is laid as create-agent.sh --shell-con lays it; m2 has no shell-con
             # account, gone or never laid; m3's folder is a link; m4 is on a drive without project
-            # quotas; m5's mount cannot be read; m6's runner never had its
+            # quotas; m5's mount cannot be read; m6's shell-con never had its
             # folder, as where project_free refused, m7's is a link and m8's
             # territory is not root's, so their limits stay. findmnt answers only
-            # for an agent's folder itself, so a read off the runner's folder
+            # for an agent's folder itself, so a read off shell-con's folder
             # fails the case.
-            stubs = ('getent() { case "$2" in weaver-m1-runner) echo "weaver-m1-runner:x:22001:22001::/:/usr/sbin/nologin" ;; '
-                     'weaver-m3-runner) echo "weaver-m3-runner:x:22003:22003::/:/usr/sbin/nologin" ;; '
-                     'weaver-m4-runner) echo "weaver-m4-runner:x:22004:22004::/:/usr/sbin/nologin" ;; '
-                     'weaver-m5-runner) echo "weaver-m5-runner:x:22005:22005::/:/usr/sbin/nologin" ;; '
-                     'weaver-m6-runner) echo "weaver-m6-runner:x:22006:22006::/:/usr/sbin/nologin" ;; '
-                     'weaver-m7-runner) echo "weaver-m7-runner:x:22007:22007::/:/usr/sbin/nologin" ;; '
-                     'weaver-m8-runner) echo "weaver-m8-runner:x:22008:22008::/:/usr/sbin/nologin" ;; *) return 2 ;; esac; }\n'
+            stubs = ('getent() { case "$2" in weaver-m1-shellcon) echo "weaver-m1-shellcon:x:22001:22001::/:/usr/sbin/nologin" ;; '
+                     'weaver-m3-shellcon) echo "weaver-m3-shellcon:x:22003:22003::/:/usr/sbin/nologin" ;; '
+                     'weaver-m4-shellcon) echo "weaver-m4-shellcon:x:22004:22004::/:/usr/sbin/nologin" ;; '
+                     'weaver-m5-shellcon) echo "weaver-m5-shellcon:x:22005:22005::/:/usr/sbin/nologin" ;; '
+                     'weaver-m6-shellcon) echo "weaver-m6-shellcon:x:22006:22006::/:/usr/sbin/nologin" ;; '
+                     'weaver-m7-shellcon) echo "weaver-m7-shellcon:x:22007:22007::/:/usr/sbin/nologin" ;; '
+                     'weaver-m8-shellcon) echo "weaver-m8-shellcon:x:22008:22008::/:/usr/sbin/nologin" ;; *) return 2 ;; esac; }\n'
                      'stat() { case "${@: -1}" in */weaver-m8) echo 22008 ;; *) echo 0 ;; esac; }\n'
                      'lsattr() { echo "lsattr read $*" >&2; return 1; }\n'
                      'findmnt() { case "${@: -1}" in */m5|*/weaver-*) return 1 ;; esac; '
                      'case "$3" in OPTIONS) case "${@: -1}" in */m4) echo "rw,relatime" ;; *) echo "rw,relatime,prjquota" ;; esac ;; '
                      'TARGET) echo "/state drive" ;; esac; }\n')
-            run = subprocess.run(["bash", "-c", "set -euo pipefail\n" + stubs + shell_function(script, "runner_projects")
-                                  + 'runner_projects "$@"', "x", *(str(base / n) for n in names)],
+            run = subprocess.run(["bash", "-c", "set -euo pipefail\n" + stubs + shell_function(script, "shell_con_projects")
+                                  + 'shell_con_projects "$@"', "x", *(str(base / n) for n in names)],
                                  text=True, capture_output=True, timeout=60)
             self.assertEqual(run.returncode, 0, run.stderr)
             self.assertNotIn("lsattr read", run.stderr)
@@ -22694,23 +23541,23 @@ class RoundOneOf79Tests(unittest.TestCase):
                                       "! 22007 /state drive", "! 22008 /state drive"])
             planned = subprocess.run(["bash", "-c", 'plan() { printf "%s\\n" "$*"; }\n'
                                       + 'HOME_QUOTAS=("12345 /state drive"); HOME_QUOTA_UNREAD=()\n'
-                                      + shell_function(script, "plan_runner_quotas")
-                                      + 'plan_runner_quotas "$@"; printf "quota %s\\n" "${HOME_QUOTAS[@]}"; printf "unread %s\\n" "${HOME_QUOTA_UNREAD[@]}"',
+                                      + shell_function(script, "plan_shell_con_quotas")
+                                      + 'plan_shell_con_quotas "$@"; printf "quota %s\\n" "${HOME_QUOTAS[@]}"; printf "unread %s\\n" "${HOME_QUOTA_UNREAD[@]}"',
                                       "x", *listed],
                                      text=True, capture_output=True, timeout=60)
             self.assertEqual(planned.returncode, 0, planned.stderr)
             self.assertEqual(planned.stdout.splitlines(), [
-                "runner quota of project 22001, the runner account's uid, on /state drive: its limits are set to none at the purge, before the folder",
-                f"runner quota of {m5}: its drive's mount cannot be read (findmnt), so whether a limit stands there is unknown, and the archive and the purge refuse until it reads",
-                *(f"runner quota of project {p}, the runner account's uid, on /state drive: no runner folder stands in a root-owned territory, so a limit there is not shown to be this agent's, and it is left as it is"
+                "shell-con quota of project 22001, the shell-con account's uid, on /state drive: its limits are set to none at the purge, before the folder",
+                f"shell-con quota of {m5}: its drive's mount cannot be read (findmnt), so whether a limit stands there is unknown, and the archive and the purge refuse until it reads",
+                *(f"shell-con quota of project {p}, the shell-con account's uid, on /state drive: no shell-con folder stands in a root-owned territory, so a limit there is not shown to be this agent's, and it is left as it is"
                   for p in (22006, 22007, 22008)),
                 "quota 12345 /state drive", "quota 22001 /state drive",
                 f"unread the mount of {m5} (findmnt)"])
         # Planned after the homes, whose plan resets the lists, and before
         # either mode acts or the unread refusal reads them.
         self.assertLess(script.index('plan_home_quotas "${HOME_PROJECTS[@]}"'),
-                        script.index('plan_runner_quotas "${RUNNER_PROJECTS[@]}"'))
-        self.assertLess(script.index('plan_runner_quotas "${RUNNER_PROJECTS[@]}"'),
+                        script.index('plan_shell_con_quotas "${SHELL_CON_PROJECTS[@]}"'))
+        self.assertLess(script.index('plan_shell_con_quotas "${SHELL_CON_PROJECTS[@]}"'),
                         script.index('if [ ${#HOME_QUOTA_UNREAD[@]} -gt 0 ]; then'))
 
     def test_a_home_quota_is_a_purge_list_line(self):
@@ -23607,7 +24454,10 @@ class CargoStepTests(unittest.TestCase):
     a run of no tests passes; drop the build's status and a failed build
     goes on."""
 
+    # The settings are the agent's build's: the connectors' own build, which
+    # follows it, is no build of the card engine and is not noted.
     STAND_IN = """#!/bin/sh
+case " $* " in *" -p weaver-connectors "*) CARGO_SEEN= ;; esac
 [ -z "$CARGO_SEEN" ] || printf 'NVCC_CCBIN=%s\\nNVCC_APPEND_FLAGS=%s\\nCMAKE_CUDA_ARCHITECTURES=%s\\n' \\
     "${NVCC_CCBIN-unset}" "${NVCC_APPEND_FLAGS-unset}" "${CMAKE_CUDA_ARCHITECTURES-unset}" > "$CARGO_SEEN"
 printf '%s' "$CARGO_STDOUT"
@@ -23799,7 +24649,7 @@ exit "${CARGO_EXIT:-0}"
         live log's shape. Perturbation: put the tail back and the pressure
         line and the passing test print; drop the failures block's read and
         its test's name is missing."""
-        noise = ('{"depth":1024,"mark":768,"organ":"harness","peak":1,"queue":"trace"}\n'
+        noise = ('{"depth":1024,"mark":768,"organ":"coordinator","peak":1,"queue":"trace"}\n'
                  "test lifecycle::tests::y ... ok\n")
         stdout = ("running 3 tests\n" + noise * 40
                   + "\nfailures:\n\n---- lifecycle::tests::x stdout ----\n\n"
@@ -23835,7 +24685,7 @@ exit "${CARGO_EXIT:-0}"
         close again and the noise after the garbled summary prints; drop the
         panic rule and the abort's cause is missing; drop the fallback and
         the run of no tests echoes nothing."""
-        noise = ('{"depth":1024,"mark":768,"organ":"harness","peak":1,"queue":"trace"}\n'
+        noise = ('{"depth":1024,"mark":768,"organ":"coordinator","peak":1,"queue":"trace"}\n'
                  "test lifecycle::tests::y ... ok\n")
         abort = (noise * 20 + "thread 'lifecycle::tests::z' (9) panicked at "
                  "crates/weaver-coordinator/src/lifecycle/tests.rs:7:3:\nthe abort's cause\n" + noise * 20)
@@ -23927,12 +24777,13 @@ exit "${CARGO_EXIT:-0}"
         """**The agent's programs are never built or tested in one command
         with the connectors** (`weaver-connectors-Spec` section 3), whose
         features cargo would join to theirs: each `--workspace` command of a
-        deploy script, of the runbook and of CI names both packages. No
-        script builds the two, so no carry set can hold them, and CI tests
-        them in a step of their own. Perturbation: drop an `--exclude` from
-        any one command."""
+        deploy script, of the runbook and of CI names both packages. The
+        scripts build the two by one command, after the agent's and alone in
+        it, and CI tests them in a step of their own. Perturbations: drop an
+        `--exclude` from any one command, or add a package to the connectors'
+        own."""
         root = DEPLOY.parent
-        places = {}
+        places, own = {}, {}
         for path in (*sorted(DEPLOY.glob("*.sh")), DEPLOY / "REDEPLOY.md", root / ".github" / "workflows" / "ci.yml"):
             text = "\n".join(l for l in path.read_text().splitlines() if not l.lstrip().startswith("#"))
             for said in re.findall(r"\bcargo (?:build|test|run|rustc)\b(?:[^\n`|;&]|(?<=\\)\n|\n(?=   \S))*", text):
@@ -23940,11 +24791,15 @@ exit "${CARGO_EXIT:-0}"
                     places.setdefault(path.name, []).append(said)
                     for package in ("weaver-link", "weaver-connectors"):
                         self.assertIn(f"--exclude {package}", " ".join(said.replace("\\", " ").split()), path.name)
-                elif path.name != "ci.yml":
-                    self.assertNotIn("weaver-link", said, path.name)
-                    self.assertNotIn("weaver-connectors", said, path.name)
+                elif path.name != "ci.yml" and ("weaver-link" in said or "weaver-connectors" in said):
+                    own.setdefault(path.name, []).append(" ".join(said.replace("\\", " ").split()))
         self.assertEqual({name: len(found) for name, found in places.items()},
                          {"bootstrap-stack.sh": 1, "update-stack.sh": 1, "REDEPLOY.md": 1, "ci.yml": 2})
+        self.assertEqual(sorted(own), ["REDEPLOY.md", "bootstrap-stack.sh", "update-stack.sh"])
+        for name, found in own.items():
+            self.assertEqual(len(found), 1, (name, found))
+            self.assertTrue(found[0].startswith("cargo build --release --locked -p weaver-connectors"), found)
+            self.assertEqual(re.findall(r"-p (\S+)", found[0]), ["weaver-connectors"], name)
         self.assertIn("cargo test -p weaver-link -p weaver-connectors --locked",
                       (root / ".github" / "workflows" / "ci.yml").read_text())
         members = re.search(r'^MEMBERS="([^"]*)"', (DEPLOY / "bootstrap-stack.sh").read_text(), re.M).group(1).split()
@@ -25190,11 +26045,11 @@ class AgentTupleInstallTests(unittest.TestCase):
                              capture_output=True, timeout=60)
         self.assertEqual(ran.returncode, 0, ran.stderr)
         install = self.tuple.read_install_tuple(self.write([ran.stdout.rstrip("\n")]))
-        # ccbin and gate-con, the facts past the required scalars, the policy,
-        # which an older record lacks, and gate-con
-        # (weaver-admin-Spec section 4) read `unknown` where the stack names none.
-        self.assertEqual(set(install["facts"]), set(self.tuple.INSTALL_SCALARS) | {"ccbin", "gate-con", "selinux-policy"})
-        self.assertEqual(install["facts"]["gate-con"], "unknown")
+        # ccbin, the two connectors and the policy, the facts past the required
+        # scalars, which an older record may lack. A connector reads `unknown`
+        # where it does not stand.
+        self.assertEqual(set(install["facts"]), set(self.tuple.INSTALL_SCALARS) | {"ccbin", *CONNECTORS, "selinux-policy"})
+        self.assertEqual([install["facts"][name] for name in CONNECTORS], ["unknown", "unknown"])
         self.assertEqual(install["members"], {"worker": "unknown", "weaver-spu": "unknown",
                                               "busybox.applets": "unknown"})
         self.assertEqual(install["libraries"], {"libllama.so.0.0.8783": "unknown"})

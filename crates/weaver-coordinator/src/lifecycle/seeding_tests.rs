@@ -141,7 +141,7 @@ pub(super) fn seed_carrying(
     let listener = crate::channel::bind_coordination(&dir.join("coordination.sock")).expect("bind");
     let sink_path = dir.join("trace.ndjson");
     let sink = crate::scratch::mirrored_sink(&sink_path);
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination: listener,
         organs: OrganBinaries {
             loop_launch: some_launch(),
@@ -545,7 +545,7 @@ fn an_enter_whose_instruction_disagrees_with_its_binding_refuses_malformed() {
             },
         },
         shell: None,
-        runner: None,
+        shell_con: None,
         turn_tool_seconds: 180,
     };
     serving.wires = Some(election());

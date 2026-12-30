@@ -573,7 +573,7 @@ impl ReplayPorts<'_, '_> {
         control.closing = true;
         self.event(
             Kind::TurnClosed,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             Some(turn),
             Some(Payload::TurnClosed(close.into())),
         )?;
@@ -664,7 +664,7 @@ impl ReplayPorts<'_, '_> {
             .ok_or(TurnError::ChannelLost)?;
         self.event(
             Kind::MessageAssistant,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             Some(turn),
             Some(Payload::Message(payload)),
         )
@@ -881,7 +881,7 @@ impl ReplayPorts<'_, '_> {
             .ok_or(TurnError::ChannelLost)?;
         self.event(
             Kind::Refusal,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             turn,
             Some(Payload::Refusal(raw)),
         )
@@ -956,7 +956,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
         // answer's bounds and its count.
         self.event(
             Kind::Recall,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Recall(crate::authorship::recall_account(
                 weaver_trace::RecallVerb::Replay,
@@ -988,7 +988,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
             return Ok(false);
         }
         self.management.replay.as_mut().unwrap().turn = Some(turn.clone());
-        self.event(Kind::TurnStarted, Subsystem::Harness, Some(turn), None)?;
+        self.event(Kind::TurnStarted, Subsystem::Coordinator, Some(turn), None)?;
         Ok(true)
     }
 
@@ -1048,7 +1048,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
             }) => {
                 self.event(
                     Kind::Flush,
-                    Subsystem::Harness,
+                    Subsystem::Coordinator,
                     None,
                     Some(Payload::Flush(weaver_trace::FlushCounts {
                         keep,
@@ -1091,7 +1091,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
             }) => {
                 self.event(
                     Kind::Elision,
-                    Subsystem::Harness,
+                    Subsystem::Coordinator,
                     None,
                     Some(Payload::Elision(weaver_trace::ElisionSpan {
                         from,

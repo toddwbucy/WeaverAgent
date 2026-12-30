@@ -9,10 +9,15 @@ use weaver_types::{ExchangeId, KillCause, Opener, OrganEnvelope, Payload, Positi
 /// Every opener. The match makes a new one a compile error here, so the
 /// reserve's watch cannot miss it.
 fn openers() -> Vec<Opener> {
-    let all = vec![Opener::Admin, Opener::Harness, Opener::Spu, Opener::Gate];
+    let all = vec![
+        Opener::Admin,
+        Opener::Coordinator,
+        Opener::Spu,
+        Opener::Gate,
+    ];
     for opener in &all {
         match opener {
-            Opener::Admin | Opener::Harness | Opener::Spu | Opener::Gate => {}
+            Opener::Admin | Opener::Coordinator | Opener::Spu | Opener::Gate => {}
         }
     }
     all

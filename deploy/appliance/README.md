@@ -36,7 +36,7 @@ act, which the walk's text asks them not to take.
 | `tests/test-walk.sh` | Every step and refusal against stand-ins, behind the tripwire. It writes the transcripts, and compares them with `transcripts/`. |
 | `tests/perturb-walk.sh` | Each property removed in a scratch copy must make its test fail |
 | `transcripts/` | The walk's whole console text from one test run: `clean-pass.txt`, and one file per refusal or stop |
-| `make/check-parts` | Reads a machine being made against the appliance's list of parts, one line a part, and changes nothing. The connectors' three units are WeaverWeb's, rendered from its templates at the connectors' commit, and this folder carries no copy: I6 compares the laid units with the folder `WEAVER_WEB_UNITS` names |
+| `make/check-parts` | Reads a machine being made against the appliance's list of parts, one line a part, and changes nothing. The connectors' two programs and three units are read against the stack's own record of what its install laid, `/etc/weaver/stack/connectors` |
 | `make/seal` | Writes the stamp and the MANIFEST, as root, after every other part |
 | `make/finish` | The last step: removes the random seed, the temporary files and the logs, and powers off |
 | `make/finish-copy` | Finishes a copy of the build target with no console: every step that can refuse while the way in stands, then the cut, then `seal` and `finish`, as a job that goes on after the session ends |
@@ -335,7 +335,7 @@ system's own, holds none. Where fewer stand, it says one or both go in folders.
   `<folder> <place> none bind,nofail 0 0` under its mark. systemd mounts a bind after
   the mount that holds its source. A place is never either use's folder, inside one or
   holding one.
-- **A state disk the walk formats carries project quotas**, which the runner's tools
+- **A state disk the walk formats carries project quotas**, which shell-con's tools
   need, and no other disk does (the operator's approval of 2026-12-24). The walk formats
   it with `mkfs.ext4 -O quota,project`, records `quota=project` for it, mounts it with
   `-o prjquota`, and writes its line as `UUID=<uuid> <place> auto
@@ -347,7 +347,7 @@ system's own, holds none. Where fewer stand, it says one or both go in folders.
   a folder on the system's own disk, or on a disk an earlier setup formatted, the walk
   says so once in a run that sets the disks up or finds them set up, and goes on:
   "State here has no project quotas: setup gives them only to a state disk it formats."
-  "So this machine's agents cannot use the runner's tools. Setup goes on."
+  "So this machine's agents cannot use shell-con's tools. Setup goes on."
 - **A walk that ends between a format and the disk's record loses no quota.** The
   format's own record, `formatted`, holds the disk's UUID, its use and, for state,
   `quota=project`, in one write. Where the next run keeps that disk for state, the
@@ -509,8 +509,8 @@ operator's step 4, and the first page's own order.
   root, and asks Weaver Web for none (the operator's ruling of 2026-11-25, 72 x).
 - **The management link** (the note of 2026-11-28: nothing started admin-con's
   link after the pairing, so Weaver Web showed it never connected). Right after
-  `local_address`, the walk enables admin-con's instance for the agent, named by
-  `systemd-escape --template=weaver-web-admin-con@.service`, so it starts at every boot,
+  `local_address`, the walk enables admin-con's instance for the agent, named by the agent's
+  name as written, so it starts at every boot,
   and starts it again, so it reads the config just adopted. Then it looks once a second,
   for up to 30 seconds, for Weaver Web's admission in admin-con's own line in the journal,
   "`<agent> (admin): admitted by <server>, cadence <n>s`" (WeaverWeb `src/link/client.rs`,
@@ -701,7 +701,7 @@ Each is followed by "Make a new setup in Weaver Web, then type weaver-setup."
   chosen, then `--no-schema --connector-role operator --apply`. **`--no-schema`** makes
   the agent with no state schema: its state comes from Weaver Web's pages, and the walk
   lays no template. The call asks for no tools: the walk does not pass
-  `create-agent.sh`'s `--tools` or `--runner` yet, and its call is where they are added,
+  `create-agent.sh`'s `--tools` or `--shell-con` yet, and its call is where they are added,
   for a state disk with project quotas. From root's own login it runs as root with `--root-operator`, with
   `WEAVER_ADMIN_CONFIG` and `WEAVER_STACK_RECORD` cleared, so the agent is made where
   the walk looks. Through `sudo` it runs as the person who ran the walk (`SUDO_USER`),
@@ -823,7 +823,7 @@ list, `null` included; an item that is not a string; a name outside the allowed 
 and a name given twice. The refusal names `tools`.
 
 **What its reader does with it:** a list with names goes to `create-agent.sh` as
-`--tools`, the names joined by commas, with `--runner` where it holds `run_python` or
+`--tools`, the names joined by commas, with `--shell-con` where it holds `run_python` or
 `write_file`. An absent or empty one passes neither option. The act that takes the
 member also retires the walk's fixed set, since an absent member would otherwise mean
 two things.
@@ -847,17 +847,14 @@ The walk never calls it. Three rules hold:
    connected (`already_connected`), so admin-con's instance is stopped for the pull.
    **The link is started again before Confirm**, which needs it live.
 
-As root, for the agent `<agent>`, whose unit's instance `<instance>` is the name as
-`systemd-escape -- <agent>` prints it: the two differ where the name holds a `-`, and the
-config's folder takes the name as it is. The unit's name is quoted whole, so the shell
-passes an escaped instance's backslashes to systemctl as they are. This exact form has
-not been run:
+As root, for the agent `<agent>`, whose name as written is its unit's instance. This
+exact form has not been run:
 
-    systemctl stop 'weaver-web-admin-con@<instance>.service'
+    systemctl stop 'weaver-web-admin-con@<agent>.service'
     setpriv --reuid=weaver-admincon --regid=weaver-admincon --init-groups -- \
         sh -c 'umask 022; exec /opt/weaver-web/bin/admin-con setup pull \
             --config /etc/weaver-web/connectors/<agent>/admin/admin-con.toml --into <models_dir>'
-    systemctl start 'weaver-web-admin-con@<instance>.service'
+    systemctl start 'weaver-web-admin-con@<agent>.service'
 
 It writes one JSON line per file, then one for the whole: `pulled` 0, `fault` 1, `usage`
 2, `unreachable` 3, `refused` 4. A run again skips what is right and resumes a cut file.
@@ -979,18 +976,14 @@ machine. **It rests on decision 48 on the operator's list, which the operator ha
 confirmed:** "The January appliance file is made once, by hand, from the clean VM. No build
 step for it yet."
 
-**`WEAVER_WEB_UNITS` names the connectors' rendered units, and `check-parts` needs it.**
-The connectors' three units are WeaverWeb's, rendered from its templates at the
-connectors' commit, and this folder carries no copy. Name the folder that holds the three
-renders in `WEAVER_WEB_UNITS` for `check-parts`, `finish` and `finish-copy`, by its whole
-path from `/`: `finish-copy` reads the parts in a unit that starts in `/`, and refuses a
-folder named any other way. Without it,
-I6 reads missing and names the setting. sudo's `env_reset` drops it, so pass it on the
-command line: `sudo WEAVER_WEB_UNITS=<folder> make/finish-copy plan ...`, and the same
-for `finish` and `check-parts`. `finish-copy` names it to the unit that reads the parts
-and carries the folder into the job's run folder. I6 also reads in the laid admin-con unit
+**The connectors come with the stack's set**, and its install writes the sha256 and the
+path of the two programs and the three units in `/etc/weaver/stack/connectors`. F1 and I6
+read the files against that record. A set that holds no connectors leaves no record, so
+an image made from one reads F1 and I6 missing. **No unit is changed by hand**: the
+templates read the agent's name as written, so the units that the install lays are the
+ones the walk needs. I6 also reads in the laid admin-con unit
 what the walk rests on: admin-con runs as `weaver-admincon`, in its group, on the config
-at `/etc/weaver-web/connectors/%I/admin/admin-con.toml`, the instance unescaped. It reads
+at `/etc/weaver-web/connectors/%i/admin/admin-con.toml`, the instance as written. It reads
 the plain spelling alone (one assignment of each key, the command with no prefix, no line
 continued), and refuses anything beside the unit that would change how systemd runs it:
 another file of its name or an instance's, a drop-in folder that applies to it, and a
@@ -998,14 +991,14 @@ folder of every service's drop-ins anywhere but the distribution's `/usr/lib`, w
 drop-ins may assign none of the keys it reads.
 
 **`make/check-parts`** prints one line for each part of the appliance's list of parts,
-A1 to I11, and for each item of list 2, 2.1 to 2.25. A4 runs the kit's own program check,
+A1 to I13, and for each item of list 2, 2.1 to 2.25. A4 runs the kit's own program check,
 `deploy/program_check.py` of this checkout (or the copy `finish-copy` stages beside it in
 its run folder), never the copy inside the root it reads, whose deployed files it reads as
 data:
 - `ok`, the part stands as the list says;
 - `missing`, and what is missing or wrong;
 - `waits`, the part is the operator's, so nothing is checked (B, C2, C3, D4, I2 and I3,
-  and G2 while a setting is empty);
+  G2 while a setting is empty, and I13 where SELinux is off);
 - `not run`, the check is marked `#` in the list and this account is not root;
 - `unread`, the check needs a program the machine reading lacks (`rpm`, `systemctl`,
   `systemd-analyze`, `sshd`, `ssh-keygen`, `python3`, `visudo`, and `ss` on the running
@@ -1067,14 +1060,14 @@ digest under the root before and after a run, as root and not, and find them equ
 - **A2 reads the walk's own program list** from `walk/weaver-setup`, so the two cannot
   drift.
 - **A5 reads one library beside its packages**: `/usr/lib64/libgomp.so.1`, a 64-bit
-  file, which the runner's Python needs from the machine (`weaver-gate-runner-contract`
+  file, which shell-con's Python needs from the machine (`weaver-gate-shell-con-contract`
   section 9). The image must hold Fedora's package `libgomp`, which a clean Fedora 45 may
   lack: `dnf install libgomp`. The check reads the file and not the package, since rpm
   says `libgomp` is installed where only its 32-bit build is, or where its file is gone.
   Without it A5 reads missing, so `finish-copy` and `finish` refuse the image at its
-  making, not the runner's install on the machine made from it. A5 reads the file's
+  making, not shell-con's install on the machine made from it. A5 reads the file's
   first six bytes alone, so a file cut short after them passes. The tree's `libgcc_s`,
-  `libstdc++`, `libz` and `libexpat` are not read here, and the runner's install refuses
+  `libstdc++`, `libz` and `libexpat` are not read here, and shell-con's install refuses
   where one is missing.
 - **G1 and G4 compare** the installed walk and prompt with this repository's `walk/`.
 - **C1 reads the install as `deploy/install-carry.sh` lays it**: its record, each program of
@@ -1118,8 +1111,7 @@ here). So 2.2's seed, 2.13 and 2.16 cannot read done on a running machine. The A
 does those three itself in its last step, then powers off. None of the three is in the
 MANIFEST's scope. This follows the lean on decision 48 (c), not a ruling.
 
-**`make/finish`**, as root, with no argument, on the running machine, `WEAVER_WEB_UNITS`
-named (above):
+**`make/finish`**, as root, with no argument, on the running machine:
 - **It refuses** with an argument, not as root, where `MAKE_ROOT` names another root,
   without the stamp or the MANIFEST, where `check-parts` reads any part `missing` or
   `unread`, where `check-parts` does not run to its end, or where the machine is not as
@@ -1153,7 +1145,7 @@ named (above):
 
 **`make/finish-copy plan|start ACCOUNT VERSION WEAVERAGENT-COMMIT WEAVERWEB-COMMIT`**, as
 root on a copy of the build target, over SSH, by the preparing account `ACCOUNT` through
-sudo, `WEAVER_WEB_UNITS` named on sudo's command line (above). The making's "Finishing a
+sudo. The making's "Finishing a
 copy" gives the procedure.
 - **Both verbs refuse** when used wrongly (exit 2), not as root, where `MAKE_ROOT` names
   another root, where `ACCOUNT` does not stand, is root, is the starting account or has a

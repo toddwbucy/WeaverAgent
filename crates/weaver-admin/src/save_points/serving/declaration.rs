@@ -13,8 +13,8 @@ use weaver_types::state_flow::{
 };
 use weaver_types::{
     AccessRule, AdapterBinding, AgentConfig, BaseDigest, BindingKind, ClassifyInstruction,
-    DecoderInstruction, FieldElection, GateInstruction, Lifecycle, ModelBinding, RunnerBounds,
-    ServingDeclaration, SpuInstruction, StateStore, StoreEngine, TurnContext,
+    DecoderInstruction, FieldElection, GateInstruction, Lifecycle, ModelBinding,
+    ServingDeclaration, ShellConBounds, SpuInstruction, StateStore, StoreEngine, TurnContext,
 };
 
 #[derive(Debug)]
@@ -110,7 +110,7 @@ impl Writer {
             state_store,
             lifecycle,
             turn_context,
-            runner,
+            shell_con,
         } = value;
         // The foundation's serving path carries no declared schema: #775 leaves
         // the cutover unchanged, so its draft refuses `[state-schema]`.
@@ -120,7 +120,7 @@ impl Writer {
         self.string("session", &session.0)?;
         self.spu(spu_instruction)?;
         self.strings("tool-set", tool_set.iter().map(|tool| tool.0.as_str()))?;
-        // As declared, an absent key staying absent, as `[runner]`'s do.
+        // As declared, an absent key staying absent, as `[shell-con]`'s do.
         if let Some(bytes) = tool_answer_bytes {
             self.integer("tool-answer-bytes", *bytes)?;
         }
@@ -189,19 +189,19 @@ impl Writer {
                 },
             )?;
         }
-        if let Some(table) = runner {
-            self.runner(table)?;
+        if let Some(table) = shell_con {
+            self.shell_con(table)?;
         }
         Ok(())
     }
 
-    /// **The `[runner]` table as declared** (`weaver-types-Spec` section 2):
+    /// **The `[shell-con]` table as declared** (`weaver-types-Spec` section 2):
     /// each declared key as a dotted line, an absent key staying absent so the
     /// copy resolves to the default the operator's declaration did, and an
-    /// empty table as `runner = {}`, since the table's presence is itself
+    /// empty table as `shell-con = {}`, since the table's presence is itself
     /// judged against `tool-set`.
-    fn runner(&mut self, table: &RunnerBounds) -> Result<(), RenderError> {
-        let RunnerBounds {
+    fn shell_con(&mut self, table: &ShellConBounds) -> Result<(), RenderError> {
+        let ShellConBounds {
             code_bytes,
             file_bytes,
             clock_max_seconds,
@@ -230,11 +230,11 @@ impl Writer {
             ("capture-bytes", capture_bytes),
         ];
         if keys.iter().all(|(_, value)| value.is_none()) {
-            self.line("runner", "{}");
+            self.line("shell-con", "{}");
         }
         for (key, value) in keys {
             if let Some(value) = value {
-                self.integer(&format!("runner.{key}"), *value)?;
+                self.integer(&format!("shell-con.{key}"), *value)?;
             }
         }
         Ok(())

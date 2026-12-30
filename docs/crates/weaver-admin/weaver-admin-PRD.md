@@ -33,20 +33,20 @@ One crate, one agent: admin is a constituent organ of the agent it drives, its
 management plane beside `weaver-gate` as its data plane, per the operator's ruling of
 2026-10-01. Managing several agents is not this crate's and belongs to WeaverWeb or a
 separate application, which drives each agent through its own admin. Two facts put
-lifecycle here. A harness cannot drive the early steps of its own creation, because the
-worker spawn runs before the harness is running as the harness at all. And the acts a
-lifecycle verb performs, starting a worker under another identity, connecting a sink the
-agent could not, are root's acts, so they belong to the one seat that holds root, which
-is the operator in the admin role, per section 7. The crate is an invocation rather than
-a resident: it runs when the operator runs a verb, exits when the verb answers, holds
-nothing between verbs, and what persists across invocations is what the filesystem and
-the kernel already hold: the run lock the run's processes hold, released by the kernel
-when the last of them is gone. No init system supervises the agent, on the operator's
-ruling of 2026-10-03 on #50: the agent starts like an appliance, when someone wants it,
-and supervision, restart and hardening belong to whoever packages and deploys it. The
-init system's only part is the transient scope admin asks it for at each operation that
-stands the agent's containment, the load's scope bounding the agent's lifetime (the
-operator's ruling of 2026-11-07 on #166, section 7).
+lifecycle here. A coordinator loop cannot drive the early steps of its own creation,
+because the worker spawn runs before it is running as the coordinator loop at all. And
+the acts a lifecycle verb performs, starting a worker under another identity, connecting
+a sink the agent could not, are root's acts, so they belong to the one seat that holds
+root, which is the operator in the admin role, per section 7. The crate is an invocation
+rather than a resident: it runs when the operator runs a verb, exits when the verb
+answers, holds nothing between verbs, and what persists across invocations is what the
+filesystem and the kernel already hold: the run lock the run's processes hold, released
+by the kernel when the last of them is gone. No init system supervises the agent, on the
+operator's ruling of 2026-10-03 on #50: the agent starts like an appliance, when someone
+wants it, and supervision, restart and hardening belong to whoever packages and deploys
+it. The init system's only part is the transient scope admin asks it for at each
+operation that stands the agent's containment, the load's scope bounding the agent's
+lifetime (the operator's ruling of 2026-11-07 on #166, section 7).
 
 ```graph
 node: weaver-admin
@@ -83,12 +83,12 @@ charter to defend a property it only confirms.
 
 **The agent has no path to its own supervisor.** This is the property the whole
 custody model reduces to, and it is structural in two independent ways. The
-coordination channel of section 6 is answered by a credential check: the harness
-reads the dialing peer's uid at accept and refuses every principal that is not root,
-so a tool elected at the agent uid reaches a refusal rather than a supervisor, and
+coordination channel of section 6 is answered by a credential check: the coordinator
+loop reads the dialing peer's uid at accept and refuses every principal that is not
+root, so a tool elected at the agent uid reaches a refusal rather than a supervisor, and
 the check discriminates on its own rather than leaning on an absent name. And
 admin's code is never linked into the worker's address space, so no build exists in
-which a harness process contains supervisory code that a bug or an elected tool
+which a coordinator loop process contains supervisory code that a bug or an elected tool
 could reach. The second is the one that stops the shortcut where someone adds a
 repair path to the worker because the function was already compiled in.
 
@@ -111,8 +111,8 @@ not searchable by the agent uid. A boundary that fails any of these
 refuses the load, and nothing here is repaired.
 
 **Validation of the agent's configuration file.** The operator writes it, this crate
-alone reads it, and the harness receives what the parse yields in the enter, per
-`weaver-types-PRD` section 2.1. It is declarative,
+alone reads it, and the coordinator loop receives what the parse yields in the enter,
+per `weaver-types-PRD` section 2.1. It is declarative,
 read at load, and fixed for the run, carrying the model binding, the tool set, and the
 two elections, the permission mode retired by #29. Validating it before a process exists is this
 crate's, because a file that is malformed, or that leaves unnamed what a load needs,
@@ -137,7 +137,7 @@ has done since the ingest act.** The custodian of `weaver-state-PRD` runs under
 its own account over its own subdirectory of the agent's territory, and the
 party that starts it has to hold three things before any process exists: the
 agent's territory, the binding kind the inventory settled, and the enter,
-the one exchange the harness's end of the pair can cross, which only this
+the one exchange the coordinator loop's end of the pair can cross, which only this
 crate opens. This crate holds all three at
 that moment and no other party holds any of them, so the member is this
 crate's to start. **Whether it starts is the declaration's fact, as of
@@ -157,16 +157,16 @@ which is what lets it hold a uid the agent's cannot reach.
 **No seam is created by starting it, and the transport this crate now makes is
 not one either.** Per the operator's ruling of 2026-08-26 this crate creates
 the socketpair the first door is, hands one end to the member with its process,
-carries the other to the harness inside the enter directive, and speaks on
+carries the other to the coordinator loop inside the enter directive, and speaks on
 neither: a courier of ends rather than a party. Section 6's seam list is
 unchanged by this paragraph, because starting a process is not a channel and
 neither is carrying one's ends, and what the member serves it serves to the
-harness and to `weaver-analysis` under their own contracts.
+coordinator loop and to `weaver-analysis` under their own contracts.
 
 **Nothing is waited on, because there is no name to watch.** The ruling of
 2026-08-26 retires the pathname wait with the pathname: the pair exists before
 the member does, so a load cannot race a bind that no longer happens. **What
-establishes the leg is the enter's own first traffic**, bounded at the harness
+establishes the leg is the enter's own first traffic**, bounded at the coordinator loop
 per the contract's dead-peer clause. A member whose spawn failed puts no end
 on the enter, and one that died after the spawn answers the first traffic as
 a closed pair, the leg not standing either way rather than a refused load.
@@ -174,9 +174,9 @@ a closed pair, the leg not standing either way rather than a refused load.
 **The start precedes the worker's and takes no step number of its own.**
 The member starts before the worker, after the run lock is taken and the record's intake
 is connected, so the pair is in hand before the worker and the enter that carries its
-harness end. It takes no number because section 5's rollback discriminates by step and
-no step of the load turns on the member: the leg either stands or does not, and section
-4's sequencing is unchanged either way.
+coordinator loop end. It takes no number because section 5's rollback discriminates by
+step and no step of the load turns on the member: the leg either stands or does not, and
+section 4's sequencing is unchanged either way.
 
 **Nothing of this crate reaps the member, and nothing needs to.** This crate is
 one invocation per verb and exits when the verb answers, so the member is
@@ -206,12 +206,13 @@ a claim a Spec makes, and it sits in `weaver-admin-Spec` section 6 under the
 vector clause, which is the clause the claim is about.
 
 **Directing a transition, and receiving the aggregate result.** Admin directs the
-transition across its one seam and the harness sequences it, each organ performing its
-own operation, and the transition publishes only after every organ has confirmed to the
-harness and the harness has returned the aggregate to admin. Apex section 6 gives the
-harness the word coordinator and the act of sequencing the organs with it, and nothing
-here contests it. What admin owns is the directive and the aggregate it gets back, which
-is a different act from coordinating a turn, and the two never run at the same time.
+transition across its one seam and the coordinator loop sequences it, each organ
+performing its own operation, and the transition publishes only after every organ has
+confirmed to the coordinator loop and the coordinator loop has returned the aggregate to
+admin. Apex section 6 gives the coordinator loop the word coordinator and the act of
+sequencing the organs with it, and nothing here contests it. What admin owns is the
+directive and the aggregate it gets back, which is a different act from coordinating a
+turn, and the two never run at the same time.
 
 **One named firewall table, and never the firewall, on the operator's rulings of
 2026-11-14 and 2026-11-15.** Admin owns one named table of the kernel's nftables
@@ -334,21 +335,21 @@ The system prompt is not such a prompt: it enters state through the `install-sta
 verb while the agent is unloaded, on the operator's ruling of 2026-12-02, per
 `weaver-admin-Spec`.
 
-**Activity control's mechanics.** The abort of a turn belongs to the harness and
-returns the agent to loaded and idle. What this crate holds is the conveyance: the
+**Activity control's mechanics.** The abort of a turn belongs to the coordinator loop
+and returns the agent to loaded and idle. What this crate holds is the conveyance: the
 operator's intent to stop crosses as the stop exchange of the contract, one bit and
 no work, because the operator holds no other crossing. Admin carries the intent and
 never the mechanics, reaches nothing of the turn's content, and unload still waits on
 rest rather than racing it.
 
-**Trace authorship.** The harness is the sole writer of the record. Admin authors no
-event, and its own first contact is recorded by the harness as the `load` event of the
-session's first run rather than by an entry of its own. **Admin composes one kind's
-payload and never writes it**: on the operator's word of 2026-12-11 that every admin act
-on an agent writes a timed record to that agent's trace, admin queues each act's record
-and hands it at a later enter, and the harness authors each as `admin.act`
-(`weaver-trace-PRD` section 3.1, `weaver-admin-Spec` section 8), as it authors the
-`cause` admin hands it at every load. Admin still links no trace crate.
+**Trace authorship.** The coordinator loop is the sole writer of the record. Admin
+authors no event, and its own first contact is recorded by the coordinator loop as the
+`load` event of the session's first run rather than by an entry of its own. **Admin
+composes one kind's payload and never writes it**: on the operator's word of 2026-12-11
+that every admin act on an agent writes a timed record to that agent's trace, admin
+queues each act's record and hands it at a later enter, and the coordinator loop authors
+each as `admin.act` (`weaver-trace-PRD` section 3.1, `weaver-admin-Spec` section 8), as
+it authors the `cause` admin hands it at every load. Admin still links no trace crate.
 
 **Reading the stream as content.** Admin connects the sink and its service holds the
 lines, which is custody, and custody is not comprehension. The service frames, numbers
@@ -367,7 +368,7 @@ this crate that found a boundary missing refuses and does not build one.
 the model, holds residency, releases, and is the one authority on the device, per
 apex section 6 as relocated under ruling C. Admin arbitrates no hardware and reasons
 about the device at no point: a conflict is discovered at admission, refused there,
-and the refusal travels SPU to harness to admin inside the enter aggregate.
+and the refusal travels SPU to coordinator loop to admin inside the enter aggregate.
 
 **Network ingress.** There is none. Gate binds no listening network socket, per the
 ruling of 2026-07-31 carried on the apex correction list, and no other crate does
@@ -383,8 +384,8 @@ did not place. Section 8 states this where the surface that tests it is named.
 and does not link `weaver-traits`. It reads a configuration file whose tool set is a
 `weaver-types` field judged against the registered tool names (#29), and
 it validates the file's shape rather than the existence of a tool implementation, which
-is harness-internal and unreachable from here. A link added to validate something
-this crate cannot see would be a dependency taken for nothing.
+is internal to the coordinator loop and unreachable from here. A link added to validate
+something this crate cannot see would be a dependency taken for nothing.
 
 **The non-link is a declared surface and not a build exclusion.** `weaver-types`
 floor-links `weaver-traits`, so those definitions are in this crate's dependency tree
@@ -475,19 +476,19 @@ starts stays in the root. 3. **Verify the boundary the operator wrote.** The OS 
 resolves, the home directory exists with the expected ownership and modes, and the
 territory is root-owned and not searchable by the agent uid. Any failure refuses.
 Nothing here is repaired, and nothing here is built. 4. **Resolve the session and
-connect the sink.** Admin decides which session is being loaded, a decision the harness
-is structurally unable to make because it never learns a path, and connects the record's
-intake, a connection to the weaver-admin service's socket under the purpose `intake`,
-which the service admits from root alone (`weaver-admin-Spec` section 5). No run starts
-without its custodian, so a load with no service standing refuses. The descriptor is
-obtained here, under root, the role's principal, which is what lets the worker write a
-stream its uid could not open.
-Close-on-exec is not admin's to confer on a passed descriptor and is the harness's
-obligation at the receive, per the contract. 5. **Run the start step, which starts the
-worker under the agent's own account.** Root does what the transient unit did, on the
-operator's ruling of 2026-10-03 on #50: under its invocation lock, having taken the run
-lock before it forks anything, it makes the agent's runtime directory with its owner and
-mode, stands the state member, and forks the worker, each child
+connect the sink.** Admin decides which session is being loaded, a decision the
+coordinator loop is structurally unable to make because it never learns a path, and
+connects the record's intake, a connection to the weaver-admin service's socket under
+the purpose `intake`, which the service admits from root alone (`weaver-admin-Spec`
+section 5). No run starts without its custodian, so a load with no service standing
+refuses. The descriptor is obtained here, under root, the role's principal, which is
+what lets the worker write a stream its uid could not open.
+Close-on-exec is not admin's to confer on a passed descriptor and is the coordinator
+loop's obligation at the receive, per the contract. 5. **Run the start step, which
+starts the worker under the agent's own account.** Root does what the transient unit
+did, on the operator's ruling of 2026-10-03 on #50: under its invocation lock, having
+taken the run lock before it forks anything, it makes the agent's runtime directory with
+its owner and mode, stands the state member, and forks the worker, each child
 holding the run lock it inherits, and the worker's child takes a new session, drops to
 the agent's uid and group, and executes with no new privileges. The worker starts bare
 of the sink, its first act being to bind the coordination socket of section 6 inside its
@@ -518,16 +519,16 @@ ancillary payload, per `weaver-coordinator-PRD` section 5, one for the sink and 
 the state end where the leg stands, its absence the leg not standing and never a refused
 load, so the worker receives handles and never a path and accepts them close-on-exec at
 its one receive site. Everything after the directive and before the answer is the
-harness's: it stands up an empty working structure, authors its `load` event, which is
-the record of admin's contact and the origin of the run's monotonic clock, asks the SPU
-to admit the model, and starts Gate last where the kind declares one, so no work arrives
-before the interior can serve it. Admin holds no channel to either organ, per section 6,
-so what admin receives is one answer aggregating the fan-out, ready or a refusal naming
-where it stopped. 7. **Publish loaded and idle.** Only now, and only on a ready
-aggregate. A partial load is never published as loaded, and the published state is idle
-rather than active. Publishing is the invocation's answer and the log's entry, and the
-standing fact behind both is the run lock: whether the run stands between invocations is
-a question the kernel answers, held by no map of admin's.
+coordinator loop's: it stands up an empty working structure, authors its `load` event,
+which is the record of admin's contact and the origin of the run's monotonic clock, asks
+the SPU to admit the model, and starts Gate last where the kind declares one, so no work
+arrives before the interior can serve it. Admin holds no channel to either organ, per
+section 6, so what admin receives is one answer aggregating the fan-out, ready or a
+refusal naming where it stopped. 7. **Publish loaded and idle.** Only now, and only on a
+ready aggregate. A partial load is never published as loaded, and the published state is
+idle rather than active. Publishing is the invocation's answer and the log's entry, and
+the standing fact behind both is the run lock: whether the run stands between
+invocations is a question the kernel answers, held by no map of admin's.
 
 Step 6 is the one ask in the sequence, and a refusal at any point inside it enters
 the rollback of section 5 carrying the name of the step that refused. A device
@@ -556,10 +557,10 @@ version wrote and this version cannot read is refused by name and never passed o
 because a load that started empty beside it would lose the agent's state while nothing
 on the record said so. The save points hold to this already. Admin judges a save
 point's stamp at the inventory, before any process exists, per `weaver-admin-Spec`
-section 4, and the harness refuses the enter before it authors `load` where the save
-point's schema is not the one the member runs, per `weaver-state-Spec` section 3. Both
-are refused loads, and neither is the state leg failing to stand, which section 2 keeps
-apart from a refusal.
+section 4, and the coordinator loop refuses the enter before it authors `load` where the
+save point's schema is not the one the member runs, per `weaver-state-Spec` section 3.
+Both are refused loads, and neither is the state leg failing to stand, which section 2
+keeps apart from a refusal.
 
 **The worker never holds a principal above the agent's, which removes a window rather
 than narrowing one.** The start step drops to `weaver-<n>` in its own child before the
@@ -571,12 +572,12 @@ privilege window that section 10 once carried as an open cell has no subject.
 is a ruling and not an omission. `weaver-trace-PRD` section 3.1 makes the first run's
 `load` the record of admin's first contact and places the worker start and the
 descriptor
-handoff outside the trace by construction, because they run before the harness exists
-to author anything. The load's one trace entry is written at step 6 by the harness,
-and the unload's at its own bracket. Nothing admin does before that moment reaches the
-record, and nothing should, because a second party writing into the stream ends the
-single-writer property that makes the account evidence at all. The consequence is
-stated in section 2 rather than left for a reader to rediscover here: the
+handoff outside the trace by construction, because they run before the coordinator loop
+exists to author anything. The load's one trace entry is written at step 6 by the
+coordinator loop, and the unload's at its own bracket. Nothing admin does before that
+moment reaches the record, and nothing should, because a second party writing into the
+stream ends the single-writer property that makes the account evidence at all. The
+consequence is stated in section 2 rather than left for a reader to rediscover here: the
 supervisory half of the lifecycle is unrecorded by the trace, and its record is
 admin's own.
 
@@ -589,7 +590,7 @@ absent, has no counterpart on the way up.
 1. **Dial the channel, direct leave, and receive the aggregate.** The unload
    invocation connects to the socket the worker holds, the same way every verb
    reaches a running worker, per section 6. Everything between the directive and
-   the answer is the harness's, in its own order: it stops Gate first where one
+   the answer is the coordinator loop's, in its own order: it stops Gate first where one
    stands, so a Gate
    process never outlives the interior it protects and nothing new arrives. A
    graceful leave lets a turn in flight finish and winds down before it lowers the
@@ -723,11 +724,11 @@ framework can make today and the one the front end may present.
 
 `weaver-trace-PRD` section 3.1 carries `session.closed`, meaning the session will not
 be resumed. No verb performs it, because a session spans runs and an agent outlives
-a session. The harness authors `session.closed` while it is alive, because it is
-content and the harness is the sole writer of content. The cost is that closing a
-session requires the agent loaded for the authoring, which is load, stop, unload:
-the stop exchange ceases token processing and holds everything loaded at rest, and
-no close crosses the seam as a verb or a conveyance of its own. What cues the
+a session. The coordinator loop authors `session.closed` while it is alive, because it
+is content and the coordinator loop is the sole writer of content. The cost is that
+closing a session requires the agent loaded for the authoring, which is load, stop,
+unload: the stop exchange ceases token processing and holds everything loaded at rest,
+and no close crosses the seam as a verb or a conveyance of its own. What cues the
 authoring of `session.closed` inside that window is the session-close cell of
 section 10, which this wording does not close. The checksum and the manifest an
 earlier version ordered after the drain dissolved with the program-owned record on
@@ -775,19 +776,19 @@ the feed under `hold`, and accounted under `mark_gap`. It
 needs no clause of its own, per ruling C, because it is a refusal inside the fan-out
 like any other, which is what retiring the pre-flight arbitration was for.
 
-**A worker that dies inside step 6 after the harness has authored its `load` event
-leaves a stream whose last run shows a `load` and no `unload`.** That is a truthful
-account of a death rather than corruption the program must repair, resume having
-dissolved with the program-owned record on 2026-08-01, and what a consumer makes of
-a broken bracket is that consumer's reading over Weaver Web's store. The
+**A worker that dies inside step 6 after the coordinator loop has authored its `load`
+event leaves a stream whose last run shows a `load` and no `unload`.** That is a
+truthful account of a death rather than corruption the program must repair, resume
+having dissolved with the program-owned record on 2026-08-01, and what a consumer makes
+of a broken bracket is that consumer's reading over Weaver Web's store. The
 run-bracket fix an earlier version of this section carried, and the cell section 10
 held for it, dissolved the same day for want of a validator to enforce them.
 
 **Rollback is admin's own reap plus one directive, because admin built with its own acts
-plus one directive.** A refused fan-out is the harness's to unwind along the same seams
-it fanned out on, and what returns to admin is the refusal naming where it stopped.
-Admin's remaining obligations are its own: direct leave where a run was entered, and end
-what the start step started, the run lock's release being the proof, so
+plus one directive.** A refused fan-out is the coordinator loop's to unwind along the
+same seams it fanned out on, and what returns to admin is the refusal naming where it
+stopped. Admin's remaining obligations are its own: direct leave where a run was
+entered, and end what the start step started, the run lock's release being the proof, so
 the operator's next load finds the lock free (the clear of a failed unit, the operator's
 ruling of 2026-10-01, retiring with the unit on 2026-10-03). Nothing durable of the
 program's exists to remove. Each of those can itself fail, and a rollback that cannot
@@ -805,7 +806,7 @@ the operator are now written down.
 
 | Seam | Peer | What crosses |
 |---|---|---|
-| Coordination | `weaver-coordinator` | Admin dials the socket the worker bound and directs the run to be entered and left, hands the record's intake inside the enter directive, and conveys the operator's intent to stop. The harness confirms, refuses, or answers a stop with the turn's fate. A fault the worker survives crosses nowhere here, travelling as the `fault` event on the stream. |
+| Coordination | `weaver-coordinator` | Admin dials the socket the worker bound and directs the run to be entered and left, hands the record's intake inside the enter directive, and conveys the operator's intent to stop. The coordinator loop confirms, refuses, or answers a stop with the turn's fate. A fault the worker survives crosses nowhere here, travelling as the `fault` event on the stream. |
 | The operator's boundary | the operator, and a connector through the operator's sudo rule | The granted `weaver-admin` command lines in and one answer object out, and each agent's record, one event per line, which the service holds in RAM and sends to the connector until Weaver Web has stored each line. Governed by `weaver-admin-operator-contract`. |
 
 **The outward boundary carries no seam edge, and the absence is the graph's rule
@@ -822,43 +823,45 @@ via: weaver-admin-coordinator-contract
 tag: socket
 ```
 
-**Admin reaches no other crate, and the harness carries what admin cannot.** An earlier
-draft drew three seams here, adding a channel to `weaver-spu` for model admission and
-one to `weaver-gate` for the membrane. Both are struck. Admin owns one constructed
-pathway, and when its intent has to reach the SPU or the gate the harness carries it,
-because the harness is the coordinator every organ is situated against and admin is not
-a peer of the organs the harness sequences. This is apex section 6 read straight: all
-coordination passes through the harness, so admin directing a load is admin opening an
-exchange on its one channel and the harness fanning that out along its own pathways.
-Admin makes no admission decision at all, per ruling C: the device is the SPU's to
-judge, and what admin would have asked the SPU it learns from the aggregate instead.
+**Admin reaches no other crate, and the coordinator loop carries what admin cannot.** An
+earlier draft drew three seams here, adding a channel to `weaver-spu` for model
+admission and one to `weaver-gate` for the membrane. Both are struck. Admin owns one
+constructed pathway, and when its intent has to reach the SPU or the gate the
+coordinator loop carries it, because the coordinator loop is the coordinator every organ
+is situated against and admin is not a peer of the organs the coordinator loop
+sequences. This is apex section 6 read straight: all coordination passes through the
+coordinator loop, so admin directing a load is admin opening an exchange on its one
+channel and the coordinator loop fanning that out along its own pathways. Admin makes no
+admission decision at all, per ruling C: the device is the SPU's to judge, and what
+admin would have asked the SPU it learns from the aggregate instead.
 
 **The seam has two initiators at the channel, because admin is an organ.** An organ
-governs a domain and holds a two-initiator channel with the harness, both properties
-and neither alone, and admin governs the lifecycle domain. Either party may open an
-exchange by the channel's mechanics, and the chartered census is admin's three, two
-that drive a transition and one that conveys the operator's intent to stop. The
-harness opens none since the fault-carrier ruling of 2026-08-01: a fault the worker
-survives travels as the `fault` event on the stream, Weaver Web keys on it there, and
-the two-initiator property is the channel's rather than the census's, per the contract's
-section 0. A worker's death is observed through process exit rather than reported over
-the channel, and readiness is a confirmation to a directive rather than a directive.
+governs a domain and holds a two-initiator channel with the coordinator loop, both
+properties and neither alone, and admin governs the lifecycle domain. Either party may
+open an exchange by the channel's mechanics, and the chartered census is admin's three,
+two that drive a transition and one that conveys the operator's intent to stop. The
+coordinator loop opens none since the fault-carrier ruling of 2026-08-01: a fault the
+worker survives travels as the `fault` event on the stream, Weaver Web keys on it there,
+and the two-initiator property is the channel's rather than the census's, per the
+contract's section 0. A worker's death is observed through process exit rather than
+reported over the channel, and readiness is a confirmation to a directive rather than a
+directive.
 
-**The seam edge is declared by the organ rather than by the harness.** It was declared
-by the party that asks, and both parties ask now. The harness is the hub every organ
-holds its two-initiator channel with, and a hub that declared its own edges would carry
-the whole seam graph in one crate, so the organ declares its seam and the rule
-generalizes to every organ the harness gains. Here the organ is `weaver-admin` and the
-record above is admin's to state.
+**The seam edge is declared by the organ rather than by the coordinator loop.** It was
+declared by the party that asks, and both parties ask now. The coordinator loop is the
+hub every organ holds its two-initiator channel with, and a hub that declared its own
+edges would carry the whole seam graph in one crate, so the organ declares its seam and
+the rule generalizes to every organ the coordinator loop gains. Here the organ is
+`weaver-admin` and the record above is admin's to state.
 
 **The channel is dialable and the check is what refuses, restated from
-unreachability on 2026-08-05.** The socket the harness binds lives inside the
+unreachability on 2026-08-05.** The socket the coordinator loop binds lives inside the
 agent's sandbox, per the inversion ruling of this date: any socket connecting to
-the harness is an internal connection, so the harness binds and listens as its
-first act and every verb's invocation dials in. The name is reachable from the
-agent's own processes, and what refuses an elected tool is the accept itself: the
-harness reads the peer credential and refuses every principal that is not root,
-so the check discriminates on its own. The earlier mechanism had it backwards
+the coordinator loop is an internal connection, so the coordinator loop binds and
+listens as its first act and every verb's invocation dials in. The name is reachable
+from the agent's own processes, and what refuses an elected tool is the accept itself:
+the coordinator loop reads the peer credential and refuses every principal that is not
+root, so the check discriminates on its own. The earlier mechanism had it backwards
 twice over. Its fence, the admin-owned 0700 directory, stood between the worker
 and the very socket the worker was expected to dial, which is the defect the
 review of PR 67 found. And its credential check expected the agent uid, which is
@@ -872,9 +875,9 @@ standing end to keep.
 **This seam authenticates by credential, and the restatement now runs with the
 invariant rather than beside it.** Apex section 5.1 reads by credential where the
 channel has a name and by possession where it does not. This channel has a name,
-the harness's bound socket, so the credential is the check: `SO_PEERCRED` at the
-harness's accept reports the dialing peer's uid, root or refused. The earlier form
-of this paragraph argued the possession case for an inherited pair, and the
+the coordinator loop's bound socket, so the credential is the check: `SO_PEERCRED` at
+the coordinator loop's accept reports the dialing peer's uid, root or refused. The
+earlier form of this paragraph argued the possession case for an inherited pair, and the
 inversion retired the pair along with the argument. The tag stays `socket`, and
 the seam is the invariant's first case with nothing restated.
 
@@ -922,12 +925,12 @@ service admits it to no purpose (`weaver-admin-operator-contract` section 8.1).
 invocation per verb, beside the standing service under the weaver-admin account that
 holds each agent's record, per the Spec's sections 1 and 5, exiting when the verb
 answers. It holds a
-two-initiator channel with the harness like every other organ, per apex section 5.4, the
-property living at the channel the harness holds open rather than in any standing
-process of admin's, and its narrow domain is authorization, the lifecycle's direction,
-and **custody of where the record leaves the system**. That last is the organ's reason
-rather than its bookkeeping: the trace exits through an intake root connects to the
-service, and
+two-initiator channel with the coordinator loop like every other organ, per apex section
+5.4, the property living at the channel the coordinator loop holds open rather than in
+any standing process of admin's, and its narrow domain is authorization, the lifecycle's
+direction, and **custody of where the record leaves the system**. That last is the
+organ's reason rather than its bookkeeping: the trace exits through an intake root
+connects to the service, and
 routing it through `weaver-gate` instead would put the agent's own account on the one
 surface the agent reaches.
 
@@ -1056,8 +1059,8 @@ and forbids the same reach across a process line, which is a test that reads a p
 topology no document states. The general sentence naming which crates compile into one
 binary is the apex's to write.
 What is this charter's is its own half: admin's code compiles into admin's processes
-and into no other, the worker holds the harness and the trace and holds nothing of
-admin's, and a boundary between two admin processes is a process line like any other.
+and into no other, the worker holds the coordinator loop and the trace and holds nothing
+of admin's, and a boundary between two admin processes is a process line like any other.
 
 **Posture through a load, which is simpler than it was.** Admin runs as root throughout
 and never as an agent. The worker holds the agent uid from its first instruction,
@@ -1111,7 +1114,7 @@ of section 4.1, the refusal of state a version cannot read, the load and the unl
 start and stop the agent (section 7), and the trace's handoff (section 7.5).
 `weaver-admin-Spec-vm-environment` says how admin represents that share. The rest binds
 the carry set's build and install, which the deploy scripts perform (section 7.2), and
-the connectors, which are WeaverWeb's. What carries the base policy of section 7.3 is a
+the connectors, which the same scripts build and lay. What carries the base policy of section 7.3 is a
 later item, open in section 10. Every requirement of sections 7.1 to 7.5 is the
 operator's ruling of 2026-11-14 unless the sentence says otherwise, and the operator's
 rulings of 2026-11-15 amend them where a sentence says so. A sentence that names a carry
@@ -1141,8 +1144,8 @@ is installed after boot, is a later item, open in section 10.
   agents.
 - **Enrollment** is the pairing by which the console comes to know an appliance.
 - The **WeaverAgent system** is everything installed to run and to bound one agent:
-  admin, the gate, the harness, the SPU, state management, and the two connectors, which
-  are WeaverWeb's.
+  admin, the gate, the coordinator loop, the SPU, state management, and the two
+  connectors, whose behaviour is WeaverWeb's to specify.
 - The **agent** is the bounded thing: the processes of one WeaverAgent that run under
   their own UIDs. Section 1 counts admin an organ of the agent it drives, and admin
   holds root, so these sections name admin, or whichever component it is, wherever a
@@ -1150,8 +1153,7 @@ is installed after boot, is a later item, open in section 10.
 
 **An appliance holds the WeaverAgent system for one agent.** An operator installs Weaver
 Web, presents a virtual machine on a hypervisor they already run, and installs a carry
-set in it, per section 7.2. How the connectors reach a presented machine is a later
-item, open in section 10. From then on the operator manages the agent through the console
+set in it, per section 7.2, which brings the connectors. From then on the operator manages the agent through the console
 and the machine through the hypervisor. The console knows the agent. The hypervisor
 knows the machine. Neither reaches into the side of the other.
 
@@ -1210,7 +1212,8 @@ cgroup v2. The suite builds and tests on Fedora 45, on the operator's ruling of
 **A carry set states by commit what code it carries.** It holds the stack's members, the
 agent's shell, the engine's libraries with their links, the CUDA runtime files that the
 SPU resolves, the deployment scripts that an install and the making of an agent need,
-the templates of the weaver-admin service's units, the SELinux module
+the two connectors, the templates of their units and of the weaver-admin service's, the
+SELinux module
 (`weaver-admin-Spec` section 12.6), the loop runner's files and no loop,
 since none ships with the stack, and a manifest that names each file by its sha256 and each link by its target. It holds
 the build's half of the install tuple, read on the build box, which is the only box
@@ -1305,8 +1308,8 @@ rulings of 2026-11-25: the pairing enrolls admin-con alone, and the console enro
 gate-con after a loop lands, through admin's two root lines `gate-request` and
 `gate-adopt` (`weaver-admin-operator-contract` section 8.11, `weaver-admin-Spec` section
 4). Admin runs Weaver Web's own box commands to make the key and to adopt the console's
-answer, makes no key of its own, and starts no unit: gate-con's unit is Weaver Web's
-install's.
+answer, makes no key of its own, and starts no unit: the stack's scripts lay gate-con's
+unit.
 
 **The one-time secret of the pairing line is the only secret that travels on a command
 line.** It is the exception because no other way to begin exists. It is single-use,
@@ -1458,8 +1461,8 @@ makes one per agent, and since the operator's ruling of 2026-11-07 on #166 it ma
 beneath a transient scope of the agent's own that the start step asks PID1 for, which
 binds the agent's lifetime, and the kernel kills the agent's cgroup whole at every run
 end (the Spec's section 6.1). A bound of its own is
-still the packaging's, and the worker's organs dying with it is still the harness's, per
-`weaver-coordinator-Spec` section 2.
+still the packaging's, and the worker's organs dying with it is still the coordinator
+loop's, per `weaver-coordinator-Spec` section 2.
 
 **Drop-first is closed and its subject is gone.** The start step drops in its own child
 before the exec, so the worker starts as the agent uid and there is no privilege window
@@ -1490,9 +1493,9 @@ open to the init system was examined on 2026-08-05 and declined: it would have p
 record on the unit's standard output, which every forked organ inherits. The same
 ground keeps the sink off the worker's exec in the start step.
 
-**Session close.** Section 4.4 puts `session.closed` with the harness, at the cost
-of requiring the agent loaded for the authoring. What cues that authoring inside the
-load, stop, unload window is the open half. **Settled by:** the human's ruling. The
+**Session close.** Section 4.4 puts `session.closed` with the coordinator loop, at the
+cost of requiring the agent loaded for the authoring. What cues that authoring inside
+the load, stop, unload window is the open half. **Settled by:** the human's ruling. The
 drain-and-checksum half an earlier form of this cell carried dissolved with the
 record on 2026-08-01.
 
@@ -1631,12 +1634,6 @@ operator presents and that installed a carry set. The port cell above waits on i
 **Settled by:** the operator's ruling of where the policy is laid, then the act that
 lays it there, with `weaver-admin-Spec-vm-environment` section 9.
 
-**How the connectors reach a presented machine.** An appliance installs a carry set, per
-section 7.1, and a carry set holds no connector, since the connectors are WeaverWeb's.
-No document says how the two connectors come to stand on a machine the operator
-presents. **Settled by:** the operator's ruling, with `weaver-web-PRD` in
-`toddwbucy/WeaverWeb`, which holds the connectors.
-
 **Whether a newer carry set is a new enrollment.** The connectors' keys and certificates
 live on the root disk, per section 7.4. A box takes a newer carry set by
 `decommission.sh`, which archives and removes every agent on the box, and a fresh
@@ -1679,9 +1676,9 @@ landed together, taken early as a named exception to Working Process section 7 a
 recorded as such in `weaver-agent-PRD` section 5. The five wire definitions landed in
 `weaver-types-PRD` section 2.3 rather than section 4, which is where this register
 said they would go, because 2.3 is where that charter keeps definitions and 4 is where
-it keeps the departure argument. Both were edited. The harness clause on opening
-exchanges landed in `weaver-coordinator-PRD` section 4. Nothing else in this register
-moved while the apex re-authoring waited on all seven charters.
+it keeps the departure argument. Both were edited. The coordinator loop's clause on
+opening exchanges landed in `weaver-coordinator-PRD` section 4. Nothing else in this
+register moved while the apex re-authoring waited on all seven charters.
 
 **The act of 2026-08-05 landed and its entries left this register on 2026-08-06,
 per the rule above.** The three rulings were the socket inversion, the admin recut,

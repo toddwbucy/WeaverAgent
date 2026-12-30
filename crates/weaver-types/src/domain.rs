@@ -7,6 +7,11 @@
 //! exec, starts the child, which takes the name with the credentials it is
 //! forked with, and clears it.
 //!
+//! **A child that must die with its parent changes its own domain instead**
+//! ([`change_to`]), where its program cannot arm the parent-death signal: the
+//! kernel clears that signal at an exec that changes the domain, and not at
+//! one that finds it changed.
+//!
 //! **A parent that runs in no domain of ours names nothing**: SELinux is off,
 //! the module is not loaded, or the program lies in a folder with no label of
 //! ours.
@@ -29,7 +34,7 @@ pub enum Domain {
     /// The loop's launcher, and the operator's loop, in Python, that it becomes.
     Loop,
     Shell,
-    Runner,
+    ShellCon,
     GateCon,
 }
 
@@ -43,7 +48,7 @@ impl Domain {
             Domain::Gate => "weaver_gate_t",
             Domain::Loop => "weaver_loop_t",
             Domain::Shell => "weaver_shell_t",
-            Domain::Runner => "weaver_runner_t",
+            Domain::ShellCon => "weaver_shellcon_t",
             Domain::GateCon => "weaver_gatecon_t",
         }
     }
@@ -68,6 +73,55 @@ pub fn own() -> Option<String> {
     type_of(&own).filter(|own| is_ours(own)).map(str::to_string)
 }
 
+/// **A forked child's change into `child`'s domain, by itself and before its
+/// exec**, or `None` where this thread runs in no domain of ours, and the
+/// child then changes nothing. The exec that follows changes no domain, so a
+/// parent-death signal armed after the change stays armed. Built by the
+/// parent, before the fork.
+pub fn change_to(child: Domain) -> Option<Change> {
+    change_in(Path::new(ATTRIBUTES), child)
+}
+
+/// [`change_to`], from a folder that stands for the kernel's: the tests' own.
+#[doc(hidden)]
+pub fn change_in(attributes: &Path, child: Domain) -> Option<Change> {
+    let own = current(attributes)?;
+    let parent = type_of(&own).filter(|own| is_ours(own))?.to_string();
+    Some(Change {
+        named: in_domain(&own, child),
+        parent,
+        child,
+        file: attributes.join("current"),
+    })
+}
+
+/// What [`change_to`] built, for the child to take.
+#[derive(Debug, Clone)]
+pub struct Change {
+    parent: String,
+    child: Domain,
+    named: String,
+    file: std::path::PathBuf,
+}
+
+impl Change {
+    /// The change, one write. **For the forked child, which has one thread**,
+    /// as the kernel asks: it takes no lock and allocates nothing
+    /// (`tests/domain_change.rs`).
+    pub fn take(&self) -> io::Result<()> {
+        write(&self.file, &self.named)
+    }
+
+    /// The words of a start that failed where a change was to be taken.
+    pub fn refused(&self, program: &Path, error: io::Error) -> io::Error {
+        let (parent, child) = (&self.parent, self.child.type_name());
+        let rules = format!(
+            "`allow {parent} self:process setcurrent` and `allow {parent} {child}:process dyntransition`"
+        );
+        refused_for(parent, self.child, program, error, &rules)
+    }
+}
+
 fn start_through<T>(
     attributes: &Path,
     child: Domain,
@@ -80,7 +134,7 @@ fn start_through<T>(
     let started = start();
     // The name holds until it is cleared, and this thread may start a program
     // that is not ours next. The kernel takes one newline as no name.
-    if let Err(error) = write(attributes, "\n") {
+    if let Err(error) = write(&attributes.join("exec"), "\n") {
         eprintln!(
             "the SELinux domain named for {} is not cleared: {error}",
             program.display()
@@ -97,26 +151,46 @@ fn name_through(attributes: &Path, child: Domain, program: &Path) -> io::Result<
     let Some(parent) = type_of(&own).filter(|own| is_ours(own)) else {
         return Ok(None);
     };
+    match write(&attributes.join("exec"), &in_domain(&own, child)) {
+        Ok(()) => Ok(Some(parent.to_string())),
+        Err(error) => Err(refused(parent, child, program, error)),
+    }
+}
+
+/// `own` with `child`'s type in place of its own: the user, the role and the
+/// level stay.
+fn in_domain(own: &str, child: Domain) -> String {
     let mut parts = own.splitn(4, ':');
     let (user, role) = (
         parts.next().unwrap_or_default(),
         parts.next().unwrap_or_default(),
     );
     let level = parts.nth(1).map(|level| format!(":{level}"));
-    let named = format!(
+    format!(
         "{user}:{role}:{}{}",
         child.type_name(),
         level.unwrap_or_default()
-    );
-    match write(attributes, &named) {
-        Ok(()) => Ok(Some(parent.to_string())),
-        Err(error) => Err(refused(parent, child, program, error)),
-    }
+    )
 }
 
 /// Which program and which rule. The kernel's answer is the same for a missing
 /// SELinux rule and for a few other causes, so the words leave them open.
 pub fn refused(parent: &str, child: Domain, program: &Path, error: io::Error) -> io::Error {
+    let named = child.type_name();
+    let rules = format!(
+        "`allow {parent} {named}:process transition` and `allow {parent} {named}:process2 nnp_transition`"
+    );
+    refused_for(parent, child, program, error, &rules)
+}
+
+/// [`refused`]'s words, with the two rules that the start needs.
+fn refused_for(
+    parent: &str,
+    child: Domain,
+    program: &Path,
+    error: io::Error,
+    rules: &str,
+) -> io::Error {
     let child = child.type_name();
     let program = program.display();
     let why = match error.raw_os_error() {
@@ -126,7 +200,7 @@ pub fn refused(parent: &str, child: Domain, program: &Path, error: io::Error) ->
         ),
         // EPERM and EACCES: the two rules of a start.
         Some(1 | 13) => format!(
-            "where SELinux refused it, the policy lacks one of `allow {parent} {child}:process transition` and `allow {parent} {child}:process2 nnp_transition`, and the audit log names which"
+            "where SELinux refused it, the policy lacks one of {rules}, and the audit log names which"
         ),
         _ => "SELinux is one of several causes".to_string(),
     };
@@ -155,11 +229,9 @@ fn is_ours(name: &str) -> bool {
 }
 
 /// One write, whole or an error: the kernel reads one write as one name.
-fn write(attributes: &Path, text: &str) -> io::Result<()> {
+fn write(file: &Path, text: &str) -> io::Result<()> {
     use std::io::Write as _;
-    let mut file = std::fs::OpenOptions::new()
-        .write(true)
-        .open(attributes.join("exec"))?;
+    let mut file = std::fs::OpenOptions::new().write(true).open(file)?;
     match file.write(text.as_bytes())? {
         written if written == text.len() => Ok(()),
         _ => Err(io::Error::from(io::ErrorKind::WriteZero)),

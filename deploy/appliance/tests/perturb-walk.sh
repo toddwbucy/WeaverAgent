@@ -314,7 +314,7 @@ check_readers@@check_readers@@the console's kernel messages are quieted at the c
         programs.append@@--check: on a build target a file setup needs that is missing is refused, in setup's words"
  "the link's instance is not enabled@@$F@@    timeout 30 systemctl enable --quiet -- \"\$1\" 2>>\"\$LOGS/link.log\" \\@@    true \\@@W7: the link's calls"
  "the link's instance is started, not started again@@$F@@timeout 30 systemctl restart -- \"\$unit\"@@timeout 30 systemctl start -- \"\$unit\"@@W7: a walk started again after no admission does the step again"
- "the link's instance is named unescaped@@$F@@link_unit() { systemd-escape --template=\"\$LINK_TEMPLATE\" -- \"\$1\"; }@@link_unit() { printf '%s' \"weaver-web-admin-con@\$1.service\"; }@@W7: an agent name with a - names its instance escaped"
+ "the link's instance is named escaped@@$F@@link_unit() { printf '%s' \"\${LINK_TEMPLATE/@/@\$1}\"; }@@link_unit() { systemd-escape --template=\"\$LINK_TEMPLATE\" -- \"\$1\"; }@@W7: an agent name with a - names its instance as written"
  "the admission is read in every run of the unit@@$F@@\"_SYSTEMD_INVOCATION_ID=\$id\"@@-u \"\$unit\"@@W7: an admission in an earlier run of the service is not read as this one's"
  "the journal is read without -a@@$F@@journalctl -a -o cat --no-pager -n 200@@journalctl -o cat --no-pager -n 200@@the clean pass runs from start to end"
  "the admission is looked for once@@$F@@        [ \"\$n\" -lt \"\$LINK_WAIT\" ] || break@@        break@@W7: an admission that comes later in the bound is waited for"
@@ -395,6 +395,8 @@ if \"models_dir\" not in doc: facts[\"models_dir\"] = models@@W7: a config adopt
  "the disk is not read again before the erase@@$F@@[ \"\${D_SERIAL[\$j]}\" != \"\$serial\" ]@@false@@W4: a disk not as it was shown is not erased"
  "a disk whose partitions changed is erased@@$F@@ || [ \"\${D_DETAIL[\$j]}\" != \"\$detail\" ]@@@@W4: a disk whose partitions changed since it was shown is not erased"
  "a stopped hand-over is chosen again@@$F@@    if { [ -n \"\$f\" ] || [ -n \"\$u\" ]; } && [ -n \"\$p\" ] && fstab_has \"\$role\" \"\$p\" && mounted_here \"\$role\" \"\$p\"; then@@    if false; then@@W5: the next run finishes the hand-over"
+ "the models disk is not labelled@@$F@@            restorecon -R -- \"\$R\$p\" 2>>\"\$LOGS/places.log\" \\@@            true \\@@W5: a models disk that takes no label"
+ "the models disk is labelled with SELinux off@@$F@@        if [ -e \"\$R/sys/fs/selinux/enforce\" ]; then@@        if true; then@@W5: a label with SELinux off"
  "a models place not handed over is taken as done@@$F@@        && { [ \"\$role\" != models ] || handed_over \"\$p\"; }@@        && true@@W5: a models place recorded and bound but not handed over"
  "the models place's owner is not read@@$F@@    [ \"\$(stat -c %U -- \"\$at\" 2>/dev/null)\" = weaver-admincon ] && @@    @@W5: a models place recorded and bound but not handed over"
  "the models place's mode is not read@@$F@@ && [ \"\$(stat -c %a -- \"\$at\" 2>/dev/null)\" = 755 ]@@@@W5: a models place handed over closed is handed over again"
@@ -638,15 +640,15 @@ finish@@the steps' order"
     say \"State here@@    return 0
     say \"State here@@W4: a kept state disk is told once that it has no project quotas"
  "a state disk with project quotas is told it has none@@$F@@    [ \"\$(rec_get \"\$STATE/disk-state\" quota)\" != project ] || return 0
-    say \"State here@@    say \"State here@@and the walk says nothing of the runner's tools where the state disk has project quotas"
+    say \"State here@@    say \"State here@@and the walk says nothing of shell-con's tools where the state disk has project quotas"
  "the disks set up now are not told of project quotas@@$F@@    state_quota_note
     if mi=@@    if mi=@@W4: state in a folder on the system's own disk is told once"
  "the disks set up before are not told of project quotas@@$F@@        state_quota_note
     else
         say \"Setup was started@@    else
         say \"Setup was started@@and says again, after that line, that state has no project quotas"
- "the walk does not go on after the line on project quotas@@$F@@    say \"So this machine's agents cannot use the runner's tools. Setup goes on.\"
-}@@    say \"So this machine's agents cannot use the runner's tools. Setup goes on.\"; exit 1
+ "the walk does not go on after the line on project quotas@@$F@@    say \"So this machine's agents cannot use shell-con's tools. Setup goes on.\"
+}@@    say \"So this machine's agents cannot use shell-con's tools. Setup goes on.\"; exit 1
 }@@W4: a kept state disk with an agent's folder is kept, not formatted"
  "validate's bound does not end a program that ignores SIGTERM@@$F@@exec timeout -k 5 60 \"\$R\${worker%/*}/weaver-admin\"@@exec timeout 60 \"\$R\${worker%/*}/weaver-admin\"@@The agent: a validate past its bound"
  "create-agent.sh's files are not compared before it runs@@$F@@        # Before anything is written for the agent, the files this run is about to run.

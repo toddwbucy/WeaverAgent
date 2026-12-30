@@ -135,7 +135,10 @@ pub struct ExchangeId {
 #[serde(rename_all = "snake_case")]
 pub enum Opener {
     Admin,
-    Harness,
+    /// A stored terminal pair written before 2026-12-30 spells this
+    /// `harness`, and the member parses it again, so both words are read.
+    #[serde(alias = "harness")]
+    Coordinator,
     Spu,
     Gate,
 }
@@ -355,7 +358,7 @@ pub enum LifecycleDirective {
     /// The shell's grant rides beside them where the declaration elects the
     /// shell (#29), its own field for the same reason: admin authors its
     /// paths. Absent, the gate holds no shell.
-    /// The runner's grant rides beside the shell's where the declaration elects
+    /// shell-con's grant rides beside the shell's where the declaration elects
     /// `run_python` or `write_file` (`weaver-types-Spec` section 2), for the
     /// same reason, and absent rather than null where it elects neither.
     Raise {
@@ -364,7 +367,7 @@ pub enum LifecycleDirective {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         shell: Option<crate::config::ShellGrant>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        runner: Option<crate::config::RunnerGrant>,
+        shell_con: Option<crate::config::ShellConGrant>,
     },
     Lower,
     Load {
@@ -1692,11 +1695,11 @@ pub enum EnterBinding {
         /// where it does not.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         shell: Option<crate::config::ShellGrant>,
-        /// The runner's grant, present exactly where `tool-set` elects
+        /// shell-con's grant, present exactly where `tool-set` elects
         /// `run_python` or `write_file` (`weaver-types-Spec` section 2),
         /// absent rather than null where it elects neither.
         #[serde(default, skip_serializing_if = "Option::is_none")]
-        runner: Option<crate::config::RunnerGrant>,
+        shell_con: Option<crate::config::ShellConGrant>,
         /// The most seconds one turn's tool calls may take together, the
         /// declaration's `turn-tool-seconds` as admin resolves it
         /// (`weaver-types-Spec` section 2). The harness alone reads it, so
@@ -3288,10 +3291,10 @@ pub enum FaultCase {
     /// or the halt's close where the pass had halted. A refusal authors none,
     /// which is how a reader tells the two apart.
     LoopBroken,
-    /// The fresh copy of a loop that broke did not start, per
-    /// `weaver-types-Spec` section 4 (the operator's approval of 2026-12-28):
-    /// turnless, its account naming the reason. The agent stays loaded and the
-    /// next message tries once more.
+    /// A loop did not start, per `weaver-types-Spec` section 4: turnless, its
+    /// account naming the reason. For the fresh copy of a loop that broke (the
+    /// operator's approval of 2026-12-28) the agent stays loaded and the next
+    /// message tries once more. For the loop of a load, the load is refused.
     LoopNotStarted,
     /// Component failure of the one serving flow. The harness owns its account.
     StateFlowFailed,

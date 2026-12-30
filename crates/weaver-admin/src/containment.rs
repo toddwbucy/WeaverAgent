@@ -60,43 +60,44 @@ pub const DIRECTORY_MODE: u32 = 0o755;
 pub const LAYOUT_DEEPEST_FIRST: [&str; 4] =
     ["worker/run", "worker/tools", "worker", "constituents"];
 
-/// **The runner's cgroup, deepest first** (6.1), made beside `worker/` where
-/// the runner is elected and removed with the rest where it stands.
-pub const RUNNER_DEEPEST_FIRST: [&str; 3] = ["runner/request", "runner/serve", "runner"];
+/// **shell-con's cgroup, deepest first** (6.1), made beside `worker/` where
+/// shell-con is elected and removed with the rest where it stands.
+pub const SHELL_CON_DEEPEST_FIRST: [&str; 3] =
+    ["shell-con/request", "shell-con/serve", "shell-con"];
 
-/// The runner's cgroup beneath the agent's, and the leaf it serves from,
-/// which the run end's signal reads (6.1, the runner's signal).
-pub const RUNNER: &str = "runner";
-pub const RUNNER_SERVE: &str = "serve";
+/// shell-con's cgroup beneath the agent's, and the leaf it serves from,
+/// which the run end's signal reads (6.1, shell-con's signal).
+pub const SHELL_CON: &str = "shell-con";
+pub const SHELL_CON_SERVE: &str = "serve";
 
-/// The three `cgroup.procs` the runner's account owns (6.1): the one write
+/// The three `cgroup.procs` shell-con's account owns (6.1): the one write
 /// the kernel needs to move a child from `serve/` into `request/`.
-pub const RUNNER_PROCS: [&str; 3] = [
-    "runner/cgroup.procs",
-    "runner/serve/cgroup.procs",
-    "runner/request/cgroup.procs",
+pub const SHELL_CON_PROCS: [&str; 3] = [
+    "shell-con/cgroup.procs",
+    "shell-con/serve/cgroup.procs",
+    "shell-con/request/cgroup.procs",
 ];
 
-/// `request/cgroup.kill`: the runner's account's, grouped to the agent's
-/// group, so the runner and the gate each end a request (6.1).
-pub const REQUEST_KILL: (&str, u32) = ("runner/request/cgroup.kill", 0o660);
+/// `request/cgroup.kill`: shell-con's account's, grouped to the agent's
+/// group, so shell-con and the gate each end a request (6.1).
+pub const REQUEST_KILL: (&str, u32) = ("shell-con/request/cgroup.kill", 0o660);
 
-/// `runner/cgroup.kill`: root's, grouped to the agent's group, so the gate
-/// ends the runner whole and the runner's account cannot (6.1).
-pub const RUNNER_KILL: (&str, u32) = ("runner/cgroup.kill", 0o620);
+/// `shell-con/cgroup.kill`: root's, grouped to the agent's group, so the gate
+/// ends shell-con whole and shell-con's account cannot (6.1).
+pub const SHELL_CON_KILL: (&str, u32) = ("shell-con/cgroup.kill", 0o620);
 
 /// **Who the layout's delegated files go to** (6.1): the agent's account,
-/// and the runner's where the runner is elected.
+/// and shell-con's where shell-con is elected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Owners {
     pub uid: u32,
     pub gid: u32,
-    pub runner: Option<RunnerOwner>,
+    pub shell_con: Option<ShellConOwner>,
 }
 
-/// The runner's account: its uid and its own group.
+/// shell-con's account: its uid and its own group.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RunnerOwner {
+pub struct ShellConOwner {
     pub uid: u32,
     pub gid: u32,
 }
@@ -106,7 +107,7 @@ impl From<(u32, u32)> for Owners {
         Owners {
             uid,
             gid,
-            runner: None,
+            shell_con: None,
         }
     }
 }
@@ -702,7 +703,7 @@ impl Cgroup {
         }
     }
 
-    /// **The runner's signal's target** (6.1, the runner's signal): each pid
+    /// **shell-con's signal's target** (6.1, shell-con's signal): each pid
     /// this cgroup's `cgroup.procs` lists is pinned by a pidfd, the listing
     /// is read again, and `signal` goes through the pidfd to each pinned pid
     /// still listed. A pid gone before its pin or its second reading is
@@ -918,7 +919,10 @@ fn xattr_reads_one(fd: BorrowedFd<'_>, name: &str) -> bool {
 /// **Removes the agent's cgroup, deepest first**, `ENOENT` read as removed.
 /// Answers the first other failure.
 pub fn remove_layout(parent: &Cgroup, name: &str) -> nix::Result<()> {
-    for inner in RUNNER_DEEPEST_FIRST.into_iter().chain(LAYOUT_DEEPEST_FIRST) {
+    for inner in SHELL_CON_DEEPEST_FIRST
+        .into_iter()
+        .chain(LAYOUT_DEEPEST_FIRST)
+    {
         let path = format!("{name}/{inner}");
         match unlinkat(parent.fd(), path.as_str(), UnlinkatFlags::RemoveDir) {
             Ok(()) | Err(Errno::ENOENT) => {}
@@ -933,14 +937,18 @@ pub fn remove_layout(parent: &Cgroup, name: &str) -> nix::Result<()> {
 
 /// **Makes the layout beneath the agent's cgroup** (6.1): `constituents/`,
 /// `worker/`, `worker/run/`, `worker/tools/`, each `0755` by `fchmod`, and the
-/// three delegated files set to the agent's account; and, where the runner
-/// is elected, `runner/`, `runner/serve/` and `runner/request/`, the three
-/// `cgroup.procs` the runner's, `request/cgroup.kill` the runner's grouped
-/// to the agent's group at `0660`, and `runner/cgroup.kill` root's grouped
+/// three delegated files set to the agent's account; and, where shell-con
+/// is elected, `shell-con/`, `shell-con/serve/` and `shell-con/request/`, the three
+/// `cgroup.procs` shell-con's, `request/cgroup.kill` shell-con's grouped
+/// to the agent's group at `0660`, and `shell-con/cgroup.kill` root's grouped
 /// to the agent's group at `0620`. Answers the step that failed, for
 /// `made_judgment`.
 pub fn make_layout(agent: &Cgroup, owners: impl Into<Owners>) -> Result<(), MadeStep> {
-    let Owners { uid, gid, runner } = owners.into();
+    let Owners {
+        uid,
+        gid,
+        shell_con,
+    } = owners.into();
     let failed = |error: MakeChildError| match error {
         MakeChildError::Mkdir(_) | MakeChildError::NotRoots => MadeStep::LayoutMade(false),
         MakeChildError::Mode(_) => MadeStep::ModesSet(false),
@@ -954,17 +962,17 @@ pub fn make_layout(agent: &Cgroup, owners: impl Into<Owners>) -> Result<(), Made
             return Err(MadeStep::OwnersSet(false));
         }
     }
-    if let Some(runner) = runner {
-        let cgroup = agent.make_child(RUNNER).map_err(failed)?;
-        cgroup.make_child(RUNNER_SERVE).map_err(failed)?;
+    if let Some(shell_con) = shell_con {
+        let cgroup = agent.make_child(SHELL_CON).map_err(failed)?;
+        cgroup.make_child(SHELL_CON_SERVE).map_err(failed)?;
         cgroup.make_child("request").map_err(failed)?;
         let root = nix::unistd::geteuid().as_raw();
-        let given = RUNNER_PROCS
+        let given = SHELL_CON_PROCS
             .iter()
-            .map(|file| (*file, runner.uid, runner.gid, None))
+            .map(|file| (*file, shell_con.uid, shell_con.gid, None))
             .chain([
-                (REQUEST_KILL.0, runner.uid, gid, Some(REQUEST_KILL.1)),
-                (RUNNER_KILL.0, root, gid, Some(RUNNER_KILL.1)),
+                (REQUEST_KILL.0, shell_con.uid, gid, Some(REQUEST_KILL.1)),
+                (SHELL_CON_KILL.0, root, gid, Some(SHELL_CON_KILL.1)),
             ]);
         for (file, owner, group, mode) in given {
             let set = agent

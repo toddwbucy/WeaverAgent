@@ -324,12 +324,12 @@ fi
 GATECON=weaver-gatecon
 ADMINCON=weaver-admincon
 ADMIN_ACCOUNT=weaver-admin
-# The runner's account and its group are laid only by create-agent.sh's
-# --runner (the operator's approval of 2026-12-22), which the throwaway is made
+# shell-con's account and its group are laid only by create-agent.sh's
+# --shell-con (the operator's approval of 2026-12-22), which the throwaway is made
 # without, so it serves on any drive. Their names stay refused at step 1, and
 # step 9 takes them down where they stand.
 ACCOUNTS="$AU $AU-state"
-GROUPS_MADE="$AU $AU-state $AU-runner $AU-admin $AU-gate"
+GROUPS_MADE="$AU $AU-state $AU-shellcon $AU-admin $AU-gate"
 
 marker_names_agent() { [ -f "$MARKER" ] && grep -qxF "agent = \"$A\"" "$MARKER"; }
 
@@ -368,7 +368,7 @@ if [ "$CLEANUP" -eq 1 ]; then
 else
   # **The agent is one this run makes**: nothing of it may stand.
   marker_names_agent && die "a marker from an earlier run stands at $MARKER: take that agent down first with --cleanup"
-  for u in $ACCOUNTS "$AU-runner"; do lookup passwd "$u" && die "the account $u already exists: this script verifies a throwaway agent it creates at step 1"; done
+  for u in $ACCOUNTS "$AU-shellcon"; do lookup passwd "$u" && die "the account $u already exists: this script verifies a throwaway agent it creates at step 1"; done
   for g in $GROUPS_MADE; do lookup group "$g" && die "the group $g already exists: this script verifies a throwaway agent it creates at step 1"; done
   for p in "$R" "$STAGE" "$F"; do
     { [ -e "$p" ] || [ -L "$p" ]; } && die "$p already exists: this script verifies a throwaway agent it creates at step 1"
@@ -603,7 +603,7 @@ box_groups_outside() {
     esac
     if [ -n "$n" ] && [[ "$n" =~ ^[A-Za-z0-9_-]+$ ]]; then
       case "$n" in
-        *-state|*-trace|*-relay|*-admin|*-admincon|*-gate|gatecon|admincon|admin*|stack) ;;
+        *-state|*-trace|*-relay|*-admin|*-admincon|*-gate|*-shellcon|gatecon|admincon|admin*|stack) ;;
         *) continue ;;
       esac
     fi
@@ -1511,8 +1511,8 @@ step_9() {
   run_line "tar --acls --xattrs -C $F -cpf ${ARCHIVE:-<--archive>}/$AU-territory-<stamp>.tar $AU"
   run_line "tar -C $ADMIN_BASE -cpf ${ARCHIVE:-<--archive>}/$AU-root-<stamp>.tar $A"
   run_line "rm -rf $R $STAGE $RUN_DIR $RUNTIME_DIR"
-  run_line "setquota -P <uid of $AU-runner> 0 0 0 0 <the mount under $F>, where that account and $T/runner stand (the runner's project limits, which admin sets at each load, set to none while its account stands)"
-  run_line "userdel -r $AU; userdel $AU-state; userdel $AU-runner where it stands   ($GATECON, $ADMINCON and $ADMIN_ACCOUNT are the box's and stay)"
+  run_line "setquota -P <uid of $AU-shellcon> 0 0 0 0 <the mount under $F>, where that account and $T/shell-con stand (shell-con's project limits, which admin sets at each load, set to none while its account stands)"
+  run_line "userdel -r $AU; userdel $AU-state; userdel $AU-shellcon where it stands   ($GATECON, $ADMINCON and $ADMIN_ACCOUNT are the box's and stay)"
   run_line "groupdel $GROUPS_MADE (each that stands)"
   run_line "rm -rf $T; rm -rf $F (the folder, which userdel -r and the line before have emptied)"
   run_line "rm -f $MARKER"
@@ -1553,28 +1553,28 @@ step_9() {
     measured "no root at $R to archive"
   fi
   root rm -rf -- "$R" "$STAGE" "$RUN_DIR" "$RUNTIME_DIR"
-  local u g runner_uid runner_mount
-  # **The runner's project limits go before its account** (weaver-gate-
-  # runner-contract section 6): admin's load sets them on the runner's uid,
+  local u g shell_con_uid shell_con_mount
+  # **shell-con's project limits go before its account** (weaver-gate-
+  # shell-con-contract section 6): admin's load sets them on shell-con's uid,
   # and a limit left in the drive's quota file would bind a later account of
   # the same uid. Setting a project with no limit to none changes nothing.
   # Only create-agent.sh lays the folder, once it has found the project free, so
   # with none standing a limit on that number is another's and stays.
-  if lookup passwd "$AU-runner" && ! root test -d "$T/runner"; then
-    measured "no runner folder at $T/runner, so a limit on the runner's uid is not shown to be this agent's and is left"
-  elif lookup passwd "$AU-runner"; then
-    runner_uid=$(id -u "$AU-runner")
-    runner_mount=$(findmnt -n -o TARGET --target "$F" 2>/dev/null || true)
-    if [ -z "$runner_mount" ]; then
-      fail "the drive under $F, whose project limits go before the runner's account" "its mount point" "unread (findmnt)"
+  if lookup passwd "$AU-shellcon" && ! root test -d "$T/shell-con"; then
+    measured "no shell-con folder at $T/shell-con, so a limit on shell-con's uid is not shown to be this agent's and is left"
+  elif lookup passwd "$AU-shellcon"; then
+    shell_con_uid=$(id -u "$AU-shellcon")
+    shell_con_mount=$(findmnt -n -o TARGET --target "$F" 2>/dev/null || true)
+    if [ -z "$shell_con_mount" ]; then
+      fail "the drive under $F, whose project limits go before shell-con's account" "its mount point" "unread (findmnt)"
     else
-      expect_eq "the runner's project $runner_uid limits on $runner_mount are set to none" yes \
-        "$(root setquota -P "$runner_uid" 0 0 0 0 "$runner_mount" && echo yes || echo no)"
+      expect_eq "shell-con's project $shell_con_uid limits on $shell_con_mount are set to none" yes \
+        "$(root setquota -P "$shell_con_uid" 0 0 0 0 "$shell_con_mount" && echo yes || echo no)"
     fi
   fi
   if lookup passwd "$AU"; then root userdel -r "$AU"; fi
   if lookup passwd "$AU-state"; then root userdel "$AU-state"; fi
-  if lookup passwd "$AU-runner"; then root userdel "$AU-runner"; fi
+  if lookup passwd "$AU-shellcon"; then root userdel "$AU-shellcon"; fi
   for g in $GROUPS_MADE; do
     if lookup group "$g"; then root groupdel "$g"; fi
   done
@@ -1583,7 +1583,7 @@ step_9() {
   # the line above the territory, so what stands is the folder, root's.
   if root test -d "$F" && ! root test -L "$F"; then root rm -rf -- "$F"; fi
   expect_show_closed
-  for u in $ACCOUNTS "$AU-runner"; do expect_eq "the account $u is gone" no "$(lookup passwd "$u" && echo yes || echo no)"; done
+  for u in $ACCOUNTS "$AU-shellcon"; do expect_eq "the account $u is gone" no "$(lookup passwd "$u" && echo yes || echo no)"; done
   for g in $GROUPS_MADE; do expect_eq "the group $g is gone" no "$(lookup group "$g" && echo yes || echo no)"; done
   # **The box's three accounts are not this agent's** (weaver-admin-Spec
   # section 2): a single agent's take-down leaves them, its memberships going

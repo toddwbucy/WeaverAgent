@@ -5,9 +5,9 @@ impl GrantedTools {
     /// reads nothing of the shell's grant but its presence.
     /// Its turns have the most tool time a declaration may name, so each
     /// tool's own clock stands.
-    fn of(shell: bool, runner: Option<&crate::RunnerGrant>) -> GrantedTools {
+    fn of(shell: bool, shell_con: Option<&crate::ShellConGrant>) -> GrantedTools {
         let most = crate::TURN_TOOL_SECONDS.2;
-        GrantedTools::granted_by(shell.then(shell_grant).as_ref(), runner, most)
+        GrantedTools::granted_by(shell.then(shell_grant).as_ref(), shell_con, most)
     }
 
     /// The same tools in turns of `seconds` of tool time.
@@ -28,14 +28,14 @@ fn shell_grant() -> crate::ShellGrant {
     }
 }
 
-/// A runner's grant naming `tools`, its clock maximum `seconds`.
-fn runner_grant(tools: &[&str], seconds: u64) -> crate::RunnerGrant {
-    crate::RunnerGrant {
+/// shell-con's grant naming `tools`, its clock maximum `seconds`.
+fn shell_con_grant(tools: &[&str], seconds: u64) -> crate::ShellConGrant {
+    crate::ShellConGrant {
         tools: tools
             .iter()
             .map(|name| crate::ToolName((*name).to_string()))
             .collect(),
-        socket: "/nonexistent/runner.sock".into(),
+        socket: "/nonexistent/shell-con.sock".into(),
         uid: 1234,
         interpreter: "/nonexistent/python3".into(),
         tree_sha256: "ab".repeat(32),
@@ -49,18 +49,18 @@ fn runner_grant(tools: &[&str], seconds: u64) -> crate::RunnerGrant {
 
 /// **A tool holds a clock exactly where the enter granted it**
 /// (`weaver-coordinator-Spec` section 6): the shell by its grant's presence, a
-/// runner tool by its name in the runner's grant's `tools`, and no other
+/// shell-con tool by its name in shell-con's grant's `tools`, and no other
 /// name under any grant, a near match of a registered name included.
 ///
-/// Perturbations: grant both runner tools wherever a runner's grant is
+/// Perturbations: grant both shell-con tools wherever shell-con's grant is
 /// present, and the one-tool rows fail; answer a clock for any name, and the
 /// unregistered names hold one.
 #[test]
 fn a_tool_holds_a_clock_exactly_where_it_is_granted() {
-    let both = runner_grant(&["run_python", "write_file"], 240);
-    let run_alone = runner_grant(&["run_python"], 240);
-    let write_alone = runner_grant(&["write_file"], 240);
-    for (shell, runner, elected) in [
+    let both = shell_con_grant(&["run_python", "write_file"], 240);
+    let run_alone = shell_con_grant(&["run_python"], 240);
+    let write_alone = shell_con_grant(&["write_file"], 240);
+    for (shell, shell_con, elected) in [
         (false, None, &[][..]),
         (true, None, &["sh"]),
         (false, Some(&run_alone), &["run_python"]),
@@ -69,7 +69,7 @@ fn a_tool_holds_a_clock_exactly_where_it_is_granted() {
         (false, Some(&both), &["run_python", "write_file"]),
         (true, Some(&both), &["sh", "run_python", "write_file"]),
     ] {
-        let granted = GrantedTools::of(shell, runner);
+        let granted = GrantedTools::of(shell, shell_con);
         assert_eq!(granted.elected(), elected);
         for tool in crate::REGISTERED_TOOLS {
             assert_eq!(
@@ -90,7 +90,7 @@ fn a_tool_holds_a_clock_exactly_where_it_is_granted() {
 
 /// **Each tool's clock, the interim rule** (`weaver-coordinator-Spec` section 6,
 /// the operator's approval of 2026-12-24): the shell's is 30 s whatever the
-/// runner declares; `run_python`'s is the declared maximum; `write_file`'s is
+/// shell-con declares; `run_python`'s is the declared maximum; `write_file`'s is
 /// 30 s, or the declared maximum where that is lower. The rows span the range
 /// a grant parses with, 1 to 3600 (`weaver-types-Spec` section 2), so no
 /// clock is 0 and none overflows.
@@ -109,7 +109,7 @@ fn each_tool_has_its_own_clock() {
         (240, 240_000, 30_000),
         (3_600, 3_600_000, 30_000),
     ] {
-        let grant = runner_grant(&["run_python", "write_file"], seconds);
+        let grant = shell_con_grant(&["run_python", "write_file"], seconds);
         let granted = GrantedTools::of(true, Some(&grant));
         assert_eq!(granted.clock_ms("sh"), Some(30_000), "{seconds}");
         assert_eq!(granted.clock_ms("run_python"), Some(run_python));
@@ -141,7 +141,7 @@ fn stated_seconds(schema: &serde_json::Value) -> u64 {
 #[test]
 fn a_schema_states_the_clock_its_calls_are_sent_with() {
     for seconds in [240, 10, 3_600] {
-        let grant = runner_grant(&["run_python", "write_file"], seconds);
+        let grant = shell_con_grant(&["run_python", "write_file"], seconds);
         let granted = GrantedTools::of(true, Some(&grant));
         let schemas = granted.schemas();
         assert_eq!(schemas.len(), 3);
@@ -171,7 +171,7 @@ fn a_schema_states_the_turns_tool_time() {
     for (turn, sh, run_python, write_file) in
         [(180, 30, 180, 30), (600, 30, 240, 30), (20, 20, 20, 20)]
     {
-        let grant = runner_grant(&["run_python", "write_file"], 240);
+        let grant = shell_con_grant(&["run_python", "write_file"], 240);
         let schemas = GrantedTools::of(true, Some(&grant))
             .in_turns_of(turn)
             .schemas();
@@ -204,7 +204,7 @@ fn a_schema_states_the_declared_bound_or_the_messages() {
         (60_001, 60_000, 60_000, 60_000),
         (1_048_576, 8_388_608, 60_000, 60_000),
     ] {
-        let mut grant = runner_grant(&["run_python", "write_file"], 240);
+        let mut grant = shell_con_grant(&["run_python", "write_file"], 240);
         grant.code_bytes = code;
         grant.file_bytes = file;
         let schemas = GrantedTools::of(true, Some(&grant)).schemas();
@@ -221,7 +221,7 @@ fn a_schema_states_the_declared_bound_or_the_messages() {
 fn opening_bytes(tool: &str, arguments: serde_json::Value) -> usize {
     serde_json::to_vec(&crate::OrganEnvelope {
         exchange: crate::ExchangeId {
-            opener: crate::Opener::Harness,
+            opener: crate::Opener::Coordinator,
             ordinal: u64::MAX,
         },
         position: crate::Position::Open,
@@ -269,7 +269,7 @@ fn a_message_carries_what_the_schemas_say() {
     ] {
         assert_eq!(cost(text), bytes, "{text:?}");
     }
-    let grant = runner_grant(&["run_python", "write_file"], 240);
+    let grant = shell_con_grant(&["run_python", "write_file"], 240);
     for schema in GrantedTools::of(false, Some(&grant)).schemas() {
         assert!(
             schema.contains(
@@ -280,27 +280,27 @@ fn a_message_carries_what_the_schemas_say() {
     }
 }
 
-/// **`write_file`'s schema names the runner's own limits on a path**
+/// **`write_file`'s schema names shell-con's own limits on a path**
 /// (`weaver-types-Spec` section 2.2, the review of 2026-12-24): no crate links
-/// the runner, so its three constants are read from its source, and the
+/// shell-con, so its three constants are read from its source, and the
 /// schema's sentence carries each.
 ///
 /// Perturbations: change any of this crate's three numbers, or any of the
-/// runner's, and the sentence or the comparison fails.
+/// shell-con's, and the sentence or the comparison fails.
 #[test]
-fn the_write_schema_names_the_runners_path_limits() {
-    const RUNNER: &str = include_str!(concat!(
+fn the_write_schema_names_the_shell_cons_path_limits() {
+    const SHELL_CON: &str = include_str!(concat!(
         env!("CARGO_MANIFEST_DIR"),
-        "/../weaver-runner/src/lines.rs"
+        "/../weaver-shell-con/src/lines.rs"
     ));
-    let runners = |name: &str| -> usize {
+    let shell_cons = |name: &str| -> usize {
         let declared = format!("pub const {name}: usize = ");
-        let mut values = RUNNER
+        let mut values = SHELL_CON
             .lines()
             .filter_map(|line| line.strip_prefix(declared.as_str()));
         let value = values
             .next()
-            .unwrap_or_else(|| panic!("the runner declares {name}"));
+            .unwrap_or_else(|| panic!("shell-con declares {name}"));
         assert!(values.next().is_none(), "{name} is declared once");
         value
             .trim_end_matches(';')
@@ -309,11 +309,11 @@ fn the_write_schema_names_the_runners_path_limits() {
             .unwrap()
     };
     let (bytes, names, name_bytes) = (
-        runners("PATH_MAX_BYTES"),
-        runners("PATH_MAX_COMPONENTS"),
-        runners("COMPONENT_MAX_BYTES"),
+        shell_cons("PATH_MAX_BYTES"),
+        shell_cons("PATH_MAX_COMPONENTS"),
+        shell_cons("COMPONENT_MAX_BYTES"),
     );
-    let grant = runner_grant(&["write_file"], 240);
+    let grant = shell_con_grant(&["write_file"], 240);
     let schema = &GrantedTools::of(false, Some(&grant)).schemas()[0];
     let sentence = format!(
         "at most {bytes} bytes: 1 to {names} names joined by /, each of 1 to {name_bytes} ASCII \
@@ -323,14 +323,14 @@ fn the_write_schema_names_the_runners_path_limits() {
 }
 
 /// **A schema names no tool but its own** (`weaver-types-Spec` section 2.2,
-/// the review of 2026-12-24): the other runner tool may not be elected, and a
+/// the review of 2026-12-24): the other shell-con tool may not be elected, and a
 /// model told of it would call it and be refused.
 ///
 /// Perturbation: name `write_file` in `run_python`'s text, or the reverse, and
 /// its row fails.
 #[test]
 fn a_schema_names_no_other_tool() {
-    let grant = runner_grant(&["run_python", "write_file"], 240);
+    let grant = shell_con_grant(&["run_python", "write_file"], 240);
     for schema in GrantedTools::of(true, Some(&grant)).schemas() {
         let value: serde_json::Value = serde_json::from_str(&schema).expect("JSON");
         for other in ["run_python", "write_file"] {
@@ -341,16 +341,16 @@ fn a_schema_names_no_other_tool() {
     }
 }
 
-/// **The runner's schemas say what a call must fit** (`weaver-types-Spec`
+/// **shell-con's schemas say what a call must fit** (`weaver-types-Spec`
 /// section 2.2): each names the one message's bound, the floor's
 /// `MAX_ENVELOPE_BYTES`, and the shell's text is written out here whole, at
 /// 30 s and at the turn's and the answer's defaults.
 ///
-/// Perturbation: drop the bound from a runner schema's text, and its row
+/// Perturbation: drop the bound from a shell-con schema's text, and its row
 /// fails; change a word of the shell's description, and the comparison does.
 #[test]
 fn the_schemas_say_what_the_tools_take() {
-    let grant = runner_grant(&["run_python", "write_file"], 240);
+    let grant = shell_con_grant(&["run_python", "write_file"], 240);
     let schemas: Vec<serde_json::Value> = GrantedTools::of(true, Some(&grant))
         .in_turns_of(180)
         .schemas()
@@ -362,7 +362,7 @@ fn the_schemas_say_what_the_tools_take() {
         serde_json::json!({
             "name": "sh",
             "description": "Run one POSIX sh command line (busybox ash: no bash arrays, no \
-                [[ ]]) in this agent's home, over the commands its build lists. The answer is \
+                [[ ]], no $(( )) arithmetic, no sleep) in this agent's home, over the commands its build lists. The answer is \
                 the command's standard output and error, with a nonzero exit status appended, \
                 in at most 16384 bytes: a longer one keeps the start of standard output and the \
                 end of standard error, and says on a line of its own what was cut. The call is \
@@ -401,43 +401,43 @@ fn the_schemas_say_what_the_tools_take() {
 /// apart so neither tool can read the other's.
 ///
 /// Perturbations: render a schema's number from a constant, and its rows
-/// fail; render the shell's from the runner's grant, or the reverse, and the
+/// fail; render the shell's from shell-con's grant, or the reverse, and the
 /// rows where the two differ fail.
 #[test]
 fn a_schema_states_the_answer_bound_of_its_own_grant() {
-    for (shell, runner) in [(1_024, 61_440), (61_440, 1_024), (16_384, 16_384)] {
+    for (shell, shell_con) in [(1_024, 61_440), (61_440, 1_024), (16_384, 16_384)] {
         let mut shell_grant = shell_grant();
         shell_grant.answer_bytes = shell;
-        let mut runner_grant = runner_grant(&["run_python", "write_file"], 240);
-        runner_grant.answer_bytes = runner;
+        let mut shell_con_grant = shell_con_grant(&["run_python", "write_file"], 240);
+        shell_con_grant.answer_bytes = shell_con;
         let schemas =
-            GrantedTools::granted_by(Some(&shell_grant), Some(&runner_grant), 180).schemas();
+            GrantedTools::granted_by(Some(&shell_grant), Some(&shell_con_grant), 180).schemas();
         assert_eq!(schemas.len(), 3);
         for (schema, words) in schemas.iter().zip([
             format!("in at most {shell} bytes: a longer one keeps the start of standard output"),
-            format!("The answer is at most {runner} bytes: a longer one keeps the start"),
-            format!("in at most {runner} bytes."),
+            format!("The answer is at most {shell_con} bytes: a longer one keeps the start"),
+            format!("in at most {shell_con} bytes."),
         ]) {
             assert!(schema.contains(&words), "{words}: {schema}");
         }
     }
 }
 
-/// Every set of the three tools: the shell or not, and each of the runner's
+/// Every set of the three tools: the shell or not, and each of shell-con's
 /// two or neither, whose grant is then absent.
 fn every_set() -> Vec<(GrantedTools, Vec<&'static str>)> {
     let mut sets = Vec::new();
     for shell in [false, true] {
-        for runner in [
+        for shell_con in [
             &[][..],
             &["run_python"],
             &["write_file"],
             &["write_file", "run_python"],
         ] {
-            let grant = (!runner.is_empty()).then(|| runner_grant(runner, 240));
+            let grant = (!shell_con.is_empty()).then(|| shell_con_grant(shell_con, 240));
             let elected = crate::REGISTERED_TOOLS
                 .into_iter()
-                .filter(|tool| runner.contains(tool) || (shell && *tool == "sh"))
+                .filter(|tool| shell_con.contains(tool) || (shell && *tool == "sh"))
                 .collect();
             // At the default turn's time, so the sizes printed are the Spec's.
             let granted = GrantedTools::of(shell, grant.as_ref());
@@ -495,9 +495,9 @@ fn the_text_is_one_line_a_tool() {
 fn a_prompt_may_hold_the_text() {
     let mut shell = shell_grant();
     shell.answer_bytes = crate::TOOL_ANSWER_BYTES.2;
-    let mut runner = runner_grant(&["run_python", "write_file"], 3_600);
-    runner.answer_bytes = crate::TOOL_ANSWER_BYTES.2;
-    let text = GrantedTools::granted_by(Some(&shell), Some(&runner), crate::TURN_TOOL_SECONDS.2)
+    let mut shell_con = shell_con_grant(&["run_python", "write_file"], 3_600);
+    shell_con.answer_bytes = crate::TOOL_ANSWER_BYTES.2;
+    let text = GrantedTools::granted_by(Some(&shell), Some(&shell_con), crate::TURN_TOOL_SECONDS.2)
         .text()
         .expect("three tools");
     assert!(
@@ -526,7 +526,7 @@ fn the_shells_text_is_these_bytes() {
             .as_deref(),
         Some(concat!(
             r#"{"description":"Run one POSIX sh command line (busybox ash: no bash arrays, "#,
-            r#"no [[ ]]) in this agent's home, over the commands its build lists. The answer "#,
+            r#"no [[ ]], no $(( )) arithmetic, no sleep) in this agent's home, over the commands its build lists. The answer "#,
             r#"is the command's standard output and error, with a nonzero exit status "#,
             r#"appended, in at most 16384 bytes: a longer one keeps the start of standard "#,
             r#"output and the end of standard error, and says on a line of its own what was "#,
@@ -539,6 +539,26 @@ fn the_shells_text_is_these_bytes() {
     );
 }
 
+/// **What the shell's text says is missing is missing from the build**: the
+/// shell's own arithmetic and `sleep`. Perturbation: build one of them in.
+#[test]
+fn the_shells_text_names_what_its_build_leaves_out() {
+    let config = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let config = std::fs::read_to_string(config.join("../../deploy/busybox.config")).unwrap();
+    let text = GrantedTools::of(true, None)
+        .in_turns_of(180)
+        .text()
+        .unwrap();
+    for (said, option) in [
+        ("no $(( )) arithmetic", "FEATURE_SH_MATH"),
+        ("no sleep", "SLEEP"),
+    ] {
+        assert!(text.contains(said), "{said}");
+        let left_out = format!("# CONFIG_{option} is not set");
+        assert!(config.lines().any(|line| line == left_out), "{option}");
+    }
+}
+
 /// **A binding's tools are its two grants', and a binding with no gate has
 /// none** (`weaver-types-Spec` section 2.2): what admin prints and what the
 /// harness keeps are this one reading.
@@ -547,7 +567,7 @@ fn the_shells_text_is_these_bytes() {
 /// serving row fails.
 #[test]
 fn a_bindings_tools_are_its_grants() {
-    let runner = runner_grant(&["run_python"], 240);
+    let shell_con = shell_con_grant(&["run_python"], 240);
     let serving = EnterBinding::Serving {
         gate_instruction: crate::GateInstruction {
             access_rule: crate::AccessRule {
@@ -557,12 +577,12 @@ fn a_bindings_tools_are_its_grants() {
             },
         },
         shell: Some(shell_grant()),
-        runner: Some(runner.clone()),
+        shell_con: Some(shell_con.clone()),
         turn_tool_seconds: 90,
     };
     assert_eq!(
         GrantedTools::of_binding(&serving),
-        GrantedTools::of(true, Some(&runner)).in_turns_of(90)
+        GrantedTools::of(true, Some(&shell_con)).in_turns_of(90)
     );
     let seeding = EnterBinding::Seeding {
         prompt: Some("a prompt".into()),

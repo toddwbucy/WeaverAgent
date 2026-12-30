@@ -232,7 +232,7 @@ fn the_door_admits_the_gate_group_and_not_the_agents() {
             },
             socket: path.clone(),
             shell: None,
-            runner: None,
+            shell_con: None,
         },
     );
     assert_eq!(

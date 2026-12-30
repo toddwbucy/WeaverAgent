@@ -419,7 +419,7 @@ cat >"$B/systemctl" <<'SCEOF'
 # it, with colour escapes (tracing-subscriber 0.3.23). The world chooses, in its folder
 # link: outcome (admitted, the default; silent; late N, the admission written at the Nth
 # read of the run's lines), enable-refuses and start-refuses. A start reads what the unit
-# would: the template laid, and admin-con's config at the path %I names.
+# would: the template laid, and admin-con's config at the path %i names, the instance as written.
 import hashlib, os, sys
 w = os.environ["WALK_WORLD"]; r = os.environ.get("WALK_ROOT", "")
 args = sys.argv[1:]
@@ -471,15 +471,6 @@ if unit in ("weaver-admin.socket", "weaver-admin.service"):
 if not (unit.startswith("weaver-web-admin-con@") and unit.endswith(".service")) or unit == TEMPLATE:
     print("the stand-in systemctl knows only admin-con's instances, not %s" % unit, file=sys.stderr); sys.exit(2)
 inst = unit[len("weaver-web-admin-con@"):-len(".service")]
-def unescape(s):
-    # systemd's unescaping, as %I gives it: \xNN is that byte, and a - is a /
-    out, i = "", 0
-    while i < len(s):
-        if s.startswith("\\x", i):
-            out += chr(int(s[i + 2:i + 4], 16)); i += 4
-        else:
-            out += "/" if s[i] == "-" else s[i]; i += 1
-    return out
 def f(n):
     return os.path.join(units, unit + "." + n)
 def runs():
@@ -517,7 +508,7 @@ if verb in ("start", "restart"):
         sys.exit(0)
     inv = hashlib.sha256(("%s %d" % (unit, len(runs()) + 1)).encode()).hexdigest()[:32]
     open(f("runs"), "a").write(inv + "\n"); open(f("active"), "w").close()
-    cfg = "/etc/weaver-web/connectors/%s/admin/admin-con.toml" % unescape(inst)
+    cfg = "/etc/weaver-web/connectors/%s/admin/admin-con.toml" % inst
     lines = []
     # The config read as admin-con's AdminConConfig::load_unkeyed reads it (WeaverWeb
     # src/link/admin_con.rs and client.rs at e63ef31c): TOML that does not parse, a retired
@@ -553,7 +544,7 @@ if verb in ("start", "restart"):
     elif why is not None:
         lines.append(HEAD % ("31", "ERROR", "admin_con") + "Error: " + why)
     else:
-        agent = str(table.get("agent", unescape(inst)))
+        agent = str(table.get("agent", inst))
         sock = [str(table["admin_socket"])] if "admin_socket" in table else []
         if sock:
             lines.append(HEAD % ("32", "INFO", "admin_con") + "admin-con for %s, server weaver-web.example:7443: asking the service at %s" % (agent, sock[0]))
@@ -722,6 +713,13 @@ if [ -e "$WALK_WORLD/chown-fails-once" ]; then rm -f "$WALK_WORLD/chown-fails-on
 p=${@: -1}; [ ! -L "$p" ] || p=$(readlink -- "$p")
 printf '%s %s\n' "$p" "${1%%:*}" >>"$WALK_WORLD/owners"
 CHOWNEOF
+cat >"$B/restorecon" <<'LABELEOF'
+#!/bin/bash
+# stand-in restorecon -R -- PATH: logged. The world's restorecon-fails-once makes the next
+# call fail with the real one's words, and goes.
+echo "restorecon $*" >>"$WALK_WORLD/calls"
+if [ -e "$WALK_WORLD/restorecon-fails-once" ]; then rm -f "$WALK_WORLD/restorecon-fails-once"; echo "restorecon: Could not set context for ${@: -1}:  Operation not supported" >&2; exit 255; fi
+LABELEOF
 cat >"$B/ldd" <<'LDDEOF'
 #!/bin/bash
 # stand-in ldd FILE: the libraries the world's libs file names for FILE, one line
@@ -1374,7 +1372,7 @@ grep -qx 'quota=project' "$S/w/clean/root/var/lib/weaver-setup/disk-state" && ! 
     && ok "  and the state disk's record says so, and the models disk's does not" || bad "the disks' records of project quotas: $(tr '\n' ' ' <"$S/w/clean/root/var/lib/weaver-setup/disk-state")"
 [ "$(python3 -I -c 'import json, sys; print([(d["role"], d["project_quota"]) for d in json.load(open(sys.argv[1]))["drives"]])' "$S/w/clean/root/etc/weaver/survey.json" 2>&1)" = "[('state', True), ('models', False)]" ] \
     && ok "  and the survey reads project_quota true for the state drive, false for the models drive" || bad "the survey's project_quota"
-lacks "  and the walk says nothing of the runner's tools where the state disk has project quotas" clean-pass 'project quotas|runner'
+lacks "  and the walk says nothing of shell-con's tools where the state disk has project quotas" clean-pass 'project quotas|shell-con'
 [ -d "$S/w/clean/root/mnt/weaver/state" ] && [ -d "$S/w/clean/root/mnt/weaver/models" ] && [ "$(wc -l <"$S/w/clean/mounts")" = 2 ] \
     && ok "both places made under the scratch root and mounted" || bad "the places or mounts"
 grep -qx 'state=/mnt/weaver/state' "$S/w/clean/root/var/lib/weaver-setup/directories" && grep -qx 'models=/mnt/weaver/models' "$S/w/clean/root/var/lib/weaver-setup/directories" \
@@ -1395,7 +1393,7 @@ lacks "  and asks for no disk" rerun-done 'Which disk is'
 [ "$(calls clean2 mkfs.ext4)" = 2 ] && ok "  and formats nothing more" || bad "a set-up machine was formatted again"
 grep -q 'defaults,nofail,prjquota 0 2$' "$S/clean2-fstab" && cmp -s "$S/clean2-fstab" "$S/w/clean2/root/etc/fstab" && [ "$(calls clean2 mount)" = "$n" ] \
     && ok "  and the state disk's line with prjquota is matched as it stands: fstab is not written again, and nothing is mounted" || bad "a set-up machine's fstab or mounts changed on a rerun"
-lacks "  and says nothing of the runner's tools" rerun-done 'project quotas|runner'
+lacks "  and says nothing of shell-con's tools" rerun-done 'project quotas|shell-con'
 # The same machine as the setup before project quotas left it: the state disk's line and
 # record without them. The line is matched as that setup wrote it. Nothing is written,
 # formatted or mounted again, and the walk says what the machine lacks.
@@ -1405,7 +1403,7 @@ rm -f "$S/w/clean2/disks/sdb/project"; cp "$S/w/clean2/root/etc/fstab" "$S/clean
 rc=$(rc_of walk root clean2 rerun-earlier-setup "The walk run again on a machine an earlier setup made, whose state disk has no project quotas." < <(printf %s "$NETY"))
 want "a machine an earlier setup made, its state disk without project quotas, is found set up and told what it lacks" rerun-earlier-setup 1 "$rc" 'The disks were set up before' \
     '^State here has no project quotas: setup gives them only to a state disk it formats\.$' \
-    "^So this machine's agents cannot use the runner's tools\\. Setup goes on\\.\$" "Type its address on the management network"
+    "^So this machine's agents cannot use shell-con's tools\\. Setup goes on\\.\$" "Type its address on the management network"
 lacks "  and asks for no disk and no place" rerun-earlier-setup 'Which disk is|will be mounted at'
 cmp -s "$S/clean2-fstab" "$S/w/clean2/root/etc/fstab" && [ "$(calls clean2 mount)" = "$n" ] && [ "$(calls clean2 mkfs.ext4)" = 2 ] \
     && ! grep -q '^quota=' "$S/w/clean2/root/var/lib/weaver-setup/disk-state" \
@@ -1893,12 +1891,12 @@ want "W4: with no spare disk, both uses go in folders on the system's own disk" 
 [ "$(stat -c %a "$S/w/wfp/root/srv/weaver-state")" = 755 ] && ok "  and the state folder is 0755, as the models step leaves it alone" || bad "W4: the state folder's mode: $(stat -c %a "$S/w/wfp/root/srv/weaver-state")"
 want "W4: state in a folder on the system's own disk is told once that it has no project quotas" no-disk 1 "$rc" \
     '^State here has no project quotas: setup gives them only to a state disk it formats\.$' \
-    "^So this machine's agents cannot use the runner's tools\\. Setup goes on\\.\$" "Type its address on the management network"
+    "^So this machine's agents cannot use shell-con's tools\\. Setup goes on\\.\$" "Type its address on the management network"
 [ "$(grep -c '^State here has no project quotas' "$T/no-disk.txt")" = 1 ] && ok "  and says it once" || bad "W4: the count of the folder's line on project quotas"
 rc=$(rc_of walk root wfp no-disk-again "The walk again, after both folders are mounted: the cards confirmed again." < <(printf %s "$NETY"))
 want "W4: a walk resumed after the folders finds them set up" no-disk-again 1 "$rc" '^The disks were set up before\. State is at /mnt/weaver/state, the models at /mnt/weaver/models\.$'
 block "  and says again, after that line, that state has no project quotas" no-disk-again '^The disks were set up before\.' \
-    'State here has no project quotas: setup gives them only to a state disk it formats.' "So this machine's agents cannot use the runner's tools. Setup goes on."
+    'State here has no project quotas: setup gives them only to a state disk it formats.' "So this machine's agents cannot use shell-con's tools. Setup goes on."
 [ "$(calls wfp 'mount --bind')" = 2 ] && ok "  and binds nothing again" || bad "W4: the folders were bound again: $(calls wfp 'mount --bind')"
 world wfq; rm -rf "$S/w/wfq/disks/sdb" "$S/w/wfq/disks/sdc"; echo $((5 * GIB)) >"$S/w/wfq/system-avail"
 rc=$(rc_of walk root wfq state-folder-small "State in a folder on a system disk with 5 GiB free: warned, and passed." < <(printf %s "$NETY"$'1\ngo on\nfolder\n'))
@@ -2054,7 +2052,7 @@ want "W4: a kept state disk with an agent's folder is kept, not formatted" kept-
 # quotas, whatever the disk holds, and the walk says once what the machine lacks.
 want "W4: a kept state disk is told once that it has no project quotas, and the walk goes on" kept-state-disk 1 "$rc" \
     '^State here has no project quotas: setup gives them only to a state disk it formats\.$' \
-    "^So this machine's agents cannot use the runner's tools\\. Setup goes on\\.\$"
+    "^So this machine's agents cannot use shell-con's tools\\. Setup goes on\\.\$"
 [ "$(grep -c '^State here has no project quotas' "$T/kept-state-disk.txt")" = 1 ] && ok "  and says it once" || bad "W4: the count of the line on project quotas: $(grep -c '^State here has no project quotas' "$T/kept-state-disk.txt")"
 grep -qx 'UUID=2222cccc-0000-4000-8000-000000000002 /mnt/weaver/state auto defaults,nofail 0 2' "$S/w/w4h/root/etc/fstab" \
     && grep -qx "mount -- UUID=2222cccc-0000-4000-8000-000000000002 $S/w/w4h/root/mnt/weaver/state" "$S/w/w4h/calls" \
@@ -2236,6 +2234,18 @@ want "W5: the next run finishes the hand-over at the place mounted before" resum
 grep -qx "$S/w/w5r/root/mnt/weaver/models weaver-admincon" "$S/w/w5r/owners" && grep -qx 'models=/mnt/weaver/models' "$S/w/w5r/root/var/lib/weaver-setup/directories" \
     && [ "$(grep -c "^mount -- UUID=.* $S/w/w5r/root/mnt/weaver/models\$" "$S/w/w5r/calls")" = 1 ] \
     && ok "  and the disk is handed over and recorded, mounted once" || bad "the resumed hand-over: $(grep -c '^mount -- ' "$S/w/w5r/calls") mounts"
+# SELinux on: the models disk is labelled with its hand-over, and a label refused stops the
+# step, which the next run finishes. Every other world has SELinux off, and labels nothing.
+! grep -q '^restorecon' "$S/w/w5r/calls" && ok "  and with SELinux off nothing is labelled" || bad "W5: a label with SELinux off"
+world w5l; mkdir -p "$S/w/w5l/root/sys/fs/selinux"; echo 1 >"$S/w/w5l/root/sys/fs/selinux/enforce"; touch "$S/w/w5l/restorecon-fails-once"
+rc=$(rc_of walk root w5l refused-label-fails "SELinux is on, and the models disk cannot be labelled." < <(printf %s "${lay}"$'\n\n'))
+want "W5: a models disk that takes no label is refused" refused-label-fails 1 "$rc" \
+    '^Setup cannot label the models disk at /mnt/weaver/models for SELinux\.$' '^Its reason is in /var/lib/weaver-setup/places\.log\. Type weaver-setup to try again\.$'
+grep -q 'Operation not supported' "$S/w/w5l/root/var/lib/weaver-setup/places.log" && ok "  and places.log holds restorecon's own words" || bad "W5: places.log does not say why the label failed"
+rc=$(rc_of walk root w5l resumed-label "The walk run again: the models disk is labelled, and its step finished." < <(printf %s "$NETY"))
+want "W5: the next run labels it and goes on" resumed-label 1 "$rc" '^The models disk is mounted at /mnt/weaver/models\.$' "Type its address on the management network"
+[ "$(grep -c "^restorecon -R -- $S/w/w5l/root/mnt/weaver/models\$" "$S/w/w5l/calls")" = 2 ] && ! grep -q '^restorecon.*state' "$S/w/w5l/calls" \
+    && ok "  and the models disk alone is labelled, whole" || bad "W5: labelled: $(grep '^restorecon' "$S/w/w5l/calls" | tr '\n' '|')"
 # A models folder bound at a place recorded before, and the walk stopped before its
 # hand-over: the next run does not take the place as done, and finishes the hand-over there.
 world w5s; rm -rf "$S/w/w5s/disks/sdc"
@@ -2597,8 +2607,8 @@ want "W7: a config is not laid with no models disk's place on record" config-no-
 [ ! -e "$S/w/p13/root/etc/weaver-web/connectors/first/admin/admin-con.toml" ] && ok "  and no config is laid" || bad "a config laid with no models place"
 
 # ---------------------------------------------------------------- W7: the management link
-# admin-con's unit (the appliance's part I6) is WeaverWeb's, rendered from its template and
-# tested there. The walk's side: the config it lays where the unit's %I reads it.
+# admin-con's unit (the appliance's part I6) is rendered from deploy/units and tested in
+# deploy/test_plans.py. The walk's side: the config it lays where the unit reads it.
 grep -qxF 'CONNECTORS=$WEB/connectors' "$ROOT/walk/weaver-setup" && grep -qxF 'WEB=$R/etc/weaver-web' "$ROOT/walk/weaver-setup" \
     && ok "I6: the walk lays admin-con's config under /etc/weaver-web/connectors, where the unit reads it" \
     || bad "I6: the walk's config place for admin-con's unit"
@@ -2624,15 +2634,15 @@ grep -qx "journalctl -a -o cat --no-pager -n 200 _SYSTEMD_INVOCATION_ID=$inv" "$
 n1=$(grep -n "^The management link to Weaver Web is up" "$T/clean-pass.txt" | head -n 1 | cut -d: -f1); n2=$(grep -n '^The survey of this machine, /etc/weaver/survey.json, reached' "$T/clean-pass.txt" | cut -d: -f1)
 [ -n "$n1" ] && [ -n "$n2" ] && [ "$n1" -lt "$n2" ] && ok "  and the link is said up before the survey's line and the end" || bad "the order of the link's line"
 world lk1; echo my-agent >"$S/w/lk1/web/agent"
-rc=$(rc_of walk root lk1 link-escaped "The agent's name holds a -: its instance is named by systemd-escape." < <(printf %s "$DISKS$PAIR"))
+rc=$(rc_of walk root lk1 link-dashed "The agent's name holds a -: its instance is the name as written." < <(printf %s "$DISKS$PAIR"))
 # The pairing and the link take the name. The walk refuses it before the model step:
 # create-agent.sh takes no - in a name, so the walk ends there with 1.
-want "W7: an agent name with a - names its instance escaped, and the unit reads the config at the agent's folder" link-escaped 1 "$rc" \
+want "W7: an agent name with a - names its instance as written, and the unit reads the config at the agent's folder" link-dashed 1 "$rc" \
     '^The management link to Weaver Web is up: Weaver Web admitted it\.$' 'as the agent my-agent' \
     '^This machine is paired as the agent my-agent, a name create-agent\.sh does not take, so setup cannot set the agent up\.$'
-grep -qx 'systemctl enable --quiet -- weaver-web-admin-con@my\\x2dagent.service' "$S/w/lk1/calls" \
-    && grep -qx 'systemctl restart -- weaver-web-admin-con@my\\x2dagent.service' "$S/w/lk1/calls" && [ -f "$S/w/lk1/root/etc/weaver-web/connectors/my-agent/admin/admin-con.toml" ] \
-    && ok "  and the instance is weaver-web-admin-con@my\\x2dagent.service" || bad "the escaped instance: $(grep '^systemctl' "$S/w/lk1/calls")"
+grep -qx 'systemctl enable --quiet -- weaver-web-admin-con@my-agent.service' "$S/w/lk1/calls" \
+    && grep -qx 'systemctl restart -- weaver-web-admin-con@my-agent.service' "$S/w/lk1/calls" && [ -f "$S/w/lk1/root/etc/weaver-web/connectors/my-agent/admin/admin-con.toml" ] \
+    && ok "  and the instance is weaver-web-admin-con@my-agent.service" || bad "the instance: $(grep '^systemctl' "$S/w/lk1/calls")"
 world lk2; mkdir -p "$S/w/lk2/link"; echo "late 3" >"$S/w/lk2/link/outcome"
 rc=$(rc_of walk root lk2 link-late "Weaver Web admits the link at the third look." < <(printf %s "$DISKS$PAIR"))
 want "W7: an admission that comes later in the bound is waited for" link-late 0 "$rc" '^The management link to Weaver Web is up: Weaver Web admitted it\.$' '== Done =='

@@ -307,7 +307,7 @@ fn entered_run_on(
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -328,6 +328,7 @@ fn entered_run_on(
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
                 runner: None,
+                shell_con: None,
                 changes: None,
             }))),
         )
@@ -338,7 +339,7 @@ fn entered_run_on(
             .author(
                 &mut recorder,
                 Kind::TurnStarted,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(&key),
                 Some(Payload::TurnStarted(weaver_trace::TurnStarted {
                     request: "the request".into(),
@@ -376,7 +377,7 @@ fn entered_run_on(
             }),
             gate: None,
             tools: None,
-            runner: None,
+            shell_con: None,
             leave_anchor: None,
             lower_anchor: None,
             gate_contained: None,
@@ -567,7 +568,7 @@ fn the_declared_election_reaches_the_tee() {
 
     let sink_path = dir.join("trace.ndjson");
     let sink = crate::scratch::mirrored_sink(&sink_path);
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination: listener,
         organs: OrganBinaries {
             loop_launch: some_launch(),
@@ -610,7 +611,7 @@ fn the_declared_election_reaches_the_tee() {
                 },
             },
             shell: None,
-            runner: None,
+            shell_con: None,
             turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
@@ -750,7 +751,7 @@ fn serving_binding() -> weaver_types::EnterBinding {
             },
         },
         shell: None,
-        runner: None,
+        shell_con: None,
         turn_tool_seconds: 180,
     }
 }
@@ -767,8 +768,8 @@ fn election() -> weaver_types::WiresElection {
 fn loop_harness(
     dir: &std::path::Path,
     loop_launch: Option<crate::loop_arm::LoopLaunch>,
-) -> Harness {
-    Harness {
+) -> Coordinator {
+    Coordinator {
         coordination: crate::channel::bind_coordination(&dir.join("coordination.sock"))
             .expect("bind"),
         organs: OrganBinaries {
@@ -1134,7 +1135,7 @@ fn a_refused_starts_line_is_written_best_effort() {
         assert_eq!(started, Err(loop_refused.clone()), "{row}");
         let line: serde_json::Value = serde_json::from_slice(&said)
             .unwrap_or_else(|_| panic!("{row}: one JSON line said, not {said:?}"));
-        assert_eq!(line["organ"], "harness", "{row}");
+        assert_eq!(line["organ"], "coordinator", "{row}");
         assert_eq!(line["loop"], "refused", "{row}");
         let (mut run, _spare, _sink) = entered_run(None);
         // SAFETY: as above.
@@ -1146,6 +1147,201 @@ fn a_refused_starts_line_is_written_best_effort() {
             "{row}: a write that fails"
         );
         assert!(run.loop_arm.is_none(), "{row}");
+    }
+}
+
+/// The turnless faults of the record at `sink`, each `(case, account)`.
+fn turnless_faults(run: Run, sink: &std::path::Path) -> Vec<(String, serde_json::Value)> {
+    drop(run);
+    let read = std::fs::read_to_string(sink).expect("the sink reads back");
+    read.lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("an event"))
+        .filter(|event| event["kind"] == "fault")
+        .map(|event| {
+            assert!(event["turn"].is_null(), "{event}");
+            let payload = &event["payload"];
+            (
+                payload["case"].as_str().expect("a case").to_string(),
+                payload["account"].clone(),
+            )
+        })
+        .collect()
+}
+
+/// **A loop that does not start at a load says why on the record** (#995):
+/// one turnless `loop_not_started`, as a fresh copy's in a standing run, for
+/// each refusal that can be reached here: a `hello` on another digest, a
+/// launcher that is not there and a grant path not in UTF-8. One that starts
+/// writes none. Perturbations: author no fault in one arm, and its row fails;
+/// author one for a loop that stands, and the first row fails.
+#[test]
+fn a_loop_that_does_not_start_at_a_load_says_why_on_the_record() {
+    let wires = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/loop-wires-cross.py"
+    );
+    let (arm, dir) = unwalled_arm();
+    arm.stop(None);
+    let right: String = {
+        use sha2::Digest as _;
+        sha2::Sha256::digest(std::fs::read(wires).expect("the wires"))
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    };
+    let grant = dir.join("grant");
+    let not_utf8 = std::path::PathBuf::from(
+        <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(b"/grant-\xff"),
+    );
+    for (row, launcher, grant, digest, wanted) in [
+        (
+            "a loop that stands",
+            "launch",
+            grant.clone(),
+            right.clone(),
+            0,
+        ),
+        (
+            "another digest",
+            "launch",
+            grant.clone(),
+            "ab".repeat(32),
+            1,
+        ),
+        ("no launcher", "absent", grant, right.clone(), 1),
+        ("a grant not in UTF-8", "launch", not_utf8, right, 1),
+    ] {
+        let (mut run, _spare, sink) = entered_run(None);
+        let launch = crate::loop_arm::LoopLaunch {
+            launcher: dir.join(launcher),
+            grant,
+        };
+        let election = weaver_types::WiresElection {
+            file: wires.into(),
+            sha256: digest,
+        };
+        let mut said = Vec::new();
+        // SAFETY: on this test's thread, which outlives any child.
+        let started = unsafe { start_loop_saying(&mut run, &launch, &election, &mut said) };
+        assert_eq!(started.is_ok(), wanted == 0, "{row}: {started:?}");
+        if let Some(arm) = run.loop_arm.take() {
+            arm.stop(None);
+        }
+        let faults = turnless_faults(run, &sink.0);
+        assert_eq!(faults.len(), wanted, "{row}: {faults:?}");
+        for (case, account) in faults {
+            assert_eq!(case, "loop_not_started", "{row}");
+            // What the worker's log says and what the record says are one.
+            let line: serde_json::Value = serde_json::from_slice(&said).expect("one line");
+            assert!(line["reason"].is_string(), "{row}: {line}");
+            assert_eq!(account["reason"], line["reason"], "{row}");
+            assert_eq!(account["last_word"], line["last_word"], "{row}");
+        }
+    }
+}
+
+/// **A classifier that does not stand names itself on the record** (#995):
+/// one turnless `organ_death_observed` naming `classify`, how it failed and
+/// its last word, for each way it can fail, the child killed and reaped. One
+/// that answers `Ready` stands, and writes none. Each child is a shell that
+/// speaks on the seam's descriptor. Perturbations: author no fault, and the
+/// four rows fail; take the last word before the child is reaped with no
+/// wait, or drop it, and the row that speaks fails; leave the child running,
+/// and the kill's reading fails.
+#[test]
+fn a_classifier_that_does_not_stand_names_itself_on_the_record() {
+    let refused = serde_json::to_string(&weaver_types::LabelRefusal::NotAdmitted {
+        reason: "no such artifact".into(),
+    })
+    .expect("renders");
+    let ready = serde_json::to_string(&weaver_types::LabelAnswer::Ready).expect("renders");
+    let word = r#"echo '{"died":"no weights"}' >&2"#;
+    for (row, script, bound_ms, death) in [
+        (
+            "ready",
+            format!("printf '%s' '{ready}' >&3; read x <&3"),
+            20_000,
+            None,
+        ),
+        (
+            "refuses",
+            format!("{word}; printf '%s' '{refused}' >&3; read x <&3"),
+            20_000,
+            Some("refused its start: no such artifact"),
+        ),
+        (
+            "ends",
+            format!("{word}; exit 3"),
+            20_000,
+            Some("channel closed before it was ready"),
+        ),
+        (
+            "hangs",
+            format!("{word}; exec sleep 60"),
+            300,
+            Some("not ready in its time"),
+        ),
+        (
+            "says something else",
+            format!("{word}; printf nothing >&3; read x <&3"),
+            20_000,
+            Some("sent a frame that is no answer of its seam"),
+        ),
+    ] {
+        let (mut run, _spare, sink) = entered_run(None);
+        let (channel, child) = crate::channel::ClassifyChannel::pair().expect("a pair");
+        let (last_word, stderr) = crate::spawn::LastWord::stand().expect("a pipe");
+        // SAFETY: on this test's thread, which outlives the child.
+        let pid = unsafe {
+            crate::spawn::fork_organ(
+                weaver_types::domain::Domain::Spu,
+                std::path::Path::new("/bin/sh"),
+                &[child.as_fd()],
+                &["-c".to_string(), script],
+                &[],
+                Some(std::os::fd::AsRawFd::as_raw_fd(&stderr)),
+            )
+        }
+        .expect("the fork");
+        drop(child);
+        drop(stderr);
+        let arm = ClassifyArm {
+            channel,
+            pid,
+            last_word,
+        };
+        let stands = classifier_stands(
+            &mut run,
+            arm,
+            None,
+            std::time::Duration::from_millis(bound_ms),
+        );
+        assert_eq!(stands, death.is_none(), "{row}");
+        assert_eq!(run.classify.is_some(), stands, "{row}");
+        if let Some(arm) = run.classify.take() {
+            drop(arm.channel);
+            reap(arm.pid);
+        }
+        assert_eq!(
+            nix::sys::wait::waitpid(pid, Some(nix::sys::wait::WaitPidFlag::WNOHANG)),
+            Err(nix::errno::Errno::ECHILD),
+            "{row}: the child is reaped"
+        );
+        let wanted = death.map(|death| {
+            (
+                "organ_death_observed".to_string(),
+                serde_json::json!({
+                    "organ": "classify",
+                    "death": death,
+                    "last_word": {"died": "no weights"},
+                }),
+            )
+        });
+        assert_eq!(
+            turnless_faults(run, &sink.0),
+            Vec::from_iter(wanted),
+            "{row}"
+        );
     }
 }
 
@@ -1190,7 +1386,7 @@ fn a_failed_forks_line_is_written_best_effort() {
         grant: "/no-grant-here".into(),
     };
     let (mut recorded, _spare, _sink) = entered_run(None);
-    let (mut failing, _spare_too, _sink_too) = entered_run(None);
+    let (mut failing, _spare_too, sink_too) = entered_run(None);
     let mut said = Vec::new();
     let mut limit = nix::libc::rlimit {
         rlim_cur: 0,
@@ -1228,7 +1424,7 @@ fn a_failed_forks_line_is_written_best_effort() {
     assert_eq!(started, Err(LifecycleRefusal::BindFailed));
     let line: serde_json::Value = serde_json::from_slice(&said)
         .unwrap_or_else(|_| panic!("one JSON line said, not {said:?}"));
-    assert_eq!(line["organ"], "harness");
+    assert_eq!(line["organ"], "coordinator");
     assert_eq!(line["loop"], "not-started");
     assert!(
         line["reason"]
@@ -1242,6 +1438,18 @@ fn a_failed_forks_line_is_written_best_effort() {
         "a write that fails"
     );
     assert!(recorded.loop_arm.is_none() && failing.loop_arm.is_none());
+    // The record has the reason, whatever the writer did (#995).
+    let faults = turnless_faults(failing, &sink_too.0);
+    let [(case, account)] = &faults[..] else {
+        panic!("one fault, not {faults:?}")
+    };
+    assert_eq!(case, "loop_not_started");
+    assert!(
+        account["reason"]
+            .as_str()
+            .is_some_and(|reason| reason.starts_with("the loop's pair: ")),
+        "{account}"
+    );
 }
 
 /// **A line to a run holding no loop is refused before the seat**, per
@@ -1453,7 +1661,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
     ));
     let listener = crate::channel::bind_coordination(&dir.join("coordination.sock")).expect("bind");
     let sink = crate::scratch::mirrored_sink(&dir.join("trace.ndjson"));
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination: listener,
         organs: OrganBinaries {
             loop_launch: some_launch(),
@@ -1496,7 +1704,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
                 },
             },
             shell: None,
-            runner: None,
+            shell_con: None,
             turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
@@ -1630,7 +1838,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
         let listener = crate::channel::bind_coordination(&socket).expect("bind");
         let sink_path = dir.join("trace.ndjson");
         let sink = crate::scratch::mirrored_sink(&sink_path);
-        let mut harness = Harness {
+        let mut harness = Coordinator {
             coordination: listener,
             organs: OrganBinaries {
                 loop_launch: some_launch(),
@@ -1687,7 +1895,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
                     },
                 },
                 shell: None,
-                runner: None,
+                shell_con: None,
                 turn_tool_seconds: 180,
             },
             state_store: weaver_types::StateStore::default(),
@@ -1797,7 +2005,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
     let listener = crate::channel::bind_coordination(&socket).expect("bind");
     let sink_path = dir.join("trace.ndjson");
     let sink = crate::scratch::mirrored_sink(&sink_path);
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination: listener,
         organs: OrganBinaries {
             loop_launch: some_launch(),
@@ -1844,7 +2052,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
                 },
             },
             shell: None,
-            runner: None,
+            shell_con: None,
             turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
@@ -1978,7 +2186,7 @@ fn the_sampling_defaults_are_judged_whole_before_the_load() {
         assert_eq!(
             line,
             serde_json::json!({
-                "organ": "harness",
+                "organ": "coordinator",
                 "refusal": "field_depth_below_cutoff",
                 "depth": depth,
                 "top_k": top_k as u32,
@@ -2046,7 +2254,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
     let listener = crate::channel::bind_coordination(&socket).expect("bind");
     let sink_path = dir.join("trace.ndjson");
     let sink = crate::scratch::mirrored_sink(&sink_path);
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination: listener,
         organs: OrganBinaries {
             loop_launch: some_launch(),
@@ -2077,7 +2285,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
                 },
             },
             shell: None,
-            runner: None,
+            shell_con: None,
             turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
@@ -2321,7 +2529,7 @@ fn enter_against_a_member_filtering(
     let listener = crate::channel::bind_coordination(&dir.join("coordination.sock")).expect("bind");
     let sink_path = dir.join("trace.ndjson");
     let sink = crate::scratch::mirrored_sink(&sink_path);
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination: listener,
         organs: OrganBinaries {
             loop_launch: some_launch(),
@@ -2367,7 +2575,7 @@ fn enter_against_a_member_filtering(
                     },
                 },
                 shell: None,
-                runner: None,
+                shell_con: None,
                 turn_tool_seconds: 180,
             }
         },
@@ -3424,7 +3632,7 @@ fn a_save_point_after_the_tee_was_lost_is_refused() {
             .author(
                 &mut run.recorder,
                 Kind::TurnStarted,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(&key),
                 Some(Payload::TurnStarted(weaver_trace::TurnStarted {
                     request: "the request".into(),
@@ -3886,7 +4094,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
     let listener = crate::channel::bind_coordination(&dir.join("coordination.sock")).expect("bind");
     let sink_path = dir.join("trace.ndjson");
     let sink = crate::scratch::mirrored_sink(&sink_path);
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination: listener,
         organs: OrganBinaries {
             loop_launch: some_launch(),
@@ -3929,7 +4137,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
                 },
             },
             shell: None,
-            runner: None,
+            shell_con: None,
             turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
@@ -4003,7 +4211,7 @@ fn the_declared_elections_reach_the_load_record() {
             crate::channel::bind_coordination(&dir.join("coordination.sock")).expect("bind");
         let sink_path = dir.join("trace.ndjson");
         let sink = crate::scratch::mirrored_sink(&sink_path);
-        let mut harness = Harness {
+        let mut harness = Coordinator {
             coordination: listener,
             organs: OrganBinaries {
                 loop_launch: some_launch(),
@@ -4046,9 +4254,9 @@ fn the_declared_elections_reach_the_load_record() {
                     },
                 },
                 shell: None,
-                // The runner's grant rides the elected half, so the load's
-                // `runner` is watched present and absent.
-                runner: elected.then(runner_grant),
+                // shell-con's grant rides the elected half, so the load's
+                // `shell_con` is watched present and absent.
+                shell_con: elected.then(shell_con_grant),
                 turn_tool_seconds: 180,
             },
             state_store: weaver_types::StateStore::default(),
@@ -4144,14 +4352,14 @@ fn the_declared_elections_reach_the_load_record() {
                 "and an unelected field is an absence rather than a null"
             );
         }
-        // **The runner's interpreter and tree are the grant's**
+        // **shell-con's interpreter and tree are the grant's**
         // (`weaver-trace-Spec` section 3, on the operator's approval of
         // 2026-12-21), and with no grant the member is absent, never null.
-        // Perturbation: author `runner` as `None`, write it without a grant,
+        // Perturbation: author `shell_con` as `None`, write it without a grant,
         // or copy another field, and a row fails.
         if elected {
             assert_eq!(
-                load["payload"]["runner"],
+                load["payload"]["shell_con"],
                 serde_json::json!({
                     "interpreter": "/nonexistent/python3",
                     "tree_sha256": "ab".repeat(32),
@@ -4160,7 +4368,7 @@ fn the_declared_elections_reach_the_load_record() {
             );
         } else {
             assert!(
-                load["payload"].get("runner").is_none(),
+                load["payload"].get("shell_con").is_none(),
                 "and with no grant the member is absent: {}",
                 load["payload"]
             );
@@ -4206,7 +4414,7 @@ fn the_diagnostic_enter_forks_no_gate() {
     let sink = crate::scratch::mirrored_sink(&sink_path);
 
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -4355,7 +4563,7 @@ fn the_turn_rehearses_on_the_device() {
     // the text alone.
     let (launch, election) = unwalled_launch(&scratch);
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: Some(launch),
@@ -4406,7 +4614,7 @@ fn the_turn_rehearses_on_the_device() {
                 },
             },
             shell: None,
-            runner: None,
+            shell_con: None,
             turn_tool_seconds: 180,
         },
         state_store: weaver_types::StateStore::default(),
@@ -4555,9 +4763,9 @@ fn the_reset_reason_is_written_as_the_wire_spells_it() {
 
 /// A harness at `state`, its coordination listener in a scratch
 /// directory and no organ to fork.
-fn harness_at(state: ChannelState) -> (Harness, crate::scratch::Scratch) {
+fn harness_at(state: ChannelState) -> (Coordinator, crate::scratch::Scratch) {
     let (coordination, dir) = test_listener();
-    let harness = Harness {
+    let harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -4581,7 +4789,7 @@ fn harness_at(state: ChannelState) -> (Harness, crate::scratch::Scratch) {
 /// count below moves.
 #[test]
 fn observe_answers_from_any_position_and_authors_nothing() {
-    fn observed(harness: &mut Harness) -> LifecycleAnswer {
+    fn observed(harness: &mut Coordinator) -> LifecycleAnswer {
         let (harness_end, peer_end) = OrganChannel::pair().expect("pair");
         harness
             .dispatch_on(
@@ -4726,7 +4934,7 @@ fn stop_records_the_close_and_answers_turn_aborted() {
     let (run, _spare, _sink_path) = entered_run(Some("t-1"));
     let (harness_end, peer_end) = OrganChannel::pair().expect("pair");
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -4790,7 +4998,7 @@ fn stop_records_the_close_and_answers_turn_aborted() {
 fn a_held_turn_finds_no_hold_and_a_conversation_is_not_taken() {
     let (run, _spare, _sink_path) = entered_run(None);
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -4802,7 +5010,7 @@ fn a_held_turn_finds_no_hold_and_a_conversation_is_not_taken() {
         state: ChannelState::Entered(Box::new(run)),
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
-    let records = |harness: &Harness| match &harness.state {
+    let records = |harness: &Coordinator| match &harness.state {
         ChannelState::Entered(run) => {
             run.recorder
                 .structure()
@@ -5580,7 +5788,7 @@ fn stalled_writer(run: &mut Run, events: usize, octets: usize) -> std::io::PipeR
     for _ in 0..events {
         let _ = run.author.author_fault(
             &mut run.recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::StreamWriteFailed,
@@ -5642,7 +5850,7 @@ fn the_leave_writes_the_queue_peak_line() {
         .find_map(|value| value["child_peak"].as_u64())
         .expect("the child names the run's final peak");
     assert!(final_peak > 1, "records queued behind the stuck sink");
-    assert_eq!(line["organ"], "harness", "{line}");
+    assert_eq!(line["organ"], "coordinator", "{line}");
     assert_eq!(
         line["peak"], final_peak,
         "written after the leave's last enqueue"
@@ -5835,7 +6043,7 @@ fn a_full_queue_past_the_deadline_answers_no_left() {
     {
         let _ = run.author.author_fault(
             &mut run.recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::StreamWriteFailed,
@@ -7464,7 +7672,7 @@ fn the_lower_reads_past_a_stale_answer_to_its_own_gate_stopped() {
     gate_peer
         .send(&OrganEnvelope {
             exchange: ExchangeId {
-                opener: Opener::Harness,
+                opener: Opener::Coordinator,
                 ordinal: 1,
             },
             position: Position::Close,
@@ -7556,7 +7764,7 @@ fn answer_appends(far: crate::channel::ChildEnd, mark: impl Fn() + Send + 'stati
 }
 
 /// A harness standing entered on `run`, for the organ-death cases.
-fn harness_entered(run: Run) -> (Harness, crate::scratch::Scratch) {
+fn harness_entered(run: Run) -> (Coordinator, crate::scratch::Scratch) {
     harness_at(ChannelState::Entered(Box::new(run)))
 }
 
@@ -7778,7 +7986,7 @@ fn a_request_to_a_run_whose_enter_was_refused_is_refused() {
 fn closure_from_entered_unwinds_the_run() {
     let (run, _spare, sink_path) = entered_run(None);
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -7851,7 +8059,7 @@ fn the_death_account_carries_the_last_word() {
         .last_word
         .speak(r#"{"decode_fault":"device lost mid-forward"}"#);
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -7889,7 +8097,7 @@ fn the_death_account_carries_the_last_word() {
 fn no_seat_is_granted_while_a_turn_is_in_flight() {
     let (run, _spare, _path) = entered_run(Some("t-1"));
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -7910,7 +8118,7 @@ fn no_seat_is_granted_while_a_turn_is_in_flight() {
     // position.
     let (idle, _spare, _path) = entered_run(None);
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -7930,15 +8138,15 @@ fn no_seat_is_granted_while_a_turn_is_in_flight() {
 
 /// **The enter's grants reach the raise unaltered, and the run keeps the
 /// tools they elect** (#29, `weaver-coordinator-Spec` sections 1, 3 and 5): the
-/// raise carries the shell's grant and the runner's exactly as the enter
+/// raise carries the shell's grant and shell-con's exactly as the enter
 /// carried them, and what the run keeps is the shell where its grant is
-/// present and each runner tool the runner's grant names in `tools`, no
+/// present and each shell-con tool shell-con's grant names in `tools`, no
 /// other. A diagnostic binding raises no gate, and neither does a `Seeding`
 /// one, so neither elects a tool.
 ///
-/// Perturbations: raise with `shell: None` or `runner: None`, and the raise's
-/// assertion fails; keep the shell always, or drop the runner's grant from
-/// what the run keeps, or keep both runner tools wherever a runner's grant is
+/// Perturbations: raise with `shell: None` or `shell_con: None`, and the raise's
+/// assertion fails; keep the shell always, or drop shell-con's grant from
+/// what the run keeps, or keep both shell-con tools wherever shell-con's grant is
 /// present, and the elected names of one case fail.
 #[test]
 fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
@@ -7954,12 +8162,12 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
         commands: "/run/weaver.run/a/commands".into(),
         answer_bytes: 16_384,
     };
-    let runner_grant = |tools: &[&str]| weaver_types::RunnerGrant {
+    let shell_con_grant = |tools: &[&str]| weaver_types::ShellConGrant {
         tools: tools
             .iter()
             .map(|name| weaver_types::ToolName((*name).to_string()))
             .collect(),
-        socket: "/run/weaver.run/a/runner/runner.sock".into(),
+        socket: "/run/weaver.run/a/shell-con/shell-con.sock".into(),
         uid: 61234,
         interpreter: "/opt/weaver/python/bin/python3".into(),
         tree_sha256: "a".repeat(64),
@@ -7970,26 +8178,34 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
         answer_bytes: 16_384,
     };
     let socket = PathBuf::from("/run/weaver.run/a/gate.sock");
-    for (shell, runner, elected) in [
+    for (shell, shell_con, elected) in [
         (Some(grant.clone()), None, &["sh"][..]),
         (None, None, &[]),
-        (None, Some(runner_grant(&["run_python"])), &["run_python"]),
-        (None, Some(runner_grant(&["write_file"])), &["write_file"]),
+        (
+            None,
+            Some(shell_con_grant(&["run_python"])),
+            &["run_python"],
+        ),
+        (
+            None,
+            Some(shell_con_grant(&["write_file"])),
+            &["write_file"],
+        ),
         (
             Some(grant.clone()),
-            Some(runner_grant(&["run_python"])),
+            Some(shell_con_grant(&["run_python"])),
             &["sh", "run_python"],
         ),
         (
             Some(grant.clone()),
-            Some(runner_grant(&["write_file", "run_python"])),
+            Some(shell_con_grant(&["write_file", "run_python"])),
             &["sh", "run_python", "write_file"],
         ),
     ] {
         let binding = weaver_types::EnterBinding::Serving {
             gate_instruction: instruction.clone(),
             shell: shell.clone(),
-            runner: runner.clone(),
+            shell_con: shell_con.clone(),
             turn_tool_seconds: 90,
         };
         let (raise, granted) = gate_raise(&binding, socket.clone()).expect("serving raises");
@@ -7999,7 +8215,7 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
                 instruction: instruction.clone(),
                 socket: socket.clone(),
                 shell: shell.clone(),
-                runner: runner.clone(),
+                shell_con: shell_con.clone(),
             },
             "the grants cross as the enter carried them"
         );
@@ -8010,7 +8226,7 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
         );
         assert_eq!(
             granted,
-            weaver_types::GrantedTools::granted_by(shell.as_ref(), runner.as_ref(), 90),
+            weaver_types::GrantedTools::granted_by(shell.as_ref(), shell_con.as_ref(), 90),
             "and the turn's tool time as the binding carries it"
         );
         assert_eq!(
@@ -8036,15 +8252,15 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
 /// one required, none other named.
 ///
 /// Perturbations: let `offered_schemas` ignore the grant, and the ungranted
-/// cases carry a schema; offer both runner schemas wherever a runner's grant
+/// cases carry a schema; offer both shell-con schemas wherever shell-con's grant
 /// is present, and the one-tool cases carry two; offer the shell's alone, and
-/// the runner's cases carry none. **They are the lines admin prints**
+/// shell-con's cases carry none. **They are the lines admin prints**
 /// (`weaver-types-Spec` section 2.2): add a word to a schema in this crate, or
 /// drop one, and the comparison with the floor's text fails.
 #[test]
 fn the_seat_offers_the_elected_schemas_alone() {
-    let runner = |tools: &[&str]| {
-        let mut grant = runner_grant();
+    let shell_con = |tools: &[&str]| {
+        let mut grant = shell_con_grant();
         grant.tools = tools
             .iter()
             .map(|name| weaver_types::ToolName((*name).to_string()))
@@ -8058,42 +8274,42 @@ fn the_seat_offers_the_elected_schemas_alone() {
         (
             Some(crate::tools::GrantedTools::of(
                 false,
-                Some(&runner(&["run_python"])),
+                Some(&shell_con(&["run_python"])),
             )),
             &["run_python"],
         ),
         (
             Some(crate::tools::GrantedTools::of(
                 false,
-                Some(&runner(&["write_file"])),
+                Some(&shell_con(&["write_file"])),
             )),
             &["write_file"],
         ),
         (
             Some(crate::tools::GrantedTools::of(
                 false,
-                Some(&runner(&["write_file", "run_python"])),
+                Some(&shell_con(&["write_file", "run_python"])),
             )),
             &["run_python", "write_file"],
         ),
         (
             Some(crate::tools::GrantedTools::of(
                 true,
-                Some(&runner(&["run_python"])),
+                Some(&shell_con(&["run_python"])),
             )),
             &["sh", "run_python"],
         ),
         (
             Some(crate::tools::GrantedTools::of(
                 true,
-                Some(&runner(&["write_file"])),
+                Some(&shell_con(&["write_file"])),
             )),
             &["sh", "write_file"],
         ),
         (
             Some(crate::tools::GrantedTools::of(
                 true,
-                Some(&runner(&["run_python", "write_file"])),
+                Some(&shell_con(&["run_python", "write_file"])),
             )),
             &["sh", "run_python", "write_file"],
         ),
@@ -8108,7 +8324,7 @@ fn the_seat_offers_the_elected_schemas_alone() {
             granted,
         });
         let (coordination, _coordination_dir) = test_listener();
-        let mut harness = Harness {
+        let mut harness = Coordinator {
             coordination,
             organs: OrganBinaries {
                 loop_launch: None,
@@ -8221,7 +8437,7 @@ fn a_diagnostic_run_grants_no_frame_seat() {
         .expect("the recorder receives"),
     );
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -8247,7 +8463,7 @@ fn stop_at_rest_answers_at_rest() {
     let (run, _spare, _sink_path) = entered_run(None);
     let (harness_end, peer_end) = OrganChannel::pair().expect("pair");
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -8329,7 +8545,7 @@ fn an_idle_gate_report_authors_without_a_turn_or_answer() {
         });
         let gate_peer = gate_peer.into_channel();
         let (coordination, _coordination_dir) = test_listener();
-        let mut harness = Harness {
+        let mut harness = Coordinator {
             coordination,
             organs: OrganBinaries {
                 loop_launch: None,
@@ -9076,7 +9292,7 @@ fn an_organ_death_met_with_the_record_broken_ends_service() {
     );
     let _ = run.author.author_fault(
         &mut recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
     );
@@ -9152,7 +9368,7 @@ fn a_gate_dying_at_rest_with_the_record_broken_ends_service() {
     );
     let _ = run.author.author_fault(
         &mut recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
     );
@@ -9244,7 +9460,7 @@ fn a_frame_grants_the_seat_and_is_answered() {
     // The run's loop: the echo wires turn the frame's text unchanged.
     let (echo, _echo_dir) = echo_arm();
     run.loop_arm = Some(echo);
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -9367,7 +9583,7 @@ fn an_unparseable_line_refuses_and_the_channel_stands() {
     });
     let gate_peer = gate_peer.into_channel();
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -9513,7 +9729,7 @@ fn a_system_line_from_every_dialer_refuses_and_the_channel_stands() {
     });
     let gate_peer = gate_peer.into_channel();
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -9691,7 +9907,7 @@ fn the_turn_key_stands_while_a_turn_runs() {
     // The run's loop: the echo wires turn the frame's text unchanged.
     let (echo, _echo_dir) = echo_arm();
     run.loop_arm = Some(echo);
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -9808,7 +10024,7 @@ fn break_record(run: &mut Run) {
     );
     let _ = run.author.author_fault(
         &mut recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
     );
@@ -9826,7 +10042,7 @@ fn latch_by_refusal(run: &mut Run) {
     );
     let refused = foreign.author_fault(
         &mut run.recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
     );
@@ -9859,7 +10075,7 @@ fn arrives(channel: &OrganChannel) -> bool {
 /// unanswered** (#116, site `dispatch_on`'s stop): the close's authoring
 /// fails and is latched, and the answer reads the latch before
 /// `TurnAborted` is announced. Perturbation: drop the latch read from
-/// `Harness::answer`, and `TurnAborted` is answered over the missing close.
+/// `Coordinator::answer`, and `TurnAborted` is answered over the missing close.
 #[test]
 fn a_stop_mid_turn_with_the_record_broken_ends_service_unanswered() {
     let (mut run, _spare, _sink) = entered_run(Some("t-1"));
@@ -9883,10 +10099,10 @@ fn a_stop_mid_turn_with_the_record_broken_ends_service_unanswered() {
 }
 
 /// **A refusal to admin is not announced over a latched record** (#116,
-/// `Harness::refuse`, the road `author_refusal_on`'s enter refusal and
+/// `Coordinator::refuse`, the road `author_refusal_on`'s enter refusal and
 /// every other refusal take): with the record latched by a submission
 /// refused on its own, an out-of-order directive ends service rather than
-/// being refused. Perturbation: drop the latch read from `Harness::refuse`,
+/// being refused. Perturbation: drop the latch read from `Coordinator::refuse`,
 /// and `OutOfOrder` is answered.
 #[test]
 fn a_refusal_is_not_announced_over_a_latched_record() {
@@ -10056,7 +10272,7 @@ fn an_entered_runs_management_read_reads_nothing_over_a_latched_record() {
                     .author(
                         &mut run.recorder,
                         Kind::Load,
-                        Subsystem::Harness,
+                        Subsystem::Coordinator,
                         None,
                         None,
                     )
@@ -10264,17 +10480,17 @@ fn containment_a_gate_dying_with_a_call_open_leaves_tools_empty() {
     gate_dies_with_a_call_open("gate-death", false);
 }
 
-/// **With the runner granted, the same death kills `runner/` beside `tools/`
+/// **With shell-con granted, the same death kills `shell-con/` beside `tools/`
 /// and ends service** (`weaver-coordinator-Spec` section 2.2; `weaver-admin-Spec`
-/// 6.1, the worker's kill and wait reach the runner): a request standing in
-/// a scratch `runner/` is ended, the account names both outcomes, `tools/`
-/// then `runner/`, and the run does not serve on. Perturbation: hand the
-/// engine no runner, and the request outlives the call and the run serves
+/// 6.1, the worker's kill and wait reach shell-con): a request standing in
+/// a scratch `shell-con/` is ended, the account names both outcomes, `tools/`
+/// then `shell-con/`, and the run does not serve on. Perturbation: hand the
+/// engine no shell-con, and the request outlives the call and the run serves
 /// on.
 #[test]
 #[ignore = "needs a delegated cgroup scope"]
-fn containment_a_gate_dying_with_a_call_open_kills_the_runner_and_ends_service() {
-    gate_dies_with_a_call_open("gate-death-runner", true);
+fn containment_a_gate_dying_with_a_call_open_kills_the_shell_con_and_ends_service() {
+    gate_dies_with_a_call_open("gate-death-shell-con", true);
 }
 
 fn gate_dies_with_a_call_open(tag: &str, granted: bool) {
@@ -10290,11 +10506,11 @@ fn gate_dies_with_a_call_open(tag: &str, granted: bool) {
     run.tools =
         Some(crate::tools_cgroup::ToolsCgroup::open_beside_run(&layout.run).expect("tools/ opens"));
     let mut request = granted.then(|| {
-        run.runner = Some(
-            crate::tools_cgroup::RunnerCgroup::open_beside_worker(&layout.run)
-                .expect("runner/ opens"),
+        run.shell_con = Some(
+            crate::tools_cgroup::ShellConCgroup::open_beside_worker(&layout.run)
+                .expect("shell-con/ opens"),
         );
-        crate::tools_cgroup::tests::escaper_in(&layout.leaf("runner"))
+        crate::tools_cgroup::tests::escaper_in(&layout.leaf("shell-con"))
     });
     let (near, far) = socketpair(
         AddressFamily::Unix,
@@ -10378,7 +10594,7 @@ fn gate_dies_with_a_call_open(tag: &str, granted: bool) {
     assert_eq!(
         served.is_ok(),
         !granted,
-        "the run serves on only with no runner granted: {served:?}"
+        "the run serves on only with no shell-con granted: {served:?}"
     );
     let tools = crate::tools_cgroup::ToolsCgroup::open_beside_run(&layout.run).unwrap();
     assert_eq!(tools.populated(), Some(false), "tools/ is empty");
@@ -10387,8 +10603,9 @@ fn gate_dies_with_a_call_open(tag: &str, granted: bool) {
         "the command is ended"
     );
     if let Some(request) = request.as_mut() {
-        let runner = crate::tools_cgroup::RunnerCgroup::open_beside_worker(&layout.run).unwrap();
-        assert_eq!(runner.populated(), Some(false), "runner/ is empty");
+        let shell_con =
+            crate::tools_cgroup::ShellConCgroup::open_beside_worker(&layout.run).unwrap();
+        assert_eq!(shell_con.populated(), Some(false), "shell-con/ is empty");
         assert!(
             request.try_wait().unwrap().is_some(),
             "the request is ended"
@@ -10408,7 +10625,7 @@ fn gate_dies_with_a_call_open(tag: &str, granted: bool) {
     assert_eq!(
         death["payload"]["account"]["containment"],
         if granted {
-            "tools/ killed and emptied; runner/ killed and emptied"
+            "tools/ killed and emptied; shell-con/ killed and emptied"
         } else {
             "tools/ killed and emptied"
         },
@@ -10417,7 +10634,7 @@ fn gate_dies_with_a_call_open(tag: &str, granted: bool) {
     assert_eq!(
         death["payload"]["account"]["call"],
         if granted {
-            "closed killed by the fault once tools/ and runner/ were contained"
+            "closed killed by the fault once tools/ and shell-con/ were contained"
         } else {
             "closed killed by the fault once tools/ was contained"
         },
@@ -10453,13 +10670,13 @@ fn the_gate_is_forked_with_its_end_at_3_and_tools_at_4() {
     gate_walk(false);
 }
 
-/// **Where the runner is granted, the handle on `runner/` follows at 5**
+/// **Where shell-con is granted, the handle on `shell-con/` follows at 5**
 /// (`weaver-coordinator-Spec` section 2.2): the same walk lists 0 to 5, 4 the
-/// handle on `tools/` and 5 the one on `runner/`, and with no runner the
-/// walk above stops at 4. Perturbation: drop the runner's handle from the
-/// fork, and 5 is missing; swap the two, and 4 names `runner/`.
+/// handle on `tools/` and 5 the one on `shell-con/`, and with no shell-con the
+/// walk above stops at 4. Perturbation: drop shell-con's handle from the
+/// fork, and 5 is missing; swap the two, and 4 names `shell-con/`.
 #[test]
-fn the_gate_is_forked_with_runner_at_5_where_granted() {
+fn the_gate_is_forked_with_shell_con_at_5_where_granted() {
     gate_walk(true);
 }
 
@@ -10469,7 +10686,7 @@ fn gate_walk(granted: bool) {
         std::env::temp_dir().join(format!("weaver-gate-walk-{granted}-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
     std::fs::create_dir_all(base.join("tools")).unwrap();
-    std::fs::create_dir_all(base.join("runner")).unwrap();
+    std::fs::create_dir_all(base.join("shell-con")).unwrap();
     let report = base.join("report");
     let quote = |s: &str| format!("'{}'", s.replace('\'', "'\\''"));
     let stand_in = base.join("gate");
@@ -10491,7 +10708,7 @@ fn gate_walk(granted: bool) {
     )
     .unwrap();
     let tools = std::fs::File::open(base.join("tools")).unwrap();
-    let runner = std::fs::File::open(base.join("runner")).unwrap();
+    let shell_con = std::fs::File::open(base.join("shell-con")).unwrap();
     let (_gate, gate_child) = OrganChannel::pair().expect("gate pair");
     // SAFETY: forked from the test's own thread, which outlives the
     // stand-in's few instructions.
@@ -10500,7 +10717,7 @@ fn gate_walk(granted: bool) {
             &stand_in,
             &gate_child,
             tools.as_fd(),
-            granted.then(|| runner.as_fd()),
+            granted.then(|| shell_con.as_fd()),
             None,
         )
     }
@@ -10525,8 +10742,10 @@ fn gate_walk(granted: bool) {
         assert_eq!(numbers, vec![0, 1, 2, 3, 4, 5], "{listed}");
         assert!(
             handed.first().is_some_and(|line| line.ends_with("/tools"))
-                && handed.get(1).is_some_and(|line| line.ends_with("/runner")),
-            "4 is the handle on tools/ and 5 the one on runner/: {listed}"
+                && handed
+                    .get(1)
+                    .is_some_and(|line| line.ends_with("/shell-con")),
+            "4 is the handle on tools/ and 5 the one on shell-con/: {listed}"
         );
     } else {
         assert_eq!(numbers, vec![0, 1, 2, 3, 4], "{listed}");
@@ -10596,18 +10815,18 @@ fn the_forced_reap_past_its_deadline_kills_and_reaps() {
 /// leave** (`weaver-admin-Spec` 6.1, the worker's rows 2680 and 2682, and
 /// the leave's): `PastBound` and `Undelivered` while serving end it; an
 /// emptied `tools/`, and anything inside a leave, do not. **A serving death
-/// that reached a granted runner ends it whatever either outcome**
+/// that reached a granted shell-con ends it whatever either outcome**
 /// (`weaver-coordinator-Spec` section 2.2), and inside a leave it does not.
-/// Perturbation: change an arm, and its row fails; drop the runner's term,
+/// Perturbation: change an arm, and its row fails; drop shell-con's term,
 /// and the emptied pair serves on.
 #[test]
 fn service_ends_on_a_serving_containment_that_failed() {
     use crate::tools_cgroup::{Contained, Containment::*, Context::*};
-    let of = |context, tools, runner| {
+    let of = |context, tools, shell_con| {
         Some(Contained {
             context,
             tools,
-            runner,
+            shell_con,
         })
     };
     assert!(!ends_service(None));
@@ -10616,34 +10835,34 @@ fn service_ends_on_a_serving_containment_that_failed() {
     assert!(ends_service(of(Serving, Undelivered, None)));
     assert!(!ends_service(of(Leave, Delivered, None)));
     assert!(!ends_service(of(Leave, Undelivered, None)));
-    for runner in [Emptied, PastBound, Undelivered] {
+    for shell_con in [Emptied, PastBound, Undelivered] {
         assert!(
-            ends_service(of(Serving, Emptied, Some(runner))),
-            "{runner:?}"
+            ends_service(of(Serving, Emptied, Some(shell_con))),
+            "{shell_con:?}"
         );
     }
-    for runner in [Delivered, Undelivered] {
+    for shell_con in [Delivered, Undelivered] {
         assert!(
-            !ends_service(of(Leave, Delivered, Some(runner))),
-            "{runner:?}"
+            !ends_service(of(Leave, Delivered, Some(shell_con))),
+            "{shell_con:?}"
         );
     }
 }
 
 /// **The death's account names each cgroup's outcome, `tools/` then
-/// `runner/`** (`weaver-coordinator-Spec` section 2.2, on the operator's
+/// `shell-con/`** (`weaver-coordinator-Spec` section 2.2, on the operator's
 /// approval of 2026-12-21): one `containment` member, joined by `; `, and
-/// with no runner granted the words `tools/`'s alone, as before.
-/// Perturbation: drop the runner's words, reverse the order, or name a
-/// runner outcome by another's words, and a row fails.
+/// with no shell-con granted the words `tools/`'s alone, as before.
+/// Perturbation: drop shell-con's words, reverse the order, or name a
+/// shell-con outcome by another's words, and a row fails.
 #[test]
-fn the_death_account_names_tools_then_runner() {
+fn the_death_account_names_tools_then_shell_con() {
     use crate::tools_cgroup::{Contained, Containment::*, Context::*};
-    let words = |context, tools, runner| {
+    let words = |context, tools, shell_con| {
         containment_words(Some(Contained {
             context,
             tools,
-            runner,
+            shell_con,
         }))
         .expect("words")
     };
@@ -10651,23 +10870,23 @@ fn the_death_account_names_tools_then_runner() {
     assert_eq!(words(Serving, Emptied, None), "tools/ killed and emptied");
     assert_eq!(
         words(Serving, Emptied, Some(Emptied)),
-        "tools/ killed and emptied; runner/ killed and emptied"
+        "tools/ killed and emptied; shell-con/ killed and emptied"
     );
     assert_eq!(
         words(Serving, Emptied, Some(PastBound)),
-        "tools/ killed and emptied; runner/ killed and not empty within the bound"
+        "tools/ killed and emptied; shell-con/ killed and not empty within the bound"
     );
     assert_eq!(
         words(Serving, PastBound, Some(Emptied)),
-        "tools/ killed and not empty within the bound: service ends; runner/ killed and emptied"
+        "tools/ killed and not empty within the bound: service ends; shell-con/ killed and emptied"
     );
     assert_eq!(
         words(Leave, Delivered, Some(Delivered)),
-        "tools/ killed, not waited on inside the leave; runner/ killed, not waited on inside the leave"
+        "tools/ killed, not waited on inside the leave; shell-con/ killed, not waited on inside the leave"
     );
     assert_eq!(
         words(Leave, Delivered, Some(Undelivered)),
-        "tools/ killed, not waited on inside the leave; runner/ containment failed: the write of \
+        "tools/ killed, not waited on inside the leave; shell-con/ containment failed: the write of \
          cgroup.kill failed, the kill not delivered"
     );
 }
@@ -10995,7 +11214,7 @@ fn containment_the_lower_sweeps_tools_whatever_an_earlier_kill_said() {
     run.gate_contained = Some(crate::tools_cgroup::Contained {
         context: crate::tools_cgroup::Context::Leave,
         tools: crate::tools_cgroup::Containment::Undelivered,
-        runner: None,
+        shell_con: None,
     });
     let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
     run.gate = Some(GateChannel {
@@ -11410,7 +11629,7 @@ fn an_answer_cut_at_capacity_says_so_at_the_close() {
     let (coordination, _coordination_dir) = test_listener();
     let (echo, _echo_dir) = echo_arm();
     run.loop_arm = Some(echo);
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -11564,7 +11783,7 @@ fn each_end_a_loop_chooses_reaches_the_dialer() {
         .expect("the loop starts"),
     );
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -11665,13 +11884,13 @@ fn the_loads_context_follows_load_with_its_scale_and_adapter_alone() {
 #[path = "intake_tests.rs"]
 mod intake;
 
-// ------------------------------------------------------- the runner's cgroup
+// ------------------------------------------------------- shell-con's cgroup
 
-/// A runner's grant for the tests that need one carried.
-fn runner_grant() -> weaver_types::RunnerGrant {
-    weaver_types::RunnerGrant {
+/// shell-con's grant for the tests that need one carried.
+fn shell_con_grant() -> weaver_types::ShellConGrant {
+    weaver_types::ShellConGrant {
         tools: vec![weaver_types::ToolName("run_python".into())],
-        socket: "/nonexistent/runner.sock".into(),
+        socket: "/nonexistent/shell-con.sock".into(),
         uid: 1234,
         interpreter: "/nonexistent/python3".into(),
         tree_sha256: "ab".repeat(32),
@@ -11683,8 +11902,8 @@ fn runner_grant() -> weaver_types::RunnerGrant {
     }
 }
 
-/// A serving binding, the runner's grant carried or not.
-fn binding_with_runner(granted: bool) -> weaver_types::EnterBinding {
+/// A serving binding, shell-con's grant carried or not.
+fn binding_with_shell_con(granted: bool) -> weaver_types::EnterBinding {
     weaver_types::EnterBinding::Serving {
         gate_instruction: weaver_types::GateInstruction {
             access_rule: weaver_types::AccessRule {
@@ -11694,52 +11913,52 @@ fn binding_with_runner(granted: bool) -> weaver_types::EnterBinding {
             },
         },
         shell: None,
-        runner: granted.then(runner_grant),
+        shell_con: granted.then(shell_con_grant),
         turn_tool_seconds: 180,
     }
 }
 
-/// **A worker that cannot open `runner/` stands no gate** (`weaver-coordinator-Spec`
+/// **A worker that cannot open `shell-con/` stands no gate** (`weaver-coordinator-Spec`
 /// section 2.2): the suite's own process sits in no `worker/run`, so the
 /// open refuses as `tools/`'s does, and only a serving binding carrying the
 /// grant asks for it. Perturbation: refuse anything else, or read a grant
 /// where none is carried, and a row fails.
 #[test]
-fn a_worker_that_cannot_open_runner_refuses_the_gates_arm() {
+fn a_worker_that_cannot_open_shell_con_refuses_the_gates_arm() {
     assert_eq!(
-        open_runner().err(),
+        open_shell_con().err(),
         Some(LifecycleRefusal::OrganRefused {
             organ: weaver_types::RefusingOrgan::Gate,
             reason: Box::new(LifecycleRefusal::BoundaryUnverified),
         })
     );
-    assert!(runner_granted(&binding_with_runner(true)));
-    assert!(!runner_granted(&binding_with_runner(false)));
-    assert!(!runner_granted(&weaver_types::EnterBinding::Diagnostic));
+    assert!(shell_con_granted(&binding_with_shell_con(true)));
+    assert!(!shell_con_granted(&binding_with_shell_con(false)));
+    assert!(!shell_con_granted(&weaver_types::EnterBinding::Diagnostic));
 }
 
-/// **The enter opens `runner/` only where the grant is carried**
+/// **The enter opens `shell-con/` only where the grant is carried**
 /// (`weaver-coordinator-Spec` section 2.2): the suite's binary, re-run as a
 /// stand-in moved into a scratch `worker/run` before its exec, opens the
-/// gate's handles from its own cgroup. With the grant and `runner/`
-/// standing, both open; with the grant and no `runner/`, the gate's arm
-/// refuses; with no grant and no `runner/`, `tools/` alone opens and nothing
-/// is opened for 5. Perturbation: skip the runner's open, or make it with no
+/// gate's handles from its own cgroup. With the grant and `shell-con/`
+/// standing, both open; with the grant and no `shell-con/`, the gate's arm
+/// refuses; with no grant and no `shell-con/`, `tools/` alone opens and nothing
+/// is opened for 5. Perturbation: skip shell-con's open, or make it with no
 /// grant, and a row fails.
 #[test]
 #[ignore = "needs a delegated cgroup scope"]
-fn containment_the_enter_opens_runner_only_with_the_grant() {
+fn containment_the_enter_opens_shell_con_only_with_the_grant() {
     use std::os::fd::{AsRawFd, BorrowedFd};
     use std::os::unix::process::CommandExt;
     for (tag, standing, granted, expected) in [
-        ("handles-granted", true, true, "tools and runner"),
+        ("handles-granted", true, true, "tools and shell-con"),
         ("handles-missing", false, true, "refused"),
         ("handles-ungranted", false, false, "tools alone"),
     ] {
         let layout = if standing {
             crate::tools_cgroup::tests::ScratchLayout::new(tag)
         } else {
-            crate::tools_cgroup::tests::ScratchLayout::without_runner(tag)
+            crate::tools_cgroup::tests::ScratchLayout::without_shell_con(tag)
         };
         let report = std::env::temp_dir().join(format!("weaver-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_file(&report);
@@ -11781,14 +12000,14 @@ const HANDLES_GRANTED: &str = "WEAVER_GATE_HANDLES_GRANTED";
 /// The stand-in the test above runs: it does nothing unless the test named
 /// it, and then reports what the enter's open came to.
 #[test]
-#[ignore = "a stand-in, run by containment_the_enter_opens_runner_only_with_the_grant"]
+#[ignore = "a stand-in, run by containment_the_enter_opens_shell_con_only_with_the_grant"]
 fn stand_in_opens_the_gate_handles() {
     let Some(report) = std::env::var_os(HANDLES_STAND_IN) else {
         return;
     };
     let granted = std::env::var(HANDLES_GRANTED).is_ok_and(|value| value == "1");
-    let answer = match open_gate_handles(&binding_with_runner(granted)) {
-        Ok((_, Some(_))) => "tools and runner",
+    let answer = match open_gate_handles(&binding_with_shell_con(granted)) {
+        Ok((_, Some(_))) => "tools and shell-con",
         Ok((_, None)) => "tools alone",
         Err(_) => "refused",
     };
@@ -11799,21 +12018,22 @@ fn stand_in_opens_the_gate_handles() {
     .unwrap();
 }
 
-/// **A gate's death at rest while serving, the runner granted, kills both
+/// **A gate's death at rest while serving, shell-con granted, kills both
 /// and ends service** (`weaver-coordinator-Spec` section 2.2; `weaver-admin-Spec`
-/// 6.1): S2's `GateFaultServeOn` meets a request in `runner/`, kills it
+/// 6.1): S2's `GateFaultServeOn` meets a request in `shell-con/`, kills it
 /// beside `tools/`, names both outcomes in the account and does not serve
 /// on. Perturbation: contain `tools/` alone at this death, and the request
 /// outlives it and the run serves on.
 #[test]
 #[ignore = "needs a delegated cgroup scope"]
-fn containment_a_gate_dying_at_rest_with_the_runner_granted_ends_service() {
-    let layout = crate::tools_cgroup::tests::ScratchLayout::new("rest-runner");
+fn containment_a_gate_dying_at_rest_with_the_shell_con_granted_ends_service() {
+    let layout = crate::tools_cgroup::tests::ScratchLayout::new("rest-shell-con");
     let (mut run, _spare, sink_path) = entered_run(None);
     run.tools =
         Some(crate::tools_cgroup::ToolsCgroup::open_beside_run(&layout.run).expect("tools/ opens"));
-    run.runner = Some(
-        crate::tools_cgroup::RunnerCgroup::open_beside_worker(&layout.run).expect("runner/ opens"),
+    run.shell_con = Some(
+        crate::tools_cgroup::ShellConCgroup::open_beside_worker(&layout.run)
+            .expect("shell-con/ opens"),
     );
     let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
     run.gate = Some(GateChannel {
@@ -11822,17 +12042,17 @@ fn containment_a_gate_dying_at_rest_with_the_runner_granted_ends_service() {
         last_word: crate::spawn::LastWord::quiet(),
         granted: crate::tools::GrantedTools::of(true, None),
     });
-    let mut request = crate::tools_cgroup::tests::escaper_in(&layout.leaf("runner"));
+    let mut request = crate::tools_cgroup::tests::escaper_in(&layout.leaf("shell-con"));
     drop(gate_peer);
     let (mut harness, _dir) = harness_entered(run);
     let died = harness.organ_died(OrganDeath::Gate);
     drop(harness);
-    let runner = crate::tools_cgroup::RunnerCgroup::open_beside_worker(&layout.run).unwrap();
-    let emptied = runner.populated() == Some(false);
+    let shell_con = crate::tools_cgroup::ShellConCgroup::open_beside_worker(&layout.run).unwrap();
+    let emptied = shell_con.populated() == Some(false);
     let _ = request.kill();
     let _ = request.wait();
     assert!(died.is_err(), "service ends: {died:?}");
-    assert!(emptied, "runner/ is empty");
+    assert!(emptied, "shell-con/ is empty");
     let events: Vec<serde_json::Value> = crate::scratch::read_sink(&sink_path)
         .expect("the sink")
         .lines()
@@ -11844,34 +12064,34 @@ fn containment_a_gate_dying_at_rest_with_the_runner_granted_ends_service() {
         .unwrap_or_else(|| panic!("the gate's death: {events:?}"));
     assert_eq!(
         death["payload"]["account"]["containment"],
-        "tools/ killed and emptied; runner/ killed and emptied",
+        "tools/ killed and emptied; shell-con/ killed and emptied",
         "{death}"
     );
 }
 
-/// **The lower reaches `runner/` only for a gate that died there**
+/// **The lower reaches `shell-con/` only for a gate that died there**
 /// (`weaver-coordinator-Spec` section 2.2): a gate whose channel is closed at
-/// the lower is a death, and its kill ends the request in `runner/`; a gate
+/// the lower is a death, and its kill ends the request in `shell-con/`; a gate
 /// that stands at the lower meets the unwind's sweep, which reaches `tools/`
 /// alone, and the request stands for admin's run end. Perturbation: sweep
-/// `runner/` at every lower, and the standing case's request is ended;
+/// `shell-con/` at every lower, and the standing case's request is ended;
 /// never reach it at the lower, and the died case's request stands.
 #[test]
 #[ignore = "needs a delegated cgroup scope"]
-fn containment_the_lower_reaches_runner_only_for_a_gate_that_died() {
+fn containment_the_lower_reaches_shell_con_only_for_a_gate_that_died() {
     for died in [true, false] {
         let layout = crate::tools_cgroup::tests::ScratchLayout::new(if died {
-            "lower-runner-died"
+            "lower-shell-con-died"
         } else {
-            "lower-runner-stood"
+            "lower-shell-con-stood"
         });
         let (mut run, _spare, _sink) = entered_run(None);
         run.tools = Some(
             crate::tools_cgroup::ToolsCgroup::open_beside_run(&layout.run).expect("tools/ opens"),
         );
-        run.runner = Some(
-            crate::tools_cgroup::RunnerCgroup::open_beside_worker(&layout.run)
-                .expect("runner/ opens"),
+        run.shell_con = Some(
+            crate::tools_cgroup::ShellConCgroup::open_beside_worker(&layout.run)
+                .expect("shell-con/ opens"),
         );
         let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
         run.gate = Some(GateChannel {
@@ -11880,48 +12100,49 @@ fn containment_the_lower_reaches_runner_only_for_a_gate_that_died() {
             last_word: crate::spawn::LastWord::quiet(),
             granted: crate::tools::GrantedTools::of(true, None),
         });
-        let mut request = crate::tools_cgroup::tests::escaper_in(&layout.leaf("runner"));
+        let mut request = crate::tools_cgroup::tests::escaper_in(&layout.leaf("shell-con"));
         // A gate that stands does not answer the lower; one that died has
         // closed its channel.
         let standing = (!died).then_some(gate_peer);
         let _ = lower_gate_within(&mut run, 100, None);
         drop(standing);
-        let runner = crate::tools_cgroup::RunnerCgroup::open_beside_worker(&layout.run).unwrap();
-        let emptied = runner.wait_empty_for_test(std::time::Duration::from_secs(2));
+        let shell_con =
+            crate::tools_cgroup::ShellConCgroup::open_beside_worker(&layout.run).unwrap();
+        let emptied = shell_con.wait_empty_for_test(std::time::Duration::from_secs(2));
         let _ = request.kill();
         let _ = request.wait();
         assert_eq!(emptied, died, "died: {died}");
     }
 }
 
-/// **A death that takes the interrupt's kill still reaches `runner/`**
+/// **A death that takes the interrupt's kill still reaches `shell-con/`**
 /// (`weaver-coordinator-Spec` section 2.2; the Planner's review of #879): the
 /// interrupt past the lower's bound reads no death and leaves a kill of
 /// `tools/` alone for the lifecycle. A gate found dead before the lower,
 /// inside the leave (`gate_died_in_leave`) or at a turn's close
 /// (`close_turn_on_death`), takes that kill, and with the run holding a
-/// runner it kills `runner/` too, naming both in the account and, at the
+/// shell-con it kills `shell-con/` too, naming both in the account and, at the
 /// turn's close, in the call's words. Perturbation: take the stored kill as
-/// it stands, and the request in `runner/` outlives the death and the
+/// it stands, and the request in `shell-con/` outlives the death and the
 /// account names `tools/` alone.
 #[test]
 #[ignore = "needs a delegated cgroup scope"]
-fn containment_a_death_taking_the_interrupts_kill_still_reaches_runner() {
+fn containment_a_death_taking_the_interrupts_kill_still_reaches_shell_con() {
     for site in ["leave", "turn-close"] {
         let layout = crate::tools_cgroup::tests::ScratchLayout::new(&format!("taken-{site}"));
         let (mut run, _spare, sink_path) = entered_run(None);
         run.tools = Some(
             crate::tools_cgroup::ToolsCgroup::open_beside_run(&layout.run).expect("tools/ opens"),
         );
-        run.runner = Some(
-            crate::tools_cgroup::RunnerCgroup::open_beside_worker(&layout.run)
-                .expect("runner/ opens"),
+        run.shell_con = Some(
+            crate::tools_cgroup::ShellConCgroup::open_beside_worker(&layout.run)
+                .expect("shell-con/ opens"),
         );
         // What the interrupt past the lower's bound leaves: `tools/` alone.
         run.gate_contained = Some(crate::tools_cgroup::Contained {
             context: crate::tools_cgroup::Context::Leave,
             tools: crate::tools_cgroup::Containment::Delivered,
-            runner: None,
+            shell_con: None,
         });
         let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
         run.gate = Some(GateChannel {
@@ -11930,7 +12151,7 @@ fn containment_a_death_taking_the_interrupts_kill_still_reaches_runner() {
             last_word: crate::spawn::LastWord::quiet(),
             granted: crate::tools::GrantedTools::of(true, None),
         });
-        let mut request = crate::tools_cgroup::tests::escaper_in(&layout.leaf("runner"));
+        let mut request = crate::tools_cgroup::tests::escaper_in(&layout.leaf("shell-con"));
         drop(gate_peer);
         if site == "leave" {
             let (mut held, _admin) = pending_leave(
@@ -11942,12 +12163,13 @@ fn containment_a_death_taking_the_interrupts_kill_still_reaches_runner() {
         } else {
             let _ = close_turn_on_death(&mut run, crate::tools_cgroup::Context::Leave);
         }
-        let runner = crate::tools_cgroup::RunnerCgroup::open_beside_worker(&layout.run).unwrap();
-        let emptied = runner.wait_empty_for_test(std::time::Duration::from_secs(2));
+        let shell_con =
+            crate::tools_cgroup::ShellConCgroup::open_beside_worker(&layout.run).unwrap();
+        let emptied = shell_con.wait_empty_for_test(std::time::Duration::from_secs(2));
         let _ = request.kill();
         let _ = request.wait();
         drop(run);
-        assert!(emptied, "{site}: the request in runner/ is ended");
+        assert!(emptied, "{site}: the request in shell-con/ is ended");
         let events: Vec<serde_json::Value> = crate::scratch::read_sink(&sink_path)
             .expect("the sink")
             .lines()
@@ -11959,13 +12181,13 @@ fn containment_a_death_taking_the_interrupts_kill_still_reaches_runner() {
             .unwrap_or_else(|| panic!("{site}: the gate's death: {events:?}"));
         assert_eq!(
             death["payload"]["account"]["containment"],
-            "tools/ killed, not waited on inside the leave; runner/ killed, not waited on inside the leave",
+            "tools/ killed, not waited on inside the leave; shell-con/ killed, not waited on inside the leave",
             "{site}: {death}"
         );
         if site == "turn-close" {
             assert_eq!(
                 death["payload"]["account"]["call"],
-                "closed killed by the fault once tools/ and runner/ were contained",
+                "closed killed by the fault once tools/ and shell-con/ were contained",
                 "{death}"
             );
         }
@@ -11979,16 +12201,16 @@ fn containment_a_death_taking_the_interrupts_kill_still_reaches_runner() {
 /// Perturbation: carry the path as raw bytes on the wire, and the
 /// serialization succeeds.
 #[test]
-fn the_runner_identity_is_the_grants_path_unchanged() {
+fn the_shell_con_identity_is_the_grants_path_unchanged() {
     use std::os::unix::ffi::OsStrExt;
-    let mut grant = runner_grant();
+    let mut grant = shell_con_grant();
     grant.interpreter = std::ffi::OsStr::from_bytes(b"/nonexistent/py\xffthon3").into();
     assert!(
         serde_json::to_string(&grant).is_err(),
         "a path that is not UTF-8 never reaches the enter"
     );
-    let parsed: weaver_types::RunnerGrant =
-        serde_json::from_str(&serde_json::to_string(&runner_grant()).unwrap()).unwrap();
+    let parsed: weaver_types::ShellConGrant =
+        serde_json::from_str(&serde_json::to_string(&shell_con_grant()).unwrap()).unwrap();
     let binding = weaver_types::EnterBinding::Serving {
         gate_instruction: weaver_types::GateInstruction {
             access_rule: weaver_types::AccessRule {
@@ -11998,11 +12220,11 @@ fn the_runner_identity_is_the_grants_path_unchanged() {
             },
         },
         shell: None,
-        runner: Some(parsed.clone()),
+        shell_con: Some(parsed.clone()),
         turn_tool_seconds: 180,
     };
     assert_eq!(
-        runner_identity(&binding).map(|identity| identity.interpreter),
+        shell_con_identity(&binding).map(|identity| identity.interpreter),
         parsed.interpreter.to_str().map(str::to_string),
     );
 }
@@ -12026,7 +12248,7 @@ fn report_of(run: &str, ordinal: u64) -> Vec<u8> {
 
 /// Sends one line at the gate's peer, serves it, and answers the close.
 fn say_line(
-    harness: &mut Harness,
+    harness: &mut Coordinator,
     gate_peer: &OrganChannel,
     ordinal: u64,
     line: &[u8],
@@ -12036,7 +12258,7 @@ fn say_line(
 
 /// [`say_line`] from the account `dialer`.
 fn say_as(
-    harness: &mut Harness,
+    harness: &mut Coordinator,
     gate_peer: &OrganChannel,
     ordinal: u64,
     dialer: Option<u32>,
@@ -12547,7 +12769,7 @@ fn a_report_of_no_reply_of_the_callers_is_refused_with_one_reason() {
     assert_eq!(first["kind"], "noted", "{first}");
     let of_the_loops = String::from_utf8(report_of("r-1", 4))
         .unwrap()
-        .replace("\"gate\"", "\"harness\"");
+        .replace("\"gate\"", "\"coordinator\"");
     let cases: [(&str, Vec<u8>, &str); 6] = [
         ("reported before", report_of("r-1", 1), "report_unknown"),
         ("another account's", report_of("r-1", 2), "report_unknown"),
@@ -12663,7 +12885,7 @@ fn a_report_that_waits_at_a_graceful_unload_is_noted() {
 
 /// An entered run with a gate and the echo loop, in a harness.
 fn harness_with_the_echo_loop() -> (
-    Harness,
+    Coordinator,
     OrganChannel,
     OrganChannel,
     [crate::scratch::Scratch; 3],
@@ -12672,7 +12894,7 @@ fn harness_with_the_echo_loop() -> (
     let (echo, echo_dir) = echo_arm();
     run.loop_arm = Some(echo);
     let (coordination, coordination_dir) = test_listener();
-    let harness = Harness {
+    let harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
