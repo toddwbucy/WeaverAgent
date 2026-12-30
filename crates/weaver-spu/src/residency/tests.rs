@@ -149,6 +149,12 @@ const QWEN2_FORM: &str = include_str!(
     "../../tests/fixtures/chat_forms/d5495a1e5db0611132a97e46a65dbb64a642a499421228b9c8b93229097fa9a4.jinja"
 );
 
+/// A served form of the family the native path does not serve.
+#[cfg(feature = "cuda")]
+const QWEN3_FORM: &str = include_str!(
+    "../../tests/fixtures/chat_forms/a55ee1b1660128b7098723e0abcd92caa0788061051c62d51cbe87d9cf1974d8.jinja"
+);
+
 /// A minimal GGUF whose header carries exactly what the free steps need, the
 /// architecture and the chat form that select the entry and the block count
 /// the layer division reads (device pair amendment PAIR-3 and PAIR-4), so an
@@ -580,6 +586,7 @@ fn the_native_admission_reads_a_snapshots_sidecars_beside_the_name() {
             "cfg",
             br#"{"model_type": "qwen3"}"#.as_slice(),
         ),
+        ("chat_template.jinja", "form", QWEN3_FORM.as_bytes()),
     ] {
         std::fs::write(blobs.join(digest), bytes).expect("a blob");
         std::os::unix::fs::symlink(format!("../../blobs/{digest}"), snapshot.join(name))
