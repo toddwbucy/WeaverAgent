@@ -7251,6 +7251,7 @@ esac
         # has no unit of the old layout and the plan goes on. Perturbation: drop
         # the sd_booted mark's check, and the failed look refuses the run.
         (self.root / "run" / "systemd" / "system").rmdir()
+        self.env["WEAVER_SYSTEMD_RUN"] = str(self.root / "run" / "systemd" / "system")
         self.env["UNITS_FAIL"] = "1"
         result = self.run_script("update-stack.sh")
         self.assertEqual(result.returncode, 0, result.stderr)
