@@ -115,7 +115,7 @@ struct ServiceConfig {
     /// the declaration elects `sh`, judged at the inventory (section 4).
     shell_binary: Option<PathBuf>,
     /// **shell-con and its pinned interpreter**, per section 9: required
-    /// where the declaration elects `run_python` or `write_file`, judged at
+    /// where the declaration elects one of shell-con's tools, judged at
     /// the inventory (section 4).
     shell_con_binary: Option<PathBuf>,
     python_interpreter: Option<PathBuf>,

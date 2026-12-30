@@ -426,7 +426,7 @@ pub enum LifecycleDirective {
     /// shell (#29), its own field for the same reason: admin authors its
     /// paths. Absent, the gate holds no shell.
     /// shell-con's grant rides beside the shell's where the declaration elects
-    /// `run_python` or `write_file` (`weaver-types-Spec` section 2), for the
+    /// one of its tools (`weaver-types-Spec` section 2), for the
     /// same reason, and absent rather than null where it elects neither.
     /// `files` is the list of the agent's files shell-con lays before the gate
     /// binds its socket, a sha256, absent where the run names none.
@@ -1778,7 +1778,7 @@ pub enum EnterBinding {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         shell: Option<crate::config::ShellGrant>,
         /// shell-con's grant, present exactly where `tool-set` elects
-        /// `run_python` or `write_file` (`weaver-types-Spec` section 2),
+        /// one of its tools (`weaver-types-Spec` section 2),
         /// absent rather than null where it elects neither.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         shell_con: Option<crate::config::ShellConGrant>,

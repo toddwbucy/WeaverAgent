@@ -325,7 +325,8 @@ pub struct ToolPolicies {
 
 impl ToolPolicies {
     /// **Closed on the registered names** (`weaver-types-Spec` section 2):
-    /// each elected name is `sh`, `bash`, `run_python` or `write_file`, none twice, and
+    /// each elected name is `sh`, `bash`, `run_python` or `write_file`, none
+    /// twice, and
     /// each policy stands exactly where its tool is elected. The shell's clock
     /// runs to [`SHELL_MAX_CLOCK_MS`], and a shell-con tool's to
     /// [`SHELL_CON_MAX_CLOCK_MS`] here, the parse holding it to the declaration's
@@ -483,7 +484,7 @@ mod tests {
         assert!(policies.validate(&["sh".into()]).is_err());
     }
 
-    /// **shell-con's two tools stand beside the shell** (option 1 of
+    /// **shell-con's tools stand beside the shell** (option 1 of
     /// 2026-12-20): each policy exactly where its tool is elected, a shell-con
     /// clock to the range's top here, a name twice or unregistered refused.
     ///

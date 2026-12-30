@@ -1,6 +1,6 @@
 //! **shell-con's deployment** (`weaver-admin-Spec` sections 4, 6, 6.1 and
 //! 9, `weaver-gate-shell-con-contract` sections 1, 6, 8 and 9): where
-//! `tool-set` elects `run_python` or `write_file`, the inventory judges the
+//! `tool-set` elects one of shell-con's tools, the inventory judges the
 //! root's `shell-con-binary`, the account `weaver-<agent>-shellcon` and the
 //! store `shell-con/` in the territory, and builds shell-con's grant; where it
 //! elects `run_python`, also the root's `python-interpreter` and the

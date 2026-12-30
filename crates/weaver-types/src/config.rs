@@ -128,7 +128,7 @@ pub struct AgentConfig {
     /// **shell-con's bounds**, the `[shell-con]` table, per `weaver-types-Spec`
     /// section 2 and `weaver-gate-shell-con-contract` section 4: absent, every
     /// bound is the contract's default. Each key's range is judged at the
-    /// parse, and a table where `tool-set` elects neither shell-con tool refuses.
+    /// parse, and a table where `tool-set` elects no shell-con tool refuses.
     #[serde(default)]
     pub shell_con: Option<ShellConBounds>,
 }

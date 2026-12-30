@@ -1,5 +1,5 @@
 //! **The dial to shell-con**, per `weaver-gate-Spec` section 8.2 and
-//! `weaver-gate-shell-con-contract`: this crate holds shell-con's two tools,
+//! `weaver-gate-shell-con-contract`: this crate holds shell-con's three tools,
 //! `bash`, `run_python` and `write_file`, and executes none itself. It also has the
 //! agent's files laid at the raise and saved on the coordinator loop's word.
 //! Each of the three dials shell-con once, judges it by `SO_PEERCRED` before a

@@ -130,8 +130,8 @@ pub struct Inventory {
     /// declaration elects `sh` (#29): filled by the caller that reads the
     /// root's `shell-binary`, read by the start step to build `commands/`.
     pub shell: Option<crate::shell::Judged>,
-    /// **shell-con as judged**, where `tool-set` elects `run_python` or
-    /// `write_file` (Spec sections 4 and 9): filled beside `shell`, read by
+    /// **shell-con as judged**, where `tool-set` elects one of its tools
+    /// (Spec sections 4 and 9): filled beside `shell`, read by
     /// the start step to lay shell-con's layout and stand it.
     pub shell_con: Option<crate::shell_con::Judged>,
     /// The loop admin found standing in the agent's own folder, per
