@@ -14560,14 +14560,14 @@ class SuiteGuardTests(unittest.TestCase):
         the box's program in the view, or drop the set from the guard, and no
         reach is recorded."""
         line = next(l.strip() for l in (DEPLOY / "decommission.sh").read_text().splitlines()
-                    if l.strip().startswith("mapfile -t UNITS < <(systemctl list-units"))
+                    if l.strip().startswith("if listed=$(systemctl list-units"))
         run, record_dir = self.suite_child(
             f"line = {line!r}\n"
             "import shutil, tempfile\n"
             "class Planted(unittest.TestCase):\n"
             "    def test_omitted(self):\n"
             "        with tempfile.TemporaryDirectory() as stand_ins:\n"
-            "            copied = line + '\\nprintf %s ${#UNITS[@]}'\n"
+            "            copied = line + '\\nprintf answered\\nelse printf refused\\nfi'\n"
             "            box = stand_ins + os.pathsep + '/usr/bin' + os.pathsep + '/bin'\n"
             "            inherited = stand_ins + os.pathsep + os.environ['PATH']\n"
             "            self.assertEqual(t.drawn_from(['bash', '-c', copied]), {'decommission.sh'})\n"
@@ -14577,7 +14577,7 @@ class SuiteGuardTests(unittest.TestCase):
             "                self.assertEqual(found and os.path.realpath(found), guard, path)\n"
             "            took = subprocess.run(['bash', '-c', copied], env={**os.environ, 'PATH': box},\n"
             "                                  capture_output=True, text=True, timeout=60)\n"
-            "            self.assertEqual((took.returncode, took.stdout), (0, '0'), took.stderr)\n"
+            "            self.assertEqual((took.returncode, took.stdout), (0, 'refused'), took.stderr)\n"
             "            took = subprocess.run(['bash', '-c', 'systemctl is-active weaver-planted'],\n"
             "                                  env={**os.environ, 'PATH': inherited}, capture_output=True, text=True,\n"
             "                                  timeout=60)\n"
