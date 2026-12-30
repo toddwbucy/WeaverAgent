@@ -1205,7 +1205,7 @@ pub enum ReplayInput {
     Model,
     /// The record names another size of the context.
     Context,
-    /// `go_on` asks what is not built.
+    /// `go_on`, out of its shape or asking what is not built.
     GoOn,
 }
 

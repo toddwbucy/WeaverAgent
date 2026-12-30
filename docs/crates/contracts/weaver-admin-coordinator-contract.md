@@ -403,7 +403,17 @@ descriptor, and no state channel's end is sent**: a replay stands no state membe
 nothing it does can reach the agent's state. The harness judges the memfd against the
 enter's three, and then the stream by the judgment admin made of it (`weaver-types-Spec`
 section 4.2), and refuses the enter before it records anything where either fails. A
-serving or `Seeding` enter never names `replay`.
+`Seeding` enter never names `replay`.
+
+**An enter that plays on is a serving enter**
+(`weaver-admin-operator-contract` section 8.21.1), and its `replay` has one member more,
+`go_on`: the `change`, as the ask gave it or `null`, and of the state's stream its
+`bytes`, the count of its `lines` between its opener and its seal, and the last one's
+`sequence`. That stream follows the first one in the same memfd, and `bytes` and
+`sha256` beside `source` are the first one's alone. The enter names the save point in
+`restore`, with `built_from` in it, and the state channel's end crosses as at every
+serving enter. `land_changes` is false, and no `acts` and no `reset` are named. **Until
+the coordinator loop's half is built, it refuses such an enter `Malformed`.**
 
 **Enter the run.** Opened by admin. Admin directs the harness to enter, supplying the
 session identity, the run reference, the kind of the binding, the trace sink handle,
@@ -948,8 +958,9 @@ ask, because admin answers nothing. The cases:
   its `count`, or one naming `acts` under the diagnostic binding, refused before `load`
 - an enter naming `replay` whose memfd is absent, is past 64 MiB, lacks one of its four
   seals, or holds bytes whose count or sha256 is not the enter's, whose stream does not
-  judge or holds another number of turns, or one naming `replay` under a serving or
-  `Seeding` binding, refused `Malformed` with nothing recorded
+  judge or holds another number of turns, or one naming `replay` under a `Seeding`
+  binding, under a serving one without `go_on`, or with it and no save point, refused
+  `Malformed` with nothing recorded
 - a sink that did not commit the handed act records within 10 seconds of the last one's
   submit, as where the service, holding the agent past its full buffer, reads none
   (`weaver-admin-operator-contract` section 8.5.2), the drain run directly after them,

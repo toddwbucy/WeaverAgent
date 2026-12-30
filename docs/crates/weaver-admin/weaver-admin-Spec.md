@@ -1697,8 +1697,8 @@ there too (`weaver-state-Spec` section 3).
 **The lineage that crosses the enter is resolved here
 from the stamp and the manifest line**: the digest, the run, the sequence and the last
 turn the stamp covers, and `named_at_restore`, true where the line arrived by the
-`restore` verb; `built_from` stays absent until the act that builds playing on from a
-replay (`weaver-admin-operator-contract` section 8.21.1), the one load that names it.
+`restore` verb; `built_from` names the cut where the run plays on from a replay
+(`weaver-admin-operator-contract` section 8.21.1), and no other load names it.
 **The descriptor is opened at the selection and placed at the spawn**: the save point is opened for reading,
 close-on-exec, at the inventory, and placed at its fixed number in the member's process
 at the spawn alone, per section 6 and `weaver-state-Spec` section 2, so no path rides
@@ -3716,11 +3716,10 @@ JSON string. The stream's bytes go to the worker in a sealed memfd and to no fil
 **The steps.**
 
 1. **Read and judge the whole input, before a lock.** The first fault answers, by
-   `ReplayRefused` and its `cause`. A `go_on` that is not `null` refuses `go_on` until
-   playing on is built. An agent whose name passes 79 bytes refuses `ConfigInvalid`
-   naming no field, since its run's name would pass 128. A stream that stops halfway is
-   a `frame` refusal, and nothing of it is left anywhere, since it was only in this
-   process's memory.
+   `ReplayRefused` and its `cause`. A `go_on` that is not `null` is judged as below. An
+   agent whose name passes 79 bytes refuses `ConfigInvalid` naming no field, since its
+   run's name would pass 128. A stream that stops halfway is a `frame` refusal, and
+   nothing of it is left anywhere, since it was only in this process's memory.
 2. **Take the invocation lock and the run lock**, refusing `InvocationInFlight` and
    `AgentRunning`. A replay never ends another run.
 3. **Take the inventory** as a load does and make it a replay's: diagnostic whatever the
@@ -3740,6 +3739,24 @@ JSON string. The stream's bytes go to the worker in a sealed memfd and to no fil
    how far it is and how it ended (section 3). A refusal of the worker's, or a step that
    fails, rolls back as a load does.
 
+**A playing on is the same line with `go_on` an object**
+(`weaver-admin-operator-contract` section 8.21.1). What differs:
+
+- **The input holds two streams.** The state's is the frames' last bytes, as many as
+  `go_on` says. Both are judged before a lock.
+- **The inventory stays a serving load's**, with its loops, its laid schema and its
+  channels' conversations, under the source's session. A declaration that serves nothing
+  refuses `go_on`. **Tools are off by the election taken away before a grant is made**,
+  so neither the shell nor the runner is granted or stood, and turning them on is this
+  one step left out.
+- **The save point is found by the digest that the ask names**, whatever its place in the
+  manifest, and `built_from` goes into its lineage. None published is `NoSavePoint`, and
+  a file that is not its line's refuses `BoundaryUnverified`. Nothing is named or
+  written, so the latest stays the next load's.
+- **The state member stands and the gate's door is laid**, as at a load. No act record is
+  handed. The record is `unmarked`, and the run's name ends in `-play-on`, one byte
+  longer, so the agent's name may have 78.
+
 **A refused replay leaves the agent as it was**, and so does one that stood and ended:
 the marker, `conversations`, the manifest, the save points and the member's room are not
 written, a dead run's among them.
@@ -3753,8 +3770,11 @@ holds the text of two tokens.
 the input's two bounds, the declaration's two comparisons and the marker's rule to their
 words. A root instrument there drives the verb on a real cgroup with a stand-in worker:
 a dead run's marker, room and changes stand byte for byte after a replay's load, its
-`unload`, its `force-unload`, one rolled back and one killed, and the load that follows
-lands the changes and names the missing clean unload.
+`unload`, its `force-unload`, one rolled back and one killed, and after a playing on that
+was killed, and the load that follows restores the latest, lands the changes and names
+the missing clean unload. After a killed one, `show` answers `Unloaded`. A plain `unload`
+does too, and publishes what the dead run had left in the room, as it does for any agent
+that is down.
 
 ## 5. The sink: the intake
 

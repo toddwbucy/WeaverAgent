@@ -3799,7 +3799,7 @@ piece of the stream's bytes, cut anywhere, that crosses the socket at once.
 | Member | What it may hold | What it is used for |
 | --- | --- | --- |
 | `source.session` | a string of 1 to 512 bytes as JSON spells it, with no control character | written on the trace, as the name of the source's session |
-| `source.run` | a string of 1 to 128 printable ASCII bytes | compared with the stream's runs, and written on the trace |
+| `source.run` | a string of 1 to 128 printable ASCII bytes that does not end in `-play-on` (section 8.21.1) | compared with the stream's runs, and written on the trace |
 | `source.through` | an integer from 1 to 9007199254740991, the cut's number, the `N` of `t-N` | compared with the stream's last turn, and written on the trace |
 | `session` | as `source.session`, and another name than it | the name that the stream stands under, compared with the opener's, and the second trace's own session |
 | `go_on` | `null` | `null` is the replay alone. An object is playing on (section 8.21.1) |
@@ -4001,8 +4001,9 @@ Web's, and the service neither knows nor checks it.
 
 #### 8.21.1 Playing on
 
-**Specified, not yet built.** Until it is, a `go_on` that is an object is refused
-`ReplayRefused` naming `go_on`. On the operator's rulings of 2026-12-30.
+**Half built.** The root line judges the ask and both streams and stands the run. The
+coordinator loop does not feed one that plays on yet and refuses its enter, so the root
+line answers `Malformed`. On the operator's rulings of 2026-12-30.
 
 **What it is.** The agent is loaded with its state as it was after the cut, the model is
 fed the source's own tokens up to the cut, and the gate then opens. The next message is
@@ -4029,8 +4030,15 @@ its gate and the trace of a serving run, and not the diagnostic mode carried on.
   own, and the ask's count both.
 
 **The session is the source's own.** The agent's state is found by it, so the lines of
-playing on stand under `source.session`. The ask's `session` names the first stream
-alone.
+playing on stand under `source.session`, which is what `Replaying` answers as its
+`session` here. The ask's `session` names the first stream alone.
+
+**A run that itself played on is no source**, for a playing on or for a replay alone, in
+the first version. Its trace holds only the turns after the cut, so the model would be
+fed a conversation without its beginning. Its run's name ends in `-play-on`, and an ask
+that names such a run is out of the table's range: `ask_malformed` on the socket, and
+`ReplayRefused` naming `input` at a root shell. The name is the sure sign: an agent's own
+run ends in sixteen hexadecimal digits, whatever the agent is called.
 
 **The state at the cut is the save point, and over it the lines that the run then
 landed, up to the cut.** The second stream is those lines: an opener under
@@ -4107,7 +4115,12 @@ answer is the source's.
 name and the round, and all three are the source's, so the source's own message at
 `through` + 1 gives the source's own answer, token for token. **Where a message carries
 the time that the agent is given with it, the proof feeds the recorded time and not the
-present one.** A changed message carries the present time.
+present one.** A changed message carries the present time. **Today no message is given a
+time, so nothing is fed for it.** The model gets the line as typed, which is
+`message.user`'s `content`, and the text that it was really fed is `model.request`'s
+`rendered`. An envelope's `wall_ms` is the time at which a line was written and was never
+fed. The act that gives a message its time writes it as a member of `message.user`, and
+names that member here.
 
 **The save point must still stand.** It is the one save point that a playing on needs,
 and the page can name it before the cut is chosen: the `sha256` that `save_points`

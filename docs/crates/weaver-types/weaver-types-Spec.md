@@ -2853,7 +2853,8 @@ Each enum spells its cases in snake case, and every struct refuses an unknown me
 - **`Replaying`** answers `replay` once its run stands, on the operator's word of
   2026-12-30: the `run`, the `session` it stands under, the `source` and the `turns` it
   will feed. **`ReplayRefused`** refuses it: `cause` is `input`, `frame`, `digest`,
-  `encoding` or `stream` for what was sent, `go_on` for playing on, and `model` or
+  `encoding` or `stream` for what was sent, `go_on` for a playing on out of its shape
+  or with a word that is not built, and `model` or
   `context` where the record names another than the declaration, which alone carry
   `recorded` and `declared` (`weaver-admin-Spec` section 4.2).
 - **`conversations`** on the enter is every channel's current conversation as admin
@@ -3273,10 +3274,23 @@ so a route never names a loop no install can lay. **From the loop seam's version
 `loops` replaces `wires`** (`weaver-coordinator-Spec` section 2.5), one launcher per laid
 loop.
 
-**`replay` rides a diagnostic enter alone**, and is absent on the wire where there is
-none: `{"source":{"session","run","through"},"turns","bytes","sha256"}`, what the enter
-says of the stream its memfd carries (`weaver-admin-coordinator-contract` section 3).
-Under another binding `well_formed` refuses it.
+**`replay` of a replay alone rides a diagnostic enter**, and is absent on the wire where
+there is none: `{"source":{"session","run","through"},"turns","bytes","sha256"}`, what
+the enter says of the stream its memfd carries (`weaver-admin-coordinator-contract`
+section 3). **One that plays on rides a serving enter** and has the member `go_on`:
+`{"change":{"at","what","from_sha256"}|null,"state":{"bytes","lines","sequence"}}`.
+`well_formed` refuses either under the other's binding, and a playing on that names no
+`restore` or lands a changes file.
+
+**`ReplayGoOn::read` judges the ask's `go_on`**: every member of section 8.21.1 of the
+operator contract and no other, `tools` the word `off`, `what` the word `message`, `at`
+the turn after the cut, the digests of their spelling, and the state's size below the
+ask's. A word that is not built is refused by its name. **`read_state_stream` judges the
+state's stream**: an opener under the source's own session that names a rule for state,
+then lines of the tee under that session, then one seal. The source's lines come last
+and in their order, none past the cut, and the last is the `turn.closed` of the cut's
+turn. Lines of an earlier run may stand before them. It answers the stream's size, the
+count of its lines and the last one's number.
 
 **The module `replay_stream` holds the one judgment of that stream**
 (`read_replay_stream`), which admin makes before it takes a lock and the harness makes

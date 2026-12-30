@@ -40,10 +40,22 @@ pub struct ReplaySource {
 }
 }
 
+/// What the name of a run that plays on ends in.
+pub const PLAY_ON_SUFFIX: &str = "-play-on";
+
 impl ReplaySource {
+    /// **Whether the source itself played on** (section 8.21.1). Its trace
+    /// begins after a cut, so it holds no conversation's beginning to feed. An
+    /// agent's own runs end in sixteen hex digits, so no name of theirs is
+    /// taken for one.
+    pub fn played_on(&self) -> bool {
+        self.run.ends_with(PLAY_ON_SUFFIX)
+    }
+
     /// Whether each member is in the range section 8.21's table gives it.
     pub fn in_range(&self) -> bool {
-        replay_session_in_range(&self.session)
+        !self.played_on()
+            && replay_session_in_range(&self.session)
             && (1..=REPLAY_RUN_BOUND).contains(&self.run.len())
             && self.run.bytes().all(|b| (0x20..0x7f).contains(&b))
             && (1..=REPLAY_TURN_MAX).contains(&self.through)
@@ -101,6 +113,11 @@ impl ReplayLine {
         let out = |what: &str| Err(format!("{what} is out of its range"));
         if read.form != "replay" {
             return out("form");
+        }
+        if read.source.played_on() {
+            return Err(
+                "source.run itself played on, and its trace does not hold its beginning".into(),
+            );
         }
         if !read.source.in_range() {
             return out("source");
