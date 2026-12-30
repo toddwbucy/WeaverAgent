@@ -180,4 +180,5 @@ a word that a connector and the server speak.
    ask that comes in the wait is answered `not_started`.
 6. **An election may name every kind that the tee sends**: the trace's kinds less
    `save_point` and `admin.act`. A test reads them from the agent's source. A trace
-   filter rule may name `reply.ended`, as the agent's own reading of a rule takes it.
+   filter rule may name `reply.ended`, `replay.fed` and `replay.changed`, as the agent's
+   own reading of a rule takes them.
