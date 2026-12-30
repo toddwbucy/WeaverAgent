@@ -182,5 +182,5 @@ a word that a connector and the server speak.
    transfer asked in the wait ends `failed` and is not begun.
 6. **An election may name every kind that the tee sends**: the trace's kinds less
    `save_point` and `admin.act`. A test reads them from the agent's source. A trace
-   filter rule may name `reply.ended`, `replay.fed` and `replay.changed`, as the agent's
-   own reading of a rule takes them.
+   filter rule may name `reply.ended`, `replay.fed`, `replay.changed`, `consult.request`
+   and `consult.output`, as the agent's own reading of a rule takes them.

@@ -30,7 +30,7 @@ byte could be compared with Weaver Web's:
   of `crates/weaver-types/tests/fixtures/`.
 - `tests/fixtures/weaver_board.py` is an older `loop-runner/weaver_board.py`, pinned by
   its digest.
-- `src/schema_file/schema-file-d8b59a99.md` is a copy of section 2.1 of
+- `src/schema_file/schema-file-db3080b0.md` is a copy of section 2.1 of
   `weaver-types-Spec`, read at the commit that its first line names.
 
 ## 3. The lock file

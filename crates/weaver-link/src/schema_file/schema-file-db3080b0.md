@@ -1,4 +1,4 @@
-Read from toddwbucy/WeaverAgent at d8b59a99852c5c69c6a41ab938f98f608243a817, docs/crates/weaver-types/weaver-types-Spec.md, section 2.1, byte for byte from its heading to the next section's.
+Read from toddwbucy/WeaverAgent at db3080b0c5e6ae704a4403258371002f4bdcd492, docs/crates/weaver-types/weaver-types-Spec.md, section 2.1, byte for byte from its heading to the next section's.
 
 ### 2.1 The schema file
 
@@ -531,7 +531,7 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `state.append`, `state.change`, `state.remove`, `state.clear` and `state.filtered`,
   naming `rule.<n>.kind`
   (`state-management-spec-16` TF-RULE and TF-WRITE). **`TRACE_KINDS` is the trace's
-  vocabulary as the floor holds it**, the forty-one spellings of `weaver-trace-Spec`
+  vocabulary as the floor holds it**, the forty-three spellings of `weaver-trace-Spec`
   section 3: `load`, `unload`, `session.closed`, `turn.started`, `turn.closed`,
   `flush`, `elision`, `refusal`, `message.system`, `message.user`,
   `message.assistant`, `message.tool_result`, `tool.call.started`,
@@ -540,7 +540,8 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `recall`, `message.restored`, `score`, `save_point`, `model.unrecovered_call`,
   `loop.ask`, `state.write`, `admin.act`, `turn.path`, `match`, `state.clear`,
   `state.append`, `conversation.set`, `state.filtered`, `state.change`,
-  `state.remove`, `reply.ended`, `replay.fed` and `replay.changed`. Weaver Web checks a
+  `state.remove`, `reply.ended`, `replay.fed`, `replay.changed`, `consult.request` and
+  `consult.output`. Weaver Web checks a
   rule against this list before it lays one. The floor links no trace crate, so a test in
   `weaver-coordinator`, which links both, pins the list to the trace's kinds, and the
   harness judges each rule's kind again at the enter (`weaver-coordinator-Spec` section
