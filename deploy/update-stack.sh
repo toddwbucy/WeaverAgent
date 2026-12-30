@@ -1332,6 +1332,12 @@ else
       "$agent" "$agent" "$agent" "$agent" "$agent"
   done
 fi
+# A connector that runs is restarted where any of its files changed.
+if [ ${#CONNECTOR_LAY[@]} -gt 0 ] && admin_systemd; then
+  mapfile -t CONNECTORS_RUN < <(connectors_running)
+  [ ${#CONNECTORS_RUN[@]} -eq 0 ] \
+    || printf '  --install restarts the connectors that run, so the chat of a running agent is cut for a moment: %s\n' "${CONNECTORS_RUN[*]}"
+fi
 printf '  --install ends, once verified, by writing the install tuple to %s\n' "$STACK/install-tuple"
 [ -z "$AGENTS" ] || printf '  --install moves each agent'"'"'s retired loop/wires.py, where it stands beside no loop/default.py, to loop/default.py beside a cap of 8 before its validate\n'
 [ "$INSTALL" -eq 1 ] || printf '  plan only: no rule is moved and no agent unloaded\n'
@@ -2193,6 +2199,7 @@ connector_key() { # connector_key KEY VALUE
 }
 connector_key gate-con-binary "$CONNECTOR_BIN/gate-con"
 connector_key "$CONNECTOR_RECORD" "$CONNECTOR_FILES"
+connectors_adopted_said
 
 say "reconcile declarations"
 [ -n "$AGENTS" ] || printf '  no agents to reconcile\n'

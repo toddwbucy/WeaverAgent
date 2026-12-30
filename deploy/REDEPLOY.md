@@ -420,8 +420,13 @@ being taken down and made again.
 `<sha256> <path>` line for each of the five files. An update replaces, and a take-down
 removes, only a file that still has the digest written there. Any other file at one of the
 five names is another install's: the plan and the install refuse before any change, name
-the files and say what to do. They leave a file that is the very one they would lay. The
-two programs go together: one alone, laid by no install of ours, is refused as well.
+the files and say what to do. They leave a file that is the very one they would lay, and
+say in one line that it is the stack's from now on, so a take-down removes it. The two
+programs go together: one alone, laid by no install of ours, is refused as well.
+
+**An update restarts the connectors that run**, where one of their files changed. Its plan
+names them, since the chat of a running agent is cut for a moment, and it rolls back where
+one does not stay up.
 
 What it does, so the log can say which step a failure was at:
 

@@ -727,6 +727,7 @@ w gate-con-binary "$CONNECTOR_BIN/gate-con"
 printf '%s\n' "$CONNECTOR_FILES" | sudo tee "$STACK/$CONNECTOR_RECORD" >/dev/null
 sudo chmod 0644 "$STACK/$CONNECTOR_RECORD"
 plan "$CONNECTOR_RECORD: ${CONNECTOR_BIN} and $ADMIN_UNIT_DIR, $(wc -l <<<"$CONNECTOR_FILES") files by digest"
+connectors_adopted_said
 # **The connectors, once the record names them**: a run that ends part way
 # leaves no file of ours that decommission.sh does not know.
 for p in "${CONNECTOR_LAY[@]}"; do

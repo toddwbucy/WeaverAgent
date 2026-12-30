@@ -33,12 +33,16 @@ sha256 and the path of each of the five files that an install laid.
 | --- | --- | --- |
 | nothing | lays the file | nothing to do |
 | the file the record names, with its digest | replaces it where the new one differs | removes it |
-| the very file the run would lay, root's, in no record | leaves it and records it | removes it, since it is recorded |
+| the very file the run would lay, root's, in no record | leaves it, records it, and says that it is the stack's from now on | removes it, since it is recorded |
 | one of the two programs alone, in no record | refuses before any change | leaves it |
 | anything else | refuses before any change | leaves it |
 
-An update that fails puts back what stood. One that succeeds restarts the connectors
-that run.
+**The two folders are judged first**: one that a principal other than root could write
+in refuses before any change.
+
+An update restarts the connectors that run where one of the five files changed, and its
+plan names them, since a running agent's chat is cut for a moment. It fails where one of
+them does not stay up, and an update that fails puts back what stood.
 
 ## 2. The copies it carries
 

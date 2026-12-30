@@ -577,6 +577,7 @@ w gate-con-binary "$CONNECTOR_BIN/gate-con"
 printf '%s\n' "$CONNECTOR_FILES" | sudo tee "$RECORD/$CONNECTOR_RECORD" >/dev/null
 sudo chmod 0644 "$RECORD/$CONNECTOR_RECORD"
 plan "$CONNECTOR_RECORD: $(wc -l <<<"$CONNECTOR_FILES") files by digest"
+connectors_adopted_said
 [ -z "$MODELS_ROOT" ] || w models-root "$MODELS_ROOT"
 
 say "tuple"

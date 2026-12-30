@@ -69,7 +69,8 @@ connector_files() {
 # **connector_judge FILES RECORD**: what stands at the five names, against FILES
 # (connector_files' answer) and RECORD, the text of the stack record's
 # `connectors`, empty at a first install. Sets CONNECTOR_LAY, the paths this run
-# lays, and CONNECTOR_KEPT, those that already are what it would lay. Answers 1
+# lays, CONNECTOR_KEPT, those that already are what it would lay, and
+# CONNECTOR_ADOPTED, those of them that no record of ours names yet. Answers 1
 # where a file is another's, with CONNECTOR_WHY saying which and what to do.
 # **The two programs go together**: one alone, laid by no install of ours, is
 # refused even where it is the right one, since it is half of another's.
@@ -80,7 +81,7 @@ connector_files() {
 connector_judge() {
   local want path have said ours mode at bad what="it is not the same"
   local -a strange=() alone=()
-  CONNECTOR_LAY=() CONNECTOR_KEPT=() CONNECTOR_WHY=""
+  CONNECTOR_LAY=() CONNECTOR_KEPT=() CONNECTOR_ADOPTED=() CONNECTOR_WHY=""
   for path in "$CONNECTOR_BIN" "$ADMIN_UNIT_DIR"; do
     at=$path
     while [ ! -e "$at" ] && [ ! -L "$at" ]; do at=$(dirname -- "$at"); done
@@ -108,6 +109,7 @@ connector_judge() {
     said=$(stat -c '%u %a' -- "$path" 2>/dev/null) || said=""
     if [ "$have" = "$want" ] && [ "$said" = "0 $mode" ]; then
       CONNECTOR_KEPT+=("$path")
+      [ "$ours" = 1 ] || CONNECTOR_ADOPTED+=("$path")
       [ "$ours" = 1 ] || [ "${path%/*}" != "$CONNECTOR_BIN" ] || alone+=("$path")
     elif [ "$ours" = 1 ]; then
       CONNECTOR_LAY+=("$path")
@@ -135,6 +137,21 @@ connector_plan() {
   done <<<"$1"
 }
 
+# **connectors_adopted_said**: a file that stood already goes into the record with
+# the others, so an update replaces it and a take-down removes it, though this
+# stack did not lay it. Said when the record is written, one line, never first
+# at the take-down.
+connectors_adopted_said() {
+  [ ${#CONNECTOR_ADOPTED[@]} -eq 0 ] \
+    || printf '   these stood already, and are the stack'"'"'s from now on, so a take-down removes them: %s\n' "${CONNECTOR_ADOPTED[*]}"
+}
+
+# **connectors_running**: each agent's connector that runs, one name a line.
+connectors_running() {
+  systemctl list-units --state=active --no-legend --plain \
+    'weaver-web-gate-con@*.service' 'weaver-web-admin-con@*.service' 2>/dev/null | awk '{print $1}'
+}
+
 # **lay_connectors FROM UNITS PATH...**: lays each PATH, root's, a program 0755
 # and a unit 0644. Each is written beside its name and renamed over it, so a
 # name never holds half a file and a program that runs keeps its own.
@@ -160,9 +177,9 @@ lay_connectors() {
 # must still run after a settle** (admin_settled, deploy/admin-service.sh): a
 # program that exits at once is a refused step.
 restart_connectors() {
-  local -a ran=() units=('weaver-web-gate-con@*.service' 'weaver-web-admin-con@*.service')
-  mapfile -t ran < <(systemctl list-units --state=active --no-legend --plain "${units[@]}" 2>/dev/null | awk '{print $1}')
-  sudo systemctl try-restart "${units[@]}" || return 1
+  local -a ran=()
+  mapfile -t ran < <(connectors_running)
+  sudo systemctl try-restart 'weaver-web-gate-con@*.service' 'weaver-web-admin-con@*.service' || return 1
   [ ${#ran[@]} -eq 0 ] || admin_settled "${ran[@]}"
 }
 

@@ -7863,7 +7863,7 @@ esac
         step = "\n".join(lines[lines.index('say "stack record"'):
                                 lines.index('sudo install -d -o root -g root -m 0755 "$ADMIN_BASE"')])
         # The step lays the connectors too, which has tests of its own: none here.
-        stand_in = ('set -euo pipefail\nsay() { :; }\nplan() { :; }\nCONNECTOR_LAY=()\nconnectors_stand() { :; }\n'
+        stand_in = ('set -euo pipefail\nsay() { :; }\nplan() { :; }\nCONNECTOR_LAY=()\nconnectors_stand() { :; }\nconnectors_adopted_said() { :; }\n'
                     'sudo() { if [ "$1" = install ]; then shift; local a=(); while [ $# -gt 0 ]; do '
                     'case $1 in -o|-g) shift 2 ;; *) a+=("$1"); shift ;; esac; done; install "${a[@]}"; '
                     'else "$@"; fi; }\n')
@@ -9863,6 +9863,12 @@ esac
         result = self.install_carry(carried, sha, "--install")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(f"{paths['gate-con']} stands already and is the same: left as it is", result.stdout)
+        # Said once, where the record is written, so no one learns it at the
+        # take-down. Perturbation: drop the line from the install.
+        line = ("these stood already, and are the stack's from now on, so a take-down removes them: "
+                f"{paths['gate-con']} {paths['admin-con']}\n")
+        self.assertEqual(result.stdout.count(line), 1, result.stdout)
+        self.assertLess(result.stdout.index("== stack record"), result.stdout.index(line))
         self.assertEqual({n: paths[n].stat().st_ino for n in CONNECTORS}, stood)
         self.assertEqual((self.run_stack / "connectors").read_text(), self.connector_record())
 
@@ -10294,8 +10300,19 @@ esac
         key, and its line fails."""
         result = self.library_install()
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("are the stack's from now on", result.stdout)
+        # None runs, so no chat is said to be cut.
+        self.assertNotIn("is cut for a moment", result.stdout)
         for path, body in self.connectors().items():
             self.assertEqual(path.read_bytes(), body, path)
+        self.assertEqual((self.stack / "connectors").read_text(), self.connector_record())
+        # A record that does not name them, on a box that holds the same files:
+        # they are left, and said to be the stack's from now on.
+        (self.stack / "connectors").unlink()
+        shutil.rmtree(self.root / 'target with "quotes"')
+        result = self.run_script("update-stack.sh", "--install")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.count("are the stack's from now on"), 1, result.stdout)
         self.assertEqual((self.stack / "connectors").read_text(), self.connector_record())
         shutil.rmtree(self.root / 'target with "quotes"')
         self.log.unlink()
@@ -10366,6 +10383,11 @@ esac
         self.install_connectors()
         result = self.library_install(CONNECTOR_BUILD="b", UNITS=f"{unit} loaded active running x\n")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        # Said at the plan, before anything moves.
+        line = f"--install restarts the connectors that run, so the chat of a running agent is cut for a moment: {unit}\n"
+        self.assertEqual(result.stdout.count(line), 1, result.stdout)
+        self.assertLess(result.stdout.index(line), result.stdout.index("== install\n"))
+        self.assertNotIn("are the stack's from now on", result.stdout)
         for how in ({"UNIT_STATE": f"{unit}=failed"}, {"RESTARTS_GROW": unit}):
             with self.subTest(how=how):
                 shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
