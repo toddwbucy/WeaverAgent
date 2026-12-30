@@ -160,7 +160,7 @@ library of the lock file fetched, since one of them reads the whole graph offlin
 
 ## 5. What changed since the packages came
 
-These six rules go beyond `weaver-web-Spec`, or say what it left open (#989). None changes
+These seven rules go beyond `weaver-web-Spec`, or say what it left open (#989). None changes
 a word that a connector and the server speak.
 
 1. **A dial that is not admitted reads the config and the key again before the next one**,
@@ -181,3 +181,8 @@ a word that a connector and the server speak.
 6. **An election may name every kind that the tee sends**: the trace's kinds less
    `save_point` and `admin.act`. A test reads them from the agent's source. A trace
    filter rule may name `reply.ended`, as the agent's own reading of a rule takes it.
+7. **A line of a read that does not parse, or is past its bound, is admin-con's
+   `fault`**: a loop's read, the list of the loops and the prompt's read. A read changes
+   nothing, so its outcome is known. A lost connection and a line cut short are still
+   `unknown`, and so is every such line on a verb's connection, since the verb may have
+   run.

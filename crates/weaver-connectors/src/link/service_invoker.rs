@@ -1321,7 +1321,9 @@ impl ServiceInvoker {
     /// asked or a cap outside 1 to 63 is admin-con's `fault`, and nothing of
     /// them goes on. A loop other than `default` asked of a service below 10
     /// is `not_started`. A refusal before its start is as a verb's; a drop
-    /// is `unknown`, since a read is never listed as standing.
+    /// is `unknown`, since a read is never listed as standing. A line that
+    /// does not parse, or past its bound, is `fault`: a read changes
+    /// nothing, so its outcome is known.
     pub async fn read_named_loop(
         &self,
         agent: &str,
@@ -1441,9 +1443,11 @@ impl ServiceInvoker {
                     ));
                 }
                 Err(e) => {
-                    let message = format!("{VERB}'s connection carried {e}");
+                    let message = format!(
+                        "{VERB}'s connection carried a line that cannot be read, {e}; nothing of it was carried (admin-con's fault)"
+                    );
                     self.entry("service_malformed", message.clone());
-                    return unknown(message);
+                    return Err(fault(VerbFault::FAULT, message));
                 }
             }
         }
@@ -1455,7 +1459,8 @@ impl ServiceInvoker {
     /// more than 8, out of name order, or of a loop outside the contract's
     /// shapes (`admin_service::judge_loops`) is admin-con's `fault`, and
     /// nothing of it goes on. A service below 10 is `not_started`. A refusal
-    /// before its start is as a verb's; a drop is `unknown`.
+    /// before its start is as a verb's; a drop is `unknown`, and a line that
+    /// cannot be read is `fault`, as a loop's read has them.
     pub async fn list_loops(
         &self,
         agent: &str,
@@ -1532,9 +1537,11 @@ impl ServiceInvoker {
                     );
                 }
                 Err(e) => {
-                    let message = format!("the loops ask's connection carried {e}");
+                    let message = format!(
+                        "the loops ask's connection carried a line that cannot be read, {e}; nothing of it was carried (admin-con's fault)"
+                    );
                     self.entry("service_malformed", message.clone());
-                    return unknown(message);
+                    return Err(fault(VerbFault::FAULT, message));
                 }
             }
         }
@@ -2091,7 +2098,8 @@ impl ServiceInvoker {
     /// count, a byte past it, a digest that differs, or an answer outside
     /// the contract's shapes is admin-con's `fault`, and nothing of it goes
     /// on. `none`, `unkept` and `unknown` carry no bytes. A refusal before
-    /// its start is as a verb's; a drop is `unknown`.
+    /// its start is as a verb's; a drop is `unknown`, and a line that does
+    /// not parse, or past its bound, is `fault`.
     pub async fn read_prompt(
         &self,
         agent: &str,
@@ -2230,9 +2238,11 @@ impl ServiceInvoker {
                     ));
                 }
                 Err(e) => {
-                    let message = format!("{VERB}'s connection carried {e}");
+                    let message = format!(
+                        "{VERB}'s connection carried a line that cannot be read, {e}; nothing of it was carried (admin-con's fault)"
+                    );
                     self.entry("service_malformed", message.clone());
-                    return unknown(message);
+                    return Err(fault(VerbFault::FAULT, message));
                 }
             }
         }
