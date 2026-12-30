@@ -9255,6 +9255,40 @@ fn containment_a_standing_shell_con_keeps_the_longer_wait() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
+/// **A forced leave with no save point says that the files go back**, once in
+/// `admin.log` and only where the run had a shell-con (`weaver-admin-Spec`
+/// 3.0). Perturbations: say it for every run; say nothing.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_a_forced_leave_says_that_the_files_go_back() {
+    for had_files in [true, false] {
+        let label = if had_files { "cg-back" } else { "cg-back-none" };
+        let (config, _report, base) = territory_with_one_room_file(label);
+        let (_scratch, agent) = agent_cgroup_for(&config, label, "r-1");
+        if had_files {
+            agent.make_child(containment::SHELL_CON).unwrap();
+        }
+        let open = save_points::Marker::Open { run: "r-1".into() };
+        save_points::write_marker(&config.root, Some(&open)).unwrap();
+        let left = Left {
+            save_point: None,
+            forced: true,
+            no_state: false,
+        };
+        assert_eq!(
+            conclude_answered(&config, LeaveDirected::Graceful, Some("r-1"), &left),
+            Ok(unloaded_answer())
+        );
+        let log = std::fs::read_to_string(config.territory.join("admin.log")).unwrap_or_default();
+        assert_eq!(
+            log.matches(FILES_GO_BACK).count(),
+            usize::from(had_files),
+            "{log}"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
 /// **The forced unload's sum is 352 seconds where the files are saved and
 /// 232 where not**: dial and answer, dial, leave, escalation and run end.
 /// Perturbation: give the production bounds no `files`.

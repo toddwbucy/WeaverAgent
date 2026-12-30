@@ -457,6 +457,18 @@ fn a_leave_with_no_gate_to_save_the_files_turns_forced() {
     );
     assert!(!fixture.entered(), "the run is left");
     assert!(fixture.event("save_point").is_none());
+    // The record says that it was forced and which leg was missed.
+    let unload = fixture.event("unload").expect("the unload is recorded");
+    assert_eq!(unload["payload"]["forced"], true, "{unload}");
+    assert!(
+        fixture
+            .events()
+            .iter()
+            .any(|event| event["kind"] == "refusal"
+                && event.to_string().contains("shell_con_lost")),
+        "{:?}",
+        fixture.events()
+    );
 }
 
 /// **A loss met from a stopped leave ends service at the verb**, the lowered

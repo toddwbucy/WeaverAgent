@@ -4144,6 +4144,10 @@ fn runs_shell_con(config: &ServiceConfig) -> bool {
         .is_some_and(|agent| agent.child(containment::SHELL_CON).is_ok())
 }
 
+/// What a forced leave with no save point says of an agent that had files.
+const FILES_GO_BACK: &str = "the unload was forced and took no save point; the next load goes back \
+     to the last save point, the agent's state and its files with it";
+
 /// Whether a leave of this agent may save files. The declaration may have
 /// been edited since the load, so the run that stands is asked beside it.
 fn files_elected(config: &ServiceConfig) -> bool {
@@ -4809,6 +4813,7 @@ fn conclude_answered_as(
     left: &Left,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let directed = directed.as_ended(left);
+    let held_files = runs_shell_con(config);
     // **A run no marker names concludes the record's** (6.1, ownership),
     // as the escalation's conclusion does, so this path too passes the run
     // end before it prints.
@@ -4844,6 +4849,12 @@ fn conclude_answered_as(
         record(config, verb, "refused: a Left the outcome table lacks");
         return Err(LifecycleRefusal::Malformed);
     };
+    // **The person is told that the files go back** (3.0): the answer is
+    // `Unloaded`, which does not say it.
+    if held_files && kind == conclusion::LeftKind::ForcedNotTaken {
+        diag!("weaver-admin: {FILES_GO_BACK}");
+        record(config, verb, FILES_GO_BACK);
+    }
     let outcome = match conclusion::conclude(kind) {
         conclusion::Conclusion::Settled(outcome) => outcome,
         conclusion::Conclusion::Publish {

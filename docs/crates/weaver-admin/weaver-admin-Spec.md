@@ -740,7 +740,10 @@ and the folder is gone, so in every position the coordinator loop authors the `f
 that line, closes a turn in flight `Stopped { reason: fault }`, takes no save point and
 ends service, the run unwinding to S8b. A leave under way turns forced. So does a save
 point whose files save meets the loss: `save-point` refuses `SavePointNotTaken` naming
-`files` and `shell_con_lost`, and `unload` answers as a forced leave.
+`files` and `shell_con_lost`, and `unload` answers as a forced leave. Where a forced
+leave of an agent with a shell-con took no save point, the verb says on standard error
+and in `admin.log` that the next load goes back to the last one, state and files
+together, since `Unloaded` does not say it.
 
 **(A) A graceful unload with the gate or the SPU dead turns forced from where it stands** (the operator's ruling of 2026-10-09, on #1): it skips what it cannot do, the quiesce and the drain's refusals without a gate, the wind-down without an SPU, still takes the save point, and records its outcome forced with no `forced_by`, the cause being the dead organ's as a bound's is the clock's, the graceful caller's cause kept (I2). **(B) The SPU dying with a turn in flight closes that turn failed** (same ruling): `Stopped { reason: fault }`, the SPU's `fault` recorded, the caller answered an error; later requests are refused `NoResidency`, the standing case for no model resident, through the gate's refused close "no model is resident" (`weaver-gate-world-contract` section 5), until the unload, and the run stands. An SPU already dead does not die again: a run with no model resident meets no second SPU death.
 
