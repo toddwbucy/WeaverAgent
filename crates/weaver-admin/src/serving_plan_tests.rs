@@ -414,6 +414,8 @@ fn root_plan_actual_admin_process() {
         runner_interpreter: None,
         load_bound: Duration::from_secs(10),
         models_root: Ok(None),
+        required: None,
+        driver_folder: "/nonexistent/driver".into(),
         territory: root.clone(),
         territory_fd: None,
         save_points: None,

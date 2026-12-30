@@ -61,6 +61,8 @@ fn existing_config(root: &Path, agent: String) -> ServiceConfig {
         runner_interpreter: None,
         load_bound: Duration::from_secs(30),
         models_root: Ok(None),
+        required: None,
+        driver_folder: "/nonexistent/driver".into(),
         territory_fd: Some(save_points::open_directory(&territory).unwrap()),
         save_points: Some(save_points::open_directory(&territory.join("save-points")).unwrap()),
         territory,

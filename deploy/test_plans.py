@@ -917,7 +917,10 @@ if name == 'selinuxenabled':
 if name == 'findmnt':
     # **The mount under a path** (#585), a look and not logged: FIXTURE_MOUNT
     # is "fstype|options|target", and without it a filesystem with no
-    # project quota answers.
+    # project quota answers. A mount stands at exactly a path (-M) where
+    # FIXTURE_MOUNTS_AT names it.
+    if '-M' in args:
+        sys.exit(0 if args[-1] in os.environ.get('FIXTURE_MOUNTS_AT', '').split(os.pathsep) else 1)
     fstype, options, target = os.environ.get('FIXTURE_MOUNT', 'xfs|rw,noquota|/').split('|')
     print({'FSTYPE': fstype, 'OPTIONS': options, 'TARGET': target}[args[args.index('-o') + 1]])
     sys.exit(0)
@@ -1924,6 +1927,8 @@ class PlanTests(unittest.TestCase):
                     "WEAVER_ADMIN_CONFIG": str(self.config), "CALLS": str(self.log),
                     "WEAVER_ADMIN_SERVED_BASE": str(self.config),
                     "WEAVER_STACK_RECORD": str(self.stack),
+                    # No appliance's record, so no case reads the host's.
+                    "WEAVER_APPLIANCE_RECORD": str(self.root / "appliance" / "MANIFEST"),
                     "CARGO_TARGET_DIR": str(self.root / 'target with "quotes"'),
                     "USER": "fixture-no-home", "PROBE": str(self.root / "probe"),
                     "FIXTURE_ROOT": str(self.root),
@@ -1937,7 +1942,7 @@ class PlanTests(unittest.TestCase):
                     # The settle before the units' is-active check, none here.
                     "WEAVER_ADMIN_SETTLE": "0"}
         (self.root / "run-systemd").mkdir()
-        for name in ("BASH_ENV", "UNIT_STATE", "UNIT_FAILS_AFTER", "UNIT_ACTIVATING_AFTER", "UNIT_INACTIVE_BEFORE", "BEFORE_SILENT", "UNIT_RESTARTS", "RESTARTS_GROW", "CONNECTOR_FAILS", "GROUP_WITHOUT_USER", "FIXTURE_MOUNT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "DECLARATION_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN", "RUNNER_WALL_OPEN",
+        for name in ("BASH_ENV", "UNIT_STATE", "UNIT_FAILS_AFTER", "UNIT_ACTIVATING_AFTER", "UNIT_INACTIVE_BEFORE", "BEFORE_SILENT", "UNIT_RESTARTS", "RESTARTS_GROW", "CONNECTOR_FAILS", "GROUP_WITHOUT_USER", "FIXTURE_MOUNT", "FIXTURE_MOUNTS_AT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "DECLARATION_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN", "RUNNER_WALL_OPEN",
                      "VISUDO_FAIL", "DROP_FAIL", "UUTILS_TEST", "SUDO_VERSION", "TEE_FAIL", "LOADED_AGENTS", "LOADED_LATER", "CONNECTOR_GROUPS", "UNITS", "UNITS_FAIL", "FIXTURE_ACCOUNT_UID",
                      "COLLISION_GROUP", "KEEP_ALIVE", "TRACE_GROUP_AS", "GROUP_WRITES",
                      "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED", "INSTALL_LOOP_ANSWER", "LAY_SCHEMA_ANSWER", "LAY_SCHEMA_BUSY",
@@ -3935,6 +3940,64 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         result = self.create("--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.config / "m1" / "models-root").read_text(), "/srv/weaver-models\n")
+
+    def test_required_at_load_names_both_disks_on_an_appliance_alone(self):
+        # weaver-admin-Spec-vm-environment section 1: the list follows what the
+        # machine is, not what is mounted at the moment. With no appliance
+        # record it is written empty; with the record it names both disks, and
+        # a disk that is away stops the plan and the apply before anything is
+        # made. Perturbations: write the list by what is mounted, or drop
+        # either refusal, and a case fails.
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        record = Path(self.env["WEAVER_APPLIANCE_RECORD"])
+        models = {"FIXTURE_MOUNTS_AT": "/mnt/weaver/models"}
+        state = {"FIXTURE_MOUNT": "xfs|rw,noquota|/srv/state"}
+        written = self.config / "m1" / "required-at-load"
+
+        def made(mounts):
+            self.reset_made()
+            for name in ("FIXTURE_MOUNTS_AT", "FIXTURE_MOUNT"):
+                self.env.pop(name, None)
+            self.env.update(mounts)
+            plan = self.create()
+            self.assertEqual(plan.returncode, 0, plan.stderr)
+            result = self.create("--apply")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse((self.config / "m1" / "driver-folder").exists())
+            return plan.stdout, written.read_text()
+
+        plan, listed = made({**models, **state})
+        self.assertIn("required at load  nothing:", plan)
+        self.assertEqual(listed, "")
+
+        record.parent.mkdir()
+        record.write_text("the record\n")
+        plan, listed = made({**models, **state})
+        self.assertIn("required at load  models_disk /mnt/weaver/models\n", plan)
+        self.assertIn("required at load  state_disk /srv/state\n", plan)
+        self.assertEqual(listed, "models_disk /mnt/weaver/models\nstate_disk /srv/state\n")
+
+        away = (
+            (state, "nothing is mounted at the models folder /mnt/weaver/models"),
+            (models, "but the system disk"),
+        )
+        for mounts, words in away:
+            for mode in ((), ("--apply",)):
+                with self.subTest(mounts=mounts, mode=mode):
+                    self.reset_made()
+                    for name in ("FIXTURE_MOUNTS_AT", "FIXTURE_MOUNT"):
+                        self.env.pop(name, None)
+                    self.env.update(mounts)
+                    self.log.write_text("")
+                    result = self.create(*mode)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("REFUSED:", result.stderr)
+                    self.assertIn(words, result.stderr)
+                    self.assertIn("run this again", result.stderr)
+                    self.assertFalse((self.config / "m1").exists())
+                    making = {"useradd", "groupadd", "tee", "install", "mkdir"}
+                    self.assertFalse(
+                        [c for c in self.calls() if making & {Path(str(w)).name for w in c}], self.calls())
 
     def test_gate_cons_instance_waits_for_weaver_webs_template(self):
         # The planning seat's note of 2026-12-01: where Weaver Web's `.path`

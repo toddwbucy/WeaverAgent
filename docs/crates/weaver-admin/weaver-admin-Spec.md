@@ -6072,7 +6072,12 @@ resolves. **`check-model` alone judges it**, on the planning seat's ruling of
 2026-12-12: the root's read keeps the file's text, an empty file, a file that does not
 read or a value out of the rules refuses `check-model` `ConfigInvalid` naming no field,
 and every other verb, an unload and a forced unload among them, reads on, since no other
-verb reads beneath it. And `gate-con-binary`, `gate-con-config` and `gate-con-key`, all
+verb reads beneath it. And `required-at-load`, the disks that the agent waits for, which
+`deploy/create-agent.sh` writes, and `driver-folder`, the folder where the card's driver
+is looked for, `/proc/driver/nvidia` where no file stands, which no script of this
+repository writes for an agent that is to be kept (both in
+`weaver-admin-Spec-vm-environment` section 1). And `gate-con-binary`,
+`gate-con-config` and `gate-con-key`, all
 three or none, per section 4 (gate-con's enrollment), read by `gate-request` and
 `gate-adopt` alone, the `state-store-socket` key having retired with the service engine.
 **A root holding a key of an older layout refuses by its name**, for every verb, the

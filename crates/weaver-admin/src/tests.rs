@@ -797,6 +797,7 @@ fn a_root_holding_a_retired_key_refuses_by_its_name() {
                     access: gid,
                     state: gid
                 }),
+                true,
                 true
             )
             .err(),
@@ -1171,7 +1172,7 @@ fn every_key_of_the_root_is_closed() {
 fn a_malformed_name_refuses_before_the_base_is_read() {
     for bad in [".", "..", "a/b", "../alpha", "", "al pha"] {
         assert_eq!(
-            load_service_config(&AgentName(bad.into()), false).err(),
+            load_service_config(&AgentName(bad.into()), false, true).err(),
             Some(LifecycleRefusal::NoSuchAgent),
             "{bad:?}"
         );
@@ -1437,6 +1438,8 @@ fn unread_config() -> ServiceConfig {
         runner_interpreter: None,
         load_bound: DEFAULT_LOAD_BOUND,
         models_root: Ok(None),
+        required: None,
+        driver_folder: "/nonexistent/driver".into(),
         territory: PathBuf::from("/nonexistent/territory"),
         territory_fd: None,
         save_points: None,
@@ -3705,11 +3708,11 @@ fn a_force_ends_the_run_where_the_territory_does_not_judge() {
         state: mine,
     };
     assert_eq!(
-        load_service_config_judged(&base, "alpha", me, Some(groups), false).err(),
+        load_service_config_judged(&base, "alpha", me, Some(groups), false, true).err(),
         Some(LifecycleRefusal::BoundaryUnverified),
         "every other verb refuses the drifted territory"
     );
-    let mut config = load_service_config_judged(&base, "alpha", me, Some(groups), true)
+    let mut config = load_service_config_judged(&base, "alpha", me, Some(groups), true, true)
         .expect("the force's configuration stands");
     assert!(config.territory_unjudged);
     config.coordination_root = base.join("coordination");
@@ -3749,7 +3752,7 @@ fn a_force_ends_the_run_where_the_territory_does_not_judge() {
     );
     // Without its groups the force still stands.
     assert!(
-        load_service_config_judged(&base, "alpha", me, None, true)
+        load_service_config_judged(&base, "alpha", me, None, true, true)
             .expect("stands")
             .territory_unjudged
     );
@@ -5210,7 +5213,7 @@ fn a_reserved_suffix_refuses() {
     ] {
         assert!(!well_formed(reserved), "{reserved}");
         assert_eq!(
-            load_service_config(&AgentName(reserved.into()), false).err(),
+            load_service_config(&AgentName(reserved.into()), false, true).err(),
             Some(LifecycleRefusal::NoSuchAgent),
             "{reserved}"
         );
@@ -5234,7 +5237,7 @@ fn a_box_account_name_refuses() {
     for reserved in ["gatecon", "admincon"] {
         assert!(!well_formed(reserved), "{reserved}");
         assert_eq!(
-            load_service_config(&AgentName(reserved.into()), false).err(),
+            load_service_config(&AgentName(reserved.into()), false, true).err(),
             Some(LifecycleRefusal::NoSuchAgent),
             "{reserved}"
         );
@@ -5255,7 +5258,7 @@ fn a_name_beside_the_config_bases_refuses() {
     for reserved in ["admin", "adminx", "admin-1", "admin_x", "stack"] {
         assert!(!well_formed(reserved), "{reserved}");
         assert_eq!(
-            load_service_config(&AgentName(reserved.into()), false).err(),
+            load_service_config(&AgentName(reserved.into()), false, true).err(),
             Some(LifecycleRefusal::NoSuchAgent),
             "{reserved}"
         );
@@ -8176,6 +8179,16 @@ fn both_grants() -> (weaver_types::ShellGrant, weaver_types::RunnerGrant) {
     (shell, runner)
 }
 
+/// A driver's folder of the test's own with one card, named by the
+/// configuration as a root's `driver-folder` names one, so a whole start asks
+/// nothing of the machine's.
+pub(crate) fn stand_in_driver(config: &mut ServiceConfig, base: &std::path::Path) {
+    let driver = base.join("nvidia");
+    std::fs::create_dir_all(driver.join("gpus/0")).unwrap();
+    std::fs::write(driver.join("version"), "stand-in\n").unwrap();
+    config.driver_folder = driver;
+}
+
 /// **`validate` answers the text of the tools its inventory grants**
 /// (`weaver-admin-Spec` section 3, the operator's ruling of 2026-12-25): the
 /// floor's text of the very grants a load's enter would carry, with this
@@ -9138,4 +9151,178 @@ fn the_runners_stand_sets_its_quota_before_it_opens_its_cgroup() {
         )),
         "the quota is set before the cgroup is opened"
     );
+}
+
+/// **`required-at-load` refuses every verb where it stands and does not read
+/// or parse, naming the key**, and `driver-folder` is read as the other
+/// optional paths are. Perturbations: read a failing file as absent, or keep a
+/// relative `driver-folder`, and a row fails.
+#[test]
+fn the_required_list_and_the_drivers_folder_are_read() {
+    let root = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-required-{}", std::process::id())),
+    );
+    let _ = std::fs::remove_dir_all(&root);
+    write_root(&root);
+    let read = || load_service_config_from(&root, "alpha");
+    let config = read().unwrap();
+    assert_eq!(config.required, None);
+    assert_eq!(config.driver_folder, PathBuf::from("/proc/driver/nvidia"));
+    let file = root.join("required-at-load");
+    std::fs::write(&file, "").unwrap();
+    assert_eq!(read().unwrap().required, Some(ready::Disks::default()));
+    std::fs::write(&file, "state_disk /s\nmodels_disk /m\n").unwrap();
+    assert_eq!(
+        read().unwrap().required,
+        Some(ready::Disks {
+            state: Some("/s".into()),
+            models: Some("/m".into()),
+        })
+    );
+    let refused = |what: &str| {
+        let failure = read().err().unwrap_or_default();
+        assert!(failure.contains("required-at-load"), "{what}: {failure:?}");
+    };
+    for text in [
+        "cards nvidia\n",
+        "state_disk /s\nstate_disk /s\n",
+        "models_disk m\n",
+    ] {
+        std::fs::write(&file, text).unwrap();
+        refused(text);
+    }
+    std::fs::write(&file, [0xff, 0xfe, 0x00]).unwrap();
+    refused("not UTF-8");
+    std::fs::remove_file(&file).unwrap();
+    std::fs::create_dir(&file).unwrap();
+    refused("a directory");
+    std::fs::remove_dir(&file).unwrap();
+
+    std::fs::write(root.join("driver-folder"), "/var/lib/stand-in\n").unwrap();
+    assert_eq!(
+        read().unwrap().driver_folder,
+        PathBuf::from("/var/lib/stand-in")
+    );
+    std::fs::write(root.join("driver-folder"), "stand-in\n").unwrap();
+    assert!(read().err().unwrap_or_default().contains("driver-folder"));
+}
+
+/// **The state disk is asked before the territory is judged**, and not of
+/// `show`, `unload` or `force-unload`. The root's files are judged closed, the
+/// list among them. Perturbations: judge the territory first and the answer is
+/// `boundary_unverified`; drop a verb from the three and its row fails.
+#[test]
+fn the_state_disk_is_asked_before_the_territory() {
+    use std::os::unix::fs::PermissionsExt;
+    let base = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-state-disk-{}", std::process::id())),
+    );
+    let _ = std::fs::remove_dir_all(&base);
+    let root = base.join("alpha");
+    let territory = write_root(&root);
+    let away = base.join("away");
+    std::fs::create_dir(&away).unwrap();
+    std::fs::set_permissions(&away, std::fs::Permissions::from_mode(0o755)).unwrap();
+    std::fs::write(
+        root.join("required-at-load"),
+        format!("state_disk {}\n", away.display()),
+    )
+    .unwrap();
+    std::fs::remove_dir_all(&territory).unwrap();
+    let me = nix::unistd::getuid().as_raw();
+    let groups = TerritoryGroups {
+        access: nix::unistd::getegid().as_raw(),
+        state: nix::unistd::getegid().as_raw(),
+    };
+    let load =
+        |asked| load_service_config_judged(&base, "alpha", me, Some(groups), false, asked).err();
+    assert_eq!(
+        load(true),
+        Some(LifecycleRefusal::NotReady {
+            missing: weaver_types::NotReadyPart::StateDisk,
+            needed: None,
+            found: None,
+        })
+    );
+    assert_eq!(load(false), Some(LifecycleRefusal::BoundaryUnverified));
+    std::fs::set_permissions(
+        root.join("required-at-load"),
+        std::fs::Permissions::from_mode(0o664),
+    )
+    .unwrap();
+    assert_eq!(load(true), Some(LifecycleRefusal::BoundaryUnverified));
+
+    let agent = || AgentName("alpha".into());
+    assert!(!asks_state_disk(&surface::Request::Show(agent())));
+    assert!(!asks_state_disk(&surface::Request::Unload(agent())));
+    assert!(!asks_state_disk(&surface::Request::ForceUnload(agent())));
+    assert!(asks_state_disk(&surface::Request::Load(agent())));
+    assert!(asks_state_disk(&surface::Request::Validate(agent())));
+    assert!(asks_state_disk(&surface::Request::Stop(agent())));
+}
+
+/// **A start asks for the disk, the driver and the cards, and `validate` for
+/// the disk alone**, since it starts no model and answers on a machine with no
+/// card just now. A root with no list says once that no mounts were asked for,
+/// and an empty list says nothing. Perturbations: put the cards' judgment into
+/// `validate`, and its rows with the driver away fail; drop either call, and a
+/// row goes on past what is missing; ask a start for the cards first, and it
+/// answers `driver` for the disk; say the line for an empty list, and the count
+/// is wrong.
+#[test]
+fn a_start_asks_for_the_card_and_validate_for_the_disk_alone() {
+    let (mut config, base) = log_config("not-ready");
+    std::fs::create_dir_all(config.run_directory()).unwrap();
+    let agent = AgentName("alpha".into());
+    let queue =
+        || TEST_INVENTORIES.with(|queued| *queued.borrow_mut() = vec![serving_with(None, None)]);
+    let said = |config: &ServiceConfig| {
+        std::fs::read_to_string(config.admin_log())
+            .unwrap_or_default()
+            .matches("no mounts were asked for")
+            .count()
+    };
+    let missing = |missing, counts: Option<(u32, u32)>| {
+        Some(LifecycleRefusal::NotReady {
+            missing,
+            needed: counts.map(|(needed, _)| needed),
+            found: counts.map(|(_, found)| found),
+        })
+    };
+    let validated = |config: &ServiceConfig| {
+        queue();
+        validate(config, &agent).err()
+    };
+    let loaded = |config: &ServiceConfig| {
+        queue();
+        load(config, &agent).err()
+    };
+    config.driver_folder = base.join("nvidia");
+
+    assert_eq!(validated(&config), None);
+    assert_eq!(said(&config), 1);
+    assert_eq!(
+        loaded(&config),
+        missing(weaver_types::NotReadyPart::Driver, None)
+    );
+    assert_eq!(said(&config), 2);
+
+    config.required = Some(ready::Disks::default());
+    std::fs::create_dir_all(&config.driver_folder).unwrap();
+    std::fs::write(config.driver_folder.join("version"), "").unwrap();
+    assert_eq!(validated(&config), None);
+    assert_eq!(
+        loaded(&config),
+        missing(weaver_types::NotReadyPart::Card, Some((1, 0)))
+    );
+    assert_eq!(said(&config), 2);
+
+    std::fs::remove_file(config.driver_folder.join("version")).unwrap();
+    config.required = Some(ready::Disks {
+        state: None,
+        models: Some(base.join("models")),
+    });
+    let disk = missing(weaver_types::NotReadyPart::ModelsDisk, None);
+    assert_eq!(validated(&config), disk);
+    assert_eq!(loaded(&config), disk);
 }
