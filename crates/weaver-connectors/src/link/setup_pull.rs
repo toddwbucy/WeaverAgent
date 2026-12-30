@@ -498,6 +498,83 @@ pub(crate) fn make_in(cache: &Cache) -> Make {
     }
 }
 
+/// **The folders that stand already, opened to readers** (Spec 8.3): each
+/// folder below the place on the way to a blob or to one of its paths gets
+/// read and search for all where it lacks them, so the agent's account reads
+/// under a folder an earlier run made under a tight umask. No folder loses a
+/// bit, and the place itself is the operator's and is not changed. Each is
+/// opened in its parent's descriptor without following a link. The walk ends
+/// at a name that is missing or is no folder, which the transfer's own steps
+/// judge. A folder whose mode cannot be set is the error, named below the
+/// place.
+pub(crate) fn open_to_readers(cache: &Cache, root: &Dir, blobs: &[Blob]) -> Result<(), String> {
+    for blob in blobs {
+        if let Ok(rel) = blobs_rel(cache, blob) {
+            open_along(cache, root, &rel)?;
+        }
+        for wanted in &blob.paths {
+            if let Ok(place) = cache.snapshot(&blob.repository, &wanted.commit, &wanted.in_snapshot)
+                && let Ok((folder, _)) = snapshot_rel(cache, &place)
+            {
+                open_along(cache, root, &folder)?;
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Each folder of `rel` below `root` that stands, opened to readers.
+fn open_along(cache: &Cache, root: &Dir, rel: &Path) -> Result<(), String> {
+    use std::os::unix::fs::PermissionsExt;
+    let Ok(mut at) = root.try_clone() else {
+        return Ok(());
+    };
+    let mut walked = std::path::PathBuf::new();
+    for component in rel.components() {
+        let Some(name) = component.as_os_str().to_str() else {
+            break;
+        };
+        walked.push(name);
+        let Ok(folder) = at.open(name, libc::O_PATH | libc::O_DIRECTORY, 0) else {
+            break;
+        };
+        let set = folder.metadata().and_then(|meta| {
+            let mode = meta.permissions().mode() & 0o7777;
+            if mode & 0o055 == 0o055 {
+                return Ok(());
+            }
+            #[cfg(test)]
+            if MODES_FAIL
+                .lock()
+                .unwrap()
+                .contains(&cache.root().join(&walked))
+            {
+                return Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied));
+            }
+            #[cfg(not(test))]
+            let _ = cache;
+            crate::link::dir_at::set_mode(&folder, mode | 0o055)
+        });
+        set.map_err(|e| {
+            format!(
+                "the folder {} in the models place cannot be given read and search for all: {e}",
+                walked.display()
+            )
+        })?;
+        let Ok(next) = Dir::of(&folder) else {
+            break;
+        };
+        at = next;
+    }
+    Ok(())
+}
+
+/// The folders whose mode a test makes `open_along` fail to set, since a
+/// test makes no folder of another account's.
+#[cfg(test)]
+pub(crate) static MODES_FAIL: std::sync::Mutex<Vec<std::path::PathBuf>> =
+    std::sync::Mutex::new(Vec::new());
+
 /// A blob's partial's name in its blobs folder, the cache's own.
 fn partial_name(blob: &Blob) -> String {
     format!("{}{}", blob.name, crate::hugging_face::cache::INCOMPLETE)
