@@ -2450,7 +2450,9 @@ fn series_read(
             Ok(_) | Err(mpsc::TryRecvError::Disconnected) => return Came::Closed,
             Err(mpsc::TryRecvError::Empty) => {}
         }
-        if Instant::now() >= by {
+        // One read never outlasts the bound, or bytes past it would be taken.
+        let left = by.saturating_duration_since(Instant::now());
+        if left.is_zero() {
             return Came::Late;
         }
         let room = match wanted {
@@ -2459,7 +2461,7 @@ fn series_read(
         };
         let mut chunk = vec![0_u8; room];
         if stream
-            .set_read_timeout(Some(Duration::from_millis(20)))
+            .set_read_timeout(Some(left.min(Duration::from_millis(20))))
             .is_err()
         {
             return Came::Closed;

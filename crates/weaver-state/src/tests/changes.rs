@@ -754,9 +754,12 @@ fn an_earlier_runs_lines_that_cannot_stand_refuse_the_load() {
     let mut store = tool_store();
     stood(&mut store);
     let mut bad = custody(&mut store, &room, lineage(&held));
+    let before = holdings(bad.store);
     drain(&mut bad, &handed(&["{}".into(), more[0].clone()]));
     refused(&mut bad, "no line of the tee's");
     assert_eq!(bad.landing, 0, "the rest is read and not landed");
+    assert!(bad.landed.is_none());
+    assert_eq!(holdings(bad.store), before, "the rest changes nothing");
 
     let mut inner = tool_store();
     stood(&mut inner);

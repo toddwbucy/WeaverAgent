@@ -1141,11 +1141,12 @@ async fn control(
         {
             let ask: serde_json::Value = serde_json::from_slice(&line).unwrap_or_default();
             let length = ask["frame"]["length"].as_u64().unwrap_or(0);
-            let mut bytes = vec![0u8; length as usize];
-            let read = read.read_exact(&mut bytes).await;
-            if read.is_err()
+            // Judged before a byte of it is held or waited for.
+            let within = (1..=262_144).contains(&length);
+            let mut bytes = vec![0u8; if within { length as usize } else { 0 }];
+            if !within
+                || read.read_exact(&mut bytes).await.is_err()
                 || ask["frame"]["n"] != n
-                || !(1..=262_144).contains(&length)
                 || ask["frame"]["sha256"] != admin_service::sha256_hex(&bytes)
             {
                 say(

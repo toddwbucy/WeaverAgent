@@ -187,7 +187,12 @@ async fn a_service_of_version_12_is_opened_at_11() {
         asked
     });
     let invoker = ServiceInvoker::new(&socket, AGENT, SOON);
-    let _ = tokio::time::timeout(SOON, invoker.grants()).await;
-    assert_eq!(served.await.unwrap(), [13, 11]);
+    let _ = tokio::time::timeout(SOON, invoker.grants())
+        .await
+        .expect("the opening ends");
+    let asked = tokio::time::timeout(SOON, served)
+        .await
+        .expect("both openings came");
+    assert_eq!(asked.unwrap(), [13, 11]);
     assert_eq!(invoker.version(), Some(11));
 }
