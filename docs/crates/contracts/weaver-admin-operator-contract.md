@@ -1560,7 +1560,7 @@ the M events.
 | K2 | C: `run` | K6 |
 | K2 | C: `trace_full` on a connection of version 11 or later, of its shape (section 8.5.4) | K2, `trace_full` answered at once, or `refused` `agent_unknown`, `buffer_refused` or `buffer_full`. No run of the agent's makes it wait. It is `refused` `busy` in one case, a change of `on_full` from the intake of a series' run to that run's `end` |
 | K2 | C: an unknown ask | K2, `refused` `ask_unknown` |
-| K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape, a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape, a `set_conversation` whose `channel` or `conversation` is of another shape, an `install_series` of version 12 or later whose `frames`, `bytes` or `entries` is of another shape or out of its range, an `install_loop`, a `loop` or a `remove_loop` of version 10 or later whose `name` or `max_decodes` is of another shape, an ask of version 9 or later that section 8.2 names whose line names a member twice, a principal of another shape, or a `trace_full` with a member other than `on_full` and `buffer` or an `on_full` other than `hold` or `mark_gap` (section 8.5.4) | K9, `refused` `ask_malformed` |
+| K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape, a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape, a `set_conversation` whose `channel` or `conversation` is of another shape, an `install_series` of version 12 or later whose `frames`, `bytes` or `entries` is of another shape or out of its range, an `install_loop`, a `loop` or a `remove_loop` of version 10 or later whose `name` or `max_decodes` is of another shape, an ask at any version whose line names a member twice, a principal of another shape, or a `trace_full` with a member other than `on_full` and `buffer` or an `on_full` other than `hold` or `mark_gap` (section 8.5.4) | K9, `refused` `ask_malformed` |
 | K2 | C: close | K9 |
 | K3 | V: the grants of the version opened read | K2, `grants` naming the granted lines |
 | K3 | V: a read fails, or 10 seconds pass | K2, `refused` `grants_unread` |
@@ -1660,6 +1660,10 @@ connector names a save point with version 4's `restore_named`.
 (section 8.5.4), since the setting is the agent's and not the connection's. A connector
 of version 11 meets it only beside a series run at a root shell, or one asked on another
 connector's connection.
+
+**A fourth exception, a member named twice.** An ask whose line names a member twice in
+any object is `ask_malformed` at every version (#833). Before, an ask of version 8 or
+below was read with one of the two values, and nothing said which.
 
 **The invariants.**
 
@@ -1955,7 +1959,8 @@ of the connector account's, and can:
 - on a log connection, send scripted lines with their flag, markers, and `log_behind`,
   let the newest log connection replace the older when it opens, and close.
 - speak version 1 alone, refusing a later opening `version_unknown`, or version 2, 3, 4,
-  5, 6, 7, 8, 9, 10, 11 or 12, refusing an opening above the version it is set to. At
+  5, 6, 7, 8, 9, 10, 11, 12 or 13, refusing an opening above the version it is set to, and
+  at 13 also one of 12 where the service it stands for speaks no 12 (section 8.21). At
   version 2 it answers the ten grants, and at version 2 or later an `install_loop` with
   `started` and a configured object, recording the bytes it took. It answers a `loop`
   with a configured frame, `none`, a refusal or a `fault`. It refuses either
@@ -2024,6 +2029,12 @@ of the connector account's, and can:
   late, `ask_malformed` and closes, and where the test asks ends a series before its
   last frame with `fault` and a close. On a connection below version 12 it answers the
   ask `ask_unknown` (section 8.20).
+- at version 13, answer the twenty-four grants. It answers a `replay` with `started`, a
+  `fed` for each frame it takes, recording the ask, each frame's line and its bytes, and
+  a configured `Replaying` or refusal as the final line. Where the test asks it answers
+  after a frame that is not the last, as a root program that refuses early does, or
+  ends the connection there. On a connection below version 13 it answers the ask
+  `ask_unknown` (section 8.21).
 
 It reaches no agent and no privileged program.
 

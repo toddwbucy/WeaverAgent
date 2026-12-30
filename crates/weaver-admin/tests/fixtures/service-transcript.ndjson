@@ -234,6 +234,8 @@
 {"case":"control at version 13","from":"service","line":"{\"open\":{\"version\":13,\"instance\":\"0123456789abcdef\"}}"}
 {"case":"grants at version 13","from":"connector","line":"{\"grants\":{}}"}
 {"case":"grants at version 13","from":"service","line":"{\"grants\":{\"verbs\":[\"show\",\"load\",\"unload\",\"replay\"]}}"}
+{"case":"run at version 13","from":"connector","line":"{\"run\":{}}"}
+{"case":"run at version 13","from":"service","line":"{\"run\":{\"instance\":\"0123456789abcdef\",\"standing\":[],\"ended\":{\"ran\":{\"run\":\"000000000000001d\",\"verb\":\"remove-loop\",\"started_ms\":1795651200000,\"elapsed_ms\":1840,\"exit_code\":0,\"answer\":{\"kind\":\"no_loop\"},\"stderr\":\"\",\"stderr_cut\":false}}}}"}
 {"case":"replay","from":"connector","line":"{\"replay\":{\"source\":{\"session\":\"s-a1\",\"run\":\"2026-12-30T04:19:02.113Z-a1-0123456789abcdef\",\"through\":1},\"session\":\"s-a1.replay-1\",\"go_on\":null,\"elect\":{\"readout\":false,\"surprisal\":true,\"field\":4},\"frames\":2,\"bytes\":26,\"sha256\":\"7336363957c7471cb9bdbf6c0c3ed32f0ee93cb5f0007c7ee0156b241a0ac209\",\"principal\":{\"kind\":\"server\"}}}"}
 {"case":"replay","from":"service","line":"{\"started\":{\"run\":\"000000000000001e\"}}"}
 {"case":"replay","from":"connector","line":"{\"frame\":{\"n\":1,\"length\":19,\"sha256\":\"0d14895441582edeac0087c2e9f2de09b5d9e45b0b22d762b5df6774db9a3dc6\"}}"}

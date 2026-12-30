@@ -90,6 +90,8 @@ pub(super) fn transcript(fx: &Fixture, r: &mut Recorder) {
     fx.put("granted", "show\nload\nunload\nreplay\n");
     r.ask("grants at version 13", &mut c, r#"{"grants":{}}"#);
     r.answer("grants at version 13", &mut c);
+    r.ask("run at version 13", &mut c, RUN_ASK);
+    r.answer("run at version 13", &mut c);
     let source = format!(r#"{{"session":"s-a1","run":"{RUN}","through":1}}"#);
     let run = "2026-12-30T05:02:41.870Z-a1-fedcba9876543210-replay";
     let mut replayed = |case: &str, members: &str, frames: &[&[u8]], answer: &str, code: u8| {
