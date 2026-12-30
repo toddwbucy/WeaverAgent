@@ -243,6 +243,10 @@ from before #50, then removes what the list names in the order below, removes a 
 left empty, and prints what remains. After it, `getent passwd | grep weaver-` and
 `ls /opt/weaver` should show nothing but `models`.
 
+Where systemd manages the box and does not answer for the `weaver-worker@` units of a box
+from before #50, the plan says they could not be read, and `--archive` and `--purge` stop
+before anything goes, root's record of a purge already begun kept.
+
 **The order** (#140):
 
 1. The config roots. Each root is withdrawn whole by one rename to a name no discovery

@@ -21817,7 +21817,7 @@ class PurgeRecordTests(unittest.TestCase):
         return box
 
     def run_purge(self, box, phases=None, removals=None, failing=None, record_remove_fails=False, units=(),
-                  quota_folder=None):
+                  quota_folder=None, discover=False):
         """One `--purge` over BOX from the record's decision on: every phase,
         or the first PHASES of them in the script's own order, then a stop, or
         a stop after its REMOVALS-th `rm`, mid-phase, as an interrupt lands. A
@@ -21826,7 +21826,8 @@ class PurgeRecordTests(unittest.TestCase):
         QUOTA_FOLDER, the home quotas' own discovery over that agent folder
         and the refusal that follows it run first, as the script runs them
         before either mode acts, and the derivation keeps a listed limit only
-        where discovery found it (#585)."""
+        where discovery found it (#585). With DISCOVER, the legacy units are
+        the script's own look at the model's systemctl, not UNITS."""
         text = self.script
         cut = lambda a, b: text[text.index(a):text.index(b, text.index(a))]
         helpers = cut("RECORD_PARENT=/var/lib", "# **Everything under DEST is read as the operator**")
@@ -21871,12 +21872,14 @@ class PurgeRecordTests(unittest.TestCase):
                    + f"PURGE_LIST={shlex.quote(str(box / 'PURGE-LIST'))}\nPURGE_ACTED=$(mktemp)\n"
                    + "trap 'command rm -f -- \"$PURGE_ACTED\"' EXIT\n"
                    + 'COPY_SUM=$(sha256sum < "$PURGE_LIST" | cut -d" " -f1)\nDEST=archive\n'
-                   + f"declare -A PREFIXES=([{shlex.quote(str(box / 'opt/weaver'))}]=1)\nACTIVE_UNITS=() RUNNING=()\n"
+                   + f"declare -A PREFIXES=([{shlex.quote(str(box / 'opt/weaver'))}]=1)\nACTIVE_UNITS=() RUNNING=() UNITS_UNREAD=0\n"
                    # The roots discovery found, as it finds them on a first run.
                    + "AGENT_ROOTS=(); for r in /etc/weaver/admin*/*/; do [ -d \"$r\" ] && AGENT_ROOTS+=(\"${r%/}\"); done\n"
                    # The rules and the legacy units discovery finds, as it finds them.
                    + f"mapfile -t SUDO_RULES < <(sudo_rules {shlex.quote(str(box / 'etc/sudoers.d'))})\n"
-                   + "UNITS=(" + " ".join(shlex.quote(u) for u in units) + ")\nSLICE=weaver.slice\n"
+                   + (cut('say "units"\n', "# **Each agent's gate-con instances**") if discover
+                      else "UNITS=(" + " ".join(shlex.quote(u) for u in units) + ")\n")
+                   + "SLICE=weaver.slice\n"
                    + ("" if quota_folder is None else
                       shell_function(text, "home_projects") + shell_function(text, "plan_home_quotas")
                       + f"AGENT_FOLDERS=({shlex.quote(str(quota_folder))})\n"
@@ -22573,6 +22576,96 @@ class PurgeRecordTests(unittest.TestCase):
         self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
         self.assertIn(f"systemctl stop {socket}", self.calls(box))
         self.assert_purged(box)
+
+    def unit_box(self, listed="weaver-worker@a.service loaded inactive dead x\n"):
+        """The model box whose systemctl lists LISTED as its legacy units and
+        reads each inactive. It answers nothing while `no-manager` stands in
+        the model, and no state while `no-state` does."""
+        box = self.box()
+        (box / "model/units").write_text(listed)
+        (box / "model/systemctl").write_text(
+            '#!/bin/sh\necho "systemctl $*" >> "$MODEL/calls"\n'
+            '[ -e "$MODEL/no-manager" ] && { echo "Failed to connect to bus" >&2; exit 1; }\n'
+            'case $1 in\n'
+            '  list-units) case $2 in "weaver-worker@*") cat "$MODEL/units" ;; esac ;;\n'
+            '  is-active) [ -e "$MODEL/no-state" ] && exit 1; echo inactive ;;\n'
+            'esac\nexit 0\n')
+        return box
+
+    UNREAD = "the weaver-worker@ units could not be read from systemd"
+
+    def test_units_systemd_does_not_answer_for_stop_the_purge(self):
+        """**No answer is not no units**: where systemd manages the box and
+        cannot be reached, or lists a legacy unit and reads it no state, the
+        purge stops before anything goes, a first run writing no record and a
+        rerun keeping its own, and it finishes once systemd answers. Where
+        systemd does not manage the box, no unit can run and the purge goes
+        on. Perturbations: read a failed list as no units, take no state read
+        as stopped, or drop the purge's refusal."""
+        for flag in ("no-manager", "no-state"):
+            with self.subTest(flag=flag, run="first"):
+                box = self.unit_box()
+                (box / "model" / flag).write_text("")
+                ran = self.run_purge(box, discover=True)
+                self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+                self.assertIn(f"{self.UNREAD}, so the archive and the purge refuse", ran.stdout)
+                self.assertIn(f"{self.UNREAD} (above), so nothing is purged", ran.stderr)
+                self.assertNotIn("no weaver-worker@ units", ran.stdout)
+                self.assertTrue((box / "etc/weaver/admin/a").is_dir(), "the config root stands")
+                self.assertIn("weaver-a:x:2001:", (box / "model/passwd").read_text())
+                self.assertTrue((box / "etc/sudoers.d/.weaver-a.decommissioning").exists())
+                self.assertFalse(self.record(box).exists())
+            with self.subTest(flag=flag, run="rerun"):
+                box = self.unit_box()
+                self.assertEqual(self.run_purge(box, phases=0, discover=True).returncode, 0)
+                (box / "model" / flag).write_text("")
+                ran = self.run_purge(box, discover=True)
+                self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+                self.assertIn(self.UNREAD, ran.stderr)
+                self.assertTrue((box / "etc/weaver/admin/a").is_dir(), "the config root stands")
+                self.assertTrue(self.record(box).exists(), "root's record is kept")
+                (box / "model" / flag).unlink()
+                ran = self.run_purge(box, discover=True)
+                self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                self.assertIn("systemctl stop weaver-worker@a.service", self.calls(box))
+                self.assert_purged(box)
+        with self.subTest(case="systemd does not manage the box"):
+            box = self.unit_box()
+            (box / "run/systemd/system").rmdir()
+            (box / "model/no-manager").write_text("")
+            ran = self.run_purge(box, discover=True)
+            self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+            self.assertIn("no weaver-worker@ units", ran.stdout)
+            self.assert_purged(box)
+
+    def test_units_systemd_does_not_answer_for_stop_the_archive(self):
+        """The script's own look and the head of its archive mode, run alone.
+        Perturbation: drop the archive's refusal."""
+        text = self.script
+        look = text[text.index('say "units"\n'):text.index("# **Each agent's gate-con instances**")]
+        head = text.index('if [ "$MODE" = archive ]; then\n  [ ')
+        refusals = text[head:text.index("  ! op_has -e", head)] + "fi\n"
+        program = ("set -euo pipefail\nsay() { :; }\nplan() { printf '%s\\n' \"$*\"; }\n"
+                   "die() { printf 'REFUSED: %s\\n' \"$*\" >&2; exit 1; }\n"
+                   f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}\n"
+                   "MODE=archive RUNNING=()\n" + look + refusals + "echo ARCHIVING\n")
+        for flag in (None, "no-manager", "no-state"):
+            with self.subTest(flag=flag):
+                box = self.unit_box()
+                if flag:
+                    (box / "model" / flag).write_text("")
+                env = {**os.environ, "PATH": f"{box}/model" + os.pathsep + os.environ["PATH"],
+                       "MODEL": str(box / "model"), "WEAVER_SYSTEMD_RUN": str(box / "run/systemd/system")}
+                env.pop("BASH_ENV", None)
+                ran = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=60)
+                if flag:
+                    self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+                    self.assertIn(f"{self.UNREAD} (above), so nothing is archived", ran.stderr)
+                    self.assertNotIn("ARCHIVING", ran.stdout)
+                else:
+                    self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                    self.assertIn("weaver-worker@a.service  inactive", ran.stdout)
+                    self.assertIn("ARCHIVING", ran.stdout)
 
     def test_discovery_records_each_agents_gate_con_pair_loaded_or_enabled(self):
         """**An agent's gate-con instances are found loaded or enabled**: an

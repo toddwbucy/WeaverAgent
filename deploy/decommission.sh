@@ -30,7 +30,8 @@
 # per-agent layout runs while its run lock is held, which no unit shows, so
 # each root's own admin is asked with `show`, and an agent it names running,
 # in transition, or that it cannot answer for refuses by name. The units of the
-# layout before #50 are still checked as before.
+# layout before #50 are still checked as before, and where systemd does not
+# answer for them both refuse.
 #
 # **The territory is archived whole**: since the operator's ruling of
 # 2026-10-07 on #1 it holds the declaration, the prompt draft, the two logs and
@@ -370,14 +371,31 @@ for u in weaver-gatecon weaver-admincon weaver-admin; do
 done
 
 say "units"
-mapfile -t UNITS < <(systemctl list-units 'weaver-worker@*' --all --no-legend --plain 2>/dev/null | awk '{print $1}')
+# **No answer from systemd is not a box with no units**: systemctl prints
+# nothing where it cannot reach the manager, and a unit not read may still
+# serve. So where systemd manages the box and a look goes unanswered, the plan
+# says so, and the archive and the purge refuse.
+UNITS=()
 ACTIVE_UNITS=()
+UNITS_UNREAD=0
+if admin_systemd; then
+  if listed=$(systemctl list-units 'weaver-worker@*' --all --no-legend --plain); then
+    mapfile -t UNITS < <(printf '%s' "$listed" | awk '{print $1}')
+  else
+    UNITS_UNREAD=1
+  fi
+fi
 for u in "${UNITS[@]}"; do
-  st=$(systemctl is-active "$u" 2>/dev/null || true)
-  plan "$u  $st"
+  st=$(systemctl is-active "$u" || true)
+  [ -n "$st" ] || UNITS_UNREAD=1
+  plan "$u  ${st:-not read}"
   [ "$st" = active ] && ACTIVE_UNITS+=("$u")
 done
-[ ${#UNITS[@]} -gt 0 ] || plan "no weaver-worker@ units"
+if [ "$UNITS_UNREAD" = 1 ]; then
+  plan "the weaver-worker@ units could not be read from systemd, so the archive and the purge refuse"
+elif [ ${#UNITS[@]} -eq 0 ]; then
+  plan "no weaver-worker@ units"
+fi
 # **Each agent's gate-con instances** (weaver-admin-Spec section 4), which
 # create-agent.sh enabled from the template that the stack laid. An
 # agent has them where one is loaded or its `.path` is enabled, stopped and
@@ -1398,6 +1416,7 @@ etc_archive_keyless() {
 }
 
 if [ "$MODE" = archive ]; then
+  [ "$UNITS_UNREAD" = 0 ] || die "the weaver-worker@ units could not be read from systemd (above), so nothing is archived: one may still serve. Read systemctl list-units 'weaver-worker@*', then rerun"
   [ ${#ACTIVE_UNITS[@]} -eq 0 ] || die "units still active: ${ACTIVE_UNITS[*]}. Unload them (weaver-admin unload <agent>) or stop them, then rerun"
   [ ${#RUNNING[@]} -eq 0 ] || die "agents still run or cannot be read: ${RUNNING[*]}. Unload each (weaver-admin unload <agent>), then rerun"
   ! op_has -e "$DEST/SHA256SUMS" || die "$DEST already holds an archive; name another directory"
@@ -1926,6 +1945,7 @@ else
   purge_lines_within "$PURGE_LIST" > "$PURGE_ACTED"
   for p in "${!PREFIXES[@]}"; do printf 'prefix %s\n' "$p"; done >> "$PURGE_ACTED"
 fi
+[ "$UNITS_UNREAD" = 0 ] || die "the weaver-worker@ units could not be read from systemd (above), so nothing is purged: one may still serve. Root's record of a purge already begun is kept. Read systemctl list-units 'weaver-worker@*', then rerun the purge"
 [ ${#ACTIVE_UNITS[@]} -eq 0 ] || die "units still active: ${ACTIVE_UNITS[*]}"
 [ ${#RUNNING[@]} -eq 0 ] || die "agents still run or cannot be read: ${RUNNING[*]}"
 plan "verified"
