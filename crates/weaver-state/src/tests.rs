@@ -352,7 +352,14 @@ fn an_acknowledgement_finishes_only_on_its_number_and_digest() {
             .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
             .count()
     };
-    answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody).expect("answers");
+    answer_frame(
+        &Ask::Snapshot {
+            ordinal: 1,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect("answers");
     let digest = custody.pending.as_ref().expect("pending").digest.clone();
     let misnumbered = answer_frame(
         &Ask::Acknowledge {
@@ -366,7 +373,14 @@ fn an_acknowledgement_finishes_only_on_its_number_and_digest() {
         "another ask's number finishes nothing"
     );
     assert_eq!(finished(&scratch.0), 0, "no finished name was given");
-    answer_frame(&Ask::Snapshot { ordinal: 3 }, &mut custody).expect("answers");
+    answer_frame(
+        &Ask::Snapshot {
+            ordinal: 3,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect("answers");
     let digest = custody.pending.as_ref().expect("pending").digest.clone();
     answer_frame(&Ask::Acknowledge { ordinal: 3, digest }, &mut custody)
         .expect("its own number and digest finish it");
@@ -547,7 +561,14 @@ fn a_landing_the_schema_refuses_poisons_nothing() {
         custody.unlanded.is_none(),
         "the schema's refusal is no fault"
     );
-    answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody).expect("the snapshot still answers");
+    answer_frame(
+        &Ask::Snapshot {
+            ordinal: 1,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect("the snapshot still answers");
 }
 
 /// **A landing that does not land is never silent, and no save point is
@@ -588,8 +609,14 @@ fn a_landing_that_fails_refuses_every_later_snapshot() {
         keeping: None,
         landed: None,
     };
-    answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
-        .expect("before any failed landing the snapshot answers");
+    answer_frame(
+        &Ask::Snapshot {
+            ordinal: 1,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect("before any failed landing the snapshot answers");
     // The landing arrives as the harness sends it, through the drain.
     let (mut ours, _theirs) = std::os::unix::net::UnixStream::pair().expect("pair");
     let mut reader = LineReader::new(&mut ours);
@@ -602,8 +629,14 @@ fn a_landing_that_fails_refuses_every_later_snapshot() {
     let mut parking = ReplayParking::new(false);
     drain_harness_lines(&mut reader, &mut custody, &mut parking);
     assert!(custody.unlanded.is_some(), "the failed landing is held");
-    let refused = answer_frame(&Ask::Snapshot { ordinal: 2 }, &mut custody)
-        .expect_err("no snapshot over a failed landing");
+    let refused = answer_frame(
+        &Ask::Snapshot {
+            ordinal: 2,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect_err("no snapshot over a failed landing");
     assert!(
         format!("{refused:?}").contains("failed to land"),
         "{refused:?}"
@@ -691,8 +724,14 @@ fn a_part_refused_at_landing_refuses_every_later_snapshot() {
         "the refused part is held: {:?}",
         custody.unlanded
     );
-    let refused = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
-        .expect_err("no snapshot over a table installed in part");
+    let refused = answer_frame(
+        &Ask::Snapshot {
+            ordinal: 1,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect_err("no snapshot over a table installed in part");
     assert!(
         format!("{refused:?}").contains("part was refused"),
         "{refused:?}"
@@ -739,13 +778,25 @@ fn a_snapshot_past_the_bound_answers_nothing_and_leaves_no_part() {
         keeping: None,
         landed: None,
     };
-    let answered = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
-        .expect("at the standing bound the snapshot answers");
+    let answered = answer_frame(
+        &Ask::Snapshot {
+            ordinal: 1,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect("at the standing bound the snapshot answers");
     assert!(answered.contains("\"ask\":1"), "{answered}");
     assert!(custody.pending.is_some(), "a part is pending");
     custody.save_point_bound = 16;
-    let refused = answer_frame(&Ask::Snapshot { ordinal: 2 }, &mut custody)
-        .expect_err("past the bound the snapshot answers nothing");
+    let refused = answer_frame(
+        &Ask::Snapshot {
+            ordinal: 2,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect_err("past the bound the snapshot answers nothing");
     assert!(
         format!("{refused:?}").contains("past the bound of 16"),
         "{refused:?}"
@@ -790,8 +841,14 @@ fn a_snapshot_under_a_refused_schema_answers_nothing() {
         keeping: None,
         landed: None,
     };
-    let refused = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
-        .expect_err("under a refused schema the snapshot answers nothing");
+    let refused = answer_frame(
+        &Ask::Snapshot {
+            ordinal: 1,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect_err("under a refused schema the snapshot answers nothing");
     assert!(
         format!("{refused:?}").contains("the laid schema did not stand (query-refused: wipe)"),
         "{refused:?}"
@@ -851,7 +908,7 @@ fn a_save_point_under_another_search_index_is_refused() {
     let judged = |taken: &dyn Store, schema: &str, file: &str| {
         let position = taken.position().expect("reads").expect("a landing");
         let image = taken.image().expect("serializes");
-        let save_point = SavePoint::take(position, schema, file, image);
+        let save_point = SavePoint::take(position, schema, file, None, image);
         judge_save_point(&standing, "s-1", &schema_file, &save_point).map(|_| ())
     };
     let title_alone = EXAMPLE
@@ -931,7 +988,7 @@ fn a_save_point_whose_index_disagrees_is_refused() {
     let judged = |image: Vec<u8>| {
         let position = store.position().expect("reads").expect("a landing");
         let catalog = store.schema().expect("reads");
-        let save_point = SavePoint::take(position, &catalog, &schema_file, image);
+        let save_point = SavePoint::take(position, &catalog, &schema_file, None, image);
         judge_save_point(&store, "s-1", &schema_file, &save_point).map(|_| ())
     };
     assert_eq!(judged(altered), Err("image refused by the engine"));
@@ -983,8 +1040,14 @@ fn a_snapshot_over_a_run_past_the_bound_answers_nothing() {
         keeping: None,
         landed: None,
     };
-    let refused = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
-        .expect_err("a run past 128 bytes answers nothing");
+    let refused = answer_frame(
+        &Ask::Snapshot {
+            ordinal: 1,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect_err("a run past 128 bytes answers nothing");
     assert!(
         format!("{refused:?}").contains("128 printable"),
         "{refused:?}"
@@ -1475,7 +1538,13 @@ fn the_restored_answer_names_the_queries_and_no_bad_row_is_saved() {
             landed: None,
         };
         let restored = one_line_of(answer_frame(&Ask::Restored, &mut custody).expect("answers"));
-        let saved = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody);
+        let saved = answer_frame(
+            &Ask::Snapshot {
+                ordinal: 1,
+                files: None,
+            },
+            &mut custody,
+        );
         (restored, saved.map(drop).map_err(|e| format!("{e:?}")))
     };
     let ten = format!("{nine}\n{queries}");

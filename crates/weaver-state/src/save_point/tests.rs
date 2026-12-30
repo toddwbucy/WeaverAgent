@@ -9,6 +9,7 @@ fn taken(run: &str, sequence: u64, image: &[u8]) -> SavePoint {
         },
         "CREATE TABLE event (id INTEGER PRIMARY KEY)",
         NO_SCHEMA_FILE,
+        None,
         image.to_vec(),
     )
 }
@@ -62,7 +63,13 @@ fn the_corpus_holds_the_parse_equal_to_admins_judgment() {
         let bytes = std::fs::read(corpus.join(name)).expect(name);
         let parsed = SavePoint::parse(&bytes);
         match verdict {
-            "sound" => assert!(parsed.is_ok(), "{name} parses sound: {parsed:?}"),
+            // A sound file renders as it was read, whichever its version, so
+            // its digest stays the file's.
+            "sound" => assert_eq!(
+                parsed.as_ref().map(SavePoint::bytes).as_ref(),
+                Ok(&bytes),
+                "{name} parses sound and renders as read"
+            ),
             "refuses" => assert!(parsed.is_err(), "{name} refuses"),
             other => panic!("{name}: verdict {other} is not sound or refuses"),
         }
@@ -363,4 +370,60 @@ fn the_descriptor_is_probed_before_it_is_adopted() {
         "a directory at the number is refused"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **The stamp names the list of the agent's files** (`weaver-state-Spec`
+/// section 3): a save point is written in version 3 with `files`, `null`
+/// where it names none, and the list reads back; one of version 2 names
+/// none. Perturbation: leave `files` out of the stamp line, or out of what
+/// `parse` keeps.
+#[test]
+fn the_stamp_names_the_list_of_files() {
+    let named = |files: Option<String>| {
+        SavePoint::take(
+            Stamp {
+                run: "r-1".into(),
+                sequence: 41,
+                turn: 2,
+            },
+            "",
+            NO_SCHEMA_FILE,
+            files,
+            b"image".to_vec(),
+        )
+    };
+    let list = "5".repeat(64);
+    let with = named(Some(list.clone()));
+    assert!(with.header.contains("\"weaver-save-point\":3"));
+    assert!(with.header.contains(&format!("\"files\":\"{list}\"")));
+    assert_eq!(SavePoint::parse(&with.bytes()).unwrap().files, Some(list));
+    let without = named(None);
+    assert!(without.header.contains("\"files\":null"));
+    assert_eq!(SavePoint::parse(&without.bytes()).unwrap().files, None);
+    let earlier = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../weaver-types/tests/fixtures/save-points/sound.save-point"),
+    )
+    .unwrap();
+    assert_eq!(SavePoint::parse(&earlier).unwrap().files, None);
+}
+
+/// **A list's name the readers would refuse is never written** (#99, K7):
+/// no finished file is one the parse or admin's judgment refuses.
+/// Perturbation: drop `files` from `stamp_bounds`.
+#[test]
+fn a_list_name_past_the_bounds_is_never_written() {
+    let mut save_point = taken("r-1", 41, b"image");
+    save_point.files = Some("not a digest".into());
+    let dir = std::env::temp_dir().join(format!("weaver-state-files-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let room = Room::open(&dir).unwrap();
+    let refused = room.write_part(&save_point);
+    let left = std::fs::read_dir(&dir).unwrap().count();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        matches!(&refused, Err(SavePointFault::Malformed(why)) if why.contains("files")),
+        "{refused:?}"
+    );
+    assert_eq!(left, 0, "no part is left");
 }

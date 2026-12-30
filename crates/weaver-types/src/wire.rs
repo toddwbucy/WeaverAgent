@@ -416,6 +416,12 @@ pub struct SavePointReport {
     pub turn: u64,
     pub event_run: RunId,
     pub position: u64,
+    /// The sha256 of the list of the agent's files that the save point names
+    /// (`weaver-shell-con-amendment` section 4), absent where it names none.
+    /// Admin writes the manifest's from the file it reads and never from
+    /// here.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub files: Option<String>,
     /// **The prompt the save point holds**, per `weaver-admin-coordinator-contract`
     /// section 3 and the act's one exception (the planning seat's decision of
     /// 2026-12-04): the sha256 of the one turnless message the next load

@@ -372,8 +372,11 @@ ruling on issue #1, shaped by the rulings of the same day on #58, and amended on
 operator's ruling of 2026-10-06 on #1 (A3.0 item 4) to write, answer, acknowledge: the store
 initiates nothing, so a save point is taken when the coordinator loop asks, at every serving
 leave that is not forced and whose tee still stands, and on the operator's demand, and never under a diagnostic binding, per
-`weaver-coordinator-Spec` section 6. **The ask carries one member, `ask`, the
-coordinator loop's ordinal for the exchange**, counted per residency from 1 (Codex on #94,
+`weaver-coordinator-Spec` section 6. **The ask carries two members, `ask` and `files`,
+both always.** `files` is the SHA-256 of the list of the agent's files that the save point
+is to name, its format in `weaver-shell-con-amendment` section 4, as 64 lowercase hex, or
+`null`; an ask without it, or with another shape, is no ask. The custodian writes it into
+the save point's stamp. **`ask` is the coordinator loop's ordinal for the exchange**, counted per residency from 1 (Codex on #94,
 round 10), so a late answer is told from the retry's by its number: the custodian echoes it
 on the answer and on the `finished` answer, matches the acknowledgement to the part by
 number and digest both, and the coordinator loop drops an answer carrying another number and
@@ -388,10 +391,12 @@ the coordinator loop's two seconds; `restored` is awaited 120 seconds, and a par
 sections 6 and 6.1. The custodian writes the whole of its holdings with the schema they
 stand under as a part in its own room, the territory's `state/`, never overwriting one that
 stands, per `weaver-state-PRD` section
-4. The answer carries six members: `ask`, the ordinal echoed, `save-point`, the finished
+4. The answer carries seven members: `ask`, the ordinal echoed, `save-point`, the finished
 name the file will take, `run` and `sequence`, the trace position of the last distillate
-it holds, `turn`, the last turn that run's holdings carry, and `digest`, the digest of
-its bytes. **The coordinator loop then sends `acknowledge`**, the one message on this seam
+it holds, `turn`, the last turn that run's holdings carry, `digest`, the digest of
+its bytes, and `files`, as the stamp holds it. **An answer whose `files` is not what was
+asked for misses the answer leg**, and is not acknowledged. **The coordinator loop then
+sends `acknowledge`**, the one message on this seam
 that is not an ask, `{"acknowledge":{"snapshot":{"ask":N,"digest":...}}}` naming the ordinal
 and the digest it was answered, and the custodian gives the file its finished name and
 answers `{"answer":{"finished":{"ask":N,"save-point":...}}}`, on which the coordinator loop
@@ -417,9 +422,6 @@ drive** and compares its digest with the one it answered, on the operator's appr
 answered by nothing, as one that the custodian cannot honour is, so the coordinator loop
 meets a leg that did not come and the leave stops. The member says why on standard error.
 
-**Specified, not yet built:** the ask names the list of the agent's files, and the stamp
-holds it (`weaver-shell-con-amendment` SHC-5).
-
 **The `restored` ask answers what the load restored**, added 2026-10-02 on the Planner's
 ruling on #58's fourth review round, because the opener is one-way and a schema the
 member refuses would otherwise have no path to the enter. The coordinator loop sends it at
@@ -427,7 +429,8 @@ every serving or `Seeding` enter, after the opener and before it authors `load`,
 `Seeding` enter since the operator's rulings of 2026-12-11, so a named query that does not
 prove refuses an install as it refuses a load. The ask carries no
 members. The answer carries either `lineage`, the stamp of the save point the member
-restored, its digest, run, sequence and last turn, which the coordinator loop compares with
+restored, its digest, run, sequence, last turn and `files`, `null` where it names none,
+of which the coordinator loop compares the first four with
 the same four members of the enter's lineage and never with the members admin alone
 resolves, or nothing where it stood empty with
 no save point handed to it, or `refused` with a reason string, among them `schema-mismatch`

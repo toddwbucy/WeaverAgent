@@ -217,7 +217,8 @@ the table holds.
 member for a save point through `weaver-coordinator-state-contract` section 2's four legs,
 authors the `save_point` event, and answers `SavePointTaken` naming the digest, the finished
 name, the position the save point covers, the trace position of the event, its own
-run and sequence, and `prompt`, the sha256 of the prompt the run seated at its load or
+run and sequence, `files`, the list of the agent's files that the save point names
+(`weaver-shell-con-amendment` section 4), absent where it names none, and `prompt`, the sha256 of the prompt the run seated at its load or
 entered as a `Seeding` run, `null` where it held none, and absent where the save point
 holds more than one prompt message, this run's own seedings where it entered any and
 otherwise what it seated, since no one sha256 names them (the planning seat's decision

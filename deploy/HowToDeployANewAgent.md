@@ -929,7 +929,7 @@ sudo /opt/weaver/bin/weaver-admin force-unload <name> # stop the work at once, s
 under a name computed from its own bytes, `<YYYYMMDDTHHMMSSZ>-<digest>.save-point`,
 root:weaver-<name>-admin 0640, and names it on one line of `save-points.manifest`
 there, root 0644: the ordinal, the digest, the position it covers, where the trace
-names it, and how it arrived. You read both through the access group and write
+names it, how it arrived, and `files`, the list of the agent's files, where it names one. You read both through the access group and write
 neither. The next load restores the latest line of the manifest, the highest ordinal;
 where its file is gone or does not digest to its line, the load refuses rather than
 restore an older one, and `restore` names another. A file the manifest does not name is not loadable. To start
