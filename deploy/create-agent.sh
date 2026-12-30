@@ -597,6 +597,9 @@ plain_base=$(realpath -m -s -- "$ADMIN_BASE") || die "the admin base $ADMIN_BASE
 [ "$plain_base" = "$ADMIN_BASE" ] \
   || die "the admin base $ADMIN_BASE is not in its plain spelling, $plain_base: name it as $plain_base"
 STACK=${WEAVER_STACK_RECORD:-/etc/weaver/stack}
+# The record the appliance image lays (deploy/appliance/make/seal); no other
+# machine has it.
+APPLIANCE_RECORD=${WEAVER_APPLIANCE_RECORD:-/etc/weaver-appliance/MANIFEST}
 AGENT_ROOT="$ADMIN_BASE/$NAME"
 STAGE="$ADMIN_BASE/.$NAME.partial"
 # **The agent's own folder beside the admin base** (weaver-admin-Spec section
@@ -1014,6 +1017,33 @@ if [ "$RUNNER" -eq 1 ]; then
   esac
 fi
 
+# **What the agent waits for at each load** (weaver-admin-Spec-vm-environment
+# section 1), written into its root's `required-at-load`, so a load made before
+# a disk is up refuses `not_ready`. The list follows what this machine is, not
+# what happens to be mounted now: a list taken from the mounts of the moment
+# would leave out the disk that is late. On an appliance, which the image's
+# record marks, it names both disks always, and one that is away now stops the
+# run here. Elsewhere it is written empty, which asks for nothing. The driver
+# and the cards are asked from the declaration's devices and are not listed.
+REQUIRED_AT_LOAD=()
+if [ -f "$APPLIANCE_RECORD" ]; then
+  command -v findmnt >/dev/null \
+    || die "findmnt (util-linux's) is needed to see the appliance's disks, and none is on PATH"
+  # **A disk of its own is another device than the system disk's**, never
+  # merely another mount: a btrfs subvolume, as the image's `/var` is one, is
+  # mounted at every start and guards nothing. `-v` leaves the subvolume out
+  # of the source.
+  SYSTEM_DISK=$(findmnt -vn -o SOURCE --target /) || die "the disk under / cannot be read"
+  MODELS_DISK=$(findmnt -vn -o SOURCE -M "$MODELS_ROOT") || MODELS_DISK=$SYSTEM_DISK
+  [ "$MODELS_DISK" != "$SYSTEM_DISK" ] \
+    || die "no disk of its own is mounted at the models folder $MODELS_ROOT, so the agent could not load on this appliance: mount the models disk there and run this again"
+  STATE_DISK=$(findmnt -vn -o SOURCE --target "$AGENT_DIR") || die "the disk under $AGENT_DIR cannot be read"
+  [ "$STATE_DISK" != "$SYSTEM_DISK" ] \
+    || die "the agents' folder $AGENT_DIR lies on the system disk, and on this appliance it goes on the state disk: mount the state disk, write its folder (/mnt/weaver/state, where setup mounts it) into $STACK/agent-directory, and run this again"
+  STATE_MOUNT=$(findmnt -n -o TARGET --target "$AGENT_DIR") || die "the mount point under $AGENT_DIR cannot be read"
+  REQUIRED_AT_LOAD=("models_disk $MODELS_ROOT" "state_disk $STATE_MOUNT")
+fi
+
 # **account_line NAME: the account's passwd line, or nothing where it is
 # absent**; a lookup that cannot answer refuses rather than reading as absence.
 account_line() {
@@ -1372,6 +1402,11 @@ else
   plan "schema          $SCHEMA_FILE, $SCHEMA_BYTES bytes, sha256 $SCHEMA_SHA256, version $SCHEMA_VERSION, origin $SCHEMA_ORIGIN$( [ "$SCHEMA_GIVEN" -eq 3 ] || printf ' (template 1, no --schema given)' ); laid by lay-schema as the run's last step"
 fi
 plan "models root     $MODELS_ROOT$( [ -e "$STACK/models-root" ] || printf '  (the default: the stack record names none)' ); check-model reads the artifact beneath it or $PREFIX/models"
+if [ "${#REQUIRED_AT_LOAD[@]}" -eq 0 ]; then
+  plan "required at load  nothing: $APPLIANCE_RECORD does not stand, so this is no appliance; the list is written empty"
+else
+  for required in "${REQUIRED_AT_LOAD[@]}"; do plan "required at load  $required"; done
+fi
 plan "access rule     allowed-uids = [$GATECON_UID_SHOWN] ($GATECON_USER alone)"
 plan "declaration     $DECLARATION     root:$ACCESS_GROUP 0640, session $SESSION, artifact $ARTIFACT; edited with sudoedit"
 plan "decoder         devices [$DEVICES_TOML], context-capacity $CONTEXT_CAPACITY, reply-tokens $MAX_TOKENS_PER_TURN, turn-context $TURN_CONTEXT_SHOWN"
@@ -1883,6 +1918,8 @@ done
 printf '%s\n' "$HOME_DIR" | root tee "$STAGE/territory" >/dev/null
 printf '%s\n' "$OPERATOR_UID" | root tee "$STAGE/operator" >/dev/null
 printf '%s\n' "$MODELS_ROOT" | root tee "$STAGE/models-root" >/dev/null
+for required in ${REQUIRED_AT_LOAD[@]+"${REQUIRED_AT_LOAD[@]}"}; do printf '%s\n' "$required"; done \
+  | root tee "$STAGE/required-at-load" >/dev/null
 # **Gate-con's three keys, all or none** (weaver-admin-Spec section 9): the
 # binary copied above with the stack's keys, and the config's and the key's
 # paths in the part.

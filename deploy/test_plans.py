@@ -917,7 +917,19 @@ if name == 'selinuxenabled':
 if name == 'findmnt':
     # **The mount under a path** (#585), a look and not logged: FIXTURE_MOUNT
     # is "fstype|options|target", and without it a filesystem with no
-    # project quota answers.
+    # project quota answers. **FIXTURE_DISKS says what lies under each mount**,
+    # as "target=source" with a btrfs subvolume in brackets at the source's
+    # end, which -v leaves out as the real one does: -M answers for a mount at
+    # exactly that path, and --target for the nearest one above it.
+    disks = dict(d.split('=') for d in os.environ.get('FIXTURE_DISKS', '').split(os.pathsep) if d)
+    if disks:
+        at = args[-1]
+        if '-M' not in args:
+            while at not in disks: at = os.path.dirname(at)
+        if at not in disks: sys.exit(1)
+        source = disks[at].split('[')[0] if '-vn' in args else disks[at]
+        print({'SOURCE': source, 'TARGET': at}[args[args.index('-o') + 1]])
+        sys.exit(0)
     fstype, options, target = os.environ.get('FIXTURE_MOUNT', 'xfs|rw,noquota|/').split('|')
     print({'FSTYPE': fstype, 'OPTIONS': options, 'TARGET': target}[args[args.index('-o') + 1]])
     sys.exit(0)
@@ -1924,6 +1936,8 @@ class PlanTests(unittest.TestCase):
                     "WEAVER_ADMIN_CONFIG": str(self.config), "CALLS": str(self.log),
                     "WEAVER_ADMIN_SERVED_BASE": str(self.config),
                     "WEAVER_STACK_RECORD": str(self.stack),
+                    # No appliance's record, so no case reads the host's.
+                    "WEAVER_APPLIANCE_RECORD": str(self.root / "appliance" / "MANIFEST"),
                     "CARGO_TARGET_DIR": str(self.root / 'target with "quotes"'),
                     "USER": "fixture-no-home", "PROBE": str(self.root / "probe"),
                     "FIXTURE_ROOT": str(self.root),
@@ -1937,7 +1951,7 @@ class PlanTests(unittest.TestCase):
                     # The settle before the units' is-active check, none here.
                     "WEAVER_ADMIN_SETTLE": "0"}
         (self.root / "run-systemd").mkdir()
-        for name in ("BASH_ENV", "UNIT_STATE", "UNIT_FAILS_AFTER", "UNIT_ACTIVATING_AFTER", "UNIT_INACTIVE_BEFORE", "BEFORE_SILENT", "UNIT_RESTARTS", "RESTARTS_GROW", "CONNECTOR_FAILS", "GROUP_WITHOUT_USER", "FIXTURE_MOUNT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "DECLARATION_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN", "RUNNER_WALL_OPEN",
+        for name in ("BASH_ENV", "UNIT_STATE", "UNIT_FAILS_AFTER", "UNIT_ACTIVATING_AFTER", "UNIT_INACTIVE_BEFORE", "BEFORE_SILENT", "UNIT_RESTARTS", "RESTARTS_GROW", "CONNECTOR_FAILS", "GROUP_WITHOUT_USER", "FIXTURE_MOUNT", "FIXTURE_DISKS", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "DECLARATION_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN", "RUNNER_WALL_OPEN",
                      "VISUDO_FAIL", "DROP_FAIL", "UUTILS_TEST", "SUDO_VERSION", "TEE_FAIL", "LOADED_AGENTS", "LOADED_LATER", "CONNECTOR_GROUPS", "UNITS", "UNITS_FAIL", "FIXTURE_ACCOUNT_UID",
                      "COLLISION_GROUP", "KEEP_ALIVE", "TRACE_GROUP_AS", "GROUP_WRITES",
                      "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED", "INSTALL_LOOP_ANSWER", "LAY_SCHEMA_ANSWER", "LAY_SCHEMA_BUSY",
@@ -3935,6 +3949,72 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         result = self.create("--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual((self.config / "m1" / "models-root").read_text(), "/srv/weaver-models\n")
+
+    def test_required_at_load_names_both_disks_on_an_appliance_alone(self):
+        # weaver-admin-Spec-vm-environment section 1: the list follows what the
+        # machine is, not what is mounted at the moment. With no appliance
+        # record it is written empty; with the record it names both disks, and
+        # a disk that is away stops the plan and the apply before anything is
+        # made. **A subvolume of the system disk is no disk of its own**: the
+        # image mounts its /var so, and a list naming it guards nothing.
+        # Perturbations: write the list by what is mounted, drop either
+        # refusal, or keep the subvolume in either compared source, and a
+        # case fails.
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        record = Path(self.env["WEAVER_APPLIANCE_RECORD"])
+        system = "/=/dev/vda3[/root]"
+        models = "/mnt/weaver/models=/dev/vdb"
+        agents = self.root / "agents"
+        state = f"{agents}=/dev/vdc"
+        written = self.config / "m1" / "required-at-load"
+
+        def made(*disks):
+            self.reset_made()
+            self.env["FIXTURE_DISKS"] = os.pathsep.join(disks)
+            plan = self.create()
+            self.assertEqual(plan.returncode, 0, plan.stderr)
+            result = self.create("--apply")
+            self.assertEqual(result.returncode, 0, result.stderr)
+            self.assertFalse((self.config / "m1" / "driver-folder").exists())
+            return plan.stdout, written.read_text()
+
+        plan, listed = made(system, models, state)
+        self.assertIn("required at load  nothing:", plan)
+        self.assertEqual(listed, "")
+
+        record.parent.mkdir()
+        record.write_text("the record\n")
+        plan, listed = made(system, models, state)
+        self.assertIn("required at load  models_disk /mnt/weaver/models\n", plan)
+        self.assertIn(f"required at load  state_disk {agents}\n", plan)
+        self.assertEqual(listed, f"models_disk /mnt/weaver/models\nstate_disk {agents}\n")
+
+        no_models = "no disk of its own is mounted at the models folder /mnt/weaver/models"
+        no_state = f"the agents' folder {agents} lies on the system disk"
+        away = (
+            ((system, state), no_models),
+            ((system, "/mnt/weaver/models=/dev/vda3[/models]", state), no_models),
+            ((system, models), no_state),
+            ((system, models, f"{self.root}=/dev/vda3[/var]"), no_state),
+        )
+        for disks, words in away:
+            for mode in ((), ("--apply",)):
+                with self.subTest(disks=disks, mode=mode):
+                    self.reset_made()
+                    self.env["FIXTURE_DISKS"] = os.pathsep.join(disks)
+                    self.log.write_text("")
+                    result = self.create(*mode)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertIn("REFUSED:", result.stderr)
+                    self.assertIn(words, result.stderr)
+                    self.assertIn("run this again", result.stderr)
+                    if words == no_state:
+                        self.assertIn(f"/mnt/weaver/state, where setup mounts it) into {self.stack}/agent-directory",
+                                      result.stderr)
+                    self.assertFalse((self.config / "m1").exists())
+                    making = {"useradd", "groupadd", "tee", "install", "mkdir"}
+                    self.assertFalse(
+                        [c for c in self.calls() if making & {Path(str(w)).name for w in c}], self.calls())
 
     def test_gate_cons_instance_waits_for_weaver_webs_template(self):
         # The planning seat's note of 2026-12-01: where Weaver Web's `.path`

@@ -1502,9 +1502,8 @@ pub async fn run<S, F, H, HF>(
         let agent = link.config().agent.clone();
         let plane = link.config().plane;
         status.send_modify(|s| s.attempts += 1);
-        // The hello is the plane's to make: admin-con's reads its trace
-        // file's tail and asks its invoker for the ceiling, either of which
-        // can fail and is then an attempt that ended.
+        // The hello is the plane's to make: admin-con's asks its invoker
+        // for the ceiling, which can fail and is then an attempt that ended.
         let attempt = tokio::select! {
             made = hello(link.config()) => match made {
                 Ok(frame) => tokio::select! {

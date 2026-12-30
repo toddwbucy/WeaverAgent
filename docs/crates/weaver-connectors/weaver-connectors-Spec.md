@@ -112,7 +112,21 @@ admin-con's `request`, `pair` and `adopt`, and the loop's install runs gate-con'
 until the move, for an agent that was registered and not paired. It does so no more, and
 nothing here takes that over.
 
-### 1.3 The look after a first load
+### 1.3 No hello without the ceiling
+
+**admin-con says its hello only when the service has answered `grants`.** The hello
+declares what the service lets it ask, and Weaver Web holds that for the whole
+connection. An answer that names no line is an answer, and the hello goes out with it.
+**An ask that fails, or that passes its bound, is none.** The attempt ends there and
+admin-con tries again on its backoff. Before, it declared that nothing is granted, so an
+agent whose service came up a moment later could not be loaded from the page until the
+connection broke.
+
+The first failure of a stretch is one entry, `ceiling_not_read`, which Weaver Web gets
+once the connection stands. **One limit:** where the service refuses the ask each time,
+admin-con never connects, and the reason is in the machine's journal alone.
+
+### 1.4 The look after a first load
 
 After the first load through admin-con the operator can read each of the agent's
 processes in `/proc/<pid>/cgroup`. Each must stand in the agent's own scope

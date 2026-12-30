@@ -310,8 +310,8 @@ fn stream_of_one_turn() -> (String, weaver_types::replay_stream::EnterReplay) {
         event(
             "r-1",
             Some("t-1"),
-            "message.user",
-            serde_json::json!({"role": "user"}),
+            "model.request",
+            serde_json::json!({"rendered": "Hello."}),
         ),
         serde_json::json!({}),
     ]

@@ -530,8 +530,13 @@ arriving while another invocation holds this agent's invocation lock refuses
 `InvocationInFlight` before touching anything, `force-unload` alone excepted, which
 joins, waits or escalates per section 4, and `show` then answers by the ladder above. A
 second `load` of a running agent answers `AgentRunning` and touches nothing, a load
-never ending an existing run, whether or not that run ever entered. A declaration that
-still names `trace-sink` refuses `ConfigInvalid` naming `trace-sink`. An `unload` or a
+never ending an existing run, whether or not that run ever entered. **A part that the
+agent needs and that is not there yet refuses `NotReady`**, on the operator's approval
+of 2026-12-30: a disk, the card's driver or a card, named in `missing`, with `needed`
+and `found` beside `card` (`weaver-admin-Spec-vm-environment` section 1). Nothing was
+started, and the same ask may go through once the part is there. A reader made before it
+meets a refusal of a kind that it does not know. A declaration that still names
+`trace-sink` refuses `ConfigInvalid` naming `trace-sink`. An `unload` or a
 `force-unload` that finds the run lock held by no process of the agent's scope signals
 nothing and refuses `LockHolderUnknown`, saying on standard error how root finds the
 holder, and one whose worker still holds the run lock after the escalation refuses
@@ -2371,10 +2376,12 @@ sections 2 and 4).
   the `file-type` confirmed, the count of files whose digests matched and the artifact,
   no digest among them, so it stays inside the 64 KiB bound whatever the count. At exit
   1 it is a refusal: `NoSuchAgent`, `ConfigInvalid` where the declaration does not parse
-  or lacks a member, or naming `binding-kind` where it is diagnostic, `ModelUnread` naming a file that could not be read as root, or a
-  directory whose containers are ambiguous, and why, `ModelMismatch` naming the check
-  (`file-type` or `base-sha256`), the declared value, the value found and the path,
-  `AgentRunning` or `InvocationInFlight` (`weaver-types-Spec` section 4).
+  or lacks a member, or naming `binding-kind` where it is diagnostic, `ModelUnread`
+  naming a file that could not be read as root, or a directory whose containers are
+  ambiguous, and why, `ModelMismatch` naming the check (`file-type` or `base-sha256`),
+  the declared value, the value found and the path, `ChatFormUntested` naming the kind
+  of model and its chat form, `AgentRunning` or `InvocationInFlight`
+  (`weaver-types-Spec` section 4).
 - **`ModelUnread`'s `reason` is one word of a closed list**, so a console can draw each:
   `off-mount` (the artifact path is relative, holds `.` or `..`, or lies off both models
   roots), `custody` (a directory above the root is not root's or is writable by its
@@ -2397,22 +2404,27 @@ sections 2 and 4).
   `absent` where it carries none, a safetensors artifact's distinct `dtype`s sorted and
   comma-joined, or `absent` where its headers name no tensor, and at a digest of the wrong shape, `declared` and `found` are the count
   of digests and the count of files, in decimal.
+- **`ChatFormUntested`** says that the file is the one declared and that this agent was
+  not tested with its chat form, the way in which the model's conversations are written.
+  `{"kind":"chat_form_untested","architecture":"granite","form":"<64 hex>"}`: the kind
+  as the file spells it, and the SHA-256 of the form, or `absent` or `conflict` in its
+  place. `load` answers the same refusal. No setting admits such a model: a form is
+  added to the agent's own list after it was compared.
 - **Its length is one full read of the base.** A 30B model at 16 bits is about 58.6 GB,
   read whole for its SHA-256. The service bounds no run's length (section 8.7), so a
   connector's own bound on this ask allows that read.
 - **The console asks it at the pairing's confirm**, once the model's pull has landed
   beneath the agent's models root (its root's `models-root`, by default the model mount
   `/mnt/weaver/models`, which a configured root replaces) and the agent's declaration
-  names it, and before the agent's
-  first load, and **changes nothing along any path the check resolves from the end of
-  its pull until that load**: no file, no directory entry and no link on the way, every
-  shard of a split and every link's target included, by writing, renaming, linking or
-  removing, since the check confirms the artifact only as its reads found it. **The
-  pairing goes on only on `ModelChecked` at exit 0.** Every other answer, a
-  `ModelMismatch`, a `ModelUnread`, any other refusal or a `fault`, leaves the model
-  unconfirmed and refuses the pairing, and the console may ask again once the cause is
-  fixed. The pairing itself and the order of its steps stay the console's and are not
-  carried (section 8.10).
+  names it, and before the agent's first load, and **changes nothing along any path the
+  check resolves from the end of its pull until that load**: no file, no directory entry
+  and no link on the way, every shard of a split and every link's target included, by
+  writing, renaming, linking or removing, since the check confirms the artifact only as
+  its reads found it. **The pairing goes on only on `ModelChecked` at exit 0.** Every
+  other answer, a `ModelMismatch`, a `ModelUnread`, a `ChatFormUntested`, any other
+  refusal or a `fault`, leaves the model unconfirmed and refuses the pairing, and the
+  console may ask again once the cause is fixed. The pairing itself and the order of its
+  steps stay the console's and are not carried (section 8.10).
 
 **The limit the ruling keeps.** The root program reads the base as root, so a check
 passed here does not prove that the agent's own account can read the file. That is the
@@ -3874,7 +3886,8 @@ being the answer: the first line's shape, each frame's line, length and digest, 
 whole's count of bytes and digest, that the bytes are UTF-8, that the stream is an
 opener, events and one seal with nothing after it, that every line stands under
 `session`, that every event is of `source.run` but the prompt's (below), that none is
-past the cut, and that the cut's own turn is there.
+past the cut, and that the cut's own turn is there with a `model.request`. A turn that
+the loop refused before it asked the model holds none, and no replay ends at it.
 
 **Then it takes the agent's locks and holds the record to the declaration**, which may
 have changed since the source ran: the model's name, which each `model.measurement`
@@ -3926,7 +3939,9 @@ beside the members it has:
 - `session` is the ask's, the second trace's own. A sender whose connection closed
   before the answer finds its replay by it. A playing on stands under the source's
   session (section 8.21.1), and is found by `source` here and by `run` of `load`.
-- `turns` is the number of turns to feed, and `done` the number fed whole.
+- `turns` is the number of turns to feed, and `done` the number fed whole. A turn before
+  the cut that holds no `model.request` never reached the model: its lines cross, and
+  neither number counts it.
 - `state` is `active` while turns are fed and `idle` after. The run stands until
   `unload` or `force-unload` ends it.
 - `outcome` is `null` until the replay ends, and then one of these:
@@ -3986,7 +4001,7 @@ program's travel in `ran` at exit 1:
 | the same, `digest` | a frame, or the whole, does not digest to its `sha256` | computes the digests again |
 | the same, `encoding` | bytes that are not UTF-8 | has a defect |
 | the same, `input` | the first line is out of its shape or its ranges | has a defect |
-| the same, `stream` | not an opener, events and one seal, or a line under another session, or an event of another run that is not its prompt, or one past the cut, or no turn at the cut. `stderr` says which | makes the stream again |
+| the same, `stream` | not an opener, events and one seal, or a line under another session, or an event of another run that is not its prompt, or one past the cut, or no `model.request` in the cut's turn. `stderr` names the line, the column and the kind of the fault, and never a value of the stream | makes the stream again |
 | the same, `model` or `context` | the declaration names another model than the record, or another size of the context. The refusal carries both, `recorded` and `declared` | shows both. The declaration is the operator's to change |
 | the same, `go_on` | `go_on` is out of its shape, does not fit the source, or asks what is not built, such as `tools` `on` (section 8.21.1). `stderr` names the member | shows it. The replay alone is still possible |
 | `AgentRunning` | a run stands | asks the person first, unloads, and asks again |

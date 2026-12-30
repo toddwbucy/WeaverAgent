@@ -304,11 +304,14 @@ pub struct SpuInstruction {
 }
 
 /// The classify role's declaration: the model binding at the smaller size,
-/// per `weaver-types-Spec` section 2. Every field of a present section is
-/// required, the no-defaulting rule untouched by the section's own option.
+/// per `weaver-types-Spec` section 2. `max-tokens` is the longest text the
+/// classifier takes, in the model's own tokens, and the classifier's room on
+/// its card is judged by it. Absent, the model's own limit counts.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct ClassifyInstruction {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub max_tokens: Option<u64>,
     pub model_binding: ModelBinding,
 }
 
@@ -1060,6 +1063,7 @@ pub fn parse(source: &str) -> Result<AgentConfig, ConfigError> {
             kind: ConfigErrorKind::BadValue,
         });
     }
+    check_classify_limit(&config.spu_instruction)?;
     check_adapters(&config.spu_instruction)?;
     check_tunable_values(&config.spu_instruction.decoder.tunable_values)?;
     check_declared_paths(&config.spu_instruction)?;
@@ -1410,6 +1414,20 @@ fn base_member_shaped(member: &str, value: &toml::Value) -> bool {
                 .is_some_and(|list| !list.is_empty() && list.iter().all(digest))
     } else {
         value.as_str().and_then(FileType::from_name).is_some()
+    }
+}
+
+/// **A classifier that takes no text is no classifier**, so a `max-tokens` of
+/// 0 refuses `BadValue` by its name. Whether the model reaches so far is the
+/// load's to judge, which reads the model.
+#[cfg(feature = "config")]
+fn check_classify_limit(spu: &SpuInstruction) -> Result<(), ConfigError> {
+    match &spu.classify {
+        Some(classify) if classify.max_tokens == Some(0) => Err(ConfigError {
+            field: Some(FieldName("classify.max-tokens".to_string())),
+            kind: ConfigErrorKind::BadValue,
+        }),
+        _ => Ok(()),
     }
 }
 
