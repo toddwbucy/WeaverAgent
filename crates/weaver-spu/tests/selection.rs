@@ -9,6 +9,7 @@
 
 use std::path::{Path, PathBuf};
 use weaver_spu::artifact;
+use weaver_spu::family::TemplateReading;
 use weaver_spu::family::{self, FamilyName};
 
 /// An artifact these tests read, and where to find it.
@@ -66,9 +67,8 @@ const INST_LLAMA: Fixture = Fixture {
     default_path: "/opt/weaver/models/h-dist/Mistral-Small-3.2-24B-Instruct-2506-Q4_K_M.gguf",
 };
 
-/// The artifact whose template the detector refuses, which is what keeps the
-/// render off the uncontested path.
-const DETECTOR_REFUSES: Fixture = Fixture {
+/// Gemma 4, whose row writes other characters than its form.
+const DIFFERING_GEMMA4: Fixture = Fixture {
     env: "WEAVER_ARTIFACT_GEMMA4",
     default_path: "/opt/weaver/models/gemma4-31b-it-Q8_0.gguf",
 };
@@ -106,12 +106,8 @@ fn a_chatml_artifact_declaring_llama_selects_the_chatml_entry() {
     };
     let header = header_of(&path);
     assert_eq!(header.family, FamilyName("llama".into()));
-    let template = header
-        .chat_template
-        .as_deref()
-        .expect("the artifact declares a chat template");
-
-    let selected = family::select(&header.family, Some(template)).expect("the artifact selects");
+    let selected = family::select(&header.family, header.chat_templates.reading())
+        .expect("the artifact selects");
     assert!(
         selected.selecting_markers.contains(&"<|im_start|>"),
         "the ChatML entry is the one selected, not the Llama 3 entry"
@@ -122,36 +118,21 @@ fn a_chatml_artifact_declaring_llama_selects_the_chatml_entry() {
     );
 }
 
-/// **The refusal the 2026-08-17 sweep recorded, resolved by the third row.**
-///
-/// Mistral Small declares `llama` and renders `[INST]`, matching neither the
-/// Llama 3 set nor the ChatML set, so cell 11 of the sweep refused it in
-/// every model-needing test (#186). The selecting set is the module's
-/// `SELECTING_MARKERS`, without `<s>`, because a rendering never emits the
-/// BOS - the set with `<s>` in it would leave this artifact refused with the
-/// row present.
+/// **An artifact whose form is listed as differing refuses by its sum**:
+/// Mistral Small under `llama`, and Gemma 4, whose rows write other
+/// characters than their forms do.
 #[test]
-fn an_inst_artifact_declaring_llama_selects_the_inst_entry() {
-    let Some(path) = INST_LLAMA.resolve() else {
-        return;
-    };
-    let header = header_of(&path);
-    assert_eq!(header.family, FamilyName("llama".into()));
-    let template = header
-        .chat_template
-        .as_deref()
-        .expect("the artifact declares a chat template");
-
-    let selected = family::select(&header.family, Some(template)).expect("the artifact selects");
-    assert!(
-        selected.selecting_markers.contains(&"[INST]"),
-        "the [INST] entry is the one selected"
-    );
-    assert!(
-        !selected.selecting_markers.contains(&"<|im_start|>")
-            && !selected.selecting_markers.contains(&"<|begin_of_text|>"),
-        "neither sibling's set is the one selected"
-    );
+fn an_artifact_of_a_differing_form_refuses_by_its_sum() {
+    for fixture in [INST_LLAMA, DIFFERING_GEMMA4] {
+        let Some(path) = fixture.resolve() else {
+            continue;
+        };
+        let header = header_of(&path);
+        assert!(matches!(
+            family::select(&header.family, header.chat_templates.reading()),
+            Err(family::FamilyRefusal::TemplateUnlisted { .. })
+        ));
+    }
 }
 
 /// **A contested architecture with no template refuses rather than picking.**
@@ -160,28 +141,11 @@ fn an_inst_artifact_declaring_llama_selects_the_inst_entry() {
 /// compile-time pin and this refusal both exist to prevent.
 #[test]
 fn a_contested_architecture_without_a_template_refuses() {
-    let outcome = family::select(&FamilyName("llama".into()), None);
+    let outcome = family::select(&FamilyName("llama".into()), TemplateReading::Absent);
     assert!(
         matches!(outcome, Err(family::FamilyRefusal::TemplateAbsent(_))),
         "expected a refusal naming the absent template, got {outcome:?}"
     );
-}
-
-/// **An architecture the template detector cannot read stays admissible.**
-///
-/// Gemma4's template returns an error rather than a rendering, measured against
-/// the artifact this workshop holds. It resolves because its architecture is
-/// carried by one entry and nothing is rendered to reach it, which is the
-/// clause of Spec section 5 that keeps an unconditional render out.
-#[test]
-fn a_family_the_detector_refuses_still_resolves() {
-    let Some(path) = DETECTOR_REFUSES.resolve() else {
-        return;
-    };
-    let header = header_of(&path);
-    assert_eq!(header.family, FamilyName("gemma4".into()));
-    family::select(&header.family, header.chat_template.as_deref())
-        .expect("an uncontested architecture resolves without rendering");
 }
 
 /// **An architecture no entry declares refuses naming it**, which the two-field
@@ -190,7 +154,7 @@ fn a_family_the_detector_refuses_still_resolves() {
 fn an_uncarried_architecture_still_refuses_by_name() {
     let absent = FamilyName("not-a-family".into());
     assert!(matches!(
-        family::select(&absent, None),
+        family::select(&absent, TemplateReading::Absent),
         Err(family::FamilyRefusal::UnknownFamily(name)) if name == absent
     ));
 }
@@ -209,12 +173,8 @@ fn a_tag_artifact_declaring_phi3_selects_the_tag_entry() {
     };
     let header = header_of(&path);
     assert_eq!(header.family, FamilyName("phi3".into()));
-    let template = header
-        .chat_template
-        .as_deref()
-        .expect("the artifact declares a chat template");
-
-    let selected = family::select(&header.family, Some(template)).expect("the artifact selects");
+    let selected = family::select(&header.family, header.chat_templates.reading())
+        .expect("the artifact selects");
     assert!(
         selected.selecting_markers.contains(&"<|user|>"),
         "the tag entry is the one selected"
@@ -234,12 +194,8 @@ fn a_separator_artifact_declaring_phi3_selects_the_separator_entry() {
     };
     let header = header_of(&path);
     assert_eq!(header.family, FamilyName("phi3".into()));
-    let template = header
-        .chat_template
-        .as_deref()
-        .expect("the artifact declares a chat template");
-
-    let selected = family::select(&header.family, Some(template)).expect("the artifact selects");
+    let selected = family::select(&header.family, header.chat_templates.reading())
+        .expect("the artifact selects");
     assert!(
         selected.selecting_markers.contains(&"<|im_sep|>"),
         "the separator entry is the one selected"
