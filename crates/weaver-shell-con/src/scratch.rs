@@ -205,6 +205,7 @@ pub(crate) fn python_program() -> crate::start::Program {
     crate::start::Program {
         config: values.config(tree, &crate::layout::Layout::fixed()),
         domain: null(),
+        selinux: None,
     }
 }
 
@@ -352,6 +353,7 @@ impl Scratch {
             urandom: PathBuf::from("/dev/urandom"),
             status: at("status"),
             own_cgroup: at("own-cgroup"),
+            own_domain: at("own-domain"),
             oom_score_adj: at("oom_score_adj"),
             cgroup_root: root,
             owner: nix::unistd::getuid().as_raw(),

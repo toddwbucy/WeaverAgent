@@ -2,7 +2,7 @@
 
 **Status:** DRAFT. **Specified, not yet built:** every clause below. SHC-1, the names,
 SHC-2, the call that goes through as it came, and SHC-3, a config, but for what section 3
-keeps, are built, and their clauses stand in the documents they belong to.
+keeps for `bash`, are built, and their clauses stand in the documents they belong to.
 
 **Version:** 0.1 **Date filed:** 2026-12-30 **Document ID:**
 `weaver-shell-con-amendment` **Parent:** `weaver-shell-con-PRD` **Seam:**
@@ -30,7 +30,7 @@ is in, this file goes.
 
 | Clause | Part | What | Destination |
 | --- | --- | --- | --- |
-| SHC-3 | 4 | What is left: the program's SELinux domain | the contract 8; `weaver-admin-Spec` 12 |
+| SHC-3 | 8 | What is left: what `bash` adds | the contract 8 |
 | SHC-4 | 5 | The folder in memory | the contract 6, 8.1, 10; `weaver-admin-Spec` 3.0, 4, 6, 9 |
 | SHC-5 | 5 | The save and the return | `weaver-coordinator-gate-contract` 2; `weaver-coordinator-Spec` 6; `weaver-coordinator-state-contract` 2; `weaver-state-Spec` 3, 3.1; `weaver-trace-Spec` 3; `weaver-admin-Spec` 3, 4; `weaver-types-Spec` 4.2; `weaver-admin-operator-contract` 3, 8 |
 | SHC-6 | 6 | The list of changed files, `tool.files` | `weaver-trace-Spec` 3; the contract 3, 5; `weaver-coordinator-gate-contract` 2; `weaver-link-Spec` |
@@ -50,7 +50,7 @@ relies on elects these tools before part 10 is in** (the planning seat's word of
 
 **SHC-3.** A config is in the crate (`weaver-gate-shell-con-contract` section 8,
 `weaver-types-Spec` section 2). What is left of this clause is what `bash` adds, built
-with SHC-8, and the SELinux domain.
+with SHC-8.
 
 | A config says | `bash` (SHC-8) |
 | --- | --- |
@@ -63,11 +63,6 @@ with SHC-8, and the SELinux domain.
 - **bash cannot start Python, and Python cannot start bash**: a request's domain grants
   what its one config needs. They share the folder.
 - `[shell-con]` also takes `store-bytes` (SHC-4) and `memory-bytes` (SHC-7).
-- **The program's child changes its own SELinux domain** to `weaver_shell_t`, before it
-  arms the signal that ends it with its parent, since the kernel clears that signal at
-  an exec that changes the domain. It is the function the gate's shell has. shell-con
-  stays in `weaver_shellcon_t`. So the policy too, and not Landlock alone, can hold a
-  program away from shell-con's socket and its store.
 
 ## 4. The folder in memory
 

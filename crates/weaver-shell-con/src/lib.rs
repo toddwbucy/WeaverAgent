@@ -14,6 +14,7 @@ pub mod lines;
 pub mod run;
 #[cfg(test)]
 mod scratch;
+pub mod selinux;
 pub mod serve;
 pub mod start;
 pub mod tree;

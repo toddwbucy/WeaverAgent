@@ -13,10 +13,13 @@ use nix::sys::resource::{Resource, setrlimit};
 use nix::sys::stat::Mode;
 
 use crate::lines::Fault;
+use crate::selinux::Change;
 use crate::start::{Program, Standing};
 
-/// The status pipe's two bytes: the cgroup step's, and every other step's.
+/// The status pipe's three bytes: the cgroup's, the SELinux domain's, and every
+/// other step's.
 const CGROUP_BYTE: u8 = b'c';
+const DOMAIN_BYTE: u8 = b'd';
 const LAYER_BYTE: u8 = b'l';
 
 /// A request's leader, running.
@@ -43,23 +46,29 @@ struct Steps {
 /// allocates nothing. A failed step writes its byte to the status pipe and
 /// fails the spawn; a parent that is no longer shell-con has no reader, so
 /// the child exits 1 with nothing written.
-fn child_steps(steps: Steps) -> std::io::Result<()> {
+fn child_steps(steps: Steps, selinux: Option<&Change>) -> std::io::Result<()> {
     let fail = |byte: u8, error: std::io::Error| {
         // SAFETY: one byte to a descriptor held open across the fork.
         unsafe { libc::write(steps.status, [byte].as_ptr().cast(), 1) };
         Err(error)
     };
-    // 1. Its parent.
+    // 1. Its cgroup, which is shell-con's right and not a program's, and then
+    //    its SELinux domain, before the signal that a later change would clear.
+    if let Err(error) = crate::cgroup::move_self(steps.request) {
+        return fail(CGROUP_BYTE, error);
+    }
+    if let Some(change) = selinux
+        && let Err(error) = change.take()
+    {
+        return fail(DOMAIN_BYTE, error);
+    }
+    // 2. Its parent.
     if let Err(errno) = nix::sys::prctl::set_pdeathsig(Some(nix::sys::signal::Signal::SIGKILL)) {
         return fail(LAYER_BYTE, errno.into());
     }
     if nix::unistd::getppid().as_raw() != steps.shell_con {
         // SAFETY: the child ends here, before its exec, writing nothing.
         unsafe { libc::_exit(1) };
-    }
-    // 2. Its cgroup.
-    if let Err(error) = crate::cgroup::move_self(steps.request) {
-        return fail(CGROUP_BYTE, error);
     }
     // 3. Its session, and no signal blocked: shell-con's thread holds
     //    `SIGTERM` blocked, and a blocked signal crosses the exec.
@@ -160,10 +169,11 @@ pub fn spawn(
         .current_dir(&layout.work)
         .env_clear()
         .envs(config.variables.iter().map(|(name, value)| (*name, value)));
+    let selinux = program.selinux.clone();
     // SAFETY: `child_steps` makes only async-signal-safe calls on values read
     // before the fork, allocating nothing.
     unsafe {
-        command.pre_exec(move || child_steps(steps));
+        command.pre_exec(move || child_steps(steps, selinux.as_ref()));
     }
     let spawned = command.spawn();
     // The parent's ends of the child's pipes close here, so a read meets the
@@ -188,6 +198,13 @@ pub fn spawn(
             let mut byte = [0u8; 1];
             match nix::unistd::read(&status, &mut byte) {
                 Ok(1) if byte[0] == CGROUP_BYTE => Err((Fault::CgroupFailed, error.to_string())),
+                Ok(1) if byte[0] == DOMAIN_BYTE => {
+                    let why = program
+                        .selinux
+                        .as_ref()
+                        .map(|change| change.refused(&error));
+                    Err((Fault::LayerFailed, why.unwrap_or(error.to_string())))
+                }
                 Ok(1) => Err((Fault::LayerFailed, error.to_string())),
                 _ => Err(start_failed("the exec", error.to_string())),
             }

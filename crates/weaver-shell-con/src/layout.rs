@@ -25,6 +25,9 @@ pub struct Layout {
     pub own_cgroup: PathBuf,
     /// `/proc/self/oom_score_adj`, written `1000` (step 6).
     pub oom_score_adj: PathBuf,
+    /// `/proc/self/attr/current`, read for the SELinux domain a program's own
+    /// is built from.
+    pub own_domain: PathBuf,
     /// The cgroup filesystem's root, `/sys/fs/cgroup`.
     pub cgroup_root: PathBuf,
     /// The uid every entry of the tree, its manifest and its closure is
@@ -54,6 +57,7 @@ impl Layout {
             status: PathBuf::from("/proc/self/status"),
             own_cgroup: PathBuf::from("/proc/self/cgroup"),
             oom_score_adj: PathBuf::from("/proc/self/oom_score_adj"),
+            own_domain: PathBuf::from("/proc/self/attr/current"),
             cgroup_root: PathBuf::from("/sys/fs/cgroup"),
             owner: 0,
             #[cfg(test)]

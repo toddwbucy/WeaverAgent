@@ -53,7 +53,8 @@ resolved tree, and the two targets.
 through `nix`'s re-exported `libc` because `nix` 0.31 has no wrapper:
 `landlock_create_ruleset`, `landlock_add_rule` and `landlock_restrict_self`, as the
 shell's are (`weaver-gate-Spec` section 1); and `close_range` with
-`CLOSE_RANGE_CLOEXEC`, for the request's descriptors (section 6). No other call is
+`CLOSE_RANGE_CLOEXEC`, for the request's descriptors (section 6); and
+`lsm_set_self_attr`, for the program's SELinux domain (section 6). No other call is
 made by number. `openat2`, for `write_file`'s resolution beneath the folder (section
 7) and the cgroup's beneath `/sys/fs/cgroup` (section 4), is `nix`'s own wrapper.
 
@@ -461,12 +462,18 @@ sources for that.
      library's own pipe that carries an exec's failure back to the parent stay open
      until the exec. Standard input, output and error are already `/dev/null` and the
      two pipes, set by the standard library before `pre_exec` runs.
-   - A step that fails writes one byte to the status pipe, `c` for step 2 (the cgroup)
-     and `l` for steps 1 and 3 to 9, and the spawn fails; shell-con answers `errored`
+   - **Step 1 enters `weaver_shell_t`** (`src/selinux.rs`). shell-con reads its own
+     context from `/proc/self/attr/current` at the start, before its Landlock domain,
+     which grants nothing beneath `/proc`, and builds the name the child takes: its own
+     user, role and level with that type. In no domain of ours it builds none. The floor
+     has this change for the gate's shell and writes it through `/proc`, which this
+     child cannot open, so here `lsm_set_self_attr` takes it, with no allocation.
+   - A step that fails writes one byte to the status pipe, `c` for the cgroup, `d` for
+     the SELinux domain and `l` for steps 2 to 9, and the spawn fails; shell-con answers `errored`
      `cgroup_failed` or `layer_failed`, after killing `request/` as at every end. A
      spawn that fails with no byte written is the exec's, and answers `errored`
      `start_failed`.
-   - **Step 1 writes no byte where the parent has gone.** `PR_SET_PDEATHSIG` cannot
+   - **Step 2 writes no byte where the parent has gone.** `PR_SET_PDEATHSIG` cannot
      fail with a valid signal, and were it to, it writes `l`. A parent that is no longer
      shell-con (`getppid` against the pid shell-con took before the fork) has no
      reader of the status pipe, so the child exits 1 with nothing written.
@@ -535,7 +542,7 @@ where it does not. Duplicate keys are malformed: the parse reads the raw object 
 refuses a key it meets twice, since `serde_json` keeps the last. Then, in this order,
 each with the request's `id` (contract section 3):
 
-- a `tool` that is not `run_python` or `write_file` answers `tool_unknown`;
+- a `tool` that `--tools` does not hold answers `tool_unknown`;
 - `timeout_ms` not an integer from 1 to the clock's maximum in milliseconds answers
   `timeout_refused`;
 - `arguments` not one JSON object of the tool's members, each once and each a string,

@@ -71,6 +71,9 @@ pub struct Folders {
 pub struct Program {
     pub config: Config,
     pub domain: OwnedFd,
+    /// The change into the program's SELinux domain, where shell-con runs in
+    /// one of ours.
+    pub selinux: Option<crate::selinux::Change>,
 }
 
 /// What a start that reached `ready` holds for the serve loop.
@@ -288,6 +291,8 @@ pub fn start(
         .then(|| confine::ruleset(Domain::Request, &places))
         .transpose()
         .map_err(|why| (Word::Domain, why))?;
+    // Read before the restriction, which grants nothing beneath `/proc`.
+    let selinux = crate::selinux::Change::read(&layout.own_domain);
     let shell_con_ruleset =
         confine::ruleset(Domain::ShellCon, &places).map_err(|why| (Word::Domain, why))?;
     confine::restrict_self(&shell_con_ruleset).map_err(|why| (Word::Domain, why))?;
@@ -299,9 +304,11 @@ pub fn start(
         abi,
         cgroup,
         folders,
-        program: config
-            .zip(request_ruleset)
-            .map(|(config, domain)| Program { config, domain }),
+        program: config.zip(request_ruleset).map(|(config, domain)| Program {
+            config,
+            domain,
+            selinux,
+        }),
         listener,
     })
 }

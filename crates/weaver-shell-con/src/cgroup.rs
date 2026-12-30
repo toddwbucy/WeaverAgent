@@ -147,7 +147,7 @@ impl Cgroup {
 }
 
 /// **A request's child moves itself into `request/` before its exec**
-/// (contract section 8.3, step 2): `0` written to `cgroup.procs` opened by
+/// (contract section 8.3, step 1): `0` written to `cgroup.procs` opened by
 /// `openat` beneath the handle. `nix`'s calls alone, async-signal-safe, on a
 /// path built before the fork.
 pub fn move_self(request: RawFd) -> std::io::Result<()> {

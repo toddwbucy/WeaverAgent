@@ -566,6 +566,7 @@ pub fn parse_request<'a>(
     line: &[u8],
     clock_max_ms: u64,
     program: Option<&'a Program>,
+    writes: bool,
 ) -> Result<Request<'a>, Answer> {
     let malformed =
         |id: Option<&str>, detail: &str| Answer::refused(id, Refusal::RequestMalformed, detail);
@@ -610,10 +611,10 @@ pub fn parse_request<'a>(
     };
     let tool = text("tool")?;
     let program = program.filter(|program| program.config.tool == tool);
-    if program.is_none() && tool != WRITE_FILE {
+    if program.is_none() && !(writes && tool == WRITE_FILE) {
         return Err(refused(
             Refusal::ToolUnknown,
-            "shell-con has no config of that name".to_owned(),
+            "shell-con was not started with a tool of that name".to_owned(),
         ));
     }
     let timeout_ms = match inner["timeout_ms"].as_u64() {

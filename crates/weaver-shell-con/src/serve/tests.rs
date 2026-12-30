@@ -726,6 +726,38 @@ fn a_failed_exec_is_start_failed() {
     );
 }
 
+/// **A change of domain that is refused runs nothing** (contract section 8.3,
+/// step 1): shell-con stands in a domain of ours, and the machine's policy holds
+/// no `weaver_shell_t` for it, or SELinux is off. The program answers
+/// `layer_failed` naming the two rules, its file is emptied, and shell-con serves
+/// the next call. A machine that has the module loaded refuses it too, since this
+/// suite runs in no domain that may enter that one. Perturbation: go on where the
+/// change is refused, and the program runs.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_change_of_domain_that_is_refused_runs_nothing() {
+    let scratch = Scratch::delegated();
+    std::fs::write(
+        &scratch.layout.own_domain,
+        "unconfined_u:unconfined_r:weaver_shellcon_t:s0\0",
+    )
+    .unwrap();
+    let served = Served::new(scratch);
+    let errored = &served.ask(&run_line("open('ran','w')", 30_000))["errored"];
+    assert_eq!(errored["word"], "layer_failed", "{errored}");
+    let detail = errored["detail"].as_str().unwrap();
+    for rule in [
+        "allow weaver_shellcon_t self:process setcurrent",
+        "allow weaver_shellcon_t weaver_shell_t:process dyntransition",
+    ] {
+        assert!(detail.contains(rule), "{detail}");
+    }
+    assert!(!served.scratch.layout.work.join("ran").exists());
+    assert!(served.folder_is_empty(&served.scratch.layout.tmp));
+    let written = served.ask(&write_line("a", "x"));
+    assert!(written.get("result").is_some(), "{written}");
+}
+
 /// **An agent with `write_file` alone stands with no Python tree**, writes, and
 /// refuses a `run_python` line as `tool_unknown`, starting nothing
 /// (`weaver-shell-con-Spec` sections 3 and 4). Perturbation: judge the tree

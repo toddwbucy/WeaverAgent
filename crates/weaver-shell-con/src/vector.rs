@@ -30,6 +30,8 @@ pub struct Vector {
     /// The values of the config of a tool that runs a program, where the
     /// vector's tools elect one.
     pub program: Option<config::Values>,
+    /// Whether the vector's tools hold `write_file`.
+    pub writes: bool,
     /// shell-con's prefix, read from its own binary.
     pub prefix: PathBuf,
     /// The uid shell-con admits, the agent's.
@@ -100,6 +102,7 @@ impl Vector {
             clock_max_seconds,
             answer_bytes,
             program,
+            writes: tools.contains(&WRITE_FILE),
             prefix,
             agent_uid,
         })

@@ -6,7 +6,7 @@ const ID: &str = "0123456789abcdef";
 fn parse(line: &[u8]) -> Result<Request<'static>, Answer> {
     static PROGRAM: std::sync::OnceLock<Program> = std::sync::OnceLock::new();
     let program = PROGRAM.get_or_init(crate::scratch::python_program);
-    parse_request(line, 240_000, Some(program))
+    parse_request(line, 240_000, Some(program), true)
 }
 
 fn refusal(line: &str) -> (Option<String>, &'static str) {
@@ -1165,13 +1165,28 @@ fn every_made_up_answer_fits_and_wastes_less_than_a_unit() {
 #[test]
 fn without_the_config_run_python_is_tool_unknown_and_a_write_is_read() {
     let line = call("run_python", &code_of("x"), "1");
-    let Err(Answer::Refused { word, .. }) = parse_request(line.as_bytes(), 240_000, None) else {
+    let Err(Answer::Refused { word, .. }) = parse_request(line.as_bytes(), 240_000, None, true)
+    else {
         panic!("a refusal");
     };
     assert_eq!(word.word(), "tool_unknown");
     let write = call("write_file", r#"{"path":"a","content":"x"}"#, "1");
     assert!(matches!(
-        parse_request(write.as_bytes(), 240_000, None),
+        parse_request(write.as_bytes(), 240_000, None, true),
         Ok(Request::WriteFile { .. })
     ));
+}
+
+/// **A `write_file` that the vector does not elect is `tool_unknown` too**, as
+/// the gate refuses it before. Perturbation: read a write whatever is elected.
+#[test]
+fn a_write_that_is_not_elected_is_tool_unknown() {
+    let write = call("write_file", r#"{"path":"a","content":"x"}"#, "1");
+    let program = crate::scratch::python_program();
+    let Err(Answer::Refused { word, .. }) =
+        parse_request(write.as_bytes(), 240_000, Some(&program), false)
+    else {
+        panic!("a refusal");
+    };
+    assert_eq!(word.word(), "tool_unknown");
 }

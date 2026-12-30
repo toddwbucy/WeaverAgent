@@ -115,8 +115,8 @@ agent's uid, a stale connection or a fault.
   The answer repeats it. It joins the gate's record of the call to shell-con's answer,
   and shell-con gives it no other meaning.
 - **`tool`** is the name the model called. The gate refuses a name the grant leaves out
-  and reads no more of it. A name that is neither `write_file` nor the
-  name of a config shell-con was started with (section 8) is refused `tool_unknown`.
+  and reads no more of it. A name that shell-con was not started with (section 8) is
+  refused `tool_unknown`.
 - **`arguments`** is the string of the model's call, byte for byte as the coordinator
   loop handed it to the gate, once the line's string is read back. The gate parses none
   of it. shell-con parses it: one JSON object of the tool's own members (sections 2.1
@@ -219,7 +219,7 @@ but those JSON requires** (the quote, the backslash and the control characters).
 | `request_malformed` | the line does not parse, is not one object with the one member `call`, lacks a member of the call, carries one not named in section 2, names a key twice, names an `id` out of its shape, or `tool` or `arguments` is not a string. Where the `id` cannot be read the answer carries `id` `null` |
 | `request_late` | no complete line within 10 seconds of the connect |
 | `request_too_large` | the line passes the request bound before its newline |
-| `tool_unknown` | shell-con has no config of the name `tool` carries |
+| `tool_unknown` | shell-con was not started with the tool that `tool` names |
 | `timeout_refused` | `timeout_ms` is not an integer from 1 to the declared maximum |
 | `arguments_refused` | `arguments` is not one JSON object of the tool's members, each a string, none twice |
 | `path_refused` | the path is out of its grammar, or a folder or a file stands where the write needs the other |
@@ -606,10 +606,15 @@ its first use, so the two lists move together.
 
 ### 8.3 The request's child, in this order, before the exec
 
-1. **Its parent.** `PR_SET_PDEATHSIG` with `SIGKILL`, then a check that its parent is
+1. **Its cgroup, then its SELinux domain.** It writes its own pid to
+   `request/cgroup.procs`. Failing, the request is answered `errored` `cgroup_failed`.
+   Then it changes its own domain to `weaver_shell_t` by `lsm_set_self_attr`, where
+   shell-con runs in a domain of ours, and changes nothing where it does not
+   (`weaver-admin-Spec` section 12.3). A change that is refused answers `errored`
+   `layer_failed`, naming the two rules it needs. It comes before step 2, since the
+   kernel clears a parent-death signal at an exec that changes the domain.
+2. **Its parent.** `PR_SET_PDEATHSIG` with `SIGKILL`, then a check that its parent is
    still shell-con. A child whose parent has already gone exits.
-2. **Its cgroup.** It writes its own pid to `request/cgroup.procs`. Failing, the request
-   is answered `errored` `cgroup_failed`.
 3. **Its session and its signals.** `setsid`, then an empty signal mask: shell-con
    holds `SIGTERM` blocked, a blocked signal crosses the exec, and a program's own child
    would not end on `terminate()`.
@@ -648,6 +653,7 @@ the libraries and the variables named here are:
 | capabilities | every set empty, the bounding set and the ambient set included; `SECBIT_NOROOT` locked | no capability is held or can be gained by any `exec` | shell-con's start check (section 8.2) |
 | privilege | `PR_SET_NO_NEW_PRIVS` | no setuid or file capability raises the program; both filters below need it | the kernel refuses each filter without it |
 | containment | the request's cgroup | every process of the request ends at the request's end | shell-con's kill at every end (section 3) |
+| the domain | SELinux: the program runs in `weaver_shell_t` and shell-con stays in `weaver_shellcon_t` | nothing while the domains are permissive (`weaver-admin-Spec` section 12). Once they are enforced, the policy too holds a program away from shell-con's socket and files | the refusal test of `weaver-shell-con-Spec` section 6 |
 | the wall | Landlock, ABI 9 or later, handling every filesystem right the kernel offers: every right but execute beneath `/run/work`, `/tmp` and `/dev/shm`; read on the interpreter's tree; execute and read on the interpreter's one file and the ELF loader alone; read on each shared library of the interpreter's closure, file by file, never a library root; read and write on `/dev/null`, read on `/dev/urandom`; a pathname-socket connect beneath `/run/work` and `/tmp` alone; nothing beneath `/run/serve`, the cgroup filesystem or `/proc`; TCP bind and connect handled with no port granted; signal and abstract-socket scoping | which files the request reads and writes, which programs start, which sockets it can reach by path, which processes it signals or traces | measured with the machine's interpreter on 2026-12-19: start with execute on two files, a library left out failing its import, writes and reads outside refused. The pathname-socket grant measured in R3 on 2026-12-20, against listeners bound outside the domain: a connect succeeds beneath `/run/work` and `/tmp`, and is refused beneath `/dev/shm` and outside them; a socket the request binds itself beneath `/dev/shm` is reached; a signal to its parent and a connect to an abstract name are refused |
 | sockets | a seccomp filter: the architecture word checked, every x32 call refused, `io_uring_setup` refused, and `socket` and `socketpair` refused for every family but `AF_UNIX`; every refusal answers `EACCES` | no network socket exists at all. `AF_UNIX` stays because the interpreter's event loop makes its wake pipe with `socketpair`, a duplex `multiprocessing.Pipe` is a socket pair, and `multiprocessing`'s manager listens on a pathname socket in `TMPDIR` | measured on 2026-12-19: with every family refused, `asyncio.run`, `Pipe()`, `Pool` and the manager failed; with `AF_UNIX` let through they ran, and `AF_INET` was still refused |
 | namespaces | the same filter: `unshare` and `setns` refused; `clone` refused with any `CLONE_NEW*` flag; `clone3` answers `ENOSYS`, since its flags are in memory the filter cannot read, and the C library falls back to `clone`; the mount calls refused | no user namespace, so no namespace in which the request would hold a capability | the R3 test below |

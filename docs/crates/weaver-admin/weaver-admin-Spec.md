@@ -7142,8 +7142,8 @@ The domains are these and no more.
 | `weaver_spu_t` | the model's program and the classifier |
 | `weaver_state_t` | the state member |
 | `weaver_gate_t` | the gate |
-| `weaver_shell_t` | the shell |
-| `weaver_shellcon_t` | shell-con and its Python |
+| `weaver_shell_t` | the shell, and each program that shell-con starts for a call |
+| `weaver_shellcon_t` | shell-con |
 | `weaver_admincon_t` | admin-con |
 | `weaver_gatecon_t` | gate-con |
 | `weaver_pairing_t` | the pairing |
@@ -7185,16 +7185,14 @@ ours is then.
 **The loop's launcher runs in the loop's domain from its start**, so its exec of Python
 changes no domain and names nothing. The kernel clears a parent-death signal at an exec
 that changes the domain, and Python could not arm it again, so the launcher arms it
-(`weaver-coordinator-Spec` section 2.2). shell-con's Python stays in shell-con's domain
-too, and shell-con names nothing: its own walls reach no such file, and no other domain
-is wanted.
+(`weaver-coordinator-Spec` section 2.2).
 
 | Parent | Children |
 | --- | --- |
 | admin, run as root | the worker, the state member at a load and at an install, shell-con, the gate-con command |
 | the worker | the model's program, the classifier, the gate, the loop's launcher |
 | the gate | the shell, whose child enters the domain by itself (below) |
-| shell-con | Python |
+| shell-con | Python, whose child enters the shell's domain by itself (below) |
 
 **The shell's child enters its domain before its exec** (#997). A parent-death signal
 does not live through an exec that changes the domain, and busybox cannot arm it again,
@@ -7205,10 +7203,16 @@ changes no domain. One function of the floor builds the change, and it is there 
 later parent whose program cannot arm the signal. A change that the kernel refuses ends
 the child before its exec, and the refusal names the two rules: `allow weaver_gate_t
 self:process setcurrent` and `allow weaver_gate_t weaver_shell_t:process dyntransition`.
-The gate alone holds them, for that domain alone.
+The gate holds them, for that domain alone.
+
+**A program that shell-con starts for a call enters the same domain in the same way**,
+for the same signal, so the policy can hold it away from shell-con's own socket and
+files. shell-con's Landlock domain grants nothing beneath `/proc`, so its child asks by
+the kernel's call `lsm_set_self_attr` (`weaver-shell-con-Spec` section 6).
+`weaver_shellcon_t` holds the same two rules, for that domain alone.
 
 **What this gives up:** SELinux no longer proves that only busybox enters the shell's
-domain, since the gate's own code may enter it. By the policy, the shell's domain may do
+domain, since the gate's own code and shell-con's may enter it. By the policy, the shell's domain may do
 four things that the gate's may not: execute busybox, use the descriptors and the pipes
 that the gate hands it, search and link the gate's keyring, and tell the gate that it
 ended. So a gate that is broken wins nothing by entering it.
