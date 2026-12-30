@@ -1,6 +1,6 @@
-# gate-con for one agent, the instance being the agent's name (Spec 8.1).
-# weaver-web-stage renders this file: each @NAME@ is a parameter with no
-# default, kept outside this repository. The group is the one the
+# gate-con for one agent, the instance being the agent's name (Spec 8.1,
+# weaver-web-Spec's, as below). deploy/connectors.sh fills this file in: each
+# @NAME@ is a parameter that it knows, and it refuses one that it does not. The group is the one the
 # connector's config and key are read through (Spec 8.1). gate-con's config
 # and key stand in the agent's own folder of settings, its gate part, which
 # the agent's deploy lays (WeaverAgent's weaver-admin-Spec section 4).

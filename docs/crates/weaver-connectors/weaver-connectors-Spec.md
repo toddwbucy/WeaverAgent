@@ -24,7 +24,16 @@ this repository changes nothing in the package.
 **The deploy scripts build and lay the two programs**, with their three units
 (`deploy/connectors.sh`): from the commit the stack is built from, by a cargo command of
 their own, in `/opt/weaver-web/bin`. A carry set holds them. The three unit templates
-came from Weaver Web byte for byte as the package did, and stay so for as long.
+came from Weaver Web, and every line that systemd reads is as it was there. Their
+comments say what is true here.
+
+**A longer grace needs a drop-in, and no tool writes it.** admin-con's unit gives a stop
+1,140 seconds, the default grace of 1,080 and 60 more. Where an agent's
+`stop_grace_secs` is set above 1,080, systemd would end admin-con before its grace is
+over, with a verb in flight. So whoever raises it also lays, as root,
+`/etc/systemd/system/weaver-web-admin-con@<agent>.service.d/stop-timeout.conf` with
+`[Service]` and `TimeoutStopSec=` at the grace plus 60, and runs `systemctl
+daemon-reload`. `<agent>` is the name as written.
 
 **One rule for a file that stands already.** The stack record's `connectors` holds the
 sha256 and the path of each of the five files that an install laid.

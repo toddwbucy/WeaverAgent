@@ -44,6 +44,25 @@ ADMIN_UNITS = ("weaver-admin.socket", "weaver-admin.service")
 # The connectors and their units, in deploy/connectors.sh's order.
 CONNECTORS = ("gate-con", "admin-con")
 CONNECTOR_UNITS = ("weaver-web-admin-con@.service", "weaver-web-gate-con@.service", "weaver-web-gate-con@.path")
+# What a connector's unit never sets, by what each would close
+# (weaver-admin-operator-contract section 2). Any `Limit...=` counts beside them.
+CONNECTOR_UNIT_CLOSERS = {
+    "new privileges": "NoNewPrivileges SystemCallFilter SystemCallArchitectures RestrictAddressFamilies "
+                      "RestrictNamespaces PrivateDevices ProtectKernelTunables ProtectKernelModules ProtectKernelLogs "
+                      "ProtectClock MemoryDenyWriteExecute RestrictRealtime RestrictSUIDSGID DynamicUser LockPersonality",
+    "root's capabilities": "CapabilityBoundingSet SecureBits PrivateUsers",
+    "system calls": "SystemCallLog",
+    "the view of the files": "ProtectSystem ProtectHome ProtectControlGroups ProtectProc ProcSubset ReadOnlyPaths "
+                             "InaccessiblePaths TemporaryFileSystem BindReadOnlyPaths RootDirectory RootImage",
+}
+
+
+def connector_unit_closes(text):
+    """The directives in a unit's TEXT that close what the contract leaves
+    open, in their order. A comment is no directive."""
+    closers = {key for keys in CONNECTOR_UNIT_CLOSERS.values() for key in keys.split()}
+    keys = [l.split("=", 1)[0].strip() for l in text.splitlines() if "=" in l and l.lstrip()[:1] not in "#;"]
+    return [key for key in keys if key in closers or key.startswith("Limit")]
 # The text create-agent.sh's `allows` hands `sh -c` for a look as an account
 # (#577), and the call it makes.
 ACCESS_LOOK = 'if [ "$1" "$2" ]; then printf yes; else printf no; fi'
@@ -7774,27 +7793,26 @@ esac
             '"$LOOP_DIR" "$CONNECTOR_BIN")')]
         self.assertEqual(at, sorted(at))
 
-    def test_the_connectors_units_came_byte_for_byte_and_are_filled_in(self):
-        """**The three templates are Weaver Web's files** at the commit the
-        connectors came from, by git's own name for their bytes, and the
-        rendered ones hold no parameter. Perturbation: change a byte of a
+    def test_the_connectors_units_keep_weaver_webs_lines_and_are_filled_in(self):
+        """**Every line that systemd reads in the three templates is Weaver
+        Web's**, at the commit the connectors came from, by the digest of the
+        lines that are no comment. The comments are this repository's. The
+        rendered ones hold no parameter. Perturbation: change a directive of a
         template, or fill one parameter less, and this fails."""
-        blobs = {"weaver-web-admin-con@.service": "5a239aefafab775df9b77013543ff34ec2ce6405",
-                 "weaver-web-gate-con@.service": "f7c94c66522ef1a04eaf52eebead691a5debafe8",
-                 "weaver-web-gate-con@.path": "e997a59eed4419417933014897242a1e359ed662"}
-        self.assertEqual(sorted(blobs), sorted(CONNECTOR_UNITS))
+        digests = {"weaver-web-admin-con@.service": "7279a902817a7ab673e42dc16503d5e5e8a16f50d9b31a1d53c975a86491be67",
+                   "weaver-web-gate-con@.service": "b96ff98969932ac93c4aa114cc51bacad3c7c692e2493a564fe89d9fce9270a6",
+                   "weaver-web-gate-con@.path": "afc5570f4639bb6b9cd03d5dd6b50e1c06da2f811189ee282b4efc8474eae0a3"}
+        self.assertEqual(sorted(digests), sorted(CONNECTOR_UNITS))
         wanted = self.connectors()
-        for unit, blob in blobs.items():
+        for unit, digest in digests.items():
             with self.subTest(unit=unit):
-                body = (DEPLOY / "units" / f"{unit}.in").read_bytes()
-                self.assertEqual(hashlib.sha1(b"blob %d\0" % len(body) + body).hexdigest(), blob)
-                ran = subprocess.run(["bash", "-c", 'source "$1/admin-service.sh"; source "$1/connectors.sh"; '
-                                      'render_connector_unit "$1/units" "$2"', "x", str(DEPLOY), unit],
-                                     env={k: v for k, v in self.env.items() if k != "BASH_ENV"},
-                                     capture_output=True, timeout=60)
-                self.assertEqual(ran.returncode, 0, ran.stderr)
-                self.assertEqual(ran.stdout, wanted[Path(self.env["WEAVER_UNIT_DIR"]) / unit])
-                live = [l for l in ran.stdout.decode().splitlines() if not l.startswith("#")]
+                body = (DEPLOY / "units" / f"{unit}.in").read_text()
+                self.assertNotIn("weaver-web-stage", body)
+                read = "".join(l for l in body.splitlines(True) if not l.startswith("#"))
+                self.assertEqual(hashlib.sha256(read.encode()).hexdigest(), digest)
+                rendered = self.rendered_connector_unit(unit)
+                self.assertEqual(rendered.encode(), wanted[Path(self.env["WEAVER_UNIT_DIR"]) / unit])
+                live = [l for l in rendered.splitlines() if not l.startswith("#")]
                 self.assertEqual([l for l in live if re.search("@[A-Z_]+@", l)], [])
         odd = self.root / "odd-units"
         odd.mkdir()
@@ -7804,6 +7822,71 @@ esac
                              text=True, capture_output=True, timeout=60)
         self.assertEqual((ran.returncode, ran.stdout), (1, ""), ran.stderr)
         self.assertIn("holds a parameter that deploy/connectors.sh does not fill", ran.stderr)
+
+    def rendered_connector_unit(self, unit):
+        """UNIT as deploy/connectors.sh fills it in."""
+        ran = subprocess.run(["bash", "-c", 'source "$1/admin-service.sh"; source "$1/connectors.sh"; '
+                              'render_connector_unit "$1/units" "$2"', "x", str(DEPLOY), unit],
+                             env={k: v for k, v in self.env.items() if k != "BASH_ENV"},
+                             text=True, capture_output=True, timeout=60)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        return ran.stdout
+
+    def test_the_connectors_units_close_nothing_the_operator_contract_leaves_open(self):
+        """**What `weaver-admin-operator-contract` section 2 says the invoker
+        leaves open stays open**: new privileges, root's capabilities, system
+        calls, the view of the files, and the resource limits. sudo gains no
+        root under a unit that closes the first, and a limit passes through
+        to the agent. The list came with the units from Weaver Web. Each group
+        is planted once, so the reader is seen to find it, and a commented
+        line is no directive. Perturbation: add `ProtectSystem=strict` or
+        `LimitNOFILE=1024` to a template, and this fails."""
+        for unit in CONNECTOR_UNITS:
+            text = self.rendered_connector_unit(unit)
+            self.assertEqual(connector_unit_closes(text), [], unit)
+            if not unit.endswith(".service"):
+                continue
+            for plant in ("NoNewPrivileges=yes", "RestrictAddressFamilies=AF_INET", "CapabilityBoundingSet=CAP_NET_RAW",
+                          "SystemCallLog=@privileged", "ProtectSystem=strict", "LimitNOFILE=1024", "LimitCORE = 0"):
+                with self.subTest(unit=unit, plant=plant):
+                    key = re.match(r"\w+", plant).group(0)
+                    put = lambda line: text.replace("[Service]\n", f"[Service]\n{line}\n")
+                    self.assertEqual(connector_unit_closes(put(plant)), [key])
+                    self.assertEqual(connector_unit_closes(put("# " + plant)), [])
+
+    def test_the_connectors_units_read_a_dashed_agents_name_as_written(self):
+        """**A unit is enabled by the agent's name as written**, and `%i` gives
+        that name. `%I` turns a dash into a slash, so `my-agent` would read
+        the folder `my/agent`. The four paths that name the agent are the ones
+        its files stand at. Perturbation: read one of them through `%I`, and
+        this fails."""
+        gate = f"{self.config.parent}/my-agent/gate/gate-con.toml"
+        read = []
+        for unit in CONNECTOR_UNITS:
+            text = self.rendered_connector_unit(unit)
+            self.assertNotIn("%I", text, unit)
+            live = [l for l in text.splitlines() if not l.startswith("#")]
+            read += [w.replace("%i", "my-agent") for l in live for w in re.split("[ =]", l) if w.startswith("/") and "%i" in w]
+        self.assertEqual(sorted(read), sorted(["/etc/weaver-web/connectors/my-agent/admin/admin-con.toml"] + [gate] * 3))
+
+    def test_gate_cons_path_unit_starts_its_service_when_its_config_appears(self):
+        """**gate-con starts when the loop's install lays its config, and not
+        before**: the path unit's `PathExists=`, the service's
+        `ConditionPathExists=` and its `--config` read one and the same path,
+        so the file that starts the service is the one it reads, and a start
+        with no config is skipped and not failed. Perturbation: point one of
+        the three at another file, drop the condition, or name another unit
+        in `Unit=`, and this fails."""
+        path = self.rendered_connector_unit("weaver-web-gate-con@.path").splitlines()
+        service = self.rendered_connector_unit("weaver-web-gate-con@.service").splitlines()
+        config = f"{self.config.parent}/%i/gate/gate-con.toml"
+        only = lambda lines, key: [l for l in lines if l.startswith(key + "=")]
+        self.assertEqual(only(path, "PathExists"), [f"PathExists={config}"])
+        self.assertEqual(only(service, "ConditionPathExists"), [f"ConditionPathExists={config}"])
+        self.assertEqual(only(service, "ExecStart"),
+                         [f"ExecStart={self.env['WEAVER_CONNECTOR_BIN']}/gate-con --config {config}"])
+        self.assertEqual(only(path, "Unit"), ["Unit=weaver-web-gate-con@%i.service"])
+        self.assertEqual(only(path, "WantedBy"), ["WantedBy=multi-user.target"])
 
     def test_bootstrap_writes_the_models_root_from_its_option(self):
         """**bootstrap-stack.sh writes models-root from --models-root**,

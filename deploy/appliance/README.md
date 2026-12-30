@@ -979,7 +979,9 @@ step for it yet."
 **The connectors come with the stack's set**, and its install writes the sha256 and the
 path of the two programs and the three units in `/etc/weaver/stack/connectors`. F1 and I6
 read the files against that record. A set that holds no connectors leaves no record, so
-an image made from one reads F1 and I6 missing. I6 also reads in the laid admin-con unit
+an image made from one reads F1 and I6 missing. **No unit is changed by hand**: the
+templates read the agent's name as written, so the units that the install lays are the
+ones the walk needs. I6 also reads in the laid admin-con unit
 what the walk rests on: admin-con runs as `weaver-admincon`, in its group, on the config
 at `/etc/weaver-web/connectors/%i/admin/admin-con.toml`, the instance as written. It reads
 the plain spelling alone (one assignment of each key, the command with no prefix, no line
