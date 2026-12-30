@@ -1467,7 +1467,7 @@ fn python_config(table: &str) -> String {
 }
 
 /// The `python` key's value in force, read by its spelling.
-fn resolved_python(bounds: &weaver_types::ResolvedPythonBounds, key: &str) -> u64 {
+fn resolved_python(bounds: &weaver_types::ResolvedProgramBounds, key: &str) -> u64 {
     match key {
         "address-space-bytes" => bounds.address_space_bytes,
         "processes" => bounds.processes,
@@ -1680,7 +1680,7 @@ fn a_memory_limit_below_what_it_holds_refuses_naming_it() {
 ///
 /// Perturbations: map a key to the wrong field in `resolve_python`, drop the
 /// `python` row from `check_shell_con_bounds`, or change a row of
-/// `SHELL_CON_PYTHON_BOUNDS`, and a case fails.
+/// `SHELL_CON_PROGRAM_BOUNDS`, and a case fails.
 #[test]
 fn each_python_key_holds_its_default_and_its_range() {
     let absent = parse(&full_config().replace("tool-set = []", "tool-set = [\"run_python\"]"))

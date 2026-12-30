@@ -13,7 +13,7 @@ use weaver_types::state_flow::{
 };
 use weaver_types::{
     AccessRule, AdapterBinding, AgentConfig, BaseDigest, BindingKind, ClassifyInstruction,
-    DecoderInstruction, FieldElection, GateInstruction, Lifecycle, ModelBinding, PythonBounds,
+    DecoderInstruction, FieldElection, GateInstruction, Lifecycle, ModelBinding, ProgramBounds,
     ServingDeclaration, ShellConBounds, SpuInstruction, StateStore, StoreEngine, TurnContext,
 };
 
@@ -238,8 +238,8 @@ impl Writer {
 
     /// **The `[shell-con.python]` table as declared**, as
     /// [`Writer::shell_con`] writes its parent's.
-    fn shell_con_python(&mut self, table: &PythonBounds) -> Result<(), RenderError> {
-        let PythonBounds {
+    fn shell_con_python(&mut self, table: &ProgramBounds) -> Result<(), RenderError> {
+        let ProgramBounds {
             address_space_bytes,
             processes,
             open_files,

@@ -722,11 +722,12 @@ pub const SHELL_CON_BOUNDS: [(&str, u64, u64, u64); 7] = [
 /// GiB: the room of the programs themselves and of shell-con.
 pub const SHELL_CON_MEMORY_ROOM: u64 = 1_073_741_824;
 
-/// **The `[shell-con.python]` table's keys**, `run_python`'s own limits, as
-/// [`SHELL_CON_BOUNDS`] holds shell-con's. They stood in `[shell-con]` until
-/// the config had a table of its own, so the parse also reads this to say
-/// where such a key stands now.
-pub const SHELL_CON_PYTHON_BOUNDS: [(&str, u64, u64, u64); 4] = [
+/// **The keys of a config's own table**, a program's limits, as
+/// [`SHELL_CON_BOUNDS`] holds shell-con's: one table for every config, so no
+/// two of them can drift. Python's stood in `[shell-con]` until the config
+/// had a table of its own, so the parse also reads this to say where such a
+/// key stands now.
+pub const SHELL_CON_PROGRAM_BOUNDS: [(&str, u64, u64, u64); 4] = [
     (
         "address-space-bytes",
         4_294_967_296,
@@ -738,16 +739,16 @@ pub const SHELL_CON_PYTHON_BOUNDS: [(&str, u64, u64, u64); 4] = [
     ("file-size-bytes", 1_073_741_824, 1_048_576, 17_179_869_184),
 ];
 
-/// **One key's row of [`SHELL_CON_BOUNDS`] or [`SHELL_CON_PYTHON_BOUNDS`]**, as
+/// **One key's row of [`SHELL_CON_BOUNDS`] or [`SHELL_CON_PROGRAM_BOUNDS`]**, as
 /// (default, low, high), read at compile time where a constant is derived from
 /// a table. A key neither names fails the build.
 pub const fn shell_con_bound(key: &str) -> (u64, u64, u64) {
     let mut at = 0;
-    while at < SHELL_CON_BOUNDS.len() + SHELL_CON_PYTHON_BOUNDS.len() {
+    while at < SHELL_CON_BOUNDS.len() + SHELL_CON_PROGRAM_BOUNDS.len() {
         let (name, default, low, high) = if at < SHELL_CON_BOUNDS.len() {
             SHELL_CON_BOUNDS[at]
         } else {
-            SHELL_CON_PYTHON_BOUNDS[at - SHELL_CON_BOUNDS.len()]
+            SHELL_CON_PROGRAM_BOUNDS[at - SHELL_CON_BOUNDS.len()]
         };
         if name.len() == key.len() {
             let (a, b) = (name.as_bytes(), key.as_bytes());
@@ -793,14 +794,14 @@ pub struct ShellConBounds {
     /// The `[shell-con.python]` table, which stands only where `tool-set`
     /// elects `run_python`.
     #[serde(default)]
-    pub python: Option<PythonBounds>,
+    pub python: Option<ProgramBounds>,
 }
 
-/// **The `[shell-con.python]` table as declared**: `run_python`'s limits, as
+/// **A config's own table as declared**: a program's limits, as
 /// [`ShellConBounds`] holds shell-con's.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
-pub struct PythonBounds {
+pub struct ProgramBounds {
     #[serde(default)]
     pub address_space_bytes: Option<u64>,
     #[serde(default)]
@@ -824,9 +825,9 @@ pub struct ResolvedShellConBounds {
     pub memory_bytes: u64,
 }
 
-/// **`run_python`'s limits in force**, as [`ResolvedShellConBounds`].
+/// **A config's limits in force**, as [`ResolvedShellConBounds`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct ResolvedPythonBounds {
+pub struct ResolvedProgramBounds {
     pub address_space_bytes: u64,
     pub processes: u64,
     pub open_files: u64,
@@ -856,11 +857,11 @@ impl ShellConBounds {
 
     /// `run_python`'s limits in force, from this table's `python` table, an
     /// absent one of either resolving as an empty one.
-    pub fn resolve_python(table: Option<&Self>) -> ResolvedPythonBounds {
+    pub fn resolve_python(table: Option<&Self>) -> ResolvedProgramBounds {
         let declared = table
             .and_then(|table| table.python.clone())
             .unwrap_or_default();
-        ResolvedPythonBounds {
+        ResolvedProgramBounds {
             address_space_bytes: or_default(declared.address_space_bytes, "address-space-bytes"),
             processes: or_default(declared.processes, "processes"),
             open_files: or_default(declared.open_files, "open-files"),
@@ -1097,10 +1098,10 @@ impl std::fmt::Display for ConfigError {
 impl std::error::Error for ConfigError {}
 
 /// Whether `field` is `shell-con.<key>` for a key of
-/// [`SHELL_CON_PYTHON_BOUNDS`].
+/// [`SHELL_CON_PROGRAM_BOUNDS`].
 fn moved_to_python(field: &str) -> bool {
     field.strip_prefix("shell-con.").is_some_and(|key| {
-        SHELL_CON_PYTHON_BOUNDS
+        SHELL_CON_PROGRAM_BOUNDS
             .iter()
             .any(|(name, ..)| *name == key)
     })
@@ -1333,7 +1334,7 @@ fn check_shell_con_bounds(source: &str) -> Result<(), ConfigError> {
     let Some(shell_con) = table.get("shell-con").and_then(|value| value.as_table()) else {
         return Ok(());
     };
-    for (key, ..) in SHELL_CON_PYTHON_BOUNDS {
+    for (key, ..) in SHELL_CON_PROGRAM_BOUNDS {
         if shell_con.contains_key(key) {
             return Err(ConfigError {
                 field: Some(FieldName(format!("shell-con.{key}"))),
@@ -1344,7 +1345,7 @@ fn check_shell_con_bounds(source: &str) -> Result<(), ConfigError> {
     let python = shell_con.get("python").and_then(|value| value.as_table());
     for (prefix, held, bounds) in [
         ("shell-con", Some(shell_con), &SHELL_CON_BOUNDS[..]),
-        ("shell-con.python", python, &SHELL_CON_PYTHON_BOUNDS[..]),
+        ("shell-con.python", python, &SHELL_CON_PROGRAM_BOUNDS[..]),
     ] {
         for (key, _, low, high) in bounds {
             let Some(value) = held.and_then(|held| held.get(*key)) else {

@@ -13,7 +13,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use weaver_types::{
-    FieldName, LifecycleRefusal, PythonGrant, ResolvedPythonBounds, ShellConGrant, ToolName,
+    FieldName, LifecycleRefusal, PythonGrant, ResolvedProgramBounds, ShellConGrant, ToolName,
 };
 
 /// The run directory's entry that holds shell-con's socket (contract
@@ -371,7 +371,7 @@ pub fn grant(
     run_directory: &Path,
     judged: &Judged,
     bounds: &weaver_types::ResolvedShellConBounds,
-    limits: &ResolvedPythonBounds,
+    limits: &ResolvedProgramBounds,
     answer_bytes: u64,
 ) -> ShellConGrant {
     let python = judged.python.as_ref().map(|python| PythonGrant {

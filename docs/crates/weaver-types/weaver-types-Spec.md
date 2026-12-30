@@ -991,7 +991,7 @@ is read**: `clock-max-seconds` refuses outside 1 to 3600, both ends inclusive,
 `answer-bytes` outside `tool-answer-bytes`'s, and `uid` refuses 0, which is root's and
 never shell-con's account's (`weaver-admin-Spec` section 9). Each of `python`'s four
 limits refuses outside its key's range. The declaration's own check and this one read
-the same ranges, `SHELL_CON_BOUNDS`, `SHELL_CON_PYTHON_BOUNDS` and `TOOL_ANSWER_BYTES`.
+the same ranges, `SHELL_CON_BOUNDS`, `SHELL_CON_PROGRAM_BOUNDS` and `TOOL_ANSWER_BYTES`.
 A grant that refuses leaves its envelope undecodable, as a missing member does, so the
 enter or the raise carrying it is never acted on, and no reader of a parsed grant meets
 a number no declaration could carry. **The gate reads nothing of `python`**: its

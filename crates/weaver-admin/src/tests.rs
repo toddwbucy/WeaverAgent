@@ -6579,7 +6579,7 @@ fn a_serving_inventory_carries_the_shell_cons_grant() {
     fixture.inventory.config.tool_answer_bytes = Some(2_048);
     fixture.inventory.config.shell_con = Some(weaver_types::ShellConBounds {
         clock_max_seconds: Some(77),
-        python: Some(weaver_types::PythonBounds {
+        python: Some(weaver_types::ProgramBounds {
             processes: Some(17),
             ..Default::default()
         }),
