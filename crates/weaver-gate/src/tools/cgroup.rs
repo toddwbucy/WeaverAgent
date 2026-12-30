@@ -25,9 +25,9 @@ pub const TOOLS_FD: RawFd = 4;
 /// enter carries the runner's grant (`weaver-coordinator-Spec` section 2.2).
 pub const RUNNER_FD: RawFd = 5;
 
-/// **The containment bound**: 30 seconds for `populated 0` after a
-/// `cgroup.kill`, `weaver-admin-Spec` section 6.1's election, mirrored here.
-pub const CONTAINMENT_BOUND: Duration = Duration::from_secs(30);
+/// **The containment bound**, the floor's `CONTAINMENT_BOUND_MS`: the wait for
+/// `populated 0` after a `cgroup.kill`.
+pub const CONTAINMENT_BOUND: Duration = Duration::from_millis(weaver_types::CONTAINMENT_BOUND_MS);
 
 /// How often the wait reads `cgroup.events`.
 const WAIT_SLICE: Duration = Duration::from_millis(10);

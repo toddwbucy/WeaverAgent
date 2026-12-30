@@ -160,6 +160,7 @@ fn placement_facts_refuse_before_open_after_close_and_after_failed_cut() {
         128,
         FlushMechanism::ReestablishAndReprefill,
     );
+    grow(&mut session);
     let next_decode = log.borrow().decoded.len();
     log.borrow_mut().fail_decode_call = Some(next_decode);
     assert!(session.flush(0).is_err());
@@ -870,6 +871,26 @@ fn opened(script: Vec<TokenId>, capacity: usize) -> (Session<'static>, Rc<RefCel
     with_mechanism(script, capacity, FlushMechanism::TruncateToPosition)
 }
 
+/// One turn past the prefix, so a flush has something to cut.
+fn grow(session: &mut Session<'static>) {
+    session
+        .append_and_generate(
+            &[TokenId(3)],
+            &stop_at(50),
+            &mut NeverCancels,
+            &mut |_| {},
+            PositionedSinks {
+                field: None,
+                on_column: &mut |_, _| {},
+            },
+            SamplerBuild {
+                seed: 11,
+                sampling: carried_with_window(64),
+            },
+        )
+        .expect("a turn");
+}
+
 fn last_decoded(log: &Rc<RefCell<Log>>) -> Vec<TokenId> {
     log.borrow()
         .decoded
@@ -1264,10 +1285,41 @@ fn a_non_rewinding_family_flushes_by_reestablishing() {
         128,
         FlushMechanism::ReestablishAndReprefill,
     );
+    grow(&mut session);
     session.flush(0).expect("flush");
     assert_eq!(session.resident_len(), 2);
     assert_eq!(log.borrow().reestablished, 1);
     assert_eq!(log.borrow().truncated.clone(), Vec::<usize>::new());
+}
+
+/// **A flush that cuts nothing does not touch the backend**, under either
+/// mechanism, at the resident count and past it, on a session that has only
+/// its prefix and on one that has grown.
+#[test]
+fn a_flush_that_cuts_nothing_leaves_the_backend_untouched() {
+    for mechanism in [
+        FlushMechanism::TruncateToPosition,
+        FlushMechanism::ReestablishAndReprefill,
+    ] {
+        let (mut session, log) = with_mechanism(vec![TokenId(99)], 128, mechanism);
+        for grown in [false, true] {
+            if grown {
+                grow(&mut session);
+            }
+            let standing = session.resident_len();
+            let before = log.borrow().clone();
+            for keep in [standing, standing + 10] {
+                session.flush(keep).expect("flush");
+                assert_eq!(session.resident_len(), standing, "{mechanism:?}");
+                assert_eq!(*log.borrow(), before, "{mechanism:?} {keep}");
+            }
+        }
+        // At the prefix a keep of zero cuts nothing either.
+        let (mut fresh, log) = with_mechanism(vec![], 128, mechanism);
+        let before = log.borrow().clone();
+        fresh.flush(0).expect("flush");
+        assert_eq!(*log.borrow(), before, "{mechanism:?} zero");
+    }
 }
 
 /// **Open is first and happens once.** A second open refuses rather than
@@ -1319,6 +1371,7 @@ fn a_failed_flush_closes_the_session() {
         128,
         FlushMechanism::ReestablishAndReprefill,
     );
+    grow(&mut session);
     // The re-prefill after the reestablish is the next decode call.
     let next_call = log.borrow().decoded.len();
     log.borrow_mut().fail_decode_call = Some(next_call);

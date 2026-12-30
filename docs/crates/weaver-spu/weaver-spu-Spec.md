@@ -1750,8 +1750,9 @@ re-establishing the session and decoding the kept slice again, which is expensiv
 correct where the cheap path is silently wrong. **The session retains its resident token
 sequence** for exactly this reach: the re-establishing mechanism needs the tokens it
 re-decodes, the identity prefix alone stopped sufficing when the cut became the ask's,
-and the retention is bounded by the capacity the load resolved. **The registry entry the
-artifact resolves to declares which it is** and the decode path reads that entry's
+and the retention is bounded by the capacity the load resolved. **A flush that cuts
+nothing**, its kept length the resident count, does nothing under either mechanism.
+**The registry entry the artifact resolves to declares which it is** and the decode path reads that entry's
 declaration rather than inferring it from a version string, so two architectures in one
 lineage can flush differently, as qwen2 and qwen35 do. Review's by non-purchase, an
 entry declaring each way being two fixtures and one assertion about the resident length
