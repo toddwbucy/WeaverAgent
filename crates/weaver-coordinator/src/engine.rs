@@ -412,6 +412,8 @@ pub struct Ports<'a> {
     /// (`weaver-coordinator-Spec` section 2.5).
     line_conversation: Option<String>,
     line_person: Option<String>,
+    /// What a run that plays on was asked to change, and at which turn.
+    line_changes: Option<&'a weaver_types::replay_stream::ReplayChange>,
     /// What every generation this seat runs carries, the run's own lent at
     /// the grant. `None` where the run opened no serving session.
     carried: Option<Carried>,
@@ -831,6 +833,7 @@ impl<'a> Ports<'a> {
             came_by: None,
             line_conversation: None,
             line_person: None,
+            line_changes: None,
             carried,
             pass: None,
         }
@@ -1502,6 +1505,14 @@ impl<'a> Ports<'a> {
         self.line_person = person;
     }
 
+    /// What a run that plays on was asked to change, where it is one.
+    pub(crate) fn line_changes(
+        &mut self,
+        change: Option<&'a weaver_types::replay_stream::ReplayChange>,
+    ) {
+        self.line_changes = change;
+    }
+
     /// The turn's line is the operator's own.
     pub(crate) fn line_is_the_operators(&mut self) {
         self.line_origin = weaver_trace::Origin::Operator;
@@ -2153,6 +2164,29 @@ impl<'a> Ports<'a> {
                 })),
             )
             .map_err(|_| TurnError::ChannelLost)?;
+        // **The first new turn of a run that plays on says what came instead**
+        // (`weaver-trace-Spec` section 3, `replay.changed`): the digest of the
+        // source's own line, and of this one, both as typed.
+        if let Some(change) = self
+            .line_changes
+            .filter(|change| change.at == *self.turn_ordinal)
+            && let Some(from_sha256) = &change.from_sha256
+        {
+            self.author
+                .author(
+                    self.recorder,
+                    Kind::ReplayChanged,
+                    Subsystem::Coordinator,
+                    Some(&turn),
+                    Some(Payload::ReplayChanged(weaver_trace::ReplayChanged {
+                        at: change.at,
+                        what: change.what.clone(),
+                        from_sha256: from_sha256.clone(),
+                        to_sha256: text_sha256(request),
+                    })),
+                )
+                .map_err(|_| TurnError::ChannelLost)?;
+        }
         // **The key stands from here until the close lands.** The run's
         // slot is what the observe and stop arms read, and it is set at the
         // one site that knows the key rather than predicted by a caller.
@@ -3306,6 +3340,7 @@ impl<'a> Ports<'a> {
                                             state: weaver_types::AgentState::Active,
                                             load: Some(Box::new(self.load.clone())),
                                             constituents: Vec::new(),
+                                            replay: None,
                                         },
                                     ),
                                 });
@@ -3871,6 +3906,7 @@ impl<'a> Ports<'a> {
                                                 load: Some(Box::new(self.load.clone())),
                                                 plan: None,
                                                 constituents: Vec::new(),
+                                                replay: None,
                                             },
                                         ),
                                     });

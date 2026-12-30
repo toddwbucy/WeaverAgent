@@ -114,12 +114,12 @@ pub enum Subsystem {
     Tool,
 }
 
-/// The forty event kinds, exhaustive, matching the charter's section 3.1
+/// The forty-two event kinds, exhaustive, matching the charter's section 3.1
 /// exactly. Every kind carries an explicit rename because no scheme produces
 /// the charter's dotted names, and the enum is exhaustive because the set is
 /// closed by ruling: an attribute that let a consumer absorb a further kind
 /// into a wildcard would defeat the closure the corpus keys on. **The count
-/// is pinned in `tests/kinds.rs`**, an array of forty checked against an
+/// is pinned in `tests/kinds.rs`**, an array of forty-two checked against an
 /// exhaustive match over this enum, so a kind added here and answered in the
 /// crate's own matches stops at that file's match. An act that writes the new
 /// arm there too and leaves the array alone still passes, which is issue
@@ -290,8 +290,19 @@ pub enum Kind {
     /// its turn is closed by then, and the payload names it.
     #[serde(rename = "reply.ended")]
     ReplyEnded,
+    /// The turns of an earlier run that the model was fed again before a run
+    /// that plays on takes its first message, per section 3's fortieth kind,
+    /// on the operator's word of 2026-12-30. Turnless: they are no turns of
+    /// this run.
+    #[serde(rename = "replay.fed")]
+    ReplayFed,
+    /// What a run that plays on changed at its first turn, per section 3's
+    /// forty-first kind, on the same word. Turned, directly after that turn's
+    /// `turn.started`.
+    #[serde(rename = "replay.changed")]
+    ReplayChanged,
     /// The list of the files that a tool call changed, per section 3's
-    /// fortieth kind (`weaver-gate-shell-con-contract` section 3). Turned: it
+    /// forty-second kind (`weaver-gate-shell-con-contract` section 3). Turned: it
     /// stands before the call's `tool.call.completed` with the same
     /// `exchange` and opens no pair of its own. No model is given it.
     #[serde(rename = "tool.files")]
@@ -353,7 +364,7 @@ pub(crate) const STATE_WRITE_KEY_BOUND: usize = 255;
 /// back, the working structure holding rendered lines, and the asymmetry is a
 /// compile property pinned at the crate root.
 ///
-/// The kind-to-payload mapping is total, forty kinds and thirty-four
+/// The kind-to-payload mapping is total, forty-two kinds and thirty-six
 /// dispositions, the payload-free case counting as one of them.
 /// **`pairing_licensed` in `writer.rs` enforces the mapping and is the
 /// authority on it**, this comment naming only which variant of this enum
@@ -498,6 +509,10 @@ pub enum Payload {
     StateRemove(RowWrite),
     /// What became of a reply, per section 3.
     ReplyEnded(ReplyEnded),
+    /// The turns fed again before a run that plays on, per section 3.
+    ReplayFed(ReplayFed),
+    /// What a run that plays on changed, per section 3.
+    ReplayChanged(ReplayChanged),
 }
 
 /// **One crossing of the gate, by the exchange ID the channel gave it**
@@ -538,6 +553,33 @@ impl From<TurnClose> for TurnClosed {
             exchange: None,
         }
     }
+}
+
+/// `replay.fed`'s payload, per `weaver-trace-Spec` section 3: the run whose
+/// turns were fed and the last of them, how many `turns` and `tokens` went
+/// through the model, the sha256 of the stream they came in, how the feeding
+/// ended, spelled as the diagnostic record's `replay.closed` spells its
+/// `outcome`, and whether the run that goes on has its `tools`.
+#[derive(Debug, Clone, Serialize)]
+pub struct ReplayFed {
+    pub run: String,
+    pub through: u64,
+    pub turns: u64,
+    pub tokens: u64,
+    pub sha256: String,
+    pub outcome: Box<RawValue>,
+    pub tools: String,
+}
+
+/// `replay.changed`'s payload, per `weaver-trace-Spec` section 3: the turn
+/// `at`, `what` differs there, and the sha256 of the source's line and of the
+/// line that came, each as typed. The two are equal where nothing changed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ReplayChanged {
+    pub at: u64,
+    pub what: String,
+    pub from_sha256: String,
+    pub to_sha256: String,
 }
 
 /// `reply.ended`'s payload, per `weaver-trace-Spec` section 3: the reply's
@@ -1717,8 +1759,8 @@ pub struct LandedChanges {
 /// whether the operator named it through admin's `restore` verb rather than
 /// the inventory selecting the latest published (as of A3.2, replacing
 /// `operator_supplied` on the operator's ruling of 2026-10-06 on #1), and
-/// `built_from`, present only where the offline builder made it from a
-/// record, that record's session and cut.
+/// `built_from`, present only where the load plays on from a replay, the
+/// source's session and cut: a play-on and nothing else.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Lineage {
     pub save_point: String,
@@ -1730,8 +1772,8 @@ pub struct Lineage {
     pub built_from: Option<Branch>,
 }
 
-/// Where the offline builder cut a record: its session as `parent`, the run
-/// the cut falls in, and the turn the holdings stop at.
+/// Where a play-on cut its source: the source's session as `parent`, the run
+/// the cut falls in, and the last turn that was fed.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Branch {
     pub parent: String,

@@ -36,8 +36,8 @@ fn elections(lineage: Option<Box<Lineage>>) -> Elections {
 /// where the last run stopped unclean, and its stack on every load**, per
 /// `weaver-trace-Spec` section 3 on the rulings of 2026-10-02 on #58: the
 /// lineage and the reset each absent rather than null where the load
-/// carries none, the lineage's `built_from` absent where no builder cut
-/// it, and the stack keyed by name.
+/// carries none, the lineage's `built_from` absent where the load is no
+/// play-on, and the stack keyed by name.
 ///
 /// Perturbation: drop the `skip_serializing_if` on `lineage` or on
 /// `reset` and the absence assertion fails on a null member. Watched

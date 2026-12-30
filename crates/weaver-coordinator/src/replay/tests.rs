@@ -758,6 +758,10 @@ fn an_empty_recorded_input_diverges_at_the_first_position() {
     assert_eq!(outcome["divergence"]["recomputed"], 1, "{outcome}");
 }
 
+/// The kept count of a flush, or the start of an elision, that
+/// [`resident_spu`] answers with a fault.
+pub(crate) const CUT_FAULTS: u64 = 7;
+
 /// A scripted SPU that holds a resident count, as the real one does: a
 /// flush returns it to `keep`, an elision removes its span, and a re-feed
 /// appends the input, the draws and the terminator. **It draws the
@@ -765,7 +769,7 @@ fn an_empty_recorded_input_diverges_at_the_first_position() {
 /// source's generation started at**, and draws 9999 otherwise, which is
 /// the device's behaviour the M1 run showed: the same rendered delta on a
 /// different resident drew a different token.
-fn resident_spu(far: std::os::fd::OwnedFd, mut resident: u64, starts: &[u64]) {
+pub(crate) fn resident_spu(far: std::os::fd::OwnedFd, mut resident: u64, starts: &[u64]) {
     let mut buf = vec![0u8; 65536];
     let mut refeeds = 0;
     while let Ok(n) = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()) {
@@ -775,6 +779,15 @@ fn resident_spu(far: std::os::fd::OwnedFd, mut resident: u64, starts: &[u64]) {
         let directive: serde_json::Value =
             serde_json::from_slice(&buf[..n]).expect("the directive parses");
         let answer = match directive["kind"].as_str() {
+            Some("flush" | "elide")
+                if directive["keep"] == CUT_FAULTS || directive["from"] == CUT_FAULTS =>
+            {
+                let report = crate::authorship::harness_report(
+                    weaver_types::FaultCase::ResidencyDegraded,
+                    "{}",
+                );
+                serde_json::to_string(&weaver_types::TokenAnswer::Fault(report)).expect("renders")
+            }
             Some("flush") => {
                 let before = resident;
                 resident = directive["keep"].as_u64().expect("a keep");
@@ -826,7 +839,7 @@ fn resident_spu(far: std::os::fd::OwnedFd, mut resident: u64, starts: &[u64]) {
 
 /// One recorded generation of the sealed answer's shape, in `turn`, at
 /// the sequences given, for building a longer holdings list.
-fn generation(turn: &str, request: u64, measurement: u64) -> String {
+pub(crate) fn generation(turn: &str, request: u64, measurement: u64) -> String {
     format!(
         concat!(
             r#"{{"envelope":{{"kind":"model.request","run":"r-1","turn":"{t}","sequence":"{a}"}},"#,
@@ -840,7 +853,7 @@ fn generation(turn: &str, request: u64, measurement: u64) -> String {
     )
 }
 
-fn holdings(events: &[String]) -> String {
+pub(crate) fn holdings(events: &[String]) -> String {
     format!(
         "{}{}{}\n",
         r#"{"answer":{"replay":{"events":["#,
@@ -849,7 +862,7 @@ fn holdings(events: &[String]) -> String {
     )
 }
 
-fn flush_event(sequence: u64, before: u64, after: u64) -> String {
+pub(crate) fn flush_event(sequence: u64, before: u64, after: u64) -> String {
     format!(
         r#"{{"envelope":{{"kind":"flush","run":"r-1","sequence":"{sequence}"}},"pairs":{{"resident_before":{before},"resident_after":{after}}}}}"#
     )
@@ -1405,6 +1418,162 @@ fn a_flush_under_an_independent_load_owes_no_recall() {
     }
 }
 
+fn ask_event(sequence: u64, ask: &str) -> String {
+    format!(
+        r#"{{"envelope":{{"kind":"loop.ask","run":"r-1","turn":"t-37","sequence":"{sequence}"}},"pairs":{{"ask":"{ask}"}}}}"#
+    )
+}
+
+/// **The loop's own asks say what a flush owes** (#933), per
+/// `diagnostic-replay-loop` section 2: on a record that holds them, a loop with
+/// a prompt that flushes and asks for no recall certifies, and one that asked
+/// for a recall after its flush refuses where the record holds none. An ask
+/// from before the flush answers for nothing after it.
+///
+/// Perturbations: leave `carries_asks` false, and the first and the last
+/// refuse; take the owed flush from no ask, and the second certifies; count an
+/// ask while no flush stands open, and the fourth refuses; forget the ask at
+/// the next flush, and the last pair certifies; keep it past its recall, and
+/// the pair before does not.
+#[test]
+fn a_flush_owes_a_recall_only_where_the_loop_asked_for_one() {
+    let over = |before: &[String], between: &[String]| {
+        let events = [
+            &[recall_event(1, "identity"), generation("t-36", 250, 252)],
+            before,
+            &[flush_event(255, 26551, 38)],
+            between,
+            &[generation("t-37", 259, 261)],
+        ]
+        .concat();
+        closed_over(&events, m1_spu).0
+    };
+    for (before, between, certifies) in [
+        (vec![], vec![ask_event(256, "flush")], true),
+        (vec![], vec![ask_event(257, "recall")], false),
+        (
+            vec![],
+            vec![recall_event(256, "recall"), ask_event(257, "recall")],
+            true,
+        ),
+        (
+            vec![recall_event(253, "recall"), ask_event(254, "recall")],
+            vec![ask_event(256, "flush")],
+            true,
+        ),
+    ] {
+        let outcome = over(&before, &between);
+        let expected = if certifies { "certified" } else { "abandoned" };
+        assert_eq!(outcome["kind"], expected, "{between:?}: {outcome}");
+        if !certifies {
+            let detail = outcome["reason"]["detail"].as_str().expect("a detail");
+            assert!(detail.contains("flush at sequence 255"), "{detail}");
+        }
+    }
+    // Two flushes before one request, and a recall asked for between them: one
+    // the record holds, one asked twice and recorded once, one it does not hold.
+    // What it answered may stand in the input behind the second flush.
+    let recall = || recall_event(254, "recall");
+    let ask = || ask_event(255, "recall");
+    for (between, expected) in [
+        (vec![recall(), ask()], "certified"),
+        (vec![ask(), recall(), ask()], "certified"),
+        (vec![ask()], "abandoned"),
+    ] {
+        let events = [
+            &[
+                recall_event(1, "identity"),
+                generation("t-36", 250, 252),
+                flush_event(253, 26551, 38),
+            ],
+            &between[..],
+            &[
+                flush_event(256, 38, 38),
+                ask_event(257, "flush"),
+                generation("t-37", 259, 261),
+            ],
+        ]
+        .concat();
+        let (outcome, _) = closed_over(&events, m1_spu);
+        assert_eq!(outcome["kind"], expected, "{between:?}: {outcome}");
+    }
+}
+
+/// Answers the re-feed with the engine block `ENGINE_LOADED` names.
+fn answers_on_an_engine(far: std::os::fd::OwnedFd) {
+    let mut buf = vec![0u8; 65536];
+    let _ = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()).expect("takes the re-feed");
+    let refed = format!(
+        concat!(
+            r#"{{"kind":"re_fed","body":{{"emission":"hi","finish":"completed","#,
+            r#""content":[{{"type":"text","text":"hi"}}],"#,
+            r#""request":{{"rendered":"hi","template":"tmpl","sampling":{}}},"#,
+            r#""measurement":{{"input_tokens":[1,2],"output_tokens":[4],"#,
+            r#""engine":{{"backend":"gguf","build":{{"ggml_version":"0.9.11","ggml_commit":"c1","libraries":[]}}}},"#,
+            r#""model":"art","weights_hash":"h"}},"#,
+            r#""resident":6,"capacity":64,"scale":null}}}}"#
+        ),
+        RECORDED
+    );
+    send(far.as_raw_fd(), refed.as_bytes(), MsgFlags::empty()).expect("answers");
+}
+
+/// **The engine is held to the record's before a token is judged** (#811), per
+/// `diagnostic-replay-loop` section 3, step 1. The stand-in draws another token
+/// than the record holds, so a case whose engine passes diverges, and one whose
+/// engine differs in its name, its version or its commit is abandoned naming
+/// the member and both values. A record that names no engine is not judged.
+///
+/// Perturbations: drop the engine's loop from `compare`, or drop any one of
+/// `ENGINE_MEMBERS`, and a case diverges in place of abandoning; judge it after
+/// the tokens and all three do.
+#[test]
+fn another_engine_abandons_at_identity_and_is_no_divergence() {
+    let over = |engine: &str| {
+        let answer = answer_with_sampling(RECORDED)
+            .replace(r#""model":"art""#, &format!(r#"{engine}"model":"art""#));
+        let (outcome, lines) = run_drive(Some(answer), answers_on_an_engine);
+        assert!(outcome.is_ok());
+        lines.last().expect("the close stands")["payload"]["outcome"].clone()
+    };
+    let named = |backend: &str, version: &str, commit: &str| {
+        format!(
+            r#""engine.backend":"{backend}","engine.build.ggml_version":"{version}","engine.build.ggml_commit":"{commit}","#
+        )
+    };
+    for same in [named("gguf", "0.9.11", "c1"), String::new()] {
+        let outcome = over(&same);
+        assert_eq!(outcome["kind"], "diverged", "{outcome}");
+    }
+    for (engine, member, recorded, loaded) in [
+        (
+            named("native", "0.9.11", "c1"),
+            "engine.backend",
+            "native",
+            "gguf",
+        ),
+        (
+            named("gguf", "0.9.9", "c1"),
+            "engine.build.ggml_version",
+            "0.9.9",
+            "0.9.11",
+        ),
+        (
+            named("gguf", "0.9.11", "c0"),
+            "engine.build.ggml_commit",
+            "c0",
+            "c1",
+        ),
+    ] {
+        let outcome = over(&engine);
+        assert_eq!(outcome["kind"], "abandoned", "{outcome}");
+        let detail = outcome["reason"]["detail"].as_str().expect("a detail");
+        for part in [member, recorded, loaded] {
+            assert!(detail.contains(part), "{part}: {detail}");
+        }
+    }
+}
+
 /// conforms: diagnostic-identity-refuses-an-unaccounted-input
 ///
 /// **Each flush needs its own recall**: the seat's recall after the
@@ -1452,6 +1621,29 @@ fn a_draw_divergence_names_the_resident_length_at_the_draw() {
     );
     assert_eq!(divergence["recorded"], 3);
     assert_eq!(divergence["recomputed"], 4);
+    assert!(divergence.get("recorded_text").is_none(), "{divergence}");
+}
+
+/// **The close carries the text the SPU spelled for the first difference**
+/// (`weaver-diagnostic-Spec` section 3), a side it left out being absent.
+///
+/// Perturbation: change the two over, or drop them.
+#[test]
+fn a_divergence_carries_the_text_of_the_two_tokens() {
+    let close = diverging_close(|far| {
+        let spelled = r#""scale":null,"difference":{"recorded":" red","recomputed":" blue"}}}"#;
+        answers(far, &DRAW_DIFFERS.replace(r#""scale":null}}"#, spelled));
+    });
+    let divergence = &close["payload"]["outcome"]["divergence"];
+    assert_eq!(divergence["recorded_text"], " red", "{close}");
+    assert_eq!(divergence["recomputed_text"], " blue");
+    let close = diverging_close(|far| {
+        let spelled = r#""scale":null,"difference":{"recomputed":"x"}}}"#;
+        answers(far, &DRAW_DIFFERS.replace(r#""scale":null}}"#, spelled));
+    });
+    let divergence = &close["payload"]["outcome"]["divergence"];
+    assert!(divergence.get("recorded_text").is_none(), "{close}");
+    assert_eq!(divergence["recomputed_text"], "x");
 }
 
 /// conforms: diagnostic-divergence-position-is-the-resident-length
@@ -1469,7 +1661,7 @@ fn an_input_divergence_names_the_tokens_resident_length() {
     assert_eq!(divergence["recomputed"], 9);
 }
 
-fn turned_flush_event(sequence: u64, turn: &str, before: u64, after: u64) -> String {
+pub(crate) fn turned_flush_event(sequence: u64, turn: &str, before: u64, after: u64) -> String {
     format!(
         r#"{{"envelope":{{"kind":"flush","run":"r-1","turn":"{turn}","sequence":"{sequence}"}},"pairs":{{"resident_before":{before},"resident_after":{after}}}}}"#
     )

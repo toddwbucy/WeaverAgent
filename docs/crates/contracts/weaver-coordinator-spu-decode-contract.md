@@ -321,8 +321,8 @@ supplied path in a sampled path's clothes, which is the collapse the
 protoautonomic design names as the defect class, made unrepresentable here
 by the answer's own type. The ask refuses, typed, where the instruction
 carries no admitted re-feed permission - admin's, set from the binding's
-kind like the column's and named individually beside it per the no-bundle
-rule - where the session is not open, or where the ask is out of order.
+kind like the column's, granted to a serving run that plays on as well, and
+named individually beside it per the no-bundle rule - where the session is not open, or where the ask is out of order.
 **An empty path is no refusal**, on the planning seat's answer of
 2026-12-28: it is the record of a generation that drew nothing. The SPU
 appends the input and the terminator as that generation did, and answers no

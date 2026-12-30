@@ -381,6 +381,31 @@ fn counts_of_draws<'a>(
     counts.filter(|_| drawn == recorded)
 }
 
+/// **The text of a replay's first difference** (Spec section 4.6): the
+/// recorded token's and the recomputed one's, each spelled alone. A token
+/// whose bytes alone are not UTF-8 is a part of a character, so it is left
+/// out and never shown as a mark that is not in it.
+fn difference_text(
+    input: (&[TokenId], &[TokenId]),
+    output: (&[TokenId], &[TokenId]),
+    spell: &dyn Fn(TokenId) -> Option<Emission>,
+) -> Option<weaver_types::DifferenceText> {
+    let plain = |tokens: &[TokenId]| tokens.iter().map(|t| t.0).collect::<Vec<u32>>();
+    let first = weaver_types::replay_stream::first_difference(
+        (&plain(input.0), &plain(input.1)),
+        (&plain(output.0), &plain(output.1)),
+    )?;
+    let text = |token: Option<u32>| {
+        spell(TokenId(token?))
+            .filter(|spelled| spelled.invalid_utf8.is_empty())
+            .map(|spelled| spelled.text)
+    };
+    Some(weaver_types::DifferenceText {
+        recorded: text(first.recorded),
+        recomputed: text(first.recomputed),
+    })
+}
+
 /// The measurement, rendered by this organ to the shape the trace's model
 /// events accept, per the custody rule: the trace owns the boxes, the organ
 /// owns the contents, and conformance is the harness's to check at the
@@ -1096,6 +1121,7 @@ fn serve_decode(
                     capacity: ran.capacity() as u64,
                     invalid_utf8,
                     scale: resolved.scale(),
+                    difference: None,
                 });
                 if send_answer(decode, &answer).is_err() {
                     return Err(());
@@ -1386,6 +1412,11 @@ fn serve_decode(
                 // A re-feed holds no terminator of the source's, so it infers
                 // no closer, per Spec section 5 (#144).
                 let (content, unrecovered) = answer_parts(standing.renderer.parse(&emission, None));
+                let difference = difference_text(
+                    (&recorded, &delta_tokens),
+                    (&path_tokens, &generated.tokens),
+                    &|token| resident.emission(&[token]).ok(),
+                );
                 // **The answer's own variant**, per `weaver-types-Spec`: a
                 // supplied path never wears a sampled path's clothes, so
                 // the collapse the diagnostic exists to catch is not
@@ -1400,6 +1431,7 @@ fn serve_decode(
                     resident: ran.resident_len() as u64,
                     capacity: ran.capacity() as u64,
                     invalid_utf8,
+                    difference,
                     scale: resolved.scale(),
                 });
                 if send_answer(decode, &answer).is_err() {

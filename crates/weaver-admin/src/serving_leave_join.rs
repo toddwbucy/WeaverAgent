@@ -18,7 +18,7 @@ use weaver_types::{
 pub(crate) struct Evidence {
     /// Some(None) means a readable marker with no open run. None means unreadable
     /// until the existing marker rule reads it again behind the invocation lock.
-    pub(crate) noted_run: Option<Option<String>>,
+    pub(crate) noted_run: Option<crate::RunNoted>,
     pub(crate) directive: Option<OrganEnvelope>,
     pub(crate) received: Option<ReceivedCapture>,
 }
@@ -51,7 +51,7 @@ pub(super) fn take_or_join(
             }
         }
         let mut evidence = Box::new(Evidence {
-            noted_run: crate::open_run(config).ok(),
+            noted_run: crate::noted_run(config).ok(),
             directive: None,
             received: None,
         });
@@ -177,7 +177,7 @@ fn join(
                 if evidence
                     .noted_run
                     .as_ref()
-                    .and_then(Option::as_ref)
+                    .and_then(|noted| noted.run.as_ref())
                     .is_some_and(|run| {
                         report
                             .as_ref()
@@ -227,7 +227,7 @@ fn join(
 /// identity it did observe, and never project a foreign/unverifiable FailedRun.
 fn refusal_outcome(
     envelope: &weaver_types::state_flow::capture::CaptureEnvelope,
-    noted_run: &Option<Option<String>>,
+    noted_run: &Option<crate::RunNoted>,
 ) -> Result<bool, FailureCause> {
     let CapturePayload::Refusal(refusal) = &envelope.payload else {
         return Err(FailureCause::Protocol("joined answer is not a refusal"));
@@ -235,7 +235,7 @@ fn refusal_outcome(
     if matches!(refusal, CaptureRefusal::Save(SaveRefusal::FailedRun { .. }))
         && !noted_run
             .as_ref()
-            .and_then(Option::as_ref)
+            .and_then(|noted| noted.run.as_ref())
             .is_some_and(|run| {
                 crate::serving_leave::same_run(envelope, &weaver_types::RunId(run.clone()))
             })
@@ -277,10 +277,11 @@ fn conclude(
         &config.run_directory(),
         verb_table::HolderVerb::ForceUnload,
     )?;
-    let run = crate::run_noted(config, &evidence.noted_run)?;
-    if let Some(answer) = crate::behind_another_run(config, bounds, run.as_deref())? {
+    let noted = crate::run_noted(config, &evidence.noted_run)?;
+    if let Some(answer) = crate::behind_another_run(config, bounds, &noted)? {
         return answer.map_err(Into::into);
     }
+    let run = noted.run;
     // The marker may first become readable here. A report that was not compared
     // with an open run before this lock still cannot conclude a different run.
     if run

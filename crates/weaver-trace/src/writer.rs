@@ -780,6 +780,8 @@ fn turn_forbidden(kind: Kind) -> bool {
             | Kind::StateFiltered
             // A reply ends after its turn's close, and its payload names it.
             | Kind::ReplyEnded
+            // The turns fed again are no turns of this run.
+            | Kind::ReplayFed
     )
 }
 
@@ -855,7 +857,9 @@ fn turn_required(kind: Kind) -> bool {
         | Kind::Match
         | Kind::StateAppend
         | Kind::StateChange
-        | Kind::StateRemove => true,
+        | Kind::StateRemove
+        // It names what the turn that opened changed.
+        | Kind::ReplayChanged => true,
         // **`turn.path` takes its rule from its state** in `admit`, and the
         // two run-level kinds of `state-management-spec-15` carry no turn,
         // nor does `state.filtered`, which follows a turn's close.
@@ -864,7 +868,8 @@ fn turn_required(kind: Kind) -> bool {
         | Kind::StateClear
         | Kind::ConversationSet
         | Kind::StateFiltered
-        | Kind::ReplyEnded => false,
+        | Kind::ReplyEnded
+        | Kind::ReplayFed => false,
     }
 }
 
@@ -884,7 +889,7 @@ pub struct Pressure {
     pub peak: usize,
 }
 
-/// The total kind-to-payload mapping, forty kinds and thirty-four
+/// The total kind-to-payload mapping, forty-two kinds and thirty-six
 /// dispositions, matching charter section 3.1 whole, enforced here because
 /// the untagged payload leaves serde unable to. **`load` stopped being
 /// payload-free 2026-08-21**: it carries the diagnostic elections of its
@@ -898,7 +903,8 @@ pub struct Pressure {
 /// `state-management-spec-15` carry their five own, `state.filtered`
 /// carries `StateFiltered`, and `state.change` and `state.remove` carry
 /// `RowWrite`, each under its own variant, and `reply.ended` carries
-/// `ReplyEnded`, and `tool.files` carries `Deferred` as the tool bracket
+/// `ReplyEnded`, `replay.fed` `ReplayFed` and `replay.changed`
+/// `ReplayChanged`, and `tool.files` carries `Deferred` as the tool bracket
 /// does.
 /// This pure shape check grants no recorder admission, sequence or writer access.
 /// Converters may reuse it before mapping an event to another record vocabulary.
@@ -948,6 +954,8 @@ pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
             | (Kind::StateChange, Some(Payload::StateChange(_)))
             | (Kind::StateRemove, Some(Payload::StateRemove(_)))
             | (Kind::ReplyEnded, Some(Payload::ReplyEnded(_)))
+            | (Kind::ReplayFed, Some(Payload::ReplayFed(_)))
+            | (Kind::ReplayChanged, Some(Payload::ReplayChanged(_)))
             | (
                 Kind::ToolCallStarted | Kind::ToolCallCompleted | Kind::ToolFiles,
                 Some(Payload::Deferred(_))

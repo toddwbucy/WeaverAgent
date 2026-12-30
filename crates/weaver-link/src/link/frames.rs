@@ -67,6 +67,8 @@ pub fn to_client_name(frame: &ToClient) -> &'static str {
         ToClient::InstallState { .. } => "install_state",
         ToClient::HeldTurn { .. } => "held_turn",
         ToClient::InstallTables { .. } => "install_tables",
+        ToClient::Replay { .. } => "replay",
+        ToClient::ReplayPart { .. } => "replay_part",
         ToClient::ListLoops { .. } => "list_loops",
         ToClient::RemoveLoop { .. } => "remove_loop",
         ToClient::SetConversation { .. } => "set_conversation",
@@ -161,6 +163,16 @@ pub mod capability {
     /// `feed_*` frames from it alone; a connector below it relays the trace
     /// as section 7.2 has it.
     pub const FEED: &str = "feed";
+    /// **The connector takes the `replay` and `replay_part` frames**
+    /// (`weaver-link-Spec` section 5): stated only where its service opened
+    /// at the operator contract's version 13 (its section 8.21), so a
+    /// connector whose service speaks an earlier one is never sent either.
+    /// The line is `replay`.
+    pub const REPLAY: &str = "replay";
+    /// **The `replay` frame's `go_on` may be an object** (`weaver-link-Spec`
+    /// section 5.7): stated with `replay`, since the contract's version 13
+    /// holds both.
+    pub const PLAY_ON: &str = "play_on";
 }
 
 /// **A wire file's bytes on the link, in standard base64** (Spec 7.4): at
@@ -643,6 +655,10 @@ pub enum FromClient {
     },
     /// At the cadence the hello's answer named.
     Heartbeat,
+    /// **The parts of a `replay` up to `n` are held** (`weaver-link-Spec`
+    /// section 5.2): 0 answers the ask and says that the first may come, and
+    /// the last says that the ask now waits its turn.
+    ReplayHeld { id: u64, n: u64 },
     /// **The replay has reached the boundary** (Spec 7.2): sent once by
     /// admin-con when what it relays from behind the file's tail is done,
     /// immediately after the hello's answer when there is nothing to
@@ -1150,6 +1166,30 @@ pub enum ToClient {
         id: u64,
         principal: Principal,
         sha256: String,
+        bytes: WireBytes,
+    },
+    /// **A finished run replayed** (`weaver-link-Spec` section 5), sent only
+    /// to an admin-con that stated `replay` and whose ceiling carries the line
+    /// of that name. It names the stream and carries none of it: each
+    /// `replay_held` asks for the next `replay_part`, and one `verb` frame
+    /// answers the whole. Every member is named, `null` where it holds
+    /// nothing.
+    Replay {
+        id: u64,
+        principal: Principal,
+        source: crate::link::replay::Source,
+        session: String,
+        go_on: serde_json::Value,
+        elect: crate::link::replay::Elect,
+        bytes: u64,
+        sha256: String,
+    },
+    /// **A piece of the stream** a `replay` named, `n` from 1: 1048576 bytes
+    /// in base64, the last what remains. Sent after the `replay_held` before
+    /// it.
+    ReplayPart {
+        id: u64,
+        n: u64,
         bytes: WireBytes,
     },
     /// **The prompt the next load seats, read back** (Spec 7.4), under the

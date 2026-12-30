@@ -54,6 +54,8 @@ mod name_rule;
 mod prompt_seed;
 mod prompts;
 mod random;
+mod ready;
+mod replay;
 mod restore_input;
 mod save_points;
 mod scope;
@@ -128,6 +130,14 @@ struct ServiceConfig {
     /// where `check-model` reads beneath it (section 4), so a file out of
     /// shape refuses that verb and never an unload.
     models_root: Result<Option<String>, String>,
+    /// **The disks the root's `required-at-load` lists**, `None` where no
+    /// such file stands, which only an agent made before the key has.
+    required: Option<ready::Disks>,
+    /// The driver's folder, `/proc/driver/nvidia` unless the root's
+    /// `driver-folder` names another.
+    driver_folder: PathBuf,
+    /// The devices on the machine's bus, always [`ready::BUS`] outside a test.
+    bus: PathBuf,
     /// **The agent's territory**, root-owned, canonical as judged, per
     /// section 9 on the operator's ruling of 2026-10-07 on #1: it holds
     /// `agent.toml`, the prompt draft, `admin.log`, `worker.log`,
@@ -413,29 +423,44 @@ fn run_arguments(arguments: Vec<String>, foundation: bool) -> Result<Said, Lifec
     // **A refusal before the agent's root is admitted has no admin.log to
     // reach**, per Spec section 8: it goes to standard error alone.
     let forced = matches!(request, surface::Request::ForceUnload(_));
-    let config = load_service_config(request.agent(), forced).inspect_err(|refusal| {
-        diag!(
-            "weaver-admin: refused before admission: {}",
-            surface::render_refusal(refusal)
-        );
-    })?;
+    let config = load_service_config(request.agent(), forced, asks_state_disk(&request))
+        .inspect_err(|refusal| {
+            diag!(
+                "weaver-admin: refused before admission: {}",
+                surface::render_refusal(refusal)
+            );
+        })?;
     use std::os::fd::AsFd as _;
     let standard_input = std::io::stdin();
-    dispatch_said(
-        &config,
+    let input = input_of(standard_input.as_fd(), &request);
+    dispatch_said(&config, request, serving_plan::update, input, &start)
+}
+
+/// **Whether a verb waits for the state disk.** Every verb opens the
+/// territory, which lies on it. `show` and `unload`, and the force, stay as
+/// they are, so a run can still be seen and ended.
+fn asks_state_disk(request: &surface::Request) -> bool {
+    !matches!(
         request,
-        serving_plan::update,
-        input_of(standard_input.as_fd()),
-        &start,
+        surface::Request::Show(_) | surface::Request::Unload(_) | surface::Request::ForceUnload(_)
     )
 }
 
 /// **The verb's input, read straight from `fd`**, standard input's
 /// descriptor in the binary, never through `std::io::stdin()`'s own buffer:
 /// so the install takes at most one byte past its frame from the
-/// descriptor, and waits for it at most 30 seconds (Spec section 4).
-fn input_of(fd: std::os::fd::BorrowedFd<'_>) -> impl std::io::Read + '_ {
-    loop_folder::Input::new(fd, loop_folder::INPUT_BOUND)
+/// descriptor, and waits for it at most 30 seconds (Spec section 4), but for
+/// `replay`'s, which has bounds of its own (section 4.2).
+fn input_of<'a>(
+    fd: std::os::fd::BorrowedFd<'a>,
+    request: &surface::Request,
+) -> loop_folder::Input<'a> {
+    match request {
+        surface::Request::Replay(_) => {
+            loop_folder::Input::standing_still(fd, replay::STILL_BOUND, replay::INPUT_BOUND)
+        }
+        _ => loop_folder::Input::new(fd, loop_folder::INPUT_BOUND),
+    }
 }
 
 #[cfg(test)]
@@ -465,8 +490,8 @@ fn dispatch_with_plan(
 /// **One verb, dispatched and recorded**, with `input` the standard input
 /// the lines that read it read (Spec section 2): `install-loop`,
 /// `read-loop`, `remove-loop`, `gate-adopt`, `install-state`, `seed`,
-/// `install-tables`, `lay-schema`, the held turn's two, `set-conversation`
-/// and `restore`.
+/// `install-tables`, `lay-schema`, the held turn's two, `set-conversation`,
+/// `restore` and `replay`.
 fn dispatch_said(
     config: &ServiceConfig,
     request: surface::Request,
@@ -556,6 +581,10 @@ fn dispatch_said(
         surface::Request::InstallTables(agent) => (
             "install-tables",
             tables_install::install(config, &agent, input, &mut entries_laid).map(Said::from),
+        ),
+        surface::Request::Replay(agent) => (
+            "replay",
+            replay::run(config, &agent, input, &mut laid).map(Said::from),
         ),
         surface::Request::LaySchema(_) => (
             "lay-schema",
@@ -690,6 +719,31 @@ fn logged_answer(answer: &LifecycleAnswer) -> String {
             acts::digest(text.as_bytes()),
             text.len()
         ),
+        // **How a replay ended is named and what it found is not copied**: a
+        // divergence holds the text of two tokens, which is the trace's.
+        LifecycleAnswer::State {
+            state,
+            load,
+            plan,
+            constituents,
+            replay: Some(standing),
+        } => {
+            let ended = standing
+                .outcome
+                .as_ref()
+                .and_then(|outcome| serde_json::to_value(outcome).ok())
+                .map(|outcome| outcome["kind"].clone());
+            let mut rendered = serde_json::to_value(LifecycleAnswer::State {
+                state: state.clone(),
+                load: load.clone(),
+                plan: plan.clone(),
+                constituents: constituents.clone(),
+                replay: Some(standing.clone()),
+            })
+            .expect("the floor's wire types render");
+            rendered["replay"]["outcome"] = ended.unwrap_or_default();
+            rendered.to_string()
+        }
         other => surface::render_answer(other),
     }
 }
@@ -717,6 +771,7 @@ fn dispatch_answer(
         | surface::Request::ReleaseTurn(_)
         | surface::Request::RefuseTurn(_)
         | surface::Request::SetConversation(_)
+        | surface::Request::Replay(_)
         | surface::Request::LaySchema(_)
         | surface::Request::Restore(_)
         | surface::Request::ReadLoop(_)
@@ -1102,9 +1157,24 @@ fn validate(
     let _invocation =
         start::take_invocation_lock(&config.run_directory(), verb_table::HolderVerb::Validate)?;
     let inventory = take_inventory(config, agent)?;
+    // The disk and no card: `validate` starts no model, and answers on a
+    // machine that has none just now.
+    judge_models_disk(config, "validate")?;
     Ok(LifecycleAnswer::Validated {
         tool_text: weaver_types::GrantedTools::of_binding(&inventory.binding).text(),
     })
+}
+
+/// **The models disk**, asked once the declaration is parsed, of a start and
+/// of `validate`. A root with no `required-at-load` has no mount judged, and
+/// each such verb says so once.
+fn judge_models_disk(config: &ServiceConfig, verb: &'static str) -> Result<(), LifecycleRefusal> {
+    if config.required.is_none() {
+        let said = "no mounts were asked for: the agent was made without the list required-at-load";
+        diag!("weaver-admin: {said}");
+        record(config, verb, said);
+    }
+    ready::judge_models_disk(config.required.as_ref())
 }
 
 /// **The name is authorized before it reaches the filesystem**, and every verb
@@ -1603,6 +1673,47 @@ fn take_inventory_seeding(
     }
     let inventory = room_inventory(config, agent)?;
     judged_inventory(config, agent, inventory, seeding)
+}
+
+/// **A replay's inventory** (Spec section 4.2, step 3): the declaration read
+/// and judged as every load's is, made the replay's, and the record held to
+/// it. Its shell, its shell-con, its loops, its laid schema and its channels'
+/// conversations are not looked at, since the run uses none.
+///
+/// **One that plays on is a serving load's** and judged whole as that is, but
+/// that its tools are elected by the ask before any grant is made.
+fn replay_inventory(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    replay: &replay::Replay,
+) -> Result<inventory::Inventory, LifecycleRefusal> {
+    #[cfg(test)]
+    let queued = TEST_INVENTORIES.with(|queued| {
+        let mut queued = queued.borrow_mut();
+        (!queued.is_empty()).then(|| queued.remove(0))
+    });
+    #[cfg(not(test))]
+    let queued: Option<inventory::Inventory> = None;
+    let mut inventory = match queued {
+        Some(inventory) => inventory,
+        None => {
+            admissible(config, agent)?;
+            let source = read_declaration(config)?;
+            let mut inventory = take_inventory_from(config, agent, &source)?;
+            replay.judge_binding(&inventory)?;
+            if replay.go_on.is_some() {
+                replay.elect_tools(&mut inventory.config);
+                grant_shell(config, &mut inventory)?;
+                grant_shell_con(config, &mut inventory, shell_con::look_up)?;
+                inventory = judged_inventory(config, agent, inventory, None)?;
+            }
+            inventory
+        }
+    };
+    replay.judge_binding(&inventory)?;
+    replay.judge_declared(&inventory.config)?;
+    replay.bind(&mut inventory);
+    Ok(inventory)
 }
 
 /// **What a `Seeding` binding carries into the inventory**: the prompt's
@@ -2275,10 +2386,7 @@ const STOP_BOUND: std::time::Duration = std::time::Duration::from_secs(60);
 /// What an observation of a held run found, per Spec section 3. **Silence is
 /// not evidence**: only `Unloaded` or no listener at all says no run entered.
 enum Observation {
-    State(
-        weaver_types::AgentState,
-        Option<Box<weaver_types::LoadFacts>>,
-    ),
+    State(weaver_types::AgentState, WorkerSaid),
     /// The worker answered `InTransition`: a leave is pending
     /// (`weaver-types-Spec` section 3.1).
     InTransition,
@@ -2376,9 +2484,12 @@ fn observe(config: &ServiceConfig) -> Result<Observation, LifecycleRefusal> {
     }
     match coordination.recv_within(OBSERVE_BOUND) {
         Ok(answer) => match answer.payload {
-            weaver_types::Payload::Answer(LifecycleAnswer::State { state, load, .. }) => {
-                Ok(Observation::State(state, load))
-            }
+            weaver_types::Payload::Answer(LifecycleAnswer::State {
+                state,
+                load,
+                replay,
+                ..
+            }) => Ok(Observation::State(state, WorkerSaid { load, replay })),
             // The harness's answer while a leave is pending, not a state.
             weaver_types::Payload::Answer(LifecycleAnswer::InTransition { .. }) => {
                 Ok(Observation::InTransition)
@@ -2392,38 +2503,41 @@ fn observe(config: &ServiceConfig) -> Result<Observation, LifecycleRefusal> {
 
 /// **What admin sees with the invocation lock its own** (`weaver-admin-Spec`
 /// 3.0, the verb table; `verb_table`'s `Seen`): the run lock first, then,
-/// where it is held, the worker's word to `Observe`. Answers the load's facts
-/// beside it where the worker named them, for `show`'s rung (i). A worker
+/// where it is held, the worker's word to `Observe`. Answers beside it what
+/// the worker said of its run, for `show`'s rung (i). A worker
 /// that refuses the observation is the caller's to read: `show` answers the
 /// refusal, `unload` reads it as silence.
-fn see_run(
-    config: &ServiceConfig,
-) -> Result<(verb_table::Seen, Option<Box<weaver_types::LoadFacts>>), LifecycleRefusal> {
+fn see_run(config: &ServiceConfig) -> Result<(verb_table::Seen, WorkerSaid), LifecycleRefusal> {
     use verb_table::Seen;
     if !start::run_lock_held(&config.run_directory())? {
-        return Ok((Seen::RunLockFree, None));
+        return Ok((Seen::RunLockFree, WorkerSaid::default()));
     }
-    let (worker, load) = worker_seen(observe(config)?);
-    Ok((Seen::RunLockHeld(worker), load))
+    let (worker, said) = worker_seen(observe(config)?);
+    Ok((Seen::RunLockHeld(worker), said))
 }
 
-/// The worker's word as `verb_table` reads it, with the load's facts where
-/// the worker named them.
-fn worker_seen(
-    observation: Observation,
-) -> (verb_table::WorkerSeen, Option<Box<weaver_types::LoadFacts>>) {
+/// What a worker said of its run beside the agent's state: the load's facts,
+/// and where a replay stands.
+#[derive(Debug, Default)]
+struct WorkerSaid {
+    load: Option<Box<weaver_types::LoadFacts>>,
+    replay: Option<Box<weaver_types::replay_stream::ReplayStanding>>,
+}
+
+/// The worker's word as `verb_table` reads it, with what it said of its run.
+fn worker_seen(observation: Observation) -> (verb_table::WorkerSeen, WorkerSaid) {
     use verb_table::WorkerSeen;
     match observation {
-        Observation::State(weaver_types::AgentState::Idle, load) => (WorkerSeen::Idle, load),
-        Observation::State(weaver_types::AgentState::Active, load) => (WorkerSeen::Active, load),
+        Observation::State(weaver_types::AgentState::Idle, said) => (WorkerSeen::Idle, said),
+        Observation::State(weaver_types::AgentState::Active, said) => (WorkerSeen::Active, said),
         // A worker answering that nothing is resident: a run never entered.
         Observation::State(
             weaver_types::AgentState::Unloaded | weaver_types::AgentState::Absent,
             _,
-        ) => (WorkerSeen::Unloaded, None),
-        Observation::InTransition => (WorkerSeen::InTransition, None),
-        Observation::NoListener => (WorkerSeen::NoSocket, None),
-        Observation::Silent => (WorkerSeen::Silent, None),
+        ) => (WorkerSeen::Unloaded, WorkerSaid::default()),
+        Observation::InTransition => (WorkerSeen::InTransition, WorkerSaid::default()),
+        Observation::NoListener => (WorkerSeen::NoSocket, WorkerSaid::default()),
+        Observation::Silent => (WorkerSeen::Silent, WorkerSaid::default()),
     }
 }
 
@@ -2441,6 +2555,8 @@ struct Standing {
     /// The run this load opened the marker for, which the rollback leaves
     /// the marker open on where the entered run did not leave.
     run_reference: Option<String>,
+    /// The run writes no marker, so no rollback leaves one open on it.
+    unmarked: bool,
     /// The run this load made the agent's cgroup for, once made: the
     /// rollback always ends that cgroup, whatever the marker says (6.1).
     cgroup_run: Option<String>,
@@ -2464,6 +2580,7 @@ fn load(config: &ServiceConfig, agent: &AgentName) -> Result<LifecycleAnswer, Li
             state: weaver_types::AgentState::Idle,
             load: None,
             constituents: Vec::new(),
+            replay: None,
         }),
         Err(refusal) => {
             let (account, contained) = roll_back(config, &mut standing);
@@ -2496,17 +2613,54 @@ fn run_load(
     seeding: Option<&Seeding<'_>>,
     laid: &mut Option<(String, u64)>,
 ) -> Result<(), LifecycleRefusal> {
+    let stands = seeding.map_or(Stands::Load, Stands::Seeding);
+    run_load_of(config, agent, standing, stands, laid)
+}
+
+/// **What a start step stands**: the declared load, an install's `Seeding`
+/// run, or a replay from a page.
+#[derive(Clone, Copy)]
+enum Stands<'a> {
+    Load,
+    Seeding(&'a Seeding<'a>),
+    /// **A replay leaves the agent as it was** (Spec section 4.2): no save
+    /// point is published, no marker and no `conversations` is written. One
+    /// alone stands no state member, selects no save point and lays no gate
+    /// door. One that plays on does the three as a load does.
+    Replay(&'a replay::Replay),
+}
+
+/// [`run_load`] for each of the three.
+fn run_load_of(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    standing: &mut Standing,
+    stands: Stands<'_>,
+    laid: &mut Option<(String, u64)>,
+) -> Result<(), LifecycleRefusal> {
+    let (seeding, replay) = match stands {
+        Stands::Load => (None, None),
+        Stands::Seeding(seeding) => (Some(seeding), None),
+        Stands::Replay(replay) => (None, Some(replay)),
+    };
     #[cfg(test)]
     if TEST_LOAD_STANDS.with(std::cell::Cell::get) {
         return Ok(());
     }
-    let verb = seeding.map_or("load", |seeding| seeding.word.spelled());
+    let verb = match stands {
+        Stands::Load => "load",
+        Stands::Seeding(seeding) => seeding.word.spelled(),
+        Stands::Replay(_) => "replay",
+    };
     let run_directory = config.run_directory();
     // **The marker is read before anything stands, and a marker that does
     // not read refuses the load** (the custody audit's G8): it is the reset
     // the enter carries, and read as absent it would load a run left open
-    // without its `NoCleanUnload`.
-    let prior_marker = read_marker_or_refuse(config)?;
+    // without its `NoCleanUnload`. A replay records no reset and reads none.
+    let prior_marker = match replay {
+        None => read_marker_or_refuse(config)?,
+        Some(_) => None,
+    };
     let Some(run_lock) = start::take_run_lock(&run_directory)? else {
         // **Any answer, a refusal among them, is a run that stands**: only
         // silence is `Unanswered`, per Spec section 3 and 3.0's verb table.
@@ -2516,8 +2670,8 @@ fn run_load(
         };
         let seen = verb_table::Seen::RunLockHeld(worker);
         // **`seed` refuses `AgentRunning` wherever the run lock is held**
-        // (Spec section 4, step 3).
-        if seeding.is_some() {
+        // (Spec section 4, step 3), and `replay` where `seed` does.
+        if seeding.is_some() || replay.is_some() {
             return Err(LifecycleRefusal::AgentRunning);
         }
         return Err(
@@ -2527,11 +2681,29 @@ fn run_load(
             },
         );
     };
-    let mut inventory = take_inventory_seeding(
-        config,
-        agent,
-        seeding.map(|seeding| (seeding.text, seeding.entries.map(|entries| &entries.named))),
-    )?;
+    let mut inventory = match replay {
+        None => take_inventory_seeding(
+            config,
+            agent,
+            seeding.map(|seeding| (seeding.text, seeding.entries.map(|entries| &entries.named))),
+        )?,
+        Some(replay) => replay_inventory(config, agent, replay)?,
+    };
+    // **A diagnostic run writes no marker**, a replay's and a declared one's
+    // alike: it serves no turn and saves no state, so a dead run's marker, and
+    // the changes that run left, still stand for the next load. Nor does one
+    // that plays on, which keeps nothing either.
+    let unmarked =
+        replay.is_some() || matches!(inventory.binding, weaver_types::EnterBinding::Diagnostic);
+    // The run opens the agent's gate and stands its state member.
+    let serves = replay.is_none_or(|replay| replay.go_on.is_some());
+    standing.unmarked = unmarked;
+    // **What is not there yet refuses before anything starts.** A `Seeding`
+    // run starts no model, so it asks for none of it.
+    if seeding.is_none() {
+        judge_models_disk(config, verb)?;
+        ready::judge_cards(&inventory.config, &config.driver_folder, &config.bus)?;
+    }
     // **The prompt is judged again on the inventory taken under the run
     // lock** (#743, Spec section 4, step 2), before the room is touched or
     // the copy laid: a declaration saved larger since step 2 would carry the
@@ -2559,7 +2731,9 @@ fn run_load(
     // the selection below would refuse too; a room with nothing to publish
     // is no refusal.
     let tables = seeding.is_some_and(|seeding| seeding.text.is_none());
-    let selected = if tables {
+    let selected = if let Some(replay) = replay {
+        replay.select(|digest| select_save_point_of(config, digest))?
+    } else if tables {
         Some(select_for_tables(config, agent, verb, standing)?)
     } else if seeding.is_some() {
         // **A `Seeding` run restores nothing** (Spec section 4, step 5): the
@@ -2609,8 +2783,10 @@ fn run_load(
     inventory.lineage = selected.as_ref().map(|selected| selected.lineage.clone());
     // **What the last run did not save lands on what is restored** (Spec
     // section 4), unless a `restore` gave it up. A text seed's run starts from
-    // nothing, so nothing lands there.
+    // nothing, so nothing lands there, nor in a diagnostic run, whose member
+    // reads no changes file.
     inventory.land_changes = (seeding.is_none() || tables)
+        && !unmarked
         && lands_changes(
             config,
             &inventory.config.tool_set,
@@ -2636,8 +2812,9 @@ fn run_load(
     )?;
     // **The gate's door is laid before any fork** (Spec section 6), as root,
     // grouped to the gate group the gate connector holds in place of the
-    // agent's own group. A `Seeding` run raises no gate and lays none.
-    if seeding.is_none() {
+    // agent's own group. A `Seeding` run and a replay alone raise no gate and
+    // lay none.
+    if seeding.is_none() && serves {
         start::prepare_gate_door(&config.run_directory(), &account)?;
     }
     let worker_log = start::open_log(&config.worker_log(), Some(config.file_owner()))
@@ -2658,15 +2835,23 @@ fn run_load(
     // crate's, and a load that cannot read the randomness it rests on refuses
     // rather than carrying a reference that looks like the others and is not
     // guaranteed.
-    let run_reference =
+    let mut run_reference =
         channel::mint_run_reference(&agent.0).ok_or(LifecycleRefusal::BoundaryUnverified)?;
+    // **A replay's run says so in its name** (operator contract section 8.21),
+    // which every line of its trace carries.
+    if let Some(replay) = replay {
+        run_reference.0.push_str(replay.run_suffix());
+    }
     // **The agent's cgroup is made holding both locks, before any
     // constituent forks** (Spec section 3, the order within a load; 6.1).
     let cgroup = make_agent_cgroup(
         config,
         verb,
         agent,
-        &run_reference.0,
+        agent_cgroup::ForRun {
+            run: &run_reference.0,
+            unmarked,
+        },
         layout_owners(&account, &inventory),
     )?;
     standing.cgroup_run = Some(run_reference.0.clone());
@@ -2704,20 +2889,25 @@ fn run_load(
     };
 
     // **No relay stands**: the record is the service's, which the worker
-    // writes into (Spec section 6).
-    let state_end = stand_state_member(
-        config,
-        &inventory,
-        &run_lock,
-        selected.map(|selected| selected.descriptor),
-        constituents_procs,
-    );
+    // writes into (Spec section 6). A replay alone stands no state member, so
+    // nothing it does can reach the agent's state.
+    let state_end = serves
+        .then(|| {
+            stand_state_member(
+                config,
+                &inventory,
+                &run_lock,
+                selected.map(|selected| selected.descriptor),
+                constituents_procs,
+            )
+        })
+        .flatten();
     standing.forked |= state_end.is_some();
     // **A member that does not stand refuses the load**: every agent stands
     // one (the operator's ruling of 2026-12-02), and the harness would
     // otherwise enter with no state end. `BindFailed` names it, and the
     // rollback ends what forked.
-    if state_end.is_none() {
+    if state_end.is_none() && serves {
         diag!(
             "weaver-admin: the state member did not stand, so the load does not go on without it"
         );
@@ -2798,9 +2988,14 @@ fn run_load(
     // Held before the enter goes, so a rollback after it names the run
     // whatever the answer was (K1).
     standing.run_reference = Some(run_reference.0.clone());
-    let handing = hand_queue(config, &inventory.binding);
+    // **A replay is handed no act record**, one that plays on neither: they
+    // are the agent's own line's, and wait for its next load.
+    let handing = match replay {
+        None => hand_queue(config, &inventory.binding),
+        Some(_) => None,
+    };
     let acts_named = handing.as_ref().and_then(acts::Handing::named);
-    let envelope = enter_envelope(
+    let mut envelope = enter_envelope(
         config,
         &inventory,
         ordinal,
@@ -2809,6 +3004,18 @@ fn run_load(
         stack,
         acts_named.clone(),
     )?;
+    if let weaver_types::Payload::Directive(LifecycleDirective::Enter { payload }) =
+        &mut envelope.payload
+    {
+        payload.replay = replay.map(replay::Replay::named);
+        // **A run that plays on may feed the recorded turns**, which it does
+        // before its gate stands, and it takes no column.
+        if payload.replay.is_some()
+            && let Some(instruction) = payload.spu_instruction.as_mut()
+        {
+            instruction.decoder.refeed_permission = true;
+        }
+    }
     use std::os::fd::AsFd;
     send_enter(
         &coordination,
@@ -2821,6 +3028,7 @@ fn run_load(
             .as_ref()
             .filter(|_| acts_named.is_some())
             .map(|handing| handing.canonical.as_str()),
+        replay.map(|replay| replay.bytes.as_slice()),
     )?;
     // **Admin's own copy of the intake closes once the worker holds it**
     // (Spec section 5 step 3): the descriptor in flight is the worker's, so
@@ -2834,7 +3042,11 @@ fn run_load(
                 // Spec section 4 on A3.0 item 5: after the enter answers,
                 // its prior state kept for the rollback of any later step,
                 // so a load that never authored `load` never opened a run.
-                let opened = open_marker(&config.root, standing, &run_reference.0);
+                let opened = if unmarked {
+                    Ok(())
+                } else {
+                    open_marker(&config.root, standing, &run_reference.0)
+                };
                 if let Some(handing) = handing.as_ref() {
                     replace_handed(config, handing);
                 }
@@ -2932,7 +3144,10 @@ struct Seeding<'a> {
 /// member stands, under the state form the entries third, the laid schema's
 /// bytes where the inventory judged them, and the handed act records last,
 /// each in a memfd sealed before it is sent and closed here once it has
-/// crossed. A send that fails refuses `DescriptorsUnusable`.
+/// crossed. **A replay's stream is the last descriptor in the act records'
+/// place**: a diagnostic enter hands none of those. A send that fails refuses
+/// `DescriptorsUnusable`.
+#[allow(clippy::too_many_arguments)]
 fn send_enter(
     coordination: &channel::Coordination,
     envelope: &weaver_types::OrganEnvelope,
@@ -2941,6 +3156,7 @@ fn send_enter(
     entries: Option<&prompt_seed::StateEntries>,
     schema: Option<&[u8]>,
     acts: Option<&str>,
+    replay: Option<&[u8]>,
 ) -> Result<(), LifecycleRefusal> {
     use std::os::fd::AsFd;
     let memfd = entries
@@ -2966,6 +3182,14 @@ fn send_enter(
             })
         })
         .transpose()?;
+    let stream = replay
+        .map(|bytes| {
+            acts::sealed_memfd(c"weaver-replay", bytes).map_err(|why| {
+                diag!("weaver-admin: the replay's memfd: {why}");
+                LifecycleRefusal::DescriptorsUnusable
+            })
+        })
+        .transpose()?;
     coordination
         .send_with_sink(
             envelope,
@@ -2973,7 +3197,7 @@ fn send_enter(
             state_end,
             memfd.as_ref().map(|memfd| memfd.as_fd()),
             schema.as_ref().map(|memfd| memfd.as_fd()),
-            acts.as_ref().map(|memfd| memfd.as_fd()),
+            acts.or(stream).as_ref().map(|memfd| memfd.as_fd()),
         )
         .map_err(|_| LifecycleRefusal::DescriptorsUnusable)
 }
@@ -3221,6 +3445,25 @@ fn select_save_point(
     )
 }
 
+/// **The save point a playing on names** by its digest (Spec section 4.2),
+/// which changes nothing of what the next load selects.
+fn select_save_point_of(
+    config: &ServiceConfig,
+    digest: &str,
+) -> Result<Option<save_points::Selected>, LifecycleRefusal> {
+    #[cfg(test)]
+    if let Some((_, owner)) = TEST_PUBLICATION.with(std::cell::Cell::get) {
+        let directory = config.save_points_fd()?;
+        return save_points::select_digest(directory, config.file_owner(), owner, digest);
+    }
+    save_points::select_digest(
+        config.save_points_fd()?,
+        config.file_owner(),
+        save_points::ROOT,
+        digest,
+    )
+}
+
 /// **A save point on demand**, the `save-point` verb, per Spec sections 2
 /// and 6: valid while the run stands, one directive and one answer on the
 /// coordination channel, the finished save point published at once with the
@@ -3247,9 +3490,7 @@ fn save_point(
     // section 8), read quietly from the marker as `stop` and the leave read
     // it, so a worker's refusal still names the run. The publication below
     // reads the marker again and refuses there as before.
-    if let Ok(Some(save_points::Marker::Open { run })) = save_points::load_marker(&config.root) {
-        acts::note_run(&run);
-    }
+    note_standing_run(config);
     let mut coordination = dial_worker(config).map_err(|fault| match fault {
         channel::ChannelFault::WrongPeer { .. } => LifecycleRefusal::BoundaryUnverified,
         _ => LifecycleRefusal::Unanswered,
@@ -3541,6 +3782,7 @@ fn enter_envelope(
                 acts,
                 conversations: inventory.conversations.clone(),
                 land_changes: inventory.land_changes,
+                replay: None,
             }),
         }),
     })
@@ -3700,7 +3942,7 @@ fn roll_back_as(
     // a rollback's `Leave` is forced and takes no save point, so its row is
     // reached whatever the leave answered.
     let row = conclusion::classify(conclusion::Seen {
-        rollback: Some(load_on_trace),
+        rollback: Some(load_on_trace && !standing.unmarked),
         territory_judged: !config.territory_unjudged,
         forced: true,
         no_state: false,
@@ -3795,7 +4037,7 @@ fn make_agent_cgroup(
     config: &ServiceConfig,
     verb: &'static str,
     agent: &AgentName,
-    run: &str,
+    run: agent_cgroup::ForRun<'_>,
     owners: containment::Owners,
 ) -> Result<agent_cgroup::Made, LifecycleRefusal> {
     use std::os::fd::AsFd;
@@ -3841,7 +4083,7 @@ thread_local! {
 fn start_agent_cgroup(
     run_directory: std::os::fd::BorrowedFd<'_>,
     agent: &str,
-    run: &str,
+    run: agent_cgroup::ForRun<'_>,
     owner: containment::Owners,
 ) -> Result<agent_cgroup::Made, agent_cgroup::StartRefused> {
     #[cfg(test)]
@@ -4092,7 +4334,7 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
             });
         }
     };
-    let (seen, load) = see_run(config)?;
+    let (seen, WorkerSaid { load, replay }) = see_run(config)?;
     // **The constituents are read after the run lock, so an empty read is
     // read against the lock again** (Codex on #126, round 4): the last
     // member or relay can let go during the observation's failed dial, and
@@ -4116,12 +4358,14 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
                     state: weaver_types::AgentState::Idle,
                     load,
                     constituents: constituents(&run_directory),
+                    replay,
                 },
                 Seen::RunLockHeld(WorkerSeen::Active) => LifecycleAnswer::State {
                     plan: None,
                     state: weaver_types::AgentState::Active,
                     load,
                     constituents: constituents(&run_directory),
+                    replay,
                 },
                 // A leave pending, the one other word the table answers.
                 _ => in_transition()?,
@@ -4366,10 +4610,10 @@ fn unload_within(
             }
             observed => observed.unwrap_or(Observation::Silent),
         };
-        let (worker, load) = worker_seen(observed);
+        let (worker, said) = worker_seen(observed);
         (
             verb_table::Seen::RunLockHeld(worker),
-            leave_window(bounds, forced, worker, load.as_deref()),
+            leave_window(bounds, forced, worker, said.load.as_deref()),
         )
     } else {
         (verb_table::Seen::RunLockFree, bounds.leave)
@@ -4515,14 +4759,15 @@ fn take_or_join_reading(
         };
         match verb_table::act(verb_table::Verb::ForceUnload, verb_table::class_of(seen)) {
             verb_table::VerbAction::Join => {
-                // **The run the force ends is the one the marker stands open
-                // on as it joins**, read holding nothing: the conclusion and
+                // **The run the force ends is the one [`noted_run`] reads as
+                // it joins**, the cgroup record's where it writes no marker,
+                // else the one the marker stands open on, read holding nothing: the conclusion and
                 // the escalation's `Forced` close that run only, a load that
                 // takes the lock between the holder and the force having
                 // opened another (section 4, the marker-write rule (c)).
                 // A marker that does not read here is read again under the
                 // lock, where the conclusion or the escalation writes.
-                let run = open_run(config).ok();
+                let run = noted_run(config).ok();
                 if let Some(answer) = join_within(config, bounds, &run)? {
                     return Ok(Taken::Joined(Box::new(answer)));
                 }
@@ -4542,7 +4787,7 @@ fn take_or_join_reading(
 fn join_within(
     config: &ServiceConfig,
     bounds: UnloadBounds,
-    run: &Option<Option<String>>,
+    run: &Option<RunNoted>,
 ) -> Result<Option<LifecycleAnswer>, LifecycleRefusal> {
     let run_directory = config.run_directory();
     loop {
@@ -4627,18 +4872,18 @@ fn join_within(
 fn wait_after_left(
     config: &ServiceConfig,
     bounds: UnloadBounds,
-    run: &Option<Option<String>>,
+    run: &Option<RunNoted>,
     left: &Left,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let run_directory = config.run_directory();
     let _behind =
         start::take_invocation_lock_waiting(&run_directory, verb_table::HolderVerb::ForceUnload)?;
     let run = run_noted(config, run)?;
-    if let Some(answer) = behind_another_run(config, bounds, run.as_deref())? {
+    if let Some(answer) = behind_another_run(config, bounds, &run)? {
         return answer;
     }
     end_after_left(&run_directory, bounds)?;
-    conclude_answered(config, LeaveDirected::Forced, run.as_deref(), left)
+    conclude_answered(config, LeaveDirected::Forced, run.run.as_deref(), left)
 }
 
 /// **Behind the lock, another run's marker is left whole** (Spec 3.0, the
@@ -4651,15 +4896,29 @@ fn wait_after_left(
 /// after-left wait and `AgentRunning` where it is still held, a run standing
 /// that is not the force's, never `Unloaded` over it. Answers none where the
 /// marker is this run's, closed or absent, and the force goes on.
+///
+/// **A run that writes no marker is told by the cgroup's record**, whichever
+/// of the two runs it is: the marker beside it is an earlier run's.
 fn behind_another_run(
     config: &ServiceConfig,
     bounds: UnloadBounds,
-    run: Option<&str>,
+    noted: &RunNoted,
 ) -> Result<Option<Result<LifecycleAnswer, LifecycleRefusal>>, LifecycleRefusal> {
-    let another = matches!(
-        read_marker_or_refuse(config)?,
-        Some(save_points::Marker::Open { run: ref open }) if Some(open.as_str()) != run
-    );
+    let run = noted.run.as_deref();
+    let recorded = recorded_run(config);
+    let of_run = |recorded: &str| Some(recorded) == run;
+    let unmarked = noted.unmarked
+        || recorded
+            .as_ref()
+            .is_some_and(|(recorded, unmarked)| *unmarked && of_run(recorded));
+    let by_record =
+        recorded.is_some_and(|(recorded, others)| (others || unmarked) && !of_run(&recorded));
+    let another = by_record
+        || (!unmarked
+            && matches!(
+                read_marker_or_refuse(config)?,
+                Some(save_points::Marker::Open { run: ref open }) if Some(open.as_str()) != run
+            ));
     if !another {
         return Ok(None);
     }
@@ -4679,11 +4938,11 @@ fn behind_another_run(
 /// not read then, the marker read now, under the lock.
 fn run_noted(
     config: &ServiceConfig,
-    noted: &Option<Option<String>>,
-) -> Result<Option<String>, LifecycleRefusal> {
+    noted: &Option<RunNoted>,
+) -> Result<RunNoted, LifecycleRefusal> {
     match noted {
         Some(run) => Ok(run.clone()),
-        None => open_run(config),
+        None => noted_run(config),
     }
 }
 
@@ -4696,7 +4955,7 @@ fn run_noted(
 fn wait_after_seal(
     config: &ServiceConfig,
     bounds: UnloadBounds,
-    run: &Option<Option<String>>,
+    run: &Option<RunNoted>,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let run_directory = config.run_directory();
     if !start::wait_free(&run_directory, bounds.leave) {
@@ -4705,7 +4964,7 @@ fn wait_after_seal(
     let _behind =
         start::take_invocation_lock_waiting(&run_directory, verb_table::HolderVerb::ForceUnload)?;
     let run = run_noted(config, run)?;
-    if let Some(answer) = behind_another_run(config, bounds, run.as_deref())? {
+    if let Some(answer) = behind_another_run(config, bounds, &run)? {
         return answer;
     }
     unloaded_by_ladder(config)
@@ -4720,14 +4979,14 @@ fn wait_after_seal(
 fn escalate_joined(
     config: &ServiceConfig,
     bounds: UnloadBounds,
-    run: &Option<Option<String>>,
+    run: &Option<RunNoted>,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let run_directory = config.run_directory();
     start::escalate_within(&run_directory, bounds.term, bounds.kill)?;
     let _behind =
         start::take_invocation_lock_waiting(&run_directory, verb_table::HolderVerb::ForceUnload)?;
     let run = run_noted(config, run)?;
-    if let Some(answer) = behind_another_run(config, bounds, run.as_deref())? {
+    if let Some(answer) = behind_another_run(config, bounds, &run)? {
         return answer;
     }
     // **The run end before the marker** (6.1; 3.0, every row that prints
@@ -4738,7 +4997,7 @@ fn escalate_joined(
     // killed between its record and its marker leaving the marker on an
     // earlier run. Another load that stands is caught above, by the marker.
     end_agent_cgroup(config, "force-unload", agent_cgroup::Concluding::Recorded)?;
-    write_by_rule(config, run.as_deref(), conclusion::MarkerWrite::Forced)?;
+    write_by_rule(config, run.run.as_deref(), conclusion::MarkerWrite::Forced)?;
     unloaded_by_ladder(config)
 }
 
@@ -4756,13 +5015,10 @@ fn leave_within(
     let run_directory = config.run_directory();
     // **The run the leave is directed at is noted before it goes** (Spec
     // section 8, the act record's `run`), so a refused leave, which leaves the
-    // run open, still names it. It is read from the marker, as every other
-    // unload path and `stop` read it (`open_run`). A marker that does not read
-    // here notes nothing and stops nothing: every conclusion below reads it
+    // run open, still names it. It is read as every other unload path and
+    // `stop` read it (`noted_run`). What does not read here notes nothing and stops nothing: every conclusion below reads it
     // again and refuses as before.
-    if let Ok(Some(save_points::Marker::Open { run })) = save_points::load_marker(&config.root) {
-        acts::note_run(&run);
-    }
+    note_standing_run(config);
     match direct_leave_within(config, window, LeaveDirected::of_unload(forced)) {
         Ok(left) => {
             // **A leave whose lock outlives the after-left wait keeps its
@@ -4830,6 +5086,7 @@ fn unloaded_answer() -> LifecycleAnswer {
         state: weaver_types::AgentState::Unloaded,
         load: None,
         constituents: Vec::new(),
+        replay: None,
     }
 }
 
@@ -5089,18 +5346,90 @@ fn write_by_rule(
     })
 }
 
-/// The run the clean-unload marker stands open on, or none where it stands
-/// otherwise.
-fn open_run(config: &ServiceConfig) -> Result<Option<String>, LifecycleRefusal> {
-    Ok(match read_marker_or_refuse(config)? {
-        Some(save_points::Marker::Open { run }) => {
-            // The run a directed verb touches, the record's `run` (Spec
-            // section 8).
-            acts::note_run(&run);
-            Some(run)
+/// **The run a verb acts on**, and whether it writes no clean-unload marker.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct RunNoted {
+    run: Option<String>,
+    unmarked: bool,
+}
+
+impl RunNoted {
+    /// A run whose marker stands or stood, as every serving run's does.
+    fn marked(run: &str) -> RunNoted {
+        RunNoted {
+            run: Some(run.to_string()),
+            unmarked: false,
         }
-        _ => None,
-    })
+    }
+}
+
+/// **The run the agent's cgroup was made for**, by its record in the run
+/// directory, and whether it writes no marker. None where no record stands,
+/// the run directory not made included.
+///
+/// **A record that does not read is none here**, so the marker alone judges
+/// and a force still ends the run by the run lock's holder. The run's end
+/// reads the record for itself, and refuses `BoundaryUnverified` on one that
+/// does not read, before a marker is written.
+fn recorded_run(config: &ServiceConfig) -> Option<(String, bool)> {
+    use std::os::fd::AsFd;
+    let run_directory = config.run_directory();
+    if !run_directory.exists() {
+        return None;
+    }
+    agent_cgroup::open_run_directory(&run_directory)
+        .map_err(|_| ())
+        .and_then(|opened| containment::read_record(opened.as_fd(), &config.agent))
+        .unwrap_or_else(|()| {
+            diag!("weaver-admin: the cgroup record does not read, or names anything but this agent's cgroup; the run is told by the marker alone");
+            None
+        })
+        .map(|record| (record.run, record.unmarked))
+}
+
+/// **The run that stands, or stood last** (section 4, the marker-write rule):
+/// the cgroup record's where it says that its run writes no marker, since the
+/// marker is then an earlier run's and that run is not this verb's to close;
+/// else the run the marker stands open on.
+fn noted_run(config: &ServiceConfig) -> Result<RunNoted, LifecycleRefusal> {
+    let noted = match recorded_run(config) {
+        Some((run, true)) => RunNoted {
+            run: Some(run),
+            unmarked: true,
+        },
+        _ => RunNoted {
+            run: match read_marker_or_refuse(config)? {
+                Some(save_points::Marker::Open { run }) => Some(run),
+                _ => None,
+            },
+            unmarked: false,
+        },
+    };
+    // The run a directed verb touches, the record's `run` (Spec section 8).
+    if let Some(run) = noted.run.as_deref() {
+        acts::note_run(run);
+    }
+    Ok(noted)
+}
+
+/// [`noted_run`]'s run alone.
+fn open_run(config: &ServiceConfig) -> Result<Option<String>, LifecycleRefusal> {
+    Ok(noted_run(config)?.run)
+}
+
+/// **The standing run noted for the act's record, quietly** (Spec section 8):
+/// what does not read notes nothing and refuses nothing here.
+fn note_standing_run(config: &ServiceConfig) {
+    let run = match recorded_run(config) {
+        Some((run, true)) => Some(run),
+        _ => match save_points::load_marker(&config.root) {
+            Ok(Some(save_points::Marker::Open { run })) => Some(run),
+            _ => None,
+        },
+    };
+    if let Some(run) = run {
+        acts::note_run(&run);
+    }
 }
 
 /// **An unload that finds the run already ended publishes the room first**
@@ -5420,9 +5749,7 @@ fn stop(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
     // **The run a stop is directed at, for its record** (Spec section 8),
     // read quietly: the stop is a conveyance, and the marker refuses it
     // nothing.
-    if let Ok(Some(save_points::Marker::Open { run })) = save_points::load_marker(&config.root) {
-        acts::note_run(&run);
-    }
+    note_standing_run(config);
     let mut coordination = dial_worker(config).map_err(|fault| match fault {
         channel::ChannelFault::WrongPeer { .. } => LifecycleRefusal::BoundaryUnverified,
         _ => LifecycleRefusal::NoResidency,
@@ -5536,7 +5863,11 @@ const DEFAULT_BASE: &str = "/etc/weaver/admin";
 /// judged before the path is built, the root existing is the admission, and
 /// the root must be root's and closed to every other writer before a value is
 /// read from it, since what it names runs under the agent's identity.
-fn load_service_config(agent: &AgentName, forced: bool) -> Result<ServiceConfig, LifecycleRefusal> {
+fn load_service_config(
+    agent: &AgentName,
+    forced: bool,
+    state_disk_asked: bool,
+) -> Result<ServiceConfig, LifecycleRefusal> {
     if !well_formed(&agent.0) {
         return Err(LifecycleRefusal::NoSuchAgent);
     }
@@ -5579,7 +5910,7 @@ fn load_service_config(agent: &AgentName, forced: bool) -> Result<ServiceConfig,
             None
         }
     };
-    load_service_config_judged(&base, &agent.0, 0, groups, forced)
+    load_service_config_judged(&base, &agent.0, 0, groups, forced, state_disk_asked)
 }
 
 /// **The territory's two groups**, on the operator's ruling of 2026-10-08 on
@@ -5645,7 +5976,7 @@ fn load_service_config_with(
     owner: u32,
     groups: TerritoryGroups,
 ) -> Result<ServiceConfig, LifecycleRefusal> {
-    load_service_config_judged(base, agent, owner, Some(groups), false)
+    load_service_config_judged(base, agent, owner, Some(groups), false, true)
 }
 
 /// The judgments, with the territory's judgment required except for a
@@ -5660,6 +5991,7 @@ fn load_service_config_judged(
     owner: u32,
     groups: Option<TerritoryGroups>,
     forced: bool,
+    state_disk_asked: bool,
 ) -> Result<ServiceConfig, LifecycleRefusal> {
     let root = base.join(agent);
     judge_root(&root, owner)?;
@@ -5674,6 +6006,11 @@ fn load_service_config_judged(
         // A value of the root's failing names no field.
         LifecycleRefusal::ConfigInvalid { field: None }
     })?;
+    // **Before the territory is opened or judged**: with its disk away the
+    // territory is not there, which is no broken boundary.
+    if state_disk_asked {
+        ready::judge_state_disk(config.required.as_ref())?;
+    }
     match groups
         .ok_or(LifecycleRefusal::BoundaryUnverified)
         .and_then(|groups| judge_territory(&config.territory, groups))
@@ -6223,9 +6560,9 @@ fn judge_library_path(
 /// Reads the root's values, per Spec section 9. Required: `worker-binary`,
 /// `spu-binary`, `gate-binary`, `coordination-root`, `territory`,
 /// and `operator`. Optional: `headroom-bytes`, `library-path`,
-/// `load-bound-seconds`, `models-root` and `shell-binary`, which the
-/// inventory requires where the declaration elects the shell (#29). A failure
-/// names the value.
+/// `load-bound-seconds`, `models-root`, `required-at-load`, `driver-folder`
+/// and `shell-binary`, which the inventory requires where the declaration
+/// elects the shell (#29). A failure names the value.
 fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<ServiceConfig, String> {
     // **A required value fails whether absent or unreadable**, and the
     // message says which, per Spec section 9.
@@ -6303,6 +6640,12 @@ fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<Servi
             ),
         },
     };
+    let required = optional("required-at-load")?
+        .map(|text| {
+            ready::parse(&text)
+                .map_err(|why| format!("the service configuration's required-at-load {why}"))
+        })
+        .transpose()?;
     Ok(ServiceConfig {
         agent: agent.to_string(),
         coordination_root: path("coordination-root")?,
@@ -6316,6 +6659,10 @@ fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<Servi
         python_interpreter: optional_path("python-interpreter")?,
         load_bound,
         models_root: optional("models-root"),
+        required,
+        driver_folder: optional_path("driver-folder")?
+            .unwrap_or_else(|| PathBuf::from(ready::DRIVER_FOLDER)),
+        bus: PathBuf::from(ready::BUS),
         territory: path("territory")?,
         territory_fd: None,
         save_points: None,

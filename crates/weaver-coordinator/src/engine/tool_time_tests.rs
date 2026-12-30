@@ -142,6 +142,7 @@ fn generation(calls: &[(usize, &'static str)]) -> weaver_types::TokenAnswer {
             r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[2],"blocks":[{"label":"turn-delta","start":0,"end":1}],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#,
         ),
         scale: None,
+        difference: None,
     })
 }
 

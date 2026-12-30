@@ -8,7 +8,7 @@ use super::rule::{MATCH_BOUND, REFUSED_KINDS, RULES_BOUND, TRACE_KINDS, carried}
 use super::*;
 use crate::examples::{ORIGIN_PROBES, PROBES, RULE, SEARCH};
 
-const COPY: &str = include_str!("schema-file-6fc6f90c.md");
+const COPY: &str = include_str!("schema-file-d0d77a6e.md");
 
 /// **The fixtures are the agent's bytes.**
 #[test]
@@ -55,7 +55,7 @@ fn the_rules_and_the_indexs_words_are_the_agents_as_read() {
     assert_eq!(
         named(
             &prose,
-            "the forty spellings of `weaver-trace-Spec` section 3:",
+            "the forty-two spellings of `weaver-trace-Spec` section 3:",
             "Weaver Web checks"
         ),
         TRACE_KINDS

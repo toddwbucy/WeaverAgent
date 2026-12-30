@@ -39,6 +39,7 @@ fn generated() -> Vec<u8> {
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             scale: None,
+            difference: None,
         },
     ))
     .unwrap()

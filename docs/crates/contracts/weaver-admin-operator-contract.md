@@ -130,7 +130,8 @@ schema file's bytes in section 8.16's, `restore`'s, which carries the save point
 and `release-turn`'s and `refuse-turn`'s, which carry the held turn's run and turn in
 section 8.17's line, `install-tables`'s, which carries the nine tables in section 8.18's
 frame, `set-conversation`'s, which carries the channel and its conversation in section
-8.19's line, `remove-loop`'s, which carries the loop's name in section 8.9's line, and
+8.19's line, `remove-loop`'s, which carries the loop's name in section 8.9's line,
+`replay`'s, which carries a finished run's turns in section 8.21's frames, and
 no claim of who asked. **The cause the record carries is the uid sudo
 reports**, and which person asked is WeaverWeb's record and never the agent's. **The
 rule opens no login session for these lines**, on the operator's confirmation of
@@ -153,7 +154,8 @@ service ends every loaded agent's run (section 3). This reverses #166's guarante
 the service's restart ends no agent. Where the scope stands, its slice, and the request
 that makes it are `weaver-admin-Spec` section 6.1's. No work prompt, turn, task, or run
 crosses, per apex section 6. The system prompt is state, and it crosses only as
-`install-state`'s input or its alias `seed`'s.
+`install-state`'s input or its alias `seed`'s. The turns that `replay` carries are a
+finished run's record, generated again and compared, and none of them is work.
 
 **The invoker's execution context reaches admin and the agent it starts**, whatever
 cgroup they run in: a move changes no privilege, capability, namespace, mount, filter
@@ -545,8 +547,13 @@ arriving while another invocation holds this agent's invocation lock refuses
 `InvocationInFlight` before touching anything, `force-unload` alone excepted, which
 joins, waits or escalates per section 4, and `show` then answers by the ladder above. A
 second `load` of a running agent answers `AgentRunning` and touches nothing, a load
-never ending an existing run, whether or not that run ever entered. A declaration that
-still names `trace-sink` refuses `ConfigInvalid` naming `trace-sink`. An `unload` or a
+never ending an existing run, whether or not that run ever entered. **A part that the
+agent needs and that is not there yet refuses `NotReady`**, on the operator's approval
+of 2026-12-30: a disk, the card's driver or a card, named in `missing`, with `needed`
+and `found` beside `card` (`weaver-admin-Spec-vm-environment` section 1). Nothing was
+started, and the same ask may go through once the part is there. A reader made before it
+meets a refusal of a kind that it does not know. A declaration that still names
+`trace-sink` refuses `ConfigInvalid` naming `trace-sink`. An `unload` or a
 `force-unload` that finds the run lock held by no process of the agent's scope signals
 nothing and refuses `LockHolderUnknown`, saying on standard error how root finds the
 holder, and one whose worker still holds the run lock after the escalation refuses
@@ -736,7 +743,9 @@ twenty-three. **Version 12 adds one control ask, the install in a series** (sect
 8.20), on the operator's approval of 2026-12-24: an install of state crosses as a
 series of frames into the one run `install-state` stands, so a whole library's
 documents table fits. It adds no root line either, so its grants are the same
-twenty-three.
+twenty-three. **Version 13 adds one control ask, `replay`** (section 8.21), on the
+operator's rulings of 2026-12-30: a finished run is generated again and compared,
+through one more root line, `replay`, the twenty-fourth.
 
 **Three things carry the name, and this section says which one at each site.** The
 **weaver-admin account** is the system account `weaver-admin`. The **service** is
@@ -850,14 +859,14 @@ log connection `log_behind` and `ask_malformed` close it.
 | --- | --- | --- |
 | `opening_malformed` | opening | the line is past 4096 bytes, ends without a newline (the connection ends before one arrives, with bytes before it or none), does not parse, lacks a member, names a version that is not a positive integer, or, for `intake` at version 12 or later, names a `series` that is not exactly `bytes` and `entries`, each an integer in section 8.20's range |
 | `opening_late` | opening | no complete line within 10 seconds of the connect |
-| `version_unknown` | opening | the version is above the service's own. The answer names `versions`, every version it speaks |
+| `version_unknown` | opening | the version is above the service's own, or is 12, which is written ahead of its code (section 8.20). The answer names `versions`, every version it speaks |
 | `purpose_unknown` | opening | the purpose is not on the peer's own list at the version named: the connector's is `control`, `trace` and `log` at every version, and root's is `intake` at version 11 or later and empty below it. The answer names `purposes`, that list |
 | `name_refused` | opening | the name fails the root program's rule |
 | `log_unread` | opening | the purpose is `log`, and the agent's `admin.log` cannot be opened or judged, or the bytes just before its length cannot be read (section 8.6) |
 | `relay_unreachable` | opening | the purpose is `trace` at a version from 1 to 10, whose relay is retired (section 8.5) |
 | `full` | opening | the connection is past a bound of section 8.1. Past the 1024 in all, sent before the opening line is read. Past the 8 control connections of an agent, sent in answer to the opening line that names the agent |
 | `ask_unknown` | control | the ask's member is not an ask of the version opened. The connection stands, so a newer connector reads it as "not here yet" |
-| `ask_malformed` | control, trace, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11, 8.12, 8.14, 8.16 and 8.18), a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape (section 8.17), a `set_conversation` whose `channel` or `conversation` is of another shape (section 8.19), a `held_turn`, an `install_tables` or a `set_conversation` (version 9 or later), or an `install_loop`, a `loop`, a `loops` or a `remove_loop` (version 10 or later), whose line names a member twice in any object, a principal of another shape, any byte sent on a log connection, a `trace_full` with a member other than `on_full` and `buffer`, or an `on_full` other than `hold` or `mark_gap` (section 8.5.4), no `from` within 10 seconds of a trace connection's `open`, or a line on a trace connection that is not a `from` or a `taken` of section 8.5.3's shapes, a `from` above the next line's number, or a `taken` above the highest line sent, an `install_series` (version 12 or later) whose `frames`, `bytes` or `entries` is of another shape or out of its range or whose line names a member twice, or, while its series is open, a line that is not its next frame's, a frame whose bytes do not all arrive within 10 seconds of its line, no frame's line within 10 seconds of `started` or of the last `fed`, or a series whose last byte has not arrived within 120 seconds of `started` (section 8.20) |
+| `ask_malformed` | control, trace, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11, 8.12, 8.14, 8.16 and 8.18), a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape (section 8.17), a `set_conversation` whose `channel` or `conversation` is of another shape (section 8.19), an ask of any version whose line names a member twice in any object (#833), a principal of another shape, any byte sent on a log connection, a `trace_full` with a member other than `on_full` and `buffer`, or an `on_full` other than `hold` or `mark_gap` (section 8.5.4), no `from` within 10 seconds of a trace connection's `open`, or a line on a trace connection that is not a `from` or a `taken` of section 8.5.3's shapes, a `from` above the next line's number, or a `taken` above the highest line sent, an `install_series` (version 12 or later) whose `frames`, `bytes` or `entries` is of another shape or out of its range or whose line names a member twice, or, while its series is open, a line that is not its next frame's, a frame whose bytes do not all arrive within 10 seconds of its line, no frame's line within 10 seconds of `started` or of the last `fed`, or a series whose last byte has not arrived within 120 seconds of `started` (section 8.20) |
 | `ask_outstanding` | control | a line sent while an ask is outstanding |
 | `grants_unread` | control | the grants of the version opened are not all read within 10 seconds (section 8.3) |
 | `verb_unknown` | control | the verb is not one of the eight. The connection stands |
@@ -903,7 +912,8 @@ the opening named.
   twenty-three: the twenty-two, then `remove-loop`, the line section 8.9's
   `remove_loop` runs. At version 11 it is the same twenty-three, since section 8.5's
   feed and its `trace_full` ask run no root line, and at version 12 the same again,
-  since section 8.20's ask runs the `install-state` line.
+  since section 8.20's ask runs the `install-state` line. At version 13 it is
+  twenty-four: the twenty-three, then `replay`, the line section 8.21's ask runs.
 - **A read that does not answer is not a guess.** Where any of the reads does not
   answer (an exit other than 0 or 1, a read that does not start), or they are not all
   read within 10 seconds of the ask, the answer is `refused` `grants_unread`, never a
@@ -1573,7 +1583,7 @@ the M events.
 | K2 | C: `run` | K6 |
 | K2 | C: `trace_full` on a connection of version 11 or later, of its shape (section 8.5.4) | K2, `trace_full` answered at once, or `refused` `agent_unknown`, `buffer_refused` or `buffer_full`. No run of the agent's makes it wait. It is `refused` `busy` in one case, a change of `on_full` from the intake of a series' run to that run's `end` |
 | K2 | C: an unknown ask | K2, `refused` `ask_unknown` |
-| K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape, a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape, a `set_conversation` whose `channel` or `conversation` is of another shape, an `install_series` of version 12 or later whose `frames`, `bytes` or `entries` is of another shape or out of its range, an `install_loop`, a `loop` or a `remove_loop` of version 10 or later whose `name` or `max_decodes` is of another shape, an ask of version 9 or later that section 8.2 names whose line names a member twice, a principal of another shape, or a `trace_full` with a member other than `on_full` and `buffer` or an `on_full` other than `hold` or `mark_gap` (section 8.5.4) | K9, `refused` `ask_malformed` |
+| K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape, a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape, a `set_conversation` whose `channel` or `conversation` is of another shape, an `install_series` of version 12 or later whose `frames`, `bytes` or `entries` is of another shape or out of its range, an `install_loop`, a `loop` or a `remove_loop` of version 10 or later whose `name` or `max_decodes` is of another shape, an ask at any version whose line names a member twice, a principal of another shape, or a `trace_full` with a member other than `on_full` and `buffer` or an `on_full` other than `hold` or `mark_gap` (section 8.5.4) | K9, `refused` `ask_malformed` |
 | K2 | C: close | K9 |
 | K3 | V: the grants of the version opened read | K2, `grants` naming the granted lines |
 | K3 | V: a read fails, or 10 seconds pass | K2, `refused` `grants_unread` |
@@ -1673,6 +1683,10 @@ connector names a save point with version 4's `restore_named`.
 (section 8.5.4), since the setting is the agent's and not the connection's. A connector
 of version 11 meets it only beside a series run at a root shell, or one asked on another
 connector's connection.
+
+**A fourth exception, a member named twice.** An ask whose line names a member twice in
+any object is `ask_malformed` at every version (#833). Before, an ask of version 8 or
+below was read with one of the two values, and nothing said which.
 
 **The invariants.**
 
@@ -1901,9 +1915,8 @@ name, and each declares its own decode cap. Version 10 changes nothing else, and
   the one asked are each a `fault`. The root program's `LoopLaid` header is exactly
   `{"kind":"loop_laid","sha256","bytes","laid","name","max_decodes"}`, a member past
   these a `fault`, and the service writes its `bytes` as the frame's `length`.
-- **A line naming a member twice is `ask_malformed`** for `install_loop`, `loop`,
-  `loops` and `remove_loop` at version 10, as for section 8.17 to 8.19's asks (section
-  8.2), so `{"name":"evil","name":"triage"}` never reads `triage`.
+- **A line naming a member twice is `ask_malformed`**, as every ask's is at every version
+  (section 8.2), so `{"name":"evil","name":"triage"}` never reads `triage`.
 - **On a connection below version 10, `install_loop` and `loop` are the loop
   `default`'s**, on the planning seat's answer of 2026-12-17: the service writes
   `"name":"default"` and no cap, and the frame it sends carries neither `name` nor
@@ -1969,7 +1982,8 @@ of the connector account's, and can:
 - on a log connection, send scripted lines with their flag, markers, and `log_behind`,
   let the newest log connection replace the older when it opens, and close.
 - speak version 1 alone, refusing a later opening `version_unknown`, or version 2, 3, 4,
-  5, 6, 7, 8, 9, 10, 11 or 12, refusing an opening above the version it is set to. At
+  5, 6, 7, 8, 9, 10, 11, 12 or 13, refusing an opening above the version it is set to, and
+  at 13 also one of 12 where the service it stands for speaks no 12 (section 8.21). At
   version 2 it answers the ten grants, and at version 2 or later an `install_loop` with
   `started` and a configured object, recording the bytes it took. It answers a `loop`
   with a configured frame, `none`, a refusal or a `fault`. It refuses either
@@ -2038,6 +2052,12 @@ of the connector account's, and can:
   late, `ask_malformed` and closes, and where the test asks ends a series before its
   last frame with `fault` and a close. On a connection below version 12 it answers the
   ask `ask_unknown` (section 8.20).
+- at version 13, answer the twenty-four grants. It answers a `replay` with `started`, a
+  `fed` for each frame it takes, recording the ask, each frame's line and its bytes, and
+  a configured `Replaying` or refusal as the final line. Where the test asks it answers
+  after a frame that is not the last, as a root program that refuses early does, or
+  ends the connection there. On a connection below version 13 it answers the ask
+  `ask_unknown` (section 8.21).
 
 It reaches no agent and no privileged program.
 
@@ -2117,7 +2137,8 @@ under admin.
   - `sha256` is the digest of the bytes, as there.
   - A line that frames nothing is refused `ask_malformed` and closes the connection.
 - **The bytes are the console's answer exactly as sent**: the gate plane's answer, in the
-  grammar `gate-con adopt` reads (`weaver-link-PRD` section 2), carrying gate-con's
+  grammar `gate-con adopt` reads (`weaver-web-Spec` section 8.2 in
+  `toddwbucy/WeaverWeb`, as `weaver-link-PRD` section 1 names it), carrying gate-con's
   certificate and the authority, and no admin-con certificate (the planning seat's
   decision of 2026-12-01).
   - Neither the service nor the root program judges its members.
@@ -3279,7 +3300,7 @@ records and the answers above.
 
 ### 8.20 The install in a series (version 12)
 
-**Version 12 is written here ahead of its code.** The service speaks versions 1 to 11 and
+**Version 12 is written here ahead of its code.** The service speaks versions 1 to 11 and 13, and
 refuses a version 12 opening `version_unknown`, and `install-state` reads the one-frame
 forms alone. Every other section's word on version 12 or on `install_series` is ahead of
 the code with this one.
@@ -3769,13 +3790,403 @@ its intake by a `ran` carrying `DescriptorsUnusable`, a `trace_full` that change
 `on_full` refused `busy` between a series' intake and its run's `end`, a series whose
 second frame's line names `n` 3, refused `ask_malformed` and closed, and an
 `install_series` on a version 11 connection refused `ask_unknown`. The opening refused
-`version_unknown` moves from version 12 to version 13.
+`version_unknown` stays at version 12 until that act, and then moves to version 14.
 
 **Not opened by version 12:** an install past 67108864 bytes; a series resumed where
 it was cut; an install of one table alone that keeps the rest of state, a library's
 documents table among them, `install_tables` carrying the nine alone (section 8.18);
 a series for `install_tables`; the entries' digest in `save_points`; a read-back of
 the entries; and an install of a running agent.
+
+### 8.21 A replay, and playing on (version 13)
+
+**Version 13 adds one control ask, `replay`**, on the operator's rulings of 2026-10-04
+(WeaverAgent issue 84) and 2026-12-30: a finished run, or its first turns, is generated
+again by the agent that made it, each token compared with the recorded one, and the
+result is a second trace. The first trace is never changed: nothing on the agent's
+machine holds it. The ask runs one new root line, `weaver-admin replay <agent>`, the
+grants' twenty-fourth. **The sending half is built from this section alone**, and the
+stream's lines from `weaver-analysis-state-contract` section 2.
+
+**A service may speak version 13 before it speaks version 12.** It then refuses a
+version 12 opening `version_unknown`, naming the versions it speaks, and answers
+`install_series` on a version 13 connection `ask_unknown`. A sender reads the versions
+named, as section 8.2 has it, and never takes a version to hold every lower one's asks.
+
+**Words.** The **source** is the run that is replayed. The **cut** is the last turn that
+is fed. The **stream** is what `weaver-analysis preload <trace>... - --diagnostic
+--through <run>:<turn> --as <session>` writes: an opener, the source's elected events up
+to the cut, and the seal, one JSON object on each line. A **frame** is section 8.20's: a
+piece of the stream's bytes, cut anywhere, that crosses the socket at once.
+
+**The ask's line:**
+
+```json
+{"replay":{"source":{"session":"s-a1","run":"2026-12-30T04:19:02.113Z-a1-0123456789abcdef","through":1},"session":"s-a1.replay-1","go_on":null,"elect":{"readout":false,"surprisal":false,"field":null},"frames":1,"bytes":334,"sha256":"200ce8d2c204f1b15856a0be04490573de0af46a18b244d67733338c8d04badc","principal":{"kind":"person","person_id":"pe-0123456789abcdef"}}}
+```
+
+| Member | What it may hold | What it is used for |
+| --- | --- | --- |
+| `source.session` | a string of 1 to 512 bytes as JSON spells it, with no control character | written on the trace, as the name of the source's session |
+| `source.run` | a string of 1 to 128 printable ASCII bytes that does not end in `-play-on` (section 8.21.1) | compared with the stream's runs, and written on the trace |
+| `source.through` | an integer from 1 to 9007199254740991, the cut's number, the `N` of `t-N` | compared with the stream's last turn, and written on the trace |
+| `session` | as `source.session`, and another name than it | the name that the stream stands under, compared with the opener's, and the second trace's own session |
+| `go_on` | `null`, or the object of section 8.21.1 | `null` is the replay alone. The object is playing on |
+| `elect.readout` | `true` or `false` | whether the model's inner values are written on the second trace (`weaver-diagnostic-Spec` section 3) |
+| `elect.surprisal` | `true` or `false` | whether each token's surprisal is written there |
+| `elect.field` | `null`, or the depth, in the range that `weaver-types-Spec` section 2 gives the declaration's own | how many candidates of each draw are written there |
+| `frames` | an integer from 1 to 256 | the number of frames |
+| `bytes` | an integer from 1 to 67108864 | the sum of the frames' lengths |
+| `sha256` | 64 lowercase hex digits | the digest of all the frames' bytes in order |
+| `principal` | section 8.4's | a claim for the record |
+
+A line of another shape, with a value out of its range, with any other member, or naming
+a member twice in any object, is refused `ask_malformed`, and the connection is closed.
+The line is at most 4096 bytes, as every line.
+
+**Nothing of the ask becomes a path or an argument.** The root line is fixed, and what
+the caller chose is data on its standard input, as the save point's name is for
+`restore` (section 8.12). The root program judges the three members of `source` and
+`session` as the table says, writes them on the trace and in `admin.log` as JSON strings
+and an integer, and does nothing else with them. No file, folder, socket or account is
+named by them. `elect` sets three switches of this one run. The model, the cards, the
+bounds and every folder come from the agent's own declaration and root. The stream is
+handed to the worker, under the agent's own account, in a sealed memory file, and is
+written to no disk.
+
+**The sender gives the new session's name**, since the stream carries it in its opener
+and in every line, and is made before the ask. The root program refuses a stream that
+stands under another.
+
+**How the ask crosses the link** from Weaver Web to admin-con is `weaver-link-Spec`
+section 5. admin-con holds the whole stream before it asks the service.
+
+**The exchange** is section 8.20's, from its step 2 on, with these differences: the verb
+is `replay`, the frames are cut anywhere and not between entries, a frame's bytes are
+not JSON of their own, and `buffer_short` is not judged, since a replay's trace is not
+bounded by what was sent. Under `hold` a full buffer makes the replay wait, as it makes
+a turn wait (section 8.5.2). Every bound of time and size on a frame, its line and the
+series is section 8.20's.
+
+**What the service writes to the root program** is one line, then each frame's line and
+its bytes, and then the end of input:
+
+```text
+{"form":"replay","source":{"session":"s-a1","run":"<run>","through":1},"session":"s-a1.replay-1","go_on":null,"elect":{"readout":false,"surprisal":false,"field":null},"frames":1,"bytes":334,"sha256":"<64 hex>"}
+{"length":334,"sha256":"<64 hex>","frame":1}
+<334 bytes>
+```
+
+An operator at a root shell replays a run by writing the same bytes to the same line's
+standard input.
+
+**The stream of the example** is these three lines, each with its newline, 334 bytes in
+all, and the ask's `sha256` is theirs. It shows the spelling and is too short to replay:
+
+```json
+{"session":"s-a1.replay-1","election":{"all_kinds":false,"keys":[{"kind":"message.user","paths":["role","content"]}]}}
+{"envelope":{"session":"s-a1.replay-1","run":"2026-12-30T04:19:02.113Z-a1-0123456789abcdef","turn":"t-1","kind":"message.user","sequence":"6"},"pairs":{"content":[{"type":"text","text":"Hello."}],"role":"user"}}
+{}
+```
+
+**`bytes` counts the stream as sent**, each line with its newline and the frames' own
+lines not among them. That is the one bound on a replay's size: once this section is
+built no answer of the state member's stands between, and `ReplayAnswerPastBound` goes.
+
+**What the root program judges before it takes a lock**, in this order, the first fault
+being the answer: the first line's shape, each frame's line, length and digest, the
+whole's count of bytes and digest, that the bytes are UTF-8, that the stream is an
+opener, events and one seal with nothing after it, that every line stands under
+`session`, that every event is of `source.run` but the prompt's (below), that none is
+past the cut, and that the cut's own turn is there with a `model.request`. A turn that
+the loop refused before it asked the model holds none, and no replay ends at it.
+
+**Then it takes the agent's locks and holds the record to the declaration**, which may
+have changed since the source ran: the model's name, which each `model.measurement`
+carries, and the context's size, which each `model.output` carries as `capacity`. Where
+either differs it refuses `ReplayRefused` naming `model` or `context`, and nothing was
+started.
+
+**The weights and the engine are judged a step later, by the worker**, since only the
+process that has read the weights knows their hash, and only the engine that was loaded
+names itself. The first answer of the card's process carries both, and a difference ends
+the replay before a token of it is judged, with an `outcome` that names the two. The
+engine is held by its name, its version and its commit. **An engine built again from the
+same commit is not refused**, though its files have other digests: both traces carry
+those, and a reader that shows a difference between the tokens says beside it whether
+they are the same.
+
+**The stream's election names these beside what `weaver-analysis-Spec` section 3
+lists**, and an opener that names fewer is refused naming `stream`, since a member that
+was never asked for cannot be told from one that the record lacks:
+
+| Kind | Member | What it is for |
+| --- | --- | --- |
+| `model.output` | `capacity` | the context's size |
+| `model.measurement` | `engine.backend`, `engine.build.ggml_version`, `engine.build.ggml_commit` | the engine. A record that names none, an older one, is replayed and its engine not judged |
+| `loop.ask` | `ask` | what a loop did after it cleared the context: a loop that asked for no recall owes none, and its run is replayed as it was |
+
+**One kind of line of another run passes, and no other: the prompt's.** A chat's prompt
+stands in the run that installed it, so the stream carries that run's `message.system`
+lines that belong to no turn, under their own run's name (`diagnostic-replay-loop`
+section 2). Every other line of another run is refused naming `stream`.
+
+**The answer** comes once the model is loaded and the worker holds the stream, under the
+load's bound. `ran` at exit 0 carries:
+
+```json
+{"kind":"replaying","run":"<the new run>","session":"s-a1.replay-1","source":{"session":"s-a1","run":"<run>","through":1},"turns":1}
+```
+
+**It does not say how the replay ends.** The replay runs on after it, and may take as
+long as the source took to generate. Whoever waits reads `show`, or the second trace.
+
+**`show` gains the member `replay`** while a replay's run stands, on every version,
+beside the members it has:
+
+```json
+{"kind":"state","state":"active","replay":{"session":"s-a1.replay-1","source":{"session":"s-a1","run":"<run>","through":1},"turns":40,"done":17,"outcome":null}}
+```
+
+- `session` is the ask's, the second trace's own. A sender whose connection closed
+  before the answer finds its replay by it. A playing on stands under the source's
+  session (section 8.21.1), and is found by `source` here and by `run` of `load`.
+- `turns` is the number of turns to feed, and `done` the number fed whole. A turn before
+  the cut that holds no `model.request` never reached the model: its lines cross, and
+  neither number counts it.
+- `state` is `active` while turns are fed and `idle` after. The run stands until
+  `unload` or `force-unload` ends it.
+- `outcome` is `null` until the replay ends, and then one of these:
+
+| `outcome` | It means |
+| --- | --- |
+| `{"kind":"certified"}` | every recorded token came out again, up to the cut |
+| `{"kind":"diverged","divergence":{...}}` | one did not. `divergence` is `replay.closed`'s, and names the first |
+| `{"kind":"abandoned","reason":{...}}` | it did not start or could not go on. `reason` is `replay.closed`'s. **Weights or an engine that are not the source's are told here** and never as a divergence |
+| `{"kind":"stopped"}` | an `unload`, a `stop` or a fault ended it before its end, and the trace holds no `replay.closed` |
+
+**The second trace** crosses the feed as every run's does (section 8.5), and is a run of
+its own:
+
+- **Its run's name ends in `-replay`**, after the instant, the agent and the random part
+  that every run's name has. Every line of a trace carries the run's name, so a single
+  line cut out of it says what it is. **The whole name is at most 128 characters**, the
+  bound of `source.run` above. Its other parts take 49, so an agent whose name passes 79
+  characters is refused `ConfigInvalid` naming no field. The accounts that
+  `create-agent.sh` makes hold a name far below that.
+- **`replay.identity` names the source**: beside `replayed_session`, which is the
+  source's session, it carries `replayed_run`, `through` and `fed_sha256`, the ask's
+  `sha256`.
+- **Its `model.output` is the recorded text, also after a difference**: the model is fed
+  the recorded token whatever it chose. No reader may take that text for a second
+  answer. What the model chose instead is in `replay.closed`, for the first difference:
+  `recorded` and `recomputed`, the tokens' numbers, and beside each its text,
+  `recorded_text` and `recomputed_text`, absent where the token's bytes are no text
+  alone.
+- `weaver-diagnostic-Spec` states its other kinds.
+
+**What stands after.** A replay leaves the agent as it was. The run takes no save point,
+publishes none, keeps no changes file and lands none, and writes neither the marker nor
+`conversations`. So the next `load` opens the state that it would have opened had there
+been no replay, also where the run before had died and its last changes still wait to be
+landed. **`replay` is answered only while the agent is down** (S0 and S0d of section
+4.1). It refuses `AgentRunning` and `InvocationInFlight` wherever `install-state` does.
+Unlike `install-state`, it publishes nothing that an ended run left. While it stands,
+the state is S2 at rest or S3 feeding, `save-point` is refused `OutOfOrder`, and there
+is no gate.
+
+| When it is cut or refused | What stands |
+| --- | --- |
+| The sender stops, or a frame is late or wrong | the service ends the root program's input. The root program refuses `ReplayRefused` naming `frame` before it takes a lock. Nothing was started |
+| The service stops before the last frame | the same, by the end of the input |
+| The root program refuses the stream | nothing was started, and no trace |
+| The load is refused, by the model, a card or a bound | the load's own refusal, after its rollback. The agent is down, as it was. The feed may hold the refused run |
+| The connection closes after the last `fed` | the run goes on (section 8.4). `show` and `run` tell what became of it |
+| The worker dies, the service stops or the machine loses power while turns are fed | the replay is lost, and its trace has no `replay.closed`. The agent's state was not in it |
+
+**The refusals.** The service's are section 8.20's but `buffer_short`. The root
+program's travel in `ran` at exit 1:
+
+| The sender reads | It means | The sender |
+| --- | --- | --- |
+| `{"kind":"replay_refused","cause":"frame"}` | the input is not the one that its first line named: a frame's line, a frame missing, the count, or an input cut or late | sends the whole again once |
+| the same, `digest` | a frame, or the whole, does not digest to its `sha256` | computes the digests again |
+| the same, `encoding` | bytes that are not UTF-8 | has a defect |
+| the same, `input` | the first line is out of its shape or its ranges | has a defect |
+| the same, `stream` | not an opener, events and one seal, or a line under another session, or an event of another run that is not its prompt, or one past the cut, or no `model.request` in the cut's turn. `stderr` names the line, the column and the kind of the fault, and never a value of the stream | makes the stream again |
+| the same, `model` or `context` | the declaration names another model than the record, or another size of the context. The refusal carries both, `recorded` and `declared` | shows both. The declaration is the operator's to change |
+| the same, `go_on` | `go_on` is out of its shape, does not fit the source, or asks what is not built, such as `tools` `on` (section 8.21.1). `stderr` names the member | shows it. The replay alone is still possible |
+| `AgentRunning` | a run stands | asks the person first, unloads, and asks again |
+| `InvocationInFlight` | another command holds the agent | asks again once it ends |
+| a load's refusal | as section 5 has it | shows it |
+
+**The grant.** Version 13's list is version 11's twenty-three and `replay`. An
+operator's rule grants it, and an observer's does not: it takes the agent's cards, and
+it is answered only once the agent is down.
+
+**The record.** `replay` appends its `admin.log` line, naming the source, the cut, the
+stream's bytes and digest, and the new run. It holds nothing of what was said. The
+service's own log keeps the principal.
+
+**Weaver Web asks the person before it unloads an agent for a replay**, and says that
+the conversation in progress ends. It offers the `load` again after. That is Weaver
+Web's, and the service neither knows nor checks it.
+
+#### 8.21.1 Playing on
+
+On the operator's rulings of 2026-12-30.
+
+**What it is.** The agent is loaded with its state as it was after the cut, the model is
+fed the source's own tokens up to the cut, and the gate then opens. The next message is
+turn `through` + 1 of a run of its own. **It is a serving run**, with the agent's loop,
+its gate and the trace of a serving run, and not the diagnostic mode carried on.
+
+**The member:**
+
+```json
+"go_on":{"tools":"off","change":{"at":2,"what":"message","from_sha256":"<64 hex>"},"state":{"save_point":"<64 hex>","bytes":120331,"sha256":"<64 hex>"}}
+```
+
+- **`tools`** is `off`, on the operator's word of 2026-12-30, which he expects to
+  change. `on` is a word of this contract too, and is refused `ReplayRefused` naming
+  `go_on` until its act. **No rule of this section rests on tools being absent.** The
+  second trace says `off`, since with tools the model might have answered otherwise.
+- **`change`** says what is not the source's: `at` is the turn, `through` + 1, `what` is
+  `message`, and `from_sha256` is the digest of the source's own message of that turn,
+  its text's UTF-8 bytes as typed, without the time given with it. **`change` is always
+  an object**, and `from_sha256` alone is `null`: where the source has no later turn, and
+  where its next turn is Loop 0's own, the one that an unload in order opens, since no
+  person wrote that turn's message. A sender that cannot read the source's message has
+  no digest to give and asks for no playing on, so a `change` without the member is
+  refused as every shape that is not this one is.
+- **`state`** names the save point that the source's run opened on, by the digest in the
+  `lineage` of its `load` event, and a second stream, the state's (below). That stream
+  follows the first one's seal in the same frames. `bytes` and `sha256` here are its
+  own, and the ask's count both.
+
+**The session is the source's own.** The agent's state is found by it, so the lines of
+playing on stand under `source.session`, which is what `Replaying` answers as its
+`session` here. The ask's `session` names the first stream alone.
+
+**A run that itself played on is no source**, for a playing on or for a replay alone, in
+the first version. Its trace holds only the turns after the cut, so the model would be
+fed a conversation without its beginning. Its run's name ends in `-play-on`, and an ask
+that names such a run is out of the table's range: `ask_malformed` on the socket, and
+`ReplayRefused` naming `input` at a root shell. The name is the sure sign: an agent's own
+run ends in sixteen hexadecimal digits, whatever the agent is called.
+
+**The state at the cut is the save point, and over it the lines that the run then
+landed, up to the cut.** The second stream is those lines: an opener under
+`source.session` with the rule for state that the source's `load` recorded, the lines,
+and the seal. They are the lines after that save point's position and not the whole way
+from an empty store, which would land them twice. Where the source's `load` itself
+landed the changes of a run that had died, that run's lines after the save point come
+first, as far as `changes` of that `load` says.
+
+**A line of the trace is enough for a row of a declared table.** After a crash the state
+member lands its changes file, which holds the lines that the recorder's tee brought,
+and the tee's line is the trace's line with members left out and none added or changed.
+So the second stream, made by the same rule, is that file's content again, and the same
+code lands it, in a store that stands on the agent's laid schema: rows that a tool or a
+loop added, changed or removed, and rows that the operator's rules copied. Measured on
+2026-12-30 on the trace of a run that had been killed: the lines gave the same count and
+the same last number as the changes that the agent's next load had landed, and all its
+notes stood as rows. **Three things are needed for it:**
+
+- **The whole rule, `carried` among it.** The rule on a `load` has three members,
+  `all_kinds`, `keys` and `carried`, and a line may have `carried` and `elided` beside
+  its `pairs` (`weaver-trace-Spec` section 11). A sender that leaves `carried` out fills
+  short the tables that the operator's rules fill.
+- **The laid schema that the run had.** The state member refuses a save point of another
+  schema, as at every load, so a playing on after the schema changed is refused. The
+  trace names the schema by its digest and does not hold it.
+- **A run whose state lost nothing.** Where the tee had stopped before the cut, which
+  the trace says, the state held less than the trace, and the source is refused
+  `ReplayRefused` naming `go_on`.
+
+**The state member's own preload door is the wrong way in for this**: a diagnostic state
+member stands on no laid schema and has no declared table. These lines reach a serving
+one, from the worker, before the gate opens.
+
+**`change` has room for more than a message.** To change the model's own output at the
+cut, or a part of what it was fed, `what` gains a word, such as `output` or `context`,
+and the changed text crosses as one more JSON line after the last stream's seal, counted
+in the ask's `bytes` and `sha256` and named in `change` by its own digest. `at` then
+names the turn that is changed, which may be the cut itself. So a change of another kind
+needs no new root line, no new ask and no new grant: a program that does not know the
+word refuses it naming `go_on`. None of these is built with the first.
+
+**The feeding is certified.** Where one recorded token does not come out again, the gate
+does not open, and `show` tells it as a replay's `outcome`. Where all do, `outcome` is
+`certified` and the agent serves. Where all do and the gate or the loop then does not
+stand, the second trace has `replay.fed` with `certified` and the refusal after it, and
+`show` says `stopped`, since nothing serves.
+
+**The turns that were fed are not written as turns of the second trace.** The model did
+no new work in them, and a page shows them from the first trace. One line says that they
+were fed, the kind `replay.fed`: `run`, `through`, the count of `turns` and of `tokens`,
+`sha256` of the first stream, and `outcome`, spelled as `replay.closed` spells it. The
+first turn of the second trace is `through` + 1.
+
+**What its `load` names.** `lineage` is the save point, as in every load, with
+`built_from` in it: `parent`, the source's session, `run` and `through`. `changes` names
+the state that is really held, as after a crash: `run` and `sequence` are the source's
+run and the last line landed at the close of the cut, and `count` the lines landed. A
+reader that follows a `load` back takes `changes` before `lineage`, so turns 1 to
+`through` are in what it rebuilds. **A `load` with `built_from` takes nothing over from
+the run it names**: that run's later turns are neither lost nor continued by it.
+**`built_from` means a play-on and nothing else**, so a reader takes such a `load` as no
+part of the agent's own line of runs.
+
+**What the second trace says was changed.** The run's name ends in `-play-on`, and is at
+most 128 characters, as a replay's is.
+`replay.fed` carries `tools`. The changed message arrives after it, so a line of its own
+follows the first new turn's `turn.started`, the kind `replay.changed`: `at`, `what`,
+`from_sha256`, and `to_sha256`, the digest of what came instead. **Both digests are of
+the line as typed**, without the time that the agent is given with it, since the present
+time alone would else make an unchanged line a changed one. **They are equal where
+nothing was changed.** Where the ask's `from_sha256` was `null` there is no such line. A
+changed message is another run, and nothing claims that its
+answer is the source's.
+
+**The proof is an unchanged message.** The draw hangs on the declared seed, the turn's
+name and the round, and all three are the source's, so the source's own message at
+`through` + 1 gives the source's own answer, token for token. **Where a message carries
+the time that the agent is given with it, the proof feeds the recorded time and not the
+present one.** A changed message carries the present time. **Today no message is given a
+time, so nothing is fed for it.** The model gets the line as typed, which is
+`message.user`'s `content`, and the text that it was really fed is `model.request`'s
+`rendered`. An envelope's `wall_ms` is the time at which a line was written and was never
+fed. The act that gives a message its time writes it as a member of `message.user`, and
+names that member here.
+
+**The save point must still stand.** It is the one save point that a playing on needs,
+and the page can name it before the cut is chosen: the `sha256` that `save_points`
+answers (section 8.12) equals the digest in the `lineage` of the source's `load`. Once
+admin keeps the newest few alone, Weaver Web offers to have that one kept while it
+stands. One that is gone is refused `NoSavePoint`, and the replay alone is still
+possible. A source that opened on no save point is refused `ReplayRefused` naming
+`go_on`.
+
+**What does not come back.** Files and the world are as they are now and not as at the
+cut. What a loop held in its own variables between two turns is on no trace. Weaver Web
+says the first on the page.
+
+**It leaves no state behind.** As a replay, it takes no save point and keeps no changes
+file, so the agent's own line of save points goes on from where it was, and the next
+`load` opens there.
+
+**The transcript gains these lines** (section 8.10) in the code act that builds the
+replay: the version 13 control opening and its `open`, a `grants` answer at version 13,
+a granted `replay` of two frames answered `started`, two `fed` lines and a `ran`
+carrying `Replaying`, a `show` at `done` 0 and one at its `outcome`, one refused
+`stream`, one refused `go_on` for `tools` `on`, one refused `AgentRunning`, and a
+`replay` on a version 11 connection refused `ask_unknown`.
+
+**Not opened by version 13:** a replay on another agent or another model than the
+source's; two replays of one agent at once; a replay past 67108864 bytes; tools in a
+playing on; a change other than the next message; and keeping what a playing on did as
+the agent's state.
 
 ## 9. What this document changes elsewhere
 

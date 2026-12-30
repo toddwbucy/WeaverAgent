@@ -238,6 +238,8 @@ pub enum Kind {
     #[serde(rename = "state.change")]         StateChange,
     #[serde(rename = "state.remove")]         StateRemove,
     #[serde(rename = "reply.ended")]          ReplyEnded,
+    #[serde(rename = "replay.fed")]           ReplayFed,
+    #[serde(rename = "replay.changed")]       ReplayChanged,
     #[serde(rename = "tool.files")]           ToolFiles,
 }
 
@@ -321,6 +323,26 @@ pub struct ReplyEnded {
 
 #[serde(rename_all = "snake_case")]
 pub enum ReplyEnd { Delivered, Failed }
+
+/// The turns that the model was fed again before a run that plays on
+/// (section 3, `replay.fed`). `outcome` is spelled as `replay.closed`'s.
+pub struct ReplayFed {
+    pub run: String,
+    pub through: u64,
+    pub turns: u64,
+    pub tokens: u64,
+    pub sha256: String,
+    pub outcome: Box<RawValue>,
+    pub tools: String,
+}
+
+/// What a run that plays on changed (section 3, `replay.changed`).
+pub struct ReplayChanged {
+    pub at: u64,
+    pub what: String,
+    pub from_sha256: String,
+    pub to_sha256: String,
+}
 
 /// A channel's current conversation, as the operator set it through admin
 /// (section 3, `conversation.set`). `conversation` null clears it.
@@ -770,7 +792,7 @@ the derive default emits `"MessageUser"` and `rename_all = "snake_case"` emits
 it to a scheme would put a second spelling of every kind on the wire, which is the
 one-name-two-nodes defect the Document Format rules against for identifiers and
 which reads the same way for a consumer keying on a kind. The mapping is total:
-forty variants, forty renames, and the wire spelling is the charter's.
+forty-two variants, forty-two renames, and the wire spelling is the charter's.
 
 ```graph
 node: trace-kind-explicit-renames
@@ -859,26 +881,27 @@ from: weaver-trace
 to: trace-subsystem-case-set
 ```
 
-**Forty kinds, exhaustive.** `tool.files` joins on the operator's approval of 2026-12-29
-of shell-con (`weaver-gate-shell-con-contract` section 3), the charter edited in that
-act. `reply.ended` joins on the operator's approval of 2026-12-29 of the gate table, the
-charter edited in that act. `state.change` and `state.remove` join on the operator's
-approval of 2026-12-28 that an agent changes and removes rows of its own tables, the
-charter edited in that act. `loop.ask` joined on the operator's ruling of 2026-12-02
-("Each ask writes an event with its name and what it returned"), the charter edited in
-the same act, `state.write` on the planning seat's acceptance of 2026-12-03 of act 4's
-plan, the charter edited in that act, and `admin.act` on the operator's word of
-2026-12-11 that every admin act on an agent writes a timed record to its trace, the
-charter edited in that act. `model.context` joins on the operator's approval of
-2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`, SCL-4). `turn.path`, `match`,
-`state.clear` and `state.append` join on the operator's approval of 2026-12-15 of
-`state-management-spec-15` and its rulings of 2026-12-16, and `conversation.set` on the
-operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC, and `state.filtered` on the
-operator's approval of 2026-12-17 of `state-management-spec-16`. Charter section 3.1
-lists each of them. The enum is exhaustive rather than `#[non_exhaustive]` because the
-set is closed by ruling and adding one is an edit to the charter and to every contract
-naming the set: an attribute that let a consumer absorb a further kind into a wildcard
-would defeat the closure the corpus keys on.
+**Forty-two kinds, exhaustive.** `tool.files` joins on the operator's approval of
+2026-12-29 of shell-con (`weaver-gate-shell-con-contract` section 3), the charter edited
+in that act. `replay.fed` and `replay.changed` join on the operator's word of 2026-12-30
+on playing on, the charter edited in that act. `reply.ended` joins on the operator's
+approval of 2026-12-29 of the gate table, the charter edited in that act. `state.change`
+and `state.remove` join on the operator's approval of 2026-12-28 that an agent changes
+and removes rows of its own tables, the charter edited in that act. `loop.ask` joined on
+the operator's ruling of 2026-12-02 ("Each ask writes an event with its name and what it
+returned"), the charter edited in the same act, `state.write` on the planning seat's
+acceptance of 2026-12-03 of act 4's plan, the charter edited in that act, and
+`admin.act` on the operator's word of 2026-12-11 that every admin act on an agent writes
+a timed record to its trace, the charter edited in that act. `model.context` joins on
+the operator's approval of 2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`,
+SCL-4). `turn.path`, `match`, `state.clear` and `state.append` join on the operator's
+approval of 2026-12-15 of `state-management-spec-15` and its rulings of 2026-12-16, and
+`conversation.set` on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC, and
+`state.filtered` on the operator's approval of 2026-12-17 of `state-management-spec-16`.
+Charter section 3.1 lists each of them. The enum is exhaustive rather than
+`#[non_exhaustive]` because the set is closed by ruling and adding one is an edit to the
+charter and to every contract naming the set: an attribute that let a consumer absorb a
+further kind into a wildcard would defeat the closure the corpus keys on.
 
 ```graph
 node: trace-kind-enum-exhaustive
@@ -1122,8 +1145,8 @@ from: weaver-trace
 to: trace-turn-close-internally-tagged
 ```
 
-**The kind-to-payload mapping is total, forty kinds and thirty-four dispositions**, the
-payload-free case counting as one of them. `refusal` carries `Refusal`, spliced, the
+**The kind-to-payload mapping is total, forty-two kinds and thirty-six dispositions**,
+the payload-free case counting as one of them. `refusal` carries `Refusal`, spliced, the
 organ's own account of what it turned away. `session.closed` carries `None`,
 `turn.started` carries `TurnStarted`, and `unload` carries `UnloadClose`, its grant
 surface present where a member stood, its cause where a leave directive asked, and, as
@@ -1200,13 +1223,14 @@ own variant. The tool bracket's two and `tool.files` carry `Deferred`. `recall` 
 carries `TurnPath`, `match` carries `Match`, `state.clear` carries `StateClear` and
 `state.append` carries `StateAppend` (below), `conversation.set` carries
 `ConversationSet`, `state.filtered` carries `StateFiltered`, `state.change` and
-`state.remove` carry `RowWrite`, and `reply.ended` carries `ReplyEnded` (below). Three
-plus one plus five plus one plus one plus two plus six plus two plus two plus one plus
-one plus one plus one plus one plus one plus one plus four plus one plus one plus two
-plus one plus one is forty: the twenty-nine kinds through `admin.act`, `model.context`,
-the four of `state-management-spec-15`, `conversation.set`, `state.filtered`,
-`state.change`, `state.remove`, `reply.ended` and `tool.files`, each in charter section
-3.1.
+`state.remove` carry `RowWrite`, each under its own variant, `reply.ended` carries
+`ReplyEnded`, `replay.fed` carries `ReplayFed` and `replay.changed` carries
+`ReplayChanged` (below). Three plus one plus five plus one plus one plus two plus six
+plus two plus two plus one plus one plus one plus one plus one plus one plus one plus
+four plus one plus one plus two plus one plus two plus one is forty-two: the twenty-nine
+kinds through `admin.act`, `model.context`, the four of `state-management-spec-15`,
+`conversation.set`, `state.filtered`, `state.change`, `state.remove`, `reply.ended`,
+`replay.fed`, `replay.changed` and `tool.files`, each in charter section 3.1.
 
 **The count is stated because it has twice been wrong, and the second time
 it was wrong silently.** An earlier draft assigned thirteen and left
@@ -1403,10 +1427,12 @@ covers, `turn` the last turn that run holds in it, `named_at_restore` whether th
 operator named it through admin's `restore` verb rather than the inventory selecting the
 latest published, on the operator's ruling of 2026-10-06 on #1 that there is no
 operator-supplied save point (`operator_supplied` retired with A3.2), and `built_from`,
-present only where the offline builder made it from a record, carries that record's
-session as `parent`, the run the cut falls in as `run`, and the turn the holdings stop
-at as `through`. `reset` stands beside `lineage` and apart from it, present only where
-the agent's last run did not end in a clean unload, whether or not a save point stands,
+present only where the load plays on from a replay (`weaver-admin-operator-contract`
+section 8.21.1), carries the source's session as `parent`, the run the cut falls in as
+`run`, and the last turn that was fed as `through`. **It means a play-on and nothing
+else**: a reader takes a `load` that has it as no part of the agent's own line of runs.
+Another use would need another member. `reset` stands beside `lineage` and apart from
+it, present only where the agent's last run did not end in a clean unload, whether or not a save point stands,
 and carries that run as `prior_run` and the reason as admin resolved it,
 `no-clean-unload` or, as of A3.2, `forced-unload` where the operator's `force-unload`
 closed that run and its leave save point could not be taken. Both are copied from the
@@ -2260,6 +2286,38 @@ have arrived**, and that is all its absence says: the world may not report, or t
 agent may have stopped first. **`delivered` is the world's word**: the caller that holds
 the reply says so, and no part of the agent saw it arrive.
 
+**`replay.fed` and `replay.changed` say what a run that plays on stands on, the fortieth
+and forty-first kinds**, on the operator's word of 2026-12-30
+(`weaver-admin-operator-contract` section 8.21.1). Before such a run takes its first
+message, the model is fed an earlier run's tokens again, up to a cut. **Those turns are
+not written as turns of this run**, since the model did no new work in them.
+
+`replay.fed` is one line for all of them, written when the feeding has ended. Its
+payload is `ReplayFed`:
+
+- `run` and `through`, the earlier run and its last turn that was fed;
+- `turns`, how many were fed whole, and `tokens`, how many tokens went through the model
+  in them, each generation's input and output;
+- `sha256`, of the stream that they came in;
+- `outcome`, `certified`, `diverged` or `abandoned` with its account, as the diagnostic
+  record's `replay.closed` spells it (`weaver-diagnostic-Spec` section 3);
+- `tools`, `off`, whether the run has tools. With tools the model might have answered
+  otherwise.
+
+**A feeding that an unload, a stop or a fault ended before its end has no such line**,
+as a replay has no `replay.closed`. After any outcome but `certified` the gate does not
+open, so the run has no turn.
+
+`replay.changed` follows the `turn.started` of the run's first turn. Its payload is
+`ReplayChanged`: `at`, that turn's number, `what`, `message`, `from_sha256`, the digest
+of the earlier run's own message at that turn, and `to_sha256`, the digest of the one
+that came. Both are of the line as typed. **Two equal digests say that nothing was
+changed.** It is absent where the earlier run had no such turn, or where that turn was
+Loop 0's own, since no person's message stands to compare with.
+
+Both are the coordinator loop's, `subsystem` `harness`, serving records, and in no
+diagnostic vocabulary: a replay alone has its own `replay.closed`.
+
 **`conversation.set` records a channel's current conversation, the thirty-fifth
 kind**, on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC: only the
 operator sets it, through admin from Weaver Web, one conversation at a time per channel,
@@ -2724,7 +2782,7 @@ chartered at section 3.2 of the charter and is the floor's:
 Both carry `exchange` beside these where the call was sent (above, `exchange`), once a
 build writes it.
 
-**`tool.files` is the list of the files that a call changed, the fortieth kind**
+**`tool.files` is the list of the files that a call changed, the forty-second kind**
 (`weaver-gate-shell-con-contract` section 3). It stands before the call's
 `tool.call.completed` with the same `exchange`, under the subsystem `gate`, inside the
 turn, and it opens no pair of its own. Its payload is shell-con's object as the gate
@@ -2889,7 +2947,8 @@ turn's close or in a leave, so it is turnless under every `TurnlessWrites` and n
 breaks a turn's bracket, and its entries name their events by sequence.
 
 **`reply.ended` forbids a turn** (section 3), for the reason `state.filtered` does: the
-turn it tells of is closed, and its payload names it.
+turn it tells of is closed, and its payload names it. **`replay.fed` forbids one too**,
+since the turns it tells of are another run's. `replay.changed` requires one.
 
 **`tool.files` requires a turn** (section 3), as the tool bracket that it stands in
 does.
