@@ -158,7 +158,7 @@ pub fn spawn(
             (Resource::RLIMIT_CORE, 0),
         ],
         ruleset: program.domain.as_raw_fd(),
-        filter: crate::confine::request_filter(),
+        filter: crate::confine::request_filter(crate::confine::Sockets::Local),
     };
     let mut command = Command::new(&config.program);
     command

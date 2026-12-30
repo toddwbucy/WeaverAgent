@@ -1,10 +1,10 @@
 use super::*;
 use std::os::fd::{AsRawFd, OwnedFd};
 
-/// **The filter's verdict for one call**, by walking the program production
+/// **A filter's verdict for one call**, by walking the program production
 /// loads: `arch`, `nr` and the low words of the first two arguments.
-fn verdict(arch: u32, nr: u32, arg0: u32, arg1: u32) -> u32 {
-    let program: Vec<(u16, u8, u8, u32)> = request_filter_instructions().collect();
+fn verdict_of(sockets: Sockets, arch: u32, nr: u32, arg0: u32, arg1: u32) -> u32 {
+    let program: Vec<(u16, u8, u8, u32)> = request_filter_instructions(sockets).collect();
     let mut acc = 0u32;
     let mut pc = 0usize;
     loop {
@@ -28,6 +28,11 @@ fn verdict(arch: u32, nr: u32, arg0: u32, arg1: u32) -> u32 {
         }
         assert!(pc < program.len(), "the program runs off its end");
     }
+}
+
+/// The verdict of the filter that lets `AF_UNIX` through.
+fn verdict(arch: u32, nr: u32, arg0: u32, arg1: u32) -> u32 {
+    verdict_of(Sockets::Local, arch, nr, arg0, arg1)
 }
 
 fn call(nr: libc::c_long, arg0: u32, arg1: u32) -> u32 {
@@ -130,6 +135,58 @@ fn the_filter_refuses_what_the_contract_names_and_lets_the_rest_through() {
     ] {
         assert_eq!(call(allowed, 0, 0), SECCOMP_RET_ALLOW, "{allowed}");
     }
+}
+
+/// **The filter with no socket refuses every family, `AF_UNIX` too, and is
+/// otherwise the other one**: each socket call and each family walked in both,
+/// and every other call the same in both.
+///
+/// Perturbations: let `AF_UNIX` through in the second filter; refuse it in the
+/// first; change any other verdict of one alone.
+#[test]
+fn each_filters_sockets_and_nothing_else_differ() {
+    let walk = |sockets, nr: libc::c_long, arg0, arg1| {
+        verdict_of(sockets, AUDIT_ARCH_X86_64, nr as u32, arg0, arg1)
+    };
+    // Every family Linux numbers, and some it does not.
+    for family in (0..64).chain([u32::MAX]) {
+        for socket in [libc::SYS_socket, libc::SYS_socketpair] {
+            let local = if family == libc::AF_UNIX as u32 {
+                SECCOMP_RET_ALLOW
+            } else {
+                DENY
+            };
+            assert_eq!(walk(Sockets::Local, socket, family, 1), local, "{family}");
+            assert_eq!(walk(Sockets::Refused, socket, family, 1), DENY, "{family}");
+        }
+    }
+    let sockets = [libc::SYS_socket, libc::SYS_socketpair];
+    let commands = [
+        0,
+        FS_IOC_FSSETXATTR,
+        FS_IOC_SETFLAGS,
+        FS_IOC32_SETFLAGS,
+        libc::TCGETS as u32,
+    ];
+    for nr in (0..600).filter(|nr| !sockets.contains(nr)) {
+        for arg0 in [0, libc::CLONE_NEWUSER as u32, libc::SIGCHLD as u32] {
+            for arg1 in commands {
+                assert_eq!(
+                    walk(Sockets::Local, nr, arg0, arg1),
+                    walk(Sockets::Refused, nr, arg0, arg1),
+                    "{nr} {arg0:#x} {arg1:#x}"
+                );
+            }
+        }
+    }
+    for arch in [0x4000_0003, 0] {
+        assert_eq!(verdict_of(Sockets::Refused, arch, 0, 0, 0), DENY);
+    }
+    let x32 = X32_SYSCALL_BIT | 1;
+    assert_eq!(
+        verdict_of(Sockets::Refused, AUDIT_ARCH_X86_64, x32, 0, 0),
+        DENY
+    );
 }
 
 #[test]

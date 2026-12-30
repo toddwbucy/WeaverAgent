@@ -378,14 +378,25 @@ const fn nr(call: libc::c_long) -> u32 {
     call as u32
 }
 
-/// **The request's seccomp filter** (contract section 8.3's sockets,
+/// **Which sockets a request's program may make**: the one thing in which the
+/// filters of two configs differ.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sockets {
+    /// `AF_UNIX` alone.
+    Local,
+    /// No family at all, as the gate's shell has it.
+    Refused,
+}
+
+/// **A request's seccomp filter** (contract section 8.3's sockets,
 /// namespaces and file attributes rows), every refusal `EACCES` but
 /// `clone3`'s `ENOSYS`:
 ///
 /// - any architecture but x86-64 refused whole, and every x32 call;
 /// - `io_uring_setup`, whose `IORING_OP_SOCKET` makes a socket without
 ///   `socket`;
-/// - `socket` and `socketpair` for every family but `AF_UNIX`;
+/// - `socket` and `socketpair` for every family but `AF_UNIX`, or, under
+///   [`Sockets::Refused`], for every family;
 /// - `unshare`, `setns`, `clone` with any `CLONE_NEW*` flag, and `clone3`;
 /// - the mount calls;
 /// - `file_setattr`, and `ioctl` for `FS_IOC_FSSETXATTR`, `FS_IOC_SETFLAGS`
@@ -394,7 +405,14 @@ const fn nr(call: libc::c_long) -> u32 {
 ///
 /// Each block returns, so a jump is local to its block: a jump goes to the
 /// next instruction plus its offset.
-static REQUEST_FILTER: [SockFilter; 61] = {
+///
+/// Both filters are built here, from the one table, so they cannot drift.
+const fn filter_of(sockets: Sockets) -> [SockFilter; 61] {
+    // What `AF_UNIX` answers. The program is otherwise the same.
+    let unix = match sockets {
+        Sockets::Local => SECCOMP_RET_ALLOW,
+        Sockets::Refused => DENY,
+    };
     let head = [
         op(BPF_LD_W_ABS, 0, 0, DATA_ARCH),
         op(BPF_JEQ_K, 1, 0, AUDIT_ARCH_X86_64),
@@ -425,17 +443,17 @@ static REQUEST_FILTER: [SockFilter; 61] = {
         // file_setattr
         op(BPF_JEQ_K, 0, 1, SYS_FILE_SETATTR),
         op(BPF_RET_K, 0, 0, DENY),
-        // socket: AF_UNIX alone
+        // socket: AF_UNIX at most
         op(BPF_JEQ_K, 0, 4, nr(libc::SYS_socket)),
         op(BPF_LD_W_ABS, 0, 0, DATA_ARG0_LOW),
         op(BPF_JEQ_K, 0, 1, libc::AF_UNIX as u32),
-        op(BPF_RET_K, 0, 0, SECCOMP_RET_ALLOW),
+        op(BPF_RET_K, 0, 0, unix),
         op(BPF_RET_K, 0, 0, DENY),
-        // socketpair: AF_UNIX alone
+        // socketpair: AF_UNIX at most
         op(BPF_JEQ_K, 0, 4, nr(libc::SYS_socketpair)),
         op(BPF_LD_W_ABS, 0, 0, DATA_ARG0_LOW),
         op(BPF_JEQ_K, 0, 1, libc::AF_UNIX as u32),
-        op(BPF_RET_K, 0, 0, SECCOMP_RET_ALLOW),
+        op(BPF_RET_K, 0, 0, unix),
         op(BPF_RET_K, 0, 0, DENY),
         // clone: no CLONE_NEW* flag
         op(BPF_JEQ_K, 0, 4, nr(libc::SYS_clone)),
@@ -477,13 +495,23 @@ static REQUEST_FILTER: [SockFilter; 61] = {
     }
     assert!(at == 61, "the filter's length is its instructions'");
     out
-};
+}
+
+static LOCAL_FILTER: [SockFilter; 61] = filter_of(Sockets::Local);
+static REFUSED_FILTER: [SockFilter; 61] = filter_of(Sockets::Refused);
+
+fn filter_for(sockets: Sockets) -> &'static [SockFilter; 61] {
+    match sockets {
+        Sockets::Local => &LOCAL_FILTER,
+        Sockets::Refused => &REFUSED_FILTER,
+    }
+}
 
 /// The filter's address, for a child's `pre_exec`: a `static`, so it outlives
 /// every fork, and an address, not a pointer, so a closure holding it is
 /// `Send`.
-pub fn request_filter() -> usize {
-    REQUEST_FILTER.as_ptr() as usize
+pub fn request_filter(sockets: Sockets) -> usize {
+    filter_for(sockets).as_ptr() as usize
 }
 
 /// **Load the request's filter** on the calling thread (contract section 8.3,
@@ -494,7 +522,7 @@ pub fn request_filter() -> usize {
 /// `filter` is [`request_filter`]'s address, and no-new-privs is set.
 pub unsafe fn load_filter(filter: usize) -> std::io::Result<()> {
     let prog = SockFprog {
-        len: REQUEST_FILTER.len() as u16,
+        len: LOCAL_FILTER.len() as u16,
         filter: filter as *const SockFilter,
     };
     // SAFETY: the program lives in a static; the caller's contract covers the
@@ -514,10 +542,10 @@ pub unsafe fn load_filter(filter: usize) -> std::io::Result<()> {
     Ok(())
 }
 
-/// **The request's filter's instructions as `(code, jt, jf, k)`**, read-only,
-/// so a test walks the program production loads.
-pub fn request_filter_instructions() -> impl Iterator<Item = (u16, u8, u8, u32)> {
-    REQUEST_FILTER.iter().map(|instruction| {
+/// **A filter's instructions as `(code, jt, jf, k)`**, read-only, so a test
+/// walks the program production loads.
+pub fn request_filter_instructions(sockets: Sockets) -> impl Iterator<Item = (u16, u8, u8, u32)> {
+    filter_for(sockets).iter().map(|instruction| {
         (
             instruction.code,
             instruction.jt,
