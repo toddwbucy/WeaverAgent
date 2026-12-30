@@ -450,8 +450,8 @@ fn dispatch_with_plan(
 /// **One verb, dispatched and recorded**, with `input` the standard input
 /// the lines that read it read (Spec section 2): `install-loop`,
 /// `read-loop`, `remove-loop`, `gate-adopt`, `install-state`, `seed`,
-/// `install-tables`, `lay-schema`, the held turn's two, `set-conversation`
-/// and `restore`.
+/// `install-tables`, `lay-schema`, the held turn's two, `set-conversation`,
+/// `restore` and `replay`.
 fn dispatch_said(
     config: &ServiceConfig,
     request: surface::Request,
@@ -4433,8 +4433,9 @@ fn take_or_join_reading(
         };
         match verb_table::act(verb_table::Verb::ForceUnload, verb_table::class_of(seen)) {
             verb_table::VerbAction::Join => {
-                // **The run the force ends is the one the marker stands open
-                // on as it joins**, read holding nothing: the conclusion and
+                // **The run the force ends is the one [`noted_run`] reads as
+                // it joins**, the cgroup record's where it writes no marker,
+                // else the one the marker stands open on, read holding nothing: the conclusion and
                 // the escalation's `Forced` close that run only, a load that
                 // takes the lock between the holder and the force having
                 // opened another (section 4, the marker-write rule (c)).
@@ -4688,9 +4689,8 @@ fn leave_within(
     let run_directory = config.run_directory();
     // **The run the leave is directed at is noted before it goes** (Spec
     // section 8, the act record's `run`), so a refused leave, which leaves the
-    // run open, still names it. It is read from the marker, as every other
-    // unload path and `stop` read it (`open_run`). A marker that does not read
-    // here notes nothing and stops nothing: every conclusion below reads it
+    // run open, still names it. It is read as every other unload path and
+    // `stop` read it (`noted_run`). What does not read here notes nothing and stops nothing: every conclusion below reads it
     // again and refuses as before.
     note_standing_run(config);
     match direct_leave_within(config, window, LeaveDirected::of_unload(forced)) {

@@ -63,10 +63,29 @@ fn refused_saying(cause: ReplayInput, why: &str) -> LifecycleRefusal {
 /// **The input read to its end and judged** (Spec section 4.2, step 1), the
 /// first fault being the answer. **A refusal is answered only after the
 /// input's end**, or its bounds, so whoever writes the frames writes them all
-/// and then reads why.
-pub(crate) fn read(mut input: impl Read) -> Result<Replay, LifecycleRefusal> {
+/// and then reads why. An input past a bound already is not read again, since
+/// that read would wait a whole bound more.
+pub(crate) fn read(input: impl Read) -> Result<Replay, LifecycleRefusal> {
+    /// The input, and whether a read of it failed.
+    struct Watched<R> {
+        input: R,
+        failed: bool,
+    }
+    impl<R: Read> Read for Watched<R> {
+        fn read(&mut self, to: &mut [u8]) -> std::io::Result<usize> {
+            let read = self.input.read(to);
+            self.failed |= read
+                .as_ref()
+                .is_err_and(|why| why.kind() != std::io::ErrorKind::Interrupted);
+            read
+        }
+    }
+    let mut input = Watched {
+        input,
+        failed: false,
+    };
     let judged = read_judged(&mut input);
-    if judged.is_err() {
+    if judged.is_err() && !input.failed {
         let most = REPLAY_STREAM_BOUND + FRAME_LINE_BOUND * 257;
         let _ = std::io::copy(&mut input.take(most), &mut std::io::sink());
     }

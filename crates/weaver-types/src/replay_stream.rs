@@ -24,13 +24,14 @@ pub const REPLAY_RUN_BOUND: usize = 128;
 /// The greatest turn a cut names: a JSON number every reader holds whole.
 pub const REPLAY_TURN_MAX: u64 = (1 << 53) - 1;
 
+crate::state_flow::codec::closed_object! {
 /// The run that is replayed, and the last turn of it that is fed.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ReplaySource {
     pub session: String,
     pub run: String,
     pub through: u64,
+}
 }
 
 impl ReplaySource {
@@ -53,10 +54,10 @@ pub fn replay_session_in_range(session: &str) -> bool {
 /// The most frames a stream crosses in.
 pub const REPLAY_FRAMES_BOUND: u64 = 256;
 
+crate::state_flow::codec::closed_object! {
 /// **What one replay writes of the model beside its tokens**: three switches
 /// of this run alone, in place of the declaration's own.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ReplayElect {
     pub readout: bool,
     pub surprisal: bool,
@@ -64,11 +65,12 @@ pub struct ReplayElect {
     #[serde(deserialize_with = "Option::deserialize")]
     pub field: Option<u32>,
 }
+}
 
+crate::state_flow::codec::closed_object! {
 /// **What a replay's first line names** (section 8.21), the ask without its
 /// principal. Every member is required, `null` where the table admits it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ReplayLine {
     /// `replay`, the one form this line has.
     pub form: String,
@@ -82,6 +84,7 @@ pub struct ReplayLine {
     pub frames: u64,
     pub bytes: u64,
     pub sha256: String,
+}
 }
 
 impl ReplayLine {
@@ -123,30 +126,32 @@ pub fn is_sha256(text: &str) -> bool {
             .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
 }
 
+crate::state_flow::codec::closed_object! {
 /// **The stream the enter hands the worker**: its source, the turns it holds,
 /// and the bytes and sha256 of the sealed memfd that carries it. Present under
 /// the diagnostic binding alone, and there only for a replay from a page.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct EnterReplay {
     pub source: ReplaySource,
     pub turns: u64,
     pub bytes: u64,
     pub sha256: String,
 }
+}
 
+crate::state_flow::codec::closed_object! {
 /// **Where a replay stands**, `show`'s member `replay` while its run stands:
 /// the second trace's own session, by which a sender that lost the answer
 /// finds its replay; the source; the turns to feed, the turns fed whole, and
 /// the outcome once there is one.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(deny_unknown_fields)]
+#[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct ReplayStanding {
     pub session: String,
     pub source: ReplaySource,
     pub turns: u64,
     pub done: u64,
     pub outcome: Option<ReplayEnd>,
+}
 }
 
 impl ReplayStanding {
@@ -247,49 +252,48 @@ pub const REPLAY_ELECTION: &[(&str, &[&str])] = &[
     ("loop.ask", &["ask"]),
 ];
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+crate::state_flow::codec::closed_object! {
 struct Opener {
     session: String,
     election: Election,
 }
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct Election {
-    #[serde(rename = "all_kinds")]
-    _all_kinds: bool,
-    keys: Vec<Elected>,
 }
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+crate::state_flow::codec::closed_object! {
+struct Election {
+    #[allow(dead_code)]
+    all_kinds: bool,
+    keys: Vec<Elected>,
+}
+}
+
+crate::state_flow::codec::closed_object! {
 struct Elected {
     kind: String,
     paths: Vec<String>,
 }
+}
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+crate::state_flow::codec::closed_object! {
 struct Line {
     envelope: Envelope,
     pairs: Pairs,
 }
+}
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+crate::state_flow::codec::closed_object! {
 struct Envelope {
     session: String,
     run: String,
-    #[serde(default)]
     turn: Option<String>,
     kind: String,
     sequence: String,
 }
+}
 
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
+crate::state_flow::codec::closed_object! {
 struct Seal {}
+}
 
 /// The pairs in the order the line spells them, each value raw.
 struct Pairs(Vec<(String, String)>);
