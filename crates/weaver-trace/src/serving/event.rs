@@ -147,7 +147,9 @@ fn channel_origin_licensed(envelope: &Envelope) -> bool {
         K::MessageAssistant | K::ModelOutput | K::ModelUnrecoveredCall => {
             (channel, origin) == (C::Output, O::Model)
         }
-        K::MessageToolResult | K::ToolReturnRejected => (channel, origin) == (C::Tool, O::Tool),
+        K::MessageToolResult | K::ToolReturnRejected | K::ToolFiles => {
+            (channel, origin) == (C::Tool, O::Tool)
+        }
         K::ToolCallStarted => channel == C::Tool && matches!(origin, O::Model | O::Loop),
         K::ToolCallCompleted => channel == C::Tool && matches!(origin, O::Tool | O::Loop),
         K::ModelMeasurement

@@ -73,6 +73,7 @@
 //!         Kind::StateChange => "state.change",
 //!         Kind::StateRemove => "state.remove",
 //!         Kind::ReplyEnded => "reply.ended",
+//!         Kind::ToolFiles => "tool.files",
 //!     }
 //! }
 //! ```

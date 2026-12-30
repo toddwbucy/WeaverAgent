@@ -260,6 +260,12 @@ pub fn distill(line: &str, election: &Election) -> Option<String> {
     if event.kind == "admin.act" {
         return None;
     }
+    // **Nor the list of the files a call changed**, per `weaver-trace-Spec`
+    // section 3: it is for the trace alone, and no election carries it to
+    // state (`weaver-shell-con-amendment` section 6).
+    if event.kind == "tool.files" {
+        return None;
+    }
     // **What the operator's rules read of this kind** (section 11): a line of
     // a carried kind crosses whatever `all_kinds` and `keys` say, since a rule
     // runs on every line of its kind the recorder accepted.

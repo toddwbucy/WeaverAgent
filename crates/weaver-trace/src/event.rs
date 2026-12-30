@@ -114,12 +114,12 @@ pub enum Subsystem {
     Tool,
 }
 
-/// The thirty-nine event kinds, exhaustive, matching the charter's section 3.1
+/// The forty event kinds, exhaustive, matching the charter's section 3.1
 /// exactly. Every kind carries an explicit rename because no scheme produces
 /// the charter's dotted names, and the enum is exhaustive because the set is
 /// closed by ruling: an attribute that let a consumer absorb a further kind
 /// into a wildcard would defeat the closure the corpus keys on. **The count
-/// is pinned in `tests/kinds.rs`**, an array of thirty-nine checked against an
+/// is pinned in `tests/kinds.rs`**, an array of forty checked against an
 /// exhaustive match over this enum, so a kind added here and answered in the
 /// crate's own matches stops at that file's match. An act that writes the new
 /// arm there too and leaves the array alone still passes, which is issue
@@ -290,6 +290,12 @@ pub enum Kind {
     /// its turn is closed by then, and the payload names it.
     #[serde(rename = "reply.ended")]
     ReplyEnded,
+    /// The list of the files that a tool call changed, per section 3's
+    /// fortieth kind (`weaver-shell-con-amendment` section 6). Turned: it
+    /// stands before the call's `tool.call.completed` with the same
+    /// `exchange` and opens no pair of its own. No model is given it.
+    #[serde(rename = "tool.files")]
+    ToolFiles,
 }
 
 impl Kind {
@@ -347,7 +353,7 @@ pub(crate) const STATE_WRITE_KEY_BOUND: usize = 255;
 /// back, the working structure holding rendered lines, and the asymmetry is a
 /// compile property pinned at the crate root.
 ///
-/// The kind-to-payload mapping is total, thirty-nine kinds and thirty-four
+/// The kind-to-payload mapping is total, forty kinds and thirty-four
 /// dispositions, the payload-free case counting as one of them.
 /// **`pairing_licensed` in `writer.rs` enforces the mapping and is the
 /// authority on it**, this comment naming only which variant of this enum
@@ -367,7 +373,8 @@ pub(crate) const STATE_WRITE_KEY_BOUND: usize = 255;
 /// `model.context` carries `ModelContext`, the five kinds of
 /// `state-management-spec-15` carry `TurnPath`, `Match`, `StateClear`,
 /// `StateAppend` and `ConversationSet`, `state.filtered` carries
-/// `StateFiltered`, and the tool bracket's two carry `Deferred`.
+/// `StateFiltered`, and the tool bracket's two and `tool.files` carry
+/// `Deferred`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(untagged)]
 pub enum Payload {

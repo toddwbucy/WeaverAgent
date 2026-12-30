@@ -8,8 +8,8 @@
 //! that cross beside it, each dotted from the payload root.
 //!
 //! **The kind is closed** to the kinds that can cross: the trace's canonical
-//! kinds (`crates/weaver-trace/src/event.rs`) less `save_point` and
-//! `admin.act`, which the tee never sends whatever the election
+//! kinds (`crates/weaver-trace/src/event.rs`) less `save_point`, `admin.act`
+//! and `tool.files`, which the tee never sends whatever the election
 //! (`crates/weaver-trace/src/tee.rs`). The agent's parse admits any text
 //! there, and an entry naming another kind elects nothing; the screen
 //! refuses it instead, since nothing it could mean is lost. **The paths are
@@ -33,7 +33,7 @@ use super::refusal::{Kind, Refused, join, object, refused};
 pub const STATE_ELECTION_READ_AT: &str = "5ec7ecf8fe9cb37a45e2d65298a02fc395aa4291";
 
 /// **The kinds a row may name**: the canonical kinds in the enum's order,
-/// less `save_point` and `admin.act`, which the tee never sends. A test holds
+/// less `save_point`, `admin.act` and `tool.files`, which the tee never sends. A test holds
 /// them to the agent's own source beside this crate.
 pub const KINDS: [&str; 37] = [
     "load",
@@ -193,7 +193,7 @@ fn entry_kind(map: &Map<String, Value>, path: &str) -> Result<String, Refused> {
         Some(Value::String(_)) => Err(refused(
             field,
             Kind::Election,
-            "is none of the kinds that can cross: the trace's canonical kinds, save_point and admin.act aside, which no election matches",
+            "is none of the kinds that can cross: the trace's canonical kinds, save_point, admin.act and tool.files aside, which no election matches",
         )),
         Some(_) => Err(refused(field, Kind::Shape, "is not a text")),
     }
