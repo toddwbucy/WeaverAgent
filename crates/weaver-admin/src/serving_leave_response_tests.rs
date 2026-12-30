@@ -90,7 +90,7 @@ fn leave_public_failure_keeps_local_identity_and_locations_over_worker_claims() 
         })),
     };
     let wire = malicious
-        .encode(weaver_types::state_flow::capture::CaptureSender::Harness)
+        .encode(weaver_types::state_flow::capture::CaptureSender::Coordinator)
         .unwrap();
     failure.evidence.as_mut().unwrap().unexpected = Some(crate::channel::ReceivedCapture {
         envelope: malicious,
@@ -198,7 +198,7 @@ fn leave_public_worker_outcomes_never_promote_publication_claims_from_owner_or_j
                 position: Position::Close,
                 payload: CapturePayload::Refusal(CaptureRefusal::Lifecycle(refusal.clone())),
             };
-            let wire = envelope.encode(CaptureSender::Harness).unwrap();
+            let wire = envelope.encode(CaptureSender::Coordinator).unwrap();
             let received = crate::channel::ReceivedCapture {
                 envelope,
                 wire: wire.clone(),

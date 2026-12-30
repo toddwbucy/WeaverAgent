@@ -107,7 +107,7 @@ pub struct TurnRef(pub String);
 #[serde(rename_all = "snake_case")]
 pub enum Subsystem {
     Admin,
-    Harness,
+    Coordinator,
     Spu,
     SpuDecoder,
     Gate,
@@ -508,7 +508,7 @@ pub struct Exchange {
 #[serde(rename_all = "snake_case")]
 pub enum Opener {
     Gate,
-    Harness,
+    Coordinator,
 }
 
 /// `turn.closed`'s payload: how the turn closed, and the request whose turn

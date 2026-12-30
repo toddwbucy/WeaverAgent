@@ -80,7 +80,7 @@ fn unlicensed_message_is_refused_before_submit() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -110,7 +110,7 @@ fn unlicensed_message_is_refused_before_submit() {
         .author(
             &mut recorder,
             Kind::TurnStarted,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             Some(&turn),
             started(),
         )
@@ -235,7 +235,7 @@ fn timestamps_are_stamped_at_authoring() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -264,7 +264,7 @@ fn timestamps_are_stamped_at_authoring() {
         .author(
             &mut recorder,
             Kind::SessionClosed,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             None,
         )
@@ -310,7 +310,7 @@ fn assembly_sees_only_message_kinds() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -339,7 +339,7 @@ fn assembly_sees_only_message_kinds() {
         .author(
             &mut recorder,
             Kind::TurnStarted,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             Some(&turn),
             started(),
         )
@@ -434,7 +434,7 @@ fn assembly_is_deterministic() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -463,7 +463,7 @@ fn assembly_is_deterministic() {
         .author(
             &mut recorder,
             Kind::TurnStarted,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             Some(&turn),
             started(),
         )
@@ -521,7 +521,7 @@ fn prompt_part_order_is_fixed() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -550,7 +550,7 @@ fn prompt_part_order_is_fixed() {
         .author(
             &mut recorder,
             Kind::TurnStarted,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             Some(&turn),
             started(),
         )
@@ -593,7 +593,7 @@ fn fault_payload_is_carried_unchanged() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -662,7 +662,7 @@ fn undecodable_message_records_are_counted() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -691,7 +691,7 @@ fn undecodable_message_records_are_counted() {
         .author(
             &mut recorder,
             Kind::TurnStarted,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             Some(&turn),
             started(),
         )
@@ -715,7 +715,7 @@ fn undecodable_message_records_are_counted() {
         .author(
             &mut recorder,
             Kind::MessageUser,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             Some(&turn),
             Some(Payload::Message(
                 raw_payload("{\"not\":\"a message\"}").unwrap(),
@@ -748,7 +748,7 @@ fn an_undecodable_record_refuses_the_seat_and_authors_a_fault() {
             .author(
                 &mut recorder,
                 Kind::Load,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 None,
                 Some(Payload::Elections(Box::new(weaver_trace::Elections {
                     loops: Vec::new(),
@@ -777,7 +777,7 @@ fn an_undecodable_record_refuses_the_seat_and_authors_a_fault() {
             .author(
                 &mut recorder,
                 Kind::TurnStarted,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(&turn),
                 started(),
             )
@@ -786,7 +786,7 @@ fn an_undecodable_record_refuses_the_seat_and_authors_a_fault() {
             .author(
                 &mut recorder,
                 Kind::MessageUser,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(&turn),
                 Some(Payload::Message(
                     raw_payload("{\"not\":\"a message\"}").unwrap(),

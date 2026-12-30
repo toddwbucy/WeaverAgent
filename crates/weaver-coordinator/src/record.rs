@@ -392,7 +392,7 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         return Err(diagnostic_refusal(refusal));
     }
     let subsystem = match event.envelope.subsystem {
-        Subsystem::Harness => weaver_diagnostic::Subsystem::Harness,
+        Subsystem::Coordinator => weaver_diagnostic::Subsystem::Coordinator,
         Subsystem::Spu => weaver_diagnostic::Subsystem::Spu,
         Subsystem::SpuDecoder => weaver_diagnostic::Subsystem::SpuDecoder,
         _ => return Err(RecordFailure::OutsideDiagnosticVocabulary),

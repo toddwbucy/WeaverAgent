@@ -85,7 +85,7 @@ fn legacy(kind: Kind, payload: Option<t::Payload>) -> Event {
             turn: Some(t::TurnRef("source-turn".into())),
             sequence: Sequence(71),
             kind,
-            subsystem: Subsystem::Harness,
+            subsystem: Subsystem::Coordinator,
             causal_parent: Some(Sequence(17)),
             wall_ms: 12345,
             monotonic_ns: t::MonotonicNs(67890),
@@ -103,7 +103,7 @@ fn shared(kind: s::Kind, payload: Option<s::Payload>) -> s::Event {
             kind,
             channel: s::Channel::Measurement,
             origin: s::Origin::Runtime,
-            subsystem: Subsystem::Harness,
+            subsystem: Subsystem::Coordinator,
             causal_parent: Some(Sequence(17)),
             wall_ms: 12345,
             monotonic_ns: t::MonotonicNs(67890),
@@ -370,7 +370,7 @@ fn diagnostic_mapping_omits_only_channel_origin_and_keeps_raw_spelling() {
         fixture.bytes(),
         concat!(
             "{\"session\":\"diagnostic-session\",\"run\":\"diagnostic-run\",\"turn\":\"source-turn\",",
-            "\"sequence\":\"0\",\"kind\":\"message.user\",\"subsystem\":\"harness\",",
+            "\"sequence\":\"0\",\"kind\":\"message.user\",\"subsystem\":\"coordinator\",",
             "\"causal_parent\":\"17\",\"wall_ms\":12345,\"monotonic_ns\":\"67890\",",
             "\"payload\":{ \"held\":\"line\\n\\u00e9\", \"number\":1.00 }}\n"
         )
@@ -747,7 +747,11 @@ fn diagnostic_new_recall_save_and_halt_payloads_refuse_even_under_a_legacy_kind(
 
 #[test]
 fn diagnostic_conversion_keeps_supported_subsystems_and_refuses_foreign_ones() {
-    for subsystem in [Subsystem::Harness, Subsystem::Spu, Subsystem::SpuDecoder] {
+    for subsystem in [
+        Subsystem::Coordinator,
+        Subsystem::Spu,
+        Subsystem::SpuDecoder,
+    ] {
         let mut fixture = Diagnostic::new();
         let mut event = shared(s::Kind::Fault, Some(s::Payload::Fault(raw())));
         event.envelope.subsystem = subsystem;

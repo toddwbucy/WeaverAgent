@@ -221,7 +221,7 @@ fn a_schema_states_the_declared_bound_or_the_messages() {
 fn opening_bytes(tool: &str, arguments: serde_json::Value) -> usize {
     serde_json::to_vec(&crate::OrganEnvelope {
         exchange: crate::ExchangeId {
-            opener: crate::Opener::Harness,
+            opener: crate::Opener::Coordinator,
             ordinal: u64::MAX,
         },
         position: crate::Position::Open,

@@ -307,7 +307,7 @@ fn entered_run_on(
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -338,7 +338,7 @@ fn entered_run_on(
             .author(
                 &mut recorder,
                 Kind::TurnStarted,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(&key),
                 Some(Payload::TurnStarted(weaver_trace::TurnStarted {
                     request: "the request".into(),
@@ -1134,7 +1134,7 @@ fn a_refused_starts_line_is_written_best_effort() {
         assert_eq!(started, Err(loop_refused.clone()), "{row}");
         let line: serde_json::Value = serde_json::from_slice(&said)
             .unwrap_or_else(|_| panic!("{row}: one JSON line said, not {said:?}"));
-        assert_eq!(line["organ"], "harness", "{row}");
+        assert_eq!(line["organ"], "coordinator", "{row}");
         assert_eq!(line["loop"], "refused", "{row}");
         let (mut run, _spare, _sink) = entered_run(None);
         // SAFETY: as above.
@@ -1423,7 +1423,7 @@ fn a_failed_forks_line_is_written_best_effort() {
     assert_eq!(started, Err(LifecycleRefusal::BindFailed));
     let line: serde_json::Value = serde_json::from_slice(&said)
         .unwrap_or_else(|_| panic!("one JSON line said, not {said:?}"));
-    assert_eq!(line["organ"], "harness");
+    assert_eq!(line["organ"], "coordinator");
     assert_eq!(line["loop"], "not-started");
     assert!(
         line["reason"]
@@ -2185,7 +2185,7 @@ fn the_sampling_defaults_are_judged_whole_before_the_load() {
         assert_eq!(
             line,
             serde_json::json!({
-                "organ": "harness",
+                "organ": "coordinator",
                 "refusal": "field_depth_below_cutoff",
                 "depth": depth,
                 "top_k": top_k as u32,
@@ -3631,7 +3631,7 @@ fn a_save_point_after_the_tee_was_lost_is_refused() {
             .author(
                 &mut run.recorder,
                 Kind::TurnStarted,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(&key),
                 Some(Payload::TurnStarted(weaver_trace::TurnStarted {
                     request: "the request".into(),
@@ -5787,7 +5787,7 @@ fn stalled_writer(run: &mut Run, events: usize, octets: usize) -> std::io::PipeR
     for _ in 0..events {
         let _ = run.author.author_fault(
             &mut run.recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::StreamWriteFailed,
@@ -5849,7 +5849,7 @@ fn the_leave_writes_the_queue_peak_line() {
         .find_map(|value| value["child_peak"].as_u64())
         .expect("the child names the run's final peak");
     assert!(final_peak > 1, "records queued behind the stuck sink");
-    assert_eq!(line["organ"], "harness", "{line}");
+    assert_eq!(line["organ"], "coordinator", "{line}");
     assert_eq!(
         line["peak"], final_peak,
         "written after the leave's last enqueue"
@@ -6042,7 +6042,7 @@ fn a_full_queue_past_the_deadline_answers_no_left() {
     {
         let _ = run.author.author_fault(
             &mut run.recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::StreamWriteFailed,
@@ -7671,7 +7671,7 @@ fn the_lower_reads_past_a_stale_answer_to_its_own_gate_stopped() {
     gate_peer
         .send(&OrganEnvelope {
             exchange: ExchangeId {
-                opener: Opener::Harness,
+                opener: Opener::Coordinator,
                 ordinal: 1,
             },
             position: Position::Close,
@@ -9283,7 +9283,7 @@ fn an_organ_death_met_with_the_record_broken_ends_service() {
     );
     let _ = run.author.author_fault(
         &mut recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
     );
@@ -9359,7 +9359,7 @@ fn a_gate_dying_at_rest_with_the_record_broken_ends_service() {
     );
     let _ = run.author.author_fault(
         &mut recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
     );
@@ -10015,7 +10015,7 @@ fn break_record(run: &mut Run) {
     );
     let _ = run.author.author_fault(
         &mut recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
     );
@@ -10033,7 +10033,7 @@ fn latch_by_refusal(run: &mut Run) {
     );
     let refused = foreign.author_fault(
         &mut run.recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
     );
@@ -10263,7 +10263,7 @@ fn an_entered_runs_management_read_reads_nothing_over_a_latched_record() {
                     .author(
                         &mut run.recorder,
                         Kind::Load,
-                        Subsystem::Harness,
+                        Subsystem::Coordinator,
                         None,
                         None,
                     )
@@ -12754,7 +12754,7 @@ fn a_report_of_no_reply_of_the_callers_is_refused_with_one_reason() {
     assert_eq!(first["kind"], "noted", "{first}");
     let of_the_loops = String::from_utf8(report_of("r-1", 4))
         .unwrap()
-        .replace("\"gate\"", "\"harness\"");
+        .replace("\"gate\"", "\"coordinator\"");
     let cases: [(&str, Vec<u8>, &str); 6] = [
         ("reported before", report_of("r-1", 1), "report_unknown"),
         ("another account's", report_of("r-1", 2), "report_unknown"),

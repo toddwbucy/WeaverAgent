@@ -101,7 +101,7 @@ impl Left {
         ] {
             assert!(self.results[place].contains(words), "{words}");
         }
-        assert_eq!(self.completed[place]["subsystem"], "harness");
+        assert_eq!(self.completed[place]["subsystem"], "coordinator");
         let outcome = self.completed[place]["payload"].to_string();
         assert!(outcome.contains("refused"), "{outcome}");
         assert!(outcome.contains("tool time is used up"), "{outcome}");
@@ -333,7 +333,7 @@ fn loaded_record() -> crate::record::Record {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),

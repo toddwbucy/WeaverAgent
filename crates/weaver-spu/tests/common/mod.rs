@@ -174,7 +174,7 @@ pub fn wait_bounded(child: &mut std::process::Child, seconds: u64, what: &str) -
 pub fn ask(end: &OwnedFd, ordinal: u64, directive: LifecycleDirective) -> OrganEnvelope {
     let envelope = OrganEnvelope {
         exchange: ExchangeId {
-            opener: Opener::Harness,
+            opener: Opener::Coordinator,
             ordinal,
         },
         position: Position::Open,

@@ -2152,7 +2152,8 @@ pub struct ExchangeId {
 
 pub enum Opener {
     Admin,
-    Harness,
+    /// A record written before 2026-12-30 spells it `harness`, and a reader takes both.
+    Coordinator,
     Spu,
     Gate,
 }

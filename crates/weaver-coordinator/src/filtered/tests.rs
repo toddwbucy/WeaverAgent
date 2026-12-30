@@ -116,7 +116,7 @@ impl Stand {
                 let event: serde_json::Value =
                     serde_json::from_str(held.line.as_ref()).expect("a line parses");
                 assert!(event.get("turn").is_none(), "turnless: {event}");
-                assert_eq!(event["subsystem"], "harness");
+                assert_eq!(event["subsystem"], "coordinator");
                 event["payload"].clone()
             })
             .collect()
@@ -247,7 +247,7 @@ fn a_record_the_recorder_refuses_acknowledges_nothing() {
         .author
         .author_fault(
             &mut stand.recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::OrganDeathObserved,
@@ -284,7 +284,7 @@ fn a_detached_tee_is_recorded_once_and_no_ask_follows() {
         .author
         .author_fault(
             &mut stand.recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::OrganDeathObserved,
