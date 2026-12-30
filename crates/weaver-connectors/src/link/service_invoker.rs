@@ -21,7 +21,9 @@
 //! **One control connection per ask**: the hello's `grants`, each verb,
 //! and each `run` poll after a drop open their own, so at most three stand
 //! at once, under the service's eight. A verb holds its connection until
-//! its final line.
+//! its final line. A step down to an older version holds a second one while
+//! it asks the higher version again, so each of the three may be two for
+//! that long.
 //!
 //! **Every refusal before a start is `not_started`** (nothing ran), the
 //! message naming the service's word, and a word that names admin-con's
@@ -51,9 +53,10 @@
 //! **The version, and the fall back below it** (Spec 7.2, 7.8, 7.9, 8.2):
 //! every control connection opens at `VERSION`, 11. A service that speaks an
 //! earlier one alone refuses `version_unknown` naming the versions it
-//! speaks; admin-con then opens at the highest of them below 11, and keeps
-//! opening at it for as long as the service holds the same `instance`, the
-//! start it opened under. A connection whose `instance` is another is a
+//! speaks; admin-con then opens at the highest of them below 11, asks 11 once
+//! more, and where that is refused too keeps opening at the lower one for as
+//! long as the service holds the same `instance`, the start it opened under.
+//! The second ask is there because a refusal names no instance. A connection whose `instance` is another is a
 //! restarted service, which may speak 11, so the next opening asks 11 again.
 //! From 7 a final line carries the run's time, which below 7 none does. At
 //! 8 the grants name eighteen lines, the sixteen, `lay-schema` and
@@ -229,8 +232,9 @@ fn read_fault_said(verb: &str, f: &admin_service::Fault) -> String {
 /// **What the invoker knows of the versions the service speaks.**
 #[derive(Debug, Default)]
 struct Versions {
-    /// The `instance` of a service that refused `VERSION`, and the version
-    /// below it that it opened at: opened at that one while it holds it.
+    /// The `instance` that opened below `VERSION` with `VERSION` refused
+    /// after it, and the version it opened at: opened at that one while the
+    /// service holds that instance.
     below: Option<(String, u64)>,
     /// The version the last connection opened at.
     opened: Option<u64>,
@@ -526,7 +530,7 @@ impl ServiceInvoker {
     /// **Open a control connection**, at `VERSION`, or at the highest
     /// version below it that a service speaking no later one names (the
     /// module's note).
-    async fn control(&self) -> Result<Opened, admin_service::OpenError> {
+    pub(super) async fn control(&self) -> Result<Opened, admin_service::OpenError> {
         let below = self.versions.lock().unwrap().below.clone();
         if let Some((instance, version)) = below {
             match self.open_at(version).await? {
@@ -559,16 +563,32 @@ impl ServiceInvoker {
                 }) else {
                     return Ok(Opened::Refused(refusal));
                 };
-                let opened = self.open_at(version).await?;
-                if let Opened::Open(conn) = &opened {
-                    tracing::info!(
-                        "{}: the service speaks up to version {version}; asking its lines alone while it holds instance {}",
-                        self.agent,
-                        conn.instance
-                    );
-                    self.versions.lock().unwrap().below = Some((conn.instance.clone(), version));
+                let conn = match self.open_at(version).await? {
+                    Opened::Open(conn) => conn,
+                    refused => return Ok(refused),
+                };
+                // **The refusal named no instance**, and the service may
+                // have been replaced before this one opened, so `VERSION`
+                // is asked once more: only a refusal that comes after the
+                // open is one to keep it by. A replacement after the open is
+                // another `instance`, which the next opening sees.
+                match self.open_at(VERSION).await {
+                    Ok(Opened::Refused(again)) if again.word == word::VERSION_UNKNOWN => {
+                        tracing::info!(
+                            "{}: the service speaks up to version {version}; asking its lines alone while it holds instance {}",
+                            self.agent,
+                            conn.instance
+                        );
+                        self.versions.lock().unwrap().below =
+                            Some((conn.instance.clone(), version));
+                    }
+                    // The service that answers now speaks `VERSION`.
+                    Ok(newer @ Opened::Open(_)) => return Ok(newer),
+                    // Nothing was said of `VERSION`, so nothing is kept and
+                    // the next opening asks again.
+                    _ => {}
                 }
-                Ok(opened)
+                Ok(Opened::Open(conn))
             }
             opened => Ok(opened),
         }
@@ -1321,7 +1341,9 @@ impl ServiceInvoker {
     /// asked or a cap outside 1 to 63 is admin-con's `fault`, and nothing of
     /// them goes on. A loop other than `default` asked of a service below 10
     /// is `not_started`. A refusal before its start is as a verb's; a drop
-    /// is `unknown`, since a read is never listed as standing.
+    /// is `unknown`, since a read is never listed as standing. A line that
+    /// does not parse, or past its bound, is `fault`: a read changes
+    /// nothing, so its outcome is known.
     pub async fn read_named_loop(
         &self,
         agent: &str,
@@ -1441,9 +1463,11 @@ impl ServiceInvoker {
                     ));
                 }
                 Err(e) => {
-                    let message = format!("{VERB}'s connection carried {e}");
+                    let message = format!(
+                        "{VERB}'s connection carried a line that cannot be read, {e}; nothing of it was carried (admin-con's fault)"
+                    );
                     self.entry("service_malformed", message.clone());
-                    return unknown(message);
+                    return Err(fault(VerbFault::FAULT, message));
                 }
             }
         }
@@ -1455,7 +1479,8 @@ impl ServiceInvoker {
     /// more than 8, out of name order, or of a loop outside the contract's
     /// shapes (`admin_service::judge_loops`) is admin-con's `fault`, and
     /// nothing of it goes on. A service below 10 is `not_started`. A refusal
-    /// before its start is as a verb's; a drop is `unknown`.
+    /// before its start is as a verb's; a drop is `unknown`, and a line that
+    /// cannot be read is `fault`, as a loop's read has them.
     pub async fn list_loops(
         &self,
         agent: &str,
@@ -1532,9 +1557,11 @@ impl ServiceInvoker {
                     );
                 }
                 Err(e) => {
-                    let message = format!("the loops ask's connection carried {e}");
+                    let message = format!(
+                        "the loops ask's connection carried a line that cannot be read, {e}; nothing of it was carried (admin-con's fault)"
+                    );
                     self.entry("service_malformed", message.clone());
-                    return unknown(message);
+                    return Err(fault(VerbFault::FAULT, message));
                 }
             }
         }
@@ -2091,7 +2118,8 @@ impl ServiceInvoker {
     /// count, a byte past it, a digest that differs, or an answer outside
     /// the contract's shapes is admin-con's `fault`, and nothing of it goes
     /// on. `none`, `unkept` and `unknown` carry no bytes. A refusal before
-    /// its start is as a verb's; a drop is `unknown`.
+    /// its start is as a verb's; a drop is `unknown`, and a line that does
+    /// not parse, or past its bound, is `fault`.
     pub async fn read_prompt(
         &self,
         agent: &str,
@@ -2230,9 +2258,11 @@ impl ServiceInvoker {
                     ));
                 }
                 Err(e) => {
-                    let message = format!("{VERB}'s connection carried {e}");
+                    let message = format!(
+                        "{VERB}'s connection carried a line that cannot be read, {e}; nothing of it was carried (admin-con's fault)"
+                    );
                     self.entry("service_malformed", message.clone());
-                    return unknown(message);
+                    return Err(fault(VerbFault::FAULT, message));
                 }
             }
         }

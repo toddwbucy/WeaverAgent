@@ -265,7 +265,8 @@ business, per the three-way division of `weaver-state-PRD` section 2.
 decode context is empty and the session's knowledge is not, so the loop
 asks for the material and composes its own re-entry. The ask carries one
 optional member, `last-turns`: a count bounding the answer to the most
-recent turns, absent meaning the session whole. The answer carries the
+recent turns, absent meaning the session whole. A turn counts toward that bound only
+where it holds an event of the kinds the answer carries. The answer carries the
 events of the four message kinds, and of `message.restored` where a record written
 before 2026-10-02 carries it, in landing order,
 each with its envelope whole and its elected pairs beside it - the distillate's

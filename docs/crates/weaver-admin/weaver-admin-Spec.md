@@ -1223,11 +1223,14 @@ wind-down bounds where both are declared, and with either undeclared no deadline
 (I3). **The observation before it spends its own bound**, its dial's one second and its
 answer's five, never the leave's (the Planner's ruling of 2026-10-12, Codex on #119,
 round 2): the harness hears the leave only after that send and starts its shared deadline
-at its lower after that (`weaver-coordinator-Spec` section 6, the shared deadline), so this
-crate's window always ends at or after the harness's, and a `Left` seconds away is never
-escalated. The 150 seconds run past the harness's 120 seconds for the save point's answer leg
-and its two-second legs (the operator's ruling of 2026-10-08 on #1, `weaver-coordinator-Spec`
-section 6), so admin never abandons a save point the harness still awaits. A forced
+at its lower after that (`weaver-coordinator-Spec` section 6, the shared deadline). **So the
+coordinator loop's legs, from the lower to the save point, end inside this crate's
+window** wherever the leave is heard within 10 seconds, since they take 140 at most. The trace's drain and the SPU's release have what is left of 150 seconds from that
+hearing, so a drain that uses all of it can end after this window, by the time that the
+leave took to be heard, and what is still queued then is forfeited as at a worker's death
+(`weaver-trace-PRD`). The 150 seconds run past the coordinator loop's 120 seconds for the
+save point's answer leg, its two-second legs and the loop's 2 seconds to exit (the
+operator's ruling of 2026-10-08 on #1, `weaver-coordinator-Spec` section 6), so admin never abandons a save point the harness still awaits. A forced
 `unload` holds the invocation lock at most the observation's six seconds, the leave's
 dial's one, those 150 seconds, the escalation's forty-five and the run end's
 containment bound for the agent's cgroup to empty (section 6.1), 232 in all, and a graceful one those 232 past
@@ -5817,7 +5820,10 @@ hands the record arrives.
   on the queue's open descriptor**, and an appender that takes the lock then confirms its
   descriptor still names the path, the device and inode of `fstat` matching those of the
   path's `lstat`, and reopens and locks again where they do not, so no record lands in a
-  queue a replacement has already read. Under the lock, the appender reads the queue's
+  queue a replacement has already read. **The lock is waited for at most 10 seconds**,
+  since any process that can read the queue can hold it, and past that an append names
+  `unqueued`, a start step hands no acts and a replacement is `not replaced`, the queue
+  left as it stands in each. Under the lock, the appender reads the queue's
   length, and where the queue does not end in a line feed (a fragment an earlier death
   left) it writes one line feed first, so a fragment stands on a line of its own and
   never joins the next record. Each record is one line, written in one `write`. **A

@@ -1216,3 +1216,33 @@ fn a_preload_under_another_election_stands_its_indexes_alone() {
 }
 
 mod turn;
+
+/// **A turn with no message takes no place of a bounded recall.** A pass
+/// that asks has opened its turn and authored no message in it yet, so
+/// `recall(4)` answers the four whole turns before it.
+///
+/// Perturbation: drop the `HAVING` from the turn selection and the open turn
+/// takes a place, leaving three.
+#[test]
+fn an_open_turn_takes_no_place_of_a_bounded_recall() {
+    let mut store = Sqlite::stand().expect("opens");
+    let mut sequence = 0;
+    for turn in ["1", "2", "3", "4"] {
+        for kind in ["turn.started", "message.user", "message.assistant"] {
+            sequence += 1;
+            let mut event = landed("s", "r", kind, sequence);
+            event.turn = Some(turn.into());
+            store.land(&event).expect("lands");
+        }
+    }
+    let mut open = landed("s", "r", "turn.started", sequence + 1);
+    open.turn = Some("5".into());
+    store.land(&open).expect("lands");
+
+    let recalled = store.recall("s", Some(4)).expect("recalls");
+    let turns: Vec<&str> = recalled
+        .iter()
+        .filter_map(|event| event.turn.as_deref())
+        .collect();
+    assert_eq!(turns, ["1", "1", "2", "2", "3", "3", "4", "4"]);
+}

@@ -37,7 +37,7 @@ use crate::link::client::{
     self, Backoff, Connection, Ended, Incoming, Link, LinkConfig, LinkStatus,
 };
 use crate::link::entries::Entries;
-use crate::link::feed_door::FeedDoor;
+use crate::link::feed_door::{FeedDoor, FeedSource};
 use crate::link::frames::{
     FromClient, KeptPrompt, LINE_BOUND, LaidLoop, Plane, Position, Principal, ToClient,
     TraceFullRefused, UnkeptPrompt, UnknownPrompt, VerbFault, VerbOutcome, WireBytes, capability,
@@ -139,7 +139,7 @@ struct TraceFullAsk {
 /// confirmed and asks again at the next opening.
 fn trace_full_worker<I: Invoker>(
     invoker: Arc<I>,
-    tx: tokio::sync::mpsc::Sender<FromClient>,
+    tx: client::FrameSender,
 ) -> (tokio::sync::mpsc::Sender<TraceFullAsk>, TraceFullWorker) {
     let (asks, mut taken) = tokio::sync::mpsc::channel::<TraceFullAsk>(TRACE_FULL_WAITING);
     let worker = tokio::spawn(async move {
@@ -2726,8 +2726,10 @@ async fn relay<I: Invoker>(
     );
     // **The replay's frames wait here and go out one at a time**, the
     // connection read and any ask served between each (Spec 7.2), so an ask
-    // waits behind at most one frame and never behind a whole step, which
-    // on a slow link could outlast the admission `show`'s deadline. The
+    // never waits behind a whole step, which on a slow link could outlast
+    // the admission `show`'s deadline. Its answer waits behind at most the
+    // large frame being written and the one more this loop had in hand,
+    // since no ask is read while a send waits (`client::FrameSender`). The
     // frame that ends the replay is the last one queued.
     let mut outbox: VecDeque<Out> = VecDeque::new();
     // **A closed door's hello has no replay**: the server takes `caught_up`
@@ -3130,8 +3132,8 @@ async fn relay<I: Invoker>(
         if replaying {
             // **The connection is read before every frame, the first
             // included**, so a `show` the server asked is served before the
-            // next frame and waits behind at most the one being sent, and
-            // the server's acknowledgements never back up behind the replay.
+            // next frame, and the server's acknowledgements never back up
+            // behind the replay.
             if let Some(end) =
                 take_incoming(conn, &mut queue, &ceiling, &opts.agent, &opts.transfers).await
             {
@@ -3574,7 +3576,11 @@ async fn drain(
 /// it says nothing at version 10: what the socket already holds is read
 /// first, without waiting, and only then is the last `idle` trusted, since
 /// a line read clears it.
-async fn drain_feed(conn: &Connection, feed: &mut FeedDoor, bound: Duration) -> Result<(), Ended> {
+async fn drain_feed(
+    conn: &Connection,
+    feed: &mut impl FeedSource,
+    bound: Duration,
+) -> Result<(), Ended> {
     // **The bound covers the whole drain**, its first step too: a socket
     // that never runs dry (a backlog after a reconnection, a worker
     // writing faster than the link) would otherwise hold the verb past
@@ -4535,6 +4541,9 @@ async fn handle(
         Incoming::Lost(why) => Some(Ended::Lost(why)),
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 #[cfg(test)]
 mod bound_tests {

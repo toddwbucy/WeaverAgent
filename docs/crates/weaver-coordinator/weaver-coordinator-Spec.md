@@ -1077,9 +1077,12 @@ the launcher's path and the grant file's as `--loop-launcher` and `--loop-grant`
 - **The stop.** Every leave takes the arm after the gate is lowered and before the save
   point: the graceful one after its drain, the forced, the rollback and the unwind with
   none. The relay shuts its end down both ways (`LoopRelay::shut_down`), the end closes,
-  the runner reads its end of file and exits, and the worker reaps it by the leave's
-  shared deadline, killing it there if it has not gone. A leave tried again from S9
-  finds no arm. The stop leans on no signal before the deadline.
+  the runner reads its end of file and exits, and the worker reaps it. **It has 2 seconds
+  to go** (`LOOP_EXIT_BOUND_MS`, on the ruling of 2026-12-30 on #170), and never past the
+  leave's shared deadline. Past that it is killed, a turnless `fault` of the case
+  `loop_broken` says so where the writer's queue has room, `worker.log` says it always,
+  and the save point follows. A leave tried again from S9 finds no arm. The stop leans on
+  no signal before the bound.
 - **The last word.** The runner's standard error is the last word's pipe. Every line
   reaches the worker's standard error, `worker.log`, the runner's end-of-file line naming
   its passes among them, and the stop waits for the pipe's end of file, within the last
@@ -3278,9 +3281,9 @@ Every other leg is bounded in this crate: the `filtered` ask, the save point's a
 `weaver-types` and read by this crate and the gate), past which an unread delivery is lost
 per `weaver-gate-PRD` section 13.4; these, the trace's drain, the SPU's `Release` and the
 reaps sum inside admin's 150 seconds: the four two-second legs, the leave's `filtered`
-ask among them (section 4), the 120-second answer leg
-and the 10-second lower take 138 seconds, leaving 12 for the trace's drain, the release
-and the reaps. **Those three share one deadline**, the lower's start plus the leave bound,
+ask among them (section 4), the loop's 2 seconds to exit (section 2.5), the 120-second
+answer leg and the 10-second lower take 140 seconds, leaving 10 for the trace's drain, the
+release and the reaps. **Those three share one deadline**, the lower's start plus the leave bound,
 150 seconds (`LEAVE_BOUND_MS`, defined once in `weaver-types` and read by this crate and
 admin), so they get whatever the lower and the legs left (the Planner's ruling of
 2026-10-09); past it the drain stops waiting and the records still queued are forfeited, a

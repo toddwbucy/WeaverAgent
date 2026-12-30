@@ -43,13 +43,16 @@ struct Layout {
 
 impl Layout {
     fn new(tag: &str) -> Layout {
+        // Found first: a panic here before the guard exists would leave the
+        // folders behind.
+        let busybox = busybox();
         let base =
             std::env::temp_dir().join(format!("weaver-confine-{tag}-{}", std::process::id()));
         let _ = std::fs::remove_dir_all(&base);
         for dir in ["libexec", "commands", "home"] {
             std::fs::create_dir_all(base.join(dir)).unwrap();
         }
-        std::fs::copy(busybox(), base.join("libexec/busybox")).unwrap();
+        std::fs::copy(busybox, base.join("libexec/busybox")).unwrap();
         for applet in APPLETS {
             std::os::unix::fs::symlink(
                 base.join("libexec/busybox"),

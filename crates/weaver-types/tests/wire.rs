@@ -1872,6 +1872,7 @@ fn the_loop_pass_bounds_are_the_contracts() {
     assert_eq!(weaver_types::LOOP_PASS_BOUND_MS, 10_000);
     assert_eq!(weaver_types::LOOP_STOP_BOUND_MS, 250);
     assert_eq!(weaver_types::LOOP_PASS_ASKS, 64);
+    assert_eq!(weaver_types::LOOP_EXIT_BOUND_MS, 2_000);
 }
 
 /// **A `Seeding` enter carries its prompt and no SPU instruction**, per
