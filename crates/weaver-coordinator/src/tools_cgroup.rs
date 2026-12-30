@@ -19,10 +19,9 @@ use std::time::{Duration, Instant};
 use nix::fcntl::{OFlag, openat};
 use nix::sys::stat::{Mode, SFlag, fstat};
 
-/// **The containment bound**: 30 seconds for `populated 0` after a
-/// `cgroup.kill`, `weaver-admin-Spec` section 6.1's election, stated there
-/// once and mirrored here.
-pub const CONTAINMENT_BOUND: Duration = Duration::from_secs(30);
+/// **The containment bound**, the floor's `CONTAINMENT_BOUND_MS`: the wait for
+/// `populated 0` after a `cgroup.kill`.
+pub const CONTAINMENT_BOUND: Duration = Duration::from_millis(weaver_types::CONTAINMENT_BOUND_MS);
 
 /// How often a wait reads `cgroup.events`.
 const WAIT_SLICE: Duration = Duration::from_millis(10);

@@ -203,3 +203,9 @@ pub use wire::{
     WorldRefusal, echoed, field_below_cutoff, is_sha256_hex, normalized_scale, prompt_admits,
     prompt_escaped_length, scale_admitted, scale_key, scale_member,
 };
+
+/// **The containment bound**, `weaver-admin-Spec` section 6.1's election,
+/// provisional and measured: how long a waiter waits for `populated 0` after
+/// a `cgroup.kill`, each waiter from its own first kill. Defined here once, the
+/// floor, so admin, the coordinator and the gate wait the same bound.
+pub const CONTAINMENT_BOUND_MS: u64 = 30_000;

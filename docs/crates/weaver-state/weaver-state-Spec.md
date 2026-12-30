@@ -1141,7 +1141,8 @@ election of section 6. The `recall` ask reads the event rows of the four message
 and of `message.restored`, which records written before 2026-10-02 carry, with their
 pairs, ordered by the `id` column like every landing-order answer, and where
 `last-turns` bounds it the bound resolves as the distinct session, run, and turn triples
-of the most recent turns by id, the rows outside them left unread, a turn label
+of the most recent turns by id that hold a row of those kinds, the rows outside them
+left unread, a turn label
 recurring across runs naming two different turns. The answer serves each event as the
 distillate's own shape, envelope and pairs, each pair the value that crossed: read back
 from `field`, or rendered from section 3's typed rows through the renderer the landing
