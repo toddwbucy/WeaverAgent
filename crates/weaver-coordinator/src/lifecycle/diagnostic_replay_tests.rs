@@ -314,12 +314,13 @@ fn diagnostic_replay_left_reaches_its_requester_past_an_unread_bystander() {
         let left = std::thread::scope(|scope| {
             let requester = scope.spawn(|| {
                 let mut fds = [PollFd::new(far.as_fd(), PollFlags::POLLIN)];
-                poll(&mut fds, 5000_u16).unwrap();
-                (Instant::now(), far.recv().unwrap())
+                let came = poll(&mut fds, 1000_u16).unwrap() == 1;
+                came.then(|| (Instant::now(), far.recv().unwrap()))
             });
             owner.deliver_left().expect("a completed leave stays one");
             requester.join().unwrap()
         });
+        let left = left.expect("Left comes before the deadline");
         assert!(
             left.0 < began + Duration::from_millis(700),
             "{:?}",
