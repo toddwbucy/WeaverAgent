@@ -44,6 +44,7 @@ use crate::link::frames::{
 };
 pub use crate::link::frames::{TRACE_FULL_BOUND, VERB_QUEUE};
 use crate::link::relay::{self, Dial, Read};
+use crate::link::schema_lay::SchemaLay;
 use crate::link::service_invoker;
 use crate::traceview::{TraceEvent, parse_line};
 use futures::StreamExt;
@@ -400,16 +401,12 @@ pub trait Invoker: Send + Sync + 'static {
         false
     }
     /// **Lay the agent's schema** (Spec 7.5; the contract's section 8.16),
-    /// a verb ask by `lay-schema` in everything, its frame already checked
-    /// by admin-con against `sha256`, the file's grammar and the members'
-    /// rules. An invoker that carries no lay answers `not_started`.
+    /// a verb ask by `lay-schema` in everything, its schema already judged
+    /// against its digest, the file's grammar and the members' rules. An invoker that carries no lay answers `not_started`.
     fn lay_schema(
         &self,
         _agent: &str,
-        _sha256: &str,
-        _version: u64,
-        _origin: &str,
-        _bytes: &[u8],
+        _lay: &SchemaLay,
         _principal: &Principal,
     ) -> impl Future<Output = Result<VerbOutcome, VerbFault>> + Send {
         std::future::ready(Err(VerbFault {
@@ -2365,14 +2362,8 @@ enum AskKind {
         sha256: String,
         bytes: Vec<u8>,
     },
-    /// The agent's schema laid: the file's digest, the server's version for
-    /// it, its origin and the bytes, checked when the frame came.
-    LaySchema {
-        sha256: String,
-        version: u64,
-        origin: String,
-        bytes: Vec<u8>,
-    },
+    /// The agent's schema laid, judged when the frame came.
+    LaySchema(SchemaLay),
     /// The agent's state installed: as a seed's, checked when it came.
     InstallState {
         sha256: String,
@@ -2994,13 +2985,8 @@ async fn relay<I: Invoker>(
                                 .seed_state(&agent, &sha256, &bytes, &principal)
                                 .await
                                 .map(Done::Verb),
-                            AskKind::LaySchema {
-                                sha256,
-                                version,
-                                origin,
-                                bytes,
-                            } => invoker
-                                .lay_schema(&agent, &sha256, version, &origin, &bytes, &principal)
+                            AskKind::LaySchema(lay) => invoker
+                                .lay_schema(&agent, &lay, &principal)
                                 .await
                                 .map(Done::Verb),
                             AskKind::InstallState { sha256, bytes } => invoker
@@ -4222,19 +4208,15 @@ async fn handle(
             // (Spec 7.5; the contract's section 8.16): bytes that do not
             // decode, do not match the digest, or are not a file the schema
             // grammar admits within its bound, or a version or origin
-            // outside their rules (`admin_service::check_schema`), are the
-            // server's defect, answered `not_started` and never written to
-            // the service.
-            let checked = bytes.decode().map_err(String::from).and_then(|bytes| {
-                if crate::link::admin_service::sha256_hex(&bytes) != sha256 {
-                    Err("its bytes are not the digest it names".to_owned())
-                } else {
-                    crate::link::admin_service::check_schema(&bytes, version, &origin)
-                        .map(|()| bytes)
-                }
-            });
-            match checked {
-                Ok(bytes) => {
+            // outside their rules (`SchemaLay::judged`), are the server's
+            // defect, answered `not_started` and never written to the
+            // service.
+            let judged = bytes
+                .decode()
+                .map_err(String::from)
+                .and_then(|bytes| SchemaLay::judged(sha256, version, origin, bytes));
+            match judged {
+                Ok(lay) => {
                     admit(
                         conn,
                         queue,
@@ -4243,12 +4225,7 @@ async fn handle(
                         id,
                         LAY_SCHEMA.to_owned(),
                         principal,
-                        AskKind::LaySchema {
-                            sha256,
-                            version,
-                            origin,
-                            bytes,
-                        },
+                        AskKind::LaySchema(lay),
                     )
                     .await
                 }

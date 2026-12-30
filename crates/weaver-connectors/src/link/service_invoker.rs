@@ -111,6 +111,7 @@ use crate::link::admin_service::{
 };
 use crate::link::entries::Entries;
 use crate::link::frames::{Principal, TraceFullRefused, VerbFault, VerbOutcome};
+use crate::link::schema_lay::SchemaLay;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, OnceLock};
 use std::time::Duration;
@@ -358,10 +359,7 @@ enum Sent<'a> {
         principal: &'a Principal,
     },
     LaySchema {
-        sha256: &'a str,
-        version: u64,
-        origin: &'a str,
-        bytes: &'a [u8],
+        lay: &'a SchemaLay,
         principal: &'a Principal,
     },
     InstallState {
@@ -896,21 +894,15 @@ impl ServiceInvoker {
                 };
                 conn.ask_with_bytes(&ask, bytes).await
             }
-            Sent::LaySchema {
-                sha256,
-                version,
-                origin,
-                bytes,
-                principal,
-            } => {
+            Sent::LaySchema { lay, principal } => {
                 let ask = Ask::LaySchema {
-                    length: bytes.len() as u64,
-                    sha256: sha256.to_owned(),
-                    version,
-                    origin: origin.to_owned(),
+                    length: lay.bytes().len() as u64,
+                    sha256: lay.sha256().to_owned(),
+                    version: lay.version(),
+                    origin: lay.origin().to_owned(),
                     principal: principal.clone(),
                 };
-                conn.ask_with_bytes(&ask, bytes).await
+                conn.ask_with_bytes(&ask, lay.bytes()).await
             }
             Sent::InstallState {
                 sha256,
@@ -1845,51 +1837,24 @@ impl ServiceInvoker {
     }
 
     /// **The agent's schema, laid** (Spec 7.5; the contract's section
-    /// 8.16): `bytes`, the schema file whose digest the server named as
-    /// `sha256`, with the server's `version` for it and its `origin`, to the
-    /// service's `lay_schema`. Checked first, before a byte is written:
-    /// bytes whose digest is not `sha256`, or a file, version or origin
-    /// outside their rules (`admin_service::check_schema`), are
-    /// `not_started` with nothing sent. Then it is a verb ask by
-    /// `lay-schema` in everything. The root program judges the file again.
+    /// 8.16) to the service's `lay_schema`, a verb ask by `lay-schema` in
+    /// everything. **It was judged where its frame arrived** and is not judged
+    /// again here: a [`SchemaLay`] cannot be had otherwise. The root program
+    /// judges the file again.
     pub async fn lay_schema(
         &self,
         agent: &str,
-        sha256: &str,
-        version: u64,
-        origin: &str,
-        bytes: &[u8],
+        lay: &SchemaLay,
         principal: &Principal,
     ) -> Result<VerbOutcome, VerbFault> {
         const VERB: &str = "lay-schema";
-        let refuse = |message: String| {
-            Err(VerbFault {
-                kind: VerbFault::NOT_STARTED.into(),
-                message,
-            })
-        };
-        let digest = admin_service::sha256_hex(bytes);
-        if digest != sha256 {
-            return refuse(format!(
-                "the schema's digest is {digest}, not the {sha256} the server named; {VERB} was not asked and did not run"
-            ));
-        }
-        if let Err(why) = admin_service::check_schema(bytes, version, origin) {
-            return refuse(format!(
-                "the schema's frame is refused: {why}; {VERB} was not asked and did not run"
-            ));
-        }
         tracing::info!(
-            "{agent}: asking the service lay_schema, {} bytes of sha256 {sha256}, version {version}, for {principal:?}",
-            bytes.len()
+            "{agent}: asking the service lay_schema, {} bytes of sha256 {}, version {}, for {principal:?}",
+            lay.bytes().len(),
+            lay.sha256(),
+            lay.version()
         );
-        let sent = Sent::LaySchema {
-            sha256,
-            version,
-            origin,
-            bytes,
-            principal,
-        };
+        let sent = Sent::LaySchema { lay, principal };
         match self.ask_verb(agent, VERB, sent).await {
             Ok(done) => done,
             Err(dropped) => self.after_drop(agent, VERB, dropped).await,
@@ -2332,13 +2297,10 @@ impl Invoker for ServiceInvoker {
     async fn lay_schema(
         &self,
         agent: &str,
-        sha256: &str,
-        version: u64,
-        origin: &str,
-        bytes: &[u8],
+        lay: &SchemaLay,
         principal: &Principal,
     ) -> Result<VerbOutcome, VerbFault> {
-        ServiceInvoker::lay_schema(self, agent, sha256, version, origin, bytes, principal).await
+        ServiceInvoker::lay_schema(self, agent, lay, principal).await
     }
 
     async fn install_state(

@@ -14,6 +14,7 @@ pub mod gate_con;
 pub mod key_config;
 pub mod pair_client;
 pub mod relay;
+pub mod schema_lay;
 pub mod service_invoker;
 pub mod setup_pull;
 pub mod transfer_box;
