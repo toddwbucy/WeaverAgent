@@ -999,6 +999,23 @@ fn every_kind_of_answer_leaves_at_the_least_number() {
     }
 }
 
+/// **A count's digits are the digits JSON writes**, at every power of ten
+/// and beside it.
+///
+/// Perturbation: count the digits one short at a power of ten, and a count
+/// that gains a digit is charged nothing for it.
+#[test]
+fn a_counts_digits_are_what_json_writes() {
+    let mut counts = vec![0u64, 1, u64::MAX - 1, u64::MAX];
+    for power in 1..=19u32 {
+        let ten = 10u64.pow(power);
+        counts.extend([ten - 1, ten, ten + 1]);
+    }
+    for count in counts {
+        assert_eq!(digits(count), count.to_string().len(), "{count}");
+    }
+}
+
 /// A seeded generator, so the property's streams are the same at every run.
 struct Seeded(u64);
 
