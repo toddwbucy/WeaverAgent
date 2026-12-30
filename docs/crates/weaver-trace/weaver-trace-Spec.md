@@ -1396,10 +1396,12 @@ covers, `turn` the last turn that run holds in it, `named_at_restore` whether th
 operator named it through admin's `restore` verb rather than the inventory selecting
 the latest published, on the operator's ruling of 2026-10-06 on #1 that there is no
 operator-supplied save point (`operator_supplied` retired with A3.2), and `built_from`,
-present only where the offline builder made it from a record, carries that record's
-session as `parent`, the run the cut falls in as `run`, and the turn the holdings stop
-at as `through`. `reset` stands beside `lineage` and apart from it, present only where
-the agent's last run did not end in a clean unload, whether or not a save point stands,
+present only where the load plays on from a replay (`weaver-admin-operator-contract`
+section 8.21.1), carries the source's session as `parent`, the run the cut falls in as
+`run`, and the last turn that was fed as `through`. **It means a play-on and nothing
+else**: a reader takes a `load` that has it as no part of the agent's own line of runs.
+Another use would need another member. `reset` stands beside `lineage` and apart from
+it, present only where the agent's last run did not end in a clean unload, whether or not a save point stands,
 and carries that run as `prior_run` and the reason as admin resolved it,
 `no-clean-unload` or, as of A3.2, `forced-unload` where the operator's `force-unload`
 closed that run and its leave save point could not be taken. Both are copied from the enter per `weaver-types-Spec`

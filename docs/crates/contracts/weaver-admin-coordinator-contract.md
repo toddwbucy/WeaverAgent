@@ -794,8 +794,8 @@ the digest of the bytes it read, judged on their descriptors, and none under a
 diagnostic binding alone, a serving load with no loop folder standing being refused
 `ConfigInvalid` naming `loop` before the enter (`weaver-admin-Spec` section 4), the
 lineage of the save point the load restores, its digest, the run, sequence and last turn
-it covers, whether it was named at a restore, where the offline builder made it from a
-record that record's session and the run and turn of its cut, resolved by admin from the
+it covers, whether it was named at a restore, where the load plays on from a replay
+the source's session and the run and turn of its cut, resolved by admin from the
 save point's stamp and the manifest's line and never the save point's path, beside it
 and apart from it the reset, where the agent's last run did not end in a clean unload or
 was forced to end and its leave save point could not be taken, that run and the reason,

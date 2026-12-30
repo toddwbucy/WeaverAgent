@@ -1688,9 +1688,9 @@ there too (`weaver-state-Spec` section 3).
 **The lineage that crosses the enter is resolved here
 from the stamp and the manifest line**: the digest, the run, the sequence and the last
 turn the stamp covers, and `named_at_restore`, true where the line arrived by the
-`restore` verb; `built_from` stays absent until the offline builder's runner lands, which
-is `weaver-state-Spec` section 6's cell and not this act's. **The descriptor is opened
-at the selection and placed at the spawn**: the save point is opened for reading,
+`restore` verb; `built_from` stays absent until the act that builds playing on from a
+replay (`weaver-admin-operator-contract` section 8.21.1), the one load that names it.
+**The descriptor is opened at the selection and placed at the spawn**: the save point is opened for reading,
 close-on-exec, at the inventory, and placed at its fixed number in the member's process
 at the spawn alone, per section 6 and `weaver-state-Spec` section 2, so no path rides
 the vector and the agent, whose worker never holds the descriptor, never reaches the
