@@ -50,6 +50,79 @@ pub fn replay_session_in_range(session: &str) -> bool {
         && serde_json::to_string(session).is_ok_and(|json| json.len() - 2 <= REPLAY_SESSION_BOUND)
 }
 
+/// The most frames a stream crosses in.
+pub const REPLAY_FRAMES_BOUND: u64 = 256;
+
+/// **What one replay writes of the model beside its tokens**: three switches
+/// of this run alone, in place of the declaration's own.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReplayElect {
+    pub readout: bool,
+    pub surprisal: bool,
+    /// How many candidates of each draw, or none.
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub field: Option<u32>,
+}
+
+/// **What a replay's first line names** (section 8.21), the ask without its
+/// principal. Every member is required, `null` where the table admits it.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReplayLine {
+    /// `replay`, the one form this line has.
+    pub form: String,
+    pub source: ReplaySource,
+    /// The name the stream stands under, and the second trace's session.
+    pub session: String,
+    /// `null` is the replay alone. An object is playing on (section 8.21.1),
+    /// which its own act builds.
+    pub go_on: serde_json::Value,
+    pub elect: ReplayElect,
+    pub frames: u64,
+    pub bytes: u64,
+    pub sha256: String,
+}
+
+impl ReplayLine {
+    /// The line read from its JSON, no member unknown, missing or named
+    /// twice, and each in its range. The reason is the operator's to read.
+    pub fn read(line: &str) -> Result<ReplayLine, String> {
+        let read: ReplayLine = decode_strict(line).map_err(|why| why.to_string())?;
+        let out = |what: &str| Err(format!("{what} is out of its range"));
+        if read.form != "replay" {
+            return out("form");
+        }
+        if !read.source.in_range() {
+            return out("source");
+        }
+        if !replay_session_in_range(&read.session) || read.session == read.source.session {
+            return out("session");
+        }
+        if !read.go_on.is_null() && !read.go_on.is_object() {
+            return out("go_on");
+        }
+        if !(1..=REPLAY_FRAMES_BOUND).contains(&read.frames) {
+            return out("frames");
+        }
+        if !(1..=REPLAY_STREAM_BOUND).contains(&read.bytes) {
+            return out("bytes");
+        }
+        if !is_sha256(&read.sha256) {
+            return out("sha256");
+        }
+        Ok(read)
+    }
+}
+
+/// Whether `text` is a sha256 as every seam here spells one.
+pub fn is_sha256(text: &str) -> bool {
+    text.len() == 64
+        && text
+            .bytes()
+            .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
+}
+
 /// **The stream the enter hands the worker**: its source, the turns it holds,
 /// and the bytes and sha256 of the sealed memfd that carries it. Present under
 /// the diagnostic binding alone, and there only for a replay from a page.

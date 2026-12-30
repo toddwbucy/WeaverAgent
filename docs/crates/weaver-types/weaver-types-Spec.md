@@ -2469,6 +2469,7 @@ pub enum LifecycleAnswer {
     TurnRefused { run: String, turn: String },
     ConversationTaken { channel: u64 },
     ConversationKept { channel: u64, conversation: Option<String>, at: ConversationAt },
+    Replaying { run: String, session: String, source: ReplaySource, turns: u64 },
 }
 
 pub enum HoldAnswer {
@@ -2849,6 +2850,12 @@ Each enum spells its cases in snake case, and every struct refuses an unknown me
   `next_turn` where the worker took it and `next_load` otherwise.
   **`ConversationRefused`** refuses the line: `cause` `input` for a standard input out
   of its shape, `count` for a 65th channel.
+- **`Replaying`** answers `replay` once its run stands, on the operator's word of
+  2026-12-30: the `run`, the `session` it stands under, the `source` and the `turns` it
+  will feed. **`ReplayRefused`** refuses it: `cause` is `input`, `frame`, `digest`,
+  `encoding` or `stream` for what was sent, `go_on` for playing on, and `model` or
+  `context` where the record names another than the declaration, which alone carry
+  `recorded` and `declared` (`weaver-admin-Spec` section 4.2).
 - **`conversations`** on the enter is every channel's current conversation as admin
   keeps it, in `channel` order, at most 64 lines, `[]` where none is set. Each
   **`ConversationLine`** carries the `channel`, the `conversation` and the `uid` that
@@ -2948,6 +2955,18 @@ pub enum LifecycleRefusal {
     NotHeld { run: String, turn: String },
     HoldAnswerRefused { cause: HoldInput },
     ConversationRefused { cause: ConversationInput },
+    ReplayRefused { cause: ReplayInput, recorded: Option<String>, declared: Option<String> },
+}
+
+pub enum ReplayInput {
+    Input,
+    Frame,
+    Digest,
+    Encoding,
+    Stream,
+    Model,
+    Context,
+    GoOn,
 }
 
 pub enum HoldInput {

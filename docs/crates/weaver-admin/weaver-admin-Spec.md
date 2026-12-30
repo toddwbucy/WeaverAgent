@@ -283,7 +283,8 @@ the declaration's `[state-schema]` beside it (section 4, the schema, laid), and,
 tables alone (section 4, the held turn and the nine tables), and `set-conversation`,
 which sets a channel's current conversation (section 4, a channel's conversation), and,
 on the operator's approval of 2026-12-17, `remove-loop`, which removes one laid loop
-(section 4, `remove-loop`), with
+(section 4, `remove-loop`), and, on the operator's word of 2026-12-30, `replay`, which
+generates a finished run again from a stream it reads (section 4.2), with
 the agent name as the one further argument, which every verb takes. `seed` is renamed
 `install-state` on the operator's ruling of 2026-12-11, the old word kept as its alias
 while the service speaks version 8 to 12 (section 4, the prompt
@@ -350,7 +351,7 @@ grants `show`, `read-loop`, `read-prompt` and `list-save-points`, and an operato
 `validate`, `load`, `unload`, `stop`, `save-point`, `restore`, `force-unload`,
 `install-loop`, `gate-request`, `gate-adopt`, `install-state`, its alias `seed`,
 `check-model`, `lay-schema`, `release-turn`, `refuse-turn`, `install-tables`,
-`set-conversation` and `remove-loop`, the operator's sudo rule granting the two answers
+`set-conversation`, `remove-loop` and `replay`, the operator's sudo rule granting the two answers
 of a held turn apart where it chooses (`weaver-admin-operator-contract` section 8.17).
 `deploy/create-agent.sh --connector-role` names the role, `operator` where it is not
 given. The script refuses a second one before it makes anything, as it refuses any
@@ -365,7 +366,8 @@ section 4 states, `install-state`'s state also in the series section 4.1 states,
 `refuse-turn`'s (the held turn's run and turn), `set-conversation`'s (the channel and
 its conversation), `read-loop`'s (the loop's name, or the list asked, one line of at
 most 128 bytes, `{"name":"<name>"}` or `{"list":{}}`), `remove-loop`'s (the loop's name,
-the same line, `{"name":"<name>"}` alone), and `restore`'s, the save point's name, each
+the same line, `{"name":"<name>"}` alone), `restore`'s, the save point's name, and
+`replay`'s, the first line and the frames section 4.2 states, each
 judged before a byte is laid or handed on, and never an argument or a path. **The cause
 is the uid sudo reports and nothing else**: where the invocation runs as root under
 sudo, this crate reads sudo's own `SUDO_UID`, parsed strictly as a decimal uid, a
@@ -563,7 +565,7 @@ section 3 states where that obligation lands now.
 |---|---|---|
 | Operator, graceful | `weaver-admin unload` (root, or the connector's sudo rule) | the graceful unload |
 | Operator, force | `weaver-admin force-unload` | the forced unload |
-| Operator, other verbs | `load`, `save-point`, `restore`, `show`, `validate`, `stop`, `install-state` (and its alias `seed`), `lay-schema`, `install-tables`, `release-turn`, `refuse-turn`, `set-conversation` | as named |
+| Operator, other verbs | `load`, `save-point`, `restore`, `show`, `validate`, `stop`, `install-state` (and its alias `seed`), `lay-schema`, `install-tables`, `release-turn`, `refuse-turn`, `set-conversation`, `replay` | as named |
 | Dialer | a connection to the gate, admitted by uid | a request; a `system` line from any dialer is a refused request |
 | Tool | a return through the gate | a tool result |
 | Harness (the worker) | the coordination socket, the gate channel, the state seam, the decode seam | turns, the record, answers |
@@ -676,6 +678,13 @@ run holds the other, and in S0 and S0d it stands its own run under the `Seeding`
 binding, S1, S2, S4, S6, S7, S8a and S0 with no gate raised and no turn served (the
 `Seeding` paragraph above, and section 4), the state left at S0 with the new save point
 the latest.
+
+**`replay` is answered only in S0 and S0d**, and refuses `InvocationInFlight` and
+`AgentRunning` where `install-state` does (section 4.2). It stands one diagnostic run
+that is fed from the stream it was handed, S1, S2 and S3 as a diagnostic load's go, with
+no gate and no state member, until an `unload` or a `force-unload`. **It opens no marker
+and closes none**, so every cell of this table that says what the marker reads says it of
+the run before it (section 4, the marker-write rule).
 
 **A worker that accepts and does not answer** (section 10, wedged) is S2, S3 or S9 to the verbs, which cannot tell which: `load` refuses `Unanswered`; `unload` and `force-unload` direct their leave and escalate past its bound (I3); `save-point` directs its directive and refuses `Unanswered` past its bound; `restore` refuses `AgentRunning`, the run lock being held (S2, S3 and S9 in the `restore` column above); `show` answers `Unanswered` (the ladder's (ii)).
 
@@ -1731,6 +1740,15 @@ caller answered `Left` concludes by the rule below, so the first to conclude clo
 and the rest find it closed and change nothing (3.0, the conclusion; I1); a force that
 escalates a silent harness, holding no `Left`, writes `Forced` after the kill and never
 before it, by the same rule, while an escalation holding a `Left` concludes by its row (3.0, the forced unload; I3).
+**A diagnostic run writes no marker**, a replay's and a declared diagnostic binding's
+alike (the operator's word of 2026-12-30): it saves no state, so what a dead run left, its open marker
+and the changes in the member's room, stands for the next load as if the diagnostic run
+had never been. It lands no changes either. The cgroup's record says that its run writes
+no marker (section 6.1, the record's `unmarked`), and every verb that ends a run reads it
+there: `unload`, `force-unload`, a force that joined and a load's rollback each end such
+a run's processes and its cgroup and leave the marker byte for byte. Where a joined force
+asks whether another run stands, the record answers for a run that writes no marker, and
+the marker for every other.
 **The marker-write rule**, the one rule every writer cites (I1, I4):
 - (a) every marker write is under the invocation lock;
 - (b) the writer reads the marker first;
@@ -3665,6 +3683,71 @@ is removed (`weaver-agent-PRD` section 11):
 - **Whether the store still needs a part as written**, taken up again on the code act's
   measurement.
 
+### 4.2 `replay`, a finished run again from a page
+
+On the operator's word of 2026-12-30. `weaver-admin-operator-contract` section 8.21 is
+the authority for the ask, the stream, the refusals and their order, and the second
+trace. This section states the root line that the service runs for it.
+
+**The input is one line and then frames**, on standard input: the first line of section
+8.21, and for each frame its line `{"length":N,"sha256":"<hex>","frame":K}` and its
+bytes, at most 262144 a frame, 256 frames and 67108864 bytes in all. The line waits at
+most 60 seconds for each next byte and 180 seconds for the input's end, in place of the
+30 seconds of section 4, since a stream of 64 MiB crosses the network and is judged on
+its way. **It reads the input to its end before it refuses**, so whoever sends the
+frames sends them all and then reads why.
+
+**What each member may hold, and where it goes.** `session` and `source.session` hold at
+least one character, no control character and at most 512 bytes as JSON escapes them, and
+differ. `source.run` is 1 to 128 printable ASCII characters, `through` a turn's number
+from 1, `elect` two booleans and a number or none, and the counts and digests are judged
+against what arrived. **Nothing of the input becomes a path or an argument.** The
+names go on the enter, on the trace and in one line of `admin.log`, each spelled as a
+JSON string. The stream's bytes go to the worker in a sealed memfd and to no file.
+
+**The steps.**
+
+1. **Read and judge the whole input, before a lock.** The first fault answers, by
+   `ReplayRefused` and its `cause`. A `go_on` that is not `null` refuses `go_on` until
+   playing on is built. An agent whose name passes 79 bytes refuses `ConfigInvalid`
+   naming no field, since its run's name would pass 128. A stream that stops halfway is
+   a `frame` refusal, and nothing of it is left anywhere, since it was only in this
+   process's memory.
+2. **Take the invocation lock and the run lock**, refusing `InvocationInFlight` and
+   `AgentRunning`. A replay never ends another run.
+3. **Take the inventory** as a load does and make it a replay's: diagnostic whatever the
+   declaration serves, under the ask's `session`, with the ask's `elect` in place of the
+   declaration's three switches. The declaration's file does not change. The model the
+   record names must be the declared one, else `model`, and the context's size must be
+   the declared one, else `context`, each with both sides. A declaration may name the
+   folder that holds the model, and then the recorded file must stand directly in it.
+   Whether the weights are the same bytes is the worker's judgment, by their hash.
+4. **Stand the run**: the intake's sink, the agent's cgroup with its record `unmarked`,
+   the worker, and the enter with its member `replay` and the stream as its last
+   descriptor (`weaver-admin-coordinator-contract` section 3). No state member stands,
+   no gate's door is laid, no save point is published or selected, no act record is
+   handed and no reset is named. The run's name ends in `-replay`.
+5. **Answer `Replaying` at the worker's `Ready`**, while the turns are still being
+   generated, naming the run, its session, the source and the turns to feed. `show` says
+   how far it is and how it ended (section 3). A refusal of the worker's, or a step that
+   fails, rolls back as a load does.
+
+**A refused replay leaves the agent as it was**, and so does one that stood and ended:
+the marker, `conversations`, the manifest, the save points and the member's room are not
+written, a dead run's among them.
+
+**`admin.log`** takes a line at the judgment, which names the source and the new session,
+and the verb's last line with the stream's bytes and digest. What was said stands in
+neither: `show`'s line names how a replay ended by its `kind` alone, since a difference
+holds the text of two tokens.
+
+**The instruments.** `src/replay/tests.rs` breaks each rule of the input alone, and holds
+the input's two bounds, the declaration's two comparisons and the marker's rule to their
+words. A root instrument there drives the verb on a real cgroup with a stand-in worker:
+a dead run's marker, room and changes stand byte for byte after a replay's load, its
+`unload`, its `force-unload`, one rolled back and one killed, and the load that follows
+lands the changes and names the missing clean unload.
+
 ## 5. The sink: the intake
 
 **The record's sink is a connection to the weaver-admin service, which is the trace's
@@ -4717,7 +4800,10 @@ rulings of 2026-11-07 and 2026-11-09 on #166).
   for the runner**: the runner's cgroup is beneath it, so the run end's kill and
   removal through the record reach the runner as they reach every other constituent.
   **It names the run the load made it for**, the run
-  reference that load minted, so the record says whose cgroup it is. A later verb opens
+  reference that load minted, so the record says whose cgroup it is. **It says with
+  `unmarked` that the run writes no clean-unload marker**, a diagnostic run's (section 4,
+  the marker-write rule). A record without the member is a run's that writes one, so a
+  record that an earlier admin wrote reads as it was meant. A later verb opens
   the recorded path and compares the identity. **A recorded cgroup absent at its path is
   A0, already removed** (Codex on #161): a `load`, an `unload` or a `force-unload`, the
   verbs whose start step or run end acts on the record, removes the stale record and

@@ -1,0 +1,667 @@
+//! `replay`'s own judgments, one case for each (`weaver-admin-Spec` section
+//! 4.2), and the marker's rule for a run that writes none.
+
+use super::*;
+use crate::tests::{
+    TEST_UNLOAD_BOUNDS, left_forced, recording_worker, scratch_config, seeding_over,
+    stand_in_holder, unloaded,
+};
+use crate::{containment, save_points};
+use std::os::fd::AsFd;
+use weaver_types::replay_stream::{REPLAY_ELECTION, ReplayStanding};
+use weaver_types::{AgentState, Payload};
+
+const MODEL: &str = "/models/decoder.gguf";
+
+/// A stream that judges whole: two turns of one run on `MODEL` at 4096.
+fn stream(model: &str, capacity: u64) -> Vec<u8> {
+    let keys: Vec<serde_json::Value> = REPLAY_ELECTION
+        .iter()
+        .map(|(kind, paths)| serde_json::json!({"kind": kind, "paths": paths}))
+        .collect();
+    let mut lines = vec![
+        serde_json::json!({"session": "s-2", "election": {"all_kinds": false, "keys": keys}})
+            .to_string(),
+    ];
+    for turn in ["t-1", "t-2"] {
+        for (kind, pairs) in [
+            ("model.output", serde_json::json!({"capacity": capacity})),
+            ("model.measurement", serde_json::json!({"model": model})),
+        ] {
+            lines.push(format!(
+                r#"{{"envelope":{{"session":"s-2","run":"r-1","turn":"{turn}","kind":"{kind}","sequence":"7"}},"pairs":{pairs}}}"#
+            ));
+        }
+    }
+    lines.push("{}".into());
+    format!("{}\n", lines.join("\n")).into_bytes()
+}
+
+/// The first line of an input that carries `stream` in `frames` frames.
+fn first(stream: &[u8], frames: usize) -> serde_json::Value {
+    serde_json::json!({
+        "form": "replay",
+        "source": {"session": "s-1", "run": "r-1", "through": 2},
+        "session": "s-2",
+        "go_on": null,
+        "elect": {"readout": true, "surprisal": true, "field": 4},
+        "frames": frames,
+        "bytes": stream.len(),
+        "sha256": loop_folder::hex_digest(stream),
+    })
+}
+
+/// The whole input: the first line, then `stream` cut into `frames`.
+fn input(first: &serde_json::Value, stream: &[u8], frames: usize) -> Vec<u8> {
+    let mut sent = format!("{first}\n").into_bytes();
+    for (n, part) in stream.chunks(stream.len().div_ceil(frames)).enumerate() {
+        sent.extend(
+            format!(
+                "{{\"length\":{},\"sha256\":\"{}\",\"frame\":{}}}\n",
+                part.len(),
+                loop_folder::hex_digest(part),
+                n + 1
+            )
+            .bytes(),
+        );
+        sent.extend(part);
+    }
+    sent
+}
+
+fn good() -> Vec<u8> {
+    let stream = stream(MODEL, 4096);
+    input(&first(&stream, 3), &stream, 3)
+}
+
+fn cause(sent: &[u8]) -> ReplayInput {
+    match read(sent) {
+        Err(LifecycleRefusal::ReplayRefused {
+            cause,
+            recorded: None,
+            declared: None,
+        }) => cause,
+        other => panic!("{other:?}"),
+    }
+}
+
+#[test]
+fn a_whole_input_answers_its_line_its_bytes_and_its_turns() {
+    let replay = read(&good()[..]).expect("judges");
+    assert_eq!(replay.bytes, stream(MODEL, 4096));
+    assert_eq!(replay.turns, 2);
+    assert_eq!(replay.line.session, "s-2");
+    assert_eq!(replay.models, [MODEL]);
+    assert_eq!(replay.capacities, [4096]);
+}
+
+/// Each rule of the input, broken alone. The digests are made right again
+/// around the fault wherever the fault is not the digest, so one rule answers.
+#[test]
+fn each_broken_rule_answers_its_own_cause() {
+    use ReplayInput::*;
+    let bytes = stream(MODEL, 4096);
+    let with = |member: &str, value: serde_json::Value| {
+        let mut line = first(&bytes, 3);
+        line[member] = value;
+        input(&line, &bytes, 3)
+    };
+    assert_eq!(cause(b"{}\n"), Input);
+    assert_eq!(cause(&with("form", "text".into())), Input);
+    assert_eq!(cause(&with("frames", 0.into())), Input);
+    assert_eq!(cause(&with("frames", 257.into())), Input);
+    let mut wide = vec![b' '; 4096];
+    wide.push(b'\n');
+    assert_eq!(cause(&wide), Input);
+    assert_eq!(cause(&with("go_on", serde_json::json!({}))), GoOn);
+    // The frames: one short, one over, and the line's number and form.
+    assert_eq!(cause(&with("frames", 2.into())), Frame);
+    assert_eq!(cause(&with("frames", 4.into())), Frame);
+    assert_eq!(cause(&with("bytes", (bytes.len() - 1).into())), Frame);
+    assert_eq!(cause(&with("bytes", (bytes.len() + 1).into())), Frame);
+    let whole = good();
+    let text = String::from_utf8(whole.clone()).unwrap();
+    assert_eq!(
+        cause(text.replace("\"frame\":2", "\"frame\":3").as_bytes()),
+        Frame
+    );
+    assert_eq!(cause(&whole[..whole.len() - 1]), Frame);
+    assert_eq!(cause(&whole[..20]), Frame);
+    let mut more = whole.clone();
+    more.push(b'\n');
+    assert_eq!(cause(&more), Frame);
+    // The digests: a frame's own, and the whole's.
+    let mut turned = whole.clone();
+    *turned.last_mut().unwrap() = b' ';
+    assert_eq!(cause(&turned), Digest);
+    assert_eq!(cause(&with("sha256", "0".repeat(64).into())), Digest);
+    // What the frames spell.
+    let not_text = [0xffu8, b'\n'];
+    assert_eq!(cause(&input(&first(&not_text, 1), &not_text, 1)), Encoding);
+    let unsealed = &bytes[..bytes.len() - 3];
+    assert_eq!(cause(&input(&first(unsealed, 1), unsealed, 1)), Stream);
+}
+
+/// **A refusal comes after the input's end**: whoever writes the frames is
+/// not cut off by the answer to the first line.
+#[test]
+fn a_refused_input_is_read_to_its_end() {
+    let mut sent = good();
+    sent[2] = b'X';
+    let mut left = &sent[..];
+    assert!(read(&mut left).is_err());
+    assert_eq!(left.len(), 0);
+}
+
+/// **An input that stands still is let go**: a byte that does not come within
+/// the still bound ends the read, however long the whole may take; and one
+/// that trickles ends at the whole's bound.
+#[test]
+fn an_input_that_stands_still_or_trickles_is_let_go() {
+    use std::time::{Duration, Instant};
+    let (ours, theirs) = nix::unistd::pipe().unwrap();
+    nix::unistd::write(&theirs, b"{").unwrap();
+    let began = Instant::now();
+    let still = loop_folder::Input::standing_still(
+        ours.as_fd(),
+        Duration::from_millis(100),
+        Duration::from_secs(20),
+    );
+    assert_eq!(cause_of(read_judged(&mut { still })), ReplayInput::Frame);
+    assert!(began.elapsed() < Duration::from_secs(5));
+    let writer = std::thread::spawn(move || {
+        while nix::unistd::write(&theirs, b" ").is_ok() && began.elapsed().as_secs() < 5 {
+            std::thread::sleep(Duration::from_millis(20));
+        }
+    });
+    let trickle = loop_folder::Input::standing_still(
+        ours.as_fd(),
+        Duration::from_secs(20),
+        Duration::from_millis(400),
+    );
+    let started = Instant::now();
+    assert_eq!(cause_of(read_judged(&mut { trickle })), ReplayInput::Frame);
+    assert!(started.elapsed() < Duration::from_secs(4));
+    drop(ours);
+    writer.join().unwrap();
+}
+
+fn cause_of(read: Result<Replay, LifecycleRefusal>) -> ReplayInput {
+    match read {
+        Err(LifecycleRefusal::ReplayRefused { cause, .. }) => cause,
+        other => panic!("{other:?}"),
+    }
+}
+
+/// An inventory whose declaration names `artifact` at a context of 4096.
+fn declaring(artifact: &str) -> inventory::Inventory {
+    let mut inventory = seeding_over("declared", "a prompt");
+    inventory.binding = EnterBinding::Diagnostic;
+    let decoder = &mut inventory.config.spu_instruction.decoder;
+    decoder.model_binding.artifact.0 = artifact.into();
+    decoder
+        .tunable_values
+        .insert("context-capacity".into(), 4096.0);
+    inventory
+}
+
+#[test]
+fn the_record_is_held_to_the_declared_model_and_context() {
+    let judged = |model: &str, capacity: u64, artifact: &str| {
+        let bytes = stream(model, capacity);
+        read(&input(&first(&bytes, 1), &bytes, 1)[..])
+            .unwrap()
+            .judge_declared(&declaring(artifact).config)
+    };
+    let differs = |cause, recorded: &str, declared: &str| {
+        Err(LifecycleRefusal::ReplayRefused {
+            cause,
+            recorded: Some(recorded.into()),
+            declared: Some(declared.into()),
+        })
+    };
+    assert_eq!(judged(MODEL, 4096, MODEL), Ok(()));
+    // A declared folder holds the file directly, and no deeper.
+    assert_eq!(judged(MODEL, 4096, "/models"), Ok(()));
+    assert_eq!(judged(MODEL, 4096, "/models/"), Ok(()));
+    assert_eq!(
+        judged(MODEL, 4096, "/"),
+        differs(ReplayInput::Model, MODEL, "/")
+    );
+    assert_eq!(
+        judged(MODEL, 4096, "/models/other.gguf"),
+        differs(ReplayInput::Model, MODEL, "/models/other.gguf")
+    );
+    assert_eq!(
+        judged(MODEL, 8192, MODEL),
+        differs(ReplayInput::Context, "8192", "4096")
+    );
+}
+
+/// **The ask's three switches and its session stand in place of the
+/// declaration's**, and nothing else of the declaration moves.
+#[test]
+fn a_replays_inventory_is_diagnostic_under_the_asks_name_and_switches() {
+    let replay = read(&good()[..]).unwrap();
+    let mut bound = declaring(MODEL);
+    bound.binding = crate::tests::serving_with(None, None).binding;
+    replay.bind(&mut bound);
+    let mut expected = declaring(MODEL);
+    expected.config.session.0 = "s-2".into();
+    let decoder = &mut expected.config.spu_instruction.decoder;
+    decoder.residual_readout_election = true;
+    decoder.surprisal_election = true;
+    decoder.field_election = Some(weaver_types::FieldElection { depth: 4 });
+    assert_eq!(bound.config, expected.config);
+    assert_eq!(bound.binding, EnterBinding::Diagnostic);
+}
+
+/// **A name too long for a replay's run is refused before a lock**, by one
+/// byte, and the run's name of the longest that passes is 128 bytes.
+#[test]
+fn a_name_whose_runs_name_would_pass_128_bytes_is_refused() {
+    let (config, _scratch) = scratch_config("replay-name");
+    let longest = "a".repeat(NAME_BOUND);
+    let run = crate::channel::mint_run_reference(&longest).unwrap().0 + RUN_SUFFIX;
+    assert_eq!(run.len(), weaver_types::replay_stream::REPLAY_RUN_BOUND);
+    let refused = run_verb(&config, &format!("{longest}a"));
+    assert_eq!(
+        refused,
+        Err(LifecycleRefusal::ConfigInvalid { field: None })
+    );
+}
+
+fn run_verb(config: &ServiceConfig, agent: &str) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    super::run(config, &AgentName(agent.into()), &good()[..], &mut None)
+}
+
+/// **A standing run is never disturbed**, whoever holds the run lock.
+#[test]
+fn a_replay_beside_a_standing_run_answers_agent_running() {
+    let (config, _scratch) = scratch_config("replay-held");
+    let mut holder = stand_in_holder(&config);
+    assert_eq!(
+        run_verb(&config, "alpha"),
+        Err(LifecycleRefusal::AgentRunning)
+    );
+    assert!(holder.try_wait().unwrap().is_none(), "the run still stands");
+    let _ = holder.kill();
+    let _ = holder.wait();
+}
+
+/// The record of a replay's cgroup, the cgroup itself long gone.
+fn unmarked_record(config: &ServiceConfig, run: &str) {
+    let directory = crate::agent_cgroup::open_run_directory(&config.run_directory()).unwrap();
+    containment::write_record(
+        directory.as_fd(),
+        &containment::Record {
+            path: "/nonexistent-replay-test/weaver-alpha".into(),
+            dev: 1,
+            ino: 2,
+            run: run.into(),
+            unmarked: true,
+        },
+    )
+    .unwrap();
+}
+
+/// **An unmarked run's end leaves a dead run's marker as it stands**, however
+/// it ends: by `unload`, by `force-unload`, by a force nothing answers, and by
+/// a force that joined a concluding `unload`.
+#[test]
+fn the_end_of_an_unmarked_run_writes_no_marker() {
+    let left = |forced| {
+        Payload::Answer(LifecycleAnswer::Left {
+            save_point: None,
+            forced,
+            no_state: true,
+        })
+    };
+    let seen = |state| {
+        Payload::Answer(LifecycleAnswer::State {
+            plan: None,
+            state,
+            load: None,
+            constituents: Vec::new(),
+            replay: None,
+        })
+    };
+    let out_of_order = Payload::Refusal(LifecycleRefusal::OutOfOrder);
+    for (case, forced, joined, answers) in [
+        (
+            "unload",
+            false,
+            false,
+            vec![seen(AgentState::Idle), left(false)],
+        ),
+        (
+            "force",
+            true,
+            false,
+            vec![seen(AgentState::Idle), left(true)],
+        ),
+        (
+            "escalated",
+            true,
+            false,
+            vec![seen(AgentState::Unloaded), out_of_order],
+        ),
+        ("joined", true, true, vec![left_forced()]),
+    ] {
+        let (config, _scratch) = scratch_config(&format!("replay-end-{case}"));
+        let open = save_points::Marker::Open {
+            run: "r-dead".into(),
+        };
+        save_points::write_marker(&config.root, Some(&open)).unwrap();
+        unmarked_record(&config, "r-replay");
+        let mut run = stand_in_holder(&config);
+        let holder = joined.then(|| crate::tests::holding_as(&config, "unload"));
+        let worker = recording_worker(&config, answers);
+        let ender = holder.map(|holder| crate::tests::release_after_the_run(&config, holder));
+        let answered = crate::unload_within(&config, TEST_UNLOAD_BOUNDS, forced);
+        let _ = run.kill();
+        let _ = run.wait();
+        let _ = worker.join();
+        if let Some(ender) = ender {
+            ender.join().unwrap();
+        }
+        assert_eq!(answered, unloaded(), "{case}");
+        assert_eq!(save_points::read_marker(&config.root), Some(open), "{case}");
+        let directory = crate::agent_cgroup::open_run_directory(&config.run_directory()).unwrap();
+        assert_eq!(
+            containment::read_record(directory.as_fd(), "alpha").unwrap(),
+            None,
+            "{case}: the run's record is ended"
+        );
+    }
+}
+
+/// **A joined force tells an unmarked run from another by the record**, since
+/// the marker beside it is neither's.
+#[test]
+fn another_run_is_told_by_the_record_where_a_run_is_unmarked() {
+    let (config, _scratch) = scratch_config("replay-another");
+    save_points::write_marker(
+        &config.root,
+        Some(&save_points::Marker::Open {
+            run: "r-dead".into(),
+        }),
+    )
+    .unwrap();
+    let behind = |noted: &crate::RunNoted| {
+        crate::behind_another_run(&config, TEST_UNLOAD_BOUNDS, noted)
+            .unwrap()
+            .is_some()
+    };
+    let replay = crate::RunNoted {
+        run: Some("r-replay".into()),
+        unmarked: true,
+    };
+    let dead = crate::RunNoted::marked("r-dead");
+    assert!(!behind(&replay), "its record is gone, and no other stands");
+    assert!(!behind(&dead));
+    unmarked_record(&config, "r-replay");
+    assert!(!behind(&replay));
+    assert!(!behind(&crate::RunNoted::marked("r-replay")));
+    assert!(behind(&dead), "a replay stands where the marked run did");
+    unmarked_record(&config, "r-replay-2");
+    assert!(behind(&replay), "a second replay stands");
+}
+
+/// **What `show` says of a replay is the worker's**, and `admin.log` names how
+/// it ended and none of the two tokens' text.
+#[test]
+fn show_passes_a_replay_on_and_the_log_holds_no_text_of_it() {
+    let (config, _scratch) = scratch_config("replay-show");
+    let standing: ReplayStanding = serde_json::from_value(serde_json::json!({
+        "session": "s-2",
+        "source": {"session": "s-1", "run": "r-1", "through": 2},
+        "turns": 2,
+        "done": 2,
+        "outcome": {"kind": "diverged", "divergence": {"turn": "2", "position": 1,
+            "recorded_text": "secret", "recomputed_text": "words"}},
+    }))
+    .unwrap();
+    let mut holder = stand_in_holder(&config);
+    let worker = recording_worker(
+        &config,
+        vec![Payload::Answer(LifecycleAnswer::State {
+            plan: None,
+            state: weaver_types::AgentState::Idle,
+            load: None,
+            constituents: Vec::new(),
+            replay: Some(Box::new(standing.clone())),
+        })],
+    );
+    let answered = crate::show(&config).unwrap();
+    let _ = holder.kill();
+    let _ = holder.wait();
+    let _ = worker.join();
+    let LifecycleAnswer::State { replay, .. } = &answered else {
+        panic!("{answered:?}");
+    };
+    assert_eq!(replay.as_deref(), Some(&standing));
+    let logged = crate::logged_answer(&answered);
+    assert!(logged.contains(r#""outcome":"diverged""#), "{logged}");
+    assert!(
+        !logged.contains("secret") && !logged.contains("words"),
+        "{logged}"
+    );
+}
+
+/// **A dead run, then replays, then a load** (`weaver-admin-Spec` section
+/// 4.2), on a real cgroup with a stand-in worker: a replay stands and is
+/// unloaded, one is forced, one is refused by its worker and rolled back, and
+/// one's worker is killed. After each the dead run's marker, its room and its
+/// changes stand byte for byte, nothing is published, and the load that
+/// follows still restores, lands the changes and records the reset.
+#[test]
+#[ignore = "root-owned delegated cgroup scope in a private root; accounts and the intake stood here"]
+fn a_dead_runs_marker_and_changes_outlive_every_replay() {
+    use std::io::{BufRead as _, Write as _};
+    use std::os::unix::fs::PermissionsExt as _;
+    let map = std::fs::read_to_string("/proc/self/uid_map").unwrap();
+    assert!(
+        !map.contains("4294967295") && nix::unistd::geteuid().is_root(),
+        "run in a private root, never as the machine's"
+    );
+    let (mut config, _, base) = crate::tests::territory_with_one_room_file("replay-dead-run");
+    let _scratch = crate::scratch::Scratch(base.clone());
+    let mode = |path: &std::path::Path, mode| {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap()
+    };
+    // The agent's account, and the service that takes the record in.
+    for (file, lines) in [
+        (
+            "passwd",
+            "weaver-alpha:x:1001:1001::/nonexistent:/usr/bin/false\n",
+        ),
+        ("group", "weaver-alpha:x:1001:\nweaver-alpha-gate:x:1002:\n"),
+    ] {
+        let ours = base.join(file);
+        let etc = format!("/etc/{file}");
+        std::fs::write(&ours, std::fs::read_to_string(&etc).unwrap() + lines).unwrap();
+        mode(&ours, 0o644);
+        let bound = std::process::Command::new("/usr/bin/mount")
+            .args([
+                std::ffi::OsStr::new("--bind"),
+                ours.as_os_str(),
+                etc.as_ref(),
+            ])
+            .status();
+        assert!(bound.unwrap().success(), "{etc}");
+    }
+    let service = std::os::unix::net::UnixListener::bind("/run/weaver-admin.sock").unwrap();
+    std::thread::spawn(move || {
+        for taken in service.incoming() {
+            let mut taken = taken.unwrap();
+            let mut line = String::new();
+            std::io::BufReader::new(taken.try_clone().unwrap())
+                .read_line(&mut line)
+                .unwrap();
+            let asked: serde_json::Value = serde_json::from_str(&line).unwrap();
+            let version = &asked["weaver_admin"]["version"];
+            let open =
+                serde_json::json!({"open": {"version": version, "instance": "0123456789abcdef"}});
+            writeln!(taken, "{open}").unwrap();
+            std::mem::forget(taken);
+        }
+    });
+    // The stand-in worker and member, and the answers it gives.
+    let bin = base.join("bin");
+    for folder in ["answers", "kept"] {
+        std::fs::create_dir_all(bin.join(folder)).unwrap();
+        mode(&bin.join(folder), 0o777);
+    }
+    for name in ["worker", "weaver-state"] {
+        std::fs::write(bin.join(name), include_str!("worker.py")).unwrap();
+        mode(&bin.join(name), 0o755);
+    }
+    mode(&base, 0o755);
+    config.worker = bin.join("worker");
+    let answer = |to: &str, payload: Payload| {
+        std::fs::write(
+            bin.join("answers").join(format!("{to}.json")),
+            serde_json::to_vec(&payload).unwrap(),
+        )
+        .unwrap();
+    };
+    let ready = || answer("enter", Payload::Answer(LifecycleAnswer::Ready));
+    let leaves = |forced| {
+        answer(
+            "leave",
+            Payload::Answer(LifecycleAnswer::Left {
+                save_point: None,
+                forced,
+                no_state: true,
+            }),
+        )
+    };
+    answer(
+        "observe",
+        Payload::Answer(LifecycleAnswer::State {
+            plan: None,
+            state: weaver_types::AgentState::Idle,
+            load: None,
+            constituents: Vec::new(),
+            replay: None,
+        }),
+    );
+    // What the dead run left.
+    let room = config.territory.join(save_points::ROOM);
+    std::fs::write(room.join("changes-3"), "a turn not saved").unwrap();
+    save_points::write_marker(
+        &config.root,
+        Some(&save_points::Marker::Open {
+            run: "r-dead".into(),
+        }),
+    )
+    .unwrap();
+    let standing = || {
+        let mut held: Vec<_> = [&config.root, &room, &config.territory.join("save-points")]
+            .into_iter()
+            .flat_map(|folder| std::fs::read_dir(folder).unwrap())
+            .map(|entry| entry.unwrap().path())
+            .map(|path| (std::fs::read(&path).unwrap_or_default(), path))
+            .collect();
+        held.sort_by(|a, b| a.1.cmp(&b.1));
+        held
+    };
+    let before = standing();
+    crate::TEST_BENEATH_OWN_CGROUP.with(|seam| seam.set(true));
+    let replay = || {
+        crate::TEST_INVENTORIES.with(|queued| *queued.borrow_mut() = vec![declaring(MODEL)]);
+        run_verb(&config, "alpha")
+    };
+    let recorded = || crate::recorded_run(&config).unwrap();
+    let stood = |answered: Result<LifecycleAnswer, LifecycleRefusal>| {
+        let Ok(LifecycleAnswer::Replaying { run, turns, .. }) = answered else {
+            panic!("{answered:?}");
+        };
+        assert_eq!(turns, 2);
+        assert!(run.ends_with("-replay"), "{run}");
+        assert_eq!(recorded(), Some((run.clone(), true)));
+        assert_eq!(standing(), before, "a replay that stands wrote nothing");
+        run
+    };
+
+    // A replay stands, is refused beside itself, and is unloaded.
+    ready();
+    leaves(false);
+    let run = stood(replay());
+    let enter: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(bin.join("kept/enter.json")).unwrap()).unwrap();
+    let payload = &enter["payload"]["body"]["payload"];
+    assert_eq!(enter["descriptors"], 2, "the record and the stream alone");
+    assert_eq!(payload["run"], run);
+    assert_eq!(payload["replay"]["turns"], 2);
+    assert_eq!(payload["reset"], serde_json::Value::Null);
+    assert_eq!(
+        std::fs::read(bin.join("kept/stream")).unwrap(),
+        stream(MODEL, 4096)
+    );
+    assert_eq!(replay(), Err(LifecycleRefusal::AgentRunning));
+    assert_eq!(
+        crate::unload_within(&config, TEST_UNLOAD_BOUNDS, false),
+        unloaded()
+    );
+    assert_eq!((recorded(), standing()), (None, before.clone()), "unload");
+
+    // One is forced.
+    leaves(true);
+    stood(replay());
+    assert_eq!(
+        crate::unload_within(&config, TEST_UNLOAD_BOUNDS, true),
+        unloaded()
+    );
+    assert_eq!(
+        (recorded(), standing()),
+        (None, before.clone()),
+        "force-unload"
+    );
+
+    // One is refused by its worker and rolled back.
+    answer("enter", Payload::Refusal(LifecycleRefusal::NoResidency));
+    assert_eq!(replay(), Err(LifecycleRefusal::NoResidency));
+    assert_eq!(
+        (recorded(), standing()),
+        (None, before.clone()),
+        "rolled back"
+    );
+
+    // One's worker is killed. The load after it is the dead run's own next
+    // load: it restores, lands the changes and says that no clean unload was.
+    ready();
+    stood(replay());
+    crate::start::escalate_within(
+        &config.run_directory(),
+        TEST_UNLOAD_BOUNDS.term,
+        TEST_UNLOAD_BOUNDS.kill,
+    )
+    .unwrap();
+    assert_eq!(standing(), before, "killed");
+    let mut serving = declaring(MODEL);
+    serving.binding = crate::tests::serving_with(None, None).binding;
+    serving.member_account = crate::inventory::MemberAccount { uid: 0, gid: 0 };
+    crate::TEST_INVENTORIES.with(|queued| *queued.borrow_mut() = vec![serving]);
+    let mut stands = Standing::default();
+    crate::run_load(
+        &config,
+        &AgentName("alpha".into()),
+        &mut stands,
+        None,
+        &mut None,
+    )
+    .unwrap();
+    let enter: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(bin.join("kept/enter.json")).unwrap()).unwrap();
+    let payload = &enter["payload"]["body"]["payload"];
+    assert_eq!(payload["land-changes"], true, "{payload}");
+    assert_eq!(payload["reset"]["prior_run"], "r-dead");
+    assert_eq!(recorded().map(|(_, unmarked)| unmarked), Some(false));
+    assert_ne!(standing(), before, "the load opened its own marker");
+    // Admin exits after a load; its copy of the run lock goes with it.
+    drop(stands);
+    leaves(true);
+    crate::unload_within(&config, TEST_UNLOAD_BOUNDS, true).unwrap();
+}
