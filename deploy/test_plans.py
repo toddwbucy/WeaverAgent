@@ -1465,6 +1465,12 @@ elif name == 'sudo':
         assert file.is_relative_to(root), file
         args = [a for a in rest[:-1] if a != '--']
         sys.exit(privileged([file], lambda: subprocess.run(['/usr/bin/' + op, *args, str(file)]).returncode))
+    elif op == 'truncate':
+        assert rest[:3] == ['-s', '0', '--'] and len(rest) == 4, rest
+        if os.environ.get('TRUNCATE_FAIL'): sys.exit(1)
+        file = pathlib.Path(mapped(rest[-1]))
+        assert file.is_relative_to(root), file
+        privileged([file], lambda: os.truncate(file, 0))
     elif op == 'tee':
         if os.environ.get('TEE_FAIL') and os.environ['TEE_FAIL'] in rest[-1]: sys.exit(1)
         file = pathlib.Path(mapped(rest[-1]))
@@ -8726,16 +8732,38 @@ esac
         self.assertNotIn("RESTORE INCOMPLETE", said)
 
     def test_a_save_point_that_is_not_named_back_is_said(self):
-        """Admin refused the name, or the agent had none before: the run says
-        so and puts the files back all the same. Perturbation: take any answer
-        for a naming, and the refused one is not said."""
-        for versions, had in (((2,), f"20261230T000000Z-{'0' * 64}.save-point"), ((), "none")):
-            with self.subTest(versions=versions):
-                _, asked, result = self.save_points_fixture(*versions, show_fails=True, restores=False)
-                self.assertIn("FAILED: the latest save point of existing is one of this run", result.stderr)
-                self.assertIn(f"It had {had}", result.stderr)
-                self.assertIn("rolling the binaries back", result.stderr)
-                self.assertIn("RESTORE INCOMPLETE", result.stderr)
+        """Admin refused the name: the run says so and puts the files back all
+        the same. Perturbation: take any answer for a naming, and the refused
+        one is not said."""
+        names, _, result = self.save_points_fixture(2, show_fails=True, restores=False)
+        self.assertIn("FAILED: the latest save point of existing is one of this run", result.stderr)
+        self.assertIn(f"It had {names[0]}", result.stderr)
+        self.assertIn("rolling the binaries back", result.stderr)
+        self.assertIn("RESTORE INCOMPLETE", result.stderr)
+
+    def test_an_agent_with_no_save_point_before_starts_empty_after_a_rollback(self):
+        """**It had none, so it goes back to none** (the planning seat's word
+        of 2026-12-30): the manifest is kept beside itself and the one that
+        stands is emptied. The save point's file stays. Perturbations: empty it
+        with no copy, or remove it, and what stands differs; take a failed step
+        for done, and nothing is said."""
+        points = self.existing_territory.resolve() / "save-points"
+        names, asked, result = self.save_points_fixture(show_fails=True)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertFalse(asked.exists())
+        self.assertIn("existing had no save point before this run, so its next load starts empty again", result.stderr)
+        self.assertNotIn("RESTORE INCOMPLETE", result.stderr)
+        self.assertEqual((points / "save-points.manifest").read_text(), "")
+        [aside] = points.glob("save-points.manifest.set-aside-*")
+        self.assertEqual(json.loads(aside.read_text())["name"], names[0])
+        self.assertTrue((points / names[0]).exists())
+
+        self.env["TRUNCATE_FAIL"] = "1"
+        _, _, result = self.save_points_fixture(show_fails=True)
+        self.assertIn("FAILED: existing had no save point before this run", result.stderr)
+        self.assertIn("Do not remove it", result.stderr)
+        self.assertIn("rolling the binaries back", result.stderr)
+        self.assertIn("RESTORE INCOMPLETE", result.stderr)
 
     def test_a_save_point_the_build_put_back_reads_is_left(self):
         """The version did not change, or the install stood: no save point is

@@ -956,7 +956,9 @@ point from before the update, and what the agent did since then is not in it. Un
 agent, name that save point with `restore` while the new build still stands, then put the
 earlier build back. `update-stack.sh` refuses, before it moves a file, to install a build
 that does not read an agent's latest save point. Where its own verify fails, it names the
-save point from before the update by itself. A build from before 2026-12-30 has no such
+save point from before the update by itself. An agent that had none before starts empty
+again: the script keeps a copy of the manifest beside it and empties the one that
+stands, and it deletes nothing. A build from before 2026-12-30 has no such
 look: it meets the save point at the load of its verify, and puts back what stood.
 
 **`restore` reads one line, `{"save_point":"<name>"}`**, the name the published file
