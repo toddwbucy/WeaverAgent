@@ -5635,6 +5635,7 @@ fn a_leave_against_late_stand_ins(
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             scale: None,
+            difference: None,
         });
         let _ = sock_send(
             far.as_raw_fd(),
@@ -7051,6 +7052,7 @@ fn a_leave_whose_gate_dies(
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             scale: None,
+            difference: None,
         });
         let _ = sock_send(
             far.as_raw_fd(),
@@ -7240,6 +7242,7 @@ fn a_turn_whose_gate_dies(
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             scale: None,
+            difference: None,
         });
         let _ = sock_send(
             far.as_raw_fd(),
@@ -7519,6 +7522,7 @@ fn a_turn_refused_with_the_spu_alive_and_a_leave_held_stays_graceful() {
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             scale: None,
+            difference: None,
         });
         sock_send(
             far.as_raw_fd(),
@@ -7766,8 +7770,8 @@ fn answer_appends(far: crate::channel::ChildEnd, mark: impl Fn() + Send + 'stati
                 measurement: serde_json::value::RawValue::from_string(
                     r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[2],"blocks":[],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#.into(),
                 )
-                .unwrap(), scale: None,
-            });
+                .unwrap(), scale: None, difference: None,
+});
             let _ = send(
                 fd,
                 &serde_json::to_vec(&summary).unwrap(),
@@ -8721,6 +8725,7 @@ fn a_graceful_leave_heard_mid_turn_is_carried_out_after_the_turn() {
             resident: 64,
             capacity: 4096,
             scale: None,
+            difference: None,
         });
         let bytes = serde_json::to_vec(&answer).expect("answer renders");
         sock_send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
@@ -9002,6 +9007,7 @@ fn a_gate_dying_during_a_call_with_a_leave_held_forces_the_leave() {
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
             scale: None,
+            difference: None,
         });
         sock_send(
             far.as_raw_fd(),
@@ -9457,6 +9463,7 @@ fn a_frame_grants_the_seat_and_is_answered() {
             resident: 64,
             capacity: 4096,
             scale: None,
+            difference: None,
         });
         let bytes = serde_json::to_vec(&answer).expect("answer renders");
         sock_send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
@@ -9892,6 +9899,7 @@ fn the_turn_key_stands_while_a_turn_runs() {
             resident: 64,
             capacity: 4096,
             scale: None,
+            difference: None,
         });
         let bytes = serde_json::to_vec(&answer).expect("answer renders");
         sock_send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
@@ -10555,6 +10563,7 @@ fn gate_dies_with_a_call_open(tag: &str, granted: bool) {
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
             scale: None,
+            difference: None,
         });
         sock_send(
             far.as_raw_fd(),
@@ -10996,6 +11005,7 @@ fn a_forced_leave_closes_a_call_its_gate_never_answers_within_the_lower_bound() 
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
             scale: None,
+            difference: None,
         });
         sock_send(
             far.as_raw_fd(),
@@ -11145,6 +11155,7 @@ fn containment_a_live_gates_bad_frame_kills_nothing() {
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
             scale: None,
+            difference: None,
         });
         sock_send(
             far.as_raw_fd(),
@@ -11623,6 +11634,7 @@ fn an_answer_cut_at_capacity_says_so_at_the_close() {
                 resident,
                 capacity: 4096,
                 scale: None,
+                difference: None,
             });
             let bytes = serde_json::to_vec(&answer).expect("answer renders");
             sock_send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
@@ -12419,6 +12431,7 @@ fn a_gate_that_dies_with_a_call_open_leaves_the_reply_failed() {
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             scale: None,
+            difference: None,
         });
         sock_send(
             far.as_raw_fd(),
@@ -12594,6 +12607,7 @@ fn an_answer_too_long_for_one_message_stops_its_turn_and_the_run_goes_on() {
                 resident: 64,
                 capacity: 4096,
                 scale: None,
+                difference: None,
             });
             let bytes = serde_json::to_vec(&answer).unwrap();
             sock_send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("the answer");

@@ -340,5 +340,37 @@ pub fn read_replay_stream(
     Ok(read)
 }
 
+/// The first place where a replayed generation's tokens are not the record's.
+/// A side is `None` where its list had already ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct TokenDifference {
+    /// Whether it lies in the generation's input or in what was drawn.
+    pub in_input: bool,
+    pub index: usize,
+    pub recorded: Option<u32>,
+    pub recomputed: Option<u32>,
+}
+
+/// **The one search for that place**, made by the engine's process, which
+/// alone can spell a token, and by the coordinator, which closes the replay:
+/// the input first, then what was drawn, each as a pair of the record's and
+/// the replay's.
+pub fn first_difference(
+    input: (&[u32], &[u32]),
+    output: (&[u32], &[u32]),
+) -> Option<TokenDifference> {
+    let search = |in_input: bool, (recorded, recomputed): (&[u32], &[u32])| {
+        (0..recorded.len().max(recomputed.len()))
+            .find(|at| recorded.get(*at) != recomputed.get(*at))
+            .map(|index| TokenDifference {
+                in_input,
+                index,
+                recorded: recorded.get(index).copied(),
+                recomputed: recomputed.get(index).copied(),
+            })
+    };
+    search(true, input).or_else(|| search(false, output))
+}
+
 #[cfg(test)]
 mod tests;

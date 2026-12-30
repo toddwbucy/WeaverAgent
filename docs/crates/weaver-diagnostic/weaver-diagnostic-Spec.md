@@ -381,9 +381,19 @@ the shape.
             position: u64,
             recorded: TokenId,
             recomputed: TokenId,
+            recorded_text: Option<String>,
+            recomputed_text: Option<String>,
         },
         Readout { position: u64, layer: u32 },
     }
+
+**A replay's `model.output` and `message.assistant` are the recorded text, and never a
+second answer.** The model is fed each recorded token whatever it would have chosen, so
+the text is the record's also after a difference. **What it chose instead is in
+`replay.closed`**, for the first difference: `recorded` and `recomputed`, the tokens'
+identifiers, and beside them `recorded_text` and `recomputed_text`, as the SPU spelled
+them (`weaver-spu-Spec` section 4.6), absent where a token's bytes alone are no text or
+where there is no token on that side.
 
 **`ReplayOpened` carries only what the load declared, and the provenance rides its
 own kind.** The pass's bracket opens when the run opens, which is before the replay

@@ -3148,6 +3148,23 @@ pub struct Generation {
     /// parses with it empty.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub invalid_utf8: Vec<InvalidUtf8>,
+    /// **The text of the first tokens that differ**, on a re-feed's answer
+    /// alone and only where one does (`weaver-types-Spec` section 4.4): the
+    /// organ that holds the tokenizer spells them for `replay.closed`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub difference: Option<DifferenceText>,
+}
+
+/// The text of the recorded token and of the recomputed one at the first
+/// difference, each absent where there is no token on that side or where its
+/// bytes alone are not UTF-8.
+#[derive(Debug, Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct DifferenceText {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recorded: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub recomputed: Option<String>,
 }
 
 /// One replaced sequence of an emission, per `weaver-spu-Spec` section 6:

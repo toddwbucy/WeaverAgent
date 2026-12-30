@@ -238,6 +238,7 @@ fn the_measurement_splices_and_never_quotes() {
         resident: 64,
         capacity: 4096,
         scale: None,
+        difference: None,
     });
 
     let bytes = serde_json::to_string(&answer).expect("serializes");
@@ -1644,6 +1645,7 @@ fn generation_with(unrecovered: Vec<weaver_types::UnrecoveredCall>) -> weaver_ty
         resident: 1,
         capacity: 2,
         scale: None,
+        difference: None,
     }
 }
 

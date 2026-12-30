@@ -1919,6 +1919,13 @@ section 5 tokenizes by, so the string alone does not say how a marker spelled in
 read. The re-feed therefore carries the `input_tokens` the generation's
 `model.measurement` recorded, beside the string.
 
+**Where a token of the replay is not the record's, the answer spells the first pair**
+(`difference`, `weaver-types-Spec` section 4.4): the recorded token's text and the
+recomputed one's, each token decoded alone. The input is searched before the draws, by
+the floor's `first_difference`, which the harness closes the replay by. A side is absent
+where its list had ended, or where the token's bytes alone are not UTF-8, a part of a
+character and no text. It is judged by nothing and changes nothing of the re-feed.
+
 **The SPU appends its own tokenizer's answer and never the carried list.** It takes
 these steps:
 

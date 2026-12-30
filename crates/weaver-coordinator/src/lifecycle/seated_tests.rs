@@ -188,6 +188,7 @@ fn seated_spu_child() {
                             "timings": { "prefill_ns": "1", "decode_ns": "2" },
                         })),
                         scale: None,
+                        difference: None,
                     }))
                     .unwrap(),
                 );

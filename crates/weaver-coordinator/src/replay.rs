@@ -1071,70 +1071,24 @@ fn compare(source: &SourceGeneration, refed: &weaver_types::Generation) -> Compa
     // identifiers, and the SPU appends its own tokenizer's all the same
     // (`weaver-spu-Spec` section 4.6), so a string the tokenizer no longer
     // cuts into them diverges here.
-    for (position, (recorded, recomputed)) in source
-        .input_tokens
-        .iter()
-        .zip(refed_input.iter())
-        .enumerate()
-    {
-        if recorded != recomputed {
-            return Comparison::Diverged(Divergence::TokenPath {
-                position: input_floor + position as u64,
-                recorded: TokenId(*recorded),
-                recomputed: TokenId(*recomputed),
-            });
-        }
-    }
-    if source.input_tokens.len() != refed_input.len() {
-        return Comparison::Diverged(Divergence::TokenPath {
-            position: input_floor + source.input_tokens.len().min(refed_input.len()) as u64,
-            recorded: TokenId(
-                source
-                    .input_tokens
-                    .get(refed_input.len())
-                    .copied()
-                    .unwrap_or(0),
-            ),
-            recomputed: TokenId(
-                refed_input
-                    .get(source.input_tokens.len())
-                    .copied()
-                    .unwrap_or(0),
-            ),
-        });
-    }
-    // **The null comparison itself**: the recomputed draws in the output
+    // **Then the null comparison itself**: the recomputed draws in the output
     // slots against the recorded path, exactly, integers.
-    for (ordinal, (recorded, recomputed)) in source
-        .output_tokens
-        .iter()
-        .zip(refed_output.iter())
-        .enumerate()
-    {
-        if recorded != recomputed {
-            return Comparison::Diverged(Divergence::TokenPath {
-                position: first_draw + ordinal as u64,
-                recorded: TokenId(*recorded),
-                recomputed: TokenId(*recomputed),
-            });
-        }
-    }
-    if source.output_tokens.len() != refed_output.len() {
+    if let Some(first) = weaver_types::replay_stream::first_difference(
+        (&source.input_tokens, &refed_input),
+        (&source.output_tokens, &refed_output),
+    ) {
+        let floor = if first.in_input {
+            input_floor
+        } else {
+            first_draw
+        };
+        let text = refed.difference.clone().unwrap_or_default();
         return Comparison::Diverged(Divergence::TokenPath {
-            position: first_draw + source.output_tokens.len().min(refed_output.len()) as u64,
-            recorded: TokenId(
-                source
-                    .output_tokens
-                    .get(refed_output.len())
-                    .copied()
-                    .unwrap_or(0),
-            ),
-            recomputed: TokenId(
-                refed_output
-                    .get(source.output_tokens.len())
-                    .copied()
-                    .unwrap_or(0),
-            ),
+            position: floor + first.index as u64,
+            recorded: TokenId(first.recorded.unwrap_or(0)),
+            recomputed: TokenId(first.recomputed.unwrap_or(0)),
+            recorded_text: text.recorded,
+            recomputed_text: text.recomputed,
         });
     }
     Comparison::Matches
