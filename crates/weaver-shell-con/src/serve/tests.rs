@@ -997,6 +997,47 @@ fn keep_says_which_lists_outlive_the_tidying_after_a_lay() {
     assert!(!served.stored("files", &shared).exists());
 }
 
+/// **An agent whose tool is taken away and given back finds every file as it
+/// was** (section 12). Meanwhile no shell-con stands, and the two save points
+/// taken name the list the run was loaded with, so `keep` names it for each.
+/// In between a load goes back to an earlier
+/// save point, so a shell-con tidies the store with the later one not laid.
+///
+/// Perturbation: tidy by the first line of `keep` alone, and the last lay
+/// answers `list_missing`.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_tool_taken_away_and_given_back_finds_every_file_as_it_was() {
+    let mut served = Served::stood();
+    let code = "import os\n\
+        os.makedirs('a/empty')\n\
+        open('a/f', 'w').write('one')\n\
+        os.utime('a/f', ns=(1, 1234567890123456789))\n\
+        os.symlink('f', 'a/link')\n";
+    let ran = served.ask(&run_line(code, 30_000));
+    assert_eq!(ran["result"]["exit"], 0, "{ran}");
+    let earlier = served.saved();
+    let ran = served.ask(&run_line(
+        "import os\nopen('b', 'wb').write(bytes(range(256)))\nos.chmod('b', 0o500)\n",
+        30_000,
+    ));
+    assert_eq!(ran["result"]["exit"], 0, "{ran}");
+    let work = served.scratch.layout.work.clone();
+    let before = entries(&work);
+    let held = served.saved();
+
+    let keep = format!("{earlier}\n{held}\n{held}\n{held}\n");
+    std::fs::write(served.scratch.keep(), keep).unwrap();
+    served.restart();
+    assert!(served.lay(Some(&earlier))["laid"].is_object());
+    served.restart();
+    let laid = served.lay(Some(&held));
+    assert_eq!(laid["laid"]["files"], 2, "{laid}");
+    assert_eq!(entries(&work), before);
+    // One folder has one text, so its times are the same too.
+    assert_eq!(served.saved(), held);
+}
+
 /// **A call and a save before the lay are refused `not_laid`, and a second lay
 /// `already_laid`.** A refused call ran nothing.
 ///
