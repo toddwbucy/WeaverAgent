@@ -160,7 +160,13 @@ fn place(path: &Path, device: Option<(u64, u64)>) -> Result<OwnedFd, String> {
         Mode::empty(),
     )
     .map_err(|errno| format!("{}: {errno}", path.display()))?;
-    let stat = fstat(&fd).map_err(|errno| format!("{}: fstat: {errno}", path.display()))?;
+    of_kind(&fd, &path.display().to_string(), device)?;
+    Ok(fd)
+}
+
+/// Judge a held descriptor a folder, or the character device of `device`.
+fn of_kind(fd: &OwnedFd, name: &str, device: Option<(u64, u64)>) -> Result<(), String> {
+    let stat = fstat(fd).map_err(|errno| format!("{name}: fstat: {errno}"))?;
     let kind = SFlag::from_bits_truncate(stat.st_mode) & SFlag::S_IFMT;
     let fits = match device {
         None => kind == SFlag::S_IFDIR,
@@ -171,9 +177,9 @@ fn place(path: &Path, device: Option<(u64, u64)>) -> Result<OwnedFd, String> {
         }
     };
     if !fits {
-        return Err(format!("{} is not of its kind", path.display()));
+        return Err(format!("{name} is not of its kind"));
     }
-    Ok(fd)
+    Ok(())
 }
 
 fn folders(layout: &Layout) -> Result<Folders, String> {
@@ -246,6 +252,7 @@ pub fn start(
     exe: Option<&Path>,
     own_uid: u32,
     layout: Layout,
+    store: Option<OwnedFd>,
 ) -> Result<(Standing, Files), (Word, String)> {
     let exe = exe.ok_or((Word::Vector, "/proc/self/exe does not read".to_string()))?;
     let vector = Vector::parse(args, exe, own_uid).map_err(|why| (Word::Vector, why))?;
@@ -277,7 +284,8 @@ pub fn start(
     let folders = folders(&layout).map_err(|why| (Word::Folder, why))?;
     // Step 9. `keep` is read before the restriction, which grants no read
     // beneath the socket's folder.
-    let store = place(&layout.store, None).map_err(|why| (Word::Store, why))?;
+    let store = store.ok_or_else(|| (Word::Store, "no store was handed over".to_string()))?;
+    of_kind(&store, "the store", None).map_err(|why| (Word::Store, why))?;
     let files = Files::open(&store, &folders.serve, vector.store_bytes)
         .map_err(|why| (Word::Store, why))?;
     let places = Places {
@@ -349,6 +357,7 @@ pub fn run(
     args: &[String],
     exe: Option<&Path>,
     layout: Layout,
+    store: Option<OwnedFd>,
     stdout: Box<dyn Write>,
     log: &mut dyn Write,
 ) -> u8 {
@@ -357,6 +366,7 @@ pub fn run(
         exe,
         nix::unistd::getuid().as_raw(),
         layout,
+        store,
         stdout,
         log,
     )
@@ -369,6 +379,7 @@ pub(crate) fn run_as(
     exe: Option<&Path>,
     own_uid: u32,
     layout: Layout,
+    store: Option<OwnedFd>,
     mut stdout: Box<dyn Write>,
     log: &mut dyn Write,
 ) -> u8 {
@@ -376,7 +387,7 @@ pub(crate) fn run_as(
     // `ready` at once meets the serve loop's `signalfd`, never the default
     // action. It cannot fail with this mask.
     let _ = crate::serve::signals().thread_block();
-    match start(args, exe, own_uid, layout) {
+    match start(args, exe, own_uid, layout, store) {
         Err((word, why)) => {
             let _ = writeln!(stdout, "{}", word.word());
             let _ = stdout.flush();

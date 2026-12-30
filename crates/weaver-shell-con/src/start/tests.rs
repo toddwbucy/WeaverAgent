@@ -73,12 +73,16 @@ fn the_first_steps_refuse_with_their_words() {
     assert_eq!(word(&scratch), "secure_bits");
     scratch.layout.securebits = Some(SECURE_BITS);
     let exe = scratch.prefix.exe();
-    let missing =
-        std::thread::spawn(move || start(&[], Some(&exe), 1, Layout::fixed()).err().unwrap().0)
-            .join()
-            .unwrap();
+    let missing = std::thread::spawn(move || {
+        start(&[], Some(&exe), 1, Layout::fixed(), None)
+            .err()
+            .unwrap()
+            .0
+    })
+    .join()
+    .unwrap();
     assert_eq!(missing, Word::Vector);
-    let none = std::thread::spawn(|| start(&[], None, 1, Layout::fixed()).err().unwrap().0)
+    let none = std::thread::spawn(|| start(&[], None, 1, Layout::fixed(), None).err().unwrap().0)
         .join()
         .unwrap();
     assert_eq!(none, Word::Vector);
@@ -108,6 +112,7 @@ fn a_refusal_writes_its_word_and_its_line_and_exits_two() {
             Some(&exe),
             crate::scratch::SHELL_CON_UID,
             layout,
+            None,
             Box::new(Shared(out.clone())),
             &mut log,
         );
@@ -182,9 +187,9 @@ fn the_later_steps_refuse_with_their_words() {
 
     // The store that does not open, and each way `keep` does not.
     let store = Scratch::delegated();
-    std::fs::remove_dir(&store.layout.store).unwrap();
+    std::fs::remove_dir(store.store()).unwrap();
     assert_eq!(word(&store), "store");
-    std::fs::write(&store.layout.store, b"").unwrap();
+    std::fs::write(store.store(), b"").unwrap();
     assert_eq!(word(&store), "store");
     let keep = Scratch::delegated();
     std::fs::remove_file(keep.keep()).unwrap();
@@ -192,7 +197,7 @@ fn the_later_steps_refuse_with_their_words() {
     std::fs::create_dir(keep.keep()).unwrap();
     assert_eq!(word(&keep), "store");
     let taken = Scratch::delegated();
-    std::fs::write(taken.layout.store.join("files"), b"").unwrap();
+    std::fs::write(taken.store().join("files"), b"").unwrap();
     assert_eq!(word(&taken), "store");
 
     let bind = Scratch::delegated();

@@ -3,6 +3,7 @@
 //! shell-con's mount namespace, so the suite drives the code the binary runs.
 
 use std::io::Write;
+use std::os::fd::{FromRawFd, OwnedFd};
 use std::process::ExitCode;
 
 use weaver_shell_con::layout::Layout;
@@ -31,7 +32,23 @@ impl Drop for Ready {
     }
 }
 
+/// The descriptor admin hands the store over as.
+const STORE: i32 = 3;
+
+/// **The store, which has no path here** (section 4, step 9), or `None` where
+/// nothing was handed over.
+fn store() -> Option<OwnedFd> {
+    // SAFETY: a read of the descriptor's flags, which touches no memory.
+    if unsafe { nix::libc::fcntl(STORE, nix::libc::F_GETFD) } < 0 {
+        return None;
+    }
+    // SAFETY: it is open, and this is called once, before anything here opens
+    // a descriptor, so nothing else owns it.
+    Some(unsafe { OwnedFd::from_raw_fd(STORE) })
+}
+
 fn main() -> ExitCode {
+    let store = store();
     let exe = std::fs::read_link("/proc/self/exe").ok();
     let mut log = std::io::stderr();
     let args: Option<Vec<String>> = std::env::args_os()
@@ -43,6 +60,7 @@ fn main() -> ExitCode {
             &args,
             exe.as_deref(),
             Layout::fixed(),
+            store,
             Box::new(Ready),
             &mut log,
         ),

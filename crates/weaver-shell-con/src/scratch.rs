@@ -289,7 +289,7 @@ impl Drop for ScratchCgroup {
 // ------------------------------------------------------------ a scratch shell-con
 
 /// **A scratch shell-con's every place** (section 9): five folders for
-/// `/run/work`, `/run/store`, `/run/serve`, `/tmp` and `/dev/shm`, a stood-in file for each
+/// `/run/work`, the store, `/run/serve`, `/tmp` and `/dev/shm`, a stood-in file for each
 /// `/proc` fact, the scratch prefix, and the scratch cgroup where the test is
 /// an instrument.
 pub(crate) struct Scratch {
@@ -357,7 +357,6 @@ impl Scratch {
         std::fs::write(at("own-cgroup"), own).unwrap();
         let layout = crate::layout::Layout {
             work: at("work"),
-            store: at("store"),
             serve: at("serve"),
             tmp: at("tmp"),
             shm: at("shm"),
@@ -398,6 +397,21 @@ impl Scratch {
         }
     }
 
+    /// Where the store stands, beside the folder.
+    pub(crate) fn store(&self) -> PathBuf {
+        self.layout.work.with_file_name("store")
+    }
+
+    /// The store as admin hands it over, or `None` where it is not there.
+    pub(crate) fn store_fd(&self) -> Option<OwnedFd> {
+        nix::fcntl::open(
+            &self.store(),
+            OFlag::O_PATH | OFlag::O_CLOEXEC,
+            Mode::empty(),
+        )
+        .ok()
+    }
+
     /// The lists to keep, as admin lays them.
     pub(crate) fn keep(&self) -> PathBuf {
         self.layout.serve.join("keep")
@@ -433,9 +447,9 @@ impl Scratch {
     pub(crate) fn start_in_thread(&self) -> Result<(), (crate::start::Word, String)> {
         let args = self.argv();
         let exe = self.prefix.exe();
-        let layout = self.layout.clone();
+        let (layout, store) = (self.layout.clone(), self.store_fd());
         std::thread::spawn(move || {
-            crate::start::start(&args, Some(&exe), SHELL_CON_UID, layout).map(|_| ())
+            crate::start::start(&args, Some(&exe), SHELL_CON_UID, layout, store).map(|_| ())
         })
         .join()
         .expect("the start's thread")

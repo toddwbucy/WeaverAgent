@@ -12,8 +12,6 @@ use std::path::PathBuf;
 pub struct Layout {
     /// The folder, `/run/work`.
     pub work: PathBuf,
-    /// The store the folder is saved in, `/run/store`.
-    pub store: PathBuf,
     /// The socket's folder, `/run/serve`.
     pub serve: PathBuf,
     /// The private `/tmp` and `/dev/shm`.
@@ -51,7 +49,6 @@ impl Layout {
     pub fn fixed() -> Layout {
         Layout {
             work: PathBuf::from("/run/work"),
-            store: PathBuf::from("/run/store"),
             serve: PathBuf::from("/run/serve"),
             tmp: PathBuf::from("/tmp"),
             shm: PathBuf::from("/dev/shm"),

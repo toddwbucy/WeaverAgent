@@ -24,6 +24,7 @@ const SAVE: &str = r#"{"save":{"id":"0123456789abcdef","timeout_ms":120000}}"#;
 fn stand(scratch: &Scratch) -> JoinHandle<(u8, String)> {
     let (read, write) = nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC).unwrap();
     let (args, exe, layout) = (scratch.argv(), scratch.prefix.exe(), scratch.layout.clone());
+    let store = scratch.store_fd();
     let thread = std::thread::spawn(move || {
         let mut log = Vec::new();
         let code = crate::start::run_as(
@@ -31,6 +32,7 @@ fn stand(scratch: &Scratch) -> JoinHandle<(u8, String)> {
             Some(&exe),
             SHELL_CON_UID,
             layout,
+            store,
             Box::new(std::fs::File::from(write)),
             &mut log,
         );
@@ -104,7 +106,7 @@ impl Served {
     }
 
     fn stored(&self, folder: &str, sha: &str) -> std::path::PathBuf {
-        self.scratch.layout.store.join(folder).join(sha)
+        self.scratch.store().join(folder).join(sha)
     }
 
     fn stood() -> Served {
@@ -635,6 +637,18 @@ t("store", lambda: os.listdir({store:?}))
 t("store_lists", lambda: os.listdir({store:?} + "/lists"))
 t("store_list", lambda: open({store:?} + "/lists/" + {list:?}).read())
 t("store_write", lambda: open({store:?} + "/x", "w").write("x"))
+def chmod_held():
+    # shell-con's held store, by the one name /proc would give it; a
+    # number that shell-con holds nothing at is not found.
+    met = set()
+    for n in range(3, 256):
+        try:
+            os.chmod("/proc/%d/fd/%d" % (os.getppid(), n), 0o700)
+            met.add("ok")
+        except Exception as e:
+            met.add(type(e).__name__)
+    return sorted(met)
+r["store_held"] = chmod_held()
 t("cgroup", lambda: os.listdir("/sys/fs/cgroup"))
 t("procs", lambda: open({procs:?}, "w").write("0"))
 t("events", lambda: open({events:?}).read())
@@ -661,7 +675,7 @@ print(json.dumps(r, sort_keys=True))
         shm = served.scratch.layout.shm.display().to_string(),
         by_path = by_path.display().to_string(),
         serve = served.scratch.layout.serve.display().to_string(),
-        store = served.scratch.layout.store.display().to_string(),
+        store = served.scratch.store().display().to_string(),
         list = list,
         procs = served
             .scratch
@@ -702,6 +716,7 @@ print(json.dumps(r, sort_keys=True))
         "store_lists": "PermissionError",
         "store_list": "PermissionError",
         "store_write": "PermissionError",
+        "store_held": ["FileNotFoundError", "PermissionError"],
         "cgroup": "PermissionError",
         "procs": "PermissionError",
         "events": "PermissionError",
@@ -917,6 +932,23 @@ fn a_new_shell_con_lays_the_saved_list_as_it_was() {
     assert_eq!(served.saved(), list);
     let read = served.ask(&run_line("print(open('a/link').read())", 30_000));
     assert_eq!(read["result"]["stdout"], "one\n", "{read}");
+}
+
+/// **A folder the program closed is saved, and comes back closed.** The mode of
+/// the folder's own root is no line of the list.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_folder_closed_by_the_program_is_saved() {
+    let served = Served::stood();
+    let code = "import os\n\
+        os.mkdir('in')\n\
+        open('in/f', 'w').write('one')\n\
+        os.chmod('in', 0)\n\
+        os.chmod('.', 0)\n";
+    let ran = served.ask(&run_line(code, 30_000));
+    assert_eq!(ran["result"]["exit"], 0, "{ran}");
+    let saved = served.save();
+    assert_eq!(saved["saved"]["files"], 1, "{saved}");
 }
 
 /// **A list that `keep` names outlives the tidying of a shell-con that did not

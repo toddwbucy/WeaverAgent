@@ -365,7 +365,7 @@ the load (`weaver-admin-Spec` section 6, item 4).
 | 6 | `/proc/self/oom_score_adj` takes `1000` | `oom_score` |
 | 7 | only where the vector holds `run_python`'s config: the manifest reads whole; the tree's root is a directory, root's, `0755`, and `bin` and `bin/python3.10` match their rows (section 3); the closure file and every row of it open with no link followed at the last component, each judged as section 3 says | `closure` |
 | 8 | `/run/work`, `/tmp`, `/dev/shm`, `/run/serve`, `/dev/null` and `/dev/urandom` open, each the kind it must be | `folder` |
-| 9 | the store: `/run/store` opens as a folder and `Store::open` takes it (section 11), and `/run/serve/keep` opens as a regular file and is read, at most 64 MiB | `store` |
+| 9 | the store: descriptor 3 is a folder and `Store::open` takes it (section 11), and `/run/serve/keep` opens as a regular file and is read, at most 64 MiB | `store` |
 | 10 | shell-con's own domain (contract section 8.2, and what section 5 adds), its rules built from the descriptors steps 5, 7, 8 and 9 opened, restricts shell-con | `domain` |
 | 11 | a `shell-con.sock` that stands as a socket from an earlier load is removed, and one that stands as another kind of file refuses; `/run/serve/shell-con.sock` binds, is made `0660` by `fchmodat` beneath the folder's descriptor, and takes the agent's group by the directory's set-group-id bit; then `listen`. A connect before the `listen` is refused, so nothing meets the socket at the bind's mode, and the umask, which is the whole process's, is not changed | `bind` |
 | 12 | `ready` and a newline on standard output, which then closes | - |
@@ -461,8 +461,15 @@ nothing else while either runs, and reads no cancel for either.
   be written is a line in the log and no failure of the request.
 - **shell-con's own domain grants**, beyond contract section 8.2's list: reading,
   making, writing, cutting and removing files, and reading and making folders, beneath
-  `/run/store`; and making and writing a file beneath `/run/serve`. A request's domain
+  the store; and making and writing a file beneath `/run/serve`. A request's domain
   grants nothing beneath either.
+- **The store has no path in shell-con's namespace.** Admin hands it over as descriptor
+  3, a detached copy of the folder. Landlock judges no `chmod`, `utime` or `stat`, and a
+  program runs as shell-con's account, so under a path a program could close the store
+  for every later load. It has no name to call the store by: `/proc` would name the held
+  descriptor, and the kernel refuses that to a process of a narrower Landlock domain.
+  The socket's folder has a path, and a `chmod` there costs that run alone, since admin
+  makes the folder anew at each load.
 
 **The exit statuses**: 0 after `SIGTERM`, 1 where a request cannot be contained (R3: the
 kill not written, or the cgroup and the two mounts not empty within 15 seconds), 2 at a
@@ -665,12 +672,12 @@ passing by skip. The tests that need no cgroup are plain tests.
 
 **No test mounts anything or holds a privilege.** The library takes every path it
 serves from one `Layout` value: the folder, the socket's folder, the two temporary
-folders, the store's folder, `/dev/null`, `/dev/urandom`, the interpreter's tree with its manifest and
+folders, `/dev/null`, `/dev/urandom`, the interpreter's tree with its manifest and
 closure, and the cgroup's three directories. The binary's
-`Layout` is the fixed one of section 4, built from `/run/work`, `/run/store`, `/run/serve`, `/tmp`,
+`Layout` is the fixed one of section 4, built from `/run/work`, `/run/serve`, `/tmp`,
 `/dev/shm` and `/proc/self/cgroup`. A test builds its own through a `cfg(test)`
 constructor, as the gate's `Shell::bare` is: five scratch folders it makes beneath its
-own temporary folder stand for `/run/work`, `/run/store`, `/run/serve`, `/tmp` and
+own temporary folder stand for `/run/work`, the store, `/run/serve`, `/tmp` and
 `/dev/shm`, a
 scratch tree with its manifest and closure, made over the machine's own interpreter,
 stands for the pinned one, and the scratch cgroup for the cgroup's. The checks that
@@ -706,6 +713,7 @@ need the real namespace or the dropped credentials (steps 3, 4 and 8 of section 
 | A full store is tidied and the save tried again; a bad `keep` removes nothing | plain tests of `src/files.rs` | the second try dropped, a bad line passed over |
 | No program runs while the folder is saved | an instrument: a call whose child writes for ever, then a save | the request's kill and wait dropped |
 | A request's domain grants nothing beneath the store or the socket's folder | a plain test over the real domains, and the walled instrument | either granted in the request's rules |
+| A program cannot name the held store | the walled instrument: a `chmod` of each descriptor of shell-con by `/proc` | - |
 | The facts file | a plain test and instruments | the write dropped |
 | The interpreter's tree and closure are whole | the contract's section 9 acceptance test, in the live session | - |
 
@@ -715,16 +723,10 @@ need the real namespace or the dropped credentials (steps 3, 4 and 8 of section 
   live session, as contract section 8.3 says. The first measurement on this VM's kernel
   (2026-12-19) read Landlock ABI 11.
 - **The contract's two open questions** (section 10) are open here too.
-- **A request can change a store file's mode and times.** Landlock judges no `stat`,
-  `chmod` or `utime` by path, and a program runs as shell-con's account in shell-con's
-  mount namespace. It lists, opens, writes and removes nothing there. But it can `stat`,
-  `chmod` and set the times of a content or a list whose SHA-256 it can tell, and of the
-  folders (measured on 2026-12-30). A mode taken from the store makes the next save
-  answer `store_failed`. What holds this is not yet chosen.
 
 ## 11. The store
 
-The serve loop calls this (section 5). The mount of the store, the declaration's keys and
+The serve loop calls this (section 5). The hand-over of the store, the declaration's keys and
 admin's part are in `weaver-shell-con-amendment`, whose sections 4 and 5 this is the
 representation of.
 

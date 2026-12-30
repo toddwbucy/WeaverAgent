@@ -84,11 +84,13 @@ today, and it is the home of the shell-con account's programs.
 - **`/tmp` and `/dev/shm` do not change.** Each is emptied after every call.
 
 **The store is where the folder is saved.** It is `shell-con/` in the agent's territory,
-on the state drive, the account's, `0700`, and it stands in shell-con's namespace at
-`/run/store`.
+on the state drive, the account's, `0700`. It has no path in shell-con's namespace:
+admin hands it over as descriptor 3, a detached copy of the folder.
 
-- **No program reaches it.** A request's domain grants nothing beneath `/run/store`, as
-  it grants nothing beneath `/run/serve`. No other account of the agent reaches it.
+- **No program reaches it.** A request's domain grants nothing beneath it, and a program
+  has no name to call it by. The name matters: a program runs as shell-con's account, and
+  Landlock judges no `chmod`, so under a path a program could close the store for every
+  later load. No other account of the agent reaches it.
 - **It holds two folders.** `files/` holds each content once, under its own SHA-256.
   `lists/` holds the lists, each under the SHA-256 of its bytes.
 - **`store-bytes` is the most it may hold**, 16 GiB by default, 64 MiB to 1 TiB, and at
@@ -604,7 +606,7 @@ Each is watched to fail when the property is removed (`weaver-agent-PRD` section
 | Clause | The test |
 | --- | --- |
 | SHC-3 | An agent with `bash` alone starts with no Python tree. Python cannot start bash, nor bash Python |
-| SHC-4 | A program finds nothing at `/run/store`. A file past `folder-bytes` answers `folder_full`. The mount's options are read back in the live session |
+| SHC-4 | No path of shell-con's namespace leads to the store, and a program cannot name shell-con's descriptor of it. A file past `folder-bytes` answers `folder_full`. The mount's options are read back in the live session |
 | SHC-5 | Save, lay, and compare every entry of the list. Each row of section 5.4. After shell-con's death each place names `shell_con_lost`, and no save point is published. `show` gives a `room` that a save larger than it then fails on. A kill at each step of a save leaves the last list whole. A list saved in this run outlives a full store. A flipped byte in a content refuses the load. An install keeps `files` |
 | SHC-6 | A file changed through a memory map, with its time set back, is listed. 1,000 changes give `left_out` and the digest of all. The line stands before the answer's, with its `exchange` |
 | SHC-7 | A program that takes more than the limit is `killed` `by` `memory`, and shell-con serves the next call |
