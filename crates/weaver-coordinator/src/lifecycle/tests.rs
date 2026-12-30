@@ -12717,6 +12717,8 @@ fn a_lines_names_stand_on_its_own_turn_started_alone() {
         let close = say_line(&mut harness, &gate_peer, ordinal, line.as_bytes());
         assert_eq!(close["kind"], "answered", "{close}");
     }
+    // The run's end writes out what is still queued.
+    drop(harness);
     let opened = events_in(&sink_path, "turn.started");
     assert_eq!(opened.len(), 3, "{opened:?}");
     for (at, (conversation, person)) in [("garden", "pe-first"), ("shed", "pe-second")]
@@ -12764,6 +12766,8 @@ fn a_refused_line_leaves_no_name_on_the_record() {
         assert!(reason.contains(named), "{reason}");
         assert!(!reason.contains("pe-refused"), "{reason}");
     }
+    // As above, so what is absent here was not merely late.
+    drop(harness);
     assert!(events_in(&sink_path, "turn.started").is_empty());
     let sink = crate::scratch::read_sink(&sink_path).expect("the sink");
     for name in ["no such", "attic", "pe-refused"] {
