@@ -126,12 +126,12 @@ impl Link {
                 .await
                 .expect("an answer")
             {
-                Line::Frame(line) => match serde_json::from_str(&line).unwrap() {
-                    frame @ (FromClient::ReplayHeld { .. } | FromClient::Verb { .. }) => {
+                Line::Frame(line) => {
+                    let frame = serde_json::from_str(&line).unwrap();
+                    if let FromClient::ReplayHeld { .. } | FromClient::Verb { .. } = frame {
                         return frame;
                     }
-                    _ => {}
-                },
+                }
                 other => panic!("the connection ended: {other:?}"),
             }
         }
