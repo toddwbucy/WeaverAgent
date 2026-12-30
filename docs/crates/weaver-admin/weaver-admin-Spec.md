@@ -3108,6 +3108,12 @@ an in-place change to a file's bytes included (the trust boundary, below). A dig
 the wrong shape refuses `ModelMismatch` as a mismatch does: one digest for several
 files, a list for one, or a list whose length is not the count of files, so every file
 read is held to its own digest.
+**Between the digests and the second listings, a GGUF's chat form is judged** against
+the list of `weaver-types-Spec` section 4.7: the header's `general.architecture` and the
+SHA-256 of its `tokenizer.chat_template`, from the read of step 3. A form that is not
+served refuses `ChatFormUntested`, as the load would, so it is learned when the agent is
+made. A GGUF that names no architecture does not parse. **A safetensors artifact's form
+is not judged here**: it stands in files beside the weights, and the load judges it.
 5. **It answers `ModelChecked`** at exit 0, naming the `file-type`, the count of files
 confirmed and the artifact, the digests staying the declaration's so the answer is
 inside the root program's 64 KiB bound (`weaver-admin-operator-contract` section 8)

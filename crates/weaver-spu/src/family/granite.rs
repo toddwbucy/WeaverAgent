@@ -66,13 +66,9 @@
 //!   here rather than refused, and the seated system prompt carries the
 //!   template's instruction instead, per Spec section 5.1.
 //!
-//! **Admission does not tell Granite 4 from Granite 3.** This is the only
-//! entry for the `granite` architecture, so `select` returns it without reading
-//! the artifact's template, per Spec section 5's rule for an uncontested
-//! architecture. Granite 3 dense artifacts declare the same architecture and
-//! render `<|start_of_role|>` turns. Such an artifact is admitted and prompted
-//! in this module's ChatML, with no refusal. Closing that is #483. A test pins
-//! today's behaviour.
+//! **Granite 4.2's form is the one served.** Earlier Granites declare the
+//! same architecture and carry other forms, and the list of chat forms
+//! (`weaver_types::chat_forms`) holds them as differing, so they refuse.
 
 use weaver_traits::ToolCall;
 use weaver_types::ToolName;

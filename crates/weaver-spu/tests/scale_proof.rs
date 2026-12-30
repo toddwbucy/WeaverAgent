@@ -142,7 +142,7 @@ fn refused(refusal: &AdmitRefusal) -> String {
 fn family_taps_readout(inputs: &Inputs) -> bool {
     let mut pinned = artifact::pin(&inputs.base).expect("the base pins");
     let header = artifact::read_header(&mut pinned).expect("the base's header reads");
-    family::select(&header.family, header.chat_template.as_deref())
+    family::select(&header.family, header.chat_templates.reading())
         .expect("the base's family is in the registry")
         .taps_readout
 }

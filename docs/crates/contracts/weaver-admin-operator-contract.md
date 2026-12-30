@@ -2394,10 +2394,12 @@ sections 2 and 4).
   the `file-type` confirmed, the count of files whose digests matched and the artifact,
   no digest among them, so it stays inside the 64 KiB bound whatever the count. At exit
   1 it is a refusal: `NoSuchAgent`, `ConfigInvalid` where the declaration does not parse
-  or lacks a member, or naming `binding-kind` where it is diagnostic, `ModelUnread` naming a file that could not be read as root, or a
-  directory whose containers are ambiguous, and why, `ModelMismatch` naming the check
-  (`file-type` or `base-sha256`), the declared value, the value found and the path,
-  `AgentRunning` or `InvocationInFlight` (`weaver-types-Spec` section 4).
+  or lacks a member, or naming `binding-kind` where it is diagnostic, `ModelUnread`
+  naming a file that could not be read as root, or a directory whose containers are
+  ambiguous, and why, `ModelMismatch` naming the check (`file-type` or `base-sha256`),
+  the declared value, the value found and the path, `ChatFormUntested` naming the kind
+  of model and its chat form, `AgentRunning` or `InvocationInFlight`
+  (`weaver-types-Spec` section 4).
 - **`ModelUnread`'s `reason` is one word of a closed list**, so a console can draw each:
   `off-mount` (the artifact path is relative, holds `.` or `..`, or lies off both models
   roots), `custody` (a directory above the root is not root's or is writable by its
@@ -2420,22 +2422,27 @@ sections 2 and 4).
   `absent` where it carries none, a safetensors artifact's distinct `dtype`s sorted and
   comma-joined, or `absent` where its headers name no tensor, and at a digest of the wrong shape, `declared` and `found` are the count
   of digests and the count of files, in decimal.
+- **`ChatFormUntested`** says that the file is the one declared and that this agent was
+  not tested with its chat form, the way in which the model's conversations are written.
+  `{"kind":"chat_form_untested","architecture":"granite","form":"<64 hex>"}`: the kind
+  as the file spells it, and the SHA-256 of the form, or `absent` or `conflict` in its
+  place. `load` answers the same refusal. No setting admits such a model: a form is
+  added to the agent's own list after it was compared.
 - **Its length is one full read of the base.** A 30B model at 16 bits is about 58.6 GB,
   read whole for its SHA-256. The service bounds no run's length (section 8.7), so a
   connector's own bound on this ask allows that read.
 - **The console asks it at the pairing's confirm**, once the model's pull has landed
   beneath the agent's models root (its root's `models-root`, by default the model mount
   `/mnt/weaver/models`, which a configured root replaces) and the agent's declaration
-  names it, and before the agent's
-  first load, and **changes nothing along any path the check resolves from the end of
-  its pull until that load**: no file, no directory entry and no link on the way, every
-  shard of a split and every link's target included, by writing, renaming, linking or
-  removing, since the check confirms the artifact only as its reads found it. **The
-  pairing goes on only on `ModelChecked` at exit 0.** Every other answer, a
-  `ModelMismatch`, a `ModelUnread`, any other refusal or a `fault`, leaves the model
-  unconfirmed and refuses the pairing, and the console may ask again once the cause is
-  fixed. The pairing itself and the order of its steps stay the console's and are not
-  carried (section 8.10).
+  names it, and before the agent's first load, and **changes nothing along any path the
+  check resolves from the end of its pull until that load**: no file, no directory entry
+  and no link on the way, every shard of a split and every link's target included, by
+  writing, renaming, linking or removing, since the check confirms the artifact only as
+  its reads found it. **The pairing goes on only on `ModelChecked` at exit 0.** Every
+  other answer, a `ModelMismatch`, a `ModelUnread`, a `ChatFormUntested`, any other
+  refusal or a `fault`, leaves the model unconfirmed and refuses the pairing, and the
+  console may ask again once the cause is fixed. The pairing itself and the order of its
+  steps stay the console's and are not carried (section 8.10).
 
 **The limit the ruling keeps.** The root program reads the base as root, so a check
 passed here does not prove that the agent's own account can read the file. That is the

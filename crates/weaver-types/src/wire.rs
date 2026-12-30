@@ -1229,6 +1229,16 @@ pub enum LifecycleRefusal {
         found: String,
         path: String,
     },
+    /// **The model's chat form is not one this agent was tested with**, per
+    /// `weaver-types-Spec` section 4 and [`crate::chat_forms`]: the load's
+    /// refusal and `check-model`'s. `architecture` is the kind the file names,
+    /// as it spells it, and `form` the SHA-256 of the form's text, or
+    /// [`FORM_ABSENT`] or [`FORM_CONFLICT`] where the file carries none or
+    /// two that differ.
+    ChatFormUntested {
+        architecture: String,
+        form: String,
+    },
     /// **`check-model` could not read a file of the artifact as root**, per
     /// `weaver-types-Spec` section 4: `path` is the file, or the directory
     /// whose containers are ambiguous, and `reason` one word of the closed
@@ -1240,6 +1250,12 @@ pub enum LifecycleRefusal {
         reason: String,
     },
 }
+
+/// `form` where the model carries no chat form.
+pub const FORM_ABSENT: &str = "absent";
+
+/// `form` where the model carries two chat forms that differ.
+pub const FORM_CONFLICT: &str = "conflict";
 
 /// **Which of `check-model`'s two comparisons failed**, per
 /// `weaver-types-Spec` section 4.

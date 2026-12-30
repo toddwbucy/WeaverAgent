@@ -41,7 +41,7 @@ fn an_uncarried_family_refuses_by_name() {
 /// The two selections are compared by address, because the claim is that
 /// one row is reached, not that two rows agree about their fields.
 ///
-/// Perturbation: put `declaration.family == name.0` back in `select` and
+/// Perturbation: put `declaration.family == name.0` back in `lookup` and
 /// every safetensors spelling here refuses as `UnknownFamily`, which is the
 /// admission refusal #212 found. Watched under exactly that reversion.
 #[test]
@@ -54,9 +54,9 @@ fn one_architecture_selects_one_entry_under_either_containers_spelling() {
         ("nemotron_h_moe", "nemotron_h_moe"),
     ];
     for (safetensors, gguf) in pairs {
-        let by_safetensors = select(&FamilyName(safetensors.into()), None)
+        let by_safetensors = lookup(&FamilyName(safetensors.into()))
             .unwrap_or_else(|refusal| panic!("{safetensors} refused: {refusal:?}"));
-        let by_gguf = select(&FamilyName(gguf.into()), None)
+        let by_gguf = lookup(&FamilyName(gguf.into()))
             .unwrap_or_else(|refusal| panic!("{gguf} refused: {refusal:?}"));
         assert!(
             std::ptr::eq(by_safetensors, by_gguf),
@@ -86,14 +86,14 @@ fn one_architecture_selects_one_entry_under_either_containers_spelling() {
 #[test]
 fn a_different_family_spelled_differently_is_not_bridged() {
     let mistral = FamilyName("mistral".into());
-    let outcome = select(&mistral, None);
+    let outcome = lookup(&mistral);
     assert!(
         matches!(&outcome, Err(FamilyRefusal::UnknownFamily(named)) if named == &mistral),
         "mistral is not carried and the refusal names it, got {:?}",
         outcome.as_ref().map(|declaration| declaration.family)
     );
     assert_eq!(
-        select(&FamilyName("mistral3".into()), None)
+        lookup(&FamilyName("mistral3".into()))
             .expect("the registry carries mistral3")
             .family,
         "mistral3"
@@ -191,7 +191,7 @@ fn the_fold_drops_three_separators_and_folds_ascii_case_only() {
 fn a_width_outside_the_declared_set_refuses() {
     // Judged against an entry, because `llama` is a contested
     // architecture and naming it alone reaches no single declaration.
-    let entry = select(&FamilyName("qwen2".into()), None).expect("the registry carries qwen2");
+    let entry = lookup(&FamilyName("qwen2".into())).expect("the registry carries qwen2");
     assert_eq!(judge_width(entry, 1), Ok(()));
     assert_eq!(judge_width(entry, 2), Ok(()));
     assert!(matches!(
@@ -202,6 +202,7 @@ fn a_width_outside_the_declared_set_refuses() {
     // The membership property, on a set no maximum describes.
     const SPARSE: Declaration = Declaration {
         family: "sparse",
+        row: "",
         shard_widths: &[1, 4],
         template: "{message}",
         generation_opener: "",
@@ -494,15 +495,14 @@ fn the_mistral3_delta_ends_at_the_marker_that_opens_the_model_turn() {
 /// **One module, one trait object, and three different flushes across the
 /// rows it serves.**
 ///
-/// Six architecture keys cite the qwen2 module, and what they share is a
-/// rendering, not a mechanism: qwen2, qwen3 and qwen3moe truncate, qwen35
-/// and qwen35moe re-establish because they are hybrid, and
-/// `nemotron_h_moe` re-establishes for the same reason while being a
-/// different vendor's model entirely. **This is why the flush is read from
+/// Five architecture keys cite the qwen2 module, and what they share is a
+/// rendering, not a mechanism: qwen2, qwen3 and qwen3moe truncate, and qwen35
+/// and qwen35moe re-establish because they are hybrid, as `nemotron_h_moe`
+/// does from a module of its own. **This is why the flush is read from
 /// the row rather than from the renderer**, and why `permits_truncation`
 /// could not stay on the trait: `Qwen2::declaration()` answers for qwen2
-/// whichever key was admitted, and here that answer is wrong for three of
-/// the six.
+/// whichever key was admitted, and here that answer is wrong for two of
+/// the five.
 ///
 /// **The sparse siblings are the pair worth reading twice.** `qwen3moe`
 /// truncates and `qwen35moe` does not, though both are Qwen mixtures of
@@ -547,16 +547,9 @@ fn one_module_serves_keys_whose_flush_mechanisms_differ() {
         );
     }
 
-    // All six render through the one module, which is the half that makes
+    // These five render through the one module, which is the half that makes
     // the differing flush interesting rather than incidental.
-    for shared in [
-        "qwen2",
-        "qwen3",
-        "qwen3moe",
-        "qwen35",
-        "qwen35moe",
-        "nemotron_h_moe",
-    ] {
+    for shared in ["qwen2", "qwen3", "qwen3moe", "qwen35", "qwen35moe"] {
         assert_eq!(
             lookup(&FamilyName(shared.into())).unwrap().template,
             qwen2::TEMPLATE,
@@ -1832,4 +1825,234 @@ fn every_familys_declaration_answers_its_own_row() {
         assert_eq!(family.declaration().template, template);
     }
     assert_eq!(llama::Llama.declaration().family, "llama");
+}
+
+/// The served forms whose texts are not in the tree, for their licence: they
+/// are reached by the sum.
+const KEPT_ELSEWHERE: &[&str] = &["nemotron_h_moe"];
+
+/// A fixture's messages as the harness sends them. **A call's turn is what the
+/// parse makes of the form's own**: the text and one line feed, then each call
+/// and the line feed after it.
+fn canonical(messages: &serde_json::Value) -> Vec<Message> {
+    let text = |text: String| serde_json::json!({"type": "text", "text": text});
+    messages
+        .as_array()
+        .expect("a case is its messages")
+        .iter()
+        .map(|message| {
+            let content = message["content"].as_str().expect("a text");
+            let (role, blocks) = match message["role"].as_str().expect("a role") {
+                "tool" => (
+                    "tool_result",
+                    vec![serde_json::json!({"type": "tool_result", "content": content})],
+                ),
+                role => match message.get("tool_calls") {
+                    None => (role, vec![text(content.into())]),
+                    Some(calls) => {
+                        let mut blocks = vec![text(format!("{content}\n"))];
+                        for call in calls.as_array().expect("the calls") {
+                            blocks.push(serde_json::json!({
+                                "type": "tool_call",
+                                "name": call["function"]["name"],
+                                "arguments": call["function"]["arguments"].to_string(),
+                            }));
+                            blocks.push(text("\n".into()));
+                        }
+                        (role, blocks)
+                    }
+                },
+            };
+            serde_json::from_value(serde_json::json!({"role": role, "content": blocks}))
+                .expect("a message")
+        })
+        .collect()
+}
+
+/// The served forms' texts and what each writes, `tests/fixtures/chat_forms/`.
+fn forms_dir() -> std::path::PathBuf {
+    std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/chat_forms")
+}
+
+fn form_text(sha256: &str) -> String {
+    std::fs::read_to_string(forms_dir().join(format!("{sha256}.jinja")))
+        .unwrap_or_else(|error| panic!("the served form {sha256} has its text here: {error}"))
+}
+
+fn fixture_json(name: &str) -> serde_json::Value {
+    serde_json::from_slice(&std::fs::read(forms_dir().join(name)).expect("the fixture reads"))
+        .expect("the fixture parses")
+}
+
+/// A Granite 3 style form, which no line of the list holds.
+const UNLISTED: &str =
+    "{%- for message in messages %}{{- '<|start_of_role|>' + message['role'] }}{%- endfor %}";
+
+/// **Every served form is written in its own characters**, per Spec section 5
+/// and TID-2: for a system prompt with a message and for a longer talk, the
+/// row the list names writes what the form writes, opener included.
+///
+/// Perturbation: change one character of a renderer or an opener, or call a
+/// `Differs` line `Compared`, and this fails naming the form.
+#[test]
+fn every_served_form_is_written_in_its_own_characters() {
+    let mut cases = fixture_json("cases.json");
+    let cases = cases.as_object_mut().expect("the cases by name");
+    let mut calls = fixture_json("calls.json");
+    cases.append(calls.as_object_mut().expect("the cases by name"));
+    let goldens = fixture_json("goldens.json");
+    let (mut talks, mut with_calls) = (0, 0);
+    for form in CHAT_FORMS.iter().filter(|form| form.tested.serves()) {
+        let name = FamilyName(form.kind.into());
+        let entry = if KEPT_ELSEWHERE.contains(&form.kind) {
+            REGISTRY
+                .iter()
+                .find(|entry| entry.family == form.kind && entry.row == form.row)
+                .expect("the list names a row")
+        } else {
+            select(&name, TemplateReading::One(&form_text(form.sha256)))
+                .unwrap_or_else(|refusal| panic!("{} {}: {refusal:?}", form.kind, form.sha256))
+        };
+        assert_eq!(entry.row, form.row, "{} {}", form.kind, form.sha256);
+        let golden = goldens[form.sha256]
+            .as_object()
+            .unwrap_or_else(|| panic!("{} {} has a golden", form.kind, form.sha256));
+        for (case, expected) in golden {
+            let mut written = (entry.renderer)()
+                .render_identity(&canonical(&cases[case]))
+                .expect("the case renders");
+            written.push_str(entry.generation_opener);
+            assert_eq!(
+                Some(written.as_str()),
+                expected.as_str(),
+                "{} {} writes other characters than its form in {case}",
+                form.kind,
+                form.sha256
+            );
+        }
+        for talk in ["system_user", "longer_talk"] {
+            assert!(golden.contains_key(talk), "{} {talk}", form.sha256);
+            talks += 1;
+        }
+        with_calls += usize::from(golden.contains_key("longer_talk_with_calls"));
+    }
+    assert_eq!((talks, with_calls), (32, 4));
+}
+
+/// **Named limit: an earlier thought is kept** (Spec section 5). Qwen 3's form
+/// drops the thought of an answer once the user speaks again, and the row
+/// writes the turn as the live cache holds it.
+///
+/// Perturbation: drop a thought from an assistant's turn and this fails, which
+/// is the signal to retire the limit.
+#[test]
+fn limit_an_earlier_thought_is_kept() {
+    let entry = lookup(&FamilyName("qwen3".into())).expect("the registry carries qwen3");
+    let answer = "<think>\nhm\n</think>\n\nA.";
+    let talk = [
+        said(Role::User, "U"),
+        said(Role::Assistant, answer),
+        said(Role::User, "N"),
+    ];
+    let written = (entry.renderer)()
+        .render_identity(&talk)
+        .expect("the talk renders");
+    assert!(written.contains(answer), "{written}");
+}
+
+/// **Every kind judges the chat form, and the refusal names the form**
+/// (TID-3): a kind with one row refuses a form it was not tested with, and
+/// what crosses the seam carries the kind and the sum.
+///
+/// Perturbation: answer a lone candidate without its form and `granite` is
+/// admitted. Leave the sum out of the refusal and the second assertion fails.
+#[test]
+fn an_unlisted_form_refuses_naming_the_kind_and_the_form() {
+    let refusal = select(
+        &FamilyName("granite".into()),
+        TemplateReading::One(UNLISTED),
+    )
+    .expect_err("an unlisted form is refused");
+    assert_eq!(
+        LifecycleRefusal::from(refusal),
+        LifecycleRefusal::ChatFormUntested {
+            architecture: "granite".into(),
+            form: template_digest(UNLISTED),
+        }
+    );
+}
+
+/// **A near miss refuses** (TID-4): nothing is normalized before the sum.
+///
+/// Perturbation: trim the text before hashing and this is admitted.
+#[test]
+fn a_served_form_with_one_line_feed_more_refuses() {
+    for form in CHAT_FORMS
+        .iter()
+        .filter(|form| form.tested.serves() && !KEPT_ELSEWHERE.contains(&form.kind))
+    {
+        let text = format!("{}\n", form_text(form.sha256));
+        assert!(
+            matches!(
+                select(&FamilyName(form.kind.into()), TemplateReading::One(&text)),
+                Err(FamilyRefusal::TemplateUnlisted { .. })
+            ),
+            "{} {}",
+            form.kind,
+            form.sha256
+        );
+    }
+}
+
+/// **A row no listed form names admits nothing**: Llama 3's refuses as any
+/// other untested form does.
+///
+/// Perturbation: name the row `chatml`, and the build stops on two rows of
+/// one architecture with one name.
+#[test]
+fn llama_3_is_carried_and_no_form_of_it_is_served() {
+    assert!(REGISTRY.iter().any(|entry| entry.row == "llama3"));
+    assert!(!CHAT_FORMS.iter().any(|form| form.row == "llama3"));
+}
+
+/// **The kind is judged first, then the texts' disagreement, then their
+/// absence** (TID-3 steps 1 to 3).
+///
+/// Perturbation: judge the conflict before the kind and the first case
+/// refuses as a conflict.
+#[test]
+fn an_unknown_kind_outranks_a_conflict_and_both_name_themselves() {
+    let unknown = FamilyName("not-a-family".into());
+    assert!(matches!(
+        select(&unknown, TemplateReading::Conflict),
+        Err(FamilyRefusal::UnknownFamily(name)) if name == unknown
+    ));
+    for (reading, word) in [
+        (TemplateReading::Conflict, FORM_CONFLICT),
+        (TemplateReading::Absent, FORM_ABSENT),
+    ] {
+        assert_eq!(
+            LifecycleRefusal::from(
+                select(&FamilyName("qwen2".into()), reading).expect_err("no text to judge")
+            ),
+            LifecycleRefusal::ChatFormUntested {
+                architecture: "qwen2".into(),
+                form: word.into(),
+            }
+        );
+    }
+}
+
+/// **The table and the list hold each other**, beside the compile-time pin.
+///
+/// Perturbation: answer `true` without the count and the first assertion
+/// fails.
+#[test]
+fn a_form_that_names_no_row_is_seen() {
+    let stray = [ChatForm {
+        row: "no-such-row",
+        ..CHAT_FORMS[0]
+    }];
+    assert!(!forms_name_rows(REGISTRY, &stray));
+    assert!(forms_name_rows(REGISTRY, CHAT_FORMS));
 }
