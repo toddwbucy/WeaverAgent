@@ -3022,11 +3022,13 @@ standard input. In order:
    at `<gate-con-key>.request`, stands with no config, each is removed, so the new
    request replaces it.
 3. **The command runs as root, and gains no privilege by an exec** (`no_new_privs`):
-   `gate-con request --key-file <gate-con-key> --group weaver-gatecon`. It must be root
+   `gate-con request --key-file <gate-con-key> --group root`. It must be root
    today, for one reason: the key is root's file in a folder that root alone writes, and
    gate-con's account, which reads it by its group, must not be able to replace it.
-   Weaver Web's command makes the key into a new file of gate-con's group at mode 0640,
-   before the first key byte is written, and prints one `request` line. Any other end
+   The command makes the key into a new file of root's group at mode 0640, before the
+   first key byte is written, and prints one `request` line. **Admin then gives the key
+   to gate-con's group**, so the program that also opens the network needs no right to
+   change a file's owner. A key that cannot be given refuses as below. Any other end
    refuses `GateRefused` `request`, naming its exit and its reason, and a key it left is
    removed.
 4. **The request is kept beside the key**, at `<gate-con-key>.request`, the line as
@@ -6991,6 +6993,7 @@ The domains are these and no more.
 | Domain | Program |
 | --- | --- |
 | `weaver_service_t` | the admin service |
+| `weaver_sudo_t` | sudo, as the admin service starts it |
 | `weaver_admin_t` | admin, run as root |
 | `weaver_agent_t` | the worker |
 | `weaver_loop_t` | the loop's launcher, and the operator's loop, in Python, that it becomes |
@@ -7051,8 +7054,25 @@ is wanted.
 | the gate | the shell |
 | the runner | Python |
 
-systemd's start of the admin service and sudo's start of admin are not in the table:
-neither sets `no_new_privs`.
+Three starts are not in the table, since none sets `no_new_privs`: systemd's of the
+admin service, the service's of sudo, and sudo's of admin. The policy alone changes
+their domain.
+
+**The admin service starts sudo, and sudo alone starts admin for it** (the operator's
+approval of 2026-12-30). The service listens to the connector, so what sudo needs is not
+the service's: to become root, to write the audit record, and to have an account judged.
+For the last, sudo starts Fedora's `unix_chkpwd`, which runs in Fedora's domain for it.
+No domain of ours reads `shadow`. The service itself reads `/etc/passwd`, to look
+the connector's account up by name as it starts. A person's own sudo is not touched.
+
+**gate-con's domain has no right to change a file's owner.** The program opens the
+network, and root runs it once to make the key. Admin gives that key to its group
+(section 4).
+
+**Admin may read the open files of every process in the agent's scope**, those of the
+seven domains that stand there, since it finds the holder of the run lock so (section 3).
+That takes the capability `sys_ptrace`, by which admin only reads. Refused, a forced end
+would answer `LockHolderUnknown` and end nothing.
 
 ### 12.4 The labels
 
@@ -7067,8 +7087,12 @@ The labels follow these rules.
   the old label. The making of an agent runs it on the agent's folder, and
   on the folder that one stands in, alone: a new disk's top folder holds no label.
 - A state drive from another VM gets `restorecon` once at its adoption.
-- **Specified, not yet built:** the models drive takes one label as a mount option, and
-  so does a tmpfs, whose new files take its label.
+- The appliance's setup runs it on the models drive as it hands that drive to
+  admin-con's account, and what is written into a folder takes the folder's label. A
+  mount option would do the same for a drive, but a folder bound at the place takes
+  none, and a drive whose option names a type the loaded policy lacks does not mount.
+- **Specified, not yet built:** a tmpfs takes its label as a mount option, and its new
+  files take it.
 
 ### 12.5 People and domains
 
@@ -7080,7 +7104,7 @@ are Weaver Web's, and not those of the sudo rules in section 2.
 | Role | Connector | Account | Domain |
 | --- | --- | --- | --- |
 | admin (setup and connections) | admin-con | `weaver-admincon` | `weaver_admincon_t` |
-| operator, to load and stop | admin-con, then the admin service | `weaver-admin` | `weaver_service_t` for the service, `weaver_admin_t` for admin as root |
+| operator, to load and stop | admin-con, then the admin service | `weaver-admin` | `weaver_service_t` for the service, `weaver_sudo_t` for its sudo, `weaver_admin_t` for admin as root |
 | operator, to talk | gate-con | `weaver-gatecon` | `weaver_gatecon_t` |
 | observer, to read | admin-con | `weaver-admincon` | `weaver_admincon_t` |
 | nobody (the agent itself) | none | `weaver-<agent>` | `weaver_agent_t` |
@@ -7119,6 +7143,12 @@ agent under another agent directory, keeps Fedora's types there. That blocks not
 while the domains are permissive. The act that enforces a domain says what such a folder
 needs.
 
+**A card's device gets its label as it is made.** Fedora's policy names the devices that
+it labels so. The card's driver makes three more, `nvidia-uvm-tools`, `nvidia-cap1` and
+`nvidia-cap2`, and without a rule they keep the label of every unknown device. The module
+names them, with the label that Fedora's own table gives their paths, and grants nobody a
+right by it. No domain of ours has a rule for a device with no label of its own.
+
 **Where SELinux is off nothing is loaded and nothing labelled**, and the plan says so.
 Where it is on and `semodule` or `restorecon` is missing, an install, an update and
 `create-agent.sh` refuse before they change anything and name the package to install.
@@ -7127,3 +7157,37 @@ Where it is on and `semodule` or `restorecon` is missing, an install, an update 
 program of ours that still ran, a connector among them, would be left with no valid
 domain, and Fedora's enforced policy then blocks it. The next install loads its own
 module over the one that stands.
+
+### 12.7 What a machine is asked
+
+**`deploy/selinux-record.py` asks a machine two questions**, as root, for a trial and
+never in normal use. No install lays it and no program of ours runs it: a person copies it
+to the machine, with `selinux.sh` beside it.
+
+| Asked | Answered by |
+| --- | --- |
+| Does each program run in its own domain, and does each name have its label? | `check`, which changes nothing |
+| What would our domains refuse? | `start`, then a use of the agent, then `stop` |
+
+`check` reads each process that runs a program of ours or belongs to an agent's account.
+A start that fell back into its parent's domain is seen there. It then asks `restorecon`,
+which changes nothing here, for each name with a label other than the module's. An agent
+named to it must be loaded, and a machine where no process of ours runs gets no answer,
+so that an empty look is no pass.
+
+**The record.** A permissive domain records each kind of refusal once, and Fedora keeps
+some out of the record altogether. `start` turns those rules of Fedora's off, which loads
+the policy anew and lets each kind be recorded again. `stop` turns them on again, where
+no record is open or our module is gone too. Only a folder that it cannot make keeps the
+record open, for another try. It writes the records and a list with one line for each kind that
+touches a type of ours.
+
+**A list that is not whole says so.** `start` and `stop` each write a mark into the audit
+log. `start` refuses where the mark does not arrive, since the log is then stopped or
+full. `stop` marks its list where either mark is missing, where auditd was stopped or
+started between them, or where the kernel counts lost records. **It does not see a policy
+that someone else rebuilds meanwhile** (`semodule -B`), so nobody does that in a trial.
+
+**An audit log must go on where its disk is full.** Fedora's auditd suspends itself then
+and does not wake up. An image sets `admin_space_left_action` and `disk_full_action` in
+`/etc/audit/auditd.conf` to `rotate`, so that the oldest file goes.

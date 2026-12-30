@@ -722,6 +722,13 @@ if [ -e "$WALK_WORLD/chown-fails-once" ]; then rm -f "$WALK_WORLD/chown-fails-on
 p=${@: -1}; [ ! -L "$p" ] || p=$(readlink -- "$p")
 printf '%s %s\n' "$p" "${1%%:*}" >>"$WALK_WORLD/owners"
 CHOWNEOF
+cat >"$B/restorecon" <<'LABELEOF'
+#!/bin/bash
+# stand-in restorecon -R -- PATH: logged. The world's restorecon-fails-once makes the next
+# call fail with the real one's words, and goes.
+echo "restorecon $*" >>"$WALK_WORLD/calls"
+if [ -e "$WALK_WORLD/restorecon-fails-once" ]; then rm -f "$WALK_WORLD/restorecon-fails-once"; echo "restorecon: Could not set context for ${@: -1}:  Operation not supported" >&2; exit 255; fi
+LABELEOF
 cat >"$B/ldd" <<'LDDEOF'
 #!/bin/bash
 # stand-in ldd FILE: the libraries the world's libs file names for FILE, one line
@@ -2236,6 +2243,18 @@ want "W5: the next run finishes the hand-over at the place mounted before" resum
 grep -qx "$S/w/w5r/root/mnt/weaver/models weaver-admincon" "$S/w/w5r/owners" && grep -qx 'models=/mnt/weaver/models' "$S/w/w5r/root/var/lib/weaver-setup/directories" \
     && [ "$(grep -c "^mount -- UUID=.* $S/w/w5r/root/mnt/weaver/models\$" "$S/w/w5r/calls")" = 1 ] \
     && ok "  and the disk is handed over and recorded, mounted once" || bad "the resumed hand-over: $(grep -c '^mount -- ' "$S/w/w5r/calls") mounts"
+# SELinux on: the models disk is labelled with its hand-over, and a label refused stops the
+# step, which the next run finishes. Every other world has SELinux off, and labels nothing.
+! grep -q '^restorecon' "$S/w/w5r/calls" && ok "  and with SELinux off nothing is labelled" || bad "W5: a label with SELinux off"
+world w5l; mkdir -p "$S/w/w5l/root/sys/fs/selinux"; echo 1 >"$S/w/w5l/root/sys/fs/selinux/enforce"; touch "$S/w/w5l/restorecon-fails-once"
+rc=$(rc_of walk root w5l refused-label-fails "SELinux is on, and the models disk cannot be labelled." < <(printf %s "${lay}"$'\n\n'))
+want "W5: a models disk that takes no label is refused" refused-label-fails 1 "$rc" \
+    '^Setup cannot label the models disk at /mnt/weaver/models for SELinux\.$' '^Its reason is in /var/lib/weaver-setup/places\.log\. Type weaver-setup to try again\.$'
+grep -q 'Operation not supported' "$S/w/w5l/root/var/lib/weaver-setup/places.log" && ok "  and places.log holds restorecon's own words" || bad "W5: places.log does not say why the label failed"
+rc=$(rc_of walk root w5l resumed-label "The walk run again: the models disk is labelled, and its step finished." < <(printf %s "$NETY"))
+want "W5: the next run labels it and goes on" resumed-label 1 "$rc" '^The models disk is mounted at /mnt/weaver/models\.$' "Type its address on the management network"
+[ "$(grep -c "^restorecon -R -- $S/w/w5l/root/mnt/weaver/models\$" "$S/w/w5l/calls")" = 2 ] && ! grep -q '^restorecon.*state' "$S/w/w5l/calls" \
+    && ok "  and the models disk alone is labelled, whole" || bad "W5: labelled: $(grep '^restorecon' "$S/w/w5l/calls" | tr '\n' '|')"
 # A models folder bound at a place recorded before, and the walk stopped before its
 # hand-over: the next run does not take the place as done, and finishes the hand-over there.
 world w5s; rm -rf "$S/w/w5s/disks/sdc"

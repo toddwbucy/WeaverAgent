@@ -4,7 +4,7 @@
 # ours. A machine that is not that is refused, never handled (deploy/appliance/README.md).
 #
 # check-parts: reads a machine being made by hand against the appliance's list of parts,
-# and changes nothing. One line for each part, A1 to I11, and for each item of list 2, 2.1 to 2.25:
+# and changes nothing. One line for each part, A1 to I13, and for each item of list 2, 2.1 to 2.25:
 #
 #   ok        the part stands as the list says
 #   missing   the part is not there, or not as the list says, and what is wrong
@@ -763,6 +763,50 @@ if ! lacking systemctl "whether the weaver-admin service's units are enabled and
     done
 fi
 report I11 "$([ "$RUNNING" = 1 ] && echo "both enabled and active" || echo "both enabled. Whether they are active is read on the running machine alone")"
+# I12: the audit log goes on where its disk is full. Fedora's own setting suspends auditd,
+# and nothing wakes it after that (weaver-admin-Spec section 12.7). auditd takes a setting's
+# name and value in any case, and the last line of one name. It wants a space on each side of
+# the equal sign and does not start on a line without them.
+ac=/etc/audit/auditd.conf
+if ! rootonly I12 "the folder of auditd's settings is root's alone"; then
+    if [ ! -f "$R$ac" ]; then
+        M+=("the file $ac")
+    else
+        l=$(grep -vnE '^[[:space:]]*(#|$)' "$R$ac" | grep -vE '^[0-9]+:[[:space:]]*[^[:space:]=]+[[:space:]]+=[[:space:]]' | head -n 1)
+        [ -z "$l" ] || M+=("$ac as auditd reads it, a space on each side of the equal sign, not line $l")
+        for k in admin_space_left_action disk_full_action; do
+            v=$(sed -n "s/^[[:space:]]*${k}[[:space:]][[:space:]]*=[[:space:]][[:space:]]*\([^[:space:]]*\).*/\1/Ip" "$R$ac" | tail -n 1)
+            [ "${v,,}" = rotate ] || M+=("$k = rotate in $ac, not ${v:-nothing}")
+        done
+    fi
+    report I12
+fi
+# I13: the agent's SELinux module stands loaded, and what the install laid has its labels
+# (weaver-admin-Spec section 12). Read from the root's own files, since semodule and
+# restorecon take the policy of the machine that runs them: the module in the root's store,
+# and the labels that its loaded list gives our programs. A program with another label starts
+# in the domain of whoever starts it. A file moved from a temporary folder keeps that
+# folder's label, which a library must not have.
+sm=/var/lib/selinux/targeted/active/modules fc=/etc/selinux/targeted/contexts/files/file_contexts
+# labelled DIR: "TYPE PATH" for DIR and every name beneath it, PATH as the machine names it
+labelled() { [ ! -e "$R$1" ] || find "$R$1" -exec stat -c '%C %n' -- {} + 2>/dev/null | awk -v r="$R" '{ c = $1; sub(/^[^ ]* /, ""); n = split(c, f, ":"); print (n > 2 ? f[3] : "no-label"), substr($0, length(r) + 1) }'; }
+if [ "$sel" = disabled ]; then
+    line I13 waits "SELinux is off in its config, so the install loaded no module"
+elif ! rootonly I13 "the folder of SELinux's modules is root's alone"; then
+    { compgen -G "$R$sm/[0-9]*/weaver/cil" >/dev/null && [ ! -e "$R$sm/disabled/weaver" ]; } || M+=("the SELinux module weaver, loaded")
+    want=$(awk '{ p = $1; gsub(/\\/, "", p) } p ~ /^\/opt\/weaver(-web)?\/bin\/[A-Za-z-]+$/ { split($NF, f, ":"); print f[3], p }' "$R$fc" 2>/dev/null)
+    have=$(labelled /opt/weaver; labelled /opt/weaver-web)
+    for sp in weaver/bin/{worker,weaver-admin,weaver-gate,weaver-spu,weaver-state,weaver-loop-launch,weaver-admin-service,weaver-runner,busybox} weaver-web/bin/{gate-con,admin-con}; do
+        sw=$(awk -v p="/opt/$sp" '$2 == p { print $1; exit }' <<<"$want"); sh=$(awk -v p="/opt/$sp" '$2 == p { print $1; exit }' <<<"$have")
+        if [ -z "$sw" ]; then M+=("a label for /opt/$sp in the loaded policy")
+        elif [ -n "$sh" ] && [ "$sh" != "$sw" ]; then M+=("/opt/$sp with the label $sw, not $sh"); fi
+    done
+    l=$(awk '$1 ~ /(tmp|unlabeled|user_home|default)_t$|^no-label$/ { print $2 " with the label " $1; exit }' <<<"$have")
+    [ -z "$l" ] || M+=("every name under /opt/weaver and /opt/weaver-web with a label of its place, not $l")
+    l=$(labelled /etc/weaver | awk '$1 != "weaver_conf_t" { print $2 " with the label " $1; exit }')
+    [ -z "$l" ] || M+=("every name under /etc/weaver with the label weaver_conf_t, not $l")
+    report I13
+fi
 
 # ------------------------------------------------------------------ List 2
 # 2.1: the machine identity is an empty file, root's, 0444 (part H5). An empty file is no

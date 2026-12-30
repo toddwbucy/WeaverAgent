@@ -72,6 +72,12 @@ cat >"$B/stat" <<'EOF'
 case "$1 $2" in
 "-c %u") f=owners d=0 ;;
 "-c %d") f=devices d=2049 ;;
+"-c %C %n")
+    # Each name with the label the world gives it, else the one of its place.
+    shift 2; [ "${1:-}" != -- ] || shift
+    printf '%s\n' "$@" | awk -v w="$MAKE_WORLD/labels" 'BEGIN { while ((getline l < w) > 0) { split(l, f, " "); t[f[1]] = f[2] } }
+        { c = ($0 in t) ? t[$0] : ($0 ~ /\/etc\/weaver(\/|$)/ ? "weaver_conf_t" : "lib_t"); print (c == "?" ? c : "system_u:object_r:" c ":s0") " " $0 }'
+    exit 0 ;;
 "-c %d:%i")
     p=${@: -1}
     if [ -e "$MAKE_WORLD/running" ] && { [ "$p" = / ] || [ "${p%/}" = "${MAKE_ROOT%/}" ]; }; then echo 1:2; exit 0; fi
@@ -564,6 +570,12 @@ PY
         '127.0.0.1   localhost localhost.localdomain localhost4 localhost4.localdomain4' \
         '::1         localhost localhost.localdomain localhost6 localhost6.localdomain6' >"$r/etc/hosts"
     echo SELINUX=enforcing >"$r/etc/selinux/config"
+    # the agent's module in the store, the loaded list of labels, and each program's label
+    mkdir -p "$r/var/lib/selinux/targeted/active/modules/400/weaver" "$r/etc/selinux/targeted/contexts/files"
+    echo "(block weaver)" >"$r/var/lib/selinux/targeted/active/modules/400/weaver/cil"
+    printf '/usr/bin/callweaver\t--\tsystem_u:object_r:callweaver_exec_t:s0\n' >"$r/etc/selinux/targeted/contexts/files/file_contexts"
+    sed -nE 's/^([^#[:space:]]+)(.*)gen_context\(([^,]*),s0\)$/\1\2\3:s0/p' "$ROOT/../selinux/weaver.fc" >>"$r/etc/selinux/targeted/contexts/files/file_contexts"
+    awk -v r="$r" '$1 ~ /^\/opt\/weaver(-web)?\/bin\// { split($NF, f, ":"); print r $1, f[3] }' "$r/etc/selinux/targeted/contexts/files/file_contexts" >"$w/labels"
     # list 2 done
     : >"$r/etc/machine-id"; chmod 0444 "$r/etc/machine-id"
     printf '# the system\nUUID=1111 / xfs defaults 0 0\n' >"$r/etc/fstab"
@@ -584,6 +596,10 @@ PY
     printf '%s\n' '## Allows people in group wheel to run all commands' '%wheel  ALL=(ALL)       ALL' '' \
         '## Read drop-in files from /etc/sudoers.d (the # here does not mean a comment)' '#includedir /etc/sudoers.d' >"$r/etc/sudoers"
     mkdir -p "$r/etc/ssh/sshd_config.d"
+    # auditd's settings, Fedora's but for the two
+    mkdir -p "$r/etc/audit"
+    printf '%s\n' 'space_left_action = SYSLOG' 'admin_space_left = 50' 'admin_space_left_action = ROTATE' 'disk_full_action = rotate' \
+        'disk_error_action = SUSPEND' >"$r/etc/audit/auditd.conf"
     # the resolver's port 5355 off
     mkdir -p "$r/etc/systemd/resolved.conf.d"
     printf '[Resolve]\n#LLMNR=resolve\n' >"$r/etc/systemd/resolved.conf"
@@ -659,9 +675,9 @@ listing() {
 }
 
 # ---------------------------------------------------------------- check-parts
-ALL_IDS="A1 A2 A3 A4 A5 A6 A7 A8 B C1 C2 C3 C4 D1 D2 D3 D4 D5 E F1 F2 F3 F4 G1 G2 G3 G4 H1 H2 H3 H4 I1 I2 I3 I4 I5 I6 I7 I8 I9 I10 I11 2.1 2.2 2.3 2.4 2.5 2.6 2.7 2.8 2.9 2.10 2.11 2.12 2.13 2.14 2.15 2.16 2.17 2.18 2.19 2.20 2.21 2.22 2.23 2.24 2.25 "
+ALL_IDS="A1 A2 A3 A4 A5 A6 A7 A8 B C1 C2 C3 C4 D1 D2 D3 D4 D5 E F1 F2 F3 F4 G1 G2 G3 G4 H1 H2 H3 H4 I1 I2 I3 I4 I5 I6 I7 I8 I9 I10 I11 I12 I13 2.1 2.2 2.3 2.4 2.5 2.6 2.7 2.8 2.9 2.10 2.11 2.12 2.13 2.14 2.15 2.16 2.17 2.18 2.19 2.20 2.21 2.22 2.23 2.24 2.25 "
 WAITS="B C2 C3 D4 I2 I3"
-ROOT_ONLY="H1 H2 H3 2.4 2.5 2.8 2.9 2.12 2.13 2.14 2.16 2.17 2.18 2.20 2.21 2.24 2.25"
+ROOT_ONLY="H1 H2 H3 I12 I13 2.4 2.5 2.8 2.9 2.12 2.13 2.14 2.16 2.17 2.18 2.20 2.21 2.24 2.25"
 
 complete user
 listing "$S/w/user/root" >"$S/before-user"
@@ -1015,6 +1031,24 @@ mutate I8 "the address lines' unit not enabled is missing" 'sed -i "s/^weaver-ad
 mutate I8 "no tmpfiles line for the address lines' folder is missing" 'rm root/etc/tmpfiles.d/weaver-address-issue.conf' 'the file /etc/tmpfiles.d/weaver-address-issue.conf'
 mutate I8 "a tmpfiles line others may write is missing" 'chmod 0666 root/etc/tmpfiles.d/weaver-address-issue.conf' 'the file /etc/tmpfiles.d/weaver-address-issue.conf'
 mutate I8 "a tmpfiles line that differs from this one is missing" 'echo "# changed" >>root/etc/tmpfiles.d/weaver-address-issue.conf' "the same as this repository's walk/weaver-address-issue-tmpfiles.conf"
+mutate I12 "no settings for auditd is missing" 'rm root/etc/audit/auditd.conf' 'the file /etc/audit/auditd.conf'
+mutate I12 "an auditd that suspends itself near a full disk, as Fedora's does, is missing" 'sed -i "s/^admin_space_left_action = .*/admin_space_left_action = SUSPEND/" root/etc/audit/auditd.conf' 'admin_space_left_action = rotate in /etc/audit/auditd.conf, not SUSPEND'
+mutate I12 "an auditd that suspends itself on a full disk is missing" 'sed -i "s/^disk_full_action = .*/disk_full_action = SUSPEND/" root/etc/audit/auditd.conf' 'disk_full_action = rotate in /etc/audit/auditd.conf, not SUSPEND'
+mutate I12 "a later line that suspends auditd again is missing" 'echo "Disk_Full_Action = halt" >>root/etc/audit/auditd.conf' 'not halt'
+mutate I12 "a line with no spaces, which auditd does not start on, is missing" 'echo "freq=50" >>root/etc/audit/auditd.conf' 'not line [0-9]+:freq=50'
+mutate I13 "no module of ours in the policy is missing" 'rm -r root/var/lib/selinux/targeted/active/modules/400/weaver' 'the SELinux module weaver, loaded'
+mutate I13 "a module that is switched off is missing" 'mkdir root/var/lib/selinux/targeted/active/modules/disabled; : >root/var/lib/selinux/targeted/active/modules/disabled/weaver' 'the SELinux module weaver, loaded'
+mutate I13 "a loaded policy with no label for a program is missing" 'sed -i "/weaver-state/d" root/etc/selinux/targeted/contexts/files/file_contexts' 'a label for /opt/weaver/bin/weaver-state in the loaded policy'
+mutate I13 "a program with another label is missing" 'sed -i "/bin.weaver-gate /s/ .*/ bin_t/" labels' '/opt/weaver/bin/weaver-gate with the label weaver_gate_exec_t, not bin_t'
+mutate I13 "a connector with another label is missing" 'sed -i "/admin-con /s/ .*/ usr_t/" labels' '/opt/weaver-web/bin/admin-con with the label weaver_admincon_exec_t, not usr_t'
+mutate I13 "a library that kept a temporary folder's label is missing" 'echo "$w/root/opt/weaver/lib/weaver-loop/grant user_tmp_t" >>labels' 'not /opt/weaver/lib/weaver-loop/grant with the label user_tmp_t'
+mutate I13 "a file with no label is missing" 'echo "$w/root/opt/weaver/lib/weaver-loop/grant ?" >>labels' 'not /opt/weaver/lib/weaver-loop/grant with the label no-label'
+mutate I13 "a setting of the agent's with another label is missing" 'echo "$w/root/etc/weaver/stack/install-tuple etc_t" >>labels' 'not /etc/weaver/stack/install-tuple with the label etc_t'
+complete no-selinux; sed -i s/enforcing/disabled/ "$S/w/no-selinux/root/etc/selinux/config"
+rm -r "$S/w/no-selinux/root/var/lib/selinux"
+rc=$(run_cp no-selinux no-selinux root)
+[ "$rc" = 0 ] && [ "$(status_of no-selinux I13)" = waits ] && ok "check-parts I13: with SELinux off no module is asked for" \
+    || bad "check-parts I13: with SELinux off: exit $rc, $(status_of no-selinux I13)"
 mutate I9 "no LLMNR drop-in is missing" 'rm root/etc/systemd/resolved.conf.d/50-weaver-appliance.conf' "systemd-resolved's LLMNR=no, in a drop-in, not resolve"
 mutate I9 "a later drop-in that turns LLMNR on again is missing" 'printf "[Resolve]\nLLMNR=yes\n" >root/etc/systemd/resolved.conf.d/60-other.conf' "not yes"
 mutate I9 "a drop-in in /usr that /etc does not hide, turning it on, is missing" 'mkdir -p root/usr/lib/systemd/resolved.conf.d && printf "LLMNR=resolve\n" >root/usr/lib/systemd/resolved.conf.d/90-vendor.conf' "not resolve"

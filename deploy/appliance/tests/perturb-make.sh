@@ -399,6 +399,18 @@ if@@finish-copy job: nm-stop failing refuses"
  "D5 reads no weaver-admin account@@$C_@@sys_account weaver-admin
 @@@@check-parts D5: no weaver-admin account is missing"
  "pairing/admin may be admin-con's@@$C_@@owned /etc/weaver-web/pairing/admin root 700@@owned /etc/weaver-web/pairing/admin weaver-admincon 700@@check-parts E: pairing/admin that is not root's is missing"
+ "I12 reads one setting alone@@$C_@@for k in admin_space_left_action disk_full_action; do@@for k in admin_space_left_action; do@@check-parts I12: an auditd that suspends itself on a full disk"
+ "I12 reads the first line of a name@@$C_@@\"\$R\$ac\" | tail -n 1)@@\"\$R\$ac\" | head -n 1)@@check-parts I12: a later line"
+ "I12 reads a line auditd does not@@$C_@@        [ -z \"\$l\" ] || M+=(\"\$ac as auditd@@        true || M+=(\"\$ac as auditd@@check-parts I12: a line with no spaces"
+ "I12 asks for no file@@$C_@@        M+=(\"the file \$ac\")@@        :@@check-parts I12: no settings for auditd"
+ "I13 asks for no module@@$C_@@|| M+=(\"the SELinux module weaver, loaded\")@@|| :@@check-parts I13: no module of ours"
+ "I13 takes a module that is switched off@@$C_@@ && [ ! -e \"\$R\$sm/disabled/weaver\" ]; }@@; }@@check-parts I13: a module that is switched off"
+ "I13 lets a program have any label@@$C_@@        elif [ -n \"\$sh\" ] && [ \"\$sh\" != \"\$sw\" ]; then@@        elif false; then@@check-parts I13: a program with another label"
+ "I13 reads no label the policy lacks@@$C_@@        if [ -z \"\$sw\" ]; then@@        if false; then@@check-parts I13: a loaded policy with no label"
+ "I13 reads no connector@@$C_@@,busybox} weaver-web/bin/{gate-con,admin-con}; do@@,busybox}; do@@check-parts I13: a connector with another label"
+ "I13 takes a temporary folder's label@@$C_@@/(tmp|unlabeled|@@/(unlabeled|@@check-parts I13: a library that kept"
+ "I13 takes a file with no label@@$C_@@|^no-label\$/@@/@@check-parts I13: a file with no label"
+ "I13 does not read the settings@@$C_@@labelled /etc/weaver | awk@@: | awk@@check-parts I13: a setting of the agent's"
  "I11 reads no unit file@@$C_@@for u in weaver-admin.socket weaver-admin.service; do
     owned \"/etc/systemd/system/\$u\" root 644 file@@for u in weaver-admin.socket weaver-admin.service; do
     :@@check-parts I11: no socket unit for the weaver-admin service is missing"
