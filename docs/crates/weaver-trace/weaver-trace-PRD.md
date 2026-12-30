@@ -84,7 +84,8 @@ in Weaver Web, and the holdings are rebuildable from it.
 
 The **working structure** is the session in RAM: the run's admitted events in the
 same canonical NDJSON form the stream carries, held in order, per the ruling of
-2026-08-01 that retired the relational projection. It is what the harness reasons
+2026-08-01 that retired the relational projection. It is what the coordinator loop
+reasons
 over, which makes it state rather than a report about state, and the loop's reads
 are sequential by design, the message sequence and the tool events in the order
 they landed. It lives for one run, and it runs ahead of the outbound stream by the
@@ -779,7 +780,7 @@ needs the second.
 
 **`elision` joins the kind set, twentieth, and the record grows where the
 state shrinks.** Per `weaver-spu-PRD` section 13.13 as chartered
-2026-08-22. The harness names a span of the SPU's resident sequence, the
+2026-08-22. The coordinator loop names a span of the SPU's resident sequence, the
 SPU makes it absent, and this record gains one event carrying the span that
 was elided beside the resident counts either side.
 
@@ -1162,7 +1163,8 @@ carry the same field under two rules.
 **The reason is resolution, not overflow.** Read as overflow avoidance the rule
 looks like defensive rounding, and the natural response is to store fewer digits.
 That response destroys the measurement. The monotonic clock resolves to nanoseconds
-with a microsecond floor because the harness runs orders of magnitude faster than
+with a microsecond floor because the coordinator loop runs orders of magnitude faster
+than
 the decoder, which pays network-class millisecond latency, and local latency is the
 reason the model was brought next to the services in the first place. A record that
 cannot resolve finer than the fastest thing it measures makes that advantage
@@ -1561,7 +1563,7 @@ never held and a replay that could not rebuild it. The exception is stated here 
 the rule it excepts is stated here, and it stays selection: the prefix's payload crosses
 as the record rendered it, and no election adds to or subtracts from it. Transformation
 of what was selected is `weaver-state`'s work and decision about what it means is the
-harness's loops', and a tee that computed would smuggle the first into this crate.
+operator's loop's, and a tee that computed would smuggle the first into this crate.
 **This charter declares no assertion node.** It argues the claim and Document Format
 section 4 gives the declaration to the Spec, which declares
 `trace-tee-selects-never-computes` at `weaver-trace-Spec` section 11, where the rule it
