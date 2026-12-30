@@ -494,8 +494,9 @@ fn the_text_is_one_line_a_tool() {
 
 /// **A prompt may hold the text as it is** (`weaver-admin-operator-contract`
 /// section 8.12): at the widest numbers a declaration may name, the three
-/// tools' text of either widest set, with `sh` or with `bash`, is ASCII with no control character but the line feed, and
-/// counts under 4 KiB of a prompt's 32768 bytes.
+/// tools' text of either widest set, with `sh` or with `bash`, is ASCII with no
+/// control character but the line feed, and counts under 4 KiB of a prompt's
+/// 32768 bytes.
 ///
 /// Perturbations: set a tab or a dash outside ASCII in a description, and the
 /// characters fail; double the three descriptions, and the count does.
