@@ -167,8 +167,9 @@ turn still owes its recall.
 `loop.ask` names every ask that the loop was answered. A loop that asks for no recall
 between its flush and its next `model.request` put nothing back, so it owes none, and
 its run is replayed as it was. One that asked for a recall there, on a record that holds
-no `recall` between the two, lacks its provenance and is refused as above. Holdings with
-no `loop.ask` are judged by the rule above alone.
+no `recall` for it, lacks its provenance and is refused as above, a second flush between
+the two changing nothing. Holdings with no `loop.ask` are judged by the rule above
+alone.
 **A flush in a run whose `load` names `turn_context` independent owes no recall**, as of
 2026-11-10 (#423), until the code act that retires the election (`weaver-types-Spec`
 section 2): context management being the loop's, that act has the replay read whether a

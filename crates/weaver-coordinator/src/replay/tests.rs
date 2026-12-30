@@ -1418,8 +1418,10 @@ fn ask_event(sequence: u64, ask: &str) -> String {
 /// from before the flush answers for nothing after it.
 ///
 /// Perturbations: leave `carries_asks` false, and the first and the last
-/// refuse; take the owed flush from no ask, and the second certifies; keep
-/// `asked_since_flush` over a flush, and the fourth refuses.
+/// refuse; take the owed flush from no ask, and the second certifies; count an
+/// ask while no flush stands open, and the fourth refuses; forget the ask at
+/// the next flush, and the last pair certifies; keep it past its recall, and
+/// the pair before does not.
 #[test]
 fn a_flush_owes_a_recall_only_where_the_loop_asked_for_one() {
     let over = |before: &[String], between: &[String]| {
@@ -1455,19 +1457,33 @@ fn a_flush_owes_a_recall_only_where_the_loop_asked_for_one() {
             assert!(detail.contains("flush at sequence 255"), "{detail}");
         }
     }
-    // Asked for two flushes back: the first was answered, the second asked none.
-    let events = [
-        recall_event(1, "identity"),
-        generation("t-36", 250, 252),
-        flush_event(253, 26551, 38),
-        recall_event(254, "recall"),
-        ask_event(255, "recall"),
-        flush_event(256, 38, 38),
-        ask_event(257, "flush"),
-        generation("t-37", 259, 261),
-    ];
-    let (outcome, _) = closed_over(&events, m1_spu);
-    assert_eq!(outcome["kind"], "certified", "{outcome}");
+    // Two flushes before one request, and a recall asked for between them: one
+    // the record holds, one asked twice and recorded once, one it does not hold.
+    // What it answered may stand in the input behind the second flush.
+    let recall = || recall_event(254, "recall");
+    let ask = || ask_event(255, "recall");
+    for (between, expected) in [
+        (vec![recall(), ask()], "certified"),
+        (vec![ask(), recall(), ask()], "certified"),
+        (vec![ask()], "abandoned"),
+    ] {
+        let events = [
+            &[
+                recall_event(1, "identity"),
+                generation("t-36", 250, 252),
+                flush_event(253, 26551, 38),
+            ],
+            &between[..],
+            &[
+                flush_event(256, 38, 38),
+                ask_event(257, "flush"),
+                generation("t-37", 259, 261),
+            ],
+        ]
+        .concat();
+        let (outcome, _) = closed_over(&events, m1_spu);
+        assert_eq!(outcome["kind"], expected, "{between:?}: {outcome}");
+    }
 }
 
 /// Answers the re-feed with the engine block `ENGINE_LOADED` names.

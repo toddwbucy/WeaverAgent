@@ -608,7 +608,7 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
                 }
                 if let Some(flush) = flushed.take() {
                     let owed = (flush.to_string(), turn.clone());
-                    if asked_since_flush {
+                    if std::mem::take(&mut asked_since_flush) {
                         asked.get_or_insert(owed.clone());
                     }
                     unaccounted.get_or_insert(owed);
@@ -666,7 +666,6 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
                 };
                 if event.kind == "flush" && !state_lost {
                     flushed = Some(&event.sequence);
-                    asked_since_flush = false;
                 }
                 let placed = match &event.turn {
                     None => Placed {
@@ -719,7 +718,10 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
                     .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
                     .and_then(|ask| ask.get("verb").and_then(|v| v.as_str()).map(str::to_string));
                 match verb.as_deref() {
-                    Some("recall") => flushed = None,
+                    Some("recall") => {
+                        flushed = None;
+                        asked_since_flush = false;
+                    }
                     Some("identity") => {
                         seated =
                             pair(event, "seated").and_then(|raw| serde_json::from_str(raw).ok());
