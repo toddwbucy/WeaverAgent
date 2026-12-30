@@ -134,7 +134,7 @@ egress ruling of 2026-08-07 gave the gate a second seam toward the world**, the
 agent-opened socket for registered applications, and no exchange of this seam
 reaches it: the shell executes inside the gate, as of the tool boundary ruling of
 2026-08-18, and shell-con, the first registered tool, is reached by the gate alone,
-which dials it once for each call of `run_python` or `write_file`
+which dials it once for each call of `bash`, `run_python` or `write_file`
 (`weaver-gate-shell-con-contract` section 1). The coordinator loop opens the execution
 exchange here as for the shell and never meets shell-con.
 
@@ -156,7 +156,7 @@ gate.
 **Raise the hook.** Opened by the coordinator loop, last in the enter fan-out, carrying
 the gate instruction admin supplied in the enter directive, and beside it the shell's
 grant where the declaration elects the shell (#29, `weaver-types-Spec` section 2), and
-the shell-con's grant where it elects `run_python` or `write_file`
+the shell-con's grant where it elects `bash`, `run_python` or `write_file`
 (`weaver-gate-shell-con-contract` section 9), each carried unaltered by the coordinator
 loop, which reads only the shell's presence and its `answer_bytes`, and shell-con's
 `tools`, `clock_max_seconds` and `answer_bytes` (`weaver-coordinator-Spec` sections 5
@@ -413,20 +413,20 @@ being who speaks in the return:
   the shell, a nonzero exit status is a result and not an error: the exit is
   the shell's answer, accounted in content.
 - **Refused.** Nothing ran, and the refuser speaks in its own voice. On this seam that
-  is the gate, and for shell-con's two tools shell-con as well: shell-con's own
+  is the gate, and for shell-con's tools shell-con as well: shell-con's own
   `refused` words (`weaver-gate-shell-con-contract` section 3) cross through the gate as
   it received them, as its `errored` words do. The coordinator loop speaks a `Refused` of
   its own, outside this seam, for a call naming a tool the enter did not grant, one too
   large for one message, or one asked with the turn's tool time used up, each of which opens
   no exchange (#29, `weaver-coordinator-Spec` section 6), and the record tells the two apart
   by the event's subsystem. The gate's: a name it does not hold, or the shell where the
-  raise carried no grant for it (#29), or `run_python` or `write_file` where it carried no
-  shell-con grant - never a nearest match, the registry discipline of the family table
-  applied one organ over - malformed arguments, or a clock beyond the declared maximum.
-  No side effect exists and a corrected call is safe to re-ask.
+  raise carried no grant for it (#29), or `bash`, `run_python` or `write_file` where it
+  carried no shell-con grant - never a nearest match, the registry discipline of the
+  family table applied one organ over - malformed arguments, or a clock beyond the
+  declared maximum. No side effect exists and a corrected call is safe to re-ask.
 - **Errored.** The invocation machinery failed - the fork, a pipe, the
   supervisor - and the account's speaker is the infrastructure, never the
-  tool. **For shell-con's two tools the gate has two words of its own**
+  tool. **For shell-con's tools the gate has two words of its own**
   (`weaver-gate-shell-con-contract` section 7): `shell_con_untrusted`, the peer was not
   shell-con's uid, and nothing was sent; and `shell_con_lost`, shell-con was lost and the
   gate killed everything the call started before it answered, after which the gate ends.
@@ -778,7 +778,7 @@ that owing.
 2026-08-18. The act of 2026-08-17 drew `tool-trait` here on the reading that
 the trait was the gate's executor surface, and the ruling retires that
 reading: the gate holds the shell, its own verb dispatched with no table, and
-dials shell-con's two tools by their own contract, `weaver-gate-shell-con-contract`,
+dials shell-con's tools by their own contract, `weaver-gate-shell-con-contract`,
 whose vocabulary is its own JSON lines and draws no trait. `weaver-traits-Spec`
 section 5's constituency sentence confined the trait to the elected outward corner,
 the registered service on the egress seam, which no exchange of this seam reaches. The

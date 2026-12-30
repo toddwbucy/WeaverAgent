@@ -45,9 +45,9 @@ and `bash` (section 2.4), its answer, and the gate's cancel. Nothing else. A new
 arrives only by an amendment of this contract. A request to read a file is not here, and
 comes as its own amendment.
 
-**Specified, not yet built:** bash and Python become configs of shell-con, on the
-operator's approval of 2026-12-29. `weaver-shell-con-amendment` names each clause here
-that changes, and which part changes it.
+**bash and Python are configs of shell-con**, on the operator's approval of
+2026-12-29. `weaver-shell-con-amendment` names each clause here that is still to change,
+and which part changes it.
 
 ## 1. The channel
 
@@ -129,9 +129,10 @@ agent's uid, a stale connection or a fault.
   (section 4). Every call has a clock (`weaver-coordinator-gate-contract` section 2),
   and it is the one kill clock of the request. **The caller is the coordinator loop, and
   it states each tool's own clock** by the interim rule of that section (the operator's
-  approval of 2026-12-24): the declared maximum for `run_python`, which the raise's
-  grant carries to the coordinator loop as `clock_max_seconds` (`weaver-types-Spec`
-  section 2), and 30 s for `write_file`, or the declared maximum where that is lower.
+  approval of 2026-12-24): the declared maximum for `bash` and `run_python`, which the
+  raise's grant carries to the coordinator loop as `clock_max_seconds`
+  (`weaver-types-Spec` section 2), and 30 s for `write_file`, or the declared maximum
+  where that is lower.
 
 **A call reaches the gate as one message of at most 65,536 bytes, so code or content
 past about 60 KB is refused before the gate sees it**, by the coordinator loop, and less
@@ -193,9 +194,9 @@ lay, or `null` for an empty folder. `save` asks that the folder be written to th
 
 ### 2.4 `bash`
 
-**Built in the crate, not yet elected by anything** (`weaver-shell-con-amendment`
-SHC-8): no declaration, admin start or gate names `bash` yet, and admin does not lay the
-folder of command names that sections 8.1 to 8.3 speak of.
+**Admin refuses an agent that elects `bash`** (`ConfigInvalid` naming `tool-set`): it
+does not yet lay `bash`'s files or the folder of command names that sections 8.1 to 8.3
+speak of.
 
 `arguments` is `{"command": "<text>"}`.
 
@@ -887,6 +888,7 @@ image without `libgomp` (`deploy/appliance/README.md`, `make/check-parts`).
 The raise's grant names shell-con's uid, and the gate judges shell-con's peer against it
 (section 1). Where `run_python` is elected the grant also holds that config's member,
 `python`: the interpreter's path, the sha256 of its tree's manifest and the four limits.
+Where `bash` is elected it holds `bash`: that config's four limits.
 The tree's path, its manifest and its install are `weaver-shell-con-Spec` section 3's.
 The grant's shape is `weaver-types-Spec`'s, in R2.
 
@@ -1021,8 +1023,8 @@ Each is a child of this act (R2), after this contract is graded:
 - `weaver-gate-Spec` section 8: the dial, the peer's uid, the answers carried, the
   answer bound, the cut of an answer to `tool-answer-bytes` (section 3), and the
   loss of section 7 with its kill of shell-con's cgroup.
-- `weaver-types-Spec` section 2: `tool-set` names `run_python` and `write_file`, and the
-  bounds of section 4 are the declaration's keys.
+- `weaver-types-Spec` section 2: `tool-set` names `bash`, `run_python` and
+  `write_file`, and the bounds of section 4 are the declaration's keys.
 - `weaver-admin-Spec` section 4: `-shellcon` joins the reserved suffixes, so an agent
   named `x-shellcon` refuses. Without it, an agent named `foo-shellcon` would own
   `weaver-foo-shellcon`: agent `foo`'s shell-con uid, the owner of `foo`'s store, and

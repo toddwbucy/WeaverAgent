@@ -1442,21 +1442,20 @@ Each names what settles it, and none is this Spec's to settle alone.
 Landed by the tool boundary ruling of 2026-08-18, against the amended
 `weaver-coordinator-gate-contract` section 2 and the charter's amended election.
 This crate holds the shell as its own verb rather than as a table's member,
-and beside it shell-con's two tools, which it dials rather than forks (section
+and beside it shell-con's three tools, which it dials rather than forks (section
 8.2, `weaver-gate-shell-con-contract`): the execution exchange resolves against
-those three names directly, and any other name refuses by name, never a
+those four names directly, and any other name refuses by name, never a
 nearest match. **That refusal says what the declaration elects**, from the two grants
-the raise carried: `sh` where the shell's is present, then each of `run_python` and
-`write_file` that shell-con's grant names, or that it elects no tool. It is one text for
-every such name, `sh` with no grant among them, and it names no tool the grants do not
-hold. **The shell is offered only where the declaration elects it**
-(#29, the operator's rulings of 2026-10-15): the raise instruction carries the
-shell's grant where `tool-set` names `sh`, and with no grant this crate holds no
-shell, an execution naming it refusing by name with nothing run (`weaver-types-Spec`
-section 2, section 3 of this document). **The tool's wire name is `sh`** (the
-operator's ruling of 2026-10-16 on #29), renaming the earlier `bash`: the program the
-call reaches is busybox's POSIX `sh` (ash), never bash, so the name says what the
-model gets.
+the raise carried: `sh` where the shell's is present, then each of `bash`,
+`run_python` and `write_file` that shell-con's grant names, or that it elects no tool. It
+is one text for every such name, `sh` with no grant among them, and it names no tool the
+grants do not hold. **The shell is offered only where the declaration elects it** (#29,
+the operator's rulings of 2026-10-15): the raise instruction carries the shell's grant
+where `tool-set` names `sh`, and with no grant this crate holds no shell, an execution
+naming it refusing by name with nothing run (`weaver-types-Spec` section 2, section 3 of
+this document). **The tool's wire name is `sh`** (the operator's ruling of 2026-10-16 on
+#29), renaming the earlier `bash`: the program the call reaches is busybox's POSIX `sh`
+(ash), never bash, so the name says what the model gets.
 
 **Specified, not yet built:** on the operator's approval of 2026-12-29 the shell leaves
 this crate. Its tool is then `bash`, and shell-con runs it (`weaver-shell-con-amendment`
@@ -1923,31 +1922,32 @@ it.
 
 ### 8.2 shell-con's execution
 
-**This crate holds shell-con's two tools, `run_python` and `write_file`, and executes
-neither itself** (`weaver-gate-shell-con-contract` sections 1 and 2): it dials shell-con,
-a registered service admin's start step stands under shell-con's own account, once for
-each call, and carries the answer back on the execution exchange of
-`weaver-coordinator-gate-contract` section 2. **The two are offered only where the
+**This crate holds shell-con's three tools, `bash`, `run_python` and `write_file`, and
+executes none itself** (`weaver-gate-shell-con-contract` sections 1 and 2): it dials
+shell-con, a registered service admin's start step stands under shell-con's own account,
+once for each call, and carries the answer back on the execution exchange of
+`weaver-coordinator-gate-contract` section 2. **They are offered only where the
 declaration elects them**: the raise instruction carries shell-con's grant where
-`tool-set` names `run_python` or `write_file` (`weaver-types-Spec` section 2), and a
-call of either with no grant refuses by name with nothing sent, as the shell does with
+`tool-set` names one of them (`weaver-types-Spec` section 2), and a
+call of one with no grant refuses by name with nothing sent, as the shell does with
 no grant. Each is offered where `tool-set` names it, and a name `tool-set` leaves out
-refuses by name though the other is granted: **the grant names which**, its `tools`
+refuses by name though another is granted: **the grant names which**, its `tools`
 member, which admin authors from `tool-set` (the operator's approval of 2026-12-21,
 `weaver-types-Spec` section 2), so this crate refuses by its own knowledge.
-**The raise judges the grant before the bind**: a `tools` that is not one or two of the
-shell-con's two names, each once, refuses `ConfigInvalid` naming `tool-set`, and a grant
+**The raise judges the grant before the bind**: a `tools` that is not one or more of
+shell-con's three names, each once, refuses `ConfigInvalid` naming `tool-set`, and a grant
 with nothing at descriptor 5 refuses `BoundaryUnverified` (section 2), each with nothing
 held.
 
-**The grant names seven facts, each authored by admin** (contract section 9): the
+**The grant names eight facts, each authored by admin** (contract section 9): the
 shell-con tools `tool-set` elects, above; shell-con's socket, `shell-con.sock` in
 `shell-con/` in the agent's run directory (contract section 1); shell-con's uid,
 `weaver-<agent>-shellcon`'s; the pinned interpreter's path and its tree's manifest
-sha256, which this crate does not use; the declaration's `tool-answer-bytes`, from which
+sha256, which this crate does not use, and `bash`'s limits, which it does not use
+either; the declaration's `tool-answer-bytes`, from which
 this crate derives the answer bound and the room each answer is judged by (below); and
 the declared clock maximum, which the coordinator loop reads to clock shell-con's calls
-and this crate does not use. This crate reads no admin root, so the seven reach it here
+and this crate does not use. This crate reads no admin root, so the eight reach it here
 or nowhere, as the shell's paths do.
 
 **The call's arguments are not this crate's to read** (the operator's approval of

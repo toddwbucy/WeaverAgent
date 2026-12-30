@@ -2152,13 +2152,13 @@ byte, which is what makes a replayed run's prompts comparable at all. **The tool
 schemas are the elected ones, one for each** (#29, and the operator's approval of
 2026-12-24 for shell-con's two): a tool's schema is assembled where the enter's serving
 binding carries its grant, the shell's for `sh` and shell-con's naming it in `tools`
-for `run_python` and `write_file`, and nowhere else, in that order. **No model is sent
-one today**: the assembled prompt that holds them reaches the loop's seat, no loop reads
-them there, and the engine sends every generation with its `tool_schemas` empty. A model
-knows its tools only by what the seated system prompt says of them. **On the operator's
-ruling of 2026-12-25 that prompt carries the elected tools' text, and admin prints it**
-(`weaver-admin-Spec` section 3, `validate`): sending the schemas from this crate is a
-later act. **The schemas are the floor's text and not this crate's**
+for `bash`, `run_python` and `write_file`, and nowhere else, in that order. **No model is
+sent one today**: the assembled prompt that holds them reaches the loop's seat, no loop
+reads them there, and the engine sends every generation with its `tool_schemas` empty. A
+model knows its tools only by what the seated system prompt says of them. **On the
+operator's ruling of 2026-12-25 that prompt carries the elected tools' text, and admin
+prints it** (`weaver-admin-Spec` section 3, `validate`): sending the schemas from this
+crate is a later act. **The schemas are the floor's text and not this crate's**
 (`weaver-types-Spec` section 2.2, which states what each says): this crate assembles
 `GrantedTools::schemas` of the enter's grants, and admin prints the same function's
 answer from the grants it hands, so the two cannot differ. Where the enter
@@ -2347,16 +2347,16 @@ the reason quotes at most 256 bytes of it and says where it was cut, by the floo
 those in more than 512, so that the refusal keeps to the bound below and still names
 every elected tool. **The elected tools are the two
 grants' reading** (the operator's approval of 2026-12-24): `sh` where the enter carries
-the shell's grant, and `run_python` and `write_file` each where shell-con's grant names
-it in `tools`. The run keeps them from the raise that answered ready, and a raise that
-refused keeps none. **A call too large for one message of the gate seam opens no
-exchange either.** A call crosses as one message of at most 65,536 bytes
-(`MAX_ENVELOPE_BYTES`, `weaver-coordinator-gate-contract` section 2). This crate judges the
-execution's opening envelope by the encoder the send uses, before the send, and closes a
-call that does not fit `Refused` the same way, the reason naming the bound and asking
-for a smaller call. The turn goes on, and the oversize call is no channel fault. Both
-refusals are judged before the leave's branch, so a call that could never have run reads
-`Refused` during a wind-down too. **The coordinator loop is a stated speaker of
+the shell's grant, and `bash`, `run_python` and `write_file` each where shell-con's
+grant names it in `tools`. The run keeps them from the raise that answered ready, and a
+raise that refused keeps none. **A call too large for one message of the gate seam opens
+no exchange either.** A call crosses as one message of at most 65,536 bytes
+(`MAX_ENVELOPE_BYTES`, `weaver-coordinator-gate-contract` section 2). This crate judges
+the execution's opening envelope by the encoder the send uses, before the send, and
+closes a call that does not fit `Refused` the same way, the reason naming the bound and
+asking for a smaller call. The turn goes on, and the oversize call is no channel fault.
+Both refusals are judged before the leave's branch, so a call that could never have run
+reads `Refused` during a wind-down too. **The coordinator loop is a stated speaker of
 `Refused`**, beside the gate: what a trace reader must infer from `Refused` is that
 nothing ran, true of both, and which party refused is on the record already, the
 `tool.call.completed` event's subsystem reading `coordinator` here and `gate` for the
@@ -2390,16 +2390,16 @@ is this crate's to state, and it states one for each tool:
 | Tool | Clock |
 | --- | --- |
 | `sh` | 30 s |
-| `run_python` | the declared maximum, `clock_max_seconds` of shell-con's grant |
+| `bash` and `run_python` | the declared maximum, `clock_max_seconds` of shell-con's grant |
 | `write_file` | 30 s, or the declared maximum where that is lower |
 
-`run_python` takes the maximum because the declaration bounds a program's run and this
-crate holds no narrower number. `write_file` stays at the shell's clock because a write
-is short and its cancel is never sent (`weaver-gate-shell-con-contract` section 5), so a
-longer clock would only lengthen how long a stop waits on a hung write. A clock is at
-most the tool's declared maximum by construction, and at least one second, since a
-grant whose maximum is outside 1 to 3600 does not parse (`weaver-types-Spec` section 2),
-so shell-con's `timeout_refused` is not met. **The rule stands until
+`bash` and `run_python` take the maximum because the declaration bounds a program's
+run and this crate holds no narrower number. `write_file` stays at the shell's clock
+because a write is short and its cancel is never sent (`weaver-gate-shell-con-contract`
+section 5), so a longer clock would only lengthen how long a stop waits on a hung write.
+A clock is at most the tool's declared maximum by construction, and at least one second,
+since a grant whose maximum is outside 1 to 3600 does not parse (`weaver-types-Spec`
+section 2), so shell-con's `timeout_refused` is not met. **The rule stands until
 `state-management-spec-05`'s TOOL-CLOCK lands**, which gives each tool a declared clock
 and retires this one. Until that Spec's cutover no declared clock reaches this crate:
 the `clock-ms` its tables carry is read by the foundation's serving parse alone, and the

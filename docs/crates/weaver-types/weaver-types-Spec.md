@@ -837,13 +837,14 @@ grouping survives the loss: `gate_instruction` stays a named group rather than
 collapsing to a bare rule, on the same pattern `spu_instruction` takes, so a
 field the gate workflow adds later has somewhere to land.
 
-**`tool-set` elects registered tools, and `sh`, `run_python` and `write_file` are the
-registered names** (#29, the operator's rulings of 2026-10-15;
-`weaver-gate-shell-con-contract` section 2 for the two shell-con tools). The parse refuses a
-name it does not register, and a name elected twice,
-`BadValue` naming the field, so a typo or a tool this build holds none of refuses at
-`validate` rather than offering the model nothing silently. **Absent or empty is no
-tool**: nothing is offered to the model and nothing runs, the default being `[]`.
+**`tool-set` elects registered tools, and `sh`, `bash`, `run_python` and `write_file`
+are the registered names** (#29, the operator's rulings of 2026-10-15;
+`weaver-gate-shell-con-contract` section 2 for shell-con's three). The parse refuses a
+name it does not register, a name elected twice, and a `tool-set` with both `sh` and
+`bash`, `BadValue` naming the field, so a typo or a tool this build holds none of refuses
+at `validate` rather than offering the model nothing silently. `sh` names the shell in
+the gate and `bash` the shell in shell-con. **Absent or empty is no tool**: nothing is
+offered to the model and nothing runs, the default being `[]`.
 Electing `sh` offers the shell of `weaver-gate-Spec` section 8, confined by its
 section 8.1. **The shell has no network and the declaration elects none** (#29): no
 compiled applet reaches the network and ash opens no socket, so a port election would be
@@ -943,17 +944,25 @@ elected there would be a declaration that says nothing true.
 
 **shell-con's grant crosses beside the shell's**, `shell_con: Option<ShellConGrant>` in the
 enter's serving binding and the gate's raise (section 4.2), present exactly where
-`tool-set` elects `run_python` or `write_file` (`weaver-gate-shell-con-contract` section
-9, `weaver-gate-Spec` section 8.2):
+`tool-set` elects `bash`, `run_python` or `write_file`
+(`weaver-gate-shell-con-contract` section 9, `weaver-gate-Spec` section 8.2):
 
 ```rust
 pub struct ShellConGrant {
     pub tools: Vec<ToolName>,
     pub socket: PathBuf,
     pub uid: u32,
+    pub bash: Option<BashGrant>,
     pub python: Option<PythonGrant>,
     pub clock_max_seconds: u64,
     pub answer_bytes: u64,
+}
+
+pub struct BashGrant {
+    pub address_space_bytes: u64,
+    pub processes: u64,
+    pub open_files: u64,
+    pub file_size_bytes: u64,
 }
 
 pub struct PythonGrant {
@@ -967,41 +976,43 @@ pub struct PythonGrant {
 ```
 
 The grant's presence is the operator's election, `tool-set`, and **its `tools` names
-which of the two `tool-set` elects** (the operator's approval of 2026-12-21):
-one or two of `run_python` and `write_file`, each once, so the gate refuses a name the
-grant leaves out by its own knowledge (`weaver-gate-Spec` section 8.2). `grants` and
-`tools_in_shape` are the floor's two readings of it. The other members are
-facts admin authors at inventory and the start step: shell-con's socket in
-the run directory's `shell-con/` (`weaver-gate-shell-con-contract` section 1), the uid
-of the account `weaver-<agent>-shellcon`, `python`, `clock_max_seconds` as the
-declaration resolves it, and `answer_bytes`, the shell's grant's number (above), which
-shell-con builds its answers to, the gate judges them by and the tools' text states.
-**`python` is there exactly where `tool-set` elects `run_python`**, absent rather than
-null otherwise, and holds what that config adds: the pinned interpreter's path,
-`tree_sha256`, the lowercase hex sha256 of the interpreter's tree's manifest
-(`weaver-shell-con-Spec` section 3), and the four limits of `[shell-con.python]` as the
-declaration resolves them. **The coordinator loop clocks the shell-con's calls by
-`clock_max_seconds`** (the operator's approval of 2026-12-24, `weaver-coordinator-Spec`
-sections 5 and 6): the coordinator loop reads no declaration, and the grant is what it
-is handed. The gate does not use it. **Every member but `python` is required, and every
-member of `python`**: both types deny an unknown member and default none, so a grant
-without `clock-max-seconds` refuses at the parse, and admin, the worker and the gate
-change together. **Every number of the grant is judged at the parse, wherever the grant
-is read**: `clock-max-seconds` refuses outside 1 to 3600, both ends inclusive,
+which of the three `tool-set` elects** (the operator's approval of 2026-12-21):
+one or more of `bash`, `run_python` and `write_file`, each once, so the gate refuses a
+name the grant leaves out by its own knowledge (`weaver-gate-Spec` section 8.2). `grants`
+and `tools_in_shape` are the floor's two readings of it. The other members are facts
+admin authors at inventory and the start step: shell-con's socket in the run directory's
+`shell-con/` (`weaver-gate-shell-con-contract` section 1), the uid of the account
+`weaver-<agent>-shellcon`, `bash`, `python`, `clock_max_seconds` as the declaration
+resolves it, and `answer_bytes`, the shell's grant's number (above), which shell-con
+builds its answers to, the gate judges them by and the tools' text states. **`bash` is
+there exactly where `tool-set` elects `bash`**, absent rather than null otherwise, and
+holds the four limits of `[shell-con.bash]` as the declaration resolves them. **`python`
+is there exactly where `tool-set` elects `run_python`**, absent rather than null
+otherwise, and holds what that config adds: the pinned interpreter's path, `tree_sha256`,
+the lowercase hex sha256 of the interpreter's tree's manifest (`weaver-shell-con-Spec`
+section 3), and the four limits of `[shell-con.python]` as the declaration resolves them.
+**The coordinator loop clocks the shell-con's calls by `clock_max_seconds`** (the
+operator's approval of 2026-12-24, `weaver-coordinator-Spec` sections 5 and 6): the
+coordinator loop reads no declaration, and the grant is what it is handed. The gate does
+not use it. **Every member but `bash` and `python` is required, and every member of each
+of those**: the three types deny an unknown member and default none, so a grant without
+`clock-max-seconds` refuses at the parse, and admin, the worker and the gate change
+together. **Every number of the grant is judged at the parse, wherever the grant is
+read**: `clock-max-seconds` refuses outside 1 to 3600, both ends inclusive,
 `answer-bytes` outside `tool-answer-bytes`'s, and `uid` refuses 0, which is root's and
-never shell-con's account's (`weaver-admin-Spec` section 9). Each of `python`'s four
-limits refuses outside its key's range. The declaration's own check and this one read
-the same ranges, `SHELL_CON_BOUNDS`, `SHELL_CON_PROGRAM_BOUNDS` and `TOOL_ANSWER_BYTES`.
-A grant that refuses leaves its envelope undecodable, as a missing member does, so the
-enter or the raise carrying it is never acted on, and no reader of a parsed grant meets
-a number no declaration could carry. **The gate reads nothing of `python`**: its
-interpreter and tree are the record's, so a score names the programs it ran on, and a
-config added later adds nothing to the gate. The gate authors no trace event
-(`weaver-coordinator-gate-contract` section 6), so the coordinator loop, which carries
-the grant to the raise, records it with the raise, and the record names the interpreter
-and the tree every `run_python` call of the run ran under. Contract section 9 places
-them in the grant. **A diagnostic binding with `tool-set` electing either refuses at the
-parse**, `BadValue` naming `tool-set`, as `sh` does.
+never shell-con's account's (`weaver-admin-Spec` section 9). Each of the four limits
+of `bash` and of `python` refuses outside its key's range. The declaration's own check
+and this one read the same ranges, `SHELL_CON_BOUNDS`, `SHELL_CON_PROGRAM_BOUNDS` and
+`TOOL_ANSWER_BYTES`. A grant that refuses leaves its envelope undecodable, as a missing
+member does, so the enter or the raise carrying it is never acted on, and no reader of a
+parsed grant meets a number no declaration could carry. **The gate reads nothing of
+`bash` or `python`**. `python`'s interpreter and tree are the record's, so a score names
+the programs it ran on, and a config added later adds nothing to the gate. The gate
+authors no trace event (`weaver-coordinator-gate-contract` section 6), so the coordinator
+loop, which carries the grant to the raise, records it with the raise, and the record
+names the interpreter and the tree every `run_python` call of the run ran under. Contract
+section 9 places them in the grant. **A diagnostic binding with `tool-set` electing any
+of them refuses at the parse**, `BadValue` naming `tool-set`, as `sh` does.
 
 **shell-con's bounds are the declaration's `[shell-con]` table and, for each config, a
 table of its own** (`weaver-gate-shell-con-contract` sections 4 and 8). Each key is
@@ -1018,7 +1029,7 @@ naming the key:
 | `store-bytes` | 17179869184 (16 GiB) | 67108864 to 1099511627776 |
 | `memory-bytes` | 8589934592 (8 GiB) | 1073741824 to 137438953472 |
 
-| Key of `[shell-con.python]` | Default | Range |
+| Key of `[shell-con.bash]` and of `[shell-con.python]` | Default | Range |
 | --- | --- | --- |
 | `address-space-bytes` | 4294967296 (4 GiB) | 268435456 to 68719476736 |
 | `processes` | 1024 | 16 to 4096 |
@@ -1033,24 +1044,22 @@ counted after a program has ended: a smaller one refuses `BadValue` naming
 `shell-con.memory-bytes`. So the low end of its range parses at no value of the other
 three.
 
-A value of the second table refuses naming `shell-con.python.<key>`. **Each of its four
-keys in `[shell-con]` refuses as an unknown field**, `UnknownField` naming
-`shell-con.<key>`, in a text that says it stands in `[shell-con.python]` now. **A
-`[shell-con.python]` table where `tool-set` does not elect `run_python` refuses**,
-`BadValue` naming `shell-con.python`.
+**The two configs' tables take the same keys, defaults and ranges**, from one table in
+the crate, and each resolves apart from the other. A value of one refuses naming
+`shell-con.<config>.<key>`. **Each of the four keys in `[shell-con]` itself refuses as
+an unknown field**, `UnknownField` naming `shell-con.<key>`, in a text that says it
+stands in `[shell-con.python]` now, where Python's stood before it had a table. **A
+config's table where `tool-set` does not elect its tool refuses**, `BadValue` naming
+`shell-con.bash` or `shell-con.python`.
 
 The contract's fixed bounds (the containment bound, no core, the request line) and its
 derived bound (the answer line) are not keys: a key for a fixed bound would be a
 control nothing reads, and a derived one could disagree with what it derives from.
-**A `[shell-con]` table where `tool-set` elects neither tool refuses**, `BadValue` naming
-`shell-con`, a bound declared for a tool nothing offers being a declaration that says
-nothing true. A key the table does not name refuses as an unknown field, by the derive
-below. A `[runner]` table, shell-con's under its earlier name, refuses
-`UnknownField` naming `runner`, in a text that says `[shell-con]`.
-
-**Specified, not yet built:** `bash` joins the registered names while `sh` leaves them,
-with a `[shell-con.bash]` table of its own (`weaver-shell-con-amendment` SHC-1 and
-SHC-8).
+**A `[shell-con]` table where `tool-set` elects none of shell-con's tools refuses**,
+`BadValue` naming `shell-con`, a bound declared for a tool nothing offers being a
+declaration that says nothing true. A key the table does not name refuses as an unknown
+field, by the derive below. A `[runner]` table, shell-con's under its earlier name,
+refuses `UnknownField` naming `runner`, in a text that says `[shell-con]`.
 
 **`SpuInstruction` and `GateInstruction` are defined here and are the same types the
 wire carries, and the feature gate never reaches them.** The `config` feature gates the
@@ -1908,10 +1917,10 @@ either crate would drift from the other's. The rule that sets each clock is
 `SHELL_CLOCK_MS`.
 
 **`schemas()` answers one schema for each granted tool**, in the registered order `sh`,
-`run_python`, `write_file`, whatever order the declaration names them in. Each is one
-JSON object on one line, holding `name`, `description` and `parameters`. Each states the
-clock its calls are sent with and the most bytes of an answer the model is given, its
-own grant's `answer_bytes`, the two that carry output saying that a longer answer keeps
+`bash`, `run_python`, `write_file`, whatever order the declaration names them in. Each is
+one JSON object on one line, holding `name`, `description` and `parameters`. Each states
+the clock its calls are sent with and the most bytes of an answer the model is given, its
+own grant's `answer_bytes`, those that carry output saying that a longer answer keeps
 the start of standard output and the end of standard error (the operator's approval of
 2026-12-25). **The clock's sentence states the turn's tool time too**: the call is
 killed after its own seconds, or sooner where the turn's, all its calls together, run
@@ -1922,21 +1931,26 @@ not be elected:
 - **`sh`** takes `command`. It describes a POSIX `sh` command line (busybox's ash, no
   bash arrays or `[[ ]]`) over the build's listed commands, run in the agent's home,
   with no network.
+- **`bash`** takes `command`. It describes one command run by bash 5.3 in the working
+  folder, which keeps its files between calls; the commands of the folder on `PATH`; the
+  answer's members, which are `run_python`'s; that no file there starts by its own name;
+  no network, no `/proc` and no `/bin/sh`; and the most the command may hold.
 - **`run_python`** takes `code`. It describes one program run by CPython 3.10 with the
   agent's pinned libraries; the answer's members, the two `_dropped` counts among them,
   whoever dropped the bytes; the working folder kept between calls, which is not on
   `sys.path`; no network and no other program; and the most the code may hold.
 - **`write_file`** takes `path` and `content`. It describes one UTF-8 text file written
-  whole in the working folder, where the agent's Python programs start; the relative
-  path's grammar, with shell-con's three limits on it, 1 to 16 names, each of 1 to 255
-  bytes, and 1024 bytes in all (`weaver-gate-shell-con-contract` section 2.2); and the most
-  the content may hold.
+  whole in the working folder, where the agent's Python programs start, or "this
+  agent's programs" where `bash` is granted beside it; the relative path's grammar, with
+  shell-con's three limits on it, 1 to 16 names, each of 1 to 255 bytes, and 1024 bytes
+  in all (`weaver-gate-shell-con-contract` section 2.2); and the most the content may
+  hold.
 
 The arguments are `weaver-gate-Spec` section 8.2's: every one a string, every one
-required, no other named. **The most the code or the content may hold is 60,000 bytes**
-(the review of 2026-12-24), which one message carries beside its envelope and the
-longest path when the text needs no escaping. Escaped text costs more, so both schemas
-also state that the whole call must fit one message of 65,536 bytes
+required, no other named. **The most the command, the code or the content may hold is
+60,000 bytes** (the review of 2026-12-24), which one message carries beside its envelope
+and the longest path when the text needs no escaping. Escaped text costs more, so
+shell-con's schemas also state that the whole call must fit one message of 65,536 bytes
 (`weaver-coordinator-Spec` section 6), and what a tab, a line end, a double quote and a
 backslash cost there. **A schema is rendered from the grants and the turn's tool time
 alone**, so the same ones render the same bytes, in every crate that links this one,
@@ -1950,11 +1964,12 @@ control character is the line feed, which a prompt may hold
 
 | Granted, at the default bounds | Bytes | As a prompt counts them |
 |---|---|---|
-| `sh` | 689 | 719 |
+| `sh` | 721 | 751 |
 | `run_python` and `write_file` | 2141 | 2214 |
-| All three | 2831 | 2935 |
+| `sh`, `run_python` and `write_file` | 2863 | 2967 |
+| `bash`, `run_python` and `write_file` | 3285 | 3389 |
 
-A prompt may hold 32768 as it counts them, so all three take about an eleventh of it,
+A prompt may hold 32768 as it counts them, so the widest set takes about a tenth of it,
 and a test holds the widest numbers a declaration may name under 4096.
 
 **It is the schemas alone.** It holds no family's frame and no words on how a call is
@@ -4683,7 +4698,7 @@ already discharged.
   check is dropped. The watch is the
   derive's removal while the surface is one type's, and it moves with the surface.
 - In this crate: `tool-answer-bytes` parses absent, at both ends of its range and
-  between, with `sh` alone and with either shell-con tool alone, and refuses one past
+  between, with `sh` alone and with each shell-con tool alone, and refuses one past
   either end, a negative number, a string and any value with no tool elected, each
   naming the key, at the serving parse as well. Each grant refuses the number out of
   range and refuses its absence. Each is watched to fail when its check is dropped.

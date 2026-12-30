@@ -102,8 +102,7 @@ Each flag is given as `--flag value` in two arguments, at most once. **The five 
 `run_python`'s config, the four `--python-` limits and `--interpreter`, stand all or
 none**: all where `--tools` holds `run_python`, none where it does not. **So do the six
 of `bash`'s**, the four `--bash-` limits, `--bash` and `--busybox`, with `bash`. A path
-other than the fixed one is a fault that names its flag. **Built in the crate, not yet
-elected by anything**: admin renders no vector that holds `bash`. Every other flag is
+other than the fixed one is a fault that names its flag. Every other flag is
 given once. Every value but `--tools`' names and the three paths is decimal ASCII with
 no sign, no leading zero and no space. A missing, repeated or unknown flag, a value out
 of its range, or a stray argument is a fault, and the log line names the flag. The
@@ -511,8 +510,7 @@ a request may start, what it may read, how its text reaches the program, its var
 its four limits and which sockets its filter lets through. Outside `src/config.rs` and
 the start's judgment of the files (`src/tree.rs`) no code of the crate names Python or
 bash, and a test reads the sources for that. **Each elected program has its own
-domain**, built from its config alone, and shell-con's own grants their union. **Built
-in the crate, not yet elected by anything**: `bash`'s config.
+domain**, built from its config alone, and shell-con's own grants their union.
 
 `bash` differs from `run_python` in these, and in nothing else: its member is `command`;
 a command that holds a NUL is refused `arguments_refused` at the line's parse; step 1
