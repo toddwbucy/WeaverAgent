@@ -41,7 +41,9 @@
 //! that the baseline did not hold. It answers the run's final line when the
 //! run has ended, `not_started` when the service holds nothing of it, and
 //! `unknown` when the service has restarted under another `instance`, no
-//! socket has answered for the verb's bound, or a poll is refused for good.
+//! socket has answered for the verb's bound, a poll is refused for good, or
+//! the service named the run or an end the baseline did not hold: it keeps
+//! its last end alone, so this verb may have ended before that one.
 //! While the run stands it polls on, so admin-con's bound answers `unknown`
 //! and the slot is held until the run ends. A `show` is never listed as
 //! standing or kept as ended, so a dropped `show` is `unknown` at once.
@@ -758,10 +760,11 @@ impl ServiceInvoker {
             baseline,
             line,
         };
-        // **A listing is a read**, as the prompt's is: each of its lines
-        // within `line_wait`, so a service that stops answering one is left
-        // and admin-con's invocation slot is freed (contract section 8.12).
-        let reading = matches!(sent, Sent::SavePoints(_));
+        // **A listing and a `show` are reads**, as the prompt's is: each of
+        // their lines within `line_wait`, so a service that stops answering
+        // one is left and admin-con's invocation slot is freed (contract
+        // section 8.12).
+        let reading = READS.contains(&verb);
         let asked = match sent {
             Sent::Verb(principal) => {
                 conn.ask(&Ask::Verb {
@@ -1077,10 +1080,22 @@ impl ServiceInvoker {
                 dropped.run = Some(standing.run.clone());
                 continue;
             }
+            let last_ended = answer.ended.as_ref().map(|e| e.run().to_owned());
             if let Some(last) = answer.ended
                 && mine(last.run(), last.verb())
             {
                 return self.ended(agent, last);
+            }
+            // **The service keeps its last end alone.** So a run that it
+            // named, or an end that the baseline did not hold, leaves open
+            // whether this verb ran and ended before that one.
+            if dropped.run.is_some() || last_ended != dropped.baseline.ended {
+                return Err(fault(
+                    VerbFault::UNKNOWN,
+                    format!(
+                        "the service holds no run of {verb} after its connection dropped, though it may have run and ended before the last run that the service names; whether it took effect is unknown until the next show"
+                    ),
+                ));
             }
             return Err(fault(
                 VerbFault::NOT_STARTED,

@@ -715,6 +715,67 @@ async fn a_drop_after_a_show_or_a_fresh_start_takes_no_earlier_end_as_its_own() 
     );
 }
 
+/// **A drop is `unknown` where another run has ended since** (#989): the
+/// service keeps its last end alone, so a `load` that ran and ended before a
+/// `validate` is named nowhere. With its run's id held and with none alike.
+///
+/// Perturbations: answer `not_started` where the id is held; answer it where
+/// the last end is not the baseline's.
+#[tokio::test]
+async fn a_drop_with_another_end_since_is_unknown() {
+    for cut in [Cut::WhileRunning, Cut::BeforeStarted] {
+        let fake = Arc::new(FakeService::start(&["load", "validate"], "idle"));
+        let (mut slow, _) = invoker(&fake, SOON);
+        slow.poll = Duration::from_millis(700);
+        let (other, _) = invoker(&fake, SOON);
+        let release = Arc::new(Notify::new());
+        let mut script = Script::answer(Some("load"), json!({"kind": "loaded"}));
+        script.release = Some(release.clone());
+        script.cut = cut;
+        // The first poll is put off, so no poll sees the run stand.
+        let late = fake.clone();
+        script.after = Some(Box::new(move || {
+            late.refuse(Some(Purpose::Control), word::OPENING_LATE)
+        }));
+        fake.script(script);
+        let running = tokio::spawn(async move { slow.run(AGENT, "load", &person()).await });
+        while fake.with(|s| s.refuse.is_none()) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        tokio::time::sleep(Duration::from_millis(150)).await;
+        release.notify_one();
+        while !fake.with(|s| s.runs.contains(&"end load".to_owned())) {
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+        fake.with(|s| s.refuse = None);
+        assert!(run(&other, "validate").await.is_ok());
+        let fault = tokio::time::timeout(SOON, running)
+            .await
+            .unwrap()
+            .unwrap()
+            .unwrap_err();
+        assert_eq!(fault.kind, VerbFault::UNKNOWN, "{}", fault.message);
+    }
+}
+
+/// **A `show` that the service stops answering ends at its line's bound**
+/// (#989), so admin-con's one invocation slot is freed. Perturbation: read a
+/// `show`'s lines unbounded.
+#[tokio::test]
+async fn a_show_the_service_stops_answering_is_unknown_at_its_bound() {
+    let fake = FakeService::start(&["show"], "idle");
+    let mut script = Script::of(Some("show"), Act::State);
+    script.release = Some(Arc::new(Notify::new()));
+    fake.script(script);
+    let (mut invoker, _) = invoker(&fake, SOON);
+    invoker.line_wait = Duration::from_millis(300);
+    let fault = tokio::time::timeout(SOON, run(&invoker, "show"))
+        .await
+        .expect("the show ended at its line's bound")
+        .unwrap_err();
+    assert_eq!(fault.kind, VerbFault::UNKNOWN, "{fault:?}");
+}
+
 /// **A dropped `show` whose `started` arrived is `unknown`**, never
 /// `not_started`: a `show` is never standing nor kept as ended, so no `run`
 /// answer can say, and the held id proves it started.
