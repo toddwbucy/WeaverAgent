@@ -172,11 +172,11 @@ they are not two things of a kind:
   being the operator's, and it is working memory, not a store.
 - **The KV cache** is an optimization holding the same content precomputed at
   the decoder. Lose it and the agent is slow rather than absent. It is kept hot
-  and flushed on the harness's terms, not per prompt, and because its loss costs
-  real compute it is the surface most likely to grow quietly into session state
-  if the line is not drawn. Its owner, its flush trigger, and who is forbidden
-  to touch it are named in `weaver-spu-PRD` as a rule the code can be checked
-  against.
+  and flushed on the terms of the operator's loop, not per prompt, and because
+  its loss costs real compute it is the surface most likely to grow quietly into
+  session state if the line is not drawn. Its owner, its flush trigger, and who
+  is forbidden to touch it are named in `weaver-spu-PRD` as a rule the code can
+  be checked against.
 
 **Across sessions one thing holds state, and it is neither of those.** The state
 member's store, per `weaver-state-PRD`, holds what the agent's laid schema admits of
@@ -311,7 +311,7 @@ A proto-stateful agent that:
 3. hands that trace to a sink the agent cannot reach, the weaver-admin service's
    intake, which holds it until Weaver Web stores it, per
    `weaver-admin-operator-contract` section 8.5,
-4. keeps a hot KV cache across turns, flushed on the harness's terms,
+4. keeps a hot KV cache across turns, flushed on the terms of the operator's loop,
 5. executes a real tool, with the shell (`sh`, a static busybox's POSIX shell, #29) as the reference case, invoked by the loop through
    the gate and bounded by the kernel through the identity it runs as,
 6. fires at least one protoautonomic tool call, where the harness injects a
