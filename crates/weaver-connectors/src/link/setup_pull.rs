@@ -441,17 +441,20 @@ pub(crate) fn found(
                 );
             }
             let mut seen = Seen::of(&meta);
+            let mut left = meta.clone();
             if cache.modes() {
                 use std::os::unix::fs::PermissionsExt;
                 if meta.permissions().mode() & 0o7777 != 0o644 {
                     crate::link::dir_at::set_mode(&handle, 0o644)?;
                     // The mode's change moves the change time: the look
-                    // before the link compares with the inode as left.
-                    seen = Seen::of(&handle.metadata()?);
+                    // before the link compares with the inode as left, and
+                    // so does the memory.
+                    left = handle.metadata()?;
+                    seen = Seen::of(&left);
                 }
             }
             if let Some(memory) = memory {
-                memory.remember(&at, &meta, &blob.sha256);
+                memory.remember(&at, &left, &blob.sha256);
             }
             return Ok(Found::Present(seen));
         }
@@ -1815,6 +1818,46 @@ mod tests {
             resumed(partial, 3, hasher(), 7, seen),
             Ok(Found::Partial(3, _, _))
         ));
+    }
+
+    /// **A found blob is remembered as its mode's change left it**: the
+    /// change moves its change time, so an entry made before it would not be
+    /// known and the blob would be hashed again.
+    ///
+    /// Perturbation: remember the blob as it was looked at before its mode
+    /// was set, and it is not known.
+    #[test]
+    fn a_found_blob_is_remembered_as_its_mode_change_left_it() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = crate::test_dir::tempdir().unwrap();
+        let cache = Cache::under(dir.path()).with_modes();
+        let mut hasher = Hasher::new(3, false);
+        hasher.update(b"abc");
+        let blob = Blob {
+            repository: RepoId::parse("org/m").unwrap(),
+            name: SHA.to_owned(),
+            bytes: 3,
+            sha256: hasher.finish().0,
+            paths: Vec::new(),
+        };
+        let folder = Dir::of(&std::fs::File::open(cache.root()).unwrap())
+            .unwrap()
+            .walk(&blobs_rel(&cache, &blob).unwrap(), Make::Yes)
+            .unwrap()
+            .unwrap();
+        let path = cache.blob(&blob.repository, &blob.name).unwrap();
+        std::fs::write(&path, b"abc").unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o600)).unwrap();
+        // Past the file system's timestamp step.
+        std::thread::sleep(Duration::from_millis(50));
+        let mut memory = Verified::read(cache.root());
+        assert!(matches!(
+            found(&cache, Some(&folder), &blob, Some(&mut memory)),
+            Ok(Found::Present(_))
+        ));
+        let now = std::fs::metadata(&path).unwrap();
+        assert_eq!(now.permissions().mode() & 0o7777, 0o644);
+        assert!(memory.knows(&path, &now, &blob.sha256));
     }
 
     /// **Step 1's checks refuse before any byte** (Spec 8.3): a path that
