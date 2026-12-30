@@ -841,11 +841,8 @@ impl Harness {
             .diagnostic
             .as_ref()
             .and_then(|seat| seat.held.as_ref())
-            .map(|held| weaver_types::replay_stream::ReplayStanding {
-                source: held.named.source.clone(),
-                turns: held.named.turns,
-                done: 0,
-                outcome: None,
+            .map(|held| {
+                weaver_types::replay_stream::ReplayStanding::begun(&run.session.0, &held.named)
             });
         let driven = (|| {
             if let Some(refusal) = refusal {

@@ -490,12 +490,13 @@ fn diagnostic_replay_of_a_handed_stream_names_its_source_and_answers_show() {
                 run: "r-source".into(),
                 through: 1,
             };
-            owner.standing = Some(ReplayStanding {
+            let named = EnterReplay {
                 source: source.clone(),
                 turns: 1,
-                done: 0,
-                outcome: None,
-            });
+                bytes: 9,
+                sha256: "ab".repeat(32),
+            };
+            owner.standing = Some(ReplayStanding::begun("s", &named));
             let (decode, spu) = DecodeChannel::pair().unwrap();
             let spu = spu.into_channel();
             let (sink, mut reader) = UnixStream::pair().unwrap();
@@ -516,12 +517,7 @@ fn diagnostic_replay_of_a_handed_stream_names_its_source_and_answers_show() {
                 spu
             });
             let mut ports = ReplayPorts {
-                named: Some(EnterReplay {
-                    source: source.clone(),
-                    turns: 1,
-                    bytes: 9,
-                    sha256: "ab".repeat(32),
-                }),
+                named: Some(named),
                 stream: Some(streamed()),
                 management: owner,
                 decode: &decode,
