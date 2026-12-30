@@ -326,6 +326,7 @@ fn stream_of_one_turn() -> (String, weaver_types::replay_stream::EnterReplay) {
         turns: 1,
         bytes: stream.len() as u64,
         sha256: digest(stream.as_bytes()),
+        go_on: None,
     };
     (stream, named)
 }

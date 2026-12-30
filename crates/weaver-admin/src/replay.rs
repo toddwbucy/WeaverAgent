@@ -268,6 +268,7 @@ impl Replay {
             turns: self.turns,
             bytes: self.line.bytes,
             sha256: self.line.sha256.clone(),
+            go_on: None,
         }
     }
 }

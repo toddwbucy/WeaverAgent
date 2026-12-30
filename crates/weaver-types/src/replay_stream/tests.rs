@@ -268,6 +268,7 @@ fn a_standing_replay_spells_its_own_session_beside_its_source() {
             turns: 2,
             bytes: 9,
             sha256: "ab".repeat(32),
+            go_on: None,
         },
     );
     assert_eq!(
