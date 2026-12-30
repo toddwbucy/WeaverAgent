@@ -851,7 +851,7 @@ fn a_save_point_under_another_search_index_is_refused() {
     let judged = |taken: &dyn Store, schema: &str, file: &str| {
         let position = taken.position().expect("reads").expect("a landing");
         let image = taken.image().expect("serializes");
-        let save_point = SavePoint::take(position, schema, file, image);
+        let save_point = SavePoint::take(position, schema, file, None, image);
         judge_save_point(&standing, "s-1", &schema_file, &save_point).map(|_| ())
     };
     let title_alone = EXAMPLE
@@ -931,7 +931,7 @@ fn a_save_point_whose_index_disagrees_is_refused() {
     let judged = |image: Vec<u8>| {
         let position = store.position().expect("reads").expect("a landing");
         let catalog = store.schema().expect("reads");
-        let save_point = SavePoint::take(position, &catalog, &schema_file, image);
+        let save_point = SavePoint::take(position, &catalog, &schema_file, None, image);
         judge_save_point(&store, "s-1", &schema_file, &save_point).map(|_| ())
     };
     assert_eq!(judged(altered), Err("image refused by the engine"));

@@ -1129,6 +1129,7 @@ fn seed_save_point(directory: &std::path::Path) -> PathBuf {
         store.position().unwrap().expect("a position"),
         &store.schema().unwrap(),
         weaver_state::save_point::NO_SCHEMA_FILE,
+        None,
         store.image().unwrap(),
     );
     let path = directory.join("seed.save-point");
@@ -2038,6 +2039,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             store.position().unwrap().unwrap(),
             &schema,
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             store.image().unwrap(),
         );
         let path = foreign_dir.0.join("foreign.save-point");
@@ -2086,6 +2088,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             store.position().unwrap().unwrap(),
             &standing,
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             extra,
         );
         let path = foreign_dir.0.join("lying.save-point");
@@ -2136,6 +2139,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             store.position().unwrap().unwrap(),
             &standing,
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             hiding,
         );
         let path = foreign_dir.0.join(format!("hidden-{label}.save-point"));
@@ -2171,6 +2175,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             stamp,
             &store.schema().unwrap(),
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             store.image().unwrap(),
         );
         let path = foreign_dir.0.join("misstamped.save-point");
@@ -2216,6 +2221,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             store.position().unwrap().unwrap(),
             &store.schema().unwrap(),
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             store.image().unwrap(),
         );
         let path = foreign_dir.0.join("unelected.save-point");
@@ -2252,6 +2258,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             store.position().unwrap().unwrap(),
             &store.schema().unwrap(),
             &"a".repeat(64),
+            None,
             store.image().unwrap(),
         );
         let path = foreign_dir.0.join("other-file.save-point");
@@ -2286,6 +2293,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             store.position().unwrap().unwrap(),
             &store.schema().unwrap(),
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             store.image().unwrap(),
         );
         let path = foreign_dir.0.join("elected.save-point");
@@ -2378,6 +2386,7 @@ fn a_save_point_taken_before_the_turn_table_restores_with_it_empty() {
             store.position().unwrap().unwrap(),
             if stamp_standing { &standing } else { &before },
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             image,
         );
         let path = directory.0.join(format!("{name}.save-point"));

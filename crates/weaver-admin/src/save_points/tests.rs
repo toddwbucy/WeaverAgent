@@ -117,6 +117,7 @@ fn a_manifest_whose_creation_fails_is_unmade_and_the_next_append_succeeds() {
             sequence: 1,
             turn: 0,
             schema: String::new(),
+            files: None,
             wall_ns: 0,
         },
         position: None,
@@ -177,6 +178,7 @@ fn a_new_manifest_takes_its_owner_and_group_explicitly() {
             sequence: 1,
             turn: 0,
             schema: String::new(),
+            files: None,
             wall_ns: 0,
         },
         position: None,
@@ -1258,10 +1260,10 @@ fn the_scan_ignores_no_finished_name_and_refuses_what_may_be_newer() {
     // A format this admin does not read: refuses.
     let newer = String::from_utf8(bytes.clone()).unwrap().replacen(
         "\"weaver-save-point\":2",
-        "\"weaver-save-point\":3",
+        "\"weaver-save-point\":4",
         1,
     );
-    assert!(newer.contains("\"weaver-save-point\":3"));
+    assert!(newer.contains("\"weaver-save-point\":4"));
     let (room, dir) = room_with("newer-format", &lower, newer.as_bytes());
     assert_eq!(
         publish_as(&room, &dir, me).err(),
@@ -1560,7 +1562,12 @@ fn the_corpus_holds_the_judgment_equal_to_the_members_parse() {
         let bytes = std::fs::read(corpus.join(name)).expect(name);
         let judged = judge(&bytes);
         match verdict {
-            "sound" => assert!(judged.is_ok(), "{name} judges sound: {judged:?}"),
+            "sound" => assert_eq!(
+                judged.as_ref().map(|judged| judged.stamp.files.clone()),
+                // What the corpus's one case with a list names.
+                Ok((name == "sound-three.save-point").then(|| "5".repeat(64))),
+                "{name} judges sound: {judged:?}"
+            ),
             "refuses" => assert!(judged.is_err(), "{name} refuses"),
             other => panic!("{name}: verdict {other} is not sound or refuses"),
         }
@@ -2303,6 +2310,7 @@ fn a_fifo_at_the_manifest_is_refused_without_blocking() {
             sequence: 1,
             turn: 0,
             schema: String::new(),
+            files: None,
             wall_ns: 0,
         },
         position: None,
@@ -2686,6 +2694,7 @@ fn a_manifest_lines_prompt_reads_back_in_three_states() {
                 sequence: 1,
                 turn: 0,
                 schema: String::new(),
+                files: None,
                 wall_ns: 0,
             },
             position: None,
@@ -2753,6 +2762,7 @@ fn a_manifest_lines_entries_read_back_or_refuse() {
             sequence: 1,
             turn: 0,
             schema: String::new(),
+            files: None,
             wall_ns: 0,
         },
         position: None,
@@ -3170,6 +3180,7 @@ fn a_listing_past_the_bound_cuts_the_oldest() {
                 sequence: ordinal,
                 turn: 0,
                 schema: String::new(),
+                files: None,
                 wall_ns: 0,
             },
             position: None,

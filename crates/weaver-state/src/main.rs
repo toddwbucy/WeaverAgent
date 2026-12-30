@@ -1041,7 +1041,8 @@ fn answer_frame(
                 });
             let schema = custody.store.schema()?;
             let image = custody.store.image()?;
-            let save_point = SavePoint::take(stamp.clone(), &schema, custody.schema_file, image);
+            let save_point =
+                SavePoint::take(stamp.clone(), &schema, custody.schema_file, None, image);
             // **Written as a part, the finished name given on the
             // acknowledgement alone**, per `weaver-state-Spec` section 3 on
             // the operator's ruling of 2026-10-06 on #1 (A3.0 item 4): the
