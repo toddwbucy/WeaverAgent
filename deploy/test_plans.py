@@ -17082,14 +17082,15 @@ class SelinuxModuleTests(unittest.TestCase):
         first = lambda text: set(re.findall(r"^\| `(weaver_\w+_t)` \|", text, re.M))
         domains = first(section("### 12.1 The domains", "### 12.2 The types"))
         types = first(section("### 12.2 The types", "### 12.3 The starts"))
-        self.assertEqual((len(domains), len(types)), (13, 7), (domains, types))
+        self.assertEqual((len(domains), len(types)), (13, 8), (domains, types))
         te = self.te()
         declared = re.findall(r"^type (weaver_\w+);", te, re.M)
         self.assertEqual(len(declared), len(set(declared)))
         labelled = {t for _, t in self.fc()}
         programs = {t for t in labelled if t.endswith("_exec_t")}
         self.assertEqual(set(declared), domains | types | programs)
-        self.assertEqual(labelled - programs, types)
+        # What a card's driver writes is labelled as it is made, and has no path.
+        self.assertEqual(labelled - programs, types - {"weaver_cardcache_t"})
         self.assertEqual(sorted(re.findall(r"^permissive (\w+);", te, re.M)), sorted(domains))
         members = re.search(r'^MEMBERS="([^"]*)"', (DEPLOY / "bootstrap-stack.sh").read_text(), re.M).group(1)
         paths = [p for p, _ in self.fc()]
@@ -17208,6 +17209,16 @@ class SelinuxModuleTests(unittest.TestCase):
             r'xserver_misc_device_t "([\w-]+)";$', r))]
         self.assertEqual(named, ["nvidia-uvm-tools", "nvidia-cap1", "nvidia-cap2"])
         self.assertEqual([r for r in rules if "device_t" in r and not r.startswith(("type_transition", "\ttype"))], [])
+
+    def test_the_models_program_has_no_right_on_the_home_folder(self):
+        """**A card's driver keeps its files in memory, under a type of their
+        own** (`weaver-admin-Spec` sections 6 and 12.2), so the model's
+        program needs the home folder for nothing. Perturbations: allow it
+        weaver_home_t; drop the rule that labels what it makes."""
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        self.assertEqual([r for r in rules if "weaver_home_t" in r],
+                         ["type weaver_home_t;", "files_type(weaver_home_t)"])
+        self.assertIn("fs_tmpfs_filetrans(weaver_spu_t, weaver_cardcache_t, { dir file })", rules)
 
     def test_admin_may_read_every_process_of_the_agents_scope(self):
         """**Admin may read the open files of each domain that stands in the

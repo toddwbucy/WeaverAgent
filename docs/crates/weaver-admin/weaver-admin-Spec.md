@@ -165,7 +165,8 @@ dependency, and each descriptor a raw call opens wrapped at once as an owned one
   `main.rs`'s member end), `chdir` and `umask` again in the
   seeding spawn (`seed/process.rs`), `prctl` again in the member's drop (`main.rs`),
   and `setgroups`, `setresgid` and `setresuid`, the
-  drop to an account (`inventory.rs`); and in the runner's child (`runner/spawn.rs`),
+  drop to an account (`inventory.rs`); in the worker's child (`card_cache.rs`), `unshare`,
+  `mount` and `write`, for the card's cache in memory; and in the runner's child (`runner/spawn.rs`),
   `unshare`, `mount`, `mkdir`, `lstat`, `close` and `write` for its namespace and its
   failed step's name, `prctl`'s `PR_CAPBSET_DROP`, `PR_CAP_AMBIENT`, `PR_SET_SECUREBITS`
   and `PR_SET_NO_NEW_PRIVS`, `capget` and `capset` for the inheritable set, and the
@@ -4005,7 +4006,8 @@ environment with a fixed one, `PATH=/usr/bin:/bin`, `HOME` the agent's home,
 `LANG=C.UTF-8`, and `LD_LIBRARY_PATH` where the root's optional `library-path` names the
 directory of the engine libraries, and of the CUDA runtime files the SPU resolves where
 the stack carries them (`weaver-admin-PRD` section 7.2), the value `unit-properties`
-carried before it retired, and nothing else, so no variable of the caller's or of sudo's
+carried before it retired, `CUDA_CACHE_PATH` and `CUDA_CACHE_MAXSIZE`, below, and
+nothing else, so no variable of the caller's or of sudo's
 reaches the worker or the organs that inherit its environment. **`library-path` is
 judged and recorded**: the directory it names is held to the root's own judgment,
 root-owned and writable by no group or other, its ancestors closed as the root's are,
@@ -4021,7 +4023,8 @@ to the invoking terminal's process group: a caller's hangup or interrupt reachin
 group then reaches only the invocation, which ignores both, and never a child whose
 dispositions are already back at their defaults. **It moves to `/` and sets its
 file-creation mask to `027`**, since the caller's working directory and umask are not
-the agent's. **It marks every descriptor above its standard streams but its gifts
+the agent's. **It gets a folder in memory for the card's cache**, next paragraph. **It
+marks every descriptor above its standard streams but its gifts
 close-on-exec**, so whatever the caller left open, a root shell's descriptors among
 them, never crosses the exec, per section 10's allowlist. It sets `PR_SET_NO_NEW_PRIVS`.
 It narrows its supplementary groups to `weaver-<agent>`, then its gid, then its uid, in
@@ -4036,6 +4039,25 @@ The worker binds its own coordination socket in the runtime directory, per
 `weaver-coordinator-Spec` section 2.3, and this crate dials it per section 7 as before. The
 worker kills its organs when it dies, per `weaver-coordinator-Spec` section 2, so an
 orphaned SPU never holds the device.
+
+**The card's cache is in memory and goes with the run** (the operator's ruling of
+2026-12-30). The driver of a card keeps what it made of a program for that card, by
+default in `.nv/ComputeCache` under the home folder. That is no state, and the home
+folder is on the state drive. So the start step makes `card-cache/` in the run directory,
+root's and `0700`, and refuses `BoundaryUnverified` where it cannot. The worker's child,
+still root, takes a view of the mounts of its own (`unshare`, with the machine's later
+mounts and unmounts still reaching it) and puts a tmpfs over that folder there:
+
+- the agent's account and group, mode `0700`, `nosuid`, `nodev` and `noexec`,
+- at most 256 MiB and 4096 files, charged to the agent's cgroup as its other memory is.
+
+`CUDA_CACHE_PATH` names the folder, and `CUDA_CACHE_MAXSIZE` tells the driver to keep at
+most 192 MiB, so it drops an old entry before a write fails. The model's program and the
+classifier inherit both. **The kernel drops the folder with the last process of the
+worker's**, after a forced end and a crash too, so every load makes the cache new and
+nothing cleans up. A mount that fails ends the child before its exec, and the load
+refuses. An agent made before this may still hold an old `.nv` in its home folder. Nothing
+reads it any more, and the operator may remove it while the agent is unloaded.
 
 **Specified, not yet built:** on the operator's approval of 2026-12-29, each of admin's
 starts of the worker, the state member, the runner and the gate-con command
@@ -5026,8 +5048,8 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
     waits for it to empty. It then removes `run/`, `tools/`, `worker/`, `constituents/`,
     the runner cgroup's `request/`, `serve/` and `runner/` where they stand, and
     `weaver-<agent>/`, deepest first, an `ENOENT` read as removed, then the record,
-    then the run directory's `commands/` and `runner/` where they stand (#29, section
-    6), and only then publishes, writes the marker and prints.
+    then the run directory's `commands/`, `runner/` and `card-cache/` where they stand
+    (#29, section 6), and only then publishes, writes the marker and prints.
   - **The record:** a kill that found processes still standing is said in `admin.log`
     with their pids, the one record that something of the run outlived its leave.
   - **Its failures.** A write of `cgroup.kill` that fails falls back, as root, to the
@@ -7023,6 +7045,7 @@ The types are these.
 | `weaver_log_t` | the logs |
 | `weaver_run_t` | the sockets and run folders |
 | `weaver_model_t` | the models drive |
+| `weaver_cardcache_t` | what a card's driver keeps in memory |
 
 ### 12.3 The starts
 
@@ -7108,8 +7131,10 @@ The labels follow these rules.
   admin-con's account, and what is written into a folder takes the folder's label. A
   mount option would do the same for a drive, but a folder bound at the place takes
   none, and a drive whose option names a type the loaded policy lacks does not mount.
-- **Specified, not yet built:** a tmpfs takes its label as a mount option, and its new
-  files take it.
+- What a card's driver writes into its folder in memory (section 6) takes
+  `weaver_cardcache_t` as it is made, by a rule of the module.
+- **Specified, not yet built:** any other tmpfs takes its label as a mount option, and
+  its new files take it.
 
 ### 12.5 People and domains
 

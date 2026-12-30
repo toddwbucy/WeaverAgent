@@ -1007,6 +1007,9 @@ pub struct WorkerStart<'a> {
     /// `worker/run/cgroup.procs` of the agent's cgroup, opened before the
     /// fork: the child moves itself in first (`weaver-admin-Spec` 6.1).
     pub placement: RawFd,
+    /// The empty folder that the card's cache in memory is put over, in the
+    /// worker's own view of the mounts ([`crate::card_cache`]).
+    pub card_cache: &'a Path,
 }
 
 /// **Forks the worker**, per section 6: the child inherits the run lock's
@@ -1023,6 +1026,7 @@ pub fn spawn_worker(start: WorkerStart<'_>) -> std::io::Result<std::process::Chi
     let lock_raw = lock.as_raw_fd();
     let (uid, gid) = (start.uid, start.gid);
     let placement = start.placement;
+    let cache = crate::card_cache::Laid::new(start.card_cache, uid, gid)?;
     let mut command = std::process::Command::new(start.binary);
     command
         .args(&start.arguments)
@@ -1030,6 +1034,11 @@ pub fn spawn_worker(start: WorkerStart<'_>) -> std::io::Result<std::process::Chi
         .env("PATH", "/usr/bin:/bin")
         .env("HOME", start.home)
         .env("LANG", "C.UTF-8")
+        .env(crate::card_cache::PATH_VARIABLE, start.card_cache)
+        .env(
+            crate::card_cache::SIZE_VARIABLE,
+            crate::card_cache::KEPT_BYTES.to_string(),
+        )
         .stdin(std::process::Stdio::null())
         .stdout(start.log.try_clone()?)
         .stderr(start.log.try_clone()?);
@@ -1044,6 +1053,7 @@ pub fn spawn_worker(start: WorkerStart<'_>) -> std::io::Result<std::process::Chi
             // before any descriptor is placed over its number and before the
             // privilege drop: a failure ends the child before its exec.
             crate::containment::place_self(placement)?;
+            cache.mount()?;
             place(lock_raw, RUN_LOCK_FD)?;
             seal_except(&[RUN_LOCK_FD])?;
             detach_and_reset()?;

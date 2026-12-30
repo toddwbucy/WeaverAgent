@@ -131,6 +131,9 @@ files_pid_file(weaver_run_t)
 type weaver_model_t;
 files_type(weaver_model_t)
 
+type weaver_cardcache_t;
+files_tmpfs_file(weaver_cardcache_t)
+
 ########################################
 # The starts (section 12.3). Each child sets no_new_privs, so each start needs
 # the second rule beside the change of domain.
@@ -194,6 +197,12 @@ filetrans_pattern(weaver_admin_t, weaver_territory_t, weaver_log_t, file, "runne
 filetrans_pattern(weaver_admin_t, weaver_territory_t, weaver_room_t, dir, "state")
 filetrans_pattern(weaver_admin_t, weaver_room_t, weaver_log_t, file, "state.log")
 filetrans_pattern(weaver_state_t, weaver_room_t, weaver_run_t, sock_file)
+
+# What a card's driver keeps in its folder in memory (section 6).
+fs_tmpfs_filetrans(weaver_spu_t, weaver_cardcache_t, { dir file })
+manage_dirs_pattern(weaver_spu_t, weaver_cardcache_t, weaver_cardcache_t)
+manage_files_pattern(weaver_spu_t, weaver_cardcache_t, weaver_cardcache_t)
+allow weaver_spu_t weaver_cardcache_t:file map;
 
 # A card's devices whose names Fedora's own rules of this kind lack. Who may make
 # a device is Fedora's: these name the label and grant nothing.
