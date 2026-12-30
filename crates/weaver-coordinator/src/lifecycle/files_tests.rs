@@ -36,6 +36,8 @@ struct Fixture {
     harness: Coordinator,
     order: Order,
     sink: crate::scratch::Scratch,
+    /// The folder of the coordination socket, removed with the fixture.
+    _coordination: crate::scratch::Scratch,
 }
 
 /// A run at rest with a member seam, a resident SPU and a gate that answers
@@ -169,12 +171,9 @@ fn fixture(replies: &[Reply]) -> Fixture {
             }
         }
     });
+    let (listener, coordination) = test_listener();
     let harness = Coordinator {
-        coordination: {
-            let (listener, dir) = test_listener();
-            std::mem::forget(dir);
-            listener
-        },
+        coordination: listener,
         organs: OrganBinaries {
             loop_launch: None,
             classify: None,
@@ -189,6 +188,7 @@ fn fixture(replies: &[Reply]) -> Fixture {
         harness,
         order,
         sink,
+        _coordination: coordination,
     }
 }
 
