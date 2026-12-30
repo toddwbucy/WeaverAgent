@@ -52,7 +52,8 @@ of 2026-12-30, by `deploy/create-agent.sh` in the agent's root, in `required-at-
 
 - **On an appliance the lines are written.** The image's own record,
   `/etc/weaver-appliance/MANIFEST`, is the mark of one. Where a disk is not mounted at
-  the making, the script says which and stops, since the agent could not load.
+  the making, or is the machine's own, the script says which and stops, since the agent
+  could not load.
 - **On any other machine the file is written empty**, whatever is mounted there. The
   model and the state may lie on its own disk.
 
@@ -62,9 +63,11 @@ of 2026-12-30, by `deploy/create-agent.sh` in the agent's root, in `required-at-
 | `state_disk <path>` | the mount that holds the agents' folder | `state_disk` |
 
 **The state disk's line stands because the agent's folder lies on that disk**, the
-declaration in it, so nothing of the agent can be read without it. The script asks where
-the folder lies. It makes only agents that elect state, so on an appliance it stops
-where the folder lies on the machine's own disk. An agent that elects no state and lies
+declaration in it, so nothing of the agent can be read without it. The script asks which
+disk the folder lies on, and not under which mount: a btrfs subvolume of the machine's own
+disk, as `/var` is one on our image, is mounted at every start and guards nothing. It
+makes only agents that elect state, so on an appliance it stops where the folder lies on
+the machine's own disk, and names the key `agent-directory` and the state disk's folder. An agent that elects no state and lies
 elsewhere needs no such line.
 
 - Each line stands at most once, in any order. The path is absolute. The file is root's,
