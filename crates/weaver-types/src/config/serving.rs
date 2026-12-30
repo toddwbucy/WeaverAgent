@@ -146,6 +146,7 @@ pub fn parse_serving_draft(source: &str) -> Result<ServingDraft, ConfigError> {
             kind: ConfigErrorKind::BadValue,
         });
     }
+    super::check_classify_limit(&agent.spu_instruction)?;
     super::check_adapters(&agent.spu_instruction)?;
     super::check_tunable_values(&agent.spu_instruction.decoder.tunable_values)?;
     super::check_declared_paths(&agent.spu_instruction)?;

@@ -115,6 +115,7 @@ fn the_cards_are_the_highest_ordinal_plus_one() {
     let mut binding = classified.spu_instruction.decoder.model_binding.clone();
     binding.devices = vec![DeviceOrdinal(2)];
     classified.spu_instruction.classify = Some(weaver_types::ClassifyInstruction {
+        max_tokens: None,
         model_binding: binding,
     });
     assert_eq!(ready(&classified), card(3, 1));

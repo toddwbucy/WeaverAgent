@@ -3155,7 +3155,8 @@ pub struct ScoredLabel {
 /// The label seam's typed refusals, per `weaver-types-Spec` section 4.5.
 /// `NotAdmitted` is the readiness edge's failure, traveling in the enter
 /// aggregate. `Oversized` counts in the artifact's own tokens, the
-/// tokenizer's count of the content against the bound the artifact resolved.
+/// tokenizer's count of the content against the bound of this load: the
+/// declaration's `max-tokens`, or else the artifact's own.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum LabelRefusal {

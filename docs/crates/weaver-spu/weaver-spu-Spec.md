@@ -513,6 +513,7 @@ Process section 6 names the two invocations that reach them.
 | `granite_heldout.rs` | `gguf` | `WEAVER_GRANITE_R1_HELDOUT`, `WEAVER_VOCAB_GRANITE` |
 | `granite_codebench.rs` | `gguf` | `WEAVER_CODEBENCH_PROMPTS`, `WEAVER_VOCAB_GRANITE` |
 | `selection.rs` | `gguf` | `WEAVER_ARTIFACT_GEMMA4`, `WEAVER_ARTIFACT_MISTRAL_SMALL`, `WEAVER_ARTIFACT_PHI4`, `WEAVER_ARTIFACT_PHI4_MINI`, `WEAVER_ARTIFACT_SMOLLM2` |
+| `classifier_room.rs` | `cuda` | none |
 | `classifier_scores.rs` | `cuda` | none |
 | `native_loaded.rs` | `cuda` | `WEAVER_ARTIFACT_QWEN25_SAFETENSORS`, `WEAVER_ARTIFACT_QWEN25_32B`, `WEAVER_TEST_GGUF`, `WEAVER_ARTIFACT_COLUMN_LAYERS`, `WEAVER_MEASURE_PACE` |
 | `loaded.rs` | `cuda` and `gguf` | `WEAVER_TEST_GGUF`, `WEAVER_ARTIFACT_QWEN25_SAFETENSORS`, `WEAVER_ARTIFACT_COLUMN_LAYERS`, `WEAVER_ARTIFACT_COLUMN_WIDTH` |
@@ -4784,10 +4785,41 @@ stays two and this act moves neither.
 
 **The binding rides `spu-instruction` as a `classify` subsection beside `decoder`**, per
 `weaver-types-Spec` section 2: the artifact and its device assignment, the same shape at
-the smaller size, handed to the classify process at its exec per charter section 15.3.
+the smaller size, and the longest text where the operator sets one, handed to the
+classify process at its exec per charter section 15.3.
 Admission judges the binding against the resolved entry's declared capabilities and the
 device's room exactly as the decoder's admission judges its own, the model first per the
 charter's ordering, and the readiness emission is the label seam's first message.
+
+**The room is judged before any weight is read onto the card**, by section 3's one
+inequality, over the same driver and the same headroom as the decoder's. The need is
+three terms:
+
+| Term | Content |
+| --- | --- |
+| Weights | Every tensor of the file at four bytes an element, since the engine works in 32-bit floats whatever the file holds |
+| Rotary tables | Positions times the width of a head, times eight bytes, the two embeddings together |
+| Working memory | What one forward pass over the longest text holds at once |
+
+For a text of n tokens the working memory is four bytes times the larger of two sums,
+and three masks of n times n are in each. The attention adds five tables of heads times
+n times n and twelve rows of n times the hidden width. The feed-forward part adds n
+times six hidden widths and five intermediate ones. **It grows with the square of the
+text's length**: with 12 heads by 768 it is 0.3 GiB at 1024 tokens, 1.1 GiB at 2048 and
+16 GiB at 8192. The number of layers does not enter, since a layer's tables are freed
+before the next one's. The count is taken from the pinned engine's code and held to it
+by `the_count_covers_the_engines_forward_pass`, which counts the live memory of a pass
+on the processor. What a card's allocator adds is not measured, and the headroom stands
+for it.
+
+**The longest text is the declaration's `max-tokens`, on the operator's approval of
+2026-12-30, and the model's own limit where the declaration has none.** The room is
+judged for it, and a longer text answers `Oversized` with it as the bound. A
+`max-tokens` above the model's own limit refuses the load, naming both, rather than
+being lowered in silence. **Too little room refuses the load**, and the reason names the
+device, the length, the bytes needed, the bytes free and the card's whole. It stands on
+the record in the classifier's turnless `fault` and in the worker's log. The load's own
+answer stays `no_residency` (`weaver-coordinator-Spec` section 6).
 
 **The first classify family is `modernbert`, and it enters a table of its own beside
 section 5's registry, `modernbert::CLASSIFY_FAMILIES`, keyed by architecture and

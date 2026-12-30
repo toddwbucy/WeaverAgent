@@ -670,6 +670,10 @@ binding's ordinals in binding order, comma-separated, replacing any inherited va
 worker reads only the ordinals, which it already holds in the load payload's SPU
 instruction, and interprets nothing else in the binding. The gate's fork sets nothing.
 
+**The classifier's vector names its model, its device, the declaration's `max-tokens`
+where it stands as `--max-tokens`, and the headroom the SPU gets**, so that one headroom
+judges both on a card (`weaver-spu-Spec` section 11).
+
 **What travels here is a host's fact and not an agent's.** A number two agents
 sharing this host cannot sensibly disagree about belongs on this vector, the
 room to leave spare on a device being the standing case. A number that is a

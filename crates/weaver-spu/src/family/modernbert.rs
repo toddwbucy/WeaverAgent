@@ -40,6 +40,8 @@ pub fn select_classify(architectures: &[String]) -> Option<&'static ClassifyDecl
         .find(|declaration| architectures.iter().any(|a| a == declaration.architecture))
 }
 
+pub mod room;
+
 /// conforms: spu-classify-stateless
 ///
 /// The engine half, behind the device gate the way every candle path is:
@@ -71,12 +73,12 @@ pub mod engine {
     }
 
     /// The admitted classifier: the model, its tokenizer, its head's labels
-    /// in index order, and the bound the artifact resolved.
+    /// in index order, and the longest text this load takes.
     pub struct Classifier {
         model: fork::ModernBertForSequenceClassification,
         tokenizer: tokenizers::Tokenizer,
         labels: Vec<String>,
-        bound: usize,
+        bound: u64,
         device: Device,
     }
 
@@ -85,8 +87,8 @@ pub mod engine {
         /// tokenizer, and weights, all read from beside the weights the way
         /// the native decode families read their sidecars. The head's labels
         /// come from `id2label` in index order, which is the artifact
-        /// defining its head.
-        pub fn admit(dir: &Path, device: Device) -> Result<Classifier, ClassifyFault> {
+        /// defining its head. `bound` is what [`super::room::judge`] answered.
+        pub fn admit(dir: &Path, device: Device, bound: u64) -> Result<Classifier, ClassifyFault> {
             let text = std::fs::read_to_string(dir.join("config.json"))
                 .map_err(|e| ClassifyFault::NotAdmitted(format!("config unreadable: {e}")))?;
             let mut config: fork::Config = serde_json::from_str(&text)
@@ -159,7 +161,7 @@ pub mod engine {
                 model,
                 tokenizer,
                 labels,
-                bound: config.max_position_embeddings,
+                bound,
                 device,
             })
         }
@@ -178,10 +180,10 @@ pub mod engine {
                 .encode(content, true)
                 .map_err(|e| ClassifyFault::Malformed(format!("tokenize refused: {e}")))?;
             let ids: Vec<u32> = encoding.get_ids().to_vec();
-            if ids.len() > self.bound {
+            if ids.len() as u64 > self.bound {
                 return Err(ClassifyFault::Oversized {
                     requested: ids.len() as u64,
-                    bound: self.bound as u64,
+                    bound: self.bound,
                 });
             }
             let input = Tensor::new(ids.as_slice(), &self.device)

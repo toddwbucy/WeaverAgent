@@ -275,7 +275,14 @@ impl Writer {
                 );
             }
         }
-        if let Some(ClassifyInstruction { model_binding }) = classify {
+        if let Some(ClassifyInstruction {
+            max_tokens,
+            model_binding,
+        }) = classify
+        {
+            if let Some(limit) = max_tokens {
+                self.line("spu-instruction.classify.max-tokens", &limit.to_string());
+            }
             self.model("spu-instruction.classify.model-binding", model_binding)?;
         }
         Ok(())
