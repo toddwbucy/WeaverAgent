@@ -492,6 +492,7 @@ file-type = "q8_0"
 
 [spu-instruction.consults.second.tunable-values]
 context-capacity = 8192
+max-tokens-per-turn = 1024
 temperature = 0.5
 top-k = 20
 top-p = 0.9
@@ -499,6 +500,10 @@ repetition-penalty = 1.1
 repetition-window = 64
 seed = 7
 ```
+
+**The parse does not ask for `context-capacity` or `max-tokens-per-turn`**, as it does
+not for the decoder. Without either, that model's SPU refuses its admission and the load
+is refused `ConsultRefused`.
 
 The parse judges the table, and the serving grammar by the same judgments. In the
 refusals below `<c>` is `spu-instruction.consults.<name>`, and each is `BadValue` but
