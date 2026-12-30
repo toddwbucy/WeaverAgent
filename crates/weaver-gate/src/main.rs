@@ -783,6 +783,7 @@ fn dispatch_at(
                 socket,
                 shell,
                 shell_con,
+                files: _,
             },
         ) => {
             // **shell-con's grant is judged before the bind** (section 8.2):

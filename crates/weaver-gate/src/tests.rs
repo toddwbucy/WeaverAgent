@@ -47,6 +47,7 @@ fn a_cancel_past_the_answer_is_dropped_in_tools() {
             socket: late_cancel.to_path_buf(),
             shell: Some(grant),
             shell_con: None,
+            files: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));
@@ -184,6 +185,7 @@ fn the_interrupt_then_the_quiesce_through_the_served_loop_in_tools() {
             socket: socket.to_path_buf(),
             shell: Some(grant),
             shell_con: None,
+            files: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));
@@ -374,6 +376,7 @@ fn any_directive_after_a_lower_answers_out_of_order() {
             socket: terminal.to_path_buf(),
             shell: None,
             shell_con: None,
+            files: None,
         },
         LifecycleDirective::Lower,
         LifecycleDirective::Stop {
@@ -405,6 +408,7 @@ fn raise_then_lower_walks_before_raise_raised_and_lowered() {
             socket: path.to_path_buf(),
             shell: None,
             shell_con: None,
+            files: None,
         }),
     );
     assert_eq!(ready, Payload::Answer(LifecycleAnswer::GateReady));
@@ -420,6 +424,7 @@ fn raise_then_lower_walks_before_raise_raised_and_lowered() {
                 socket: path.to_path_buf(),
                 shell: None,
                 shell_con: None,
+                files: None,
             }),
         ),
         Payload::Refusal(LifecycleRefusal::OutOfOrder)
@@ -453,6 +458,7 @@ fn a_quiesce_from_raised_closes_the_listener_and_drains() {
             socket: path.to_path_buf(),
             shell: None,
             shell_con: None,
+            files: None,
         }),
     );
     assert!(matches!(state, HookState::Raised(_, _)));
@@ -589,6 +595,7 @@ fn a_refused_raise_holds_nothing_and_is_answered() {
                 socket: unbindable.clone(),
                 shell: None,
                 shell_con: None,
+                files: None,
             }),
         ),
         Payload::Refusal(LifecycleRefusal::BindFailed),
@@ -621,6 +628,7 @@ fn a_rule_past_sixteen_gids_refuses_the_raise_and_holds_nothing() {
                 socket: socket.to_path_buf(),
                 shell: None,
                 shell_con: None,
+                files: None,
             }),
         );
         (answer, state)
@@ -665,6 +673,7 @@ fn a_grant_that_cannot_be_confined_refuses_the_raise() {
             socket: socket.to_path_buf(),
             shell,
             shell_con: None,
+            files: None,
         })
     };
     assert_eq!(
@@ -718,6 +727,7 @@ fn a_shell_con_grant_the_raise_cannot_hold_refuses_it() {
                 clock_max_seconds: 240,
                 answer_bytes: 16_384,
             }),
+            files: None,
         })
     };
     assert_eq!(
@@ -807,6 +817,7 @@ fn a_directive_outside_the_drawn_vocabulary_refuses() {
                 socket: socket.to_path_buf(),
                 shell: None,
                 shell_con: None,
+                files: None,
             })
         ),
         Payload::Answer(LifecycleAnswer::GateReady)
@@ -839,6 +850,7 @@ fn a_mis_shapen_exchange_refuses_before_the_directive_runs() {
         socket: misshapen.to_path_buf(),
         shell: None,
         shell_con: None,
+        files: None,
     });
     closing.position = Position::Close;
     assert_eq!(
@@ -892,6 +904,7 @@ fn the_tools_handle_never_reaches_the_shell_in_tools() {
             socket: socket.to_path_buf(),
             shell: Some(grant),
             shell_con: None,
+            files: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));

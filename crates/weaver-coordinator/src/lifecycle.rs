@@ -968,6 +968,7 @@ fn gate_raise(
                 // `tools`, its clock maximum and its code, file and answer
                 // bounds below, and nothing else.
                 shell_con: shell_con.clone(),
+                files: None,
             },
             crate::tools::GrantedTools::of_binding(binding),
         )),
@@ -4876,7 +4877,7 @@ fn stop_loop(run: &mut Run, shared: Option<std::time::Instant>) {
 /// point's legs leave.
 fn shared_deadline(anchor: std::time::Instant) -> Option<std::time::Instant> {
     anchor.checked_add(std::time::Duration::from_millis(
-        weaver_types::LEAVE_BOUND_MS,
+        weaver_types::leave_bound_ms(false),
     ))
 }
 

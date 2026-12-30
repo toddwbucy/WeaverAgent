@@ -153,6 +153,7 @@ fn a_closed_channel_ends_the_gate_and_its_listener() {
             socket: path.to_path_buf(),
             shell: None,
             shell_con: None,
+            files: None,
         },
     );
     assert_eq!(
@@ -201,6 +202,7 @@ fn raise_then_lower_round_trips_across_the_seam() {
             socket: path.to_path_buf(),
             shell: None,
             shell_con: None,
+            files: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));
@@ -254,6 +256,7 @@ fn the_harness_teardown_sequence_ends_the_gate_cleanly() {
             socket: path.to_path_buf(),
             shell: None,
             shell_con: None,
+            files: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));
@@ -324,6 +327,7 @@ fn the_running_gate_refuses_an_unauthorized_dial() {
             socket: path.to_path_buf(),
             shell: None,
             shell_con: None,
+            files: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));
@@ -398,6 +402,7 @@ fn a_dial_storm_leaves_the_channel_answering() {
             socket: path.to_path_buf(),
             shell: None,
             shell_con: None,
+            files: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));
@@ -458,6 +463,7 @@ fn a_gate_without_its_tools_handle_refuses_every_directive() {
                 socket: path.to_path_buf(),
                 shell: None,
                 shell_con: None,
+                files: None,
             },
         );
         drop(harness);
@@ -512,6 +518,7 @@ fn something_at_5_that_is_not_a_cgroup_refuses_every_directive() {
                 socket: path.to_path_buf(),
                 shell: None,
                 shell_con: None,
+                files: None,
             },
         );
         drop(harness);
@@ -560,6 +567,7 @@ fn a_raise_with_the_grant_and_its_cgroup_at_5_installs_the_dial() {
             socket: path.to_path_buf(),
             shell: None,
             shell_con: Some(grant),
+            files: None,
         },
     );
     assert_eq!(raised.payload, Payload::Answer(LifecycleAnswer::GateReady));

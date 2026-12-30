@@ -2212,7 +2212,7 @@ const OBSERVE_BOUND: std::time::Duration = std::time::Duration::from_secs(5);
 /// never gives up on a save point the harness is still waiting for. The
 /// floor's `LEAVE_BOUND_MS`, the one value the harness's shared deadline reads.
 const LEAVE_BOUND: std::time::Duration =
-    std::time::Duration::from_millis(weaver_types::LEAVE_BOUND_MS);
+    std::time::Duration::from_millis(weaver_types::leave_bound_ms(false));
 
 /// The stop's bound, per Spec section 3: sixty seconds from the directive.
 const STOP_BOUND: std::time::Duration = std::time::Duration::from_secs(60);

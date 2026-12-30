@@ -73,9 +73,25 @@ pub const LOOP_PASS_ASKS: u64 = 64;
 /// this long on a harness's `Left` from the moment a force can act, and the
 /// harness's legs from the lower on sum inside it, the trace's drain, the
 /// SPU's `Release` and the reaps sharing what the lower and the save point's
-/// legs leave (`weaver-coordinator-Spec` section 6, the shared deadline). Defined
-/// here once, the floor, so admin and the harness read one value.
-pub const LEAVE_BOUND_MS: u64 = 150_000;
+/// legs leave (`weaver-coordinator-Spec` section 6, the shared deadline).
+/// [`leave_bound_ms`] is the bound a reader takes.
+const LEAVE_BASE_MS: u64 = 150_000;
+
+/// **The bound of one save or lay of the agent's files**, per
+/// `weaver-shell-con-amendment` section 4: the gate sends it to shell-con as
+/// the request's `timeout_ms`, and every wait around that request grows by it.
+pub const FILES_BOUND_MS: u64 = 120_000;
+
+/// The leave bound of one agent. `files` says the agent is granted shell-con,
+/// whose save at the leave then stands inside the bound. The two numbers are
+/// stated here alone, so admin and the coordinator loop read one value.
+pub const fn leave_bound_ms(files: bool) -> u64 {
+    if files {
+        LEAVE_BASE_MS + FILES_BOUND_MS
+    } else {
+        LEAVE_BASE_MS
+    }
+}
 
 /// The entered Diagnostic replay's cancellation interval, starting at the
 /// first accepted interruption and capped by earlier enclosing deadlines.
@@ -189,6 +205,39 @@ pub enum Payload {
     ToolInterrupt {
         by: KillCause,
     },
+    /// Save the agent's files, coordinator loop to gate, outside any open
+    /// execution (`weaver-shell-con-amendment` section 5.2). It carries
+    /// nothing: shell-con saves the folder it holds.
+    FilesSave,
+    /// The save's answer, closing it.
+    FilesSaved(FilesOutcome),
+}
+
+/// What a save of the agent's files came to, told apart by tag.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "outcome", rename_all = "snake_case")]
+pub enum FilesOutcome {
+    /// The files are in the store, `list` naming them: its count of files and
+    /// bytes, and the names left out for being no file, folder or link.
+    Saved {
+        list: String,
+        files: u64,
+        bytes: u64,
+        skipped: u64,
+    },
+    /// No list was made. `detail` is for a reader and is judged by nothing.
+    Failed { word: FilesWord, detail: String },
+}
+
+/// Why the agent's files were not saved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum FilesWord {
+    StoreFull,
+    StoreFailed,
+    TimeOut,
+    /// shell-con is gone, or answered out of its contract.
+    ShellConLost,
 }
 
 /// One tool call as it crosses the gate seam: the name and arguments exactly
@@ -361,6 +410,8 @@ pub enum LifecycleDirective {
     /// shell-con's grant rides beside the shell's where the declaration elects
     /// `run_python` or `write_file` (`weaver-types-Spec` section 2), for the
     /// same reason, and absent rather than null where it elects neither.
+    /// `files` is the list of the agent's files shell-con lays before the gate
+    /// binds its socket, a sha256, absent where the run names none.
     Raise {
         instruction: GateInstruction,
         socket: std::path::PathBuf,
@@ -368,6 +419,8 @@ pub enum LifecycleDirective {
         shell: Option<crate::config::ShellGrant>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         shell_con: Option<crate::config::ShellConGrant>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        files: Option<String>,
     },
     Lower,
     Load {
@@ -534,7 +587,7 @@ impl<'de> Deserialize<'de> for HeldPrompt {
 /// Which leg of the state seam's four-leg save point missed, per
 /// `weaver-coordinator-state-contract` section 2: the answer, the `finished`
 /// answer to the harness's acknowledgement, or the member being dead before
-/// the ask. **A member that fails its write answers nothing**, so that miss
+/// the ask. The save of the agent's files comes before the four. **A member that fails its write answers nothing**, so that miss
 /// arrives as `Answer`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -547,6 +600,11 @@ pub enum SavePointLeg {
     /// territory's `save-points/` did not land, so the unload does not
     /// complete, publication being part of taking the save point.
     Published,
+    /// The agent's files were not saved, so the state member was not asked
+    /// (`weaver-shell-con-amendment` section 5.2).
+    Files {
+        word: FilesWord,
+    },
 }
 
 /// Every directive receives exactly one answer: `Enter` answers `Ready`,

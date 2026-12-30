@@ -8293,6 +8293,7 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
                 socket: socket.clone(),
                 shell: shell.clone(),
                 shell_con: shell_con.clone(),
+                files: None,
             },
             "the grants cross as the enter carried them"
         );

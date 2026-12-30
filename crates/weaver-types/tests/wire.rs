@@ -1115,6 +1115,7 @@ fn the_shell_grant_round_trips_and_is_absent_when_not_elected() {
         socket: "/run/gate.sock".into(),
         shell,
         shell_con: None,
+        files: None,
     };
     let bare = serde_json::to_string(&raise(None)).expect("serializes");
     assert!(!bare.contains("\"shell\""), "{bare}");
@@ -1256,6 +1257,7 @@ fn the_shell_con_grant_round_trips_and_is_absent_when_not_elected() {
         socket: "/run/gate.sock".into(),
         shell: None,
         shell_con,
+        files: None,
     };
     let bare = serde_json::to_string(&raise(None)).expect("serializes");
     assert!(!bare.contains("\"shell_con\""), "{bare}");
@@ -1389,6 +1391,7 @@ fn a_shell_con_grant_with_a_number_outside_its_range_refuses() {
             socket: "/run/gate.sock".into(),
             shell: None,
             shell_con: Some(grant.clone()),
+            files: None,
         };
         [
             serde_json::from_str::<weaver_types::EnterPayload>(
@@ -2429,4 +2432,121 @@ fn a_request_line_names_its_conversation_and_person_by_one_rule() {
         let reason = parse(&line).expect_err("a repeated member");
         assert!(reason.contains("duplicate field"), "{reason}");
     }
+}
+
+/// A sha256 as a list of files is named by.
+const FILES_LIST: &str = "5555555555555555555555555555555555555555555555555555555555555555";
+
+/// **The raise names the list to lay, and nothing where there is none**
+/// (`weaver-shell-con-amendment` section 5.1). Perturbation: write an absent
+/// list as null.
+#[test]
+fn a_raise_carries_the_list_to_lay_only_where_there_is_one() {
+    let raise = |files: Option<&str>| LifecycleDirective::Raise {
+        instruction: weaver_types::GateInstruction {
+            access_rule: weaver_types::AccessRule {
+                allowed_uids: Default::default(),
+                allowed_gids: Default::default(),
+                denied_uids: Default::default(),
+            },
+        },
+        socket: "/run/gate.sock".into(),
+        shell: None,
+        shell_con: None,
+        files: files.map(str::to_string),
+    };
+    let without = serde_json::to_value(raise(None)).unwrap();
+    assert!(without.get("files").is_none(), "{without}");
+    let with = serde_json::to_value(raise(Some(FILES_LIST))).unwrap();
+    assert_eq!(with["files"], FILES_LIST);
+    for value in [without, with] {
+        let read: LifecycleDirective = serde_json::from_value(value.clone()).unwrap();
+        assert_eq!(serde_json::to_value(read).unwrap(), value);
+    }
+}
+
+/// **The save of the agent's files crosses as two payloads**, the ask
+/// carrying nothing and the answer told apart by `outcome`.
+#[test]
+fn the_files_save_and_its_answers_are_the_stated_shapes() {
+    use weaver_types::{FilesOutcome, FilesWord};
+    for (payload, octets) in [
+        (Payload::FilesSave, r#"{"kind":"files_save"}"#.to_string()),
+        (
+            Payload::FilesSaved(FilesOutcome::Saved {
+                list: FILES_LIST.into(),
+                files: 2,
+                bytes: 9,
+                skipped: 1,
+            }),
+            format!(
+                r#"{{"kind":"files_saved","body":{{"outcome":"saved","list":"{FILES_LIST}","files":2,"bytes":9,"skipped":1}}}}"#
+            ),
+        ),
+        (
+            Payload::FilesSaved(FilesOutcome::Failed {
+                word: FilesWord::StoreFull,
+                detail: "full".into(),
+            }),
+            r#"{"kind":"files_saved","body":{"outcome":"failed","word":"store_full","detail":"full"}}"#
+                .to_string(),
+        ),
+    ] {
+        assert_eq!(serde_json::to_string(&payload).unwrap(), octets);
+        assert_eq!(serde_json::from_str::<Payload>(&octets).unwrap(), payload);
+    }
+}
+
+/// **The leg of the agent's files names its word, and the other legs keep
+/// their bytes**, in the leg and in the refusal that carries it.
+/// Perturbation: rename a leg, or write `files` as a bare string.
+#[test]
+fn the_save_point_legs_are_the_stated_bytes() {
+    use weaver_types::{FilesWord, SavePointLeg};
+    for (leg, octets) in [
+        (SavePointLeg::Answer, r#""answer""#),
+        (SavePointLeg::Finished, r#""finished""#),
+        (SavePointLeg::MemberDead, r#""member_dead""#),
+        (SavePointLeg::Published, r#""published""#),
+        (
+            SavePointLeg::Files {
+                word: FilesWord::StoreFull,
+            },
+            r#"{"files":{"word":"store_full"}}"#,
+        ),
+        (
+            SavePointLeg::Files {
+                word: FilesWord::StoreFailed,
+            },
+            r#"{"files":{"word":"store_failed"}}"#,
+        ),
+        (
+            SavePointLeg::Files {
+                word: FilesWord::TimeOut,
+            },
+            r#"{"files":{"word":"time_out"}}"#,
+        ),
+        (
+            SavePointLeg::Files {
+                word: FilesWord::ShellConLost,
+            },
+            r#"{"files":{"word":"shell_con_lost"}}"#,
+        ),
+    ] {
+        assert_eq!(serde_json::to_string(&leg).unwrap(), octets);
+        assert_eq!(serde_json::from_str::<SavePointLeg>(octets).unwrap(), leg);
+        assert_eq!(
+            serde_json::to_string(&LifecycleRefusal::SavePointNotTaken { missed: leg }).unwrap(),
+            format!(r#"{{"kind":"save_point_not_taken","missed":{octets}}}"#)
+        );
+    }
+}
+
+/// **The leave bound is 120 seconds longer for an agent with shell-con's
+/// tools**, the time its save at the leave has.
+#[test]
+fn the_leave_bound_grows_by_the_files_bound() {
+    assert_eq!(weaver_types::FILES_BOUND_MS, 120_000);
+    assert_eq!(weaver_types::leave_bound_ms(false), 150_000);
+    assert_eq!(weaver_types::leave_bound_ms(true), 270_000);
 }
