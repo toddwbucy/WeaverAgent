@@ -3290,25 +3290,28 @@ ask's. A word that is not built is refused by its name. **`read_state_stream` ju
 state's stream**: an opener under the source's own session that names a rule for state,
 then lines of the tee under that session, then one seal. The source's lines come last
 and in their order, none past the cut, and the last is the `turn.closed` of the cut's
-turn. Lines of an earlier run may stand before them. It answers the stream's size, the
-count of its lines and the last one's number. **`stream_session` answers the session
-that a stream's own opener names**, by which a run that plays on, which enters under the
-source's, judges the first stream.
+turn. Lines of an earlier run may stand before them. Its faults too name no value. It
+answers the stream's size, the count of its lines and the last one's number.
+**`stream_session` answers the session that a stream's own opener names**, by which a
+run that plays on, which enters under the source's, judges the first stream.
 
 **The module `replay_stream` holds the one judgment of that stream**
 (`read_replay_stream`), which admin makes before it takes a lock and the harness makes
 again over the bytes that reached it. It is a function of the bytes, the new session and
 the source, and it opens nothing: no value in the stream becomes a path, an account or
 an argument. It refuses bytes that are not UTF-8, and names the line of the first other
-fault: a stream that is not an opener, events and one seal, each a line of its own, a
-key spelled twice, or a member no line has; an opener whose election does not name every
-member of `REPLAY_ELECTION`; a line under another session; an event of another run but a
-`message.system` of no turn; a turn not spelled `t-N`; a turn past the cut; a
-`model.measurement` with no `model` or a `model.output` with no `capacity`; and a stream
-without the cut's own turn. It answers the events, each value as the raw JSON that
-crossed, the number of turns, and the models and sizes of the context the lines name,
-which admin holds to the declaration. **It does not judge whether the record can be
-replayed**, which is `diagnostic-replay-loop`'s input identity.
+fault, with the column and the kind of it where the line did not read, and **no value of
+the stream**, since its reason reaches logs and a page while the stream holds what a
+person wrote: a stream that is not an opener, events and one seal, each a line of its
+own, a key spelled twice, or a member no line has; an opener whose election does not
+name every member of `REPLAY_ELECTION`; a line under another session; an event of
+another run but a `message.system` of no turn; a turn not spelled `t-N`; a turn past the
+cut; a `model.measurement` with no `model` or a `model.output` with no `capacity`; and a
+stream without a `model.request` in the cut's own turn. It answers the events, each
+value as the raw JSON that crossed, the number of turns that hold a `model.request`, and
+the models and sizes of the context the lines name, which admin holds to the
+declaration. **It does not judge whether the record can be replayed**, which is
+`diagnostic-replay-loop`'s input identity.
 
 **`schema` rides the enter as of 2026-12-11**, on the operator's rulings of that day that
 the agent owns its schema and nothing on the agent's side changes it: the laid schema
