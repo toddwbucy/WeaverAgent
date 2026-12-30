@@ -50,5 +50,9 @@ fn a_change_is_taken_and_refused_with_no_allocation() {
     assert_eq!(written, "u:r:weaver_shell_t:s0");
     assert_eq!(counted(&|| change.take()), (Err(Some(2)), 0));
     // The count counts.
-    assert_eq!(counted(&|| Ok(drop(Box::new(1)))).1, 1);
+    let one = || {
+        drop(std::hint::black_box(Box::new(1)));
+        Ok(())
+    };
+    assert_eq!(counted(&one).1, 1);
 }
