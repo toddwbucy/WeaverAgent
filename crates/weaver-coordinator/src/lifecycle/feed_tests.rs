@@ -22,13 +22,18 @@ pub(super) const FAULTS: u32 = 669;
 pub(super) const WAITS: u32 = 670;
 /// It hears the cancel and answers nothing to that either.
 pub(super) const DEAF: u32 = 671;
+/// What the stand-in engine does at a cut that keeps this much.
+pub(super) const CUT_FAULTS: u64 = 61;
+pub(super) const CUT_DEAF: u64 = 62;
+pub(super) const CUT_WAITS: u64 = 63;
 
 const DIGEST: &str = "ab";
 
 /// Two streams of a source whose run `r-0` had a turn for each path, cut after
 /// the last one: the turns to be fed, under a session of their own, and the
-/// state's lines, `prompt` being what the first one says was seated.
-fn streams(prompt: &str, paths: &[u32]) -> (EnterReplay, Vec<u8>) {
+/// state's lines, `prompt` being what the first one says was seated. A `cut`
+/// is a flush after the last turn, and what it kept.
+fn streams(prompt: &str, paths: &[u32], cut: Option<u64>) -> (EnterReplay, Vec<u8>) {
     let through = paths.len() as u64;
     let event = |session: &str, turn: Option<usize>, kind: &str, sequence: usize, pairs| {
         let mut envelope = serde_json::json!({
@@ -72,6 +77,15 @@ fn streams(prompt: &str, paths: &[u32]) -> (EnterReplay, Vec<u8>) {
                 "input_tokens": [1, 2], "output_tokens": [path], "model": "stand-in",
                 "weights_hash": "h",
             }),
+        ));
+    }
+    if let Some(kept) = cut {
+        fed.push(event(
+            "s-fed",
+            None,
+            "flush",
+            95,
+            serde_json::json!({"resident_before": 80, "resident_after": kept}),
         ));
     }
     fed.push(serde_json::json!({}));
@@ -161,7 +175,13 @@ fn enter(named: EnterReplay, streams: Vec<u8>) -> Played {
 const RECALL_NOTHING: &str = r#"{"answer":{"recall":{"events":[]}}}"#;
 
 fn playing(paths: &[u32]) -> Played {
-    let (named, streams) = streams("You are Karl.", paths);
+    let (named, streams) = streams("You are Karl.", paths, None);
+    enter(named, streams)
+}
+
+/// One turn is fed, and then the context is cut to `kept`.
+fn cutting(kept: u64) -> Played {
+    let (named, streams) = streams("You are Karl.", &[3], Some(kept));
     enter(named, streams)
 }
 
@@ -183,16 +203,19 @@ impl Played {
     }
 
     /// Feeds while `directives` arrive one after another on one connection,
-    /// the first when the engine holds a re-feed. Answers what came back.
+    /// the first when the engine holds an ask of the kind `held`. Answers what
+    /// came back.
     fn feed_under(
         &mut self,
+        held: &'static str,
         directives: Vec<LifecycleDirective>,
     ) -> (Result<(), ChannelFault>, Vec<weaver_types::Payload>) {
         let (near, far) = OrganChannel::pair().expect("dial pair");
         let far = far.into_channel();
         let deltas = self.entered.root.0.join("deltas.ndjson");
+        let directed = self.entered.root.0.join("directed");
         let operator = std::thread::spawn(move || {
-            while !std::fs::read_to_string(&deltas).is_ok_and(|held| held.contains("refed")) {
+            while !std::fs::read_to_string(&deltas).is_ok_and(|asked| asked.contains(held)) {
                 std::thread::sleep(std::time::Duration::from_millis(2));
             }
             let mut answers = Vec::new();
@@ -206,6 +229,7 @@ impl Played {
                     payload: weaver_types::Payload::Directive(directive),
                 })
                 .expect("the directive sends");
+                std::fs::write(&directed, "").expect("the mark is made");
                 match far.recv() {
                     Ok(answer) => answers.push(answer.payload),
                     Err(_) => break,
@@ -284,7 +308,7 @@ fn an_enter_that_plays_on_lands_the_sources_lines_and_waits() {
 #[test]
 fn a_stream_of_another_prompt_refuses_the_enter() {
     let engine_stands = |prompt: &str| {
-        let (named, streams) = streams(prompt, &[3]);
+        let (named, streams) = streams(prompt, &[3], None);
         enter(named, streams).run().spu.is_some()
     };
     assert!(!engine_stands("You are Ada."));
@@ -308,7 +332,7 @@ fn a_certified_feeding_says_what_it_fed_and_then_opens() {
     let kinds: Vec<_> = after.iter().map(|event| &event["kind"]).collect();
     assert_eq!(kinds, ["replay.fed", "refusal"], "{after:?}");
     assert!(after[0].get("turn").is_none(), "{}", after[0]);
-    let (named, _) = streams("You are Karl.", &[3, 4]);
+    let (named, _) = streams("You are Karl.", &[3, 4], None);
     assert_eq!(
         after[0]["payload"],
         serde_json::json!({
@@ -374,7 +398,7 @@ fn a_feeding_that_ends_otherwise_opens_nothing() {
 #[test]
 fn an_unload_ends_the_feeding_and_leaves_no_state() {
     let mut played = playing(&[3, WAITS]);
-    let (fed, answers) = played.feed_under(vec![LifecycleDirective::Observe, leave()]);
+    let (fed, answers) = played.feed_under("refed", vec![LifecycleDirective::Observe, leave()]);
     fed.expect("the leave is carried out");
     let [
         weaver_types::Payload::Answer(LifecycleAnswer::State { state, replay, .. }),
@@ -406,10 +430,13 @@ fn an_unload_ends_the_feeding_and_leaves_no_state() {
 fn a_stop_ends_the_feeding_and_a_save_point_is_out_of_order() {
     let mut played = playing(&[WAITS]);
     let cause = weaver_types::Cause { uid: 7 };
-    let (fed, answers) = played.feed_under(vec![
-        LifecycleDirective::SavePoint { cause },
-        LifecycleDirective::Stop { cause },
-    ]);
+    let (fed, answers) = played.feed_under(
+        "refed",
+        vec![
+            LifecycleDirective::SavePoint { cause },
+            LifecycleDirective::Stop { cause },
+        ],
+    );
     fed.expect("the run stands");
     assert_eq!(
         answers,
@@ -432,7 +459,7 @@ fn a_stop_ends_the_feeding_and_a_save_point_is_out_of_order() {
 #[test]
 fn an_engine_that_is_deaf_or_dead_ends_the_feeding() {
     let mut deaf = playing(&[DEAF]);
-    let (fed, answers) = deaf.feed_under(vec![leave()]);
+    let (fed, answers) = deaf.feed_under("refed", vec![leave()]);
     fed.expect("the leave is carried out");
     assert!(
         matches!(
@@ -454,6 +481,52 @@ fn an_engine_that_is_deaf_or_dead_ends_the_feeding() {
     assert!(dead.of_kind("replay.fed").is_empty());
 }
 
+/// **A cut of the source's is an ask like a re-feed.** A stop or an unload heard
+/// while the last one is answered opens no door and says no `replay.fed`, though
+/// every token had come out again. A fault at one is recorded and leaves the run
+/// shut. An engine that answers none does not hold an unload.
+///
+/// Perturbations: take the walk's close where a stop was heard; end service on a
+/// cut's fault; bound the wait at a re-feed alone, and the last never ends.
+#[test]
+fn a_cut_of_the_source_is_heard_through_and_may_fail() {
+    let cause = weaver_types::Cause { uid: 7 };
+    let mut stopped = cutting(CUT_WAITS);
+    let before = stopped.entered.events().len();
+    let (fed, answers) = stopped.feed_under("flushed", vec![LifecycleDirective::Stop { cause }]);
+    fed.expect("the run stands");
+    assert_eq!(
+        answers,
+        [weaver_types::Payload::Answer(LifecycleAnswer::AtRest)]
+    );
+    assert_eq!(stopped.outcome(), Some(ReplayEnd::Stopped));
+    let after = stopped.entered.events().split_off(before);
+    assert!(after.is_empty(), "no door was tried: {after:?}");
+
+    let mut faulted = cutting(CUT_FAULTS);
+    let before = faulted.entered.events().len();
+    faulted.feed().expect("the run stands");
+    let after = faulted.entered.events().split_off(before);
+    let said: Vec<_> = after.iter().map(|event| &event["kind"]).collect();
+    assert_eq!(said, ["fault"], "{after:?}");
+    assert_eq!(faulted.outcome(), Some(ReplayEnd::Stopped));
+    assert!(faulted.run().spu.is_some());
+
+    let mut deaf = cutting(CUT_DEAF);
+    let (fed, answers) = deaf.feed_under("flushed", vec![leave()]);
+    fed.expect("the leave is carried out");
+    assert!(
+        matches!(
+            answers[..],
+            [weaver_types::Payload::Answer(LifecycleAnswer::Left {
+                forced: true,
+                ..
+            })]
+        ),
+        "{answers:?}"
+    );
+}
+
 /// **The first new turn is numbered after the cut and says what was changed**,
 /// both digests of the line as typed, in one line after its `turn.started`. The
 /// next turn has none. **Where the ask named no digest there is no such line.**
@@ -465,7 +538,7 @@ fn an_engine_that_is_deaf_or_dead_ends_the_feeding() {
 #[test]
 fn the_first_new_turn_says_what_was_changed() {
     for digested in [true, false] {
-        let (mut named, streams) = streams("You are Karl.", &[3, 4]);
+        let (mut named, streams) = streams("You are Karl.", &[3, 4], None);
         if !digested {
             named.go_on.as_mut().unwrap().change.from_sha256 = None;
         }
@@ -512,7 +585,7 @@ fn the_two_streams_are_judged_as_the_enter_names_them() {
         let memfd = super::seeding::memfd_holding(bytes, super::seeding::every_seal());
         judge_replay_memfd(&memfd, named, session)
     };
-    let (named, whole) = streams("You are Karl.", &[3, 4]);
+    let (named, whole) = streams("You are Karl.", &[3, 4], None);
     let held = judge(&named, &whole, "s-1").expect("both judge");
     assert_eq!(held.events.len(), 5);
     let state = String::from_utf8(whole[named.bytes as usize..].to_vec()).unwrap();

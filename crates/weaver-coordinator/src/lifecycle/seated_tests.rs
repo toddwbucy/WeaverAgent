@@ -272,15 +272,32 @@ fn seated_spu_child() {
                     .unwrap(),
                 );
             }
-            Ok(TokenDirective::Flush { .. }) => put(
-                &decode,
-                serde_json::to_vec(&TokenAnswer::Flushed {
+            Ok(TokenDirective::Flush { keep, .. }) => {
+                writeln!(deltas, "{}", serde_json::json!({ "flushed": keep })).unwrap();
+                let mut answer = TokenAnswer::Flushed {
                     resident_before: 80,
                     resident_after: prefix,
                     scale: None,
-                })
-                .unwrap(),
-            ),
+                };
+                match keep {
+                    feed::CUT_FAULTS => {
+                        answer = TokenAnswer::Fault(crate::authorship::harness_report(
+                            weaver_types::FaultCase::DeviceFaultDuringGeneration,
+                            "{\"flush\":true}",
+                        ));
+                    }
+                    feed::CUT_DEAF => continue,
+                    // Answered once the operator's directive stands on its
+                    // channel, which the feeding reads before the engine's.
+                    feed::CUT_WAITS => {
+                        while !root.join("directed").exists() {
+                            std::thread::sleep(std::time::Duration::from_millis(2));
+                        }
+                    }
+                    _ => {}
+                }
+                put(&decode, serde_json::to_vec(&answer).unwrap());
+            }
             _ => {}
         }
     }

@@ -168,7 +168,7 @@ impl Harness {
                 Some(Payload::ReplayFed(fed)),
             );
         }
-        let certified = end == Some(ReplayEnd::Certified) && run.leave.is_none();
+        let certified = end == Some(ReplayEnd::Certified);
         // What `show` answers until the doors stand, and after they did not.
         play_on.standing.outcome = match end {
             Some(ReplayEnd::Certified) | None => Some(ReplayEnd::Stopped),
@@ -230,7 +230,8 @@ struct Feeding<'a> {
     tokens: u64,
     /// How the walk closed, and that as `replay.closed` spells it.
     ended: Option<(ReplayEnd, Box<RawValue>)>,
-    /// The deadline of the engine's answer, once a cancel was sent.
+    /// The deadline of the engine's answer, once an unload or a stop was heard
+    /// while it was owed.
     cancelled: Option<std::time::Instant>,
     /// That deadline passed.
     overdue: bool,
@@ -385,14 +386,14 @@ impl Feeding<'_> {
     }
 
     /// **The engine's next answer**, the operator heard while it is awaited. An
-    /// unload or a stop heard then cancels the re-feed of `turn`, once.
+    /// unload or a stop heard then cancels the re-feed of `turn`, once, and
+    /// bounds the wait. A cut has nothing to cancel, and is bounded alike.
     fn answer(&mut self, turn: Option<&TurnKey>) -> Result<DecodeReply, TurnError> {
         loop {
-            if let Some(turn) = turn
-                && self.interrupted()
-                && self.cancelled.is_none()
-            {
-                self.send(&TokenDirective::Cancel { turn: turn.clone() })?;
+            if self.interrupted() && self.cancelled.is_none() {
+                if let Some(turn) = turn {
+                    self.send(&TokenDirective::Cancel { turn: turn.clone() })?;
+                }
                 self.cancelled = std::time::Instant::now()
                     .checked_add(std::time::Duration::from_millis(CANCEL_BOUND_MS));
             }
@@ -400,6 +401,22 @@ impl Feeding<'_> {
                 return self.decode.recv_reply().map_err(|_| TurnError::ChannelLost);
             }
         }
+    }
+
+    /// The answer to a cut, whose own deadline ends with it.
+    fn cut(&mut self, directive: &TokenDirective) -> Result<DecodeReply, TurnError> {
+        self.send(directive)?;
+        let reply = self.answer(None)?;
+        self.cancelled = None;
+        Ok(reply)
+    }
+
+    /// A fault of the engine's, recorded as a refusal is.
+    fn faulted(&mut self, report: &weaver_types::FaultReport) -> Result<(), TurnError> {
+        self.author
+            .author_fault(self.recorder, Subsystem::SpuDecoder, None, report)
+            .map(|_| ())
+            .map_err(|_| TurnError::ChannelLost)
     }
 
     /// A refusal of the engine's, recorded with no turn, since the turn that it
@@ -443,13 +460,17 @@ impl ReplaySeat for Feeding<'_> {
     }
 
     /// The walk's own lines are a diagnostic record's. Its close is kept, for
-    /// `show` and for `replay.fed`.
+    /// `show` and for `replay.fed`. **One that an unload or a stop met is not a
+    /// close**, even where the last edit had just been answered: such a run
+    /// opens no door and says no `replay.fed`.
     fn author_replay(
         &mut self,
         _: weaver_diagnostic::Kind,
         payload: weaver_diagnostic::Payload,
     ) -> Result<(), TurnError> {
-        if let weaver_diagnostic::Payload::ReplayClosed(closed) = &payload {
+        if let weaver_diagnostic::Payload::ReplayClosed(closed) = &payload
+            && !self.interrupted()
+        {
             let spelled = serde_json::value::to_raw_value(&closed.outcome)
                 .map_err(|_| TurnError::ChannelLost)?;
             let end = serde_json::from_str(spelled.get()).map_err(|_| TurnError::ChannelLost)?;
@@ -518,9 +539,7 @@ impl ReplaySeat for Feeding<'_> {
                 // takes, as after any turn.
                 DecodeReply::Answer(TokenAnswer::Fault(report)) => {
                     self.cancelled = None;
-                    self.author
-                        .author_fault(self.recorder, Subsystem::SpuDecoder, None, &report)
-                        .map_err(|_| TurnError::ChannelLost)?;
+                    self.faulted(&report)?;
                     return Err(TurnError::Faulted {
                         turn: turn.clone(),
                         report,
@@ -548,8 +567,7 @@ impl ReplaySeat for Feeding<'_> {
     }
 
     fn flush(&mut self, keep: u64) -> Result<Option<(u64, u64)>, TurnError> {
-        self.send(&TokenDirective::Flush { keep, scale: None })?;
-        match self.answer(None)? {
+        match self.cut(&TokenDirective::Flush { keep, scale: None })? {
             DecodeReply::Answer(TokenAnswer::Flushed {
                 resident_before,
                 resident_after,
@@ -562,17 +580,18 @@ impl ReplaySeat for Feeding<'_> {
                 let asked = weaver_types::TokenAsk::Flush { keep, scale: None };
                 self.refused(asked, refusal).map(|()| None)
             }
+            // The walk ends as it does at a refusal, with no close.
+            DecodeReply::Answer(TokenAnswer::Fault(report)) => self.faulted(&report).map(|()| None),
             _ => Err(TurnError::ChannelLost),
         }
     }
 
     fn elide(&mut self, from: u64, to: u64) -> Result<Option<(u64, u64)>, TurnError> {
-        self.send(&TokenDirective::Elide {
+        match self.cut(&TokenDirective::Elide {
             from,
             to,
             scale: None,
-        })?;
-        match self.answer(None)? {
+        })? {
             DecodeReply::Answer(TokenAnswer::Elided {
                 resident_before,
                 resident_after,
@@ -589,6 +608,8 @@ impl ReplaySeat for Feeding<'_> {
                 };
                 self.refused(asked, refusal).map(|()| None)
             }
+            // The walk ends as it does at a refusal, with no close.
+            DecodeReply::Answer(TokenAnswer::Fault(report)) => self.faulted(&report).map(|()| None),
             _ => Err(TurnError::ChannelLost),
         }
     }

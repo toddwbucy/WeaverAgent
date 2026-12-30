@@ -4014,11 +4014,11 @@ events, so no `recall` is authored. `show` reads the replay's place from this cr
 |---|---|---|
 | Feeding | Every token came out again | `replay.fed`, then the doors. Serving |
 | Feeding | One did not, or the stream is not what stands here | `replay.fed` with that outcome. Shut |
-| Feeding | The engine refuses or faults | That record alone, under no turn. Shut |
+| Feeding | The engine refuses or faults, at a re-feed or at a cut of the source's | That record alone, under no turn. Shut |
 | Feeding | The engine dies | The death as at any time. Shut, and a leave is forced |
 | Feeding | `Observe` | `Active`, with `replay` at the turns done and no outcome |
-| Feeding | `Leave`, `Stop` | One `Cancel` to the re-feed under way. No `replay.fed`. The leave is then carried out, and a stop is answered `AtRest`. Shut |
-| Feeding | No answer to the `Cancel` in 60 seconds | A leave goes on forced. A stop ends service |
+| Feeding | `Leave`, `Stop` | One `Cancel` to the re-feed under way, and none to a cut. No `replay.fed`, whatever the last answer was. The leave is then carried out, and a stop is answered `AtRest`. Shut |
+| Feeding | No answer of the engine's 60 seconds after that | A leave goes on forced. A stop ends service |
 | Feeding | Any other directive | `OutOfOrder`, or `NotHeld` to one that names a held turn |
 | Doors | One does not stand | Its refusal, recorded as an enter's. Shut |
 | Shut | `Observe`, `Leave` | The outcome, and the leave. No line is served |

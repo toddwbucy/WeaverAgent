@@ -1140,7 +1140,7 @@ from: weaver-trace
 to: trace-turn-close-internally-tagged
 ```
 
-**The kind-to-payload mapping is total, forty-one kinds and thirty-five
+**The kind-to-payload mapping is total, forty-one kinds and thirty-six
 dispositions**, the payload-free case counting as one of them. `refusal` carries
 `Refusal`, spliced, the organ's own account of what it turned away. `session.closed`
 carries `None`, `turn.started` carries `TurnStarted`, and `unload` carries
@@ -1217,7 +1217,8 @@ own variant. The tool bracket's two carry `Deferred`. `recall` carries `RecallAc
 `AdminAct`, spliced, the floor's `AdminActRecord`. `turn.path` carries `TurnPath`,
 `match` carries `Match`, `state.clear` carries `StateClear` and `state.append` carries
 `StateAppend` (below), `conversation.set` carries `ConversationSet`, `state.filtered`
-carries `StateFiltered`, `state.change` and `state.remove` carry `RowWrite`,
+carries `StateFiltered`, `state.change` and `state.remove` carry `RowWrite`, each under
+its own variant,
 `reply.ended` carries `ReplyEnded`, `replay.fed` carries `ReplayFed` and
 `replay.changed` carries `ReplayChanged` (below). Three plus one plus five plus one plus one
 plus two plus six plus two plus two plus one plus one plus one plus one plus one plus
