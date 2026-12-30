@@ -240,6 +240,7 @@ unset TOOLS
 # **The tools the parse registers, in its order**, and those shell-con
 # answers (weaver-types-Spec section 2): crates/weaver-types/src/config.rs's
 # REGISTERED_TOOLS and SHELL_CON_TOOLS, which test_plans.py pins these equal to.
+# `bash` is left out until admin loads an agent that elects it.
 TOOL_NAMES=(sh run_python write_file)
 SHELL_CON_TOOL_NAMES=(run_python write_file)
 # **The schema: template 1 unless all three options name another.**

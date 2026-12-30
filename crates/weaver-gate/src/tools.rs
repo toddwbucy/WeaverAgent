@@ -250,7 +250,7 @@ fn execute_inner(
     containment_deadline: &mut Option<std::time::Instant>,
 ) -> Result<ToolOutcome, ShellEnd> {
     // shell-con's names never reach here ([`execute`]), so a name
-    // that is not the shell's is none of the three.
+    // that is not the shell's is none of the four.
     if execution.name.0 != SHELL_NAME {
         return Ok(ToolOutcome::Refused {
             reason: not_held(&execution.name.0, true, &shell_con::granted()),

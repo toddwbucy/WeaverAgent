@@ -2455,7 +2455,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
 
     def floor_tools(self):
         """The floor's registered tools and shell-con's, read from
-        crates/weaver-types/src/config.rs in their order."""
+        crates/weaver-types/src/config.rs in their order, without `bash`: admin
+        refuses an agent that elects it until its files are laid, so the script
+        makes none."""
         import re as _re
         source = (DEPLOY.parent / "crates" / "weaver-types" / "src" / "config.rs").read_text()
         names = dict(_re.findall(r'^pub const (\w+_TOOL): &str = "([^"]+)";$', source, _re.M))
@@ -2466,7 +2468,8 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             count, body = found[0]
             tools = [names[word.strip()] for word in body.split(",") if word.strip()]
             self.assertEqual(len(tools), int(count), constant)
-            listed.append(tools)
+            self.assertIn("bash", tools)
+            listed.append([tool for tool in tools if tool != "bash"])
         return listed
 
     def test_the_shell_cons_copied_numbers_are_the_floors(self):
@@ -2505,8 +2508,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def test_the_tool_names_are_the_floors(self):
         """**--tools takes the names the parse registers** (weaver-types-Spec
         section 2): the script's two lists equal the floor's REGISTERED_TOOLS
-        and SHELL_CON_TOOLS, in their order. Perturbation: add, drop or reorder a
-        name in either list, or register a fourth tool, and this fails."""
+        and SHELL_CON_TOOLS, in their order, but `bash`. Perturbation: add, drop
+        or reorder a name in either list, or register a fifth tool, and this
+        fails."""
         registered, shell_con = self.floor_tools()
         script = (DEPLOY / "create-agent.sh").read_text().splitlines()
         self.assertEqual([line for line in script if line.startswith(("TOOL_NAMES=", "SHELL_CON_TOOL_NAMES="))],
