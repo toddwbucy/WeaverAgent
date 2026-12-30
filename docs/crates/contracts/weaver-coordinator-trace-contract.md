@@ -280,6 +280,11 @@ classification or ranking as surely as a flush or a verdict, on the precedents o
 `classify.request`, `classify.output` and `score`. A judgment whose kind the closed set
 does not yet carry enters by section 7 with the loop act that makes it.
 
+**A further model's answer, as two kinds of its own.** Under
+`weaver-coordinator-loop-contract` row 19 the harness authors `consult.request` and
+`consult.output` when a consulted generation closes, and no message for it
+(`weaver-trace-Spec` section 3).
+
 **Every ask the loop makes, recorded, and its writes as a kind of their own.** Under
 `weaver-coordinator-loop-contract` the harness authors one `loop.ask` for each ask of a pass
 it answers, on the operator's ruling of 2026-12-02 ("Each ask writes an event with its

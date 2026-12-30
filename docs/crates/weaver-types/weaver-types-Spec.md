@@ -480,7 +480,8 @@ written as no key, so a declaration and a line that name none are the bytes they
 An entry requires `model-binding` and `tunable-values`, and takes no other key. Its
 values mean what the decoder's mean: the context, the token limit and the six sampling
 values. A serving load starts one SPU process for each (`weaver-coordinator-Spec`
-section 3), and nothing asks one yet.
+section 3). The operator's loop asks one by its name (`weaver-coordinator-loop-contract`
+section 2.2).
 
 ```toml
 [spu-instruction.consults.second.model-binding]
@@ -3942,6 +3943,7 @@ pub enum RefusalRecord {
     },
     Classify { refusal: LabelRefusal },
     World { case: WorldRefusal, exchange: ExchangeId },
+    Consult { name: String, asked: TokenAsk, refusal: TokenRefusal },
 }
 
 /// Why a line of the world's was refused before any turn opened.
@@ -4071,6 +4073,10 @@ in two places with no authority named, which this corpus files as a defect.
 The record is not lossless about the ask and does not claim to be: it is
 complete about the ask's identity and about the values that would otherwise
 be lost.
+
+**A consult's refusal is a variant of its own**, `Consult`, on the seam `consult`: it
+names the further model beside the ask and the refusal, so a reader of the decoder's
+refusals never takes one for the decoder's. Its `asked` follows the decode seam's rule.
 
 **Classify carries no ask at all**, which is the same rule at its limit. Its
 directive is the content, `classify.request` holds it under its own kind,

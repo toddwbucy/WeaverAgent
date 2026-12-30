@@ -163,6 +163,10 @@ sampling names, with no election, no permission, no `classify` and no `consults`
 decoder's admit carries no `consults`, so no sampling value of a further model reaches
 an SPU at admit either.
 
+**The harness alone flushes a further model's context**, to nothing but its identity
+prefix, before every ask it makes of it: `Flush` with `keep` 0 and no scale. No loop
+names that model in a `flush`, and no rule of the decoder's context governs it.
+
 **Admit the model.** Opened by the harness during the enter fan-out, carrying the SPU
 instruction admin supplied in the enter directive, the model binding and the readout
 election together. The SPU resolves the binding, reads what the artifact declares
