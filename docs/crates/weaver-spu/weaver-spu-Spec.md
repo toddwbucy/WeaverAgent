@@ -2230,9 +2230,13 @@ it too (`weaver-admin-Spec` section 4) and admin links no organ.
 each served form's text and what Jinja2 writes from it, set as Transformers sets it, for
 a system prompt with a message and for a longer talk, and
 `every_served_form_is_written_in_its_own_characters` holds the row to it. A new form is
-one line and its text. Which turns are not compared is a named limit: a tool call and
-its result, which Qwen's rows write with the call's two members in another order than
-the form does.
+one line and its text. **Two kinds of turn are not compared, and both are named
+limits.** A tool call and its result: Qwen's rows write the call's two members in
+another order than the form does. And an earlier answer that holds a thought: the forms
+of Qwen 3 and of Granite drop the thought when the user speaks again, while the live
+cache keeps what the model drew and a rebuilt turn repeats the cache. Granite's row
+opens with an empty thought, so a model of it seldom meets this. Qwen 3's row leaves the
+thought to the model, so its talks do.
 
 **The header is read a second time beside the weights hash**, and a chat form or any
 other fact that changed between the two refuses `ArtifactUnreadable`, so the record

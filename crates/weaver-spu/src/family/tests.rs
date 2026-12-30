@@ -1900,6 +1900,27 @@ fn every_served_form_is_written_in_its_own_characters() {
     assert!(held >= 26, "the list holds thirteen served lines, {held}");
 }
 
+/// **Named limit: an earlier thought is kept** (Spec section 5). Qwen 3's form
+/// drops the thought of an answer once the user speaks again, and the row
+/// writes the turn as the live cache holds it.
+///
+/// Perturbation: drop a thought from an assistant's turn and this fails, which
+/// is the signal to retire the limit.
+#[test]
+fn limit_an_earlier_thought_is_kept() {
+    let entry = lookup(&FamilyName("qwen3".into())).expect("the registry carries qwen3");
+    let answer = "<think>\nhm\n</think>\n\nA.";
+    let talk = [
+        said(Role::User, "U"),
+        said(Role::Assistant, answer),
+        said(Role::User, "N"),
+    ];
+    let written = (entry.renderer)()
+        .render_identity(&talk)
+        .expect("the talk renders");
+    assert!(written.contains(answer), "{written}");
+}
+
 /// **Every kind judges the chat form, and the refusal names the form**
 /// (TID-3): a kind with one row refuses a form it was not tested with, and
 /// what crosses the seam carries the kind and the sum.
