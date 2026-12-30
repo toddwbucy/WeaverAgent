@@ -387,7 +387,10 @@ before-raise, raised, draining and lowered, the last terminal, per the gate stat
 the lifecycle state table approved by the operator on 2026-10-09, recorded on #1, whose
 text is `weaver-admin-Spec` section 3. Draining is the graceful unload's, between
 `Quiesce` and `Lower` (`weaver-admin-Spec` section 3, the graceful unload, steps 2 to
-5).
+5). **`FilesSave` is taken with no execution open from raised, draining or lowered**,
+where shell-con's grant stands (section 8.2), and is out of order before the raise or
+with no grant. Lowered is terminal for the hook, and the save alone is still served
+there, this process standing until its channel closes.
 
 ```graph
 node: gate-truncation-is-a-fault
@@ -498,6 +501,14 @@ edge: grounds
 from: gate-client-socket-stream
 to: axiom-floor-is-vocabulary-behavior-is-socket
 ```
+
+**The files are laid before the bind.** Where the raise carries shell-con's grant, this
+crate judges the raise's `files`, a SHA-256 or absent for an empty folder, anything else
+refusing `BoundaryUnverified`, and after the grant and descriptor 5 are judged and the
+shell's ruleset is built it has shell-con lay the folder (section 8.2). Only then does it
+bind, so nobody is admitted to an agent whose files are not there
+(`weaver-shell-con-amendment` section 5.1). A lay that fails refuses
+`BoundaryUnverified` with shell-con's word on standard error, with no listener bound.
 
 **The bind takes the path as given and refuses what it finds in the way.**
 The socket is created with the close-on-exec flag in the creating call and
@@ -1342,8 +1353,8 @@ that format forbids.
 - shell-con's execution's watches are section 8.2's and are argued there: the grant
   naming the tool, the raise judging the grant and descriptor 5, the arguments, the
   peer's uid, each kind crossing as shell-con's own object, one cancel line for
-  every call, the room and the inclusive answer bound, and the loss contained before its
-  answer and latched for the load, each with the removal that makes it fail named at
+  every call, the room and the inclusive answer bound, the lay before the bind, the save
+  from each position, and the loss contained before its answer and ending this crate, each with the removal that makes it fail named at
   the clause.
 - The unparseable-line refusal is the coordinator loop's, per its Spec section 6.2 as
   of the turn-half act: no test here parses a client line, and a test that
@@ -1949,12 +1960,9 @@ bounded; the declared maximum is shell-con's to judge (`timeout_refused`).
 
 1. This crate makes the call's `id`, the execution exchange's ordinal as 16 lowercase
    hexadecimal characters, unique within the load, and connects to the grant's socket.
-   A shell-con lost earlier in the load is not dialled (the loss, below). No socket, or a
-   connect refused, answers the call `Errored` `shell_con_unreachable`, and nothing ran.
-   **The connect is bounded**: non-blocking, retried while shell-con's backlog is
-   full, until the call's clock plus the answer's 20 seconds, past which the call
-   answers `shell_con_unreachable` with nothing sent, so a shell-con that never accepts is
-   no hung call and no loss. **Each retry reads the channel**: a cancel or an
+   No socket, or a connect refused, is the loss (below). **The connect is bounded**:
+   non-blocking, retried while shell-con's backlog is full, until the call's clock plus
+   the answer's 20 seconds, past which it too is the loss, with nothing sent. **Each retry reads the channel**: a cancel or an
    interrupt heard before the connect stands ends the call at once, `Killed` by the
    coordinator loop's own cause with no partial, nothing sent and nothing run, for
    either tool, through the same drain as any answer.
@@ -1994,9 +2002,9 @@ could not read an id from, and its `busy`, `stopping`, `request_too_large` and
 `request_late` carry none (contract section 3); each call holds its own connection, so
 the refusal is this call's, and a healthy shell-con that refuses is no loss. **A repeated
 key is out of shape** because a map keeping the last would let a second `id` or `by`
-pass the read. Any other shape is a loss. **This crate's own three words take the same
+pass the read. Any other shape is a loss. **This crate's own two words take the same
 shape**, `{"id":"<the call's id>", "word":"shell_con_lost","detail":"<text>"}` and
-likewise `shell_con_unreachable` and `shell_con_untrusted`, so the record reads every
+likewise `shell_con_untrusted`, so the record reads every
 shell-con word one way. Each keeps to 1,024 bytes as the message counts it, whatever is
 declared: a longer `detail` keeps its start and gains `detail_dropped`, the bytes gone.
 One that still did not fit would answer the call by its word, with a `null` `id` and a
@@ -2015,7 +2023,19 @@ nothing of another's**: a line past the bound, or an object past its room, is a 
 whose reason names it. The judgment is a type with one constructor, so an object of
 shell-con's handed on unjudged does not compile.
 
-**The loss** (contract section 7). shell-con is lost when it closes the connection
+**The lay and the save** (`weaver-gate-shell-con-contract` section 2.3). Each is one
+connection, its `id` the exchange's ordinal as a call's is, with `timeout_ms`
+`FILES_BOUND_MS`, the answer awaited that long and 20 seconds more and read within the
+answer line's bound. Neither is cancelled, and each pass of the wait reads the channel
+for its closure alone, so a coordinator loop that is gone ends the wait and nothing the
+channel holds is consumed. At a lay, `laid` lets the raise go on and `errored` with one
+of the lay's words refuses it. At a save, `saved` crosses as `FilesSaved`'s `saved` and
+`errored` with `store_full`, `store_failed` or `time_out` as its `failed`. Every other
+ending of either is the loss: a peer that is not shell-con's, an answer out of shape or
+past the bound, a `refused`, a word outside those, no answer in the wait, no socket.
+
+**The loss** (contract section 7). shell-con is lost when no socket stands for a dial or a
+connect is refused, when it closes the connection
 before its answer, sends a line past the answer bound, an object past its room or a
 line out of shape, or sends nothing
 until 20 seconds past the call's clock, or past the cancel where one was sent first
@@ -2029,15 +2049,17 @@ until everything shell-con started is gone:
    one file, and shell-con's account does not.
 2. It waits for the cgroup's `cgroup.events` to read `populated 0`, within 10 seconds,
    so the call completes by its deadline, the clock plus the containment bound.
-3. It answers the call `Errored` `shell_con_lost`. The outcome is indeterminate, and the
-   call is never re-run automatically.
-4. It answers every later call of the load `Errored` `shell_con_unreachable`, and writes
-   one line naming the loss to the worker's log. shell-con is not stood again within
-   the load.
+3. It writes one line naming the loss to the worker's log, and answers what is open: a
+   call `Errored` `shell_con_lost`, whose outcome is indeterminate and which is never
+   re-run automatically; a save `failed` `shell_con_lost`; the raise
+   `BoundaryUnverified`.
+4. **It ends**: it writes `{"fault":"shell_con_lost"}` as the last line of its standard
+   error and exits. The folder went with shell-con, and the coordinator loop reads the
+   line as the gate's last word and ends service (`weaver-coordinator-Spec` section 6).
 
 **Where it cannot contain the loss**, its write of `cgroup.kill` failing or the cgroup
 not empty within the 10 seconds, it exits with the call unanswered, as for a shell it
-cannot contain (section 8). The coordinator loop closes the call
+cannot contain (section 8), writing the same last line. The coordinator loop closes the call
 `Killed { by: fault }`, and the worker's kill and wait reach shell-con's cgroup as
 they reach `tools/` (`weaver-admin-Spec` section 6.1).
 
@@ -2062,6 +2084,16 @@ so none needs a delegated scope. Each is confirmed by the removal named:
   where this crate parses them or writes them anew.
 - **The peer's uid**: a peer of another uid answers `shell_con_untrusted`, and the
   stand-in reads no byte. It fails where the comparison is dropped.
+- **The files are laid before the bind**, with a `lay` of the raise's list or of `null`;
+  each of the lay's words refuses the raise with no listener, and a `files` that is no
+  SHA-256 refuses before any dial. These fail where the bind comes first, where a lay's
+  failure is passed over, or where any text is taken as a list.
+- **A save is answered from raised, draining and lowered** and out of order before the
+  raise or with no grant. It fails where one position is dropped.
+- **A save hears its channel close**, and fails where the wait ignores it.
+- **Each loss ends this crate with its last line**: at a call, at a lay and at a save,
+  through the binary, the answer comes first and `{"fault":"shell_con_lost"}` is the last
+  line of standard error. It fails where the exit or the line is dropped.
 - **Each kind crosses as shell-con's own object**: the four kinds' text arrives
   byte for byte, their members' order kept. It fails where the object is re-encoded.
 - **An answer of the room passes and one byte more is a loss**, each kind, at 1,024,
@@ -2083,11 +2115,10 @@ so none needs a delegated scope. Each is confirmed by the removal named:
   loop's cause instead of the line.
 - **The answer bound is inclusive**: a line of exactly the bound is carried, and one
   past it is a loss. It fails where the comparison reads `>=`.
-- **The loss is contained before its answer, and latched**: each way shell-con is
-  lost writes `cgroup.kill` before `shell_con_lost`, and the load's next call answers
-  `shell_con_unreachable` with nothing dialled. A cgroup that does not empty leaves the
-  call unanswered. These fail where the answer precedes the kill, where the latch is
-  dropped, or where an uncontained loss is answered.
+- **The loss is contained before its answer, and ends this crate**: each way shell-con
+  is lost writes `cgroup.kill` before `shell_con_lost`. A cgroup that does not empty
+  leaves the call unanswered. These fail where the answer precedes the kill, where the
+  loss does not end this crate, or where an uncontained loss is answered.
 - **A `refused` with `id` `null` is carried**, each of shell-con's five such words,
   with nothing killed or latched, while `result`, `errored` and `killed` with `null`
   are losses. It fails where the `null` arm is dropped.
@@ -2096,12 +2127,10 @@ so none needs a delegated scope. Each is confirmed by the removal named:
   cases whose acceptable value comes first.
 - **The read hears the channel**: a stand-in streaming whitespace is cancelled and
   answers. It fails where a pass that read bytes skips the channel.
-- **The connect is bounded**: a shell-con whose backlog is full answers
-  `shell_con_unreachable` within the wait, with nothing killed or latched, and fails
-  where the connect blocks. A cancel, an unload or a flow failure heard while it
+- **The connect is bounded**: a shell-con whose backlog is full is lost within the wait,
+  and fails where the connect blocks. A cancel, an unload or a flow failure heard while it
   retries ends the call `Killed` by that cause with no partial, and fails where the
   retry does not read the channel.
 - **A raise with the grant and its cgroup at 5 installs the dial**: through the
-  binary, the raise answers `GateReady` and a `run_python` answers
-  `shell_con_unreachable` in shell-con's shape. It fails where the install is
-  dropped.
+  binary, against a stand-in that answers, the raise answers `GateReady` and a
+  `run_python` carries the stand-in's answer. It fails where the install is dropped.

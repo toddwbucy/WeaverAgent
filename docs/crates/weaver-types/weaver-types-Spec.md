@@ -618,7 +618,7 @@ seconds above zero, refusing `BadValue` naming `lifecycle.drain-bound` or
 `lifecycle.wind-down-bound` otherwise, an unknown key refusing as every table's does.
 Past a declared bound the coordinator loop turns the leave forced, with no `forced_by`,
 the leave's `cause` staying the graceful caller's. Admin's wait for `Left` follows: with
-both declared it is their sum and 150 seconds, and with either absent it has no
+both declared it is their sum and the leave's bound (section 4, `leave_bound_ms`), and with either absent it has no
 deadline, the phase it would cover being unbounded, per `weaver-admin-Spec` section 3's
 bounds. **The bounds cross to the coordinator loop on the enter**: admin alone parses
 the declaration, and the coordinator loop, which times the drain and the wind-down,
@@ -2170,7 +2170,21 @@ pub enum Payload {
     Tool(ToolExecution),
     ToolAnswer(ToolOutcome),
     ToolCancel,
-    ToolInterrupt,
+        ToolInterrupt,
+    FilesSave,
+    FilesSaved(FilesOutcome),
+}
+
+pub enum FilesOutcome {
+    Saved { list: String, files: u64, bytes: u64, skipped: u64 },
+    Failed { word: FilesWord, detail: String },
+}
+
+pub enum FilesWord {
+    StoreFull,
+    StoreFailed,
+    TimeOut,
+    ShellConLost,
 }
 
 pub enum RefusingOrgan {
@@ -2178,6 +2192,17 @@ pub enum RefusingOrgan {
     Gate,
 }
 ```
+
+**The agent's files cross in four places** (`weaver-shell-con-amendment` section 5.1).
+`Raise` carries `files`, the SHA-256 of the list to lay, and omits the member where there
+is none, so a raise without it is byte for byte what it was. `FilesSave` is the
+coordinator loop's ask of the gate, `{"kind":"files_save"}`. `FilesSaved` is its answer,
+`{"kind":"files_saved","body":{...}}`, the body tagged `outcome`, `saved` or `failed`,
+with the words in `snake_case`. `SavePointLeg::Files` names the leg and the word,
+`{"files":{"word":"store_full"}}`, the four other legs unchanged. **`FILES_BOUND_MS`,
+120,000, bounds a lay and a save**, and `leave_bound_ms(files)` is the leave's bound,
+150,000 milliseconds and `FILES_BOUND_MS` more where `files`, the run being granted
+shell-con: one function that the coordinator loop and admin both call.
 
 **`Position` is three, per `weaver-organ-channel` section 1**, which defines a
 message's position in its exchange as open or continue or close. A two-variant
@@ -2418,6 +2443,7 @@ pub enum LifecycleDirective {
         socket: PathBuf,
         shell: Option<ShellGrant>,
         shell_con: Option<ShellConGrant>,
+        files: Option<String>,
     },
     Quiesce,
     Lower,
@@ -3023,8 +3049,9 @@ pub enum GateCause {
 pub enum SavePointLeg {
     Answer,
     Finished,
-    MemberDead,
+        MemberDead,
     Published,
+    Files { word: FilesWord },
 }
 
 pub struct EnterPayload {

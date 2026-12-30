@@ -49,6 +49,9 @@ own amendment.
 operator's approval of 2026-12-29. `weaver-shell-con-amendment` names each clause here
 that changes, and which part changes it.
 
+**Specified, not yet built:** shell-con does not yet answer `lay` or `save`; the gate
+sends them as sections 2 and 3 say.
+
 ## 1. The channel
 
 **A Unix stream socket that shell-con binds and the gate dials** (the planning seat's
@@ -88,7 +91,7 @@ the gate's check mean that the peer is shell-con:
    it can neither remove `shell-con.sock` nor bind a socket of its own there (section 8).
 
 **One connection for each request.** The gate connects, sends one request line, may
-send one cancel line, and reads one answer line. shell-con closes the connection after
+send one cancel line after a `call`, and reads one answer line. shell-con closes the connection after
 the answer. A connection carries no second request. A connect on a Unix socket costs
 microseconds, and a connection for each request means no exchange can stand on a
 connection after its answer.
@@ -171,6 +174,21 @@ section 2). That is the one bound on either, and the tools' text states it
 - **At the clock before the rename,** shell-con removes the temporary and answers
   `killed` `clock`, and the path stands as it was. A write that reached its rename is
   answered with its `result`. A write is not cancelled part way (section 5).
+
+### 2.3 `lay` and `save`
+
+**Two requests beside `call`, neither the model's** (`weaver-shell-con-amendment` section
+5.1). The gate sends them on the coordinator loop's word
+(`weaver-coordinator-gate-contract` section 2), and neither is cancelled:
+
+```json
+{"lay":{"id":"0123456789abcdef","list":"<64 hex>","timeout_ms":120000}}
+{"save":{"id":"0123456789abcdef","timeout_ms":120000}}
+```
+
+`lay` is sent once, at the raise and before any call, with `list` the SHA of the list to
+lay, or `null` for an empty folder. `save` asks that the folder be written to the store.
+`timeout_ms` is `FILES_BOUND_MS` (`weaver-types-Spec` section 3).
 
 ## 3. The answers
 
@@ -289,6 +307,21 @@ session or a double fork included.
 `cgroup.kill` fails, or the cgroup or the two mounts are not empty within those 15
 seconds, shell-con exits with the request unanswered. The gate meets the end of the
 connection and ends shell-con whole (section 7).
+
+**The answers to `lay` and `save`** are one object each:
+
+```json
+{"laid":{"id":"0123456789abcdef","files":812,"bytes":7340032}}
+{"saved":{"id":"0123456789abcdef","list":"<64 hex>","files":812,"bytes":7340032,"skipped":0}}
+{"errored":{"id":"0123456789abcdef","word":"store_full","detail":"..."}}
+```
+
+The words of an `errored` `lay` are `store_full`, `store_failed`, `list_missing`,
+`list_damaged`, `folder_full` and `time_out`; of a `save`, `store_full`, `store_failed`
+and `time_out`. A `call` before the `lay` is refused `not_laid`. Any other word, a
+`refused`, an `id` that is not the request's and an answer of another shape are out of this
+contract's shape, so a loss (section 7). The gate reads each answer within the answer
+line's bound (section 4), and waits for it `FILES_BOUND_MS` and 20 seconds more.
 
 ## 4. The bounds
 
@@ -456,12 +489,15 @@ that fills it must not fill theirs.
 
 ## 7. Failure
 
-**A lost shell-con.** shell-con is lost when any of these happens:
+**A lost shell-con.** shell-con is lost when any of these happens, at a `call`, a `lay`
+or a `save`:
 
+- no socket stands for the first dial, or a connect is refused;
+- at a `lay` or a `save`, the peer is not shell-con's uid;
 - it closes a connection before the answer;
 - it sends an answer line past the answer bound, an object past its room (section 4),
   or a line out of this contract's shape;
-- it sends no answer within the gate's wait (section 5).
+- it sends no answer within the gate's wait (sections 3 and 5).
 
 The request it held may still be running: its processes are in shell-con's cgroup,
 and only its leader carries a parent-death signal. So **the gate answers nothing until
@@ -473,14 +509,17 @@ everything shell-con started is known gone**:
    8.1).
 2. It waits for shell-con's cgroup to read `populated 0`, within 10 seconds, so the
    call completes by its deadline (section 5).
-3. Then it answers the call `errored` `shell_con_lost`. Its outcome is indeterminate: the
-   program may have run part way, or the write may have landed. It is never re-run
-   automatically.
-4. Every later call of the load is answered `errored` `shell_con_unreachable`.
+3. Then it answers what is open: a call `errored` `shell_con_lost`, whose outcome is
+   indeterminate, since the program may have run part way or the write may have landed,
+   and which is never re-run automatically; a save `failed` `shell_con_lost`; the raise
+   `BoundaryUnverified`.
+4. Then it writes `{"fault":"shell_con_lost"}` as the last line of its standard error and
+   exits. The folder is gone with shell-con, so the run ends
+   (`weaver-coordinator-gate-contract` section 2).
 
 **Where the gate cannot contain the loss**, because its write of `cgroup.kill` fails or
 the cgroup is not empty within the bound, the gate exits with the call unanswered, as it
-does for a shell it cannot contain. The coordinator loop closes the call `Killed { by: fault
+does for a shell it cannot contain, and writes the same last line. The coordinator loop closes the call `Killed { by: fault
 }`, and the worker's kill and wait reach shell-con's cgroup as they reach `tools/`
 (`weaver-admin-Spec` section 6.1, in R2).
 
@@ -488,16 +527,14 @@ does for a shell it cannot contain. The coordinator loop closes the call `Killed
 
 | What fails | The gate's answer to the call | shell-con's state |
 | --- | --- | --- |
-| No socket stands, or the connect is refused | `errored` `shell_con_unreachable`; nothing ran | not standing; nothing to clean |
-| The peer is not shell-con's uid | `errored` `shell_con_untrusted`; nothing sent | the gate trusts nothing it said |
+| At a call, the peer is not shell-con's uid | `errored` `shell_con_untrusted`; nothing sent | the gate trusts nothing it said |
 | shell-con answers `refused` or `errored` | that answer, carried | standing |
 | shell-con is lost | `errored` `shell_con_lost`, after the kill above | ended whole for the load |
 
-**What the operator sees when the tool is lost for the load.** The lost call's record
-carries `shell_con_lost`, and every later call's carries `shell_con_unreachable`, so the
-trace shows the tool lost and when. The gate writes one line naming the loss to the
-worker's log. shell-con is not stood again within the load: the next load stands it
-again.
+**What the operator sees when shell-con is lost.** A lost call's record carries
+`shell_con_lost`, and the `fault` of the gate's death carries the gate's last line, so the
+trace shows the loss and when. The gate writes one line naming the loss to the worker's
+log before its last one. The next load stands shell-con again.
 
 **shell-con never answers what it cannot contain** (section 3), and the gate never
 answers a call as a result unless shell-con said `result`.
@@ -767,6 +804,7 @@ sides.
 | R2 | the program exits | the program | R3, then R4 `result` |
 | R2 | the clock | shell-con | R3, then R4 `killed` `clock` |
 | R2 | a cancel line | gate | R3, then R4 `killed` with its `by` |
+| R1 | a `lay` or a `save` (**Specified, not yet built**) | gate | R4, `laid`, `saved` or `errored` |
 | R2 | the gate's end of the connection | gate | R3, then R0 with no answer |
 | R3 | the cgroup or the two mounts are not empty in 15 s, or the kill cannot be written | the kernel | shell-con exits, the request unanswered |
 | R4 | a cancel line | gate | dropped |
@@ -805,7 +843,7 @@ sides.
 | Term | Meaning here |
 | --- | --- |
 | shell-con | `weaver-shell-con`, the process under `weaver-<agent>-shellcon` that answers this seam |
-| a request | one `run_python` or one `write_file`, on one connection |
+| a request | one `run_python`, `write_file`, `lay` or `save`, on one connection |
 | the folder | shell-con's folder in the territory, `/run/work` in its namespace |
 | shell-con's cgroup | the root-owned cgroup admin makes for shell-con, with leaves `serve/` and `request/` |
 | the request's cgroup | `request/`, where a `run_python` runs |
@@ -821,8 +859,8 @@ Each is a child of this act (R2), after this contract is graded:
 
 - `weaver-coordinator-gate-contract` section 2: the agent-opened seam is addressed; the
   execution exchange resolves `run_python` and `write_file` beside `sh`; and `Errored`
-  takes the gate's words `shell_con_unreachable`, `shell_con_untrusted` and
-  `shell_con_lost`, where `shell_con_lost` follows a kill of everything the call started
+takes the gate's words `shell_con_untrusted` and
+`shell_con_lost`, where `shell_con_lost` follows a kill of everything the call started
   and its outcome is indeterminate, never re-run automatically. The completion rule's
   sum is unchanged: a shell-con call's ending fits within it (section 5).
 - `weaver-gate-PRD` section 2: which end binds the agent-opened seam is closed,
