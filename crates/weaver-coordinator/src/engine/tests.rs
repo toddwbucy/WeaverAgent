@@ -9902,6 +9902,26 @@ fn a_consults_answer_is_marked_as_a_decodes() {
     assert_eq!(marks, [Origin::Model, Origin::External]);
 }
 
+/// **A further model that died before its cancel is not the turn's loss**:
+/// the send fails, and its end is found where its answer is read.
+///
+/// Perturbation: answer the failed send as the decoder's, and the turn is
+/// lost.
+#[test]
+fn a_cancel_that_a_dead_further_model_cannot_take_loses_no_turn() {
+    let (further, far) = crate::channel::DecodeChannel::pair().expect("a pair");
+    drop(far);
+    let (cancelled, _) = with_pass(vec![], false, |ports| {
+        let turn = ports.open_pass("x").expect("the pass opens");
+        let cancel = TokenDirective::Cancel { turn: turn.clone() };
+        assert!(further.send_directive(&cancel).is_err(), "nobody hears it");
+        let cancelled = ports.cancel_on(&further, &turn).is_ok();
+        let _ = ports.close_pass(PassEnd::Ended);
+        cancelled
+    });
+    assert!(cancelled);
+}
+
 /// **The widest change crosses the tee in one piece** (`weaver-trace-Spec`
 /// section 11): values and an old row at their bounds and a source for each ask
 /// of a full pass, under the longest run id, into a socket nobody reads, whose
