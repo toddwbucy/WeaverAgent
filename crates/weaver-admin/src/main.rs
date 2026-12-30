@@ -261,6 +261,9 @@ fn main() {
 struct Said {
     answer: LifecycleAnswer,
     after: Vec<u8>,
+    /// Members the answer's object gains beside the floor's, each rendered:
+    /// what `show` says of the agent's files.
+    shown: Vec<(&'static str, String)>,
 }
 
 impl From<LifecycleAnswer> for Said {
@@ -268,6 +271,7 @@ impl From<LifecycleAnswer> for Said {
         Said {
             answer,
             after: Vec::new(),
+            shown: Vec::new(),
         }
     }
 }
@@ -277,7 +281,7 @@ impl From<LifecycleAnswer> for Said {
 /// never takes a cut answer for a whole one.
 fn finish_said(outcome: Result<Said, LifecycleRefusal>) -> ! {
     match outcome {
-        Ok(Said { answer, after }) if !after.is_empty() => {
+        Ok(Said { answer, after, .. }) if !after.is_empty() => {
             match write_said(&mut std::io::stdout().lock(), &answer, &after) {
                 Ok(()) => std::process::exit(0),
                 Err(e) => {
@@ -285,6 +289,10 @@ fn finish_said(outcome: Result<Said, LifecycleRefusal>) -> ! {
                     std::process::exit(surface::EXIT_REFUSED);
                 }
             }
+        }
+        Ok(Said { answer, shown, .. }) if !shown.is_empty() => {
+            say(&render_shown(&answer, &shown));
+            std::process::exit(0);
         }
         Ok(Said { answer, .. }) => finish_command(Ok(answer)),
         Err(refusal) => finish_command(Err(refusal)),
@@ -301,6 +309,18 @@ fn write_said(
     writeln!(out, "{}", surface::render_answer(answer))?;
     out.write_all(after)?;
     out.flush()
+}
+
+/// The answer's object with `shown`'s members after its own.
+fn render_shown(answer: &LifecycleAnswer, shown: &[(&'static str, String)]) -> String {
+    let mut line = surface::render_answer(answer);
+    let end = line.pop();
+    debug_assert_eq!(end, Some('}'), "the floor renders one object");
+    for (name, value) in shown {
+        line.push_str(&format!(",\"{name}\":{value}"));
+    }
+    line.push('}');
+    line
 }
 
 fn finish_command(outcome: Result<LifecycleAnswer, LifecycleRefusal>) -> ! {
@@ -558,6 +578,7 @@ fn dispatch_said(
         surface::Request::Restore(agent) => {
             ("restore", restore(config, &agent, input).map(Said::from))
         }
+        surface::Request::Show(_) => ("show", show_said(config)),
         other => {
             let (verb, outcome) = dispatch_answer(config, other, plan);
             (verb, outcome.map(Said::from))
@@ -984,6 +1005,7 @@ fn read_loop(
             match loop_folder::judge_named(&folder, owner, group, name).map_err(refused)? {
                 None => Ok(Said::from(none())),
                 Some(judged) => Ok(Said {
+                    shown: Vec::new(),
                     answer: LifecycleAnswer::LoopLaid {
                         sha256: judged.election.sha256.clone(),
                         bytes: judged.bytes.len() as u64,
@@ -1018,7 +1040,11 @@ fn read_prompt(config: &ServiceConfig) -> Result<Said, LifecycleRefusal> {
         config.file_owner(),
         save_points::ROOT,
     )?;
-    Ok(Said { answer, after })
+    Ok(Said {
+        answer,
+        after,
+        shown: Vec::new(),
+    })
 }
 
 /// **`list-save-points`**, per Spec section 4: no lock and nothing written,
@@ -2570,6 +2596,11 @@ fn run_load(
             ),
         );
     }
+    if seeding.is_none()
+        && let Some(selected) = selected.as_ref()
+    {
+        say_files_not_laid(config, verb, &inventory.config.tool_set, &selected.line);
+    }
     inventory.lineage = selected.as_ref().map(|selected| selected.lineage.clone());
     // **What the last run did not save lands on what is restored** (Spec
     // section 4), unless a `restore` gave it up. A text seed's run starts from
@@ -4094,6 +4125,80 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
             },
         },
     )
+}
+
+/// `show`'s answer, and beside it what it says of the agent's files.
+fn show_said(config: &ServiceConfig) -> Result<Said, LifecycleRefusal> {
+    let answer = show(config)?;
+    let stands = runs_shell_con(config);
+    let shown = shown_files(config, &answer, stands, || {
+        let identity = inventory::identity_for(&AgentName(config.agent.clone()));
+        let (found, _) = shell_con::look_up(&shell_con::account_name(&identity));
+        found.map(|account| account.uid)
+    });
+    Ok(Said {
+        shown,
+        ..Said::from(answer)
+    })
+}
+
+/// **What `show` says of the agent's files** (Spec section 4): `files`, what
+/// shell-con told of its store, where the agent is loaded with one; and
+/// `files_not_laid`, the list the latest save point names, where the
+/// declaration elects no tool that works with them. Neither refuses `show`.
+fn shown_files(
+    config: &ServiceConfig,
+    answer: &LifecycleAnswer,
+    stands: bool,
+    account: impl FnOnce() -> Option<u32>,
+) -> Vec<(&'static str, String)> {
+    use weaver_types::AgentState;
+    let LifecycleAnswer::State { state, .. } = answer else {
+        return Vec::new();
+    };
+    let mut shown = Vec::new();
+    if stands {
+        if matches!(state, AgentState::Idle | AgentState::Active) {
+            let facts = account()
+                .ok_or_else(|| "has no account to be judged by".to_string())
+                .and_then(|owner| shell_con::read_facts(&config.run_directory(), owner));
+            match facts {
+                Ok(facts) => shown.push(("files", facts)),
+                Err(why) => diag!("weaver-admin: show: shell-con's facts file {why}"),
+            }
+        }
+        return shown;
+    }
+    let declaration = read_declaration_bytes(config).ok();
+    if !declares_shell_con(declaration.as_deref())
+        && let Ok(lines) = manifest_lines(config)
+        && let Some(list) = lines
+            .into_iter()
+            .max_by_key(|line| line.ordinal)
+            .and_then(|line| line.stamp.files)
+    {
+        shown.push(("files_not_laid", format!("\"{list}\"")));
+    }
+    shown
+}
+
+/// **A load says where the agent's files are not laid** (Spec section 4):
+/// the save point it restores names a list, and the declaration elects no
+/// tool that works with them.
+fn say_files_not_laid(
+    config: &ServiceConfig,
+    verb: &'static str,
+    tool_set: &[weaver_types::ToolName],
+    line: &save_points::ManifestLine,
+) {
+    if line.stamp.files.is_some() && shell_con::elected(tool_set).is_empty() {
+        record(
+            config,
+            verb,
+            "the agent has files that are not laid, since its declaration elects no tool that \
+             works with them; its save points keep them",
+        );
+    }
 }
 
 /// The run's constituent pids, every holder of the run lock's description,

@@ -245,6 +245,16 @@ back before it answers, within the rollback's bound `weaver-admin-Spec` section 
 invocation finishes even when its caller disappears**, its outcome recorded in the
 agent's `admin.log`, so a caller that gives up reads the outcome from the next `show`.
 
+**`show` also says two things of the agent's files**, each beside the members above and
+absent where it does not apply (`weaver-gate-shell-con-contract` section 6). Of a loaded
+agent with a shell-con, `files` is what shell-con told of its store at the lay or at its
+last save, whichever came later:
+`{"list":"<64 hex>"|null,"folder":n,"store":n,"limit":n,"room":n}`, counts in bytes,
+`limit` being `store-bytes` and `room` what one more save may add. It is absent where
+shell-con's file of them does not stand in that form. Where the latest save point names a
+list and the declaration elects no tool of shell-con's, `files_not_laid` is that list's
+SHA-256 in lowercase hex, whether the agent is loaded or not.
+
 **Specified, not yet built:** `show` also says how far behind the drive is in writing
 state's changes, on the operator's approval of 2026-12-29 (`weaver-state-Spec` section
 3.1). The answer's member and its form are written in the act that builds it, with the
@@ -985,7 +995,8 @@ and nothing is kept as `ended` in its place. When it ends, one final line:
   or a `lifecycle-refusal` at 1, so a refusal of the root program's travels inside the
   object at exit 1, never as a `refused` line. `stderr` is its standard error, at most
   the first 16 KiB with any byte that is not UTF-8 replaced, `stderr_cut` true where it
-  was longer. Neither is parsed by the service.
+  was longer. Neither is parsed by the service. A `show`'s `answer` so carries `files` and
+  `files_not_laid` (section 3) as the root program printed them.
 - **`{"fault":{"run":"...","verb":"...","detail":"..."}}`** where it ended any other
   way: another exit, a signal, no object, more than one value, past 64 KiB, or not
   UTF-8. Whether it acted is read with the next `show`.

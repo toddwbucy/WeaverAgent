@@ -6899,6 +6899,172 @@ fn an_agent_with_a_tool_of_shell_cons_lands_no_changes() {
     assert_eq!(lands(&[]), Ok(true));
 }
 
+/// **`show` reads shell-con's facts as a stranger's** (contract section 6): a
+/// loaded agent with a shell-con has `files`, rendered anew from the five
+/// members. A link, a FIFO, another owner's file, one over 1 KiB, a member
+/// more, one fewer, one twice or one of another kind leaves `files` out, and
+/// `show` still answers. No `files` without a shell-con, nor of an agent
+/// that is down.
+///
+/// Perturbation: drop any one judgment of `read_facts`, and its case has
+/// `files`; follow the link, and the link's has.
+#[test]
+fn show_reads_the_shell_cons_facts_as_a_strangers() {
+    let fixture = shell_con_fixture("facts");
+    let run_directory = fixture.config.run_directory();
+    let uid = nix::unistd::geteuid().as_raw();
+    let folder = run_directory.join(shell_con::SOCKET_FOLDER);
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join(shell_con::FACTS);
+    let loaded = LifecycleAnswer::State {
+        plan: None,
+        state: weaver_types::AgentState::Idle,
+        load: None,
+        constituents: Vec::new(),
+    };
+    let shown = |owner: u32| shown_files(&fixture.config, &loaded, true, || Some(owner));
+    let list = "a".repeat(64);
+    let good = format!("{{\"list\":\"{list}\",\"folder\":1,\"store\":2,\"limit\":3,\"room\":4}}");
+    std::fs::write(&path, format!("{good}\n")).unwrap();
+    assert_eq!(shown(uid), vec![("files", good.clone())]);
+    let line: serde_json::Value =
+        serde_json::from_str(&render_shown(&loaded, &shown(uid))).unwrap();
+    assert_eq!(line["kind"], "state");
+    assert_eq!(line["files"]["room"], 4);
+    let empty = good.replace(&format!("\"{list}\""), "null");
+    std::fs::write(&path, &empty).unwrap();
+    assert_eq!(shown(uid), vec![("files", empty)]);
+    assert!(shown(uid + 1).is_empty(), "another account's");
+    for (case, bytes) in [
+        ("over 1 KiB", format!("{good}{}", " ".repeat(1024))),
+        ("a member more", good.replace('}', ",\"next\":5}")),
+        ("a member fewer", good.replace(",\"room\":4", "")),
+        ("a member twice", good.replace('}', ",\"room\":4}")),
+        ("a count that is text", good.replace(":4", ":\"4\"")),
+        ("a count below zero", good.replace(":4", ":-4")),
+        ("a short list", good.replace(&list, "abc")),
+        ("another member", good.replace("\"room\"", "\"rooms\"")),
+        ("no object", "[1,2,3,4,5]".to_string()),
+    ] {
+        std::fs::write(&path, bytes).unwrap();
+        assert!(shown(uid).is_empty(), "{case}");
+    }
+    std::fs::remove_file(&path).unwrap();
+    assert!(shown(uid).is_empty(), "no file");
+    let elsewhere = fixture._root.join("elsewhere");
+    std::fs::write(&elsewhere, &good).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &path).unwrap();
+    assert!(shown(uid).is_empty(), "a link");
+    std::fs::remove_file(&path).unwrap();
+    nix::unistd::mkfifo(&path, nix::sys::stat::Mode::from_bits_truncate(0o600)).unwrap();
+    assert!(shown(uid).is_empty(), "a FIFO");
+    std::fs::remove_file(&path).unwrap();
+    std::fs::write(&path, &good).unwrap();
+    let down = LifecycleAnswer::InTransition {
+        constituents: Vec::new(),
+    };
+    assert!(shown_files(&fixture.config, &down, true, || Some(uid)).is_empty());
+}
+
+/// **Files that are not laid are said** (Spec section 4): where the latest
+/// save point names a list and the declaration elects no tool of
+/// shell-con's, `show` has `files_not_laid` with the list's digest and a
+/// load writes its line to `admin.log`. Neither says it where a tool is
+/// elected, where the latest names no list, or where the declaration does
+/// not read.
+///
+/// Perturbation: take any line that names a list rather than the latest, and
+/// the last case has it; drop the tool-set's question, and the elected cases
+/// do.
+#[test]
+fn files_that_are_not_laid_are_said() {
+    use std::os::fd::AsFd;
+    use std::os::unix::fs::PermissionsExt;
+    let mut fixture = shell_con_fixture("not-laid");
+    let (uid, gid) = (
+        nix::unistd::geteuid().as_raw(),
+        nix::unistd::getegid().as_raw(),
+    );
+    let mine = save_points::Owner { uid, gid };
+    TEST_PUBLICATION.with(|cell| cell.set(Some((uid, mine))));
+    let territory = fixture._root.join("territory");
+    fixture.config.territory = territory.clone();
+    fixture.config.access_gid = gid;
+    let declare = |tools: &str| {
+        let path = territory.join("agent.toml");
+        let source = format!(
+            "session = \"s-1\"\ntool-set = [{tools}]\n\
+             [spu-instruction.decoder]\nresidual-readout-election = false\ntunable-values = {{}}\n\
+             [spu-instruction.decoder.model-binding]\nartifact = \"a\"\ndevices = [0]\n\
+             sha256 = \"{}\"\nfile-type = \"bf16\"\n\
+             [gate-instruction.access-rule]\nallowed-uids = [0]\nallowed-gids = []\ndenied-uids = []\n",
+            "0".repeat(64)
+        );
+        std::fs::write(&path, source).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
+    };
+    let down = LifecycleAnswer::State {
+        plan: None,
+        state: weaver_types::AgentState::Unloaded,
+        load: None,
+        constituents: Vec::new(),
+    };
+    let shown = |fixture: &ShellConFixture| shown_files(&fixture.config, &down, false, || None);
+    let room = fixture._root.join("room");
+    std::fs::create_dir_all(&room).unwrap();
+    let publish = |bytes: Vec<u8>| {
+        let digest = save_points::judge(&bytes).unwrap().digest;
+        std::fs::write(room.join(format!("{digest}{}", save_points::SUFFIX)), bytes).unwrap();
+        save_points::publish(
+            save_points::open_directory(&room).unwrap().as_fd(),
+            uid,
+            fixture.config.save_points_fd().unwrap(),
+            (uid, gid),
+            mine,
+            &[],
+        )
+        .expect("publishes")
+        .remove(0)
+    };
+    declare("\"sh\"");
+    assert!(shown(&fixture).is_empty(), "no save point");
+    let list = "b".repeat(64);
+    let line = publish(save_points::tests::save_point_naming(&list, 1));
+    assert_eq!(
+        shown(&fixture),
+        vec![("files_not_laid", format!("\"{list}\""))]
+    );
+    let log = || std::fs::read_to_string(territory.join("admin.log")).unwrap_or_default();
+    let said = "the agent has files that are not laid, since its declaration elects no tool \
+                that works with them; its save points keep them";
+    say_files_not_laid(
+        &fixture.config,
+        "load",
+        &[weaver_types::ToolName("write_file".into())],
+        &line,
+    );
+    assert!(!log().contains(said), "{}", log());
+    say_files_not_laid(&fixture.config, "load", &[], &line);
+    assert_eq!(log().matches(said).count(), 1, "{}", log());
+    declare("\"run_python\"");
+    assert!(shown(&fixture).is_empty(), "a tool is elected");
+    std::fs::write(territory.join("agent.toml"), "not a declaration").unwrap();
+    assert!(shown(&fixture).is_empty(), "the declaration does not read");
+    declare("\"sh\"");
+    // A later save point naming no list: nothing is left unlaid.
+    let line = publish(save_points::tests::save_point(
+        "r-1",
+        2,
+        2,
+        1_759_788_000_000_000_000,
+        b"later",
+    ));
+    assert!(shown(&fixture).is_empty(), "the latest names none");
+    say_files_not_laid(&fixture.config, "load", &[], &line);
+    assert_eq!(log().matches(said).count(), 1, "{}", log());
+    TEST_PUBLICATION.with(|cell| cell.set(None));
+}
+
 /// **The run end removes shell-con's socket folder beside `commands/`**
 /// (Spec section 6, step 1): the helper every run end calls after the
 /// agent's cgroup takes the run directory's `shell-con/` with what shell-con

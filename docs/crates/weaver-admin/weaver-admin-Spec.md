@@ -1840,6 +1840,17 @@ not read refuses the load.
 5.6): the enter's `land_changes` is false for it, so its state goes back to the save
 point its files go back to.
 
+**What an agent's files are to it is said.** Where the save point a load restores names a
+list of files and the declaration elects no tool of shell-con's, the load writes one line
+to `admin.log`: `the agent has files that are not laid, since its declaration elects no
+tool that works with them; its save points keep them`. `show` then has `files_not_laid`
+with that list, the latest line's, loaded or not. Of a loaded agent with a shell-con,
+`show` has `files`, read from the file `files` in the socket folder (section 6). That file
+is shell-con's account's, so it is read as a stranger's: no link followed, a regular file,
+the account's, at most 1 KiB, exactly `list`, `folder`, `store`, `limit` and `room` in
+their kinds. Anything else and `files` is absent, one line goes to standard error, and
+`show` still answers (`weaver-admin-operator-contract` section 3).
+
 **A load lands what the last run did not save, unless a `restore` gave it up**, on the
 operator's approval of 2026-12-29 (`weaver-state-Spec` section 3.1). The state member's
 room holds that run's changes in `changes-<n>`. At a `restore` this crate writes the

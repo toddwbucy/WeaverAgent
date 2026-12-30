@@ -472,6 +472,66 @@ pub fn write_keep(
         .map_err(|e| format!("{} cannot be set to 0640: {e}", path.display()))
 }
 
+/// The name, in the socket folder, of what shell-con tells of its store.
+pub const FACTS: &str = "files";
+/// The most bytes of it that are read.
+const FACTS_BOUND: u64 = 1024;
+
+/// **What shell-con tells of its store**, as `show` carries it (contract
+/// section 6). The file is shell-con's account's, so it is read as a
+/// stranger's: no link followed, no wait on a FIFO, a regular file, the
+/// account's, at most 1 KiB, exactly the five members in their kinds.
+/// Answers the object rendered anew, so no byte of the file passes through.
+pub fn read_facts(run_directory: &Path, owner: u32) -> Result<String, String> {
+    use std::io::Read;
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt};
+    let path = run_directory.join(SOCKET_FOLDER).join(FACTS);
+    let file = std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(nix::libc::O_NOFOLLOW | nix::libc::O_NONBLOCK)
+        .open(&path)
+        .map_err(|e| format!("does not open: {e}"))?;
+    let metadata = file.metadata().map_err(|e| format!("does not stat: {e}"))?;
+    if !metadata.is_file() || metadata.uid() != owner {
+        return Err("is not a regular file of shell-con's account".into());
+    }
+    let mut bytes = Vec::new();
+    file.take(FACTS_BOUND + 1)
+        .read_to_end(&mut bytes)
+        .map_err(|e| format!("does not read: {e}"))?;
+    if bytes.len() as u64 > FACTS_BOUND {
+        return Err(format!("is over {FACTS_BOUND} bytes"));
+    }
+    let shape = || "is not the five members in their kinds".to_string();
+    let value: serde_json::Value = serde_json::from_slice(&bytes).map_err(|_| shape())?;
+    // No value of the five holds a colon, so a member named twice is seen.
+    let members = bytes.iter().filter(|byte| **byte == b':').count();
+    let object = value
+        .as_object()
+        .filter(|object| object.len() == 5 && members == 5)
+        .ok_or_else(shape)?;
+    let count = |name: &str| object.get(name).and_then(|v| v.as_u64()).ok_or_else(shape);
+    let list = match object.get("list") {
+        Some(serde_json::Value::Null) => "null".to_string(),
+        Some(serde_json::Value::String(list))
+            if list.len() == 64
+                && list
+                    .bytes()
+                    .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b)) =>
+        {
+            format!("\"{list}\"")
+        }
+        _ => return Err(shape()),
+    };
+    Ok(format!(
+        "{{\"list\":{list},\"folder\":{},\"store\":{},\"limit\":{},\"room\":{}}}",
+        count("folder")?,
+        count("store")?,
+        count("limit")?,
+        count("room")?
+    ))
+}
+
 /// **The run end's removal of the run directory's `shell-con/`** where it
 /// stands (Spec section 6), an absent one read as removed.
 pub fn remove_socket_folder(run_directory: &Path) -> std::io::Result<()> {
