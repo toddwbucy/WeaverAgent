@@ -1440,6 +1440,7 @@ fn unread_config() -> ServiceConfig {
         models_root: Ok(None),
         required: None,
         driver_folder: "/nonexistent/driver".into(),
+        bus: "/nonexistent/bus".into(),
         territory: PathBuf::from("/nonexistent/territory"),
         territory_fd: None,
         save_points: None,
@@ -9168,6 +9169,7 @@ fn the_required_list_and_the_drivers_folder_are_read() {
     let config = read().unwrap();
     assert_eq!(config.required, None);
     assert_eq!(config.driver_folder, PathBuf::from("/proc/driver/nvidia"));
+    assert_eq!(config.bus, PathBuf::from("/sys/bus/pci/devices"));
     let file = root.join("required-at-load");
     std::fs::write(&file, "").unwrap();
     assert_eq!(read().unwrap().required, Some(ready::Disks::default()));
@@ -9307,14 +9309,18 @@ fn a_start_asks_for_the_card_and_validate_for_the_disk_alone() {
     );
     assert_eq!(said(&config), 2);
 
+    // The bus is there and holds no card, so the card is what is missing.
     config.required = Some(ready::Disks::default());
+    config.bus = base.join("bus");
+    std::fs::create_dir_all(&config.bus).unwrap();
+    assert_eq!(validated(&config), None);
+    let no_card = missing(weaver_types::NotReadyPart::Card, Some((1, 0)));
+    assert_eq!(loaded(&config), no_card);
+
     std::fs::create_dir_all(&config.driver_folder).unwrap();
     std::fs::write(config.driver_folder.join("version"), "").unwrap();
     assert_eq!(validated(&config), None);
-    assert_eq!(
-        loaded(&config),
-        missing(weaver_types::NotReadyPart::Card, Some((1, 0)))
-    );
+    assert_eq!(loaded(&config), no_card);
     assert_eq!(said(&config), 2);
 
     std::fs::remove_file(config.driver_folder.join("version")).unwrap();

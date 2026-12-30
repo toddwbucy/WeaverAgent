@@ -136,6 +136,8 @@ struct ServiceConfig {
     /// The driver's folder, `/proc/driver/nvidia` unless the root's
     /// `driver-folder` names another.
     driver_folder: PathBuf,
+    /// The devices on the machine's bus, always [`ready::BUS`] outside a test.
+    bus: PathBuf,
     /// **The agent's territory**, root-owned, canonical as judged, per
     /// section 9 on the operator's ruling of 2026-10-07 on #1: it holds
     /// `agent.toml`, the prompt draft, `admin.log`, `worker.log`,
@@ -2619,11 +2621,7 @@ fn run_load_of(
     // run starts no model, so it asks for none of it.
     if seeding.is_none() {
         judge_models_disk(config, verb)?;
-        ready::judge_cards(
-            &inventory.config,
-            &config.driver_folder,
-            ready::BUS.as_ref(),
-        )?;
+        ready::judge_cards(&inventory.config, &config.driver_folder, &config.bus)?;
     }
     // **The prompt is judged again on the inventory taken under the run
     // lock** (#743, Spec section 4, step 2), before the room is touched or
@@ -6421,6 +6419,7 @@ fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<Servi
         required,
         driver_folder: optional_path("driver-folder")?
             .unwrap_or_else(|| PathBuf::from(ready::DRIVER_FOLDER)),
+        bus: PathBuf::from(ready::BUS),
         territory: path("territory")?,
         territory_fd: None,
         save_points: None,
