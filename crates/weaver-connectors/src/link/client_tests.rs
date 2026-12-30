@@ -610,6 +610,10 @@ fn small(id: u64) -> FromClient {
 /// A connection to a peer that reads only when the test does. Its cadence
 /// is far past [`SOON`], so whatever ends within `SOON` did not end on it.
 async fn quiet_peer() -> (Connection, LineReader<impl AsyncRead + Unpin>, impl Sized) {
+    peer_with(60).await
+}
+
+async fn peer_with(cadence: u64) -> (Connection, LineReader<impl AsyncRead + Unpin>, impl Sized) {
     let server = FakeServer::start().await;
     let link = Link::new(server.link(Plane::Admin)).unwrap();
     let hello = FromClient::Hello {
@@ -622,8 +626,10 @@ async fn quiet_peer() -> (Connection, LineReader<impl AsyncRead + Unpin>, impl S
         uid: None,
         capabilities: None,
     };
-    let ((reader, write), attempt) =
-        tokio::join!(server.admit_with(60, Some(64 * 1024)), link.connect(hello));
+    let ((reader, write), attempt) = tokio::join!(
+        server.admit_with(cadence, Some(64 * 1024)),
+        link.connect(hello)
+    );
     let Connect::Admitted(conn) = attempt else {
         panic!("admitted by the fake server");
     };
@@ -643,6 +649,7 @@ async fn taken(reader: &mut LineReader<impl AsyncRead + Unpin>, count: usize) ->
                 FromClient::Event { event, .. } => format!("event {}", event.seq),
                 FromClient::Turn { id, .. } => format!("turn {id}"),
                 FromClient::Entry { .. } => "entry".to_owned(),
+                FromClient::FeedInstance { .. } => "instance".to_owned(),
                 other => panic!("an unlooked-for frame: {other:?}"),
             });
         }
@@ -748,6 +755,40 @@ async fn a_large_send_waiting_for_the_permit_ends_with_the_writer() {
         .expect("the waiting send ends when the writer is aborted");
     assert!(sent.is_err());
     assert!(beside.permit_closed());
+}
+
+/// **A large send waits past the cadence for its turn while the writer goes
+/// on**: two writes stand before it, each inside the cadence and the two
+/// together past it, and the connection lives.
+///
+/// Perturbation: hold the wait for the permit to the cadence.
+#[tokio::test]
+async fn a_large_sends_turn_may_come_after_the_cadence() {
+    const CADENCE: u64 = 4;
+    let (conn, mut reader, _write) = peer_with(CADENCE).await;
+    // A long frame of a kind that takes no permit.
+    let long = FromClient::FeedInstance {
+        instance: "A".repeat(LARGE),
+    };
+    conn.send(long).await.unwrap();
+    conn.send(part(2)).await.unwrap();
+    let asked = tokio::time::Instant::now();
+    let slow = async {
+        let mut names = Vec::new();
+        for _ in 0..2 {
+            tokio::time::sleep(Duration::from_secs(CADENCE) * 3 / 5).await;
+            names.append(&mut taken(&mut reader, 1).await);
+        }
+        (names, reader)
+    };
+    let send = async {
+        let sent = conn.send(part(3)).await;
+        (sent, asked.elapsed())
+    };
+    let ((sent, waited), (names, _reader)) = tokio::join!(send, slow);
+    sent.expect("the writer went on writing");
+    assert!(waited > Duration::from_secs(CADENCE), "{waited:?}");
+    assert_eq!(names, ["instance", "feed 2"]);
 }
 
 /// **Small frames are queued while a large one waits**: the gate plane's

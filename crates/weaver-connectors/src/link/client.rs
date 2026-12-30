@@ -981,18 +981,25 @@ impl FrameSender {
     /// Queue a frame, waiting for room, a large one for the permit first.
     /// It fails once the writer has ended. The frame is not handed back.
     pub async fn send(&self, frame: FromClient) -> Result<(), SendError<()>> {
+        let queued = self.admit(frame).await?;
+        self.queue(queued).await
+    }
+
+    /// The frame with the permit it needs. **The wait has no bound of its
+    /// own**: the writer holds each write to the cadence, and its end closes
+    /// the permit.
+    async fn admit(&self, frame: FromClient) -> Result<Queued, SendError<()>> {
         let permit = if is_large(&frame) {
-            match self.large.clone().acquire_owned().await {
-                Ok(permit) => Some(permit),
-                Err(_) => return Err(SendError(())),
-            }
+            let taken = self.large.clone().acquire_owned().await;
+            Some(taken.map_err(|_| SendError(()))?)
         } else {
             None
         };
-        self.queue
-            .send(Queued { frame, permit })
-            .await
-            .map_err(|_| SendError(()))
+        Ok(Queued { frame, permit })
+    }
+
+    async fn queue(&self, queued: Queued) -> Result<(), SendError<()>> {
+        self.queue.send(queued).await.map_err(|_| SendError(()))
     }
 
     /// As [`FrameSender::send`] without waiting: a large frame is refused as
@@ -1258,13 +1265,17 @@ impl Connection {
         self.tx.clone()
     }
 
-    /// Queue a frame for the server, bounded by the cadence, the wait for a
-    /// large frame's permit included.
+    /// Queue a frame for the server, its wait for room bounded by the cadence.
+    /// A large one waits for its turn first, for as long as the writer goes on
+    /// writing.
     pub async fn send(&self, frame: FromClient) -> Result<(), String> {
         let Some(tx) = &self.tx else {
             return Err("the connection is closing".to_owned());
         };
-        match tokio::time::timeout(self.cadence, tx.send(frame)).await {
+        let Ok(queued) = tx.admit(frame).await else {
+            return Err(self.lost());
+        };
+        match tokio::time::timeout(self.cadence, tx.queue(queued)).await {
             Ok(Ok(())) => Ok(()),
             Ok(Err(_)) => Err(self.lost()),
             Err(_) => Err(format!(
