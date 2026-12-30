@@ -17158,11 +17158,15 @@ class SelinuxModuleTests(unittest.TestCase):
         `Domain::<child>` that a program's source names, from the domain that
         program runs in, is one `weaver_start`, every `weaver_start` is a start
         that the code names, and no rule beside them lets a program change its
-        domain. Perturbation: drop the runner's `weaver_start`, or add one
-        that no program names."""
+        domain. **The shell alone is entered another way** (#997): its child
+        changes its own domain, so the gate alone may do that, into that
+        domain alone, and no exec of the gate's changes one. Perturbations:
+        drop the runner's `weaver_start`, or add one that no program names;
+        give the gate's `weaver_start` of the shell back; let the gate, or
+        another program, change itself into a second domain."""
         crates = DEPLOY.parent / "crates"
         kinds = dict(re.findall(r'Domain::(\w+) => "(\w+)"', (crates / "weaver-types/src/domain.rs").read_text()))
-        named = set()
+        named, changed = set(), set()
         for crate, parent in (("weaver-admin", "weaver_admin_t"), ("weaver-coordinator", "weaver_agent_t"),
                               ("weaver-gate", "weaver_gate_t"), ("weaver-runner", "weaver_runner_t"),
                               ("weaver-state", "weaver_state_t"), ("weaver-spu", "weaver_spu_t")):
@@ -17171,12 +17175,17 @@ class SelinuxModuleTests(unittest.TestCase):
                 # The runner has a `Domain` of its own, which is Landlock's.
                 if "tests" in source.name or "tests" in source.parts or "weaver_types::domain" not in text:
                     continue
-                named |= {(parent, kinds[k]) for k in re.findall(r"\bDomain::([A-Z]\w+)", text)}
+                own = set(re.findall(r"\bchange_to\([\w:]*\bDomain::([A-Z]\w+)\)", text))
+                changed |= {(parent, kinds[k]) for k in own}
+                named |= {(parent, kinds[k]) for k in set(re.findall(r"\bDomain::([A-Z]\w+)", text)) - own}
         rules = [line for line in self.te().splitlines() if not line.startswith("#")]
         started = {(m[1], m[2]) for r in rules if (m := re.match(r"weaver_start\((\w+), \w+, (\w+)\)$", r))}
         self.assertEqual([r for r in rules if r.startswith("allow") and "transition" in r], [])
         self.assertEqual(started, named)
-        self.assertGreaterEqual(len(named), 8, named)
+        self.assertGreaterEqual(len(named), 7, named)
+        self.assertEqual(changed, {("weaver_gate_t", "weaver_shell_t")})
+        self.assertEqual([r for r in rules if "dyntrans" in r or "setcurrent" in r],
+                         ["domain_dyntrans_type(weaver_gate_t)", "dyntrans_pattern(weaver_gate_t, weaver_shell_t)"])
 
     def test_admin_may_read_every_process_of_the_agents_scope(self):
         """**Admin may read the open files of each domain that stands in the

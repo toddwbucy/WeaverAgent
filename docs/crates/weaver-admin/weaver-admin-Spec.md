@@ -4895,7 +4895,7 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
   runs an instruction of its own outside the agent's cgroup, and every fork after
   inherits its parent's cgroup.
 - **Each shell's child moves itself into `tools/` before its exec** (`weaver-gate-Spec`
-  section 8): in its `pre_exec`, with its parent-death signal set, it writes `0` to
+  section 8): in its `pre_exec`, before anything else, it writes `0` to
   `tools/cgroup.procs`, opened by `openat` beneath a descriptor of `tools/` the worker
   opens once at the enter and hands the gate at its fork, at descriptor 4
   (`weaver-coordinator-Spec` section 2.2), never re-resolved by path. A worker that cannot
@@ -4903,11 +4903,11 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
   until the move, and the gate's spawn returns only once the child has exec'd, so no
   instant exists in which a tool's instruction runs outside `tools/`, or in which the
   gate or the worker could kill `tools/` and read it empty with the child still outside.
-  A gate that dies before the child's exec takes the child with it, by the parent-death
-  signal. The kernel clears that signal at the exec, which changes the SELinux domain, so
-  a gate that dies later leaves the shell to the worker, which kills `tools/` whole when
-  it reads the gate's death. Where the worker dies with the gate, the shell stands in
-  `tools/` until an `unload`, and no load begins beside it.
+  A gate that dies takes the shell with it, by the parent-death signal, which the shell's
+  child arms once it runs in the shell's SELinux domain (section 12.3). What the shell
+  started itself has no such signal, and the worker kills `tools/` whole when it reads
+  the gate's death. Where the worker dies with the gate, what the shell started may stand
+  in `tools/` until an `unload`, and no load begins beside it.
 
 **Who does what, and when.**
 
@@ -7049,8 +7049,25 @@ is wanted.
 | --- | --- |
 | admin, run as root | the worker, the state member at a load and at an install, the runner, the gate-con command |
 | the worker | the model's program, the classifier, the gate, the loop's launcher |
-| the gate | the shell |
+| the gate | the shell, whose child enters the domain by itself (below) |
 | the runner | Python |
+
+**The shell's child enters its domain before its exec** (#997). A parent-death signal
+does not live through an exec that changes the domain, and busybox cannot arm it again,
+so a shell outlived a worker that was killed hard. The gate builds the name before the
+fork. The child writes it into its own `/proc/thread-self/attr/current`, then arms the
+signal, asks whether the gate still stands, lays its walls, and executes busybox, which
+changes no domain. One function of the floor builds the change, and it is there for any
+later parent whose program cannot arm the signal. A change that the kernel refuses ends
+the child before its exec, and the refusal names the two rules: `allow weaver_gate_t
+self:process setcurrent` and `allow weaver_gate_t weaver_shell_t:process dyntransition`.
+The gate alone holds them, for that domain alone.
+
+**What this gives up:** SELinux no longer proves that only busybox enters the shell's
+domain, since the gate's own code may enter it. By the policy, the shell's domain may do
+four things that the gate's may not: execute busybox, use the descriptors and the pipes
+that the gate hands it, search and link the gate's keyring, and tell the gate that it
+ended. So a gate that is broken wins nothing by entering it.
 
 Three starts are not in the table, since none sets `no_new_privs`: systemd's of the
 admin service, the service's of sudo, and sudo's of admin. The policy alone changes
