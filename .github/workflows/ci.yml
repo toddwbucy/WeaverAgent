@@ -7,8 +7,9 @@
 #     toolkit stand here.
 #   - Every test marked `#[ignore]`: the instruments that ask for a model, a card,
 #     real root or a live system, as their own lines say.
-#   - Two tests of weaver-shell-con's start, while the image's kernel has a Landlock
-#     ABI below 9: shell-con refuses such a kernel, and they test what comes after.
+#   - Three tests of weaver-shell-con, two of its start and one of its real domains,
+#     while the image's kernel has a Landlock ABI below 9: shell-con refuses such a
+#     kernel, and they test what comes after.
 #     The step prints the ABI it finds, and runs them from 9 on.
 name: ci
 
@@ -119,7 +120,8 @@ jobs:
           skip=()
           if [ "$abi" -lt 9 ]; then
             skip=(--skip the_first_steps_refuse_with_their_words
-                  --skip a_refusal_writes_its_word_and_its_line_and_exits_two)
+                  --skip a_refusal_writes_its_word_and_its_line_and_exits_two
+                  --skip a_requests_domain_grants_nothing_beneath_the_store_or_the_sockets_folder)
             echo "left out below ABI 9: ${skip[*]}"
           fi
           # A step starts with SIGPIPE ignored, which no terminal does.
