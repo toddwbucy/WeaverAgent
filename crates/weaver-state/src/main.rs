@@ -344,6 +344,7 @@ fn member_entry(
                 Ok(()) => Restored::Lineage {
                     digest: save_point.digest(),
                     stamp: save_point.stamp.clone(),
+                    files: save_point.files.clone(),
                 },
                 Err(reason) => {
                     eprintln!(
@@ -1006,7 +1007,7 @@ fn answer_frame(
         // the bound answers nothing and leaves no part**, on the operator's
         // ruling of 2026-10-08 that both readers enforce it. An empty store has no
         // position and its stamp names no run and sequence zero.
-        Ask::Snapshot { ordinal } => {
+        Ask::Snapshot { ordinal, files } => {
             // **No save point under a schema that did not stand**: its
             // stamp would name a laid file whose tables the holdings lack.
             // The `restored` ask every run makes already stops the load or
@@ -1041,8 +1042,13 @@ fn answer_frame(
                 });
             let schema = custody.store.schema()?;
             let image = custody.store.image()?;
-            let save_point =
-                SavePoint::take(stamp.clone(), &schema, custody.schema_file, None, image);
+            let save_point = SavePoint::take(
+                stamp.clone(),
+                &schema,
+                custody.schema_file,
+                files.clone(),
+                image,
+            );
             // **Written as a part, the finished name given on the
             // acknowledgement alone**, per `weaver-state-Spec` section 3 on
             // the operator's ruling of 2026-10-06 on #1 (A3.0 item 4): the
@@ -1070,6 +1076,7 @@ fn answer_frame(
                     name,
                     stamp,
                     digest,
+                    files: files.clone(),
                 },
                 *ordinal,
             ))

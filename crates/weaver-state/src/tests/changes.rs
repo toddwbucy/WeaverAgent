@@ -230,7 +230,14 @@ fn tool_lines() -> Vec<String> {
 
 /// Takes a save point, acknowledges it and answers its digest.
 fn save(custody: &mut Custody<'_>, ordinal: u64) -> String {
-    answer_frame(&Ask::Snapshot { ordinal }, custody).expect("a snapshot");
+    answer_frame(
+        &Ask::Snapshot {
+            ordinal,
+            files: None,
+        },
+        custody,
+    )
+    .expect("a snapshot");
     acknowledge(custody, ordinal)
 }
 
@@ -258,6 +265,7 @@ fn lineage(held: &SavePoint) -> Restored {
     Restored::Lineage {
         digest: held.digest(),
         stamp: held.stamp.clone(),
+        files: held.files.clone(),
     }
 }
 
@@ -398,7 +406,14 @@ fn a_save_point_begins_a_new_file_and_an_unload_leaves_none() {
     let mut run = custody(&mut store, &room, Restored::Empty);
     stand_changes(&mut run, SERVING);
     drain(&mut run, &turn("r-1", 1, 1));
-    answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut run).expect("a snapshot");
+    answer_frame(
+        &Ask::Snapshot {
+            ordinal: 1,
+            files: None,
+        },
+        &mut run,
+    )
+    .expect("a snapshot");
     assert_eq!(files(&scratch), ["changes-1"], "not before it is proved");
     let wrong = Ask::Acknowledge {
         ordinal: 1,
@@ -411,7 +426,14 @@ fn a_save_point_begins_a_new_file_and_an_unload_leaves_none() {
         "an unfinished one costs nothing"
     );
 
-    answer_frame(&Ask::Snapshot { ordinal: 2 }, &mut run).expect("a snapshot");
+    answer_frame(
+        &Ask::Snapshot {
+            ordinal: 2,
+            files: None,
+        },
+        &mut run,
+    )
+    .expect("a snapshot");
     drain(&mut run, &turn("r-1", 2, 4));
     let digest = acknowledge(&mut run, 2);
     assert_eq!(files(&scratch), ["changes-2"]);
@@ -508,6 +530,7 @@ fn a_file_that_follows_another_lands_nothing_and_an_install_writes_none() {
             sequence: 1,
             turn: 1,
         },
+        files: None,
     };
     let mut stranger = custody(&mut store, &room, other);
     stand_changes(&mut stranger, SERVING);
@@ -556,7 +579,14 @@ fn a_file_that_cannot_be_landed_refuses_the_load() {
                 && answer.contains(why),
             "{answer}"
         );
-        answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut load).expect_err("no save point");
+        answer_frame(
+            &Ask::Snapshot {
+                ordinal: 1,
+                files: None,
+            },
+            &mut load,
+        )
+        .expect_err("no save point");
         assert!(load.keeping.is_none());
     };
     refused(&mut one_rule_store(), "damaged");
@@ -650,7 +680,14 @@ fn a_save_point_that_reads_back_differently_is_not_finished() {
     let mut run = custody(&mut store, &room, Restored::Empty);
     stand_changes(&mut run, SERVING);
     drain(&mut run, &turn("r-1", 1, 1));
-    answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut run).expect("a snapshot");
+    answer_frame(
+        &Ask::Snapshot {
+            ordinal: 1,
+            files: None,
+        },
+        &mut run,
+    )
+    .expect("a snapshot");
     let pending = run.pending.as_ref().expect("a part");
     let (name, digest) = (pending.name.clone(), pending.digest.clone());
     let part = scratch.0.join(format!(".part-{name}"));

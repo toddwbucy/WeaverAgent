@@ -652,6 +652,11 @@ struct Run {
     /// state, the identity answer carrying the newest run's turnless
     /// `message.system` events alone.
     held_prompt: Vec<String>,
+    /// **The list of the agent's files that go with the run's state**
+    /// (`weaver-shell-con-amendment` section 5.2): the one the load's
+    /// `restored` answer named, none where the member stood empty. Every
+    /// save point of the run names it, in a run without a gate too.
+    files: Option<String>,
     /// **The entries a state-form seed wrote and read back**, their digest
     /// and count as the enter named them, set only once the last read
     /// answered (`weaver-coordinator-Spec` section 6.1), for the report's
@@ -3535,6 +3540,9 @@ impl Coordinator {
                 LifecycleRefusal::DescriptorsUnusable,
             ));
         }
+        // The list of the agent's files that the restored save point names,
+        // for the run to hold.
+        let mut files = None;
         if !diagnostic {
             let answered = match (state_member, state_seam.as_mut()) {
                 (false, None) if payload.restore.is_some() => {
@@ -3550,6 +3558,9 @@ impl Coordinator {
                 }
                 (_, Some(seam)) => Some(seam.ask_restored()),
             };
+            if let Some(Some(crate::state::RestoredAnswer::Lineage(stamp))) = &answered {
+                files = stamp.files.clone();
+            }
             if let Some(answered) = answered
                 && let Err(why) = restored_agrees(answered.as_ref(), payload.restore.as_ref())
             {
@@ -3674,6 +3685,7 @@ impl Coordinator {
             session,
             seated: false,
             held_prompt: Vec::new(),
+            files,
             seeded_entries: None,
             turn_context: payload.turn_context,
             operator: payload.operator,
@@ -6605,7 +6617,7 @@ fn take_save_point(
     {
         return Err(weaver_types::SavePointLeg::MemberDead);
     }
-    let taken = seam.ask_snapshot()?;
+    let taken = seam.ask_snapshot(run.files.as_deref())?;
     let position = run
         .author
         .author(

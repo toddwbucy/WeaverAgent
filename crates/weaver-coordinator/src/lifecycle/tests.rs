@@ -196,6 +196,7 @@ fn the_restored_answer_agrees_in_four_members() {
             run: run.into(),
             sequence,
             turn,
+            files: None,
         })
     };
     let named = lineage("ab", "r-a", 41, 7);
@@ -367,6 +368,7 @@ fn entered_run_on(
             session,
             seated: false,
             held_prompt: Vec::new(),
+            files: None,
             seeded_entries: None,
             run: weaver_types::RunId("r-1".into()),
             spu: Some(SpuChannels {
@@ -2646,17 +2648,20 @@ fn enter_against_a_member_filtering(
                 restored_answer
             } else if line.starts_with(r#"{"ask":{"snapshot""#) {
                 // The answer echoes the ask's ordinal (Codex on #94,
-                // round 10).
-                let ordinal = serde_json::from_str::<serde_json::Value>(&line)
+                // round 10) and gives its list back.
+                let asked = serde_json::from_str::<serde_json::Value>(&line)
                     .ok()
-                    .and_then(|v| v["ask"]["snapshot"]["ask"].as_u64())
-                    .expect("the snapshot ask carries its ordinal");
+                    .map(|v| v["ask"]["snapshot"].clone())
+                    .expect("the snapshot ask reads");
                 echoed = format!(
                     concat!(
                         r#"{{"answer":{{"snapshot":{{"ask":{},"save-point":"ab.save-point","run":"r-0","#,
-                        r#""sequence":5,"turn":1,"digest":"ab"}}}}}}"#
+                        r#""sequence":5,"turn":1,"digest":"ab","files":{}}}}}}}"#
                     ),
-                    ordinal
+                    asked["ask"]
+                        .as_u64()
+                        .expect("the snapshot ask carries its ordinal"),
+                    asked["files"]
                 );
                 echoed.as_str()
             } else if line.starts_with(r#"{"acknowledge":{"snapshot""#) {
@@ -3257,11 +3262,11 @@ fn a_restored_disagreement_refuses_before_the_load() {
         ),
         (EMPTY_RESTORED, "an empty answer under a lineage"),
         (
-            r#"{"answer":{"restored":{"lineage":{"digest":"zz","run":"r-0","sequence":5,"turn":1}}}}"#,
+            r#"{"answer":{"restored":{"lineage":{"digest":"zz","run":"r-0","sequence":5,"turn":1,"files":null}}}}"#,
             "another digest",
         ),
         (
-            r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":6,"turn":1}}}}"#,
+            r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":6,"turn":1,"files":null}}}}"#,
             "another sequence",
         ),
         (
@@ -3282,7 +3287,7 @@ fn a_restored_disagreement_refuses_before_the_load() {
     let (events, refusal, _) = enter_against_a_member_answering(
         Some(lineage("ab", "r-0", 5, 1)),
         false,
-        r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1}}}}"#,
+        r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1,"files":null}}}}"#,
     );
     assert!(refusal.is_none(), "an agreeing stamp admits: {refusal:?}");
     assert_eq!(events[0]["kind"], "load");
@@ -3298,7 +3303,7 @@ fn a_restored_disagreement_refuses_before_the_load() {
     let (_, refusal, _) = enter_against_a_member_answering(
         None,
         false,
-        r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1}}}}"#,
+        r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1,"files":null}}}}"#,
     );
     assert!(
         matches!(refusal, Some(LifecycleRefusal::DescriptorsUnusable)),
@@ -3380,7 +3385,7 @@ fn a_load_names_what_it_landed_and_lands_nothing_unasked() {
     let (events, refusal, _) = enter_against_a_member_answering(
         Some(lineage("ab", "r-0", 5, 1)),
         false,
-        r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1},"changes":{"run":"r-0","count":12,"sequence":90}}}}"#,
+        r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1,"files":null},"changes":{"run":"r-0","count":12,"sequence":90}}}}"#,
     );
     assert!(refusal.is_none(), "{refusal:?}");
     assert_eq!(events[0]["payload"]["changes"], changes);
@@ -3775,6 +3780,51 @@ fn a_save_points_prompt_follows_the_count_seated() {
     );
     assert_eq!(held(TWO), weaver_types::HeldPrompt::Several);
     assert_eq!(held(NONE), weaver_types::HeldPrompt::None);
+}
+
+/// The list of the agent's files that a restored save point names here.
+const LIST: &str = "5555555555555555555555555555555555555555555555555555555555555555";
+
+/// A `restored` answer for the lineage `ab`, `r-0`, 5, 1 whose save point
+/// names [`LIST`].
+const LISTED_RESTORED: &str = concat!(
+    r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1,"#,
+    r#""files":"5555555555555555555555555555555555555555555555555555555555555555"}}}}"#
+);
+
+/// The `files` of each `snapshot` ask the member read.
+fn asked_files(read: &[String]) -> Vec<serde_json::Value> {
+    read.iter()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|line| line["ask"]["snapshot"].is_object())
+        .map(|line| line["ask"]["snapshot"]["files"].clone())
+        .collect()
+}
+
+/// **Every save point of a run names the list its load brought**
+/// (`weaver-shell-con-amendment` section 5.2), on demand and at the leave;
+/// a run whose member stood empty names none.
+///
+/// Perturbations: leave `files` unset at the enter, or send `null` in the
+/// ask.
+#[test]
+fn each_save_point_of_a_run_names_the_list_its_load_brought() {
+    for mode in [
+        LeaveMode::SavePoint,
+        LeaveMode::Directive {
+            forced: false,
+            finished: true,
+        },
+    ] {
+        let named = Some(lineage("ab", "r-0", 5, 1));
+        let (_, refusal, read, _, _) =
+            enter_against_a_member_leaving(named, false, LISTED_RESTORED, mode);
+        assert!(refusal.is_none(), "{refusal:?}");
+        assert_eq!(asked_files(&read), [serde_json::json!(LIST)], "{read:?}");
+    }
+    let (_, _, read, _, _) =
+        enter_against_a_member_leaving(None, false, EMPTY_RESTORED, LeaveMode::SavePoint);
+    assert_eq!(asked_files(&read), [serde_json::Value::Null], "{read:?}");
 }
 
 /// **A leave whose `finished` answer never comes does not complete**, per
@@ -6951,9 +7001,9 @@ fn saving_member(run: &mut Run) {
                 format!(
                     concat!(
                         r#"{{"answer":{{"snapshot":{{"ask":{},"save-point":"ab.save-point","run":"r-0","#,
-                        r#""sequence":5,"turn":1,"digest":"ab"}}}}}}"#
+                        r#""sequence":5,"turn":1,"digest":"ab","files":{}}}}}}}"#
                     ),
-                    ordinal
+                    ordinal, value["ask"]["snapshot"]["files"]
                 )
             } else if let Some(ordinal) = value["acknowledge"]["snapshot"]["ask"].as_u64() {
                 format!(
