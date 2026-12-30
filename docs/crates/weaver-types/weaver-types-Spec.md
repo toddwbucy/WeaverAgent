@@ -2857,6 +2857,10 @@ Each enum spells its cases in snake case, and every struct refuses an unknown me
   or with a word that is not built, and `model` or
   `context` where the record names another than the declaration, which alone carry
   `recorded` and `declared` (`weaver-admin-Spec` section 4.2).
+- **`NotReady`** refuses a start, or a verb that opens the territory, where a part that
+  it needs is not there yet: `missing` is `models_disk`, `state_disk`, `driver` or
+  `card`. `needed` and `found` count cards and stand beside `card` alone
+  (`weaver-admin-Spec-vm-environment` section 1).
 - **`conversations`** on the enter is every channel's current conversation as admin
   keeps it, in `channel` order, at most 64 lines, `[]` where none is set. Each
   **`ConversationLine`** carries the `channel`, the `conversation` and the `uid` that
@@ -2957,6 +2961,14 @@ pub enum LifecycleRefusal {
     HoldAnswerRefused { cause: HoldInput },
     ConversationRefused { cause: ConversationInput },
     ReplayRefused { cause: ReplayInput, recorded: Option<String>, declared: Option<String> },
+    NotReady { missing: NotReadyPart, needed: Option<u32>, found: Option<u32> },
+}
+
+pub enum NotReadyPart {
+    ModelsDisk,
+    StateDisk,
+    Driver,
+    Card,
 }
 
 pub enum ReplayInput {

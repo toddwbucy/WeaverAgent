@@ -530,8 +530,13 @@ arriving while another invocation holds this agent's invocation lock refuses
 `InvocationInFlight` before touching anything, `force-unload` alone excepted, which
 joins, waits or escalates per section 4, and `show` then answers by the ladder above. A
 second `load` of a running agent answers `AgentRunning` and touches nothing, a load
-never ending an existing run, whether or not that run ever entered. A declaration that
-still names `trace-sink` refuses `ConfigInvalid` naming `trace-sink`. An `unload` or a
+never ending an existing run, whether or not that run ever entered. **A part that the
+agent needs and that is not there yet refuses `NotReady`**, on the operator's approval
+of 2026-12-30: a disk, the card's driver or a card, named in `missing`, with `needed`
+and `found` beside `card` (`weaver-admin-Spec-vm-environment` section 1). Nothing was
+started, and the same ask may go through once the part is there. A reader made before it
+meets a refusal of a kind that it does not know. A declaration that still names
+`trace-sink` refuses `ConfigInvalid` naming `trace-sink`. An `unload` or a
 `force-unload` that finds the run lock held by no process of the agent's scope signals
 nothing and refuses `LockHolderUnknown`, saying on standard error how root finds the
 holder, and one whose worker still holds the run lock after the escalation refuses
