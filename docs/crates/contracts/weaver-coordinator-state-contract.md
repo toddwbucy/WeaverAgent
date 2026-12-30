@@ -387,33 +387,32 @@ seconds**, on the operator's ruling of 2026-10-08, since the custodian writes th
 before it answers and 120 seconds covers a 1 GiB image; **the `finished` answer is
 awaited for what is left of the same 120 seconds, and never less than two**; the ask and
 the small asks (`shape`, `recall`, `grants`, `read`, `query`, a serving `identity`) are
-awaited inside the coordinator loop's two seconds; `restored` is awaited 120 seconds, and a parked ask (`replay`, or `identity` under a diagnostic load) 600 seconds,
-per `weaver-coordinator-Spec` sections 6 and 6.1. The custodian writes the whole of its
+awaited inside the coordinator loop's two seconds; `restored` is awaited 120 seconds,
+and a parked ask (`replay`, or `identity` under a diagnostic load) 600 seconds, per
+`weaver-coordinator-Spec` sections 6 and 6.1. The custodian writes the whole of its
 holdings with the schema they stand under as a part in its own room, the territory's
-`state/`, never overwriting one that stands, per `weaver-state-PRD` section
-4. The answer carries six members: `ask`, the ordinal echoed, `save-point`, the finished
-   name the file will take, `run` and `sequence`, the trace position of the last
-   distillate it holds, `turn`, the last turn that run's holdings carry, and `digest`,
-   the digest of its bytes. **The coordinator loop then sends `acknowledge`**, the one
-   message on this seam that is not an ask,
-   `{"acknowledge":{"snapshot":{"ask":N,"digest":...}}}` naming the ordinal and the
-   digest it was answered, and the custodian gives the file its finished name and
-   answers `{"answer":{"finished":{"ask":N,"save-point":...}}}`, on which the
-   coordinator loop records the `save_point` event of `weaver-trace-PRD` section 3;
-   admin publishes finished names alone, at the next load or unload or at once on the
-   operator's demand, so a save point whose answer or acknowledgement was lost never has
-   a finished name, is never published and is never restored, and the trace names only
-   finished files. It answers against the holdings the stream carried before it, like
-   `shape`, and parks never. A write that fails is not answered, and neither is any
-   `snapshot` after a distillate failed to land on a fault of the store (a schema's
-   refusal excepted, but for a declared table's part, whose refusal leaves the install
-   in part and counts as such a fault), per `weaver-state-Spec` sections 3 and 4, so no
-   save point is taken over holdings that lack what the trace holds; an unanswered write
-   leaves no file under a finished name, the asker's bound converting the silence into
-   the missing answer of section 5, and the coordinator loop records no save point for
-   it; an acknowledgement the custodian cannot honour is answered by nothing and the
-   part is removed. The answer is a stamp and never the holdings: no byte of a save
-   point crosses this seam.
+`state/`, never overwriting one that stands, per `weaver-state-PRD` section 4. The
+answer carries six members: `ask`, the ordinal echoed, `save-point`, the finished name
+the file will take, `run` and `sequence`, the trace position of the last distillate it
+holds, `turn`, the last turn that run's holdings carry, and `digest`, the digest of its
+bytes. **The coordinator loop then sends `acknowledge`**, the one message on this seam
+that is not an ask, `{"acknowledge":{"snapshot":{"ask":N,"digest":...}}}` naming the
+ordinal and the digest it was answered, and the custodian gives the file its finished
+name and answers `{"answer":{"finished":{"ask":N,"save-point":...}}}`, on which the
+coordinator loop records the `save_point` event of `weaver-trace-PRD` section 3; admin
+publishes finished names alone, at the next load or unload or at once on the operator's
+demand, so a save point whose answer or acknowledgement was lost never has a finished
+name, is never published and is never restored, and the trace names only finished files.
+It answers against the holdings the stream carried before it, like `shape`, and parks
+never. A write that fails is not answered, and neither is any `snapshot` after a
+distillate failed to land on a fault of the store (a schema's refusal excepted, but for
+a declared table's part, whose refusal leaves the install in part and counts as such a
+fault), per `weaver-state-Spec` sections 3 and 4, so no save point is taken over
+holdings that lack what the trace holds; an unanswered write leaves no file under a
+finished name, the asker's bound converting the silence into the missing answer of
+section 5, and the coordinator loop records no save point for it; an acknowledgement the
+custodian cannot honour is answered by nothing and the part is removed. The answer is a
+stamp and never the holdings: no byte of a save point crosses this seam.
 
 **At the acknowledgement the member also reads the finished save point back from the
 drive** and compares its digest with the one it answered, on the operator's approval of
