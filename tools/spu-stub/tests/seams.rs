@@ -285,6 +285,15 @@ fn admit_open_generate_flush_cancel_release() {
     let (twenty, _) = stub.generate("size:20");
     assert_eq!(twenty.emission, "0123456789abcdef0123");
 
+    let (calling, _) = stub.generate(r#"size:20 call:run_python {"code":"1"}"#);
+    let [ContentBlock::ToolCall(call)] = calling.content.as_slice() else {
+        panic!("one call: {:?}", calling.content);
+    };
+    assert_eq!(
+        (call.name.as_str(), call.arguments.as_str()),
+        ("run_python", r#"{"code":"1"}"#)
+    );
+
     let (capped, frame) = stub.generate("size:99999999");
     assert_eq!(capped.emission.len(), SIZE_BUDGET);
     assert_eq!(SIZE_BUDGET, 8_126_464);

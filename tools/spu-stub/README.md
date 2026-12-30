@@ -34,9 +34,13 @@ the declaration's model binding is never opened.
   case that the turn's rendering is so large that the frame would still pass
   8 MiB, the pad and then the emission shrink by the overshoot until the
   `Generated` frame fits.
-- **The content.** The answer's `content` is empty, so the emission is carried
-  once in the frame and `message.assistant` holds no block. No `token` stream is
-  sent: the harness skips tokens and waits for `Generated`.
+- **The call.** Where the text carries `call:<tool> <arguments>`, the answer's
+  `content` holds one tool call: that name, and the rest of the text as its
+  arguments, unread. The round that brings the tool's result back holds no user
+  message, so it is answered without a call and the turn ends.
+- **The content.** Without a `call:` the answer's `content` is empty, so the
+  emission is carried once in the frame and `message.assistant` holds no block.
+  No `token` stream is sent: the harness skips tokens and waits for `Generated`.
 
 ## The answer's limit on a serving run
 

@@ -13,7 +13,7 @@ use std::os::fd::{AsRawFd, BorrowedFd};
 
 use nix::sys::socket::{MsgFlags, recv, send};
 use serde_json::value::RawValue;
-use weaver_traits::{ContentBlock, Message, Role};
+use weaver_traits::{ContentBlock, Message, Role, ToolCall};
 use weaver_types::{
     DECODE_MESSAGE_BOUND, ExchangeId, Finish, Generation, LifecycleAnswer, LifecycleDirective,
     LifecycleRefusal, MAX_ENVELOPE_BYTES, Opened, Opener, OrganEnvelope, Payload, Position,
@@ -93,6 +93,20 @@ pub fn named_count(text: &str, key: &str) -> Option<u64> {
         rest = &rest[at + key.len()..];
     }
     None
+}
+
+/// The tool call the delta's last user text asks for: `call:<tool> <arguments>`,
+/// the arguments being the rest of the text, handed on as they stand. `None`
+/// where no `call:` is followed by a name and a space. A tool round's delta
+/// holds no user message, so the turn ends after one call.
+pub fn named_call(delta: &[Message]) -> Option<ToolCall> {
+    let text = last_user_text(delta)?;
+    let (_, rest) = text.split_once("call:")?;
+    let (name, arguments) = rest.split_once(' ')?;
+    (!name.is_empty()).then(|| ToolCall {
+        name: name.to_string(),
+        arguments: arguments.to_string(),
+    })
 }
 
 /// What one generation emits: the emission's length and the request pad's.
@@ -442,7 +456,10 @@ fn generated(
         let frame = answer(&TokenAnswer::Generated(Generation {
             emission: pattern(sizes.emission),
             finish: Finish::Completed,
-            content: Vec::new(),
+            content: named_call(delta)
+                .map(ContentBlock::ToolCall)
+                .into_iter()
+                .collect(),
             unrecovered: Vec::new(),
             request: raw(&request),
             measurement: raw(&measurement),
