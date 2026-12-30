@@ -8,8 +8,8 @@
 //! that cross beside it, each dotted from the payload root.
 //!
 //! **The kind is closed** to the kinds that can cross: the trace's canonical
-//! kinds (`crates/weaver-trace/src/event.rs`, twenty-six by ruling) less
-//! `save_point`, which the tee never sends whatever the election
+//! kinds (`crates/weaver-trace/src/event.rs`) less `save_point` and
+//! `admin.act`, which the tee never sends whatever the election
 //! (`crates/weaver-trace/src/tee.rs`). The agent's parse admits any text
 //! there, and an entry naming another kind elects nothing; the screen
 //! refuses it instead, since nothing it could mean is lost. **The paths are
@@ -17,26 +17,25 @@
 //! whether the kind's payload holds them, which the agent does not judge
 //! either.
 //!
-//! This crate links no crate of the agent (Spec 1), so the passages are held
-//! beside this module as read (`state-election-5ec7ecf8.md`, byte for byte
-//! inside its fences), and a test fails where the screen and the copy
-//! differ: the kinds a row may name, each member's name and place in the
-//! file, whether a present table requires it, the default's spelling, and
-//! admin's refusal beside the store `none`. A reread at a new pin is a diff
-//! of the copy.
+//! This crate links no crate of the agent (Spec 1). **The kinds are held to
+//! the agent's source beside this crate**, by a test that reads it. The rest
+//! is held by WeaverWeb's own test to the passages it keeps as read: each
+//! member's name and place in the file, whether a present table requires it,
+//! the default's spelling, and admin's refusal beside the store `none`.
 
 use serde_json::{Map, Value, json};
 
 use super::refusal::{Kind, Refused, join, object, refused};
 
-/// **The WeaverAgent commit the state election was read at**. A test holds
-/// it to the build's pin, [`super::render::CORPUS_COMMIT`], so the pin does
+/// **The WeaverAgent commit the state election was read at**, all but its
+/// kinds. WeaverWeb's test holds it to the build's pin, `CORPUS_COMMIT`, so the pin does
 /// not move until the election is reread at the new commit.
 pub const STATE_ELECTION_READ_AT: &str = "5ec7ecf8fe9cb37a45e2d65298a02fc395aa4291";
 
 /// **The kinds a row may name**: the canonical kinds in the enum's order,
-/// less `save_point`. A test holds them to the copy.
-pub const KINDS: [&str; 25] = [
+/// less `save_point` and `admin.act`, which the tee never sends. A test holds
+/// them to the agent's own source beside this crate.
+pub const KINDS: [&str; 37] = [
     "load",
     "unload",
     "session.closed",
@@ -62,6 +61,18 @@ pub const KINDS: [&str; 25] = [
     "message.restored",
     "score",
     "model.unrecovered_call",
+    "loop.ask",
+    "state.write",
+    "model.context",
+    "turn.path",
+    "match",
+    "state.clear",
+    "state.append",
+    "conversation.set",
+    "state.filtered",
+    "state.change",
+    "state.remove",
+    "reply.ended",
 ];
 
 /// The most paths one kind's row admits (the Planner, 2026-11-13).
@@ -182,7 +193,7 @@ fn entry_kind(map: &Map<String, Value>, path: &str) -> Result<String, Refused> {
         Some(Value::String(_)) => Err(refused(
             field,
             Kind::Election,
-            "is none of the kinds that can cross: the trace's canonical kinds, save_point aside, which no election matches",
+            "is none of the kinds that can cross: the trace's canonical kinds, save_point and admin.act aside, which no election matches",
         )),
         Some(_) => Err(refused(field, Kind::Shape, "is not a text")),
     }
@@ -240,3 +251,6 @@ fn entry_paths(map: &Map<String, Value>, path: &str) -> Result<Vec<String>, Refu
     }
     Ok(paths)
 }
+
+#[cfg(test)]
+mod tests;

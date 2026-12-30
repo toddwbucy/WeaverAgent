@@ -183,6 +183,7 @@ const CALLS: &[(&str, &str, Why)] = &[
         "close_within",
         Join,
     ), // the writer
+    ("crates/weaver-connectors/src/link/feed.rs", "send", Socket), // a `from` or a `taken`, written
     (
         "crates/weaver-connectors/src/link/gate_con.rs",
         "serve",

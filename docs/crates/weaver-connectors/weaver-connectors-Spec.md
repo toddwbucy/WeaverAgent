@@ -14,7 +14,8 @@ history left there. It holds two programs, `gate-con` and `admin-con`, and depen
 `weaver-link` by its path.
 
 **Who says what** is `weaver-connectors-PRD` section 1: this document holds what stands
-on the machine, and `weaver-web-Spec` what crosses the link.
+on the machine, and `weaver-web-Spec` what crosses the link. Section 5 holds what this
+repository changed there since the packages came.
 
 **The deploy scripts build and lay the two programs**, with their three units
 (`deploy/connectors.sh`): from the commit the stack is built from, by a cargo command of
@@ -156,3 +157,27 @@ moves to another function, fails that test.
 
 The package's own tests need `python3`, `ldd` and `cargo` on the machine, and every
 library of the lock file fetched, since one of them reads the whole graph offline.
+
+## 5. What changed since the packages came
+
+These six rules go beyond `weaver-web-Spec`, or say what it left open (#989). None changes
+a word that a connector and the server speak.
+
+1. **A dial that is not admitted reads the config and the key again before the next one**,
+   whatever ended it. A server that refuses the connector's certificate in the handshake
+   says so in no frame, so an expired one was read as a lost link. A new config then needed
+   a restart.
+2. **Each line of a `show` has the bound that a listing's line has.** A service that stops
+   answering no longer keeps the one invocation slot.
+3. **A dropped verb is `unknown` where another run has ended since.** The service keeps its
+   last end alone, so the verb may have run and ended before that one. `not_started` is
+   answered only where no run's id was named and the last end is the one that stood before
+   the ask.
+4. **A `from` and a `taken` have a bound**, the one of the service's answers. Past it the
+   trace connection ends, and the next one asks again.
+5. **A stop that waits for a verb still reads the link**, so what the server stored goes to
+   the service as a `taken`. Under `hold` with a full buffer an `unload` ends only then. An
+   ask that comes in the wait is answered `not_started`.
+6. **An election may name every kind that the tee sends**: the trace's kinds less
+   `save_point` and `admin.act`. A test reads them from the agent's source. A trace
+   filter rule may name `reply.ended`, as the agent's own reading of a rule takes it.

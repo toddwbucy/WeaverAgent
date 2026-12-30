@@ -393,6 +393,110 @@ async fn a_stop_against_a_server_that_stopped_reading_returns_within_the_grace()
     drop(write);
 }
 
+/// **A stop that waits for a verb still reports what the server stored**
+/// (#989): under `hold` with a full buffer an `unload` ends only once the
+/// service may drop a line, so the wait would last the whole grace. The
+/// `taken` goes out before the verb has ended, and an ask that comes in the
+/// wait is answered `not_started`. Perturbation: wait for the verb alone.
+#[tokio::test]
+async fn a_stop_that_waits_for_a_verb_still_reports_what_the_server_stored() {
+    use super::fake_service::{Act, Script};
+    use super::feed_rig::{I01, fake_at_11, served};
+    let server = FakeServer::start().await;
+    let fake = fake_at_11(&["show", "unload"]);
+    let line = format!(
+        "{{\"n\":1,\"prev\":\"{}\",\"event\":{{\"wall_ms\":1}}}}\n",
+        "0".repeat(64)
+    );
+    fake.with(|s| {
+        s.instance = I01.to_owned();
+        s.feed_idle = Duration::from_millis(50);
+        s.feeds.push_back(served(vec![line.into_bytes()]));
+    });
+    let release = Arc::new(tokio::sync::Notify::new());
+    let mut script = Script::of(Some("unload"), Act::State);
+    script.release = Some(release.clone());
+    fake.script(script);
+    let mut cfg = prompt_config(&server, &Trace::new());
+    cfg.admin_socket = Some(fake.socket.clone());
+    cfg.stop_grace = SOON;
+    let con = Running::serving(cfg);
+    let (mut reader, mut write) = server.admit(15).await;
+    let send = |frame: ToClient| {
+        let mut line = serde_json::to_vec(&frame).unwrap();
+        line.push(b'\n');
+        line
+    };
+    let ask = |id: u64, verb: &str| {
+        send(ToClient::Verb {
+            id,
+            verb: verb.to_owned(),
+            principal: Principal::Server,
+        })
+    };
+    let next = ToClient::FeedNext {
+        instance: Some(I01.to_owned()),
+        next: 1,
+    };
+    write.write_all(&send(next)).await.unwrap();
+    // The opening's `show`, landed, frees the ordinary asks.
+    write.write_all(&ask(9, "show")).await.unwrap();
+    loop {
+        match tokio::time::timeout(SOON, reader.next()).await.unwrap() {
+            Line::Frame(line) => {
+                if let FromClient::Verb { id: 9, .. } = serde_json::from_str(&line).unwrap() {
+                    break;
+                }
+            }
+            other => panic!("the connection ended: {other:?}"),
+        }
+    }
+    write
+        .write_all(&send(ToClient::Landed { id: 9 }))
+        .await
+        .unwrap();
+    write.write_all(&ask(1, "unload")).await.unwrap();
+    let until = tokio::time::Instant::now() + SOON;
+    while !fake.with(|s| s.ran.iter().any(|(verb, _)| verb == "unload")) {
+        assert!(tokio::time::Instant::now() < until, "the unload ran");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    let Running { stop, task, .. } = con;
+    stop.send(true).unwrap();
+    tokio::time::sleep(Duration::from_millis(100)).await;
+    let stored = ToClient::FeedStored {
+        instance: I01.to_owned(),
+        n: 1,
+    };
+    write.write_all(&ask(2, "show")).await.unwrap();
+    write.write_all(&send(stored)).await.unwrap();
+    while !fake.with(|s| {
+        s.feed_heard
+            .iter()
+            .any(|(_, line)| line.starts_with(b"{\"taken\""))
+    }) {
+        assert!(tokio::time::Instant::now() < until, "no taken went out");
+        tokio::time::sleep(Duration::from_millis(5)).await;
+    }
+    release.notify_one();
+    let mut answers = Vec::new();
+    while let Line::Frame(line) = tokio::time::timeout(SOON, reader.next()).await.unwrap() {
+        if let FromClient::Verb { id, error, .. } = serde_json::from_str(&line).unwrap() {
+            answers.push((id, error.map(|e| e.kind.to_string())));
+        }
+    }
+    answers.sort();
+    assert_eq!(
+        answers,
+        [(1, None), (2, Some(VerbFault::NOT_STARTED.to_owned()))]
+    );
+    tokio::time::timeout(SOON, task)
+        .await
+        .unwrap()
+        .unwrap()
+        .unwrap();
+}
+
 /// **An opening that waits on its read is interrupted by a stop**: the
 /// relay sends its header, naming a length past the opening's position,
 /// and then nothing, so the hello's opening waits, within its bound; the

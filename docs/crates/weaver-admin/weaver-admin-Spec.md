@@ -3023,8 +3023,8 @@ standard input. In order:
    `gate-con request --key-file <gate-con-key> --group root`. It must be root
    today, for one reason: the key is root's file in a folder that root alone writes, and
    gate-con's account, which reads it by its group, must not be able to replace it.
-   gate-con's command makes the key into a new file of root's group at mode 0640, before the
-   first key byte is written, and prints one `request` line. **Admin then gives the key
+   gate-con's command makes the key into a new file of root's group at mode 0640, before
+   the first key byte is written, and prints one `request` line. **Admin then gives the key
    to gate-con's group**, so the program that also opens the network needs no right to
    change a file's owner. A key that cannot be given refuses as below. Any other end
    refuses `GateRefused` `request`, naming its exit and its reason, and a key it left is
