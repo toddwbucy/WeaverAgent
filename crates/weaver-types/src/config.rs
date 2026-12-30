@@ -1236,7 +1236,7 @@ fn check_shell_con_bounds(source: &str) -> Result<(), ConfigError> {
     let Ok(table) = source.parse::<toml::Table>() else {
         return Ok(());
     };
-    let Some(shell_con) = table.get("shell_con").and_then(|value| value.as_table()) else {
+    let Some(shell_con) = table.get("shell-con").and_then(|value| value.as_table()) else {
         return Ok(());
     };
     for (key, _, low, high) in SHELL_CON_BOUNDS {
