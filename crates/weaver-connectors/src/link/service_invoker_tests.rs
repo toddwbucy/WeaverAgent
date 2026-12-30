@@ -1237,12 +1237,12 @@ async fn a_second_ask_refused_for_another_reason_keeps_no_lower_version() {
 }
 
 /// **A version 1 service is served at version 1** (Spec 7.4): it refuses
-/// the opening at 5 `version_unknown` naming the versions it speaks;
+/// the opening at 11 `version_unknown` naming the versions it speaks;
 /// admin-con opens at 1, grants the eight though the answer names more,
 /// runs a verb, and asks no loop, which it refuses with nothing sent. While
 /// the service holds that `instance` every opening is at 1 alone; once it
 /// restarts speaking 2, the next opening meets the new `instance` at 1,
-/// asks 5 again, and is opened at 2.
+/// asks 11 again, and is opened at 2.
 ///
 /// Perturbations (each measured 2026-12-01): take the `version_unknown`
 /// refusal as it stands, with no fall back, and the grants fail; keep

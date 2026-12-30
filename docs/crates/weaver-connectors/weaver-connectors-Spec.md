@@ -185,7 +185,8 @@ a word that a connector and the server speak.
    `fault`**: a loop's read, the list of the loops and the prompt's read. A read changes
    nothing, so its outcome is known. A lost connection and a line cut short are still
    `unknown`, and so is every such line on a verb's connection, since the verb may have
-   run.
+   run. `show` and the save points' read go by a verb's connection and answer `unknown`
+   too.
 8. **A step down is kept only where `version_unknown` comes again after it.** The first
    refusal names no instance, so a service replaced before the lower opening would be
    held below its own version until one side restarted. Once the lower version opens,
