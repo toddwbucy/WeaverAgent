@@ -1566,18 +1566,16 @@ gate reading no root of this crate's (`weaver-types-Spec` section 2), and the an
 bound below. **Where `tool-set` elects `run_python` or `write_file`**, shell-con's
 binary, its interpreter, its account and its folder are judged by section 9's rule, and
 the inventory builds shell-con's grant (`weaver-gate-shell-con-contract` sections 6 and 9,
-`weaver-types-Spec` section 2). **The grant carries four of the `[shell-con]` table's
-bounds as this crate resolves them**, a declared value or the key's default:
-`capture-bytes`, which the gate reads; `clock-max-seconds`, the ceiling on each of the
-shell-con's calls, the call's own clock being its tool's and the coordinator loop's to
-state (the operator's approval of 2026-12-24, `weaver-coordinator-Spec` section 6); and
-`code-bytes` and `file-bytes`, which the tools' text states (`weaver-types-Spec` section
-2.2). They are the values the start step puts on shell-con's argument vector (section
-6), so the three parties hold one number each. **Each grant
+`weaver-types-Spec` section 2). **The grant carries one of the `[shell-con]` table's
+bounds as this crate resolves it**, a declared value or the key's default:
+`clock-max-seconds`, the ceiling on each of the shell-con's calls, the call's own clock
+being its tool's and the coordinator loop's to state (the operator's approval of
+2026-12-24, `weaver-coordinator-Spec` section 6). It is the value the start step puts on
+shell-con's argument vector (section 6), so the parties hold one number. **Each grant
 that lets a tool run carries `tool-answer-bytes` as this crate resolves it**, the
 shell's and shell-con's alike and the same number on both, whether or not the
 declaration elects the other (the operator's approval of 2026-12-25, `weaver-types-Spec`
-section 2): the gate cuts each tool's answer to it and the tools' text states it. **The
+section 2): each tool's answer is held to it and the tools' text states it. **The
 serving binding itself carries `turn-tool-seconds` as this crate resolves it** (the
 operator's approval of 2026-12-25, `weaver-types-Spec` section 2), beside the grants and
 on neither: it is one number for a turn, whatever tools are elected, and the coordinator
@@ -3951,9 +3949,9 @@ stands none of the four parts below:
    **The declared bounds reach shell-con on its argument vector**, as the worker's
    socket reaches the worker as `--gate-socket`: the start step renders each value of
    the validated declaration's `[shell-con]` table, its default where the key is absent,
-   as a decimal integer behind its own flag, `--code-bytes`, `--file-bytes`,
-   `--clock-max-seconds`, `--address-space-bytes`, `--processes`, `--open-files`,
-   `--file-size-bytes` and `--capture-bytes`, with `--interpreter`, the root's
+   as a decimal integer behind its own flag, `--clock-max-seconds`,
+   `--address-space-bytes`, `--processes`, `--open-files` and `--file-size-bytes`, with
+   `--answer-bytes`, `tool-answer-bytes` as this crate resolves it, `--interpreter`, the root's
    `python-interpreter`, and `--agent-uid`, the agent's uid shell-con admits at its
    socket (contract section 1). The vector reads the validated declaration and the
    root's installed values and nothing the invocation composes, as the worker's does.

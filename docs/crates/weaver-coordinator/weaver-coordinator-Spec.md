@@ -1595,10 +1595,9 @@ gate instruction uninterpreted **and the socket this crate supplies beside
 it**, the gate last so no work arrives before the interior serves, per apex
 section 6 as amended 2026-08-24. The shell's grant and shell-con's ride the raise
 unaltered where the enter carries them. This crate reads the shell's by its presence and
-its `answer_bytes`, and five members of shell-con's: `tools` and `clock_max_seconds`,
+its `answer_bytes`, and three members of shell-con's: `tools` and `clock_max_seconds`,
 from which it keeps the tools the run elects and each one's clock (section 6), and
-`code_bytes`, `file_bytes` and `answer_bytes`, which the floor's schemas state
-(`weaver-types-Spec` section 2.2).
+`answer_bytes`, which the floor's schemas state (`weaver-types-Spec` section 2.2).
 The enter's `turn_tool_seconds` does not ride the raise: it is this crate's to hold a
 turn to (section 6).
 
@@ -2334,14 +2333,15 @@ never a silent drop. The gate refuses an unelected name too (`weaver-gate-Spec` 
 8), the second wall of the same rule. **A call asked with too little of the turn's tool
 time left is refused the same way** (below, the turn's tool time).
 
-**The gate cuts an answer to the declaration's `tool-answer-bytes`, and this crate cuts
-nothing** (the operator's approval of 2026-12-25, `weaver-types-Spec` section 2). Each
-grant carries the number, the gate fits every answer to it, and
-`weaver-coordinator-gate-contract` section 2 states what it counts. The gate cuts because
-its cut knows an answer's streams and counts what it drops, where this crate carries the
-content uninterpreted. **One cut leaves the record and the model the same answer**: the
-tool-result message is minted from the grant and nothing shortens it, so a second cut
-here would leave the trace holding text the model never saw. What this crate adds is a
+**An answer is held to the declaration's `tool-answer-bytes` before it reaches this
+crate, and this crate cuts nothing** (the operator's approval of 2026-12-25,
+`weaver-types-Spec` section 2). Each grant carries the number, the gate cuts the shell's
+answer to it and shell-con builds its own to it, and `weaver-coordinator-gate-contract`
+section 2 states what it counts. The cut is made where an answer's streams are known and
+what is dropped is counted, where this crate carries the content uninterpreted. **One cut
+leaves the record and the model the same answer**: the tool-result message is minted
+from the grant and nothing shortens it, so a second cut here would leave the trace
+holding text the model never saw. What this crate adds is a
 phrase of its own before a refusal, an error and a kill's partial, at most 100 bytes as
 a JSON string spells them (`TOOL_ANSWER_LEAD` in the floor), which the gate leaves room
 for. **Its own refusals and kills, which cross no gate, are at most 1,024 bytes counted
@@ -4938,9 +4938,8 @@ for the organs whose side is unwritten.
   a schema's clock, the turn's tool time and answer bound, stand in the floor with the
   text**
   (`weaver-types-Spec` section 5).
-- The bounds a schema states, per `weaver-types-Spec` section 2.2: the declared code and
-  file bounds, each in its own tool's schema, where they are under 60,000 bytes, and
-  60,000 where they are not; 60,000 bytes of plain text crosses beside the longest path,
+- The bounds a schema states, per `weaver-types-Spec` section 2.2: 60,000 bytes of code
+  in `run_python`'s schema and of content in `write_file`'s; 60,000 bytes of plain text crosses beside the longest path,
   and the costs stated for escaped characters are the encoder's; and the path's limits
   are shell-con's own constants, read from its source, since no crate links shell-con.
   Confirmed by watching a row fail when a bound is a constant, when the two bounds are
