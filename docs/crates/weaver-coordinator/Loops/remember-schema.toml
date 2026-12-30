@@ -86,8 +86,8 @@ parameters = [{ name = "key", type = "text" }]
 # adds, and a curly apostrophe counts as the straight one.
 # A turn whose message is the command is left out whole, its reply too: the reply was
 # made from the record, so it must never stand before what a person said.
-# A turn that holds no `loop.ask` is left out: the coordinator loop ran it with no loop,
-# which is how it asks for the summary at an unload, so no person said its message.
+# A turn that holds no `loop.ask` is left out: the harness ran it with no loop, which is
+# how it asks for the summary at an unload, so no person said its message.
 # A thought the model closed with `</think>` is left out, as the loop leaves it out of what
 # the person gets: only what follows the last one counts and shows.
 # Where the person's message itself holds a word, turns with the very same message are one
