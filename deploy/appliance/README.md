@@ -994,14 +994,14 @@ folder of every service's drop-ins anywhere but the distribution's `/usr/lib`, w
 drop-ins may assign none of the keys it reads.
 
 **`make/check-parts`** prints one line for each part of the appliance's list of parts,
-A1 to I12, and for each item of list 2, 2.1 to 2.25. A4 runs the kit's own program check,
+A1 to I13, and for each item of list 2, 2.1 to 2.25. A4 runs the kit's own program check,
 `deploy/program_check.py` of this checkout (or the copy `finish-copy` stages beside it in
 its run folder), never the copy inside the root it reads, whose deployed files it reads as
 data:
 - `ok`, the part stands as the list says;
 - `missing`, and what is missing or wrong;
 - `waits`, the part is the operator's, so nothing is checked (B, C2, C3, D4, I2 and I3,
-  and G2 while a setting is empty);
+  G2 while a setting is empty, and I13 where SELinux is off);
 - `not run`, the check is marked `#` in the list and this account is not root;
 - `unread`, the check needs a program the machine reading lacks (`rpm`, `systemctl`,
   `systemd-analyze`, `sshd`, `ssh-keygen`, `python3`, `visudo`, and `ss` on the running
