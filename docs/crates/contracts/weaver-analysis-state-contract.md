@@ -142,11 +142,10 @@ bounded to the session that load declared.
 2026-10-02 on WeaverAgent#58: where the record carries a reset event, the state an
 unclean stop reset to a save point, the driver projects what the reset left standing and
 not the distillates the reset discarded, so a rebuild arrives where the live load did.
-**A tail opener is owed and not yet elected**: a preload that lands on top of a restored
-save point, keyed to the (run, sequence) position the save point is stamped with and
-retiring nothing, exists only if a ruling elects a tail over a save point, no tail
-replaying by default; until then every opener on this door retires the declared session
-first.
+**No opener on this door lands on top of a restored save point.** Every one retires the
+declared session first. The lines that a play-on lands over its save point go to a
+serving state member, through its worker and before the gate opens, per
+`weaver-admin-operator-contract` section 8.21.1, and never by this door.
 
 **A selected record has one source session, and one standing carries one election.** The
 driver refuses ambiguous source identity before opening the preload. Ordinary

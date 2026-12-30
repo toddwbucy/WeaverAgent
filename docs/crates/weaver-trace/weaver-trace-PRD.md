@@ -696,7 +696,9 @@ against one event per run and taken the second. **It is enough because
 the tee to state never sheds single events**: where the member does not keep up, the
 tee detaches whole (`weaver-trace-Spec`, "The tee never blocks the turn path"), and
 `tee_lost_at` names the first event it did not carry. So up to that event, elected means
-arrived. An act that let the tee shed would owe a mark on each event that crossed.
+handed over. It does not mean taken in: what state had not read when it ended is not
+marked, and whether that needs a mark is not settled here. An act that let the tee shed
+would owe a mark on each event that crossed.
 
 The bracket is defined here beside the run field deliberately. A run label that
 could be stamped without the events existing to verify it against would be an
