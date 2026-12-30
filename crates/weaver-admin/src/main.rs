@@ -1618,6 +1618,9 @@ fn take_inventory_seeding(
 /// and judged as every load's is, made the replay's, and the record held to
 /// it. Its shell, its runner, its loops, its laid schema and its channels'
 /// conversations are not looked at, since the run uses none.
+///
+/// **One that plays on is a serving load's** and judged whole as that is, but
+/// that its tools are elected by the ask before any grant is made.
 fn replay_inventory(
     config: &ServiceConfig,
     agent: &AgentName,
@@ -1635,9 +1638,18 @@ fn replay_inventory(
         None => {
             admissible(config, agent)?;
             let source = read_declaration(config)?;
-            take_inventory_from(config, agent, &source)?
+            let mut inventory = take_inventory_from(config, agent, &source)?;
+            replay.judge_binding(&inventory)?;
+            if replay.go_on.is_some() {
+                replay.elect_tools(&mut inventory.config);
+                grant_shell(config, &mut inventory)?;
+                grant_runner(config, &mut inventory, &runner::Kernel, runner::look_up)?;
+                inventory = judged_inventory(config, agent, inventory, None)?;
+            }
+            inventory
         }
     };
+    replay.judge_binding(&inventory)?;
     replay.judge_declared(&inventory.config)?;
     replay.bind(&mut inventory);
     Ok(inventory)
@@ -2495,9 +2507,10 @@ fn run_load(
 enum Stands<'a> {
     Load,
     Seeding(&'a Seeding<'a>),
-    /// **A replay leaves the agent as it was** (Spec section 4.2): no state
-    /// member stands, no save point is selected or published, no marker and
-    /// no `conversations` is read or written, and no gate door is laid.
+    /// **A replay leaves the agent as it was** (Spec section 4.2): no save
+    /// point is published, no marker and no `conversations` is written. One
+    /// alone stands no state member, selects no save point and lays no gate
+    /// door. One that plays on does the three as a load does.
     Replay(&'a replay::Replay),
 }
 
@@ -2562,8 +2575,12 @@ fn run_load_of(
     };
     // **A diagnostic run writes no marker**, a replay's and a declared one's
     // alike: it serves no turn and saves no state, so a dead run's marker, and
-    // the changes that run left, still stand for the next load.
-    let unmarked = matches!(inventory.binding, weaver_types::EnterBinding::Diagnostic);
+    // the changes that run left, still stand for the next load. Nor does one
+    // that plays on, which keeps nothing either.
+    let unmarked =
+        replay.is_some() || matches!(inventory.binding, weaver_types::EnterBinding::Diagnostic);
+    // The run opens the agent's gate and stands its state member.
+    let serves = replay.is_none_or(|replay| replay.go_on.is_some());
     standing.unmarked = unmarked;
     // **The prompt is judged again on the inventory taken under the run
     // lock** (#743, Spec section 4, step 2), before the room is touched or
@@ -2592,8 +2609,8 @@ fn run_load_of(
     // the selection below would refuse too; a room with nothing to publish
     // is no refusal.
     let tables = seeding.is_some_and(|seeding| seeding.text.is_none());
-    let selected = if replay.is_some() {
-        None
+    let selected = if let Some(replay) = replay {
+        replay.select(|digest| select_save_point_of(config, digest))?
     } else if tables {
         Some(select_for_tables(config, agent, verb, standing)?)
     } else if seeding.is_some() {
@@ -2664,9 +2681,9 @@ fn run_load_of(
     )?;
     // **The gate's door is laid before any fork** (Spec section 6), as root,
     // grouped to the gate group the gate connector holds in place of the
-    // agent's own group. A `Seeding` run and a replay raise no gate and lay
-    // none.
-    if seeding.is_none() && replay.is_none() {
+    // agent's own group. A `Seeding` run and a replay alone raise no gate and
+    // lay none.
+    if seeding.is_none() && serves {
         start::prepare_gate_door(&config.run_directory(), &account)?;
     }
     let worker_log = start::open_log(&config.worker_log(), Some(config.file_owner()))
@@ -2691,8 +2708,8 @@ fn run_load_of(
         channel::mint_run_reference(&agent.0).ok_or(LifecycleRefusal::BoundaryUnverified)?;
     // **A replay's run says so in its name** (operator contract section 8.21),
     // which every line of its trace carries.
-    if replay.is_some() {
-        run_reference.0.push_str(replay::RUN_SUFFIX);
+    if let Some(replay) = replay {
+        run_reference.0.push_str(replay.run_suffix());
     }
     // **The agent's cgroup is made holding both locks, before any
     // constituent forks** (Spec section 3, the order within a load; 6.1).
@@ -2740,24 +2757,25 @@ fn run_load_of(
     };
 
     // **No relay stands**: the record is the service's, which the worker
-    // writes into (Spec section 6). A replay stands no state member, so
+    // writes into (Spec section 6). A replay alone stands no state member, so
     // nothing it does can reach the agent's state.
-    let state_end = match replay {
-        Some(_) => None,
-        None => stand_state_member(
-            config,
-            &inventory,
-            &run_lock,
-            selected.map(|selected| selected.descriptor),
-            constituents_procs,
-        ),
-    };
+    let state_end = serves
+        .then(|| {
+            stand_state_member(
+                config,
+                &inventory,
+                &run_lock,
+                selected.map(|selected| selected.descriptor),
+                constituents_procs,
+            )
+        })
+        .flatten();
     standing.forked |= state_end.is_some();
     // **A member that does not stand refuses the load**: every agent stands
     // one (the operator's ruling of 2026-12-02), and the harness would
     // otherwise enter with no state end. `BindFailed` names it, and the
     // rollback ends what forked.
-    if state_end.is_none() && replay.is_none() {
+    if state_end.is_none() && serves {
         diag!(
             "weaver-admin: the state member did not stand, so the load does not go on without it"
         );
@@ -2845,7 +2863,12 @@ fn run_load_of(
     // Held before the enter goes, so a rollback after it names the run
     // whatever the answer was (K1).
     standing.run_reference = Some(run_reference.0.clone());
-    let handing = hand_queue(config, &inventory.binding);
+    // **A replay is handed no act record**, one that plays on neither: they
+    // are the agent's own line's, and wait for its next load.
+    let handing = match replay {
+        None => hand_queue(config, &inventory.binding),
+        Some(_) => None,
+    };
     let acts_named = handing.as_ref().and_then(acts::Handing::named);
     let mut envelope = enter_envelope(
         config,
@@ -2860,6 +2883,13 @@ fn run_load_of(
         &mut envelope.payload
     {
         payload.replay = replay.map(replay::Replay::named);
+        // **A run that plays on may feed the recorded turns**, which it does
+        // before its gate stands, and it takes no column.
+        if payload.replay.is_some()
+            && let Some(instruction) = payload.spu_instruction.as_mut()
+        {
+            instruction.decoder.refeed_permission = true;
+        }
     }
     use std::os::fd::AsFd;
     send_enter(
@@ -3287,6 +3317,25 @@ fn select_save_point(
         config.save_points_fd()?,
         config.file_owner(),
         save_points::ROOT,
+    )
+}
+
+/// **The save point a playing on names** by its digest (Spec section 4.2),
+/// which changes nothing of what the next load selects.
+fn select_save_point_of(
+    config: &ServiceConfig,
+    digest: &str,
+) -> Result<Option<save_points::Selected>, LifecycleRefusal> {
+    #[cfg(test)]
+    if let Some((_, owner)) = TEST_PUBLICATION.with(std::cell::Cell::get) {
+        let directory = config.save_points_fd()?;
+        return save_points::select_digest(directory, config.file_owner(), owner, digest);
+    }
+    save_points::select_digest(
+        config.save_points_fd()?,
+        config.file_owner(),
+        save_points::ROOT,
+        digest,
     )
 }
 

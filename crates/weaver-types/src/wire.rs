@@ -1205,7 +1205,7 @@ pub enum ReplayInput {
     Model,
     /// The record names another size of the context.
     Context,
-    /// `go_on` asks what is not built.
+    /// `go_on`, out of its shape or asking what is not built.
     GoOn,
 }
 
@@ -1629,8 +1629,9 @@ pub struct EnterPayload {
     /// **The stream of a replay from a page** (`weaver-types-Spec` section 4.2,
     /// `weaver-admin-operator-contract` section 8.21): the sealed memfd the
     /// enter carries as its last descriptor, by its source, size and digest.
-    /// Under it the run stands no state member. Present under a diagnostic
-    /// binding alone, and absent on the wire where `None`.
+    /// A replay alone runs under a diagnostic binding and stands no state
+    /// member. One that plays on (section 8.21.1) runs under a serving binding,
+    /// over a save point and no changes file. Absent on the wire where `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub replay: Option<crate::replay_stream::EnterReplay>,
 }
@@ -1792,7 +1793,17 @@ impl EnterPayload {
         matches!(self.binding, EnterBinding::Seeding { .. }) == self.spu_instruction.is_none()
             && crate::laid_loop::loops_admitted(&self.loops)
             && (self.loops.is_empty() || matches!(self.binding, EnterBinding::Serving { .. }))
-            && (self.replay.is_none() || matches!(self.binding, EnterBinding::Diagnostic))
+            && self
+                .replay
+                .as_ref()
+                .is_none_or(|replay| match replay.go_on {
+                    None => matches!(self.binding, EnterBinding::Diagnostic),
+                    Some(_) => {
+                        matches!(self.binding, EnterBinding::Serving { .. })
+                            && self.restore.is_some()
+                            && !self.land_changes
+                    }
+                })
     }
 }
 

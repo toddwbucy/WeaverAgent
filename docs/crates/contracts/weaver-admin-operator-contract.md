@@ -3806,7 +3806,7 @@ piece of the stream's bytes, cut anywhere, that crosses the socket at once.
 | Member | What it may hold | What it is used for |
 | --- | --- | --- |
 | `source.session` | a string of 1 to 512 bytes as JSON spells it, with no control character | written on the trace, as the name of the source's session |
-| `source.run` | a string of 1 to 128 printable ASCII bytes | compared with the stream's runs, and written on the trace |
+| `source.run` | a string of 1 to 128 printable ASCII bytes that does not end in `-play-on` (section 8.21.1) | compared with the stream's runs, and written on the trace |
 | `source.through` | an integer from 1 to 9007199254740991, the cut's number, the `N` of `t-N` | compared with the stream's last turn, and written on the trace |
 | `session` | as `source.session`, and another name than it | the name that the stream stands under, compared with the opener's, and the second trace's own session |
 | `go_on` | `null` | `null` is the replay alone. An object is playing on (section 8.21.1) |
@@ -4008,8 +4008,7 @@ Web's, and the service neither knows nor checks it.
 
 #### 8.21.1 Playing on
 
-**Specified, not yet built.** Until it is, a `go_on` that is an object is refused
-`ReplayRefused` naming `go_on`. On the operator's rulings of 2026-12-30.
+On the operator's rulings of 2026-12-30.
 
 **What it is.** The agent is loaded with its state as it was after the cut, the model is
 fed the source's own tokens up to the cut, and the gate then opens. The next message is
@@ -4028,16 +4027,27 @@ its gate and the trace of a serving run, and not the diagnostic mode carried on.
   second trace says `off`, since with tools the model might have answered otherwise.
 - **`change`** says what is not the source's: `at` is the turn, `through` + 1, `what` is
   `message`, and `from_sha256` is the digest of the source's own message of that turn,
-  its text's UTF-8 bytes as typed, without the time given with it. It is `null` where
-  the source has no later turn.
+  its text's UTF-8 bytes as typed, without the time given with it. **`change` is always
+  an object**, and `from_sha256` alone is `null`: where the source has no later turn, and
+  where its next turn is Loop 0's own, the one that an unload in order opens, since no
+  person wrote that turn's message. A sender that cannot read the source's message has
+  no digest to give and asks for no playing on, so a `change` without the member is
+  refused as every shape that is not this one is.
 - **`state`** names the save point that the source's run opened on, by the digest in the
   `lineage` of its `load` event, and a second stream, the state's (below). That stream
   follows the first one's seal in the same frames. `bytes` and `sha256` here are its
   own, and the ask's count both.
 
 **The session is the source's own.** The agent's state is found by it, so the lines of
-playing on stand under `source.session`. The ask's `session` names the first stream
-alone.
+playing on stand under `source.session`, which is what `Replaying` answers as its
+`session` here. The ask's `session` names the first stream alone.
+
+**A run that itself played on is no source**, for a playing on or for a replay alone, in
+the first version. Its trace holds only the turns after the cut, so the model would be
+fed a conversation without its beginning. Its run's name ends in `-play-on`, and an ask
+that names such a run is out of the table's range: `ask_malformed` on the socket, and
+`ReplayRefused` naming `input` at a root shell. The name is the sure sign: an agent's own
+run ends in sixteen hexadecimal digits, whatever the agent is called.
 
 **The state at the cut is the save point, and over it the lines that the run then
 landed, up to the cut.** The second stream is those lines: an opener under
@@ -4082,7 +4092,9 @@ word refuses it naming `go_on`. None of these is built with the first.
 
 **The feeding is certified.** Where one recorded token does not come out again, the gate
 does not open, and `show` tells it as a replay's `outcome`. Where all do, `outcome` is
-`certified` and the agent serves.
+`certified` and the agent serves. Where all do and the gate or the loop then does not
+stand, the second trace has `replay.fed` with `certified` and the refusal after it, and
+`show` says `stopped`, since nothing serves.
 
 **The turns that were fed are not written as turns of the second trace.** The model did
 no new work in them, and a page shows them from the first trace. One line says that they
@@ -4107,14 +4119,20 @@ follows the first new turn's `turn.started`, the kind `replay.changed`: `at`, `w
 `from_sha256`, and `to_sha256`, the digest of what came instead. **Both digests are of
 the line as typed**, without the time that the agent is given with it, since the present
 time alone would else make an unchanged line a changed one. **They are equal where
-nothing was changed.** A changed message is another run, and nothing claims that its
+nothing was changed.** Where the ask's `from_sha256` was `null` there is no such line. A
+changed message is another run, and nothing claims that its
 answer is the source's.
 
 **The proof is an unchanged message.** The draw hangs on the declared seed, the turn's
 name and the round, and all three are the source's, so the source's own message at
 `through` + 1 gives the source's own answer, token for token. **Where a message carries
 the time that the agent is given with it, the proof feeds the recorded time and not the
-present one.** A changed message carries the present time.
+present one.** A changed message carries the present time. **Today no message is given a
+time, so nothing is fed for it.** The model gets the line as typed, which is
+`message.user`'s `content`, and the text that it was really fed is `model.request`'s
+`rendered`. An envelope's `wall_ms` is the time at which a line was written and was never
+fed. The act that gives a message its time writes it as a member of `message.user`, and
+names that member here.
 
 **The save point must still stand.** It is the one save point that a playing on needs,
 and the page can name it before the cut is chosen: the `sha256` that `save_points`

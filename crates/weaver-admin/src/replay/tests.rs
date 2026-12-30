@@ -74,6 +74,46 @@ fn good() -> Vec<u8> {
     input(&first(&stream, 3), &stream, 3)
 }
 
+/// The state's stream of `r-1` up to `t-2`: a dead run's line, then its own.
+fn state_stream() -> Vec<u8> {
+    let mut lines =
+        vec![r#"{"session":"s-1","election":{"all_kinds":true,"keys":[]}}"#.to_string()];
+    for (run, turn, kind, sequence) in [
+        ("r-0", "t-9", "turn.closed", 3),
+        ("r-1", "t-1", "turn.started", 4),
+        ("r-1", "t-2", "turn.closed", 9),
+    ] {
+        lines.push(format!(
+            r#"{{"envelope":{{"session":"s-1","run":"{run}","turn":"{turn}","kind":"{kind}","sequence":"{sequence}"}},"pairs":{{}}}}"#
+        ));
+    }
+    lines.push("{}".into());
+    format!("{}\n", lines.join("\n")).into_bytes()
+}
+
+/// The input of a playing on over `save_point`, its first line and `state`
+/// changed by `change` before it is spelled.
+fn playing_on(save_point: &str, state: &[u8], change: impl Fn(&mut serde_json::Value)) -> Vec<u8> {
+    let mut whole = stream(MODEL, 4096);
+    whole.extend(state);
+    let mut line = first(&whole, 3);
+    line["go_on"] = serde_json::json!({
+        "tools": "off",
+        "change": {"at": 3, "what": "message", "from_sha256": "b".repeat(64)},
+        "state": {
+            "save_point": save_point,
+            "bytes": state.len(),
+            "sha256": loop_folder::hex_digest(state),
+        },
+    });
+    change(&mut line);
+    input(&line, &whole, 3)
+}
+
+fn played_on() -> Replay {
+    read(&playing_on(&"c".repeat(64), &state_stream(), |_| {})[..]).expect("judges")
+}
+
 fn cause(sent: &[u8]) -> ReplayInput {
     match read(sent) {
         Err(LifecycleRefusal::ReplayRefused {
@@ -108,6 +148,8 @@ fn each_broken_rule_answers_its_own_cause() {
     };
     assert_eq!(cause(b"{}\n"), Input);
     assert_eq!(cause(&with("form", "text".into())), Input);
+    let source = |run: &str| serde_json::json!({"session": "s-1", "run": run, "through": 2});
+    assert_eq!(cause(&with("source", source("r-1-play-on"))), Input);
     assert_eq!(cause(&with("frames", 0.into())), Input);
     assert_eq!(cause(&with("frames", 257.into())), Input);
     let mut wide = vec![b' '; 4096];
@@ -146,6 +188,82 @@ fn each_broken_rule_answers_its_own_cause() {
     assert_eq!(cause(&input(&first(&not_text, 1), &not_text, 1)), Encoding);
     let unsealed = &bytes[..bytes.len() - 3];
     assert_eq!(cause(&input(&first(unsealed, 1), unsealed, 1)), Stream);
+}
+
+/// **A playing on is read as two streams in the same frames**, each judged by
+/// its own rules, and the enter names each by its own size: the digest that
+/// the enter names is the fed stream's alone.
+#[test]
+fn a_playing_on_answers_its_two_streams() {
+    let (fed, state) = (stream(MODEL, 4096), state_stream());
+    let replay = played_on();
+    assert_eq!(replay.turns, 2);
+    assert_eq!(replay.bytes, [&fed[..], &state[..]].concat());
+    let named = replay.named();
+    assert_eq!(named.bytes, fed.len() as u64);
+    assert_eq!(named.sha256, loop_folder::hex_digest(&fed));
+    assert_eq!(named.handed_bytes(), replay.bytes.len() as u64);
+    let go_on = named.go_on.unwrap();
+    assert_eq!(go_on.change.at, 3);
+    assert_eq!(
+        go_on.state,
+        EnterState {
+            bytes: state.len() as u64,
+            lines: 3,
+            sequence: 9
+        }
+    );
+}
+
+/// Each fault that only a playing on can have, by its cause.
+#[test]
+fn each_fault_of_a_playing_on_answers_its_own_cause() {
+    use ReplayInput::*;
+    let digest = "c".repeat(64);
+    let state = state_stream();
+    let with = |at: &'static str, value: serde_json::Value| {
+        cause(&playing_on(&digest, &state, |line| {
+            *line.pointer_mut(at).unwrap() = value.clone();
+        }))
+    };
+    assert_eq!(with("/go_on/tools", "on".into()), GoOn);
+    assert_eq!(with("/go_on/change/at", 2.into()), GoOn);
+    assert_eq!(with("/go_on/state/sha256", "0".repeat(64).into()), Digest);
+    // A state's size that cuts the frames elsewhere is no digest of its own.
+    let less = (state.len() - 1).into();
+    assert_eq!(with("/go_on/state/bytes", less), Digest);
+    let past = String::from_utf8(state_stream())
+        .unwrap()
+        .replace("\"t-1\"", "\"t-3\"");
+    assert_eq!(cause(&playing_on(&digest, past.as_bytes(), |_| {})), Stream);
+}
+
+/// **A playing on stays the serving run it is**: the declaration's gate, the
+/// source's session, and no tool, its election gone before a grant is made.
+/// A declaration that serves nothing refuses. A replay alone keeps its tools'
+/// election unread and asks nothing of the binding.
+#[test]
+fn a_playing_ons_inventory_serves_under_the_sources_session_with_no_tools() {
+    let (replay, alone) = (played_on(), read(&good()[..]).unwrap());
+    let mut bound = crate::tests::serving_with(None, None);
+    let serving = bound.binding.clone();
+    assert_eq!(replay.judge_binding(&bound), Ok(()));
+    replay.bind(&mut bound);
+    assert_eq!(bound.binding, serving);
+    assert_eq!(bound.config.session.0, "s-1");
+    assert!(bound.config.spu_instruction.decoder.surprisal_election);
+    let declared = declaring(MODEL);
+    assert_eq!(
+        replay.judge_binding(&declared),
+        Err(refused(ReplayInput::GoOn))
+    );
+    assert_eq!(alone.judge_binding(&declared), Ok(()));
+    let mut config = declared.config;
+    config.tool_set = vec![weaver_types::ToolName("sh".into())];
+    alone.elect_tools(&mut config);
+    assert_eq!(config.tool_set.len(), 1);
+    replay.elect_tools(&mut config);
+    assert!(config.tool_set.is_empty());
 }
 
 /// **A refusal comes after the input's end**: whoever writes the frames is
@@ -277,22 +395,37 @@ fn a_replays_inventory_is_diagnostic_under_the_asks_name_and_switches() {
 }
 
 /// **A name too long for a replay's run is refused before a lock**, by one
-/// byte, and the run's name of the longest that passes is 128 bytes.
+/// byte, and the run's name of the longest that passes is 128 bytes. A playing on has room for one byte less.
 #[test]
 fn a_name_whose_runs_name_would_pass_128_bytes_is_refused() {
     let (config, _scratch) = scratch_config("replay-name");
-    let longest = "a".repeat(NAME_BOUND);
-    let run = crate::channel::mint_run_reference(&longest).unwrap().0 + RUN_SUFFIX;
-    assert_eq!(run.len(), weaver_types::replay_stream::REPLAY_RUN_BOUND);
-    let refused = run_verb(&config, &format!("{longest}a"));
-    assert_eq!(
-        refused,
-        Err(LifecycleRefusal::ConfigInvalid { field: None })
-    );
+    let played = playing_on(&"c".repeat(64), &state_stream(), |_| {});
+    for (sent, suffix, most) in [(good(), RUN_SUFFIX, 79), (played, PLAY_ON_SUFFIX, 78)] {
+        let longest = "a".repeat(most);
+        let run = crate::channel::mint_run_reference(&longest).unwrap().0 + suffix;
+        assert_eq!(run.len(), weaver_types::replay_stream::REPLAY_RUN_BOUND);
+        // The longest goes on, and is refused by what is not there.
+        assert_ne!(
+            run_sent(&config, &longest, &sent),
+            Err(LifecycleRefusal::ConfigInvalid { field: None })
+        );
+        assert_eq!(
+            run_sent(&config, &format!("{longest}a"), &sent),
+            Err(LifecycleRefusal::ConfigInvalid { field: None })
+        );
+    }
 }
 
 fn run_verb(config: &ServiceConfig, agent: &str) -> Result<LifecycleAnswer, LifecycleRefusal> {
-    super::run(config, &AgentName(agent.into()), &good()[..], &mut None)
+    run_sent(config, agent, &good())
+}
+
+fn run_sent(
+    config: &ServiceConfig,
+    agent: &str,
+    sent: &[u8],
+) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    super::run(config, &AgentName(agent.into()), sent, &mut None)
 }
 
 /// **A standing run is never disturbed**, whoever holds the run lock.
@@ -510,9 +643,11 @@ fn show_passes_a_replay_on_and_the_log_holds_no_text_of_it() {
 /// **A dead run, then replays, then a load** (`weaver-admin-Spec` section
 /// 4.2), on a real cgroup with a stand-in worker: a replay stands and is
 /// unloaded, one is forced, one is refused by its worker and rolled back, and
-/// one's worker is killed. After each the dead run's marker, its room and its
-/// changes stand byte for byte, nothing is published, and the load that
-/// follows still restores, lands the changes and records the reset.
+/// one's worker is killed, after which `show` and a plain `unload` answer that
+/// nothing stands. One plays on over an older save point and is killed too.
+/// After each the dead run's marker, its room and its changes stand byte for
+/// byte, nothing is published, and the load that follows still restores the
+/// latest, lands the changes and records the reset.
 #[test]
 #[ignore = "root-owned delegated cgroup scope in a private root; accounts and the intake stood here"]
 fn a_dead_runs_marker_and_changes_outlive_every_replay() {
@@ -620,12 +755,29 @@ fn a_dead_runs_marker_and_changes_outlive_every_replay() {
             .into_iter()
             .flat_map(|folder| std::fs::read_dir(folder).unwrap())
             .map(|entry| entry.unwrap().path())
+            // The member's log, which any run of one opens and nothing loads.
+            .filter(|path| !path.ends_with("state.log"))
             .map(|path| (std::fs::read(&path).unwrap_or_default(), path))
             .collect();
         held.sort_by(|a, b| a.1.cmp(&b.1));
         held
     };
-    let before = standing();
+    // An older save point, published and outranked by nothing but its place.
+    let older = {
+        let owner = save_points::Owner { uid: 0, gid: 0 };
+        let directory = config.save_points_fd().unwrap();
+        let bytes = save_points::tests::save_point("r-0", 2, 0, 900_000_000, b"older");
+        let judged = save_points::judge(&bytes).unwrap();
+        let name = save_points::published_name(&judged);
+        let path = config.territory.join("save-points").join(&name);
+        std::fs::write(&path, &bytes).unwrap();
+        let (uid, gid) = config.file_owner();
+        std::os::unix::fs::chown(&path, Some(uid), Some(gid)).unwrap();
+        mode(&path, 0o640);
+        save_points::name_at_restore(directory, config.file_owner(), &name, owner, 0).unwrap();
+        judged.digest
+    };
+    let before = std::cell::RefCell::new(standing());
     crate::TEST_BENEATH_OWN_CGROUP.with(|seam| seam.set(true));
     let replay = || {
         crate::TEST_INVENTORIES.with(|queued| *queued.borrow_mut() = vec![declaring(MODEL)]);
@@ -637,9 +789,16 @@ fn a_dead_runs_marker_and_changes_outlive_every_replay() {
             panic!("{answered:?}");
         };
         assert_eq!(turns, 2);
-        assert!(run.ends_with("-replay"), "{run}");
+        assert!(
+            run.ends_with("-replay") || run.ends_with("-play-on"),
+            "{run}"
+        );
         assert_eq!(recorded(), Some((run.clone(), true)));
-        assert_eq!(standing(), before, "a replay that stands wrote nothing");
+        assert_eq!(
+            standing(),
+            *before.borrow(),
+            "a replay that stands wrote nothing"
+        );
         run
     };
 
@@ -663,7 +822,11 @@ fn a_dead_runs_marker_and_changes_outlive_every_replay() {
         crate::unload_within(&config, TEST_UNLOAD_BOUNDS, false),
         unloaded()
     );
-    assert_eq!((recorded(), standing()), (None, before.clone()), "unload");
+    assert_eq!(
+        (recorded(), standing()),
+        (None, before.borrow().clone()),
+        "unload"
+    );
 
     // One is forced.
     leaves(true);
@@ -674,7 +837,7 @@ fn a_dead_runs_marker_and_changes_outlive_every_replay() {
     );
     assert_eq!(
         (recorded(), standing()),
-        (None, before.clone()),
+        (None, before.borrow().clone()),
         "force-unload"
     );
 
@@ -683,25 +846,92 @@ fn a_dead_runs_marker_and_changes_outlive_every_replay() {
     assert_eq!(replay(), Err(LifecycleRefusal::NoResidency));
     assert_eq!(
         (recorded(), standing()),
-        (None, before.clone()),
+        (None, before.borrow().clone()),
         "rolled back"
     );
 
-    // One's worker is killed. The load after it is the dead run's own next
-    // load: it restores, lands the changes and says that no clean unload was.
+    // One's worker is killed. `show` says that nothing stands. An unload then
+    // ends nothing and does what it does for any agent that is down: it
+    // publishes what the dead run had left in the room, and its marker and its
+    // changes stand for the next load.
+    let kill = || {
+        crate::start::escalate_within(
+            &config.run_directory(),
+            TEST_UNLOAD_BOUNDS.term,
+            TEST_UNLOAD_BOUNDS.kill,
+        )
+        .unwrap()
+    };
     ready();
     stood(replay());
-    crate::start::escalate_within(
-        &config.run_directory(),
-        TEST_UNLOAD_BOUNDS.term,
-        TEST_UNLOAD_BOUNDS.kill,
-    )
-    .unwrap();
-    assert_eq!(standing(), before, "killed");
+    kill();
+    assert_eq!(standing(), *before.borrow(), "killed");
+    assert_eq!(crate::show(&config), unloaded(), "show of a killed replay");
+    assert_eq!(
+        crate::unload_within(&config, TEST_UNLOAD_BOUNDS, false),
+        unloaded(),
+        "unload of a killed replay"
+    );
+    assert_eq!(recorded(), None);
+    assert_eq!(
+        save_points::read_marker(&config.root),
+        Some(save_points::Marker::Open {
+            run: "r-dead".into()
+        })
+    );
+    assert!(room.join("changes-3").exists());
+    before.replace(standing());
+
+    // One plays on, over a save point that is not the latest.
     let mut serving = declaring(MODEL);
     serving.binding = crate::tests::serving_with(None, None).binding;
     serving.member_account = crate::inventory::MemberAccount { uid: 0, gid: 0 };
-    crate::TEST_INVENTORIES.with(|queued| *queued.borrow_mut() = vec![serving]);
+    let play_on = |digest: &str| {
+        crate::TEST_INVENTORIES.with(|queued| *queued.borrow_mut() = vec![serving.clone()]);
+        let sent = playing_on(digest, &state_stream(), |_| {});
+        super::run(&config, &AgentName("alpha".into()), &sent[..], &mut None)
+    };
+    assert_eq!(
+        play_on(&"c".repeat(64)),
+        Err(LifecycleRefusal::NoSavePoint),
+        "one that is gone"
+    );
+    let Ok(LifecycleAnswer::Replaying { run, session, .. }) = play_on(&older) else {
+        panic!("it stands");
+    };
+    assert!(run.ends_with("-play-on"), "{run}");
+    assert_eq!(session, "s-1");
+    assert_eq!(recorded(), Some((run, true)));
+    let enter: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(bin.join("kept/enter.json")).unwrap()).unwrap();
+    let payload = &enter["payload"]["body"]["payload"];
+    assert_eq!(
+        enter["descriptors"], 3,
+        "the record, the state member and both streams"
+    );
+    assert_eq!(payload["session"], "s-1");
+    assert_eq!(payload["restore"]["save_point"], older);
+    assert_eq!(
+        payload["restore"]["built_from"],
+        serde_json::json!({"parent": "s-1", "run": "r-1", "through": 2})
+    );
+    assert_eq!(payload["land-changes"], false, "{payload}");
+    assert_eq!(payload["reset"], serde_json::Value::Null);
+    assert_eq!(
+        std::fs::read(bin.join("kept/stream")).unwrap(),
+        [stream(MODEL, 4096), state_stream()].concat()
+    );
+    assert_eq!(standing(), *before.borrow(), "a playing on wrote nothing");
+    kill();
+    assert_eq!(
+        standing(),
+        *before.borrow(),
+        "a killed playing on wrote nothing"
+    );
+
+    // The load after them is the dead run's own next load: it restores the
+    // latest, lands the changes and says that no clean unload was.
+    crate::TEST_INVENTORIES.with(|queued| *queued.borrow_mut() = vec![serving.clone()]);
     let mut stands = Standing::default();
     crate::run_load(
         &config,
@@ -715,9 +945,14 @@ fn a_dead_runs_marker_and_changes_outlive_every_replay() {
         serde_json::from_slice(&std::fs::read(bin.join("kept/enter.json")).unwrap()).unwrap();
     let payload = &enter["payload"]["body"]["payload"];
     assert_eq!(payload["land-changes"], true, "{payload}");
+    assert_ne!(payload["restore"]["save_point"], older, "the latest");
     assert_eq!(payload["reset"]["prior_run"], "r-dead");
     assert_eq!(recorded().map(|(_, unmarked)| unmarked), Some(false));
-    assert_ne!(standing(), before, "the load opened its own marker");
+    assert_ne!(
+        standing(),
+        *before.borrow(),
+        "the load opened its own marker"
+    );
     // Admin exits after a load; its copy of the run lock goes with it.
     drop(stands);
     leaves(true);

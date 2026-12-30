@@ -169,6 +169,10 @@ pub mod capability {
     /// connector whose service speaks an earlier one is never sent either.
     /// The line is `replay`.
     pub const REPLAY: &str = "replay";
+    /// **The `replay` frame's `go_on` may be an object** (`weaver-link-Spec`
+    /// section 5.7): stated with `replay`, since the contract's version 13
+    /// holds both.
+    pub const PLAY_ON: &str = "play_on";
 }
 
 /// **A wire file's bytes on the link, in standard base64** (Spec 7.4): at

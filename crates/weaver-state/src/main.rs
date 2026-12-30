@@ -400,6 +400,7 @@ fn member_entry(
         filter: weaver_state::RuleHolding::default(),
         keeping: None,
         landed: None,
+        landing: 0,
     };
     if let Some(wanted) = wanted {
         stand_changes(&mut custody, wanted);
@@ -595,6 +596,9 @@ struct Custody<'a> {
     keeping: Option<weaver_state::changes::Keeping<'a>>,
     /// What the load landed from a changes file, for the `restored` answer.
     landed: Option<weaver_state::changes::Landed>,
+    /// How many lines of an earlier run are still to come of those a
+    /// `landing` announced (`weaver-coordinator-state-contract` section 3).
+    landing: u64,
 }
 
 /// **Land one distillate, or say it did not land and remember it** (N2):
@@ -663,6 +667,77 @@ fn land_or_note(custody: &mut Custody<'_>, distillate: &weaver_state::Distillate
     }
     custody.unlanded.get_or_insert(what);
     false
+}
+
+/// **An earlier run's lines are announced** (`weaver-state-Spec` section 3.2):
+/// the next `count` lines of the channel are that run's, to be landed over the
+/// save point this load restored. It is refused where no save point stands,
+/// where this load keeps or lands a changes file, and where anything landed
+/// before it, since the lines would then stand over something else.
+fn begin_landing(custody: &mut Custody<'_>, count: u64) {
+    custody.landing = count;
+    let why = match (&custody.restored, custody.store.position()) {
+        (Restored::Refused(_), _) => return,
+        (Restored::Empty, _) => "no save point stands to land them over",
+        _ if custody.keeping.is_some() || custody.landed.is_some() => {
+            "this load has a changes file of its own"
+        }
+        (Restored::Lineage { stamp, .. }, Ok(position))
+            if position.as_ref() == Some(stamp) || (position.is_none() && stamp.run.is_empty()) =>
+        {
+            return;
+        }
+        (_, Ok(_)) => "something landed before them",
+        (_, Err(_)) => "the store's position does not read",
+    };
+    refuse_landing(custody, why);
+}
+
+/// **One announced line, landed as it landed the first time.** A line that the
+/// schema refuses lands nowhere and is not counted, as when the tee brought it.
+/// Anything else that does not land refuses the load.
+fn land_handed(custody: &mut Custody<'_>, line: &str) {
+    custody.landing -= 1;
+    if matches!(custody.restored, Restored::Refused(_)) {
+        return;
+    }
+    let Some(line) = parse_distillate(line) else {
+        return refuse_landing(custody, "one is no line of the tee's");
+    };
+    match custody.store.land(&line) {
+        Ok(_) => {
+            let changes = custody.landed.as_ref().map_or(0, |landed| landed.changes);
+            custody.landed = Some(weaver_state::changes::Landed {
+                run: line.run,
+                changes: changes + 1,
+                sequence: u64::try_from(line.sequence).unwrap_or_default(),
+            });
+        }
+        Err(weaver_state::CustodyFault::LandingRefused(_))
+            if !custody.store.is_table_part(&line) => {}
+        Err(fault) => refuse_landing(custody, &format!("one does not land: {fault:?}")),
+    }
+}
+
+/// The load is refused by the `restored` answer, and no save point is taken.
+fn refuse_landing(custody: &mut Custody<'_>, why: &str) {
+    let why = format!("an earlier run's lines: {why}");
+    eprintln!(
+        "{}",
+        serde_json::json!({"state_fault": format!("the load is refused: {why}")})
+    );
+    custody.unlanded.get_or_insert(why.clone());
+    custody.restored = Restored::Refused(format!("changes-refused: {why}"));
+}
+
+/// `{"landing":{"count":N}}` and nothing else, `N` from 1.
+fn parse_landing(line: &str) -> Option<u64> {
+    let value: serde_json::Value = serde_json::from_str(line).ok()?;
+    let frame = value.as_object().filter(|frame| frame.len() == 1)?;
+    let body = frame.get("landing")?.as_object()?;
+    (body.len() == 1)
+        .then(|| body.get("count")?.as_u64().filter(|count| *count > 0))
+        .flatten()
 }
 
 struct PendingSavePoint {
@@ -883,6 +958,14 @@ fn drain_harness_lines(
     parking: &mut ReplayParking,
 ) -> Option<std::process::ExitCode> {
     while let Some(line) = harness.take_line() {
+        if custody.landing > 0 {
+            land_handed(custody, &line);
+            continue;
+        }
+        if let Some(count) = parse_landing(&line) {
+            begin_landing(custody, count);
+            continue;
+        }
         if let Some(distillate) = parse_distillate(&line) {
             // **What landed joins the changes file's queue as it came**, and
             // only that (`weaver-state-Spec` section 3.1).

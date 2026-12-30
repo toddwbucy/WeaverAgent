@@ -15,6 +15,12 @@ use serde_json::value::RawValue;
 
 use crate::state_flow::decode_strict;
 
+mod go_on;
+pub use go_on::{
+    CHANGE_MESSAGE, EnterGoOn, EnterState, ReplayChange, ReplayGoOn, ReplayState, TOOLS_OFF,
+    read_state_stream,
+};
+
 /// The most bytes a stream holds, its newlines among them.
 pub const REPLAY_STREAM_BOUND: u64 = 64 * 1024 * 1024;
 /// The most bytes of a source's session, or of a new one, as JSON spells it.
@@ -34,10 +40,22 @@ pub struct ReplaySource {
 }
 }
 
+/// What the name of a run that plays on ends in.
+pub const PLAY_ON_SUFFIX: &str = "-play-on";
+
 impl ReplaySource {
+    /// **Whether the source itself played on** (section 8.21.1). Its trace
+    /// begins after a cut, so it holds no conversation's beginning to feed. An
+    /// agent's own runs end in sixteen hex digits, so no name of theirs is
+    /// taken for one.
+    pub fn played_on(&self) -> bool {
+        self.run.ends_with(PLAY_ON_SUFFIX)
+    }
+
     /// Whether each member is in the range section 8.21's table gives it.
     pub fn in_range(&self) -> bool {
-        replay_session_in_range(&self.session)
+        !self.played_on()
+            && replay_session_in_range(&self.session)
             && (1..=REPLAY_RUN_BOUND).contains(&self.run.len())
             && self.run.bytes().all(|b| (0x20..0x7f).contains(&b))
             && (1..=REPLAY_TURN_MAX).contains(&self.through)
@@ -78,7 +96,7 @@ pub struct ReplayLine {
     /// The name the stream stands under, and the second trace's session.
     pub session: String,
     /// `null` is the replay alone. An object is playing on (section 8.21.1),
-    /// which its own act builds.
+    /// which [`ReplayGoOn::read`] judges.
     pub go_on: serde_json::Value,
     pub elect: ReplayElect,
     pub frames: u64,
@@ -95,6 +113,11 @@ impl ReplayLine {
         let out = |what: &str| Err(format!("{what} is out of its range"));
         if read.form != "replay" {
             return out("form");
+        }
+        if read.source.played_on() {
+            return Err(
+                "source.run itself played on, and its trace does not hold its beginning".into(),
+            );
         }
         if !read.source.in_range() {
             return out("source");
@@ -128,15 +151,26 @@ pub fn is_sha256(text: &str) -> bool {
 
 crate::state_flow::codec::closed_object! {
 /// **The stream the enter hands the worker**: its source, the turns it holds,
-/// and the bytes and sha256 of the sealed memfd that carries it. Present under
-/// the diagnostic binding alone, and there only for a replay from a page.
+/// and its bytes and sha256. The sealed memfd that carries it holds nothing
+/// else for a replay alone. **Where the run plays on, `go_on` stands**, the
+/// binding is serving, and the state's stream follows in the same memfd.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct EnterReplay {
     pub source: ReplaySource,
     pub turns: u64,
     pub bytes: u64,
     pub sha256: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub go_on: Option<EnterGoOn>,
 }
+}
+
+impl EnterReplay {
+    /// The bytes of the memfd: the stream's, and the state's where it stands.
+    pub fn handed_bytes(&self) -> u64 {
+        let state = self.go_on.as_ref().map_or(0, |go_on| go_on.state.bytes);
+        self.bytes.saturating_add(state)
+    }
 }
 
 crate::state_flow::codec::closed_object! {
@@ -318,6 +352,15 @@ impl<'de> Deserialize<'de> for Pairs {
     }
 }
 
+/// A stream's lines without their newlines, the last one's required.
+fn decode_lines(bytes: &[u8]) -> Result<std::str::Split<'_, char>, StreamFault> {
+    let text = std::str::from_utf8(bytes).map_err(|_| StreamFault::Encoding)?;
+    let body = text
+        .strip_suffix('\n')
+        .ok_or_else(|| StreamFault::Stream("the stream does not end with a newline".into()))?;
+    Ok(body.split('\n'))
+}
+
 /// The number of a turn spelled `t-N`, `N` with no sign and no leading zero.
 fn turn_number(turn: &str) -> Option<u64> {
     let number: u64 = turn.strip_prefix("t-")?.parse().ok()?;
@@ -338,11 +381,7 @@ pub fn read_replay_stream(
     source: &ReplaySource,
 ) -> Result<ReplayStream, StreamFault> {
     let fault = |why: String| StreamFault::Stream(why);
-    let text = std::str::from_utf8(bytes).map_err(|_| StreamFault::Encoding)?;
-    let body = text
-        .strip_suffix('\n')
-        .ok_or_else(|| fault("the stream does not end with a newline".into()))?;
-    let mut lines = body.split('\n');
+    let mut lines = decode_lines(bytes)?;
     let opener: Opener = lines
         .next()
         .ok_or_else(|| fault("the stream holds no opener".into()))
@@ -432,6 +471,16 @@ pub fn read_replay_stream(
     }
     read.turns = turns.len() as u64;
     Ok(read)
+}
+
+/// **The session that the stream's own opener names.** A replay alone enters
+/// under it. A run that plays on enters under the source's, so its worker reads
+/// the first stream's here.
+pub fn stream_session(bytes: &[u8]) -> Result<String, StreamFault> {
+    let opener = decode_lines(bytes)?.next().unwrap_or_default();
+    decode_strict::<Opener>(opener)
+        .map(|opener| opener.session)
+        .map_err(|why| StreamFault::Stream(format!("line 1 is no opener: {why}")))
 }
 
 /// The first place where a replayed generation's tokens are not the record's.

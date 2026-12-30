@@ -580,6 +580,7 @@ fn diagnostic_replay_of_a_handed_stream_names_its_source_and_answers_show() {
                 turns: 1,
                 bytes: 9,
                 sha256: "ab".repeat(32),
+                go_on: None,
             };
             owner.standing = Some(ReplayStanding::begun("s", &named));
             let (beside, unread, filled) = bystander(owner, exchange(9));

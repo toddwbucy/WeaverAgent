@@ -366,7 +366,11 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         | Kind::StateChange
         | Kind::StateRemove
         // Nor a reply's end: a replay raises no gate.
-        | Kind::ReplyEnded => {
+        | Kind::ReplyEnded
+        // Nor what a run that plays on says: a replay alone has its own
+        // `replay.closed`.
+        | Kind::ReplayFed
+        | Kind::ReplayChanged => {
             return Err(RecordFailure::OutsideDiagnosticVocabulary);
         }
     };
@@ -531,6 +535,9 @@ fn convert_shared(
         | K::StateRemove
         // Nor a reply's end.
         | K::ReplyEnded
+        // Nor what a run that plays on says.
+        | K::ReplayFed
+        | K::ReplayChanged
         // Serving recall has no legacy RecallAccount payload variant.
         | K::Recall
         | K::ToolReturnRejected

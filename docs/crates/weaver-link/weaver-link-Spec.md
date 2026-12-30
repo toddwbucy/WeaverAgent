@@ -30,7 +30,7 @@ byte could be compared with Weaver Web's:
   of `crates/weaver-types/tests/fixtures/`.
 - `tests/fixtures/weaver_board.py` is an older `loop-runner/weaver_board.py`, pinned by
   its digest.
-- `src/schema_file/schema-file-c820ed3f.md` is a copy of section 2.1 of
+- `src/schema_file/schema-file-d8b59a99.md` is a copy of section 2.1 of
   `weaver-types-Spec`, read at the commit that its first line names.
 
 ## 3. The lock file
@@ -61,8 +61,8 @@ ask, and the line says that the operator's rule grants it. Where the word is abs
 the server sends no frame of this section, and the page says that the appliance does not
 take a replay yet.
 
-**Playing on has a word of its own, `play_on`**, which no admin-con states until the act
-that builds it. Below it the server sends `go_on` as `null` alone.
+**Playing on has a word of its own, `play_on`** (section 5.7). admin-con states it with
+`replay`. Where it is absent, the server sends `go_on` as `null` alone.
 
 ### 5.2 The frames
 
@@ -179,13 +179,28 @@ point at an earlier replay. After `busy` and `not_started` nothing ran, and the 
 stream goes again as it is. After anything else, a lost answer among them, the server
 makes the stream anew under another name.
 
-### 5.7 What the tests hold
+### 5.7 Playing on
+
+**The ask is the same frame with `go_on` an object**, the contract's (its section
+8.21.1), and the stream holds its two streams, one after the other. admin-con judges that
+`go_on` is `null` or an object and no more. The root program judges what is in it, and a
+word that is not built comes back as its refusal, `replay_refused` naming `go_on`.
+
+**The new run stands under the source's session.** So `replaying` and `show`'s member
+`replay` name `source.session` as their `session`, and the name that the ask gave in
+`session` is the first stream's alone. The server tells one that stands by `source` and
+by the `run` that `replaying` named.
+
+**The answer comes before the turns are fed**, and a line that a person sends meanwhile
+finds no gate. The server lets a person write once `show` has the `outcome` `certified`.
+
+### 5.8 What the tests hold
 
 The tests prove each: the capability stated at version 13 and not below;
 an ask refused before any part, for the ceiling, for a member out of its range and for a
 second replay; a stream of one part and one of three, handed to the service byte for
 byte in the contract's frames; a part out of order, one of the wrong size, one that is
 no base64 and one late, each answered `not_started` with nothing sent to the service; a
-wrong digest the same; a link cut between two parts and one cut while the ask runs; a
-`show` answered between two parts; and admin's `replaying` and one `replay_refused`
-carried untouched.
+wrong digest the same; a `go_on` that is an object carried to the service as it was
+sent; a link cut between two parts and one cut while the ask runs; a `show` answered
+between two parts; and admin's `replaying` and one `replay_refused` carried untouched.

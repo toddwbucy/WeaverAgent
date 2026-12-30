@@ -80,7 +80,9 @@ fn is_session(text: &str) -> bool {
 
 impl Named {
     /// **Each member in its range**, as the contract's table has them, and
-    /// `go_on` null, since no admin-con states `play_on`. The first it fails.
+    /// `go_on` null or an object. **What the object holds is the root
+    /// program's to judge**, as it is for the service, so a word that is built
+    /// later needs no new admin-con. The first it fails.
     pub fn judge(&self) -> Result<(), String> {
         let out = |what: &str| Err(format!("{what} is out of its range"));
         if !is_session(&self.source.session) {
@@ -97,8 +99,8 @@ impl Named {
         if !is_session(&self.session) || self.session == self.source.session {
             return out("session");
         }
-        if !self.go_on.is_null() {
-            return Err("go_on is not null, and admin-con stated no play_on".to_owned());
+        if !self.go_on.is_null() && !self.go_on.is_object() {
+            return Err("go_on is neither null nor an object".to_owned());
         }
         if !(1..=STREAM_BOUND).contains(&self.bytes) {
             return out("bytes");

@@ -7,20 +7,23 @@
 //! carries are compared, written on the trace and in `admin.log`, and handed
 //! to the worker in a sealed memfd beside the stream's own bytes.
 //!
-//! **The run leaves the agent as it was**: no state member stands, no save
-//! point is selected, taken or published, no changes land, and neither the
-//! clean-unload marker nor `conversations` is written.
+//! **The run leaves the agent as it was**: no save point is taken or
+//! published, no changes land, and neither the clean-unload marker nor
+//! `conversations` is written. A replay alone stands no state member. One that
+//! plays on (`go_on`) is a serving run over the save point that its source
+//! opened on, and leaves as little.
 
 use std::io::{BufRead, Read};
 use std::path::Path;
 
 use weaver_types::replay_stream::{
-    EnterReplay, REPLAY_STREAM_BOUND, ReplayLine, StreamFault, read_replay_stream,
+    EnterGoOn, EnterReplay, EnterState, PLAY_ON_SUFFIX, REPLAY_STREAM_BOUND, ReplayGoOn,
+    ReplayLine, StreamFault, TOOLS_OFF, read_replay_stream, read_state_stream,
 };
 use weaver_types::{AgentName, EnterBinding, LifecycleAnswer, LifecycleRefusal, ReplayInput};
 
 use crate::loop_folder::{self, FRAME_LINE_BOUND};
-use crate::{ServiceConfig, Standing, inventory};
+use crate::{ServiceConfig, Standing, inventory, save_points};
 
 /// The most bytes of one frame (`weaver-admin-operator-contract` section 8.20).
 const FRAME_BOUND: u64 = 262_144;
@@ -28,22 +31,32 @@ const FRAME_BOUND: u64 = 262_144;
 /// it may take whole, from the start (Spec section 4.2). Past either, `frame`.
 pub(crate) const STILL_BOUND: std::time::Duration = std::time::Duration::from_secs(60);
 pub(crate) const INPUT_BOUND: std::time::Duration = std::time::Duration::from_secs(180);
-/// What a run's name ends in where the run is a replay.
-pub(crate) const RUN_SUFFIX: &str = "-replay";
-/// The longest agent's name whose replay's run is named within the 128 bytes
-/// a run's name may hold: the instant's 24, the random part's 16, the suffix's
-/// 7 and two hyphens stand beside it.
-const NAME_BOUND: usize = weaver_types::replay_stream::REPLAY_RUN_BOUND - 24 - 16 - 7 - 2;
+/// What a run's name ends in where the run is a replay alone.
+const RUN_SUFFIX: &str = "-replay";
+/// What stands in a run's name beside the agent's and the suffix: the
+/// instant's 24 bytes, the random part's 16 and two hyphens.
+const RUN_REST: usize = 24 + 16 + 2;
 
 /// **A replay whose input judged whole**: its first line, the stream's bytes
 /// and what the declaration is held to.
 #[derive(Debug)]
 pub(crate) struct Replay {
     pub line: ReplayLine,
+    /// The stream's bytes, and the state's after them where it plays on.
     pub bytes: Vec<u8>,
     pub turns: u64,
+    pub go_on: Option<PlayOn>,
     models: Vec<String>,
     capacities: Vec<u64>,
+}
+
+/// **What playing on adds**, judged: the ask's member, the state's stream and
+/// the digest of the stream that is fed.
+#[derive(Debug)]
+pub(crate) struct PlayOn {
+    asked: ReplayGoOn,
+    state: EnterState,
+    fed: String,
 }
 
 fn refused(cause: ReplayInput) -> LifecycleRefusal {
@@ -107,12 +120,7 @@ fn read_judged(input: &mut impl Read) -> Result<Replay, LifecycleRefusal> {
         .map_err(|_| "the first line is not UTF-8".to_string())
         .and_then(ReplayLine::read)
         .map_err(|why| refused_saying(ReplayInput::Input, &format!("the first line: {why}")))?;
-    if !line.go_on.is_null() {
-        return Err(refused_saying(
-            ReplayInput::GoOn,
-            "go_on: playing on is not built, so only null is taken",
-        ));
-    }
+    let go_on = ReplayGoOn::read(&line).map_err(|why| refused_saying(ReplayInput::GoOn, &why))?;
     let cut = |what: &str| refused_saying(ReplayInput::Frame, what);
     let mut bytes = Vec::new();
     for n in 1..=line.frames {
@@ -152,15 +160,33 @@ fn read_judged(input: &mut impl Read) -> Result<Replay, LifecycleRefusal> {
             "the frames do not digest to the first line's sha256",
         ));
     }
-    let stream =
-        read_replay_stream(&bytes, &line.session, &line.source).map_err(|fault| match fault {
-            StreamFault::Encoding => {
-                refused_saying(ReplayInput::Encoding, "the stream is not UTF-8")
+    let judged = |fault| match fault {
+        StreamFault::Encoding => refused_saying(ReplayInput::Encoding, "a stream is not UTF-8"),
+        StreamFault::Stream(why) => refused_saying(ReplayInput::Stream, &why),
+    };
+    // **The state's stream is the frames' last bytes**, as many as `go_on`
+    // says, which it held below the whole's.
+    let of_state = go_on.as_ref().map_or(0, |asked| asked.state.bytes) as usize;
+    let (fed, state) = bytes.split_at(bytes.len() - of_state);
+    let go_on = go_on
+        .map(|asked| {
+            if loop_folder::hex_digest(state) != asked.state.sha256 {
+                return Err(refused_saying(
+                    ReplayInput::Digest,
+                    "the state's stream does not digest to go_on's sha256",
+                ));
             }
-            StreamFault::Stream(why) => refused_saying(ReplayInput::Stream, &why),
-        })?;
+            Ok(PlayOn {
+                state: read_state_stream(state, &line.source).map_err(judged)?,
+                fed: loop_folder::hex_digest(fed),
+                asked,
+            })
+        })
+        .transpose()?;
+    let stream = read_replay_stream(fed, &line.session, &line.source).map_err(judged)?;
     Ok(Replay {
         turns: stream.turns,
+        go_on,
         models: stream.models.into_iter().collect(),
         capacities: stream.capacities.into_iter().collect(),
         line,
@@ -196,9 +222,18 @@ impl Replay {
     /// stream stands under, with the ask's three switches in place of the
     /// declaration's. Nothing else of it moves: the model, the cards, the
     /// bounds and every folder are the declaration's and the root's.
+    ///
+    /// **One that plays on keeps the declaration's serving binding** and stands
+    /// under the source's session, by which the agent's state is found.
     pub(crate) fn bind(&self, inventory: &mut inventory::Inventory) {
-        inventory.binding = EnterBinding::Diagnostic;
-        inventory.config.session = weaver_types::SessionId(self.line.session.clone());
+        let session = match &self.go_on {
+            None => {
+                inventory.binding = EnterBinding::Diagnostic;
+                &self.line.session
+            }
+            Some(_) => &self.line.source.session,
+        };
+        inventory.config.session = weaver_types::SessionId(session.clone());
         let decoder = &mut inventory.config.spu_instruction.decoder;
         decoder.residual_readout_election = self.line.elect.readout;
         decoder.surprisal_election = self.line.elect.surprisal;
@@ -261,13 +296,83 @@ impl Replay {
         Ok(())
     }
 
-    /// The enter's member, which names the stream its memfd holds.
+    /// **What the declaration must hold for a playing on**: a serving binding,
+    /// since the run opens the agent's gate. A replay alone asks nothing.
+    pub(crate) fn judge_binding(
+        &self,
+        inventory: &inventory::Inventory,
+    ) -> Result<(), LifecycleRefusal> {
+        match inventory.binding {
+            EnterBinding::Serving { .. } => Ok(()),
+            _ if self.go_on.is_none() => Ok(()),
+            _ => Err(refused_saying(
+                ReplayInput::GoOn,
+                "go_on: the declaration serves no gate, so nothing can be played on",
+            )),
+        }
+    }
+
+    /// **Tools are off in a playing on** (operator contract section 8.21.1),
+    /// by the declaration's election taken away before a grant is made of it.
+    /// The word is judged at the ask, so one that says otherwise never comes
+    /// here.
+    pub(crate) fn elect_tools(&self, config: &mut weaver_types::AgentConfig) {
+        if self
+            .go_on
+            .as_ref()
+            .is_some_and(|go_on| go_on.asked.tools == TOOLS_OFF)
+        {
+            config.tool_set.clear();
+        }
+    }
+
+    /// **The save point a playing on stands over**, by the digest that the ask
+    /// names, with the cut in its lineage. None is `NoSavePoint`, since the
+    /// replay alone is still possible.
+    pub(crate) fn select(
+        &self,
+        select: impl FnOnce(&str) -> Result<Option<save_points::Selected>, LifecycleRefusal>,
+    ) -> Result<Option<save_points::Selected>, LifecycleRefusal> {
+        let Some(go_on) = &self.go_on else {
+            return Ok(None);
+        };
+        let digest = &go_on.asked.state.save_point;
+        let Some(mut selected) = select(digest)? else {
+            diag!("weaver-admin: replay: no published save point has the digest {digest}");
+            return Err(LifecycleRefusal::NoSavePoint);
+        };
+        let source = &self.line.source;
+        selected.lineage.built_from = Some(weaver_types::Branch {
+            parent: weaver_types::SessionId(source.session.clone()),
+            run: weaver_types::RunId(source.run.clone()),
+            through: source.through,
+        });
+        Ok(Some(selected))
+    }
+
+    /// What the run's name ends in, which every line of its trace carries.
+    pub(crate) fn run_suffix(&self) -> &'static str {
+        match self.go_on {
+            None => RUN_SUFFIX,
+            Some(_) => PLAY_ON_SUFFIX,
+        }
+    }
+
+    /// The enter's member, which names what its memfd holds.
     pub(crate) fn named(&self) -> EnterReplay {
+        let state = self.go_on.as_ref().map_or(0, |go_on| go_on.state.bytes);
         EnterReplay {
             source: self.line.source.clone(),
             turns: self.turns,
-            bytes: self.line.bytes,
-            sha256: self.line.sha256.clone(),
+            bytes: self.line.bytes - state,
+            sha256: match &self.go_on {
+                None => self.line.sha256.clone(),
+                Some(go_on) => go_on.fed.clone(),
+            },
+            go_on: self.go_on.as_ref().map(|go_on| EnterGoOn {
+                change: go_on.asked.change.clone(),
+                state: go_on.state.clone(),
+            }),
         }
     }
 }
@@ -291,9 +396,11 @@ pub(crate) fn run(
             serde_json::json!(replay.line.session)
         ),
     );
-    if agent.0.len() > NAME_BOUND {
+    // **A run's name holds at most 128 bytes**, the agent's name among them.
+    let most = weaver_types::replay_stream::REPLAY_RUN_BOUND - RUN_REST - replay.run_suffix().len();
+    if agent.0.len() > most {
         diag!(
-            "weaver-admin: replay: the agent's name is {} bytes, and a replay's run is named within 128 bytes only for a name of at most {NAME_BOUND}",
+            "weaver-admin: replay: the agent's name is {} bytes, and the run's name has room for {most}",
             agent.0.len()
         );
         return Err(LifecycleRefusal::ConfigInvalid { field: None });
@@ -319,7 +426,10 @@ pub(crate) fn run(
     match stood {
         Ok(run) => Ok(LifecycleAnswer::Replaying {
             run,
-            session: replay.line.session,
+            session: match replay.go_on {
+                None => replay.line.session,
+                Some(_) => replay.line.source.session.clone(),
+            },
             source: replay.line.source,
             turns: replay.turns,
         }),

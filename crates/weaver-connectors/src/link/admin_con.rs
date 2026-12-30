@@ -3883,6 +3883,7 @@ fn capabilities(speaks: Speaks, transfer: bool) -> Vec<String> {
     }
     if replays {
         names.push(capability::REPLAY.to_owned());
+        names.push(capability::PLAY_ON.to_owned());
     }
     names
 }
