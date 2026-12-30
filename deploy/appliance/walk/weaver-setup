@@ -144,8 +144,8 @@ UNIT_DIR=$R/etc/systemd/system
 # The agent's programs, and the folder the install writes their list into.
 STACK_DIR=$R/etc/weaver/stack
 # create-agent.sh and the files it sources from its own folder, in the deploy copy under
-# the stack's prefix (WeaverAgent's deploy/create-agent.sh, its three source lines).
-CREATE_FILES="create-agent.sh retired-python.sh admin-service.sh account-drop.sh"
+# the stack's prefix (WeaverAgent's deploy/create-agent.sh, its four source lines).
+CREATE_FILES="create-agent.sh retired-python.sh admin-service.sh selinux.sh account-drop.sh"
 
 # ---------------------------------------------------------------- output and input
 say() { printf '%s\n' "$*"; }
@@ -401,7 +401,7 @@ check_files() {
         case $p in ldd) ldd=$v ;; bash) sh=$v ;; esac
     done
     files+=("$WEB_BIN/gate-con" "$WEB_BIN/admin-con" "$SURVEY" "$CARDS_FILE" "$LIBRARY_PATH")
-    # create-agent.sh, which the agent's step runs, and the three files it sources from
+    # create-agent.sh, which the agent's step runs, and the four files it sources from
     # its own folder (deploy/deployed-copy.txt names every file the copy needs).
     p=$(head -n 1 -- "$STACK_DIR/prefix")
     for k in $CREATE_FILES; do files+=("$R$p/deploy/$k"); done
@@ -2368,7 +2368,7 @@ point_models() {
     say "The agent's model is read from the models' place, $place."
 }
 # agent_files: the files the agent's step runs with privilege, compared with the
-# appliance's record just before each runs: create-agent.sh with the three files it
+# appliance's record just before each runs: create-agent.sh with the four files it
 # sources, and weaver-admin with its libraries. The start check compares them in a first
 # run alone (this_machine), and the step also runs in a second run and in a walk resumed
 # after the pairing, and may wait long for Confirm. ldd, bash and the libraries' record

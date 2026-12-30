@@ -32,7 +32,7 @@ SELINUX_DEVEL=${WEAVER_SELINUX_DEVEL:-/usr/share/selinux/devel}
 # restorecon takes it. SelinuxModuleTests holds the two lists equal, but for
 # /opt/weaver/lib, which Fedora's own policy labels: a library placed from a
 # temporary folder keeps that folder's label until it is put right.
-SELINUX_PATHS="/opt/weaver/bin /opt/weaver/lib /opt/weaver-web/bin /etc/weaver /var/lib/weaver-agent /srv/weaver-state /run/weaver.run /run/weaver-admin.sock /srv/weaver-models"
+SELINUX_PATHS="/opt/weaver/bin /opt/weaver/lib /opt/weaver-web/bin /etc/weaver /var/lib/weaver-agent /mnt/weaver/state /srv/weaver-state /run/weaver.run /run/weaver-admin.sock /srv/weaver-models"
 
 SELINUX_FS=/sys/fs/selinux
 # The digest of the module this run built. Unset where it was carried, whose
@@ -99,17 +99,22 @@ selinux_plan() {
   fi
 }
 
-# **label_selinux [PATH...]**: each PATH that stands, and all beneath it, gets
+# **label_selinux [--top] [PATH...]**: each PATH that stands, and all beneath it, gets
 # the label the loaded policy gives it. Every folder of ours without a PATH.
+# After `--top` the first PATH is labelled alone, without what lies beneath it: a
+# disk made new has no label, and what is made in its top folder takes that one's.
 label_selinux() {
-  local p refusal
+  local p refusal deep=-R
   selinux_on || return 0
   refusal=$(selinux_tools_refusal)
   [ -z "$refusal" ] || { printf '%s\n' "$refusal" >&2; return 1; }
   # shellcheck disable=SC2086
   [ $# -gt 0 ] || set -- $SELINUX_PATHS
+  [ "${1:-}" != --top ] || { deep=""; shift; }
   for p; do
-    if admin_root test -e "$p"; then admin_root restorecon -R -- "$p" || return 1; fi
+    # shellcheck disable=SC2086
+    if admin_root test -e "$p"; then admin_root restorecon $deep -- "$p" || return 1; fi
+    deep=-R
   done
 }
 

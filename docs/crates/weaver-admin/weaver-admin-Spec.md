@@ -7060,7 +7060,8 @@ The labels follow these rules.
 - Each log gets the log type where admin opens it: `state.log` in state's room, the other
   three in the territory. The room gets its own type as a load makes it.
 - An install runs `restorecon` on its folders once all of it stands, since a move keeps
-  the old label. The making of an agent runs it on the agent's folder.
+  the old label. The making of an agent runs it on the agent's folder, and
+  on the folder that one stands in, alone: a new disk's top folder holds no label.
 - A state drive from another VM gets `restorecon` once at its adoption.
 - **Specified, not yet built:** the models drive takes one label as a mount option, and
   so does a tmpfs, whose new files take its label.
@@ -7108,7 +7109,8 @@ module that does not load names both versions.
 `/opt/weaver/lib`. An install puts it right, since a file placed from a temporary folder
 keeps that folder's label.
 
-**The labels stand on the default folders.** An install under another prefix, or an
+**The labels stand on the default folders**, and on `/mnt/weaver/state` and
+`/srv/weaver-state`, where the appliance's setup keeps the agents. An install under another prefix, or an
 agent under another agent directory, keeps Fedora's types there. That blocks nothing
 while the domains are permissive. The act that enforces a domain says what such a folder
 needs.
