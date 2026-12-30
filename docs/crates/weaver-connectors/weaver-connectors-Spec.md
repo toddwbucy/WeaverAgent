@@ -2,10 +2,8 @@
 
 **Status:** MERGED. In `main` and the source of truth.
 
-**Date filed:** 2026-12-29
-**Document ID:** `weaver-connectors-Spec`
-**Implements:** `weaver-connectors-PRD`
-**Editorial:** Per the Working Rules.
+**Date filed:** 2026-12-29 **Document ID:** `weaver-connectors-Spec` **Implements:**
+`weaver-connectors-PRD` **Editorial:** Per the Working Rules.
 
 ---
 
@@ -46,12 +44,14 @@ sha256 and the path of each of the five files that an install laid.
 | one of the two programs alone, in no record | refuses before any change | leaves it |
 | anything else | refuses before any change | leaves it |
 
-**The two folders are judged first**: one that a principal other than root could write
-in refuses before any change.
+**The two folders are judged first**, by every name on the way to them as it is written:
+one that a principal other than root could write in refuses before any change, and so
+does a link that such a principal could turn, or a file where a folder should be.
 
 An update restarts the connectors that run where one of the five files changed, and its
 plan names them, since a running agent's chat is cut for a moment. It fails where one of
-them does not stay up, and an update that fails puts back what stood.
+them does not stay up, and an update that fails puts back what stood and starts again
+each connector that ran before it.
 
 ## 2. The copies it carries
 
@@ -70,8 +70,8 @@ outside the packages, in `crates/weaver-admin/tests/connectors.rs`, so that the 
 stay as they came:
 
 - A test's folder, socket and log are made through one helper alone.
-- No test writes a program that it runs: the kernel can refuse to start one that
-  another thread's child still holds open.
+- No test writes a program that it runs: the kernel can refuse to start one that another
+  thread's child still holds open.
 - No file runs a program with root's authority, calls the setuid family, gives a child
   another account or sets such a mode bit.
 - No file holds a text with the shape of a provider's key.
