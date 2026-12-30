@@ -2883,6 +2883,13 @@ fn run_load_of(
         &mut envelope.payload
     {
         payload.replay = replay.map(replay::Replay::named);
+        // **A run that plays on may feed the recorded turns**, which it does
+        // before its gate stands, and it takes no column.
+        if payload.replay.is_some()
+            && let Some(instruction) = payload.spu_instruction.as_mut()
+        {
+            instruction.decoder.refeed_permission = true;
+        }
     }
     use std::os::fd::AsFd;
     send_enter(

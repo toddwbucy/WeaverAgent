@@ -335,8 +335,10 @@ its closure.
 | `state.change` | one row of a declared table a loop changed: the new values with their origin, and the whole old row |
 | `state.remove` | one row of a declared table a loop removed: its key, and the whole old row |
 | `reply.ended` | what became of a reply that went to the gate: `delivered`, on the world's own report, or `failed`, where the send failed |
+| `replay.fed` | the turns of an earlier run that the model was fed again before a run that plays on: how many, and whether every token came out again |
+| `replay.changed` | what a run that plays on changed at its first turn, by the digest of the message before and after |
 
-Thirty-nine kinds. Adding one is an edit to this charter and to every contract whose
+Forty-one kinds. Adding one is an edit to this charter and to every contract whose
 vocabulary clause names the set, because consumers key on the closure.
 **`model.field` is the nineteenth**, added 2026-08-21 on `weaver-spu-PRD`
 section 13.11's election. It is the first kind recorded per decode position
@@ -391,7 +393,10 @@ and thirty-eighth**, on the operator's approval of 2026-12-28 that a running age
 changes and removes rows of its own tables, each recorded first with the old value.
 **`reply.ended` is the thirty-ninth**, on the operator's approval of 2026-12-29 of the
 gate table: the close of a turn says that a reply went out, and nothing said that it
-arrived. Each was named in `weaver-trace-Spec` section 3 with its emitter before this
+arrived. **`replay.fed` and `replay.changed` are the fortieth and forty-first**, on the
+operator's word of 2026-12-30 that a conversation can be played on from an earlier point
+(`weaver-admin-operator-contract` section 8.21.1): a reader of the new run must see that
+it began in the middle, on what, and what was changed. Each was named in `weaver-trace-Spec` section 3 with its emitter before this
 table caught up with it, the gap this edit closes. `weaver-trace-Spec` section 3 argues
 each shape.
 
