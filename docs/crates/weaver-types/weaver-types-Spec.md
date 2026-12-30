@@ -388,7 +388,7 @@ parameter at its composition root whether a value is compiled in or supplied,
 and this map is where a supplied one arrives, the route
 `Disposition::OperatorTunable` names. The six sampling defaults, `temperature`,
 `top-k`, `top-p`, `repetition-penalty`, `repetition-window` and `seed`, are the
-harness loop's. The loop sends them with every generation, beside a default
+coordinator loop's. The loop sends them with every generation, beside a default
 bound that is the session's ceiling as Open states it (`weaver-spu-Spec` section
 8, on the operator's ruling of 2026-11-11). The coordinator loop takes the six out of
 the map before it forwards the instruction to the SPU. The grammar did not move with
@@ -4276,7 +4276,7 @@ paid is what keeps the payment from going missing.
 none.** The session is not open or residency is not confirmed for the ask. The
 directive is out of order for the seam's state, a second generation or a
 mid-flight flush above all. The session cannot take the next delta, and the
-overflow carries the session's own account of itself because the harness decides
+overflow carries the session's own account of itself because the operator's loop decides
 what a full context means and cannot decide it without the numbers. The delta is
 malformed for the family. The elision's span describes no removable region, and
 the refusal carries the span beside the bounds it was judged against so the
