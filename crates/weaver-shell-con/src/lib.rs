@@ -15,6 +15,7 @@ pub mod run;
 mod scratch;
 pub mod serve;
 pub mod start;
+pub mod store;
 pub mod tree;
 pub mod vector;
 pub mod write;
