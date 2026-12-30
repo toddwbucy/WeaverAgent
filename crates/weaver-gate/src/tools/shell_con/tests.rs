@@ -119,11 +119,36 @@ fn code(text: &str) -> serde_json::Value {
 /// What the stand-in saw on one connection: the lines it read, in order.
 type Seen = mpsc::Receiver<Vec<String>>;
 
+/// The `files` line a shell-con sends before the answer of a call that ran,
+/// its object one that changed nothing.
+fn nothing_changed() -> String {
+    format!(
+        "{{\"files\":{{\"id\":\"{ID}\",\"count\":0,\"digest\":\"{}\",\"files\":[],\"left_out\":0,\"unread\":0}}}}",
+        "e".repeat(64)
+    )
+}
+
+/// `answer` as a shell-con of the contract sends it: the `files` line first
+/// where it is a `result` or a `killed`.
+fn with_its_files(answer: String) -> String {
+    let ran = answer.starts_with("{\"result\":") || answer.starts_with("{\"killed\":");
+    if ran {
+        format!("{}\n{answer}", nothing_changed())
+    } else {
+        answer
+    }
+}
+
+/// [`stand_in_as_sent`] of a shell-con of the contract ([`with_its_files`]).
+fn stand_in(listener: UnixListener, await_cancel: bool, answer: Option<String>) -> Seen {
+    stand_in_as_sent(listener, await_cancel, answer.map(with_its_files))
+}
+
 /// **The stand-in shell-con**: accepts one connection, reads the request line,
 /// then, where `await_cancel`, waits up to two seconds for a cancel line, and
 /// writes `answer` (nothing where it is `None`, closing at once), then
 /// reports the lines it read and closes.
-fn stand_in(listener: UnixListener, await_cancel: bool, answer: Option<String>) -> Seen {
+fn stand_in_as_sent(listener: UnixListener, await_cancel: bool, answer: Option<String>) -> Seen {
     let (tell, seen) = mpsc::channel();
     std::thread::spawn(move || {
         let (stream, _) = listener.accept().expect("the gate connects");
@@ -187,6 +212,7 @@ impl Bench {
             grant: &self.grant,
             cgroup: &self.cgroup,
             answer_wait: Duration::from_millis(300),
+            files_wait: Duration::from_millis(300),
             loss_bound: Duration::from_millis(300),
             files_bound: Duration::from_millis(100),
         }
@@ -821,8 +847,8 @@ fn an_unload_then_a_flow_failure_in_the_call_names_the_flow_failure() {
         reader.read_line(&mut line).expect("the cancel");
         cancel_heard.send(line).expect("the test hears the cancel");
         release.recv().expect("released");
-        let answer = format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"unload\"}}}}\n");
-        let _ = (&stream).write_all(answer.as_bytes());
+        let answer = format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"unload\"}}}}");
+        let _ = (&stream).write_all(format!("{}\n", with_its_files(answer)).as_bytes());
     });
     let outcome = bench
         .call_with(
@@ -915,8 +941,8 @@ fn a_streaming_shell_con_still_hears_the_cancel() {
             std::thread::sleep(Duration::from_millis(1));
         }
         stream.set_nonblocking(false).expect("blocking");
-        let answer = format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"cancel\"}}}}\n");
-        let _ = (&stream).write_all(answer.as_bytes());
+        let answer = format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"cancel\"}}}}");
+        let _ = (&stream).write_all(format!("{}\n", with_its_files(answer)).as_bytes());
     });
     let outcome = bench
         .call_with(
@@ -1162,6 +1188,7 @@ fn a_killed_partial_of_the_room_sends_after_the_upgrade() {
         &gate,
         &exchange(),
         ExecutionAnswer {
+            files: None,
             outcome,
             containment_deadline: None,
             ends_gate: false,
@@ -1278,4 +1305,5 @@ fn a_gate_word_that_cannot_fit_is_still_answered() {
     assert!(as_counted(&lost) <= 1_024, "{}", as_counted(&lost));
 }
 
+mod changed;
 mod files;

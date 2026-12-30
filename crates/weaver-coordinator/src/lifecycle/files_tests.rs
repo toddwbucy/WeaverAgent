@@ -124,6 +124,11 @@ fn fixture(replies: &[Reply]) -> Fixture {
                 });
             };
             let mark = |mark: &str| gate.lock().unwrap().push(mark.to_string());
+            // **The list of a call already closed**, queued ahead of the
+            // gate's answers to the leave: each reader passes it.
+            if matches!(envelope.payload, weaver_types::Payload::Directive(_)) {
+                let _ = channel.send(&late_list());
+            }
             match envelope.payload {
                 weaver_types::Payload::Directive(LifecycleDirective::Quiesce) => {
                     close(weaver_types::Payload::Answer(LifecycleAnswer::GateQuiesced))
@@ -555,4 +560,40 @@ fn the_leaves_shared_deadline_grows_with_the_grant() {
             Some(anchor + std::time::Duration::from_secs(seconds))
         );
     }
+}
+
+/// The `files` line's message of a call that is no longer open.
+fn late_list() -> OrganEnvelope {
+    OrganEnvelope {
+        exchange: ExchangeId {
+            opener: Opener::Coordinator,
+            ordinal: 77,
+        },
+        position: Position::Continue,
+        payload: weaver_types::Payload::ToolFiles("{}".into()),
+    }
+}
+
+/// **A list that arrives past its call is read past**, at rest and through the
+/// leave's drain and lower (`weaver-coordinator-gate-contract` section 2).
+/// Perturbations: take it for a frame nothing else opens at rest; take it for
+/// a malformed answer at the lower.
+#[test]
+fn a_list_past_its_call_is_read_past() {
+    let mut fixture = fixture(&[Reply::Saved]);
+    let (gate_near, gate_far) = OrganChannel::pair().expect("gate pair");
+    let gate = fixture.run().gate.as_mut().unwrap();
+    let kept = std::mem::replace(&mut gate.channel, gate_near);
+    let gate_far = gate_far.into_channel();
+    gate_far.send(&late_list()).expect("sent");
+    assert!(fixture.harness.serve_gate_wake(&mut None).is_ok());
+    fixture.run().gate.as_mut().unwrap().channel = kept;
+    let left = fixture.leave(false);
+    assert!(
+        matches!(
+            left,
+            weaver_types::Payload::Answer(LifecycleAnswer::Left { forced: false, .. })
+        ),
+        "{left:?}"
+    );
 }

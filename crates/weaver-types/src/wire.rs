@@ -205,6 +205,12 @@ pub enum Payload {
     /// The execution exchange's answer, closing it, one of the four contents
     /// `weaver-coordinator-gate-contract` section 2 names.
     ToolAnswer(ToolOutcome),
+    /// **The list of the files a call changed**, gate to coordinator loop, of
+    /// the open execution at the continue position and before the answer
+    /// closes it (`weaver-shell-con-amendment` section 6). It is the object of
+    /// shell-con's `files` line, which the gate hands on unread. No model is
+    /// given it.
+    ToolFiles(String),
     /// Cancel the open execution at the continue position.
     ToolCancel,
     /// Interrupt the open execution for unload or a failed state flow. The

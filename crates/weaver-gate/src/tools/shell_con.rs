@@ -6,7 +6,9 @@
 //! byte crosses, writes one request line and reads one answer line. A call
 //! may send one cancel line between them, and its answer crosses as the
 //! exchange's content, as sent. shell-con is told the number an answer must
-//! fit and fits it, so one past its room is out of shape ([`fit`]). Where
+//! fit and fits it, so one past its room is out of shape ([`fit`]). A call
+//! that ran has one `files` line before its answer, which is handed on unread
+//! and held to its own bound. Where
 //! shell-con is lost, nothing is answered until shell-con's whole cgroup reads
 //! empty, and the gate then ends: the files it held are gone.
 
@@ -17,23 +19,37 @@ use std::time::{Duration, Instant};
 
 use serde_json::value::RawValue;
 use weaver_types::{
-    ExchangeId, FILES_BOUND_MS, FilesOutcome, FilesWord, KillCause, RUN_PYTHON_TOOL,
-    SHELL_CON_TOOLS, ShellConGrant, ToolExecution, ToolOutcome, WRITE_FILE_TOOL, echoed,
+    ExchangeId, FILES_BOUND_MS, FILES_LINE_BOUND, FilesOutcome, FilesWord, KillCause,
+    RUN_PYTHON_TOOL, SHELL_CON_TOOLS, ShellConGrant, ToolExecution, ToolOutcome, WRITE_FILE_TOOL,
+    echoed,
 };
 
 use super::cgroup::{self, Tools};
 use super::fit::{self, Fitted, Rooms};
 use super::{ContainmentSupervisor, ExecutionAnswer, ShellEnd, Supervision, Unanswered};
 
-/// **How long past the clock the gate waits for the answer**, or past the
-/// cancel where one was sent first (contract section 5): shell-con's own
-/// ending takes at most 15 of these 20 seconds.
-pub const ANSWER_WAIT: Duration = Duration::from_secs(20);
+/// **How long past the clock the gate waits for a call's answer**, or past
+/// the cancel where one was sent first (contract section 5): shell-con's own
+/// ending takes at most 25 of these 30 seconds, 15 to kill and empty and 10
+/// to compare the folder.
+pub const ANSWER_WAIT: Duration = Duration::from_secs(30);
+
+/// **The same for a save and a lay**, which compare nothing.
+pub const FILES_ANSWER_WAIT: Duration = Duration::from_secs(20);
 
 /// **The bound on the loss's kill**: shell-con's cgroup reads `populated 0`
 /// within 10 seconds of the gate's write of its `cgroup.kill` (contract
-/// section 7), so the call completes by the clock plus the containment bound.
+/// section 7), so the call completes by the clock plus [`CALL_BOUND`].
 pub const LOSS_BOUND: Duration = Duration::from_secs(10);
+
+/// **Past the clock, when a call's answer is sent at the latest**: the wait
+/// and the loss's kill (contract section 5).
+pub const CALL_BOUND: Duration = ANSWER_WAIT.saturating_add(LOSS_BOUND);
+
+/// The room of the `files` line's object as the message renders it, its two
+/// quotes taken from the bound. It is within every message.
+const FILES_ROOM: usize = FILES_LINE_BOUND as usize - 2;
+const _: () = assert!(FILES_ROOM <= fit::ROOM);
 
 /// The words a lay may be refused with. A save's are [`FilesWord`]'s.
 const LAY_WORDS: [&str; 6] = [
@@ -204,8 +220,15 @@ fn closing(
     Ok(None)
 }
 
-/// How an answer line is read, given the word of the cancel line sent.
-type ReadLine<'a, T> = dyn Fn(&[u8], Option<&'static str>) -> Result<T, String> + 'a;
+/// One line read from shell-con: the `files` line of a call that ran, as the
+/// object's own text, or an answer.
+pub(super) enum Read<T> {
+    Files(String),
+    Answer(T),
+}
+
+/// How a line is read, given the word of the cancel line sent.
+type ReadLine<'a, T> = dyn Fn(&[u8], Option<&'static str>) -> Result<Read<T>, String> + 'a;
 
 /// How a save's or a lay's answer line is read.
 type ReadFiles<'a, T> = dyn Fn(&[u8]) -> Result<FilesEnd<T>, String> + 'a;
@@ -228,6 +251,8 @@ pub(super) struct Dial<'a> {
     pub(super) grant: &'a ShellConGrant,
     pub(super) cgroup: &'a Tools,
     pub(super) answer_wait: Duration,
+    /// [`Dial::answer_wait`] of a save and a lay.
+    pub(super) files_wait: Duration,
     pub(super) loss_bound: Duration,
     /// The time a save or a lay has, as the clock is a call's.
     pub(super) files_bound: Duration,
@@ -259,6 +284,7 @@ impl<'a> Dial<'a> {
             grant,
             cgroup,
             answer_wait: ANSWER_WAIT,
+            files_wait: FILES_ANSWER_WAIT,
             loss_bound: LOSS_BOUND,
             files_bound: Duration::from_millis(FILES_BOUND_MS),
         }
@@ -290,11 +316,12 @@ impl<'a> Dial<'a> {
         let id = format!("{:016x}", exchange.ordinal);
         let request = request_line(tool, &id, &execution.arguments, execution.clock_ms);
         let clock_end = Instant::now() + Duration::from_millis(execution.clock_ms);
-        // **The call's deadline is the clock plus the containment bound**
-        // (contract section 5), the delivery bound its answer is sent within.
-        let deadline = clock_end + cgroup::CONTAINMENT_BOUND;
+        // **The call's deadline is the clock plus [`CALL_BOUND`]** (contract
+        // section 5), the delivery bound its answer is sent within.
+        let deadline = clock_end + CALL_BOUND;
         let answered = |outcome| {
             Ok(ExecutionAnswer {
+                files: None,
                 outcome,
                 containment_deadline: Some(deadline),
                 ends_gate: false,
@@ -331,16 +358,33 @@ impl<'a> Dial<'a> {
             &request,
             &id,
             clock_end,
+            self.answer_wait,
+            true,
             &mut |slice| supervision.wait(slice),
             &mut cause,
-            &|line, sent| carried(line, &id, sent, Rooms::of(self.grant.answer_bytes)),
+            &|line, sent| of_a_call(line, &id, sent, Rooms::of(self.grant.answer_bytes)),
         );
         drop(stream);
-        let outcome = match ending {
-            Ok(outcome) => {
+        // **A call that ran owes the `files` line, and no other answer has
+        // one** (contract section 3).
+        let ending = ending.and_then(|(files, outcome)| {
+            let ran = matches!(
+                outcome,
+                ToolOutcome::Result { .. } | ToolOutcome::Killed { .. }
+            );
+            match (ran, files.is_some()) {
+                (true, false) => Err(Ended::Lost(out_of_shape("no files line came before it"))),
+                (false, true) => Err(Ended::Lost(out_of_shape(
+                    "a files line came before an answer of a call that did not run",
+                ))),
+                _ => Ok((files, outcome)),
+            }
+        });
+        let (files, outcome) = match ending {
+            Ok(read) => {
                 #[cfg(test)]
                 tests::answer_read();
-                outcome
+                read
             }
             Err(Ended::Channel(fault)) => return Err(Unanswered::Channel(fault)),
             Err(Ended::Lost(why)) => return self.contain_loss(&id, &why, supervision, deadline),
@@ -349,6 +393,7 @@ impl<'a> Dial<'a> {
         // as the shell's are, within the call's one deadline: an unload heard
         // after an unload's cancel line may still name flow_failure.
         settled(outcome, supervision, cause, deadline)
+            .map(|answer| ExecutionAnswer { files, ..answer })
     }
 
     /// The save (section 8.2): its answer, or the loss.
@@ -415,16 +460,20 @@ impl<'a> Dial<'a> {
     ) -> Result<FilesEnd<T>, Unanswered> {
         let end = Instant::now() + self.files_bound;
         let mut heed = |slice| closing(channel, slice);
-        let ending = match self.reach(end + self.answer_wait, &mut heed) {
-            Ok(stream) => self.exchange_lines(
-                &stream,
-                request,
-                "",
-                end,
-                &mut heed,
-                &mut None,
-                &|line, _| read(line),
-            ),
+        let ending = match self.reach(end + self.files_wait, &mut heed) {
+            Ok(stream) => self
+                .exchange_lines(
+                    &stream,
+                    request,
+                    "",
+                    end,
+                    self.files_wait,
+                    false,
+                    &mut heed,
+                    &mut None,
+                    &|line, _| read(line).map(Read::Answer),
+                )
+                .map(|(_, end)| end),
             Err(Unconnected::Unreachable(why)) => Err(Ended::Lost(why)),
             Err(Unconnected::Untrusted) => Err(Ended::Lost(
                 "the peer at shell-con's socket is not shell-con's uid, and nothing was sent"
@@ -508,7 +557,8 @@ impl<'a> Dial<'a> {
     }
 
     /// The request out, at most one cancel out, and one answer in, read
-    /// against the answer bound and the wait.
+    /// against the answer bound and the wait. Where `files_may`, one `files`
+    /// line may come before the answer, held to its own bound.
     #[allow(clippy::too_many_arguments)]
     fn exchange_lines<T>(
         &self,
@@ -516,10 +566,12 @@ impl<'a> Dial<'a> {
         request: &[u8],
         id: &str,
         clock_end: Instant,
+        answer_wait: Duration,
+        files_may: bool,
         heed: &mut Heed<'_>,
         cause: &mut Option<KillCause>,
         read: &ReadLine<'_, T>,
-    ) -> Result<T, Ended> {
+    ) -> Result<(Option<String>, T), Ended> {
         use nix::errno::Errno;
         use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
         use nix::sys::socket::{MsgFlags, recv, send};
@@ -528,7 +580,16 @@ impl<'a> Dial<'a> {
         // that shut its side from raising `SIGPIPE`.
         let fd = stream.as_fd();
         let bound = answer_bound(self.grant.answer_bytes);
-        let mut wait_until = clock_end + self.answer_wait;
+        // A line that may be the `files` line is read to the greater bound,
+        // and judged by its own once it is whole.
+        let files_bound = FILES_LINE_BOUND + ANSWER_ENVELOPE;
+        let mut files: Option<String> = None;
+        let past_bound = || {
+            Ended::Lost(format!(
+                "shell-con's answer passed the answer bound of {bound} bytes"
+            ))
+        };
+        let mut wait_until = clock_end + answer_wait;
         let mut out: Vec<u8> = request.to_vec();
         let mut written = 0usize;
         let mut write_open = true;
@@ -560,21 +621,35 @@ impl<'a> Dial<'a> {
                 Ok(n) => {
                     // **Only the new bytes are searched**, so the read stays
                     // linear toward the bound.
-                    let from = line.len();
+                    let mut from = line.len();
                     line.extend_from_slice(&chunk[..n]);
-                    if let Some(offset) = line[from..].iter().position(|byte| *byte == b'\n') {
+                    loop {
+                        let limit = if files_may && files.is_none() {
+                            bound.max(files_bound)
+                        } else {
+                            bound
+                        };
+                        let Some(offset) = line[from..].iter().position(|byte| *byte == b'\n')
+                        else {
+                            if line.len() as u64 > limit {
+                                return Err(past_bound());
+                            }
+                            break;
+                        };
                         let at = from + offset;
-                        if at as u64 > bound {
-                            return Err(Ended::Lost(format!(
-                                "shell-con's answer passed the answer bound of {bound} bytes"
-                            )));
+                        if at as u64 > limit {
+                            return Err(past_bound());
                         }
-                        return read(&line[..at], sent).map_err(Ended::Lost);
-                    }
-                    if line.len() as u64 > bound {
-                        return Err(Ended::Lost(format!(
-                            "shell-con's answer passed the answer bound of {bound} bytes"
-                        )));
+                        match read(&line[..at], sent).map_err(Ended::Lost)? {
+                            Read::Answer(_) if at as u64 > bound => return Err(past_bound()),
+                            Read::Answer(answer) => return Ok((files, answer)),
+                            Read::Files(_) if !files_may || files.is_some() => {
+                                return Err(Ended::Lost(out_of_shape("a second files line")));
+                            }
+                            Read::Files(object) => files = Some(object),
+                        }
+                        line.drain(..=at);
+                        from = 0;
                     }
                     read_some = true;
                 }
@@ -589,7 +664,7 @@ impl<'a> Dial<'a> {
             if now >= wait_until {
                 return Err(Ended::Lost(format!(
                     "shell-con sent no answer within {} seconds past the clock or the cancel",
-                    self.answer_wait.as_secs_f64()
+                    answer_wait.as_secs_f64()
                 )));
             }
             // **The wait and the channel are read on every pass**, a pass that
@@ -615,7 +690,7 @@ impl<'a> Dial<'a> {
                         // for a call that starts no program.
                         sent = Some(cancel_word(by));
                         out.extend_from_slice(&cancel_line(id, by));
-                        wait_until = wait_until.min(Instant::now() + self.answer_wait);
+                        wait_until = wait_until.min(Instant::now() + answer_wait);
                     } else if by == KillCause::FlowFailure && *cause == Some(KillCause::Unload) {
                         *cause = Some(by);
                     }
@@ -657,6 +732,7 @@ impl<'a> Dial<'a> {
         }
         match supervisor.finish() {
             Ok(_) => Ok(ExecutionAnswer {
+                files: None,
                 outcome: gate_errored(id, "shell_con_lost", why),
                 containment_deadline: Some(deadline),
                 ends_gate: true,
@@ -680,6 +756,7 @@ pub(super) fn answer_bound(answer_bytes: u64) -> u64 {
 /// A refusal in this crate's own voice, nothing sent.
 fn refused(reason: String) -> ExecutionAnswer {
     ExecutionAnswer {
+        files: None,
         outcome: ToolOutcome::Refused {
             reason: fit::prose(reason),
         },
@@ -923,6 +1000,36 @@ fn answered(line: &[u8]) -> Result<(String, Members, Box<RawValue>), String> {
     Ok((kind, fields, inner))
 }
 
+/// **One line of a call's**: the `files` line, or the answer [`carried`].
+fn of_a_call(
+    line: &[u8],
+    id: &str,
+    sent: Option<&str>,
+    rooms: Rooms,
+) -> Result<Read<ToolOutcome>, String> {
+    if answered(line).is_ok_and(|(kind, ..)| kind == "files") {
+        files_line(line, id).map(Read::Files)
+    } else {
+        carried(line, id, sent, rooms).map(Read::Answer)
+    }
+}
+
+/// **The `files` line's object, as its own text** (contract section 3): the
+/// call's `id` and its bound are judged, and nothing else of it is read.
+pub(super) fn files_line(line: &[u8], id: &str) -> Result<String, String> {
+    let (_, fields, inner) = answered(line)?;
+    if fields.value("id").as_ref().and_then(|own| own.as_str()) != Some(id) {
+        return Err(out_of_shape("its files line's id is not the call's"));
+    }
+    Fitted::judged(inner.get(), FILES_ROOM)
+        .map(Fitted::into_text)
+        .ok_or_else(|| {
+            out_of_shape(&format!(
+                "its files line is past {FILES_LINE_BOUND} bytes as the message carries it"
+            ))
+        })
+}
+
 /// **shell-con's answer, carried** (section 8.2): one member naming its kind,
 /// whose object repeats the call's `id` (a `refused` may carry `null`), with
 /// no key repeated in either object, crossing as that object's own text where
@@ -1006,6 +1113,7 @@ fn settled(
 ) -> Result<ExecutionAnswer, Unanswered> {
     match ContainmentSupervisor::new(supervision, Ok(cause), deadline).finish() {
         Ok(by) => Ok(ExecutionAnswer {
+            files: None,
             outcome: upgrade(outcome, by),
             containment_deadline: Some(deadline),
             ends_gate: false,

@@ -1666,8 +1666,9 @@ impl Coordinator {
                 }
                 self.record_holds()
             }
-            // A save's answer past its wait: the verb was refused.
-            weaver_types::Payload::FilesSaved(_) => Ok(()),
+            // A save's answer past its wait: the verb was refused. A call's
+            // list past its call is read past too.
+            weaver_types::Payload::FilesSaved(_) | weaver_types::Payload::ToolFiles(_) => Ok(()),
             // Nothing else is the gate's to open on this seam.
             _ => Err(ChannelFault::Undecodable),
         }
@@ -5123,8 +5124,9 @@ fn lower_exchange(
                         opener: Opener::Coordinator,
                         ordinal,
                     }) => {}
-            // A save's answer past its wait, read past the same way.
-            weaver_types::Payload::FilesSaved(_) => {}
+            // A save's answer past its wait, or the list of a call already
+            // closed, read past the same way.
+            weaver_types::Payload::FilesSaved(_) | weaver_types::Payload::ToolFiles(_) => {}
             weaver_types::Payload::Answer(LifecycleAnswer::GateStopped) => return Ok(true),
             weaver_types::Payload::Answer(_) => return Err(LifecycleRefusal::Malformed),
             weaver_types::Payload::Refusal(reason) => {
@@ -5773,8 +5775,9 @@ fn drain_gate(
             {
                 return;
             }
-            // A save's answer past its wait.
-            weaver_types::Payload::FilesSaved(_) => {}
+            // A save's answer past its wait, or the list of a call already
+            // closed.
+            weaver_types::Payload::FilesSaved(_) | weaver_types::Payload::ToolFiles(_) => {}
             // Anything else ends the drain; the lower meets the gate next.
             _ => return,
         }

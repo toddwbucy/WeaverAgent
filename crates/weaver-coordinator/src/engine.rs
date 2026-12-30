@@ -3045,6 +3045,10 @@ impl<'a> Ports<'a> {
                     }
                     _ => return Err(TurnError::ChannelLost),
                 }
+            } else if envelope.exchange == exchange
+                && matches!(envelope.payload, weaver_types::Payload::ToolFiles(_))
+            {
+                // The list of the files the call changed, before its answer.
             } else if gate.held.len() >= MAX_HELD_FRAMES {
                 // **The shelf is bounded.** A client that keeps speaking
                 // through a long execution would otherwise grow it - and the
