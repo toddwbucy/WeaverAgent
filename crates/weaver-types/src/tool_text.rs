@@ -200,8 +200,8 @@ fn schema(tool: &'static str, terms: Terms, turn_seconds: u64) -> String {
         // commands, run in the agent's home (#29).
         SHELL_TOOL => (
             format!(
-                "Run one POSIX sh command line (busybox ash: no bash arrays, no [[ ]]) in this \
-                 agent's home, over the commands its build lists. The answer is the command's \
+                "Run one POSIX sh command line (busybox ash: no bash arrays, no [[ ]], no \
+                 $(( )) arithmetic, no sleep) in this agent's home, over the commands its build lists. The answer is the command's \
                  standard output and error, with a nonzero exit status appended, in at most \
                  {answer_bytes} bytes: a longer one keeps the start of standard output and the \
                  end of standard error, and says on a line of its own what was cut. {killed} There is no network."
