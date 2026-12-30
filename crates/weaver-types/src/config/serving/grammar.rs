@@ -358,7 +358,7 @@ fn parse_ste100(root: &Object<'_>) -> Result<Ste100Instruction, ConfigError> {
     Ok(value)
 }
 
-/// **`[state-management.tools]`, closed on the three registered names** (option
+/// **`[state-management.tools]`, closed on the four registered names** (option
 /// 1 of 2026-12-20): each tool's `clock-ms` and `measurement-ref`, the
 /// shell's clock from 1 to 60000 and a shell-con tool's from 1 to the
 /// declaration's `[shell-con]` `clock-max-seconds` times 1000. A clock past its
