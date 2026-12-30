@@ -85,6 +85,7 @@ spine of the deliverable rather than its leftovers.
     src/channel.rs     organ-channel I/O and descriptor custody, section 2
     src/spawn.rs       the organ fork's six calls, section 2.2
     src/lifecycle.rs   the harness type, the run state, the fan-out, section 3
+    src/lifecycle/consults.rs  the further models' SPUs, section 3
     src/authorship.rs  trace authorship, section 4
     src/assembly.rs    prompt assembly's deterministic floor, section 5
     src/tools.rs       the granted tool result, section 6
@@ -433,7 +434,9 @@ by `SOCK_CLOEXEC` in the `socketpair` call rather than by a later `fcntl`.**
 This crate creates five pairs across a serving run, the residency and decode
 pairs in one act before the SPU fork, the classify pair before the classify fork,
 the gate pair before the gate fork, and the loop pair before the launcher's fork
-(section 2.5), and the rule is the same at each. It creates
+(section 2.5), and the rule is the same at each. Each further model the declaration names
+has a residency and a decode pair of its own, created as the decoder's are (section 3).
+It creates
 four where the agent declares no classifier, that submodule being optional by
 presence per `weaver-spu-PRD` section 15.3, and the rule does not change with
 the count.
@@ -664,7 +667,8 @@ what the environment carries is the agent's and not a value this crate chose to 
 with the one exception below.
 
 **A device organ's launch sets its device visibility**, per the device pair amendment
-PAIR-1 (`weaver-spu-device-pair-Spec-amendment`). The SPU's fork and the classify
+PAIR-1 (`weaver-spu-device-pair-Spec-amendment`). Each SPU's fork, a further model's
+included, and the classify
 organ's fork set `CUDA_DEVICE_ORDER` to `PCI_BUS_ID` and `CUDA_VISIBLE_DEVICES` to their
 binding's ordinals in binding order, comma-separated, replacing any inherited value. The
 worker reads only the ordinals, which it already holds in the load payload's SPU
@@ -1628,6 +1632,41 @@ edge: asserts
 from: weaver-coordinator
 to: harness-diagnostic-enter-forks-no-gate
 ```
+
+**The further models.** A declaration may name models beside the decoder, under
+`spu-instruction.consults` (`weaver-types-Spec` section 2). A serving load starts one SPU
+process for each, from the same SPU program with the same arguments, and the unload ends
+each. No loop asks one yet. `src/lifecycle/consults.rs` holds them.
+
+They stand once the decoder's session is open and the carried set stands, and before the
+classify arm. They stand in the order of their names, each one whole (fork, admit, open)
+before the next begins, since the next one's room is judged by what the driver then says
+is free. Each stands as the decoder's arm does, on the devices of its own binding. Its
+admit carries an instruction whose `decoder` is built from the entry: the model binding,
+no election and no permission, and the tunable values less the six sampling names, with
+no `classify` and no `consults`. Its open carries the run's session, no message and no
+column ask. The arm keeps the name, the channels, an exchange ordinal of its own, the
+contexts and the generation limit as its `Opened` answered them, and the six sampling
+defaults read from its tunable values. The decoder's admit carries no `consults`.
+
+**One that does not stand refuses the load whole**, as `ConsultRefused` with its name and
+the refusal that the same failure of the decoder gives, a death at the admit read from
+the process's exit status. The process is ended at once, no later one is started, and
+the rollback ends what stands. Before the refusal the harness authors one turnless
+`fault` of the case `organ_death_observed`, whose account is
+`{"organ":"consult","name":"<name>","death":"<step>: <reason>","last_word":<its last
+line, where it spoke one>}`. The step is `not started`, `not admitted` or `its session
+did not open`, and the reason is the refusal as the wire spells it.
+
+**A diagnostic binding and a run that plays on take no further model.** Nothing replays
+such an agent yet. An enter of either whose instruction names one is refused before the
+`load` event, `ConfigInvalid` naming `spu-instruction.consults`. A `Seeding` run has no
+SPU instruction and starts none.
+
+**A further model's death while the run serves is not watched.** It is found at the
+unload, where its release does not land. The account of the service's end names the
+further models' last words under `consults`, by name, where one spoke.
+`lifecycle::tests::consults` holds this paragraph and the four before it.
 
 **The gate's socket is the path admin hands the worker, and passing it on is the whole
 of this crate's part in it.** Per `weaver-gate-PRD` section 2 the pathname is the
@@ -3149,7 +3188,13 @@ served.
    first: the SPU by its `Release`, answered `Released` (`Confirmed`) or not
    (`Unconfirmed`), an SPU that dies in it authored as a `fault` per
    `weaver-coordinator-spu-contract` section 5, the classify arm, where one stands, having
-   been released before either by closing its seam and reaping it; the member by closing
+   been released before either by closing its seam and reaping it. Each further model's
+   SPU is released after the classify arm and before the grant surface is read, in the
+   reverse of the order they stood in, as the SPU is: its decode end closed, then
+   `Release`, then the reap, under the shared deadline. A release that is not confirmed
+   goes on, and one whose channel is lost writes the SPU's fault with `"organ":"consult"`
+   and the `name`. The `unload` record's `release.spu` speaks of the decoder alone. The
+   member is released by closing
    this crate's ask end of
    the state seam, it having no release exchange and retiring on its own once the tee's
    end closes with the writer, so `unload` still crosses the tee and state holds the run's

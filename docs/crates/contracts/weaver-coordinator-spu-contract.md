@@ -154,6 +154,15 @@ inherited end there handing the tool surface a release directive on the residenc
 
 Two, and no others in this pass. Both are opened by the harness.
 
+**One SPU process serves one model.** The harness forks one for the decoder and one for
+each further model the declaration names under `spu-instruction.consults`, each from the
+same program on a residency channel of its own, and every clause of this document binds
+each channel. A further model's admit carries an SPU instruction that the harness builds
+from its entry: its model binding and, as `decoder`, its tunable values less the six
+sampling names, with no election, no permission, no `classify` and no `consults`. The
+decoder's admit carries no `consults`, so no sampling value of a further model reaches
+an SPU at admit either.
+
 **Admit the model.** Opened by the harness during the enter fan-out, carrying the SPU
 instruction admin supplied in the enter directive, the model binding and the readout
 election together. The SPU resolves the binding, reads what the artifact declares
@@ -255,7 +264,8 @@ this list.
 the directive to release.
 
 **The harness guarantees** that the instruction it sends is the instruction admin sent
-it, unaltered and uninterpreted, because a harness that adjusted one would put a
+it, unaltered and uninterpreted but for the sampling names and the further models
+that section 2 states, because a harness that adjusted one further would put a
 second reading of the agent's configuration between the operator's declaration and the
 device. It guarantees that it opens no exchange this document does not enumerate. It
 guarantees that it creates this seam's channel and passes its handle across the

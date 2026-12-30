@@ -535,7 +535,12 @@ agent needs and that is not there yet refuses `NotReady`**, on the operator's ap
 of 2026-12-30: a disk, the card's driver or a card, named in `missing`, with `needed`
 and `found` beside `card` (`weaver-admin-Spec-vm-environment` section 1). Nothing was
 started, and the same ask may go through once the part is there. A reader made before it
-meets a refusal of a kind that it does not know. A declaration that still names
+meets a refusal of a kind that it does not know. **A further model that the declaration
+names and that does not stand refuses `ConsultRefused`**: `name` is its entry under
+`consults` and `reason` the refusal that the same failure of the decoder gives, as
+`{"kind":"consult_refused","name":"second","reason":{"kind":"device_cannot_admit"}}`.
+The load is rolled back. A reader made before it meets a kind that it does not know. A
+declaration that still names
 `trace-sink` refuses `ConfigInvalid` naming `trace-sink`. An `unload` or a
 `force-unload` that finds the run lock held by no process of the agent's scope signals
 nothing and refuses `LockHolderUnknown`, saying on standard error how root finds the

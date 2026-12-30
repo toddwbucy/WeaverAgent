@@ -479,8 +479,8 @@ The decoder stays the one that talks. An absent table names none, and an empty o
 written as no key, so a declaration and a line that name none are the bytes they were.
 An entry requires `model-binding` and `tunable-values`, and takes no other key. Its
 values mean what the decoder's mean: the context, the token limit and the six sampling
-values. Nothing starts a further model yet: the harness carries the table and no SPU
-reads it.
+values. A serving load starts one SPU process for each (`weaver-coordinator-Spec`
+section 3), and nothing asks one yet.
 
 ```toml
 [spu-instruction.consults.second.model-binding]
@@ -2922,6 +2922,10 @@ Each enum spells its cases in snake case, and every struct refuses an unknown me
   it needs is not there yet: `missing` is `models_disk`, `state_disk`, `driver` or
   `card`. `needed` and `found` count cards and stand beside `card` alone
   (`weaver-admin-Spec-vm-environment` section 1).
+- **`ConsultRefused`** refuses a load where a further model named under
+  `spu-instruction.consults` did not stand: `name` is its entry and `reason` the refusal
+  that the same failure of the decoder gives, boxed as `OrganRefused`'s is
+  (`weaver-coordinator-Spec` section 3).
 - **`conversations`** on the enter is every channel's current conversation as admin
   keeps it, in `channel` order, at most 64 lines, `[]` where none is set. Each
   **`ConversationLine`** carries the `channel`, the `conversation` and the `uid` that
@@ -2998,6 +3002,7 @@ pub enum LifecycleRefusal {
     WorkerWouldNotExit,
     Unanswered,
     OrganRefused { organ: RefusingOrgan, reason: Box<LifecycleRefusal> },
+    ConsultRefused { name: String, reason: Box<LifecycleRefusal> },
     ActivityNotAtRest,
     SavePointNotTaken { missed: SavePointLeg },
     Unloading,
