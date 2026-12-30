@@ -2480,6 +2480,38 @@ if alive "$sp" && ! grep -q '^A command an earlier walk left running' "$S/w/pb/r
     ok "W7: a pid recorded in another boot is not signalled, though its start time matches"
 else bad "W7: the walk typed after a reboot signalled pid $sp, recorded in another boot"; fi
 kill "$sp" 2>/dev/null; wait "$sp" 2>/dev/null
+# A walk killed after a child read its record and before the child ran setsid leaves a
+# record of a process whose pid no group bears. Here a sleep in this script's own group,
+# orphaned as such a child is, stands in for it.
+world pw; mkdir -p "$S/w/pw/root/var/lib/weaver-setup/children"
+( sleep 60 </dev/null >/dev/null 2>&1 & echo $! >"$S/pw-pid" ); sp=$(cat "$S/pw-pid")
+st=$(cat "/proc/$sp/stat" 2>/dev/null); read -ra sf <<<"${st##*) }"
+printf '%s\n%s\n' "${sf[19]:-}" 6f1c2a3e-0000-4000-8000-000000000001 >"$S/w/pw/root/var/lib/weaver-setup/children/$sp"
+rc=$(rc_of walk root pw pair-no-session-yet "The walk typed after one was killed outright while a command it started did not yet lead its own session; stopped at its first question." </dev/null)
+if ! alive "$sp" && grep -qx "A command an earlier walk left running, pid $sp, was ended\." "$S/w/pw/root/var/lib/weaver-setup/start.log" \
+    && [ ! -e "$S/w/pw/root/var/lib/weaver-setup/children/$sp" ]; then
+    ok "W7: a record of a command not yet in its own session: the walk typed again ends it"
+else bad "W7: a record of a command not yet in its own session: the walk typed again left pid $sp"; fi
+kill "$sp" 2>/dev/null
+# The record stays while its process does. take_lock, run alone, with a kill that reaches
+# nothing, so the process stands: then with the kill the shell has, and it goes.
+mkdir -p "$S/tl/state/children"
+tl_fns=$(awk '/^started\(\) \{/,/^}/; /^boot_id\(\) \{/,/^}/; /^take_lock\(\) \{/,/^}/; /^end_children\(\) \{/,/^}/' "$ROOT/walk/weaver-setup")
+tl_out=$(STATE=$S/tl/state LOGS=$S/tl BOOT_ID=/proc/sys/kernel/random/boot_id bash -c "$tl_fns"'
+refuse() { echo refused; exit 1; }
+sleep 60 </dev/null >/dev/null 2>&1 & p=$!
+for i in $(seq 30); do [ -n "$(started "$p")" ] && break; sleep 0.1; done
+printf "%s\n%s\n" "$(started "$p")" "$(boot_id)" >"$STATE/children/$p"
+kill() { return 0; }
+take_lock; trap - EXIT
+[ -e "$STATE/children/$p" ] && echo kept || echo removed
+grep -qx "A command an earlier walk left running, pid $p, did not end\. Its record is kept\." "$LOGS/start.log" && echo logged
+unset -f kill; end_children
+[ -e "$STATE/children/$p" ] && echo kept || echo removed
+kill -KILL "$p" 2>/dev/null')
+[ "$tl_out" = "$(printf 'kept\nlogged\nremoved')" ] \
+    && ok "W7: the record is kept while its process stands, and goes once it has gone" \
+    || bad "W7: the record of a process that stands: $(tr '\n' ' ' <<<"$tl_out")"
 # A command the walk starts in the instant before an interrupt does not yet lead its own
 # session, so no group bears its pid. end_children, run alone, ends one: here a child of the
 # shell that runs it, in that shell's own group, stands in for it, and its record goes

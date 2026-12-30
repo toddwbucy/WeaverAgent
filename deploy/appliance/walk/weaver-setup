@@ -324,24 +324,34 @@ take_lock() {
     mkdir -p -- "$STATE" || refuse "Setup cannot write its record on this machine." "Start the VM again. If this comes back, the appliance file is damaged."
     exec 9>>"$STATE/lock"
     flock -n 9 || refuse "Setup is already running on this machine." "Finish it or close it in the other session first."
-    # A walk killed outright runs no EXIT trap, and leaves its names here. A session one
-    # names still runs where its pid's start time is the one recorded, in the boot it was
-    # recorded in, and its walk is gone, since this walk holds the lock: it is ended, as
-    # that walk's end would have ended it. The record outlives a reboot, and a start time
-    # counts from the boot, so a pid whose boot or start time differs names another process
-    # now, and is not signalled. Nor is any where the boot cannot be read.
-    local f p t b now
+    # A walk killed outright runs no EXIT trap, and leaves its records here. A record
+    # names a command still running where its pid's start time is the one recorded, in the
+    # boot it was recorded in, and its walk is gone, since this walk holds the lock. The
+    # record outlives a reboot, and a start time counts from the boot, so a pid whose boot
+    # or start time differs names another process now: its record goes, and it is not
+    # signalled. Nor is any where the boot cannot be read. The rest are ended as that walk's
+    # end would have ended them, by end_children, which reaches a command that does not yet
+    # lead its own session and keeps each record until its process has gone.
+    local f p t b now left=()
     now=$(boot_id)
-    for f in "$STATE/children"/*; do
-        [ -f "$f" ] || continue
+    CHILDREN=$STATE/children
+    [ -d "$CHILDREN" ] || mkdir -m 0700 -- "$CHILDREN" \
+        || refuse "Setup cannot write its record on this machine." "Start the VM again. If this comes back, the appliance file is damaged."
+    for f in "$CHILDREN"/*; do
+        [ -e "$f" ] || continue
         p=${f##*/}; t=$(sed -n 1p -- "$f" 2>/dev/null); b=$(sed -n 2p -- "$f" 2>/dev/null)
         if [[ $p =~ ^[0-9]+$ ]] && [ -n "$t" ] && [ -n "$now" ] && [ "$b" = "$now" ] && [ "$(started "$p")" = "$t" ]; then
-            kill -KILL -- "-$p" 2>/dev/null && printf 'A command an earlier walk left running, pid %s, was ended.\n' "$p" >>"$LOGS/start.log"
+            left+=("$p")
+        else
+            rm -rf -- "$f" || refuse "Setup cannot write its record on this machine." "Start the VM again. If this comes back, the appliance file is damaged."
         fi
     done
-    rm -rf -- "$STATE/children" && mkdir -m 0700 -- "$STATE/children" \
-        || refuse "Setup cannot write its record on this machine." "Start the VM again. If this comes back, the appliance file is damaged."
-    CHILDREN=$STATE/children
+    end_children
+    for p in "${left[@]}"; do
+        if [ -e "$CHILDREN/$p" ]; then printf 'A command an earlier walk left running, pid %s, did not end. Its record is kept.\n' "$p"
+        else printf 'A command an earlier walk left running, pid %s, was ended.\n' "$p"
+        fi >>"$LOGS/start.log"
+    done
     trap walk_end EXIT
 }
 
@@ -1661,9 +1671,10 @@ boot_id() {
     printf '%s\n' "$b"
 }
 # end_children: each session as_fed left running ended, a termination first, then a kill
-# for any still standing a second later. The walk's EXIT trap. A command started in the
-# instant before an interrupt may not yet lead its own session, so no group bears its pid:
-# it is then signalled by its pid alone, which ends it before setsid makes the session,
+# for any still standing a second later. The walk's EXIT trap, and take_lock's for what a
+# walk killed outright left. A command started in the instant before an interrupt or a kill
+# may not yet lead its own session, so no group bears its pid: it is then signalled by its
+# pid alone, which ends it before setsid makes the session,
 # and only while its start time is still the one recorded, so a pid the kernel gave to
 # another process after the command ended is never signalled. Each record is kept until
 # its command is gone, so a walk typed again still finds one that outlived the kill.
