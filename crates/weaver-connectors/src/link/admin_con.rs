@@ -3813,12 +3813,6 @@ async fn admit(
     }
 }
 
-/// **The capabilities admin-con's hello states** (Spec 8): `close_show`
-/// always, `transfer` where the models place stands (Spec 8.3), `loop`
-/// where its service speaks the operator contract's version 2 or later,
-/// `gate` where it speaks version 3, `prompt` where it speaks version 4,
-/// `check` where it speaks version 5, `seed` where it speaks version 6 and
-/// `move` where it speaks version 8 (Spec 7.4, 7.5).
 /// **What the service the grants came from speaks**, read just after them,
 /// each a capability word of the hello.
 struct Speaks {
@@ -3835,6 +3829,10 @@ struct Speaks {
     replays: bool,
 }
 
+/// **The capabilities admin-con's hello states** (Spec 8): `close_show`
+/// always, `transfer` where the models place stands (Spec 8.3), and a word for
+/// each thing [`Speaks`] holds, where the service speaks the version that
+/// brought it (Spec 7.4, 7.5; `weaver-link-Spec` section 5.1 for `replay`).
 fn capabilities(speaks: Speaks, transfer: bool) -> Vec<String> {
     let Speaks {
         loops,

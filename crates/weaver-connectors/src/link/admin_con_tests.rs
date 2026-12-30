@@ -902,10 +902,6 @@ async fn a_hello_answered_late_still_leaves_the_verification_its_reserve() {
     con.stop().await;
 }
 
-/// **The admission's `show`, asked, answered and reported landed** as the
-/// listener does at every admission where the ceiling grants it: a fake
-/// server owes admin-con this before anything else, since the hello holds
-/// ordinary asks until the server reports that `show` landed.
 /// The frame by which a fake server reports a `show` it asked landed.
 pub(super) fn landed(id: u64) -> Vec<u8> {
     let mut line = serde_json::to_vec(&ToClient::Landed { id }).unwrap();
@@ -913,6 +909,10 @@ pub(super) fn landed(id: u64) -> Vec<u8> {
     line
 }
 
+/// **The admission's `show`, asked, answered and reported landed** as the
+/// listener does at every admission where the ceiling grants it: a fake
+/// server owes admin-con this before anything else, since the hello holds
+/// ordinary asks until the server reports that `show` landed.
 pub(super) async fn admission_show<R, W>(reader: &mut super::frames::LineReader<R>, write: &mut W)
 where
     R: tokio::io::AsyncRead + Unpin,
