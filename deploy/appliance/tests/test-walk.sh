@@ -3659,6 +3659,17 @@ want "W9: a member no version knows, with another value now, is a difference" se
 sed -i 's/"later": 2/"later": true/' "$S/w/sr/survey-print"
 rc=$(rc_of walk ask sr second-run-unknown-kind "The member this setup does not know is 1 in the file and true now." < <(printf '\n'))
 want "W9: a member no version knows, 1 in the file and true now, is a difference" second-run-unknown-kind 0 "$rc" '^This machine differs from its survey file, /etc/weaver/survey\.json, in '
+# 1.0 where the file has 1: a whole number and a fraction are two kinds.
+sed -i 's/"later": true/"later": 1.0/' "$S/w/sr/survey-print"
+rc=$(rc_of walk ask sr second-run-unknown-fraction "The member this setup does not know is 1 in the file and 1.0 now." < <(printf '\n'))
+want "W9: a member no version knows, 1 in the file and 1.0 now, is a difference" second-run-unknown-fraction 0 "$rc" '^This machine differs from its survey file, /etc/weaver/survey\.json, in '
+# Two fractions a float reads as one number.
+sed -i 's/"later": 1\b/"later": 9007199254740992.0/' "$S/w/sr/root/etc/weaver/survey.json"
+sed -i 's/"later": 1\.0/"later": 9007199254740993.0/' "$S/w/sr/survey-print"
+grep -q '"later": 9007199254740992\.0' "$S/w/sr/root/etc/weaver/survey.json" && grep -q '"later": 9007199254740993\.0' "$S/w/sr/survey-print" \
+    || bad "the two fractions' file and report were not made"
+rc=$(rc_of walk ask sr second-run-unknown-precision "The member this setup does not know is a fraction that differs past a float's precision." < <(printf '\n'))
+want "W9: two fractions that differ past a float's precision are a difference" second-run-unknown-precision 0 "$rc" '^This machine differs from its survey file, /etc/weaver/survey\.json, in '
 rm -f "$S/w/sr/survey-print"; mv -f "$S/w/sr/survey.aside" "$S/w/sr/root/etc/weaver/survey.json"
 cp -p "$S/w/sr/net" "$S/w/sr/net.aside"
 sed -i 's#^addr 192\.0\.2\.10/24 dynamic$#addr 192.0.2.11/24 dynamic#' "$S/w/sr/net"

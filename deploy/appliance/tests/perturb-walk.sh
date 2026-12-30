@@ -394,7 +394,10 @@ if \"models_dir\" not in doc: facts[\"models_dir\"] = models@@W7: a config adopt
  "the paired record is not checked@@$F@@\"since=\$(date -u +%Y-%m-%d)\" || rec_fail@@\"since=\$(date -u +%Y-%m-%d)\"@@W7: a record of the pairing that cannot be written"
  "the stack folder is not normalized@@walk/read-lines.py@@base = os.path.normpath(folder)@@base = folder@@W3: a link to a file outside the stack's folder is refused where the record ends in a slash"
  "an unknown member is a difference though the same@@walk/read-lines.py@@if any((k in old) != (k in new) or differ(old.get(k), new.get(k)) for k in (set(old) | set(new)) - known):@@if (set(old) | set(new)) - known:@@W9: a member no version knows, the same on both sides"
- "the values are compared by Python's ==@@walk/read-lines.py@@        return json.dumps(a, sort_keys=True) != json.dumps(b, sort_keys=True)@@        return a != b@@W9: a member no version knows, 1 in the file and true now"
+ "the values are compared by Python's ==@@walk/read-lines.py@@        if type(a) is not type(b):
+            return True@@        return a != b@@W9: a member no version knows, 1 in the file and true now"
+ "a fraction is read as a float@@walk/read-lines.py@@,
+                         parse_float=decimal.Decimal)@@)@@W9: two fractions that differ past a float's precision are a difference"
  "the disk is not read again before the erase@@$F@@[ \"\${D_SERIAL[\$j]}\" != \"\$serial\" ]@@false@@W4: a disk not as it was shown is not erased"
  "a disk whose partitions changed is erased@@$F@@ || [ \"\${D_DETAIL[\$j]}\" != \"\$detail\" ]@@@@W4: a disk whose partitions changed since it was shown is not erased"
  "a stopped hand-over is chosen again@@$F@@    if { [ -n \"\$f\" ] || [ -n \"\$u\" ]; } && [ -n \"\$p\" ] && fstab_has \"\$role\" \"\$p\" && mounted_here \"\$role\" \"\$p\"; then@@    if false; then@@W5: the next run finishes the hand-over"
