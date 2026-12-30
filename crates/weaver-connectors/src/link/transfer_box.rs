@@ -16,7 +16,9 @@
 //! - **Progress** each [`TRANSFER_PROGRESS_SECS`] where any byte moved.
 //! - **The modes**: folders made 0755, a partial made 0600 and set 0644
 //!   before its rename, a found blob of another mode set 0644, whatever the
-//!   umask.
+//!   umask. A folder below the place that stands already on the way to a
+//!   blob or a path gets read and search for all, before any blob is looked
+//!   at.
 //! - **The memory** (`link::verified`) in the place itself.
 //! - Names outside the plan are left alone: the box never removes a file it
 //!   did not write.
@@ -36,8 +38,8 @@ use crate::link::frames::{
 };
 use crate::link::setup_pull::{
     Fetched, Found, Pace, Place, Progress, Source, Unplanned, blobs_rel, fetch, found,
-    held_blocking, link_at, lock_place, make_in, need, partial_again, place_free, plan,
-    present_again,
+    held_blocking, link_at, lock_place, make_in, need, open_to_readers, partial_again, place_free,
+    plan, present_again,
 };
 use crate::link::verified::Verified;
 
@@ -346,6 +348,13 @@ pub(crate) async fn lay(
         Ok(root) => root,
         Err(e) => return ended(Some(format!("the models place: {e}")), Vec::new()),
     };
+    // The folders that stand already are opened to the agent's account
+    // before anything is read or written under them.
+    if cache.modes()
+        && let Err(why) = open_to_readers(cache, &root, &blobs)
+    {
+        return ended(Some(why), Vec::new());
+    }
     let memory = Verified::read(cache.root());
 
     // 2. What stands, **off the runtime, the place's lock held** (#276's
@@ -598,6 +607,157 @@ pub(crate) async fn lay(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::link::fake_server::FakeServer;
+    use crate::link::frames::{DescribedFile, DescribedModel, Plane};
+    use crate::link::setup_pull::MODES_FAIL;
+    use std::os::unix::fs::PermissionsExt;
+
+    const COMMIT: &str = "0123456789abcdef0123456789abcdef01234567";
+    /// The SHA-256 of `abc`.
+    const SHA: &str = "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad";
+
+    /// One model of one file, `abc`, in a snapshot's folder `sub`.
+    fn one_file() -> Described {
+        let file = DescribedFile {
+            path: format!("models--org--m/snapshots/{COMMIT}/sub/m.gguf"),
+            blob: SHA.to_owned(),
+            bytes: 3,
+            sha256: Some(SHA.to_owned()),
+        };
+        let model = DescribedModel {
+            repository: "org/m".to_owned(),
+            commit: COMMIT.to_owned(),
+            artifact: file.path.clone(),
+            files: vec![file],
+            pull: "verified".to_owned(),
+        };
+        Described {
+            agent: "karl".to_owned(),
+            agent_id: "ag-0000000000000000".to_owned(),
+            replacement: false,
+            models: Some([("decoder".to_owned(), model)].into_iter().collect()),
+            bytes: 0,
+            laying: None,
+            ssh_keys: Vec::new(),
+        }
+    }
+
+    fn set(path: &Path, mode: u32) {
+        std::fs::set_permissions(path, std::fs::Permissions::from_mode(mode)).unwrap();
+    }
+
+    fn mode(path: &Path) -> u32 {
+        std::fs::metadata(path).unwrap().permissions().mode() & 0o7777
+    }
+
+    /// `one_file` laid into `cache`. A blob that stands asks the console for
+    /// nothing.
+    async fn laid(cache: &Cache) -> (String, Option<String>, Vec<TransferFile>) {
+        let server = FakeServer::start().await;
+        let link = Link::new(server.link(Plane::Admin)).unwrap();
+        let done = lay(
+            &link,
+            "karl",
+            cache,
+            "tr-1",
+            "ticket",
+            &one_file(),
+            Pace::default(),
+            &Progress::default(),
+        )
+        .await;
+        match done {
+            FromClient::TransferDone {
+                outcome,
+                reason,
+                files,
+                ..
+            } => (outcome, reason, files),
+            other => panic!("not a transfer's end: {other:?}"),
+        }
+    }
+
+    /// **Folders that stand already are opened to readers** (Spec 8.3):
+    /// each one below the place on the way to the blob and to its path gets
+    /// read and search for all, loses no bit, and the place keeps its mode.
+    ///
+    /// Perturbation: leave the standing folders as they are, and they keep
+    /// their modes.
+    #[tokio::test]
+    async fn folders_that_stand_already_are_opened_to_readers() {
+        let dir = crate::test_dir::tempdir().unwrap();
+        let cache = Cache::under(dir.path()).with_modes();
+        let repo = cache.root().join("models--org--m");
+        let blobs = repo.join("blobs");
+        let snapshots = repo.join("snapshots");
+        let commit = snapshots.join(COMMIT);
+        let sub = commit.join("sub");
+        std::fs::create_dir_all(&blobs).unwrap();
+        std::fs::create_dir_all(&sub).unwrap();
+        std::fs::write(blobs.join(SHA), b"abc").unwrap();
+        let folders = [
+            (&repo, 0o700, 0o755),
+            (&blobs, 0o710, 0o755),
+            (&snapshots, 0o1770, 0o1775),
+            (&commit, 0o700, 0o755),
+            (&sub, 0o700, 0o755),
+        ];
+        for (folder, before, _) in folders {
+            set(folder, before);
+        }
+        set(cache.root(), 0o700);
+        let (outcome, reason, _) = laid(&cache).await;
+        assert_eq!(outcome, "done", "{reason:?}");
+        for (folder, _, after) in folders {
+            assert_eq!(mode(folder), after, "{}", folder.display());
+        }
+        assert_eq!(mode(cache.root()), 0o700);
+    }
+
+    /// **A folder that cannot be opened to readers ends the transfer**, by a
+    /// reason naming it below the place, before any path is linked.
+    ///
+    /// Perturbation: pass over a mode that cannot be set, and the transfer
+    /// is done.
+    #[tokio::test]
+    async fn a_folder_that_cannot_be_opened_to_readers_ends_the_transfer() {
+        let dir = crate::test_dir::tempdir().unwrap();
+        let cache = Cache::under(dir.path()).with_modes();
+        let blobs = cache.root().join("models--org--m/blobs");
+        std::fs::create_dir_all(&blobs).unwrap();
+        std::fs::write(blobs.join(SHA), b"abc").unwrap();
+        set(&blobs, 0o700);
+        MODES_FAIL.lock().unwrap().push(blobs.clone());
+        let (outcome, reason, files) = laid(&cache).await;
+        assert_eq!(outcome, "failed");
+        let reason = reason.expect("a reason");
+        assert!(
+            reason.starts_with("the folder models--org--m/blobs in the models place cannot"),
+            "{reason}"
+        );
+        assert!(files.is_empty());
+        assert!(!cache.root().join("models--org--m/snapshots").exists());
+    }
+
+    /// **No link is followed to open a folder to readers**: a repository's
+    /// folder that is a link leaves what it points at as it was.
+    ///
+    /// Perturbation: set each folder's mode by its path, and the folders
+    /// past the link are changed.
+    #[tokio::test]
+    async fn a_linked_folder_is_not_followed_to_open_it_to_readers() {
+        let dir = crate::test_dir::tempdir().unwrap();
+        let cache = Cache::under(dir.path()).with_modes();
+        let outside = dir.path().join("outside");
+        std::fs::create_dir_all(outside.join("blobs")).unwrap();
+        set(&outside.join("blobs"), 0o700);
+        set(&outside, 0o700);
+        std::os::unix::fs::symlink(&outside, cache.root().join("models--org--m")).unwrap();
+        let (outcome, reason, _) = laid(&cache).await;
+        assert_eq!(outcome, "failed", "{reason:?}");
+        assert_eq!(mode(&outside), 0o700);
+        assert_eq!(mode(&outside.join("blobs")), 0o700);
+    }
 
     /// **A snapshot the full write path refused is sent at a later tick**
     /// (#276's review): with the path full, a tick takes the progress and
