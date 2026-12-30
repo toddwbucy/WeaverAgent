@@ -2,10 +2,10 @@
 //!
 //! **The service's kept transcript** (`weaver-admin-operator-contract`
 //! section 8.10): `tests/fixtures/service-transcript.ndjson` is WeaverAgent's
-//! own transcript of its service, versions 1 to 11, carried byte for byte
-//! from its main at `3d54fb6d`, and pinned here by SHA-256. admin-con speaks
-//! version 11, as the transcript does: its one opening refused
-//! `version_unknown` asks 12 and names 1 to 11. Each line is one JSON
+//! own transcript of its service, versions 1 to 11 and 13, the same bytes as
+//! `crates/weaver-admin/tests/fixtures/`' own, and pinned here by SHA-256.
+//! admin-con speaks version 11 yet: the transcript's one opening refused
+//! `version_unknown` asks 12 and names 1 to 11 and 13. Each line is one JSON
 //! object: the `case`, who sent the line (`connector`, `service`, or, for
 //! the one intake, `root` and `worker`), and the `line` itself.
 //!
@@ -44,7 +44,7 @@ use super::tests::SOON;
 /// **The transcript's SHA-256**, compared with WeaverAgent's at every push
 /// word. A change on WeaverAgent's side moves it in a commit of its own.
 pub(crate) const TRANSCRIPT_SHA256: &str =
-    "e151b42a35c953644eef317b651c1a1859feca8f518f3b5e3e1d952264f8da3b";
+    "1a92b87458cf5ef8218c939cc1afecc7f042f80b980375ce4fd868bcf65d8f92";
 
 /// The connector's lines no type of this repository can say, in the
 /// transcript's order: the contract's deliberate refusals (a purpose it does
@@ -64,13 +64,24 @@ const UNSAYABLE: [&str; 10] = [
     "held turn malformed",
 ];
 
+/// **The lines of version 13's `replay`**, which admin-con does not say yet:
+/// the service speaks it first (`weaver-admin-operator-contract` section
+/// 8.21), and `weaver-link-Spec` section 5 is admin-con's half.
+const AHEAD: [&str; 5] = [
+    "replay below version 13",
+    "replay",
+    "replay refused: stream",
+    "replay refused: go_on",
+    "replay refused: running",
+];
+
 /// The connector's lines on the feed's connection, in the transcript's
 /// order. They are no control ask: the feed's own client says them, driven
 /// in [`the_feeds_client_speaks_the_transcripts_feed`], but the last, a
 /// `taken` above the highest line sent, which the client never writes.
 const FEED_ASKS: [&str; 4] = ["feed", "feed taken", "feed again", "feed taken malformed"];
 
-/// **The transcript is its pin**, 228 lines, each from the connector or the
+/// **The transcript is its pin**, 266 lines, each from the connector or the
 /// service, but the intake's two, admin's opening and the worker's line,
 /// which are no connector's.
 ///
@@ -80,7 +91,7 @@ const FEED_ASKS: [&str; 4] = ["feed", "feed taken", "feed again", "feed taken ma
 fn the_transcript_is_its_pin() {
     assert_eq!(admin_service::sha256_hex(TRANSCRIPT), TRANSCRIPT_SHA256);
     let said = said();
-    assert_eq!(said.len(), 228);
+    assert_eq!(said.len(), 266);
     let others: Vec<(&str, &str)> = said
         .iter()
         .filter(|s| s.from != "connector" && s.from != "service")
@@ -133,7 +144,7 @@ fn every_connector_line_our_types_can_say_is_said_byte_for_byte() {
         }
     }
     unsaid.dedup();
-    assert_eq!(unsaid, UNSAYABLE.to_vec());
+    assert_eq!(unsaid, [&UNSAYABLE[..], &AHEAD[..]].concat());
     assert_eq!(fed, FEED_ASKS.to_vec());
     for (name, found) in [
         (
