@@ -68,6 +68,7 @@ pub mod granite;
 pub mod llama;
 pub mod mistral3;
 pub mod modernbert;
+pub mod nemotron;
 pub mod phi;
 pub mod qwen2;
 mod recorded;
@@ -876,10 +877,8 @@ pub const REGISTRY: &[Declaration] = &[
         // the architecture contested.** SmolLM2 declares `general.architecture
         // = llama` and renders ChatML, which the entry above does not write.
         //
-        // **Everything here is the ChatML module's**, cited for the reason
-        // `nemotron_h_moe` cites it: the format is that module's to explain
-        // and this row points at it. What distinguishes this row from that one
-        // is the architecture it answers for, which is the key.
+        // **Everything here is the ChatML module's**: the format is that
+        // module's to explain and this row points at it.
         family: "llama",
         shard_widths: &[1, 2],
         template: qwen2::TEMPLATE,
@@ -1082,29 +1081,14 @@ pub const REGISTRY: &[Declaration] = &[
         taps_column: false,
     },
     Declaration {
-        // **The same module as the qwen keys, and a different flush.** Its
-        // template is `<|im_start|>role\n ... <|im_end|>\n`, qwen2's
-        // scaffolding exactly, so it cites that module for the reason qwen3
-        // does. Measured by the marker probe against a Nemotron 3 Nano 30B A3B
-        // artifact: the rendered set is qwen2's and both markers promote.
-        //
-        // **What it does not share is how state rolls back.**
-        // `llm_arch_is_hybrid` names `NEMOTRON_H_MOE`, so this entry declares
-        // `ReestablishAndReprefill` beside four qwen keys citing the same
-        // module, two of which truncate and two of which do not. That is the
-        // whole reason the flush is declared per architecture here rather than
-        // answered by the shared renderer: one module, one trait object, and
-        // three different answers across the rows it serves.
-        //
-        // The `<think>` pair its model emits is outbound, reaching the parse
-        // rather than the render, on the same footing as qwen3's and named at
-        // that entry.
+        // **Its state does not roll back.** `llm_arch_is_hybrid` names
+        // `NEMOTRON_H_MOE`, so the flush re-establishes.
         family: "nemotron_h_moe",
         shard_widths: &[1, 2],
-        template: qwen2::TEMPLATE,
-        generation_opener: qwen2::GENERATION_OPENER,
-        renderer: qwen2::renderer,
-        selecting_markers: qwen2::RENDERED_MARKERS,
+        template: nemotron::TEMPLATE,
+        generation_opener: nemotron::GENERATION_OPENER,
+        renderer: nemotron::renderer,
+        selecting_markers: nemotron::SELECTING_MARKERS,
         row: "",
         flush: FlushMechanism::ReestablishAndReprefill,
         taps_readout: false,

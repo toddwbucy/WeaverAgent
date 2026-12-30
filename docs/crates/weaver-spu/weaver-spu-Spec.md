@@ -2044,8 +2044,8 @@ Nothing family-specific lives outside its module, and the kernels beneath are sh
 which is the archived tree's share-kernels-own-orchestration rule promoted to structure.
 Review's by non-purchase, the placement of a family's code being as readable to a
 module-boundary test as to a reader and neither being bought here. The registry in
-`family/mod.rs` is where entries are declared, `qwen2::renderer` serves seven entries
-across vendors, SmolLM2's `llama` and NVIDIA's `nemotron_h_moe` among them, and where
+`family/mod.rs` is where entries are declared, `qwen2::renderer` serves six entries,
+SmolLM2's `llama` among them, and where
 one architecture string carries two formats the module holds both entries and the
 artifact's own chat form selects between them, by the list below: phi holds two `phi3`
 entries with disjoint templates and renderers. **The code keeps the older name for the
@@ -2063,7 +2063,7 @@ agrees with the table or is a defect.
 | the renderers a lineage holds, one or two for a decode lineage and none for a classify lineage | x | | | | `qwen2::renderer`, `phi::tag_renderer` and `phi::sep_renderer`, and none in `modernbert`, whose entries sit in `modernbert::CLASSIFY_FAMILIES` |
 | rendering an identity prefix and a turn's delta | | x | | | `Family::render_identity`, `Family::render_delta` |
 | the fold where the template names no system turn | | x | | | `Family::fold_for_template` |
-| the fold where the template writes adjacent tool results as one turn | | x | | | `Family::fold_for_template`, in `granite`, per section 5.1 |
+| the fold where the template writes adjacent tool results as one turn | | x | | | `Family::fold_for_template`, in `granite` and `nemotron`, per sections 5.1 and 5.2 |
 | the marker vocabulary | | x | | | the module's markers, `qwen2::RENDERED_MARKERS` |
 | the parse of an emission | | x | | | `Family::parse` |
 | the stop conditions and the turn terminator | | x | | | `Family::stop_conditions` |
@@ -2231,8 +2231,8 @@ each served form's text and what Jinja2 writes from it, set as Transformers sets
 a system prompt with a message and for a longer talk, and
 `every_served_form_is_written_in_its_own_characters` holds the row to it. A new form is
 one line and its text. Which turns are not compared is a named limit: a tool call and
-its result, which Qwen's rows write with the call's two members in another order than
-the form does.
+its result under Qwen's rows, which write the call's two members in another order than
+the form does. Granite's row and Nemotron's are compared with calls too.
 
 **The header is read a second time beside the weights hash**, and a chat form or any
 other fact that changed between the two refuses `ArtifactUnreadable`, so the record
@@ -2489,7 +2489,7 @@ without it.
 |---|---|---|---|
 | qwen2 | `<tool_call>` | `</tool_call>` | Recovers where the inner one is the text of a JSON string, which the argument then holds. Any other is no JSON and is `unparsed` |
 | llama | `<\|python_tag\|>` | `<\|eom_id\|>` | As qwen2. The closing marker is a stop, so a live generation ends at the first one drawn, and a call that holds another is then `unclosed` |
-| granite | `<tool_call>` | `</tool_call>` | `unparsed` where the inner one has a parameter, and recovers where it has none, per section 5.1 |
+| granite, nemotron | `<tool_call>` | `</tool_call>` | `unparsed` where the inner one has a parameter, and recovers where it has none, per section 5.1 |
 | gemma4 | `<\|tool_call>` | `<tool_call\|>` | Recovers where the inner one stands inside a string and the brace that opens the arguments closes at their end, a brace inside a string not counted. The arguments are the text from that brace as written. `unparsed` otherwise |
 | gpt-oss | `<\|call\|>` | `<\|end\|>` | Recovers where the text after the first message marker, which is the arguments, is one JSON value. `unparsed` otherwise. The closing marker is a stop, as llama's is. It also ends a message, and inside a call the scan counts it whatever it ended. The channel marker is no call marker |
 | mistral3 | `[TOOL_CALLS]` | Nothing | There is no depth. The first opening marker takes the rest of the emission, and a later one is text inside that call |
@@ -2786,6 +2786,33 @@ Three more need the Granite vocabulary and no model. They are explicit instrumen
 | A tool result that spells every special token the vocabulary declares is plain text, one result and two in one turn | `a_marker_spelled_in_a_granite_tool_result_reaches_the_model_as_plain_text` | Push the result's content as the renderer's own, or tokenize the render whole |
 | An ordinary conversation of a call, its results and the answer tokenizes as its whole render does | `an_ordinary_granite_tool_conversation_tokenizes_as_the_whole_render_does` | Cut at every span's bounds, or push the recovered call as outside text |
 | The call and response markers are one token each, and the function and parameter tags are none | `granite_declares_its_bracket_markers_and_not_its_function_tags` | Move a tag from one list to the other |
+
+### 5.2 Nemotron's form
+
+**The `nemotron` module holds its own copy of all that it renders with**, per TID-1, and
+its row serves three texts: NVIDIA's own for Nemotron 3 Nano 30B, Unsloth's mended one,
+and that of a cascade in 8 bits. With thinking off, the three write what Granite's form
+writes for every conversation that begins with a system message, calls and results
+included. So section 5.1 states the call, the result, what refuses and what is plain
+text for this family too, and `family/nemotron/tests.rs` holds the module to it. The two
+modules share no code, and either may change alone.
+
+**The model's turn opens with an empty thought**, `<think></think>`, and every earlier
+answer carries it, as the form writes for `enable_thinking=false`. The form's default
+opens `<think>` and a line feed. It then drops the thought from the talk when the user
+speaks again, while the live cache keeps what the model drew, so from the second turn on
+the model would stand on characters its form never writes. With thinking off the live
+turn and the form agree at every turn.
+
+**No member of the declaration says whether the model thinks aloud**, for this family or
+any other: the opener is the registry row's. Neither can the system prompt ask for it,
+since this form reads no word of it. A person who wants the thought has no way to it
+today, and a setting for it is the operator's to rule.
+
+**Known limits.** A talk with no system message gains an empty system turn in the form
+and none here, and an agent always seats one. Offered tools go into the seated prompt, as
+section 5.1 states, and this form's `# Tools` block spells each tool in tags of its own
+where Granite's writes one line of JSON. No model of this form has run here.
 
 ## 6. Measurement production
 

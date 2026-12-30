@@ -1,10 +1,14 @@
 """Render each chat form over cases.json with Jinja2 3.1.6 and write goldens.json.
 
+Usage: regenerate.py [FOLDER ...], each folder holding the texts that do not
+stand here, under their sums (README.md).
+
 A development instrument: the agent evaluates no form.
 """
 
 import hashlib
 import json
+import sys
 from pathlib import Path
 
 import jinja2
@@ -14,12 +18,15 @@ from jinja2.sandbox import ImmutableSandboxedEnvironment
 assert jinja2.__version__ == "3.1.6", jinja2.__version__
 
 HERE = Path(__file__).resolve().parent
-# Granite's own switch: the SPU serves it with thinking off.
-SWITCHES = {
-    "f0ba43f79b3cabca5e5a7584c77aec92f49feae45cdf7779c87d9fc54cd90258": {
-        "enable_thinking": False
-    }
+# The forms the SPU serves with thinking off: Granite's one and Nemotron's three.
+THINKING_OFF = {
+    "f0ba43f79b3cabca5e5a7584c77aec92f49feae45cdf7779c87d9fc54cd90258",
+    "ab7813c3abdd9cb655905a410728b26c7884eca45ddfab8d9f931553485a7862",
+    "b3043677cd5fc67fbe753fb974b947e4c7789664e85cfccdb2b644cfd19b9c4a",
+    "174391c306dcfb075b593e0d17e7410c48b92360543f70664a116c505984f129",
 }
+# The forms whose calls the comparison covers.
+CALLS = THINKING_OFF
 
 
 def tojson(value, ensure_ascii=False, indent=None, separators=None, sort_keys=False):
@@ -44,8 +51,13 @@ environment.filters["tojson"] = tojson
 environment.globals["raise_exception"] = refuse
 
 cases = json.loads((HERE / "cases.json").read_text())
+calls = json.loads((HERE / "calls.json").read_text())
 goldens = {}
-for path in sorted(HERE.glob("*.jinja")):
+elsewhere = [Path(folder) for folder in sys.argv[1:]]
+for path in sorted(
+    (path for folder in [HERE, *elsewhere] for path in folder.glob("*.jinja")),
+    key=lambda path: path.name,
+):
     raw = path.read_bytes()
     assert hashlib.sha256(raw).hexdigest() == path.stem, path.name
     template = environment.from_string(raw.decode())
@@ -56,8 +68,8 @@ for path in sorted(HERE.glob("*.jinja")):
             add_generation_prompt=True,
             bos_token="",
             eos_token="",
-            **SWITCHES.get(path.stem, {}),
+            **({"enable_thinking": False} if path.stem in THINKING_OFF else {}),
         )
-        for name, messages in cases.items()
+        for name, messages in {**cases, **(calls if path.stem in CALLS else {})}.items()
     }
 (HERE / "goldens.json").write_text(json.dumps(goldens, indent=1, sort_keys=True) + "\n")
