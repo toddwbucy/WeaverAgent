@@ -2604,8 +2604,8 @@ impl Invoker for ServiceInvoker {
 
     /// **The ceiling is exactly what the service's grants answer names**,
     /// among the eight verbs (Spec 7.2, 8): a refusal or a line of another
-    /// shape is an error naming why, so the hello declares the empty
-    /// ceiling with its entry. The caller bounds the whole ask.
+    /// shape is an error naming why, so no hello is said and the ask is
+    /// made again. The caller bounds the whole ask.
     async fn grants(&self) -> anyhow::Result<Vec<String>> {
         let mut conn = match self.control().await? {
             Opened::Open(conn) => conn,
