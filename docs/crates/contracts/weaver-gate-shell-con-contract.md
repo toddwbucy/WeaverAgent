@@ -99,8 +99,10 @@ bounded by the request bound of section 4, and the gate's read of an answer line
 answer bound.
 
 **shell-con serves one request at a time.** An admitted connection that arrives while a
-request runs is answered `refused` `busy` before its line is read, and closed. A peer
-that is not admitted gets nothing, `busy` included. The gate's executions are serial
+request's line is awaited or its program runs is answered `refused` `busy` before its
+line is read, and closed. One that arrives during a `write_file`, a `lay` or a `save`
+waits and is served after it, since shell-con carries those out itself. A peer that is
+not admitted gets nothing, `busy` included. The gate's executions are serial
 (`weaver-coordinator-gate-contract` section 2), so `busy` means a second dialer of the
 agent's uid, a stale connection or a fault.
 
@@ -232,14 +234,16 @@ but those JSON requires** (the quote, the backslash and the control characters).
 
 | Word | When |
 | --- | --- |
-| `request_malformed` | the line does not parse, is not one object with the one member `call`, lacks a member of the call, carries one not named in section 2, names a key twice, names an `id` out of its shape, or `tool` or `arguments` is not a string. Where the `id` cannot be read the answer carries `id` `null` |
+| `request_malformed` | the line does not parse, is not one object with the one member `call`, `lay` or `save`, lacks a member of that request, carries one not named in section 2, names a key twice, names an `id` out of its shape, or `tool` or `arguments` is not a string. Where the `id` cannot be read the answer carries `id` `null` |
 | `request_late` | no complete line within 10 seconds of the connect |
 | `request_too_large` | the line passes the request bound before its newline |
 | `tool_unknown` | shell-con was not started with the tool that `tool` names |
-| `timeout_refused` | `timeout_ms` is not an integer from 1 to the declared maximum |
+| `timeout_refused` | `timeout_ms` is not an integer from 1 to the declared maximum, or for a `lay` or a `save` to `FILES_BOUND_MS` |
 | `arguments_refused` | `arguments` is not one JSON object of the tool's members, each a string, none twice |
 | `path_refused` | the path is out of its grammar, or a folder or a file stands where the write needs the other |
-| `folder_full` | the folder's quota refuses the write, of bytes or of files (section 6) |
+| `folder_full` | the folder has no room for the write, of bytes or of files (section 6) |
+| `not_laid` | a `call` or a `save` before a `lay` that succeeded |
+| `already_laid` | a `lay` after one that succeeded |
 | `busy` | a request already runs (section 1) |
 | `stopping` | shell-con is stopping |
 
@@ -318,10 +322,8 @@ hex>","files":812,"bytes":7340032,"skipped":0}}
 
 The words of an `errored` `lay` are `store_full`, `store_failed`, `list_missing`,
 `list_damaged`, `folder_full` and `time_out`; of a `save`, `store_full`, `store_failed`
-and `time_out`. A `call` before the `lay` is refused `not_laid`. Any other word, a
-`refused`, an `id` that is not the request's and an answer of another shape are out of
-this
-contract's shape, so a loss (section 7). The gate reads each answer within the answer
+and `time_out`. Any other word, a `refused`, an `id` that is not the request's and an
+answer of another shape are out of this contract's shape, so a loss (section 7). The gate reads each answer within the answer
 line's bound (section 4), and waits for it `FILES_BOUND_MS` and 20 seconds more.
 
 ## 4. The bounds
@@ -632,7 +634,10 @@ every right a request's does**, and beyond them only what shell-con itself serve
   execute and read on the interpreter's one file and the ELF loader; read on each shared
   library of the interpreter's closure, file by file;
 - read and write on `/dev/null`, and read on `/dev/urandom`;
-- making and removing its socket beneath `/run/serve`;
+- making and removing its socket beneath `/run/serve`, and making and writing the facts
+  file there (`weaver-shell-con-Spec` section 5);
+- beneath the store: making and listing folders, and making, reading, writing, cutting,
+  renaming and removing files;
 - write on `request/cgroup.procs` and `request/cgroup.kill`, and read on
   `request/cgroup.events`, which the request's child and shell-con use (section 8.3);
 - TCP bind and connect handled with no port granted, and signal and abstract-socket
@@ -815,7 +820,7 @@ sides.
 | --- | --- | --- | --- |
 | R0 | connect, peer the agent's uid | gate | R1 |
 | any | connect, any other peer | anyone | the state does not change; that connection closed with nothing sent |
-| R1, R2, R3 | connect, peer the agent's uid | gate | `busy` to the new connection; the state does not change |
+| R1, R2, R3 | connect, peer the agent's uid | gate | `busy` to the new connection, or, during a `write_file`, a `lay` or a `save`, it waits (section 1); the state does not change |
 | R1 | a request line refused (section 3) | gate | R4, `refused` |
 | R1 | no line in 10 s | gate | R4, `request_late` |
 | R1 | a `write_file` that passes its judgments | gate | the write, then R4 with its `result`, `refused` `folder_full` or `path_refused`, `errored` `write_failed`, or `killed` `clock` before its rename |
@@ -909,7 +914,7 @@ Each is a child of this act (R2), after this contract is graded:
 - shell-con's own PRD and Spec, under `docs/crates/weaver-shell-con/`. With them (R3.1):
   `weaver-types-Spec` section 2's grant carries `tree_sha256`; `weaver-gate-Spec`
   section 8.2 names it among the grant's facts; `weaver-admin-Spec` section 6 mounts
-  the two tmpfs mounts with `nr_inodes` and refuses each of shell-con's ten start
+  the two tmpfs mounts with `nr_inodes` and refuses each of shell-con's eleven start
   words by name; and `weaver-admin-Spec` section 9 fixes `python-interpreter`'s path
   and reads the tree's manifest.
 - `create-agent.sh`: the account, the folder and its project with `--shell-con`, its
