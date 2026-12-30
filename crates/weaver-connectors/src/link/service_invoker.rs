@@ -21,7 +21,9 @@
 //! **One control connection per ask**: the hello's `grants`, each verb,
 //! and each `run` poll after a drop open their own, so at most three stand
 //! at once, under the service's eight. A verb holds its connection until
-//! its final line.
+//! its final line. A step down to an older version holds a second one while
+//! it asks the higher version again, so each of the three may be two for
+//! that long.
 //!
 //! **Every refusal before a start is `not_started`** (nothing ran), the
 //! message naming the service's word, and a word that names admin-con's
