@@ -1021,7 +1021,8 @@ control nothing reads, and a derived one could disagree with what it derives fro
 **A `[shell-con]` table where `tool-set` elects neither tool refuses**, `BadValue` naming
 `shell-con`, a bound declared for a tool nothing offers being a declaration that says
 nothing true. A key the table does not name refuses as an unknown field, by the derive
-below.
+below. A `[runner]` table, shell-con's under its earlier name, refuses
+`UnknownField` naming `runner`, in a text that says `[shell-con]`.
 
 **Specified, not yet built:** `[shell-con]` gets a table for each of
 its programs, and `bash` joins the registered names while `sh` leaves them

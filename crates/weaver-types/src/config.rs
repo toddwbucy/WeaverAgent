@@ -1018,6 +1018,12 @@ impl std::fmt::Display for ConfigError {
             ConfigErrorKind::BadValue => "bad value",
         };
         match &self.field {
+            // The table of an earlier time, whose text says what it is now.
+            Some(FieldName(name))
+                if self.kind == ConfigErrorKind::UnknownField && name == "runner" =>
+            {
+                write!(f, "{kind}: {name}, the table is now [shell-con]")
+            }
             Some(FieldName(name)) => write!(f, "{kind}: {name}"),
             None => write!(f, "{kind}"),
         }

@@ -514,6 +514,21 @@ fn a_declaration_carrying_restore_refuses_by_name() {
     }
 }
 
+/// **`[runner]` is shell-con's table under its earlier name**, and a
+/// declaration that carries it refuses `UnknownField` naming `runner`, in a
+/// text that says `[shell-con]`. Perturbation: drop the arm in `ConfigError`'s
+/// `Display` and the text names no table.
+#[test]
+fn a_declaration_carrying_the_runner_table_refuses_naming_shell_con() {
+    parse(&full_config()).expect("parses");
+    for table in ["[runner]\nclock-seconds = 60\n", "[runner]\n"] {
+        let err = parse(&format!("{}\n{table}", full_config())).expect_err("refuses");
+        assert_eq!(err.kind, ConfigErrorKind::UnknownField, "{table:?}");
+        assert_eq!(err.field, Some(FieldName("runner".into())), "{table:?}");
+        assert!(err.to_string().contains("[shell-con]"), "{err}");
+    }
+}
+
 /// **`[state-election]` retires from the declaration**, per
 /// `weaver-types-Spec` section 2 (#775): the election is the laid schema's
 /// `[election]`, so a declaration carrying the table, whole, partial or
