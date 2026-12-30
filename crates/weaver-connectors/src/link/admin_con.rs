@@ -37,7 +37,7 @@ use crate::link::client::{
     self, Backoff, Connection, Ended, Incoming, Link, LinkConfig, LinkStatus,
 };
 use crate::link::entries::Entries;
-use crate::link::feed_door::FeedDoor;
+use crate::link::feed_door::{FeedDoor, FeedSource};
 use crate::link::frames::{
     FromClient, KeptPrompt, LINE_BOUND, LaidLoop, Plane, Position, Principal, ToClient,
     TraceFullRefused, UnkeptPrompt, UnknownPrompt, VerbFault, VerbOutcome, WireBytes, capability,
@@ -3574,7 +3574,11 @@ async fn drain(
 /// it says nothing at version 10: what the socket already holds is read
 /// first, without waiting, and only then is the last `idle` trusted, since
 /// a line read clears it.
-async fn drain_feed(conn: &Connection, feed: &mut FeedDoor, bound: Duration) -> Result<(), Ended> {
+async fn drain_feed(
+    conn: &Connection,
+    feed: &mut impl FeedSource,
+    bound: Duration,
+) -> Result<(), Ended> {
     // **The bound covers the whole drain**, its first step too: a socket
     // that never runs dry (a backlog after a reconnection, a worker
     // writing faster than the link) would otherwise hold the verb past
@@ -4535,6 +4539,9 @@ async fn handle(
         Incoming::Lost(why) => Some(Ended::Lost(why)),
     }
 }
+
+#[cfg(test)]
+mod tests;
 
 #[cfg(test)]
 mod bound_tests {

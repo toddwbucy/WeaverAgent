@@ -160,7 +160,7 @@ library of the lock file fetched, since one of them reads the whole graph offlin
 
 ## 5. What changed since the packages came
 
-These eight rules go beyond `weaver-web-Spec`, or say what it left open (#989). None changes
+These nine rules go beyond `weaver-web-Spec`, or say what it left open (#989). None changes
 a word that a connector and the server speak.
 
 1. **A dial that is not admitted reads the config and the key again before the next one**,
@@ -192,3 +192,7 @@ a word that a connector and the server speak.
    the connector's own is asked once more. An `open` there is used. A `version_unknown`
    keeps the lower version for the instance that opened at it. Any other end keeps
    nothing, and the next opening asks again. That is one more dial for each step down.
+9. **The bound of the drain before a verb is held by a test** (`weaver-web-Spec` section
+   7.11). No socket stays readable for as long as that takes, so the drain is written over
+   a trait of the feed's source, and the test gives it a source whose read is always
+   ready. Both of the drain's loops must end at the bound. It changes no behaviour.
