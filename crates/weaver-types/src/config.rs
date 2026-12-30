@@ -671,19 +671,21 @@ pub struct ToolName(pub String);
 /// the one source the parse, the gate and the harness each read.
 pub const SHELL_TOOL: &str = "sh";
 
-/// **shell-con's two tools** (`weaver-gate-shell-con-contract` section 2): the
+/// **shell-con's tools** (`weaver-gate-shell-con-contract` section 2): the
 /// one source the parse, the gate and the harness each read.
+pub const BASH_TOOL: &str = "bash";
 pub const RUN_PYTHON_TOOL: &str = "run_python";
 pub const WRITE_FILE_TOOL: &str = "write_file";
-/// The tools shell-con answers, either of which a `[shell-con]` table bounds.
-pub const SHELL_CON_TOOLS: [&str; 2] = [RUN_PYTHON_TOOL, WRITE_FILE_TOOL];
+/// The tools shell-con answers, any of which a `[shell-con]` table bounds.
+pub const SHELL_CON_TOOLS: [&str; 3] = [BASH_TOOL, RUN_PYTHON_TOOL, WRITE_FILE_TOOL];
 
 /// **The tools a declaration may elect** (#29, the operator's rulings of
-/// 2026-10-15 and 2026-10-16, and `weaver-types-Spec` section 2 for the
-/// shell-con's two): the shell, `sh`, and shell-con's `run_python` and
+/// 2026-10-15 and 2026-10-16, and `weaver-types-Spec` section 2 for
+/// shell-con's): the shell, `sh`, and shell-con's `bash`, `run_python` and
 /// `write_file`. A name outside this list refuses `BadValue` naming
-/// `tool-set` at the parse.
-pub const REGISTERED_TOOLS: [&str; 3] = [SHELL_TOOL, RUN_PYTHON_TOOL, WRITE_FILE_TOOL];
+/// `tool-set` at the parse, and so does a `tool-set` that elects both `sh`
+/// and `bash`.
+pub const REGISTERED_TOOLS: [&str; 4] = [SHELL_TOOL, BASH_TOOL, RUN_PYTHON_TOOL, WRITE_FILE_TOOL];
 
 /// **`tool-answer-bytes`**, per `weaver-types-Spec` section 2, on the
 /// operator's approval of 2026-12-25: its default and its range, both ends
@@ -791,6 +793,10 @@ pub struct ShellConBounds {
     /// [`SHELL_CON_MEMORY_ROOM`] together.
     #[serde(default)]
     pub memory_bytes: Option<u64>,
+    /// The `[shell-con.bash]` table, which stands only where `tool-set`
+    /// elects `bash`.
+    #[serde(default)]
+    pub bash: Option<ProgramBounds>,
     /// The `[shell-con.python]` table, which stands only where `tool-set`
     /// elects `run_python`.
     #[serde(default)]
@@ -855,12 +861,24 @@ impl ShellConBounds {
         }
     }
 
-    /// `run_python`'s limits in force, from this table's `python` table, an
-    /// absent one of either resolving as an empty one.
+    /// `bash`'s limits in force, from this table's `bash` table, an absent
+    /// one of either resolving as an empty one.
+    pub fn resolve_bash(table: Option<&Self>) -> ResolvedProgramBounds {
+        ProgramBounds::resolve(table.and_then(|table| table.bash.as_ref()))
+    }
+
+    /// `run_python`'s limits in force, from this table's `python` table, as
+    /// [`ShellConBounds::resolve_bash`].
     pub fn resolve_python(table: Option<&Self>) -> ResolvedProgramBounds {
-        let declared = table
-            .and_then(|table| table.python.clone())
-            .unwrap_or_default();
+        ProgramBounds::resolve(table.and_then(|table| table.python.as_ref()))
+    }
+}
+
+impl ProgramBounds {
+    /// Each key's declared value, or its default from
+    /// [`SHELL_CON_PROGRAM_BOUNDS`].
+    fn resolve(table: Option<&Self>) -> ResolvedProgramBounds {
+        let declared = table.cloned().unwrap_or_default();
         ResolvedProgramBounds {
             address_space_bytes: or_default(declared.address_space_bytes, "address-space-bytes"),
             processes: or_default(declared.processes, "processes"),
@@ -871,22 +889,23 @@ impl ShellConBounds {
 }
 
 /// **shell-con's grant**, per `weaver-types-Spec` section 2: built by admin at
-/// inventory and the start step where `tool-set` elects `run_python` or
-/// `write_file`, and carried on the enter's serving binding and the gate's
+/// inventory and the start step where `tool-set` elects one of
+/// [`SHELL_CON_TOOLS`], and carried on the enter's serving binding and the gate's
 /// raise beside the shell's grant (`weaver-gate-shell-con-contract` section 9,
 /// `weaver-gate-Spec` section 8.2). Its presence is the operator's election,
 /// and admin authors its members: the shell-con tools `tool-set` elects,
 /// which the gate refuses any other name by (the operator's approval
 /// of 2026-12-21); shell-con's socket in the run directory's
 /// `shell-con/`; the uid of the account `weaver-<agent>-shellcon`; where
-/// `run_python` is elected, and only there, `python`; the
+/// `bash` is elected, and only there, `bash`; where `run_python` is
+/// elected, and only there, `python`; the
 /// declared clock maximum, in seconds, which the harness clocks shell-con's
 /// calls by (the operator's approval of 2026-12-24, `weaver-coordinator-Spec`
 /// section 6); and `answer_bytes`, the most of one answer the model is given,
 /// which shell-con builds its answer to, the gate judges it by and the harness
-/// states. The gate uses neither `python`, which is admin's and the record's,
-/// nor the clock maximum, which is the harness's. Every member but `python`
-/// is required: a grant that lacks one does not parse.
+/// states. The gate uses neither `bash` nor `python`, which are admin's and
+/// the record's, nor the clock maximum, which is the harness's. Every member
+/// but those two is required: a grant that lacks one does not parse.
 ///
 /// **Every number is judged at the parse, wherever the grant is read** (the
 /// review of 2026-12-24): each bound within its key's range in
@@ -902,11 +921,28 @@ pub struct ShellConGrant {
     #[serde(deserialize_with = "granted_uid")]
     pub uid: u32,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub bash: Option<BashGrant>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub python: Option<PythonGrant>,
     #[serde(deserialize_with = "granted_clock_max_seconds")]
     pub clock_max_seconds: u64,
     #[serde(deserialize_with = "granted_answer_bytes")]
     pub answer_bytes: u64,
+}
+
+/// **What the grant says of `bash`'s config**: its four limits as admin
+/// resolves them.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct BashGrant {
+    #[serde(deserialize_with = "granted_address_space_bytes")]
+    pub address_space_bytes: u64,
+    #[serde(deserialize_with = "granted_processes")]
+    pub processes: u64,
+    #[serde(deserialize_with = "granted_open_files")]
+    pub open_files: u64,
+    #[serde(deserialize_with = "granted_file_size_bytes")]
+    pub file_size_bytes: u64,
 }
 
 /// **What the grant says of `run_python`'s config**: the pinned interpreter's
@@ -1013,8 +1049,8 @@ impl ShellConGrant {
         self.tools.iter().any(|name| name.0 == tool)
     }
 
-    /// **`tools` is one or two of [`SHELL_CON_TOOLS`], each once**: the shape
-    /// the gate's raise refuses otherwise.
+    /// **`tools` is one or more of [`SHELL_CON_TOOLS`], each once**: the
+    /// shape the gate's raise refuses otherwise.
     pub fn tools_in_shape(&self) -> bool {
         !self.tools.is_empty()
             && self.tools.iter().enumerate().all(|(at, name)| {
@@ -1244,19 +1280,35 @@ fn check_tool_set(config: &AgentConfig) -> Result<(), ConfigError> {
     if matches!(config.binding_kind, Some(BindingKind::Diagnostic)) && !config.tool_set.is_empty() {
         return Err(refused());
     }
+    // **`sh` and `bash` do not stand together**: `sh` names the shell in the
+    // gate, and `bash` the shell in shell-con.
+    let elects = |tool: &str| config.tool_set.iter().any(|name| name.0 == tool);
+    if elects(SHELL_TOOL) && elects(BASH_TOOL) {
+        return Err(refused());
+    }
     // **A config's table where `tool-set` does not elect its tool refuses**,
     // naming the table, before shell-con's own is judged.
-    let python_declared = config
-        .shell_con
-        .as_ref()
-        .is_some_and(|table| table.python.is_some());
-    if python_declared && !config.tool_set.iter().any(|t| t.0 == RUN_PYTHON_TOOL) {
-        return Err(ConfigError {
-            field: Some(FieldName("shell-con.python".to_string())),
-            kind: ConfigErrorKind::BadValue,
-        });
+    let declared = config.shell_con.as_ref();
+    for (table, stands, tool) in [
+        (
+            "shell-con.bash",
+            declared.is_some_and(|table| table.bash.is_some()),
+            BASH_TOOL,
+        ),
+        (
+            "shell-con.python",
+            declared.is_some_and(|table| table.python.is_some()),
+            RUN_PYTHON_TOOL,
+        ),
+    ] {
+        if stands && !elects(tool) {
+            return Err(ConfigError {
+                field: Some(FieldName(table.to_string())),
+                kind: ConfigErrorKind::BadValue,
+            });
+        }
     }
-    // **A `[shell-con]` table where `tool-set` elects neither shell-con tool
+    // **A `[shell-con]` table where `tool-set` elects no shell-con tool
     // refuses** (`weaver-types-Spec` section 2): a bound declared for a tool
     // nothing offers is a declaration that says nothing true.
     let shell_con_elected = config
@@ -1316,7 +1368,7 @@ fn check_tool_bounds(source: &str) -> Result<(), ConfigError> {
     Ok(())
 }
 
-/// **Each `[shell-con]` and `[shell-con.python]` key within its range**
+/// **Each key of `[shell-con]` and of a config's table within its range**
 /// (`weaver-types-Spec` section 2, `weaver-gate-shell-con-contract` section 4):
 /// a value that is not an integer, or one outside its range, refuses `BadValue`
 /// naming the table and the key. Read off the raw table, as the lifecycle's
@@ -1342,10 +1394,19 @@ fn check_shell_con_bounds(source: &str) -> Result<(), ConfigError> {
             });
         }
     }
-    let python = shell_con.get("python").and_then(|value| value.as_table());
+    let config = |name: &str| shell_con.get(name).and_then(|value| value.as_table());
     for (prefix, held, bounds) in [
         ("shell-con", Some(shell_con), &SHELL_CON_BOUNDS[..]),
-        ("shell-con.python", python, &SHELL_CON_PROGRAM_BOUNDS[..]),
+        (
+            "shell-con.bash",
+            config("bash"),
+            &SHELL_CON_PROGRAM_BOUNDS[..],
+        ),
+        (
+            "shell-con.python",
+            config("python"),
+            &SHELL_CON_PROGRAM_BOUNDS[..],
+        ),
     ] {
         for (key, _, low, high) in bounds {
             let Some(value) = held.and_then(|held| held.get(*key)) else {

@@ -190,6 +190,7 @@ fn serving_leaves_shell_con_out_when_none_and_round_trips_a_grant() {
         panic!()
     };
     *shell_con = Some(crate::ShellConGrant {
+        bash: None,
         tools: vec![crate::ToolName(crate::RUN_PYTHON_TOOL.into())],
         socket: "/run/weaver/agent/shell-con.sock".into(),
         uid: 4242,

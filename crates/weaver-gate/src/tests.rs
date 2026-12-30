@@ -721,6 +721,7 @@ fn a_shell_con_grant_the_raise_cannot_hold_refuses_it() {
             socket: socket.to_path_buf(),
             shell: None,
             shell_con: tools.map(|names| weaver_types::ShellConGrant {
+                bash: None,
                 tools: names
                     .iter()
                     .map(|name| weaver_types::ToolName((*name).to_string()))

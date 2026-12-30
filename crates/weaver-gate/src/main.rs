@@ -889,7 +889,7 @@ fn dispatch_at(
                 )));
             }
             // **shell-con's grant is judged before the bind** (section 8.2):
-            // its tools one or two of shell-con's, each once, and the handle
+            // its tools one or more of shell-con's, each once, and the handle
             // at 5 standing, or the raise refuses with nothing held.
             let shell_con = match shell_con
                 .clone()
@@ -909,7 +909,7 @@ fn dispatch_at(
                 Err(weaver_gate::tools::shell_con::GrantFault::ToolsOutOfShape) => {
                     eprintln!(
                         "{}",
-                        serde_json::json!({"refusal": "config_invalid", "detail": "shell-con's grant names other than one or two shell-con tools, each once"})
+                        serde_json::json!({"refusal": "config_invalid", "detail": "shell-con's grant names other than one or more of shell-con's tools, each once"})
                     );
                     return Dispatched::Answer(Box::new(Payload::Refusal(
                         LifecycleRefusal::ConfigInvalid {

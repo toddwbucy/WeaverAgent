@@ -1719,6 +1719,7 @@ fn a_long_unelected_name_is_quoted_within_the_echo_bound() {
 /// shell-con's grant naming `tools`, its clock maximum `seconds`.
 pub(super) fn shell_con_grant(tools: &[&str], seconds: u64) -> weaver_types::ShellConGrant {
     weaver_types::ShellConGrant {
+        bash: None,
         tools: tools
             .iter()
             .map(|name| weaver_types::ToolName((*name).to_string()))

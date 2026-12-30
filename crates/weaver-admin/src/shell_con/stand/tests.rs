@@ -5,6 +5,7 @@ use weaver_types::{PythonGrant, ToolName};
 /// A grant of `tools`, `run_python`'s member as given.
 fn grant(tools: &[&str], python: Option<PythonGrant>) -> ShellConGrant {
     ShellConGrant {
+        bash: None,
         tools: tools
             .iter()
             .map(|tool| ToolName(tool.to_string()))

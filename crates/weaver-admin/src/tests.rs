@@ -6590,6 +6590,7 @@ fn a_serving_inventory_carries_the_shell_cons_grant() {
     let manifest =
         std::fs::read(fixture.prefix.join("lib/weaver-shell-con-python.manifest")).unwrap();
     let expected = weaver_types::ShellConGrant {
+        bash: None,
         tools: vec![weaver_types::ToolName("run_python".into())],
         socket: fixture
             .config
@@ -6657,6 +6658,42 @@ fn a_write_file_agent_is_granted_where_no_tree_stands() {
             ..
         } => assert_eq!(granted.python, None),
         other => panic!("shell-con's grant, not {other:?}"),
+    }
+}
+
+/// **An agent that elects `bash` refuses at the inventory** (Spec section 4):
+/// `ConfigInvalid` naming `tool-set`, with `bash` alone and beside the other
+/// two, over a fixture that judges in all else, and nothing is granted.
+///
+/// Perturbation: drop the arm from `grant_shell_con`, and `bash` alone is
+/// granted shell-con.
+#[test]
+fn an_agent_that_elects_bash_refuses_at_the_inventory() {
+    let refused = Err(LifecycleRefusal::ConfigInvalid {
+        field: Some(weaver_types::FieldName("tool-set".into())),
+    });
+    for (tag, tools) in [
+        ("bash-alone", &["bash"][..]),
+        ("bash-beside", &["run_python", "write_file", "bash"]),
+    ] {
+        let mut fixture = shell_con_fixture(tag);
+        fixture.inventory.config.tool_set = tools
+            .iter()
+            .map(|name| weaver_types::ToolName((*name).into()))
+            .collect();
+        assert_eq!(
+            grant_shell_con(&fixture.config, &mut fixture.inventory, fixture_accounts),
+            refused,
+            "{tools:?}"
+        );
+        assert!(fixture.inventory.shell_con.is_none(), "{tools:?}");
+        assert!(matches!(
+            fixture.inventory.binding,
+            weaver_types::EnterBinding::Serving {
+                shell_con: None,
+                ..
+            }
+        ));
     }
 }
 
@@ -8575,6 +8612,7 @@ fn both_grants() -> (weaver_types::ShellGrant, weaver_types::ShellConGrant) {
         answer_bytes: 2_048,
     };
     let shell_con = weaver_types::ShellConGrant {
+        bash: None,
         tools: vec![
             weaver_types::ToolName("write_file".into()),
             weaver_types::ToolName("run_python".into()),

@@ -503,11 +503,14 @@ fn the_grant_carries_what_was_judged() {
     bounds.clock_max_seconds = 77;
     let mut limits = weaver_types::ShellConBounds::resolve_python(None);
     limits.processes = 17;
+    let mut bash_limits = weaver_types::ShellConBounds::resolve_bash(None);
+    bash_limits.processes = 19;
     let grant = grant(
         names(&["run_python"]),
         Path::new("/nonexistent/run/weaver.run/a"),
         &judged,
         &bounds,
+        &bash_limits,
         &limits,
         1_024,
     );
@@ -534,6 +537,53 @@ fn the_grant_carries_what_was_judged() {
     assert_eq!(grant.clock_max_seconds, 77);
     assert_eq!(grant.answer_bytes, 1_024);
     assert!(grant.tools_in_shape() && grant.grants("run_python") && !grant.grants("write_file"));
+    assert_eq!(grant.bash, None, "bash is not among the tools");
+}
+
+/// **The grant holds `bash` exactly where `bash` is among its tools**
+/// (`weaver-types-Spec` section 2): the four limits of `[shell-con.bash]` as
+/// resolved, each its own and none Python's.
+///
+/// Perturbations: author `bash` whatever the tools are, or never, and a row
+/// fails; fill any of its limits from Python's, and its assertion fails.
+#[test]
+fn the_grants_bash_stands_exactly_with_its_tool() {
+    let root = scratch("grant-bash");
+    let judged = Judged {
+        binary: PathBuf::from("/nonexistent/bin/weaver-shell-con"),
+        python: None,
+        account: Account { uid: 990, gid: 990 },
+        store: Arc::new(territory(&root)),
+    };
+    let bash_limits = weaver_types::ResolvedProgramBounds {
+        address_space_bytes: 268_435_456,
+        processes: 16,
+        open_files: 64,
+        file_size_bytes: 1_048_576,
+    };
+    let limits = weaver_types::ShellConBounds::resolve_python(None);
+    let granted = |tools: &[&str]| {
+        grant(
+            names(tools),
+            Path::new("/nonexistent/run/weaver.run/a"),
+            &judged,
+            &weaver_types::ShellConBounds::resolve(None),
+            &bash_limits,
+            &limits,
+            1_024,
+        )
+        .bash
+    };
+    let expected = weaver_types::BashGrant {
+        address_space_bytes: 268_435_456,
+        processes: 16,
+        open_files: 64,
+        file_size_bytes: 1_048_576,
+    };
+    assert_eq!(granted(&["bash"]), Some(expected.clone()));
+    assert_eq!(granted(&["write_file", "bash"]), Some(expected));
+    assert_eq!(granted(&["write_file"]), None);
+    assert_eq!(granted(&["run_python", "write_file"]), None);
 }
 
 /// **The socket folder is laid empty, `2750`, shell-con's and the agent's

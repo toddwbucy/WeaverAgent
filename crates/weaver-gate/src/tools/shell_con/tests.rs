@@ -78,6 +78,14 @@ fn stand_in_cgroup(scratch: &Scratch, populated: bool) -> (Tools, PathBuf) {
 /// shell-con by `SO_PEERCRED`.
 fn grant(socket: &Path, tools: &[&str]) -> ShellConGrant {
     ShellConGrant {
+        bash: tools
+            .contains(&BASH_TOOL)
+            .then_some(weaver_types::BashGrant {
+                address_space_bytes: 4_294_967_296,
+                processes: 1_024,
+                open_files: 1_024,
+                file_size_bytes: 1_073_741_824,
+            }),
         socket: socket.to_path_buf(),
         uid: nix::unistd::getuid().as_raw(),
         python: Some(weaver_types::PythonGrant {
@@ -199,8 +207,9 @@ impl Bench {
         }
     }
 
-    fn both() -> Self {
-        Self::new(&[RUN_PYTHON_TOOL, WRITE_FILE_TOOL], false)
+    /// A bench granted every tool shell-con has.
+    fn all() -> Self {
+        Self::new(&SHELL_CON_TOOLS, false)
     }
 
     fn listen(&self) -> UnixListener {
@@ -302,7 +311,7 @@ fn a_tool_the_grant_leaves_out_refuses_with_nothing_dialled() {
 
 #[test]
 fn a_clock_outside_the_range_refuses_with_nothing_dialled() {
-    let bench = Bench::both();
+    let bench = Bench::all();
     let listener = bench.listen();
     let ceiling = weaver_types::state_flow::SHELL_CON_MAX_CLOCK_MS;
     for clock in [0, ceiling + 1] {
@@ -336,7 +345,7 @@ fn the_arguments_reach_shell_con_byte_for_byte() {
             "",
             &long,
         ] {
-            let bench = Bench::both();
+            let bench = Bench::all();
             let answer = format!("{{\"result\":{{\"id\":\"{ID}\"}}}}");
             let seen = stand_in(bench.listen(), false, Some(answer));
             bench.call(&ToolExecution {
@@ -367,7 +376,7 @@ fn the_arguments_reach_shell_con_byte_for_byte() {
 /// Perturbation: answer it without the kill, as a refusal of the dial.
 #[test]
 fn a_dial_that_finds_nobody_is_the_loss() {
-    let bench = Bench::both();
+    let bench = Bench::all();
     let (outcome, ends) = bench.ends_gate(&execution(RUN_PYTHON_TOOL, code("1"), 1000));
     assert_eq!(
         gate_word(&outcome),
@@ -379,7 +388,7 @@ fn a_dial_that_finds_nobody_is_the_loss() {
 /// Perturbation: drop the uid comparison, and the stand-in reads the request.
 #[test]
 fn a_peer_of_another_uid_answers_shell_con_untrusted_with_nothing_sent() {
-    let mut bench = Bench::both();
+    let mut bench = Bench::all();
     bench.grant.uid = bench.grant.uid.wrapping_add(1);
     let seen = stand_in(bench.listen(), false, None);
     let outcome = bench.call(&execution(RUN_PYTHON_TOOL, code("1"), 1000));
@@ -439,7 +448,7 @@ fn each_kind_crosses_as_the_shell_cons_own_object() {
             },
         ),
     ] {
-        let bench = Bench::both();
+        let bench = Bench::all();
         let _seen = stand_in(
             bench.listen(),
             false,
@@ -496,7 +505,7 @@ fn a_cancel_or_an_interrupt_sends_one_cancel_line_for_every_call() {
         .iter()
         .flat_map(|cause| SHELL_CON_TOOLS.map(|tool| (tool, cause.clone())))
     {
-        let bench = Bench::both();
+        let bench = Bench::all();
         let answer = format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"{word}\",\"wall_ms\":60}}}}");
         let seen = stand_in(bench.listen(), true, Some(answer));
         let outcome = bench
@@ -529,7 +538,7 @@ fn a_cancel_or_an_interrupt_sends_one_cancel_line_for_every_call() {
 /// the write's result is gone.
 #[test]
 fn a_result_that_crosses_the_cancel_stands() {
-    let bench = Bench::both();
+    let bench = Bench::all();
     let object = format!("{{\"id\":\"{ID}\",\"path\":\"a.py\",\"bytes\":1}}");
     let seen = stand_in(
         bench.listen(),
@@ -598,7 +607,7 @@ fn a_lost_shell_con_is_killed_whole_and_ends_the_gate() {
             false,
         ),
     ] {
-        let bench = Bench::both();
+        let bench = Bench::all();
         let listener = bench.listen();
         let held = listener.try_clone().expect("the listener clones");
         let _seen = if await_cancel {
@@ -642,7 +651,7 @@ fn a_line_of_the_bound_is_carried_and_one_byte_more_is_a_loss() {
         assert_eq!(answer_bound(number), number + 1_024);
         let object = format!("{{\"id\":\"{ID}\"}}");
         for over in [0usize, 1] {
-            let mut bench = Bench::both();
+            let mut bench = Bench::all();
             bench.grant.answer_bytes = number;
             let length = answer_bound(number) as usize + over;
             let pad = " ".repeat(length - format!("{{\"result\":{object}}}").len());
@@ -737,7 +746,7 @@ fn a_refused_with_id_null_is_carried_and_the_shell_con_kept() {
         "request_late",
         "request_malformed",
     ] {
-        let bench = Bench::both();
+        let bench = Bench::all();
         let inner = format!("{{\"id\":null,\"word\":\"{word}\",\"detail\":\"not now\"}}");
         let _seen = stand_in(
             bench.listen(),
@@ -749,7 +758,7 @@ fn a_refused_with_id_null_is_carried_and_the_shell_con_kept() {
         assert!(!bench.killed(), "{word}: shell-con is not killed");
     }
     for kind in ["result", "errored", "killed"] {
-        let bench = Bench::both();
+        let bench = Bench::all();
         let answer = format!("{{\"{kind}\":{{\"id\":null,\"word\":\"x\",\"by\":\"clock\"}}}}");
         let _seen = stand_in(bench.listen(), false, Some(answer));
         let outcome = bench.call(&execution(RUN_PYTHON_TOOL, code("1"), 1000));
@@ -787,7 +796,7 @@ fn an_answer_that_repeats_a_key_is_a_loss() {
             format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"clock\",\"by\":\"cancel\"}}}}"),
         ),
     ] {
-        let bench = Bench::both();
+        let bench = Bench::all();
         let _seen = stand_in(bench.listen(), false, Some(answer));
         let outcome = bench.call(&execution(RUN_PYTHON_TOOL, code("1"), 1000));
         assert_lost(&bench, &outcome, case);
@@ -807,7 +816,7 @@ fn a_killed_by_another_word_than_the_line_sent_is_a_loss() {
         (Some(Payload::ToolCancel), "unload"),
         (Some(interrupt(KillCause::Unload)), "cancel"),
     ] {
-        let bench = Bench::both();
+        let bench = Bench::all();
         let answer = format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"{word}\"}}}}");
         let sent = payload.is_some();
         let seen = stand_in(bench.listen(), sent, Some(answer));
@@ -843,7 +852,7 @@ fn a_killed_by_memory_is_carried_with_or_without_a_cancel_line() {
         Some(interrupt(KillCause::Unload)),
         Some(interrupt(KillCause::FlowFailure)),
     ] {
-        let bench = Bench::both();
+        let bench = Bench::all();
         let answer = format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"memory\",\"wall_ms\":60}}}}");
         let sent = payload.is_some();
         let seen = stand_in(bench.listen(), sent, Some(answer));
@@ -873,7 +882,7 @@ fn a_killed_by_memory_is_carried_with_or_without_a_cancel_line() {
 /// drop the loop's raise, and the answer is `Unload`.
 #[test]
 fn an_unload_then_a_flow_failure_in_the_call_names_the_flow_failure() {
-    let bench = Bench::both();
+    let bench = Bench::all();
     let listener = bench.listen();
     let (cancel_heard, heard) = mpsc::channel();
     let (go, release) = mpsc::channel::<()>();
@@ -923,7 +932,7 @@ fn an_unload_then_a_flow_failure_in_the_call_names_the_flow_failure() {
 /// and the answer is `Unload`.
 #[test]
 fn a_flow_failure_after_the_answer_is_read_names_the_flow_failure() {
-    let bench = Bench::both();
+    let bench = Bench::all();
     let answer = format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"unload\"}}}}");
     let _seen = stand_in(bench.listen(), true, Some(answer));
     let (read, release) = hold_at_answer_read();
@@ -957,7 +966,7 @@ fn a_flow_failure_after_the_answer_is_read_names_the_flow_failure() {
 /// the bound, a loss.
 #[test]
 fn a_streaming_shell_con_still_hears_the_cancel() {
-    let mut bench = Bench::both();
+    let mut bench = Bench::all();
     bench.grant.answer_bytes = 61_440;
     let listener = bench.listen();
     std::thread::spawn(move || {
@@ -1045,7 +1054,7 @@ fn full_backlog(path: &Path) -> (std::os::fd::OwnedFd, Vec<std::os::fd::OwnedFd>
 /// hangs past the test's five seconds.
 #[test]
 fn a_shell_con_that_never_accepts_is_lost_within_the_wait() {
-    let bench = Bench::both();
+    let bench = Bench::all();
     let held = full_backlog(&bench.socket);
     let (tell, answer) = mpsc::channel();
     let started = Instant::now();
@@ -1090,7 +1099,7 @@ fn a_cause_heard_while_the_connect_retries_ends_the_call() {
             KillCause::Unload,
         ),
     ] {
-        let bench = Bench::both();
+        let bench = Bench::all();
         let held = full_backlog(&bench.socket);
         let started = Instant::now();
         let outcome = bench
@@ -1161,7 +1170,7 @@ fn an_answer_of_the_room_passes_and_one_byte_more_is_a_loss() {
             };
             let room = number as usize - 2 - lead;
             for over in [0usize, 1] {
-                let mut bench = Bench::both();
+                let mut bench = Bench::all();
                 bench.grant.answer_bytes = number;
                 let object = object_of(kind, room + over);
                 let line = format!("{{\"{kind}\":{object}}}");

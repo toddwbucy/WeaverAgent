@@ -610,6 +610,7 @@ pub(crate) fn load_record() -> LoadRecord {
             },
             tools: ToolPolicies {
                 sh: None,
+                bash: None,
                 run_python: None,
                 write_file: None,
             },

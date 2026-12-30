@@ -136,6 +136,7 @@ impl Bench {
 
     fn raise(&mut self, granted: bool, files: Option<&str>) -> Payload {
         let grant = ShellConGrant {
+            bash: None,
             tools: vec![ToolName("run_python".into())],
             socket: self.shell_con.to_path_buf(),
             uid: nix::unistd::getuid().as_raw(),

@@ -37,6 +37,12 @@ fn shell_con_grant(tools: &[&str], seconds: u64) -> crate::ShellConGrant {
             .collect(),
         socket: "/nonexistent/shell-con.sock".into(),
         uid: 1234,
+        bash: tools.contains(&"bash").then_some(crate::BashGrant {
+            address_space_bytes: 4_294_967_296,
+            processes: 1_024,
+            open_files: 1_024,
+            file_size_bytes: 1_073_741_824,
+        }),
         python: Some(crate::PythonGrant {
             interpreter: "/nonexistent/python3".into(),
             tree_sha256: "ab".repeat(32),
@@ -68,6 +74,12 @@ fn a_tool_holds_a_clock_exactly_where_it_is_granted() {
         (true, None, &["sh"]),
         (false, Some(&run_alone), &["run_python"]),
         (false, Some(&write_alone), &["write_file"]),
+        (false, Some(&shell_con_grant(&["bash"], 240)), &["bash"]),
+        (
+            false,
+            Some(&shell_con_grant(&["write_file", "run_python", "bash"], 240)),
+            &["bash", "run_python", "write_file"],
+        ),
         (true, Some(&write_alone), &["sh", "write_file"]),
         (false, Some(&both), &["run_python", "write_file"]),
         (true, Some(&both), &["sh", "run_python", "write_file"]),
@@ -81,7 +93,7 @@ fn a_tool_holds_a_clock_exactly_where_it_is_granted() {
                 "{tool} under {elected:?}"
             );
         }
-        for stray in ["bash", "python", "SH", "run_python ", ""] {
+        for stray in ["python", "SH", "run_python ", ""] {
             assert_eq!(granted.clock_ms(stray), None, "{stray:?}");
         }
     }
@@ -411,8 +423,9 @@ fn a_schema_states_the_answer_bound_of_its_own_grant() {
     }
 }
 
-/// Every set of the three tools: the shell or not, and each of shell-con's
-/// two or neither, whose grant is then absent.
+/// Every set a declaration may elect: the shell or not, and each of
+/// shell-con's three or none, whose grant is then absent, `bash` never beside
+/// the shell.
 fn every_set() -> Vec<(GrantedTools, Vec<&'static str>)> {
     let mut sets = Vec::new();
     for shell in [false, true] {
@@ -421,7 +434,14 @@ fn every_set() -> Vec<(GrantedTools, Vec<&'static str>)> {
             &["run_python"],
             &["write_file"],
             &["write_file", "run_python"],
+            &["bash"],
+            &["bash", "run_python"],
+            &["bash", "write_file"],
+            &["write_file", "run_python", "bash"],
         ] {
+            if shell && shell_con.contains(&"bash") {
+                continue;
+            }
             let grant = (!shell_con.is_empty()).then(|| shell_con_grant(shell_con, 240));
             let elected = crate::REGISTERED_TOOLS
                 .into_iter()
@@ -436,7 +456,7 @@ fn every_set() -> Vec<(GrantedTools, Vec<&'static str>)> {
 }
 
 /// **The text is one line a tool and nothing else** (`weaver-types-Spec`
-/// section 2.2), for all eight sets: the elected tools' schemas in the
+/// section 2.2), for all twelve sets: the elected tools' schemas in the
 /// registered order, one line feed between two and none at the end, each line
 /// one JSON object naming its tool; and no text at all where none is granted,
 /// rather than an empty one.
@@ -447,7 +467,7 @@ fn every_set() -> Vec<(GrantedTools, Vec<&'static str>)> {
 #[test]
 fn the_text_is_one_line_a_tool() {
     let sets = every_set();
-    assert_eq!(sets.len(), 8);
+    assert_eq!(sets.len(), 12);
     for (granted, elected) in sets {
         let Some(text) = granted.text() else {
             assert!(elected.is_empty(), "{elected:?} has a text");
@@ -473,8 +493,8 @@ fn the_text_is_one_line_a_tool() {
 }
 
 /// **A prompt may hold the text as it is** (`weaver-admin-operator-contract`
-/// section 8.12): at the widest numbers a declaration may name, all three
-/// tools' text is ASCII with no control character but the line feed, and
+/// section 8.12): at the widest numbers a declaration may name, the three
+/// tools' text of either widest set, with `sh` or with `bash`, is ASCII with no control character but the line feed, and
 /// counts under 4 KiB of a prompt's 32768 bytes.
 ///
 /// Perturbations: set a tab or a dash outside ASCII in a description, and the
@@ -485,17 +505,22 @@ fn a_prompt_may_hold_the_text() {
     shell.answer_bytes = crate::TOOL_ANSWER_BYTES.2;
     let mut shell_con = shell_con_grant(&["run_python", "write_file"], 3_600);
     shell_con.answer_bytes = crate::TOOL_ANSWER_BYTES.2;
-    let text = GrantedTools::granted_by(Some(&shell), Some(&shell_con), crate::TURN_TOOL_SECONDS.2)
-        .text()
-        .expect("three tools");
-    assert!(
-        text.chars()
-            .all(|c| c == '\n' || c.is_ascii() && !c.is_control()),
-        "{text}"
-    );
-    assert!(text.chars().all(crate::prompt_admits));
-    let counted = crate::prompt_escaped_length(&text);
-    assert!(counted < 4 * 1024, "{counted}");
+    let mut with_bash = shell_con_grant(&["bash", "run_python", "write_file"], 3_600);
+    with_bash.answer_bytes = crate::TOOL_ANSWER_BYTES.2;
+    for (shell, shell_con) in [(Some(&shell), &shell_con), (None, &with_bash)] {
+        let text = GrantedTools::granted_by(shell, Some(shell_con), crate::TURN_TOOL_SECONDS.2)
+            .text()
+            .expect("three tools");
+        assert_eq!(text.lines().count(), 3);
+        assert!(
+            text.chars()
+                .all(|c| c == '\n' || c.is_ascii() && !c.is_control()),
+            "{text}"
+        );
+        assert!(text.chars().all(crate::prompt_admits));
+        let counted = crate::prompt_escaped_length(&text);
+        assert!(counted < 4 * 1024, "{counted}");
+    }
 }
 
 /// **The shell's text, byte for byte** (`weaver-types-Spec` section 2.2): the
@@ -632,5 +657,89 @@ fn a_bindings_tools_are_its_grants() {
     };
     for none in [EnterBinding::Diagnostic, seeding] {
         assert_eq!(GrantedTools::of_binding(&none).text(), None);
+    }
+}
+
+/// **`bash`'s schema is the Spec's words on its own terms** (`weaver-types-Spec`
+/// section 2.2): the declared maximum as its clock, its grant's answer bound,
+/// one member `command`, and it stands before `run_python` in the order.
+///
+/// Perturbations: change a word of the description; give `bash` the shell's
+/// clock; order it after `run_python`.
+#[test]
+fn bashs_schema_says_what_it_takes() {
+    let grant = shell_con_grant(&["write_file", "run_python", "bash"], 240);
+    let granted = GrantedTools::of(false, Some(&grant)).in_turns_of(3_600);
+    assert_eq!(granted.clock_ms("bash"), Some(240_000));
+    assert_eq!(granted.elected(), ["bash", "run_python", "write_file"]);
+    let schema: serde_json::Value = serde_json::from_str(&granted.schemas()[0]).expect("JSON");
+    assert_eq!(
+        schema,
+        serde_json::json!({
+            "name": "bash",
+            "description": "Run one command with bash 5.3 in the working folder, which keeps \
+                its files between calls. The commands are bash's own and those in the folder \
+                on PATH: ls /run/bin lists them. The answer is a JSON object: the exit status, \
+                or the signal that ended the command, standard output and standard error, and \
+                stdout_dropped and stderr_dropped, which count the bytes of each left out of a \
+                long answer. The answer is at most 16384 bytes: a longer one keeps the start \
+                of standard output and the end of standard error. No file in the working \
+                folder can be started by its own name: start a script with bash and its path. \
+                There is no network, no /proc and no /bin/sh. The call is killed after 240 \
+                seconds, or sooner where the 3600 seconds that one turn's tool calls may take \
+                together run out first. Keep the command to at most 60000 bytes of UTF-8. The \
+                whole call must also fit one message of 65536 bytes, where a tab or a line end \
+                counts as 3 bytes and a double quote or a backslash as 4.",
+            "parameters": {
+                "type": "object",
+                "properties": {
+                    "command": {"type": "string", "description": "The command line, run as bash -c"}
+                },
+                "required": ["command"]
+            }
+        })
+    );
+    // One message carries what the schema asks for, as it does for the code.
+    let text = "a".repeat(MESSAGE_TEXT_BYTES as usize);
+    assert!(
+        opening_bytes("bash", serde_json::json!({"command": text})) <= crate::MAX_ENVELOPE_BYTES
+    );
+}
+
+/// **Where `bash` is granted, `write_file` says "this agent's programs"**, and
+/// nothing else of its text changes, and no other tool's text does
+/// (`weaver-types-Spec` section 2.2). Without `bash` the bytes are held by
+/// [`the_shell_cons_texts_are_these_bytes`].
+///
+/// Perturbation: say "Python programs" whatever is granted.
+#[test]
+fn the_write_schema_names_the_agents_programs_beside_bash() {
+    let without = GrantedTools::of(
+        false,
+        Some(&shell_con_grant(&["run_python", "write_file"], 240)),
+    )
+    .schemas();
+    let with = GrantedTools::of(
+        false,
+        Some(&shell_con_grant(&["bash", "run_python", "write_file"], 240)),
+    )
+    .schemas();
+    assert_eq!(with[1], without[0], "run_python's text is its own");
+    assert!(
+        with[2].contains("where this agent's programs start"),
+        "{}",
+        with[2]
+    );
+    assert_eq!(
+        with[2],
+        without[1].replace("agent's Python programs", "agent's programs")
+    );
+    for schema in &with {
+        let value: serde_json::Value = serde_json::from_str(schema).expect("JSON");
+        for other in ["run_python", "write_file"] {
+            if value["name"] != other {
+                assert!(!schema.contains(other), "{other}: {schema}");
+            }
+        }
     }
 }

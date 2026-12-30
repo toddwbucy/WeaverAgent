@@ -387,6 +387,7 @@ fn parse_tools(
     };
     let value = ToolPolicies {
         sh: policy(crate::SHELL_TOOL, SHELL_MAX_CLOCK_MS)?,
+        bash: policy(crate::BASH_TOOL, shell_con_clock_ms)?,
         run_python: policy(crate::RUN_PYTHON_TOOL, shell_con_clock_ms)?,
         write_file: policy(crate::WRITE_FILE_TOOL, shell_con_clock_ms)?,
     };

@@ -209,6 +209,7 @@ impl Writer {
             folder_files,
             store_bytes,
             memory_bytes,
+            bash,
             python,
         } = table;
         let keys = [
@@ -220,9 +221,9 @@ impl Writer {
             ("store-bytes", store_bytes),
             ("memory-bytes", memory_bytes),
         ];
-        // The `python` table creates `shell-con` itself, so `{}` is written
-        // only where neither a key nor the table stands.
-        if python.is_none() && keys.iter().all(|(_, value)| value.is_none()) {
+        // A config's table creates `shell-con` itself, so `{}` is written
+        // only where neither a key nor a table stands.
+        if bash.is_none() && python.is_none() && keys.iter().all(|(_, value)| value.is_none()) {
             self.line("shell-con", "{}");
         }
         for (key, value) in keys {
@@ -230,15 +231,21 @@ impl Writer {
                 self.integer(&format!("shell-con.{key}"), *value)?;
             }
         }
-        if let Some(table) = python {
-            self.shell_con_python(table)?;
+        for (config, table) in [("bash", bash), ("python", python)] {
+            if let Some(table) = table {
+                self.shell_con_program(config, table)?;
+            }
         }
         Ok(())
     }
 
-    /// **The `[shell-con.python]` table as declared**, as
+    /// **A config's table as declared**, `[shell-con.<config>]`, as
     /// [`Writer::shell_con`] writes its parent's.
-    fn shell_con_python(&mut self, table: &ProgramBounds) -> Result<(), RenderError> {
+    fn shell_con_program(
+        &mut self,
+        config: &str,
+        table: &ProgramBounds,
+    ) -> Result<(), RenderError> {
         let ProgramBounds {
             address_space_bytes,
             processes,
@@ -252,11 +259,11 @@ impl Writer {
             ("file-size-bytes", file_size_bytes),
         ];
         if keys.iter().all(|(_, value)| value.is_none()) {
-            self.line("shell-con.python", "{}");
+            self.line(&format!("shell-con.{config}"), "{}");
         }
         for (key, value) in keys {
             if let Some(value) = value {
-                self.integer(&format!("shell-con.python.{key}"), *value)?;
+                self.integer(&format!("shell-con.{config}.{key}"), *value)?;
             }
         }
         Ok(())
@@ -399,11 +406,13 @@ impl Writer {
         }
         let ToolPolicies {
             sh,
+            bash,
             run_python,
             write_file,
         } = tools;
         let policies = [
             (weaver_types::SHELL_TOOL, sh),
+            (weaver_types::BASH_TOOL, bash),
             (weaver_types::RUN_PYTHON_TOOL, run_python),
             (weaver_types::WRITE_FILE_TOOL, write_file),
         ];

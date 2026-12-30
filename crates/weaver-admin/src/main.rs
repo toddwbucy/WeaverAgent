@@ -1770,7 +1770,7 @@ fn grant_shell(
 }
 
 /// **shell-con's grant, built at the inventory where `tool-set` elects
-/// `run_python` or `write_file`** (Spec sections 4 and 9,
+/// one of its tools** (Spec sections 4 and 9,
 /// `weaver-gate-shell-con-contract` sections 6 and 9): the two keys judged and
 /// of their one shape, the tree's manifest digested, the account
 /// `weaver-<agent>-shellcon` judged, and the store `shell-con/` judged on its
@@ -1784,6 +1784,14 @@ fn grant_shell_con(
     let tools = shell_con::elected(&inventory.config.tool_set);
     if tools.is_empty() {
         return Ok(());
+    }
+    // **No agent loads with `bash` yet**: admin lays neither its files nor the
+    // folder of its commands, so nothing half built is stood.
+    if tools.iter().any(|tool| tool.0 == weaver_types::BASH_TOOL) {
+        diag!("weaver-admin: tool-set elects bash, and bash is not built yet");
+        return Err(LifecycleRefusal::ConfigInvalid {
+            field: Some(weaver_types::FieldName("tool-set".into())),
+        });
     }
     // Before the keys: an agent of the earlier layout holds none under these
     // names, and its refusal is to name the folder. A territory that was not
@@ -1860,6 +1868,7 @@ fn grant_shell_con(
     };
     let declared = inventory.config.shell_con.as_ref();
     let bounds = weaver_types::ShellConBounds::resolve(declared);
+    let bash_limits = weaver_types::ShellConBounds::resolve_bash(declared);
     let limits = weaver_types::ShellConBounds::resolve_python(declared);
     if let weaver_types::EnterBinding::Serving { shell_con, .. } = &mut inventory.binding {
         *shell_con = Some(shell_con::grant(
@@ -1867,6 +1876,7 @@ fn grant_shell_con(
             &config.run_directory(),
             &judged,
             &bounds,
+            &bash_limits,
             &limits,
             inventory.config.resolved_tool_answer_bytes(),
         ));

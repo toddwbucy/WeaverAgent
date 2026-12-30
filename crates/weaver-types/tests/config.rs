@@ -285,7 +285,7 @@ fn retired_permission_mode_refuses() {
 }
 
 /// **`tool-set` elects registered tools only** (#29): `sh` parses, and a name
-/// outside `REGISTERED_TOOLS`, the earlier `bash` among them, refuses
+/// outside `REGISTERED_TOOLS`, a misspelling of one among them, refuses
 /// `BadValue` naming `tool-set`.
 ///
 /// Perturbation: remove the `check_tool_set` call from `parse` and the
@@ -295,7 +295,7 @@ fn tool_set_elects_registered_names_only() {
     let shell = parse(&full_config().replace("tool-set = []", "tool-set = [\"sh\"]"))
         .expect("the registered shell parses");
     assert_eq!(shell.tool_set, [weaver_types::ToolName("sh".into())]);
-    for unknown in ["bash", "sh2", ""] {
+    for unknown in ["Bash", "sh2", ""] {
         let source = full_config().replace("tool-set = []", &format!("tool-set = [\"{unknown}\"]"));
         let err = parse(&source).expect_err("refuses");
         assert_eq!(err.kind, ConfigErrorKind::BadValue, "{unknown:?}");
@@ -1355,16 +1355,19 @@ fn a_state_schema_member_refuses_by_its_name() {
     assert_eq!(error.field, Some(FieldName("state-schema".into())));
 }
 
-/// **shell-con's two tools are registered** (`weaver-types-Spec` section 2):
-/// `run_python` and `write_file` parse alone and beside the shell.
+/// **shell-con's tools are registered** (`weaver-types-Spec` section 2):
+/// `bash`, `run_python` and `write_file` parse alone and together, and the two
+/// Python's and the write's beside the shell.
 ///
 /// Perturbation: drop either name from `REGISTERED_TOOLS` and its election
 /// refuses naming `tool-set`.
 #[test]
 fn the_shell_con_tools_are_registered() {
     for set in [
+        "[\"bash\"]",
         "[\"run_python\"]",
         "[\"write_file\"]",
+        "[\"bash\", \"run_python\", \"write_file\"]",
         "[\"sh\", \"run_python\", \"write_file\"]",
     ] {
         let config = parse(&full_config().replace("tool-set = []", &format!("tool-set = {set}")))
@@ -1380,14 +1383,16 @@ const CREATED_AGENT: &str = include_str!("fixtures/created-agent.toml");
 
 /// **A made agent's declaration parses with every set of the registered
 /// tools** (`weaver-types-Spec` section 2), the empty one included, each as
-/// the script writes it: the elected names in the registered order.
+/// the script writes it: the elected names in the registered order. A set
+/// with both `sh` and `bash` refuses. The script offers no `bash` yet, so its
+/// line names the other three.
 ///
 /// Perturbations: drop a name from `REGISTERED_TOOLS`, or write the fixture's
 /// line after a table header, and this fails.
 #[test]
 fn a_created_agents_declaration_parses_with_every_tool_set() {
     let every = r#"tool-set = ["sh", "run_python", "write_file"]"#;
-    assert_eq!(format!("tool-set = {REGISTERED_TOOLS:?}"), every);
+    assert_eq!(REGISTERED_TOOLS, ["sh", "bash", "run_python", "write_file"]);
     assert_eq!(CREATED_AGENT.matches(every).count(), 1);
     for mask in 0..1u32 << REGISTERED_TOOLS.len() {
         let set: Vec<&str> = REGISTERED_TOOLS
@@ -1397,8 +1402,13 @@ fn a_created_agents_declaration_parses_with_every_tool_set() {
             .map(|(_, name)| *name)
             .collect();
         let line = format!("tool-set = {set:?}");
-        let config = parse(&CREATED_AGENT.replace(every, &line))
-            .unwrap_or_else(|err| panic!("{line} parses: {err:?}"));
+        let parsed = parse(&CREATED_AGENT.replace(every, &line));
+        if set.contains(&"sh") && set.contains(&"bash") {
+            let err = parsed.expect_err("sh and bash refuse");
+            assert_eq!(err.field, Some(FieldName("tool-set".into())), "{line}");
+            continue;
+        }
+        let config = parsed.unwrap_or_else(|err| panic!("{line} parses: {err:?}"));
         let elected: Vec<&str> = config
             .tool_set
             .iter()
@@ -1426,7 +1436,7 @@ fn a_created_agents_declaration_parses_with_every_tool_set() {
 /// elections parse.
 #[test]
 fn a_diagnostic_binding_electing_a_shell_con_tool_refuses() {
-    for tool in ["run_python", "write_file"] {
+    for tool in ["bash", "run_python", "write_file"] {
         let source = format!(
             "binding-kind = \"diagnostic\"\n{}",
             full_config().replace("tool-set = []", &format!("tool-set = [\"{tool}\"]"))
@@ -1808,7 +1818,7 @@ fn a_shell_con_table_without_a_shell_con_tool_refuses() {
         assert_eq!(err.kind, ConfigErrorKind::BadValue, "{set}");
         assert_eq!(err.field, Some(FieldName("shell-con".into())), "{set}");
     }
-    for tool in ["run_python", "write_file"] {
+    for tool in ["bash", "run_python", "write_file"] {
         let source = full_config().replace("tool-set = []", &format!("tool-set = [\"{tool}\"]"))
             + "\n[shell-con]\nfolder-files = 2000\n";
         let config = parse(&source).unwrap_or_else(|err| panic!("{tool}: {err:?}"));
@@ -1840,6 +1850,7 @@ fn answering(tools: &str, value: &str) -> String {
 fn the_answer_bound_parses_across_its_range_for_any_tool() {
     for tools in [
         "[\"sh\"]",
+        "[\"bash\"]",
         "[\"run_python\"]",
         "[\"write_file\"]",
         "[\"sh\", \"run_python\", \"write_file\"]",
@@ -1908,6 +1919,7 @@ fn timing(tools: &str, value: &str) -> String {
 fn the_turns_tool_time_parses_across_its_range_for_any_tool() {
     for tools in [
         "[\"sh\"]",
+        "[\"bash\"]",
         "[\"run_python\"]",
         "[\"write_file\"]",
         "[\"sh\", \"run_python\", \"write_file\"]",
@@ -1954,5 +1966,119 @@ fn a_turns_tool_time_out_of_range_or_with_no_tool_refuses() {
         refused(&timing("[]", value), &format!("no tool at {value}"));
         let unset = timing("[]", value).replace("tool-set = []\n", "");
         refused(&unset, &format!("no tool-set at {value}"));
+    }
+}
+
+/// **`sh` and `bash` do not stand together** (`weaver-types-Spec` section 2):
+/// `sh` names the shell in the gate and `bash` the shell in shell-con, so a
+/// `tool-set` with both refuses naming `tool-set`, in either order and beside
+/// other tools.
+///
+/// Perturbation: drop the rule from `check_tool_set`, and every set parses.
+#[test]
+fn a_tool_set_with_sh_and_bash_refuses() {
+    for set in [
+        "[\"sh\", \"bash\"]",
+        "[\"bash\", \"sh\"]",
+        "[\"sh\", \"bash\", \"run_python\", \"write_file\"]",
+    ] {
+        let source = full_config().replace("tool-set = []", &format!("tool-set = {set}"));
+        let err = parse(&source).expect_err("refuses");
+        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{set}");
+        assert_eq!(err.field, Some(FieldName("tool-set".into())), "{set}");
+    }
+}
+
+/// A declaration electing `bash`, with `[shell-con.bash]` appended as given.
+fn bash_config(table: &str) -> String {
+    full_config().replace("tool-set = []", "tool-set = [\"bash\"]") + "\n[shell-con.bash]\n" + table
+}
+
+/// **`[shell-con.bash]` has Python's four keys, defaults and ranges**
+/// (`weaver-types-Spec` section 2): each resolves to its default where the
+/// table is absent or empty, parses at both ends and between, and refuses past
+/// them naming `shell-con.bash.<key>`.
+///
+/// Perturbations: resolve `bash`'s limits from `python`'s table, drop the
+/// `bash` row from `check_shell_con_bounds`, or change a row of
+/// `SHELL_CON_PROGRAM_BOUNDS`, and this fails.
+#[test]
+fn each_bash_key_holds_its_default_and_its_range() {
+    let absent = parse(&full_config().replace("tool-set = []", "tool-set = [\"bash\"]"))
+        .expect("bash with no table parses");
+    let empty = parse(&bash_config("")).expect("an empty table parses");
+    assert!(empty.shell_con.as_ref().unwrap().bash.is_some());
+    for config in [&absent, &empty] {
+        let bounds = weaver_types::ShellConBounds::resolve_bash(config.shell_con.as_ref());
+        for (key, default, ..) in PYTHON_KEYS {
+            assert_eq!(resolved_python(&bounds, key), default, "{key}");
+        }
+    }
+    for (key, default, low, high) in PYTHON_KEYS {
+        for value in [low, default + 1, high] {
+            let config = parse(&bash_config(&format!("{key} = {value}\n")))
+                .unwrap_or_else(|err| panic!("{key} = {value}: {err:?}"));
+            let bounds = weaver_types::ShellConBounds::resolve_bash(config.shell_con.as_ref());
+            for (other, other_default, ..) in PYTHON_KEYS {
+                let expected = if other == key { value } else { other_default };
+                assert_eq!(resolved_python(&bounds, other), expected, "{key}: {other}");
+            }
+        }
+        for value in [
+            (low - 1).to_string(),
+            (high + 1).to_string(),
+            "-1".into(),
+            "1.5".into(),
+            "\"1\"".into(),
+        ] {
+            let err = parse(&bash_config(&format!("{key} = {value}\n"))).expect_err("refuses");
+            assert_eq!(err.kind, ConfigErrorKind::BadValue, "{key} = {value}");
+            assert_eq!(
+                err.field,
+                Some(FieldName(format!("shell-con.bash.{key}"))),
+                "{key} = {value}"
+            );
+        }
+    }
+    let err = parse(&bash_config("clock-max-seconds = 1\n")).expect_err("refuses");
+    assert_eq!(err.kind, ConfigErrorKind::UnknownField);
+}
+
+/// **Each config's table is its own** (`weaver-types-Spec` section 2): a
+/// declaration with both holds two sets of limits.
+///
+/// Perturbation: resolve either config's limits from the other's table.
+#[test]
+fn the_two_configs_tables_are_apart() {
+    let source = full_config().replace("tool-set = []", "tool-set = [\"bash\", \"run_python\"]")
+        + "\n[shell-con.bash]\nprocesses = 17\n[shell-con.python]\nprocesses = 18\n";
+    let config = parse(&source).expect("parses");
+    let table = config.shell_con.as_ref();
+    assert_eq!(
+        weaver_types::ShellConBounds::resolve_bash(table).processes,
+        17
+    );
+    assert_eq!(
+        weaver_types::ShellConBounds::resolve_python(table).processes,
+        18
+    );
+}
+
+/// **`[shell-con.bash]` without `bash` refuses `BadValue` naming the table**
+/// (`weaver-types-Spec` section 2).
+///
+/// Perturbation: drop the `bash` row of `check_tool_set`'s table check, and
+/// the sets with another shell-con tool parse.
+#[test]
+fn a_bash_table_without_bash_refuses() {
+    for set in ["[]", "[\"sh\"]", "[\"run_python\"]", "[\"write_file\"]"] {
+        for table in ["", "processes = 2048\n"] {
+            let source = full_config().replace("tool-set = []", &format!("tool-set = {set}"))
+                + "\n[shell-con.bash]\n"
+                + table;
+            let err = parse(&source).expect_err("refuses");
+            assert_eq!(err.kind, ConfigErrorKind::BadValue, "{set}");
+            assert_eq!(err.field, Some(FieldName("shell-con.bash".into())), "{set}");
+        }
     }
 }

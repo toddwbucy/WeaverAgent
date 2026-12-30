@@ -4,7 +4,9 @@
 //! assembles the same schemas. Neither links the other, so the text stands
 //! here once.
 
-use crate::config::{RUN_PYTHON_TOOL, SHELL_TOOL, ShellConGrant, ShellGrant, WRITE_FILE_TOOL};
+use crate::config::{
+    BASH_TOOL, RUN_PYTHON_TOOL, SHELL_TOOL, ShellConGrant, ShellGrant, WRITE_FILE_TOOL,
+};
 use crate::wire::{EnterBinding, MAX_ENVELOPE_BYTES};
 
 /// **The clock of a shell call, in milliseconds**, and the ceiling on a
@@ -50,13 +52,14 @@ struct Terms {
 ///
 /// **The clocks are the interim rule** until `state-management-spec-05`'s
 /// TOOL-CLOCK lands the declaration's per-tool clocks: the shell's is
-/// [`SHELL_CLOCK_MS`]; `run_python`'s is the declared
+/// [`SHELL_CLOCK_MS`]; `bash`'s and `run_python`'s are the declared
 /// maximum shell-con's grant carries; and `write_file`'s is the shell's
 /// clock, or the declared maximum where that is lower, a write being short
 /// and its cancel dropped (`weaver-gate-shell-con-contract` section 5).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct GrantedTools {
     shell: Option<Terms>,
+    bash: Option<Terms>,
     run_python: Option<Terms>,
     write_file: Option<Terms>,
     /// The most seconds one turn's calls may take together, the enter's
@@ -79,6 +82,10 @@ impl GrantedTools {
         GrantedTools {
             shell: shell.map(|grant| Terms {
                 clock_ms: SHELL_CLOCK_MS,
+                answer_bytes: grant.answer_bytes,
+            }),
+            bash: granted(BASH_TOOL).map(|grant| Terms {
+                clock_ms: maximum(grant),
                 answer_bytes: grant.answer_bytes,
             }),
             run_python: granted(RUN_PYTHON_TOOL).map(|grant| Terms {
@@ -110,9 +117,10 @@ impl GrantedTools {
 
     /// The registered tools in their one order, each with its terms where
     /// the enter granted it.
-    fn each(&self) -> [(&'static str, Option<Terms>); 3] {
+    fn each(&self) -> [(&'static str, Option<Terms>); 4] {
         [
             (SHELL_TOOL, self.shell),
+            (BASH_TOOL, self.bash),
             (RUN_PYTHON_TOOL, self.run_python),
             (WRITE_FILE_TOOL, self.write_file),
         ]
@@ -147,13 +155,15 @@ impl GrantedTools {
     /// **One schema per granted tool** (`weaver-types-Spec` section 2.2), in
     /// the registered tools' order, each one JSON object on one line stating
     /// the clock its calls are sent with, the turn's tool time, the most of an
-    /// answer the model is given and, for shell-con's two, the most text a call may carry.
+    /// answer the model is given and, for shell-con's, the most text a call may carry.
     /// Rendered from the terms and the turn's time alone, so the same grants
     /// render the same bytes.
     pub fn schemas(&self) -> Vec<String> {
         self.each()
             .into_iter()
-            .filter_map(|(tool, terms)| terms.map(|terms| schema(tool, terms, self.turn_seconds)))
+            .filter_map(|(tool, terms)| {
+                terms.map(|terms| schema(tool, terms, self.turn_seconds, self.bash.is_some()))
+            })
             .collect()
     }
 
@@ -168,8 +178,9 @@ impl GrantedTools {
 
 /// The schema of one registered tool on its terms, in a run whose turns have
 /// `turn_seconds` of tool time. It names no other tool, which the run may not
-/// elect.
-fn schema(tool: &'static str, terms: Terms, turn_seconds: u64) -> String {
+/// elect. Where `bash_granted`, the programs that start in the working folder
+/// are not Python's alone, and `write_file`'s text says so.
+fn schema(tool: &'static str, terms: Terms, turn_seconds: u64, bash_granted: bool) -> String {
     // The clock's one sentence. No call outlasts the turn's time, so a longer
     // clock of its own is stated as the turn's.
     let killed = format!(
@@ -187,6 +198,11 @@ fn schema(tool: &'static str, terms: Terms, turn_seconds: u64) -> String {
          a double quote or a backslash as 4",
         MAX_ENVELOPE_BYTES
     );
+    let programs = if bash_granted {
+        "programs"
+    } else {
+        "Python programs"
+    };
     let (description, properties, required) = match tool {
         // A POSIX `sh` command line, busybox's ash, over the build's listed
         // commands, run in the agent's home (#29).
@@ -199,6 +215,24 @@ fn schema(tool: &'static str, terms: Terms, turn_seconds: u64) -> String {
                  end of standard error, and says on a line of its own what was cut. {killed} There is no network."
             ),
             serde_json::json!({"command": string("The command line, run as sh -c")}),
+            serde_json::json!(["command"]),
+        ),
+        // shell-con's command (`weaver-gate-shell-con-contract` section 2.4).
+        BASH_TOOL => (
+            format!(
+                "Run one command with bash 5.3 in the working folder, which keeps its \
+                 files between calls. The commands are bash's own and those in the \
+                 folder on PATH: ls /run/bin lists them. The answer is a JSON object: \
+                 the exit status, or the signal that ended the command, standard output \
+                 and standard error, and stdout_dropped and stderr_dropped, which count \
+                 the bytes of each left out of a long answer. The answer is at most \
+                 {answer_bytes} bytes: a longer one keeps the start of standard output \
+                 and the end of standard error. No file in the working folder can be \
+                 started by its own name: start a script with bash and its path. There \
+                 is no network, no /proc and no /bin/sh. {killed} Keep the command to \
+                 at most {MESSAGE_TEXT_BYTES} bytes of UTF-8. The whole call {message}."
+            ),
+            serde_json::json!({"command": string("The command line, run as bash -c")}),
             serde_json::json!(["command"]),
         ),
         // shell-con's program (`weaver-gate-shell-con-contract` sections 2.1,
@@ -226,7 +260,7 @@ fn schema(tool: &'static str, terms: Terms, turn_seconds: u64) -> String {
         _ => (
             format!(
                 "Write one UTF-8 text file in the working folder, where this agent's \
-                 Python programs start, replacing the whole file. The path is relative to \
+                 {programs} start, replacing the whole file. The path is relative to \
                  that folder and at most {PATH_BYTES} bytes: 1 to {PATH_NAMES} names \
                  joined by /, each of 1 to {PATH_NAME_BYTES} ASCII letters, digits, '.', \
                  '_' and '-', and none of them '.' or '..'. The answer is a JSON object \

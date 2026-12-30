@@ -982,3 +982,46 @@ fn the_shell_con_clock_ceiling_is_derived_from_the_table() {
     }
     assert!(std::panic::catch_unwind(|| crate::shell_con_bound("clock-max")).is_err());
 }
+
+/// **`bash` carries its own policy, bounded as shell-con's other tools are**
+/// (`weaver-types-Spec` section 2): required exactly where `bash` is elected,
+/// its clock from 1 to the declared maximum, and apart from the shell's 60000.
+///
+/// Perturbations: drop `bash` from the grammar's policies, and the first case
+/// refuses; bound it by the shell's 60000, and 240000 refuses; leave it out of
+/// `ToolPolicies::each`, and the policy with no election parses.
+#[test]
+fn bashs_policy_follows_its_election_and_the_shell_cons_clock() {
+    // The base declaration's own policy is the shell's, which `bash` does not
+    // stand beside.
+    let shell_less = without(
+        &without(&full(), "state-management.tools.sh.clock-ms"),
+        "state-management.tools.sh.measurement-ref",
+    );
+    let elect = |tools: &str, clock: Option<u64>| {
+        let mut source = replace(&shell_less, "tool-set", tools);
+        if let Some(clock) = clock {
+            source += &format!(
+                "state-management.tools.bash.clock-ms = {clock}\n\
+                 state-management.tools.bash.measurement-ref = \"fixture-bash\"\n"
+            );
+        } else {
+            source += "state-management.tools = {}\n";
+        }
+        source
+    };
+    let draft = parse_serving_draft(&elect("[\"bash\"]", Some(240_000))).expect("parses");
+    let tools = &draft.state_management().tools;
+    assert_eq!(tools.bash.as_ref().unwrap().clock_ms, 240_000);
+    assert!(tools.sh.is_none() && tools.run_python.is_none() && tools.write_file.is_none());
+    for clock in [0, 240_001] {
+        assert_bad(
+            &elect("[\"bash\"]", Some(clock)),
+            "state-management.tools.bash.clock-ms",
+        );
+    }
+    assert_bad(&elect("[\"bash\"]", None), "state-management.tools");
+    assert_bad(&elect("[\"sh\"]", Some(1)), "state-management.tools");
+    let declared = elect("[\"bash\"]", Some(3_600_000)) + "shell-con.clock-max-seconds = 3600\n";
+    parse_serving_draft(&declared).expect("the declared clock bounds the policy");
+}

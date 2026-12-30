@@ -308,6 +308,12 @@ pub struct ToolPolicies {
         skip_serializing_if = "Option::is_none",
         deserialize_with = "present_option"
     )]
+    pub bash: Option<ToolPolicy>,
+    #[serde(
+        default,
+        skip_serializing_if = "Option::is_none",
+        deserialize_with = "present_option"
+    )]
     pub run_python: Option<ToolPolicy>,
     #[serde(
         default,
@@ -318,8 +324,8 @@ pub struct ToolPolicies {
 }
 
 impl ToolPolicies {
-    /// **Closed on the three registered names** (`weaver-types-Spec` section 2):
-    /// each elected name is `sh`, `run_python` or `write_file`, none twice, and
+    /// **Closed on the registered names** (`weaver-types-Spec` section 2):
+    /// each elected name is `sh`, `bash`, `run_python` or `write_file`, none twice, and
     /// each policy stands exactly where its tool is elected. The shell's clock
     /// runs to [`SHELL_MAX_CLOCK_MS`], and a shell-con tool's to
     /// [`SHELL_CON_MAX_CLOCK_MS`] here, the parse holding it to the declaration's
@@ -343,9 +349,10 @@ impl ToolPolicies {
     }
 
     /// Each registered tool's name, its policy and its clock's ceiling.
-    pub fn each(&self) -> [(&'static str, Option<&ToolPolicy>, u64); 3] {
+    pub fn each(&self) -> [(&'static str, Option<&ToolPolicy>, u64); 4] {
         [
             (crate::SHELL_TOOL, self.sh.as_ref(), SHELL_MAX_CLOCK_MS),
+            (crate::BASH_TOOL, self.bash.as_ref(), SHELL_CON_MAX_CLOCK_MS),
             (
                 crate::RUN_PYTHON_TOOL,
                 self.run_python.as_ref(),
@@ -458,6 +465,7 @@ mod tests {
     #[test]
     fn policy_checks_election_and_existing_ceiling() {
         let mut policies = ToolPolicies {
+            bash: None,
             sh: Some(ToolPolicy {
                 clock_ms: SHELL_MAX_CLOCK_MS,
                 measurement_ref: "measured".into(),
@@ -490,11 +498,25 @@ mod tests {
             })
         };
         let mut policies = ToolPolicies {
+            bash: None,
             sh: None,
             run_python: policy(240_000),
             write_file: policy(SHELL_CON_MAX_CLOCK_MS),
         };
         let both = ["run_python".to_string(), "write_file".to_string()];
+        // `bash` beside them, on shell-con's ceiling: a policy exactly where
+        // it is elected.
+        let three = ["bash".to_string(), "run_python".into(), "write_file".into()];
+        assert!(policies.validate(&three).is_err(), "elected with no policy");
+        policies.bash = policy(SHELL_CON_MAX_CLOCK_MS);
+        assert!(policies.validate(&three).is_ok());
+        assert!(
+            policies.validate(&both).is_err(),
+            "a policy with no election"
+        );
+        policies.bash = policy(SHELL_CON_MAX_CLOCK_MS + 1);
+        assert!(policies.validate(&three).is_err(), "past the ceiling");
+        policies.bash = None;
         assert!(policies.validate(&both).is_ok());
         assert!(
             policies.validate(&both[..1]).is_err(),

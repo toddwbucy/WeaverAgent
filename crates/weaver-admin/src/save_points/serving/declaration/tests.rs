@@ -497,3 +497,45 @@ fn a_declared_turn_context_survives_the_published_declaration() {
         assert!(rendered.contains(&line), "{rendered}");
     }
 }
+
+/// **`bash`'s table and policy survive the published declaration**
+/// (`weaver-types-Spec` section 2), so a load of the published copy reads what
+/// the operator wrote, and both configs' tables stand together.
+///
+/// Perturbation: drop `bash` from the tables `Writer::shell_con` writes, or
+/// from the policies, and the round trip loses it.
+#[test]
+fn bashs_table_and_policy_survive_the_published_declaration() {
+    let electing = GOLDEN
+        .replace("tool-set = []", "tool-set = [\"bash\", \"run_python\"]")
+        .replace(
+            "state-management.tools = {}",
+            "state-management.tools.bash.clock-ms = 240000\n\
+             state-management.tools.bash.measurement-ref = \"fixture-bash\"\n\
+             state-management.tools.run_python.clock-ms = 1000\n\
+             state-management.tools.run_python.measurement-ref = \"fixture-python\"",
+        );
+    let lines = "shell-con.bash.processes = 17\nshell-con.python.processes = 18\n";
+    let (parsed, rendered) = round_trip(&format!("{electing}{lines}"));
+    let table = parsed
+        .agent()
+        .shell_con
+        .as_ref()
+        .expect("the table is kept");
+    assert_eq!(table.bash.as_ref().unwrap().processes, Some(17));
+    assert_eq!(table.python.as_ref().unwrap().processes, Some(18));
+    for line in [
+        "shell-con.bash.processes = 17",
+        "shell-con.python.processes = 18",
+        "state-management.tools.bash.clock-ms = 240000",
+        "state-management.tools.bash.measurement-ref = \"fixture-bash\"",
+    ] {
+        assert!(rendered.contains(line), "{line}:\n{rendered}");
+    }
+    assert!(!rendered.contains("shell-con = {}"), "{rendered}");
+    let (parsed, rendered) = round_trip(&format!("{electing}shell-con.bash = {{}}\n"));
+    let table = parsed.agent().shell_con.as_ref().expect("the parent");
+    assert_eq!(table.bash, Some(Default::default()));
+    assert!(rendered.contains("shell-con.bash = {}"), "{rendered}");
+    assert!(!rendered.contains("shell-con = {}"), "{rendered}");
+}

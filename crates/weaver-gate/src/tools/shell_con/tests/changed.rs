@@ -27,7 +27,7 @@ fn call_of(bench: &Bench, lines: &[String]) -> ExecutionAnswer {
 /// its space is gone.
 #[test]
 fn the_files_line_goes_before_the_answer_as_its_own_text() {
-    let bench = Bench::both();
+    let bench = Bench::all();
     let line = files_of(ID, "a\\tb");
     let answer = call_of(&bench, &[line.clone(), result_line()]);
     assert!(!bench.killed());
@@ -74,7 +74,7 @@ fn a_files_line_out_of_its_place_is_the_loss() {
         ("a key twice", vec![repeated, result_line()]),
         ("no answer after it", vec![good.clone()]),
     ] {
-        let bench = Bench::both();
+        let bench = Bench::all();
         let answer = call_of(&bench, &lines);
         assert_lost(&bench, &answer.outcome, case);
         assert!(answer.files.is_none(), "{case}: a loss carries no list");
@@ -93,7 +93,7 @@ fn a_files_line_has_its_own_bound() {
     let left = room - empty;
     let note = format!("{}{}", "\\\"".repeat(left / 4), "n".repeat(left % 4));
     for over in [0usize, 1] {
-        let mut bench = Bench::both();
+        let mut bench = Bench::all();
         bench.grant.answer_bytes = 1_024;
         let note = format!("{note}{}", "n".repeat(over));
         let line = files_of(ID, &note);
@@ -120,13 +120,13 @@ fn a_files_line_has_its_own_bound() {
         }
     }
     // The answer after it is held to the answer bound as before.
-    let bench = Bench::both();
+    let bench = Bench::all();
     let long = format!("{}{}", result_line(), " ".repeat(20_000));
     let answer = call_of(&bench, &[files_of(ID, "x"), long]);
     assert_lost(&bench, &answer.outcome, "an answer past the answer bound");
     // One with no line before it too, though it was read as if it might be
     // one.
-    let bench = Bench::both();
+    let bench = Bench::all();
     let refused = format!(
         "{{\"refused\":{{\"id\":\"{ID}\",\"word\":\"busy\"}}}}{}",
         " ".repeat(20_000)
@@ -146,7 +146,7 @@ fn a_files_line_has_its_own_bound() {
 #[test]
 fn the_waits_past_the_clock() {
     assert_eq!((ANSWER_WAIT.as_secs(), CALL_BOUND.as_secs()), (30, 40));
-    let bench = Bench::both();
+    let bench = Bench::all();
     let grant = grant(&bench.socket, &[RUN_PYTHON_TOOL]);
     let dial = Dial::of(&grant, &bench.cgroup);
     assert_eq!(

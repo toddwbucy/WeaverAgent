@@ -1,6 +1,6 @@
 //! **The dial to shell-con**, per `weaver-gate-Spec` section 8.2 and
 //! `weaver-gate-shell-con-contract`: this crate holds shell-con's two tools,
-//! `run_python` and `write_file`, and executes neither itself. It also has the
+//! `bash`, `run_python` and `write_file`, and executes none itself. It also has the
 //! agent's files laid at the raise and saved on the coordinator loop's word.
 //! Each of the three dials shell-con once, judges it by `SO_PEERCRED` before a
 //! byte crosses, writes one request line and reads one answer line. A call
@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::value::RawValue;
 use weaver_types::{
-    ExchangeId, FILES_BOUND_MS, FILES_LINE_BOUND, FilesOutcome, FilesWord, KillCause,
+    BASH_TOOL, ExchangeId, FILES_BOUND_MS, FILES_LINE_BOUND, FilesOutcome, FilesWord, KillCause,
     RUN_PYTHON_TOOL, SHELL_CON_TOOLS, ShellConGrant, ToolExecution, ToolOutcome, WRITE_FILE_TOOL,
     echoed,
 };
@@ -82,7 +82,7 @@ struct Granted {
 
 static GRANTED: OnceLock<Granted> = OnceLock::new();
 
-/// **Whether `name` is one of shell-con's two tools**, read from the floor.
+/// **Whether `name` is one of shell-con's tools**, read from the floor.
 pub fn is_shell_con_tool(name: &str) -> bool {
     SHELL_CON_TOOLS.contains(&name)
 }
@@ -93,7 +93,7 @@ pub enum GrantFault {
     /// The raise carries the grant and entry found nothing at descriptor 5:
     /// a lost shell-con's request could not be contained. `BoundaryUnverified`.
     NoHandle,
-    /// The grant's `tools` is not one or two of shell-con's tools, each once.
+    /// The grant's `tools` is not one or more of shell-con's tools, each once.
     /// `ConfigInvalid` naming `tool-set`, the field admin authors it from.
     ToolsOutOfShape,
 }
@@ -145,8 +145,8 @@ pub(super) fn execute(
 ) -> Result<ExecutionAnswer, Unanswered> {
     let Some(granted) = GRANTED.get() else {
         return Ok(refused(format!(
-            "no shell-con is granted to this agent - its declaration elects neither {RUN_PYTHON_TOOL} \
-             nor {WRITE_FILE_TOOL}, so {} is not held",
+            "no shell-con is granted to this agent - its declaration elects none of {BASH_TOOL}, \
+             {RUN_PYTHON_TOOL} and {WRITE_FILE_TOOL}, so {} is not held",
             execution.name.0
         )));
     };

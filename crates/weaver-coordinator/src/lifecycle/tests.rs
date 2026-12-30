@@ -8247,6 +8247,7 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
         answer_bytes: 16_384,
     };
     let shell_con_grant = |tools: &[&str]| weaver_types::ShellConGrant {
+        bash: None,
         tools: tools
             .iter()
             .map(|name| weaver_types::ToolName((*name).to_string()))
@@ -11986,6 +11987,7 @@ mod intake;
 /// shell-con's grant for the tests that need one carried.
 fn shell_con_grant() -> weaver_types::ShellConGrant {
     weaver_types::ShellConGrant {
+        bash: None,
         tools: vec![weaver_types::ToolName("run_python".into())],
         socket: "/nonexistent/shell-con.sock".into(),
         uid: 1234,

@@ -13,7 +13,8 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use weaver_types::{
-    FieldName, LifecycleRefusal, PythonGrant, ResolvedProgramBounds, ShellConGrant, ToolName,
+    BashGrant, FieldName, LifecycleRefusal, PythonGrant, ResolvedProgramBounds, ShellConGrant,
+    ToolName,
 };
 
 /// The run directory's entry that holds shell-con's socket (contract
@@ -361,7 +362,8 @@ pub fn judge_store(territory: BorrowedFd<'_>, account: Account) -> Result<OwnedF
 
 /// **The grant** (`weaver-types-Spec` section 2): the tools `tool-set`
 /// elects, the socket in the run directory's `shell-con/`, the account's uid,
-/// `python` where the judged shell-con holds the tool's tree, with the limits
+/// `bash` where `tools` names it, with the limits of `[shell-con.bash]` as
+/// resolved, `python` where the judged shell-con holds the tool's tree, with the limits
 /// of `[shell-con.python]` as resolved, and the declaration's
 /// clock maximum as resolved, which the harness reads. `answer_bytes` is
 /// `tool-answer-bytes` as resolved, which the gate reads too and the shell's
@@ -371,9 +373,19 @@ pub fn grant(
     run_directory: &Path,
     judged: &Judged,
     bounds: &weaver_types::ResolvedShellConBounds,
+    bash_limits: &ResolvedProgramBounds,
     limits: &ResolvedProgramBounds,
     answer_bytes: u64,
 ) -> ShellConGrant {
+    let bash = tools
+        .iter()
+        .any(|tool| tool.0 == weaver_types::BASH_TOOL)
+        .then_some(BashGrant {
+            address_space_bytes: bash_limits.address_space_bytes,
+            processes: bash_limits.processes,
+            open_files: bash_limits.open_files,
+            file_size_bytes: bash_limits.file_size_bytes,
+        });
     let python = judged.python.as_ref().map(|python| PythonGrant {
         interpreter: python.interpreter.clone(),
         tree_sha256: python.tree_sha256.clone(),
@@ -386,6 +398,7 @@ pub fn grant(
         tools,
         socket: run_directory.join(SOCKET_FOLDER).join(SOCKET),
         uid: judged.account.uid,
+        bash,
         python,
         clock_max_seconds: bounds.clock_max_seconds,
         answer_bytes,

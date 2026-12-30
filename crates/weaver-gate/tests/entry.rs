@@ -565,6 +565,7 @@ fn a_raise_with_the_grant_and_its_cgroup_at_5_installs_the_dial() {
         spawn_gate_placing(&[child_end.as_raw_fd(), tools.as_raw_fd(), cgroup.as_raw_fd()]);
     drop(child_end);
     let grant = weaver_types::ShellConGrant {
+        bash: None,
         tools: vec![weaver_types::ToolName("run_python".into())],
         socket: stood.to_path_buf(),
         uid: nix::unistd::getuid().as_raw(),

@@ -4,7 +4,7 @@
 //! harness links both, and this test holds the two to one shape, each member
 //! populated and each left out.
 //!
-//! Perturbation: rename the mirror's `run_python` member, or drop its
+//! Perturbation: rename the mirror's `run_python` or `bash` member, or drop its
 //! `skip_serializing_if`, and a case fails.
 
 use serde_json::Value;
@@ -27,16 +27,19 @@ fn trace_policy(clock_ms: u64, measurement_ref: &str) -> trace::ToolPolicy {
 
 fn both(
     sh: Option<(u64, &str)>,
+    bash: Option<(u64, &str)>,
     run_python: Option<(u64, &str)>,
     write_file: Option<(u64, &str)>,
 ) -> (Value, Value) {
     let floor = floor::ToolPolicies {
         sh: sh.map(|(c, m)| floor_policy(c, m)),
+        bash: bash.map(|(c, m)| floor_policy(c, m)),
         run_python: run_python.map(|(c, m)| floor_policy(c, m)),
         write_file: write_file.map(|(c, m)| floor_policy(c, m)),
     };
     let trace = trace::ToolPolicies {
         sh: sh.map(|(c, m)| trace_policy(c, m)),
+        bash: bash.map(|(c, m)| trace_policy(c, m)),
         run_python: run_python.map(|(c, m)| trace_policy(c, m)),
         write_file: write_file.map(|(c, m)| trace_policy(c, m)),
     };
@@ -51,21 +54,27 @@ fn the_trace_mirror_serializes_as_the_floor_does() {
     let sh = Some((60_000, "fixture-sh"));
     let run_python = Some((240_000, "fixture-run_python"));
     let write_file = Some((1, "fixture-write_file"));
+    let bash = Some((240_000, "fixture-bash"));
     let cases = [
-        (sh, run_python, write_file),
-        (None, run_python, write_file),
-        (sh, None, None),
-        (None, None, write_file),
-        (None, None, None),
+        (sh, None, run_python, write_file),
+        (None, bash, run_python, write_file),
+        (sh, None, None, None),
+        (None, bash, None, None),
+        (None, None, None, write_file),
+        (None, None, None, None),
     ];
-    for (sh, run_python, write_file) in cases {
-        let (floor, trace) = both(sh, run_python, write_file);
+    for (sh, bash, run_python, write_file) in cases {
+        let (floor, trace) = both(sh, bash, run_python, write_file);
         assert_eq!(floor, trace);
     }
-    let (floor, _) = both(sh, run_python, write_file);
+    let (floor, _) = both(sh, bash, run_python, write_file);
     assert_eq!(
         floor["run_python"],
         serde_json::json!({"clock_ms": 240_000, "measurement_ref": "fixture-run_python"})
     );
-    assert_eq!(both(None, None, None).0, serde_json::json!({}));
+    assert_eq!(
+        floor["bash"],
+        serde_json::json!({"clock_ms": 240_000, "measurement_ref": "fixture-bash"})
+    );
+    assert_eq!(both(None, None, None, None).0, serde_json::json!({}));
 }

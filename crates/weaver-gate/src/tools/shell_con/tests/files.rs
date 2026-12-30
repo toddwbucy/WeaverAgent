@@ -30,7 +30,7 @@ fn lay_of(bench: &Bench, files: Option<&str>) -> Result<Result<(), LayRefused>, 
 /// another `timeout_ms`, or leave `list` out.
 #[test]
 fn the_save_and_the_lay_send_their_lines_and_carry_their_answers() {
-    let bench = Bench::both();
+    let bench = Bench::all();
     let seen = stand_in(bench.listen(), false, Some(saved_line()));
     let saved = save(&bench).expect("answered");
     assert_eq!(
@@ -50,7 +50,7 @@ fn the_save_and_the_lay_send_their_lines_and_carry_their_answers() {
         )]
     );
     for (files, written) in [(Some(LIST), format!("\"{LIST}\"")), (None, "null".into())] {
-        let bench = Bench::both();
+        let bench = Bench::all();
         let laid = format!("{{\"laid\":{{\"id\":\"{ID}\",\"files\":2,\"bytes\":9}}}}");
         let seen = stand_in(bench.listen(), false, Some(laid));
         lay_of(&bench, files).expect("answered").expect("laid");
@@ -72,7 +72,7 @@ fn an_errored_the_request_may_meet_keeps_shell_con() {
         ("store_failed", FilesWord::StoreFailed),
         ("time_out", FilesWord::TimeOut),
     ] {
-        let bench = Bench::both();
+        let bench = Bench::all();
         let _seen = stand_in(bench.listen(), false, Some(errored_line(word)));
         let saved = save(&bench).expect("answered");
         assert_eq!(
@@ -85,7 +85,7 @@ fn an_errored_the_request_may_meet_keeps_shell_con() {
         assert!(!saved.ends_gate && !bench.killed(), "{word}");
     }
     for word in LAY_WORDS {
-        let bench = Bench::both();
+        let bench = Bench::all();
         let _seen = stand_in(bench.listen(), false, Some(errored_line(word)));
         let refused = lay_of(&bench, Some(LIST))
             .expect("answered")
@@ -123,7 +123,7 @@ fn a_save_or_a_lay_out_of_the_contract_is_the_loss() {
         ),
     ] {
         for lay in [false, true] {
-            let bench = Bench::both();
+            let bench = Bench::all();
             let _seen = stand_in(bench.listen(), false, answer.clone());
             if lay {
                 let refused = lay_of(&bench, None).expect("answered").expect_err(why);
@@ -137,17 +137,17 @@ fn a_save_or_a_lay_out_of_the_contract_is_the_loss() {
     }
     // A save cannot meet the lay's own words.
     for word in ["list_missing", "list_damaged", "folder_full"] {
-        let bench = Bench::both();
+        let bench = Bench::all();
         let _seen = stand_in(bench.listen(), false, Some(errored_line(word)));
         assert_save_lost(&bench, word);
     }
     // Nobody at the socket, another's peer, and silence.
-    assert_save_lost(&Bench::both(), "nobody");
-    let mut bench = Bench::both();
+    assert_save_lost(&Bench::all(), "nobody");
+    let mut bench = Bench::all();
     bench.grant.uid = bench.grant.uid.wrapping_add(1);
     let _seen = stand_in(bench.listen(), false, None);
     assert_save_lost(&bench, "another uid");
-    let bench = Bench::both();
+    let bench = Bench::all();
     let listener = bench.listen();
     let started = Instant::now();
     assert_save_lost(&bench, "silent");
@@ -187,7 +187,7 @@ fn a_loss_at_a_save_that_cannot_be_contained_is_left_unanswered() {
 /// gone.
 #[test]
 fn a_save_hears_the_channel_close_and_takes_nothing_off_it() {
-    let bench = Bench::both();
+    let bench = Bench::all();
     let _listener = bench.listen();
     let (near, far) = super::super::super::tests::pair();
     drop(far);
@@ -201,7 +201,7 @@ fn a_save_hears_the_channel_close_and_takes_nothing_off_it() {
     );
     assert!(!bench.killed());
 
-    let bench = Bench::both();
+    let bench = Bench::all();
     let _seen = stand_in(bench.listen(), false, Some(saved_line()));
     let (near, far) = super::super::super::tests::pair();
     send_control(&far, Payload::ToolCancel);

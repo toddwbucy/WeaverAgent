@@ -395,6 +395,12 @@ fn a_refused_name_is_told_what_the_declaration_elects() {
     for (shell, shell_con, elects) in [
         (false, &[][..], "no tool"),
         (true, &[], "sh"),
+        (false, &["bash"], "bash"),
+        (
+            false,
+            &["bash", "run_python", "write_file"],
+            "bash, run_python, write_file",
+        ),
         (false, &["run_python"], "run_python"),
         (false, &["write_file"], "write_file"),
         (
@@ -487,20 +493,37 @@ fn a_refusal_quotes_a_long_name_within_the_echo_bound() {
 /// number; quote the name whole, and the others lose the list.
 #[test]
 fn the_longest_name_leaves_the_elected_tools_listed() {
-    let list = "(it elects sh, run_python, write_file) - nothing ran";
-    for (unit, listed) in [
-        ("n", true),
-        ("\"", true),
-        ("\n", true),
-        ("\u{1f600}", true),
-        ("\u{1}", false),
-    ] {
+    // The two widest lists a declaration may elect, `sh` never beside `bash`.
+    for (shell, shell_con, list, unit, listed) in [
+        (
+            true,
+            &["run_python", "write_file"][..],
+            "sh, run_python, write_file",
+        ),
+        (
+            false,
+            &weaver_types::SHELL_CON_TOOLS,
+            "bash, run_python, write_file",
+        ),
+    ]
+    .into_iter()
+    .flat_map(|(shell, shell_con, elects)| {
+        let list = format!("(it elects {elects}) - nothing ran");
+        [
+            ("n", true),
+            ("\"", true),
+            ("\n", true),
+            ("\u{1f600}", true),
+            ("\u{1}", false),
+        ]
+        .map(|(unit, listed)| (shell, shell_con, list.clone(), unit, listed))
+    }) {
         let name = unit.repeat(12_000);
-        let built = super::not_held(&name, true, &weaver_types::SHELL_CON_TOOLS);
+        let built = super::not_held(&name, shell, shell_con);
         let reason = super::fit::prose(built.clone());
         assert!(reason.starts_with(&unit.repeat(60)), "{unit:?}: {reason}");
         assert_eq!(reason == built, listed, "{unit:?}: {reason}");
-        assert_eq!(reason.ends_with(list), listed, "{unit:?}: {reason}");
+        assert_eq!(reason.ends_with(&list), listed, "{unit:?}: {reason}");
         assert_eq!(reason.ends_with(" bytes dropped]"), !listed, "{unit:?}");
         assert!(
             super::fit::fits(&reason, super::fit::Rooms::LEAST.led),

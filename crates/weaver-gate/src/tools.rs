@@ -8,13 +8,13 @@
 //! The shell execution, per `weaver-gate-Spec` section 8 and the tool
 //! boundary ruling of 2026-08-18: this crate runs one tool itself, the shell,
 //! and holds it as its own outbound verb rather than as a table's member. The
-//! shell-con's two tools, `run_python` and `write_file`, it dials and never runs
+//! shell-con's tools, `bash`, `run_python` and `write_file`, it dials and never runs
 //! (section 8.2, [`shell_con`]). The
 //! agent's effect on the world crosses this membrane, the shell is that
 //! crossing's general form, and the uid it runs under is the agent's outer
 //! protective shell. A name that is neither the shell's nor one of the
-//! shell-con's two refuses by name, never a nearest match, and there is no dyn
-//! table to search: the three names are dispatched directly.
+//! shell-con's three refuses by name, never a nearest match, and there is no dyn
+//! table to search: the four names are dispatched directly.
 //!
 //! **An answer is cut to the declaration's `tool-answer-bytes`** (the
 //! operator's approval of 2026-12-25): the shell's text here ([`joined`]) and
@@ -124,7 +124,7 @@ pub fn execute(
     exchange: &ExchangeId,
     answered_tools: &BTreeSet<u64>,
 ) -> Result<ExecutionAnswer, Unanswered> {
-    // **shell-con's two tools are dialled, never run here** (section 8.2),
+    // **shell-con's tools are dialled, never run here** (section 8.2),
     // under their own grant: the shell's absence refuses neither.
     if shell_con::is_shell_con_tool(&execution.name.0) {
         return shell_con::execute(execution, channel, exchange, answered_tools);
@@ -249,7 +249,7 @@ fn execute_inner(
     shell: &Shell,
     containment_deadline: &mut Option<std::time::Instant>,
 ) -> Result<ToolOutcome, ShellEnd> {
-    // shell-con's two names never reach here ([`execute`]), so a name
+    // shell-con's names never reach here ([`execute`]), so a name
     // that is not the shell's is none of the three.
     if execution.name.0 != SHELL_NAME {
         return Ok(ToolOutcome::Refused {

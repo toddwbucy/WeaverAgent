@@ -1219,6 +1219,7 @@ fn the_serving_binding_carries_a_turns_tool_time_in_its_range() {
 #[test]
 fn the_shell_con_grant_round_trips_and_is_absent_when_not_elected() {
     let grant = weaver_types::ShellConGrant {
+        bash: None,
         tools: vec![
             weaver_types::ToolName(weaver_types::RUN_PYTHON_TOOL.into()),
             weaver_types::ToolName(weaver_types::WRITE_FILE_TOOL.into()),
@@ -1474,13 +1475,14 @@ fn a_shell_con_grant_with_a_number_outside_its_range_refuses() {
     assert_eq!(frames(&grant), [false, false]);
 }
 
-/// **The grant's `tools` is one or two of shell-con's tools, each once**
+/// **The grant's `tools` is one or more of shell-con's tools, each once**
 /// (the operator's approval of 2026-12-21), and `grants` names what
 /// it holds. Perturbation: drop the duplicate check, and `[run_python,
 /// run_python]` reads in shape; drop the membership check, and `sh` does.
 #[test]
 fn the_shell_con_grant_names_its_tools_in_shape() {
     let grant = |names: &[&str]| weaver_types::ShellConGrant {
+        bash: None,
         tools: names
             .iter()
             .map(|name| weaver_types::ToolName((*name).to_string()))
@@ -1499,7 +1501,15 @@ fn the_shell_con_grant_names_its_tools_in_shape() {
         answer_bytes: 16_384,
     };
     let (run, write) = (weaver_types::RUN_PYTHON_TOOL, weaver_types::WRITE_FILE_TOOL);
-    for names in [&[run][..], &[write], &[run, write], &[write, run]] {
+    let bash = weaver_types::BASH_TOOL;
+    for names in [
+        &[run][..],
+        &[write],
+        &[run, write],
+        &[write, run],
+        &[bash],
+        &[bash, run, write],
+    ] {
         assert!(grant(names).tools_in_shape(), "{names:?}");
     }
     for names in [
@@ -2620,4 +2630,73 @@ fn the_leave_bound_grows_by_the_files_bound() {
     assert_eq!(weaver_types::FILES_BOUND_MS, 120_000);
     assert_eq!(weaver_types::leave_bound_ms(false), 150_000);
     assert_eq!(weaver_types::leave_bound_ms(true), 270_000);
+}
+
+/// **The grant's `bash` holds its four limits alone, crosses both ways, and is
+/// absent rather than null without it** (`weaver-types-Spec` section 2). Each
+/// limit is judged within its range at the parse, at both ends.
+///
+/// Perturbations: drop `skip_serializing_if` from `bash`, and the bare grant
+/// carries `"bash":null`; drop a `deserialize_with` from `BashGrant`, and that
+/// key's value past its range parses; drop `deny_unknown_fields` from it, and
+/// the stray member parses.
+#[test]
+fn the_grants_bash_holds_its_four_limits_alone() {
+    let bare: weaver_types::ShellConGrant =
+        serde_json::from_value(whole_shell_con_grant()).expect("parses");
+    assert_eq!(bare.bash, None);
+    let json = serde_json::to_string(&bare).expect("serializes");
+    assert!(!json.contains("\"bash\""), "{json}");
+
+    let mut granted = bare.clone();
+    granted.bash = Some(weaver_types::BashGrant {
+        address_space_bytes: 268_435_456,
+        processes: 16,
+        open_files: 64,
+        file_size_bytes: 1_048_576,
+    });
+    let value = serde_json::to_value(&granted).expect("serializes");
+    assert_eq!(
+        value["bash"],
+        serde_json::json!({
+            "address-space-bytes": 268_435_456,
+            "processes": 16,
+            "open-files": 64,
+            "file-size-bytes": 1_048_576,
+        })
+    );
+    let back: weaver_types::ShellConGrant = serde_json::from_value(value.clone()).expect("parses");
+    assert_eq!(back, granted);
+
+    let parses = |value: serde_json::Value| {
+        serde_json::from_value::<weaver_types::ShellConGrant>(value).is_ok()
+    };
+    for (key, low, high) in [
+        ("address-space-bytes", 268_435_456u64, 68_719_476_736u64),
+        ("processes", 16, 4_096),
+        ("open-files", 64, 65_536),
+        ("file-size-bytes", 1_048_576, 17_179_869_184),
+    ] {
+        for (at, held) in [
+            (low, true),
+            (high, true),
+            (low - 1, false),
+            (high + 1, false),
+        ] {
+            let mut edited = value.clone();
+            edited["bash"][key] = at.into();
+            assert_eq!(parses(edited), held, "{key} = {at}");
+        }
+        let mut without = value.clone();
+        without["bash"]
+            .as_object_mut()
+            .expect("an object")
+            .remove(key);
+        assert!(!parses(without), "without {key}");
+    }
+    for member in ["binary", "tree-sha256"] {
+        let mut stray = value.clone();
+        stray["bash"][member] = "a".into();
+        assert!(!parses(stray), "{member}");
+    }
 }
