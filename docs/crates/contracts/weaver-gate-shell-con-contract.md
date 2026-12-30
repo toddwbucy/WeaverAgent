@@ -454,11 +454,12 @@ limit on memory above bounds them together. By itself it is weaker than it reads
   folder, which their `size=` bounds), or the kernel's own memory. The limit on memory
   counts both.
 
-**The limit on memory is the cgroup's** (`weaver-shell-con-amendment` SHC-7,
-`weaver-admin-Spec` section 6.1). The pages of the folder and of the two temporaries
-count against it and stay counted after the program that wrote them has ended, which is
-why the declared number holds all three full and 1 GiB beside them. A request that
-passes its own limit is ended whole, shell-con standing, and the next call is served.
+**The limit on memory is the cgroup's** (`weaver-admin-Spec` section 6.1). The pages of
+the folder and of the two temporaries count against it and stay counted after the
+program that wrote them has ended, which is why the declared number holds all three full
+and 1 GiB beside them. A request that passes its own limit is ended whole, shell-con
+standing, and the next call is served. Whether every agent of a machine and its model
+fit together is no part of it (#998).
 
 **Where the machine runs out of memory anyway, the request goes first.** The request's
 processes stand at an `oom_score_adj` of 1000 and shell-con at 500 (section 8.2), so the
@@ -877,9 +878,9 @@ sides.
 
 ## 10. Open questions
 
-- **A memory controller.** **Answered** for memory by `weaver-shell-con-amendment`
-  SHC-7 (section 4). A `pids.max` on shell-con's cgroups is not elected: it meets the
-  shell's own `pids` question (`weaver-gate-Spec` section 8.1).
+- **A memory controller.** **Answered** for memory (section 4). A `pids.max` on
+  shell-con's cgroups is not elected: it meets the shell's own `pids` question
+  (`weaver-gate-Spec` section 8.1).
 - **The folder across loads.** **Answered** (`weaver-shell-con-Spec` section 12): it
   lives in memory, is saved with each save point, and comes back with it.
 

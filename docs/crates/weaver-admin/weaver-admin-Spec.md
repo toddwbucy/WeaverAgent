@@ -5092,8 +5092,7 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
   grouped to the agent's group, mode `0620`, so the gate, which holds that group, ends
   shell-con whole at a loss, and shell-con's account, which does not, cannot. A
   request is granted nothing beneath the cgroup filesystem (contract section 8.2).
-- **The limit on memory** (`weaver-shell-con-amendment` SHC-7) is the next
-  paragraphs'.
+- **The limit on memory** is the next paragraphs'.
 - **The gate's handle.** The worker opens `shell-con/` `O_DIRECTORY` once at the enter,
   judges it, and hands it to the gate at its fork beside `tools/`'s
   (`weaver-coordinator-Spec` section 2.2). The gate writes `shell-con/cgroup.kill` and reads
@@ -5110,7 +5109,7 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
   run end removes `request/`, `serve/` and `shell-con/` with the rest. A shell-con that will
   not empty within the bound is the agent's cgroup not emptying, refused as that is.
 
-**The limit on shell-con's memory** (`weaver-shell-con-amendment` SHC-7). Where
+**The limit on shell-con's memory.** Where
 shell-con's cgroup is made, and nowhere else, the start step limits what shell-con and
 its programs hold together, after the layout and before the record and any fork:
 
