@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """**What our SELinux domains would refuse, and whether each program runs in its
 own** (weaver-admin-Spec section 12.7). Run as root on a machine that runs the
-agent, for a trial and never in normal use:
+agent, for a trial and never in normal use. No install lays it: it is copied to the
+machine for the trial, with selinux.sh beside it.
 
-    sudo python3 -I deploy/selinux-record.py check [AGENT]
-    sudo python3 -I deploy/selinux-record.py start
-    sudo python3 -I deploy/selinux-record.py stop FOLDER
+    sudo python3 -I selinux-record.py check [AGENT]
+    sudo python3 -I selinux-record.py start
+    sudo python3 -I selinux-record.py stop FOLDER
 
 - `check` changes nothing. Each process of ours must be in the domain the Spec
   names, and each name in our folders must have the label the module gives it.

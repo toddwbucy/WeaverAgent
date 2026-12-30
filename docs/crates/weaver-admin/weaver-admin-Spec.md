@@ -7133,7 +7133,8 @@ module over the one that stands.
 ### 12.7 What a machine is asked
 
 **`deploy/selinux-record.py` asks a machine two questions**, as root, for a trial and
-never in normal use. It stands in the deployed copy. No program of ours runs it.
+never in normal use. No install lays it and no program of ours runs it: a person copies it
+to the machine, with `selinux.sh` beside it.
 
 | Asked | Answered by |
 | --- | --- |

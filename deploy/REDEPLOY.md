@@ -877,14 +877,14 @@ thing the next box will hit first.
 ### A look at SELinux, for a trial
 
 `deploy/selinux-record.py` says whether each program runs in its own SELinux domain and
-what those domains would refuse (`weaver-admin-Spec` section 12.7). It is in the deployed
-copy and runs as root:
+what those domains would refuse (`weaver-admin-Spec` section 12.7). No install lays it.
+Copy it and `deploy/selinux.sh` into one folder on the machine, and run it there as root:
 
 ```bash
-sudo python3 -I /opt/weaver/deploy/selinux-record.py check <agent>    # with the agent loaded
-sudo python3 -I /opt/weaver/deploy/selinux-record.py start
+sudo python3 -I selinux-record.py check <agent>    # with the agent loaded
+sudo python3 -I selinux-record.py start
 # load, use and unload each agent, and run every verb once
-sudo python3 -I /opt/weaver/deploy/selinux-record.py stop <new folder>
+sudo python3 -I selinux-record.py stop <new folder>
 ```
 
 `start` changes the machine: Fedora's rules that keep some refusals out of the record are
