@@ -407,7 +407,8 @@ fn the_refusals_reach_the_client_with_their_words() {
     assert_eq!(word(&write_line("../x", "x")), "path_refused");
     // A line of exactly the bound is read and judged, and one byte more is
     // refused.
-    let bound = crate::lines::REQUEST_BOUND;
+    // The contract's number, written out so the constant is held to it.
+    let bound: usize = 66_560;
     for (length, expected) in [
         (bound, "request_malformed"),
         (bound + 1, "request_too_large"),
