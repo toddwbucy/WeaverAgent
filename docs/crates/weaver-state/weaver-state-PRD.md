@@ -19,7 +19,7 @@ is handed, organizes what it stores, and serves what it is asked for, and it
 does nothing else. The charter is the operator's ruling of 2026-08-18, and the
 sentence is short enough to carry whole: the crate holds state, and the
 management of state as it concerns context for the decoder belongs to the
-harness and its loop.
+harness and its loop, which today is the operator's loop.
 
 **State management is the middle of three layers, and authority runs downward**, per
 the operator's rulings of 2026-10-02 on issue #1 and `weaver-agent-PRD` section 2. The
@@ -152,13 +152,13 @@ answers with it.
 never computes. This crate transforms as part of organizing, per the
 operator's ruling of 2026-08-18: a derived shape, an aggregate, an index are
 custody's work on what was selected, and they carry no judgment about what
-the turn should do with them. The harness's loops decide. A tee that
+the turn should do with them. The operator's loop decides. A tee that
 computed would smuggle state's work into the trace's crate, and a state that
 decided would smuggle the loops' work into custody, and the three-way split
 is what keeps each part answerable to its own charter.
 
-**It is not the agent's to reach.** The harness reads state for its own
-assembly and its loop's decisions, and the model receives only what the loop
+**It is not the agent's to reach.** The coordinator loop reads state for its own
+assembly and the operator's loop's decisions, and the model receives only what the loop
 serves it as composed context, the same wall `weaver-coordinator-PRD` section 5
 holds for the trace. There is no model-facing read path and no tool that opens
 one. **The agent never reaches its own raw trace or its save points**, per the

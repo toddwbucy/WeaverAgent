@@ -209,10 +209,8 @@ vector clause, which is the clause the claim is about.
 transition across its one seam and the coordinator loop sequences it, each organ
 performing its own operation, and the transition publishes only after every organ has
 confirmed to the coordinator loop and the coordinator loop has returned the aggregate to
-admin. Apex section 6 gives the coordinator loop the word coordinator and the act of
-sequencing the organs with it, and nothing here contests it. What admin owns is the
-directive and the aggregate it gets back, which is a different act from coordinating a
-turn, and the two never run at the same time.
+admin. What admin owns is the directive and the aggregate it gets back, which is a different
+act from coordinating a turn, and the two never run at the same time.
 
 **One named firewall table, and never the firewall, on the operator's rulings of
 2026-11-14 and 2026-11-15.** Admin owns one named table of the kernel's nftables
@@ -827,8 +825,7 @@ tag: socket
 earlier draft drew three seams here, adding a channel to `weaver-spu` for model
 admission and one to `weaver-gate` for the membrane. Both are struck. Admin owns one
 constructed pathway, and when its intent has to reach the SPU or the gate the
-coordinator loop carries it, because the coordinator loop is the coordinator every organ
-is situated against and admin is not a peer of the organs the coordinator loop
+coordinator loop carries it, and admin is not a peer of the organs the coordinator loop
 sequences. This is apex section 6 read straight: all coordination passes through the
 coordinator loop, so admin directing a load is admin opening an exchange on its one
 channel and the coordinator loop fanning that out along its own pathways. Admin makes no
