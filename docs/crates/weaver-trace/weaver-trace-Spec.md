@@ -2294,8 +2294,8 @@ open, so the run has no turn.
 `ReplayChanged`: `at`, that turn's number, `what`, `message`, `from_sha256`, the digest
 of the earlier run's own message at that turn, and `to_sha256`, the digest of the one
 that came. Both are of the line as typed. **Two equal digests say that nothing was
-changed.** It is absent where the earlier run had no such turn, since nothing stands to
-compare with.
+changed.** It is absent where the earlier run had no such turn, or where that turn was
+Loop 0's own, since no person's message stands to compare with.
 
 Both are the coordinator loop's, `subsystem` `harness`, serving records, and in no
 diagnostic vocabulary: a replay alone has its own `replay.closed`.

@@ -34,7 +34,7 @@ pub struct ReplayState {
 
 crate::state_flow::codec::closed_object! {
 /// **`go_on`, where it is an object.** Every member is required, `change`
-/// being `null` where the source has no later turn.
+/// being `null` where the source has no later turn that a person asked.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ReplayGoOn {
     pub tools: String,
