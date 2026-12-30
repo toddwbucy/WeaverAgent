@@ -74,6 +74,15 @@ DIRECTORIES = ("bin", "lib", "deploy", "units", "loop", "selinux", "connectors")
 NOT_PLACED = ("units", "selinux", "connectors")
 # The connectors (deploy/connectors.sh, CONNECTOR_PROGRAMS).
 CONNECTORS = ("gate-con", "admin-con")
+# **The unit templates an install renders** (deploy/admin-service.sh's
+# ADMIN_UNITS and deploy/connectors.sh's CONNECTOR_UNITS).
+UNIT_TEMPLATES = (
+    "weaver-admin.socket.in",
+    "weaver-admin.service.in",
+    "weaver-web-admin-con@.service.in",
+    "weaver-web-gate-con@.service.in",
+    "weaver-web-gate-con@.path.in",
+)
 SELINUX_MODULE = "selinux/weaver.pp"
 # **The loop runner's files** (deploy/loop-grant.sh, LOOP_FILES and
 # loop_paths): carried in `loop/`, placed in the runner's folder, where the
@@ -158,6 +167,7 @@ def rows(root, manifest=False):
     judge_loop_rows(made)
     judge_selinux_rows(made)
     judge_connector_rows(made)
+    judge_unit_rows(made)
     return made
 
 
@@ -199,6 +209,18 @@ def judge_connector_rows(named):
     for name in CONNECTORS:
         if name not in held:
             raise Refused(f"the set holds no connectors/{name}")
+
+
+def judge_unit_rows(named):
+    """`units/` holds each template that an install renders, a file of mode
+    0644, so a set that cannot be installed is refused before it is used."""
+    held = {r.split("\t")[3]: r.split("\t") for r in named}
+    for name in UNIT_TEMPLATES:
+        row = held.get(f"units/{name}")
+        if row is None:
+            raise Refused(f"the set holds no units/{name}")
+        if row[0] != "file" or row[2] != "0644":
+            raise Refused(f"units/{name} is not a file of mode 0644")
 
 
 def write(root, commit):
@@ -268,6 +290,7 @@ def read_manifest(root, sha):
     judge_loop_rows(body)
     judge_selinux_rows(body)
     judge_connector_rows(body)
+    judge_unit_rows(body)
     return commit, body
 
 

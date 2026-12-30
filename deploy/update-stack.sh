@@ -807,15 +807,17 @@ printf '  worker-binary %s\n' "$WORKER_BINARY"
 # one whose root names another file (an SPU chosen with `create-agent.sh
 # --spu`, or a path written by hand) keeps serving that file, and is printed
 # here so the reader knows this run does not reach it. Its `library-path` is
-# read the same way: the libraries go into the record's directory alone.
+# read the same way: the libraries go into the record's directory alone. Its
+# `gate-con-binary` is held against the path this run writes into the record.
 for agent in $AGENTS; do
-  for key in worker-binary gate-binary spu-binary library-path; do
+  for key in worker-binary gate-binary spu-binary library-path gate-con-binary; do
     # A key that stands and does not read is not an absent one (Codex on #45).
     if [ -e "$ADMIN_BASE/$agent/$key" ] && [ ! -r "$ADMIN_BASE/$agent/$key" ]; then
       die "$ADMIN_BASE/$agent/$key stands and cannot be read by $(id -un), so whether this run updates $agent is unknown"
     fi
     own=$(cat "$ADMIN_BASE/$agent/$key" 2>/dev/null || true)
-    [ "$own" = "$(read_key "$key")" ] \
+    case $key in gate-con-binary) want=$CONNECTOR_BIN/gate-con ;; *) want=$(read_key "$key") ;; esac
+    [ "$own" = "$want" ] \
       || printf '  %-12s %s = %s, not the stack record'"'"'s; this run does not update it\n' "$agent" "$key" "${own:-(absent)}"
   done
 done
@@ -1735,9 +1737,9 @@ restore() {
       fi
     fi
   fi
-  # A connector this run restarted runs the program put back.
+  # Each connector that ran before this run's restart runs the program put back.
   if [ "$CONNECTORS_RESTARTED" -eq 1 ]; then
-    restart_connectors || { printf '  FAILED to restart the connectors on what was put back\n' >&2; failed=1; }
+    return_connectors || { printf '  FAILED to restart the connectors on what was put back\n' >&2; failed=1; }
   fi
   # The loader's entry this run wrote goes, and the cache is rebuilt over
   # what now stands, whenever this run touched either.

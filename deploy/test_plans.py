@@ -1163,8 +1163,10 @@ elif name == 'systemctl':
         # Only the lines whose unit the patterns name, as systemctl lists them.
         import fnmatch
         patterns = [a for a in args[1:] if not a.startswith('-')]
+        # One that a try-restart left failed is not among the active ones.
+        gone = os.environ.get('CONNECTOR_FAILS', '').split() if (root / 'connectors-tried').exists() else []
         print(''.join(line for line in os.environ.get('UNITS', '').splitlines(keepends=True)
-                      if any(fnmatch.fnmatch(line.split()[0], p) for p in patterns)), end='')
+                      if line.split()[0] not in gone and any(fnmatch.fnmatch(line.split()[0], p) for p in patterns)), end='')
         sys.exit(0)
     if args[:1] == ['list-unit-files']:
         # The unit files systemd lists: those standing in the fixture's unit
@@ -1372,6 +1374,10 @@ elif name == 'sudo':
         # try-restart or a restart has run: units stopped by hand.
         if not phase.exists():
             for u in os.environ.get('UNIT_INACTIVE_BEFORE', '').split(): named.setdefault(u, 'inactive')
+        # CONNECTOR_FAILS names connectors that a try-restart leaves failed, as
+        # a new program that exits at once does, until a restart names them.
+        if (root / 'connectors-tried').exists():
+            for u in os.environ.get('CONNECTOR_FAILS', '').split(): named.setdefault(u, 'failed')
         # A unit stopped reads inactive until a start or a restart, whatever
         # it read before the stop.
         stopped = root / 'units-stopped'
@@ -1400,6 +1406,9 @@ elif name == 'sudo':
         # back; a try-restart starts no unit that is not running, as systemd
         # does, so it moves no phase; a stop leaves its units inactive, and a
         # stop of the socket stops the service with it, which Requires= it.
+        tried = root / 'connectors-tried'
+        if rest[0] == 'try-restart' and any('weaver-web-' in a for a in rest): tried.write_text('')
+        if rest[0] == 'restart' and set(os.environ.get('CONNECTOR_FAILS', '').split()) & set(rest): tried.unlink(missing_ok=True)
         if rest[0] in ('start', 'restart', 'stop') and os.environ.get('READ_FAIL') != rest[0]:
             stopped = root / 'units-stopped'
             held = set(stopped.read_text().split()) if stopped.exists() else set()
@@ -1906,7 +1915,7 @@ class PlanTests(unittest.TestCase):
                     # The settle before the units' is-active check, none here.
                     "WEAVER_ADMIN_SETTLE": "0"}
         (self.root / "run-systemd").mkdir()
-        for name in ("BASH_ENV", "UNIT_STATE", "UNIT_FAILS_AFTER", "UNIT_ACTIVATING_AFTER", "UNIT_INACTIVE_BEFORE", "BEFORE_SILENT", "UNIT_RESTARTS", "RESTARTS_GROW", "GROUP_WITHOUT_USER", "FIXTURE_MOUNT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "DECLARATION_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN", "RUNNER_WALL_OPEN",
+        for name in ("BASH_ENV", "UNIT_STATE", "UNIT_FAILS_AFTER", "UNIT_ACTIVATING_AFTER", "UNIT_INACTIVE_BEFORE", "BEFORE_SILENT", "UNIT_RESTARTS", "RESTARTS_GROW", "CONNECTOR_FAILS", "GROUP_WITHOUT_USER", "FIXTURE_MOUNT", "FIXTURE_REPQUOTA", "FIXTURE_REPQUOTA_FAILS", "SUDO_USER", "SUDO_UID", "COLLISION", "ALLOW_APPLY_CHECKS", "DECLARATION_OPEN", "BUILD_FAIL", "SUDO_FAIL", "READ_FAIL", "EMPTY_PATH", "ACL_FAIL", "PATH_FAIL", "ACCOUNT_FAIL", "WALL_OPEN", "RUNNER_WALL_OPEN",
                      "VISUDO_FAIL", "DROP_FAIL", "UUTILS_TEST", "SUDO_VERSION", "TEE_FAIL", "LOADED_AGENTS", "LOADED_LATER", "CONNECTOR_GROUPS", "UNITS", "UNITS_FAIL", "FIXTURE_ACCOUNT_UID",
                      "COLLISION_GROUP", "KEEP_ALIVE", "TRACE_GROUP_AS", "GROUP_WRITES",
                      "LAYOUT_GROUPS", "FIXTURE_ADMIN", "ADMIN_CALLS", "UNLOAD_ANSWER", "MISPLACED", "INSTALL_LOOP_ANSWER", "LAY_SCHEMA_ANSWER", "LAY_SCHEMA_BUSY",
@@ -10398,8 +10407,100 @@ esac
                 self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn("one of them does not stay up", result.stderr)
                 self.assertIn(unit, result.stderr)
+                # It does not run on the old files either, and that is said.
+                self.assertIn("FAILED to restart the connectors on what was put back", result.stderr)
                 for path, body in self.connectors().items():
                     self.assertEqual(path.read_bytes(), body, path)
+
+    def test_a_rolled_back_update_starts_the_connectors_that_ran(self):
+        """**The rollback starts each connector that ran before the restart**
+        (return_connectors), once the old files stand again, and no other: the
+        failed one is no longer active, and a try-restart would leave it
+        stopped. One that ran on is restarted too. Perturbations: try-restart in
+        the rollback, take what runs by then alone, or start before the files are
+        back, and it fails."""
+        failed, well = "weaver-web-gate-con@a.service", "weaver-web-admin-con@b.service"
+        self.install_connectors()
+        result = self.library_install(CONNECTOR_BUILD="b", CONNECTOR_FAILS=failed,
+                                      UNITS=f"{failed} loaded active running x\n{well} loaded active running x\n")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn("one of them does not stay up", result.stderr)
+        self.assertNotIn("RESTORE INCOMPLETE", result.stderr)
+        self.assertNotIn("FAILED to restart the connectors", result.stderr)
+        for path, body in self.connectors().items():
+            self.assertEqual(path.read_bytes(), body, path)
+        calls = self.calls()
+        restarts = [i for i, c in enumerate(calls)
+                    if c[:3] == ["sudo", "systemctl", "restart"] and any("weaver-web-" in a for a in c)]
+        self.assertEqual([sorted(calls[i][3:]) for i in restarts], [sorted([failed, well])], calls)
+        back = [i for i, c in enumerate(calls)
+                if c[:2] == ["sudo", "cp"] and c[-1] in {str(p) for p in self.connectors()}
+                and "/connectors/" in c[-2]]
+        self.assertTrue(back, calls)
+        self.assertLess(max(back), restarts[0], calls)
+
+    def test_an_update_refuses_a_connectors_folder_reached_by_a_link_another_could_turn(self):
+        """**Each name on the way to the folder is judged as it is written**
+        (connector_way): a link that stands in a folder others can write is
+        refused, though the folder it names is closed, by an absolute link, a
+        relative one, and one behind another. A link whose folder is closed is
+        taken. Something that is no folder is refused, at the name or above it.
+        Perturbations: judge the resolved folder alone, or drop the folder's
+        test, and a case installs."""
+        folder = Path(self.env["WEAVER_CONNECTOR_BIN"])
+        held, open_ = self.root / "held", self.root / "open"
+        held.mkdir(); open_.mkdir()
+        folder.parent.mkdir(parents=True)
+
+        def refused(why):
+            self.log.unlink(missing_ok=True)
+            shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+            result = self.run_script("update-stack.sh", "--install")
+            self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+            self.assertIn(f"the connectors go in {folder}, and {why}. Nothing was changed", result.stderr)
+            self.assertFalse([c for c in self.calls() if c[:1] == ["sudo"]], self.calls())
+
+        (open_ / "abs").symlink_to(held)
+        (open_ / "rel").symlink_to("../held")
+        open_.chmod(0o777)
+        for name in ("abs", "rel"):
+            with self.subTest(link=name):
+                folder.symlink_to(open_ / name)
+                refused(f"{open_} is not held closed by root")
+                folder.unlink()
+        for place in (folder, folder.parent):
+            with self.subTest(no_folder=place):
+                if place == folder.parent:
+                    folder.parent.rmdir()
+                place.write_text("x")
+                place.chmod(0o644)
+                refused(f"{place} is no folder")
+                place.unlink()
+        open_.chmod(0o755)
+        shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+        folder.parent.mkdir()
+        folder.symlink_to(open_ / "rel")
+        result = self.library_install()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(sorted(p.name for p in held.iterdir()), sorted(CONNECTORS))
+
+    def test_the_plan_names_an_agent_with_another_gate_con(self):
+        """**An agent's root keeps its own `gate-con-binary`** and the plan says
+        so where it is not the path this run writes, as it does for the other
+        keys. Perturbation: drop the key from the loop, or hold it against the
+        old record, and a case fails."""
+        own = self.config / "existing" / "gate-con-binary"
+        said = "= {}, not the stack record's; this run does not update it\n"
+        path = self.env["WEAVER_CONNECTOR_BIN"] + "/gate-con"
+        (self.stack / "gate-con-binary").write_text("/elsewhere/gate-con\n")
+        for value, named in (("/elsewhere/gate-con", True), (path, False)):
+            with self.subTest(value=value):
+                own.write_text(value + "\n")
+                shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+                result = self.run_script("update-stack.sh")
+                self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+                line = "gate-con-binary " + said.format(value)
+                self.assertEqual(line in result.stdout, named, result.stdout)
 
     def test_an_update_that_fails_puts_the_connectors_back(self):
         """**A rolled-back update leaves the connectors as they stood**: those
@@ -17621,6 +17722,7 @@ class CarrySetTests(unittest.TestCase):
 
     COMMIT = "0123456789abcdef0123456789abcdef01234567"
     LOOP_FILES = ("runner.py", "weaver_board.py")
+    UNIT_TEMPLATES = tuple(sorted(p.name for p in (DEPLOY / "units").glob("*.in")))
 
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory(prefix="weaver-carry-test-")
@@ -17636,8 +17738,9 @@ class CarrySetTests(unittest.TestCase):
         for name in self.LOOP_FILES:
             (self.set / "loop" / name).write_text(f"{name}\n")
             (self.set / "loop" / name).chmod(0o644)
-        (self.set / "units" / "weaver-admin.service.in").write_text("[Service]\n")
-        (self.set / "units" / "weaver-admin.service.in").chmod(0o644)
+        for name in self.UNIT_TEMPLATES:
+            (self.set / "units" / name).write_text("[Service]\n")
+            (self.set / "units" / name).chmod(0o644)
         (self.set / "bin" / "worker").write_text("worker\n")
         (self.set / "bin" / "worker").chmod(0o755)
         (self.set / "bin" / "Zed").write_text("upper case sorts first in C order\n")
@@ -17695,7 +17798,7 @@ class CarrySetTests(unittest.TestCase):
             f"file\t{digest('loop/runner.py')}\t0644\tloop/runner.py",
             f"file\t{digest('loop/weaver_board.py')}\t0644\tloop/weaver_board.py",
             f"file\t{digest('selinux/weaver.pp')}\t0644\tselinux/weaver.pp",
-            f"file\t{digest('units/weaver-admin.service.in')}\t0644\tunits/weaver-admin.service.in"])
+            *(f"file\t{digest('units/' + name)}\t0644\tunits/{name}" for name in self.UNIT_TEMPLATES)])
         self.assertEqual((self.set / "MANIFEST").stat().st_mode & 0o7777, 0o644)
         self.assertNotEqual(self.write().returncode, 0, "a set holding a manifest is not written again")
 
@@ -17706,7 +17809,8 @@ class CarrySetTests(unittest.TestCase):
         inside one (deploy/units/ and loop/__pycache__ among them), a name
         with a blank, no build-tuple, no units or loop directory, a loop
         entry that is not one of the runner's files, is a link or is not
-        0644, a runner's file missing, and a commit that is not 40 hex
+        0644, a runner's file missing, a unit template missing or not 0644,
+        and a commit that is not 40 hex
         digits. Perturbation: drop any rule and its case writes a
         manifest."""
         cases = (
@@ -17721,6 +17825,10 @@ class CarrySetTests(unittest.TestCase):
             ("connectors/other is not one of the connectors",
              lambda: ((self.set / "connectors" / "other").write_text("x"), (self.set / "connectors" / "other").chmod(0o755))),
             ("connectors/gate-con is not a file of mode 0755", lambda: (self.set / "connectors" / "gate-con").chmod(0o644)),
+            *((f"the set holds no units/{name}", lambda name=name: (self.set / "units" / name).unlink())
+              for name in self.UNIT_TEMPLATES),
+            ("units/weaver-web-gate-con@.path.in is not a file of mode 0644",
+             lambda: (self.set / "units" / "weaver-web-gate-con@.path.in").chmod(0o755)),
             ("the set holds no build-tuple", lambda: (self.set / "build-tuple").unlink()),
             ("the set holds no deploy directory", lambda: shutil.rmtree(self.set / "deploy")),
             ("the set holds no units directory", lambda: shutil.rmtree(self.set / "units")),
@@ -17753,6 +17861,28 @@ class CarrySetTests(unittest.TestCase):
         result = self.write("ABCDEF0")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("is not 40 hex digits", result.stderr)
+
+    def test_reading_refuses_a_manifest_without_a_unit_template(self):
+        """**A manifest that names no row for a template an install renders is
+        refused where it is read too**, the set lacking the same file: one
+        written before the rule, or by another writer. The five are those of
+        deploy/units/. Perturbation: judge the units at the writing alone, and
+        the check passes."""
+        self.assertEqual(len(self.UNIT_TEMPLATES), 5)
+        self.assertEqual(self.write().returncode, 0)
+        whole = (self.set / "MANIFEST").read_text()
+        for name in self.UNIT_TEMPLATES:
+            with self.subTest(name=name):
+                body = (self.set / "units" / name).read_bytes()
+                (self.set / "units" / name).unlink()
+                (self.set / "MANIFEST").write_text(
+                    "".join(l for l in whole.splitlines(keepends=True) if not l.endswith(f"\tunits/{name}\n")))
+                sha = hashlib.sha256((self.set / "MANIFEST").read_bytes()).hexdigest()
+                result = self.run_set("check", str(self.set), sha)
+                self.assertEqual(result.returncode, 1, result.stdout)
+                self.assertIn(f"the set holds no units/{name}", result.stderr)
+                (self.set / "units" / name).write_bytes(body)
+                (self.set / "units" / name).chmod(0o644)
 
     def test_a_set_is_checked_against_the_manifest_its_digest_names(self):
         """**`check` refuses a set that is not the one the digest names**: a
