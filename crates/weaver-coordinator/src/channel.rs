@@ -1016,6 +1016,12 @@ pub enum ClassifyReply {
     Refusal(weaver_types::LabelRefusal),
 }
 
+impl AsFd for ClassifyChannel {
+    fn as_fd(&self) -> BorrowedFd<'_> {
+        self.end.as_fd()
+    }
+}
+
 impl AsFd for DecodeChannel {
     fn as_fd(&self) -> BorrowedFd<'_> {
         self.end.as_fd()

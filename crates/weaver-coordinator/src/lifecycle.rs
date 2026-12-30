@@ -4261,35 +4261,13 @@ impl Harness {
                 pid,
                 last_word: classify_word,
             };
-            // Readiness gates service, per the contract: the seam's first
-            // message is the admission's outcome, and a typed refusal, a
-            // closure, or the bound's expiry refuses the load whole. The
-            // wait is bounded because a child hung mid-admission would
-            // otherwise hold the load forever, and the expiry path kills
-            // before it reaps: a process still loading weights does not
-            // exit on a channel it has not read yet.
-            let ready = if let Some(setup) = setup.as_deref_mut() {
-                let deadline = std::time::Instant::now()
-                    + std::time::Duration::from_millis(CLASSIFY_READY_BOUND_MS);
-                arm.channel
-                    .recv_managed(&mut |fd, events| setup.wait(fd, events, Some(deadline)))
-            } else {
-                arm.channel.recv_reply_within(CLASSIFY_READY_BOUND_MS)
-            };
-            match ready {
-                Ok(crate::channel::ClassifyReply::Answer(weaver_types::LabelAnswer::Ready)) => {
-                    run.classify = Some(arm);
-                }
-                _ => {
-                    if setup.is_some() {
-                        run.classify = Some(arm);
-                        after_load!(run, LifecycleRefusal::NoResidency);
-                    }
-                    drop(arm.channel);
-                    let _ = nix::sys::signal::kill(arm.pid, nix::sys::signal::Signal::SIGKILL);
-                    reap(arm.pid);
-                    after_load!(run, LifecycleRefusal::NoResidency);
-                }
+            if !classifier_stands(
+                &mut run,
+                arm,
+                setup,
+                std::time::Duration::from_millis(CLASSIFY_READY_BOUND_MS),
+            ) {
+                after_load!(run, LifecycleRefusal::NoResidency);
             }
         }
 
@@ -4575,6 +4553,118 @@ fn leave(
     leave_after(run, cause, forced, None, lowered, shared)
 }
 
+/// **The classifier's readiness gates service**, per the classify contract:
+/// the seam's first message is the admission's outcome, and a typed refusal, a
+/// closure, or the bound's expiry refuses the load whole. The wait is bounded
+/// because a child hung mid-admission would otherwise hold the load forever,
+/// and the expiry path kills before it reaps: a process still loading weights
+/// does not exit on a channel it has not read yet. **One that does not stand
+/// names itself on the record** (#995), since the load's refusal says neither
+/// that it was the classifier nor why. A diagnostic setup keeps the child in
+/// the run, for its rollback to end.
+fn classifier_stands(
+    run: &mut Run,
+    arm: ClassifyArm,
+    mut setup: Option<&mut diagnostic_setup::Setup<'_>>,
+    bound: std::time::Duration,
+) -> bool {
+    let asked = std::time::Instant::now();
+    let ready = if let Some(setup) = setup.as_deref_mut() {
+        arm.channel
+            .recv_managed(&mut |fd, events| setup.wait(fd, events, Some(asked + bound)))
+    } else {
+        arm.channel
+            .recv_reply_within(u64::try_from(bound.as_millis()).unwrap_or(u64::MAX))
+    };
+    if matches!(
+        ready,
+        Ok(crate::channel::ClassifyReply::Answer(
+            weaver_types::LabelAnswer::Ready
+        ))
+    ) {
+        run.classify = Some(arm);
+        return true;
+    }
+    // A seam that is silent and still open is one whose time ran out. The
+    // clock cannot say so, since a wait may end a fraction before its bound.
+    let mut seam = [nix::poll::PollFd::new(
+        std::os::fd::AsFd::as_fd(&arm.channel),
+        nix::poll::PollFlags::POLLIN,
+    )];
+    let late = matches!(nix::poll::poll(&mut seam, 0u8), Ok(0));
+    let why = classify_not_ready(&ready, late);
+    if let Some(setup) = setup {
+        // A wait that a leave or a lost peer ended is no fault of the
+        // classifier's.
+        if setup.checkpoint().is_ok() {
+            author_classify_fault(run, &why, arm.last_word.take());
+        }
+        run.classify = Some(arm);
+        return false;
+    }
+    drop(arm.channel);
+    let _ = nix::sys::signal::kill(arm.pid, nix::sys::signal::Signal::SIGKILL);
+    reap(arm.pid);
+    author_classify_fault(run, &why, arm.last_word.take());
+    false
+}
+
+/// Why the classifier did not stand, from what its seam gave in place of
+/// `Ready` and whether its time was up: its own refusal's reason, an answer
+/// of another kind, the bound passed, or a seam closed before it.
+fn classify_not_ready(
+    unready: &Result<crate::channel::ClassifyReply, ChannelFault>,
+    late: bool,
+) -> String {
+    use crate::channel::ClassifyReply;
+    match unready {
+        Ok(ClassifyReply::Refusal(weaver_types::LabelRefusal::NotAdmitted { reason })) => {
+            format!("refused its start: {reason}")
+        }
+        Ok(_) => "answered something else than its readiness".into(),
+        Err(ChannelFault::Undecodable) => "sent a frame that is no answer of its seam".into(),
+        Err(_) if late => "not ready in its time".into(),
+        Err(_) => "channel closed before it was ready".into(),
+    }
+}
+
+/// **The fault of a classifier that did not stand at a load** (#995,
+/// `weaver-coordinator-Spec` section 6): turnless, of the case an organ's
+/// death has, naming the organ, why, and its last word where it spoke one.
+/// Best-effort: the load is refused already, so a failure has nothing to end.
+fn author_classify_fault(run: &mut Run, why: &str, last_word: Option<String>) {
+    let mut account = serde_json::json!({ "organ": "classify", "death": why });
+    if let Some(line) = last_word {
+        account["last_word"] =
+            serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
+    }
+    let _ = run.author.author_fault(
+        &mut run.recorder,
+        Subsystem::Harness,
+        None,
+        &crate::authorship::harness_report(
+            weaver_types::FaultCase::OrganDeathObserved,
+            &account.to_string(),
+        ),
+    );
+}
+
+/// **The fault of a loop that did not start** (`weaver-types-Spec` section
+/// 4), at a load and of a fresh copy alike: turnless, with the reason and the
+/// launcher's or the runner's last line. Latched on a failure (#116).
+fn author_loop_not_started(run: &mut Run, reason: &str, last_word: Option<&str>) {
+    let account = serde_json::json!({ "reason": reason, "last_word": last_word });
+    let _ = run.author.author_fault(
+        &mut run.recorder,
+        Subsystem::Harness,
+        None,
+        &crate::authorship::harness_report(
+            weaver_types::FaultCase::LoopNotStarted,
+            &account.to_string(),
+        ),
+    );
+}
+
 /// **Start the loop admin found standing** into `run`, per
 /// `weaver-coordinator-Spec` section 2.5, or name why it did not start: a fork
 /// that failed refuses `BindFailed`, and a launcher that refused, a runner
@@ -4584,6 +4674,8 @@ fn leave(
 /// worker's standard error carries one line naming the reason, the launcher's
 /// and the grant file's paths, and, where one was said, the launcher's or the
 /// runner's last line, so a launcher or a grant that does not stand is named.
+/// The record carries the reason too, a turnless `loop_not_started` before
+/// the rollback (#995).
 ///
 /// # Safety
 ///
@@ -4629,6 +4721,7 @@ unsafe fn start_loop_saying(
                 "launcher": launch.launcher.display().to_string(),
                 "grant": launch.grant.display().to_string(),
             }));
+            author_loop_not_started(run, &why, None);
             Err(LifecycleRefusal::BindFailed)
         }
         Err(crate::loop_arm::StartRefused::Config(reason)) => {
@@ -4639,6 +4732,7 @@ unsafe fn start_loop_saying(
                 "launcher": launch.launcher.display().to_string(),
                 "grant": launch.grant.display().to_string(),
             }));
+            author_loop_not_started(run, &reason, None);
             Err(LifecycleRefusal::ConfigInvalid {
                 field: Some(weaver_types::FieldName("loop".into())),
             })
@@ -4652,6 +4746,7 @@ unsafe fn start_loop_saying(
                 "launcher": launch.launcher.display().to_string(),
                 "grant": launch.grant.display().to_string(),
             }));
+            author_loop_not_started(run, &reason, last_word.as_deref());
             Err(LifecycleRefusal::ConfigInvalid {
                 field: Some(weaver_types::FieldName("loop".into())),
             })
@@ -4739,11 +4834,7 @@ fn loop_stands(run: &mut Run, launch: Option<&crate::loop_arm::LoopLaunch>) -> b
                     "grant": launch.grant.display().to_string(),
                 })
             );
-            fault(
-                run,
-                weaver_types::FaultCase::LoopNotStarted,
-                serde_json::json!({ "reason": reason, "last_word": last_word }),
-            );
+            author_loop_not_started(run, &reason, last_word.as_deref());
             false
         }
     }

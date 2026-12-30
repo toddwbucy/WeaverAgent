@@ -732,7 +732,8 @@ loop's refusal is a stop of its own, keeping service, and a break is that stop p
 by a `fault` of the case `loop_broken`, keeping service too: the run goes on, with
 no second `load`, under a fresh copy of the loop. Where that copy does not start, a
 `loop_not_started` says so, the run stands without a loop, and the next message tries
-again. Where a leave is held, none is started. **A pass that had already halted
+again. Where a leave is held, none is started. The loop of a load that does not start is
+the same fault, and that load is refused. **A pass that had already halted
 keeps its halt's close** when it then breaks, a directive's stop or a fault's, with the
 `loop_broken` fault directly before it, so a broken pass has one required close
 (`weaver-types-Spec` section 4).
