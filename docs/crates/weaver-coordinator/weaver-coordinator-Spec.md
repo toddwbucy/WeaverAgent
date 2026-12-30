@@ -1679,8 +1679,8 @@ the operator's ruling of 2026-08-26 the enter's ancillary payload is not that
 count alone: the state channel's end rides beside the sink where the member
 stands, under a state-form install the entries' sealed memfd rides third, the laid
 schema's sealed memfd follows it where the enter names a schema, and where admin hands
-act records their sealed memfd rides last (section 6.1, `weaver-admin-coordinator-contract`
-section 3), so the test that reaches this claim discriminates by what a descriptor is for
+act records their sealed memfd rides last, as a replay's stream does under a diagnostic
+enter that names one (section 6.1, `weaver-admin-coordinator-contract` section 3), so the test that reaches this claim discriminates by what a descriptor is for
 rather than counting the payload, one sink always, one state end where the leg stands,
 one memfd where an install carries entries, one where the enter names a schema and one
 where admin hands act records, and the node below states the claim its name always
@@ -3972,6 +3972,18 @@ nothing on the channel until the enter answers, so the rollback comes after the 
 and its leave drains under its own shared deadline (section 6). These records reach no loop and open no turn,
 and no `admin.act` is authored anywhere else in a run. A diagnostic enter naming `acts` is
 refused before anything.
+
+**A diagnostic enter that names `replay` feeds the stream it was handed**
+(`weaver-admin-operator-contract` section 8.21, `weaver-admin-coordinator-contract`
+section 3). This crate judges the memfd's seals, size and digest and then the stream, by
+the floor's `read_replay_stream`, before it authors anything, and refuses `Malformed`
+where any fails. It holds the events for the run's one replay. **No state member stands,
+and none is asked**: the open seats the prompt from the stream, the `message.system`
+lines of no turn of the newest run that has any, which is the member's own rule
+(`weaver-coordinator-state-contract` section 2), and the replay port answers the held
+events, so no `recall` is authored. `show` reads the replay's place from this crate:
+`done` rises when a turn was fed whole and nothing in it differed, and `outcome` is what
+`replay.closed` recorded, or `stopped` where the pass ended without one.
 
 **The door's refusal in a `Seeding` run is the enter's refusal**, naming the rule, per
 section 6.1, after `load` and before `Ready`: admin rolls the run back and publishes

@@ -639,6 +639,10 @@ pub enum LifecycleAnswer {
         /// no run holds the lock.
         #[serde(default, skip_serializing_if = "Vec::is_empty")]
         constituents: Vec<u32>,
+        /// **Where a replay from a page stands**, while its run does
+        /// (`weaver-admin-operator-contract` section 8.21). Absent otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        replay: Option<Box<crate::replay_stream::ReplayStanding>>,
     },
     /// **`install-loop`'s answer**, per `weaver-types-Spec` section 4.2: the
     /// sha256 and the byte count of the wire file laid, the loop's name and
@@ -1578,6 +1582,13 @@ pub struct EnterPayload {
     /// no `restore` gave up. Required on the wire with no default, so turns
     /// are never lost behind an absence.
     pub land_changes: bool,
+    /// **The stream of a replay from a page** (`weaver-types-Spec` section 4.2,
+    /// `weaver-admin-operator-contract` section 8.21): the sealed memfd the
+    /// enter carries as its last descriptor, by its source, size and digest.
+    /// Under it the run stands no state member. Present under a diagnostic
+    /// binding alone, and absent on the wire where `None`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub replay: Option<crate::replay_stream::EnterReplay>,
 }
 
 /// **The laid schema an enter carries** (`weaver-types-Spec` section 4.2): the
@@ -1737,6 +1748,7 @@ impl EnterPayload {
         matches!(self.binding, EnterBinding::Seeding { .. }) == self.spu_instruction.is_none()
             && crate::laid_loop::loops_admitted(&self.loops)
             && (self.loops.is_empty() || matches!(self.binding, EnterBinding::Serving { .. }))
+            && (self.replay.is_none() || matches!(self.binding, EnterBinding::Diagnostic))
     }
 }
 

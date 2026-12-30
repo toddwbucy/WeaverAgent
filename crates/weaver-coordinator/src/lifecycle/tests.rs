@@ -518,6 +518,7 @@ fn position_walks_three_point_zero_for_every_kind_of_leave() {
 
     // A diagnostic binding: S4 on the diagnostic arm, then S6, no S5.
     run.diagnostic = Some(DiagnosticSeat {
+        held: None,
         reader_elected: false,
         artifact: String::new(),
         admitted: true,
@@ -638,6 +639,7 @@ fn the_declared_election_reaches_the_tee() {
         acts: None,
         conversations: Vec::new(),
         land_changes: false,
+        replay: None,
     };
 
     // The fan-out fails after-load at the SPU exec, which is the point:
@@ -737,6 +739,7 @@ fn loop_enter(
         acts: None,
         conversations: Vec::new(),
         land_changes: false,
+        replay: None,
     }
 }
 
@@ -1728,6 +1731,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
         acts: None,
         conversations: Vec::new(),
         land_changes: false,
+        replay: None,
     };
     // The fan-out fails after-load at the SPU exec, which is the arm
     // this test exists for: the bracket stands and the refusal is the
@@ -1926,6 +1930,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
             acts: None,
             conversations: Vec::new(),
             land_changes: false,
+            replay: None,
         };
         // The member's end, where it stands: one half of a pair the test
         // holds, the way admin's spawn hands the harness its half, its
@@ -2076,6 +2081,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
         acts: None,
         conversations: Vec::new(),
         land_changes: false,
+        replay: None,
     };
     let refusal = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::BeforeLoad(refusal)) => refusal,
@@ -2305,6 +2311,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
         acts: None,
         conversations: Vec::new(),
         land_changes: false,
+        replay: None,
     };
     let refusal = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::BeforeLoad(refusal)) => refusal,
@@ -2617,6 +2624,7 @@ fn enter_against_a_member_filtering(
         // The answer says which case stands: changes land where they were
         // asked for, but for the run named `unasked`.
         land_changes: restored_answer.contains("changes") && !restored_answer.contains("unasked"),
+        replay: None,
     };
     let (near, far) = std::os::unix::net::UnixStream::pair().expect("pair");
     // Every line the member reads and every directive the gate stand-in
@@ -4161,6 +4169,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
         acts: None,
         conversations: Vec::new(),
         land_changes: false,
+        replay: None,
     };
     let mut run = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::AfterLoad(run, _)) => run,
@@ -4286,6 +4295,7 @@ fn the_declared_elections_reach_the_load_record() {
             acts: None,
             conversations: Vec::new(),
             land_changes: false,
+            replay: None,
         };
         let mut run = match harness.enter(payload, Some(sink), None) {
             Err(EnterFailure::AfterLoad(run, _)) => run,
@@ -4472,6 +4482,7 @@ fn the_diagnostic_enter_forks_no_gate() {
         acts: None,
         conversations: Vec::new(),
         land_changes: false,
+        replay: None,
     };
 
     let mut run = match harness.enter(payload, Some(sink), None) {
@@ -4633,6 +4644,7 @@ fn the_turn_rehearses_on_the_device() {
         acts: None,
         conversations: Vec::new(),
         land_changes: false,
+        replay: None,
     };
 
     // The real fan-out: real forks, real admit against real weights,
@@ -4809,6 +4821,7 @@ fn observe_answers_from_any_position_and_authors_nothing() {
         state: weaver_types::AgentState::Unloaded,
         load: None,
         constituents: Vec::new(),
+        replay: None,
     };
     assert_eq!(
         observed(&mut harness_at(ChannelState::BeforeEnter).0),
@@ -5217,6 +5230,7 @@ fn a_graceful_leave_with_a_dead_spu_or_gate_starts_forced() {
         run.gate_lowered = lowered;
         if diagnostic {
             run.diagnostic = Some(DiagnosticSeat {
+                held: None,
                 reader_elected: false,
                 artifact: String::new(),
                 admitted: true,
@@ -7435,6 +7449,7 @@ fn a_diagnostic_leave_never_steps_into_the_wind_down() {
         let (mut run, _spare, _sink) = entered_run(None);
         if diagnostic {
             run.diagnostic = Some(DiagnosticSeat {
+                held: None,
                 reader_elected: false,
                 artifact: String::new(),
                 admitted: true,

@@ -2383,6 +2383,7 @@ fn load(config: &ServiceConfig, agent: &AgentName) -> Result<LifecycleAnswer, Li
             state: weaver_types::AgentState::Idle,
             load: None,
             constituents: Vec::new(),
+            replay: None,
         }),
         Err(refusal) => {
             let (account, contained) = roll_back(config, &mut standing);
@@ -3447,6 +3448,7 @@ fn enter_envelope(
                 acts,
                 conversations: inventory.conversations.clone(),
                 land_changes: inventory.land_changes,
+                replay: None,
             }),
         }),
     })
@@ -4022,12 +4024,14 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
                     state: weaver_types::AgentState::Idle,
                     load,
                     constituents: constituents(&run_directory),
+                    replay: None,
                 },
                 Seen::RunLockHeld(WorkerSeen::Active) => LifecycleAnswer::State {
                     plan: None,
                     state: weaver_types::AgentState::Active,
                     load,
                     constituents: constituents(&run_directory),
+                    replay: None,
                 },
                 // A leave pending, the one other word the table answers.
                 _ => in_transition()?,
@@ -4594,6 +4598,7 @@ fn unloaded_answer() -> LifecycleAnswer {
         state: weaver_types::AgentState::Unloaded,
         load: None,
         constituents: Vec::new(),
+        replay: None,
     }
 }
 

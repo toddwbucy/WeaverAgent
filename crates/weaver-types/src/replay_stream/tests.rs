@@ -1,0 +1,225 @@
+//! The stream's rules, one case for each (`weaver-admin-operator-contract`
+//! section 8.21).
+
+use super::*;
+
+const SESSION: &str = "s-replay";
+
+fn source() -> ReplaySource {
+    ReplaySource {
+        session: "s-1".into(),
+        run: "r-1".into(),
+        through: 2,
+    }
+}
+
+fn opener_without(left_out: Option<(&str, &str)>) -> String {
+    let keys: Vec<serde_json::Value> = REPLAY_ELECTION
+        .iter()
+        .map(|(kind, paths)| {
+            let paths: Vec<&&str> = paths
+                .iter()
+                .filter(|path| left_out != Some((*kind, **path)))
+                .collect();
+            serde_json::json!({"kind": kind, "paths": paths})
+        })
+        .collect();
+    serde_json::json!({"session": SESSION, "election": {"all_kinds": false, "keys": keys}})
+        .to_string()
+}
+
+fn line(run: &str, turn: Option<&str>, kind: &str, pairs: &str) -> String {
+    let turn = turn.map_or(String::new(), |turn| format!(r#""turn":"{turn}","#));
+    format!(
+        r#"{{"envelope":{{"session":"{SESSION}","run":"{run}",{turn}"kind":"{kind}","sequence":"7"}},"pairs":{pairs}}}"#
+    )
+}
+
+/// A stream that judges whole: a prompt of the seeding run and two turns.
+fn good() -> Vec<String> {
+    vec![
+        opener_without(None),
+        line(
+            "r-seed",
+            None,
+            "message.system",
+            r#"{"role":"system","content":[]}"#,
+        ),
+        line("r-1", None, "load", r#"{"turn_context":"continuous"}"#),
+        line("r-1", Some("t-1"), "model.output", r#"{"capacity":4096}"#),
+        line(
+            "r-1",
+            Some("t-1"),
+            "model.measurement",
+            r#"{"model":"m","output_tokens":[ 3 ]}"#,
+        ),
+        line("r-1", Some("t-2"), "model.output", r#"{"capacity":4096}"#),
+        line("r-1", Some("t-2"), "model.measurement", r#"{"model":"m"}"#),
+        "{}".into(),
+    ]
+}
+
+fn joined(lines: &[String]) -> Vec<u8> {
+    format!("{}\n", lines.join("\n")).into_bytes()
+}
+
+fn judged(lines: &[String]) -> Result<ReplayStream, StreamFault> {
+    read_replay_stream(&joined(lines), SESSION, &source())
+}
+
+fn refused(lines: &[String], naming: &str) {
+    match judged(lines) {
+        Err(StreamFault::Stream(why)) => assert!(why.contains(naming), "{naming}: {why}"),
+        other => panic!("{naming}: {other:?}"),
+    }
+}
+
+#[test]
+fn a_whole_stream_answers_its_events_turns_models_and_sizes() {
+    let read = judged(&good()).expect("judges");
+    assert_eq!(read.turns, 2);
+    assert_eq!(read.models, BTreeSet::from(["m".to_string()]));
+    assert_eq!(read.capacities, BTreeSet::from([4096]));
+    assert_eq!(read.events.len(), 6);
+    assert_eq!(read.events[0].run, "r-seed");
+    // Each value is the raw JSON that crossed, its spaces among it.
+    assert_eq!(read.events[3].pair("output_tokens"), Some("[ 3 ]"));
+}
+
+#[test]
+fn the_frame_of_a_stream_is_an_opener_events_and_one_seal() {
+    let whole = good();
+    assert_eq!(
+        read_replay_stream(&[0xff, b'\n'], SESSION, &source()),
+        Err(StreamFault::Encoding)
+    );
+    let mut cut = joined(&whole);
+    cut.pop();
+    assert!(matches!(
+        read_replay_stream(&cut, SESSION, &source()),
+        Err(StreamFault::Stream(why)) if why.contains("newline")
+    ));
+    refused(&whole[1..], "no opener");
+    refused(&whole[..7], "no seal");
+    refused(&whole[..1], "no seal");
+    // A second seal, a blank line and an event after the seal.
+    let mut twice = whole.clone();
+    twice.push("{}".into());
+    refused(&twice, "line 8 is no event");
+    let mut blank = whole.clone();
+    blank.insert(3, String::new());
+    refused(&blank, "line 4 is no event");
+    let mut after = whole.clone();
+    after.swap(6, 7);
+    refused(&after, "no seal");
+    // A key spelled twice, and a member no line has.
+    let mut doubled = whole.clone();
+    doubled[3] = line(
+        "r-1",
+        Some("t-1"),
+        "model.output",
+        r#"{"capacity":1,"capacity":2}"#,
+    );
+    refused(&doubled, "line 4 is no event");
+    let mut unknown = whole;
+    unknown[3] = unknown[3].replacen(r#"{"envelope""#, r#"{"path":"/x","envelope""#, 1);
+    refused(&unknown, "line 4 is no event");
+}
+
+/// Perturbation: drop the walk of `REPLAY_ELECTION` and every case passes.
+#[test]
+fn an_election_naming_fewer_members_than_a_replay_reads_is_refused() {
+    for (kind, paths) in REPLAY_ELECTION {
+        for path in *paths {
+            let mut lines = good();
+            lines[0] = opener_without(Some((kind, path)));
+            refused(&lines, &format!("does not name {path} of {kind}"));
+        }
+    }
+}
+
+#[test]
+fn a_line_of_another_session_run_or_later_turn_is_refused() {
+    let mut lines = good();
+    lines[0] = lines[0].replace(SESSION, "s-1");
+    refused(&lines, "opener stands under another session");
+    let mut lines = good();
+    lines[4] = lines[4].replace(SESSION, "s-1");
+    refused(&lines, "line 5 stands under another session");
+    // Another run's prompt passes, and nothing else of it does: not a system
+    // message inside a turn, nor its load.
+    for (turn, kind) in [(Some("t-1"), "message.system"), (None, "load")] {
+        let mut lines = good();
+        lines[1] = line("r-seed", turn, kind, "{}");
+        refused(&lines, "of another run");
+    }
+    let mut lines = good();
+    lines[6] = line("r-1", Some("t-3"), "model.measurement", r#"{"model":"m"}"#);
+    refused(&lines, "line 7 is past the cut");
+    // The cut's own turn is there.
+    let mut short = good();
+    short.drain(5..7);
+    refused(&short, "holds no turn 2");
+    for turn in ["t-01", "t-+1", "1", "t-"] {
+        let mut lines = good();
+        lines[3] = line("r-1", Some(turn), "model.output", r#"{"capacity":4096}"#);
+        refused(&lines, "names no turn");
+    }
+}
+
+#[test]
+fn a_measurement_names_its_model_and_an_output_its_size() {
+    let mut lines = good();
+    lines[4] = line("r-1", Some("t-1"), "model.measurement", "{}");
+    refused(&lines, "line 5 names no model");
+    let mut lines = good();
+    lines[3] = line("r-1", Some("t-1"), "model.output", r#"{"capacity":"4096"}"#);
+    refused(&lines, "line 4 names no size");
+}
+
+#[test]
+fn a_source_is_held_to_its_ranges() {
+    assert!(source().in_range());
+    let with = |change: fn(&mut ReplaySource)| {
+        let mut changed = source();
+        change(&mut changed);
+        changed.in_range()
+    };
+    assert!(with(|s| s.session = "s".repeat(512)));
+    assert!(!with(|s| s.session = "s".repeat(513)));
+    // A quote is two bytes as JSON spells it.
+    assert!(!with(|s| s.session = "\"".repeat(257)));
+    assert!(!with(|s| s.session = String::new()));
+    assert!(!with(|s| s.session = "a\nb".into()));
+    assert!(with(|s| s.run = "r".repeat(128)));
+    assert!(!with(|s| s.run = "r".repeat(129)));
+    assert!(!with(|s| s.run = String::new()));
+    assert!(!with(|s| s.run = "r\u{e9}".into()));
+    assert!(with(|s| s.through = REPLAY_TURN_MAX));
+    assert!(!with(|s| s.through = REPLAY_TURN_MAX + 1));
+    assert!(!with(|s| s.through = 0));
+}
+
+/// The words of `show`'s outcome are the contract's.
+#[test]
+fn an_end_is_spelled_as_the_contract_spells_it() {
+    for (end, spelled) in [
+        (ReplayEnd::Certified, r#"{"kind":"certified"}"#),
+        (ReplayEnd::Stopped, r#"{"kind":"stopped"}"#),
+        (
+            ReplayEnd::Diverged {
+                divergence: serde_json::json!({"position":3}),
+            },
+            r#"{"kind":"diverged","divergence":{"position":3}}"#,
+        ),
+        (
+            ReplayEnd::Abandoned {
+                reason: serde_json::json!({"kind":"x"}),
+            },
+            r#"{"kind":"abandoned","reason":{"kind":"x"}}"#,
+        ),
+    ] {
+        assert_eq!(serde_json::to_string(&end).unwrap(), spelled);
+        assert_eq!(serde_json::from_str::<ReplayEnd>(spelled).unwrap(), end);
+    }
+}

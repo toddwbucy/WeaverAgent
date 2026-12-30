@@ -861,10 +861,18 @@ impl Run {
 /// run itself is the work. Partial Enter custody does not grant replay: the
 /// aggregate must succeed, and the resulting seat can run only once.
 struct DiagnosticSeat {
+    /// The stream the enter carried, taken whole by the one replay.
+    held: Option<HeldReplay>,
     reader_elected: bool,
     artifact: String,
     admitted: bool,
     replayed: bool,
+}
+
+/// A replay's stream as the enter named and carried it.
+struct HeldReplay {
+    named: weaver_types::replay_stream::EnterReplay,
+    events: Vec<crate::state::Recalled>,
 }
 
 /// The SPU's arm is a pair of channels rather than one, and they are one field
@@ -1005,6 +1013,51 @@ fn judge_entries_memfd(
     Ok(entries)
 }
 
+/// **A replay's memfd, judged before anything is authored**
+/// (`weaver-coordinator-Spec` section 6.1): its four seals stand, it holds the
+/// bytes the enter names and digests to its `sha256`, and the stream in it
+/// judges as admin judged it, under the enter's session, with the enter's
+/// count of turns. Answers the source's events in the stream's order.
+fn judge_replay_memfd(
+    memfd: &OwnedFd,
+    named: &weaver_types::replay_stream::EnterReplay,
+    session: &str,
+) -> Result<Vec<crate::state::Recalled>, String> {
+    use sha2::{Digest, Sha256};
+    use weaver_types::replay_stream::{REPLAY_STREAM_BOUND, StreamFault, read_replay_stream};
+    if !named.source.in_range() {
+        return Err("the replay's source is out of its range".into());
+    }
+    let bytes = read_sealed_memfd(memfd, REPLAY_STREAM_BOUND as usize, "replay's")?;
+    if bytes.len() as u64 != named.bytes {
+        return Err("the replay's memfd is not of the size the enter names".into());
+    }
+    if format!("{:x}", Sha256::digest(&bytes)) != named.sha256 {
+        return Err("the replay's bytes do not digest to the enter's sha256".into());
+    }
+    let read = read_replay_stream(&bytes, session, &named.source).map_err(|fault| match fault {
+        StreamFault::Encoding => "the replay's bytes are not UTF-8".to_string(),
+        StreamFault::Stream(why) => why,
+    })?;
+    if read.turns != named.turns {
+        return Err(format!(
+            "the replay's stream holds {} turns, the enter names {}",
+            read.turns, named.turns
+        ));
+    }
+    Ok(read
+        .events
+        .into_iter()
+        .map(|event| crate::state::Recalled {
+            kind: event.kind,
+            run: event.run,
+            turn: event.turn,
+            sequence: event.sequence,
+            pairs: event.pairs,
+        })
+        .collect())
+}
+
 /// **A sealed memfd's bytes, read whole** after its four seals and its size
 /// are judged: `what` names it in the refusal, in its possessive (`acts'`,
 /// `laid schema's`), and `bound` is the most bytes it may hold, judged by
@@ -1109,6 +1162,8 @@ pub(crate) struct Handed {
     pub(crate) entries: Option<OwnedFd>,
     pub(crate) schema: Option<OwnedFd>,
     pub(crate) acts: Option<OwnedFd>,
+    /// A replay's stream (`weaver-admin-operator-contract` section 8.21).
+    pub(crate) replay: Option<OwnedFd>,
 }
 
 /// **Which received descriptor is which** (`weaver-admin-coordinator-contract`
@@ -1140,6 +1195,34 @@ fn take_named_memfds(
         entries: rest.next(),
         schema,
         acts,
+        replay: None,
+    }
+}
+
+/// **Which received descriptor is which under a diagnostic enter**
+/// (`weaver-admin-coordinator-contract` section 3): a stream it names is the
+/// last one present past the sink, and the run stands no state member, so
+/// whatever came before it is closed unread. An enter naming none takes the
+/// state channel's end alone.
+fn take_diagnostic_descriptors(
+    names_replay: bool,
+    state_end: Option<OwnedFd>,
+    entries: Option<OwnedFd>,
+    later: [Option<OwnedFd>; 2],
+) -> Handed {
+    if !names_replay {
+        return Handed {
+            state_end,
+            ..Handed::default()
+        };
+    }
+    Handed {
+        replay: [state_end, entries]
+            .into_iter()
+            .chain(later)
+            .flatten()
+            .last(),
+        ..Handed::default()
     }
 }
 
@@ -2678,8 +2761,14 @@ impl Harness {
                 // anything** (`weaver-coordinator-Spec` section 6.1), inside the
                 // enter, and its descriptors past the sink are closed unread.
                 if matches!(payload.binding, weaver_types::EnterBinding::Diagnostic) {
+                    let handed = take_diagnostic_descriptors(
+                        payload.replay.is_some(),
+                        state_end,
+                        entries,
+                        later,
+                    );
                     return self
-                        .enter_diagnostic_managed(connection, exchange, *payload, sink, state_end);
+                        .enter_diagnostic_managed(connection, exchange, *payload, sink, handed);
                 }
                 let handed = take_named_memfds(
                     payload.schema.is_some(),
@@ -2782,6 +2871,7 @@ impl Harness {
                         state: weaver_types::AgentState::Unloaded,
                         load: None,
                         constituents: Vec::new(),
+                        replay: None,
                     },
                 )?;
                 Ok(None)
@@ -2801,6 +2891,7 @@ impl Harness {
                         state,
                         load: Some(Box::new(load)),
                         constituents: Vec::new(),
+                        replay: None,
                     },
                 )?;
                 Ok(None)
@@ -2943,6 +3034,7 @@ impl Harness {
             entries: entries_memfd,
             schema: schema_memfd,
             acts: acts_memfd,
+            replay: replay_memfd,
         } = handed;
         let state_member = state_end.is_some();
         // **The SPU instruction agrees with the binding**, per
@@ -2951,6 +3043,33 @@ impl Harness {
         if !payload.well_formed() {
             return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
         }
+        // **A replay's stream is judged before anything is authored**
+        // (`weaver-coordinator-Spec` section 6.1), by admin's own judgment of
+        // it again over the bytes that arrived. One that fails refuses the
+        // enter, and a memfd no enter names is closed unread.
+        let held_replay = match &payload.replay {
+            None => None,
+            Some(named) => {
+                let judged = replay_memfd
+                    .as_ref()
+                    .ok_or_else(|| "the enter names a replay and carries no memfd".to_string())
+                    .and_then(|memfd| judge_replay_memfd(memfd, named, &payload.session.0));
+                match judged {
+                    Ok(events) => Some(HeldReplay {
+                        named: named.clone(),
+                        events,
+                    }),
+                    Err(why) => {
+                        eprintln!(
+                            "{}",
+                            serde_json::json!({"organ": "harness", "refusal": "replay-stream", "why": why})
+                        );
+                        return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
+                    }
+                }
+            }
+        };
+        drop(replay_memfd);
         // **Admin's queued act records are judged before anything is
         // authored** (`weaver-coordinator-Spec` section 6.1): a diagnostic enter
         // naming `acts` is refused, and where a serving or `Seeding` enter
@@ -3764,6 +3883,7 @@ impl Harness {
             seeding: seeding_run,
             diagnostic: payload.spu_instruction.as_ref().filter(|_| diagnostic).map(
                 |instruction| DiagnosticSeat {
+                    held: held_replay,
                     reader_elected: instruction.decoder.residual_readout_election,
                     artifact: instruction.decoder.model_binding.artifact.0.clone(),
                     replayed: false,
@@ -3988,7 +4108,20 @@ impl Harness {
         if diagnostic && state_member {
             eprintln!("{}", parked_ask_notice(ask_bound));
         }
+        // **A replay's stream carries its own prompt**: no member stands to be
+        // asked, and the same rule reads it from the events the enter handed.
+        let handed_prompt = run
+            .diagnostic
+            .as_ref()
+            .and_then(|seat| seat.held.as_ref())
+            .map(|held| {
+                crate::state::identity_material(&crate::replay::seated_prefix(&held.events))
+            });
         let identity = match run.state.as_mut() {
+            _ if handed_prompt.is_some() => match handed_prompt.flatten() {
+                Some(material) => material,
+                None => after_load!(run, LifecycleRefusal::Malformed),
+            },
             // The end arrived and the seam did not stand, the clone or the
             // opener's write having failed: the ask the enter owes cannot be
             // made, which is the miss and not the first load.

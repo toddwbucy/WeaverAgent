@@ -210,6 +210,8 @@ fn diagnostic_replay_idle_report_keeps_the_original_preload_deadline() {
                 .unwrap()
         );
         let mut ports = ReplayPorts {
+            named: None,
+            stream: None,
             management: owner,
             decode: &decode,
             author: &author,
@@ -339,6 +341,8 @@ fn diagnostic_replay_retains_the_exact_interrupted_terminal_until_recorded_close
                 wait_done.recv_timeout(Duration::from_secs(2)).unwrap();
             });
             let mut ports = ReplayPorts {
+                named: None,
+                stream: None,
                 management: owner,
                 decode: &decode,
                 author: &author,
@@ -428,6 +432,143 @@ fn delivered(owner: &mut Setup<'_>, far: &OrganChannel) -> OrganEnvelope {
     far.recv().unwrap()
 }
 
+/// One generation of a stream the enter handed, as the judge reads it.
+fn streamed() -> Vec<crate::state::Recalled> {
+    let event = |kind: &str, sequence: &str, pairs: &[(&str, &str)]| crate::state::Recalled {
+        kind: kind.into(),
+        run: "r-source".into(),
+        turn: Some("t-1".into()),
+        sequence: sequence.into(),
+        pairs: pairs
+            .iter()
+            .map(|(key, raw)| (key.to_string(), raw.to_string()))
+            .collect(),
+    };
+    vec![
+        event(
+            "model.request",
+            "4",
+            &[
+                ("rendered", r#""hi""#),
+                ("template", r#""tmpl""#),
+                (
+                    "sampling",
+                    r#"{"temperature":0.7,"top_k":40,"top_p":0.95,"repetition_penalty":1.1,"repetition_window":64,"seed":37,"generation_seed":5}"#,
+                ),
+            ],
+        ),
+        event(
+            "model.measurement",
+            "6",
+            &[
+                ("input_tokens", "[1,2]"),
+                ("output_tokens", "[3]"),
+                ("model", r#""art""#),
+                ("weights_hash", r#""h""#),
+            ],
+        ),
+    ]
+}
+
+/// **A stream the enter handed is replayed with no member asked**
+/// (`weaver-admin-operator-contract` section 8.21): no `recall` is recorded,
+/// `replay.identity` names the source and the stream's digest, and what `show`
+/// answers follows the record: the turn fed whole and how the replay ended.
+///
+/// Perturbations: ask the member for the stream, and no event comes; name the
+/// seat's session as the source's, or count the turn before its comparison.
+#[test]
+fn diagnostic_replay_of_a_handed_stream_names_its_source_and_answers_show() {
+    use std::io::Read as _;
+    use std::os::unix::net::UnixStream;
+    use weaver_types::replay_stream::{EnterReplay, ReplayEnd, ReplaySource, ReplayStanding};
+    // What the engine draws, the turns `show` then counts, and its outcome.
+    for (drawn, done, certified) in [("[3]", 1, true), ("[4]", 0, false)] {
+        fixture(&format!("handed-{done}"), |owner, _| {
+            let source = ReplaySource {
+                session: "s-source".into(),
+                run: "r-source".into(),
+                through: 1,
+            };
+            owner.standing = Some(ReplayStanding {
+                source: source.clone(),
+                turns: 1,
+                done: 0,
+                outcome: None,
+            });
+            let (decode, spu) = DecodeChannel::pair().unwrap();
+            let spu = spu.into_channel();
+            let (sink, mut reader) = UnixStream::pair().unwrap();
+            let mut recorder = recorder(sink);
+            let author = Author::new(&SessionId("s".into()), &weaver_types::RunId("r".into()));
+            let engine = std::thread::spawn(move || {
+                assert!(matches!(
+                    take_directive(&spu),
+                    TokenDirective::ReFeed { .. }
+                ));
+                spu_sends(
+                    &spu,
+                    format!(
+                        r#"{{"kind":"re_fed","body":{{"emission":"hi","finish":"completed","content":[{{"type":"text","text":"hi"}}],"request":{{"rendered":"hi","template":"tmpl","sampling":{{"temperature":0.7,"top_k":40,"top_p":0.95,"repetition_penalty":1.1,"repetition_window":64,"seed":37,"generation_seed":5}}}},"measurement":{{"input_tokens":[1,2],"output_tokens":{drawn},"model":"art","weights_hash":"h"}},"resident":6,"capacity":64,"scale":null}}}}"#
+                    )
+                    .into_bytes(),
+                );
+                spu
+            });
+            let mut ports = ReplayPorts {
+                named: Some(EnterReplay {
+                    source: source.clone(),
+                    turns: 1,
+                    bytes: 9,
+                    sha256: "ab".repeat(32),
+                }),
+                stream: Some(streamed()),
+                management: owner,
+                decode: &decode,
+                author: &author,
+                recorder: &mut recorder,
+                state: None,
+                failed: false,
+            };
+            crate::replay::drive(&mut ports, false, "art", None).expect("the walk ends");
+            drop(ports);
+            drop(engine.join().unwrap());
+            drop(recorder);
+            let mut record = String::new();
+            reader.read_to_string(&mut record).unwrap();
+            let lines: Vec<serde_json::Value> = record
+                .lines()
+                .map(|line| serde_json::from_str(line).unwrap())
+                .collect();
+            assert!(
+                lines.iter().all(|line| line["kind"] != "recall"),
+                "{record}"
+            );
+            let identity = lines
+                .iter()
+                .find(|line| line["kind"] == "replay.identity")
+                .expect("the identity stands");
+            assert_eq!(
+                identity["payload"],
+                serde_json::json!({
+                    "replayed_session": "s-source", "replayed_run": "r-source",
+                    "through": 1, "fed_sha256": "ab".repeat(32),
+                    "model": "art", "weights_hash": "h", "template": "tmpl",
+                })
+            );
+            let standing = owner.standing.clone().expect("a replay stands");
+            assert_eq!((standing.source, standing.done), (source, done));
+            let recorded = &lines.last().unwrap()["payload"]["outcome"];
+            assert_eq!(
+                &serde_json::to_value(&standing.outcome).unwrap(),
+                recorded,
+                "show answers what the record holds"
+            );
+            assert_eq!(standing.outcome == Some(ReplayEnd::Certified), certified);
+        });
+    }
+}
+
 /// A ReFeed refusal that crosses an already-sent Cancel is the ReFeed's owed
 /// terminal: it is recorded, the Cancel's AtRest is drained, and the Stop is
 /// settled rather than the run ending as a protocol failure.
@@ -467,6 +608,8 @@ fn diagnostic_replay_refusal_crossing_a_sent_cancel_settles_the_stop() {
                 spu
             });
             let mut ports = ReplayPorts {
+                named: None,
+                stream: None,
                 management: owner,
                 decode: &decode,
                 author: &author,
@@ -558,6 +701,8 @@ fn diagnostic_replay_uninterrupted_fault_stands_for_leave() {
                 spu_sends(&spu, serde_json::to_vec(&TokenAnswer::Fault(sent)).unwrap());
             });
             let mut ports = ReplayPorts {
+                named: None,
+                stream: None,
                 management: owner,
                 decode: &decode,
                 author: &author,
@@ -645,6 +790,8 @@ fn diagnostic_replay_stop_during_a_fault_record_sends_no_cancel() {
                 (spu, reader)
             });
             let mut ports = ReplayPorts {
+                named: None,
+                stream: None,
                 management: owner,
                 decode: &decode,
                 author: &author,
@@ -705,6 +852,8 @@ fn diagnostic_replay_stop_during_a_clean_close_keeps_the_pass() {
                 reader
             });
             let mut ports = ReplayPorts {
+                named: None,
+                stream: None,
                 management: owner,
                 decode: &decode,
                 author: &author,
@@ -790,6 +939,8 @@ fn diagnostic_replay_output_carries_the_emission_mark() {
             scale: None,
         };
         let mut ports = ReplayPorts {
+            named: None,
+            stream: None,
             management: owner,
             decode: &decode,
             author: &author,
@@ -845,6 +996,8 @@ fn diagnostic_replay_interim_cuts_send_a_null_scale() {
             spu_sends(&spu, serde_json::to_vec(&answer).unwrap());
         }
         let mut ports = ReplayPorts {
+            named: None,
+            stream: None,
             management: owner,
             decode: &decode,
             author: &author,

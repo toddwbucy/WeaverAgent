@@ -69,6 +69,8 @@ pub(super) struct Setup<'a> {
     pub(super) leaving: Option<Leaving>,
     admission: Admission,
     pub(super) load: Option<Box<weaver_types::LoadFacts>>,
+    /// What `show` answers of a replay from a page, from before Ready on.
+    standing: Option<weaver_types::replay_stream::ReplayStanding>,
     replay: Option<replay::Control>,
 }
 
@@ -95,6 +97,7 @@ impl<'a> Setup<'a> {
             leaving: None,
             admission: Admission::Unsent,
             load: None,
+            standing: None,
             replay: None,
         })
     }
@@ -200,6 +203,7 @@ impl<'a> Setup<'a> {
                             load: None,
                             plan: None,
                             constituents: Vec::new(),
+                            replay: None,
                         }
                     } else if !self.ready || self.leaving.is_some() {
                         LifecycleAnswer::InTransition {
@@ -211,6 +215,7 @@ impl<'a> Setup<'a> {
                             state: weaver_types::AgentState::Idle,
                             load: self.load.clone(),
                             constituents: Vec::new(),
+                            replay: self.standing.clone().map(Box::new),
                         }
                     }),
                     LifecycleDirective::Stop { .. } if self.ready && self.leaving.is_none() => {
@@ -817,13 +822,9 @@ impl Harness {
         exchange: ExchangeId,
         payload: weaver_types::EnterPayload,
         sink: Option<OwnedFd>,
-        state_end: Option<OwnedFd>,
+        handed: super::Handed,
     ) -> Result<Option<Outcome>, ChannelFault> {
         let mut setup = Setup::new(&self.coordination, connection, exchange.clone())?;
-        let handed = super::Handed {
-            state_end,
-            ..super::Handed::default()
-        };
         let entered = self.enter_with_setup(payload, sink, handed, Some(&mut setup));
         let (mut run, refusal) = match entered {
             Ok(run) => (run, None),
@@ -836,6 +837,16 @@ impl Harness {
                 return Ok(None);
             }
         };
+        setup.standing = run
+            .diagnostic
+            .as_ref()
+            .and_then(|seat| seat.held.as_ref())
+            .map(|held| weaver_types::replay_stream::ReplayStanding {
+                source: held.named.source.clone(),
+                turns: held.named.turns,
+                done: 0,
+                outcome: None,
+            });
         let driven = (|| {
             if let Some(refusal) = refusal {
                 setup.enter_outcome(Err(refusal))?;

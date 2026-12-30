@@ -144,6 +144,7 @@ pub mod conversation;
 pub mod domain;
 mod identity;
 pub mod laid_loop;
+pub mod replay_stream;
 pub mod state_flow;
 mod tool_text;
 mod wire;

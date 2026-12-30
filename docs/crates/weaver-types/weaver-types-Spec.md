@@ -63,6 +63,7 @@ document needs no node of its own.
     src/admin_act.rs      one admin act's record
     src/conversation.rs   a channel's conversation and a held turn's answer
     src/laid_loop.rs      several loops, by name
+    src/replay_stream.rs  the stream of a replay from a page, and its one judgment
     src/write_grammar.rs  the loop's write grammar
     src/state_flow/       the vocabulary of the state-management amendments
 
@@ -2439,7 +2440,12 @@ pub enum LifecycleAnswer {
     GateQuiesced,
     GateStopped,
     Validated { tool_text: Option<String> },
-    State { state: AgentState, load: Option<Box<LoadFacts>>, constituents: Vec<u32> },
+    State {
+        state: AgentState,
+        load: Option<Box<LoadFacts>>,
+        constituents: Vec<u32>,
+        replay: Option<Box<ReplayStanding>>,
+    },
     InTransition,
     LoopInstalled { sha256: String, bytes: u64, name: String, max_decodes: u8 },
     LoopLaid { sha256: String, bytes: u64, laid: String, name: String, max_decodes: u8 },
@@ -3038,6 +3044,7 @@ pub struct EnterPayload {
     pub schema: Option<CarriedSchema>,
     pub conversations: Vec<ConversationLine>,
     pub land_changes: bool,
+    pub replay: Option<EnterReplay>,
 }
 
 pub struct ConversationLine {
@@ -3247,6 +3254,26 @@ so a route never names a loop no install can lay. **From the loop seam's version
 `loops` replaces `wires`** (`weaver-coordinator-Spec` section 2.5), one launcher per laid
 loop.
 
+**`replay` rides a diagnostic enter alone**, and is absent on the wire where there is
+none: `{"source":{"session","run","through"},"turns","bytes","sha256"}`, what the enter
+says of the stream its memfd carries (`weaver-admin-coordinator-contract` section 3).
+Under another binding `well_formed` refuses it.
+
+**The module `replay_stream` holds the one judgment of that stream**
+(`read_replay_stream`), which admin makes before it takes a lock and the harness makes
+again over the bytes that reached it. It is a function of the bytes, the new session and
+the source, and it opens nothing: no value in the stream becomes a path, an account or
+an argument. It refuses bytes that are not UTF-8, and names the line of the first other
+fault: a stream that is not an opener, events and one seal, each a line of its own, a
+key spelled twice, or a member no line has; an opener whose election does not name every
+member of `REPLAY_ELECTION`; a line under another session; an event of another run but a
+`message.system` of no turn; a turn not spelled `t-N`; a turn past the cut; a
+`model.measurement` with no `model` or a `model.output` with no `capacity`; and a stream
+without the cut's own turn. It answers the events, each value as the raw JSON that
+crossed, the number of turns, and the models and sizes of the context the lines name,
+which admin holds to the declaration. **It does not judge whether the record can be
+replayed**, which is `diagnostic-replay-loop`'s input identity.
+
 **`schema` rides the enter as of 2026-12-11**, on the operator's rulings of that day that
 the agent owns its schema and nothing on the agent's side changes it: the laid schema
 file's `sha256` and byte count as admin read and judged them, and the declaration's
@@ -3318,6 +3345,11 @@ state member, which `show` adds from the holder scan the escalation already runs
 caller can check each sits in its own containment. It is admin's fact and never the
 harness's, absent from the observation the harness answers and wherever no run holds the
 lock, and empty is absent on the wire.
+
+**`State` carries `replay` while a replay from a page stands**
+(`weaver-admin-operator-contract` section 8.21): the source, the turns to feed, the
+turns fed whole, and the outcome, `null` until there is one. It is the harness's fact,
+there from before `Ready` on, and absent from every other observation.
 
 **`InTransition` is an answer, not a state**, on the same ruling: `show` answers it
 where another invocation holds the agent's invocation lock, a load or an unload in

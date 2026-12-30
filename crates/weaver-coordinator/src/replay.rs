@@ -27,8 +27,8 @@
 //! `weaver-diagnostic-Spec` section 7 carries the five claims.
 
 use weaver_diagnostic::{
-    AbandonReason, Divergence, Kind, ModelId, Payload, ReplayClosed, ReplayIdentity, ReplayOpened,
-    ReplayOutcome, TemplateId, TokenId, WeightsHash,
+    AbandonReason, Divergence, Kind, ModelId, Payload, ReplayClosed, ReplayFed, ReplayIdentity,
+    ReplayOpened, ReplayOutcome, TemplateId, TokenId, WeightsHash,
 };
 use weaver_types::TurnKey;
 
@@ -40,6 +40,12 @@ use crate::state::{Recalled, ReplayAnswer};
 pub(crate) trait ReplaySeat {
     fn checkpoint(&mut self) -> Result<bool, TurnError>;
     fn replay(&mut self, bound_ms: u64) -> Option<ReplayAnswer>;
+    /// The stream this run was handed at its enter, where it was handed one.
+    fn source(&self) -> Option<&weaver_types::replay_stream::EnterReplay> {
+        None
+    }
+    /// A turn was fed whole and nothing in it differed.
+    fn turn_fed(&mut self) {}
     fn session_name(&self) -> String;
     fn author_replay(&mut self, kind: Kind, payload: Payload) -> Result<(), TurnError>;
     fn replay_turn_started(&mut self, turn: &TurnKey) -> Result<bool, TurnError>;
@@ -377,10 +383,17 @@ pub(crate) fn drive(
         }
     }
     let identity = ReplayIdentity {
-        replayed_session: seat.session_name(),
+        replayed_session: seat
+            .source()
+            .map_or_else(|| seat.session_name(), |named| named.source.session.clone()),
         model: ModelId(first.model.clone()),
         weights_hash: WeightsHash(first.weights_hash.clone()),
         template: TemplateId(first.template.clone()),
+        fed: seat.source().map(|named| ReplayFed {
+            replayed_run: named.source.run.clone(),
+            through: named.source.through,
+            fed_sha256: named.sha256.clone(),
+        }),
     };
     seat.author_replay(Kind::ReplayIdentity, Payload::ReplayIdentity(identity))?;
 
@@ -488,6 +501,7 @@ pub(crate) fn drive(
             }
         }
         seat.replay_turn_closed(&turn)?;
+        seat.turn_fed();
     }
     for edit in outside(turns.len()) {
         if !reproduce(seat, edit)? {
@@ -793,6 +807,18 @@ fn is_prefix(event: &Recalled) -> bool {
     event.kind == "message.system" && event.turn.is_none()
 }
 
+/// The prompt a run over these events opens with, by the member's own rule
+/// (`weaver-coordinator-state-contract` section 2): the turnless
+/// `message.system` events of the newest run holding any, in landing order.
+pub(crate) fn seated_prefix(events: &[Recalled]) -> Vec<Recalled> {
+    let newest = events.iter().rfind(|event| is_prefix(event));
+    events
+        .iter()
+        .filter(|event| is_prefix(event) && newest.is_some_and(|last| last.run == event.run))
+        .cloned()
+        .collect()
+}
+
 /// **What this load's open seated is what the source's seated**, per
 /// `diagnostic-replay-loop` section 2. The open took the member's identity
 /// answer: the turnless `message.system` events of the newest run holding any,
@@ -809,11 +835,7 @@ fn seats_the_recorded_prompt(
     seated: Option<&[String]>,
 ) -> Result<(), String> {
     let newest = events.iter().rfind(|event| is_prefix(event));
-    let prefix: Vec<Recalled> = events
-        .iter()
-        .filter(|event| is_prefix(event) && newest.is_some_and(|last| last.run == event.run))
-        .cloned()
-        .collect();
+    let prefix = seated_prefix(events);
     let Some(seated) = seated else {
         return match newest {
             Some(last) if run.is_some_and(|run| run != last.run) => Err(format!(

@@ -394,6 +394,17 @@ and drops (`weaver-admin-Spec` section 8). Admin never decides from the trace wh
 records persisted, since the record is the service's to hold and never admin's to read
 (`weaver-admin-Spec` sections 5 and 8).
 
+**An enter that replays from a page carries the stream**
+(`weaver-admin-operator-contract` section 8.21). It is a diagnostic enter, and it names
+`replay`: the `source` (`session`, `run` and `through`), the number of `turns` in the
+stream, and the `bytes` and `sha256` of the stream. The stream crosses in a memfd
+holding exactly it, at most 64 MiB, sealed as the entries memfd is. **It is the last
+descriptor, and no state channel's end is sent**: a replay stands no state member, so
+nothing it does can reach the agent's state. The harness judges the memfd against the
+enter's three, and then the stream by the judgment admin made of it (`weaver-types-Spec`
+section 4.2), and refuses the enter before it records anything where either fails. A
+serving or `Seeding` enter never names `replay`.
+
 **Enter the run.** Opened by admin. Admin directs the harness to enter, supplying the
 session identity, the run reference, the kind of the binding, the trace sink handle,
 which is the record's intake (`weaver-admin-Spec` section 5), the state channel's end
@@ -935,6 +946,10 @@ ask, because admin answers nothing. The cases:
 - an enter naming `acts` whose `count` is 0 or above 256, or whose memfd is absent, is
   past 1,048,832 bytes, lacks one of its four seals, or holds bytes that do not digest to the enter's `sha256` or parse as the canonical form with
   its `count`, or one naming `acts` under the diagnostic binding, refused before `load`
+- an enter naming `replay` whose memfd is absent, is past 64 MiB, lacks one of its four
+  seals, or holds bytes whose count or sha256 is not the enter's, whose stream does not
+  judge or holds another number of turns, or one naming `replay` under a serving or
+  `Seeding` binding, refused `Malformed` with nothing recorded
 - a sink that did not commit the handed act records within 10 seconds of the last one's
   submit, as where the service, holding the agent past its full buffer, reads none
   (`weaver-admin-operator-contract` section 8.5.2), the drain run directly after them,

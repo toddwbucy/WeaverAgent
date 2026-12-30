@@ -1,0 +1,344 @@
+//! **The stream of a replay from a page** (`weaver-admin-operator-contract`
+//! section 8.21, `weaver-types-Spec` section 4.2): what the ask names, what
+//! the enter carries of it, and the one judgment of the stream's bytes that
+//! admin makes before it takes a lock and the worker makes again before it
+//! feeds a token. An opener, the source's elected events and one seal, one
+//! JSON object on each line.
+//!
+//! Nothing read here names a file, a folder or an account.
+
+use std::collections::BTreeSet;
+
+use serde::de::{Deserializer, MapAccess, Visitor};
+use serde::{Deserialize, Serialize};
+use serde_json::value::RawValue;
+
+use crate::state_flow::decode_strict;
+
+/// The most bytes a stream holds, its newlines among them.
+pub const REPLAY_STREAM_BOUND: u64 = 64 * 1024 * 1024;
+/// The most bytes of a source's session, or of a new one, as JSON spells it.
+pub const REPLAY_SESSION_BOUND: usize = 512;
+/// The most bytes of a source's run.
+pub const REPLAY_RUN_BOUND: usize = 128;
+/// The greatest turn a cut names: a JSON number every reader holds whole.
+pub const REPLAY_TURN_MAX: u64 = (1 << 53) - 1;
+
+/// The run that is replayed, and the last turn of it that is fed.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReplaySource {
+    pub session: String,
+    pub run: String,
+    pub through: u64,
+}
+
+impl ReplaySource {
+    /// Whether each member is in the range section 8.21's table gives it.
+    pub fn in_range(&self) -> bool {
+        replay_session_in_range(&self.session)
+            && (1..=REPLAY_RUN_BOUND).contains(&self.run.len())
+            && self.run.bytes().all(|b| (0x20..0x7f).contains(&b))
+            && (1..=REPLAY_TURN_MAX).contains(&self.through)
+    }
+}
+
+/// Whether a session's name is one an ask may carry.
+pub fn replay_session_in_range(session: &str) -> bool {
+    !session.is_empty()
+        && !session.chars().any(char::is_control)
+        && serde_json::to_string(session).is_ok_and(|json| json.len() - 2 <= REPLAY_SESSION_BOUND)
+}
+
+/// **The stream the enter hands the worker**: its source, the turns it holds,
+/// and the bytes and sha256 of the sealed memfd that carries it. Present under
+/// the diagnostic binding alone, and there only for a replay from a page.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct EnterReplay {
+    pub source: ReplaySource,
+    pub turns: u64,
+    pub bytes: u64,
+    pub sha256: String,
+}
+
+/// **Where a replay stands**, `show`'s member `replay` while its run stands:
+/// the turns to feed, the turns fed whole, and the outcome once there is one.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ReplayStanding {
+    pub source: ReplaySource,
+    pub turns: u64,
+    pub done: u64,
+    pub outcome: Option<ReplayEnd>,
+}
+
+/// How a replay ended. `divergence` and `reason` are the second trace's own
+/// `replay.closed`, carried as it spells them.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", rename_all = "snake_case")]
+pub enum ReplayEnd {
+    Certified,
+    Diverged { divergence: serde_json::Value },
+    Abandoned { reason: serde_json::Value },
+    Stopped,
+}
+
+/// One event of the stream, each pair's value the raw JSON that crossed.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct StreamEvent {
+    pub run: String,
+    pub turn: Option<String>,
+    pub kind: String,
+    pub sequence: String,
+    pub pairs: Vec<(String, String)>,
+}
+
+impl StreamEvent {
+    fn pair(&self, key: &str) -> Option<&str> {
+        let found = self.pairs.iter().find(|(held, _)| held == key)?;
+        Some(&found.1)
+    }
+
+    /// A line of the prompt, which belongs to no turn.
+    fn is_prompt(&self) -> bool {
+        self.kind == "message.system" && self.turn.is_none()
+    }
+}
+
+/// A stream that judged whole.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ReplayStream {
+    pub events: Vec<StreamEvent>,
+    /// The number of turns in it.
+    pub turns: u64,
+    /// Every model its `model.measurement` lines name.
+    pub models: BTreeSet<String>,
+    /// Every size of the context its `model.output` lines name.
+    pub capacities: BTreeSet<u64>,
+}
+
+/// Why a stream is refused, by the cause the answer names.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum StreamFault {
+    /// The bytes are not UTF-8.
+    Encoding,
+    /// They are not such a stream, and why, for the operator's standard error.
+    Stream(String),
+}
+
+/// **What the opener's election must name**, each kind with the paths the
+/// replay reads of it. A member never asked for cannot be told from one the
+/// record lacks, so an election without one is refused and not guessed about.
+pub const REPLAY_ELECTION: &[(&str, &[&str])] = &[
+    ("load", &["turn_context"]),
+    ("message.system", &["role", "content"]),
+    ("model.request", &["rendered", "template", "sampling"]),
+    (
+        "model.measurement",
+        &[
+            "input_tokens",
+            "output_tokens",
+            "model",
+            "weights_hash",
+            "engine.backend",
+            "engine.build.ggml_version",
+            "engine.build.ggml_commit",
+        ],
+    ),
+    ("model.output", &["capacity"]),
+    ("flush", &["resident_before", "resident_after"]),
+    (
+        "elision",
+        &["from", "to", "resident_before", "resident_after"],
+    ),
+    ("fault", &["case"]),
+    ("recall", &["ask", "seated"]),
+    ("loop.ask", &["ask"]),
+];
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Opener {
+    session: String,
+    election: Election,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Election {
+    #[serde(rename = "all_kinds")]
+    _all_kinds: bool,
+    keys: Vec<Elected>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Elected {
+    kind: String,
+    paths: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Line {
+    envelope: Envelope,
+    pairs: Pairs,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Envelope {
+    session: String,
+    run: String,
+    #[serde(default)]
+    turn: Option<String>,
+    kind: String,
+    sequence: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct Seal {}
+
+/// The pairs in the order the line spells them, each value raw.
+struct Pairs(Vec<(String, String)>);
+
+impl<'de> Deserialize<'de> for Pairs {
+    fn deserialize<D: Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        struct Each;
+        impl<'de> Visitor<'de> for Each {
+            type Value = Pairs;
+            fn expecting(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+                f.write_str("an object of pairs")
+            }
+            fn visit_map<A: MapAccess<'de>>(self, mut map: A) -> Result<Pairs, A::Error> {
+                let mut pairs = Vec::new();
+                while let Some((key, value)) = map.next_entry::<String, Box<RawValue>>()? {
+                    pairs.push((key, String::from(Box::<str>::from(value))));
+                }
+                Ok(Pairs(pairs))
+            }
+        }
+        deserializer.deserialize_map(Each)
+    }
+}
+
+/// The number of a turn spelled `t-N`, `N` with no sign and no leading zero.
+fn turn_number(turn: &str) -> Option<u64> {
+    let number: u64 = turn.strip_prefix("t-")?.parse().ok()?;
+    (turn == format!("t-{number}")).then_some(number)
+}
+
+/// **The stream judged whole** (section 8.21): UTF-8; an opener, events and
+/// one seal with nothing after it, each a line of its own; every line under
+/// `session`; the opener's election naming what a replay reads; every event of
+/// `source.run` but the prompt's; none past the cut, and the cut's turn there.
+///
+/// It answers the models and the sizes of the context the lines name, for
+/// admin to hold to the declaration, and says nothing of whether the record
+/// can be replayed: that is the walk's input identity.
+pub fn read_replay_stream(
+    bytes: &[u8],
+    session: &str,
+    source: &ReplaySource,
+) -> Result<ReplayStream, StreamFault> {
+    let fault = |why: String| StreamFault::Stream(why);
+    let text = std::str::from_utf8(bytes).map_err(|_| StreamFault::Encoding)?;
+    let body = text
+        .strip_suffix('\n')
+        .ok_or_else(|| fault("the stream does not end with a newline".into()))?;
+    let mut lines = body.split('\n');
+    let opener: Opener = lines
+        .next()
+        .ok_or_else(|| fault("the stream holds no opener".into()))
+        .and_then(|line| {
+            decode_strict(line).map_err(|why| fault(format!("line 1 is no opener: {why}")))
+        })?;
+    if opener.session != session {
+        return Err(fault("the opener stands under another session".into()));
+    }
+    for (kind, paths) in REPLAY_ELECTION {
+        for path in *paths {
+            let elected =
+                opener.election.keys.iter().any(|entry| {
+                    entry.kind == *kind && entry.paths.iter().any(|held| held == path)
+                });
+            if !elected {
+                return Err(fault(format!(
+                    "the opener's election does not name {path} of {kind}"
+                )));
+            }
+        }
+    }
+    let seal = lines
+        .next_back()
+        .ok_or_else(|| fault("the stream holds no seal".into()))?;
+    decode_strict::<Seal>(seal).map_err(|_| fault("the last line is no seal".into()))?;
+
+    let mut read = ReplayStream {
+        events: Vec::new(),
+        turns: 0,
+        models: BTreeSet::new(),
+        capacities: BTreeSet::new(),
+    };
+    let mut turns = BTreeSet::new();
+    for (index, line) in lines.enumerate() {
+        let at = index + 2;
+        let Line { envelope, pairs } =
+            decode_strict(line).map_err(|why| fault(format!("line {at} is no event: {why}")))?;
+        if envelope.session != session {
+            return Err(fault(format!("line {at} stands under another session")));
+        }
+        let event = StreamEvent {
+            run: envelope.run,
+            turn: envelope.turn,
+            kind: envelope.kind,
+            sequence: envelope.sequence,
+            pairs: pairs.0,
+        };
+        if event.run != source.run && !event.is_prompt() {
+            return Err(fault(format!(
+                "line {at} is a {} of another run",
+                event.kind
+            )));
+        }
+        if let Some(turn) = event.turn.as_deref() {
+            let number = turn_number(turn)
+                .ok_or_else(|| fault(format!("line {at} names no turn of the form t-N")))?;
+            if number > source.through {
+                return Err(fault(format!("line {at} is past the cut")));
+            }
+            turns.insert(number);
+        }
+        match event.kind.as_str() {
+            "model.measurement" => {
+                let model = event
+                    .pair("model")
+                    .and_then(|raw| serde_json::from_str(raw).ok())
+                    .ok_or_else(|| fault(format!("line {at} names no model")))?;
+                read.models.insert(model);
+            }
+            "model.output" => {
+                let capacity = event
+                    .pair("capacity")
+                    .and_then(|raw| serde_json::from_str(raw).ok())
+                    .ok_or_else(|| fault(format!("line {at} names no size of the context")))?;
+                read.capacities.insert(capacity);
+            }
+            _ => {}
+        }
+        read.events.push(event);
+    }
+    if !turns.contains(&source.through) {
+        return Err(fault(format!(
+            "the stream holds no turn {}",
+            source.through
+        )));
+    }
+    read.turns = turns.len() as u64;
+    Ok(read)
+}
+
+#[cfg(test)]
+mod tests;

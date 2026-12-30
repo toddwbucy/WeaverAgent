@@ -99,6 +99,7 @@ fn the_boxed_payloads_cross_as_the_payloads_do() {
             wind_down_bound: None,
         })),
         constituents: Vec::new(),
+        replay: None,
     };
     let json = serde_json::to_string(&state).expect("serializes");
     assert_eq!(
@@ -786,6 +787,7 @@ fn the_cause_and_the_constituents_render_as_stated() {
         state: AgentState::Unloaded,
         load: None,
         constituents: Vec::new(),
+        replay: None,
     };
     assert_eq!(
         serde_json::to_string(&bare).unwrap(),
@@ -796,6 +798,7 @@ fn the_cause_and_the_constituents_render_as_stated() {
         state: AgentState::Unloaded,
         load: None,
         constituents: vec![4100, 4101, 4102],
+        replay: None,
     };
     assert_eq!(
         serde_json::to_string(&held).unwrap(),
@@ -1005,6 +1008,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
         acts: None,
         conversations: Vec::new(),
         land_changes: false,
+        replay: None,
     }
 }
 
@@ -1912,6 +1916,42 @@ fn a_seeding_enter_carries_its_prompt_and_no_instruction() {
     let mut bare = sample_enter_payload();
     bare.spu_instruction = None;
     assert!(!bare.well_formed(), "Serving without an instruction");
+}
+
+/// **A replay's stream rides a diagnostic enter alone**
+/// (`weaver-types-Spec` section 4.2), and is absent on the wire where there is
+/// none.
+///
+/// Perturbation: let `well_formed` read no `replay`, and the serving enter
+/// carries one.
+#[test]
+fn a_replay_rides_a_diagnostic_enter_alone() {
+    let bare = serde_json::to_value(sample_enter_payload()).unwrap();
+    assert!(bare.get("replay").is_none(), "{bare}");
+    let mut enter = sample_enter_payload();
+    enter.replay = Some(weaver_types::replay_stream::EnterReplay {
+        source: weaver_types::replay_stream::ReplaySource {
+            session: "s-1".into(),
+            run: "r-1".into(),
+            through: 3,
+        },
+        turns: 3,
+        bytes: 334,
+        sha256: "ab".repeat(32),
+    });
+    assert!(!enter.well_formed(), "a serving enter carries no replay");
+    enter.binding = weaver_types::EnterBinding::Diagnostic;
+    assert!(enter.well_formed());
+    let json = serde_json::to_value(&enter).unwrap();
+    assert_eq!(
+        json["replay"],
+        serde_json::json!({
+            "source": {"session": "s-1", "run": "r-1", "through": 3},
+            "turns": 3, "bytes": 334, "sha256": "ab".repeat(32),
+        })
+    );
+    let back: weaver_types::EnterPayload = serde_json::from_value(json).unwrap();
+    assert_eq!(back, enter);
 }
 
 /// **The laid loops ride a serving enter alone, of their shape**

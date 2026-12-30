@@ -3235,6 +3235,7 @@ impl<'a> Ports<'a> {
                                             state: weaver_types::AgentState::Active,
                                             load: Some(Box::new(self.load.clone())),
                                             constituents: Vec::new(),
+                                            replay: None,
                                         },
                                     ),
                                 });
@@ -3800,6 +3801,7 @@ impl<'a> Ports<'a> {
                                                 load: Some(Box::new(self.load.clone())),
                                                 plan: None,
                                                 constituents: Vec::new(),
+                                                replay: None,
                                             },
                                         ),
                                     });
