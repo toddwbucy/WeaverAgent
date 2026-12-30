@@ -28,6 +28,12 @@ here replaces it. Each part's code act carries its clauses into the documents of
 table, so that a document in main always says what main's code does. When the last part
 is in, this file goes.
 
+**What the building changed.** The plan put the store at `/run/store` in shell-con's
+namespace. **The store has no path there, and gets none**: a program runs as shell-con's
+account, Landlock judges no `chmod`, and so a program that could name the store could
+close it for every later load. Admin hands it over as descriptor 3
+(`weaver-shell-con-Spec` section 5).
+
 | Clause | Part | What | Destination |
 | --- | --- | --- | --- |
 | SHC-3 | 8 | What is left: what `bash` adds | the contract 8 |

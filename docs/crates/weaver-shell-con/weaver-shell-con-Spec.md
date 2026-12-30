@@ -466,7 +466,7 @@ nothing else while either runs, and reads no cancel for either.
   making, writing, cutting and removing files, and reading and making folders, beneath
   the store; and making and writing a file beneath `/run/serve`. A request's domain
   grants nothing beneath either.
-- **The store has no path in shell-con's namespace.** Admin hands it over as descriptor
+- **The store has no path in shell-con's namespace, and must not get one.** Admin hands it over as descriptor
   3, a detached copy of the folder. Landlock judges no `chmod`, `utime` or `stat`, and a
   program runs as shell-con's account, so under a path a program could close the store
   for every later load. It has no name to call the store by: `/proc` would name the held
@@ -785,6 +785,10 @@ in the folder.
 does not read, parse or have its SHA, it removes nothing. Where no list goes it reads
 nothing, so what a save cut short left stays until a list goes or the store is full. Past
 its time it stops.
+
+**What a save costs** (measured on 2026-12-30, 100,000 files of 4 KB, btrfs, warm): 11.8
+s the first time, 1.5 s where 100 files changed and 1.4 s where none did. The floor is
+the reading of every file.
 
 **A failure** is one of `store_full`, `store_failed`, `list_missing`, `list_damaged`,
 `folder_full` and `time_out`, with a detail in printable ASCII of at most 300 bytes. The
