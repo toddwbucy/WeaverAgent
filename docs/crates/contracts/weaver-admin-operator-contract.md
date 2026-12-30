@@ -4003,6 +4003,7 @@ program's travel in `ran` at exit 1:
 | the same, `go_on` | `go_on` asks what this program does not do yet. `stderr` names the member | asks for the replay alone |
 | `AgentRunning` | a run stands | asks the person first, unloads, and asks again |
 | `InvocationInFlight` | another command holds the agent | asks again once it ends |
+| `ConfigInvalid` naming `spu-instruction.consults` | the declaration names a further model, and an agent that has one is not replayed yet. No model was loaded | says so, and offers no replay for this agent |
 | a load's refusal | as section 5 has it | shows it |
 
 **The grant.** Version 13's list is version 11's twenty-three and `replay`. An
