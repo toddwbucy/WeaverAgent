@@ -2719,7 +2719,7 @@ chartered at section 3.2 of the charter and is the floor's:
 | `result` | `content` |
 | `refused` | `reason` |
 | `errored` | `detail` |
-| `killed` | `partial`, a string or `null`, and `by`: `clock`, `cancel`, `unload`, `flow_failure` or `fault` |
+| `killed` | `partial`, a string or `null`, and `by`: `clock`, `cancel`, `unload`, `flow_failure`, `fault` or `memory` |
 
 Both carry `exchange` beside these where the call was sent (above, `exchange`), once a
 build writes it.
@@ -2733,8 +2733,6 @@ handed it on, `id`, `count`, `digest`, `files`, `left_out` and `unread`
 channel `tool`, of the origin `tool`**, and a serving record holds no content of it.
 **It crosses the tee under no election**, and no filter rule names it
 (`weaver-types-Spec` section 2.1), so no state holds it. The model is given none of it.
-
-**Specified, not yet built:** `by` gains `memory` (`weaver-shell-con-amendment` SHC-7).
 
 The coordinator loop renders both. A typed variant in this one's place would change no
 byte of the record, and section 12 holds it.

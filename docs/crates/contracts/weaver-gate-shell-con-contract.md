@@ -202,7 +202,7 @@ The speaker of each kind is its meaning:
 | `result` | the program, or the write | it ran to its end, and the account is its own |
 | `refused` | shell-con | nothing ran and nothing was written |
 | `errored` | shell-con's machinery, or the gate for its own words (section 7) | nothing ran, because a step before the program failed, or nothing was written. **The one exception is the gate's `shell_con_lost`**: the call's outcome is indeterminate, since the program may have run part way or the write may have landed |
-| `killed` | the clock, the cancel or the unload | the program or the write was ended before its own end |
+| `killed` | the clock, the cancel, the unload or the limit on memory | the program or the write was ended before its own end, or a process of the program was killed for memory |
 
 **`result`, for `run_python`:**
 
@@ -252,15 +252,28 @@ shell-con's machinery failed, and nothing ran or nothing was written. The words:
 
 | Word | When |
 | --- | --- |
-| `cgroup_failed` | the request's child could not be moved into the request's cgroup |
+| `cgroup_failed` | the request's child could not be moved into the request's cgroup, or the request cgroup's `memory.events` did not read before the program |
 | `layer_failed` | a layer of section 8 could not be applied in the request's child |
 | `start_failed` | the code's file could not be made, or the interpreter could not be started |
 | `write_failed` | a `write_file` met an I/O failure other than a full folder; the temporary is removed and the path stands as it was |
 
-**`killed`:** `{"killed":{"id":"...","by":"clock"|"cancel"|"unload","stdout":"...","stderr":"...","stdout_dropped":0,"stderr_dropped":0,"wall_ms":30004}}`.
+**`killed`:** `{"killed":{"id":"...","by":"clock"|"cancel"|"unload"|"memory","stdout":"...","stderr":"...","stdout_dropped":0,"stderr_dropped":0,"wall_ms":30004}}`.
 What the program wrote before the kill rides with it, carried and bounded as a
 result's is, and it is never a result. `by` names the end: the caller's clock, the
-gate's cancel, or the unload's interrupt (section 5).
+gate's cancel, the unload's interrupt (section 5), or the limit on memory.
+
+**`memory` says that a process of the program was killed for passing the limit on its
+memory** (section 4). shell-con reads `oom_kill` in the request cgroup's `memory.events`
+before the program starts and again once the cgroup is empty, and a count that grew is
+`memory`, whether the program was ended by that kill or went on and exited by itself,
+a child of it having been the one killed. **A word shell-con acted on first stands**:
+where the clock, a cancel or the unload ended the program, the answer says so, though
+memory was passed before it. `memory` stands only over an exit or a signal of the
+program's own. The kernel counts there every kill for memory of a process of the
+request's cgroup, the machine's own shortage among them. No cancel line carries the
+word. Where the count does not read after the program, shell-con exits with the request
+unanswered, as where it cannot contain it: a count that does not read is never a count
+of none.
 
 **Both pipes are drained while the program runs.** shell-con keeps the first bytes of
 stdout and the last bytes of stderr, each up to the number below, an error's last line
@@ -394,6 +407,7 @@ together, 180 by default (`weaver-types-Spec` section 2).
 | Request line | 66,560 bytes | fixed | one request line, its newline excluded: the 65,536 bytes of the gate's message and 1,024 for this seam's own members | shell-con's read |
 | Clock | 240 s maximum | 1 s to 3600 s | `timeout_ms`'s largest value | shell-con's kill of the request's cgroup |
 | Containment | 30 s | fixed | a call's ending past its clock: shell-con's kill to an empty request cgroup and two empty temporary mounts within 15 s, and at a loss the gate's kill to an empty shell-con cgroup within 10 s; the comparison's 10 s stand beside it, so the call's deadline is the clock plus 40 s (section 5) | `cgroup.events` |
+| Memory | 8 GiB | 1 GiB to 128 GiB, and at least the folder's bytes, `/tmp`'s, `/dev/shm`'s and 1 GiB together | what shell-con and its programs hold in memory together, a request's 256 MiB less, neither with any swap | `memory.max` and `memory.swap.max` of shell-con's cgroup and of the request's, `memory.oom.group` of the request's |
 | Address space | 4 GiB | 256 MiB to 64 GiB | each process of a request, soft and hard alike | `RLIMIT_AS` |
 | Processes | 1024 | 16 to 4096 | every process and thread of shell-con's uid at once | `RLIMIT_NPROC`, soft and hard alike |
 | Open files | 1024 | 64 to 65536 | each process's descriptors | `RLIMIT_NOFILE` |
@@ -420,8 +434,8 @@ the count is the request's, plus shell-con's own threads. The kernel counts ever
 thread as a process here, so a request of many threads meets the bound sooner than its
 process count says.
 
-**What `RLIMIT_AS` does not cover.** It is the one memory bound in this act, and it is
-weaker than it reads:
+**What `RLIMIT_AS` does not cover.** It bounds each process of a request, and the
+limit on memory above bounds them together. By itself it is weaker than it reads:
 
 - **It counts address space reserved, not memory used.** A thread reserves its stack,
   and the C library reserves an arena of 64 MiB for a thread that allocates. Sixteen
@@ -434,13 +448,17 @@ weaker than it reads:
   more, not ended. **shell-con's clock is the end of a hung request**: it kills the
   request's cgroup at the caller's timeout whatever the program is doing.
 - **It is for each process, not for the request.** 1024 processes at 4 GiB each are 4
-  TiB of address space. The process bound limits the count, and nothing in this act
-  limits the sum.
-- **It does not count the pages of a tmpfs** (the private `/tmp` and `/dev/shm`, which
-  and the folder, which their `size=` bounds instead), or the kernel's own memory.
-- A cgroup `memory.max` would bound all of these together. It needs a memory controller
-  delegated to shell-con's cgroups, which this act does not elect (the planning seat's
-  answer of 2026-12-19). It is an open question (section 10).
+  TiB of address space. The process bound limits the count, and the limit on memory
+  holds the sum.
+- **It does not count the pages of a tmpfs** (the private `/tmp` and `/dev/shm`, and the
+  folder, which their `size=` bounds), or the kernel's own memory. The limit on memory
+  counts both.
+
+**The limit on memory is the cgroup's** (`weaver-shell-con-amendment` SHC-7,
+`weaver-admin-Spec` section 6.1). The pages of the folder and of the two temporaries
+count against it and stay counted after the program that wrote them has ended, which is
+why the declared number holds all three full and 1 GiB beside them. A request that
+passes its own limit is ended whole, shell-con standing, and the next call is served.
 
 **Where the machine runs out of memory anyway, the request goes first.** The request's
 child inherits shell-con's `oom_score_adj` of 1000 (section 8.2), so the kernel's
@@ -455,7 +473,8 @@ then shell-con's one answer line, then shell-con's close.
 
 - **The cancel** is `{"cancel":{"id":"...","by":"cancel"|"unload"}}`. For a
   `run_python` it brings the clock forward: shell-con kills the request's cgroup at
-  once, as at the clock, and answers `killed` with the `by` the cancel named. `unload`
+  once, as at the clock, and answers `killed` with the `by` the cancel named, which is
+  `cancel` or `unload` and never `memory`. `unload`
   is the unload's interrupt (`weaver-gate-Spec` section 8, `ToolInterrupt`), so the
   record reads the call as never finished and re-runnable at the reload.
 - **A cancel that crosses the answer is dropped.** The first end wins: an answer
@@ -622,7 +641,9 @@ and a request's domain what its one config needs.
    child from `serve/` into `request/`. `request/cgroup.kill` is shell-con's account's
    and the agent's group's, so shell-con and the gate can each write it. shell-con's
    own `cgroup.kill` is root's and the agent's group's, so the gate can end shell-con
-   whole (section 7). The layout is `weaver-admin-Spec` section 6.1's, in R2.
+   whole (section 7). The layout is `weaver-admin-Spec` section 6.1's, in R2. Admin
+   then limits the memory of shell-con's cgroup and of `request/` (section 4), its start
+   step having stepped out of the scope first.
 2. **The mount namespace.** Admin takes a detached copy of the store and of `shell-con/`
    in the run directory by `open_tree`, before anything is mounted over them and before
    the unshare, since `open_tree` clones only a mount of the caller's own namespace. It
@@ -675,7 +696,7 @@ Before it binds, shell-con checks and refuses to stand where any fails:
   assumed.
 - Its permitted, effective, inheritable, ambient and bounding capability sets are
   empty, and its secure bits are those of step 3.
-- It is in `serve/`, and `request/` is empty.
+- It is in `serve/`, `request/` is empty, and `request/memory.events` reads.
 
 It sets its own `oom_score_adj` to 1000, before its domain. A raise needs no privilege,
 and each request's child inherits the value, so the child writes nothing beneath
@@ -697,7 +718,9 @@ every right a request's does**, and beyond them only what shell-con itself serve
 - beneath the store: making and listing folders, and making, reading, writing, cutting,
   renaming and removing files;
 - write on `request/cgroup.procs` and `request/cgroup.kill`, and read on
-  `request/cgroup.events`, which the request's child and shell-con use (section 8.3);
+  `request/cgroup.events`, which the request's child and shell-con use (section 8.3).
+  `request/memory.events` is opened before the domain and read through that descriptor,
+  so the domain grants nothing for it;
 - TCP bind and connect handled with no port granted, and signal and abstract-socket
   scoping, as a request's are.
 
@@ -850,11 +873,9 @@ sides.
 
 ## 10. Open questions
 
-- **A memory controller.** A cgroup `memory.max` and `pids.max` on shell-con's
-  cgroups would bound a request's sum, which `RLIMIT_AS` and `RLIMIT_NPROC` do not
-  (section 4). Electing it means enabling the controllers on a delegated subtree, which
-  meets the shell's own `pids` question (`weaver-gate-Spec` section 8.1).
-  **Answered** by `weaver-shell-con-amendment` SHC-7, which is not yet built.
+- **A memory controller.** **Answered** for memory by `weaver-shell-con-amendment`
+  SHC-7 (section 4). A `pids.max` on shell-con's cgroups is not elected: it meets the
+  shell's own `pids` question (`weaver-gate-Spec` section 8.1).
 - **The folder across loads.** **Answered** (`weaver-shell-con-Spec` section 12): it
   lives in memory, is saved with each save point, and comes back with it.
 
@@ -881,7 +902,7 @@ sides.
 | R1 | no line in 10 s | gate | R4, `request_late` |
 | R1 | a `write_file` that passes its judgments | gate | the write, then R4 with its `result`, `refused` `folder_full` or `path_refused`, `errored` `write_failed`, or `killed` `clock` before its rename |
 | R1 | a `run_python` that passes its judgments | gate | R2, or R4 `errored` where a step of section 8.3 fails |
-| R2 | the program exits | the program | R3, then R4 `result` |
+| R2 | the program exits | the program | R3, then R4 `result`, or `killed` `memory` where the count of kills for memory grew |
 | R2 | the clock | shell-con | R3, then R4 `killed` `clock` |
 | R2 | a cancel line | gate | R3, then R4 `killed` with its `by` |
 | R1 | a `lay` or a `save` | gate | R4, `laid`, `saved` or `errored` |

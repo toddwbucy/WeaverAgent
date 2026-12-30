@@ -1016,6 +1016,7 @@ naming the key:
 | `folder-bytes` | 4294967296 (4 GiB) | 67108864 to 68719476736 |
 | `folder-files` | 100000 | 1000 to 1000000 |
 | `store-bytes` | 17179869184 (16 GiB) | 67108864 to 1099511627776 |
+| `memory-bytes` | 8589934592 (8 GiB) | 1073741824 to 137438953472 |
 
 | Key of `[shell-con.python]` | Default | Range |
 | --- | --- | --- |
@@ -1026,6 +1027,11 @@ naming the key:
 
 **`store-bytes` is at least `folder-bytes`**, each as resolved: a declaration whose
 store is smaller than its folder refuses `BadValue` naming `shell-con.store-bytes`.
+**`memory-bytes` is at least `folder-bytes`, `tmp-bytes`, `shm-bytes` and 1 GiB
+together**, each as resolved, since the pages of the three count against it and stay
+counted after a program has ended: a smaller one refuses `BadValue` naming
+`shell-con.memory-bytes`. So the low end of its range parses at no value of the other
+three.
 
 A value of the second table refuses naming `shell-con.python.<key>`. **Each of its four
 keys in `[shell-con]` refuses as an unknown field**, `UnknownField` naming
@@ -2404,7 +2410,9 @@ pub enum KillCause {
     Clock,
     Cancel,
     Unload,
+    FlowFailure,
     Fault,
+    Memory,
 }
 ```
 
@@ -2441,7 +2449,10 @@ which the coordinator loop closes in its own word, its outcome indeterminate and
 re-run automatically, the shell possibly still running or done, unlike an unload's
 interrupted call, which is re-runnable (`weaver-admin-Spec` section 3, the organ-death
 table; `weaver-coordinator-gate-contract` section 5). A new variant an older record
-cannot hold, it needs no optional-at-read rule.
+cannot hold, it needs no optional-at-read rule. **`Memory` joined them with
+shell-con's limit on memory**, `by: memory`: a process of the program was killed for
+passing it. shell-con's answer alone says it, and no cancel or interrupt names it
+(`weaver-gate-shell-con-contract` section 3).
 
 **The two definitions are owed to the charter and no act has carried them.**
 `weaver-types-PRD` section 2.3 admits a wire definition when a contract draws

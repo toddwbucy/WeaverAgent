@@ -467,7 +467,9 @@ With `--shell-con`, the account `weaver-<name>-shellcon` is laid after the membe
 the member's is. Once the territory stands, `<territory>/shell-con/`, the store, is laid
 shell-con's and 0700. **The folder the programs work in lives in memory**, at `/run/work`
 in shell-con's own namespace, bounded by `[shell-con]`'s `folder-bytes` and
-`folder-files`; a load whose mount of it is refused refuses. The store is bounded by
+`folder-files`; a load whose mount of it is refused refuses. shell-con and its programs
+together hold at most `[shell-con]`'s `memory-bytes`, 8 GiB where it is silent, the
+folder's pages among them. The store is bounded by
 `store-bytes`, which shell-con counts. **A store that holds anything beside `files/` and
 `lists/` refuses the load**, naming the entry: an earlier build kept the folder there, so
 take the agent down by section 7 and make it again. At `--apply`, once the territory

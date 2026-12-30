@@ -361,7 +361,7 @@ the load (`weaver-admin-Spec` section 6, item 4).
 | 2 | the Landlock ABI, by `landlock_create_ruleset` with the version flag, is 9 or later | `landlock_abi` |
 | 3 | `/proc/self/status`: `CapInh`, `CapPrm`, `CapEff`, `CapBnd` and `CapAmb` are each zero | `capabilities` |
 | 4 | `PR_GET_SECUREBITS` reads `SECBIT_NOROOT`, `SECBIT_NO_CAP_AMBIENT_RAISE` and the three locks set, and `SECBIT_KEEP_CAPS` clear | `secure_bits` |
-| 5 | `/proc/self/cgroup`'s unified line names a path ending `/shell-con/serve`; the parent `shell-con/` and its `request/` open `O_DIRECTORY` beneath `/sys/fs/cgroup`, each judged `cgroup2` by `fstatfs`; `request/cgroup.events` reads `populated 0` | `cgroup` |
+| 5 | `/proc/self/cgroup`'s unified line names a path ending `/shell-con/serve`; the parent `shell-con/` and its `request/` open `O_DIRECTORY` beneath `/sys/fs/cgroup`, each judged `cgroup2` by `fstatfs`; `request/cgroup.events` reads `populated 0`; `request/memory.events` opens and its `oom_kill` line reads | `cgroup` |
 | 6 | `/proc/self/oom_score_adj` takes `1000` | `oom_score` |
 | 7 | only where the vector holds `run_python`'s config: the manifest reads whole; the tree's root is a directory, root's, `0755`, and `bin` and `bin/python3.10` match their rows (section 3); the closure file and every row of it open with no link followed at the last component, each judged as section 3 says | `closure` |
 | 8 | `/run/work`, `/tmp`, `/dev/shm`, `/run/serve`, `/dev/null` and `/dev/urandom` open, each the kind it must be | `folder` |
@@ -386,7 +386,7 @@ is a line out of shape:
 | `landlock_abi` | the kernel's Landlock is below ABI 9 | `BoundaryUnverified` | the Landlock check, with the ABI read |
 | `capabilities` | a capability set is not empty | `BoundaryUnverified` | the capability check |
 | `secure_bits` | the secure bits are not those of contract section 8.1 | `BoundaryUnverified` | the secure-bits check |
-| `cgroup` | shell-con is not in `serve/`, or `request/` is not empty | `BoundaryUnverified` | the cgroup check |
+| `cgroup` | shell-con is not in `serve/`, `request/` is not empty, or its `memory.events` does not read | `BoundaryUnverified` | the cgroup check |
 | `oom_score` | `oom_score_adj` would not take 1000 | `BoundaryUnverified` | the shortage standing |
 | `closure` | the interpreter's tree, manifest or closure is out of shape | `BoundaryUnverified` | the interpreter's install |
 | `folder` | a folder of the namespace is missing or of the wrong kind | `BoundaryUnverified` | shell-con's namespace |
@@ -493,6 +493,10 @@ read by the start's domain, the request's domain and the spawn. Outside it and t
 tree's check (`src/tree.rs`) no code of the crate names Python, and a test reads the
 sources for that.
 
+**Before step 1** the count of kills for memory is read: `oom_kill` of
+`request/memory.events`, through the descriptor the start opened. Where it does not
+read, the answer is `errored` `cgroup_failed` and nothing is written or spawned.
+
 1. The code is written to `/tmp/.weaver-request.py`, `openat` beneath `/tmp`'s
    descriptor with `O_CREAT|O_EXCL|O_NOFOLLOW`, mode `0600`. A name that stands, or a
    write that fails, answers `errored` `start_failed` (contract section 2.1).
@@ -558,7 +562,10 @@ sources for that.
 6. **The answer**: the leader's own exit is `result` with `exit`, or with `signal` where
    a signal of its own ended it (`WIFSIGNALED` with no kill of shell-con's before it);
    the clock is `killed` `clock`; a cancel is `killed` with its `by`; the gate's close
-   gets no answer. `wall_ms` is the spawn to the leader's end, in whole milliseconds.
+   gets no answer. **In the first case alone the count is read again**, `request/` being
+   empty by then, and a count that grew answers `killed` `memory` in place of the
+   `result` (contract section 3); a count that does not read there exits 1 with the
+   request unanswered, as step 5 does. `wall_ms` is the spawn to the leader's end, in whole milliseconds.
 
 **A cancel line** (contract section 5) is read in R2 only. One naming the request's
 `id` and a `by` of `cancel` or `unload` brings the clock forward; any other line, a
@@ -707,6 +714,7 @@ need the real namespace or the dropped credentials (steps 3, 4 and 8 of section 
 | A cancel of a `write_file` changes nothing | an instrument: the cancel sent with the request | the bytes after a write's line judged |
 | No answer before the request's cgroup is empty (I2) | an instrument: a program that forks a sleeper and exits; the answer arrives after `populated 0` | the kill dropped |
 | The clock, the cancel and `SIGTERM` end the request `killed` with the right `by` | instruments | each end's kill dropped |
+| A program past its memory, or whose child was, answers `killed` `memory`, the clock's word standing where it ended the program, and the next call is served | instruments, with a small limit on the scratch `request/`; the suite enables memory in its scope | the count not compared; compared against nothing; read only after a signal; allowed to replace the clock's word |
 | A request cannot leave `request/` or reach `/run/serve`, `/proc` or the cgroup filesystem | instruments: the request tries each | the Landlock step dropped |
 | No network socket; `AF_UNIX` works; no namespace | instruments: `socket(AF_INET)`, `socketpair(AF_UNIX)`, `unshare`; and the filter's program walked call by call in a plain test | the filter dropped |
 | A remount of `/run/work` with execute is refused, with the filter and without it (contract section 8.3) | the live session (R3.9), since only the real namespace has the mount | - |
