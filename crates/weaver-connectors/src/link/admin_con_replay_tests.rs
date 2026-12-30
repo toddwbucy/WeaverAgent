@@ -227,8 +227,40 @@ async fn a_stream_crosses_in_parts() {
     assert!(sent.into_iter().flat_map(|(_, b)| b).eq(bytes));
 }
 
-/// **An ask is refused before any part**: a member out of its range, playing
-/// on, a second replay, and the line asked in a `verb` frame; and no part of a
+/// **Playing on crosses as it was sent**, a word that is not built among it:
+/// what `go_on` holds is the root program's to judge. Its refusal comes back
+/// untouched.
+///
+/// Perturbations: refuse every object; send the service `null`.
+#[tokio::test]
+async fn what_go_on_holds_reaches_the_service() {
+    let (rig, mut link) = Rig::up(13, &lines(), Waits::default()).await;
+    let refusal = json!({"kind": "replay_refused", "cause": "go_on"});
+    rig.service
+        .fake
+        .with(|s| s.replay_answer = (1, refusal.clone()));
+    let go_on = json!({
+        "tools": "on",
+        "change": {"at": 3, "what": "message", "from_sha256": null},
+        "state": {"save_point": "c".repeat(64), "bytes": 4, "sha256": "d".repeat(64)},
+    });
+    let mut ask = named(b"two streams");
+    ask.go_on = go_on.clone();
+    link.ask(1, &ask).await;
+    link.held(1, 0).await;
+    link.part(1, 1, b"two streams").await;
+    link.held(1, 1).await;
+    assert_eq!(link.outcome(1).await.answer, Some(refusal));
+    assert_eq!(
+        rig.service
+            .fake
+            .with(|s| s.replays[0].get("go_on").cloned()),
+        Some(go_on)
+    );
+}
+
+/// **An ask is refused before any part**: a member out of its range, a `go_on`
+/// of another kind, a second replay, and the line asked in a `verb` frame; and no part of a
 /// refused ask is answered.
 ///
 /// Perturbations: judge no member, or hold no permit.
@@ -249,7 +281,7 @@ async fn an_ask_is_judged_before_any_part() {
         ("source.through", |n| n.source.through = 1 << 53),
         ("session", |n| n.session = "a\nb".into()),
         ("session", |n| n.session = n.source.session.clone()),
-        ("go_on", |n| n.go_on = json!({"tools": "off"})),
+        ("go_on", |n| n.go_on = json!("off")),
         ("bytes", |n| n.bytes = 0),
         ("bytes", |n| n.bytes = 64 * 1024 * 1024 + 1),
         ("sha256", |n| n.sha256 = "A".repeat(64)),
@@ -296,8 +328,10 @@ async fn an_ask_is_judged_before_any_part() {
 async fn a_replay_needs_its_line_and_its_version() {
     for (speaks, grants, states) in [(13, vec!["show"], true), (11, lines(), false)] {
         let (rig, mut link) = Rig::up(speaks, &grants, Waits::default()).await;
-        let stated = link.capabilities.contains(&capability::REPLAY.to_owned());
-        assert_eq!(stated, states, "{:?}", link.capabilities);
+        for word in [capability::REPLAY, capability::PLAY_ON] {
+            let stated = link.capabilities.contains(&word.to_owned());
+            assert_eq!(stated, states, "{word}: {:?}", link.capabilities);
+        }
         link.ask(1, &named(b"x")).await;
         assert_eq!(link.fault(1).await.kind, VerbFault::OUTSIDE_CEILING);
         assert_eq!(rig.asks(), 0);
