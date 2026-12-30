@@ -4151,7 +4151,7 @@ fn a_restore_gives_up_the_unsaved_turns_and_no_later_ones() {
             .into_iter()
             .max_by_key(|line| line.ordinal)
     };
-    let lands = || lands_changes(&config, latest().as_ref()).unwrap();
+    let lands = || lands_changes(&config, &[], latest().as_ref()).unwrap();
     assert!(!lands(), "nothing stands");
     publish_from_room(&config, &agent, &[]).unwrap();
     std::fs::write(room.join("changes-3"), b"").unwrap();
