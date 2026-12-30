@@ -340,7 +340,7 @@ refuses, watched to fail when the check is removed.
 rule, and the rule is strict**, on the operator's rulings of 2026-10-03 on #50, which
 revise the ruling of 2026-10-02 that WeaverWeb carries no sudo. The operator is assumed
 to hold sudo and starts the agent as root so that its permissions can be established:
-its user, its runtime directory, its sink. Where WeaverWeb's admin-con asks the
+its user, its runtime directory, its sink. Where admin-con asks the
 lifecycle for the operator, the service runs it through a rule the operator installs as
 the box's own boundary, which names the weaver-admin account, names the exact
 `weaver-admin <verb> <agent>` command lines for this agent, and allows no caller-chosen
@@ -2935,9 +2935,9 @@ only" and gate-con "is not started, enrolled or tested at pairing. It is created
 install, with its config.", two root lines enroll the box's gate-con for the agent. The
 console asks them through the service after a loop lands
 (`weaver-admin-operator-contract` section 8.11).
-- **They run Weaver Web's box commands**, `gate-con request` and `gate-con adopt` (Weaver
-  Web's Spec section 8.2), and this crate makes no key of its own (the planning seat's
-  decision of 2026-11-30).
+- **They run gate-con's own commands**, `gate-con request` and `gate-con adopt`
+  (`weaver-connectors-PRD` section 2), and this crate makes no key of its own (the
+  planning seat's decision of 2026-11-30).
 - **They read three keys of the agent's root** (section 9): `gate-con-binary`,
   `gate-con-config` and `gate-con-key`. The first is the command's binary, judged as the
   organ binaries are, root-owned and written by root alone, every folder above it
@@ -3023,7 +3023,7 @@ standard input. In order:
    `gate-con request --key-file <gate-con-key> --group root`. It must be root
    today, for one reason: the key is root's file in a folder that root alone writes, and
    gate-con's account, which reads it by its group, must not be able to replace it.
-   The command makes the key into a new file of root's group at mode 0640, before the
+   gate-con's command makes the key into a new file of root's group at mode 0640, before the
    first key byte is written, and prints one `request` line. **Admin then gives the key
    to gate-con's group**, so the program that also opens the network needs no right to
    change a file's owner. A key that cannot be given refuses as below. Any other end
@@ -7025,8 +7025,7 @@ The domains are these and no more.
 | `weaver_gatecon_t` | gate-con |
 | `weaver_pairing_t` | the pairing |
 
-The last three are the connectors' and the pairing's, which are Weaver Web's programs
-today.
+The last three are the connectors' and the pairing's (`weaver-connectors-PRD`).
 
 ### 12.2 The types
 

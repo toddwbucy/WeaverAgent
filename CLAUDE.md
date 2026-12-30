@@ -21,8 +21,10 @@ process or a network boundary, never linked:
 - `toddwbucy/WeaverWeb`, the fleet: it connects to many agents and manages them,
   orchestrating the primitives this repository exposes. Its connectors (gate-con and
   admin-con) run beside the agents as their own service users, one of each per box (the
-  operator's rulings of 2026-11-26). They are WeaverWeb's and never this repository's,
-  and they start under the operator's provisioning, never under admin. Gate-con reaches
+  operator's rulings of 2026-11-26). Their code stands here since the operator's
+  approval of 2026-12-29, the one exception to the rule below, and they are no part of
+  the agent: they still run as their own service users, start under the operator's
+  provisioning, and are never started by admin. Gate-con reaches
   each agent's gate socket. Admin-con asks the `weaver-admin` service on its socket and
   reads the trace on the service's feed; the service, under the box's `weaver-admin`
   account, runs admin's fixed command lines through each agent's strict sudo rule. The

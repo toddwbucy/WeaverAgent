@@ -22,7 +22,7 @@ Standard library alone, sharing no type with the service.
   load them. A row that writes a run through root's intake names its own name of no
   agent (`ct-i01`, ...), which the contract opens as it opens any name (section 8.5.3).
 - **A loaded row stands its agent up by the repository's own verbs** (`Agent`), as
-  Weaver Web's connector would: on a control connection as the connector, it lays the
+  admin-con would: on a control connection as the connector, it lays the
   echo loop the bundle carries by `install_loop` (section 8.9), then asks `load`,
   `unload`, `force-unload` and `show` as verbs (section 8.4). Each answer is noted in
   the fixture, so a load that refuses names what it needed.

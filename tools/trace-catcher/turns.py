@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""The turn driver: one turn through a loaded agent's gate, as Weaver Web's gate-con,
+"""The turn driver: one turn through a loaded agent's gate, as gate-con,
 per `weaver-gate-world-contract` sections 1 and 2.
 
 Standard library alone, sharing no type with the gate.

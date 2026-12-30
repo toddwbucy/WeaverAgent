@@ -17,7 +17,8 @@ follow merged Specs, and where code and a Spec disagree the change decides which
 wrong and fixes it in the same PR. `CLAUDE.md` carries the rest and is the fuller guide.
 
 The analytical tools and the web frontend live in sibling repositories
-(`toddwbucy/WeaverAnalysis`, `toddwbucy/WeaverWeb`) and never link a crate here.
+(`toddwbucy/WeaverAnalysis`, `toddwbucy/WeaverWeb`) and never link a crate
+here but `weaver-link` and `weaver-connectors`, which WeaverWeb links.
 
 ## Build, Test, and Development Commands
 
