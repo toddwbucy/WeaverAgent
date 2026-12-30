@@ -4622,7 +4622,11 @@ fn classify_not_ready(
             format!("refused its start: {reason}")
         }
         Ok(_) => "answered something else than its readiness".into(),
-        Err(ChannelFault::Undecodable) => "sent a frame that is no answer of its seam".into(),
+        // A frame past the seam's bound came all the same, so its time did
+        // not run out, whatever the seam gives after it.
+        Err(ChannelFault::Undecodable | ChannelFault::Truncated { .. }) => {
+            "sent a frame that is no answer of its seam".into()
+        }
         Err(_) if late => "not ready in its time".into(),
         Err(_) => "channel closed before it was ready".into(),
     }
