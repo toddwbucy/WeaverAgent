@@ -1385,7 +1385,7 @@ fn a_failed_forks_line_is_written_best_effort() {
         grant: "/no-grant-here".into(),
     };
     let (mut recorded, _spare, _sink) = entered_run(None);
-    let (mut failing, _spare_too, _sink_too) = entered_run(None);
+    let (mut failing, _spare_too, sink_too) = entered_run(None);
     let mut said = Vec::new();
     let mut limit = nix::libc::rlimit {
         rlim_cur: 0,
@@ -1437,6 +1437,18 @@ fn a_failed_forks_line_is_written_best_effort() {
         "a write that fails"
     );
     assert!(recorded.loop_arm.is_none() && failing.loop_arm.is_none());
+    // The record has the reason, whatever the writer did (#995).
+    let faults = turnless_faults(failing, &sink_too.0);
+    let [(case, account)] = &faults[..] else {
+        panic!("one fault, not {faults:?}")
+    };
+    assert_eq!(case, "loop_not_started");
+    assert!(
+        account["reason"]
+            .as_str()
+            .is_some_and(|reason| reason.starts_with("the loop's pair: ")),
+        "{account}"
+    );
 }
 
 /// **A line to a run holding no loop is refused before the seat**, per
