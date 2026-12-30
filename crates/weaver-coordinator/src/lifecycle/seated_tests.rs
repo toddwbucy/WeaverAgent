@@ -548,6 +548,7 @@ pub(super) fn enter_over(seating: Seating<'_>) -> Entered {
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {

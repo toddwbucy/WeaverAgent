@@ -139,6 +139,7 @@ fn cards_needed(config: &AgentConfig) -> Option<u32> {
     let spu = &config.spu_instruction;
     std::iter::once(&spu.decoder.model_binding)
         .chain(spu.classify.iter().map(|classify| &classify.model_binding))
+        .chain(spu.consults.values().map(|consult| &consult.model_binding))
         .flat_map(|binding| &binding.devices)
         .map(|device| device.0.saturating_add(1))
         .max()

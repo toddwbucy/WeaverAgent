@@ -368,6 +368,7 @@ fn refused_enter_leaves_the_state_at_before_enter() {
                         column_permission: false,
                         tunable_values: sampling_defaults(),
                     },
+                    consults: std::collections::BTreeMap::new(),
                 }),
                 binding: weaver_types::EnterBinding::Serving {
                     gate_instruction: weaver_types::GateInstruction {
@@ -662,6 +663,7 @@ fn serving_enter(session: &str, bounds: (Option<u64>, Option<u64>)) -> Lifecycle
                     column_permission: false,
                     tunable_values: sampling_defaults(),
                 },
+                consults: std::collections::BTreeMap::new(),
             }),
             binding: weaver_types::EnterBinding::Serving {
                 gate_instruction: weaver_types::GateInstruction {

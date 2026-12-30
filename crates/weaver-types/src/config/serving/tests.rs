@@ -966,3 +966,37 @@ fn the_runner_clock_ceiling_is_derived_from_the_table() {
     }
     assert!(std::panic::catch_unwind(|| crate::runner_bound("clock-max")).is_err());
 }
+
+#[test]
+fn the_serving_grammar_judges_a_consult_as_the_declaration_parse_does() {
+    let consult = |name: &str, device: u32| {
+        let at = format!("spu-instruction.consults.{name}");
+        format!(
+            "{at}.model-binding.artifact = \"x.gguf\"\n\
+             {at}.model-binding.devices = [{device}]\n\
+             {at}.model-binding.sha256 = \"{}\"\n\
+             {at}.model-binding.file-type = \"q8_0\"\n\
+             {at}.tunable-values = {{ temperature = 0.5, top-k = 20, top-p = 0.9, \
+             repetition-penalty = 1.1, repetition-window = 64, seed = 7 }}\n",
+            "a".repeat(64)
+        )
+    };
+    let with = |consults: String| format!("{consults}{}", full());
+    let parsed = parse_serving_declaration(&with(consult("second", 7))).expect("parses");
+    assert_eq!(parsed.agent().spu_instruction.consults.len(), 1);
+    // The judgment of the source and the judgment of the parsed section.
+    for (source, field) in [
+        (with(consult("Second", 7)), "spu-instruction.consults"),
+        (
+            // The decoder of this input is no GGUF by its name.
+            with(consult("second", 1)),
+            "spu-instruction.consults.second.model-binding.devices",
+        ),
+    ] {
+        let refused = parse_serving_draft(&source).expect_err(field);
+        assert_eq!(
+            (refused.kind, refused.field.map(|field| field.0)),
+            (ConfigErrorKind::BadValue, Some(field.to_string()))
+        );
+    }
+}

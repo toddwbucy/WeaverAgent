@@ -975,6 +975,7 @@ fn sample_enter_payload() -> weaver_types::EnterPayload {
                 column_permission: false,
                 tunable_values: Default::default(),
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {

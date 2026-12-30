@@ -5672,6 +5672,7 @@ pub(crate) fn admitted_instruction(
     weaver_types::SpuInstruction {
         decoder: instruction.decoder.without_sampling_defaults(),
         classify: instruction.classify.clone(),
+        consults: instruction.consults.clone(),
     }
 }
 

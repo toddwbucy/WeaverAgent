@@ -602,6 +602,7 @@ fn the_declared_election_reaches_the_tee() {
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
@@ -714,6 +715,7 @@ fn loop_enter(
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding,
         state_store: weaver_types::StateStore::default(),
@@ -1706,6 +1708,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
@@ -1898,6 +1901,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
                     column_permission: false,
                     tunable_values: crate::lifecycle::test_tunable_values(),
                 },
+                consults: std::collections::BTreeMap::new(),
             }),
             binding: weaver_types::EnterBinding::Serving {
                 gate_instruction: weaver_types::GateInstruction {
@@ -2056,6 +2060,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
@@ -2222,8 +2227,8 @@ fn the_sampling_defaults_are_judged_whole_before_the_load() {
 
 /// **The admit carries the instruction less the six sampling names and
 /// nothing else changed** (`weaver-coordinator-spu-contract` section 2): the
-/// session parameters still ride the admit and the classify instruction is
-/// untouched, so the values reach the SPU by one route, the generation.
+/// session parameters still ride the admit and the classify instruction and
+/// the consults are untouched, so the values reach the SPU by one route, the generation.
 ///
 /// Perturbation: return the instruction unchanged from
 /// `admitted_instruction` and the six names stand in the admit.
@@ -2232,9 +2237,15 @@ fn the_admit_carries_no_sampling_name() {
     let mut values = test_tunable_values();
     values.insert("context-capacity".to_string(), 4096.0);
     values.insert("max-tokens-per-turn".to_string(), 128.0);
+    let decoder = sampling_decoder(values, Some(40));
+    let consult = weaver_types::ConsultInstruction {
+        model_binding: decoder.model_binding.clone(),
+        tunable_values: [("context-capacity".to_string(), 8192.0)].into(),
+    };
     let instruction = weaver_types::SpuInstruction {
-        decoder: sampling_decoder(values, Some(40)),
+        decoder,
         classify: None,
+        consults: [("second".to_string(), consult)].into(),
     };
     let admitted = admitted_instruction(&instruction);
     assert_eq!(
@@ -2290,6 +2301,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
         spu_instruction: Some(weaver_types::SpuInstruction {
             classify: None,
             decoder: sampling_decoder(values, None),
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
@@ -2578,6 +2590,7 @@ fn enter_against_a_member_filtering(
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: if diagnostic {
             weaver_types::EnterBinding::Diagnostic
@@ -4144,6 +4157,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
                 column_permission: false,
                 tunable_values: crate::lifecycle::test_tunable_values(),
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {
@@ -4262,6 +4276,7 @@ fn the_declared_elections_reach_the_load_record() {
                     column_permission: false,
                     tunable_values: crate::lifecycle::test_tunable_values(),
                 },
+                consults: std::collections::BTreeMap::new(),
             }),
             binding: weaver_types::EnterBinding::Serving {
                 gate_instruction: weaver_types::GateInstruction {
@@ -4473,6 +4488,7 @@ fn the_diagnostic_enter_forks_no_gate() {
                 .into_iter()
                 .collect(),
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: weaver_types::EnterBinding::Diagnostic,
         state_store: weaver_types::StateStore::default(),
@@ -4624,6 +4640,7 @@ fn the_turn_rehearses_on_the_device() {
                     values
                 },
             },
+            consults: std::collections::BTreeMap::new(),
         }),
         binding: weaver_types::EnterBinding::Serving {
             gate_instruction: weaver_types::GateInstruction {

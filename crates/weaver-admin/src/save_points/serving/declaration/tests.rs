@@ -479,3 +479,35 @@ fn a_declared_turn_context_survives_the_published_declaration() {
         assert!(rendered.contains(&line), "{rendered}");
     }
 }
+
+/// Perturbation: drop the consults' loop from `Writer::spu` and the published
+/// copy loses the further models.
+#[test]
+fn consults_are_published_in_the_order_of_their_names() {
+    let consult = |name: &str, device: u32| {
+        let at = format!("spu-instruction.consults.{name}");
+        format!(
+            "{at}.model-binding.artifact = \"/models/{name}.gguf\"\n\
+             {at}.model-binding.devices = [{device}]\n\
+             {at}.model-binding.sha256 = \"{}\"\n\
+             {at}.model-binding.file-type = \"q8_0\"\n\
+             {at}.tunable-values.\"repetition-penalty\" = 1.0\n\
+             {at}.tunable-values.\"repetition-window\" = 64.0\n\
+             {at}.tunable-values.\"seed\" = 7.0\n\
+             {at}.tunable-values.\"temperature\" = 0.5\n\
+             {at}.tunable-values.\"top-k\" = 20.0\n\
+             {at}.tunable-values.\"top-p\" = 0.5\n",
+            "d".repeat(64)
+        )
+    };
+    let classify = "spu-instruction.decoder.tunable-values = {}\n";
+    assert_eq!(GOLDEN.matches(classify).count(), 1);
+    let (first, second) = (consult("a-1", 2), consult("second", 1));
+    let source = GOLDEN.replace(classify, &format!("{classify}{second}{first}"));
+    let (bound, rendered) = round_trip(&source);
+    assert_eq!(bound.agent().spu_instruction.consults.len(), 2);
+    assert_eq!(
+        rendered,
+        GOLDEN.replace(classify, &format!("{classify}{first}{second}"))
+    );
+}

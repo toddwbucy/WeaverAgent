@@ -95,8 +95,8 @@ fn a_disk_is_there_where_a_mount_stands() {
 }
 
 /// Perturbations: count the files of `gpus/` too, take the number of devices
-/// for the highest ordinal, leave the classifier's out, or refuse on more
-/// cards than needed, and a row fails.
+/// for the highest ordinal, leave the classifier's or a consult's out, or
+/// refuse on more cards than needed, and a row fails.
 #[test]
 fn the_cards_are_the_highest_ordinal_plus_one() {
     let folder = scratch("cards");
@@ -113,6 +113,15 @@ fn the_cards_are_the_highest_ordinal_plus_one() {
     let mut classified = declaring(&[0]);
     let mut binding = classified.spu_instruction.decoder.model_binding.clone();
     binding.devices = vec![DeviceOrdinal(2)];
+    let mut consulting = declaring(&[0]);
+    consulting.spu_instruction.consults.insert(
+        "second".to_string(),
+        weaver_types::ConsultInstruction {
+            model_binding: binding.clone(),
+            tunable_values: Default::default(),
+        },
+    );
+    assert_eq!(ready(&consulting), card(3, 1));
     classified.spu_instruction.classify = Some(weaver_types::ClassifyInstruction {
         model_binding: binding,
     });

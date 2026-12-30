@@ -18,6 +18,8 @@ use serde::{Deserialize, Serialize};
 use crate::identity::AccessRule;
 use crate::wire::SessionId;
 
+#[cfg(feature = "config")]
+mod consults;
 mod schema;
 mod tables;
 pub use schema::{
@@ -301,6 +303,25 @@ pub struct SpuInstruction {
     /// per `weaver-spu-PRD` section 15.3.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub classify: Option<ClassifyInstruction>,
+    /// The further models, each under its name, per `weaver-types-Spec`
+    /// section 2. The decoder stays the one that talks. Empty writes no key,
+    /// so a declaration that names none is the same bytes as one without the
+    /// member.
+    #[serde(default, skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub consults: std::collections::BTreeMap<String, ConsultInstruction>,
+}
+
+/// The most further models a declaration names.
+pub const CONSULTS_BOUND: usize = 8;
+
+/// One further model's declaration: its binding and its tunable values, both
+/// required. The values mean what the decoder's mean and are held to the same
+/// rules. The judgments are [`parse`]'s, in `config/consults.rs`.
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct ConsultInstruction {
+    pub model_binding: ModelBinding,
+    pub tunable_values: std::collections::BTreeMap<String, f64>,
 }
 
 /// The classify role's declaration: the model binding at the smaller size,
@@ -414,54 +435,7 @@ impl DecoderInstruction {
     /// `f32`'s range to infinity, so `temperature = 1e39` never reaches the
     /// carried set.
     pub fn sampling_defaults(&self) -> Result<crate::Sampling, FieldName> {
-        let named = |name: &str| FieldName(format!("tunable-values.{name}"));
-        let value = |name: &str| {
-            self.tunable_values
-                .get(name)
-                .copied()
-                .ok_or_else(|| named(name))
-        };
-        let count = |name: &str, ceiling: f64| -> Result<f64, FieldName> {
-            let v = value(name)?;
-            if v.fract() != 0.0 || v < 0.0 || v >= ceiling {
-                return Err(named(name));
-            }
-            Ok(v)
-        };
-        let real = |name: &str, in_range: fn(f64) -> bool| -> Result<f32, FieldName> {
-            let v = value(name)?;
-            let narrowed = v as f32;
-            if !in_range(v) || (v != 0.0 && narrowed == 0.0) {
-                return Err(named(name));
-            }
-            Ok(narrowed)
-        };
-        let sampling = crate::Sampling {
-            temperature: real("temperature", crate::Sampling::temperature_in_range)?,
-            top_k: count("top-k", 2f64.powi(32))? as u32,
-            top_p: real("top-p", crate::Sampling::top_p_in_range)?,
-            repetition_penalty: real(
-                "repetition-penalty",
-                crate::Sampling::repetition_penalty_in_range,
-            )?,
-            repetition_window: count("repetition-window", 2f64.powi(32))? as u32,
-            seed: count("seed", 2f64.powi(64))? as u64,
-        };
-        if let Some(member) = sampling.out_of_range() {
-            let name = match member {
-                crate::SamplingMember::Temperature => "temperature",
-                crate::SamplingMember::TopK => "top-k",
-                crate::SamplingMember::TopP => "top-p",
-                crate::SamplingMember::RepetitionPenalty => "repetition-penalty",
-                crate::SamplingMember::RepetitionWindow => "repetition-window",
-                crate::SamplingMember::MaxTokens => "max-tokens-per-turn",
-                // The sampling values hold no scale, so their judgment never
-                // names it. The adapter's scale is judged by `check_adapter`.
-                crate::SamplingMember::Scale => "model-binding.adapter.scale",
-            };
-            return Err(named(name));
-        }
-        Ok(sampling)
+        sampling_from(&self.tunable_values)
     }
 
     /// Take the six sampling defaults out of `tunable_values`, so no sampling
@@ -474,6 +448,58 @@ impl DecoderInstruction {
             .retain(|name, _| !SAMPLING_DEFAULT_NAMES.contains(&name.as_str()));
         forwarded
     }
+}
+
+/// The six sampling defaults read from a map of tunable values and judged, a
+/// refusal naming `tunable-values.<name>`. The rule is
+/// [`DecoderInstruction::sampling_defaults`]'s, held by the decoder's map and
+/// each consult's.
+fn sampling_from(
+    values: &std::collections::BTreeMap<String, f64>,
+) -> Result<crate::Sampling, FieldName> {
+    let named = |name: &str| FieldName(format!("tunable-values.{name}"));
+    let value = |name: &str| values.get(name).copied().ok_or_else(|| named(name));
+    let count = |name: &str, ceiling: f64| -> Result<f64, FieldName> {
+        let v = value(name)?;
+        if v.fract() != 0.0 || v < 0.0 || v >= ceiling {
+            return Err(named(name));
+        }
+        Ok(v)
+    };
+    let real = |name: &str, in_range: fn(f64) -> bool| -> Result<f32, FieldName> {
+        let v = value(name)?;
+        let narrowed = v as f32;
+        if !in_range(v) || (v != 0.0 && narrowed == 0.0) {
+            return Err(named(name));
+        }
+        Ok(narrowed)
+    };
+    let sampling = crate::Sampling {
+        temperature: real("temperature", crate::Sampling::temperature_in_range)?,
+        top_k: count("top-k", 2f64.powi(32))? as u32,
+        top_p: real("top-p", crate::Sampling::top_p_in_range)?,
+        repetition_penalty: real(
+            "repetition-penalty",
+            crate::Sampling::repetition_penalty_in_range,
+        )?,
+        repetition_window: count("repetition-window", 2f64.powi(32))? as u32,
+        seed: count("seed", 2f64.powi(64))? as u64,
+    };
+    if let Some(member) = sampling.out_of_range() {
+        let name = match member {
+            crate::SamplingMember::Temperature => "temperature",
+            crate::SamplingMember::TopK => "top-k",
+            crate::SamplingMember::TopP => "top-p",
+            crate::SamplingMember::RepetitionPenalty => "repetition-penalty",
+            crate::SamplingMember::RepetitionWindow => "repetition-window",
+            crate::SamplingMember::MaxTokens => "max-tokens-per-turn",
+            // The sampling values hold no scale, so their judgment never
+            // names it. The adapter's scale is judged by `check_adapter`.
+            crate::SamplingMember::Scale => "model-binding.adapter.scale",
+        };
+        return Err(named(name));
+    }
+    Ok(sampling)
 }
 
 crate::state_flow::codec::closed_object! {
@@ -1063,6 +1089,7 @@ pub fn parse(source: &str) -> Result<AgentConfig, ConfigError> {
     check_adapters(&config.spu_instruction)?;
     check_tunable_values(&config.spu_instruction.decoder.tunable_values)?;
     check_declared_paths(&config.spu_instruction)?;
+    consults::check(&config.spu_instruction, config.binding_kind.as_ref())?;
     check_tool_set(&config)?;
     check_gate_gids(&config)?;
     Ok(config)
@@ -1074,8 +1101,9 @@ pub fn parse(source: &str) -> Result<AgentConfig, ConfigError> {
 /// experiment harness, must agree on what a path is, and a control character
 /// is where they part, a shell's command substitution dropping a trailing
 /// newline this parser keeps. The declaration's paths are the model
-/// bindings' artifacts, the decoder's base and adapter and the classifier's
-/// base, each refused `BadValue` by its own name.
+/// bindings' artifacts, the decoder's base and adapter, the classifier's
+/// base and each consult's, each refused `BadValue` by its own name. The
+/// consults' are judged with their other rules, in `config/consults.rs`.
 #[cfg(feature = "config")]
 fn check_declared_paths(spu: &SpuInstruction) -> Result<(), ConfigError> {
     let decoder = &spu.decoder.model_binding;
@@ -1349,7 +1377,9 @@ const BASE_MEMBERS: [&str; 2] = ["sha256", "file-type"];
 /// naming it: a digest that is not 64 lowercase hexadecimal characters, a list
 /// that is empty, or a name outside [`FileType`]'s list. Nothing
 /// defaults. **The classify binding carries neither** until the classify act,
-/// either refusing `BadValue` naming `classify.model-binding.<member>`.
+/// either refusing `BadValue` naming `classify.model-binding.<member>`. **Each
+/// consult's binding requires both**, judged with its name in
+/// `config/consults.rs`.
 #[cfg(feature = "config")]
 fn check_base_members(source: &str) -> Result<(), ConfigError> {
     let Ok(table) = source.parse::<toml::Table>() else {
@@ -1389,6 +1419,9 @@ fn check_base_members(source: &str) -> Result<(), ConfigError> {
             format!("classify.model-binding.{member}"),
             ConfigErrorKind::BadValue,
         ));
+    }
+    if let Some(spu) = spu {
+        consults::check_source(spu)?;
     }
     Ok(())
 }

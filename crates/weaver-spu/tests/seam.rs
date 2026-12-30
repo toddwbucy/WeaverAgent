@@ -97,6 +97,7 @@ fn instruction() -> SpuInstruction {
             .into_iter()
             .collect(),
         },
+        consults: std::collections::BTreeMap::new(),
     }
 }
 
