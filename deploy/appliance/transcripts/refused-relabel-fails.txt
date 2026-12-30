@@ -54,10 +54,6 @@ State is mounted at /mnt/weaver/state, as set before.
 
 The models disk will be mounted at /mnt/weaver/models.
 Press Enter to keep this place, or type another: 
-That place cannot hold the disk: /mnt/weaver/models belongs to an account, not to root.
-Type another place, or press Enter for /mnt/weaver/models.
 
-The models disk will be mounted at /mnt/weaver/models.
-Press Enter to keep this place, or type another: 
-Setup stopped without an answer.
-Type weaver-setup to go on from here.
+Setup cannot label the models disk at /mnt/weaver/models for SELinux.
+Its reason is in /var/lib/weaver-setup/places.log. Type weaver-setup to try again.

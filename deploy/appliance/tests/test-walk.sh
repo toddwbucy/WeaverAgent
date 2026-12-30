@@ -164,6 +164,8 @@ case ,$opts, in *,prjquota,*)
     [ -e "${f%/uuid}/project" ] || exit 32 ;;
 esac
 printf '%s\t%s\t%s\n' "$dir" "$u" "$opts" >>"$WALK_WORLD/mounts"
+# A world's disk-owners are the owners that its disks' own top folders bring with the mount.
+[ ! -f "$WALK_WORLD/disk-owners" ] || grep -- "^$dir " "$WALK_WORLD/disk-owners" >>"$WALK_WORLD/owners"
 # A world's net-after-mount stands for a card whose address changes while the disks are set up.
 [ ! -f "$WALK_WORLD/net-after-mount" ] || mv -f "$WALK_WORLD/net-after-mount" "$WALK_WORLD/net"
 EOF
@@ -2247,7 +2249,10 @@ want "W5: the next run labels it and goes on" resumed-label 1 "$rc" '^The models
 [ "$(grep -c "^restorecon -R -- $S/w/w5l/root/mnt/weaver/models\$" "$S/w/w5l/calls")" = 2 ] && ! grep -q '^restorecon.*state' "$S/w/w5l/calls" \
     && ok "  and the models disk alone is labelled, whole" || bad "W5: labelled: $(grep '^restorecon' "$S/w/w5l/calls" | tr '\n' '|')"
 # The same at a place that is recorded and handed over already, its disk unmounted since: the
-# place is root's until its label holds, so the next run does not take it as done with no label.
+# folder under it is root's, and the disk brings its owner back with its mount. Setup makes it
+# root's until its label holds, so the next run does not take it as done with no label.
+echo "$S/w/w5l/root/mnt/weaver/models weaver-admincon" >"$S/w/w5l/disk-owners"
+grep -v "^$S/w/w5l/root/mnt/weaver/models " "$S/w/w5l/owners" >"$S/w/w5l/owners.new"; mv "$S/w/w5l/owners.new" "$S/w/w5l/owners"
 grep -v "^$S/w/w5l/root/mnt/weaver/models	" "$S/w/w5l/mounts" >"$S/w/w5l/mounts.new"; mv "$S/w/w5l/mounts.new" "$S/w/w5l/mounts"
 touch "$S/w/w5l/restorecon-fails-once"
 rc=$(rc_of walk root w5l refused-relabel-fails "The walk again: the recorded models disk is mounted again, and cannot be labelled." < <(printf %s "$NETY"$'\n'))
