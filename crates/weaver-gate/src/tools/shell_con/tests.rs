@@ -1381,6 +1381,9 @@ fn a_bash_call_goes_the_way_a_run_python_call_does() {
             arguments: arguments.to_string(),
             clock_ms: 3_600_000,
         });
+        // Judged first: a call refused here dials nobody, and the wait for
+        // the stand-in would not end.
+        assert!(matches!(outcome, ToolOutcome::Result { .. }), "{outcome:?}");
         let lines = seen.recv().expect("the stand-in reports");
         let request: serde_json::Value = serde_json::from_str(&lines[0]).expect("one JSON line");
         assert_eq!(
