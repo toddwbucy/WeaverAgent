@@ -114,7 +114,7 @@ fn a_keep_that_does_not_parse_removes_nothing_and_says_why() {
         .unwrap()
         .list;
     places.keep(b"cut");
-    assert!(!places.open(LIMIT).tidy(&mut log));
+    assert!(!places.open(LIMIT).tidy(false, far(), &mut log));
     assert_eq!(places.lists(), [first.to_string()]);
     let log = String::from_utf8(log).unwrap();
     assert!(

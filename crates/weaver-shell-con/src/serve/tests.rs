@@ -953,8 +953,8 @@ fn a_folder_closed_by_the_program_is_saved() {
 
 /// **A list that `keep` names outlives the tidying of a shell-con that did not
 /// lay it**, as an agent whose tool was taken away for a while needs, and one
-/// `keep` does not name goes with the contents no other list names. The write
-/// after each lay is answered once the tidying is done.
+/// `keep` does not name goes with the contents no other list names. The tidying
+/// is done when the lay is answered, so no call waits for it.
 ///
 /// Perturbations: tidy by nothing, and the second lay misses its list; tidy
 /// never, and the list `keep` dropped stands.
@@ -977,18 +977,15 @@ fn keep_says_which_lists_outlive_the_tidying_after_a_lay() {
     std::fs::write(served.scratch.keep(), format!("{first}\n{second}\n")).unwrap();
     served.restart();
     assert!(served.lay(Some(&second))["laid"].is_object());
-    write(&served, "done", "");
     assert!(served.stored("lists", &first).exists());
 
     served.restart();
     let laid = served.lay(Some(&first));
     assert_eq!(laid["laid"]["files"], 2, "{laid}");
-    write(&served, "done", "");
 
     std::fs::write(served.scratch.keep(), format!("{second}\n")).unwrap();
     served.restart();
     assert!(served.lay(Some(&second))["laid"].is_object());
-    write(&served, "done", "");
     assert!(!served.stored("lists", &first).exists());
     assert!(!served.stored("files", &one).exists());
     assert!(served.stored("files", &shared).exists());
@@ -996,7 +993,6 @@ fn keep_says_which_lists_outlive_the_tidying_after_a_lay() {
     std::fs::write(served.scratch.keep(), b"").unwrap();
     served.restart();
     assert!(served.lay(None)["laid"].is_object());
-    write(&served, "done", "");
     assert!(!served.stored("lists", &second).exists());
     assert!(!served.stored("files", &shared).exists());
 }

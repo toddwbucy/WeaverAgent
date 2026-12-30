@@ -79,7 +79,9 @@ impl Files {
         log: &mut dyn Write,
     ) -> Result<Saved, Failure> {
         let mut saved = self.store.save(folder, deadline);
-        if matches!(&saved, Err(failure) if failure.word == Word::StoreFull) && self.tidy(log) {
+        if matches!(&saved, Err(failure) if failure.word == Word::StoreFull)
+            && self.tidy(true, deadline, log)
+        {
             saved = self.store.save(folder, deadline);
         }
         if let Ok(saved) = &saved {
@@ -89,12 +91,12 @@ impl Files {
     }
 
     /// Remove the lists `keep` does not name and this run has not used, and the
-    /// contents no list left names. Whether it was done; where not, the log
-    /// says why.
-    pub fn tidy(&mut self, log: &mut dyn Write) -> bool {
+    /// contents no list left names ([`Store::tidy`]). Whether it was done;
+    /// where not, the log says why.
+    pub fn tidy(&mut self, leftovers: bool, deadline: Instant, log: &mut dyn Write) -> bool {
         let done = parse_keep(&self.keep)
             .map_err(|why| format!("the tidying removed nothing: {why}"))
-            .and_then(|keep| self.store.tidy(&keep));
+            .and_then(|keep| self.store.tidy(&keep, leftovers, deadline));
         if let Err(why) = &done {
             log_line(log, &format!("weaver-shell-con: {why}"));
         }

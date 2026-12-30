@@ -445,7 +445,10 @@ nothing else while either runs, and reads no cancel for either.
   answers `refused` `not_laid`, and a lay after one answers `refused` `already_laid`. A
   lay that failed leaves shell-con not laid, and the gate ends it.
 - **The lay** lays the list into `/run/work` (section 11), or nothing for `null`, writes
-  the facts file, answers `laid`, and then tidies the store by `keep`.
+  the facts file and answers `laid`. Between the lay and the facts file it tidies the
+  store by `keep`, within the lay's own time. No call waits for it, since a call that did
+  could pass the gate's wait, which ends the run. A tidying that did not finish fails no
+  lay.
 - **The save** saves `/run/work`, writes the facts file and answers `saved`. **No
   program runs meanwhile** (W-I3): this one thread starts every program, and no request
   ends before `request/` reads empty, or shell-con exits (section 6, step 5). A client
@@ -779,7 +782,9 @@ in the folder.
 
 **`tidy`** removes each list that is neither kept nor saved or laid since `open`, syncs
 `lists/`, then removes each content that no list left names. Where a list that stays
-does not read, parse or have its SHA, it removes nothing.
+does not read, parse or have its SHA, it removes nothing. Where no list goes it reads
+nothing, so what a save cut short left stays until a list goes or the store is full. Past
+its time it stops.
 
 **A failure** is one of `store_full`, `store_failed`, `list_missing`, `list_damaged`,
 `folder_full` and `time_out`, with a detail in printable ASCII of at most 300 bytes. The
@@ -793,6 +798,7 @@ deadline is read between entries and between the blocks of a file.
 | A save cut short leaves the earlier list whole | the test binary killed at each step of a save | the list written before the contents have their names |
 | A failed save leaves what was held | plain tests of each `store_full` and `time_out` | the taking back dropped |
 | A damaged list or content is not laid | a flipped byte in each | a SHA's check dropped |
+| A tidying reads nothing where no list goes, and stops at its time | a plain test | the early return dropped, the clock dropped |
 | Nothing is removed beside a damaged list | a plain test | the damaged list passed over |
 
 No instrument shows what a loss of power would: the syncs are held by review.

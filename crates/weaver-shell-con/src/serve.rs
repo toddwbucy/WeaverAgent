@@ -323,7 +323,9 @@ impl Server<'_> {
     }
 
     /// **The lay** (section 5): no program has run, since a call before it is
-    /// refused. The store is tidied once the answer has gone.
+    /// refused. **The store is tidied before the answer**, within the lay's own
+    /// time: a call that waited for it could pass the gate's wait, and that
+    /// ends the run. A tidying that did not finish fails no lay.
     fn lay(&mut self, conn: OwnedFd, id: &str, list: Option<Sha>, timeout_ms: u64) {
         if self.files.laid() {
             let detail = "the folder was laid before";
@@ -334,6 +336,7 @@ impl Server<'_> {
         let folders = &self.standing.folders;
         match self.files.lay(&folders.work, list, deadline) {
             Ok(laid) => {
+                self.files.tidy(false, deadline, self.log);
                 self.files.tell(&folders.serve, self.log);
                 let answer = Answer::Laid {
                     id: id.to_string(),
@@ -341,7 +344,6 @@ impl Server<'_> {
                     bytes: laid.bytes,
                 };
                 self.send(conn, &answer);
-                self.files.tidy(self.log);
             }
             Err(failure) => {
                 let answer = Answer::errored(id, Fault::Files(failure.word), failure.detail);

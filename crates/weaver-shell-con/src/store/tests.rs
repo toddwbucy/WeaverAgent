@@ -645,14 +645,14 @@ fn tidy_keeps_the_named_lists_and_this_runs_and_the_count_holds() {
         assert_count(&store, &at);
     }
     // All of this run's stay, whatever is asked.
-    store.tidy(&BTreeSet::new()).unwrap();
+    store.tidy(&BTreeSet::new(), false, far()).unwrap();
     assert_eq!(held_names(&at).len(), 13);
 
     let mut store = opened(&at, AMPLE);
     let to = Folder::new("to");
     store.lay(&to.fd(), lists[4], far()).unwrap();
     let keep = BTreeSet::from([lists[1], Sha::of(b"not there")]);
-    store.tidy(&keep).unwrap();
+    store.tidy(&keep, false, far()).unwrap();
     assert_eq!(held_names(&at).len(), 5, "two lists and three contents");
     assert_count(&store, &at);
     for list in [lists[1], lists[4]] {
@@ -668,6 +668,37 @@ fn tidy_keeps_the_named_lists_and_this_runs_and_the_count_holds() {
     assert_count(&store, &at);
 }
 
+/// **Where no list goes, the lists are not read**, so a load of an agent with
+/// many save points waits for none of them, and what a cut save left goes when
+/// it is asked for. Past its time a tidying removes nothing.
+///
+/// Perturbations: drop the early return, and the leftover goes at the first;
+/// drop the clock, and the second list goes.
+#[test]
+fn tidy_reads_nothing_where_no_list_goes_and_stops_at_its_time() {
+    let (from, at) = (Folder::new("from"), Folder::new("store"));
+    let mut store = opened(&at, AMPLE);
+    put(&from.0, "a", b"one");
+    let first = store.save(&from.fd(), far()).unwrap().list;
+    let left = Sha::of(b"left").to_string();
+    std::fs::write(at.0.join("files").join(&left), b"left").unwrap();
+    let keep = BTreeSet::from([first]);
+    store.tidy(&keep, false, far()).unwrap();
+    assert!(at.0.join("files").join(&left).exists());
+    store.tidy(&keep, true, far()).unwrap();
+    assert!(!at.0.join("files").join(&left).exists());
+
+    put(&from.0, "a", b"two");
+    let second = store.save(&from.fd(), far()).unwrap().list;
+    let mut store = opened(&at, AMPLE);
+    let why = store.tidy(&keep, false, Instant::now()).unwrap_err();
+    assert!(why.contains("its time is over"), "{why}");
+    let second = at.0.join("lists").join(second.to_string());
+    assert!(second.exists());
+    store.tidy(&keep, false, far()).unwrap();
+    assert!(!second.exists());
+}
+
 /// Perturbation: pass over a list that does not read, and its neighbour's
 /// removal goes ahead.
 #[test]
@@ -681,11 +712,13 @@ fn tidy_removes_nothing_beside_a_damaged_list() {
     let mut store = opened(&at, AMPLE);
     flip(&at.0.join("lists").join(first.to_string()), 3);
     let held = held_names(&at);
-    let why = store.tidy(&BTreeSet::from([first])).unwrap_err();
+    let why = store
+        .tidy(&BTreeSet::from([first]), false, far())
+        .unwrap_err();
     assert!(why.contains("removed nothing"), "{why}");
     assert_eq!(held_names(&at), held);
     // Not kept, the damaged one goes like any other.
-    store.tidy(&BTreeSet::new()).unwrap();
+    store.tidy(&BTreeSet::new(), false, far()).unwrap();
     assert!(held_names(&at).is_empty());
 }
 
