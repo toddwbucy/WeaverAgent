@@ -505,10 +505,10 @@ to: axiom-floor-is-vocabulary-behavior-is-socket
 **The files are laid before the bind.** Where the raise carries shell-con's grant, this
 crate judges the raise's `files`, a SHA-256 or absent for an empty folder, anything else
 refusing `BoundaryUnverified`, and after the grant and descriptor 5 are judged and the
-shell's ruleset is built it has shell-con lay the folder (section 8.2). Only then does it
-bind, so nobody is admitted to an agent whose files are not there
-(`weaver-shell-con-amendment` section 5.1). A lay that fails refuses
-`BoundaryUnverified` with shell-con's word on standard error, with no listener bound.
+shell's ruleset is built it has shell-con lay the folder (section 8.2). Only then does
+it bind, so nobody is admitted to an agent whose files are not there
+(`weaver-shell-con-Spec` section 12.1). A lay that fails refuses `BoundaryUnverified`
+with shell-con's word on standard error, with no listener bound.
 
 **The bind takes the path as given and refuses what it finds in the way.**
 The socket is created with the close-on-exec flag in the creating call and
@@ -2036,13 +2036,12 @@ of the lay's words refuses it. At a save, `saved` crosses as `FilesSaved`'s `sav
 ending of either is the loss: a peer that is not shell-con's, an answer out of shape or
 past the bound, a `refused`, a word outside those, no answer in the wait, no socket.
 
-**The loss** (contract section 7). shell-con is lost when no socket stands for a dial or a
-connect is refused, when it closes the connection
-before its answer, sends a line past the answer bound, an object past its room or a
-line out of shape, or sends nothing
-until 20 seconds past the call's clock, or past the cancel where one was sent first
-(contract section 5). The request it held may still run, so this crate answers nothing
-until everything shell-con started is gone:
+**The loss** (contract section 7). shell-con is lost when no socket stands for a dial or
+a connect is refused, when it closes the connection before its answer, sends a line past
+the answer bound, an object past its room or a line out of shape, or sends nothing until
+20 seconds past the call's clock, or past the cancel where one was sent first (contract
+section 5). The request it held may still run, so this crate answers nothing until
+everything shell-con started is gone:
 
 1. It writes `cgroup.kill` of shell-con's whole cgroup, beneath the handle on that
    cgroup at descriptor 5 (section 2), which the worker hands it at its fork
@@ -2095,8 +2094,8 @@ so none needs a delegated scope. Each is confirmed by the removal named:
   raise or with no grant. It fails where one position is dropped.
 - **A save hears its channel close**, and fails where the wait ignores it.
 - **Each loss ends this crate with its last line**: at a call, at a lay and at a save,
-  through the binary, the answer comes first and `{"fault":"shell_con_lost"}` is the last
-  line of standard error. It fails where the exit or the line is dropped.
+  through the binary, the answer comes first and `{"fault":"shell_con_lost"}` is the
+  last line of standard error. It fails where the exit or the line is dropped.
 - **Each kind crosses as shell-con's own object**: the four kinds' text arrives
   byte for byte, their members' order kept. It fails where the object is re-encoded.
 - **An answer of the room passes and one byte more is a loss**, each kind, at 1,024,
@@ -2131,8 +2130,8 @@ so none needs a delegated scope. Each is confirmed by the removal named:
 - **The read hears the channel**: a stand-in streaming whitespace is cancelled and
   answers. It fails where the channel is read only while no byte of the answer has come.
 - **The connect is bounded**: a shell-con whose backlog is full is lost within the wait,
-  and fails where the connect blocks. A cancel, an unload or a flow failure heard while it
-  retries ends the call `Killed` by that cause with no partial, and fails where the
+  and fails where the connect blocks. A cancel, an unload or a flow failure heard while
+  it retries ends the call `Killed` by that cause with no partial, and fails where the
   retry does not read the channel.
 - **A raise with the grant and its cgroup at 5 installs the dial**: through the
   binary, against a stand-in that answers, the raise answers `GateReady` and a

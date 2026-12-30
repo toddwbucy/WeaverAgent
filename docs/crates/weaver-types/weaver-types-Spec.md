@@ -1013,8 +1013,9 @@ naming the key:
 | `clock-max-seconds` | 240 | 1 to 3600 |
 | `tmp-bytes` | 1073741824 (1 GiB) | 67108864 to 34359738368 |
 | `shm-bytes` | 1073741824 (1 GiB) | 67108864 to 34359738368 |
-| `folder-bytes` | 4294967296 (4 GiB) | 67108864 to 1099511627776 |
-| `folder-files` | 100000 | 1000 to 10000000 |
+| `folder-bytes` | 4294967296 (4 GiB) | 67108864 to 68719476736 |
+| `folder-files` | 100000 | 1000 to 1000000 |
+| `store-bytes` | 17179869184 (16 GiB) | 67108864 to 1099511627776 |
 
 | Key of `[shell-con.python]` | Default | Range |
 | --- | --- | --- |
@@ -1022,6 +1023,9 @@ naming the key:
 | `processes` | 1024 | 16 to 4096 |
 | `open-files` | 1024 | 64 to 65536 |
 | `file-size-bytes` | 1073741824 (1 GiB) | 1048576 to 17179869184 |
+
+**`store-bytes` is at least `folder-bytes`**, each as resolved: a declaration whose
+store is smaller than its folder refuses `BadValue` naming `shell-con.store-bytes`.
 
 A value of the second table refuses naming `shell-con.python.<key>`. **Each of its four
 keys in `[shell-con]` refuses as an unknown field**, `UnknownField` naming
@@ -2217,9 +2221,9 @@ pub enum RefusingOrgan {
 }
 ```
 
-**The agent's files cross in four places** (`weaver-shell-con-amendment` section 5.1).
-`Raise` carries `files`, the SHA-256 of the list to lay, and omits the member where there
-is none, so a raise without it is byte for byte what it was. `FilesSave` is the
+**The agent's files cross in four places** (`weaver-shell-con-Spec` section 12.1).
+`Raise` carries `files`, the SHA-256 of the list to lay, and omits the member where
+there is none, so a raise without it is byte for byte what it was. `FilesSave` is the
 coordinator loop's ask of the gate, `{"kind":"files_save"}`. `FilesSaved` is its answer,
 `{"kind":"files_saved","body":{...}}`, the body tagged `outcome`, `saved` or `failed`,
 with the words in `snake_case`. `SavePointLeg::Files` names the leg and the word,
@@ -2587,18 +2591,17 @@ section 3, S1 x `Leave`; Codex on #109, round 28), and always comes with `forced
 the coordinator loop takes no save point and runs no wind-down for it in any position,
 `Entered` included, so a rollback is told by the directive, never by the coordinator
 loop's position. Like `forced`, it is required on the wire with no default, a `Leave`
-without it refusing at the parse.
-`SavePointReport` is what the coordinator loop reports of a finished save point, its
-digest, the finished name the member gave it, the position it covers (`run`, `sequence`,
-`turn`) and the trace position of the `save_point` event, its own run and sequence
-(`event_run`, `position`), so admin's manifest records the event's position without
-reading the record; `Left` carries none where a forced leave's save point could not be
-taken, the binding is diagnostic, or the leave is a load's rollback, which takes none
-(`weaver-admin-Spec` section 3, S1 x Leave), a forced leave otherwise taking its save
-point as any leave does (the forced unload). `files` is the SHA-256 of the list of the
-agent's files that the save point names, its format in `weaver-shell-con-amendment`
-section 4, and the member is absent where it names none. Admin writes its manifest's from
-the file it reads and never from the report.
+without it refusing at the parse. `SavePointReport` is what the coordinator loop reports
+of a finished save point, its digest, the finished name the member gave it, the position
+it covers (`run`, `sequence`, `turn`) and the trace position of the `save_point` event,
+its own run and sequence (`event_run`, `position`), so admin's manifest records the
+event's position without reading the record; `Left` carries none where a forced leave's
+save point could not be taken, the binding is diagnostic, or the leave is a load's
+rollback, which takes none (`weaver-admin-Spec` section 3, S1 x Leave), a forced leave
+otherwise taking its save point as any leave does (the forced unload). `files` is the
+SHA-256 of the list of the agent's files that the save point names, its format in
+`weaver-shell-con-Spec` section 11, and the member is absent where it names none. Admin
+writes its manifest's from the file it reads and never from the report.
 
 **The lifecycle act (2026-10-09) adds six cases and three members**, `Left.forced`, `Left.no_state` and `Leave.rollback`, on the lifecycle
 state table approved by the operator on 2026-10-09, recorded on #1, which

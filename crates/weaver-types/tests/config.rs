@@ -1440,12 +1440,13 @@ fn a_diagnostic_binding_electing_a_shell_con_tool_refuses() {
 /// The `[shell-con]` table's keys, defaults and ranges as `weaver-types-Spec`
 /// section 2 states them, written out here rather than read from
 /// `SHELL_CON_BOUNDS`, so a slip in that table is caught.
-const SHELL_CON_KEYS: [(&str, u64, u64, u64); 5] = [
+const SHELL_CON_KEYS: [(&str, u64, u64, u64); 6] = [
     ("clock-max-seconds", 240, 1, 3600),
     ("tmp-bytes", 1073741824, 67108864, 34359738368),
     ("shm-bytes", 1073741824, 67108864, 34359738368),
-    ("folder-bytes", 4294967296, 67108864, 1099511627776),
-    ("folder-files", 100000, 1000, 10000000),
+    ("folder-bytes", 4294967296, 67108864, 68719476736),
+    ("folder-files", 100000, 1000, 1000000),
+    ("store-bytes", 17179869184, 67108864, 1099511627776),
 ];
 
 /// The `[shell-con.python]` table's, written out in the same way.
@@ -1490,6 +1491,7 @@ fn resolved(bounds: &weaver_types::ResolvedShellConBounds, key: &str) -> u64 {
         "shm-bytes" => bounds.shm_bytes,
         "folder-bytes" => bounds.folder_bytes,
         "folder-files" => bounds.folder_files,
+        "store-bytes" => bounds.store_bytes,
         other => panic!("no key {other}"),
     }
 }
@@ -1527,11 +1529,23 @@ fn an_absent_or_empty_shell_con_table_resolves_to_the_defaults() {
 fn each_shell_con_key_parses_at_both_ends_of_its_range() {
     for (key, _, low, high) in SHELL_CON_KEYS {
         for value in [low, high] {
-            let config = parse(&shell_con_config(&format!("{key} = {value}\n")))
+            // The folder and the store are judged together, so the top of
+            // the one and the bottom of the other take the second with them.
+            let other_key = match (key, value) {
+                ("folder-bytes", v) if v == high => Some(("store-bytes", v)),
+                ("store-bytes", v) if v == low => Some(("folder-bytes", v)),
+                _ => None,
+            };
+            let mut table = format!("{key} = {value}\n");
+            if let Some((other, v)) = other_key {
+                table.push_str(&format!("{other} = {v}\n"));
+            }
+            let config = parse(&shell_con_config(&table))
                 .unwrap_or_else(|err| panic!("{key} = {value} parses: {err:?}"));
             let bounds = weaver_types::ShellConBounds::resolve(config.shell_con.as_ref());
             for (other, default, ..) in SHELL_CON_KEYS {
-                let expected = if other == key { value } else { default };
+                let moved = other == key || other_key.is_some_and(|(k, _)| k == other);
+                let expected = if moved { value } else { default };
                 assert_eq!(
                     resolved(&bounds, other),
                     expected,
@@ -1566,6 +1580,35 @@ fn a_shell_con_value_out_of_range_refuses_naming_its_key() {
                 "{key} = {value}"
             );
         }
+    }
+}
+
+/// **A `store-bytes` below `folder-bytes` refuses naming `store-bytes`, each
+/// as resolved** (`weaver-types-Spec` section 2), the defaults included.
+///
+/// Perturbation: drop the comparison in `check_shell_con_bounds` and every
+/// refused case parses.
+#[test]
+fn a_store_smaller_than_the_folder_refuses_naming_the_store() {
+    for table in [
+        "folder-bytes = 134217728\nstore-bytes = 134217727\n",
+        "folder-bytes = 17179869185\n",
+        "store-bytes = 4294967295\n",
+    ] {
+        let err = parse(&shell_con_config(table)).expect_err(table);
+        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{table}");
+        assert_eq!(
+            err.field,
+            Some(FieldName("shell-con.store-bytes".into())),
+            "{table}"
+        );
+    }
+    for table in [
+        "folder-bytes = 134217728\nstore-bytes = 134217728\n",
+        "folder-bytes = 17179869184\n",
+        "store-bytes = 4294967296\n",
+    ] {
+        parse(&shell_con_config(table)).expect(table);
     }
 }
 

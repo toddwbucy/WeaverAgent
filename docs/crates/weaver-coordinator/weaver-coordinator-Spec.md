@@ -2272,12 +2272,12 @@ the record from the grant rather than by sealing the record. The world mints
 nothing: the turn ingress parses one `text` member and refuses everything else, a `role` member included (section 6.1),
 verified at the parse.
 
-**The agent's files** (`weaver-shell-con-amendment` section 5). Where shell-con is
+**The agent's files** (`weaver-shell-con-Spec` section 12). Where shell-con is
 granted, the folder's files are saved with the state and laid with it.
 
 - **The lay.** The raise carries the run's `files`, the list the state member named at
-  `restored`, so the gate has the folder laid before anyone is admitted. A run granted no
-  shell-con tool whose save point names a list carries the list on: each of its save
+  `restored`, so the gate has the folder laid before anyone is admitted. A run granted
+  no shell-con tool whose save point names a list carries the list on: each of its save
   points names it, and no save is asked.
 - **The save comes first.** A save point, on demand and at the leave after the lower,
   runs in this order: `FilesSave` to the gate, then the member's `snapshot` ask naming
@@ -2287,8 +2287,8 @@ granted, the folder's files are saved with the state and laid with it.
 - **A save that misses** refuses `SavePointNotTaken` with the leg `files` and the word,
   and the member is not asked. The leg follows section 6's rules for a missed one: a
   graceful leave stops in S9 and a forced one goes on, taking no save point. This crate
-  waits `FILES_BOUND_MS` and 30 seconds for the answer, and what the gate opens meanwhile,
-  a dialer's frame or a fault, waits on the shelf.
+  waits `FILES_BOUND_MS` and 30 seconds for the answer, and what the gate opens
+  meanwhile, a dialer's frame or a fault, waits on the shelf.
 - **The lowered gate is kept** while its files are still to be saved, its channel held
   past `GateStopped` until they are or the run is released, so a leave tried again from
   S9 can save them.
@@ -3622,7 +3622,7 @@ and raises no gate.
 stands to have restored it and none can be asked, so the enter refuses before `load`
 rather than skip the comparison. **The run holds the list of the agent's files that the
 answer named**, `files`, the SHA-256 of a list whose format is
-`weaver-shell-con-amendment` section 4, or none where the member stood empty. The `load`
+`weaver-shell-con-Spec` section 11, or none where the member stood empty. The `load`
 event names it where there is one, and every `snapshot` ask of the run carries it, at
 the leave and on demand, in a run without a gate too. **The `restored` answer is waited
 on for 120 seconds** (`RESTORED_ANSWER_BOUND_MS`, the operator's ruling of 2026-10-08 on

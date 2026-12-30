@@ -261,6 +261,9 @@ fn main() {
 struct Said {
     answer: LifecycleAnswer,
     after: Vec<u8>,
+    /// Members the answer's object gains beside the floor's, each rendered:
+    /// what `show` says of the agent's files.
+    shown: Vec<(&'static str, String)>,
 }
 
 impl From<LifecycleAnswer> for Said {
@@ -268,6 +271,7 @@ impl From<LifecycleAnswer> for Said {
         Said {
             answer,
             after: Vec::new(),
+            shown: Vec::new(),
         }
     }
 }
@@ -277,7 +281,7 @@ impl From<LifecycleAnswer> for Said {
 /// never takes a cut answer for a whole one.
 fn finish_said(outcome: Result<Said, LifecycleRefusal>) -> ! {
     match outcome {
-        Ok(Said { answer, after }) if !after.is_empty() => {
+        Ok(Said { answer, after, .. }) if !after.is_empty() => {
             match write_said(&mut std::io::stdout().lock(), &answer, &after) {
                 Ok(()) => std::process::exit(0),
                 Err(e) => {
@@ -285,6 +289,10 @@ fn finish_said(outcome: Result<Said, LifecycleRefusal>) -> ! {
                     std::process::exit(surface::EXIT_REFUSED);
                 }
             }
+        }
+        Ok(Said { answer, shown, .. }) if !shown.is_empty() => {
+            say(&render_shown(&answer, &shown));
+            std::process::exit(0);
         }
         Ok(Said { answer, .. }) => finish_command(Ok(answer)),
         Err(refusal) => finish_command(Err(refusal)),
@@ -301,6 +309,18 @@ fn write_said(
     writeln!(out, "{}", surface::render_answer(answer))?;
     out.write_all(after)?;
     out.flush()
+}
+
+/// The answer's object with `shown`'s members after its own.
+fn render_shown(answer: &LifecycleAnswer, shown: &[(&'static str, String)]) -> String {
+    let mut line = surface::render_answer(answer);
+    let end = line.pop();
+    debug_assert_eq!(end, Some('}'), "the floor renders one object");
+    for (name, value) in shown {
+        line.push_str(&format!(",\"{name}\":{value}"));
+    }
+    line.push('}');
+    line
 }
 
 fn finish_command(outcome: Result<LifecycleAnswer, LifecycleRefusal>) -> ! {
@@ -558,6 +578,7 @@ fn dispatch_said(
         surface::Request::Restore(agent) => {
             ("restore", restore(config, &agent, input).map(Said::from))
         }
+        surface::Request::Show(_) => ("show", show_said(config)),
         other => {
             let (verb, outcome) = dispatch_answer(config, other, plan);
             (verb, outcome.map(Said::from))
@@ -984,6 +1005,7 @@ fn read_loop(
             match loop_folder::judge_named(&folder, owner, group, name).map_err(refused)? {
                 None => Ok(Said::from(none())),
                 Some(judged) => Ok(Said {
+                    shown: Vec::new(),
                     answer: LifecycleAnswer::LoopLaid {
                         sha256: judged.election.sha256.clone(),
                         bytes: judged.bytes.len() as u64,
@@ -1018,7 +1040,11 @@ fn read_prompt(config: &ServiceConfig) -> Result<Said, LifecycleRefusal> {
         config.file_owner(),
         save_points::ROOT,
     )?;
-    Ok(Said { answer, after })
+    Ok(Said {
+        answer,
+        after,
+        shown: Vec::new(),
+    })
 }
 
 /// **`list-save-points`**, per Spec section 4: no lock and nothing written,
@@ -1747,13 +1773,12 @@ fn grant_shell(
 /// `run_python` or `write_file`** (Spec sections 4 and 9,
 /// `weaver-gate-shell-con-contract` sections 6 and 9): the two keys judged and
 /// of their one shape, the tree's manifest digested, the account
-/// `weaver-<agent>-shellcon` judged, and the folder `shell-con/` judged on its
+/// `weaver-<agent>-shellcon` judged, and the store `shell-con/` judged on its
 /// descriptor beneath the territory's. Every failure refuses, nothing is
 /// repaired, and the grant goes on a serving binding.
 fn grant_shell_con(
     config: &ServiceConfig,
     inventory: &mut inventory::Inventory,
-    quota: &impl shell_con::ProjectQuota,
     look_up: impl Fn(&str) -> (Option<shell_con::Found>, Option<u32>),
 ) -> Result<(), LifecycleRefusal> {
     let tools = shell_con::elected(&inventory.config.tool_set);
@@ -1819,21 +1844,19 @@ fn grant_shell_con(
         diag!("boundary unverified: {why}");
         LifecycleRefusal::BoundaryUnverified
     })?;
-    let (folder, project) = shell_con::judge_folder(config.territory_fd()?, account, quota)
-        .map_err(|why| {
-            diag!(
-                "boundary unverified: shell-con's folder {}/{} {why}",
-                config.territory.display(),
-                shell_con::FOLDER
-            );
-            LifecycleRefusal::BoundaryUnverified
-        })?;
+    let store = shell_con::judge_store(config.territory_fd()?, account).map_err(|why| {
+        diag!(
+            "boundary unverified: shell-con's store {}/{} {why}",
+            config.territory.display(),
+            shell_con::FOLDER
+        );
+        LifecycleRefusal::BoundaryUnverified
+    })?;
     let judged = shell_con::Judged {
         binary,
         python,
         account,
-        folder: std::sync::Arc::new(folder),
-        project,
+        store: std::sync::Arc::new(store),
     };
     let declared = inventory.config.shell_con.as_ref();
     let bounds = weaver_types::ShellConBounds::resolve(declared);
@@ -1892,17 +1915,37 @@ fn lay_shell_con_socket_folder(
     let Some((judged, _)) = stood_shell_con(inventory) else {
         return Ok(());
     };
-    shell_con::lay_socket_folder(&config.run_directory(), judged.account.uid, agent_gid).map_err(
-        |why| {
-            diag!("weaver-admin: shell-con's socket folder: {why}");
-            LifecycleRefusal::BoundaryUnverified
-        },
-    )
+    let refuse = |why: String| {
+        diag!("weaver-admin: shell-con's socket folder: {why}");
+        LifecycleRefusal::BoundaryUnverified
+    };
+    shell_con::lay_socket_folder(&config.run_directory(), judged.account.uid, agent_gid)
+        .map_err(refuse)?;
+    // **Every list a save point names is kept** (Spec section 4), since
+    // `restore` can name any line of the manifest.
+    let lines = manifest_lines(config)?;
+    let lists = lines
+        .iter()
+        .filter_map(|line| line.stamp.files.as_deref())
+        .collect();
+    shell_con::write_keep(&config.run_directory(), &lists, judged.account.gid).map_err(refuse)
 }
 
-/// **shell-con stood** (Spec section 6, its four parts; section 9, the
-/// quota), where [`stood_shell_con`] stands one: the folder's quota set from the
-/// declaration and read back, then the fork into `shell-con/serve/` with the
+/// The manifest's lines, as the published room left them.
+fn manifest_lines(
+    config: &ServiceConfig,
+) -> Result<Vec<save_points::ManifestLine>, LifecycleRefusal> {
+    // #118: a test-only hook, kept beside the production code it observes:
+    // the manifest's owner a test's publication wrote it as.
+    #[cfg(test)]
+    if let Some((_, owner)) = TEST_PUBLICATION.with(std::cell::Cell::get) {
+        return save_points::read_manifest(config.save_points_fd()?, owner);
+    }
+    save_points::read_manifest(config.save_points_fd()?, save_points::ROOT)
+}
+
+/// **shell-con stood** (Spec section 6, its four parts), where
+/// [`stood_shell_con`] stands one: the fork into `shell-con/serve/` with the
 /// namespace, the credentials and the vector, then the wait for its line.
 /// Answers whether a shell-con was forked. Every refusal is
 /// `BoundaryUnverified`, said in `admin.log`; one past the fork first kills
@@ -1913,7 +1956,6 @@ fn stand_shell_con(
     inventory: &inventory::Inventory,
     agent_cgroup: &str,
     account: &AgentAccount,
-    quota: &impl shell_con::ProjectQuota,
 ) -> Result<bool, LifecycleRefusal> {
     use std::os::fd::{AsFd, AsRawFd};
     let Some((judged, grant)) = stood_shell_con(inventory) else {
@@ -1925,8 +1967,6 @@ fn stand_shell_con(
         LifecycleRefusal::BoundaryUnverified
     };
     let bounds = weaver_types::ShellConBounds::resolve(inventory.config.shell_con.as_ref());
-    shell_con::set_folder_quota(quota, judged.folder.as_fd(), judged.project, &bounds)
-        .map_err(refuse)?;
     let shell_con_cgroup = containment::Cgroup::open(agent_cgroup)
         .and_then(|agent| agent.child(containment::SHELL_CON))
         .map_err(|why| refuse(format!("its cgroup does not open: {why}")))?;
@@ -1946,20 +1986,24 @@ fn stand_shell_con(
             std::process::Stdio::null()
         }
     };
+    let store = shell_con::spawn::clone_store(judged.store.as_fd())
+        .map_err(|why| refuse(format!("its store {why}")))?;
     let mut child = shell_con::spawn::spawn(shell_con::spawn::ShellConStart {
         binary: &judged.binary,
-        vector: shell_con::stand::vector(grant, account.uid),
+        vector: shell_con::stand::vector(grant, account.uid, bounds.store_bytes),
         uid: judged.account.uid,
         gid: judged.account.gid,
         placement: placement.as_raw_fd(),
         namespace: shell_con::spawn::Namespace::new(
-            judged.folder.as_fd(),
             sockets.as_fd(),
             &bounds,
+            judged.account.uid,
+            judged.account.gid,
         ),
+        store,
         log,
     })
-    .map_err(|why| refuse(format!("does not fork: {why}")))?;
+    .map_err(&refuse)?;
     drop(placement);
     drop(sockets);
     let readiness = shell_con::spawn::wait_ready(&mut child, shell_con::stand::READINESS);
@@ -2025,12 +2069,7 @@ fn room_inventory(
     // the shell with no grant.
     let mut inventory = inventory;
     grant_shell(config, &mut inventory)?;
-    grant_shell_con(
-        config,
-        &mut inventory,
-        &shell_con::Kernel,
-        shell_con::look_up,
-    )?;
+    grant_shell_con(config, &mut inventory, shell_con::look_up)?;
     Ok(inventory)
 }
 
@@ -2557,12 +2596,21 @@ fn run_load(
             ),
         );
     }
+    if seeding.is_none()
+        && let Some(selected) = selected.as_ref()
+    {
+        say_files_not_laid(config, verb, &inventory.config.tool_set, &selected.line);
+    }
     inventory.lineage = selected.as_ref().map(|selected| selected.lineage.clone());
     // **What the last run did not save lands on what is restored** (Spec
     // section 4), unless a `restore` gave it up. A text seed's run starts from
     // nothing, so nothing lands there.
     inventory.land_changes = (seeding.is_none() || tables)
-        && lands_changes(config, selected.as_ref().map(|selected| &selected.line))?;
+        && lands_changes(
+            config,
+            &inventory.config.tool_set,
+            selected.as_ref().map(|selected| &selected.line),
+        )?;
     if inventory.land_changes {
         record(
             config,
@@ -2631,8 +2679,9 @@ fn run_load(
             LifecycleRefusal::BoundaryUnverified
         })?;
     }
-    // **shell-con's socket folder is laid empty at every load where the
-    // shell-con is elected** (Spec section 6, step 1), after the agent's
+    // **shell-con's socket folder is laid at every load where the
+    // shell-con is elected, holding the lists to keep** (Spec section 6,
+    // step 1), after the agent's
     // cgroup so the rollback's run end removes it, and before any
     // constituent forks.
     lay_shell_con_socket_folder(config, &inventory, account.gid)?;
@@ -2673,14 +2722,7 @@ fn run_load(
     // (Spec section 6), so it is ready before the gate serves a call. One
     // that does not stand refuses the load, and the rollback's run end ends
     // what forked.
-    if stand_shell_con(
-        config,
-        verb,
-        &inventory,
-        &cgroup.record.path,
-        &account,
-        &shell_con::Kernel,
-    )? {
+    if stand_shell_con(config, verb, &inventory, &cgroup.record.path, &account)? {
         standing.forked = true;
     }
     let classify = config
@@ -3350,11 +3392,21 @@ fn name_recovering(
 }
 
 /// Whether a load on the manifest's latest `line` lands the changes the last
-/// run left in the member's room (`weaver-admin-Spec` section 4).
+/// run left in the member's room (`weaver-admin-Spec` section 4). **It lands
+/// none for an agent that elects a tool of shell-con, or whose save point
+/// names files**: its state goes back to the save point, as its files do. The
+/// second holds where the tools were taken away after the run that left the
+/// changes: those turns may have worked on files that are gone.
 fn lands_changes(
     config: &ServiceConfig,
+    tool_set: &[weaver_types::ToolName],
     line: Option<&save_points::ManifestLine>,
 ) -> Result<bool, LifecycleRefusal> {
+    if !shell_con::elected(tool_set).is_empty()
+        || line.is_some_and(|line| line.stamp.files.is_some())
+    {
+        return Ok(false);
+    }
     let newest = save_points::newest_changes(config.territory_fd()?)?;
     Ok(save_points::lands_changes(line, newest))
 }
@@ -4077,6 +4129,80 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
             },
         },
     )
+}
+
+/// `show`'s answer, and beside it what it says of the agent's files.
+fn show_said(config: &ServiceConfig) -> Result<Said, LifecycleRefusal> {
+    let answer = show(config)?;
+    let stands = runs_shell_con(config);
+    let shown = shown_files(config, &answer, stands, || {
+        let identity = inventory::identity_for(&AgentName(config.agent.clone()));
+        let (found, _) = shell_con::look_up(&shell_con::account_name(&identity));
+        found.map(|account| account.uid)
+    });
+    Ok(Said {
+        shown,
+        ..Said::from(answer)
+    })
+}
+
+/// **What `show` says of the agent's files** (Spec section 4): `files`, what
+/// shell-con told of its store, where the agent is loaded with one; and
+/// `files_not_laid`, the list the latest save point names, where the
+/// declaration elects no tool that works with them. Neither refuses `show`.
+fn shown_files(
+    config: &ServiceConfig,
+    answer: &LifecycleAnswer,
+    stands: bool,
+    account: impl FnOnce() -> Option<u32>,
+) -> Vec<(&'static str, String)> {
+    use weaver_types::AgentState;
+    let LifecycleAnswer::State { state, .. } = answer else {
+        return Vec::new();
+    };
+    let mut shown = Vec::new();
+    if stands {
+        if matches!(state, AgentState::Idle | AgentState::Active) {
+            let facts = account()
+                .ok_or_else(|| "has no account to be judged by".to_string())
+                .and_then(|owner| shell_con::read_facts(&config.run_directory(), owner));
+            match facts {
+                Ok(facts) => shown.push(("files", facts)),
+                Err(why) => diag!("weaver-admin: show: shell-con's facts file {why}"),
+            }
+        }
+        return shown;
+    }
+    let declaration = read_declaration_bytes(config).ok();
+    if !declares_shell_con(declaration.as_deref())
+        && let Ok(lines) = manifest_lines(config)
+        && let Some(list) = lines
+            .into_iter()
+            .max_by_key(|line| line.ordinal)
+            .and_then(|line| line.stamp.files)
+    {
+        shown.push(("files_not_laid", format!("\"{list}\"")));
+    }
+    shown
+}
+
+/// **A load says where the agent's files are not laid** (Spec section 4):
+/// the save point it restores names a list, and the declaration elects no
+/// tool that works with them.
+fn say_files_not_laid(
+    config: &ServiceConfig,
+    verb: &'static str,
+    tool_set: &[weaver_types::ToolName],
+    line: &save_points::ManifestLine,
+) {
+    if line.stamp.files.is_some() && shell_con::elected(tool_set).is_empty() {
+        record(
+            config,
+            verb,
+            "the agent has files that are not laid, since its declaration elects no tool that \
+             works with them; its save points keep them",
+        );
+    }
 }
 
 /// The run's constituent pids, every holder of the run lock's description,

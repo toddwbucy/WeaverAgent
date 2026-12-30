@@ -39,10 +39,9 @@
 # declaration's `tool-set`: sh, run_python and write_file, each once and in
 # any order; without it the agent has none; a changed tool set makes a new
 # agent, the operator's approval of 2026-12-24),
-# --shell-con (shell-con's account and folder, for an agent whose --tools names
-# run_python or write_file, which refuses without it, on a drive that enforces
-# project quotas; without it neither is laid and the drive is not judged for
-# shell-con, the operator's approval of 2026-12-22), and
+# --shell-con (shell-con's account and store, for an agent whose --tools names
+# run_python or write_file, which refuses without it; without it neither is
+# laid, the operator's approval of 2026-12-22), and
 # --root-operator (root runs it, on a single-purpose appliance where root is
 # the operator), and --schema <file> --schema-version <n> --schema-origin
 # <string>, all three or none: the agent's schema, laid once it is admitted,
@@ -122,7 +121,7 @@
 # **One account and two groups beyond the agent's own, and shell-con's with
 # --shell-con**, per weaver-admin-Spec sections 4, 6 and 9: the state member
 # `weaver-<name>-state`; with --shell-con, shell-con `weaver-<name>-shellcon` that
-# owns shell-con's folder (weaver-gate-shell-con-contract sections 6 and 8, the
+# owns shell-con's store (weaver-gate-shell-con-contract sections 6 and 8, the
 # operator's rulings of 2026-12-19 and 2026-12-22); the access group `weaver-<name>-admin`
 # that groups the territory's files, and the gate group `weaver-<name>-gate`
 # the gate's door is grouped to. No relay account and no trace group are laid (section 4); a
@@ -578,7 +577,7 @@ fi
 AGENT_USER="weaver-$NAME"          # the agent's own uid: the worker's identity
 MEMBER_USER="weaver-$NAME-state"   # the member's uid: owns the state room
 STATE_GROUP="$MEMBER_USER"         # the member's primary group: the territory's, passage alone
-SHELL_CON_USER="weaver-$NAME-shellcon"  # shell-con's uid: owns shell-con's folder, its project's number
+SHELL_CON_USER="weaver-$NAME-shellcon"  # shell-con's uid: owns shell-con's store
 STRAY_TRACE_GROUP="weaver-$NAME-trace"   # never laid: one standing, an older agent's, refuses
 STRAY_RELAY_USER="weaver-$NAME-relay"    # never laid: one standing, an older agent's, refuses
 ACCESS_GROUP="weaver-$NAME-admin"  # the territory's files' group: reads, never writes
@@ -957,9 +956,9 @@ AGENT_FOLDER="$AGENT_DIR/$NAME"
 HOME_DIR="$AGENT_FOLDER/$AGENT_USER"
 AGENT_HOME="$AGENT_FOLDER/home"
 STATE_DIR="$HOME_DIR/state"
-# **shell-con's folder stands beside the state room** (weaver-admin-Spec
+# **shell-con's store stands beside the state room** (weaver-admin-Spec
 # section 9, weaver-gate-shell-con-contract section 6), never beneath it.
-SHELL_CON_FOLDER="$HOME_DIR/shell-con"
+SHELL_CON_STORE="$HOME_DIR/shell-con"
 # **The declaration, the draft and the save points stand in the territory**
 # (the operator's ruling of 2026-10-07 on #1), which is refused below where it
 # already stands, so no declaration is ever written over.
@@ -990,34 +989,6 @@ if [ -n "${HOME_QUOTA+given}" ]; then
   [[ ",$QUOTA_OPTIONS," == *,prjquota,* ]] \
     || die "--home-quota needs $QUOTA_MOUNT mounted with project quotas (prjquota), and it is mounted $QUOTA_OPTIONS: the drive is formatted with project quotas and mounted prjquota"
 fi
-# **shell-con's folder takes a project quota of its own, so the drive must
-# enforce one** (weaver-gate-shell-con-contract section 6, weaver-admin-Spec
-# section 9): the folder shares its drive with the state room and the save
-# points, and a request that fills it must not fill theirs. The folder is
-# laid only with --shell-con (the operator's approval of 2026-12-22), and without
-# it the drive is not judged for shell-con. The project is shell-con
-# account's uid, which admin's load judges, and admin sets its limits at every
-# load: this script sets none. **A drive that counts project usage and
-# enforces no limit refuses as one with none**: ext4 mounted prjquota and XFS
-# mounted prjquota enforce; XFS mounted pqnoenforce, and every other drive,
-# refuse, naming the drive. Checked here, before anything is made, by the
-# tools the folder's project needs.
-if [ "$SHELL_CON" -eq 1 ]; then
-  for tool in chattr repquota findmnt; do
-    command -v "$tool" >/dev/null \
-      || die "--shell-con lays shell-con's folder under a project quota, which needs $tool on PATH: chattr is e2fsprogs', repquota the quota tools', findmnt util-linux's"
-  done
-  SHELL_CON_FSTYPE=$(findmnt -n -o FSTYPE --target "$AGENT_DIR") || die "the filesystem under $AGENT_DIR cannot be read"
-  SHELL_CON_OPTIONS=$(findmnt -n -o OPTIONS --target "$AGENT_DIR") || die "the mount options under $AGENT_DIR cannot be read"
-  SHELL_CON_MOUNT=$(findmnt -n -o TARGET --target "$AGENT_DIR") || die "the mount point under $AGENT_DIR cannot be read"
-  case "$SHELL_CON_FSTYPE" in
-    ext4|xfs)
-      [[ ",$SHELL_CON_OPTIONS," == *,prjquota,* && ",$SHELL_CON_OPTIONS," != *,pqnoenforce,* ]] \
-        || die "--shell-con needs $SHELL_CON_MOUNT to enforce project quotas for shell-con's folder, and it is $SHELL_CON_FSTYPE mounted $SHELL_CON_OPTIONS: the drive is formatted with project quotas and mounted prjquota (weaver-gate-shell-con-contract section 6)" ;;
-    *) die "--shell-con needs a drive that enforces project quotas for shell-con's folder, ext4 or XFS mounted prjquota, and $AGENT_DIR is on $SHELL_CON_FSTYPE (weaver-gate-shell-con-contract section 6)" ;;
-  esac
-fi
-
 # **account_line NAME: the account's passwd line, or nothing where it is
 # absent**; a lookup that cannot answer refuses rather than reading as absence.
 account_line() {
@@ -1310,9 +1281,9 @@ say "plan for agent '$NAME'"
 plan "agent account   $AGENT_USER      (system, nologin, the worker's uid)"
 plan "member account  $MEMBER_USER     (system, nologin, owns the state room, passes the territory by its own group $STATE_GROUP)"
 if [ "$SHELL_CON" -eq 1 ]; then
-  plan "shell-con account  $SHELL_CON_USER    (--shell-con: system, nologin, its own group, owns shell-con's folder, in no group of the agent's)"
+  plan "shell-con account  $SHELL_CON_USER    (--shell-con: system, nologin, its own group, owns shell-con's store, in no group of the agent's)"
 else
-  plan "shell-con          none: no --shell-con, so no shell-con account or folder; a declaration that elects run_python or write_file refuses at load"
+  plan "shell-con          none: no --shell-con, so no shell-con account or store; a declaration that elects run_python or write_file refuses at load"
 fi
 plan "access group    $ACCESS_GROUP    (system group: the territory's files', reads and never writes)"
 plan "gate group      $GATE_GROUP     (system group: the gate's door's, which gate-con holds and the agent does not)"
@@ -1337,7 +1308,7 @@ fi
 plan "territory       $HOME_DIR        root:$STATE_GROUP 0710, passage for the state group alone"
 plan "state room      $STATE_DIR       $MEMBER_USER 0700, which the agent's uid cannot enter"
 if [ "$SHELL_CON" -eq 1 ]; then
-  plan "shell-con folder   $SHELL_CON_FOLDER      $SHELL_CON_USER 0700, project shell-con's uid with the inherit flag, on $SHELL_CON_MOUNT ($SHELL_CON_FSTYPE, enforced); no limit set here, admin sets them at every load; refused if the drive already carries the project"
+  plan "shell-con store    $SHELL_CON_STORE      $SHELL_CON_USER 0700, where the folder in memory is saved"
 fi
 plan "store           sqlite in memory, its save points in the state room"
 plan "save points     $SAVE_POINTS     root:$ACCESS_GROUP 0750, the published copies and their manifest"
@@ -1711,16 +1682,8 @@ if [ "$SHELL_CON" -eq 1 ]; then
   laying "the account $SHELL_CON_USER"
   root useradd --system --shell /usr/sbin/nologin --no-create-home --user-group "$SHELL_CON_USER"
   laid
-  # **shell-con's project must be free on the drive**, as the home's is: the
-  # project is shell-con's uid, which stands only once its account does. A
-  # project the drive already carries with any usage or any limit is another's,
-  # or one an earlier agent's shell-con left, and the run refuses naming it rather
-  # than share it.
-  SHELL_CON_PROJECT=$(id -u "$SHELL_CON_USER")
-  [[ "$SHELL_CON_PROJECT" =~ ^[1-9][0-9]*$ ]] || die "$SHELL_CON_USER carries no uid a project can take: '$SHELL_CON_PROJECT'"
-  project_free "$SHELL_CON_PROJECT" "$SHELL_CON_USER" "$SHELL_CON_MOUNT" "shell-con's folder"
 else
-  printf "   no shell-con account or folder: made without --shell-con, so a declaration that elects run_python or write_file refuses at load\n"
+  printf "   no shell-con account or store: made without --shell-con, so a declaration that elects run_python or write_file refuses at load\n"
 fi
 laying "the group $ACCESS_GROUP"
 root groupadd --system "$ACCESS_GROUP"
@@ -1793,7 +1756,7 @@ fi
 printf '   %s uid %s, %s uid %s, %s uid %s, %s uid %s\n' \
   "$AGENT_USER" "$(id -u "$AGENT_USER")" "$MEMBER_USER" "$(id -u "$MEMBER_USER")" \
   "$GATECON_USER" "$GATECON_UID" "$ADMIN_USER" "$ADMIN_UID"
-[ "$SHELL_CON" -eq 0 ] || printf '   %s uid %s\n' "$SHELL_CON_USER" "$SHELL_CON_PROJECT"
+[ "$SHELL_CON" -eq 0 ] || printf '   %s uid %s\n' "$SHELL_CON_USER" "$(id -u "$SHELL_CON_USER")"
 # **The declaration is rendered again with the uid the gate-con account
 # holds**, and parse-checked again, before it is written.
 DECLARATION_TEXT=$(render_declaration)
@@ -1836,20 +1799,14 @@ root install -d -o root -g "$STATE_GROUP" -m 00710 "$HOME_DIR"
 laid
 root install -d -o "$MEMBER_USER" -g "$MEMBER_USER" -m 0700 "$STATE_DIR"
 root install -d -o root -g "$ACCESS_GROUP" -m 00750 "$SAVE_POINTS"
-# **shell-con's folder: shell-con's, 0700, on a project of its own that
-# passes to what is made in it** (weaver-admin-Spec section 9): the project
-# shell-con's uid, set by root before anything stands in it, and the inherit
-# flag, so a request's file counts against the folder's quota. No limit is
-# set: admin's start step sets them from the declaration at every load.
+# **shell-con's store: shell-con's, 0700, empty** (weaver-admin-Spec section
+# 9): shell-con makes its two folders in it, and admin refuses a store that
+# holds anything else.
 if [ "$SHELL_CON" -eq 1 ]; then
-  laying "shell-con's folder $SHELL_CON_FOLDER"
-  root install -d -o "$SHELL_CON_USER" -g "$SHELL_CON_USER" -m 0700 "$SHELL_CON_FOLDER"
+  laying "shell-con's store $SHELL_CON_STORE"
+  root install -d -o "$SHELL_CON_USER" -g "$SHELL_CON_USER" -m 0700 "$SHELL_CON_STORE"
   laid
-  root chattr -p "$SHELL_CON_PROJECT" "$SHELL_CON_FOLDER" \
-    || die "$SHELL_CON_FOLDER could not take project $SHELL_CON_PROJECT, $SHELL_CON_USER's uid (chattr)"
-  root chattr +P "$SHELL_CON_FOLDER" \
-    || die "$SHELL_CON_FOLDER could not take the project inherit flag (chattr)"
-  printf '   %s laid, %s 0700, project %s with the inherit flag on %s\n' "$SHELL_CON_FOLDER" "$SHELL_CON_USER" "$SHELL_CON_PROJECT" "$SHELL_CON_MOUNT"
+  printf '   %s laid, %s 0700\n' "$SHELL_CON_STORE" "$SHELL_CON_USER"
 fi
 
 
@@ -1928,14 +1885,14 @@ else
 fi
 # **shell-con's uid cannot pass the territory either** (weaver-gate-shell-con-
 # contract section 6): it holds no group of the agent's, so it reaches its
-# folder only as admin's start step hands it the folder's descriptor, and no
+# store only as admin's start step hands it the store's descriptor, and no
 # request reaches the state room's door, the declaration or the logs by path.
 if [ "$SHELL_CON" -eq 0 ]; then
   :
 elif allows "$SHELL_CON_USER" -x "$HOME_DIR"; then
   die "SHELL-CON'S UID CAN PASS THE TERRITORY $HOME_DIR: $SHELL_CON_USER holds a group of the territory's, or its mode is open"
 else
-  printf "   shell-con's uid cannot pass the territory: it reaches its folder by the start step's descriptor alone\n"
+  printf "   shell-con's uid cannot pass the territory: it reaches its store by the start step's descriptor alone\n"
 fi
 
 # **The access group reads and never writes** (the operator's ruling of

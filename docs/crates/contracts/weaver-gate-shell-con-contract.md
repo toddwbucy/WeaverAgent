@@ -178,8 +178,8 @@ section 2). That is the one bound on either, and the tools' text states it
 
 ### 2.3 `lay` and `save`
 
-**Two requests beside `call`, neither the model's** (`weaver-shell-con-amendment` section
-5.1). The gate sends them on the coordinator loop's word
+**Two requests beside `call`, neither the model's** (`weaver-shell-con-Spec` section
+12.1). The gate sends them on the coordinator loop's word
 (`weaver-coordinator-gate-contract` section 2), and neither is cancelled:
 
 ```json
@@ -255,7 +255,7 @@ shell-con's machinery failed, and nothing ran or nothing was written. The words:
 | `cgroup_failed` | the request's child could not be moved into the request's cgroup |
 | `layer_failed` | a layer of section 8 could not be applied in the request's child |
 | `start_failed` | the code's file could not be made, or the interpreter could not be started |
-| `write_failed` | a `write_file` met an I/O failure other than the quota's; the temporary is removed and the path stands as it was |
+| `write_failed` | a `write_file` met an I/O failure other than a full folder; the temporary is removed and the path stands as it was |
 
 **`killed`:** `{"killed":{"id":"...","by":"clock"|"cancel"|"unload","stdout":"...","stderr":"...","stdout_dropped":0,"stderr_dropped":0,"wall_ms":30004}}`.
 What the program wrote before the kill rides with it, carried and bounded as a
@@ -323,8 +323,9 @@ hex>","files":812,"bytes":7340032,"skipped":0}}
 The words of an `errored` `lay` are `store_full`, `store_failed`, `list_missing`,
 `list_damaged`, `folder_full` and `time_out`; of a `save`, `store_full`, `store_failed`
 and `time_out`. Any other word, a `refused`, an `id` that is not the request's and an
-answer of another shape are out of this contract's shape, so a loss (section 7). The gate reads each answer within the answer
-line's bound (section 4), and waits for it `FILES_BOUND_MS` and 20 seconds more.
+answer of another shape are out of this contract's shape, so a loss (section 7). The
+gate reads each answer within the answer line's bound (section 4), and waits for it
+`FILES_BOUND_MS` and 20 seconds more.
 
 ## 4. The bounds
 
@@ -350,7 +351,8 @@ together, 180 by default (`weaver-types-Spec` section 2).
 | Private `/tmp` | 1 GiB | 64 MiB to 32 GiB | the tmpfs's pages | the tmpfs's `size=` |
 | Private `/dev/shm` | 1 GiB | 64 MiB to 32 GiB | the tmpfs's pages | the tmpfs's `size=` |
 | Entries of `/tmp` and of `/dev/shm` | 65536 each | fixed | the files, folders and links of each mount, a hard link counting as one more, and so what shell-con empties at every end (section 3) | the tmpfs's `nr_inodes=` |
-| The folder | 4 GiB and 100000 files | 64 MiB to 1 TiB, and 1000 to 10000000 files | the folder's bytes and files | the filesystem's project quota (section 6) |
+| The folder | 4 GiB and 100000 files | 64 MiB to 64 GiB, and 1000 to 1000000 files | the folder's bytes and files | the folder's tmpfs, its `size=` and `nr_inodes=` (section 6) |
+| The store | 16 GiB | 64 MiB to 1 TiB, and at least the folder's bytes | what the saved folder takes on the drive | shell-con's count, told by `--store-bytes` |
 | Answer | `tool-answer-bytes`, 16,384 | 1,024 to 61,440 | one answer, as `weaver-coordinator-gate-contract` section 2 counts it | shell-con, which builds to it, and the gate, which judges it |
 | Answer line | derived: the answer's number and 1,024; 17,408 bytes at the default | follows the number | one answer line, as the gate reads it | the gate's read |
 
@@ -382,8 +384,7 @@ weaker than it reads:
   TiB of address space. The process bound limits the count, and nothing in this act
   limits the sum.
 - **It does not count the pages of a tmpfs** (the private `/tmp` and `/dev/shm`, which
-  their `size=` bounds instead), the page cache of the folder's files, or the kernel's
-  own memory.
+  and the folder, which their `size=` bounds instead), or the kernel's own memory.
 - A cgroup `memory.max` would bound all of these together. It needs a memory controller
   delegated to shell-con's cgroups, which this act does not elect (the planning seat's
   answer of 2026-12-19). It is an open question (section 10).
@@ -408,8 +409,8 @@ line from the gate, then shell-con's one answer line, then shell-con's close.
   answer.
 - **A cancel for a `write_file` is dropped.** The gate knows no tool apart from the
   grant's names, so it sends the cancel line for every call, and shell-con drops the one
-  of a call that starts no program, whose own answer then stands. A write is short, since
-  the folder is in memory and no write waits for a drive. Its own clock bounds it
+  of a call that starts no program, whose own answer then stands. A write is short,
+  since the folder is in memory and no write waits for a drive. Its own clock bounds it
   (section 2.2), and it is not interrupted part way.
 - **The gate's end of the connection before the answer is a cancel `by` `cancel`.**
   shell-con kills the request's cgroup and has no one to answer. A dialer that disappears
@@ -431,29 +432,44 @@ line from the gate, then shell-con's one answer line, then shell-con's close.
   turn page answers 202 after 60 s by default: the consumer's stated behaviour, and no
   guarantee of this repository's (`weaver-coordinator-gate-contract` section 2).
 
-## 6. shell-con's folder
+## 6. shell-con's folder and its store
 
-**The folder is the one place a request keeps what it writes.** It is
-`<agent-directory>/<agent>/weaver-<agent>/shell-con/`: inside the agent's territory, beside
-the state member's room `state/` and never beneath it, owned by `weaver-<agent>-shellcon`,
-mode `0700`, with no access entry. Admin's inventory judges it on its descriptor, opened
-without following a link. A folder out of that shape refuses the load
-`BoundaryUnverified`, naming the folder.
+**The folder is the one place a request keeps what it writes, and it lives in memory.**
+It is a tmpfs of shell-con's own mount namespace at `/run/work`, `0700` and the
+account's, `noexec,nosuid,nodev,noswap`, with `size=` `folder-bytes` and `nr_inodes=`
+`folder-files` and one (section 4). It starts each run empty, and the kernel drops it
+with the last process that can see it. **A mount that is refused refuses the load**,
+`noswap` included: without it the kernel may write the folder to a swap drive. A folder
+that is full refuses a write as `folder_full`.
+
+**The store is where the folder is saved.** It is
+`<agent-directory>/<agent>/weaver-<agent>/shell-con/`: inside the agent's territory,
+beside the state member's room `state/` and never beneath it, owned by
+`weaver-<agent>-shellcon`, mode `0700`, with no access entry, and holding nothing beside
+`files/` and `lists/`, which shell-con makes in it. Admin's inventory judges it on its
+descriptor, opened without following a link. A store out of that shape, or holding
+anything else, refuses the load `BoundaryUnverified`, naming it, and nothing is removed.
+`create-agent.sh` lays it, with the account, only for an agent made with its
+`--shell-con` (the operator's approval of 2026-12-22), and admin's load refuses a
+declaration that elects `run_python` or `write_file` where the account or the store is
+absent. No quota of a drive bounds it: shell-con counts what it holds against
+`store-bytes`.
 
 **Its passage is shell-con's mount namespace, not the territory's groups.** The
 territory is `root:weaver-<agent>-state 0710`: it gives passage to the state group
-alone. shell-con is in no group of the territory, so it cannot reach the folder by its
-path. A descriptor handed to it would not serve either: code that names an absolute
-path, as `tempfile`, `pathlib` and test runners do, would meet the territory's search
-bit. Admin's start step therefore attaches the folder at a fixed path in shell-con's
-own mount namespace before it drops to shell-con's uid (section 8). Inside that
-namespace the folder is `/run/work`.
+alone. shell-con is in no group of the territory, so it cannot reach the store by its
+path. Admin's start step therefore hands it over open (section 8). **The store has no
+path in shell-con's namespace. It is descriptor 3, a detached copy of the folder, so a
+program of a call has no name to call it by.** That matters because a program runs as
+shell-con's account and Landlock judges no `chmod`: under a path, a program could put
+the store out of shape and keep the agent from loading.
 
 **What shell-con reaches of the agent's machine, and what it does not:**
 
 | Place | shell-con's reach | Why |
 | --- | --- | --- |
 | `/run/work`, its folder | read and write, never execute | the mount is `noexec`, and Landlock grants every right but execute beneath it |
+| its store, at descriptor 3 | shell-con's alone, and none for a request | the detached mount is `noexec,nosuid,nodev`, and it has no path |
 | its private `/tmp` and `/dev/shm` | read and write, never execute | tmpfs mounts of its own namespace, `noexec` |
 | the pinned interpreter's tree | read, and execute on the interpreter's one file and the ELF loader | Landlock |
 | the state member's room `state/` | none | the room is `0700` the member's; shell-con is in no group of the territory; Landlock grants nothing there |
@@ -462,32 +478,8 @@ namespace the folder is `/run/work`.
 | every socket of the machine's | none | `/run` is an empty tmpfs in its namespace and `/dev/log` is covered, so no host socket is visible; `/tmp` is its own; Landlock scopes abstract sockets and grants a pathname connect beneath `/tmp` and `/run/work` alone |
 | the network | none | the seccomp filter refuses every socket family but `AF_UNIX`, and Landlock handles TCP with no port granted |
 
-**The folder is kept across requests.** A file one request writes, the next reads.
-Whether the folder is kept across loads or emptied at each load is open (section 10).
-
-**The folder's quota is a project quota, and shell-con does not stand without one.**
-The folder shares its drive with the member's room and the save points, so a request
-that fills it must not fill theirs.
-
-- `create-agent.sh` lays the folder, with the account, only for an agent made with its
-  `--shell-con` (the operator's approval of 2026-12-22), so a drive with no project quota
-  still serves an agent that never runs Python. Admin's load refuses a declaration
-  that elects `run_python` or `write_file` where the account or the folder is absent.
-- `create-agent.sh` lays the folder with a project of its own, the shell-con account's
-  uid with the inherit flag, and sets no limit.
-- `create-agent.sh --shell-con` refuses to make the folder where its drive enforces no
-  project quota, naming the drive: only ext4 or XFS mounted `prjquota`, and not XFS
-  mounted `pqnoenforce`, which counts project usage and enforces no limit. The script
-  judges the drive's filesystem and mount options; admin's load judges enforcement
-  itself, from the kernel's quota state, below.
-- At every load admin's start step sets the project's limits of bytes and files from
-  the declaration's folder bound (section 4), as root and before shell-con stands,
-  and reads them back (the planning seat's ruling of 2026-12-19). A folder with no
-  project id, or a limit that cannot be set, refuses the load `BoundaryUnverified`,
-  naming the folder. So a changed bound takes effect at the next load.
-- shell-con's seccomp filter refuses every file attribute change, as the shell's does
-  (`weaver-gate-Spec` section 8.1), so a request cannot move its writes out of the
-  project.
+**The folder is kept across requests** of one run. A file one request writes, the next
+reads. It is saved to the store at each save point and laid from it at each load.
 
 ## 7. Failure
 
@@ -515,8 +507,8 @@ everything shell-con started is known gone**:
    indeterminate, since the program may have run part way or the write may have landed,
    and which is never re-run automatically; a save `failed` `shell_con_lost`; the raise
    `BoundaryUnverified`.
-4. Then it writes `{"fault":"shell_con_lost"}` as the last line of its standard error and
-   exits. The folder is gone with shell-con, so the run ends
+4. Then it writes `{"fault":"shell_con_lost"}` as the last line of its standard error
+   and exits. The folder is gone with shell-con, so the run ends
    (`weaver-coordinator-gate-contract` section 2).
 
 **Where the gate cannot contain the loss**, because its write of `cgroup.kill` fails or
@@ -535,9 +527,9 @@ closes the call `Killed { by: fault
 | shell-con is lost | `errored` `shell_con_lost`, after the kill above | ended whole for the load |
 
 **What the operator sees when shell-con is lost.** A lost call's record carries
-`shell_con_lost`, and the `fault` of the gate's death carries the gate's last line, so the
-trace shows the loss and when. The gate writes one line naming the loss to the worker's
-log before its last one. The next load stands shell-con again.
+`shell_con_lost`, and the `fault` of the gate's death carries the gate's last line, so
+the trace shows the loss and when. The gate writes one line naming the loss to the
+worker's log before its last one. The next load stands shell-con again.
 
 **shell-con never answers what it cannot contain** (section 3), and the gate never
 answers a call as a result unless shell-con said `result`.
@@ -573,14 +565,16 @@ and a request's domain what its one config needs.
    and the agent's group's, so shell-con and the gate can each write it. shell-con's
    own `cgroup.kill` is root's and the agent's group's, so the gate can end shell-con
    whole (section 7). The layout is `weaver-admin-Spec` section 6.1's, in R2.
-2. **The mount namespace.** Admin takes a detached copy of the folder and of `shell-con/`
+2. **The mount namespace.** Admin takes a detached copy of the store and of `shell-con/`
    in the run directory by `open_tree`, before anything is mounted over them and before
-   the unshare, since `open_tree` clones only a mount of the caller's own namespace;
-   then unshares one for shell-con, with propagation private, then:
-   1. holds the two copies, which the namespace's mounts never cover;
-   2. mounts an empty tmpfs on `/run`, makes `/run/work` and `/run/serve` in it, and
-      attaches the folder at `/run/work` and `shell-con/` at `/run/serve`, each
-      `noexec,nosuid,nodev`;
+   the unshare, since `open_tree` clones only a mount of the caller's own namespace. It
+   sets `noexec,nosuid,nodev` on the store's copy itself by `mount_setattr`, and never
+   attaches that copy. It then unshares a namespace for shell-con, with propagation
+   private, then:
+   1. holds the socket folder's copy, which the namespace's mounts never cover;
+   2. mounts an empty tmpfs on `/run` and makes `/run/work` and `/run/serve` in it,
+      mounts the folder's tmpfs at `/run/work` as section 6 says it, and attaches
+      `shell-con/` at `/run/serve`, each `noexec,nosuid,nodev`;
    3. remounts the `/run` tmpfs read-only. No host socket under `/run` is visible in the
       namespace: the system bus, the journal and the name resolver's socket among them;
    4. covers `/dev/log` with `/dev/null` where it is a socket. Where it is a link into
@@ -594,11 +588,18 @@ and a request's domain what its one config needs.
    `weaver-<agent>-shellcon`: its own uid, its own group, no supplementary group. The
    drop clears the permitted and effective sets, the inheritable set is already empty,
    and no later `exec` can raise one.
-4. **The start.** Admin starts shell-con in `serve/` with `PR_SET_NO_NEW_PRIVS` and
-   holds a pipe on its standard output (section 8.4). Its standard error is
-   `shell-con.log` in the agent's territory, which admin opens and shell-con only
-   appends to (`weaver-admin-Spec` section 8). The declared bounds of section 4
-   reach it on its argument vector (`weaver-admin-Spec` section 6).
+4. **The start.** Before it, admin writes `keep` in the run directory's `shell-con/`,
+   which shell-con reads at `/run/serve/keep`: a regular file, root's, `0640` in
+   shell-con's group, holding the list of each line of the save-point manifest that
+   names one, each once, sorted, one SHA-256 in lowercase hex to a line, every line
+   closed, and nothing else. It may be empty. Admin starts shell-con in `serve/` with
+   `PR_SET_NO_NEW_PRIVS`, with the store's copy at descriptor 3 and no other descriptor
+   above 2, and holds a pipe on its standard output (section 8.4). A copy, a
+   `mount_setattr` or a hand-over that is refused refuses the load `BoundaryUnverified`,
+   and `admin.log` names the store. Its standard error is `shell-con.log` in the agent's
+   territory, which admin opens and shell-con only appends to (`weaver-admin-Spec`
+   section 8). The declared bounds of section 4 reach it on its argument vector
+   (`weaver-admin-Spec` section 6).
 
 Where any step fails, shell-con is not stood, its cgroup is killed, and the load rolls
 back naming the step.
@@ -699,7 +700,7 @@ the libraries and the variables named here are:
 | the wall | Landlock, ABI 9 or later, handling every filesystem right the kernel offers: every right but execute beneath `/run/work`, `/tmp` and `/dev/shm`; read on the interpreter's tree; execute and read on the interpreter's one file and the ELF loader alone; read on each shared library of the interpreter's closure, file by file, never a library root; read and write on `/dev/null`, read on `/dev/urandom`; a pathname-socket connect beneath `/run/work` and `/tmp` alone; nothing beneath `/run/serve`, the cgroup filesystem or `/proc`; TCP bind and connect handled with no port granted; signal and abstract-socket scoping | which files the request reads and writes, which programs start, which sockets it can reach by path, which processes it signals or traces | measured with the machine's interpreter on 2026-12-19: start with execute on two files, a library left out failing its import, writes and reads outside refused. The pathname-socket grant measured in R3 on 2026-12-20, against listeners bound outside the domain: a connect succeeds beneath `/run/work` and `/tmp`, and is refused beneath `/dev/shm` and outside them; a socket the request binds itself beneath `/dev/shm` is reached; a signal to its parent and a connect to an abstract name are refused |
 | sockets | a seccomp filter: the architecture word checked, every x32 call refused, `io_uring_setup` refused, and `socket` and `socketpair` refused for every family but `AF_UNIX`; every refusal answers `EACCES` | no network socket exists at all. `AF_UNIX` stays because the interpreter's event loop makes its wake pipe with `socketpair`, a duplex `multiprocessing.Pipe` is a socket pair, and `multiprocessing`'s manager listens on a pathname socket in `TMPDIR` | measured on 2026-12-19: with every family refused, `asyncio.run`, `Pipe()`, `Pool` and the manager failed; with `AF_UNIX` let through they ran, and `AF_INET` was still refused |
 | namespaces | the same filter: `unshare` and `setns` refused; `clone` refused with any `CLONE_NEW*` flag; `clone3` answers `ENOSYS`, since its flags are in memory the filter cannot read, and the C library falls back to `clone`; the mount calls refused | no user namespace, so no namespace in which the request would hold a capability | the R3 test below |
-| file attributes | the same filter: `file_setattr` refused, and `ioctl` refused for `FS_IOC_FSSETXATTR`, `FS_IOC_SETFLAGS` and `FS_IOC32_SETFLAGS` | the request cannot move its files out of the folder's project quota | as the shell's (`weaver-gate-Spec` section 8.1) |
+| file attributes | the same filter: `file_setattr` refused, and `ioctl` refused for `FS_IOC_FSSETXATTR`, `FS_IOC_SETFLAGS` and `FS_IOC32_SETFLAGS` | the request sets no flag on a file that outlives it, such as immutable | as the shell's (`weaver-gate-Spec` section 8.1) |
 | resources | the rlimits of section 4, soft and hard alike, and `oom_score_adj` 1000 | runaway processes, descriptors, file sizes and address space; no core; the request first at a shortage | section 4 |
 | environment | `HOME=/run/work`, `TMPDIR=/tmp`, `PATH` the interpreter's `bin/`, `LANG=C.UTF-8`, and no other variable | nothing: a convenience, not a control. `TMPDIR` keeps temporaries in the private `/tmp` | measured: without it `tempfile` finds no usable folder |
 
@@ -796,10 +797,8 @@ sides.
   (section 4). Electing it means enabling the controllers on a delegated subtree, which
   meets the shell's own `pids` question (`weaver-gate-Spec` section 8.1).
   **Answered** by `weaver-shell-con-amendment` SHC-7, which is not yet built.
-- **The folder across loads.** Kept until the operator clears it, or emptied at each
-  load.
-  **Answered** by `weaver-shell-con-amendment` SHC-4 and SHC-5, which are not yet built:
-  it lives in memory, is saved with each save point, and comes back with it.
+- **The folder across loads.** **Answered** (`weaver-shell-con-Spec` section 12): it
+  lives in memory, is saved with each save point, and comes back with it.
 
 ## 11. State table
 
@@ -853,7 +852,7 @@ sides.
 ## 12. Prohibitions
 
 - shell-con opens no network socket and listens on no socket but `shell-con.sock`.
-- shell-con reads no part of the agent's territory but its folder, and no file of the
+- shell-con reads no part of the agent's territory but its store, and no file of the
   state member's, the trace's or admin's.
 - The gate passes `code` and `path` uninterpreted. It neither rewrites the program nor
   maps a path, and a path the gate cannot carry is refused by shell-con, never by a
@@ -867,7 +866,8 @@ sides.
 | --- | --- |
 | shell-con | `weaver-shell-con`, the process under `weaver-<agent>-shellcon` that answers this seam |
 | a request | one `run_python`, `write_file`, `lay` or `save`, on one connection |
-| the folder | shell-con's folder in the territory, `/run/work` in its namespace |
+| the folder | the tmpfs at `/run/work`, in shell-con's namespace |
+| the store | `shell-con/` in the territory, descriptor 3 of shell-con |
 | shell-con's cgroup | the root-owned cgroup admin makes for shell-con, with leaves `serve/` and `request/` |
 | the request's cgroup | `request/`, where a `run_python` runs |
 | the clock | the caller's `timeout_ms`, the one kill clock |
@@ -899,8 +899,8 @@ Each is a child of this act (R2), after this contract is graded:
   bounds of section 4 are the declaration's keys.
 - `weaver-admin-Spec` section 4: `-shellcon` joins the reserved suffixes, so an agent
   named `x-shellcon` refuses. Without it, an agent named `foo-shellcon` would own
-  `weaver-foo-shellcon`: agent `foo`'s shell-con uid, the owner of `foo`'s folder, and the
-  uid `foo`'s gate admits as its shell-con. The ending has no hyphen within it: with
+  `weaver-foo-shellcon`: agent `foo`'s shell-con uid, the owner of `foo`'s store, and
+  the uid `foo`'s gate admits as its shell-con. The ending has no hyphen within it: with
   one, the longest agent name would make an account name of 33 characters, and Linux
   takes 32.
 - `weaver-admin-Spec` sections 6 and 6.1: shell-con stood at load (section 8.1), the
@@ -908,18 +908,14 @@ Each is a child of this act (R2), after this contract is graded:
   8.4), `shell-con/` in the run directory, shell-con's cgroup and its
   grants, the worker's kill and wait reaching shell-con's cgroup at the gate's death,
   and the unload's kill of shell-con's cgroup.
-- `weaver-admin-Spec` section 9: the folder, its inventory, and its quota set from
-  the declaration at every load.
+- `weaver-admin-Spec` section 9: the store and its inventory.
 - shell-con's own PRD and Spec, under `docs/crates/weaver-shell-con/`. With them (R3.1):
   `weaver-types-Spec` section 2's grant carries `tree_sha256`; `weaver-gate-Spec`
   section 8.2 names it among the grant's facts; `weaver-admin-Spec` section 6 mounts
   the two tmpfs mounts with `nr_inodes` and refuses each of shell-con's eleven start
   words by name; and `weaver-admin-Spec` section 9 fixes `python-interpreter`'s path
   and reads the tree's manifest.
-- `create-agent.sh`: the account, the folder and its project with `--shell-con`, its
-  refusal where the drive has none, and `-shellcon` in its name rule.
-- `decommission.sh`: the account and the folder removed with the agent, where they
-  stand, and the folder's project limits set to none before them. Without the folder in
-  its root-owned territory, a limit on the number is not shown to be this agent's, and
-  it is said and left.
+- `create-agent.sh`: the account and the store with `--shell-con`, and `-shellcon` in
+  its name rule.
+- `decommission.sh`: the account and the store removed with the agent, where they stand.
 - `HowToDeployANewAgent.md`, in the code act that lays the account and the folder.

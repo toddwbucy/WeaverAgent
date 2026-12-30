@@ -141,25 +141,25 @@ exchange here as for the shell and never meets shell-con.
 **Specified, not yet built:** `weaver-shell-con-amendment` adds a list of changed files
 inside an open execution, and takes the shell out of the gate.
 
-**Raise the hook.** Opened by the coordinator loop, last in the enter fan-out, carrying the
-gate instruction admin supplied in the enter directive, and beside it the shell's grant
-where the declaration elects the shell (#29, `weaver-types-Spec` section 2), and the
-shell-con's grant where it elects `run_python` or `write_file`
+**Raise the hook.** Opened by the coordinator loop, last in the enter fan-out, carrying
+the gate instruction admin supplied in the enter directive, and beside it the shell's
+grant where the declaration elects the shell (#29, `weaver-types-Spec` section 2), and
+the shell-con's grant where it elects `run_python` or `write_file`
 (`weaver-gate-shell-con-contract` section 9), each carried unaltered by the coordinator
 loop, which reads only the shell's presence and its `answer_bytes`, and shell-con's
-`tools`, `clock_max_seconds` and `answer_bytes`
-(`weaver-coordinator-Spec` sections 5 and 6), and from the loop seam's version 7 the
-access rule the coordinator loop derives (below). **Beside shell-con's grant it carries
-`files`**, the SHA of the list of files to lay, absent for an empty folder and absent
-where no grant stands (`weaver-shell-con-amendment` section 5.1). The gate resolves the
-instruction, builds the shell's confinement where the grant is present (`weaver-gate-Spec`
-section 8.1), has shell-con lay the folder where shell-con's grant is present, then binds
-the socket it names, and answers ready, or it refuses. So nobody is admitted to an agent
-whose files are not there. A lay that fails refuses `BoundaryUnverified`, and the gate's
-line on standard error names shell-con's word. **Ready is sent only
-after the bind has returned,** so the coordinator loop's own ready answer to admin rests
-on a bound listener and never on a starting process. The refusal carries a reason the
-coordinator loop places in the enter aggregate without translation, which is what makes
+`tools`, `clock_max_seconds` and `answer_bytes` (`weaver-coordinator-Spec` sections 5
+and 6), and from the loop seam's version 7 the access rule the coordinator loop derives
+(below). **Beside shell-con's grant it carries `files`**, the SHA of the list of files
+to lay, absent for an empty folder and absent where no grant stands
+(`weaver-shell-con-Spec` section 12.1). The gate resolves the instruction, builds the
+shell's confinement where the grant is present (`weaver-gate-Spec` section 8.1), has
+shell-con lay the folder where shell-con's grant is present, then binds the socket it
+names, and answers ready, or it refuses. So nobody is admitted to an agent whose files
+are not there. A lay that fails refuses `BoundaryUnverified`, and the gate's line on
+standard error names shell-con's word. **Ready is sent only after the bind has
+returned,** so the coordinator loop's own ready answer to admin rests on a bound
+listener and never on a starting process. The refusal carries a reason the coordinator
+loop places in the enter aggregate without translation, which is what makes
 `weaver-admin-coordinator-contract` section 6's refusing-organ case one refusal rather
 than a report to parse. The answer, either way, closes the exchange.
 
@@ -210,20 +210,20 @@ channel open past `GateStopped`, until they are saved or the run is released, so
 that stopped at its save point can try again.
 
 **Save the files.** Opened by the coordinator loop, `FilesSave`, with no execution open:
-from a raised gate, a draining one or a lowered one (`weaver-shell-con-amendment` section
-5.1). The gate has shell-con save the folder and answers `FilesSaved`: `saved` with the
+from a raised gate, a draining one or a lowered one (`weaver-shell-con-Spec` section
+12.1). The gate has shell-con save the folder and answers `FilesSaved`: `saved` with the
 list's SHA and the counts `files`, `bytes` and `skipped`, or `failed` with one of the
 words `store_full`, `store_failed`, `time_out` and `shell_con_lost`, and a `detail`. A
-save before the raise, or on a gate with no shell-con grant, is refused `OutOfOrder`. The
-whole exchange has `FILES_BOUND_MS`, 120 s (`weaver-types-Spec` section 3), and what
+save before the raise, or on a gate with no shell-con grant, is refused `OutOfOrder`.
+The whole exchange has `FILES_BOUND_MS`, 120 s (`weaver-types-Spec` section 3), and what
 ending a lost shell-con takes.
 
 **A gate that loses shell-con ends.** shell-con is lost as
-`weaver-gate-shell-con-contract` section 7 says, met at a call, a save or a lay. The gate
-ends everything shell-con started, gives the open exchange its answer, writes
+`weaver-gate-shell-con-contract` section 7 says, met at a call, a save or a lay. The
+gate ends everything shell-con started, gives the open exchange its answer, writes
 `{"fault":"shell_con_lost"}` as the last line of its standard error, and exits. The
-folder went with shell-con, so the coordinator loop ends service rather than go on with a
-state that remembers files that are gone (`weaver-coordinator-Spec` section 6).
+folder went with shell-con, so the coordinator loop ends service rather than go on with
+a state that remembers files that are gone (`weaver-coordinator-Spec` section 6).
 
 **Carry a turn.** Opened by the gate, one exchange per client request, from the token
 workflow's act of 2026-08-02. The gate relays the client's line inward as a
@@ -525,8 +525,8 @@ that exchange.
 - Quiesce, where it comes, comes once, after the raise and before the lower.
 - Lower is last of the three, happens at most once, and ends the channel's window. The
   save of the files alone may follow it.
-- A save of the files is opened after a completed raise, with no execution open: while the
-  gate is raised, draining or lowered.
+- A save of the files is opened after a completed raise, with no execution open: while
+  the gate is raised, draining or lowered.
 - A lower with no completed raise before it is refused and is not queued, because
   there is no listener for it to close.
 - Turn exchanges and tool executions are opened only between a completed raise
@@ -557,15 +557,14 @@ This section is derived from section 2 rather than prose beside it, because ever
 exchange payload change is a supplies change by construction, and a Spec writer reads
 this list.
 
-**The coordinator loop supplies** the gate instruction it was handed in the enter directive
-and the shell's grant and shell-con's beside it where each was handed, the list of files
-to lay where shell-con's grant was handed and the run holds one, the directives to quiesce
-and to lower, the ask to save the files, and, per call, the tool execution's name,
-arguments
-as the family parse recovered them, uninterpreted, and the caller's clock, the tool's
-own (section 2),
-opened serially in emission order, and at most one cancel or interrupt per
-execution while its exchange stands open from the coordinator loop's side.
+**The coordinator loop supplies** the gate instruction it was handed in the enter
+directive and the shell's grant and shell-con's beside it where each was handed, the
+list of files to lay where shell-con's grant was handed and the run holds one, the
+directives to quiesce and to lower, the ask to save the files, and, per call, the tool
+execution's name, arguments as the family parse recovered them, uninterpreted, and the
+caller's clock, the tool's own (section 2), opened serially in emission order, and at
+most one cancel or interrupt per execution while its exchange stands open from the
+coordinator loop's side.
 
 **The gate guarantees** that every execution opened inside the raised window is
 answered, carrying one of the four contents of section 2, or that, where it cannot
@@ -642,7 +641,8 @@ because the coordinator loop answers nothing on this seam. The cases:
   directory (`BoundaryUnverified`, #29, failing closed, `weaver-gate-Spec` section 8.1)
 - shell-con's folder cannot be laid (`BoundaryUnverified`, the word `store_full`,
   `store_failed`, `list_missing`, `list_damaged`, `folder_full`, `time_out` or
-  `shell_con_lost` on the gate's standard error), or the raise's `files` is not a SHA-256
+  `shell_con_lost` on the gate's standard error), or the raise's `files` is not a
+  SHA-256
 - the directive is out of order for the channel's state
 
 **The refusal reuses `lifecycle-refusal`,** so the enter aggregate carries it
@@ -675,8 +675,8 @@ section 8).
 
 **A gate that ends for a lost shell-con is met differently** from another death. Its
 last word is `{"fault":"shell_con_lost"}`: the coordinator loop authors the `fault` with
-it, closes a turn in flight `Stopped` for the fault, takes no save point and ends service,
-and a leave under way turns forced.
+it, closes a turn in flight `Stopped` for the fault, takes no save point and ends
+service, and a leave under way turns forced.
 
 **Nothing on this seam retries.** A refused directive returns to the coordinator loop, which
 unwinds, and a re-sent directive would put two attempts behind one operator intent.

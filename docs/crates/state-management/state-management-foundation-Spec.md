@@ -861,12 +861,12 @@ on-demand save or an already admitted capture. [PERSIST-3, PERSIST-4, FLOW-5]
 and escalation rules in admin Spec 3.0, with ADMIN-FORCE-ADMISSION's pre-capture
 exception. No save window runs during S4 or S5. If either declared lifecycle bound is
 absent, the graceful phase remains unbounded. After the lower, at entry to the save
-stage, the coordinator loop samples began_ns and computes the capture
-deadline from save_wait, capped by its existing shared leave deadline. That shared
-window still starts at the recorded interrupt/lower anchor, under coordinator loop's
-Spec 6, and uses leave_bound_ms. A rollback or flow halt starts no capture. Reason: a save's
-budget must not replace the operator's graceful-drain election. [PERSIST-4, FLOW-5, admin
-Spec 3.0, coordinator loop's Spec 6]
+stage, the coordinator loop samples began_ns and computes the capture deadline from
+save_wait, capped by its existing shared leave deadline. That shared window still starts
+at the recorded interrupt/lower anchor, under coordinator loop's Spec 6, and uses
+leave_bound_ms. A rollback or flow halt starts no capture. Reason: a save's budget must
+not replace the operator's graceful-drain election. [PERSIST-4, FLOW-5, admin Spec 3.0,
+coordinator loop's Spec 6]
 
 **PERSIST-BEGIN.** Before the filing barrier, the coordinator loop carries
 SavePointBeginning {capture_id,window,tail_window} on the original lifecycle exchange.

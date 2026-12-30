@@ -10,8 +10,8 @@
 //! one file: a stamp line carrying exactly the nine members below, its
 //! `taken` nonce exactly the process, the process's own count and the wall
 //! clock, a check line, and the engine's image. `files` names the list of
-//! the agent's files that go with the state (`weaver-shell-con-amendment`
-//! section 4), or is `null`. A stamp of version 2 carries the other eight
+//! the agent's files that go with the state (`weaver-shell-con-Spec`
+//! section 11), or is `null`. A stamp of version 2 carries the other eight
 //! alone, still reads, and names no files.
 //!
 //! ```text

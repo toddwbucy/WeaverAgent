@@ -245,6 +245,16 @@ back before it answers, within the rollback's bound `weaver-admin-Spec` section 
 invocation finishes even when its caller disappears**, its outcome recorded in the
 agent's `admin.log`, so a caller that gives up reads the outcome from the next `show`.
 
+**`show` also says two things of the agent's files**, each beside the members above and
+absent where it does not apply (`weaver-gate-shell-con-contract` section 6). Of a loaded
+agent with a shell-con, `files` is what shell-con told of its store at the lay or at its
+last save, whichever came later: `{"list":"<64
+hex>"|null,"folder":n,"store":n,"limit":n,"room":n}`, counts in bytes, `limit` being
+`store-bytes` and `room` what one more save may add. It is absent where shell-con's file
+of them does not stand in that form. Where the latest save point names a list and the
+declaration elects no tool of shell-con's, `files_not_laid` is that list's SHA-256 in
+lowercase hex, whether the agent is loaded or not.
+
 **Specified, not yet built:** `show` also says how far behind the drive is in writing
 state's changes, on the operator's approval of 2026-12-29 (`weaver-state-Spec` section
 3.1). The answer's member and its form are written in the act that builds it, with the
@@ -433,24 +443,23 @@ processes do not all end within the containment bound, the command refuses
 **`unload` drains, winds down, saves, then goes down** (`weaver-admin-Spec` section 3,
 the graceful unload). It may take the length of the turn in flight and one generation
 more: from its first step the agent takes no new request, each one it had admitted and
-not started refused on its own connection with `Unloading`, "the agent is unloading"
-(S4 x dialer request); the turn in flight finishes what it can
-without further input, and a tool call it has out is interrupted, its return recorded
-interrupted by the unload and re-runnable after the reload, unless its result was
-already on its way, which stands, is delivered and is never re-run (S4 x tool return); the agent
-then writes one wind-down turn summarizing where the work stands, for the reload (S5);
-then the gate closes and the leave's save point is taken. The `unload` holds the
-invocation lock throughout (I1). It prints `Unloaded` with the marker closed, so the
-next load records no reset; or, where the unload stayed graceful to the miss,
-`SavePointNotTaken` naming the leg the save point missed, `files` with its word where the
-save of the agent's files missed, the run left standing at rest with its gate closed,
-for a retried `unload`, a
-`save-point` and then an `unload`, or a `force-unload` (S9), while one that turned forced, by
+not started refused on its own connection with `Unloading`, "the agent is unloading" (S4
+x dialer request); the turn in flight finishes what it can without further input, and a
+tool call it has out is interrupted, its return recorded interrupted by the unload and
+re-runnable after the reload, unless its result was already on its way, which stands, is
+delivered and is never re-run (S4 x tool return); the agent then writes one wind-down
+turn summarizing where the work stands, for the reload (S5); then the gate closes and
+the leave's save point is taken. The `unload` holds the invocation lock throughout (I1).
+It prints `Unloaded` with the marker closed, so the next load records no reset; or,
+where the unload stayed graceful to the miss, `SavePointNotTaken` naming the leg the
+save point missed, `files` with its word where the save of the agent's files missed, the
+run left standing at rest with its gate closed, for a retried `unload`, a `save-point`
+and then an `unload`, or a `force-unload` (S9), while one that turned forced, by
 `weaver-admin-Spec` section 3's definition of `forced` (directed forced, joined, a
-declared bound passing, or a dead gate or SPU), comes down without it, prints `Unloaded` with the
-marker `Forced`, and the next load records `ForcedUnload`; or `SavePointNotTaken`
-naming `published`, the run ended and its save point standing unpublished, so the next
-load records `NoCleanUnload` and recovers the file (S0d).
+declared bound passing, or a dead gate or SPU), comes down without it, prints `Unloaded`
+with the marker `Forced`, and the next load records `ForcedUnload`; or
+`SavePointNotTaken` naming `published`, the run ended and its save point standing
+unpublished, so the next load records `NoCleanUnload` and recovers the file (S0d).
 
 **The graceful unload has no time bound unless the agent declares one**, on the
 operator's ruling of 2026-10-09 recorded on #1: the drain and the wind-down are
@@ -460,15 +469,15 @@ declare `drain-bound` and `wind-down-bound`, in seconds, in its declaration's
 turns forced, the record naming no `forced_by` and keeping the `unload`'s caller as the
 leave's cause, and the `unload` concludes as a forced leave does. With no bound
 declared, or one alone, the `unload` waits for the agent's answer with no deadline, and
-a caller's own timeout must allow for that; with both declared it waits their sum and the
-leave's bound, 150 seconds or 270 where the agent elects a shell-con tool, then
-escalates as `weaver-admin-Spec` section 3 states. The escalation's
-waits, the wait for the agent's processes to end at the run's end (`weaver-admin-Spec`
-section 6.1) and the publication after the answer come on top, their total stated once in
-`weaver-admin-Spec` section 3. **For an agent that elects a shell-con tool `load`,
-`save-point` and `unload` may each take 120 seconds longer**, and `force-unload` at most
-352 seconds in place of 232, the publication apart (`weaver-shell-con-amendment` section
-5.3), so a caller's timeout for such an agent allows for it.
+a caller's own timeout must allow for that; with both declared it waits their sum and
+the leave's bound, 150 seconds or 270 where the agent elects a shell-con tool, then
+escalates as `weaver-admin-Spec` section 3 states. The escalation's waits, the wait for
+the agent's processes to end at the run's end (`weaver-admin-Spec` section 6.1) and the
+publication after the answer come on top, their total stated once in `weaver-admin-Spec`
+section 3. **For an agent that elects a shell-con tool `load`, `save-point` and `unload`
+may each take 120 seconds longer**, and `force-unload` at most 352 seconds in place of
+232, the publication apart (`weaver-shell-con-Spec` section 12.3), so a caller's timeout
+for such an agent allows for it.
 
 **`force-unload` always ends the run, alone or joining an `unload`** (I3).
 - **Alone** (S2, S3, S9): the gate closes at once
@@ -985,7 +994,8 @@ and nothing is kept as `ended` in its place. When it ends, one final line:
   or a `lifecycle-refusal` at 1, so a refusal of the root program's travels inside the
   object at exit 1, never as a `refused` line. `stderr` is its standard error, at most
   the first 16 KiB with any byte that is not UTF-8 replaced, `stderr_cut` true where it
-  was longer. Neither is parsed by the service.
+  was longer. Neither is parsed by the service. A `show`'s `answer` so carries `files`
+  and `files_not_laid` (section 3) as the root program printed them.
 - **`{"fault":{"run":"...","verb":"...","detail":"..."}}`** where it ended any other
   way: another exit, a signal, no object, more than one value, past 64 KiB, or not
   UTF-8. Whether it acted is read with the next `show`.

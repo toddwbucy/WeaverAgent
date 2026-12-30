@@ -1,8 +1,9 @@
 # The runner becomes shell-con: amendment
 
 **Status:** DRAFT. **Specified, not yet built:** every clause below. SHC-1, the names,
-SHC-2, the call that goes through as it came, and SHC-3, a config, but for what section 3
-keeps for `bash`, are built, and their clauses stand in the documents they belong to.
+SHC-2, the call that goes through as it came, SHC-3, a config, but for what section 3
+keeps for `bash`, SHC-4, the folder in memory, and SHC-5, the save and the return, are
+built, and their clauses stand in the documents they belong to.
 
 **Version:** 0.1 **Date filed:** 2026-12-30 **Document ID:**
 `weaver-shell-con-amendment` **Parent:** `weaver-shell-con-PRD` **Seam:**
@@ -37,8 +38,6 @@ close it for every later load. Admin hands it over as descriptor 3
 | Clause | Part | What | Destination |
 | --- | --- | --- | --- |
 | SHC-3 | 8 | What is left: what `bash` adds | the contract 8 |
-| SHC-4 | 5 | The folder in memory | the contract 6, 8.1, 10; `weaver-admin-Spec` 3.0, 4, 6, 9 |
-| SHC-5 | 5 | The save and the return | `weaver-coordinator-gate-contract` 2; `weaver-coordinator-Spec` 6; `weaver-coordinator-state-contract` 2; `weaver-state-Spec` 3, 3.1; `weaver-trace-Spec` 3; `weaver-admin-Spec` 3, 4; `weaver-types-Spec` 4.2; `weaver-admin-operator-contract` 3, 8 |
 | SHC-6 | 6 | The list of changed files, `tool.files` | `weaver-trace-Spec` 3; the contract 3, 5; `weaver-coordinator-gate-contract` 2; `weaver-link-Spec` |
 | SHC-7 | 7 | The limit on all memory | `weaver-admin-Spec` 6.1; the contract 4, 10; `weaver-types-Spec` 2, 4.2 |
 | SHC-8 | 8 | bash | the contract 2, 8; `weaver-types-Spec` 2, 2.2; `weaver-admin-Spec` 4, 9; the build scripts |
@@ -49,8 +48,8 @@ close it for every later load. Admin hands it over as descriptor 3
 Parts 2 to 7 are one stack. Parts 8 and 9 are the second, with a live trial between
 them. **Part 10 follows part 9 at once, before part 11, and no agent that a person
 relies on elects these tools before part 10 is in** (the planning seat's word of
-2026-12-30). Until then a crash takes such an agent back to its last save point (section
-5.6).
+2026-12-30). Until then a crash takes such an agent back to its last save point
+(`weaver-shell-con-Spec` section 12.6).
 
 ## 3. A config
 
@@ -68,263 +67,7 @@ with SHC-8.
 
 - **bash cannot start Python, and Python cannot start bash**: a request's domain grants
   what its one config needs. They share the folder.
-- `[shell-con]` also takes `store-bytes` (SHC-4) and `memory-bytes` (SHC-7).
-
-## 4. The folder in memory
-
-**SHC-4.** While the agent runs, the folder lives in memory. It is `/run/work`, as
-today, and it is the home of the shell-con account's programs.
-
-- **Admin's start step mounts it**, in shell-con's own mount namespace: a tmpfs, `0700`
-  the account's, `noexec,nosuid,nodev,noswap`, with `size=` `folder-bytes` and
-  `nr_inodes=` `folder-files` and one. **A mount that is refused refuses the load**
-  `BoundaryUnverified`, `noswap` included: without it the kernel may write the folder to
-  a swap drive. The mount took `noswap` on kernel 7.3.4 as root (measured on
-  2026-12-29).
-- **The limit needs no quota of a drive.** `create-agent.sh` no longer asks for a drive
-  with project quotas, and admin sets none. The range of `folder-bytes` comes down to 64
-  MiB to 64 GiB, and that of `folder-files` to 1,000 to 1,000,000. The defaults stay 4
-  GiB and 100,000. A folder that is full answers a write as today, `folder_full`.
-- **The kernel drops the folder with the last process that can see it**: at the run's
-  end, or where shell-con dies (section 5.4).
-- **`/tmp` and `/dev/shm` do not change.** Each is emptied after every call.
-
-**The store is where the folder is saved.** It is `shell-con/` in the agent's territory,
-on the state drive, the account's, `0700`. It has no path in shell-con's namespace:
-admin hands it over as descriptor 3, a detached copy of the folder.
-
-- **No program reaches it.** A request's domain grants nothing beneath it, and a program
-  has no name to call it by. The name matters: a program runs as shell-con's account, and
-  Landlock judges no `chmod`, so under a path a program could close the store for every
-  later load. No other account of the agent reaches it.
-- **It holds two folders.** `files/` holds each content once, under its own SHA-256.
-  `lists/` holds the lists, each under the SHA-256 of its bytes.
-- **`store-bytes` is the most it may hold**, 16 GiB by default, 64 MiB to 1 TiB, and at
-  least `folder-bytes`, else the parse refuses. shell-con counts it, which holds, since
-  no program writes there. shell-con also leaves 2 GiB of the drive free, so that the
-  state member's own save point, at most 1 GiB, always finds room.
-- **The card's cache is no part of the folder**, and nothing of it is ever saved.
-  Neither is `/tmp`.
-
-**A list is the whole folder in text**, its lines sorted by path, and one folder has one
-text:
-
-```text
-# weaver files 1
-folder<TAB>-<TAB><mode><TAB>-<TAB><time><TAB><path>
-file<TAB><sha256><TAB><mode><TAB><bytes><TAB><time><TAB><path>
-link<TAB><target><TAB>-<TAB>-<TAB><time><TAB><path>
-```
-
-- A path is relative to the folder. In a path and in a link's target, `%` and every byte
-  that is not printable ASCII is written `%XX`. So a name that is not text has one
-  spelling too.
-- `<time>` is the last change in nanoseconds. It is kept because build tools compare
-  times.
-- **Not kept:** a FIFO, a socket and a device, which are counted as `skipped`, and
-  extended attributes. Two names of one file come back as two files.
-
-## 5. The save, and the return
-
-**SHC-5.** State and files are saved together and come back together, or neither does.
-
-### 5.1 The exchanges
-
-On the gate's seam with shell-con, one request beside `call`:
-
-```json
-{"save":{"id":"0123456789abcdef","timeout_ms":120000}}
-{"saved":{"id":"0123456789abcdef","list":"<64 hex>","files":812,"bytes":7340032,"skipped":0}}
-```
-
-and one that is sent once, before any call:
-
-```json
-{"lay":{"id":"0123456789abcdef","list":"<64 hex>","timeout_ms":120000}}
-{"laid":{"id":"0123456789abcdef","files":812,"bytes":7340032}}
-```
-
-A failure of either answers `errored`. The words: `store_full`, `store_failed`,
-`list_missing`, `list_damaged` (the list or a content it names is absent, or its bytes
-do not have its SHA), `folder_full` (the list does not fit today's limits), and
-`time_out`. **A `call` before the `lay` refuses `not_laid`.** A second `lay` refuses.
-
-On the coordinator loop's seam with the gate:
-
-- **The raise carries `files`**, the SHA of the list to lay, or `null` for an empty
-  folder, beside the grant of shell-con. The gate has the folder laid before it binds
-  its own socket, so nobody is admitted to an agent whose files are not there. A failure
-  is the raise's refusal, `BoundaryUnverified` with shell-con's word, and the load rolls
-  back.
-- **A seventh exchange, save the files**, opened by the coordinator loop with no call
-  open: from a raised gate, a draining one or a lowered one. A lowered gate's process
-  stands until its channel closes, so an unload that stopped can try again. It answers
-  `FilesSaved` with the list's SHA and its counts, or a refusal with the word.
-
-### 5.2 A save point
-
-The order, for `save-point` at rest and for the leave alike:
-
-1. The coordinator loop asks the gate to save the files. At a leave this follows the
-   lower. Where no call has run since the folder was laid or last saved, it does not
-   ask: the list it holds still stands.
-2. It asks the state member for its save point (`snapshot`), and the ask names the list,
-   `files`.
-3. The state member writes `files` into the save point's stamp, which takes the format's
-   version 3. The stamp is under the save point's own SHA, the list is under the SHA the
-   stamp names, and each content is under the SHA the list names. So one SHA says all of
-   it. A save point of version 2 is still read, and names no files.
-4. The `save_point` event carries `files` too, and so does admin's line in the manifest.
-
-**The `load` event names the list that the load lays**, `files`, copied from what the
-state member answered at `restored`, and `null` where there is none. It is written
-before the raise, so a load whose lay fails has named what it could not lay.
-
-**What shell-con does at a save**, with no program running:
-
-1. It reads every file again and takes its SHA. Time and size do not show every change
-   in memory: a file changed through a memory map keeps both (measured on 2026-12-29).
-2. It writes each content that the store does not hold under a name of its own, and
-   syncs them all.
-3. It gives each its SHA as its name, and syncs the folder.
-4. It writes the list the same way, and answers.
-
-A save cut short therefore leaves contents that no list names, and never a list that
-names a content that is not there. **It holds the agent for as long as it takes.** On
-2026-12-29, with 100,000 files, a first save took 6.7 s for files of 4 KB and 13.1 s for
-4 GiB in all. A later one with 100 changed files took 1.4 s and 3.5 s.
-
-**A run without a gate keeps the list it was loaded with.** An install and a series of
-installs change no file, so their save point names the same `files` as the one they
-began from.
-
-### 5.3 The time
-
-`FILES_BOUND_MS` is 120,000, the bound the state member's save point has. **The leave's
-bound is 270 seconds for an agent that elects a tool of shell-con's, and 150 for every
-other**, one function of the floor that admin and the coordinator loop both call. The
-whole of a forced unload is then 352 seconds and not 232. The wait for the raise's
-answer grows by the same 120.
-
-**So whoever waits for a verb waits longer.** For such an agent `save-point`, `load` and
-`unload` may each take 120 seconds more than today, and **`force-unload` at most 352
-seconds**. admin-con's 960 seconds for a verb hold all of them. Weaver Web's server
-waits for each of them too, with a bound of its own, and must raise it before the first
-such agent is made.
-
-### 5.4 When it fails
-
-| What fails | What happens |
-| --- | --- |
-| The save, at `save-point` | the verb refuses `SavePointNotTaken` naming `files` and the word. The state member is not asked. The agent goes on |
-| The save, at a graceful unload | the same refusal, and the unload stops there (`weaver-admin-Spec` section 3.0, S9). The operator tries again, or forces |
-| The save, at a forced unload | the unload goes on and takes no save point of either, and the record says so, as it does today for the state alone |
-| The state member's save point, after the files' | as today. The list stays in the store, and a later load that finds no save point naming it removes it |
-| The lay, at a load | the load refuses, naming the list. The operator names another save point |
-| shell-con dies during a run | the folder is gone. The gate ends what is left, answers the open call `shell_con_lost`, and exits. The run ends with no save point (below) |
-
-The last row replaces "every later call is answered `runner_unreachable`" (the contract,
-section 7, step 4). An agent whose files are gone must not go on and save a state that
-remembers them. The gate learns of the death at the next call or the next save. A save
-that meets it fails, and the gate then exits in the same way.
-
-**It also differs from another death of the gate.** After one of those the run stands
-with no gate, and a later unload still takes a save point (`weaver-admin-Spec` section
-3.0, the table of deaths). Here the worker ends service, as it does where `tools/` will
-not empty, and the run unwinds to S8b. In a leave that is under way the leave turns
-forced and takes no save point.
-
-**The person sees why, by one word in each place: `shell_con_lost`.**
-
-| Where | What stands there |
-| --- | --- |
-| The trace, where a call was open | `tool.call.completed`, `errored`, its `detail` opening with `shell_con_lost` |
-| The trace, always | a `fault` of case `organ_death_observed`, whose account has `organ` `gate` and in `last_word` the gate's own last line, `{"fault":"shell_con_lost"}`. A turn in flight closes `Stopped` with the reason `fault`. No `unload` follows |
-| `save-point`, where the save met it | `SavePointNotTaken` naming `files` and `shell_con_lost` |
-| `unload`, where the save met it | the outcome of a forced leave, naming the same |
-| `show` | `InTransition` while a process of the run still stands, then `Unloaded` |
-| The next `load` | loads from the last save point, with its files, and says `no-clean-unload` as today |
-
-`show` keeps no reason, since an agent that is down has none to tell. So Weaver Web
-takes its words from the `fault`: the program that holds the agent's files ended, the
-run ended with it, and the next load goes back to the last save point.
-
-### 5.5 A store that fills
-
-**It is seen before the save that fails.** `show`'s facts of a loaded agent gain
-`files`, as shell-con counted at the lay or at the last save, whichever came later:
-
-```json
-{"files":{"list":"<64 hex>","folder":7340032,"store":9663676416,"limit":17179869184,"room":7516192768}}
-```
-
-- `folder` is what the folder held then, `store` what the store holds, and `limit` is
-  `store-bytes`.
-- **`room` is what one more save may add**: the least of `limit` less `store`, and the
-  drive's free bytes less the 2 GiB that stay free. Every count is in bytes.
-- **Where `room` is less than `folder`, a save may fail**, since a program may have
-  rewritten every file. With SHC-6 shell-con knows after each call what the next save
-  would add, and `files` gains it as `next`. A save fails where `next` is over `room`.
-- `list` is `null` before the first save. An agent without these tools has no `files`.
-- The person's way out is a larger `store-bytes`, or fewer files in the folder. Until
-  the write-behind's rule stands no save point goes, and the store only grows.
-
-### 5.6 After a crash
-
-**State and files go back together to the last turn that both have safely on the
-drive.** Until SHC-10 the files are on the drive at a save point alone. **So for an
-agent that elects a tool of shell-con's, admin does not have the changes file landed**
-(`weaver-state-Spec` section 3.1): `land` is false, and both go back to the last save
-point. The turns since then stay on the trace, and `load` says `no-clean-unload` as it
-does today. An agent without these tools loses nothing by this and goes on as today.
-
-**A save point that the operator names brings its files with it.** What lies in the
-folder now is dropped, as state's changes are.
-
-### 5.7 What leaves the store
-
-**Admin hands shell-con the lists to keep**: a file `keep` in the socket's folder,
-root's and read only, one SHA in each line. Admin writes it at each load from the
-manifest, after it has published what the state member's room still held, so a save
-point recovered there keeps its files. After the folder is laid, shell-con removes each
-list that `keep` does not name and each content that no list left names. It does so too
-before a save would answer `store_full`. **Every list saved in this run stays**,
-whatever `keep` says, since `keep` is older than it. Admin itself opens none of these
-files: they are what the agent's programs wrote. The rule for which save points stay is
-the write-behind's (`weaver-admin-Spec` section 4), and until it stands the manifest
-only grows, and the store with it, up to its limit.
-
-**A save point is then more than one file.** Whoever copies one to another machine
-copies its list and its contents too. A copy without them is found at the lay.
-
-### 5.8 The states
-
-| State | The folder | The store |
-| --- | --- | --- |
-| W0, not laid | empty | holds the lists of the save points |
-| W1, equal | as list L says | holds L whole |
-| W2, ahead | changed since L | holds L whole |
-| W3, saving | no program runs | L whole, and contents of the next list |
-| W4, gone | dropped with shell-con | holds L whole |
-
-| From | Event | Who causes it | To |
-| --- | --- | --- | --- |
-| W0 | `lay` of a list, or of none | the gate, at its raise | W1 |
-| W0 | the lay fails | the store | W4, the load refused |
-| W1, W2 | a call ends | the gate | W2, or W1 where no file changed |
-| W1, W2 | `save` | the gate, on the coordinator loop's word | W3 |
-| W3 | the list is synced and in place | shell-con | W1, on the new list |
-| W3 | the save fails | the store | W2, the store holds L |
-| any | shell-con, the agent or the machine dies | a crash | W4 |
-| W4 | the next load | admin | W0 |
-
-**The invariants:**
-
-- **W-I1.** No published save point names a list the store does not hold whole.
-- **W-I2.** No save point holds a state whose files are of another moment.
-- **W-I3.** No program runs while the folder is saved or laid.
-- **W-I4.** No dialer is admitted and no call runs before the folder is laid.
-- **W-I5.** No account but shell-con's opens a content of the store.
+- `[shell-con]` also takes `memory-bytes` (SHC-7).
 
 ## 6. The list of changed files
 
@@ -366,7 +109,7 @@ no model.
 
 - `kind` is `file`, `folder`, `link` or `other`. `what` is `made`, `changed` or
   `removed`. `before` and `after` are a file's SHA, or that of a link's target, and
-  `null` elsewhere. A path is spelled as in section 4.
+  `null` elsewhere. A path is spelled as in `weaver-shell-con-Spec` section 11.
 - **A change is a change of content, of kind, of mode or of a link's target.** Where the
   mode alone changed, `before` and `after` are equal. A new time alone is no change. A
   rename is one `removed` and one `made`.
@@ -612,8 +355,6 @@ Each is watched to fail when the property is removed (`weaver-agent-PRD` section
 | Clause | The test |
 | --- | --- |
 | SHC-3 | An agent with `bash` alone starts with no Python tree. Python cannot start bash, nor bash Python |
-| SHC-4 | No path of shell-con's namespace leads to the store, and a program cannot name shell-con's descriptor of it. A file past `folder-bytes` answers `folder_full`. The mount's options are read back in the live session |
-| SHC-5 | Save, lay, and compare every entry of the list. Each row of section 5.4. After shell-con's death each place names `shell_con_lost`, and no save point is published. `show` gives a `room` that a save larger than it then fails on. A kill at each step of a save leaves the last list whole. A list saved in this run outlives a full store. A flipped byte in a content refuses the load. An install keeps `files` |
 | SHC-6 | A file changed through a memory map, with its time set back, is listed. 1,000 changes give `left_out` and the digest of all. The line stands before the answer's, with its `exchange` |
 | SHC-7 | A program that takes more than the limit is `killed` `by` `memory`, and shell-con serves the next call |
 | SHC-8 | M1 to M14's questions put to bash. The commands compiled in are the list. No `ash` |

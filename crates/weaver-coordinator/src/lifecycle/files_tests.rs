@@ -277,8 +277,8 @@ fn snapshot_of(list: &str) -> String {
     format!("<snapshot \"{list}\">")
 }
 
-/// **The files, then the member, then the event** (`weaver-shell-con-amendment`
-/// section 5.2), the member asked with the new list; and a second save point
+/// **The files, then the member, then the event** (`weaver-shell-con-Spec`
+/// section 12.2), the member asked with the new list; and a second save point
 /// with no call between asks no save. Perturbations: ask the member first;
 /// leave `files_dirty` set after a save.
 #[test]

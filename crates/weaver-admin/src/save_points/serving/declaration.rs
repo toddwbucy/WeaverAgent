@@ -207,6 +207,7 @@ impl Writer {
             shm_bytes,
             folder_bytes,
             folder_files,
+            store_bytes,
             python,
         } = table;
         let keys = [
@@ -215,6 +216,7 @@ impl Writer {
             ("shm-bytes", shm_bytes),
             ("folder-bytes", folder_bytes),
             ("folder-files", folder_files),
+            ("store-bytes", store_bytes),
         ];
         // The `python` table creates `shell-con` itself, so `{}` is written
         // only where neither a key nor the table stands.
