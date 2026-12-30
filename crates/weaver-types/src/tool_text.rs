@@ -14,10 +14,11 @@ use crate::wire::{EnterBinding, MAX_ENVELOPE_BYTES};
 /// arm is for callers less careful.
 pub const SHELL_CLOCK_MS: u64 = 30_000;
 
-/// **The most code or content a shell-con's schema asks for**, in bytes (`weaver-types-Spec` section 2.2): what one
-/// message of `MAX_ENVELOPE_BYTES` carries of text that needs no escaping,
-/// beside its envelope, the longest path and some spacing in the arguments.
-/// Escaped text costs more, which the schemas say.
+/// **The most code or content a shell-con's schema asks for**, in bytes
+/// (`weaver-types-Spec` section 2.2): what one message of `MAX_ENVELOPE_BYTES`
+/// carries of text that needs no escaping, beside its envelope, the longest
+/// path and some spacing in the arguments. Escaped text costs more, which the
+/// schemas say.
 const MESSAGE_TEXT_BYTES: u64 = 60_000;
 
 /// **The limits on `write_file`'s path** (`weaver-gate-shell-con-contract`

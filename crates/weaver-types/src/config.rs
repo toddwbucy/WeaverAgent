@@ -821,16 +821,14 @@ impl ShellConBounds {
 /// which the gate refuses any other name by (the operator's approval
 /// of 2026-12-21); shell-con's socket in the run directory's
 /// `shell-con/`; the uid of the account `weaver-<agent>-shellcon`; the pinned
-/// interpreter's path; the sha256 of the interpreter's tree's manifest;
-/// the declared
-/// clock maximum, in seconds, which the harness clocks shell-con's calls by
-/// (the operator's approval of 2026-12-24, `weaver-coordinator-Spec` section 6);
-/// and `answer_bytes`, the most of
-/// one answer the model is given, which shell-con builds its answer to, the
-/// gate judges it by and the harness states. The gate uses neither
-/// `interpreter` nor `tree_sha256`, which are the record's, nor the clock
-/// maximum, which is the harness's. Every member is required: a grant that lacks one does
-/// not parse.
+/// interpreter's path; the sha256 of the interpreter's tree's manifest; the
+/// declared clock maximum, in seconds, which the harness clocks shell-con's
+/// calls by (the operator's approval of 2026-12-24, `weaver-coordinator-Spec`
+/// section 6); and `answer_bytes`, the most of one answer the model is given,
+/// which shell-con builds its answer to, the gate judges it by and the harness
+/// states. The gate uses neither `interpreter` nor `tree_sha256`, which are the
+/// record's, nor the clock maximum, which is the harness's. Every member is
+/// required: a grant that lacks one does not parse.
 ///
 /// **Every number is judged at the parse, wherever the grant is read** (the
 /// review of 2026-12-24): each bound within its key's range in

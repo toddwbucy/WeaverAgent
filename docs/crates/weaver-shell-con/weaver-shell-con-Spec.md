@@ -464,8 +464,8 @@ shell-con never exits with an answer owed that it could have given.
 4. **While it runs**, both pipes are read without blocking, standard output's first
    bytes and standard error's last kept, each up to `--answer-bytes`, and the rest
    counted as dropped (contract section 3). The tail's buffer is a ring that drops from
-   its front as it takes, so it never holds more than twice its bound and moves no byte
-   it keeps. The clock is the request's `timeout_ms` from the spawn.
+   its front as it takes, so it never holds more than its bound and moves no byte it
+   keeps. The clock is the request's `timeout_ms` from the spawn.
 5. **Every end kills `request/` whole before the answer** (contract section 3): the
    leader's exit, the clock, a cancel, the gate's close and `SIGTERM` alike. shell-con
    writes `request/cgroup.kill`, waits for `cgroup.events` to read `populated 0`, reaps

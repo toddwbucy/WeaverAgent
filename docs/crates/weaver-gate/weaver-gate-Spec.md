@@ -1928,15 +1928,15 @@ shell-con's two names, each once, refuses `ConfigInvalid` naming `tool-set`, and
 with nothing at descriptor 5 refuses `BoundaryUnverified` (section 2), each with nothing
 held.
 
-**The grant names seven facts, each authored by admin** (contract section 9): the shell-con
-tools `tool-set` elects, above; shell-con's socket, `shell-con.sock` in `shell-con/` in the
-agent's run directory (contract section 1); shell-con's uid, `weaver-<agent>-shellcon`'s;
-the pinned interpreter's path and its tree's manifest sha256, which this crate does not
-use; the declaration's `tool-answer-bytes`, from which this crate derives the answer
-bound and the room each answer is judged by (below); and the declared clock maximum,
-which the coordinator loop reads to clock shell-con's calls and this crate does not use.
-This crate reads no admin root, so the seven reach it here or nowhere, as the shell's
-paths do.
+**The grant names seven facts, each authored by admin** (contract section 9): the
+shell-con tools `tool-set` elects, above; shell-con's socket, `shell-con.sock` in
+`shell-con/` in the agent's run directory (contract section 1); shell-con's uid,
+`weaver-<agent>-shellcon`'s; the pinned interpreter's path and its tree's manifest
+sha256, which this crate does not use; the declaration's `tool-answer-bytes`, from which
+this crate derives the answer bound and the room each answer is judged by (below); and
+the declared clock maximum, which the coordinator loop reads to clock shell-con's calls
+and this crate does not use. This crate reads no admin root, so the seven reach it here
+or nowhere, as the shell's paths do.
 
 **The call's arguments are not this crate's to read** (the operator's approval of
 2026-12-29). It carries the execution's `arguments`
@@ -1963,19 +1963,19 @@ bounded; the declared maximum is shell-con's to judge (`timeout_refused`).
    connection closed with nothing sent. The uid names shell-con because shell-con
    listens only after its drop, only root and shell-con's uid can make an entry in
    `shell-con/`, and a request's code is granted nothing beneath it (contract section 1).
-3. It writes the one request line, `call` with the `id`, the tool's name, the
-   arguments' string and the call's `timeout_ms`, and reads one answer line. A cancel or
-   the unload's interrupt (`ToolInterrupt`) inside the call is sent as the one cancel
-   line, `by` `cancel` or `unload`, for every tool; shell-con drops the one of a call
-   that starts no program, whose own answer then stands (contract section 5). **An interrupt `by` `flow_failure` is sent `unload`**, the
-   line naming only the two, and the call is answered `Killed` with the coordinator
-   loop's own cause, `flow_failure` where the coordinator loop named it, before the
-   cancel line or after it, shell-con's `killed` object riding in `partial` as sent
-   (the operator's approval of 2026-12-21).
-   **The wait and the channel are read on every pass** of the read,
-   a pass that read bytes skipping only the poll, and only the bytes a pass read are
-   searched for the newline, so a shell-con that streams holds neither the clock nor a
-   cancel off, and the read stays linear toward the bound.
+3. It writes the one request line, `call` with the `id`, the tool's name, the arguments'
+   string and the call's `timeout_ms`, and reads one answer line. A cancel or the
+   unload's interrupt (`ToolInterrupt`) inside the call is sent as the one cancel line,
+   `by` `cancel` or `unload`, for every tool; shell-con drops the one of a call that
+   starts no program, whose own answer then stands (contract section 5). **An interrupt
+   `by` `flow_failure` is sent `unload`**, the line naming only the two, and the call is
+   answered `Killed` with the coordinator loop's own cause, `flow_failure` where the
+   coordinator loop named it, before the cancel line or after it, shell-con's `killed`
+   object riding in `partial` as sent (the operator's approval of 2026-12-21). **The
+   wait and the channel are read on every pass** of the read, a pass that read bytes
+   skipping only the poll, and only the bytes a pass read are searched for the newline,
+   so a shell-con that streams holds neither the clock nor a cancel off, and the read
+   stays linear toward the bound.
 
 **The answers carried** (contract section 3). shell-con's `result`, `refused`,
 `errored` and `killed` cross as the exchange's `Result`, `Refused`, `Errored` and

@@ -45,9 +45,8 @@ impl Short {
 }
 
 /// **Carry out one `write_file`** beneath `work`, the path already judged by
-/// its grammar and the bytes within the file bound (section 7, step 1). The
-/// folders this call made are removed again where it ends short, so the path
-/// stands as it was.
+/// its grammar (section 7, step 1). The folders this call made are removed
+/// again where it ends short, so the path stands as it was.
 pub fn write_file(work: &OwnedFd, id: &str, path: &str, bytes: &[u8], deadline: Instant) -> Answer {
     let mut made: Vec<(OwnedFd, CString)> = Vec::new();
     let outcome = write_beneath(work, id, path, bytes, deadline, &mut made);

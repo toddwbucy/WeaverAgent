@@ -873,8 +873,8 @@ not an integer, refuses `BadValue` naming the key. **So does the key where `tool
 elects no tool**, since it would bound an answer nothing can give. One constant,
 `TOOL_ANSWER_BYTES`, holds the default and the range, and the parse, the resolution
 admin reads and both grants' parses read it. The gate cuts the shell's answer to the
-number and shell-con builds its own to it (`weaver-gate-Spec` sections 8 and 8.2), and `weaver-coordinator-gate-contract` section 2 states what
-it counts.
+number and shell-con builds its own to it (`weaver-gate-Spec` sections 8 and 8.2), and
+`weaver-coordinator-gate-contract` section 2 states what it counts.
 
 - **The default** is 4,000 to 5,000 tokens at three to four bytes a token, about 7
   percent of a context of 70,000 tokens, so a turn can hold ten full answers beside its
@@ -1900,11 +1900,12 @@ not be elected:
 The arguments are `weaver-gate-Spec` section 8.2's: every one a string, every one
 required, no other named. **The most the code or the content may hold is 60,000 bytes**
 (the review of 2026-12-24), which one message carries beside its envelope and the
-longest path when the text needs no escaping. Escaped text costs more, so both schemas also state that the whole call must
-fit one message of 65,536 bytes (`weaver-coordinator-Spec` section 6), and what a tab, a
-line end, a double quote and a backslash cost there. **A schema is rendered from the
-grants and the turn's tool time alone**, so the same ones render the same bytes, in
-every crate that links this one, admin built alone included.
+longest path when the text needs no escaping. Escaped text costs more, so both schemas
+also state that the whole call must fit one message of 65,536 bytes
+(`weaver-coordinator-Spec` section 6), and what a tab, a line end, a double quote and a
+backslash cost there. **A schema is rendered from the grants and the turn's tool time
+alone**, so the same ones render the same bytes, in every crate that links this one,
+admin built alone included.
 
 **`text()` answers the bytes to seat**: the schemas joined by one line feed, with no
 line feed after the last, and none where no tool is granted. So it holds one line for

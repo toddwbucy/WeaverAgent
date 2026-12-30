@@ -657,10 +657,9 @@ pub fn judge_folder(
 /// **The grant** (`weaver-types-Spec` section 2): the tools `tool-set`
 /// elects, the socket in the run directory's `shell-con/`, the account's uid,
 /// the canonical interpreter, the manifest's digest, and the declaration's
-/// capture bound, clock maximum, code bound and file bound as resolved, the
-/// four bounds another party reads: the gate the first, the harness the rest.
-/// `answer_bytes` is `tool-answer-bytes` as resolved, which both read and the
-/// shell's grant carries too.
+/// clock maximum as resolved, which the harness reads. `answer_bytes` is
+/// `tool-answer-bytes` as resolved, which the gate reads too and the shell's
+/// grant carries.
 pub fn grant(
     tools: Vec<ToolName>,
     run_directory: &Path,

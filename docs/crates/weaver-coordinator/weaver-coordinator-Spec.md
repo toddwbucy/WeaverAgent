@@ -4939,11 +4939,11 @@ for the organs whose side is unwritten.
   text**
   (`weaver-types-Spec` section 5).
 - The bounds a schema states, per `weaver-types-Spec` section 2.2: 60,000 bytes of code
-  in `run_python`'s schema and of content in `write_file`'s; 60,000 bytes of plain text crosses beside the longest path,
-  and the costs stated for escaped characters are the encoder's; and the path's limits
-  are shell-con's own constants, read from its source, since no crate links shell-con.
-  Confirmed by watching a row fail when a bound is a constant, when the two bounds are
-  exchanged, and when a limit differs from shell-con's.
+  in `run_python`'s schema and of content in `write_file`'s; 60,000 bytes of plain text
+  crosses beside the longest path, and the costs stated for escaped characters are the
+  encoder's; and the path's limits are shell-con's own constants, read from its source,
+  since no crate links shell-con. Confirmed by watching a row fail when either schema
+  states another number, and when a limit differs from shell-con's.
 - The answer's bound, per section 6 and `weaver-types-Spec` section 2.2: each schema
   states its own grant's `answer_bytes`, at two numbers and with the two grants apart;
   the words set before an outcome's text take at most the floor's 100 bytes and the

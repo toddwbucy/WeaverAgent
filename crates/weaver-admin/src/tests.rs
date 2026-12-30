@@ -6575,9 +6575,9 @@ fn the_earlier_keys_in_a_root_are_passed_over() {
 /// **A serving inventory electing shell-con carries its grant on the
 /// binding** (Spec sections 4 and 9, `weaver-types-Spec` section 2): the
 /// tools, the socket in the run directory's `shell-con/`, shell-con's uid, the
-/// canonical interpreter, the manifest's digest, and the capture bound and
-/// the clock maximum as the declaration's `[shell-con]` table resolves them, a
-/// declared value and never the default beside it, and the inventory keeps
+/// canonical interpreter, the manifest's digest, and the clock maximum as the
+/// declaration's `[shell-con]` table resolves it, a declared value and never
+/// the default beside it, and the inventory keeps
 /// shell-con as judged.
 ///
 /// Perturbations: leave the grant off the serving binding, and the binding's

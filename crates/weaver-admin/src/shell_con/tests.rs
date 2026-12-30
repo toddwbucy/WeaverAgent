@@ -699,10 +699,9 @@ fn the_kernel_structures_are_laid_as_the_headers() {
 
 /// **The grant carries what the inventory judged** (`weaver-types-Spec`
 /// section 2): the tools, the socket in the run directory's `shell-con/`, the
-/// account's uid, the interpreter, the digest, and the capture bound, the
-/// clock maximum, the code bound and the file bound of the resolved bounds,
-/// each from its own key, the answer bound beside them, and it stands in the shape the gate's raise
-/// requires.
+/// account's uid, the interpreter, the digest, and the clock maximum of the
+/// resolved bounds, the answer bound beside it, and it stands in the shape the
+/// gate's raise requires.
 ///
 /// Perturbations: name the socket beside the folder, and the socket
 /// assertion fails; fill any bound from another's, and its assertion fails.

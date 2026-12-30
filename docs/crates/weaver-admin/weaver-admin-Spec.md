@@ -3943,24 +3943,23 @@ stands none of the four parts below:
    quota** is set from the declaration (section 9).
 3. **Its child**, after the fork and as root, places itself in shell-con's `serve/`,
    unshares a mount namespace and lays it, clears and locks its capabilities, drops to
-   shell-con's account and execs `shell-con-binary` with no-new-privs, its standard output
-   a pipe the start step holds and its standard error `shell-con.log` (section 8), in the
-   steps and the order of contract section 8.1.
-   **The declared bounds reach shell-con on its argument vector**, as the worker's
-   socket reaches the worker as `--gate-socket`: the start step renders each value of
-   the validated declaration's `[shell-con]` table, its default where the key is absent,
-   as a decimal integer behind its own flag, `--clock-max-seconds`,
-   `--address-space-bytes`, `--processes`, `--open-files` and `--file-size-bytes`, with
-   `--answer-bytes`, `tool-answer-bytes` as this crate resolves it, `--interpreter`, the root's
-   `python-interpreter`, and `--agent-uid`, the agent's uid shell-con admits at its
-   socket (contract section 1). The vector reads the validated declaration and the
-   root's installed values and nothing the invocation composes, as the worker's does.
-   The four values shell-con does not apply itself are applied here: `tmp-bytes` and
-   `shm-bytes` are the `size=` of the namespace's two tmpfs mounts, each mounted with
-   the fixed `nr_inodes=65536` beside it (contract sections 4 and 8.1), and
-   `folder-bytes` and `folder-files` are the folder's quota (section 9). A vector
-   shell-con cannot read ends it before `ready`, and the load refuses as at readiness
-   (item 4).
+   shell-con's account and execs `shell-con-binary` with no-new-privs, its standard
+   output a pipe the start step holds and its standard error `shell-con.log` (section
+   8), in the steps and the order of contract section 8.1. **The declared bounds reach
+   shell-con on its argument vector**, as the worker's socket reaches the worker as
+   `--gate-socket`: the start step renders each value of the validated declaration's
+   `[shell-con]` table, its default where the key is absent, as a decimal integer behind
+   its own flag, `--clock-max-seconds`, `--address-space-bytes`, `--processes`,
+   `--open-files` and `--file-size-bytes`, with `--answer-bytes`, `tool-answer-bytes` as
+   this crate resolves it, `--interpreter`, the root's `python-interpreter`, and
+   `--agent-uid`, the agent's uid shell-con admits at its socket (contract section 1).
+   The vector reads the validated declaration and the root's installed values and
+   nothing the invocation composes, as the worker's does. The four values shell-con does
+   not apply itself are applied here: `tmp-bytes` and `shm-bytes` are the `size=` of the
+   namespace's two tmpfs mounts, each mounted with the fixed `nr_inodes=65536` beside it
+   (contract sections 4 and 8.1), and `folder-bytes` and `folder-files` are the folder's
+   quota (section 9). A vector shell-con cannot read ends it before `ready`, and the
+   load refuses as at readiness (item 4).
 4. **Readiness** (contract section 8.4): the start step waits 30 seconds for one line on
    the pipe. `ready` stands shell-con, and the load goes on. Each of the ten words of
    `weaver-shell-con-Spec` section 4 refuses the load `BoundaryUnverified`, naming the

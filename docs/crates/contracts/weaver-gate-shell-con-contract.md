@@ -41,8 +41,9 @@ hand to admin's start step (section 14). The shell the gate forks for each call
 | `weaver-shell-con` | its own uid, `weaver-<agent>-shellcon` (the operator's ruling of 2026-12-19) | binds the socket, admits the gate's uid alone, runs each request inside its layers, and answers it |
 
 **What crosses:** one request, `call`, for either of the tools `run_python` and
-`write_file`, its answer, and the gate's cancel. Nothing else. A new tool arrives only by an amendment of this
-contract. A request to read a file is not here, and comes as its own amendment.
+`write_file`, its answer, and the gate's cancel. Nothing else. A new tool arrives only
+by an amendment of this contract. A request to read a file is not here, and comes as its
+own amendment.
 
 **Specified, not yet built:** bash and Python become configs of shell-con, on the
 operator's approval of 2026-12-29. `weaver-shell-con-amendment` names each clause here
@@ -372,7 +373,9 @@ line from the gate, then shell-con's one answer line, then shell-con's close.
 - **A cancel for a `write_file` is dropped.** The gate knows no tool apart from the
   grant's names, so it sends the cancel line for every call, and shell-con drops the one
   of a call that starts no program, whose own answer then stands. A write is short, its
-  own clock bounds it (section 2.2), and it is not interrupted part way.
+  own clock bounds it (section 2.2), and it is not interrupted part way. The gate's wait
+  after the cancel is the same for every call, so a write that a drive holds longer than
+  20 seconds past a cancel is a loss (section 7).
 - **The gate's end of the connection before the answer is a cancel `by` `cancel`.**
   shell-con kills the request's cgroup and has no one to answer. A dialer that disappears
   leaves no program running.

@@ -415,10 +415,11 @@ being who speaks in the return:
 
 **The model is given at most `tool-answer-bytes` of one answer** (the operator's
 approval of 2026-12-25). The shell's answer the gate cuts to it, and shell-con builds
-its own to it (`weaver-shell-con-Spec` section 8), the gate judging the number. The number is the declaration's, 16,384
-where it is silent and 1,024 to 61,440 where it names one (`weaver-types-Spec` section
-2), and each tool's grant carries it. **It bounds every answer of every tool**, a
-refusal, an error and a kill among them, and this is how it is counted:
+its own to it (`weaver-shell-con-Spec` section 8), the gate judging the number. The
+number is the declaration's, 16,384 where it is silent and 1,024 to 61,440 where it
+names one (`weaver-types-Spec` section 2), and each tool's grant carries it. **It bounds
+every answer of every tool**, a refusal, an error and a kill among them, and this is how
+it is counted:
 
 - **What is counted is the answer as the JSON string it crosses as**: the text with its
   escapes, and its two quotes. No character is spelled in fewer bytes than it holds, so
@@ -433,10 +434,10 @@ refusal, an error and a kill among them, and this is how it is counted:
 - **What either party says in its own voice fits the least number, 1,024**, whatever is
   declared. A refusal quotes at most 256 bytes of the call. The gate's own text that
   would still pass, a quote of many escaped characters, keeps its start and ends
-  `... [cut: N bytes dropped]`, and in a `shell_con_` word its `detail` keeps its start
-  and `detail_dropped` counts what is gone. The coordinator loop's own refusals and kills never cross
-  this seam and are not cut: each is at most 1,024 bytes as counted here, a refused name
-  quoted in fewer bytes where its spelling is long.
+  `... [cut: N bytes dropped]`, and in a `shell_con_` word its `detail` keeps its start and
+  `detail_dropped` counts what is gone. The coordinator loop's own refusals and kills
+  never cross this seam and are not cut: each is at most 1,024 bytes as counted here, a
+  refused name quoted in fewer bytes where its spelling is long.
 
 **An answer keeps the start of stdout and the end of stderr and says what it
 dropped**, the shell's by a marked line (`weaver-gate-Spec` section 8) and shell-con's
