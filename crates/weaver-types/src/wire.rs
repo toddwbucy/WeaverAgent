@@ -1051,6 +1051,18 @@ pub enum LifecycleRefusal {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         declared: Option<String>,
     },
+    /// **Something the start needs is not there yet**, nothing started:
+    /// `missing` names it. A machine may be up before its disks or its card
+    /// are, and without this a reader takes that for a broken agent, a lost
+    /// model or a card too small. `needed` and `found` count cards, and stand
+    /// only beside `card`.
+    NotReady {
+        missing: NotReadyPart,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        needed: Option<u32>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        found: Option<u32>,
+    },
     /// **`lay-schema` refused, nothing written**, per `weaver-types-Spec`
     /// section 4.2: `cause` names which part failed, and `field`, a sibling
     /// present only beside `grammar`, the member the schema grammar names,
@@ -1207,6 +1219,21 @@ pub enum ReplayInput {
     Context,
     /// `go_on`, out of its shape or asking what is not built.
     GoOn,
+}
+
+/// **What a start found missing**, per `weaver-admin-Spec-vm-environment`
+/// section 1.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NotReadyPart {
+    /// Nothing is mounted where the agent's models are.
+    ModelsDisk,
+    /// Nothing is mounted where the agent's territory is.
+    StateDisk,
+    /// The card's driver is not loaded.
+    Driver,
+    /// Fewer cards than the declaration names.
+    Card,
 }
 
 /// **What in an install's input failed**, per `weaver-admin-Spec` section 4.
