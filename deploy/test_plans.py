@@ -2676,14 +2676,14 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def test_a_tool_the_stack_record_cannot_serve_refuses(self):
         """**A tool whose stack key the record lacks refuses** (weaver-admin-
         Spec section 9): admin requires `shell-binary` where `sh` is elected
-        and shell-con's two keys where a shell-con tool is, so an agent made
-        without them would refuse every validate. An agent that elects no tool
-        needs none of the three. Perturbation: drop a key from the check, and
-        its case plans on."""
+        shell-con-binary where a shell-con tool is and python-interpreter where
+        run_python is, so an agent made without them would refuse every
+        validate. An agent that elects no tool needs none of the three.
+        Perturbation: drop a key from the check, and its case plans on."""
         self.env["FIXTURE_MOUNT"] = self.QUOTA_MOUNT
         for key, given in (("shell-binary", ("--tools", "sh")),
                            ("shell-con-binary", ("--tools", "run_python", "--shell-con")),
-                           ("python-interpreter", ("--tools", "write_file", "--shell-con"))):
+                           ("python-interpreter", ("--tools", "run_python", "--shell-con"))):
             with self.subTest(key=key):
                 self.name_the_tools_keys()
                 whole = self.create(*given)
@@ -2695,6 +2695,26 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 plain = self.create("--shell-con")
                 self.assertEqual(plain.returncode, 0, plain.stderr)
         self.assert_unprivileged()
+
+    def test_write_file_alone_needs_no_interpreter_and_no_tree(self):
+        """**The tree is asked for only where the declaration elects
+        run_python** (weaver-admin-Spec section 9): with write_file alone, a
+        record that names no python-interpreter and a prefix that holds no
+        interpreter and no manifest plan and apply. Perturbation: ask for
+        either where any shell-con tool is elected, and this refuses."""
+        self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
+        files = self.name_the_tools_keys()
+        for file in files[3:]:
+            file.unlink()
+        given = ("--tools", "write_file", "--shell-con")
+        for recorded in (True, False):
+            if not recorded:
+                (self.stack / "python-interpreter").unlink()
+            for mode in ((), ("--apply",)):
+                with self.subTest(recorded=recorded, mode=mode):
+                    self.reset_made()
+                    result = self.create(*given, *mode)
+                    self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_the_closing_lines_put_the_tools_text_in_the_prompt(self):
         """**An agent made with a tool is told where its model learns it**

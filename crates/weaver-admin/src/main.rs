@@ -1770,12 +1770,22 @@ fn grant_shell_con(
         })?;
     }
     let owner = nix::unistd::geteuid().as_raw();
+    let run_python = tools
+        .iter()
+        .any(|tool| tool.0 == weaver_types::RUN_PYTHON_TOOL);
     let (binary, interpreter) = shell_con::judge_keys(
         config.shell_con_binary.as_deref(),
         config.python_interpreter.as_deref(),
+        run_python,
         owner,
     )?;
-    let tree_sha256 = shell_con::manifest_digest(&binary, owner)?;
+    let python = match interpreter {
+        Some(interpreter) => Some(shell_con::JudgedPython {
+            interpreter,
+            tree_sha256: shell_con::manifest_digest(&binary, owner)?,
+        }),
+        None => None,
+    };
     // **shell-con's ids are its own** (Spec section 9): none of the
     // agent's, whose uid is the gate's peer and whose own group holds
     // `shell-con/cgroup.kill`, nor the member's, whose uid owns the room.
@@ -1820,19 +1830,21 @@ fn grant_shell_con(
         })?;
     let judged = shell_con::Judged {
         binary,
-        interpreter,
-        tree_sha256,
+        python,
         account,
         folder: std::sync::Arc::new(folder),
         project,
     };
-    let bounds = weaver_types::ShellConBounds::resolve(inventory.config.shell_con.as_ref());
+    let declared = inventory.config.shell_con.as_ref();
+    let bounds = weaver_types::ShellConBounds::resolve(declared);
+    let limits = weaver_types::ShellConBounds::resolve_python(declared);
     if let weaver_types::EnterBinding::Serving { shell_con, .. } = &mut inventory.binding {
         *shell_con = Some(shell_con::grant(
             tools,
             &config.run_directory(),
             &judged,
             &bounds,
+            &limits,
             inventory.config.resolved_tool_answer_bytes(),
         ));
     }
@@ -1844,11 +1856,14 @@ fn grant_shell_con(
 /// the run raises a gate that holds its grant, a serving load, and `None`
 /// otherwise. A `Seeding` run raises no gate, so nothing would dial the
 /// shell-con, and it lays none of shell-con's parts (Spec section 6).
-fn stood_shell_con(inventory: &inventory::Inventory) -> Option<&shell_con::Judged> {
+fn stood_shell_con(
+    inventory: &inventory::Inventory,
+) -> Option<(&shell_con::Judged, &weaver_types::ShellConGrant)> {
     match &inventory.binding {
         weaver_types::EnterBinding::Serving {
-            shell_con: Some(_), ..
-        } => inventory.shell_con.as_ref(),
+            shell_con: Some(grant),
+            ..
+        } => inventory.shell_con.as_ref().map(|judged| (judged, grant)),
         _ => None,
     }
 }
@@ -1859,7 +1874,7 @@ fn layout_owners(account: &AgentAccount, inventory: &inventory::Inventory) -> co
     containment::Owners {
         uid: account.uid,
         gid: account.gid,
-        shell_con: stood_shell_con(inventory).map(|judged| containment::ShellConOwner {
+        shell_con: stood_shell_con(inventory).map(|(judged, _)| containment::ShellConOwner {
             uid: judged.account.uid,
             gid: judged.account.gid,
         }),
@@ -1874,7 +1889,7 @@ fn lay_shell_con_socket_folder(
     inventory: &inventory::Inventory,
     agent_gid: u32,
 ) -> Result<(), LifecycleRefusal> {
-    let Some(judged) = stood_shell_con(inventory) else {
+    let Some((judged, _)) = stood_shell_con(inventory) else {
         return Ok(());
     };
     shell_con::lay_socket_folder(&config.run_directory(), judged.account.uid, agent_gid).map_err(
@@ -1901,7 +1916,7 @@ fn stand_shell_con(
     quota: &impl shell_con::ProjectQuota,
 ) -> Result<bool, LifecycleRefusal> {
     use std::os::fd::{AsFd, AsRawFd};
-    let Some(judged) = stood_shell_con(inventory) else {
+    let Some((judged, grant)) = stood_shell_con(inventory) else {
         return Ok(false);
     };
     let refuse = |why: String| {
@@ -1933,12 +1948,7 @@ fn stand_shell_con(
     };
     let mut child = shell_con::spawn::spawn(shell_con::spawn::ShellConStart {
         binary: &judged.binary,
-        vector: shell_con::stand::vector(
-            &bounds,
-            inventory.config.resolved_tool_answer_bytes(),
-            &judged.interpreter,
-            account.uid,
-        ),
+        vector: shell_con::stand::vector(grant, account.uid),
         uid: judged.account.uid,
         gid: judged.account.gid,
         placement: placement.as_raw_fd(),

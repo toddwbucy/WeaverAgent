@@ -1,8 +1,8 @@
 # The runner becomes shell-con: amendment
 
 **Status:** DRAFT. **Specified, not yet built:** every clause below. SHC-1, the names,
-and SHC-2, the call that goes through as it came, are built, and their clauses stand in
-the documents they belong to.
+SHC-2, the call that goes through as it came, and SHC-3, a config, but for what section 3
+keeps for `bash`, are built, and their clauses stand in the documents they belong to.
 
 **Version:** 0.1 **Date filed:** 2026-12-30 **Document ID:**
 `weaver-shell-con-amendment` **Parent:** `weaver-shell-con-PRD` **Seam:**
@@ -30,7 +30,7 @@ is in, this file goes.
 
 | Clause | Part | What | Destination |
 | --- | --- | --- | --- |
-| SHC-3 | 4 | Python is a config | the contract 8, 9; `weaver-shell-con-Spec` 2, 4, 6; `weaver-types-Spec` 2; `weaver-admin-Spec` 4, 6, 9 |
+| SHC-3 | 8 | What is left: what `bash` adds | the contract 8 |
 | SHC-4 | 5 | The folder in memory | the contract 6, 8.1, 10; `weaver-admin-Spec` 3.0, 4, 6, 9 |
 | SHC-5 | 5 | The save and the return | `weaver-coordinator-gate-contract` 2; `weaver-coordinator-Spec` 6; `weaver-coordinator-state-contract` 2; `weaver-state-Spec` 3, 3.1; `weaver-trace-Spec` 3; `weaver-admin-Spec` 3, 4; `weaver-types-Spec` 4.2; `weaver-admin-operator-contract` 3, 8 |
 | SHC-6 | 6 | The list of changed files, `tool.files` | `weaver-trace-Spec` 3; the contract 3, 5; `weaver-coordinator-gate-contract` 2; `weaver-link-Spec` |
@@ -48,46 +48,21 @@ relies on elects these tools before part 10 is in** (the planning seat's word of
 
 ## 3. A config
 
-**SHC-3.** A config is what shell-con needs to know of one tool that runs a program. It
-is code in the crate. The declaration elects it by the tool's name and sets its limits,
-and no declaration names a program to run.
+**SHC-3.** A config is in the crate (`weaver-gate-shell-con-contract` section 8,
+`weaver-types-Spec` section 2). What is left of this clause is what `bash` adds, built
+with SHC-8.
 
-| A config says | `run_python` | `bash` (SHC-8) |
-| --- | --- | --- |
-| The files it may start | the interpreter and the ELF loader | bash and busybox |
-| What it may read beside the work places | the interpreter's tree, and each library of its closure | the folder of command names |
-| How the arguments become a command | the code in a file, `-I` | `--noprofile --norc -c <command>` |
-| Its variables | the contract's four | the same four, with its own `PATH` |
-| Its limits | `[shell-con.python]` | `[shell-con.bash]` |
-
-`write_file` runs no program and has no config.
-
-**The grant.** `interpreter` and `tree_sha256` become one member,
-`python: Option<PythonIdentity>`, the record's and not the gate's, copied to `load` so
-that a score names the programs it ran on. A config added later adds nothing to the
-gate.
-
-- **Only an elected config's files must stand.** An agent with bash alone needs no
-  Python tree: the start's check of the tree and its closure (`weaver-shell-con-Spec`
-  section 4, step 7) is made where `run_python` is elected, and `--interpreter` is on
-  the argument vector only there. An agent with `write_file` alone needs neither.
-- **shell-con's own domain grants what its elected configs need, and a request's domain
-  what its one config needs.** So bash cannot start Python, and Python cannot start
-  bash. They share the folder.
-- **The declaration has one table for shell-con and one for each config:**
-
-| Table | Keys |
+| A config says | `bash` (SHC-8) |
 | --- | --- |
-| `[shell-con]` | `clock-max-seconds`, `tmp-bytes`, `shm-bytes`, `folder-bytes`, `folder-files`, `store-bytes` (SHC-4), `memory-bytes` (SHC-7) |
-| `[shell-con.python]`, `[shell-con.bash]` | `address-space-bytes`, `processes`, `open-files`, `file-size-bytes`, with the ranges and defaults of today |
+| The files it may start | bash and busybox |
+| What it may read beside the work places | the folder of command names |
+| How the arguments become a command | `--noprofile --norc -c <command>` |
+| Its variables | the contract's four, with its own `PATH` |
+| Its limits | `[shell-con.bash]`, with the keys, ranges and defaults of `[shell-con.python]` |
 
-- A table whose tool `tool-set` does not elect refuses `BadValue` naming the table, as
-  `[runner]` does today.
-- **The program's child changes its own SELinux domain** to `weaver_shell_t`, before it
-  arms the signal that ends it with its parent, since the kernel clears that signal at
-  an exec that changes the domain. It is the function the gate's shell has. shell-con
-  stays in `weaver_shellcon_t`. So the policy too, and not Landlock alone, can hold a
-  program away from shell-con's socket and its store.
+- **bash cannot start Python, and Python cannot start bash**: a request's domain grants
+  what its one config needs. They share the folder.
+- `[shell-con]` also takes `store-bytes` (SHC-4) and `memory-bytes` (SHC-7).
 
 ## 4. The folder in memory
 
@@ -628,7 +603,7 @@ Each is watched to fail when the property is removed (`weaver-agent-PRD` section
 
 | Clause | The test |
 | --- | --- |
-| SHC-3 | An agent with `bash` or `write_file` alone starts with no Python tree. Python cannot start bash, nor bash Python |
+| SHC-3 | An agent with `bash` alone starts with no Python tree. Python cannot start bash, nor bash Python |
 | SHC-4 | A program finds nothing at `/run/store`. A file past `folder-bytes` answers `folder_full`. The mount's options are read back in the live session |
 | SHC-5 | Save, lay, and compare every entry of the list. Each row of section 5.4. After shell-con's death each place names `shell_con_lost`, and no save point is published. `show` gives a `room` that a save larger than it then fails on. A kill at each step of a save leaves the last list whole. A list saved in this run outlives a full store. A flipped byte in a content refuses the load. An install keeps `files` |
 | SHC-6 | A file changed through a memory map, with its time set back, is listed. 1,000 changes give `left_out` and the digest of all. The line stands before the answer's, with its `exchange` |

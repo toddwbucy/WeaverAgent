@@ -80,8 +80,14 @@ fn grant(socket: &Path, tools: &[&str]) -> ShellConGrant {
     ShellConGrant {
         socket: socket.to_path_buf(),
         uid: nix::unistd::getuid().as_raw(),
-        interpreter: "/opt/weaver/python/bin/python3".into(),
-        tree_sha256: "a".repeat(64),
+        python: Some(weaver_types::PythonGrant {
+            interpreter: "/opt/weaver/python/bin/python3".into(),
+            tree_sha256: "a".repeat(64),
+            address_space_bytes: 4_294_967_296,
+            processes: 1_024,
+            open_files: 1_024,
+            file_size_bytes: 1_073_741_824,
+        }),
         clock_max_seconds: 240,
         tools: tools
             .iter()

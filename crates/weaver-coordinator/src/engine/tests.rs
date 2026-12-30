@@ -1684,8 +1684,14 @@ pub(super) fn shell_con_grant(tools: &[&str], seconds: u64) -> weaver_types::She
             .collect(),
         socket: "/nonexistent/shell-con.sock".into(),
         uid: 1234,
-        interpreter: "/nonexistent/python3".into(),
-        tree_sha256: "ab".repeat(32),
+        python: Some(weaver_types::PythonGrant {
+            interpreter: "/nonexistent/python3".into(),
+            tree_sha256: "ab".repeat(32),
+            address_space_bytes: 4_294_967_296,
+            processes: 1_024,
+            open_files: 1_024,
+            file_size_bytes: 1_073_741_824,
+        }),
         clock_max_seconds: seconds,
         answer_bytes: 16_384,
     }

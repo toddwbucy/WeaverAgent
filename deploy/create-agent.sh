@@ -785,7 +785,8 @@ refuse_python_install "$PREFIX" "$(dirname -- "$WORKER_BINARY")"
 # **What the elected tools need stands before anything is made**: the stack
 # keys admin's inventory requires where `tool-set` elects the tool
 # (weaver-admin-Spec section 9), and the files they lead to, the shell's applet
-# list and shell-con's tree manifest among them. Each file is a regular one,
+# list and, for run_python alone, the interpreter and its tree's manifest among
+# them. Each file is a regular one,
 # no link, held closed by admin's rule. The record names the interpreter
 # whether or not its tree was laid, since the tree is laid apart, and a file
 # missing here would otherwise be met by the closing validate, after the agent
@@ -802,7 +803,8 @@ tool_file() { # tool_file WHAT PATH: refuses where PATH is not such a file
 }
 TOOL_KEYS=()
 ! named_in sh "${TOOL_SET[@]}" || TOOL_KEYS+=(shell-binary)
-[ "${#SHELL_CON_ELECTED[@]}" -eq 0 ] || TOOL_KEYS+=(shell-con-binary python-interpreter)
+[ "${#SHELL_CON_ELECTED[@]}" -eq 0 ] || TOOL_KEYS+=(shell-con-binary)
+! named_in run_python "${TOOL_SET[@]}" || TOOL_KEYS+=(python-interpreter)
 for key in "${TOOL_KEYS[@]}"; do
   value=$(stack_key "$key" optional) || exit 1
   [ -n "$value" ] || die "--tools names ${TOOL_SET[*]}, and the stack record $STACK names no $key, so admin would refuse the agent at validate: bootstrap-stack.sh and update-stack.sh write it"
@@ -816,7 +818,8 @@ for key in "${TOOL_KEYS[@]}"; do
     shell-con-binary)
       shell_con_at=$(realpath -e -- "$value") || die "the stack record's shell-con-binary $(shown "$value") does not resolve"
       shell_con_prefix=$(dirname -- "$(dirname -- "$shell_con_at")")
-      tool_file "shell-con's interpreter tree's manifest" "$shell_con_prefix/lib/weaver-shell-con-python.manifest" ;;
+      ! named_in run_python "${TOOL_SET[@]}" \
+        || tool_file "shell-con's interpreter tree's manifest" "$shell_con_prefix/lib/weaver-shell-con-python.manifest" ;;
     python-interpreter)
       interpreter_at=$(realpath -e -- "$value") || die "the stack record's python-interpreter $(shown "$value") does not resolve"
       [ "$shell_con_at" = "$shell_con_prefix/bin/weaver-shell-con" ] && [ "$interpreter_at" = "$shell_con_prefix/lib/weaver-shell-con-python/bin/python3.10" ] \

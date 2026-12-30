@@ -848,20 +848,33 @@ fn the_serving_draft_holds_the_gate_rule_to_sixteen_gids() {
 
 /// **The serving draft judges `[shell-con]` as the declaration parse does**
 /// (`weaver-types-Spec` section 2): a key out of range refuses naming
-/// `shell-con.<key>`, and a table where `tool-set` elects neither shell-con tool
-/// refuses naming `shell-con`, both before the state grammar is read.
+/// `shell-con.<key>`, a config's key by its own table, and a table where
+/// `tool-set` does not elect its tool refuses naming it, all before the state
+/// grammar is read.
 ///
 /// Perturbation: drop `check_shell_con_bounds` from `parse_serving_draft` and the
 /// first case answers `shell-con` rather than its key.
 #[test]
 fn the_serving_draft_judges_the_shell_con_table() {
     assert_bad(
-        &format!("{}shell-con.processes = 1\n", full()),
-        "shell-con.processes",
+        &format!("{}shell-con.python.processes = 1\n", full()),
+        "shell-con.python.processes",
     );
     assert_bad(
-        &format!("{}shell-con.processes = 2048\n", full()),
+        &format!("{}shell-con.python.processes = 2048\n", full()),
+        "shell-con.python",
+    );
+    assert_bad(
+        &format!("{}shell-con.folder-files = 2000\n", full()),
         "shell-con",
+    );
+    let moved = parse_serving_draft(&format!("{}shell-con.processes = 2048\n", full()))
+        .expect_err("a config's key in shell-con's table");
+    assert_eq!(moved.kind, ConfigErrorKind::UnknownField);
+    assert_eq!(
+        moved.field,
+        Some(FieldName("shell-con.processes".into())),
+        "{moved}"
     );
 }
 

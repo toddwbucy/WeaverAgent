@@ -15,9 +15,10 @@ use nix::sys::socket::{
 use nix::sys::stat::{Mode, SFlag, fstat};
 
 use crate::cgroup::Cgroup;
+use crate::config::Config;
 use crate::confine::{self, Domain, Places};
 use crate::layout::Layout;
-use crate::tree::{Tree, judge_tree};
+use crate::tree::judge_tree;
 use crate::vector::Vector;
 
 /// The ten start words, in their steps' order (section 4's table).
@@ -64,17 +65,26 @@ pub struct Folders {
     pub extra_read: Vec<OwnedFd>,
 }
 
+/// A config, and the domain of its requests, built from the same descriptors
+/// as shell-con's own.
+#[derive(Debug)]
+pub struct Program {
+    pub config: Config,
+    pub domain: OwnedFd,
+    /// The change into the program's SELinux domain, where shell-con runs in
+    /// one of ours.
+    pub selinux: Option<crate::selinux::Change>,
+}
+
 /// What a start that reached `ready` holds for the serve loop.
 pub struct Standing {
     pub vector: Vector,
     pub layout: Layout,
     pub abi: i64,
     pub cgroup: Cgroup,
-    pub tree: Tree,
     pub folders: Folders,
-    /// Each request's domain, built from the same descriptors as the
-    /// shell-con's.
-    pub request_ruleset: OwnedFd,
+    /// The elected tool that runs a program, where the vector's tools hold one.
+    pub program: Option<Program>,
     pub listener: OwnedFd,
 }
 
@@ -251,7 +261,16 @@ pub fn start(
     let cgroup =
         Cgroup::open(&layout.own_cgroup, &layout.cgroup_root).map_err(|why| (Word::Cgroup, why))?;
     raise_oom_score(&layout.oom_score_adj).map_err(|why| (Word::OomScore, why))?;
-    let tree = judge_tree(&vector.prefix, layout.owner).map_err(|why| (Word::Closure, why))?;
+    // Step 7 is made for an elected config alone: with none, no file of a tree
+    // is read and no domain grants one.
+    let config = match vector.program.clone() {
+        Some(values) => {
+            let tree =
+                judge_tree(&vector.prefix, layout.owner).map_err(|why| (Word::Closure, why))?;
+            Some(values.config(tree, &layout))
+        }
+        None => None,
+    };
     let folders = folders(&layout).map_err(|why| (Word::Folder, why))?;
     let places = Places {
         work: &folders.work,
@@ -260,18 +279,20 @@ pub fn start(
         serve: &folders.serve,
         null: &folders.null,
         urandom: &folders.urandom,
-        tree: &tree.root,
-        interpreter: &tree.interpreter,
-        loader: &tree.loader,
-        libraries: &tree.libraries,
+        config: config.as_ref(),
         request_procs: &cgroup.procs_rule,
         request_kill: &cgroup.kill_rule,
         request_events: &cgroup.events_rule,
         #[cfg(test)]
         extra_read: &folders.extra_read,
     };
-    let request_ruleset =
-        confine::ruleset(Domain::Request, &places).map_err(|why| (Word::Domain, why))?;
+    let request_ruleset = config
+        .is_some()
+        .then(|| confine::ruleset(Domain::Request, &places))
+        .transpose()
+        .map_err(|why| (Word::Domain, why))?;
+    // Read before the restriction, which grants nothing beneath `/proc`.
+    let selinux = crate::selinux::Change::read(&layout.own_domain);
     let shell_con_ruleset =
         confine::ruleset(Domain::ShellCon, &places).map_err(|why| (Word::Domain, why))?;
     confine::restrict_self(&shell_con_ruleset).map_err(|why| (Word::Domain, why))?;
@@ -282,9 +303,12 @@ pub fn start(
         layout,
         abi,
         cgroup,
-        tree,
         folders,
-        request_ruleset,
+        program: config.zip(request_ruleset).map(|(config, domain)| Program {
+            config,
+            domain,
+            selinux,
+        }),
         listener,
     })
 }
@@ -356,13 +380,17 @@ pub(crate) fn run_as(
             let _ = stdout.write_all(b"ready\n");
             let _ = stdout.flush();
             drop(stdout);
+            let tree = standing
+                .program
+                .as_ref()
+                .map(|program| format!(" tree={}", program.config.tree_sha256))
+                .unwrap_or_default();
             log_line(
                 log,
                 &format!(
-                    "weaver-shell-con: start abi={} pid={} tree={}",
+                    "weaver-shell-con: start abi={} pid={}{tree}",
                     standing.abi,
                     std::process::id(),
-                    standing.tree.manifest_sha256
                 ),
             );
             crate::serve::serve(standing, log)

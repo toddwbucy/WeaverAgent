@@ -8,15 +8,13 @@ use std::collections::{HashSet, VecDeque};
 use serde_json::Value;
 
 use crate::fit::{self, Kept, Kind, Line};
-use crate::vector::Vector;
+use crate::start::Program;
+use crate::write::WRITE_FILE;
 
 /// **The request line's bound**, its newline excluded (contract section 4):
 /// one message of the gate's channel, 65,536 bytes, in which the whole call
 /// reaches the gate, and 1 KiB for this seam's own members.
 pub const REQUEST_BOUND: usize = 66_560;
-/// The two tools shell-con has a config of, by the names the model calls.
-const RUN_PYTHON: &str = "run_python";
-const WRITE_FILE: &str = "write_file";
 /// The most characters of a stray argument's name a refusal quotes.
 const QUOTED_NAME: usize = 64;
 /// The path grammar's bounds (contract section 2.2).
@@ -26,11 +24,13 @@ pub const COMPONENT_MAX_BYTES: usize = 255;
 /// `detail`'s bound: at most 1024 bytes of ASCII, shell-con's own text.
 pub const DETAIL_MAX_BYTES: usize = 1_024;
 
-/// One request, judged within its bounds.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum Request {
-    RunPython {
+/// One request, judged within its bounds: a program with its config, or a
+/// write, which has none.
+#[derive(Debug, Clone)]
+pub enum Request<'a> {
+    Program {
         id: String,
+        program: &'a Program,
         code: String,
         timeout_ms: u64,
     },
@@ -42,10 +42,10 @@ pub enum Request {
     },
 }
 
-impl Request {
+impl Request<'_> {
     pub fn id(&self) -> &str {
         match self {
-            Request::RunPython { id, .. } | Request::WriteFile { id, .. } => id,
+            Request::Program { id, .. } | Request::WriteFile { id, .. } => id,
         }
     }
 }
@@ -102,7 +102,7 @@ impl Fault {
     }
 }
 
-/// Who ended a `run_python` before its own end.
+/// Who ended a program's request before its own end.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum By {
     Clock,
@@ -562,7 +562,12 @@ pub fn path_in_grammar(path: &str) -> bool {
 /// `timeout_refused`, the arguments by the tool's own members
 /// (`arguments_refused`), and for a write `path_refused`. The line's bound is
 /// judged at the read, before this (`request_too_large`).
-pub fn parse_request(line: &[u8], vector: &Vector) -> Result<Request, Answer> {
+pub fn parse_request<'a>(
+    line: &[u8],
+    clock_max_ms: u64,
+    program: Option<&'a Program>,
+    writes: bool,
+) -> Result<Request<'a>, Answer> {
     let malformed =
         |id: Option<&str>, detail: &str| Answer::refused(id, Refusal::RequestMalformed, detail);
     let value: Value = serde_json::from_slice(line)
@@ -605,30 +610,29 @@ pub fn parse_request(line: &[u8], vector: &Vector) -> Result<Request, Answer> {
         _ => Err(malformed(Some(&id), &format!("{name} is not a string"))),
     };
     let tool = text("tool")?;
-    if tool != RUN_PYTHON && tool != WRITE_FILE {
+    let program = program.filter(|program| program.config.tool == tool);
+    if program.is_none() && !(writes && tool == WRITE_FILE) {
         return Err(refused(
             Refusal::ToolUnknown,
-            "shell-con has no config of that name".to_owned(),
+            "shell-con was not started with a tool of that name".to_owned(),
         ));
     }
     let timeout_ms = match inner["timeout_ms"].as_u64() {
-        Some(ms) if (1..=vector.clock_max_ms()).contains(&ms) => ms,
+        Some(ms) if (1..=clock_max_ms).contains(&ms) => ms,
         _ => {
             return Err(refused(
                 Refusal::TimeoutRefused,
-                format!(
-                    "timeout_ms is not an integer from 1 to {}",
-                    vector.clock_max_ms()
-                ),
+                format!("timeout_ms is not an integer from 1 to {clock_max_ms}"),
             ));
         }
     };
     let text = text("arguments")?;
     let of_arguments = |why| refused(Refusal::ArgumentsRefused, why);
-    if tool == RUN_PYTHON {
-        let [code] = arguments(text, tool, ["code"]).map_err(of_arguments)?;
-        return Ok(Request::RunPython {
+    if let Some(program) = program {
+        let [code] = arguments(text, tool, [program.config.argument]).map_err(of_arguments)?;
+        return Ok(Request::Program {
             id,
+            program,
             code,
             timeout_ms,
         });

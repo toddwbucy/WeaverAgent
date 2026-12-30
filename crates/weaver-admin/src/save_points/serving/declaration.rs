@@ -13,7 +13,7 @@ use weaver_types::state_flow::{
 };
 use weaver_types::{
     AccessRule, AdapterBinding, AgentConfig, BaseDigest, BindingKind, ClassifyInstruction,
-    DecoderInstruction, FieldElection, GateInstruction, Lifecycle, ModelBinding,
+    DecoderInstruction, FieldElection, GateInstruction, Lifecycle, ModelBinding, PythonBounds,
     ServingDeclaration, ShellConBounds, SpuInstruction, StateStore, StoreEngine, TurnContext,
 };
 
@@ -203,32 +203,56 @@ impl Writer {
     fn shell_con(&mut self, table: &ShellConBounds) -> Result<(), RenderError> {
         let ShellConBounds {
             clock_max_seconds,
-            address_space_bytes,
-            processes,
-            open_files,
-            file_size_bytes,
             tmp_bytes,
             shm_bytes,
             folder_bytes,
             folder_files,
+            python,
         } = table;
         let keys = [
             ("clock-max-seconds", clock_max_seconds),
-            ("address-space-bytes", address_space_bytes),
-            ("processes", processes),
-            ("open-files", open_files),
-            ("file-size-bytes", file_size_bytes),
             ("tmp-bytes", tmp_bytes),
             ("shm-bytes", shm_bytes),
             ("folder-bytes", folder_bytes),
             ("folder-files", folder_files),
         ];
-        if keys.iter().all(|(_, value)| value.is_none()) {
+        // The `python` table creates `shell-con` itself, so `{}` is written
+        // only where neither a key nor the table stands.
+        if python.is_none() && keys.iter().all(|(_, value)| value.is_none()) {
             self.line("shell-con", "{}");
         }
         for (key, value) in keys {
             if let Some(value) = value {
                 self.integer(&format!("shell-con.{key}"), *value)?;
+            }
+        }
+        if let Some(table) = python {
+            self.shell_con_python(table)?;
+        }
+        Ok(())
+    }
+
+    /// **The `[shell-con.python]` table as declared**, as
+    /// [`Writer::shell_con`] writes its parent's.
+    fn shell_con_python(&mut self, table: &PythonBounds) -> Result<(), RenderError> {
+        let PythonBounds {
+            address_space_bytes,
+            processes,
+            open_files,
+            file_size_bytes,
+        } = table;
+        let keys = [
+            ("address-space-bytes", address_space_bytes),
+            ("processes", processes),
+            ("open-files", open_files),
+            ("file-size-bytes", file_size_bytes),
+        ];
+        if keys.iter().all(|(_, value)| value.is_none()) {
+            self.line("shell-con.python", "{}");
+        }
+        for (key, value) in keys {
+            if let Some(value) = value {
+                self.integer(&format!("shell-con.python.{key}"), *value)?;
             }
         }
         Ok(())
