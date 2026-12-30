@@ -193,6 +193,85 @@ fn seated_spu_child() {
                     .unwrap(),
                 );
             }
+            Ok(TokenDirective::ReFeed {
+                turn,
+                rendered,
+                input_tokens,
+                path,
+                sampling,
+                ..
+            }) => {
+                writeln!(deltas, "{}", serde_json::json!({ "refed": turn })).unwrap();
+                // **The path's first token says what this stand-in does.**
+                let mut drawn = path.clone();
+                match path.first() {
+                    Some(&feed::DIFFERS) => drawn[0] = 1,
+                    Some(&feed::DIES) => return,
+                    Some(&feed::REFUSED) => {
+                        let refusal = weaver_types::TokenRefusal::Overflow {
+                            resident: 90,
+                            requested: 20,
+                            capacity: 100,
+                        };
+                        put(&decode, serde_json::to_vec(&refusal).unwrap());
+                        continue;
+                    }
+                    Some(&feed::FAULTS) => {
+                        let report = crate::authorship::harness_report(
+                            weaver_types::FaultCase::DeviceFaultDuringGeneration,
+                            "{\"refeed\":true}",
+                        );
+                        put(
+                            &decode,
+                            serde_json::to_vec(&TokenAnswer::Fault(report)).unwrap(),
+                        );
+                        continue;
+                    }
+                    Some(&(feed::WAITS | feed::DEAF)) => {
+                        let cancel = take(&decode).expect("Cancel");
+                        assert!(matches!(
+                            serde_json::from_slice(&cancel),
+                            Ok(TokenDirective::Cancel { turn: named }) if named == turn
+                        ));
+                        writeln!(deltas, "{}", serde_json::json!({ "cancelled": turn })).unwrap();
+                        if path[0] == feed::WAITS {
+                            let partial = TokenAnswer::RefeedInterrupted {
+                                turn,
+                                consumed: 0,
+                                resident: 9,
+                                capacity: 100,
+                            };
+                            put(&decode, serde_json::to_vec(&partial).unwrap());
+                            put(&decode, serde_json::to_vec(&TokenAnswer::AtRest).unwrap());
+                        }
+                        continue;
+                    }
+                    _ => {}
+                }
+                let resident = (input_tokens.len() + drawn.len()) as u64 + 1;
+                put(
+                    &decode,
+                    serde_json::to_vec(&TokenAnswer::ReFed(weaver_types::Generation {
+                        unrecovered: vec![],
+                        content: vec![],
+                        emission: "noted".into(),
+                        finish: weaver_types::Finish::Completed,
+                        resident,
+                        capacity: 100,
+                        invalid_utf8: Vec::new(),
+                        request: raw(serde_json::json!({
+                            "rendered": rendered, "template": "llama", "sampling": sampling
+                        })),
+                        measurement: raw(serde_json::json!({
+                            "model": "stand-in", "weights_hash": "h",
+                            "input_tokens": input_tokens, "output_tokens": drawn,
+                        })),
+                        scale: None,
+                        difference: None,
+                    }))
+                    .unwrap(),
+                );
+            }
             Ok(TokenDirective::Flush { .. }) => put(
                 &decode,
                 serde_json::to_vec(&TokenAnswer::Flushed {
@@ -213,7 +292,8 @@ pub(super) struct Entered {
     pub(super) harness: Harness,
     pub(super) gate: OrganChannel,
     pub(super) root: crate::scratch::Scratch,
-    spu: nix::unistd::Pid,
+    /// `None` where the enter refused before it stood one.
+    spu: Option<nix::unistd::Pid>,
     _coordination: crate::scratch::Scratch,
     _wires: crate::scratch::Scratch,
 }
@@ -292,7 +372,9 @@ impl Drop for Entered {
             arm.stop(None);
         }
         self.harness.state = ChannelState::BeforeEnter;
-        let _ = nix::sys::wait::waitpid(self.spu, None);
+        if let Some(spu) = self.spu {
+            let _ = nix::sys::wait::waitpid(spu, None);
+        }
     }
 }
 
@@ -361,6 +443,13 @@ pub(super) struct Seating<'a> {
     pub(super) carried: Vec<weaver_types::ElectedKindConfig>,
     /// The laid schema's bytes, where the enter names one.
     pub(super) schema: Option<&'a [u8]>,
+    /// The source, the two streams and the save point of a run that plays on.
+    /// Its enter reaches no gate, so none is stood.
+    pub(super) play_on: Option<(
+        weaver_types::replay_stream::EnterReplay,
+        Vec<u8>,
+        weaver_types::Lineage,
+    )>,
 }
 
 /// The enter, over what the test stands.
@@ -373,6 +462,7 @@ pub(super) fn enter_over(seating: Seating<'_>) -> Entered {
         all_kinds,
         carried,
         schema,
+        play_on,
     } = seating;
     let wires = wires.map_or(CONTEXT_KEEPING, |wires| wires.to_str().expect("UTF-8"));
     let tag = format!(
@@ -490,6 +580,18 @@ pub(super) fn enter_over(seating: Seating<'_>) -> Entered {
         payload.schema = Some(super::schema::named(bytes));
         super::seeding::memfd_holding(bytes, super::seeding::every_seal())
     });
+    let replay = play_on.map(|(named, streams, lineage)| {
+        payload.replay = Some(named);
+        payload.restore = Some(lineage);
+        payload
+            .spu_instruction
+            .as_mut()
+            .expect("the stand-in's instruction")
+            .decoder
+            .refeed_permission = true;
+        super::seeding::memfd_holding(&streams, super::seeding::every_seal())
+    });
+    let plays_on = replay.is_some();
     // The gate binary does not exist, so the fan-out stops at the gate's
     // fork with the SPU standing: everything the seat reads is in place,
     // the gate's step being all that the enter leaves unrun.
@@ -497,6 +599,7 @@ pub(super) fn enter_over(seating: Seating<'_>) -> Entered {
         state_end,
         acts: acts_memfd,
         schema: schema_memfd,
+        replay,
         ..Handed::default()
     };
     let mut run = match harness.enter_handed(payload, Some(sink), handed) {
@@ -508,18 +611,21 @@ pub(super) fn enter_over(seating: Seating<'_>) -> Entered {
     // the run is served as an enter that succeeded: the refusal's mark, which
     // keeps a refused run from serving any dialer, is cleared with it.
     run.enter_refused = false;
-    let spu_pid = run
-        .spu
-        .as_ref()
-        .expect("the stand-in admitted and opened")
-        .pid;
+    let spu_pid = run.spu.as_ref().map(|spu| spu.pid);
+    assert!(
+        spu_pid.is_some() || plays_on,
+        "the stand-in admitted and opened"
+    );
     let (gate_end, gate_peer) = OrganChannel::pair().expect("gate pair");
-    run.gate = Some(GateChannel {
-        channel: gate_end,
-        pid: nix::unistd::Pid::from_raw(i32::MAX),
-        last_word: crate::spawn::LastWord::quiet(),
-        granted: crate::tools::GrantedTools::default(),
-    });
+    let gate = gate_peer.into_channel();
+    if !plays_on {
+        run.gate = Some(GateChannel {
+            channel: gate_end,
+            pid: nix::unistd::Pid::from_raw(i32::MAX),
+            last_word: crate::spawn::LastWord::quiet(),
+            granted: crate::tools::GrantedTools::default(),
+        });
+    }
     // **The fixture stands the loop the enter did not reach**, unwalled, over
     // the wire file and digest the enter named.
     // SAFETY: started on this test's thread, and stopped by `Entered`'s drop.
@@ -539,7 +645,7 @@ pub(super) fn enter_over(seating: Seating<'_>) -> Entered {
     harness.state = ChannelState::Entered(Box::new(run));
     Entered {
         harness,
-        gate: gate_peer.into_channel(),
+        gate,
         root,
         spu: spu_pid,
         _coordination: coordination_dir,

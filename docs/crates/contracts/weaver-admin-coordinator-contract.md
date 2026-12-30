@@ -407,13 +407,14 @@ section 4.2), and refuses the enter before it records anything where either fail
 
 **An enter that plays on is a serving enter**
 (`weaver-admin-operator-contract` section 8.21.1), and its `replay` has one member more,
-`go_on`: the `change`, as the ask gave it or `null`, and of the state's stream its
+`go_on`: the `change`, as the ask gave it, and of the state's stream its
 `bytes`, the count of its `lines` between its opener and its seal, and the last one's
 `sequence`. That stream follows the first one in the same memfd, and `bytes` and
 `sha256` beside `source` are the first one's alone. The enter names the save point in
 `restore`, with `built_from` in it, and the state channel's end crosses as at every
-serving enter. `land_changes` is false, and no `acts` and no `reset` are named. **Until
-the coordinator loop's half is built, it refuses such an enter `Malformed`.**
+serving enter. `land_changes` is false, and no `acts` and no `reset` are named. `Ready`
+answers it before a gate stands and before anything is fed (`weaver-coordinator-Spec`
+section 6.1).
 
 **Enter the run.** Opened by admin. Admin directs the harness to enter, supplying the
 session identity, the run reference, the kind of the binding, the trace sink handle,

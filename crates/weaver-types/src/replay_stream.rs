@@ -473,6 +473,16 @@ pub fn read_replay_stream(
     Ok(read)
 }
 
+/// **The session that the stream's own opener names.** A replay alone enters
+/// under it. A run that plays on enters under the source's, so its worker reads
+/// the first stream's here.
+pub fn stream_session(bytes: &[u8]) -> Result<String, StreamFault> {
+    let opener = decode_lines(bytes)?.next().unwrap_or_default();
+    decode_strict::<Opener>(opener)
+        .map(|opener| opener.session)
+        .map_err(|why| StreamFault::Stream(format!("line 1 is no opener: {why}")))
+}
+
 /// The first place where a replayed generation's tokens are not the record's.
 /// A side is `None` where its list had already ended.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

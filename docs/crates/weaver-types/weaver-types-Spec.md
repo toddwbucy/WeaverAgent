@@ -3278,7 +3278,8 @@ loop.
 there is none: `{"source":{"session","run","through"},"turns","bytes","sha256"}`, what
 the enter says of the stream its memfd carries (`weaver-admin-coordinator-contract`
 section 3). **One that plays on rides a serving enter** and has the member `go_on`:
-`{"change":{"at","what","from_sha256"}|null,"state":{"bytes","lines","sequence"}}`.
+`{"change":{"at","what","from_sha256"},"state":{"bytes","lines","sequence"}}`, a
+`from_sha256` that is `null` spelled so and never left out.
 `well_formed` refuses either under the other's binding, and a playing on that names no
 `restore` or lands a changes file.
 
@@ -3290,7 +3291,9 @@ state's stream**: an opener under the source's own session that names a rule for
 then lines of the tee under that session, then one seal. The source's lines come last
 and in their order, none past the cut, and the last is the `turn.closed` of the cut's
 turn. Lines of an earlier run may stand before them. It answers the stream's size, the
-count of its lines and the last one's number.
+count of its lines and the last one's number. **`stream_session` answers the session
+that a stream's own opener names**, by which a run that plays on, which enters under the
+source's, judges the first stream.
 
 **The module `replay_stream` holds the one judgment of that stream**
 (`read_replay_stream`), which admin makes before it takes a lock and the harness makes

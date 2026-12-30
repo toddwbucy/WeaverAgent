@@ -5682,7 +5682,9 @@ to: admin-kind-mismatch-refused-at-inventory
 
 **The permission members are set here and never read from the file.** The
 construction writes `refeed_permission` from the resolved kind, granted
-under a diagnostic enter and cleared under a serving one, and its sibling
+under a diagnostic enter and cleared under a serving one, **a run that plays on
+excepted, which is fed before it serves** (`weaver-admin-operator-contract`
+section 8.21.1), and its sibling
 `column_permission` takes the same rule when its act lands. The inventory
 refuses a declaration that grants either, `ConfigInvalid` naming the field,
 because the member parses with `default` - one type serving the declaration

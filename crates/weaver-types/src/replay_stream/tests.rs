@@ -84,6 +84,8 @@ fn a_whole_stream_answers_its_events_turns_models_and_sizes() {
     assert_eq!(read.events[0].run, "r-seed");
     // Each value is the raw JSON that crossed, its spaces among it.
     assert_eq!(read.events[3].pair("output_tokens"), Some("[ 3 ]"));
+    assert_eq!(stream_session(&joined(&good())), Ok(SESSION.into()));
+    assert!(stream_session(b"{}\n").is_err());
 }
 
 #[test]

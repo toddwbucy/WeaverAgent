@@ -1535,3 +1535,40 @@ fn a_malformed_filtered_answer_retires_the_seam() {
     assert!(seam.dead);
     assert_eq!(seam.ask_filtered("r-1", 2, 0), None);
 }
+
+/// **Many lines reach a member that reads slowly, whole and in order**, after
+/// one announcement of their count, though the socket holds a small part of
+/// them. **One that reads nothing retires the seam** within the bound.
+///
+/// Perturbations: take a full socket as a dead one; wait without a bound, and
+/// this never ends.
+#[test]
+fn handed_lines_wait_for_a_slow_member_and_not_for_a_deaf_one() {
+    let lines: String = (0..20_000)
+        .map(|at| format!("{{\"line\":{at}}}\n"))
+        .collect();
+    let stream = format!("{{\"opener\":true}}\n{lines}{{}}\n");
+    let handed = HandedLines::of(stream.as_bytes(), 20_000);
+    assert_eq!(handed.text(), lines);
+    let (ours, mut theirs) = std::os::unix::net::UnixStream::pair().unwrap();
+    ours.set_nonblocking(true).unwrap();
+    let mut seam = StateSeam::new(ours);
+    let member = std::thread::spawn(move || {
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        let mut read = String::new();
+        theirs.read_to_string(&mut read).unwrap();
+        read
+    });
+    assert!(seam.hand(&handed));
+    drop(seam);
+    assert_eq!(
+        member.join().unwrap(),
+        format!("{{\"landing\":{{\"count\":20000}}}}\n{lines}")
+    );
+    let (ours, _deaf) = std::os::unix::net::UnixStream::pair().unwrap();
+    ours.set_nonblocking(true).unwrap();
+    let mut seam = StateSeam::new(ours);
+    seam.restored_answer_bound_ms = 50;
+    assert!(!seam.hand(&handed));
+    assert!(seam.ask_restored().is_none());
+}

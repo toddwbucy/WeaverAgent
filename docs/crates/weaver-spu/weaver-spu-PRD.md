@@ -1401,8 +1401,10 @@ session. A new certification attempt requires a fresh diagnostic load.
 
 **The permission is admin's, set from the binding's kind, named
 individually beside the column's per the no-bundle rule.** A serving
-harness never opens the drive and cannot usefully lie about it: the drive
-refuses, typed, where the instruction carries no admitted re-feed
+harness opens the drive in one case, a run that plays on from an earlier one,
+where admin grants the permission and the drive is over before the gate stands
+(`weaver-admin-operator-contract` section 8.21.1). It cannot usefully lie about any
+other: the drive refuses, typed, where the instruction carries no admitted re-feed
 permission. **The registry is this clause's, one arm and no other**: no
 admitted permission. An empty recorded path is no refusal: it is the record of a
 generation that drew nothing, and it re-runs as one. The session and ordering refusals of the seam cover

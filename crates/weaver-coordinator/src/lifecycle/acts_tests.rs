@@ -331,7 +331,7 @@ fn stream_of_one_turn() -> (String, weaver_types::replay_stream::EnterReplay) {
     (stream, named)
 }
 
-fn digest(bytes: &[u8]) -> String {
+pub(super) fn digest(bytes: &[u8]) -> String {
     use sha2::{Digest, Sha256};
     format!("{:x}", Sha256::digest(bytes))
 }
@@ -475,33 +475,39 @@ fn the_acts_memfd_is_the_last_descriptor_present() {
     };
     let (a, b, c) = (fd(), fd(), fd());
     let (ra, rb, rc) = (a.as_raw_fd(), b.as_raw_fd(), c.as_raw_fd());
-    let handed = take_named_memfds(false, true, Some(a), None, [None, None]);
+    let handed = take_named_memfds(false, true, false, Some(a), None, [None, None]);
     assert_eq!(taken(&handed), (None, None, None, Some(ra)));
-    let handed = take_named_memfds(false, true, Some(b), Some(c), [None, None]);
+    let handed = take_named_memfds(false, true, false, Some(b), Some(c), [None, None]);
     assert_eq!(taken(&handed), (Some(rb), None, None, Some(rc)));
     let (d, e, f) = (fd(), fd(), fd());
     let (rd, re, rf) = (d.as_raw_fd(), e.as_raw_fd(), f.as_raw_fd());
-    let handed = take_named_memfds(false, true, Some(d), Some(e), [Some(f), None]);
+    let handed = take_named_memfds(false, true, false, Some(d), Some(e), [Some(f), None]);
     assert_eq!(taken(&handed), (Some(rd), Some(re), None, Some(rf)));
     let (g, h) = (fd(), fd());
     let (rg, rh) = (g.as_raw_fd(), h.as_raw_fd());
-    let handed = take_named_memfds(false, false, Some(g), Some(h), [Some(fd()), None]);
+    let handed = take_named_memfds(false, false, false, Some(g), Some(h), [Some(fd()), None]);
     assert_eq!(taken(&handed), (Some(rg), Some(rh), None, None));
     // A serving load: the state end, the schema, the acts.
     let (i, j, k) = (fd(), fd(), fd());
     let (ri, rj, rk) = (i.as_raw_fd(), j.as_raw_fd(), k.as_raw_fd());
-    let handed = take_named_memfds(true, true, Some(i), Some(j), [Some(k), None]);
+    let handed = take_named_memfds(true, true, false, Some(i), Some(j), [Some(k), None]);
     assert_eq!(taken(&handed), (Some(ri), None, Some(rj), Some(rk)));
     // A state-form install: all five.
     let (l, m, n, o) = (fd(), fd(), fd(), fd());
     let (rl, rm, rn, ro) = (l.as_raw_fd(), m.as_raw_fd(), n.as_raw_fd(), o.as_raw_fd());
-    let handed = take_named_memfds(true, true, Some(l), Some(m), [Some(n), Some(o)]);
+    let handed = take_named_memfds(true, true, false, Some(l), Some(m), [Some(n), Some(o)]);
     assert_eq!(taken(&handed), (Some(rl), Some(rm), Some(rn), Some(ro)));
     // A schema with no acts: the last descriptor is the schema's.
     let (q, r) = (fd(), fd());
     let (rq, rr) = (q.as_raw_fd(), r.as_raw_fd());
-    let handed = take_named_memfds(true, false, Some(q), Some(r), [None, None]);
+    let handed = take_named_memfds(true, false, false, Some(q), Some(r), [None, None]);
     assert_eq!(taken(&handed), (Some(rq), None, Some(rr), None));
+    // A run that plays on: its streams' stand after the schema and the acts.
+    let (s, t, u, v) = (fd(), fd(), fd(), fd());
+    let (rs, rt, ru, rv) = (s.as_raw_fd(), t.as_raw_fd(), u.as_raw_fd(), v.as_raw_fd());
+    let handed = take_named_memfds(true, true, true, Some(s), Some(t), [Some(u), Some(v)]);
+    assert_eq!(taken(&handed), (Some(rs), None, Some(rt), Some(ru)));
+    assert_eq!(raw(&handed.replay), Some(rv));
 }
 
 /// **A sink that does not take the records refuses after `load`, before

@@ -429,6 +429,7 @@ fn entered_run_on(
             loop_decodes: weaver_types::laid_loop::DECODES_DEFAULT,
             enter_refused: false,
             seeding: false,
+            play_on: None,
         },
         near,
         path,
@@ -11516,6 +11517,9 @@ mod changes;
 
 #[path = "stop_tests.rs"]
 mod stop;
+
+#[path = "feed_tests.rs"]
+mod feed;
 
 #[path = "cap_tests.rs"]
 mod cap;

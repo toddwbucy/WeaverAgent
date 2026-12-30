@@ -12,12 +12,15 @@ use crate::state_flow::decode_strict;
 
 crate::state_flow::codec::closed_object! {
 /// **What is not the source's**: the turn after the cut, by its number, and
-/// the digest of the source's own message of that turn.
+/// the digest of the source's own message of that turn. `from_sha256` is `null`
+/// where the source has no later turn, or its next one is Loop 0's own, and is
+/// never left out: a sender that cannot read the message has no digest to give.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ReplayChange {
     pub at: u64,
     pub what: String,
-    pub from_sha256: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub from_sha256: Option<String>,
 }
 }
 
@@ -33,13 +36,11 @@ pub struct ReplayState {
 }
 
 crate::state_flow::codec::closed_object! {
-/// **`go_on`, where it is an object.** Every member is required, `change`
-/// being `null` where the source has no later turn that a person asked.
+/// **`go_on`, where it is an object.** Every member is required.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct ReplayGoOn {
     pub tools: String,
-    #[serde(deserialize_with = "Option::deserialize")]
-    pub change: Option<ReplayChange>,
+    pub change: ReplayChange,
     pub state: ReplayState,
 }
 }
@@ -66,19 +67,22 @@ impl ReplayGoOn {
                 read.tools
             ));
         }
-        if let Some(change) = &read.change {
-            if change.what != CHANGE_MESSAGE {
-                return not(format!(
-                    "a change of {:?} is not built, only {CHANGE_MESSAGE:?}",
-                    change.what
-                ));
-            }
-            if Some(change.at) != line.source.through.checked_add(1) {
-                return not("the change is not at the turn after the cut".into());
-            }
-            if !is_sha256(&change.from_sha256) {
-                return not("change.from_sha256 is no sha256".into());
-            }
+        let change = &read.change;
+        if change.what != CHANGE_MESSAGE {
+            return not(format!(
+                "a change of {:?} is not built, only {CHANGE_MESSAGE:?}",
+                change.what
+            ));
+        }
+        if Some(change.at) != line.source.through.checked_add(1) {
+            return not("the change is not at the turn after the cut".into());
+        }
+        if change
+            .from_sha256
+            .as_deref()
+            .is_some_and(|sha256| !is_sha256(sha256))
+        {
+            return not("change.from_sha256 is no sha256".into());
         }
         if !is_sha256(&read.state.save_point) || !is_sha256(&read.state.sha256) {
             return not("state holds something that is no sha256".into());
@@ -108,8 +112,7 @@ crate::state_flow::codec::closed_object! {
 /// the state's stream.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct EnterGoOn {
-    #[serde(deserialize_with = "Option::deserialize")]
-    pub change: Option<ReplayChange>,
+    pub change: ReplayChange,
     pub state: EnterState,
 }
 }

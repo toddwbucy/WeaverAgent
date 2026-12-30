@@ -135,8 +135,10 @@ fn whole() -> serde_json::Value {
     })
 }
 
-/// **`null` is the replay alone, and an object is read whole**, `change` being
-/// `null` where the source has no later turn. **What is not built is refused
+/// **`null` is the replay alone, and an object is read whole**, `change` always
+/// an object and its `from_sha256` `null` where the source has no message there
+/// that a person wrote. **A digest left out is refused**, as every member is.
+/// **What is not built is refused
 /// by its word**, tools and any change but the message's. Perturbation: take
 /// any word of either, and its row reads.
 #[test]
@@ -145,8 +147,9 @@ fn each_fault_of_go_on_refuses() {
     let read = asked(whole()).unwrap().expect("plays on");
     assert_eq!(serde_json::to_value(&read).unwrap(), whole());
     let mut none = whole();
-    none["change"] = serde_json::Value::Null;
-    assert_eq!(asked(none).unwrap().expect("plays on").change, None);
+    none["change"]["from_sha256"] = serde_json::Value::Null;
+    let read = asked(none).unwrap().expect("plays on").change;
+    assert_eq!((read.at, read.from_sha256), (3, None));
 
     let sha = |digit: &str| serde_json::json!(digit.repeat(64));
     for (at, value, why) in [
@@ -171,6 +174,7 @@ fn each_fault_of_go_on_refuses() {
             "not at the turn after the cut",
         ),
         ("/change/from_sha256", sha("B"), "change.from_sha256"),
+        ("/change", serde_json::Value::Null, "not of its shape"),
         ("/state/save_point", sha("g"), "no sha256"),
         ("/state/sha256", serde_json::json!(""), "no sha256"),
         ("/state/bytes", serde_json::json!(0), "state.bytes"),
@@ -185,6 +189,11 @@ fn each_fault_of_go_on_refuses() {
     for gone in ["tools", "change", "state"] {
         let mut asks = whole();
         asks.as_object_mut().unwrap().remove(gone);
+        assert!(asked(asks).unwrap_err().contains(gone), "{gone}");
+    }
+    for gone in ["at", "what", "from_sha256"] {
+        let mut asks = whole();
+        asks["change"].as_object_mut().unwrap().remove(gone);
         assert!(asked(asks).unwrap_err().contains(gone), "{gone}");
     }
     let mut more = whole();

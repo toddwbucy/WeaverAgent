@@ -4001,9 +4001,7 @@ Web's, and the service neither knows nor checks it.
 
 #### 8.21.1 Playing on
 
-**Half built.** The root line judges the ask and both streams and stands the run. The
-coordinator loop does not feed one that plays on yet and refuses its enter, so the root
-line answers `Malformed`. On the operator's rulings of 2026-12-30.
+On the operator's rulings of 2026-12-30.
 
 **What it is.** The agent is loaded with its state as it was after the cut, the model is
 fed the source's own tokens up to the cut, and the gate then opens. The next message is
@@ -4022,9 +4020,12 @@ its gate and the trace of a serving run, and not the diagnostic mode carried on.
   second trace says `off`, since with tools the model might have answered otherwise.
 - **`change`** says what is not the source's: `at` is the turn, `through` + 1, `what` is
   `message`, and `from_sha256` is the digest of the source's own message of that turn,
-  its text's UTF-8 bytes as typed, without the time given with it. `change` is `null`
-  where the source has no later turn, and where its next turn is Loop 0's own, the one
-  that an unload in order opens, since no person wrote that turn's message.
+  its text's UTF-8 bytes as typed, without the time given with it. **`change` is always
+  an object**, and `from_sha256` alone is `null`: where the source has no later turn, and
+  where its next turn is Loop 0's own, the one that an unload in order opens, since no
+  person wrote that turn's message. A sender that cannot read the source's message has
+  no digest to give and asks for no playing on, so a `change` without the member is
+  refused as every shape that is not this one is.
 - **`state`** names the save point that the source's run opened on, by the digest in the
   `lineage` of its `load` event, and a second stream, the state's (below). That stream
   follows the first one's seal in the same frames. `bytes` and `sha256` here are its
@@ -4084,7 +4085,9 @@ word refuses it naming `go_on`. None of these is built with the first.
 
 **The feeding is certified.** Where one recorded token does not come out again, the gate
 does not open, and `show` tells it as a replay's `outcome`. Where all do, `outcome` is
-`certified` and the agent serves.
+`certified` and the agent serves. Where all do and the gate or the loop then does not
+stand, the second trace has `replay.fed` with `certified` and the refusal after it, and
+`show` says `stopped`, since nothing serves.
 
 **The turns that were fed are not written as turns of the second trace.** The model did
 no new work in them, and a page shows them from the first trace. One line says that they
@@ -4109,7 +4112,7 @@ follows the first new turn's `turn.started`, the kind `replay.changed`: `at`, `w
 `from_sha256`, and `to_sha256`, the digest of what came instead. **Both digests are of
 the line as typed**, without the time that the agent is given with it, since the present
 time alone would else make an unchanged line a changed one. **They are equal where
-nothing was changed.** Where the ask's `change` was `null` there is no such line. A
+nothing was changed.** Where the ask's `from_sha256` was `null` there is no such line. A
 changed message is another run, and nothing claims that its
 answer is the source's.
 

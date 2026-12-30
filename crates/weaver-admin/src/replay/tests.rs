@@ -204,7 +204,7 @@ fn a_playing_on_answers_its_two_streams() {
     assert_eq!(named.sha256, loop_folder::hex_digest(&fed));
     assert_eq!(named.handed_bytes(), replay.bytes.len() as u64);
     let go_on = named.go_on.unwrap();
-    assert_eq!(go_on.change.unwrap().at, 3);
+    assert_eq!(go_on.change.at, 3);
     assert_eq!(
         go_on.state,
         EnterState {

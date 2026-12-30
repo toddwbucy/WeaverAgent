@@ -1965,7 +1965,9 @@ fn a_replay_rides_a_diagnostic_enter_alone() {
 /// admitted.
 #[test]
 fn a_playing_on_rides_a_serving_enter_over_a_save_point() {
-    use weaver_types::replay_stream::{EnterGoOn, EnterReplay, EnterState, ReplaySource};
+    use weaver_types::replay_stream::{
+        EnterGoOn, EnterReplay, EnterState, ReplayChange, ReplaySource,
+    };
     let replay = EnterReplay {
         source: ReplaySource {
             session: "s-1".into(),
@@ -1976,7 +1978,11 @@ fn a_playing_on_rides_a_serving_enter_over_a_save_point() {
         bytes: 334,
         sha256: "ab".repeat(32),
         go_on: Some(EnterGoOn {
-            change: None,
+            change: ReplayChange {
+                at: 4,
+                what: "message".into(),
+                from_sha256: None,
+            },
             state: EnterState {
                 bytes: 100,
                 lines: 4,
@@ -2000,7 +2006,7 @@ fn a_playing_on_rides_a_serving_enter_over_a_save_point() {
     let json = serde_json::to_value(&enter).unwrap();
     assert_eq!(
         json["replay"]["go_on"],
-        serde_json::json!({"change": null, "state": {"bytes": 100, "lines": 4, "sequence": 69}})
+        serde_json::json!({"change": {"at": 4, "what": "message", "from_sha256": null}, "state": {"bytes": 100, "lines": 4, "sequence": 69}})
     );
     let back: weaver_types::EnterPayload = serde_json::from_value(json).unwrap();
     assert_eq!(back, enter);
