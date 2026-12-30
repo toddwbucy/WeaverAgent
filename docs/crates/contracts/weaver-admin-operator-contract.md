@@ -3872,13 +3872,26 @@ past the cut, and that the cut's own turn is there.
 have changed since the source ran: the model's name, which each `model.measurement`
 carries, and the context's size, which each `model.output` carries as `capacity`. Where
 either differs it refuses `ReplayRefused` naming `model` or `context`, and nothing was
-started. **The weights' hash is judged a step later, by the worker**, since only the
-process that has read the weights knows it: the first answer of the card's process
-carries it, and a difference ends the replay before a token of it is judged, with an
-`outcome` that names both hashes. So does an engine that is not the source's.
+started.
 
-**The election gains `capacity`** of `model.output` for this, beside what
-`weaver-analysis-state-contract` names. A stream without it is refused naming `stream`.
+**The weights and the engine are judged a step later, by the worker**, since only the
+process that has read the weights knows their hash, and only the engine that was loaded
+names itself. The first answer of the card's process carries both, and a difference ends
+the replay before a token of it is judged, with an `outcome` that names the two. The
+engine is held by its name, its version and its commit. **An engine built again from the
+same commit is not refused**, though its files have other digests: both traces carry
+those, and a reader that shows a difference between the tokens says beside it whether
+they are the same.
+
+**The stream's election names these beside what `weaver-analysis-Spec` section 3
+lists**, and an opener that names fewer is refused naming `stream`, since a member that
+was never asked for cannot be told from one that the record lacks:
+
+| Kind | Member | What it is for |
+| --- | --- | --- |
+| `model.output` | `capacity` | the context's size |
+| `model.measurement` | `engine.backend`, `engine.build.ggml_version`, `engine.build.ggml_commit` | the engine. A record that names none, an older one, is replayed and its engine not judged |
+| `loop.ask` | `ask` | what a loop did after it cleared the context: a loop that asked for no recall owes none, and its run is replayed as it was |
 
 **One kind of line of another run passes, and no other: the prompt's.** A chat's prompt
 stands in the run that installed it, so the stream carries that run's `message.system`
