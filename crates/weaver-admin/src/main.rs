@@ -4579,7 +4579,7 @@ fn behind_another_run(
     noted: &RunNoted,
 ) -> Result<Option<Result<LifecycleAnswer, LifecycleRefusal>>, LifecycleRefusal> {
     let run = noted.run.as_deref();
-    let recorded = recorded_run(config)?;
+    let recorded = recorded_run(config);
     let of_run = |recorded: &str| Some(recorded) == run;
     let unmarked = noted.unmarked
         || recorded
@@ -5031,22 +5031,27 @@ impl RunNoted {
 }
 
 /// **The run the agent's cgroup was made for**, by its record in the run
-/// directory. None where no record stands, the run directory not made
-/// included; a record that does not read refuses.
-fn recorded_run(config: &ServiceConfig) -> Result<Option<(String, bool)>, LifecycleRefusal> {
+/// directory, and whether it writes no marker. None where no record stands,
+/// the run directory not made included.
+///
+/// **A record that does not read is none here**, so the marker alone judges
+/// and a force still ends the run by the run lock's holder. The run's end
+/// reads the record for itself, and refuses `BoundaryUnverified` on one that
+/// does not read, before a marker is written.
+fn recorded_run(config: &ServiceConfig) -> Option<(String, bool)> {
     use std::os::fd::AsFd;
     let run_directory = config.run_directory();
     if !run_directory.exists() {
-        return Ok(None);
+        return None;
     }
     agent_cgroup::open_run_directory(&run_directory)
         .map_err(|_| ())
         .and_then(|opened| containment::read_record(opened.as_fd(), &config.agent))
-        .map(|record| record.map(|record| (record.run, record.unmarked)))
-        .map_err(|()| {
-            diag!("weaver-admin: the cgroup record does not read, or names anything but this agent's cgroup");
-            LifecycleRefusal::BoundaryUnverified
+        .unwrap_or_else(|()| {
+            diag!("weaver-admin: the cgroup record does not read, or names anything but this agent's cgroup; the run is told by the marker alone");
+            None
         })
+        .map(|record| (record.run, record.unmarked))
 }
 
 /// **The run that stands, or stood last** (section 4, the marker-write rule):
@@ -5054,7 +5059,7 @@ fn recorded_run(config: &ServiceConfig) -> Result<Option<(String, bool)>, Lifecy
 /// marker is then an earlier run's and that run is not this verb's to close;
 /// else the run the marker stands open on.
 fn noted_run(config: &ServiceConfig) -> Result<RunNoted, LifecycleRefusal> {
-    let noted = match recorded_run(config)? {
+    let noted = match recorded_run(config) {
         Some((run, true)) => RunNoted {
             run: Some(run),
             unmarked: true,
@@ -5083,7 +5088,7 @@ fn open_run(config: &ServiceConfig) -> Result<Option<String>, LifecycleRefusal> 
 /// what does not read notes nothing and refuses nothing here.
 fn note_standing_run(config: &ServiceConfig) {
     let run = match recorded_run(config) {
-        Ok(Some((run, true))) => Some(run),
+        Some((run, true)) => Some(run),
         _ => match save_points::load_marker(&config.root) {
             Ok(Some(save_points::Marker::Open { run })) => Some(run),
             _ => None,

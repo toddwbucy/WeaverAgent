@@ -396,6 +396,34 @@ fn the_end_of_an_unmarked_run_writes_no_marker() {
     }
 }
 
+/// **A record that does not read never spares a run from the force**: the run
+/// lock's holder is ended all the same, the run's end then refuses on the
+/// record, and the marker of the earlier run stands as it was. Perturbation:
+/// refuse where the run is told, and the holder lives on.
+#[test]
+fn a_force_ends_a_run_whose_record_does_not_read() {
+    let (config, _scratch) = scratch_config("replay-bad-record");
+    let open = save_points::Marker::Open {
+        run: "r-dead".into(),
+    };
+    save_points::write_marker(&config.root, Some(&open)).unwrap();
+    unmarked_record(&config, "r-replay");
+    let record = std::fs::read_dir(config.run_directory())
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .find(|path| std::fs::read_to_string(path).is_ok_and(|text| text.contains("r-replay")))
+        .expect("the record's file");
+    std::fs::write(&record, "bad record").unwrap();
+    let mut run = stand_in_holder(&config);
+    let answered = crate::unload_within(&config, TEST_UNLOAD_BOUNDS, true);
+    assert_eq!(answered, Err(LifecycleRefusal::BoundaryUnverified));
+    assert!(
+        run.try_wait().unwrap().is_some(),
+        "the force ended the run's holder"
+    );
+    assert_eq!(save_points::read_marker(&config.root), Some(open));
+}
+
 /// **A joined force tells an unmarked run from another by the record**, since
 /// the marker beside it is neither's.
 #[test]
@@ -593,7 +621,7 @@ fn a_dead_runs_marker_and_changes_outlive_every_replay() {
         crate::TEST_INVENTORIES.with(|queued| *queued.borrow_mut() = vec![declaring(MODEL)]);
         run_verb(&config, "alpha")
     };
-    let recorded = || crate::recorded_run(&config).unwrap();
+    let recorded = || crate::recorded_run(&config);
     let stood = |answered: Result<LifecycleAnswer, LifecycleRefusal>| {
         let Ok(LifecycleAnswer::Replaying { run, turns, .. }) = answered else {
             panic!("{answered:?}");
