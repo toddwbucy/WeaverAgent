@@ -29,10 +29,11 @@ on the agent's machine and is installed with the agent's programs.
 **Two documents say what the connectors do.** What stands on the machine is said here:
 the programs, their units, and how they are laid (`weaver-connectors-Spec` section 1).
 What crosses the link, and what the connectors do with it, is said in `weaver-web-Spec`
-in `toddwbucy/WeaverWeb`. A section number in a comment of this package ("Spec 7.2") is
-a section of that document as it stood at d9da2c64c7970c68499cab904e8e555aad4f96a8, the
-commit the package came from. **An act that changes such a behaviour writes the new text
-here** and says which section it replaces, so that each behaviour has one place.
+in `toddwbucy/WeaverWeb`, sections 7.2, 7.4, 8.2 and 8.3 most of all. A section number
+in a comment of this package ("Spec 7.2") is a section of that document as it stood at
+d9da2c64c7970c68499cab904e8e555aad4f96a8, the commit the package came from. **An act
+that changes such a behaviour writes the new text here** and names the section it
+replaces, which Weaver Web then takes out, so that each behaviour has one place.
 
 ## 2. What this crate owns
 

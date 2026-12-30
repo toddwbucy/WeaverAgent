@@ -13,12 +13,13 @@
 left there. It names its own edition and license, and inherits nothing from the
 workspace.
 
-**What crosses the link is said in `weaver-web-Spec`** in `toddwbucy/WeaverWeb`. A
-section number in a comment of this package ("Spec 7.2") is a section of that document
-as it stood at d9da2c64c7970c68499cab904e8e555aad4f96a8, the commit the package came
-from. **An act that changes the language writes the new text here** and says which
-section it replaces. A change of it takes two pull requests, one here and then one in
-Weaver Web, which uses this package at an exact commit.
+**What crosses the link is said in `weaver-web-Spec`** in `toddwbucy/WeaverWeb`,
+sections 7.2, 7.4, 8.2 and 8.3 most of all. A section number in a comment of this
+package ("Spec 7.2") is a section of that document as it stood at
+d9da2c64c7970c68499cab904e8e555aad4f96a8, the commit the package came from. **An act
+that changes the language writes the new text here** and names the section it replaces,
+which Weaver Web then takes out. A change of it takes two pull requests, one here and
+then one in Weaver Web, which uses this package at an exact commit.
 
 ## 2. The copies it carries
 
