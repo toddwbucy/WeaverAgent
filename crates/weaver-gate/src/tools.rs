@@ -338,12 +338,18 @@ fn run_in_home(
     // The child still leads its own process group, as before the cgroup's
     // kill: the group no longer carries the kill, and keeping it changes
     // nothing else.
-    let mut child = shell
+    shell
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .process_group(0)
-        .spawn()
+        .process_group(0);
+    let program = std::path::PathBuf::from(shell.get_program());
+    // **The shell's own SELinux domain** (`weaver-admin-Spec` section 12.3),
+    // named here, before the child closes itself in.
+    let mut child =
+        weaver_types::domain::start_in(weaver_types::domain::Domain::Shell, &program, || {
+            shell.spawn()
+        })
         .map_err(|error| ShellEnd::Errored {
             detail: format!(
                 "the fork, the shell's move into tools/, or its confinement failed: {error}"

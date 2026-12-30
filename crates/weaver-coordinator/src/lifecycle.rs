@@ -333,6 +333,20 @@ struct Reply {
     delivered: bool,
 }
 
+/// **A turn's second close, for an answer that was too long**, or `None` where
+/// the gate is gone. The latch is read once more, since the reply's end was
+/// written after the first reading (#116): a turn whose record misses an event
+/// is not announced.
+fn announced_again(
+    run: &Run,
+    close: &OrganEnvelope,
+) -> Result<Option<Result<(), ChannelFault>>, ChannelFault> {
+    if run.recorder.failed() {
+        return Err(ChannelFault::Closed);
+    }
+    Ok(run.gate.as_ref().map(|gate| gate.channel.send(close)))
+}
+
 /// Keeps a turn's reply that was handed to the gate, for its report, and says
 /// whether it was. The oldest goes past [`REPLIES_KEPT`].
 fn kept_as_sent(run: &mut Run, sent: bool, ordinal: u64, turn: &str, dialer: Option<u32>) -> bool {
@@ -477,6 +491,10 @@ pub(crate) const ADAPTER_REFUSED: &str = "the loop named an adapter this agent d
 /// The stopped close of a turn whose loop broke with nobody stopping it
 /// (`weaver-gate-world-contract` section 3).
 const LOOP_FAILED: &str = "the agent's loop failed";
+
+/// The stopped close of a turn whose answer no message to the gate carries
+/// (`weaver-gate-world-contract` section 3).
+const ANSWER_TOO_LONG: &str = "the answer is too long to send in one message";
 
 /// The refusal of a message that found no loop and whose fresh copy did not
 /// start (`weaver-gate-world-contract` section 3).
@@ -1903,21 +1921,21 @@ impl Harness {
         let (response, answered) = close_of(&response, &exchange);
         let reply = crate::authorship::crossing(&exchange);
         // None where the gate died in the turn and its death is met already.
-        let sent = run.gate.as_ref().map(|gate| {
-            gate.channel.send(&OrganEnvelope {
-                exchange,
-                position: Position::Close,
-                payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(
-                    response.as_bytes(),
-                )),
-            })
-        });
+        let carried = |close: &str| OrganEnvelope {
+            exchange: exchange.clone(),
+            position: Position::Close,
+            payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(close.as_bytes())),
+        };
+        let mut sent = run
+            .gate
+            .as_ref()
+            .map(|gate| gate.channel.send(&carried(&response)));
         // **A reply that could not be handed to the gate has its end**
         // (`weaver-coordinator-Spec` section 6.2, REPLY-ENDED), written before
         // the gate's death is met here. Latched on a failure (#116), read at
         // the next wake.
         let sent_whole = matches!(sent, Some(Ok(())));
-        if let (Some(turn), Some(exchange)) = (answered, reply)
+        if let (Some(turn), Some(exchange)) = (answered.clone(), reply)
             && !kept_as_sent(run, sent_whole, exchange.ordinal, &turn, frame.dialer)
         {
             let _ = run.author.author(
@@ -1932,6 +1950,16 @@ impl Harness {
                     report: None,
                 })),
             );
+        }
+        // **An answer too long for one message is told in words**
+        // (`weaver-gate-world-contract` section 3): the turn closed and the
+        // record holds the answer, so the run serves on.
+        if matches!(sent, Some(Err(ChannelFault::Truncated { .. })))
+            && let Some(turn) = answered
+        {
+            let named = Some((&TurnKey(turn), &run_ref));
+            let close = render_close("stopped", "reason", ANSWER_TOO_LONG, named);
+            sent = announced_again(run, &carried(&close_of(&close, &exchange).0))?;
         }
         let (Some(sent), Some(gate)) = (sent, run.gate.as_ref()) else {
             return Ok(());
@@ -4041,6 +4069,7 @@ impl Harness {
         };
         let spu_pid = match unsafe {
             crate::spawn::fork_organ(
+                weaver_types::domain::Domain::Spu,
                 &self.organs.spu,
                 &[lifecycle_child.as_fd(), decode_child.as_fd()],
                 &self.parameters.spu_arguments(),
@@ -4214,6 +4243,7 @@ impl Harness {
             };
             let pid = match unsafe {
                 crate::spawn::fork_organ(
+                    weaver_types::domain::Domain::Spu,
                     binary,
                     &[child.as_fd()],
                     &arguments,
@@ -5831,7 +5861,16 @@ unsafe fn fork_gate(
     let mut ends = vec![end.as_fd(), tools];
     ends.extend(runner);
     // SAFETY: the caller's.
-    unsafe { crate::spawn::fork_organ(binary, &ends, &[], &[], stderr) }
+    unsafe {
+        crate::spawn::fork_organ(
+            weaver_types::domain::Domain::Gate,
+            binary,
+            &ends,
+            &[],
+            &[],
+            stderr,
+        )
+    }
 }
 
 use crate::tools_cgroup::Contained;

@@ -128,7 +128,7 @@ GUARDED = (
      "without it the kernel's own files say whether SELinux is on"),
     *(("selinux.sh", program, "{ command -v semodule >/dev/null && command -v restorecon >/dev/null; }",
        "a lookup whose failure refuses in words where SELinux is on") for program in ("semodule", "restorecon")),
-    ("selinux.sh", "restorecon", 'then admin_root restorecon -R -- "$p"',
+    ("selinux.sh", "restorecon", 'then admin_root restorecon $deep -- "$p"',
      "label_selinux returns before it where a tool is missing"),
     ("selinux.sh", "semodule", 'admin_root semodule -i "$copy/$SELINUX_MODULE.pp"',
      "load_selinux_module returns before it where a tool is missing"),

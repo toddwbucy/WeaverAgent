@@ -933,3 +933,18 @@ fn the_records_adapter_carries_the_generations_scale() {
         r#"{"adapter":null,"rendered":"r"}"#
     );
 }
+
+/// **A replay's byte counts stand only beside the draws they were counted
+/// on** (Spec section 6): one draw that is another token, or fewer draws,
+/// leaves the member out. Perturbation: hand the counts on as they are.
+#[test]
+fn a_replays_byte_counts_go_where_a_draw_differs() {
+    let of = |ids: &[u32]| ids.iter().map(|id| TokenId(*id)).collect::<Vec<_>>();
+    let counts = [1u64, 2, 3];
+    let recorded = of(&[7, 8, 9]);
+    let kept = |drawn: &[u32]| counts_of_draws(Some(&counts), &of(drawn), &recorded);
+    assert_eq!(kept(&[7, 8, 9]), Some(&counts[..]));
+    assert_eq!(kept(&[7, 5, 9]), None);
+    assert_eq!(kept(&[7, 8]), None);
+    assert_eq!(counts_of_draws(None, &recorded, &recorded), None);
+}

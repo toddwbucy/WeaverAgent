@@ -764,10 +764,20 @@ fn a_marker_spelled_in_outside_text_reaches_the_model_as_plain_text() {
                 "{}",
                 probe.family
             );
-            let mut bytes = Vec::new();
-            for id in &tokens {
-                vocab.token_to_piece_into(LlamaToken(*id), &mut bytes, true, None);
-            }
+            let pieces: Vec<Vec<u8>> = tokens
+                .iter()
+                .map(|id| {
+                    let mut piece = Vec::new();
+                    vocab.token_to_piece_into(LlamaToken(*id), &mut piece, true, None);
+                    piece
+                })
+                .collect();
+            let bytes = pieces.concat();
+            // Over a real vocabulary, each token's count of the text's bytes
+            // stands and they sum to the text (`weaver-spu-Spec` section 6).
+            let counts = weaver_spu::emission::token_bytes(&bytes, &pieces).expect("the pieces");
+            assert_eq!(counts.len(), tokens.len());
+            assert_eq!(counts.iter().sum::<u64>(), bytes.len() as u64);
             let bytes = String::from_utf8(bytes).expect("the pieces spell UTF-8");
             assert!(
                 bytes.contains(&spelled),

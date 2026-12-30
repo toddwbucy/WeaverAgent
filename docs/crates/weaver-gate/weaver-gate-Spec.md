@@ -1459,7 +1459,9 @@ command outside while the gate may already have killed `tools/`**: the spawn ret
 only once the child has exec'd, the standard library reporting an exec or `pre_exec`
 failure through its own close-on-exec pipe, so the gate's supervision, and every kill
 it makes, begins after the move. A gate that dies before then takes the child with it,
-by the parent-death signal. **A child whose move fails ends before its exec**, the spawn
+by the parent-death signal. The kernel clears that signal at the exec where the shell
+has an SELinux domain of its own, and the worker, which reads the gate's death, kills
+`tools/` whole (`weaver-admin-Spec` section 6.1). **A child whose move fails ends before its exec**, the spawn
 answering that failure, and the gate answers `Errored` with nothing run, never a
 containment failure: nothing reached `tools/`. The move needs write on
 `tools/cgroup.procs` and on the common ancestor's, `worker/cgroup.procs`, both among the
@@ -1768,10 +1770,10 @@ a real run.
 
 **The agent's shell is secured like any untrusted user on a controlled box** (#29,
 the operator's rulings of 2026-10-15): every primitive an unprivileged process can
-apply to itself, or ordinary account administration gives. **Specified, not yet built:**
-on the operator's approval of 2026-12-29, SELinux adds a domain of the shell's own to
-these and takes nothing's place, account rights staying the first wall
-(`weaver-admin-Spec` section 12). Restricted bash is not used, adding nothing that
+apply to itself, or ordinary account administration gives. On the operator's approval of
+2026-12-29, SELinux adds a domain of the shell's own to these and takes nothing's place,
+account rights staying the first wall. The gate names that domain at each start
+(`weaver-admin-Spec` section 12.3). Restricted bash is not used, adding nothing that
 holds. **Landlock is the wall for the command list**, and the layers below name each
 primitive with the measurement that is its evidence: the `#[ignore]` instruments M1 to
 M10 of `tests/landlock.rs`, run on kernel 7.2.8 on 2026-10-15.
