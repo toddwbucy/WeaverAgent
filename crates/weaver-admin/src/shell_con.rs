@@ -421,6 +421,57 @@ pub fn lay_socket_folder(run_directory: &Path, owner: u32, group: u32) -> Result
     Ok(())
 }
 
+/// The name, in the socket folder, of the lists shell-con is to keep.
+pub const KEEP: &str = "keep";
+
+/// **The lists to keep, written for one load** (contract section 8.1): `keep`
+/// in the socket folder, a regular file of this process's, `0640` in
+/// shell-con's group, one list's digest to a line. It is made anew and never
+/// written over, since the folder is shell-con's account's.
+pub fn write_keep(
+    run_directory: &Path,
+    lists: &std::collections::BTreeSet<&str>,
+    group: u32,
+) -> Result<(), String> {
+    use nix::sys::stat::{Mode, fchmod};
+    use std::io::Write;
+    use std::os::unix::fs::OpenOptionsExt;
+    let path = run_directory.join(SOCKET_FOLDER).join(KEEP);
+    match std::fs::remove_file(&path) {
+        Err(e) if e.kind() != std::io::ErrorKind::NotFound => {
+            return Err(format!(
+                "a standing {} does not remove: {e}",
+                path.display()
+            ));
+        }
+        _ => {}
+    }
+    let mut file = std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .mode(0o600)
+        .custom_flags(nix::libc::O_NOFOLLOW)
+        .open(&path)
+        .map_err(|e| format!("{} cannot be made: {e}", path.display()))?;
+    let text: String = lists.iter().map(|list| format!("{list}\n")).collect();
+    file.write_all(text.as_bytes())
+        .map_err(|e| format!("{} cannot be written: {e}", path.display()))?;
+    // The owner is said too, as the folder's setgid bit would give the group.
+    nix::unistd::fchown(
+        file.as_fd(),
+        Some(nix::unistd::geteuid()),
+        Some(nix::unistd::Gid::from_raw(group)),
+    )
+    .map_err(|e| {
+        format!(
+            "{} cannot be given to shell-con's group: {e}",
+            path.display()
+        )
+    })?;
+    fchmod(file.as_fd(), Mode::from_bits_truncate(0o640))
+        .map_err(|e| format!("{} cannot be set to 0640: {e}", path.display()))
+}
+
 /// **The run end's removal of the run directory's `shell-con/`** where it
 /// stands (Spec section 6), an absent one read as removed.
 pub fn remove_socket_folder(run_directory: &Path) -> std::io::Result<()> {

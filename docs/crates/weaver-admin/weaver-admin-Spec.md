@@ -1828,6 +1828,14 @@ the vector and the agent, whose worker never holds the descriptor, never reaches
 save point. No save point selected is an absent descriptor and no refusal, the member
 standing empty.
 
+**The load tells shell-con which lists of the agent's files to keep.** Where it stands a
+shell-con, it writes `keep` in the socket folder (section 6) after the state member's
+room was published: the `files` of every line of the manifest, each once, sorted, one to
+a line, and nothing else. Every line can still be named by `restore`, so none is left
+out. It is a regular file of root's, `0640` in shell-con's group, made anew at each load
+and never written over, and it is empty where no line names a list. A manifest that does
+not read refuses the load.
+
 **A load lands what the last run did not save, unless a `restore` gave it up**, on the
 operator's approval of 2026-12-29 (`weaver-state-Spec` section 3.1). The state member's
 room holds that run's changes in `changes-<n>`. At a `restore` this crate writes the
@@ -3968,8 +3976,9 @@ stands none of the four parts below:
    group and only root and shell-con's uid can make an entry in it (contract section
    1). The start step opens it again for the namespace's copy and judges that
    descriptor: a directory, no link followed, shell-con's, the agent's group, `2750`,
-   any other shape refusing the load `BoundaryUnverified`. The run end removes it after
-   the agent's cgroup (section 6.1), a rollback's included.
+   any other shape refusing the load `BoundaryUnverified`. **The lists to keep stand in
+   it before shell-con starts**, in `keep` (section 4). The run end removes it after the
+   agent's cgroup (section 6.1), a rollback's included.
 2. **Its cgroup** is made beneath the agent's cgroup (section 6.1).
 3. **Its child**, after the fork and as root, places itself in shell-con's `serve/`,
    unshares a mount namespace and lays it, clears and locks its capabilities, drops to

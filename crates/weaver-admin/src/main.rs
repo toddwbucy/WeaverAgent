@@ -1889,12 +1889,33 @@ fn lay_shell_con_socket_folder(
     let Some((judged, _)) = stood_shell_con(inventory) else {
         return Ok(());
     };
-    shell_con::lay_socket_folder(&config.run_directory(), judged.account.uid, agent_gid).map_err(
-        |why| {
-            diag!("weaver-admin: shell-con's socket folder: {why}");
-            LifecycleRefusal::BoundaryUnverified
-        },
-    )
+    let refuse = |why: String| {
+        diag!("weaver-admin: shell-con's socket folder: {why}");
+        LifecycleRefusal::BoundaryUnverified
+    };
+    shell_con::lay_socket_folder(&config.run_directory(), judged.account.uid, agent_gid)
+        .map_err(refuse)?;
+    // **Every list a save point names is kept** (Spec section 4), since
+    // `restore` can name any line of the manifest.
+    let lines = manifest_lines(config)?;
+    let lists = lines
+        .iter()
+        .filter_map(|line| line.stamp.files.as_deref())
+        .collect();
+    shell_con::write_keep(&config.run_directory(), &lists, judged.account.gid).map_err(refuse)
+}
+
+/// The manifest's lines, as the published room left them.
+fn manifest_lines(
+    config: &ServiceConfig,
+) -> Result<Vec<save_points::ManifestLine>, LifecycleRefusal> {
+    // #118: a test-only hook, kept beside the production code it observes:
+    // the manifest's owner a test's publication wrote it as.
+    #[cfg(test)]
+    if let Some((_, owner)) = TEST_PUBLICATION.with(std::cell::Cell::get) {
+        return save_points::read_manifest(config.save_points_fd()?, owner);
+    }
+    save_points::read_manifest(config.save_points_fd()?, save_points::ROOT)
 }
 
 /// **shell-con stood** (Spec section 6, its four parts), where
@@ -2623,8 +2644,9 @@ fn run_load(
             LifecycleRefusal::BoundaryUnverified
         })?;
     }
-    // **shell-con's socket folder is laid empty at every load where the
-    // shell-con is elected** (Spec section 6, step 1), after the agent's
+    // **shell-con's socket folder is laid at every load where the
+    // shell-con is elected, holding the lists to keep** (Spec section 6,
+    // step 1), after the agent's
     // cgroup so the rollback's run end removes it, and before any
     // constituent forks.
     lay_shell_con_socket_folder(config, &inventory, account.gid)?;

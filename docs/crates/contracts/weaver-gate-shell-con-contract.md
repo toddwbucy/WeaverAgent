@@ -589,7 +589,11 @@ and a request's domain what its one config needs.
    `weaver-<agent>-shellcon`: its own uid, its own group, no supplementary group. The
    drop clears the permitted and effective sets, the inheritable set is already empty,
    and no later `exec` can raise one.
-4. **The start.** Admin starts shell-con in `serve/` with `PR_SET_NO_NEW_PRIVS`, with
+4. **The start.** Before it, admin writes `keep` in the run directory's `shell-con/`,
+   which shell-con reads at `/run/serve/keep`: a regular file, root's, `0640` in
+   shell-con's group, holding the list of each line of the save-point manifest that names
+   one, each once, sorted, one SHA-256 in lowercase hex to a line, every line closed, and
+   nothing else. It may be empty. Admin starts shell-con in `serve/` with `PR_SET_NO_NEW_PRIVS`, with
    the store's copy at descriptor 3 and no other descriptor above 2, and holds a pipe on
    its standard output (section 8.4). A copy, a `mount_setattr` or a hand-over that is
    refused refuses the load `BoundaryUnverified`, and `admin.log` names the store. Its standard error is

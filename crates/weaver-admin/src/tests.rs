@@ -6428,6 +6428,9 @@ fn shell_con_fixture(tag: &str) -> ShellConFixture {
     let mut config = unread_config();
     config.coordination_root = root.join("coordination");
     std::fs::create_dir_all(config.run_directory()).unwrap();
+    let published = root.join("save-points");
+    std::fs::create_dir_all(&published).unwrap();
+    config.save_points = Some(save_points::open_directory(&published).unwrap());
     config.shell_con_binary = Some(prefix.join("bin/weaver-shell-con"));
     config.python_interpreter = Some(prefix.join("lib/weaver-shell-con-python/bin/python3.10"));
     config.territory_fd = Some(
@@ -6740,6 +6743,136 @@ fn a_serving_load_alone_lays_the_shell_cons_parts() {
         .is_err(),
         "a seeding run lays no socket folder"
     );
+}
+
+/// **Every list a save point names is kept** (contract section 8.1): the
+/// manifest holds a line of an unload, one of `save-point`, one recovered
+/// from the room and one named by `restore`, each with a list of its own,
+/// and the load writes the four to `keep`, sorted, `0640`. A second load
+/// makes the file anew. A manifest that does not read refuses.
+///
+/// Perturbation: leave out the recovered line or the restored one, and the
+/// file is short; write over a standing file, and the write of a read-only
+/// one refuses.
+#[test]
+fn every_list_a_save_point_names_is_kept() {
+    use std::os::fd::AsFd;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let mut fixture = shell_con_fixture("keep");
+    grant_shell_con(&fixture.config, &mut fixture.inventory, fixture_accounts)
+        .expect("shell-con judges");
+    let (uid, gid) = (
+        nix::unistd::geteuid().as_raw(),
+        nix::unistd::getegid().as_raw(),
+    );
+    let mine = save_points::Owner { uid, gid };
+    TEST_PUBLICATION.with(|cell| cell.set(Some((uid, mine))));
+    let run_directory = fixture.config.run_directory();
+    let keep = run_directory
+        .join(shell_con::SOCKET_FOLDER)
+        .join(shell_con::KEEP);
+    let lay = |fixture: &ShellConFixture| {
+        lay_shell_con_socket_folder(&fixture.config, &fixture.inventory, gid)
+    };
+    lay(&fixture).expect("an agent with no save point");
+    assert_eq!(std::fs::read_to_string(&keep).unwrap(), "");
+    let lists: Vec<String> = ["d", "b", "c", "a"].iter().map(|c| c.repeat(64)).collect();
+    let room = fixture._root.join("room");
+    std::fs::create_dir_all(&room).unwrap();
+    let published = fixture.config.save_points_fd().unwrap();
+    let files: Vec<Vec<u8>> = lists
+        .iter()
+        .zip(1..)
+        .map(|(list, ordinal)| save_points::tests::save_point_naming(list, ordinal))
+        .collect();
+    let digests: Vec<String> = files
+        .iter()
+        .map(|bytes| save_points::judge(bytes).unwrap().digest)
+        .collect();
+    let report = |at: usize| weaver_types::SavePointReport {
+        prompt: weaver_types::HeldPrompt::None,
+        save_point: digests[at].clone(),
+        name: format!("{}{}", digests[at], save_points::SUFFIX),
+        run: weaver_types::RunId("r-1".into()),
+        sequence: 1,
+        turn: 1,
+        event_run: weaver_types::RunId("r-1".into()),
+        position: 1,
+        entries: None,
+        files: Some(lists[at].clone()),
+    };
+    // The unload's, `save-point`'s and a recovered one; the fourth is found
+    // at a `restore`.
+    for (at, bytes) in files.iter().take(3).enumerate() {
+        std::fs::write(
+            room.join(format!("{}{}", digests[at], save_points::SUFFIX)),
+            bytes,
+        )
+        .unwrap();
+    }
+    save_points::publish(
+        save_points::open_directory(&room).unwrap().as_fd(),
+        uid,
+        published,
+        (uid, gid),
+        mine,
+        &[
+            (report(0), save_points::Arrival::Leave),
+            (report(1), save_points::Arrival::Demand),
+        ],
+    )
+    .expect("publishes");
+    let judged = save_points::judge(&files[3]).unwrap();
+    let named = fixture
+        ._root
+        .join("save-points")
+        .join(save_points::published_name(&judged));
+    std::fs::write(&named, &files[3]).unwrap();
+    std::fs::set_permissions(&named, std::fs::Permissions::from_mode(0o640)).unwrap();
+    save_points::name_at_restore(published, (uid, gid), &digests[3], mine, 0).expect("named");
+    let arrived: Vec<_> = save_points::read_manifest(published, mine)
+        .unwrap()
+        .iter()
+        .map(|line| line.arrived)
+        .collect();
+    for arrival in [
+        save_points::Arrival::Leave,
+        save_points::Arrival::Demand,
+        save_points::Arrival::Recovered,
+        save_points::Arrival::Restore,
+    ] {
+        assert!(arrived.contains(&arrival), "{arrival:?} in {arrived:?}");
+    }
+    std::fs::set_permissions(&keep, std::fs::Permissions::from_mode(0o666)).unwrap();
+    lay(&fixture).expect("laid");
+    let expected: String = ["a", "b", "c", "d"]
+        .iter()
+        .map(|c| format!("{}\n", c.repeat(64)))
+        .collect();
+    assert_eq!(std::fs::read_to_string(&keep).unwrap(), expected);
+    let metadata = std::fs::symlink_metadata(&keep).unwrap();
+    assert_eq!(
+        (metadata.uid(), metadata.gid(), metadata.mode() & 0o7777),
+        (uid, gid, 0o640)
+    );
+    // A file standing at the name is replaced, never written over.
+    std::fs::set_permissions(&keep, std::fs::Permissions::from_mode(0o400)).unwrap();
+    shell_con::write_keep(&run_directory, &Default::default(), gid).expect("made anew");
+    assert_eq!(std::fs::read_to_string(&keep).unwrap(), "");
+    std::fs::write(
+        fixture
+            ._root
+            .join("save-points")
+            .join(save_points::MANIFEST),
+        "not a line\n",
+    )
+    .unwrap();
+    assert_eq!(
+        lay(&fixture),
+        Err(LifecycleRefusal::BoundaryUnverified),
+        "a manifest that does not read"
+    );
+    TEST_PUBLICATION.with(|cell| cell.set(None));
 }
 
 /// **The run end removes shell-con's socket folder beside `commands/`**
