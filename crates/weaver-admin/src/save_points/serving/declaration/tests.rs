@@ -409,27 +409,38 @@ fn the_shell_con_table_and_its_policies_survive_the_published_declaration() {
              state-management.tools.write_file.clock-ms = 1000\n\
              state-management.tools.write_file.measurement-ref = \"fixture-write\"",
         );
-    let lines = "shell-con.open-files = 2048\nshell-con.tmp-bytes = 67108864\n";
+    let lines = "shell-con.tmp-bytes = 67108864\nshell-con.python.open-files = 2048\n";
     let (parsed, rendered) = round_trip(&format!("{electing}{lines}"));
     let table = parsed
         .agent()
         .shell_con
         .as_ref()
         .expect("the table is kept");
+    let python = table.python.as_ref().expect("its table is kept");
     assert_eq!(
-        (table.open_files, table.tmp_bytes),
+        (python.open_files, table.tmp_bytes),
         (Some(2048), Some(67_108_864))
     );
-    assert_eq!(table.processes, None, "a silent key stays silent");
+    assert_eq!(python.processes, None, "a silent key stays silent");
     for line in [
-        "shell-con.open-files = 2048",
+        "shell-con.python.open-files = 2048",
         "shell-con.tmp-bytes = 67108864",
         "state-management.tools.run_python.clock-ms = 240000",
         "state-management.tools.write_file.measurement-ref = \"fixture-write\"",
     ] {
         assert!(rendered.contains(line), "{line}:\n{rendered}");
     }
-    assert!(!rendered.contains("shell-con.processes"), "{rendered}");
+    assert!(
+        !rendered.contains("shell-con.python.processes"),
+        "{rendered}"
+    );
+    assert!(!rendered.contains("shell-con = {}"), "{rendered}");
+    // Each table empty stays a table, and `python`'s alone writes no `{}` for
+    // its parent, which would name the parent twice.
+    let (parsed, rendered) = round_trip(&format!("{electing}shell-con.python = {{}}\n"));
+    let table = parsed.agent().shell_con.as_ref().expect("the parent");
+    assert_eq!(table.python, Some(Default::default()));
+    assert!(rendered.contains("shell-con.python = {}"), "{rendered}");
     let (parsed, rendered) = round_trip(&format!("{electing}shell-con = {{}}\n"));
     assert_eq!(parsed.agent().shell_con, Some(Default::default()));
     assert!(rendered.contains("shell-con = {}"), "{rendered}");

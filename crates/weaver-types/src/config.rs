@@ -703,8 +703,19 @@ pub const TURN_TOOL_SECONDS: (u64, u64, u64) = (180, 1, 3_600);
 /// key's name as the operator spells it, its default and its range, both ends
 /// inclusive (`weaver-gate-shell-con-contract` section 4). The one source the
 /// parse's range check and [`ShellConBounds::resolve`] read.
-pub const SHELL_CON_BOUNDS: [(&str, u64, u64, u64); 9] = [
+pub const SHELL_CON_BOUNDS: [(&str, u64, u64, u64); 5] = [
     ("clock-max-seconds", 240, 1, 3_600),
+    ("tmp-bytes", 1_073_741_824, 67_108_864, 34_359_738_368),
+    ("shm-bytes", 1_073_741_824, 67_108_864, 34_359_738_368),
+    ("folder-bytes", 4_294_967_296, 67_108_864, 1_099_511_627_776),
+    ("folder-files", 100_000, 1_000, 10_000_000),
+];
+
+/// **The `[shell-con.python]` table's keys**, `run_python`'s own limits, as
+/// [`SHELL_CON_BOUNDS`] holds shell-con's. They stood in `[shell-con]` until
+/// the config had a table of its own, so the parse also reads this to say
+/// where such a key stands now.
+pub const SHELL_CON_PYTHON_BOUNDS: [(&str, u64, u64, u64); 4] = [
     (
         "address-space-bytes",
         4_294_967_296,
@@ -714,19 +725,19 @@ pub const SHELL_CON_BOUNDS: [(&str, u64, u64, u64); 9] = [
     ("processes", 1_024, 16, 4_096),
     ("open-files", 1_024, 64, 65_536),
     ("file-size-bytes", 1_073_741_824, 1_048_576, 17_179_869_184),
-    ("tmp-bytes", 1_073_741_824, 67_108_864, 34_359_738_368),
-    ("shm-bytes", 1_073_741_824, 67_108_864, 34_359_738_368),
-    ("folder-bytes", 4_294_967_296, 67_108_864, 1_099_511_627_776),
-    ("folder-files", 100_000, 1_000, 10_000_000),
 ];
 
-/// **One `[shell-con]` key's row of [`SHELL_CON_BOUNDS`]**, as (default, low, high),
-/// read at compile time where a constant is derived from the table. A key the
-/// table does not name fails the build.
+/// **One key's row of [`SHELL_CON_BOUNDS`] or [`SHELL_CON_PYTHON_BOUNDS`]**, as
+/// (default, low, high), read at compile time where a constant is derived from
+/// a table. A key neither names fails the build.
 pub const fn shell_con_bound(key: &str) -> (u64, u64, u64) {
     let mut at = 0;
-    while at < SHELL_CON_BOUNDS.len() {
-        let (name, default, low, high) = SHELL_CON_BOUNDS[at];
+    while at < SHELL_CON_BOUNDS.len() + SHELL_CON_PYTHON_BOUNDS.len() {
+        let (name, default, low, high) = if at < SHELL_CON_BOUNDS.len() {
+            SHELL_CON_BOUNDS[at]
+        } else {
+            SHELL_CON_PYTHON_BOUNDS[at - SHELL_CON_BOUNDS.len()]
+        };
         if name.len() == key.len() {
             let (a, b) = (name.as_bytes(), key.as_bytes());
             let mut i = 0;
@@ -739,26 +750,18 @@ pub const fn shell_con_bound(key: &str) -> (u64, u64, u64) {
         }
         at += 1;
     }
-    panic!("the key is not in SHELL_CON_BOUNDS")
+    panic!("the key is not a [shell-con] key")
 }
 
 /// **The `[shell-con]` table as declared**, per `weaver-types-Spec` section 2:
 /// every key optional, its absence the contract's default, and a key the
 /// table does not name refusing as an unknown field. The contract's fixed and
-/// derived bounds are not keys.
+/// derived bounds are not keys. Each config's own limits stand in its table.
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct ShellConBounds {
     #[serde(default)]
     pub clock_max_seconds: Option<u64>,
-    #[serde(default)]
-    pub address_space_bytes: Option<u64>,
-    #[serde(default)]
-    pub processes: Option<u64>,
-    #[serde(default)]
-    pub open_files: Option<u64>,
-    #[serde(default)]
-    pub file_size_bytes: Option<u64>,
     #[serde(default)]
     pub tmp_bytes: Option<u64>,
     #[serde(default)]
@@ -767,6 +770,25 @@ pub struct ShellConBounds {
     pub folder_bytes: Option<u64>,
     #[serde(default)]
     pub folder_files: Option<u64>,
+    /// The `[shell-con.python]` table, which stands only where `tool-set`
+    /// elects `run_python`.
+    #[serde(default)]
+    pub python: Option<PythonBounds>,
+}
+
+/// **The `[shell-con.python]` table as declared**: `run_python`'s limits, as
+/// [`ShellConBounds`] holds shell-con's.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct PythonBounds {
+    #[serde(default)]
+    pub address_space_bytes: Option<u64>,
+    #[serde(default)]
+    pub processes: Option<u64>,
+    #[serde(default)]
+    pub open_files: Option<u64>,
+    #[serde(default)]
+    pub file_size_bytes: Option<u64>,
 }
 
 /// **shell-con's bounds in force**: each declared value, or the contract's
@@ -774,14 +796,24 @@ pub struct ShellConBounds {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResolvedShellConBounds {
     pub clock_max_seconds: u64,
-    pub address_space_bytes: u64,
-    pub processes: u64,
-    pub open_files: u64,
-    pub file_size_bytes: u64,
     pub tmp_bytes: u64,
     pub shm_bytes: u64,
     pub folder_bytes: u64,
     pub folder_files: u64,
+}
+
+/// **`run_python`'s limits in force**, as [`ResolvedShellConBounds`].
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct ResolvedPythonBounds {
+    pub address_space_bytes: u64,
+    pub processes: u64,
+    pub open_files: u64,
+    pub file_size_bytes: u64,
+}
+
+/// The declared value, or `key`'s default.
+fn or_default(value: Option<u64>, key: &str) -> u64 {
+    value.unwrap_or_else(|| shell_con_bound(key).0)
 }
 
 impl ShellConBounds {
@@ -789,25 +821,26 @@ impl ShellConBounds {
     /// [`SHELL_CON_BOUNDS`]. An absent table resolves as an empty one.
     pub fn resolve(table: Option<&Self>) -> ResolvedShellConBounds {
         let declared = table.cloned().unwrap_or_default();
-        let or = |value: Option<u64>, key: &str| {
-            value.unwrap_or_else(|| {
-                SHELL_CON_BOUNDS
-                    .iter()
-                    .find(|(name, ..)| *name == key)
-                    .map(|(_, default, ..)| *default)
-                    .expect("every key of the table is in SHELL_CON_BOUNDS")
-            })
-        };
         ResolvedShellConBounds {
-            clock_max_seconds: or(declared.clock_max_seconds, "clock-max-seconds"),
-            address_space_bytes: or(declared.address_space_bytes, "address-space-bytes"),
-            processes: or(declared.processes, "processes"),
-            open_files: or(declared.open_files, "open-files"),
-            file_size_bytes: or(declared.file_size_bytes, "file-size-bytes"),
-            tmp_bytes: or(declared.tmp_bytes, "tmp-bytes"),
-            shm_bytes: or(declared.shm_bytes, "shm-bytes"),
-            folder_bytes: or(declared.folder_bytes, "folder-bytes"),
-            folder_files: or(declared.folder_files, "folder-files"),
+            clock_max_seconds: or_default(declared.clock_max_seconds, "clock-max-seconds"),
+            tmp_bytes: or_default(declared.tmp_bytes, "tmp-bytes"),
+            shm_bytes: or_default(declared.shm_bytes, "shm-bytes"),
+            folder_bytes: or_default(declared.folder_bytes, "folder-bytes"),
+            folder_files: or_default(declared.folder_files, "folder-files"),
+        }
+    }
+
+    /// `run_python`'s limits in force, from this table's `python` table, an
+    /// absent one of either resolving as an empty one.
+    pub fn resolve_python(table: Option<&Self>) -> ResolvedPythonBounds {
+        let declared = table
+            .and_then(|table| table.python.clone())
+            .unwrap_or_default();
+        ResolvedPythonBounds {
+            address_space_bytes: or_default(declared.address_space_bytes, "address-space-bytes"),
+            processes: or_default(declared.processes, "processes"),
+            open_files: or_default(declared.open_files, "open-files"),
+            file_size_bytes: or_default(declared.file_size_bytes, "file-size-bytes"),
         }
     }
 }
@@ -817,18 +850,18 @@ impl ShellConBounds {
 /// `write_file`, and carried on the enter's serving binding and the gate's
 /// raise beside the shell's grant (`weaver-gate-shell-con-contract` section 9,
 /// `weaver-gate-Spec` section 8.2). Its presence is the operator's election,
-/// and admin authors its seven members: the shell-con tools `tool-set` elects,
+/// and admin authors its members: the shell-con tools `tool-set` elects,
 /// which the gate refuses any other name by (the operator's approval
 /// of 2026-12-21); shell-con's socket in the run directory's
-/// `shell-con/`; the uid of the account `weaver-<agent>-shellcon`; the pinned
-/// interpreter's path; the sha256 of the interpreter's tree's manifest; the
+/// `shell-con/`; the uid of the account `weaver-<agent>-shellcon`; where
+/// `run_python` is elected, and only there, `python`; the
 /// declared clock maximum, in seconds, which the harness clocks shell-con's
 /// calls by (the operator's approval of 2026-12-24, `weaver-coordinator-Spec`
 /// section 6); and `answer_bytes`, the most of one answer the model is given,
 /// which shell-con builds its answer to, the gate judges it by and the harness
-/// states. The gate uses neither `interpreter` nor `tree_sha256`, which are the
-/// record's, nor the clock maximum, which is the harness's. Every member is
-/// required: a grant that lacks one does not parse.
+/// states. The gate uses neither `python`, which is admin's and the record's,
+/// nor the clock maximum, which is the harness's. Every member but `python`
+/// is required: a grant that lacks one does not parse.
 ///
 /// **Every number is judged at the parse, wherever the grant is read** (the
 /// review of 2026-12-24): each bound within its key's range in
@@ -843,16 +876,51 @@ pub struct ShellConGrant {
     pub socket: PathBuf,
     #[serde(deserialize_with = "granted_uid")]
     pub uid: u32,
-    pub interpreter: PathBuf,
-    pub tree_sha256: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub python: Option<PythonGrant>,
     #[serde(deserialize_with = "granted_clock_max_seconds")]
     pub clock_max_seconds: u64,
     #[serde(deserialize_with = "granted_answer_bytes")]
     pub answer_bytes: u64,
 }
 
+/// **What the grant says of `run_python`'s config**: the pinned interpreter's
+/// path and the sha256 of its tree's manifest, which the load event names, and
+/// the config's four limits as admin resolves them, which its start step
+/// renders.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "kebab-case", deny_unknown_fields)]
+pub struct PythonGrant {
+    pub interpreter: PathBuf,
+    pub tree_sha256: String,
+    #[serde(deserialize_with = "granted_address_space_bytes")]
+    pub address_space_bytes: u64,
+    #[serde(deserialize_with = "granted_processes")]
+    pub processes: u64,
+    #[serde(deserialize_with = "granted_open_files")]
+    pub open_files: u64,
+    #[serde(deserialize_with = "granted_file_size_bytes")]
+    pub file_size_bytes: u64,
+}
+
+fn granted_address_space_bytes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    granted_bound(d, "address-space-bytes")
+}
+
+fn granted_processes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    granted_bound(d, "processes")
+}
+
+fn granted_open_files<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    granted_bound(d, "open-files")
+}
+
+fn granted_file_size_bytes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
+    granted_bound(d, "file-size-bytes")
+}
+
 /// One of the grant's bounds, refused outside `key`'s range of
-/// [`SHELL_CON_BOUNDS`], the table the declaration's own check reads.
+/// [`shell_con_bound`], the table the declaration's own check reads.
 fn granted_bound<'de, D: serde::Deserializer<'de>>(
     deserializer: D,
     key: &str,
@@ -987,6 +1055,15 @@ impl std::fmt::Display for ConfigError {
             {
                 write!(f, "{kind}: {name}, the table is now [shell-con]")
             }
+            // A config's limit, which stood in shell-con's own table.
+            Some(FieldName(name))
+                if self.kind == ConfigErrorKind::UnknownField && moved_to_python(name) =>
+            {
+                write!(
+                    f,
+                    "{kind}: {name}, the key stands in [shell-con.python] now"
+                )
+            }
             Some(FieldName(name)) => write!(f, "{kind}: {name}"),
             None => write!(f, "{kind}"),
         }
@@ -994,6 +1071,16 @@ impl std::fmt::Display for ConfigError {
 }
 
 impl std::error::Error for ConfigError {}
+
+/// Whether `field` is `shell-con.<key>` for a key of
+/// [`SHELL_CON_PYTHON_BOUNDS`].
+fn moved_to_python(field: &str) -> bool {
+    field.strip_prefix("shell-con.").is_some_and(|key| {
+        SHELL_CON_PYTHON_BOUNDS
+            .iter()
+            .any(|(name, ..)| *name == key)
+    })
+}
 
 /// A total parse into a typed value: the whole config or a typed refusal, and
 /// nothing partial, so a half-valid config is unrepresentable rather than
@@ -1132,6 +1219,18 @@ fn check_tool_set(config: &AgentConfig) -> Result<(), ConfigError> {
     if matches!(config.binding_kind, Some(BindingKind::Diagnostic)) && !config.tool_set.is_empty() {
         return Err(refused());
     }
+    // **A config's table where `tool-set` does not elect its tool refuses**,
+    // naming the table, before shell-con's own is judged.
+    let python_declared = config
+        .shell_con
+        .as_ref()
+        .is_some_and(|table| table.python.is_some());
+    if python_declared && !config.tool_set.iter().any(|t| t.0 == RUN_PYTHON_TOOL) {
+        return Err(ConfigError {
+            field: Some(FieldName("shell-con.python".to_string())),
+            kind: ConfigErrorKind::BadValue,
+        });
+    }
     // **A `[shell-con]` table where `tool-set` elects neither shell-con tool
     // refuses** (`weaver-types-Spec` section 2): a bound declared for a tool
     // nothing offers is a declaration that says nothing true.
@@ -1192,14 +1291,16 @@ fn check_tool_bounds(source: &str) -> Result<(), ConfigError> {
     Ok(())
 }
 
-/// **Each `[shell-con]` key within its range** (`weaver-types-Spec` section 2,
-/// `weaver-gate-shell-con-contract` section 4): a value that is not an integer,
-/// or one outside its range, refuses `BadValue` naming `shell-con.<key>`. Read
-/// off the raw table, as the lifecycle's bounds are, so a negative or a
-/// fractional value is named by its key rather than refused unnamed by the
-/// deserializer. A key the table does not name is left to the parse, which
-/// refuses it as an unknown field. A source that does not read as TOML, or a
-/// `shell-con` that is not a table, is left to the parse too.
+/// **Each `[shell-con]` and `[shell-con.python]` key within its range**
+/// (`weaver-types-Spec` section 2, `weaver-gate-shell-con-contract` section 4):
+/// a value that is not an integer, or one outside its range, refuses `BadValue`
+/// naming the table and the key. Read off the raw table, as the lifecycle's
+/// bounds are, so a negative or a fractional value is named by its key rather
+/// than refused unnamed by the deserializer. A config's key in `[shell-con]`
+/// itself refuses as an unknown field, whatever its value. Any other key the
+/// table does not name is left to the parse, which refuses it as an unknown
+/// field. A source that does not read as TOML, or a `shell-con` that is not a
+/// table, is left to the parse too.
 #[cfg(feature = "config")]
 fn check_shell_con_bounds(source: &str) -> Result<(), ConfigError> {
     let Ok(table) = source.parse::<toml::Table>() else {
@@ -1208,19 +1309,33 @@ fn check_shell_con_bounds(source: &str) -> Result<(), ConfigError> {
     let Some(shell_con) = table.get("shell-con").and_then(|value| value.as_table()) else {
         return Ok(());
     };
-    for (key, _, low, high) in SHELL_CON_BOUNDS {
-        let Some(value) = shell_con.get(key) else {
-            continue;
-        };
-        let within = value
-            .as_integer()
-            .and_then(|n| u64::try_from(n).ok())
-            .is_some_and(|n| (low..=high).contains(&n));
-        if !within {
+    for (key, ..) in SHELL_CON_PYTHON_BOUNDS {
+        if shell_con.contains_key(key) {
             return Err(ConfigError {
                 field: Some(FieldName(format!("shell-con.{key}"))),
-                kind: ConfigErrorKind::BadValue,
+                kind: ConfigErrorKind::UnknownField,
             });
+        }
+    }
+    let python = shell_con.get("python").and_then(|value| value.as_table());
+    for (prefix, held, bounds) in [
+        ("shell-con", Some(shell_con), &SHELL_CON_BOUNDS[..]),
+        ("shell-con.python", python, &SHELL_CON_PYTHON_BOUNDS[..]),
+    ] {
+        for (key, _, low, high) in bounds {
+            let Some(value) = held.and_then(|held| held.get(*key)) else {
+                continue;
+            };
+            let within = value
+                .as_integer()
+                .and_then(|n| u64::try_from(n).ok())
+                .is_some_and(|n| (*low..=*high).contains(&n));
+            if !within {
+                return Err(ConfigError {
+                    field: Some(FieldName(format!("{prefix}.{key}"))),
+                    kind: ConfigErrorKind::BadValue,
+                });
+            }
         }
     }
     Ok(())

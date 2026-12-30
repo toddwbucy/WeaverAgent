@@ -6,40 +6,39 @@
 //! judgment.
 
 use std::ffi::OsString;
-use std::path::Path;
-use weaver_types::ResolvedShellConBounds;
+use weaver_types::{ResolvedShellConBounds, ShellConGrant};
 
 /// **The argument vector** (Spec section 6, item 3; `weaver-shell-con-Spec`
-/// section 2): each value of the validated declaration's `[shell-con]` table
-/// shell-con applies, its default where the key is absent, as a decimal
-/// integer behind its own flag, then `--answer-bytes`, the declaration's
-/// `tool-answer-bytes` as resolved, `--interpreter`, the root's
-/// `python-interpreter`, and `--agent-uid`. The four bounds shell-con does
-/// not apply itself, `tmp-bytes`, `shm-bytes`, `folder-bytes` and
-/// `folder-files`, are applied by the start step and never rendered. The
-/// first element is not the program: the spawn names `shell-con-binary`.
-pub(crate) fn vector(
-    bounds: &ResolvedShellConBounds,
-    answer_bytes: u64,
-    interpreter: &Path,
-    agent_uid: u32,
-) -> Vec<OsString> {
-    let mut vector = Vec::with_capacity(20);
-    for (flag, value) in [
-        ("--clock-max-seconds", bounds.clock_max_seconds),
-        ("--address-space-bytes", bounds.address_space_bytes),
-        ("--processes", bounds.processes),
-        ("--open-files", bounds.open_files),
-        ("--file-size-bytes", bounds.file_size_bytes),
-        ("--answer-bytes", answer_bytes),
-    ] {
+/// section 2), rendered from the grant the inventory built: the clock's
+/// maximum, `--answer-bytes`, `--tools`, the shell-con tools the grant names;
+/// where the grant holds `python`, its four limits, each behind its own flag,
+/// and `--interpreter`; and `--agent-uid`. Each number is a decimal integer.
+/// `tmp-bytes`, `shm-bytes`, `folder-bytes` and `folder-files` are applied by
+/// the start step and never rendered. The first element is not the program:
+/// the spawn names `shell-con-binary`.
+pub(crate) fn vector(grant: &ShellConGrant, agent_uid: u32) -> Vec<OsString> {
+    let mut vector = Vec::with_capacity(18);
+    let mut push = |flag: &str, value: OsString| {
         vector.push(OsString::from(flag));
-        vector.push(OsString::from(value.to_string()));
+        vector.push(value);
+    };
+    let number = |value: u64| OsString::from(value.to_string());
+    push("--clock-max-seconds", number(grant.clock_max_seconds));
+    push("--answer-bytes", number(grant.answer_bytes));
+    let tools: Vec<&str> = grant.tools.iter().map(|tool| tool.0.as_str()).collect();
+    push("--tools", OsString::from(tools.join(",")));
+    if let Some(python) = &grant.python {
+        for (flag, value) in [
+            ("--python-address-space-bytes", python.address_space_bytes),
+            ("--python-processes", python.processes),
+            ("--python-open-files", python.open_files),
+            ("--python-file-size-bytes", python.file_size_bytes),
+        ] {
+            push(flag, number(value));
+        }
+        push("--interpreter", python.interpreter.as_os_str().to_owned());
     }
-    vector.push(OsString::from("--interpreter"));
-    vector.push(interpreter.as_os_str().to_owned());
-    vector.push(OsString::from("--agent-uid"));
-    vector.push(OsString::from(agent_uid.to_string()));
+    push("--agent-uid", number(agent_uid.into()));
     vector
 }
 
