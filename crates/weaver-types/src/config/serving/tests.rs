@@ -856,11 +856,11 @@ fn the_serving_draft_holds_the_gate_rule_to_sixteen_gids() {
 #[test]
 fn the_serving_draft_judges_the_shell_con_table() {
     assert_bad(
-        &format!("{}shell-con.code-bytes = 1\n", full()),
-        "shell-con.code-bytes",
+        &format!("{}shell-con.processes = 1\n", full()),
+        "shell-con.processes",
     );
     assert_bad(
-        &format!("{}shell-con.code-bytes = 2048\n", full()),
+        &format!("{}shell-con.processes = 2048\n", full()),
         "shell-con",
     );
 }

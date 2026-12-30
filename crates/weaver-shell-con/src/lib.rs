@@ -7,6 +7,7 @@ pub mod base64;
 pub mod cgroup;
 pub mod confine;
 pub mod empty;
+pub mod fit;
 pub mod layout;
 pub mod lines;
 pub mod list;

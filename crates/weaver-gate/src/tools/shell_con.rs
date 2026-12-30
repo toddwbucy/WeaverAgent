@@ -3,9 +3,9 @@
 //! `run_python` and `write_file`, and executes neither itself. Each call dials
 //! shell-con once, judges it by `SO_PEERCRED` before a byte crosses, writes
 //! one request line, sends at most one cancel line, and reads one answer
-//! line, which crosses as the exchange's content: as sent where it fits the
-//! grant's `answer_bytes`, and otherwise with its captured streams cut to fit
-//! ([`fit`]), or its one long text shortened ([`shortened`]). Where shell-con is lost, nothing is answered until the
+//! line, which crosses as the exchange's content, as sent. shell-con is told
+//! the number an answer must fit and fits it, so one past its room is out of
+//! shape ([`fit`]). Where shell-con is lost, nothing is answered until the
 //! shell-con's whole cgroup reads empty.
 
 use std::os::fd::{AsFd, AsRawFd};
@@ -21,7 +21,7 @@ use weaver_types::{
 };
 
 use super::cgroup::{self, Tools};
-use super::fit::{self, Fitted, Kept, Rooms};
+use super::fit::{self, Fitted, Rooms};
 use super::{ContainmentSupervisor, ExecutionAnswer, ShellEnd, Supervision, Unanswered};
 
 /// **How long past the clock the gate waits for the answer**, or past the
@@ -34,9 +34,9 @@ pub const ANSWER_WAIT: Duration = Duration::from_secs(20);
 /// section 7), so the call completes by the clock plus the containment bound.
 pub const LOSS_BOUND: Duration = Duration::from_secs(10);
 
-/// The answer line's room beyond four times the capture bound (contract
+/// The answer line's room beyond the grant's `answer_bytes` (contract
 /// section 4): the envelope's members.
-const ANSWER_ENVELOPE: u64 = 64 * 1024;
+const ANSWER_ENVELOPE: u64 = 1_024;
 
 /// How long one wait on shell-con's connection lasts before the channel is
 /// read for a cancel or an interrupt.
@@ -107,7 +107,7 @@ pub(super) fn granted() -> Vec<&'static str> {
     })
 }
 
-/// **One call of `run_python` or `write_file`**, answered with one of the
+/// **One call of one of shell-con's tools**, answered with one of the
 /// exchange's four contents, or unanswered where a loss cannot be contained.
 pub(super) fn execute(
     execution: &ToolExecution,
@@ -189,10 +189,7 @@ impl Dial<'_> {
         // **The call's `id` is its exchange's ordinal**, 16 lowercase hex
         // characters: unique within the load, and shell-con restarts with it.
         let id = format!("{:016x}", exchange.ordinal);
-        let request = match request_line(tool, &id, &execution.arguments, execution.clock_ms) {
-            Ok(line) => line,
-            Err(reason) => return Ok(refused(reason)),
-        };
+        let request = request_line(tool, &id, &execution.arguments, execution.clock_ms);
         let clock_end = Instant::now() + Duration::from_millis(execution.clock_ms);
         // **The call's deadline is the clock plus the containment bound**
         // (contract section 5), the delivery bound its answer is sent within.
@@ -241,7 +238,6 @@ impl Dial<'_> {
         let ending = self.exchange_lines(
             &stream,
             &request,
-            tool,
             &id,
             clock_end,
             &mut supervision,
@@ -323,7 +319,6 @@ impl Dial<'_> {
         &self,
         stream: &UnixStream,
         request: &[u8],
-        tool: &str,
         id: &str,
         clock_end: Instant,
         supervision: &mut Supervision<'_>,
@@ -336,7 +331,7 @@ impl Dial<'_> {
         // connection's mode is never set, and `MSG_NOSIGNAL` keeps a shell-con
         // that shut its side from raising `SIGPIPE`.
         let fd = stream.as_fd();
-        let bound = answer_bound(self.grant.capture_bytes);
+        let bound = answer_bound(self.grant.answer_bytes);
         let mut wait_until = clock_end + self.answer_wait;
         let mut out: Vec<u8> = request.to_vec();
         let mut written = 0usize;
@@ -419,14 +414,13 @@ impl Dial<'_> {
                 Ok(Some(by)) => {
                     if cause.is_none() {
                         *cause = Some(by);
-                        // **One cancel line, for a `run_python` alone**
-                        // (contract section 5): `cancel`, or `unload` for
-                        // the unload's interrupt and a flow failure alike.
-                        if tool == RUN_PYTHON_TOOL {
-                            sent = Some(cancel_word(by));
-                            out.extend_from_slice(&cancel_line(id, by));
-                            wait_until = wait_until.min(Instant::now() + self.answer_wait);
-                        }
+                        // **One cancel line, for any call** (contract section
+                        // 5): `cancel`, or `unload` for the unload's interrupt
+                        // and a flow failure alike. shell-con drops the one
+                        // for a call that starts no program.
+                        sent = Some(cancel_word(by));
+                        out.extend_from_slice(&cancel_line(id, by));
+                        wait_until = wait_until.min(Instant::now() + self.answer_wait);
                     } else if by == KillCause::FlowFailure && *cause == Some(KillCause::Unload) {
                         *cause = Some(by);
                     }
@@ -480,12 +474,11 @@ impl Dial<'_> {
     }
 }
 
-/// **The answer bound**: four times the capture bound and 64 KiB (contract
-/// section 4), one answer line as this crate reads it.
-pub(super) fn answer_bound(capture_bytes: u64) -> u64 {
-    capture_bytes
-        .saturating_mul(4)
-        .saturating_add(ANSWER_ENVELOPE)
+/// **The answer bound**: the grant's `answer_bytes` and 1 KiB (contract
+/// section 4), one answer line as this crate reads it. An object that fits
+/// its room is shorter than the number, so the rest holds its envelope.
+pub(super) fn answer_bound(answer_bytes: u64) -> u64 {
+    answer_bytes.saturating_add(ANSWER_ENVELOPE)
 }
 
 /// A refusal in this crate's own voice, nothing sent.
@@ -500,27 +493,37 @@ fn refused(reason: String) -> ExecutionAnswer {
 
 /// **The gate's own three words take shell-con's shape** (section 8.2):
 /// `{"id","word","detail"}`, so the record reads every shell-con word one way.
-/// They are this crate's own words, held to the least bound, `detail`
-/// shortened as shell-con's is. The other members are short, so the object
-/// always fits; one that did not would still answer the call, `id` `null` and
-/// `detail` a fixed text, and never end the gate.
+/// They are this crate's own words, held to the least bound: a `detail` past
+/// it keeps its start, on a whole character, and the bytes gone are counted
+/// in `detail_dropped`, as shell-con's are. The other members are short, so
+/// the object always fits; one that did not would still answer the call, `id`
+/// `null` and `detail` a fixed text, and never end the gate.
 fn gate_errored(id: &str, word: &'static str, detail: &str) -> ToolOutcome {
-    let own = format!(
-        "{{\"id\":{},\"word\":{},\"detail\":{}}}",
-        serde_json::Value::from(id),
-        serde_json::Value::from(word),
-        serde_json::Value::from(detail)
-    );
-    let detail = serde_json::from_str(&own)
-        .map_err(|error| error.to_string())
-        .and_then(|fields| fitted(&fields, &own, Rooms::LEAST.led, false))
-        .map(Fitted::into_text)
-        .unwrap_or_else(|_| {
+    let string = |text: &str| serde_json::Value::from(text).to_string();
+    let object = |part: &str, gone: Option<usize>| {
+        let count = gone.map_or_else(String::new, |gone| format!(",\"detail_dropped\":{gone}"));
+        format!(
+            "{{\"id\":{},\"word\":\"{word}\",\"detail\":{}{count}}}",
+            string(id),
+            string(part)
+        )
+    };
+    let room = Rooms::LEAST.led;
+    let fitted = Fitted::judged(object(detail, None), room).or_else(|| {
+        let left = room.checked_sub(fit::rendered(&object("", Some(detail.len()))))?;
+        let units = detail.chars().map(|c| (fit::cost_twice(c), c.len_utf8()));
+        let kept = fit::keep(units, left).size;
+        Fitted::judged(object(&detail[..kept], Some(detail.len() - kept)), room)
+    });
+    let detail = fitted.map_or_else(
+        || {
             format!(
                 "{{\"id\":null,\"word\":\"{word}\",\"detail\":\"the gate's own account of this \
                  did not fit an answer\"}}"
             )
-        });
+        },
+        Fitted::into_text,
+    );
     ToolOutcome::Errored { detail }
 }
 
@@ -544,73 +547,18 @@ fn cancel_line(id: &str, by: KillCause) -> Vec<u8> {
     line
 }
 
-/// **The call's arguments become the request line** (section 8.2):
-/// `run_python` takes `{"code"}` alone and `write_file` `{"path","content"}`,
-/// the content's UTF-8 bytes carried as base64. A member missing, a member
-/// not named, or a type that is not a string is this crate's refusal.
-pub(super) fn request_line(
-    tool: &str,
-    id: &str,
-    arguments: &str,
-    clock_ms: u64,
-) -> Result<Vec<u8>, String> {
-    let Ok(serde_json::Value::Object(members)) = serde_json::from_str(arguments) else {
-        return Err("the arguments are not one JSON object".to_string());
-    };
-    let named: &[&str] = if tool == RUN_PYTHON_TOOL {
-        &["code"]
-    } else {
-        &["path", "content"]
-    };
-    // The member's name is the model's own text, so the refusal quotes it
-    // within the echo bound, as every refusal that quotes a caller does.
-    if let Some(stray) = members.keys().find(|key| !named.contains(&key.as_str())) {
-        return Err(format!(
-            "the arguments carry a member {tool} does not take: {}",
-            echoed(stray)
-        ));
-    }
-    let text = |key: &str| -> Result<&str, String> {
-        members
-            .get(key)
-            .and_then(serde_json::Value::as_str)
-            .ok_or_else(|| format!("the arguments carry no {key} string"))
-    };
-    let line = if tool == RUN_PYTHON_TOOL {
-        serde_json::json!({"run_python": {"id": id, "code": text("code")?, "timeout_ms": clock_ms}})
-    } else {
-        serde_json::json!({"write_file": {
-            "id": id,
-            "path": text("path")?,
-            "base64": base64(text("content")?.as_bytes()),
-            "timeout_ms": clock_ms,
-        }})
-    };
-    let mut line = line.to_string().into_bytes();
-    line.push(b'\n');
-    Ok(line)
-}
-
-/// Standard base64 with padding (RFC 4648 section 4).
-pub(super) fn base64(bytes: &[u8]) -> String {
-    const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-    let mut out = String::with_capacity(bytes.len().div_ceil(3) * 4);
-    for chunk in bytes.chunks(3) {
-        let b = [
-            chunk[0],
-            chunk.get(1).copied().unwrap_or(0),
-            chunk.get(2).copied().unwrap_or(0),
-        ];
-        let n = (u32::from(b[0]) << 16) | (u32::from(b[1]) << 8) | u32::from(b[2]);
-        for (i, shift) in [18u32, 12, 6, 0].into_iter().enumerate() {
-            if i <= chunk.len() {
-                out.push(char::from(ALPHABET[((n >> shift) & 63) as usize]));
-            } else {
-                out.push('=');
-            }
-        }
-    }
-    out
+/// **The request line** (section 8.2): the call as it came. `arguments` is
+/// the model's own string, byte for byte once read back, and none of it is
+/// parsed here: shell-con judges it.
+pub(super) fn request_line(tool: &str, id: &str, arguments: &str, clock_ms: u64) -> Vec<u8> {
+    let string = |text: &str| serde_json::Value::from(text).to_string();
+    format!(
+        "{{\"call\":{{\"id\":{},\"tool\":{},\"arguments\":{},\"timeout_ms\":{clock_ms}}}}}\n",
+        string(id),
+        string(tool),
+        string(arguments)
+    )
+    .into_bytes()
 }
 
 /// **One JSON object's members, in order**, with the first key that repeats:
@@ -650,11 +598,6 @@ impl<'de> serde::Deserialize<'de> for Members {
 }
 
 impl Members {
-    /// Whether the object carries the member `name`.
-    fn holds(&self, name: &str) -> bool {
-        self.members.iter().any(|(key, _)| key == name)
-    }
-
     /// The member `name`'s value, read as JSON.
     fn value(&self, name: &str) -> Option<serde_json::Value> {
         self.members
@@ -666,11 +609,11 @@ impl Members {
 
 /// **shell-con's answer, carried** (section 8.2): one member naming its kind,
 /// whose object repeats the call's `id` (a `refused` may carry `null`), with
-/// no key repeated in either object and no member of this crate's own names
-/// ([`OWN_COUNTS`]), crossing as that object's own text where it fits its
-/// room of `rooms`, from the grant's `answer_bytes` ([`fitted`]). `sent` is the
+/// no key repeated in either object, crossing as that object's own text where
+/// it fits its room of `rooms`, from the grant's `answer_bytes`. `sent` is the
 /// word of the cancel line this crate sent, if any. The line's shape is read,
-/// and its content only where it must be cut to fit. Anything else is a loss.
+/// never its content, and nothing of it is rebuilt or shortened. Anything
+/// else is a loss.
 pub(super) fn carried(
     line: &[u8],
     id: &str,
@@ -696,13 +639,6 @@ pub(super) fn carried(
             echoed(key)
         )));
     }
-    // These counts are this crate's alone to write ([`cut`], [`shortened`]):
-    // one shell-con wrote would reach the reader as this crate's.
-    if let Some(own) = OWN_COUNTS.into_iter().find(|own| fields.holds(own)) {
-        return Err(out_of_shape(&format!(
-            "its object carries {own}, which is the gate's to write"
-        )));
-    }
     // **A `refused` may carry `id` `null`** (contract section 3): shell-con
     // refuses a line it could not read an id from, and its `busy`,
     // `stopping`, `request_too_large` and `request_late` carry none. Each call
@@ -713,23 +649,22 @@ pub(super) fn carried(
         _ => return Err(out_of_shape("its id is not the call's")),
     }
     let word = || fields.value("word").is_some_and(|word| word.is_string());
-    // The object as the exchange carries it. Only a `result` and a `killed`
-    // hold streams, and the harness sets words of its own before every kind
-    // but a `result`.
-    let own = |room: usize, streams: bool| {
-        fitted(&fields, inner.get(), room, streams)
+    // The object as the exchange carries it, its own text. The harness sets
+    // words of its own before every kind but a `result`.
+    let own = |room: usize| {
+        Fitted::judged(inner.get(), room)
             .map(Fitted::into_text)
-            .map_err(|what| out_of_shape(&what))
+            .ok_or_else(|| out_of_shape(&format!("it is past the answer's room of {room} bytes")))
     };
     match kind.as_str() {
         "result" => Ok(ToolOutcome::Result {
-            content: own(rooms.result, true)?,
+            content: own(rooms.result)?,
         }),
         "refused" if word() => Ok(ToolOutcome::Refused {
-            reason: own(rooms.led, false)?,
+            reason: own(rooms.led)?,
         }),
         "errored" if word() => Ok(ToolOutcome::Errored {
-            detail: own(rooms.led, false)?,
+            detail: own(rooms.led)?,
         }),
         "killed" => {
             // `by` is shell-con's, and a cancel's or an unload's word must be
@@ -752,7 +687,7 @@ pub(super) fn carried(
                 }
             };
             Ok(ToolOutcome::Killed {
-                partial: Some(own(rooms.led, true)?),
+                partial: Some(own(rooms.led)?),
                 by,
             })
         }
@@ -760,402 +695,6 @@ pub(super) fn carried(
             "its kind is not result, refused, errored or killed",
         )),
     }
-}
-
-/// **The answer's object as its room can hold it** (section 8.2, the
-/// operator's approvals of 2026-12-24 and 2026-12-25). `own` is the object's
-/// text as shell-con sent it. Where that fits `room` it crosses byte for
-/// byte and is never rebuilt. Where it does not, a `run_python`'s `result` or
-/// `killed` has its captured streams cut to fit ([`cut`]), and an answer with
-/// one long text has that shortened ([`shortened`]): a `write_file`'s `result`
-/// its `path`, and a `refused` or an `errored` its `detail`. An object that
-/// still does not fit is out of shape: a loss.
-fn fitted(fields: &Members, own: &str, room: usize, streams: bool) -> Result<Fitted, String> {
-    if let Some(whole) = Fitted::judged(own, room) {
-        return Ok(whole);
-    }
-    let within = if !streams {
-        shortened(fields, &DETAIL, room)
-    } else if fields.holds(PATH.member) {
-        shortened(fields, &PATH, room)
-    } else {
-        cut(fields, room)
-    };
-    within.map_err(|what| format!("it is past the answer's room of {room} bytes, and {what}"))
-}
-
-/// The one long text of an answer that holds no stream.
-struct Text {
-    /// The member that carries it.
-    member: &'static str,
-    /// The member this crate adds after it where it is shortened: the bytes
-    /// of the text that are gone.
-    dropped: &'static str,
-    /// Whether the text's end is kept, or its start.
-    end: bool,
-}
-
-/// A `write_file`'s path, at most 1,024 bytes (contract section 2.2), which
-/// the least bound cannot hold beside the answer's other members. Its end is
-/// kept, the file's own name.
-const PATH: Text = Text {
-    member: "path",
-    dropped: "path_dropped",
-    end: true,
-};
-
-/// shell-con's `detail`, at most 1,024 bytes (`weaver-shell-con-Spec` section
-/// 8), and this crate's own. Its start is kept, where a sentence says what
-/// failed.
-const DETAIL: Text = Text {
-    member: "detail",
-    dropped: "detail_dropped",
-    end: false,
-};
-
-/// **The object with its one long text shortened to `room`** (section 8.2),
-/// on a whole character, and the bytes gone counted in a member of this
-/// crate's own right after it. A text that fits once the object is written
-/// compactly is not shortened and gains no count. The count is costed at the
-/// digits of the whole text's length, which no cut passes.
-fn shortened(fields: &Members, text: &Text, room: usize) -> Result<Fitted, String> {
-    let member = text.member;
-    let Some(serde_json::Value::String(whole)) = fields.value(member) else {
-        return Err(format!("it carries no {member} to shorten"));
-    };
-    let string = |part: &str| serde_json::Value::from(part).to_string();
-    let compact = rebuilt(fields, &[(member, string(&whole))], None);
-    if let Some(whole) = Fitted::judged(compact, room) {
-        return Ok(whole);
-    }
-    let with = |part: &str, gone: usize| {
-        let count = Added {
-            after: member,
-            member: text.dropped,
-            count: gone as u64,
-        };
-        rebuilt(fields, &[(member, string(part))], Some(count))
-    };
-    let left = room
-        .checked_sub(fit::rendered(&with("", whole.len())))
-        .ok_or_else(|| format!("its other members leave its {member} no room"))?;
-    let unit = |c: char| (fit::cost_twice(c), c.len_utf8());
-    let part = if text.end {
-        let kept = fit::keep(whole.chars().rev().map(unit), left);
-        &whole[whole.len() - kept.size..]
-    } else {
-        &whole[..fit::keep(whole.chars().map(unit), left).size]
-    };
-    let own = with(part, whole.len() - part.len());
-    // Held by the arithmetic above, and judged all the same, as [`cut`]'s is:
-    // nothing leaves here past its room, which the answer's type holds.
-    Fitted::judged(own, room).ok_or_else(|| format!("its shortened {member} does not fit either"))
-}
-
-/// One captured stream of a `result` or a `killed`, read only where the
-/// answer is past its room.
-struct Stream {
-    /// The member that carries it: the plain one, or the `_base64` one.
-    member: String,
-    /// What that member holds: the stream's text, or its base64.
-    text: String,
-    base64: bool,
-    /// The member that counts the stream's dropped bytes.
-    count: &'static str,
-    /// shell-con's count, where that member is a count.
-    dropped: Option<u64>,
-    /// Whether the cut keeps the stream's end: stderr's, since an error's
-    /// last line is the one that matters. Stdout keeps its start.
-    end: bool,
-}
-
-impl Stream {
-    /// The stream `name` of `fields`, or none where the answer carries
-    /// neither of its members. The two together, a member that is not a
-    /// string, or a `_base64` that is not whole base64 groups cannot be cut.
-    fn read(
-        fields: &Members,
-        name: &str,
-        count: &'static str,
-        end: bool,
-    ) -> Result<Option<Self>, String> {
-        let encoded = format!("{name}_base64");
-        let (member, base64) = match (fields.holds(name), fields.holds(&encoded)) {
-            (false, false) => return Ok(None),
-            (true, true) => return Err(format!("it carries both {name} and {encoded}")),
-            (true, false) => (name.to_string(), false),
-            (false, true) => (encoded, true),
-        };
-        let Some(serde_json::Value::String(text)) = fields.value(&member) else {
-            return Err(format!("its {member} is not a string"));
-        };
-        if base64 && !is_base64(&text) {
-            return Err(format!("its {member} is not base64"));
-        }
-        Ok(Some(Self {
-            member,
-            text,
-            base64,
-            count,
-            dropped: fields.value(count).and_then(|value| value.as_u64()),
-            end,
-        }))
-    }
-
-    /// **What `room` bytes of the message keep of the stream, the stream
-    /// charged what its own cut adds to the object** ([`Stream::added`]). A
-    /// plain stream is cut on a character, each costing what it takes
-    /// escaped inside the object and again inside the message. A base64 one
-    /// is cut on a group of four characters, which no escape touches, so
-    /// what is kept stays base64: a start of whole groups, or an end of
-    /// them, since the groups align from the start. None where the room
-    /// holds no cut of the stream at all.
-    fn kept(&self, room: usize) -> Option<Kept> {
-        let unit = |c: char| (fit::cost_twice(c), c.len_utf8());
-        if self.base64 {
-            self.most(std::iter::repeat_n((4, 4), self.text.len() / 4), room)
-        } else if self.end {
-            self.most(self.text.chars().rev().map(unit), room)
-        } else {
-            self.most(self.text.chars().map(unit), room)
-        }
-    }
-
-    /// **The most whole units, from the first, that fit `room`**: the whole
-    /// stream where it fits, and otherwise the longest cut whose units and
-    /// whose own additions together cost at most `room`. A unit is its cost
-    /// and its size in the member's text.
-    ///
-    /// Every cut is judged, and the longest that fits is kept: keeping one
-    /// more unit can shorten the count, so a cut may fit where a shorter one
-    /// does not. The walk ends at the first unit that passes `room` by the
-    /// units alone, since a cut adds bytes and never takes any away, so it
-    /// reads at most `room` units of cost however long the stream is. What
-    /// it answers costs at most `room`, and where it answers a cut, one more
-    /// unit would not have fitted.
-    fn most(&self, units: impl Iterator<Item = (usize, usize)>, room: usize) -> Option<Kept> {
-        let mut longest = None;
-        let (mut cost, mut size) = (0, 0);
-        for (unit_cost, unit_size) in units {
-            // Short of this unit, the stream is cut at `size`.
-            let charged = cost + self.added(size);
-            if charged <= room {
-                longest = Some(Kept {
-                    size,
-                    cost: charged,
-                    whole: false,
-                });
-            }
-            cost += unit_cost;
-            size += unit_size;
-            if cost > room {
-                return longest;
-            }
-        }
-        Some(Kept {
-            size,
-            cost,
-            whole: true,
-        })
-    }
-
-    /// **What a cut that keeps `size` of the member's text adds to the
-    /// object**, in the message's bytes: the digits the stream's count gains
-    /// once the cut is added to it, and for stderr the member that counts
-    /// what is gone from its start ([`DROPPED_BEFORE`]), which no stream
-    /// that crosses whole carries. A sum is never shorter than its term, so
-    /// the difference of the digits cannot pass below zero. The count the
-    /// shell-con sent is costed in the frame as its own text, which is those
-    /// digits: JSON writes a non-negative integer one way.
-    fn added(&self, size: usize) -> usize {
-        let gone = self.gone(size);
-        let count = self.dropped.map_or(0, |dropped| {
-            digits(dropped.saturating_add(gone)) - digits(dropped)
-        });
-        let before = if self.end {
-            fit::rendered(BEFORE_OPENS) + digits(gone)
-        } else {
-            0
-        };
-        count + before
-    }
-
-    /// The kept part of the member's text: its first `size` bytes, or for
-    /// stderr its last.
-    fn part(&self, size: usize) -> &str {
-        if self.end {
-            &self.text[self.text.len() - size..]
-        } else {
-            &self.text[..size]
-        }
-    }
-
-    /// The bytes of the program's output that `part` of the member's text
-    /// holds: its own bytes, or the bytes its base64 decodes to.
-    fn bytes(&self, part: &str) -> u64 {
-        if self.base64 {
-            let padding = part.bytes().rev().take_while(|byte| *byte == b'=').count();
-            (part.len() / 4 * 3 - padding) as u64
-        } else {
-            part.len() as u64
-        }
-    }
-
-    /// The bytes of the program's output that a cut keeping `size` of the
-    /// member's text drops.
-    fn gone(&self, size: usize) -> u64 {
-        self.bytes(&self.text) - self.bytes(self.part(size))
-    }
-}
-
-/// The decimal digits of `count`, as JSON writes it.
-fn digits(count: u64) -> usize {
-    count.checked_ilog10().map_or(1, |log| log as usize + 1)
-}
-
-/// The one spelling the two constants below are made of.
-macro_rules! dropped_before {
-    () => {
-        "stderr_dropped_before"
-    };
-}
-
-/// **The member this crate adds where it cuts stderr** (section 8.2,
-/// contract section 3): the bytes of the program's output gone from the
-/// start of the kept text. `stderr_dropped` is the total, shell-con's own
-/// discard past its capture bound included, and that discard lies after the
-/// text, so a reader needs this count to know the text's start is not the
-/// stream's. Stdout has none: what it loses, by shell-con or by this
-/// crate, lies after its kept start. shell-con never writes it, and
-/// [`carried`] refuses an answer that does.
-const DROPPED_BEFORE: &str = dropped_before!();
-
-/// The members this crate alone writes into shell-con's object, each a
-/// count of what its own cut dropped.
-const OWN_COUNTS: [&str; 3] = [DROPPED_BEFORE, PATH.dropped, DETAIL.dropped];
-
-/// [`DROPPED_BEFORE`] as the rebuilt object opens it, right after
-/// `stderr_dropped`'s value: the comma, the quoted name and the colon. Its
-/// digits follow.
-const BEFORE_OPENS: &str = concat!(",\"", dropped_before!(), "\":");
-
-/// Whether `text` is whole groups of standard base64 (RFC 4648 section 4),
-/// at most two padding characters ending the last.
-fn is_base64(text: &str) -> bool {
-    let bytes = text.as_bytes();
-    let padding = bytes
-        .iter()
-        .rev()
-        .take(2)
-        .take_while(|byte| **byte == b'=')
-        .count();
-    bytes.len().is_multiple_of(4)
-        && bytes[..bytes.len() - padding]
-            .iter()
-            .all(|byte| byte.is_ascii_alphanumeric() || matches!(byte, b'+' | b'/'))
-}
-
-/// **A `result` or a `killed` past `room`, with its streams cut to fit**
-/// (section 8.2): the object rebuilt with its members in the
-/// shell-con's order, each member's value shell-con's own text but the streams
-/// and the counts of the streams cut, and with the one member this crate
-/// adds where it cuts stderr ([`DROPPED_BEFORE`]).
-///
-/// **The room is shared.** The object with both streams empty and both
-/// counts as shell-con sent them is costed first, as the message renders
-/// it. Of what is left each stream is sure of half, and takes what the other
-/// does not use. **A stream that is cut pays from its own share for what its
-/// cut adds to the object** ([`Stream::added`]), and keeps the most whole
-/// units that fit its share so charged ([`Stream::most`]). So nothing is
-/// held back for a count beyond the digits it is written with: an object
-/// that fits once rebuilt has no stream cut, and where a stream is cut, the
-/// room left unused is less than one more unit of a cut stream.
-///
-/// **Stdout keeps its start and stderr its end**, the end of what the
-/// shell-con captured. **What is cut is added to the stream's `_dropped`**, in
-/// bytes of the program's output, so kept and dropped together still count
-/// what shell-con read.
-///
-/// The error is why the answer cannot be cut, for the loss's reason.
-fn cut(fields: &Members, room: usize) -> Result<Fitted, String> {
-    let stdout = Stream::read(fields, "stdout", "stdout_dropped", false)?;
-    let stderr = Stream::read(fields, "stderr", "stderr_dropped", true)?;
-    if stdout.is_none() && stderr.is_none() {
-        return Err("it carries no stream to cut".to_string());
-    }
-    let string = |text: &str| serde_json::Value::from(text).to_string();
-    let empty: Vec<_> = [&stdout, &stderr]
-        .into_iter()
-        .flatten()
-        .map(|stream| (stream.member.as_str(), string("")))
-        .collect();
-    // No room for the streams, or none in a stream's share for what its own
-    // cut adds: the object's other members are too long for any cut to fit.
-    let no_room = || "its other members leave its streams no room".to_string();
-    let frame = fit::rendered(&rebuilt(fields, &empty, None));
-    let left = room.checked_sub(frame).ok_or_else(no_room)?;
-    let kept = |stream: &Option<Stream>, room: usize| match stream {
-        Some(stream) => stream.kept(room).ok_or_else(no_room),
-        None => Ok(Kept::NOTHING),
-    };
-    let alone = kept(&stderr, left)?;
-    let head = kept(&stdout, fit::head_room(left, &alone))?;
-    let tail = kept(&stderr, left - head.cost)?;
-    let mut cut = Vec::new();
-    let mut before = None;
-    for (stream, kept) in [(&stdout, &head), (&stderr, &tail)] {
-        let Some(stream) = stream else { continue };
-        cut.push((stream.member.as_str(), string(stream.part(kept.size))));
-        if !kept.whole {
-            let Some(dropped) = stream.dropped else {
-                return Err(format!("its {} is not a count", stream.count));
-            };
-            let gone = stream.gone(kept.size);
-            cut.push((stream.count, dropped.saturating_add(gone).to_string()));
-            if stream.end {
-                before = Some(Added {
-                    after: stream.count,
-                    member: DROPPED_BEFORE,
-                    count: gone,
-                });
-            }
-        }
-    }
-    let own = rebuilt(fields, &cut, before);
-    // Held by the arithmetic above, and judged all the same: nothing leaves
-    // here past its room, which the answer's type holds.
-    Fitted::judged(own, room).ok_or_else(|| "its cut does not fit either".to_string())
-}
-
-/// A count of this crate's own that a rebuilt object gains, one of
-/// [`OWN_COUNTS`], and the member it follows.
-struct Added<'a> {
-    after: &'a str,
-    member: &'static str,
-    count: u64,
-}
-
-/// The object of `fields` as text, its members in their order, each value
-/// shell-con's own text but those `swaps` names, and with `added` where the
-/// object gains a count.
-fn rebuilt(fields: &Members, swaps: &[(&str, String)], added: Option<Added<'_>>) -> String {
-    let mut own = String::from("{");
-    for (index, (key, value)) in fields.members.iter().enumerate() {
-        if index > 0 {
-            own.push(',');
-        }
-        own.push_str(&serde_json::Value::from(key.as_str()).to_string());
-        own.push(':');
-        match swaps.iter().find(|(member, _)| member == key) {
-            Some((_, swapped)) => own.push_str(swapped),
-            None => own.push_str(value.get()),
-        }
-        if let Some(added) = added.as_ref().filter(|added| added.after == key) {
-            own.push_str(&format!(",\"{}\":{}", added.member, added.count));
-        }
-    }
-    own.push('}');
-    own
 }
 
 /// **The answer chosen after the controls already readable are drained**,

@@ -202,8 +202,6 @@ impl Writer {
     /// judged against `tool-set`.
     fn shell_con(&mut self, table: &ShellConBounds) -> Result<(), RenderError> {
         let ShellConBounds {
-            code_bytes,
-            file_bytes,
             clock_max_seconds,
             address_space_bytes,
             processes,
@@ -213,11 +211,8 @@ impl Writer {
             shm_bytes,
             folder_bytes,
             folder_files,
-            capture_bytes,
         } = table;
         let keys = [
-            ("code-bytes", code_bytes),
-            ("file-bytes", file_bytes),
             ("clock-max-seconds", clock_max_seconds),
             ("address-space-bytes", address_space_bytes),
             ("processes", processes),
@@ -227,7 +222,6 @@ impl Writer {
             ("shm-bytes", shm_bytes),
             ("folder-bytes", folder_bytes),
             ("folder-files", folder_files),
-            ("capture-bytes", capture_bytes),
         ];
         if keys.iter().all(|(_, value)| value.is_none()) {
             self.line("shell-con", "{}");

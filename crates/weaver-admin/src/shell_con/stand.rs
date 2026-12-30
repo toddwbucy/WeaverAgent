@@ -12,26 +12,26 @@ use weaver_types::ResolvedShellConBounds;
 /// **The argument vector** (Spec section 6, item 3; `weaver-shell-con-Spec`
 /// section 2): each value of the validated declaration's `[shell-con]` table
 /// shell-con applies, its default where the key is absent, as a decimal
-/// integer behind its own flag, then `--interpreter`, the root's
+/// integer behind its own flag, then `--answer-bytes`, the declaration's
+/// `tool-answer-bytes` as resolved, `--interpreter`, the root's
 /// `python-interpreter`, and `--agent-uid`. The four bounds shell-con does
 /// not apply itself, `tmp-bytes`, `shm-bytes`, `folder-bytes` and
 /// `folder-files`, are applied by the start step and never rendered. The
 /// first element is not the program: the spawn names `shell-con-binary`.
 pub(crate) fn vector(
     bounds: &ResolvedShellConBounds,
+    answer_bytes: u64,
     interpreter: &Path,
     agent_uid: u32,
 ) -> Vec<OsString> {
     let mut vector = Vec::with_capacity(20);
     for (flag, value) in [
-        ("--code-bytes", bounds.code_bytes),
-        ("--file-bytes", bounds.file_bytes),
         ("--clock-max-seconds", bounds.clock_max_seconds),
         ("--address-space-bytes", bounds.address_space_bytes),
         ("--processes", bounds.processes),
         ("--open-files", bounds.open_files),
         ("--file-size-bytes", bounds.file_size_bytes),
-        ("--capture-bytes", bounds.capture_bytes),
+        ("--answer-bytes", answer_bytes),
     ] {
         vector.push(OsString::from(flag));
         vector.push(OsString::from(value.to_string()));

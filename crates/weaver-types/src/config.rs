@@ -703,9 +703,7 @@ pub const TURN_TOOL_SECONDS: (u64, u64, u64) = (180, 1, 3_600);
 /// key's name as the operator spells it, its default and its range, both ends
 /// inclusive (`weaver-gate-shell-con-contract` section 4). The one source the
 /// parse's range check and [`ShellConBounds::resolve`] read.
-pub const SHELL_CON_BOUNDS: [(&str, u64, u64, u64); 12] = [
-    ("code-bytes", 1_048_576, 1_024, 4_194_304),
-    ("file-bytes", 8_388_608, 1_024, 12_582_912),
+pub const SHELL_CON_BOUNDS: [(&str, u64, u64, u64); 9] = [
     ("clock-max-seconds", 240, 1, 3_600),
     (
         "address-space-bytes",
@@ -720,7 +718,6 @@ pub const SHELL_CON_BOUNDS: [(&str, u64, u64, u64); 12] = [
     ("shm-bytes", 1_073_741_824, 67_108_864, 34_359_738_368),
     ("folder-bytes", 4_294_967_296, 67_108_864, 1_099_511_627_776),
     ("folder-files", 100_000, 1_000, 10_000_000),
-    ("capture-bytes", 1_048_576, 65_536, 16_777_216),
 ];
 
 /// **One `[shell-con]` key's row of [`SHELL_CON_BOUNDS`]**, as (default, low, high),
@@ -753,10 +750,6 @@ pub const fn shell_con_bound(key: &str) -> (u64, u64, u64) {
 #[serde(rename_all = "kebab-case", deny_unknown_fields)]
 pub struct ShellConBounds {
     #[serde(default)]
-    pub code_bytes: Option<u64>,
-    #[serde(default)]
-    pub file_bytes: Option<u64>,
-    #[serde(default)]
     pub clock_max_seconds: Option<u64>,
     #[serde(default)]
     pub address_space_bytes: Option<u64>,
@@ -774,16 +767,12 @@ pub struct ShellConBounds {
     pub folder_bytes: Option<u64>,
     #[serde(default)]
     pub folder_files: Option<u64>,
-    #[serde(default)]
-    pub capture_bytes: Option<u64>,
 }
 
 /// **shell-con's bounds in force**: each declared value, or the contract's
 /// default where the key is absent.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ResolvedShellConBounds {
-    pub code_bytes: u64,
-    pub file_bytes: u64,
     pub clock_max_seconds: u64,
     pub address_space_bytes: u64,
     pub processes: u64,
@@ -793,7 +782,6 @@ pub struct ResolvedShellConBounds {
     pub shm_bytes: u64,
     pub folder_bytes: u64,
     pub folder_files: u64,
-    pub capture_bytes: u64,
 }
 
 impl ShellConBounds {
@@ -811,8 +799,6 @@ impl ShellConBounds {
             })
         };
         ResolvedShellConBounds {
-            code_bytes: or(declared.code_bytes, "code-bytes"),
-            file_bytes: or(declared.file_bytes, "file-bytes"),
             clock_max_seconds: or(declared.clock_max_seconds, "clock-max-seconds"),
             address_space_bytes: or(declared.address_space_bytes, "address-space-bytes"),
             processes: or(declared.processes, "processes"),
@@ -822,7 +808,6 @@ impl ShellConBounds {
             shm_bytes: or(declared.shm_bytes, "shm-bytes"),
             folder_bytes: or(declared.folder_bytes, "folder-bytes"),
             folder_files: or(declared.folder_files, "folder-files"),
-            capture_bytes: or(declared.capture_bytes, "capture-bytes"),
         }
     }
 }
@@ -832,27 +817,23 @@ impl ShellConBounds {
 /// `write_file`, and carried on the enter's serving binding and the gate's
 /// raise beside the shell's grant (`weaver-gate-shell-con-contract` section 9,
 /// `weaver-gate-Spec` section 8.2). Its presence is the operator's election,
-/// and admin authors its ten members: the shell-con tools `tool-set` elects,
+/// and admin authors its seven members: the shell-con tools `tool-set` elects,
 /// which the gate refuses any other name by (the operator's approval
 /// of 2026-12-21); shell-con's socket in the run directory's
 /// `shell-con/`; the uid of the account `weaver-<agent>-shellcon`; the pinned
-/// interpreter's path; the sha256 of the interpreter's tree's manifest;
-/// the capture bound the gate derives its answer bound from; the declared
-/// clock maximum, in seconds, which the harness clocks shell-con's calls by
-/// (the operator's approval of 2026-12-24, `weaver-coordinator-Spec` section 6);
-/// the declared code and file bounds, in bytes, which the harness states
-/// in the schemas it assembles (its section 5); and `answer_bytes`, the most of
-/// one answer the model is given, which the gate cuts to and the harness
-/// states. The gate uses neither `interpreter` nor `tree_sha256`, which are
-/// the record's, nor the clock maximum and the code and file bounds, which
-/// are the harness's. Every member is required: a grant that lacks one does
-/// not parse.
+/// interpreter's path; the sha256 of the interpreter's tree's manifest; the
+/// declared clock maximum, in seconds, which the harness clocks shell-con's
+/// calls by (the operator's approval of 2026-12-24, `weaver-coordinator-Spec`
+/// section 6); and `answer_bytes`, the most of one answer the model is given,
+/// which shell-con builds its answer to, the gate judges it by and the harness
+/// states. The gate uses neither `interpreter` nor `tree_sha256`, which are the
+/// record's, nor the clock maximum, which is the harness's. Every member is
+/// required: a grant that lacks one does not parse.
 ///
 /// **Every number is judged at the parse, wherever the grant is read** (the
 /// review of 2026-12-24): each bound within its key's range in
-/// [`SHELL_CON_BOUNDS`], both ends inclusive - `clock_max_seconds` 1 to 3600,
-/// `capture_bytes` 65536 to 16777216, `code_bytes` 1024 to 4194304 and
-/// `file_bytes` 1024 to 12582912 - `answer_bytes` within
+/// [`SHELL_CON_BOUNDS`], both ends inclusive - `clock_max_seconds` 1 to 3600 -
+/// `answer_bytes` within
 /// [`TOOL_ANSWER_BYTES`], and `uid` never 0, root's. So the harness
 /// and the gate each compute from a number a declaration could carry.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -864,14 +845,8 @@ pub struct ShellConGrant {
     pub uid: u32,
     pub interpreter: PathBuf,
     pub tree_sha256: String,
-    #[serde(deserialize_with = "granted_capture_bytes")]
-    pub capture_bytes: u64,
     #[serde(deserialize_with = "granted_clock_max_seconds")]
     pub clock_max_seconds: u64,
-    #[serde(deserialize_with = "granted_code_bytes")]
-    pub code_bytes: u64,
-    #[serde(deserialize_with = "granted_file_bytes")]
-    pub file_bytes: u64,
     #[serde(deserialize_with = "granted_answer_bytes")]
     pub answer_bytes: u64,
 }
@@ -893,20 +868,8 @@ fn granted_bound<'de, D: serde::Deserializer<'de>>(
     }
 }
 
-fn granted_capture_bytes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
-    granted_bound(d, "capture-bytes")
-}
-
 fn granted_clock_max_seconds<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
     granted_bound(d, "clock-max-seconds")
-}
-
-fn granted_code_bytes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
-    granted_bound(d, "code-bytes")
-}
-
-fn granted_file_bytes<'de, D: serde::Deserializer<'de>>(d: D) -> Result<u64, D::Error> {
-    granted_bound(d, "file-bytes")
 }
 
 /// A grant's answer bound, the shell's or shell-con's, refused outside

@@ -13,7 +13,7 @@ use nix::sys::stat::{Mode, fchmod, mkdirat};
 use nix::unistd::{UnlinkatFlags, fsync, unlinkat};
 use sha2::{Digest, Sha256};
 
-use crate::lines::{Answer, By, Capture, Fault, Refusal};
+use crate::lines::{Answer, By, Fault, Head, Refusal, Tail};
 
 /// The largest piece one `write` takes, the clock read before each.
 const PIECE: usize = 1 << 20;
@@ -45,9 +45,8 @@ impl Short {
 }
 
 /// **Carry out one `write_file`** beneath `work`, the path already judged by
-/// its grammar and the bytes within the file bound (section 7, step 1). The
-/// folders this call made are removed again where it ends short, so the path
-/// stands as it was.
+/// its grammar (section 7, step 1). The folders this call made are removed
+/// again where it ends short, so the path stands as it was.
 pub fn write_file(work: &OwnedFd, id: &str, path: &str, bytes: &[u8], deadline: Instant) -> Answer {
     let mut made: Vec<(OwnedFd, CString)> = Vec::new();
     let outcome = write_beneath(work, id, path, bytes, deadline, &mut made);
@@ -68,8 +67,8 @@ pub fn write_file(work: &OwnedFd, id: &str, path: &str, bytes: &[u8], deadline: 
         Err(Short::Clock) => Answer::Killed {
             id: id.to_string(),
             by: By::Clock,
-            stdout: Capture::default(),
-            stderr: Capture::default(),
+            stdout: Head::default(),
+            stderr: Tail::default(),
             wall_ms: 0,
         },
     }

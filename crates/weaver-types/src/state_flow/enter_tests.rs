@@ -195,10 +195,7 @@ fn serving_leaves_shell_con_out_when_none_and_round_trips_a_grant() {
         uid: 4242,
         interpreter: "/opt/weaver/python/bin/python3".into(),
         tree_sha256: "a".repeat(64),
-        capture_bytes: 1_048_576,
         clock_max_seconds: 240,
-        code_bytes: 1_048_576,
-        file_bytes: 8_388_608,
         answer_bytes: 16_384,
     });
     let bytes = envelope.encode().unwrap();

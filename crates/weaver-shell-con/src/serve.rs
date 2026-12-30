@@ -14,7 +14,11 @@ use nix::sys::signal::{SigSet, Signal};
 use nix::sys::signalfd::{SfdFlags, SignalFd};
 use nix::sys::socket::{SockFlag, accept4, getsockopt, sockopt::PeerCredentials};
 
-use crate::lines::{Answer, By, Capture, Ended, Refusal, Request, parse_cancel, parse_request};
+use crate::fit::Line;
+use crate::lines::{
+    Answer, By, Capture, Ended, Head, REQUEST_BOUND, Refusal, Request, Tail, parse_cancel,
+    parse_request,
+};
 use crate::start::{Standing, log_line};
 
 /// R1's wait for the request line, from the accept (contract section 5).
@@ -73,7 +77,7 @@ fn read_some(fd: &OwnedFd, buffer: &mut [u8]) -> Result<Option<usize>, Errno> {
 /// wake, never until empty**: a request whose writers keep the pipe full would
 /// otherwise hold the loop in the read, past its clock, its cancel, the
 /// leader's end and the unload's `SIGTERM`, which are judged between wakes.
-fn drain_some(pipe: &OwnedFd, capture: &mut Capture, bound: u64, buffer: &mut [u8]) -> bool {
+fn drain_some(pipe: &OwnedFd, capture: &mut dyn Capture, bound: u64, buffer: &mut [u8]) -> bool {
     match read_some(pipe, buffer) {
         Ok(Some(0)) | Err(_) => false,
         Ok(Some(n)) => {
@@ -161,15 +165,25 @@ impl Server<'_> {
                 }
                 continue;
             };
-            let line = Answer::refused(None, Refusal::Busy, "a request is being served").line();
-            let _ = nix::unistd::write(&conn, &line);
+            let busy = Answer::refused(None, Refusal::Busy, "a request is being served");
+            if let Some(line) = self.judged(&busy) {
+                let _ = nix::unistd::write(&conn, line.bytes());
+            }
         }
     }
 
-    /// **R4**: the one answer line, then the close.
+    /// The answer's line, judged to the room of the bound shell-con was told.
+    fn judged(&self, answer: &Answer) -> Option<Line> {
+        answer.line(self.standing.vector.answer_bytes)
+    }
+
+    /// **R4**: the one answer line, then the close. An answer no cut fits is
+    /// not sent, and the gate takes the close as a loss.
     fn send(&self, conn: OwnedFd, answer: &Answer) {
-        let line = answer.line();
-        let mut rest = &line[..];
+        let Some(line) = self.judged(answer) else {
+            return;
+        };
+        let mut rest = line.bytes();
         let deadline = Instant::now() + SEND;
         while !rest.is_empty() {
             match nix::unistd::write(&conn, rest) {
@@ -203,7 +217,7 @@ impl Server<'_> {
     /// its judgment, and a `write_file` carried out here.
     fn connection(&mut self, conn: OwnedFd) -> Next {
         let deadline = Instant::now() + LATE;
-        let bound = usize::try_from(self.standing.vector.request_bound()).unwrap_or(usize::MAX);
+        let bound = REQUEST_BOUND;
         let mut buffer: Vec<u8> = Vec::new();
         let mut chunk = vec![0u8; CHUNK];
         let (line, rest) = loop {
@@ -292,12 +306,12 @@ impl Server<'_> {
 
     /// **R2 to R4 for one `run_python`.**
     fn run(&mut self, conn: OwnedFd, id: &str, code: &str, timeout_ms: u64, rest: Vec<u8>) -> Next {
-        let capture_bound = self.standing.vector.capture_bytes;
+        let capture_bound = self.standing.vector.answer_bytes;
         let mut running = match crate::run::spawn(self.standing, code) {
             Ok(running) => running,
             Err((fault, detail)) => {
                 if self
-                    .contain(None, &mut Capture::default(), &mut Capture::default())
+                    .contain(None, &mut Head::default(), &mut Tail::default())
                     .is_none()
                 {
                     return Next::Exit(self.end(1, "containment"));
@@ -307,7 +321,7 @@ impl Server<'_> {
             }
         };
         let clock = running.started + Duration::from_millis(timeout_ms);
-        let (mut stdout, mut stderr) = (Capture::default(), Capture::default());
+        let (mut stdout, mut stderr) = (Head::default(), Tail::default());
         let (mut stdout_open, mut stderr_open) = (true, true);
         let mut cancel = CancelLine {
             buffer: Vec::new(),
@@ -377,7 +391,7 @@ impl Server<'_> {
             return Next::Exit(self.end(1, "containment"));
         };
         let wall = |at: Instant| at.saturating_duration_since(running.started).as_millis() as u64;
-        let killed = |by: By, stdout: Capture, stderr: Capture| Answer::Killed {
+        let killed = |by: By, stdout: Head, stderr: Tail| Answer::Killed {
             id: id.to_string(),
             by,
             stdout,
@@ -423,8 +437,8 @@ impl Server<'_> {
     fn contain(
         &mut self,
         running: Option<&mut crate::run::Running>,
-        stdout: &mut Capture,
-        stderr: &mut Capture,
+        stdout: &mut Head,
+        stderr: &mut Tail,
     ) -> Option<Instant> {
         let deadline = Instant::now() + CONTAIN;
         let cgroup = &self.standing.cgroup;
@@ -458,12 +472,11 @@ impl Server<'_> {
         };
         if let Some(running) = running {
             let _ = running.child.wait();
-            let bound = self.standing.vector.capture_bytes;
+            let bound = self.standing.vector.answer_bytes;
             let mut buffer = vec![0u8; CHUNK];
-            for (pipe, capture) in [
-                (&running.stdout, &mut *stdout),
-                (&running.stderr, &mut *stderr),
-            ] {
+            let pipes: [(&OwnedFd, &mut dyn Capture); 2] =
+                [(&running.stdout, stdout), (&running.stderr, stderr)];
+            for (pipe, capture) in pipes {
                 while drain_some(pipe, capture, bound, &mut buffer) {
                     let left = deadline.saturating_duration_since(Instant::now());
                     if left.is_zero() {

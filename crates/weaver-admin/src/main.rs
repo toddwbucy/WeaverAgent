@@ -1933,7 +1933,12 @@ fn stand_shell_con(
     };
     let mut child = shell_con::spawn::spawn(shell_con::spawn::ShellConStart {
         binary: &judged.binary,
-        vector: shell_con::stand::vector(&bounds, &judged.interpreter, account.uid),
+        vector: shell_con::stand::vector(
+            &bounds,
+            inventory.config.resolved_tool_answer_bytes(),
+            &judged.interpreter,
+            account.uid,
+        ),
         uid: judged.account.uid,
         gid: judged.account.gid,
         placement: placement.as_raw_fd(),

@@ -1,7 +1,8 @@
 # The runner becomes shell-con: amendment
 
 **Status:** DRAFT. **Specified, not yet built:** every clause below. SHC-1, the names,
-is built, and its clauses stand in the documents they belong to.
+and SHC-2, the call that goes through as it came, are built, and their clauses stand in
+the documents they belong to.
 
 **Version:** 0.1 **Date filed:** 2026-12-30 **Document ID:**
 `weaver-shell-con-amendment` **Parent:** `weaver-shell-con-PRD` **Seam:**
@@ -29,7 +30,6 @@ is in, this file goes.
 
 | Clause | Part | What | Destination |
 | --- | --- | --- | --- |
-| SHC-2 | 3 | The call goes through as it came, and the cut leaves the gate | the contract 1 to 4, 7; `weaver-gate-Spec` 8.2; `weaver-coordinator-gate-contract` 2; `weaver-types-Spec` 2, 2.2 |
 | SHC-3 | 4 | Python is a config | the contract 8, 9; `weaver-shell-con-Spec` 2, 4, 6; `weaver-types-Spec` 2; `weaver-admin-Spec` 4, 6, 9 |
 | SHC-4 | 5 | The folder in memory | the contract 6, 8.1, 10; `weaver-admin-Spec` 3.0, 4, 6, 9 |
 | SHC-5 | 5 | The save and the return | `weaver-coordinator-gate-contract` 2; `weaver-coordinator-Spec` 6; `weaver-coordinator-state-contract` 2; `weaver-state-Spec` 3, 3.1; `weaver-trace-Spec` 3; `weaver-admin-Spec` 3, 4; `weaver-types-Spec` 4.2; `weaver-admin-operator-contract` 3, 8 |
@@ -46,88 +46,6 @@ relies on elects these tools before part 10 is in** (the planning seat's word of
 2026-12-30). Until then a crash takes such an agent back to its last save point (section
 5.6).
 
-## 2. The call goes through as it came
-
-**SHC-2.** The gate stops knowing what a tool is.
-
-### 2.1 What stays in the gate, and what moves
-
-| The gate's work today | Then |
-| --- | --- |
-| It dials, judges the peer's uid, holds the call's time and sends the cancel | stays |
-| It refuses a tool that the grant's `tools` leaves out | stays. The names are opaque to it |
-| It ends a lost shell-con whole before it answers | stays. A dead shell-con cannot say that nothing of its own still runs |
-| It turns the arguments into a request, and knows three names | moves to shell-con |
-| It cuts an answer to its room | moves to shell-con |
-
-### 2.2 The request
-
-One request in place of two:
-
-```json
-{"call":{"id":"0123456789abcdef","tool":"run_python","arguments":"{\"code\":\"print(2)\"}","timeout_ms":30000}}
-```
-
-- **`arguments` is the string of the model's call**, byte for byte as the harness handed
-  it to the gate. shell-con parses it.
-- **The arguments do not change**: `code` for `run_python`, `path` and `content` for
-  `write_file`, `command` for `bash` (SHC-8). Each is a string and is required, and no
-  other member is taken. A member that stands twice refuses.
-- **`refused` gains two words.** `tool_unknown`: shell-con has no config of that name.
-  `arguments_refused`: the arguments are not one object of that tool's members.
-- **The content of `write_file` is text**, so `base64` goes from the request.
-- **`code-bytes` and `file-bytes` go, with `code_too_large` and `file_too_large`.** One
-  call is one message of at most 65,536 bytes (`weaver-coordinator-gate-contract`
-  section 2), so neither bound's default can be reached. The tools' text goes on saying
-  60,000 bytes and what an escaped character costs.
-- **The request line is at most 66,560 bytes**: the message's bound and 1,024 for this
-  seam's own members. It is fixed and derives from no key.
-
-### 2.3 The answer, and its cut
-
-**shell-con is told the number**, the declaration's `tool-answer-bytes`, at its start,
-and every answer it sends fits it as `weaver-coordinator-gate-contract` section 2
-counts. The arithmetic is steps 1 to 6 of `weaver-gate-Spec` section 8.2, moved and not
-changed, the 100 bytes of the harness's own words included.
-
-- **stdout keeps its start and stderr keeps its end, from the pipe on.** The drain keeps
-  the first bytes of stdout and the last bytes of stderr, each up to the number. Today
-  it keeps the first 1 MiB of both, so the last line of a longer stderr is lost before
-  the cut is made.
-- **`capture-bytes` goes**, since nothing past the number was ever handed on.
-- **`stderr_dropped_before` goes.** All that stderr loses then stood before the text
-  that is kept, so `stderr_dropped` says it alone. `stdout_dropped` stays. Each counts
-  the program's own bytes.
-- **A stream is judged plain or `_base64` on the bytes that are kept**, after at most 3
-  bytes of a character cut in two are dropped at the cut's edge.
-- **`path_dropped` and `detail_dropped` stay**, and shell-con writes them.
-- **The gate reads an answer line of at most the number and 1,024 bytes.** A longer
-  line, or an object that does not fit the room as the gate counts it, is out of shape:
-  a loss (the contract, section 7). The gate shortens nothing of another's.
-- **The gate still reads the line's shape**: one member that names the kind, the call's
-  `id`, no key twice, a `word` or a `by`. It hands the object on as it came.
-- **Two numbers are in two crates that share no code**: the least answer, 1,024, and the
-  100 bytes of the harness's words. A test in `deploy/test_plans.py` reads both sources
-  and compares them.
-
-### 2.4 The grant
-
-```rust
-pub struct ShellConGrant {
-    pub tools: Vec<ToolName>,
-    pub socket: PathBuf,
-    pub uid: u32,
-    pub clock_max_seconds: u64,
-    pub answer_bytes: u64,
-    pub python: Option<PythonIdentity>, // interpreter, tree_sha256: SHC-3
-    pub bash: Option<BashIdentity>,     // bash_sha256, busybox_sha256: SHC-8
-}
-```
-
-The gate uses the first three and `answer_bytes`. The last two are the record's, copied
-to `load`, so that a score names the programs it ran on. A config added later adds
-nothing to the gate.
-
 ## 3. A config
 
 **SHC-3.** A config is what shell-con needs to know of one tool that runs a program. It
@@ -143,6 +61,11 @@ and no declaration names a program to run.
 | Its limits | `[shell-con.python]` | `[shell-con.bash]` |
 
 `write_file` runs no program and has no config.
+
+**The grant.** `interpreter` and `tree_sha256` become one member,
+`python: Option<PythonIdentity>`, the record's and not the gate's, copied to `load` so
+that a score names the programs it ran on. A config added later adds nothing to the
+gate.
 
 - **Only an elected config's files must stand.** An agent with bash alone needs no
   Python tree: the start's check of the tree and its closure (`weaver-shell-con-Spec`
@@ -563,6 +486,8 @@ no other interpreter but `awk` and `sed` is in it.
 - **The keys of the root** are `bash-binary` and `busybox-binary`, each a fixed path
   under the stack's prefix, judged as `shell-binary` is today. Both files' SHA-256 are
   on the `load` event.
+- **The grant gains `bash: Option<BashIdentity>`**, the two files' SHA-256, the
+  record's and not the gate's.
 - **bash is under the GPL's third version and busybox under its second.** An image that
   carries them carries their licences and says where their source is.
 
@@ -703,7 +628,6 @@ Each is watched to fail when the property is removed (`weaver-agent-PRD` section
 
 | Clause | The test |
 | --- | --- |
-| SHC-2 | The arguments reach shell-con byte for byte. A name the grant lacks is not dialled. The cut's tests of today, moved. The last line of a stderr of 16 MiB is kept. The gate takes an answer one byte too long as a loss |
 | SHC-3 | An agent with `bash` or `write_file` alone starts with no Python tree. Python cannot start bash, nor bash Python |
 | SHC-4 | A program finds nothing at `/run/store`. A file past `folder-bytes` answers `folder_full`. The mount's options are read back in the live session |
 | SHC-5 | Save, lay, and compare every entry of the list. Each row of section 5.4. After shell-con's death each place names `shell_con_lost`, and no save point is published. `show` gives a `room` that a save larger than it then fails on. A kill at each step of a save leaves the last list whole. A list saved in this run outlives a full store. A flipped byte in a content refuses the load. An install keeps `files` |
