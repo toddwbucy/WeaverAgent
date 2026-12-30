@@ -10,6 +10,7 @@ fn answer(deadline: Instant) -> ExecutionAnswer {
             content: "contained result".into(),
         },
         containment_deadline: Some(deadline),
+        ends_gate: false,
     }
 }
 
@@ -304,6 +305,7 @@ fn a_preexecution_answer_without_a_containment_interval_preserves_control_delive
         ExecutionAnswer {
             outcome: outcome.clone(),
             containment_deadline: None,
+            ends_gate: false,
         },
         &BTreeSet::new(),
     )
@@ -395,6 +397,7 @@ pub(super) fn assert_delivers(outcome: ToolOutcome) {
     let answer = ExecutionAnswer {
         outcome: outcome.clone(),
         containment_deadline: None,
+        ends_gate: false,
     };
     send_answer(&gate, &exchange(), answer, &BTreeSet::new()).expect("the answer is sent");
     let arrived = harness.recv().expect("the harness reads one message");
@@ -750,6 +753,7 @@ fn the_worst_captures_answer_with_their_account_and_after_the_upgrade() {
             by: KillCause::Unload,
         },
         containment_deadline: None,
+        ends_gate: false,
     };
     send_answer(&gate, &exchange(), answer, &BTreeSet::new()).expect("the answer is sent");
     assert_eq!(

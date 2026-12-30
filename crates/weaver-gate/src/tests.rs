@@ -534,7 +534,12 @@ fn the_settle_instant_runs_from_when_the_lower_was_heard() {
     let heard = std::time::Instant::now() - std::time::Duration::from_secs(5);
     let mut state = HookState::Draining(Box::new(Relay::new()), None);
     assert!(matches!(
-        dispatch_at(&mut state, &opened(LifecycleDirective::Lower), heard),
+        dispatch_at(
+            &mut state,
+            &opened(LifecycleDirective::Lower),
+            heard,
+            &no_lay
+        ),
         Dispatched::Deferred
     ));
     let HookState::Draining(_, Some(stopping)) = &state else {
@@ -979,7 +984,7 @@ fn idle_controls_require_a_known_answer_and_valid_cause() {
         assert!(!idle_tool_control(&envelope, &answered).unwrap());
         let mut state = HookState::BeforeRaise;
         assert!(matches!(
-            dispatch_at(&mut state, &envelope, std::time::Instant::now()),
+            dispatch_at(&mut state, &envelope, std::time::Instant::now(), &no_lay),
             Dispatched::Answer(ref payload)
                 if **payload == Payload::Refusal(LifecycleRefusal::OutOfOrder)
         ));
@@ -1008,4 +1013,34 @@ fn idle_controls_require_a_known_answer_and_valid_cause() {
             Err(ChannelFault::Undecodable)
         ));
     }
+}
+
+/// **A raise that names no sha256 for its list is refused with nothing held**
+/// (`weaver-gate-Spec` section 8.2). The control: the same raise with a list's
+/// sha256 binds. Perturbation: take any text as a list.
+#[test]
+fn a_raise_naming_a_list_that_is_no_sha256_refuses() {
+    let path = test_common::scratch("unit", "bad-list");
+    let mut state = HookState::BeforeRaise;
+    let raise = |list: &str| {
+        opened(LifecycleDirective::Raise {
+            instruction: test_common::instruction(),
+            socket: path.to_path_buf(),
+            shell: None,
+            shell_con: None,
+            files: Some(list.to_string()),
+        })
+    };
+    for list in ["", "5", &"G".repeat(64), &"a".repeat(65)] {
+        assert_eq!(
+            dispatch(&mut state, &raise(list)),
+            Payload::Refusal(LifecycleRefusal::BoundaryUnverified),
+            "{list:?}"
+        );
+        assert!(!path.exists(), "nothing is bound");
+    }
+    assert_eq!(
+        dispatch(&mut state, &raise(&"a".repeat(64))),
+        Payload::Answer(LifecycleAnswer::GateReady)
+    );
 }

@@ -150,7 +150,6 @@ struct Bench {
     socket: PathBuf,
     cgroup: Tools,
     cgroup_dir: PathBuf,
-    lost: AtomicBool,
     grant: ShellConGrant,
 }
 
@@ -165,7 +164,6 @@ impl Bench {
             socket,
             cgroup,
             cgroup_dir,
-            lost: AtomicBool::new(false),
             grant,
         }
     }
@@ -182,9 +180,9 @@ impl Bench {
         Dial {
             grant: &self.grant,
             cgroup: &self.cgroup,
-            lost: &self.lost,
             answer_wait: Duration::from_millis(300),
             loss_bound: Duration::from_millis(300),
+            files_bound: Duration::from_millis(100),
         }
     }
 
@@ -210,6 +208,15 @@ impl Bench {
         self.call_with(execution, |_| {})
             .expect("the call is answered")
             .outcome
+    }
+
+    /// Whether the call ends the gate once its answer is sent.
+    fn ends_gate(&self, execution: &ToolExecution) -> (ToolOutcome, bool) {
+        let answer = self
+            .call_with(execution, |_| {})
+            .expect("the call is answered");
+        let ends = answer.ends_gate();
+        (answer.outcome, ends)
     }
 
     fn killed(&self) -> bool {
@@ -323,15 +330,18 @@ fn the_arguments_reach_shell_con_byte_for_byte() {
 
 // --- The dial ---------------------------------------------------------------
 
+/// **A first dial that finds nobody is the loss** (contract section 7): the
+/// cgroup is killed, the answer is `shell_con_lost`, and the gate ends.
+/// Perturbation: answer it without the kill, as a refusal of the dial.
 #[test]
-fn no_socket_answers_shell_con_unreachable() {
+fn a_dial_that_finds_nobody_is_the_loss() {
     let bench = Bench::both();
-    let outcome = bench.call(&execution(RUN_PYTHON_TOOL, code("1"), 1000));
+    let (outcome, ends) = bench.ends_gate(&execution(RUN_PYTHON_TOOL, code("1"), 1000));
     assert_eq!(
         gate_word(&outcome),
-        (ID.to_string(), "shell_con_unreachable".to_string())
+        (ID.to_string(), "shell_con_lost".to_string())
     );
-    assert!(!bench.killed(), "nothing ran, so nothing is killed");
+    assert!(bench.killed() && ends);
 }
 
 /// Perturbation: drop the uid comparison, and the stand-in reads the request.
@@ -512,12 +522,12 @@ fn a_result_that_crosses_the_cancel_stands() {
 
 // --- The loss -------------------------------------------------------------------
 
-/// Each way shell-con is lost kills its cgroup before `shell_con_lost`, and the
-/// load's next call answers `shell_con_unreachable` with nothing dialled.
-/// Perturbation: answer `shell_con_lost` before the kill, and `cgroup.kill`
-/// reads empty; drop the latch, and the second listener is dialled.
+/// Each way shell-con is lost kills its cgroup before `shell_con_lost`, and
+/// the answer ends the gate. Perturbations: answer `shell_con_lost` before the
+/// kill, and `cgroup.kill` reads empty; leave `ends_gate` unset, and the gate
+/// serves on.
 #[test]
-fn a_lost_shell_con_is_killed_whole_then_unreachable_for_the_load() {
+fn a_lost_shell_con_is_killed_whole_and_ends_the_gate() {
     let past_bound = format!(
         "{{\"result\":{{\"id\":\"{ID}\",\"stdout\":\"{}\"}}}}",
         "x".repeat(answer_bound(16_384) as usize)
@@ -572,7 +582,8 @@ fn a_lost_shell_con_is_killed_whole_then_unreachable_for_the_load() {
         } else {
             stand_in(held, false, answer)
         };
-        let outcome = bench.call(&execution(RUN_PYTHON_TOOL, code("1"), 1));
+        let (outcome, ends) = bench.ends_gate(&execution(RUN_PYTHON_TOOL, code("1"), 1));
+        assert!(ends, "{why}: the gate ends");
         assert_eq!(
             gate_word(&outcome),
             (ID.to_string(), "shell_con_lost".to_string()),
@@ -582,9 +593,7 @@ fn a_lost_shell_con_is_killed_whole_then_unreachable_for_the_load() {
             bench.killed(),
             "{why}: shell-con's cgroup is killed before the answer"
         );
-        let again = bench.call(&execution(RUN_PYTHON_TOOL, code("1"), 1000));
-        assert_eq!(gate_word(&again).1, "shell_con_unreachable", "{why}");
-        no_dial(&listener);
+        drop(listener);
     }
 }
 
@@ -631,7 +640,10 @@ fn a_loss_that_cannot_be_contained_is_left_unanswered() {
     let bench = Bench::new(&[RUN_PYTHON_TOOL, WRITE_FILE_TOOL], true);
     let _seen = stand_in(bench.listen(), false, None);
     let ended = bench.call_with(&execution(RUN_PYTHON_TOOL, code("1"), 1000), |_| {});
-    assert!(matches!(ended, Err(Unanswered::Uncontained)), "{ended:?}");
+    assert!(
+        matches!(ended, Err(Unanswered::ShellConUncontained)),
+        "{ended:?}"
+    );
     assert!(bench.killed());
 }
 
@@ -669,7 +681,7 @@ fn interrupt(by: KillCause) -> Payload {
     Payload::ToolInterrupt { by }
 }
 
-/// Whether the call was taken as a loss: the cgroup killed and the latch set.
+/// Whether the call was taken as a loss: the word, and the cgroup killed.
 fn assert_lost(bench: &Bench, outcome: &ToolOutcome, case: &str) {
     assert_eq!(
         gate_word(outcome).1,
@@ -677,10 +689,6 @@ fn assert_lost(bench: &Bench, outcome: &ToolOutcome, case: &str) {
         "{case}: {outcome:?}"
     );
     assert!(bench.killed(), "{case}: the cgroup is killed");
-    assert!(
-        bench.lost.load(Ordering::SeqCst),
-        "{case}: the latch is set"
-    );
 }
 
 /// **A `refused` with `id` `null` is shell-con's refusal, not a loss**
@@ -707,10 +715,6 @@ fn a_refused_with_id_null_is_carried_and_the_shell_con_kept() {
         let outcome = bench.call(&execution(RUN_PYTHON_TOOL, code("1"), 1000));
         assert_eq!(outcome, ToolOutcome::Refused { reason: inner }, "{word}");
         assert!(!bench.killed(), "{word}: shell-con is not killed");
-        assert!(
-            !bench.lost.load(Ordering::SeqCst),
-            "{word}: nothing is latched"
-        );
     }
     for kind in ["result", "errored", "killed"] {
         let bench = Bench::both();
@@ -965,11 +969,11 @@ fn full_backlog(path: &Path) -> (std::os::fd::OwnedFd, Vec<std::os::fd::OwnedFd>
     (listener, queued)
 }
 
-/// **A shell-con whose backlog is full is unreachable within the wait**, with
-/// nothing sent and nothing killed: the connect is bounded. Perturbation: a
-/// blocking connect, and the call hangs past the test's five seconds.
+/// **A shell-con whose backlog is full is lost within the wait**, with nothing
+/// sent: the connect is bounded. Perturbation: a blocking connect, and the call
+/// hangs past the test's five seconds.
 #[test]
-fn a_shell_con_that_never_accepts_is_unreachable_within_the_wait() {
+fn a_shell_con_that_never_accepts_is_lost_within_the_wait() {
     let bench = Bench::both();
     let held = full_backlog(&bench.socket);
     let (tell, answer) = mpsc::channel();
@@ -977,19 +981,14 @@ fn a_shell_con_that_never_accepts_is_unreachable_within_the_wait() {
     std::thread::spawn(move || {
         let outcome = bench.call(&execution(RUN_PYTHON_TOOL, code("1"), 100));
         let killed = bench.killed();
-        let lost = bench.lost.load(Ordering::SeqCst);
-        let _ = tell.send((outcome, killed, lost));
+        let _ = tell.send((outcome, killed));
     });
-    let (outcome, killed, lost) = answer
+    let (outcome, killed) = answer
         .recv_timeout(Duration::from_secs(5))
         .expect("the call is answered within five seconds");
     assert!(started.elapsed() < Duration::from_secs(2));
-    assert_eq!(
-        gate_word(&outcome).1,
-        "shell_con_unreachable",
-        "{outcome:?}"
-    );
-    assert!(!killed && !lost, "nothing killed, nothing latched");
+    assert_eq!(gate_word(&outcome).1, "shell_con_lost", "{outcome:?}");
+    assert!(killed, "the cgroup is killed");
     drop(held);
 }
 
@@ -997,7 +996,7 @@ fn a_shell_con_that_never_accepts_is_unreachable_within_the_wait() {
 /// `Killed` by the harness's own cause with no partial, nothing sent,
 /// nothing killed, for either tool. Perturbation: retry without reading the
 /// channel, and each call waits out its clock and the wait, answering
-/// `shell_con_unreachable`.
+/// `shell_con_lost`.
 #[test]
 fn a_cause_heard_while_the_connect_retries_ends_the_call() {
     for (tool, arguments, payload, by) in [
@@ -1029,7 +1028,7 @@ fn a_cause_heard_while_the_connect_retries_ends_the_call() {
             .outcome;
         assert!(started.elapsed() < Duration::from_secs(2), "{by:?} at once");
         assert_eq!(outcome, ToolOutcome::Killed { partial: None, by }, "{tool}");
-        assert!(!bench.killed() && !bench.lost.load(Ordering::SeqCst));
+        assert!(!bench.killed());
         drop(held);
     }
 }
@@ -1159,6 +1158,7 @@ fn a_killed_partial_of_the_room_sends_after_the_upgrade() {
         ExecutionAnswer {
             outcome,
             containment_deadline: None,
+            ends_gate: false,
         },
         &std::collections::BTreeSet::new(),
     )
@@ -1271,3 +1271,5 @@ fn a_gate_word_that_cannot_fit_is_still_answered() {
     );
     assert!(as_counted(&lost) <= 1_024, "{}", as_counted(&lost));
 }
+
+mod files;

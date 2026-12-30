@@ -529,9 +529,9 @@ fn something_at_5_that_is_not_a_cgroup_refuses_every_directive() {
 }
 
 /// **A raise with shell-con's grant and its cgroup at 5 installs the dial**
-/// (`weaver-gate-Spec` section 8.2): the raise answers `GateReady`, and a
-/// `run_python` at a socket nothing listens on is dialled, answering
-/// `shell_con_unreachable` in shell-con's shape, not the no-grant refusal.
+/// (`weaver-gate-Spec` section 8.2): the raise has the files laid and answers
+/// `GateReady`, and a `run_python` is dialled, carrying shell-con's answer and
+/// not the no-grant refusal.
 /// Perturbation: drop the install after the bind, and the call refuses that
 /// no shell-con is granted.
 ///
@@ -543,7 +543,21 @@ fn something_at_5_that_is_not_a_cgroup_refuses_every_directive() {
 fn a_raise_with_the_grant_and_its_cgroup_at_5_installs_the_dial() {
     use nix::sys::socket::{MsgFlags, recv, send};
     let path = socket_path("granted");
-    let absent = socket_path("granted-shell-con");
+    let stood = socket_path("granted-shell-con");
+    let listener = std::os::unix::net::UnixListener::bind(&*stood).expect("the stand-in binds");
+    // The stand-in shell-con: the lay, then the one call.
+    let stand_in = std::thread::spawn(move || {
+        for answer in [
+            r#"{"laid":{"id":"0000000000000001","files":0,"bytes":0}}"#,
+            r#"{"errored":{"id":"0000000000000002","word":"start_failed","detail":"x"}}"#,
+        ] {
+            let (stream, _) = listener.accept().expect("the gate connects");
+            let mut line = String::new();
+            std::io::BufRead::read_line(&mut std::io::BufReader::new(&stream), &mut line)
+                .expect("a request line");
+            writeln!(&stream, "{answer}").expect("the answer writes");
+        }
+    });
     let tools = common::plain_tools();
     let cgroup = common::plain_tools();
     let (harness, child_end) = seqpacket_pair();
@@ -552,7 +566,7 @@ fn a_raise_with_the_grant_and_its_cgroup_at_5_installs_the_dial() {
     drop(child_end);
     let grant = weaver_types::ShellConGrant {
         tools: vec![weaver_types::ToolName("run_python".into())],
-        socket: absent.to_path_buf(),
+        socket: stood.to_path_buf(),
         uid: nix::unistd::getuid().as_raw(),
         interpreter: "/opt/weaver/python/bin/python3".into(),
         tree_sha256: "a".repeat(64),
@@ -598,11 +612,12 @@ fn a_raise_with_the_grant_and_its_cgroup_at_5_installs_the_dial() {
     drop(harness);
     wait_bounded(&mut child, 30, "a_raise_with_the_grant");
     std::fs::remove_file(&log_path).ok();
+    stand_in.join().expect("both exchanges were met");
     let Payload::ToolAnswer(weaver_types::ToolOutcome::Errored { detail }) = dialled else {
         panic!("the dial's own error expected, got {dialled:?}");
     };
     let detail: serde_json::Value = serde_json::from_str(&detail).expect("the detail is JSON");
-    assert_eq!(detail["word"], "shell_con_unreachable", "{detail}");
+    assert_eq!(detail["word"], "start_failed", "{detail}");
     assert_eq!(detail["id"], "0000000000000002", "{detail}");
     for (name, answer) in unheld {
         assert_eq!(

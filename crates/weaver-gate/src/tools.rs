@@ -84,6 +84,8 @@ pub enum Unanswered {
     /// The write of `tools/cgroup.kill` failed, or `tools/` did not empty
     /// within the containment bound.
     Uncontained,
+    /// shell-con is lost and its cgroup would not empty within its bound.
+    ShellConUncontained,
 }
 
 /// Which retained answer could not cross the channel within the original bound.
@@ -101,6 +103,15 @@ pub enum UndeliveredAnswer {
 pub struct ExecutionAnswer {
     outcome: ToolOutcome,
     containment_deadline: Option<std::time::Instant>,
+    /// The call lost shell-con: the gate ends once this answer is sent.
+    ends_gate: bool,
+}
+
+impl ExecutionAnswer {
+    /// Whether the gate ends once this answer is sent.
+    pub fn ends_gate(&self) -> bool {
+        self.ends_gate
+    }
 }
 
 /// Execute one call in the `tools/` entry adopted, answering one of the
@@ -124,6 +135,7 @@ pub fn execute(
                 reason: fit::prose(not_held(&execution.name.0, false, &shell_con::granted())),
             },
             containment_deadline: None,
+            ends_gate: false,
         });
     };
     match cgroup::adopted() {
@@ -142,6 +154,7 @@ pub fn execute(
                 detail: "no tools/ cgroup was handed to the gate".to_string(),
             },
             containment_deadline: None,
+            ends_gate: false,
         }),
     }
 }
@@ -220,6 +233,7 @@ fn execute_answer_in(
     Ok(ExecutionAnswer {
         outcome,
         containment_deadline,
+        ends_gate: false,
     })
 }
 
