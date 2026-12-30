@@ -104,7 +104,6 @@ pub(crate) fn fixture(tag: &str, request_body: &str, adopt_body: &str) -> Fixtur
         account_gid: nix::unistd::getegid().as_raw(),
         account_groups: vec![nix::unistd::getegid().as_raw()],
         reader_uid: READER_UID,
-        group_name: ACCOUNT.to_string(),
         bound: Duration::from_secs(10),
     };
     Fixture {
@@ -431,10 +430,47 @@ fn a_request_replaces_a_stale_one_and_keeps_its_line() {
     let witnessed = f.witnessed();
     assert!(
         witnessed.contains(&format!(
-            "request --key-file {} --group {ACCOUNT} HOME=unset",
+            "request --key-file {} --group root HOME=unset",
             f.keys.key.display()
         )),
         "{witnessed}"
+    );
+}
+
+/// **Admin gives the key to gate-con's group, and the command does not**
+/// (Spec section 4, step 3): the program that also opens the network then
+/// needs no right to change a file's owner. The key is left in another group
+/// by the command here, one that the suite's account holds. Perturbation:
+/// leave the group as the command made it.
+#[test]
+fn admin_gives_the_key_to_the_connectors_group() {
+    let mut f = ready("request-group");
+    let own = nix::unistd::getegid();
+    let other = nix::unistd::getgroups().unwrap();
+    let other = other.into_iter().find(|group| *group != own);
+    f.who.account_gid = other
+        .expect("the suite's account holds a second group")
+        .as_raw();
+    let answered = request(&f.keys, &f.who);
+    assert!(answered.is_ok(), "{answered:?}");
+    let key = std::fs::metadata(&f.keys.key).unwrap();
+    assert_eq!(key.gid(), f.who.account_gid);
+}
+
+/// **A key that is a link is refused, and what it names keeps its group**.
+/// Perturbation: follow it.
+#[test]
+fn a_key_that_is_a_link_is_given_to_nobody() {
+    let f = ready("request-link");
+    let folder = std::fs::File::open(f.keys.key.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&f.witness, &f.keys.key).unwrap();
+    std::fs::write(&f.witness, "").unwrap();
+    let gid = nix::unistd::getegid().as_raw();
+    let name = Path::new(f.keys.key.file_name().unwrap());
+    let refused = hand_key_to_group(&folder.into(), name, gid).unwrap_err();
+    assert!(
+        refused.contains("cannot be given to gate-con's group"),
+        "{refused}"
     );
 }
 

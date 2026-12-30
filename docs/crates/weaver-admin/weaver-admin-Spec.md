@@ -3022,11 +3022,13 @@ standard input. In order:
    at `<gate-con-key>.request`, stands with no config, each is removed, so the new
    request replaces it.
 3. **The command runs as root, and gains no privilege by an exec** (`no_new_privs`):
-   `gate-con request --key-file <gate-con-key> --group weaver-gatecon`. It must be root
+   `gate-con request --key-file <gate-con-key> --group root`. It must be root
    today, for one reason: the key is root's file in a folder that root alone writes, and
    gate-con's account, which reads it by its group, must not be able to replace it.
-   Weaver Web's command makes the key into a new file of gate-con's group at mode 0640,
-   before the first key byte is written, and prints one `request` line. Any other end
+   The command makes the key into a new file of root's group at mode 0640, before the
+   first key byte is written, and prints one `request` line. **Admin then gives the key
+   to gate-con's group**, so the program that also opens the network needs no right to
+   change a file's owner. A key that cannot be given refuses as below. Any other end
    refuses `GateRefused` `request`, naming its exit and its reason, and a key it left is
    removed.
 4. **The request is kept beside the key**, at `<gate-con-key>.request`, the line as
@@ -7062,6 +7064,10 @@ the service's: to become root, to write the audit record, and to have an account
 For the last, sudo starts Fedora's `unix_chkpwd`, which runs in Fedora's domain for it.
 No domain of ours reads `shadow`. The service itself reads `/etc/passwd`, to look
 the connector's account up by name as it starts. A person's own sudo is not touched.
+
+**gate-con's domain has no right to change a file's owner.** The program opens the
+network, and root runs it once to make the key. Admin gives that key to its group
+(section 4).
 
 **Admin may read the open files of every process in the agent's scope**, those of the
 seven domains that stand there, since it finds the holder of the run lock so (section 3).

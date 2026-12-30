@@ -17176,6 +17176,18 @@ class SelinuxModuleTests(unittest.TestCase):
         self.assertEqual(started, named)
         self.assertGreaterEqual(len(named), 8, named)
 
+    def test_gate_con_may_not_change_a_files_owner(self):
+        """**The program that opens the network has no such right**
+        (`weaver-admin-Spec` section 12.3): admin gives the key to its group.
+        Perturbation: allow weaver_gatecon_t the capability chown."""
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        self.assertEqual([r for r in rules if "weaver_gatecon_t" in r],
+                         ["type weaver_gatecon_t;", "init_daemon_domain(weaver_gatecon_t, weaver_gatecon_exec_t)",
+                          "init_nnp_daemon_domain(weaver_gatecon_t)", "permissive weaver_gatecon_t;",
+                          "role system_r types { weaver_gatecon_t weaver_pairing_t };",
+                          "role unconfined_r types { weaver_gatecon_t weaver_pairing_t };",
+                          "weaver_start(weaver_admin_t, weaver_gatecon_exec_t, weaver_gatecon_t)"])
+
     def test_admin_may_read_every_process_of_the_agents_scope(self):
         """**Admin may read the open files of each domain that stands in the
         agent's scope** (`weaver-admin-Spec` section 12.3): what admin and the
