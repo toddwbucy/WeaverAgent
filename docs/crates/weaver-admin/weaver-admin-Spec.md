@@ -7077,7 +7077,8 @@ their domain.
 approval of 2026-12-30). The service listens to the connector, so what sudo needs is not
 the service's: to become root, to write the audit record, and to have an account judged.
 For the last, sudo starts Fedora's `unix_chkpwd`, which runs in Fedora's domain for it.
-No domain of ours reads `shadow`. A person's own sudo is not touched.
+No domain of ours reads `shadow`. The service itself reads `/etc/passwd`, to look
+the connector's account up by name as it starts. A person's own sudo is not touched.
 
 **Admin may read the open files of every process in the agent's scope**, those of the
 seven domains that stand there, since it finds the holder of the run lock so (section 3).
