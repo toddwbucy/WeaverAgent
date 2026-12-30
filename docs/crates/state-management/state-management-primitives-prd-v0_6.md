@@ -836,8 +836,8 @@ filing entered by verb. [H5.8]
 
 **READ-2.** Each deployment declares whether automatic retrieval is enabled and an
 injection budget that is a share of its single decoder C_tail. When enabled, each
-inbound turn has its subject's filed history queried by the harness without the model
-asking. If history exceeds the injection budget, sort selects under a declared
+inbound turn has its subject's filed history queried by the coordinator loop without the
+model asking. If history exceeds the injection budget, sort selects under a declared
 criterion, such as recency or the current step, and records the selection drop on
 the trace. Place lays the selected history in the next argument. Reason: automatic
 retrieval addresses the failure of a recorded fact not reaching a decision, while
@@ -848,10 +848,10 @@ only through a behaviour row whose action is a named query receiving the noun
 (`state-management-spec-15` section 3). The operator wires either. A verb is a recall
 verb where such a row on the `model_output` side answers it. Neither opens a tool-call
 pair or runs a fixed recall call, on the planning seat's ruling of 2026-12-16 after the
-classifier's retirement. Both add reach and never replace the harness-driven floor when
-enabled. They do not become a correctness guarantee when the operator disables that
-floor. Reason: recall that the loop or the model elects supplements automatic retrieval
-rather than making it depend on remembering to ask. [P1, H5.8]
+classifier's retirement. Both add reach and never replace the floor that the coordinator
+loop drives when enabled. They do not become a correctness guarantee when the operator
+disables that floor. Reason: recall that the loop or the model elects supplements
+automatic retrieval rather than making it depend on remembering to ask. [P1, H5.8]
 
 **READ-4.** Retrieval returns the ordered history, and selection and placement still
 obey the single C_tail and indivisible-return rules. Retrieval does not authorize
@@ -1315,7 +1315,7 @@ laid for it under GATE-1. [H5.9, H6, A1, A2, P1, P3, B1, B2, B5, D1, D2, D6, L1]
 | System-prompt boot read | First | Read and place through the prompt's end mark before the user channel opens |
 | STE100 lookup on every side | First | The lookup over the laid vocabulary where a loop's ask runs it (`state-management-spec-15` section 5), measured lag, and bounded filing waits at cuts |
 | Tool-call pair lifecycle | First | Every opened pair reaches an end |
-| Structured retrieval and harness-driven injection | First | Deployment enable control, injection budget, and declared selection under P1 |
+| Structured retrieval, and injection that the coordinator loop drives | First | Deployment enable control, injection budget, and declared selection under P1 |
 | KV caching | Next | First release proves out |
 | Cut and cache, cut and replace, splice and replace | Next | KV caching exists |
 | Buffer-level suspend and restore | Next | KV caching exists |

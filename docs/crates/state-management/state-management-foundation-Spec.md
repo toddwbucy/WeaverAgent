@@ -286,8 +286,9 @@ A valid read refusal is an operation outcome, not fabricated empty history. The 
 prompt read is mandatory once for boot and permitted later as an explicit recall,
 without a second insertion. subjects returns whole matched blocks with all their
 bindings and pairs. statement resolves one original StatementRef. ReadBinding preserves
-that original ordinal in every filtered result. The harness owns selection and
-placement, not the store's read mechanic. [SEAM-3, STORE-8, PERSIST-6, READ-1, READ-5]
+that original ordinal in every filtered result. The operator's loop owns selection and
+the coordinator loop owns placement. Neither is the store's read mechanic.
+[SEAM-3, STORE-8, PERSIST-6, READ-1, READ-5]
 
 marks returns the allocation/open-path view, and span_preview returns an explicitly
 tagged view of work through a committed frontier. Neither writes or closes a mark.
