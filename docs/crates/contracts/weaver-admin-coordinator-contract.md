@@ -566,7 +566,8 @@ forced leave never waits on what remains (I3). **With no leave pending** (S2, S3
 before the enter) the coordinator loop refuses `OutOfOrder`, which tells admin the unload
 holding the lock has not yet directed its leave, and the force retries the join while the
 lock's recorded verb is `unload` (`weaver-admin-Spec` section 3, the forced unload,
-joining). A join unanswered within the leave's bound (`weaver-admin-Spec` section 3) is a silent coordinator loop, which admin
+joining). A join unanswered within the leave's bound (`weaver-admin-Spec` section 3) is
+a silent coordinator loop, which admin
 ends without the lock (S11, and I3); this seam carries nothing of that escalation.
 
 **Stop the turn.** Opened by admin. Admin conveys the operator's intent to stop, one bit

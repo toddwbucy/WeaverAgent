@@ -91,7 +91,8 @@ the gate's check mean that the peer is shell-con:
    it can neither remove `shell-con.sock` nor bind a socket of its own there (section 8).
 
 **One connection for each request.** The gate connects, sends one request line, may
-send one cancel line after a `call`, and reads one answer line. shell-con closes the connection after
+send one cancel line after a `call`, and reads one answer line. shell-con closes the
+connection after
 the answer. A connection carries no second request. A connect on a Unix socket costs
 microseconds, and a connection for each request means no exchange can stand on a
 connection after its answer.
@@ -312,14 +313,16 @@ connection and ends shell-con whole (section 7).
 
 ```json
 {"laid":{"id":"0123456789abcdef","files":812,"bytes":7340032}}
-{"saved":{"id":"0123456789abcdef","list":"<64 hex>","files":812,"bytes":7340032,"skipped":0}}
+{"saved":{"id":"0123456789abcdef","list":"<64
+hex>","files":812,"bytes":7340032,"skipped":0}}
 {"errored":{"id":"0123456789abcdef","word":"store_full","detail":"..."}}
 ```
 
 The words of an `errored` `lay` are `store_full`, `store_failed`, `list_missing`,
 `list_damaged`, `folder_full` and `time_out`; of a `save`, `store_full`, `store_failed`
 and `time_out`. A `call` before the `lay` is refused `not_laid`. Any other word, a
-`refused`, an `id` that is not the request's and an answer of another shape are out of this
+`refused`, an `id` that is not the request's and an answer of another shape are out of
+this
 contract's shape, so a loss (section 7). The gate reads each answer within the answer
 line's bound (section 4), and waits for it `FILES_BOUND_MS` and 20 seconds more.
 
@@ -519,7 +522,8 @@ everything shell-con started is known gone**:
 
 **Where the gate cannot contain the loss**, because its write of `cgroup.kill` fails or
 the cgroup is not empty within the bound, the gate exits with the call unanswered, as it
-does for a shell it cannot contain, and writes the same last line. The coordinator loop closes the call `Killed { by: fault
+does for a shell it cannot contain, and writes the same last line. The coordinator loop
+closes the call `Killed { by: fault
 }`, and the worker's kill and wait reach shell-con's cgroup as they reach `tools/`
 (`weaver-admin-Spec` section 6.1, in R2).
 
@@ -859,8 +863,8 @@ Each is a child of this act (R2), after this contract is graded:
 
 - `weaver-coordinator-gate-contract` section 2: the agent-opened seam is addressed; the
   execution exchange resolves `run_python` and `write_file` beside `sh`; and `Errored`
-takes the gate's words `shell_con_untrusted` and
-`shell_con_lost`, where `shell_con_lost` follows a kill of everything the call started
+  takes the gate's words `shell_con_untrusted` and
+  `shell_con_lost`, where `shell_con_lost` follows a kill of everything the call started
   and its outcome is indeterminate, never re-run automatically. The completion rule's
   sum is unchanged: a shell-con call's ending fits within it (section 5).
 - `weaver-gate-PRD` section 2: which end binds the agent-opened seam is closed,

@@ -1354,7 +1354,8 @@ that format forbids.
   naming the tool, the raise judging the grant and descriptor 5, the arguments, the
   peer's uid, each kind crossing as shell-con's own object, one cancel line for
   every call, the room and the inclusive answer bound, the lay before the bind, the save
-  from each position, and the loss contained before its answer and ending this crate, each with the removal that makes it fail named at
+  from each position, and the loss contained before its answer and ending this crate,
+  each with the removal that makes it fail named at
   the clause.
 - The unparseable-line refusal is the coordinator loop's, per its Spec section 6.2 as
   of the turn-half act: no test here parses a client line, and a test that
@@ -1962,7 +1963,8 @@ bounded; the declared maximum is shell-con's to judge (`timeout_refused`).
    hexadecimal characters, unique within the load, and connects to the grant's socket.
    No socket, or a connect refused, is the loss (below). **The connect is bounded**:
    non-blocking, retried while shell-con's backlog is full, until the call's clock plus
-   the answer's 20 seconds, past which it too is the loss, with nothing sent. **Each retry reads the channel**: a cancel or an
+   the answer's 20 seconds, past which it too is the loss, with nothing sent. **Each
+   retry reads the channel**: a cancel or an
    interrupt heard before the connect stands ends the call at once, `Killed` by the
    coordinator loop's own cause with no partial, nothing sent and nothing run, for
    either tool, through the same drain as any answer.
@@ -2059,7 +2061,8 @@ until everything shell-con started is gone:
 
 **Where it cannot contain the loss**, its write of `cgroup.kill` failing or the cgroup
 not empty within the 10 seconds, it exits with the call unanswered, as for a shell it
-cannot contain (section 8), writing the same last line. The coordinator loop closes the call
+cannot contain (section 8), writing the same last line. The coordinator loop closes the
+call
 `Killed { by: fault }`, and the worker's kill and wait reach shell-con's cgroup as
 they reach `tools/` (`weaver-admin-Spec` section 6.1).
 

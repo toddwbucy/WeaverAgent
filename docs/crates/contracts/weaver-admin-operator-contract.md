@@ -443,7 +443,8 @@ then the gate closes and the leave's save point is taken. The `unload` holds the
 invocation lock throughout (I1). It prints `Unloaded` with the marker closed, so the
 next load records no reset; or, where the unload stayed graceful to the miss,
 `SavePointNotTaken` naming the leg the save point missed, `files` with its word where the
-save of the agent's files missed, the run left standing at rest with its gate closed, for a retried `unload`, a
+save of the agent's files missed, the run left standing at rest with its gate closed,
+for a retried `unload`, a
 `save-point` and then an `unload`, or a `force-unload` (S9), while one that turned forced, by
 `weaver-admin-Spec` section 3's definition of `forced` (directed forced, joined, a
 declared bound passing, or a dead gate or SPU), comes down without it, prints `Unloaded` with the
@@ -492,7 +493,8 @@ section 6.1) and the publication after the answer come on top, their total state
   never on the agent's answer alone, so `Unloaded` means no process of the agent still runs. From
   S7 on, the leave's outcome being fixed, the join adds nothing to it and concludes the same way,
   and once the agent no longer listens it waits for the unload to finish: at most the
-leave's bound and then the escalation while the agent's processes still hold the run, and
+  leave's bound and then the escalation while the agent's processes still hold the run,
+  and
   with no deadline once they are gone and the unload is publishing, a publication taking
   as long as its copy does. It then answers as `show` would, `Unloaded` where nothing
   of the agent stands, nothing being resident: ending the run was its job, and whether the unload's save point
@@ -503,7 +505,8 @@ leave's bound and then the escalation while the agent's processes still hold the
   command by the verb the lock's holder records beside the lock**, never by guessing
   from the agent's answers (`weaver-admin-Spec` section 3, the invocation lock). A `show`'s
   brief shared hold is waited out, as by every command.
-- **On a worker that answers nothing** (S11): a join unanswered within the leave's bound ends
+- **On a worker that answers nothing** (S11): a join unanswered within the leave's bound
+  ends
   the run's processes without the lock (I3), and only then writes the marker `Forced`,
   by `weaver-admin-Spec` section 4's marker-write rule. The `unload` holding the lock is answered no `Left`,
   so it concludes nothing and releases the lock, and the marker stands `Forced`, the

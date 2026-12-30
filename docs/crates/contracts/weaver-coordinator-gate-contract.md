@@ -124,9 +124,11 @@ per `weaver-gate-PRD` section 7.
 
 ## 2. The exchanges
 
-Seven, and no others in this pass. Five are opened by the coordinator loop, raise, quiesce,
+Seven, and no others in this pass. Five are opened by the coordinator loop, raise,
+quiesce,
 lower, the tool execution as of the tool workflow's opening act of 2026-08-17, and the
-save of the agent's files, and two by the gate, the turn and the fault report, which is the two-initiator
+save of the agent's files, and two by the gate, the turn and the fault report, which is
+the two-initiator
 channel carrying both directions as of the token workflow's gate act. **The
 egress ruling of 2026-08-07 gave the gate a second seam toward the world**, the
 agent-opened socket for registered applications, and no exchange of this seam
@@ -411,9 +413,10 @@ being who speaks in the return:
 - **Errored.** The invocation machinery failed - the fork, a pipe, the
   supervisor - and the account's speaker is the infrastructure, never the
   tool. **For shell-con's two tools the gate has two words of its own**
-(`weaver-gate-shell-con-contract` section 7): `shell_con_untrusted`, the peer was not the
-shell-con's uid, and nothing was sent; and `shell_con_lost`, shell-con was lost and the
-gate killed everything the call started before it answered, after which the gate ends. **`shell_con_lost` is the
+  (`weaver-gate-shell-con-contract` section 7): `shell_con_untrusted`, the peer was not
+  shell-con's uid, and nothing was sent; and `shell_con_lost`, shell-con was lost and the
+  gate killed everything the call started before it answered, after which the gate ends.
+  **`shell_con_lost` is the
   one `Errored` whose outcome is indeterminate**: the program may have run part way or
   the write may have landed, so the call is never re-run automatically. shell-con's
   own `errored` words cross as the gate received them.
@@ -557,7 +560,8 @@ this list.
 **The coordinator loop supplies** the gate instruction it was handed in the enter directive
 and the shell's grant and shell-con's beside it where each was handed, the list of files
 to lay where shell-con's grant was handed and the run holds one, the directives to quiesce
-and to lower, the ask to save the files, and, per call, the tool execution's name, arguments
+and to lower, the ask to save the files, and, per call, the tool execution's name,
+arguments
 as the family parse recovered them, uninterpreted, and the caller's clock, the tool's
 own (section 2),
 opened serially in emission order, and at most one cancel or interrupt per

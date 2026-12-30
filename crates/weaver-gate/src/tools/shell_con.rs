@@ -462,8 +462,8 @@ impl<'a> Dial<'a> {
     /// **The connect, bounded** (section 8.2): non-blocking, retried while
     /// shell-con's backlog is full, until the clock plus the answer's wait, so a
     /// shell-con that never accepts is unreachable rather than a hung call.
-    /// **Each retry waits on the channel**, so a cancel or an interrupt heard meanwhile ends the
-    /// call at once rather than after the wait.
+    /// **Each retry waits on the channel**, so a cancel or an interrupt heard
+    /// meanwhile ends the call at once rather than after the wait.
     fn connect(&self, until: Instant, heed: &mut Heed<'_>) -> Result<UnixStream, Unconnected> {
         use nix::errno::Errno;
         use nix::sys::socket::{AddressFamily, SockFlag, SockType, UnixAddr, connect, socket};

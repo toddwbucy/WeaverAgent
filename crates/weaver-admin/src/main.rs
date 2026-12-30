@@ -2211,7 +2211,7 @@ const OBSERVE_BOUND: std::time::Duration = std::time::Duration::from_secs(5);
 /// directive, past the harness's 120 for the save point's answer leg (the
 /// operator's ruling of 2026-10-08 on #1) and its two-second legs, so admin
 /// never gives up on a save point the harness is still waiting for. The
-/// floor's `LEAVE_BOUND_MS`, the one value the harness's shared deadline reads.
+/// floor's `leave_bound_ms`, which the coordinator loop's shared deadline reads.
 const LEAVE_BOUND: std::time::Duration =
     std::time::Duration::from_millis(weaver_types::leave_bound_ms(false));
 
@@ -4133,9 +4133,21 @@ fn declares_shell_con(declaration: Option<&[u8]>) -> bool {
         .is_none_or(|declared| !shell_con::elected(&declared.tool_set).is_empty())
 }
 
-/// [`declares_shell_con`] over the agent's declaration as it stands.
+/// **Whether the run that stands was given a shell-con**: its cgroup is made
+/// at the load where one is elected, beneath the one the record names.
+fn runs_shell_con(config: &ServiceConfig) -> bool {
+    use std::os::fd::AsFd;
+    agent_cgroup::open_run_directory(&config.run_directory())
+        .ok()
+        .and_then(|at| containment::read_record(at.as_fd(), &config.agent).ok()?)
+        .and_then(|record| containment::Cgroup::open_if_present(&record.path).ok()?)
+        .is_some_and(|agent| agent.child(containment::SHELL_CON).is_ok())
+}
+
+/// Whether a leave of this agent may save files. The declaration may have
+/// been edited since the load, so the run that stands is asked beside it.
 fn files_elected(config: &ServiceConfig) -> bool {
-    declares_shell_con(read_declaration_bytes(config).ok().as_deref())
+    declares_shell_con(read_declaration_bytes(config).ok().as_deref()) || runs_shell_con(config)
 }
 
 /// The floor's leave bound for this agent (`weaver-types-Spec` section 3).

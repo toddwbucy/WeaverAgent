@@ -27,6 +27,8 @@ enum Reply {
     Dies,
     /// A dialer's frame first, then saved.
     FrameThenSaved,
+    /// The gate refuses its lower, so it is closed before any save.
+    RefusesLower,
 }
 
 /// Every mark the stand-ins made, in arrival order.
@@ -108,6 +110,7 @@ fn fixture(replies: &[Reply]) -> Fixture {
         granted: crate::tools::GrantedTools::of(true, None),
     });
     let gate = order.clone();
+    let lowers = !matches!(replies.first(), Some(Reply::RefusesLower));
     let replies = replies.to_vec();
     let mut replies = replies.into_iter();
     std::thread::spawn(move || {
@@ -124,6 +127,9 @@ fn fixture(replies: &[Reply]) -> Fixture {
             match envelope.payload {
                 weaver_types::Payload::Directive(LifecycleDirective::Quiesce) => {
                     close(weaver_types::Payload::Answer(LifecycleAnswer::GateQuiesced))
+                }
+                weaver_types::Payload::Directive(LifecycleDirective::Lower) if !lowers => {
+                    close(weaver_types::Payload::Refusal(LifecycleRefusal::OutOfOrder))
                 }
                 weaver_types::Payload::Directive(LifecycleDirective::Lower) => {
                     mark("<lower>");
@@ -151,7 +157,7 @@ fn fixture(replies: &[Reply]) -> Fixture {
                         })
                     };
                     match reply {
-                        Reply::Dies => break,
+                        Reply::Dies | Reply::RefusesLower => break,
                         Reply::Saved | Reply::FrameThenSaved => {
                             close(weaver_types::Payload::FilesSaved(FilesOutcome::Saved {
                                 list: SAVED.into(),
@@ -431,6 +437,25 @@ fn a_shell_con_lost_at_a_leaves_save_turns_it_forced() {
     let fault = fixture.event("fault").expect("the death is recorded");
     assert!(fault.to_string().contains("shell_con_lost"), "{fault}");
     assert!(fault.to_string().contains("lost at the save"), "{fault}");
+    assert!(fixture.event("save_point").is_none());
+}
+
+/// **Files that no gate reaches any more turn the leave forced**, as a lost
+/// shell-con does: a gate that did not lower is closed, and a second try
+/// would find none either. Perturbation: refuse and leave the run standing,
+/// and the unload stops at each try.
+#[test]
+fn a_leave_with_no_gate_to_save_the_files_turns_forced() {
+    let mut fixture = fixture(&[Reply::RefusesLower]);
+    let left = fixture.leave(false);
+    assert!(
+        !matches!(
+            left,
+            weaver_types::Payload::Refusal(LifecycleRefusal::SavePointNotTaken { .. })
+        ),
+        "{left:?}"
+    );
+    assert!(!fixture.entered(), "the run is left");
     assert!(fixture.event("save_point").is_none());
 }
 

@@ -618,7 +618,8 @@ seconds above zero, refusing `BadValue` naming `lifecycle.drain-bound` or
 `lifecycle.wind-down-bound` otherwise, an unknown key refusing as every table's does.
 Past a declared bound the coordinator loop turns the leave forced, with no `forced_by`,
 the leave's `cause` staying the graceful caller's. Admin's wait for `Left` follows: with
-both declared it is their sum and the leave's bound (section 4, `leave_bound_ms`), and with either absent it has no
+both declared it is their sum and the leave's bound (section 4, `leave_bound_ms`), and
+with either absent it has no
 deadline, the phase it would cover being unbounded, per `weaver-admin-Spec` section 3's
 bounds. **The bounds cross to the coordinator loop on the enter**: admin alone parses
 the declaration, and the coordinator loop, which times the drain and the wind-down,
@@ -2170,7 +2171,7 @@ pub enum Payload {
     Tool(ToolExecution),
     ToolAnswer(ToolOutcome),
     ToolCancel,
-        ToolInterrupt,
+    ToolInterrupt,
     FilesSave,
     FilesSaved(FilesOutcome),
 }
@@ -3049,7 +3050,7 @@ pub enum GateCause {
 pub enum SavePointLeg {
     Answer,
     Finished,
-        MemberDead,
+    MemberDead,
     Published,
     Files { word: FilesWord },
 }

@@ -925,7 +925,8 @@ without a deadline, a force joining lock-free so I3 holds; with one declared alo
 waits without a deadline too, the other phase being unbounded; with both declared, its
 bound is the drain's plus the wind-down's plus the leave's bound. **Where the observation
 taught no bounds**, the coordinator loop silent (`Unanswered`), the leave is directed as
-above under the forced bound, the leave's bound from its dial, so a graceful unload against a
+above under the forced bound, the leave's bound from its dial, so a graceful unload
+against a
 silent coordinator loop is bounded (I3). Each declared bound is a whole number of
 seconds above zero. The drain is the wait for `GateQuiesced` and the turn's finish
 together, so a declared drain bound covers both. The legs from the lower on (the lower,
@@ -939,7 +940,9 @@ tool of shell-con's, whose files the save point saves first under `FILES_BOUND_M
 seconds (`weaver-shell-con-amendment` section 5.3): one function of the floor,
 `leave_bound_ms`, that this crate and the coordinator loop both call. This crate reads the
 declaration as it stands at the verb, and one that does not read is taken to elect one,
-the longer wait abandoning no save. `save-point` waits the same bound for its answer. These bounds run from the moment the force can
+the longer wait abandoning no save. A run whose `shell-con/` stands has the longer bound
+whatever the declaration says by then. `save-point` waits the same bound for its answer.
+These bounds run from the moment the force can
 act.
 
 **Two locks the kernel holds answer the two questions a per-invocation crate cannot keep
@@ -1342,7 +1345,8 @@ loss, and the force prints `Unloaded`: the outcome table's row for an unjudged t
 forms, and its escalation of a silent coordinator loop, are the forced unload of 3.0.
 
 **The leave has a bound of its own**, 150 seconds, or 270 where the files are saved
-(3.0's bounds, `leave_bound_ms` in `weaver-types`), as 3.0 states it: **from the leave's direction**, the moment its
+(3.0's bounds, `leave_bound_ms` in `weaver-types`), as 3.0 states it: **from the leave's
+direction**, the moment its
 dial sends `Leave`, for a forced leave; for a graceful one, after its declared drain and
 wind-down bounds where both are declared, and with either undeclared no deadline at all, a force joining being the recourse
 (I3). **The observation before it spends its own bound**, its dial's one second and its
@@ -1350,13 +1354,15 @@ answer's five, never the leave's (the Planner's ruling of 2026-10-12, Codex on #
 round 2): the coordinator loop hears the leave only after that send and starts its shared deadline
 at its lower after that (`weaver-coordinator-Spec` section 6, the shared deadline), so this
 crate's window always ends at or after the coordinator loop's, and a `Left` seconds away
-is never escalated. The bound runs past the coordinator loop's 120 seconds for the files and its 120 for the
+is never escalated. The bound runs past the coordinator loop's 120 seconds for the files
+and its 120 for the
 save point's answer leg and its two-second legs (the operator's ruling of 2026-10-08 on
 #1, `weaver-coordinator-Spec` section 6), so admin never abandons a save point the
 coordinator loop still awaits. A forced `unload` holds the invocation lock at most the
 observation's six seconds, the leave's dial's one, the leave's bound, the escalation's
 forty-five and the run end's containment bound for the agent's cgroup to empty (section
-6.1), 232 in all, and 352 where the files are saved, and a graceful one as many past its declared drain and wind-down
+6.1), 232 in all, and 352 where the files are saved, and a graceful one as many past its
+declared drain and wind-down
 bounds, or as long as the drain and the wind-down take where either is undeclared,
 **before the publication that follows `Left`** (the #99 area 1 review): copying the
 leave's save point and any recovered file the room holds, at most section 6's 32 of up

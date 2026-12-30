@@ -622,7 +622,8 @@ member, the two outcomes joined by `; `, so an account with no shell-con granted
 as before. A `shell-con/` that does not empty within its bound, or whose kill is not
 delivered, is named there and changes nothing else. **The unwind's sweep of a gate
 that lowered reaches `tools/` alone**: shell-con is admin's, and the run end ends it
-with the agent's cgroup. A gate that died at the lower is a death like the others. **A gate whose last word is
+with the agent's cgroup. A gate that died at the lower is a death like the others. **A
+gate whose last word is
 `{"fault":"shell_con_lost"}` ends service** (section 6, the agent's files).
 **An empty number is skipped and said**: a worker started by hand,
 or by a stack from before the start step, holds nothing at 9 and serves, and it names
@@ -2292,7 +2293,9 @@ granted, the folder's files are saved with the state and laid with it.
   past `GateStopped` until they are or the run is released, so a leave tried again from
   S9 can save them.
 - **A lost shell-con ends service.** The gate's last word `{"fault":"shell_con_lost"}`,
-  or the death of a kept gate at its save, says the folder is gone. The turn in flight
+  or the death of a kept gate at its save, says the folder is gone. So does a save that
+  finds no gate: one that did not lower is closed, and nothing reaches the files again.
+  The turn in flight
   closes `Stopped` for the fault, the gate's death is authored with its last word, no
   save point is taken and service ends, as at a `tools/` that will not empty. A leave
   under way turns forced. A call answered `shell_con_lost` ends its turn once the gate
@@ -3318,7 +3321,8 @@ ask among them (section 4), the 120-second answer leg
 and the 10-second lower take 138 seconds, leaving 12 for the trace's drain, the release
 and the reaps. **Those three share one deadline**, the lower's start plus the leave bound,
 150 seconds, 270 where shell-con is granted (`leave_bound_ms`, one function of
-`weaver-types` that this crate and admin call), so they get whatever the lower and the legs left (the Planner's ruling of
+`weaver-types` that this crate and admin call), so they get whatever the lower and the
+legs left (the Planner's ruling of
 2026-10-09); past it the drain stops waiting and the records still queued are forfeited, a
 `fault` naming them authored before `unload` where the writer's queue has room below
 `unload`'s reserved slot (`weaver-trace-Spec` section 7), `release.spu` reads

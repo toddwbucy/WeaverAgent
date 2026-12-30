@@ -587,8 +587,8 @@ impl<'de> Deserialize<'de> for HeldPrompt {
 /// Which leg of the state seam's four-leg save point missed, per
 /// `weaver-coordinator-state-contract` section 2: the answer, the `finished`
 /// answer to the harness's acknowledgement, or the member being dead before
-/// the ask. The save of the agent's files comes before the four. **A member that fails its write answers nothing**, so that miss
-/// arrives as `Answer`.
+/// the ask. The save of the agent's files comes before the four. **A member
+/// that fails its write answers nothing**, so that miss arrives as `Answer`.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum SavePointLeg {

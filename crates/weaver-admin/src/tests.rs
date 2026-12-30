@@ -9234,6 +9234,27 @@ fn a_declaration_electing_a_shell_con_tool_waits_for_the_files() {
     assert_eq!(leave_bound(&config), std::time::Duration::from_secs(270));
 }
 
+/// **An edit of the declaration does not shorten the wait of a run that has a
+/// shell-con** (`weaver-admin-Spec` section 3): its cgroup stands until the run
+/// ends. Perturbation: ask the declaration alone.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_a_standing_shell_con_keeps_the_longer_wait() {
+    let (config, _report, base) = territory_with_one_room_file("cg-files");
+    let (_scratch, agent) = agent_cgroup_for(&config, "cg-files", "r-1");
+    assert!(!runs_shell_con(&config), "none was laid");
+    agent.make_child(containment::SHELL_CON).unwrap();
+    assert!(runs_shell_con(&config));
+    assert_eq!(leave_bound(&config), std::time::Duration::from_secs(270));
+    nix::unistd::unlinkat(
+        std::os::fd::AsFd::as_fd(&agent.fd()),
+        containment::SHELL_CON,
+        nix::unistd::UnlinkatFlags::RemoveDir,
+    )
+    .unwrap();
+    let _ = std::fs::remove_dir_all(&base);
+}
+
 /// **The forced unload's sum is 352 seconds where the files are saved and
 /// 232 where not**: dial and answer, dial, leave, escalation and run end.
 /// Perturbation: give the production bounds no `files`.

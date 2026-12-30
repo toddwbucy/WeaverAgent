@@ -6791,8 +6791,11 @@ fn save_files(run: &mut Run) -> Result<(), weaver_types::FilesWord> {
     }
     run.gate_ordinal += 1;
     let lowered = run.gate.is_none();
-    // No gate stands, and a gate's death takes shell-con with it.
+    // No gate stands: it died, or it did not lower and was closed. Nothing
+    // reaches the files again in this run, so they are lost, and no second
+    // try could save them.
     let Some(gate) = run.gate.as_ref().or(run.lowered_gate.as_ref()) else {
+        run.shell_con_lost = true;
         return Err(FilesWord::ShellConLost);
     };
     let answered = ask_files_save(&gate.channel, run.gate_ordinal, &mut run.held_frames);
