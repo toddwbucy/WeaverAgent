@@ -103,6 +103,8 @@ pub enum UndeliveredAnswer {
 pub struct ExecutionAnswer {
     outcome: ToolOutcome,
     containment_deadline: Option<std::time::Instant>,
+    /// What a call of shell-con's changed, sent before the answer.
+    files: Option<String>,
     /// The call lost shell-con: the gate ends once this answer is sent.
     ends_gate: bool,
 }
@@ -131,6 +133,7 @@ pub fn execute(
     // the shell's own name refuses as any name not held does, nothing run.
     let Some(shell) = GRANTED.get() else {
         return Ok(ExecutionAnswer {
+            files: None,
             outcome: ToolOutcome::Refused {
                 reason: fit::prose(not_held(&execution.name.0, false, &shell_con::granted())),
             },
@@ -150,6 +153,7 @@ pub fn execute(
         // Entry refuses a gate with no handle, so no execution reaches here
         // without one; answered as the machinery's all the same.
         None => Ok(ExecutionAnswer {
+            files: None,
             outcome: ToolOutcome::Errored {
                 detail: "no tools/ cgroup was handed to the gate".to_string(),
             },
@@ -231,6 +235,7 @@ fn execute_answer_in(
         cut => cut,
     };
     Ok(ExecutionAnswer {
+        files: None,
         outcome,
         containment_deadline,
         ends_gate: false,
@@ -866,7 +871,27 @@ pub fn send_answer(
         if supervision.supervision.progressed {
             continue;
         }
-        if supervision.supervision.pending_refusal.is_none() {
+        // **The list of changed files goes first**, of the open execution and
+        // at `continue`, within the same bound as the answer that closes it.
+        if let Some(files) = &answer.files
+            && supervision.supervision.pending_refusal.is_none()
+        {
+            let envelope = OrganEnvelope {
+                exchange: exchange.clone(),
+                position: Position::Continue,
+                payload: Payload::ToolFiles(files.clone()),
+            };
+            if answer
+                .containment_deadline
+                .is_some_and(|deadline| std::time::Instant::now() >= deadline)
+            {
+                continue;
+            }
+            if channel.try_send(&envelope).map_err(Unanswered::Channel)? {
+                answer.files = None;
+                continue;
+            }
+        } else if supervision.supervision.pending_refusal.is_none() {
             if let (ToolOutcome::Killed { by, .. }, Ok(Some(current))) =
                 (&mut answer.outcome, &supervision.ending)
             {

@@ -366,7 +366,9 @@ fn convert(event: Event) -> Result<weaver_diagnostic::Event, RecordFailure> {
         | Kind::StateChange
         | Kind::StateRemove
         // Nor a reply's end: a replay raises no gate.
-        | Kind::ReplyEnded => {
+        | Kind::ReplyEnded
+        // Nor a call's list of changed files.
+        | Kind::ToolFiles => {
             return Err(RecordFailure::OutsideDiagnosticVocabulary);
         }
     };
@@ -550,7 +552,9 @@ fn convert_shared(
         | K::Ste100Result
         | K::LoopAsk
         | K::StateWrite
-        | K::AdminAct => return Err(RecordFailure::OutsideDiagnosticVocabulary),
+        | K::AdminAct
+        // Nor a call's list of changed files.
+        | K::ToolFiles => return Err(RecordFailure::OutsideDiagnosticVocabulary),
     };
     let payload = match event.payload {
         None => None,

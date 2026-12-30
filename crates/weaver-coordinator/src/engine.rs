@@ -2903,6 +2903,8 @@ impl<'a> Ports<'a> {
 
         // Whether this call has recorded a line dropped past the shelf's bound.
         let mut dropped = false;
+        // Whether its list of changed files is written: a call has one.
+        let mut listed = false;
         // Await the completion. A turn frame arriving mid-execution is a
         // client speaking while the turn runs, held for the serve loop per
         // the one-turn discipline; a fault report is held the same way. The
@@ -3045,6 +3047,33 @@ impl<'a> Ports<'a> {
                     }
                     _ => return Err(TurnError::ChannelLost),
                 }
+            } else if envelope.exchange == exchange
+                && envelope.position == weaver_types::Position::Continue
+                && let weaver_types::Payload::ToolFiles(text) = &envelope.payload
+            {
+                // **The files the call changed, written as they arrive**, so
+                // they stand before `tool.call.completed` however the call
+                // ends, under its `exchange`. The model is given none of it. A
+                // text that is no list is the gate's or shell-con's fault: it
+                // is not written, and the worker's log says so.
+                let id = format!("{:016x}", exchange.ordinal);
+                let list = crate::files_list::read(text, &id).filter(|_| !listed);
+                let Some(payload) =
+                    list.and_then(|list| crate::authorship::crossed_payload(&list, crossed))
+                else {
+                    eprintln!("{}", serde_json::json!({"files_list": "refused", "id": id}));
+                    continue;
+                };
+                listed = true;
+                self.author
+                    .author(
+                        self.recorder,
+                        Kind::ToolFiles,
+                        Subsystem::Gate,
+                        Some(turn),
+                        Some(payload),
+                    )
+                    .map_err(|_| TurnError::ChannelLost)?;
             } else if gate.held.len() >= MAX_HELD_FRAMES {
                 // **The shelf is bounded.** A client that keeps speaking
                 // through a long execution would otherwise grow it - and the

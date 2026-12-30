@@ -9,6 +9,7 @@ use serde_json::Value;
 
 use crate::fit::{self, Kept, Kind, Line};
 use crate::list::Sha;
+use crate::report::Tally;
 use crate::start::Program;
 use crate::write::WRITE_FILE;
 
@@ -270,6 +271,13 @@ impl Answer {
     /// members leave them, and another answer's one long text is shortened.
     /// `None` where no cut fits, which no bound of the range comes to.
     pub fn line(&self, answer_bytes: u64) -> Option<Line> {
+        self.line_counted(answer_bytes, None)
+    }
+
+    /// [`Answer::line`] of a `result` or a `killed`, its object ending in the
+    /// `tally` of the files the call changed, inside the same room.
+    pub fn line_counted(&self, answer_bytes: u64, tally: Option<Tally>) -> Option<Line> {
+        let tally = tally.map(Tally::members).unwrap_or_default();
         match self {
             Answer::Ran {
                 id,
@@ -283,7 +291,8 @@ impl Answer {
                     Ended::Signal(signal) => format!("\"signal\":{signal}"),
                 };
                 let lead = format!("\"id\":{},{end}", string(id));
-                streamed(Kind::Result, &lead, stdout, stderr, *wall_ms, answer_bytes)
+                let tail = format!("\"wall_ms\":{wall_ms}{tally}");
+                streamed(Kind::Result, &lead, stdout, stderr, &tail, answer_bytes)
             }
             Answer::Killed {
                 id,
@@ -293,7 +302,8 @@ impl Answer {
                 wall_ms,
             } => {
                 let lead = format!("\"id\":{},\"by\":{}", string(id), string(by.word()));
-                streamed(Kind::Killed, &lead, stdout, stderr, *wall_ms, answer_bytes)
+                let tail = format!("\"wall_ms\":{wall_ms}{tally}");
+                streamed(Kind::Killed, &lead, stdout, stderr, &tail, answer_bytes)
             }
             Answer::Wrote {
                 id,
@@ -305,7 +315,7 @@ impl Answer {
                 shortened(Kind::Result, path, true, answer_bytes, |part, gone| {
                     let count = count("path_dropped", gone);
                     format!(
-                        "{{\"id\":{},\"path\":{}{count},\"bytes\":{bytes},\"sha256\":{}}}",
+                        "{{\"id\":{},\"path\":{}{count},\"bytes\":{bytes},\"sha256\":{}{tally}}}",
                         string(id),
                         string(part),
                         string(sha256),
@@ -547,18 +557,18 @@ fn streamed(
     lead: &str,
     stdout: &Head,
     stderr: &Tail,
-    wall_ms: u64,
+    tail: &str,
     answer_bytes: u64,
 ) -> Option<Line> {
     let (first, second) = stderr.kept.as_slices();
     let joined = [first, second].concat();
     let out = Stream::judged("stdout", &stdout.kept, stdout.dropped, false);
     let err = Stream::judged("stderr", &joined, stderr.dropped, true);
-    let object = |head: usize, tail: usize, out_dropped: u64, err_dropped: u64| {
+    let object = |head: usize, end: usize, out_dropped: u64, err_dropped: u64| {
         format!(
-            "{{{lead},{},{},\"stdout_dropped\":{out_dropped},\"stderr_dropped\":{err_dropped},\"wall_ms\":{wall_ms}}}",
+            "{{{lead},{},{},\"stdout_dropped\":{out_dropped},\"stderr_dropped\":{err_dropped},{tail}}}",
             out.member(head),
-            err.member(tail),
+            err.member(end),
         )
     };
     let frame = fit::rendered(&object(0, 0, out.dropped, err.dropped));

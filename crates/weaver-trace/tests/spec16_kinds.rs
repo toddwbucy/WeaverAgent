@@ -541,3 +541,27 @@ fn a_reply_ended_names_its_turn_in_the_payload() {
         ]
     );
 }
+
+/// **`tool.files` is turned and takes the tool bracket's payload**
+/// (`weaver-trace-Spec` sections 3 and 5). Perturbations: let it stand with no
+/// turn, or drop its pair, and a refusal here is admitted or the admission
+/// refused.
+#[test]
+fn a_calls_file_list_is_turned_and_deferred() {
+    let list = || {
+        let raw = serde_json::value::RawValue::from_string(r#"{"count":0}"#.to_owned()).unwrap();
+        Some(Payload::Deferred(raw))
+    };
+    let (mut r, _path) = recorder(TurnlessWrites::Refused);
+    r.submit(event(Kind::TurnStarted, Some("t-1"), Some(started())))
+        .unwrap();
+    assert!(malformed(r.submit(event(
+        Kind::ToolFiles,
+        Some("t-1"),
+        filtered(two_outcomes())
+    ))));
+    assert!(r.submit(event(Kind::ToolFiles, None, list())).is_err());
+    r.submit(event(Kind::ToolFiles, Some("t-1"), list()))
+        .expect("inside its turn");
+    assert_eq!(r.structure().by_kind(Kind::ToolFiles).count(), 1);
+}

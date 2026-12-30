@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 fn answer(deadline: Instant) -> ExecutionAnswer {
     ExecutionAnswer {
+        files: None,
         outcome: ToolOutcome::Result {
             content: "contained result".into(),
         },
@@ -303,6 +304,7 @@ fn a_preexecution_answer_without_a_containment_interval_preserves_control_delive
         &gate,
         &exchange(),
         ExecutionAnswer {
+            files: None,
             outcome: outcome.clone(),
             containment_deadline: None,
             ends_gate: false,
@@ -395,6 +397,7 @@ use super::fit::tests::assert_sends;
 pub(super) fn assert_delivers(outcome: ToolOutcome) {
     let (gate, harness) = pair();
     let answer = ExecutionAnswer {
+        files: None,
         outcome: outcome.clone(),
         containment_deadline: None,
         ends_gate: false,
@@ -748,6 +751,7 @@ fn the_worst_captures_answer_with_their_account_and_after_the_upgrade() {
         })
         .expect("the interrupt is sent");
     let answer = ExecutionAnswer {
+        files: None,
         outcome: ToolOutcome::Killed {
             partial: Some(partial.clone()),
             by: KillCause::Unload,

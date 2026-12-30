@@ -1195,7 +1195,7 @@ fn a_fault_emission_lands_inside_the_bracket_before_the_close() {
 /// `generate_once`, and the tool round's check fails.
 #[test]
 fn a_turn_executes_its_calls_and_the_grant_authors_the_result() {
-    tool_rounds(None);
+    tool_rounds(None, &[]);
 }
 
 /// **SCL-1: a decode at a scale sends it on every generation it runs**, its
@@ -1205,10 +1205,10 @@ fn a_turn_executes_its_calls_and_the_grant_authors_the_result() {
 /// `AppendAndGenerate`, and the peer's second assertion fails.
 #[test]
 fn a_decode_at_a_scale_sends_it_on_every_tool_round() {
-    tool_rounds(Some(0.5));
+    tool_rounds(Some(0.5), &[]);
 }
 
-fn tool_rounds(scale: Option<f32>) {
+fn tool_rounds(scale: Option<f32>, lists: &'static [&'static str]) {
     let (near, far) = socketpair(
         AddressFamily::Unix,
         SockType::SeqPacket,
@@ -1335,6 +1335,15 @@ fn tool_rounds(scale: Option<f32>) {
         };
         assert_eq!(execution.name.0, "sh");
         let outcome = weaver_gate_execute_stub(execution);
+        for list in lists {
+            gate_far
+                .send(&weaver_types::OrganEnvelope {
+                    exchange: envelope.exchange.clone(),
+                    position: weaver_types::Position::Continue,
+                    payload: weaver_types::Payload::ToolFiles((*list).to_string()),
+                })
+                .expect("the list is sent");
+        }
         gate_far
             .send(&weaver_types::OrganEnvelope {
                 exchange: envelope.exchange.clone(),
@@ -1465,6 +1474,38 @@ fn tool_rounds(scale: Option<f32>) {
         .filter(|r| r.turn.is_some())
         .map(|r| r.kind)
         .collect();
+    // **A list stands between the call's start and its end, once**, where a
+    // text of its shape came.
+    let listed: Vec<String> = recorder
+        .structure()
+        .expect("the serving record")
+        .by_kind(Kind::ToolFiles)
+        .map(|record| record.line.to_string())
+        .collect();
+    assert_eq!(listed.len(), usize::from(!lists.is_empty()), "{listed:?}");
+    let mut kinds = kinds;
+    if let Some(line) = listed.first() {
+        let at = kinds
+            .iter()
+            .position(|kind| *kind == Kind::ToolFiles)
+            .expect("the list is turned");
+        assert_eq!(kinds.get(at - 1), Some(&Kind::ToolCallStarted));
+        assert_eq!(kinds.get(at + 1), Some(&Kind::ToolCallCompleted));
+        kinds.remove(at);
+        let list = payload_of(line);
+        let started = recorder
+            .structure()
+            .expect("the serving record")
+            .by_kind(Kind::ToolCallStarted)
+            .next()
+            .map(|record| payload_of(&record.line))
+            .expect("the start");
+        assert!(list["exchange"].is_object(), "{list}");
+        assert_eq!(list["exchange"], started["exchange"]);
+        assert_eq!(list["files"][0]["path"], "made-by-the-call");
+        assert_eq!(list["count"], 1);
+    }
+
     assert_eq!(
         kinds,
         vec![
@@ -9943,4 +9984,31 @@ fn the_widest_change_crosses_the_tee_whole() {
     assert!(line.len() > 140_000, "{}", line.len());
     assert!(tee.feed(&line), "the tee stands after {} bytes", line.len());
     drop(theirs);
+}
+
+/// The list of a call at the gate's first ordinal, naming one folder.
+const ONE_ENTRY: &str = concat!(
+    r#"{"id":"0000000000000001","count":1,"#,
+    r#""digest":"0000000000000000000000000000000000000000000000000000000000000000","#,
+    r#""files":[{"path":"made-by-the-call","kind":"folder","what":"made","bytes":null,"#,
+    r#""before":null,"after":null}],"left_out":0,"unread":0}"#
+);
+
+/// **The list is written before the call's end with its exchange, and the
+/// model is not given it**: the round after the call carries the result's
+/// content alone, which `tool_rounds` holds. Perturbations: read past the
+/// message; write it after the end; leave the exchange off.
+#[test]
+fn a_calls_file_list_is_recorded_and_not_fed() {
+    tool_rounds(None, &[ONE_ENTRY]);
+}
+
+/// **A call has one list, and a text that is none is not written** as one.
+/// Perturbations: write each that comes; write a text unread.
+#[test]
+fn a_second_list_and_a_bad_one_are_not_written() {
+    tool_rounds(
+        None,
+        &[r#"{"id":"0000000000000001"}"#, ONE_ENTRY, ONE_ENTRY],
+    );
 }

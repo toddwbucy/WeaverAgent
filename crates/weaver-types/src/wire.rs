@@ -82,6 +82,13 @@ const LEAVE_BASE_MS: u64 = 150_000;
 /// the request's `timeout_ms`, and every wait around that request grows by it.
 pub const FILES_BOUND_MS: u64 = 120_000;
 
+/// **The most bytes the `files` line of one tool call takes as the gate's
+/// message carries it**, escaped as one JSON string
+/// (`weaver-gate-shell-con-contract` section 3). It is for the trace and no
+/// model, so it is not held to `tool-answer-bytes`. shell-con, which links no
+/// floor crate, holds a copy.
+pub const FILES_LINE_BOUND: u64 = 60_000;
+
 /// The leave bound of one agent. `files` says the agent is granted shell-con,
 /// whose save at the leave then stands inside the bound. The two numbers are
 /// stated here alone, so admin and the coordinator loop read one value.
@@ -198,6 +205,12 @@ pub enum Payload {
     /// The execution exchange's answer, closing it, one of the four contents
     /// `weaver-coordinator-gate-contract` section 2 names.
     ToolAnswer(ToolOutcome),
+    /// **The list of the files a call changed**, gate to coordinator loop, of
+    /// the open execution at the continue position and before the answer
+    /// closes it (`weaver-gate-shell-con-contract` section 3). It is the object of
+    /// shell-con's `files` line, which the gate hands on unread. No model is
+    /// given it.
+    ToolFiles(String),
     /// Cancel the open execution at the continue position.
     ToolCancel,
     /// Interrupt the open execution for unload or a failed state flow. The

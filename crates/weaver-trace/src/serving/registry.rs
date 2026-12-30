@@ -73,6 +73,9 @@ vocabulary!(Kind {
     StateChange => "state.change", StateRemove => "state.remove",
     // The legacy record's thirty-ninth kind, carried by name as `admin.act` is.
     ReplyEnded => "reply.ended",
+    // The legacy record's fortieth kind, the files a call changed, which
+    // stands inside the call's pair.
+    ToolFiles => "tool.files",
 });
 
 /// The finite selectable shape, not a decoder for event-specific metadata.
@@ -140,7 +143,8 @@ pub fn content_schema(kind: Kind) -> ContentSchema {
         | K::StateFiltered
         | K::StateChange
         | K::StateRemove
-        | K::ReplyEnded => S::None,
+        | K::ReplyEnded
+        | K::ToolFiles => S::None,
     }
 }
 
@@ -164,6 +168,7 @@ pub fn turn_rule(kind: Kind) -> TurnRule {
         | K::MessageAssistant
         | K::MessageToolResult
         | K::ToolCallStarted
+        | K::ToolFiles
         | K::ModelRequest
         | K::ModelOutput
         | K::ModelMeasurement

@@ -2445,8 +2445,9 @@ sends each call's clock, and no other party reads it.
   its turn.
 - **The total is passed once at most, by the last call's ending.** That call is killed
   when the number is reached, and its answer comes within the containment bound of
-  `weaver-coordinator-gate-contract` section 2, 30 seconds. A turn's answered calls
-  therefore take at most the number and 30 seconds.
+  `weaver-coordinator-gate-contract` section 2, 30 seconds, and 10 seconds more for a
+  tool of shell-con's, whose folder is compared before it answers. A turn's answered
+  calls therefore take at most the number and 40 seconds.
 - **A leave is judged first.** A call asked after the leave was heard is closed
   `Killed { by: unload }`, never refused for time, since it can run in a later turn.
 
@@ -2460,6 +2461,22 @@ and the send.** Where the send itself fails, this crate writes `tool.call.comple
 with `errored`, the ID and the subsystem `coordinator`, and then treats the gate as lost, as
 before: a call that has a start line has an end on every path but the worker's own
 death.
+
+**The list of the files a call changed is written as it arrives**
+(`weaver-gate-shell-con-contract` section 3). The gate sends it at the continue position of the
+open execution, before the answer (`weaver-coordinator-gate-contract` section 2). This
+crate writes it as `tool.files`, under the subsystem `gate`, in the turn and with the
+execution's `exchange`, so it stands before the call's `tool.call.completed` on every
+path, the gate's death after the list among them. **It is given to no model**: the
+conversation, the tool-result message and the feed to the loop hold none of it. The text
+is judged as a tool's answer that this crate did not write: one object of exactly the
+contract's members, the call's `id`, a digest and each SHA 64 lowercase hexadecimal
+characters, a path non-empty and of printable ASCII with no space, and a `count` that is
+the entries' and `left_out`'s sum (`src/files_list.rs`). A text of another shape is the
+gate's or shell-con's fault and does not reach the trace as if it were a list, and
+neither does a second list of one call. Each writes one line in the worker's log, and
+the call goes on to its answer. A list whose execution has closed is passed by. A replay
+passes the event by.
 
 **No diagnostic or `Seeding` run has a tool time.** Neither raises a gate, so neither
 runs a tool, and their bindings do not carry the number.

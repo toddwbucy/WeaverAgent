@@ -1279,3 +1279,49 @@ fn the_answers_to_a_lay_and_a_save() {
         "{\"errored\":{\"id\":\"i\",\"word\":\"store_full\",\"detail\":\"full\"}}\n"
     );
 }
+
+/// **The answer's two counts stand inside its room**, `files_unread` only
+/// where it is not 0: at the least bound the streams give up what the counts
+/// take. Perturbations: add the counts after the room is judged; send
+/// `files_unread` at 0.
+#[test]
+fn the_files_counts_are_inside_the_answers_room() {
+    use crate::report::Tally;
+    let full = Head {
+        kept: vec![b'x'; 1024],
+        dropped: 0,
+    };
+    let ran = Answer::Ran {
+        id: "0123456789abcdef".to_owned(),
+        ended: Ended::Exit(0),
+        stdout: full,
+        stderr: Tail::default(),
+        wall_ms: 1,
+    };
+    let object = |tally: Tally| {
+        let line = ran.line_counted(1024, Some(tally)).unwrap();
+        let line = std::str::from_utf8(line.bytes()).unwrap().to_owned();
+        let object = line
+            .strip_prefix("{\"result\":")
+            .and_then(|rest| rest.strip_suffix("}\n"))
+            .unwrap()
+            .to_owned();
+        let carried = serde_json::to_string(&object).unwrap().len();
+        assert!(carried <= 1024, "{carried}");
+        serde_json::from_str::<serde_json::Value>(&object).unwrap()
+    };
+    let none = object(Tally {
+        changed: u64::MAX,
+        unread: 0,
+    });
+    assert_eq!(none["files_changed"], u64::MAX);
+    assert!(none.get("files_unread").is_none());
+    let some = object(Tally {
+        changed: 3,
+        unread: 2,
+    });
+    assert_eq!(
+        (&some["files_changed"], &some["files_unread"]),
+        (&3.into(), &2.into())
+    );
+}

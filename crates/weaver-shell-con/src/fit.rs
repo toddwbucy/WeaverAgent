@@ -72,8 +72,9 @@ pub fn fits(text: &str, room: usize) -> bool {
     text.len() <= room && rendered(text) <= room
 }
 
-/// The kinds of answer (contract section 3): a call's four, and the two that
-/// say a lay or a save was done.
+/// The kinds of line shell-con writes (contract section 3): a call's four
+/// answers, the two that say a lay or a save was done, and the list of changed
+/// files before a call's answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Result,
@@ -82,10 +83,11 @@ pub enum Kind {
     Killed,
     Laid,
     Saved,
+    Files,
 }
 
 impl Kind {
-    /// The answer line's one member.
+    /// The line's one member.
     pub fn name(self) -> &'static str {
         match self {
             Kind::Result => "result",
@@ -94,6 +96,7 @@ impl Kind {
             Kind::Killed => "killed",
             Kind::Laid => "laid",
             Kind::Saved => "saved",
+            Kind::Files => "files",
         }
     }
 
@@ -105,7 +108,7 @@ impl Kind {
             .unwrap_or(usize::MAX)
             .saturating_sub(2);
         match self {
-            Kind::Result | Kind::Laid | Kind::Saved => result,
+            Kind::Result | Kind::Laid | Kind::Saved | Kind::Files => result,
             _ => result.saturating_sub(ANSWER_LEAD),
         }
     }

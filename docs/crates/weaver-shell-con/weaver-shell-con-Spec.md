@@ -24,7 +24,7 @@ instruments. Where the two seem to differ, the contract holds and this document 
 wrong.
 
 **Specified, not yet built:** `weaver-shell-con-amendment` changes this crate's
-programs and what it says of a call's files, part by part.
+programs, part by part.
 
 ## 1. The crate
 
@@ -427,7 +427,9 @@ how each event is met.
   its word.
 - **R2 is a `run_python`** (section 6); a `write_file` (section 7), a `lay` and a
   `save` are carried out in R1 and go to R4.
-- **R4 sends the one answer line and closes**, then R0.
+- **R4 sends the one answer line and closes**, then R0. Where a program or a write ran,
+  the folder is compared first and the `files` line goes before the answer line
+  (section 12).
 - **Every descriptor the loop makes is close-on-exec from its creation** (`accept4`,
   `pipe2`, `openat` with `O_CLOEXEC`), so no request inherits one by accident; the
   child's own step 6 marks the rest (contract section 8.3).
@@ -437,6 +439,11 @@ cancel `by` `unload` would end it and answered `killed` `unload`; a connection i
 is answered `refused` `stopping`; shell-con writes its end line, closes its listener
 and exits 0. A `write_file` under way finishes or meets its clock first, since a write
 is not cut part way (contract section 5).
+
+**The `files` line and the answer line are one write**, within 10 seconds. A
+`run_python`'s comparison follows the kill and the emptying, and `busy` is answered
+while it reads. `SIGTERM` is met after it. A request whose gate has gone is not
+compared, and its changes show in the next call's list.
 
 **The lay and the save** (contract section 2.3, `src/files.rs`). The loop serves
 nothing else while either runs, and reads no cancel for either.
@@ -718,6 +725,11 @@ need the real namespace or the dropped credentials (steps 3, 4 and 8 of section 
 | A request's domain grants nothing beneath the store or the socket's folder | a plain test over the real domains, and the walled instrument | either granted in the request's rules |
 | A program cannot name the held store | the walled instrument: a `chmod` of each descriptor of shell-con by `/proc` | - |
 | The facts file | a plain test and instruments | the write dropped |
+| A file changed through a memory map, its time set back, is listed; a mode alone, a rename, a new time and the same bytes written again read as the contract says | plain tests of `src/picture.rs` | the old SHA kept where the size stands; the mode left out |
+| A file not reached keeps its old picture, is counted and is read first next time; a walk cut short removes nothing | plain tests of `src/picture.rs` | the old picture dropped; the owed files forgotten |
+| 1,000 changes give `left_out` and the digest of all, within the line's bound; a path that is not text is spelled as in a list | plain tests of `src/report.rs` | the digest over the kept alone; a path read as text |
+| Every `result` and `killed` has its `files` line, and a `refused` and an `errored` none | the serve loop's instruments | the line not sent after a write; no comparison after a program |
+| What a lay laid is not listed as made | an instrument | no picture made at the lay |
 | The interpreter's tree and closure are whole | the contract's section 9 acceptance test, in the live session | - |
 
 ## 10. Open elections
@@ -1001,3 +1013,36 @@ copies its list and its contents too. A copy without them is found at the lay.
 - **W-I3.** No program runs while the folder is saved or laid.
 - **W-I4.** No dialer is admitted and no call runs before the folder is laid.
 - **W-I5.** No account but shell-con's opens a content of the store.
+
+## 13. The picture and the `files` line
+
+The contract's section 3 states what crosses. This is how it is made.
+
+**The walk** (`src/walk.rs`) is the store's (section 11), shared: every name beneath the
+folder's descriptor, with no link followed. The save makes a list of what it meets and
+the picture compares it.
+
+**The picture** (`src/picture.rs`) holds each entry's kind, its mode (0 for a link), a
+file's size and the SHA-256 of a file's content or of a link's target. It holds no time.
+The lay makes it from the list's entries, so nothing is read for it. A lay of nothing
+leaves it empty.
+
+**After a program** every file is read again, since neither a time nor a size shows
+every change. The files the last comparison did not reach are read first: in one order
+alone the same files would be left out each time. Files are read until four fifths of
+the time are gone, 10 seconds or 3 at an unload, and the walk goes on for the rest, so
+the names behind a file not reached are still seen. A file not reached keeps its old
+picture, is counted in `unread` and is owed to the next comparison. A path over 4,095
+bytes is not descended and counts in `unread`. Where the walk itself does not end, a
+name not seen is not taken as removed, and the log says why.
+
+**After a write** only the written path and the folders on the way to it are looked at.
+
+**The line** (`src/report.rs`) is built to its own room of 60,000 bytes as the message
+carries it, a copy of `weaver-types`' `FILES_LINE_BOUND` that `tests/manifest.rs` holds
+it to. The entries go in the order of their written paths until the next one does not
+fit, and `count` and `digest` cover all of them. The two counts in the answer are part
+of the object that section 8 builds to its room, so a stream gives way to them.
+
+**The time** of a comparison is the reading of every file. On 2026-12-30 a release build
+compared 100,000 files of 4 KB, held in memory, in 0.95 to 0.98 s.

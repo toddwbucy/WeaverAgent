@@ -13,6 +13,8 @@ pub mod fit;
 pub mod layout;
 pub mod lines;
 pub mod list;
+pub mod picture;
+pub mod report;
 pub mod run;
 #[cfg(test)]
 mod scratch;
@@ -22,4 +24,5 @@ pub mod start;
 pub mod store;
 pub mod tree;
 pub mod vector;
+mod walk;
 pub mod write;

@@ -2,8 +2,9 @@
 
 **Status:** DRAFT. **Specified, not yet built:** every clause below. SHC-1, the names,
 SHC-2, the call that goes through as it came, SHC-3, a config, but for what section 3
-keeps for `bash`, SHC-4, the folder in memory, and SHC-5, the save and the return, are
-built, and their clauses stand in the documents they belong to.
+keeps for `bash`, SHC-4, the folder in memory, SHC-5, the save and the return, and
+SHC-6, the list of changed files, are built, and their clauses stand in the documents
+they belong to.
 
 **Version:** 0.1 **Date filed:** 2026-12-30 **Document ID:**
 `weaver-shell-con-amendment` **Parent:** `weaver-shell-con-PRD` **Seam:**
@@ -38,7 +39,6 @@ close it for every later load. Admin hands it over as descriptor 3
 | Clause | Part | What | Destination |
 | --- | --- | --- | --- |
 | SHC-3 | 8 | What is left: what `bash` adds | the contract 8 |
-| SHC-6 | 6 | The list of changed files, `tool.files` | `weaver-trace-Spec` 3; the contract 3, 5; `weaver-coordinator-gate-contract` 2; `weaver-link-Spec` |
 | SHC-7 | 7 | The limit on all memory | `weaver-admin-Spec` 6.1; the contract 4, 10; `weaver-types-Spec` 2, 4.2 |
 | SHC-8 | 8 | bash | the contract 2, 8; `weaver-types-Spec` 2, 2.2; `weaver-admin-Spec` 4, 9; the build scripts |
 | SHC-9 | 9 | The shell leaves the gate | `weaver-gate-PRD` 2, 7, 10; `weaver-gate-Spec` 2, 8, 8.1; `weaver-coordinator-Spec` 2.2; `weaver-admin-Spec` 6.1, 12; `weaver-internal-Spec` 2 |
@@ -68,72 +68,6 @@ with SHC-8.
 - **bash cannot start Python, and Python cannot start bash**: a request's domain grants
   what its one config needs. They share the folder.
 - `[shell-con]` also takes `memory-bytes` (SHC-7).
-
-## 6. The list of changed files
-
-**SHC-6.** After each call that ran, shell-con says which files changed. The list goes
-on the trace alone. The model gets a number.
-
-    model -> coordinator loop -> gate -> shell-con -> bash | Python | write_file
-                    ^                        |
-                    |<------- answer --------|   to the model and the trace
-                    |<---- list of files ----|   to the trace alone
-
-**When it is made:** after the kill and the emptying (the contract, section 3), so
-nothing runs that could change a file meanwhile. After a program shell-con reads every
-file again and compares with the picture it holds from the call before. After a
-`write_file` it looks at the one path and the folders made for it, since nothing else
-ran. On 2026-12-29 reading and taking the SHA of 100,000 files took 1.0 s for files of 4
-KB and 3.0 s for 4 GiB in all.
-
-**How it crosses.** On shell-con's seam it is one line before the answer line. The gate
-hands it on, as text it does not read, as a message of the open execution (`continue`),
-and then the answer, which closes. The coordinator loop writes it to the trace as
-`tool.files`, before `tool.call.completed` and with the same `exchange`, and gives it to
-no model.
-
-```json
-{"files":{"id":"0123456789abcdef","count":2,"digest":"<64 hex>","files":[
- {"path":"a.py","kind":"file","what":"changed","bytes":210,"before":"<64 hex>","after":"<64 hex>"},
- {"path":"out","kind":"folder","what":"made","bytes":null,"before":null,"after":null}],
- "left_out":0,"unread":0}}
-```
-
-| Member | Says |
-| --- | --- |
-| `count` | how many entries changed |
-| `digest` | the SHA-256 over all of them, each as one line of `what`, `kind`, `bytes`, `before`, `after` and `path`, tab-separated, sorted by path. It covers those left out |
-| `files` | the entries, in the order of their paths, as many as fit |
-| `left_out` | how many do not fit |
-| `unread` | how many files the time did not reach |
-
-- `kind` is `file`, `folder`, `link` or `other`. `what` is `made`, `changed` or
-  `removed`. `before` and `after` are a file's SHA, or that of a link's target, and
-  `null` elsewhere. A path is spelled as in `weaver-shell-con-Spec` section 11.
-- **A change is a change of content, of kind, of mode or of a link's target.** Where the
-  mode alone changed, `before` and `after` are equal. A new time alone is no change. A
-  rename is one `removed` and one `made`.
-- **The line is at most 60,000 bytes as the message carries it**, about 250 entries.
-- **Every `result` and every `killed` has its line, at `count` 0 too.** A `refused` and
-  an `errored` have none, since nothing ran. A `shell_con_lost` has none, and a reader
-  then knows that nothing is known.
-- **The answer gains `files_changed`**, the count, and `files_unread` where it is not 0.
-  Both are inside the answer's room.
-- **What it cannot show:** a file made and removed inside one call, and what lay in
-  `/tmp`.
-
-**Its time is 10 seconds of its own**, beside the 15 for the kill and the emptying.
-Where they run out, the files not yet read keep their old picture and are counted in
-`unread`, so a change among them shows in a later call's list. **The call's deadline is
-then the clock and 40 seconds and not 30**: shell-con answers by 25 past the clock, the
-gate waits until 30 past it, and its kill at a loss takes at most 10 more. At the
-defaults the tools of a turn take at most 220 seconds in the worst case, of the 240 that
-the consumer waits (`weaver-coordinator-gate-contract` section 2).
-
-**The kind's place.** `tool.files` is on the channel `tool`, of the origin `tool`. No
-election carries it to state before SHC-10. It joins the link's list of kinds in the
-same part, so a server built before it refuses a line of that kind until it is built
-anew.
 
 ## 7. The limit on all memory
 
@@ -355,7 +289,6 @@ Each is watched to fail when the property is removed (`weaver-agent-PRD` section
 | Clause | The test |
 | --- | --- |
 | SHC-3 | An agent with `bash` alone starts with no Python tree. Python cannot start bash, nor bash Python |
-| SHC-6 | A file changed through a memory map, with its time set back, is listed. 1,000 changes give `left_out` and the digest of all. The line stands before the answer's, with its `exchange` |
 | SHC-7 | A program that takes more than the limit is `killed` `by` `memory`, and shell-con serves the next call |
 | SHC-8 | M1 to M14's questions put to bash. The commands compiled in are the list. No `ash` |
 | SHC-9 | No process under the agent's account is a program that a call started |

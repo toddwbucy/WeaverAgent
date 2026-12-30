@@ -130,3 +130,23 @@ fn one_library_and_one_binary() {
         ]
     );
 }
+
+/// **The `files` line's bound is the floor's**, which shell-con does not link:
+/// read from its source beside this crate. Perturbation: move either number.
+#[test]
+fn the_files_lines_bound_is_the_floors() {
+    let wire = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../weaver-types/src/wire.rs"
+    ))
+    .expect("the floor stands beside this crate");
+    let declared = wire
+        .split_once("pub const FILES_LINE_BOUND: u64 = ")
+        .and_then(|(_, rest)| rest.split_once(';'))
+        .map(|(number, _)| number.replace('_', ""))
+        .expect("the floor declares the bound");
+    assert_eq!(
+        declared,
+        weaver_shell_con::report::FILES_LINE_BOUND.to_string()
+    );
+}
