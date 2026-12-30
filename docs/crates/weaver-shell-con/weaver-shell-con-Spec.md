@@ -78,20 +78,24 @@ exits 2 (section 4):
 | Flag | Value | Range |
 | --- | --- | --- |
 | `--clock-max-seconds` | the clock's maximum | 1 to 3600 |
-| `--address-space-bytes` | `RLIMIT_AS` | 268435456 to 68719476736 |
-| `--processes` | `RLIMIT_NPROC` | 16 to 4096 |
-| `--open-files` | `RLIMIT_NOFILE` | 64 to 65536 |
-| `--file-size-bytes` | `RLIMIT_FSIZE` | 1048576 to 17179869184 |
 | `--answer-bytes` | the declaration's `tool-answer-bytes` | 1024 to 61440 |
+| `--tools` | the shell-con tools the declaration elects | `run_python`, `write_file` or both, comma-separated, each once |
+| `--python-address-space-bytes` | `RLIMIT_AS` of a `run_python` | 268435456 to 68719476736 |
+| `--python-processes` | its `RLIMIT_NPROC` | 16 to 4096 |
+| `--python-open-files` | its `RLIMIT_NOFILE` | 64 to 65536 |
+| `--python-file-size-bytes` | its `RLIMIT_FSIZE` | 1048576 to 17179869184 |
 | `--interpreter` | the pinned interpreter's file | exactly `<prefix>/lib/weaver-shell-con-python/bin/python3.10` (section 3) |
 | `--agent-uid` | the uid shell-con admits | a decimal uid other than 0 and shell-con's own |
 
-Each flag appears exactly once, as `--flag value` in two arguments. Every value but
-`--interpreter`'s, which is the one path the table names, is decimal ASCII with no sign,
-no leading zero and no space. A missing, repeated or unknown flag, a value out of its
-range, or a stray argument is a fault. The ranges are `weaver-types-Spec` section 2's,
-so a vector admin rendered from a valid declaration always parses. The request line's
-bound is the constant 66,560 and derives from no flag (contract section 4).
+Each flag is given as `--flag value` in two arguments, at most once. **The five flags of
+`run_python`'s config, the four `--python-` limits and `--interpreter`, stand all or
+none**: all where `--tools` holds `run_python`, none where it does not. Every other flag
+is given once. Every value but `--tools`' names and `--interpreter`'s path is decimal
+ASCII with no sign, no leading zero and no space. A missing, repeated or unknown flag, a
+value out of its range, or a stray argument is a fault, and the log line names the flag.
+The ranges are `weaver-types-Spec` section 2's, so a vector admin rendered from a valid
+declaration always parses. The request line's bound is the constant 66,560 and derives
+from no flag (contract section 4).
 
 ## 3. The interpreter's tree
 
@@ -348,13 +352,13 @@ the load (`weaver-admin-Spec` section 6, item 4).
 
 | Step | What is checked or done | Word on failure |
 | --- | --- | --- |
-| 1 | the vector parses (section 2), and `--interpreter` is the fixed path under `/proc/self/exe`'s prefix (section 3) | `vector` |
+| 1 | the vector parses (section 2), and `--interpreter`, where given, is the fixed path under `/proc/self/exe`'s prefix (section 3) | `vector` |
 | 2 | the Landlock ABI, by `landlock_create_ruleset` with the version flag, is 9 or later | `landlock_abi` |
 | 3 | `/proc/self/status`: `CapInh`, `CapPrm`, `CapEff`, `CapBnd` and `CapAmb` are each zero | `capabilities` |
 | 4 | `PR_GET_SECUREBITS` reads `SECBIT_NOROOT`, `SECBIT_NO_CAP_AMBIENT_RAISE` and the three locks set, and `SECBIT_KEEP_CAPS` clear | `secure_bits` |
 | 5 | `/proc/self/cgroup`'s unified line names a path ending `/shell-con/serve`; the parent `shell-con/` and its `request/` open `O_DIRECTORY` beneath `/sys/fs/cgroup`, each judged `cgroup2` by `fstatfs`; `request/cgroup.events` reads `populated 0` | `cgroup` |
 | 6 | `/proc/self/oom_score_adj` takes `1000` | `oom_score` |
-| 7 | the manifest reads whole; the tree's root is a directory, root's, `0755`, and `bin` and `bin/python3.10` match their rows (section 3); the closure file and every row of it open with no link followed at the last component, each judged as section 3 says | `closure` |
+| 7 | only where the vector holds `run_python`'s config: the manifest reads whole; the tree's root is a directory, root's, `0755`, and `bin` and `bin/python3.10` match their rows (section 3); the closure file and every row of it open with no link followed at the last component, each judged as section 3 says | `closure` |
 | 8 | `/run/work`, `/tmp`, `/dev/shm`, `/run/serve`, `/dev/null` and `/dev/urandom` open, each the kind it must be | `folder` |
 | 9 | shell-con's own domain (contract section 8.2), its rules built from the descriptors steps 5, 7 and 8 opened, restricts shell-con | `domain` |
 | 10 | a `shell-con.sock` that stands as a socket from an earlier load is removed, and one that stands as another kind of file refuses; `/run/serve/shell-con.sock` binds, is made `0660` by `fchmodat` beneath the folder's descriptor, and takes the agent's group by the directory's set-group-id bit; then `listen`. A connect before the `listen` is refused, so nothing meets the socket at the bind's mode, and the umask, which is the whole process's, is not changed | `bind` |
@@ -384,7 +388,7 @@ a line out of shape:
 
 **`shell-con.log`**, shell-con's standard error (`weaver-admin-Spec` section 8), takes
 one line at the start, `weaver-shell-con: start abi=<n> pid=<pid> tree=<manifest sha256>`
-after step 11 or
+after step 11, with no `tree=` where step 7 was not made, or
 `weaver-shell-con: refused <word>: <reason>` at a failure, and one at the end,
 `weaver-shell-con: end <reason>`, where the reason is `stopping`, `containment` or a
 system error. Each line is ASCII and at most 4096 bytes. Nothing is written per
@@ -431,6 +435,11 @@ start check.
 shell-con never exits with an answer owed that it could have given.
 
 ## 6. `run_python`
+
+**Its config** (contract section 8) is `src/config.rs`, one value with one constructor,
+read by the start's domain, the request's domain and the spawn. Outside it and the
+tree's check (`src/tree.rs`) no code of the crate names Python, and a test reads the
+sources for that.
 
 1. The code is written to `/tmp/.weaver-request.py`, `openat` beneath `/tmp`'s
    descriptor with `O_CREAT|O_EXCL|O_NOFOLLOW`, mode `0600`. A name that stands, or a

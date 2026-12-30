@@ -115,7 +115,8 @@ agent's uid, a stale connection or a fault.
   The answer repeats it. It joins the gate's record of the call to shell-con's answer,
   and shell-con gives it no other meaning.
 - **`tool`** is the name the model called. The gate refuses a name the grant leaves out
-  and reads no more of it. A name shell-con has no config of is refused `tool_unknown`.
+  and reads no more of it. A name that is neither `write_file` nor the
+  name of a config shell-con was started with (section 8) is refused `tool_unknown`.
 - **`arguments`** is the string of the model's call, byte for byte as the coordinator
   loop handed it to the gate, once the line's string is read back. The gate parses none
   of it. shell-con parses it: one JSON object of the tool's own members (sections 2.1
@@ -515,6 +516,15 @@ hold nothing. A native program the agent's code writes and runs through the ELF 
 stays inside every layer below: measured on 2026-12-19, it was refused a socket, refused
 `/etc/passwd`, and refused a write outside the folder.
 
+**A config is what shell-con needs to know of one tool that runs a program**: the files
+it may start, what it may read beside the work places, how the arguments become a
+command, its variables and its four limits. It is code in the crate. The declaration
+elects it by the tool's name and sets its limits, and no declaration names a program to
+run. `run_python` is a config (section 9), and `write_file` runs no program and has
+none. **Only an elected config's files must stand**: an agent with `write_file` alone
+needs no interpreter tree. shell-con's own domain grants what its elected configs need,
+and a request's domain what its one config needs.
+
 ### 8.1 Admin's start step, as root, before the drop
 
 1. **The cgroup.** Admin makes shell-con's cgroup in the agent's scope, a root-owned
@@ -580,9 +590,9 @@ every right a request's does**, and beyond them only what shell-con itself serve
 
 - every right but execute beneath `/run/work`, `/tmp` and `/dev/shm`, and a
   pathname-socket connect beneath `/run/work` and `/tmp`;
-- read on the interpreter's tree; execute and read on the interpreter's one file and
-  the ELF loader; read on each shared library of the interpreter's closure, file by
-  file;
+- where `run_python` is elected, and not otherwise: read on the interpreter's tree;
+  execute and read on the interpreter's one file and the ELF loader; read on each shared
+  library of the interpreter's closure, file by file;
 - read and write on `/dev/null`, and read on `/dev/urandom`;
 - making and removing its socket beneath `/run/serve`;
 - write on `request/cgroup.procs` and `request/cgroup.kill`, and read on
@@ -629,7 +639,8 @@ cannot write them. Were it to escape `request/` all the same, shell-con's kill o
 `request/` would miss it, and only the gate's kill of shell-con whole at a loss would
 reach it.
 
-**The layers, as they stand at the exec:**
+**The layers, as they stand at the exec** of a `run_python`, whose config the programs,
+the libraries and the variables named here are:
 
 | Layer | Primitive | What it holds | Evidence |
 | --- | --- | --- | --- |
@@ -697,8 +708,9 @@ GCC's OpenMP runtime, which a clean machine may lack. The tree's install refuses
 the library, where one is missing, and installs none. The appliance's making refuses an
 image without `libgomp` (`deploy/appliance/README.md`, `make/check-parts`).
 
-The raise's grant names the interpreter's path, the sha256 of its tree's manifest and
-shell-con's uid, and the gate judges shell-con's peer against that uid (section 1).
+The raise's grant names shell-con's uid, and the gate judges shell-con's peer against it
+(section 1). Where `run_python` is elected the grant also holds that config's member,
+`python`: the interpreter's path, the sha256 of its tree's manifest and the four limits.
 The tree's path, its manifest and its install are `weaver-shell-con-Spec` section 3's.
 The grant's shape is `weaver-types-Spec`'s, in R2.
 
