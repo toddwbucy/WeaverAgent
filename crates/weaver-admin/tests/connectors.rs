@@ -47,12 +47,16 @@ fn files() -> BTreeMap<String, Vec<u8>> {
     found
 }
 
-/// The lines of the Rust sources under `src/` that `named` picks, but for the
-/// one helper's own file.
-fn source_lines(files: &BTreeMap<String, Vec<u8>>, named: impl Fn(&str) -> bool) -> Vec<String> {
+/// The lines of the Rust sources under `src/` that `named` picks, but for
+/// `helper`, the one file where they may stand.
+fn source_lines(
+    files: &BTreeMap<String, Vec<u8>>,
+    helper: &str,
+    named: impl Fn(&str) -> bool,
+) -> Vec<String> {
     let mut found = Vec::new();
     for (path, bytes) in files {
-        if !path.contains("/src/") || !path.ends_with(".rs") || path.ends_with("/src/test_dir.rs") {
+        if !path.contains("/src/") || !path.ends_with(".rs") || path == helper {
             continue;
         }
         for (at, line) in String::from_utf8_lossy(bytes).lines().enumerate() {
@@ -82,31 +86,48 @@ fn takes_the_log(line: &str) -> bool {
         .any(|call| line.contains(call))
 }
 
+/// What a test may make in one file alone: its name, that file, and the lines
+/// that make it.
+type Rule = (&'static str, &'static str, fn(&str) -> bool);
+const ONE_HELPER: [Rule; 3] = [
+    (
+        "a socket's name",
+        "crates/weaver-link/src/test_dir.rs",
+        names_a_socket,
+    ),
+    (
+        "a folder",
+        "crates/weaver-link/src/test_dir.rs",
+        makes_a_directory,
+    ),
+    ("a log", "crates/weaver-link/src/test_log.rs", takes_the_log),
+];
+
 /// **A test's folder, socket and log are made through one helper alone**:
 /// `weaver-link`'s `test_dir` and `test_log`. So no path passes the 107 bytes
 /// that Linux holds a socket's name in, and no folder of a killed run stays.
-/// Perturbation: name a socket or make a folder in any other source.
+/// Perturbation: name a socket or make a folder in any other source, or set
+/// a log in `test_dir.rs`.
 #[test]
 fn a_tests_files_are_made_through_the_one_helper() {
     let files = files();
-    assert_eq!(
-        source_lines(&files, names_a_socket),
-        [""; 0],
-        "a socket's name"
-    );
-    assert_eq!(source_lines(&files, makes_a_directory), [""; 0], "a folder");
-    let logs: Vec<String> = source_lines(&files, takes_the_log)
-        .into_iter()
-        .filter(|at| !at.starts_with("crates/weaver-link/src/test_log.rs:"))
-        .collect();
-    assert_eq!(logs, [""; 0], "a log");
+    for (what, helper, named) in ONE_HELPER {
+        assert!(files.contains_key(helper), "{helper}");
+        assert_eq!(source_lines(&files, helper, named), [""; 0], "{what}");
+    }
     let planted = BTreeMap::from([(
         "x/src/a.rs".to_owned(),
         b"let s = d.join(\"a.sock\");\nlet d = tempfile::tempdir();\nset_default(s);\n".to_vec(),
     )]);
-    assert_eq!(source_lines(&planted, names_a_socket), ["x/src/a.rs:1"]);
-    assert_eq!(source_lines(&planted, makes_a_directory), ["x/src/a.rs:2"]);
-    assert_eq!(source_lines(&planted, takes_the_log), ["x/src/a.rs:3"]);
+    for (at, (what, helper, named)) in ONE_HELPER.into_iter().enumerate() {
+        let line = format!("x/src/a.rs:{}", at + 1);
+        assert_eq!(source_lines(&planted, helper, named), [line], "{what}");
+        assert_eq!(
+            source_lines(&planted, "x/src/a.rs", named),
+            [""; 0],
+            "{what}"
+        );
+    }
 }
 
 /// Each line of a Rust file, under `src/` or `tests/`, that holds a program's

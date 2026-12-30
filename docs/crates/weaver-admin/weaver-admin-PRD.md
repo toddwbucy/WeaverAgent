@@ -1111,7 +1111,7 @@ of section 4.1, the refusal of state a version cannot read, the load and the unl
 start and stop the agent (section 7), and the trace's handoff (section 7.5).
 `weaver-admin-Spec-vm-environment` says how admin represents that share. The rest binds
 the carry set's build and install, which the deploy scripts perform (section 7.2), and
-the connectors, which are WeaverWeb's. What carries the base policy of section 7.3 is a
+the connectors, which the same scripts build and lay. What carries the base policy of section 7.3 is a
 later item, open in section 10. Every requirement of sections 7.1 to 7.5 is the
 operator's ruling of 2026-11-14 unless the sentence says otherwise, and the operator's
 rulings of 2026-11-15 amend them where a sentence says so. A sentence that names a carry
@@ -1141,8 +1141,8 @@ is installed after boot, is a later item, open in section 10.
   agents.
 - **Enrollment** is the pairing by which the console comes to know an appliance.
 - The **WeaverAgent system** is everything installed to run and to bound one agent:
-  admin, the gate, the harness, the SPU, state management, and the two connectors, which
-  are WeaverWeb's.
+  admin, the gate, the harness, the SPU, state management, and the two connectors, whose
+  behaviour is WeaverWeb's to specify.
 - The **agent** is the bounded thing: the processes of one WeaverAgent that run under
   their own UIDs. Section 1 counts admin an organ of the agent it drives, and admin
   holds root, so these sections name admin, or whichever component it is, wherever a
@@ -1150,8 +1150,7 @@ is installed after boot, is a later item, open in section 10.
 
 **An appliance holds the WeaverAgent system for one agent.** An operator installs Weaver
 Web, presents a virtual machine on a hypervisor they already run, and installs a carry
-set in it, per section 7.2. How the connectors reach a presented machine is a later
-item, open in section 10. From then on the operator manages the agent through the console
+set in it, per section 7.2, which brings the connectors. From then on the operator manages the agent through the console
 and the machine through the hypervisor. The console knows the agent. The hypervisor
 knows the machine. Neither reaches into the side of the other.
 
@@ -1210,7 +1209,8 @@ cgroup v2. The suite builds and tests on Fedora 45, on the operator's ruling of
 **A carry set states by commit what code it carries.** It holds the stack's members, the
 agent's shell, the engine's libraries with their links, the CUDA runtime files that the
 SPU resolves, the deployment scripts that an install and the making of an agent need,
-the templates of the weaver-admin service's units, the SELinux module
+the two connectors, the templates of their units and of the weaver-admin service's, the
+SELinux module
 (`weaver-admin-Spec` section 12.6), the loop runner's files and no loop,
 since none ships with the stack, and a manifest that names each file by its sha256 and each link by its target. It holds
 the build's half of the install tuple, read on the build box, which is the only box
@@ -1305,8 +1305,8 @@ rulings of 2026-11-25: the pairing enrolls admin-con alone, and the console enro
 gate-con after a loop lands, through admin's two root lines `gate-request` and
 `gate-adopt` (`weaver-admin-operator-contract` section 8.11, `weaver-admin-Spec` section
 4). Admin runs Weaver Web's own box commands to make the key and to adopt the console's
-answer, makes no key of its own, and starts no unit: gate-con's unit is Weaver Web's
-install's.
+answer, makes no key of its own, and starts no unit: the stack's scripts lay gate-con's
+unit.
 
 **The one-time secret of the pairing line is the only secret that travels on a command
 line.** It is the exception because no other way to begin exists. It is single-use,
@@ -1630,12 +1630,6 @@ operator's ruling of 2026-11-23. No document names what lays the policy on a mac
 operator presents and that installed a carry set. The port cell above waits on it.
 **Settled by:** the operator's ruling of where the policy is laid, then the act that
 lays it there, with `weaver-admin-Spec-vm-environment` section 9.
-
-**How the connectors reach a presented machine.** An appliance installs a carry set, per
-section 7.1, and a carry set holds no connector, since the connectors are WeaverWeb's.
-No document says how the two connectors come to stand on a machine the operator
-presents. **Settled by:** the operator's ruling, with `weaver-web-PRD` in
-`toddwbucy/WeaverWeb`, which holds the connectors.
 
 **Whether a newer carry set is a new enrollment.** The connectors' keys and certificates
 live on the root disk, per section 7.4. A box takes a newer carry set by

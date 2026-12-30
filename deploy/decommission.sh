@@ -53,6 +53,9 @@
 # coordination root go with the agent. The weaver-admin service's two units go
 # with the box's accounts they name, archived, disabled, stopped and removed,
 # and stay where the purge removes neither (#687).
+# The two connectors and their three units go with the stack, each only where it
+# still has the digest that the stack record's `connectors` holds: a file that
+# another install put there since is named and stays (deploy/connectors.sh).
 #
 # **Three modes, because the archive is verified before anything is removed.**
 # `--archive` writes tarballs, dumps, a box-facts file, LEFT-OUT and a
@@ -91,6 +94,7 @@ die()  { printf '\nREFUSED: %s\n' "$*" >&2; exit 1; }
 # folder (ADMIN_UNIT_DIR) and their names (ADMIN_UNITS), one definition for
 # every script, and whether systemd manages this box (admin_systemd).
 source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/admin-service.sh"
+source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/connectors.sh"
 source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/selinux.sh"
 # This script is root, so nothing here goes through sudo.
 admin_root() { "$@"; }
@@ -374,8 +378,8 @@ for u in "${UNITS[@]}"; do
   [ "$st" = active ] && ACTIVE_UNITS+=("$u")
 done
 [ ${#UNITS[@]} -gt 0 ] || plan "no weaver-worker@ units"
-# **Each agent's gate-con instances** (weaver-admin-Spec section 4): Weaver
-# Web's units, which create-agent.sh enabled from Weaver Web's template. An
+# **Each agent's gate-con instances** (weaver-admin-Spec section 4), which
+# create-agent.sh enabled from the template that the stack laid. An
 # agent has them where one is loaded or its `.path` is enabled, stopped and
 # unloaded or not, and both its `.path` and its `.service` are recorded with
 # the units above, so the purge disables and stops the pair, a service the
@@ -399,6 +403,39 @@ for u in "${GATE_UNITS[@]}"; do
 done
 [ ${#GATE_UNITS[@]} -gt 0 ] || plan "no weaver-web-gate-con@ units"
 UNITS+=("${GATE_UNITS[@]}")
+# **Each agent's admin-con**, which the pairing enabled: recorded, disabled and
+# stopped as gate-con's instances are, since its program and its account go. The
+# walk enables it under the name as systemd escapes it, and a person may have
+# used the name as written, so both are asked for.
+declare -A ADMINCON_AGENTS=()
+while IFS= read -r u; do
+  case $u in weaver-web-admin-con@*.service) u=${u#weaver-web-admin-con@}; ADMINCON_AGENTS["${u%.*}"]=1 ;; esac
+done < <(systemctl list-units 'weaver-web-admin-con@*' --all --no-legend --plain 2>/dev/null | awk '{print $1}')
+for a in "${!AGENTS[@]}"; do
+  for i in "$a" "$(systemd-escape -- "$a" 2>/dev/null || true)"; do
+    [ -n "$i" ] || continue
+    case $(systemctl is-enabled "weaver-web-admin-con@$i.service" 2>/dev/null || true) in
+      enabled|enabled-runtime) ADMINCON_AGENTS["$i"]=1 ;;
+    esac
+  done
+done
+ADMINCON_UNITS=()
+for i in $(printf '%s\n' "${!ADMINCON_AGENTS[@]}" | sort); do ADMINCON_UNITS+=("weaver-web-admin-con@$i.service"); done
+for u in "${ADMINCON_UNITS[@]}"; do
+  plan "$u  $(systemctl is-active "$u" 2>/dev/null || true); the purge disables and stops it"
+done
+UNITS+=("${ADMINCON_UNITS[@]}")
+# **The connectors' files that this stack laid**, as its record names them.
+CONNECTOR_RECORDED=""
+if [ -d /etc/weaver/stack ] && [ ! -L /etc/weaver/stack ]; then
+  CONNECTOR_RECORDED=$(read_key /etc/weaver/stack "$CONNECTOR_RECORD")
+fi
+mapfile -t CONNECTOR_PATHS < <(connectors_recorded "$CONNECTOR_RECORDED")
+for p in "${CONNECTOR_PATHS[@]}"; do plan "$p  a connector's, laid by this stack; the purge removes it"; done
+while read -r _ p; do
+  [ -n "$p" ] && [ -e "$p" ] || continue
+  case " ${CONNECTOR_PATHS[*]} " in *" $p "*) ;; *) plan "$p  stays: it is not the file this stack laid" ;; esac
+done <<<"$CONNECTOR_RECORDED"
 # **The weaver-admin service's units go with the box's accounts** (#687, the
 # operator contract section 8): the socket and the service the stack scripts
 # lay in ADMIN_UNIT_DIR, each found where it stands. They name the weaver-admin
@@ -1505,6 +1542,7 @@ if [ "$MODE" = archive ]; then
   [ ${#SUDO_RULES[@]} -gt 0 ] && archive_path sudoers-weaver "${SUDO_RULES[@]}"
   [ ${#LDSO_CONFS[@]} -gt 0 ] && archive_path ld-so-conf "${LDSO_CONFS[@]}"
   [ ${#ADMIN_UNITS_TAKEN[@]} -gt 0 ] && archive_path systemd-weaver-admin "${ADMIN_UNITS_TAKEN[@]}"
+  [ ${#CONNECTOR_PATHS[@]} -gt 0 ] && archive_path connectors "${CONNECTOR_PATHS[@]}"
   for p in "${!PREFIXES[@]}"; do
     parts=()
     for sub in bin lib deploy python-spu; do [ -d "$p/$sub" ] && parts+=("$p/$sub"); done
@@ -1559,7 +1597,7 @@ fi
 purge_candidates() {
   local p sub d c a u g
   [ -d /etc/weaver ] && candidate /etc/weaver
-  for p in "${SUDO_RULES[@]}" "${LDSO_CONFS[@]}" "${ADMIN_UNITS_TAKEN[@]}"; do candidate "$p"; done
+  for p in "${SUDO_RULES[@]}" "${LDSO_CONFS[@]}" "${ADMIN_UNITS_TAKEN[@]}" "${CONNECTOR_PATHS[@]}"; do candidate "$p"; done
   for p in "${!PREFIXES[@]}"; do
     for sub in bin lib deploy python-spu; do [ -d "$p/$sub" ] && candidate "$p/$sub"; done
     for sub in "$p"/backup-* "$p"/lib.backup-*; do [ -d "$sub" ] && candidate "$sub"; done
@@ -1967,7 +2005,7 @@ say "units"
 LEGACY_HELD=0
 for u in $(printf '%s\n' "${!HELD_UNIT[@]}" | sort); do
   case $u in
-    weaver-web-gate-con@*)
+    weaver-web-gate-con@* | weaver-web-admin-con@*)
       if systemctl disable --now "$u" 2>/dev/null; then plan "disabled and stopped $u"
       else plan "$u: not disabled: systemctl refused; disable and stop it, then rerun the purge"; PURGE_FAILED=1
       fi ;;
@@ -2088,6 +2126,9 @@ say "accounts"
 # are gone (#687), before the accounts they name go. A reload refused stops
 # the purge here, the record kept and every account standing, and the rerun
 # reads them again before any account goes.
+for u in $CONNECTOR_UNITS; do
+  ! grep -qxF -- "path $ADMIN_UNIT_DIR/$u" "$PURGE_ACTED" || ADMIN_LISTED+=("$u")
+done
 if [ ${#ADMIN_LISTED[@]} -gt 0 ] && admin_systemd; then
   if systemctl daemon-reload; then plan "systemd read its units again, ${ADMIN_LISTED[*]} among them no longer"
   else die "systemctl daemon-reload was refused (above), so no account is removed: systemd must forget ${ADMIN_LISTED[*]} before the accounts they name go. Root's record is kept at $RECORD_PARENT/$RECORD_DIR_NAME/$COPY_SUM. Run systemctl daemon-reload, then rerun the purge"
@@ -2158,7 +2199,7 @@ say "what remains"
 for p in "${PURGED_PREFIXES[@]}"; do [ -d "$p" ] && find "$p" -maxdepth 1 -mindepth 1 -printf '   %p\n'; done
 getent passwd | awk -F: '$1 ~ /^weaver-/ {print "   account still present: "$1}'
 # shellcheck disable=SC2086
-systemctl list-units 'weaver-worker@*' 'weaver-web-gate-con@*' $ADMIN_UNITS --all --no-legend 2>/dev/null | sed 's/^/   unit still present: /' || true
+systemctl list-units 'weaver-worker@*' 'weaver-web-gate-con@*' 'weaver-web-admin-con@*' $ADMIN_UNITS --all --no-legend 2>/dev/null | sed 's/^/   unit still present: /' || true
 # **The SELinux module stays loaded** (deploy/selinux.sh): a program of ours
 # that still runs, a connector of Weaver Web's among them, would be left with
 # no valid domain, which Fedora's own enforced policy then blocks. It blocks

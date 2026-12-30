@@ -2052,7 +2052,7 @@ is laid with no loop (the operator's ruling of 2026-12-08), so it has no gate-co
 the operator installs its first loop from the console. **That reading is open**, and
 this contract binds the asks alone.
 
-**Admin starts no unit.** Gate-con's units are laid by Weaver Web's install: a `.path`
+**Admin starts no unit.** Gate-con's units are laid by the stack's install: a `.path`
 unit watching the config with `PathExists=` starts gate-con's service when the config
 appears (the planning seat's decision of 2026-11-30, its activation named 2026-12-01, and
 section 9). So the connectors still start under the operator's provisioning and never
