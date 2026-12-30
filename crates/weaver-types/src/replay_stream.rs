@@ -63,14 +63,31 @@ pub struct EnterReplay {
 }
 
 /// **Where a replay stands**, `show`'s member `replay` while its run stands:
-/// the turns to feed, the turns fed whole, and the outcome once there is one.
+/// the second trace's own session, by which a sender that lost the answer
+/// finds its replay; the source; the turns to feed, the turns fed whole, and
+/// the outcome once there is one.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
 pub struct ReplayStanding {
+    pub session: String,
     pub source: ReplaySource,
     pub turns: u64,
     pub done: u64,
     pub outcome: Option<ReplayEnd>,
+}
+
+impl ReplayStanding {
+    /// A replay that stands and has fed nothing yet, under the session that
+    /// its run entered with.
+    pub fn begun(session: &str, named: &EnterReplay) -> ReplayStanding {
+        ReplayStanding {
+            session: session.to_owned(),
+            source: named.source.clone(),
+            turns: named.turns,
+            done: 0,
+            outcome: None,
+        }
+    }
 }
 
 /// How a replay ended. `divergence` and `reason` are the second trace's own

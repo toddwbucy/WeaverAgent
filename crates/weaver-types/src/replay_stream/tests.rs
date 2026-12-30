@@ -249,3 +249,33 @@ fn the_first_difference_is_the_inputs_then_the_draws() {
     );
     assert_eq!(at((&[1], &[1]), (&[3], &[3])), None);
 }
+
+/// **`show` names the second trace's session and its source apart**
+/// (`weaver-admin-operator-contract` section 8.21): a sender whose connection
+/// closed finds its replay by the first.
+///
+/// Perturbation: name the source's session as the replay's own.
+#[test]
+fn a_standing_replay_spells_its_own_session_beside_its_source() {
+    let standing = ReplayStanding::begun(
+        "s-a1.replay-1",
+        &EnterReplay {
+            source: ReplaySource {
+                session: "s-a1".into(),
+                run: "r-source".into(),
+                through: 3,
+            },
+            turns: 2,
+            bytes: 9,
+            sha256: "ab".repeat(32),
+        },
+    );
+    assert_eq!(
+        serde_json::to_value(&standing).unwrap(),
+        serde_json::json!({
+            "session": "s-a1.replay-1",
+            "source": {"session": "s-a1", "run": "r-source", "through": 3},
+            "turns": 2, "done": 0, "outcome": null,
+        })
+    );
+}
