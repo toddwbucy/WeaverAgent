@@ -947,6 +947,17 @@ restored the same way, without the install. The manifest is root's; the one way 
 verb, and removing the manifest makes every published save point unloadable until a
 restore names one again.
 
+**Going back to an earlier build of the stack.** The first line of a save point says
+which version of the format it is, as `"weaver-save-point"`. An earlier build refuses to
+load an agent whose latest save point is of a version it does not know. So after the
+first save by a build that writes a new version, going back means going back to a save
+point from before the update, and what the agent did since then is not in it. Unload the
+agent, name that save point with `restore` while the new build still stands, then put the
+earlier build back. `update-stack.sh` refuses, before it moves a file, to install a build
+that does not read an agent's latest save point. Where its own verify fails, it names the
+save point from before the update by itself. A build from before 2026-12-30 has no such
+look: it meets the save point at the load of its verify, and puts back what stood.
+
 **`restore` reads one line, `{"save_point":"<name>"}`**, the name the published file
 carries or its digest, at most 255 bytes, within 30 seconds (`weaver-admin-Spec` section
 2). Anything else, nothing included, refuses `restore_unnamed` before any lock is taken.
