@@ -3,7 +3,7 @@
 use super::*;
 use crate::channel::DecodeReply;
 use crate::engine::TurnError;
-use crate::replay::ReplaySeat;
+use crate::replay::{Cut, ReplaySeat};
 use weaver_trace::{Kind, Payload, StopReason, Subsystem, TurnClose};
 use weaver_types::{TokenAnswer, TokenDirective, TurnKey};
 
@@ -806,37 +806,12 @@ impl ReplayPorts<'_, '_> {
                     });
                 }
                 DecodeReply::Answer(TokenAnswer::Fault(report)) => {
-                    // Bound best-effort fault accounting before touching a
-                    // possibly blocked sink. Keep an earlier interval intact.
                     // The ReFeed has ended: a Stop landing during the record
                     // must not send a Cancel to it.
-                    let control = self.management.replay.as_mut().unwrap();
-                    control.active = false;
-                    let earlier = control.failure_deadline.is_some();
-                    control.failure_deadline.get_or_insert_with(|| {
-                        shared_deadline(Instant::now()).expect("representable cleanup bound")
-                    });
-                    let raw = serde_json::to_string(&report)
-                        .ok()
-                        .and_then(|text| weaver_trace::raw_payload(&text))
-                        .ok_or(TurnError::ChannelLost)?;
-                    self.event(
-                        Kind::Fault,
-                        Subsystem::SpuDecoder,
-                        Some(turn),
-                        Some(Payload::Fault(raw)),
-                    )?;
-                    let control = self.management.replay.as_mut().unwrap();
-                    if control.cancel_sent {
-                        return Err(TurnError::ChannelLost);
-                    }
+                    self.management.replay.as_mut().unwrap().active = false;
+                    self.faulted(Some(turn), &report)?;
                     // An uninterrupted fault ends the pass, not the run: the
-                    // bracket closes stopped and the run stands for Leave. The
-                    // bound covered only this fault's record.
-                    control.decode_busy = false;
-                    if !earlier {
-                        control.failure_deadline = None;
-                    }
+                    // bracket closes stopped and the run stands for Leave.
                     return Err(TurnError::Faulted {
                         turn: turn.clone(),
                         report,
@@ -879,6 +854,42 @@ impl ReplayPorts<'_, '_> {
         } else {
             Err(TurnError::ChannelLost)
         }
+    }
+
+    /// The engine's fault recorded, in the turn where one is open. A fault that
+    /// a sent Cancel met is the protocol's failure and not the pass's end.
+    fn faulted(
+        &mut self,
+        turn: Option<&TurnKey>,
+        report: &weaver_types::FaultReport,
+    ) -> Result<(), TurnError> {
+        // Bound best-effort fault accounting before touching a possibly
+        // blocked sink. Keep an earlier interval intact.
+        let control = self.management.replay.as_mut().unwrap();
+        let earlier = control.failure_deadline.is_some();
+        control.failure_deadline.get_or_insert_with(|| {
+            shared_deadline(Instant::now()).expect("representable cleanup bound")
+        });
+        let raw = serde_json::to_string(report)
+            .ok()
+            .and_then(|text| weaver_trace::raw_payload(&text))
+            .ok_or(TurnError::ChannelLost)?;
+        self.event(
+            Kind::Fault,
+            Subsystem::SpuDecoder,
+            turn,
+            Some(Payload::Fault(raw)),
+        )?;
+        let control = self.management.replay.as_mut().unwrap();
+        if control.cancel_sent {
+            return Err(TurnError::ChannelLost);
+        }
+        // The bound covered only this fault's record.
+        control.decode_busy = false;
+        if !earlier {
+            control.failure_deadline = None;
+        }
+        Ok(())
     }
 
     fn refusal(
@@ -1084,12 +1095,12 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
         result
     }
 
-    fn flush(&mut self, keep: u64) -> Result<Option<(u64, u64)>, TurnError> {
+    fn flush(&mut self, keep: u64) -> Result<Cut, TurnError> {
         if !self.send(&TokenDirective::Flush { keep, scale: None })? {
-            return Ok(None);
+            return Ok(Cut::Ended);
         }
         let Some(reply) = self.receive()? else {
-            return Ok(None);
+            return Ok(Cut::Ended);
         };
         self.management.replay.as_mut().unwrap().decode_busy = false;
         match reply {
@@ -1109,7 +1120,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
                         scale,
                     })),
                 )?;
-                Ok(Some((resident_before, resident_after)))
+                Ok(Cut::Made(resident_before, resident_after))
             }
             DecodeReply::Refusal(refusal) => {
                 self.refusal(
@@ -1117,22 +1128,29 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
                     refusal,
                     None,
                 )?;
-                Ok(None)
+                Ok(Cut::Ended)
+            }
+            // The pass ends as it does at a re-feed's fault, and the run
+            // stands for Leave.
+            DecodeReply::Answer(TokenAnswer::Fault(report)) => {
+                let turn = self.management.replay.as_ref().unwrap().turn.clone();
+                self.faulted(turn.as_ref(), &report)?;
+                Ok(Cut::Faulted)
             }
             _ => Err(TurnError::ChannelLost),
         }
     }
 
-    fn elide(&mut self, from: u64, to: u64) -> Result<Option<(u64, u64)>, TurnError> {
+    fn elide(&mut self, from: u64, to: u64) -> Result<Cut, TurnError> {
         if !self.send(&TokenDirective::Elide {
             from,
             to,
             scale: None,
         })? {
-            return Ok(None);
+            return Ok(Cut::Ended);
         }
         let Some(reply) = self.receive()? else {
-            return Ok(None);
+            return Ok(Cut::Ended);
         };
         self.management.replay.as_mut().unwrap().decode_busy = false;
         match reply {
@@ -1153,7 +1171,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
                         scale,
                     })),
                 )?;
-                Ok(Some((resident_before, resident_after)))
+                Ok(Cut::Made(resident_before, resident_after))
             }
             DecodeReply::Refusal(refusal) => {
                 self.refusal(
@@ -1165,7 +1183,14 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
                     refusal,
                     None,
                 )?;
-                Ok(None)
+                Ok(Cut::Ended)
+            }
+            // The pass ends as it does at a re-feed's fault, and the run
+            // stands for Leave.
+            DecodeReply::Answer(TokenAnswer::Fault(report)) => {
+                let turn = self.management.replay.as_ref().unwrap().turn.clone();
+                self.faulted(turn.as_ref(), &report)?;
+                Ok(Cut::Faulted)
             }
             _ => Err(TurnError::ChannelLost),
         }

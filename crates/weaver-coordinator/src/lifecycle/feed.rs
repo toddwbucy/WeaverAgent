@@ -12,7 +12,7 @@
 use super::*;
 use crate::channel::DecodeReply;
 use crate::engine::TurnError;
-use crate::replay::ReplaySeat;
+use crate::replay::{Cut, ReplaySeat};
 use crate::state::{Recalled, ReplayAnswer};
 use serde_json::value::RawValue;
 use weaver_types::replay_stream::{
@@ -566,7 +566,7 @@ impl ReplaySeat for Feeding<'_> {
         Ok((!self.interrupted()).then_some(generation))
     }
 
-    fn flush(&mut self, keep: u64) -> Result<Option<(u64, u64)>, TurnError> {
+    fn flush(&mut self, keep: u64) -> Result<Cut, TurnError> {
         match self.cut(&TokenDirective::Flush { keep, scale: None })? {
             DecodeReply::Answer(TokenAnswer::Flushed {
                 resident_before,
@@ -574,19 +574,21 @@ impl ReplaySeat for Feeding<'_> {
                 scale,
             }) => {
                 self.contexts.cut(scale, resident_after);
-                Ok(Some((resident_before, resident_after)))
+                Ok(Cut::Made(resident_before, resident_after))
             }
             DecodeReply::Refusal(refusal) => {
                 let asked = weaver_types::TokenAsk::Flush { keep, scale: None };
-                self.refused(asked, refusal).map(|()| None)
+                self.refused(asked, refusal).map(|()| Cut::Ended)
             }
             // The walk ends as it does at a refusal, with no close.
-            DecodeReply::Answer(TokenAnswer::Fault(report)) => self.faulted(&report).map(|()| None),
+            DecodeReply::Answer(TokenAnswer::Fault(report)) => {
+                self.faulted(&report).map(|()| Cut::Faulted)
+            }
             _ => Err(TurnError::ChannelLost),
         }
     }
 
-    fn elide(&mut self, from: u64, to: u64) -> Result<Option<(u64, u64)>, TurnError> {
+    fn elide(&mut self, from: u64, to: u64) -> Result<Cut, TurnError> {
         match self.cut(&TokenDirective::Elide {
             from,
             to,
@@ -598,7 +600,7 @@ impl ReplaySeat for Feeding<'_> {
                 scale,
             }) => {
                 self.contexts.cut(scale, resident_after);
-                Ok(Some((resident_before, resident_after)))
+                Ok(Cut::Made(resident_before, resident_after))
             }
             DecodeReply::Refusal(refusal) => {
                 let asked = weaver_types::TokenAsk::Elide {
@@ -606,10 +608,12 @@ impl ReplaySeat for Feeding<'_> {
                     to,
                     scale: None,
                 };
-                self.refused(asked, refusal).map(|()| None)
+                self.refused(asked, refusal).map(|()| Cut::Ended)
             }
             // The walk ends as it does at a refusal, with no close.
-            DecodeReply::Answer(TokenAnswer::Fault(report)) => self.faulted(&report).map(|()| None),
+            DecodeReply::Answer(TokenAnswer::Fault(report)) => {
+                self.faulted(&report).map(|()| Cut::Faulted)
+            }
             _ => Err(TurnError::ChannelLost),
         }
     }
