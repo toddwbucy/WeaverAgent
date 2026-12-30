@@ -271,6 +271,7 @@ pub struct SpuInstruction {
 }
 
 pub struct ClassifyInstruction {
+    pub max_tokens: Option<u64>,
     pub model_binding: ModelBinding,
 }
 
@@ -445,27 +446,29 @@ compiled in and not carried on the wire, so a name the binary froze is ignored
 where it appears, and the record still reports the effective value whichever
 side set it. That is what keeps a deployment's lock a lock rather than a default.
 
-**The SPU's fields arrive as one section, and the gate's already did.** Charter
-section 2.1 rules that an organ's fields are named together and cross together,
-and `spu-instruction` is that rule's first application: one declaration admin
-validates, the harness carries uninterpreted but for the six sampling defaults
-its loop takes, and the SPU consumes.
-**`decoder` names a role rather than a slot, and `classify` is the second
-role, arriving 2026-08-19 with the act that builds it.** The organ's
-chartered domain is
-every semantic operation in the text modality, per `weaver-spu-PRD` section 8,
-and the decode role is the one whose seam stood first,
-`weaver-coordinator-spu-decode-contract`, so each key names something built, with a
-reader today. The `classify` subsection carries the model binding at the
-smaller size and is optional by presence, per `weaver-spu-PRD` section 15.3:
-its absence is the operator declaring the agent runs no classifier, a
-declaration rather than a default, so the no-defaulting rule below is
-untouched by it. An embedder key arrives in the act that builds an embedder, named
-here as absent rather than carried empty, which is the near side of apex
-section 9. The no-defaulting argument below survives the nesting untouched:
-every field of a present section is required, absence of a required field
-refuses the load, and the depth
-at which a field sits changes nothing about what its absence means.
+**The SPU's fields arrive as one section, and the gate's already did.** Charter section
+2.1 rules that an organ's fields are named together and cross together, and
+`spu-instruction` is that rule's first application: one declaration admin validates, the
+harness carries uninterpreted but for the six sampling defaults its loop takes, and the
+SPU consumes. **`decoder` names a role rather than a slot, and `classify` is the second
+role, arriving 2026-08-19 with the act that builds it.** The organ's chartered domain is
+every semantic operation in the text modality, per `weaver-spu-PRD` section 8, and the
+decode role is the one whose seam stood first, `weaver-coordinator-spu-decode-contract`,
+so each key names something built, with a reader today. The `classify` subsection
+carries the model binding at the smaller size and is optional by presence, per
+`weaver-spu-PRD` section 15.3: its absence is the operator declaring the agent runs no
+classifier, a declaration rather than a default, so the no-defaulting rule below is
+untouched by it. **`max-tokens` in that subsection is the longest text the classifier
+takes, in the model's own tokens** (the operator's approval of 2026-12-30): the
+classifier's room on its card is judged by it (`weaver-spu-Spec` section 11), and
+absent, the model's own limit counts. A 0, a negative or a fractional number refuses
+`BadValue`. Whether the model reaches so far is judged at the load, which reads the
+model. An embedder key arrives in the act that builds an embedder, named here as absent
+rather than carried empty, which is the near side of apex section 9. The no-defaulting
+argument below survives the nesting untouched: every field of a present section is
+required but those that the shape marks optional, absence of a required field refuses
+the load, and the depth at which a field sits changes nothing about what its absence
+means.
 
 **The identity is state, and no declaration carries it**, on the operator's rulings of
 2026-10-06 (#1) and 2026-12-02. The operator enters the prompt through admin's
@@ -4481,30 +4484,26 @@ pub enum LabelRefusal {
 }
 ```
 
-**The cases are the contract's, spelled once.** `Classify` carries the
-content and the turn identity as the floor's satellite type, optional
-because apex invariant 5.3 is conditional on an existing turn: the loop
-that classifies between turns, composing its re-entry before any turn
-opens, belongs to none and carries none, and a classify within a turn
-carries the key. The classifier echoes the turn identity back on `Scored`
-exactly as it arrived, absence included, and the equality is the decoded
-value's: the satellite type compares by its string, the wire spelling
-being serde's, which is the level the contract's echo is checked at.
-`Ready` is the readiness emission, `NotAdmitted` its typed failure
-traveling in the enter aggregate, and `NotReady` refuses a directive that
-arrived before either, per the contract's ordering. `Oversized` names the
-artifact's own bound the way the decode seam's overflow names the
-session's, both counts denominated in the artifact's own tokens, the
-tokenizer's count of the content against the bound the artifact resolved,
-one unit stated once. `MalformedContent` is a frame the process could
-decode as a directive and not serve. `Fault` rides the answer set the way
-the token trio carries it, one `fault-report` definition with a further
-carriage. Every label of the artifact's head crosses in `Scored` with
-none elided and none beyond, per the contract's completeness guarantee,
-so the vector is the head and its order is the head's own. A score is a
-finite JSON number, one per label, `NaN` and either infinity excluded: the
-wire cannot carry what JSON cannot spell, and a scorer producing one has
-faulted rather than answered.
+**The cases are the contract's, spelled once.** `Classify` carries the content and the
+turn identity as the floor's satellite type, optional because apex invariant 5.3 is
+conditional on an existing turn: the loop that classifies between turns, composing its
+re-entry before any turn opens, belongs to none and carries none, and a classify within
+a turn carries the key. The classifier echoes the turn identity back on `Scored` exactly
+as it arrived, absence included, and the equality is the decoded value's: the satellite
+type compares by its string, the wire spelling being serde's, which is the level the
+contract's echo is checked at. `Ready` is the readiness emission, `NotAdmitted` its
+typed failure traveling in the enter aggregate, and `NotReady` refuses a directive that
+arrived before either, per the contract's ordering. `Oversized` names the load's bound
+the way the decode seam's overflow names the session's, both counts denominated in the
+artifact's own tokens, the tokenizer's count of the content against the bound of this
+load, the declaration's `max-tokens` or else the artifact's own, one unit stated once.
+`MalformedContent` is a frame the process could decode as a directive and not serve.
+`Fault` rides the answer set the way the token trio carries it, one `fault-report`
+definition with a further carriage. Every label of the artifact's head crosses in
+`Scored` with none elided and none beyond, per the contract's completeness guarantee, so
+the vector is the head and its order is the head's own. A score is a finite JSON number,
+one per label, `NaN` and either infinity excluded: the wire cannot carry what JSON
+cannot spell, and a scorer producing one has faulted rather than answered.
 
 **Tagged the way 4.4 tags, and JSON without a deferral.** `LabelDirective`
 and `LabelRefusal` are internally tagged, their value-carrying cases plain

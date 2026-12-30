@@ -123,7 +123,8 @@ every label the artifact's head defines, each with its score, and the trace
 context echoed back. There is no session and no accumulation: the exchange
 is stateless, each ask independent of every earlier one, and two identical
 asks answer identically within one admission. A content exceeding the
-artifact's own bound is refused typed with the bound named. The label set is
+load's bound is refused typed with the bound named. The bound is the declaration's
+`max-tokens` where it has one, and the artifact's own otherwise. The label set is
 the artifact's and never the ask's: an ask carries content alone, per
 `weaver-spu-PRD` section 15.4.
 
@@ -167,7 +168,7 @@ interleaves an exchange.
 
 ## 4. What each party supplies and guarantees
 
-**The harness supplies** content within the artifact's bound, the turn's
+**The harness supplies** content within the load's bound, the turn's
 trace context on every ask, and nothing else: no label set, no threshold, no
 statement of purpose, per the prohibition below.
 
@@ -255,7 +256,7 @@ How each check is implemented is Spec work. What must be checkable:
   and an invented label the perturbations that must fail. A count alone
   cannot check this, because a duplicate hides a missing label behind a
   matching total.
-- The bound refuses typed: a content past the artifact's bound answers the
+- The bound refuses typed: a content past the load's bound answers the
   refusal naming the bound, and the seam keeps serving after it.
 - Readiness gates service: a classify before the readiness emission is
   refused as not ready, never answered late.
