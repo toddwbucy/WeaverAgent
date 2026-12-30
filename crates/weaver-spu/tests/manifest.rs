@@ -72,6 +72,8 @@ const TABLE: &[(&str, &[&str], &[&str])] = &[
             "WEAVER_ARTIFACT_SMOLLM2",
         ],
     ),
+    // The classifier's memory, counted on the processor over random weights.
+    ("classifier_room.rs", &["cuda"], &[]),
     (
         "native_loaded.rs",
         &["cuda"],
