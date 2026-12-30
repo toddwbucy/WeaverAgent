@@ -1514,8 +1514,8 @@ past the containment bound to deliver the answer of a call that ran**: where the
 takes no answer by then, this crate writes one `bounded_nondelivery` line to standard
 error, naming the exchange and what was undelivered, and exits as failed. A call
 refused before its clock starts holds no such bound, and its answer waits for the
-channel. Once a shell-con call's clock has started, its answer holds the bound even where
-nothing was sent to shell-con.
+channel. Once a shell-con call's clock has started, its answer holds the call's deadline,
+the clock and 40 seconds (section 8.2), even where nothing was sent to shell-con.
 
 **The shell starts in the uid's home with `HOME`, `PATH` and `TMPDIR` and no other variable.**
 This crate runs with the agent's environment, per `weaver-coordinator-Spec` section 2.2
