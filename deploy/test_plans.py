@@ -16820,7 +16820,7 @@ class SelinuxRecordTests(unittest.TestCase):
         self.log.write_text(self.OTHERS + "\n")
         self.calls.write_text("")
         tools = {
-            "semodule": 'case $1 in -l) /bin/cat "$AT/modules" ;; -DB) [ ! -e "$AT/no-db" ] || { echo "no policy" >&2; exit 1; } ;; esac',
+            "semodule": 'case $1 in -l) /bin/cat "$AT/modules" ;; -DB) [ -e "$AT/state.json" ] && echo "state stands" >> "$AT/calls"; [ ! -e "$AT/no-db" ] || { echo "no policy" >&2; exit 1; } ;; esac',
             "auditctl": 'case $1 in -s) echo "enabled 1"; echo "lost $(/bin/cat "$AT/lost")" ;; '
                         '-m) [ -e "$AT/no-log" ] || echo "type=USER msg=audit(1.1:1): pid=1 uid=0 msg=\'text=$2 exe=x\'" >> "$AT/audit.log" ;; esac',
             "ausearch": '/bin/cat "$AT/audit.log"',
@@ -16864,12 +16864,16 @@ class SelinuxRecordTests(unittest.TestCase):
         beginning, or count no refusal as real."""
         self.write(self.AVC.replace("{ write }", "{ unlink }"))
         self.assertEqual(self.ask("start")[0], 0)
-        self.write(self.AVC, self.AVC.replace("{ write }", "{ write add_name }"), self.OTHERS, self.REFUSED, self.ERR)
+        # auditd's own names after a \x1d, and an event's other lines where
+        # system calls are audited.
+        named = self.OTHERS + "\x1dAUID=\"unset\""
+        call = "type=SYSCALL msg=audit(1798586902.842:6375): arch=c000003e subj=system_u:system_r:weaver_admin_t:s0"
+        self.write(self.AVC, self.AVC.replace("{ write }", "{ write add_name }"), named, self.REFUSED, call, self.ERR)
         code, said = self.ask("stop", str(self.at / "run-1"))
         self.assertEqual(code, 0, said)
         self.assertIn("5 records, 3 kinds of ours, 1 of ours really refused", said)
-        self.assertEqual((self.at / "run-1" / "records.raw").read_text().splitlines(),
-                         [self.AVC, self.AVC.replace("{ write }", "{ write add_name }"), self.OTHERS, self.REFUSED,
+        self.assertEqual((self.at / "run-1" / "records.raw").read_text().removesuffix("\n").split("\n"),
+                         [self.AVC, self.AVC.replace("{ write }", "{ write add_name }"), named, self.REFUSED, call,
                           self.ERR])
         listed = [l for l in (self.at / "run-1" / "list.txt").read_text().splitlines() if not l.startswith("#")]
         self.assertEqual([l.split() for l in listed[:2]],
@@ -16877,19 +16881,24 @@ class SelinuxRecordTests(unittest.TestCase):
                           ["weaver_admin_t", "weaver_state_t", "process2", "nnp_transition:1", "[weaver-admin]"]])
         self.assertEqual(listed[2:], [f"other: {self.ERR}"])
         self.assertEqual(self.rules(), ["semodule -DB", "semodule -B"])
+        # A start that is cut there is one that stop knows of.
+        self.assertIn("state stands", self.calls.read_text())
         self.assertFalse(self.state.exists())
 
     def test_a_record_that_is_not_whole_says_so(self):
-        """**A first mark that is gone, and records the kernel lost, each make
-        the list say that it is not whole**, and the machine gets its rules
+        """**A first mark that is gone, records the kernel lost, and an auditd
+        that was started again between the marks each make the list say that it is not whole**, and the machine gets its rules
         back. Perturbations: drop either look."""
-        for case, words in (("turned", "the first mark is no longer in the audit log"), ("lost", "the kernel lost 7 records")):
+        for case, words in (("turned", "the first mark is no longer in the audit log"), ("lost", "the kernel lost 7 records"),
+                            ("restarted", "auditd was stopped or started between the marks")):
             with self.subTest(case):
                 self.assertEqual(self.ask("start")[0], 0)
                 if case == "turned":
                     self.log.write_text(self.AVC + "\n")
-                else:
+                elif case == "lost":
                     (self.at / "lost").write_text("7")
+                else:
+                    self.write("type=DAEMON_START msg=audit(1798586903.1:9): op=start ver=4.1 res=success")
                 code, said = self.ask("stop", str(self.at / f"run-{case}"))
                 self.assertEqual(code, 1, said)
                 self.assertIn(f"NOT WHOLE: {words}", said)
@@ -16970,6 +16979,9 @@ class SelinuxRecordTests(unittest.TestCase):
                 (16, "/opt/weaver-web/bin/admin-con", 905, "weaver_pairing_t"), (17, "/usr/bin/x", 903, "unconfined_t")]
         with unittest.mock.patch.object(self.record.pwd, "getpwall", lambda: accounts):
             (self.at / "proc").mkdir()
+            code, said = self.ask("check")
+            self.assertEqual(code, 2, said)
+            self.assertIn("no process of ours runs here", said)
             code, said = self.ask("check", "a")
             self.assertEqual(code, 2, said)
             self.assertIn("the agent a is not loaded here", said)
@@ -16991,6 +17003,7 @@ class SelinuxRecordTests(unittest.TestCase):
         """**`check` asks restorecon and lets it change nothing.**
         Perturbation: drop `-n`, or the count of its lines."""
         (self.at / "proc").mkdir()
+        self.process(10, "/opt/weaver/bin/weaver-admin-service", 904, "weaver_service_t")
         (self.at / "wrong-labels").write_text("Would relabel /opt/weaver/bin/worker from a to b\n")
         with unittest.mock.patch.object(self.record, "labelled_paths", lambda: ["/opt/weaver/bin"]):
             code, said = self.ask("check")
@@ -17080,6 +17093,16 @@ class SelinuxModuleTests(unittest.TestCase):
         paths = [p for p, _ in self.fc()]
         for name in members.split() + ["busybox"]:
             self.assertIn(f"/opt/weaver/bin/{name}", paths)
+
+    def test_every_domain_has_systemds_role(self):
+        """**A domain with no role is refused at its start, permissive or not**:
+        each of ours is in `system_r`, by the macro for what systemd starts or
+        by a line of its own. Perturbation: drop sudo's `role` line."""
+        te = self.te()
+        held = set(re.findall(r"^init_daemon_domain\((\w+),", te, re.M))
+        for listed in re.findall(r"^role system_r types ([^;]+);", te, re.M):
+            held |= set(listed.strip("{ }").split())
+        self.assertEqual(held, set(re.findall(r"^permissive (\w+);", te, re.M)))
 
     def test_the_service_reaches_admin_through_sudo_alone(self):
         """**The service starts sudo in sudo's domain, and has no start of admin

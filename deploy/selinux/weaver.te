@@ -17,7 +17,8 @@ gen_require(`
 
 ########################################
 # The domains and their programs (section 12.1). The three that systemd starts
-# take its macros, and systemd starts each under NoNewPrivileges=yes.
+# take its macros. It starts the two connectors under NoNewPrivileges=yes, and
+# the admin service without it, which starts sudo.
 
 type weaver_service_t;
 type weaver_service_exec_t;

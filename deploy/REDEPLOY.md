@@ -889,7 +889,17 @@ sudo python3 -I /opt/weaver/deploy/selinux-record.py stop <new folder>
 
 `start` changes the machine: Fedora's rules that keep some refusals out of the record are
 off until `stop`, and a reboot does not turn them on again. After a reboot run `stop` all
-the same. A list that says `NOT WHOLE` is not used: the trial runs again.
+the same. A list that says `NOT WHOLE` is not used: the trial runs again. Nobody runs
+`semodule -B` meanwhile, which turns those rules on unseen.
+
+**First set auditd so that it survives a full disk.** Fedora's own setting suspends it
+for good. In `/etc/audit/auditd.conf`, with the spaces, since auditd does not start on a
+line without them:
+
+```text
+admin_space_left_action = rotate
+disk_full_action = rotate
+```
 
 ## 6. The hypervisor, where it differs
 

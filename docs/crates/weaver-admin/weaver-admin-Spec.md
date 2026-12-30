@@ -7143,18 +7143,21 @@ never in normal use. It stands in the deployed copy. No program of ours runs it.
 `check` reads each process that runs a program of ours or belongs to an agent's account.
 A start that fell back into its parent's domain is seen there. It then asks `restorecon`,
 which changes nothing here, for each name with a label other than the module's. An agent
-named to it must be loaded, so that an empty look is no pass.
+named to it must be loaded, and a machine where no process of ours runs gets no answer,
+so that an empty look is no pass.
 
 **The record.** A permissive domain records each kind of refusal once, and Fedora keeps
 some out of the record altogether. `start` turns those rules of Fedora's off, which loads
-the policy anew and lets each kind be recorded again. `stop` turns them on again,
-whatever else it finds. It writes the records and a list with one line for each kind that
+the policy anew and lets each kind be recorded again. `stop` turns them on again, where
+no record is open or our module is gone too. Only a folder that it cannot make keeps the
+record open, for another try. It writes the records and a list with one line for each kind that
 touches a type of ours.
 
 **A list that is not whole says so.** `start` and `stop` each write a mark into the audit
 log. `start` refuses where the mark does not arrive, since the log is then stopped or
-full. `stop` marks its list where either mark is missing or the kernel counts lost
-records.
+full. `stop` marks its list where either mark is missing, where auditd was stopped or
+started between them, or where the kernel counts lost records. **It does not see a policy
+that someone else rebuilds meanwhile** (`semodule -B`), so nobody does that in a trial.
 
 **An audit log must go on where its disk is full.** Fedora's auditd suspends itself then
 and does not wake up. An image sets `admin_space_left_action` and `disk_full_action` in

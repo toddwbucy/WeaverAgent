@@ -21,7 +21,8 @@ agent, for a trial and never in normal use:
 log. A mark that is not found there says that the log is stopped, full or has
 been turned over, and a kernel that counts lost records says the rest.
 
-Exit status: 0 right, 1 something is wrong or missing, 2 nothing was done.
+Exit status: 0 right, 1 something is wrong or a list is not whole, 2 no answer: the
+words say why, and what was done.
 """
 
 import collections
@@ -43,7 +44,9 @@ CONFIG_ROOTS = Path("/etc/weaver/admin")
 STATE = Path("/run/weaver-selinux-record.json")
 MODULE = "weaver"
 MARK = "weaver-selinux-record"
-KINDS = "AVC,USER_AVC,SELINUX_ERR,USER"
+KINDS = ("AVC", "USER_AVC", "SELINUX_ERR")
+# Beside those: the marks, and auditd's own start and end.
+READ = ",".join((*KINDS, "USER", "DAEMON_START", "DAEMON_END"))
 MARK_WAIT_S = 5.0
 
 # Each program of ours and the domains it may run in, the first the one that its
@@ -70,7 +73,7 @@ BENEATH = ("weaver_loop_t", "weaver_shell_t", "weaver_runner_t", "weaver_spu_t")
 
 
 class Refused(Exception):
-    """Nothing was done, and the words say why."""
+    """There is no answer, and the words say why."""
 
 
 def run(*argv):
@@ -155,6 +158,8 @@ def check(agent=None):
         print(f"{'WRONG' if why else 'ok':6} {pid:>8} {domain:22} {program}{'  ' + why if why else ''}")
     if agent is not None and "/opt/weaver/bin/worker" not in names:
         raise Refused(f"the agent {agent} is not loaded here, so its processes were not looked at")
+    if not looked:
+        raise Refused("no process of ours runs here, so none was looked at")
     left = []
     for path in labelled_paths():
         left += must("restorecon", "-R", "-n", "-v", "--", path).splitlines()
@@ -177,7 +182,9 @@ def lost():
 
 def records():
     # Where nothing matches, ausearch prints nothing and fails.
-    return run("ausearch", "--input-logs", "--raw", "-m", KINDS).stdout.splitlines()
+    # A line may hold a \x1d, where auditd names the numbers of a record, and
+    # splitlines() would cut it there.
+    return run("ausearch", "--input-logs", "--raw", "-m", READ).stdout.removesuffix("\n").split("\n")
 
 
 def mark(name):
@@ -217,6 +224,12 @@ def start():
     return 0
 
 
+def refusals(lines):
+    """The records of a refusal. ausearch gives an event whole, so where system
+    calls are audited each comes with a SYSCALL and other lines."""
+    return [line for line in lines if line.startswith(tuple(f"type={kind} " for kind in KINDS))]
+
+
 def kinds(lines):
     """The lines of a list: each kind that touches a type of ours, with its
     rights, their counts and one program that asked. Then the refusals that
@@ -225,7 +238,7 @@ def kinds(lines):
     by, other = {}, []
     real = 0
     for line in lines:
-        if line.startswith("type=USER ") or "weaver_" not in line:
+        if "weaver_" not in line:
             continue
         rights = re.search(r"\{ ([^}]*) \}", line)
         ends = [re.search(rf"\b{k}=\S+?:\S+?:(\w+)", line) for k in ("scontext", "tcontext")]
@@ -278,10 +291,13 @@ def stop(folder):
         missing.append(f"the kernel lost {more} records")
     first, last = at[opened["mark"]], at[ended]
     between = lines[(first + 1 if first is not None else 0):last]
-    listed, real = kinds(between)
+    if any(line.startswith(("type=DAEMON_START ", "type=DAEMON_END ")) for line in between):
+        missing.append("auditd was stopped or started between the marks")
+    of_refusals = refusals(between)
+    listed, real = kinds(of_refusals)
     policy = run("rpm", "-q", "selinux-policy").stdout.strip() or "unknown"
     head = [f"# {time.strftime('%Y-%m-%d %H:%M UTC', time.gmtime())}, policy {policy}",
-            f"# {len(between)} records, {len(listed)} kinds of ours, {real} of ours really refused"]
+            f"# {len(of_refusals)} records, {len(listed)} kinds of ours, {real} of ours really refused"]
     head += [f"# NOT WHOLE: {why}" for why in missing]
     for name, body in (("records.raw", between), ("list.txt", head + listed)):
         with open(folder / name, "x") as f:

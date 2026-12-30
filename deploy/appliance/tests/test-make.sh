@@ -1022,7 +1022,8 @@ mutate I8 "a tmpfiles line that differs from this one is missing" 'echo "# chang
 mutate I12 "no settings for auditd is missing" 'rm root/etc/audit/auditd.conf' 'the file /etc/audit/auditd.conf'
 mutate I12 "an auditd that suspends itself near a full disk, as Fedora's does, is missing" 'sed -i "s/^admin_space_left_action = .*/admin_space_left_action = SUSPEND/" root/etc/audit/auditd.conf' 'admin_space_left_action = rotate in /etc/audit/auditd.conf, not SUSPEND'
 mutate I12 "an auditd that suspends itself on a full disk is missing" 'sed -i "s/^disk_full_action = .*/disk_full_action = SUSPEND/" root/etc/audit/auditd.conf' 'disk_full_action = rotate in /etc/audit/auditd.conf, not SUSPEND'
-mutate I12 "a later line that suspends auditd again is missing" 'echo "Disk_Full_Action=halt" >>root/etc/audit/auditd.conf' 'not halt'
+mutate I12 "a later line that suspends auditd again is missing" 'echo "Disk_Full_Action = halt" >>root/etc/audit/auditd.conf' 'not halt'
+mutate I12 "a line with no spaces, which auditd does not start on, is missing" 'echo "freq=50" >>root/etc/audit/auditd.conf' 'not line [0-9]+:freq=50'
 mutate I9 "no LLMNR drop-in is missing" 'rm root/etc/systemd/resolved.conf.d/50-weaver-appliance.conf' "systemd-resolved's LLMNR=no, in a drop-in, not resolve"
 mutate I9 "a later drop-in that turns LLMNR on again is missing" 'printf "[Resolve]\nLLMNR=yes\n" >root/etc/systemd/resolved.conf.d/60-other.conf' "not yes"
 mutate I9 "a drop-in in /usr that /etc does not hide, turning it on, is missing" 'mkdir -p root/usr/lib/systemd/resolved.conf.d && printf "LLMNR=resolve\n" >root/usr/lib/systemd/resolved.conf.d/90-vendor.conf' "not resolve"

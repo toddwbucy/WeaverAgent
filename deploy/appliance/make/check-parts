@@ -4,7 +4,7 @@
 # ours. A machine that is not that is refused, never handled (deploy/appliance/README.md).
 #
 # check-parts: reads a machine being made by hand against the appliance's list of parts,
-# and changes nothing. One line for each part, A1 to I11, and for each item of list 2, 2.1 to 2.25:
+# and changes nothing. One line for each part, A1 to I12, and for each item of list 2, 2.1 to 2.25:
 #
 #   ok        the part stands as the list says
 #   missing   the part is not there, or not as the list says, and what is wrong
@@ -765,14 +765,17 @@ fi
 report I11 "$([ "$RUNNING" = 1 ] && echo "both enabled and active" || echo "both enabled. Whether they are active is read on the running machine alone")"
 # I12: the audit log goes on where its disk is full. Fedora's own setting suspends auditd,
 # and nothing wakes it after that (weaver-admin-Spec section 12.7). auditd takes a setting's
-# name and value in any case, and the last line of one name.
+# name and value in any case, and the last line of one name. It wants a space on each side of
+# the equal sign and does not start on a line without them.
 ac=/etc/audit/auditd.conf
 if ! rootonly I12 "the folder of auditd's settings is root's alone"; then
     if [ ! -f "$R$ac" ]; then
         M+=("the file $ac")
     else
+        l=$(grep -vnE '^[[:space:]]*(#|$)' "$R$ac" | grep -vE '^[0-9]+:[[:space:]]*[^[:space:]=]+[[:space:]]+=[[:space:]]' | head -n 1)
+        [ -z "$l" ] || M+=("$ac as auditd reads it, a space on each side of the equal sign, not line $l")
         for k in admin_space_left_action disk_full_action; do
-            v=$(sed -n "s/^[[:space:]]*${k}[[:space:]]*=[[:space:]]*\([^[:space:]]*\).*/\1/Ip" "$R$ac" | tail -n 1)
+            v=$(sed -n "s/^[[:space:]]*${k}[[:space:]][[:space:]]*=[[:space:]][[:space:]]*\([^[:space:]]*\).*/\1/Ip" "$R$ac" | tail -n 1)
             [ "${v,,}" = rotate ] || M+=("$k = rotate in $ac, not ${v:-nothing}")
         done
     fi
