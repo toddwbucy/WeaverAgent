@@ -508,6 +508,11 @@ finish@@the steps' order"
  "the wait is said at every ask@@$F@@            [ \"\$said\" = none ] || say \"The agent's model is not in place yet@@            say \"The agent's model is not in place yet@@The agent: the asks while waiting"
  "a wait whose input ends is not a stop@@$F@@say \"Type \$START to wait again.\"; exit 1@@say \"Type \$START to wait again.\"; exit 0@@The agent: a wait whose input ends stops"
  "an ask Weaver Web does not answer stops the walk@@$F@@            said=unreachable ;;@@            said=unreachable; exit 1 ;;@@The agent: an ask Weaver Web does not answer is asked again"
+ "a store that cannot be read stops the walk@@$F@@            store_unavailable)
+@@            store-not)
+@@The agent: a store that cannot be read is asked again"
+ "a store that cannot be read is asked without end@@$F@@                [ \"\$store\" -lt \"\$STORE_ASKS\" ] || refuse@@                true || refuse@@The agent: a store that is never read stops the walk"
+ "another answer keeps the count@@$F@@ && store=\$((store + 1)) || store=0@@ && store=\$((store + 1))@@The agent: a store that cannot be read is asked again"
  "a busy answer stops the walk@@$F@@            busy)
 @@            busy-not)
 @@The agent: a busy answer is waited on"

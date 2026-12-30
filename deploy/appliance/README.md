@@ -611,14 +611,18 @@ once each, with "Setup asks again every 15
 seconds, or at once when you press Enter.":
 - "The agent's model is not in place yet.", for an answer with no choices;
 - "Weaver Web did not answer.", for `unreachable`;
-- "Weaver Web is answering another question about this setup.", for the refusal `busy`.
+- "Weaver Web is answering another question about this setup.", for the refusal `busy`;
+- "Weaver Web cannot read its own records at this moment.", for the refusal
+  `store_unavailable`, which Weaver Web answers where the question meets a write of the
+  agent's row. Any other answer starts the count of these anew.
 
 It stops the walk, exit status 1, on:
 
 | What Weaver Web answered | What the walk says, then what to do |
 |---|---|
 | an answer that names another agent | "Weaver Web answered for another agent, not `<agent>`." "Its answer is in /var/lib/weaver-setup/describe.log. Make this machine again from the appliance file, and pair it again." |
-| any refusal but `busy` | "Weaver Web would not say how to set up the agent: it refused the question (`<reason>`)." "Its reason is in /var/lib/weaver-setup/describe.log. Type weaver-setup to try again." |
+| `store_unavailable` 20 times in a row, five minutes of asks | "Weaver Web could not read its own records, 20 times in a row." "Setup changed nothing at this step. Its reason is in /var/lib/weaver-setup/describe.log. Wait a few minutes, then type weaver-setup to ask again." |
+| any other refusal but `busy` | "Weaver Web would not say how to set up the agent: it refused the question (`<reason>`)." "Its reason is in /var/lib/weaver-setup/describe.log. Type weaver-setup to try again." |
 | anything outside the grammar | "Setup cannot read what Weaver Web said about the agent." and the same second line |
 | the console's input ending | "Setup stopped waiting for the agent's model." "Type weaver-setup to wait again." |
 
