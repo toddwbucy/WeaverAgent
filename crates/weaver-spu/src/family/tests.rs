@@ -495,15 +495,14 @@ fn the_mistral3_delta_ends_at_the_marker_that_opens_the_model_turn() {
 /// **One module, one trait object, and three different flushes across the
 /// rows it serves.**
 ///
-/// Six architecture keys cite the qwen2 module, and what they share is a
-/// rendering, not a mechanism: qwen2, qwen3 and qwen3moe truncate, qwen35
-/// and qwen35moe re-establish because they are hybrid, and
-/// `nemotron_h_moe` re-establishes for the same reason while being a
-/// different vendor's model entirely. **This is why the flush is read from
+/// Five architecture keys cite the qwen2 module, and what they share is a
+/// rendering, not a mechanism: qwen2, qwen3 and qwen3moe truncate, and qwen35
+/// and qwen35moe re-establish because they are hybrid, as `nemotron_h_moe`
+/// does from a module of its own. **This is why the flush is read from
 /// the row rather than from the renderer**, and why `permits_truncation`
 /// could not stay on the trait: `Qwen2::declaration()` answers for qwen2
-/// whichever key was admitted, and here that answer is wrong for three of
-/// the six.
+/// whichever key was admitted, and here that answer is wrong for two of
+/// the five.
 ///
 /// **The sparse siblings are the pair worth reading twice.** `qwen3moe`
 /// truncates and `qwen35moe` does not, though both are Qwen mixtures of
@@ -548,16 +547,9 @@ fn one_module_serves_keys_whose_flush_mechanisms_differ() {
         );
     }
 
-    // All six render through the one module, which is the half that makes
+    // These five render through the one module, which is the half that makes
     // the differing flush interesting rather than incidental.
-    for shared in [
-        "qwen2",
-        "qwen3",
-        "qwen3moe",
-        "qwen35",
-        "qwen35moe",
-        "nemotron_h_moe",
-    ] {
+    for shared in ["qwen2", "qwen3", "qwen3moe", "qwen35", "qwen35moe"] {
         assert_eq!(
             lookup(&FamilyName(shared.into())).unwrap().template,
             qwen2::TEMPLATE,
@@ -1835,6 +1827,48 @@ fn every_familys_declaration_answers_its_own_row() {
     assert_eq!(llama::Llama.declaration().family, "llama");
 }
 
+/// The served forms whose texts are not in the tree, for their licence: they
+/// are reached by the sum.
+const KEPT_ELSEWHERE: &[&str] = &["nemotron_h_moe"];
+
+/// A fixture's messages as the harness sends them. **A call's turn is what the
+/// parse makes of the form's own**: the text and one line feed, then each call
+/// and the line feed after it.
+fn canonical(messages: &serde_json::Value) -> Vec<Message> {
+    let text = |text: String| serde_json::json!({"type": "text", "text": text});
+    messages
+        .as_array()
+        .expect("a case is its messages")
+        .iter()
+        .map(|message| {
+            let content = message["content"].as_str().expect("a text");
+            let (role, blocks) = match message["role"].as_str().expect("a role") {
+                "tool" => (
+                    "tool_result",
+                    vec![serde_json::json!({"type": "tool_result", "content": content})],
+                ),
+                role => match message.get("tool_calls") {
+                    None => (role, vec![text(content.into())]),
+                    Some(calls) => {
+                        let mut blocks = vec![text(format!("{content}\n"))];
+                        for call in calls.as_array().expect("the calls") {
+                            blocks.push(serde_json::json!({
+                                "type": "tool_call",
+                                "name": call["function"]["name"],
+                                "arguments": call["function"]["arguments"].to_string(),
+                            }));
+                            blocks.push(text("\n".into()));
+                        }
+                        (role, blocks)
+                    }
+                },
+            };
+            serde_json::from_value(serde_json::json!({"role": role, "content": blocks}))
+                .expect("a message")
+        })
+        .collect()
+}
+
 /// The served forms' texts and what each writes, `tests/fixtures/chat_forms/`.
 fn forms_dir() -> std::path::PathBuf {
     std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/chat_forms")
@@ -1862,42 +1896,47 @@ const UNLISTED: &str =
 /// `Differs` line `Compared`, and this fails naming the form.
 #[test]
 fn every_served_form_is_written_in_its_own_characters() {
-    let cases = fixture_json("cases.json");
+    let mut cases = fixture_json("cases.json");
+    let cases = cases.as_object_mut().expect("the cases by name");
+    let mut calls = fixture_json("calls.json");
+    cases.append(calls.as_object_mut().expect("the cases by name"));
     let goldens = fixture_json("goldens.json");
-    let mut held = 0;
+    let (mut talks, mut with_calls) = (0, 0);
     for form in CHAT_FORMS.iter().filter(|form| form.tested.serves()) {
-        let text = form_text(form.sha256);
-        let entry = select(&FamilyName(form.kind.into()), TemplateReading::One(&text))
-            .unwrap_or_else(|refusal| panic!("{} {}: {refusal:?}", form.kind, form.sha256));
-        assert_eq!(entry.row, form.row, "{} {}", form.kind, form.sha256);
-        for (case, messages) in cases.as_object().expect("the cases by name") {
-            let messages: Vec<Message> = messages
-                .as_array()
-                .expect("a case is its messages")
+        let name = FamilyName(form.kind.into());
+        let entry = if KEPT_ELSEWHERE.contains(&form.kind) {
+            REGISTRY
                 .iter()
-                .map(|message| {
-                    serde_json::from_value(serde_json::json!({
-                        "role": message["role"],
-                        "content": [{"type": "text", "text": message["content"]}],
-                    }))
-                    .expect("a message")
-                })
-                .collect();
+                .find(|entry| entry.family == form.kind && entry.row == form.row)
+                .expect("the list names a row")
+        } else {
+            select(&name, TemplateReading::One(&form_text(form.sha256)))
+                .unwrap_or_else(|refusal| panic!("{} {}: {refusal:?}", form.kind, form.sha256))
+        };
+        assert_eq!(entry.row, form.row, "{} {}", form.kind, form.sha256);
+        let golden = goldens[form.sha256]
+            .as_object()
+            .unwrap_or_else(|| panic!("{} {} has a golden", form.kind, form.sha256));
+        for (case, expected) in golden {
             let mut written = (entry.renderer)()
-                .render_identity(&messages)
+                .render_identity(&canonical(&cases[case]))
                 .expect("the case renders");
             written.push_str(entry.generation_opener);
             assert_eq!(
                 Some(written.as_str()),
-                goldens[form.sha256][case].as_str(),
+                expected.as_str(),
                 "{} {} writes other characters than its form in {case}",
                 form.kind,
                 form.sha256
             );
-            held += 1;
         }
+        for talk in ["system_user", "longer_talk"] {
+            assert!(golden.contains_key(talk), "{} {talk}", form.sha256);
+            talks += 1;
+        }
+        with_calls += usize::from(golden.contains_key("longer_talk_with_calls"));
     }
-    assert!(held >= 26, "the list holds thirteen served lines, {held}");
+    assert_eq!((talks, with_calls), (32, 4));
 }
 
 /// **Named limit: an earlier thought is kept** (Spec section 5). Qwen 3's form
@@ -1948,7 +1987,10 @@ fn an_unlisted_form_refuses_naming_the_kind_and_the_form() {
 /// Perturbation: trim the text before hashing and this is admitted.
 #[test]
 fn a_served_form_with_one_line_feed_more_refuses() {
-    for form in CHAT_FORMS.iter().filter(|form| form.tested.serves()) {
+    for form in CHAT_FORMS
+        .iter()
+        .filter(|form| form.tested.serves() && !KEPT_ELSEWHERE.contains(&form.kind))
+    {
         let text = format!("{}\n", form_text(form.sha256));
         assert!(
             matches!(
