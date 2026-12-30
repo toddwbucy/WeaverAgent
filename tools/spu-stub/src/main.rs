@@ -46,6 +46,30 @@ fn inherited(fd: RawFd) -> Option<OwnedFd> {
     Some(unsafe { OwnedFd::from_raw_fd(fd) })
 }
 
+/// **The worker's death ends this process**, as the real SPU's entry arranges
+/// it (`crates/weaver-spu/src/channel.rs`, `die_with_the_worker`): the signal
+/// is armed after the exec, which may have cleared it, and the worker's end is
+/// asked after that. Answers false where the worker has gone.
+fn die_with_the_worker(lifecycle: &OwnedFd) -> bool {
+    // SAFETY: prctl on this process, with a plain signal number.
+    let armed = unsafe {
+        libc::prctl(
+            libc::PR_SET_PDEATHSIG,
+            libc::SIGKILL as libc::c_ulong,
+            0,
+            0,
+            0,
+        )
+    } == 0;
+    let mut asked = libc::pollfd {
+        fd: std::os::fd::AsRawFd::as_raw_fd(lifecycle),
+        events: 0,
+        revents: 0,
+    };
+    // SAFETY: one entry, on a descriptor the borrow holds open.
+    armed && unsafe { libc::poll(&mut asked, 1, 0) } >= 0 && asked.revents & libc::POLLHUP == 0
+}
+
 fn main() -> ExitCode {
     if let Err(detail) = arguments_admitted(std::env::args().skip(1)) {
         eprintln!(
@@ -58,6 +82,10 @@ fn main() -> ExitCode {
         eprintln!("{}", serde_json::json!({"refusal": "descriptors_unusable"}));
         return ExitCode::FAILURE;
     };
+    if !die_with_the_worker(&lifecycle) {
+        eprintln!("{}", serde_json::json!({"refusal": "worker_gone"}));
+        return ExitCode::FAILURE;
+    }
     match weaver_spu_stub::serve(lifecycle.as_fd(), decode.as_fd()) {
         Ok(()) => ExitCode::SUCCESS,
         Err(fault) => {

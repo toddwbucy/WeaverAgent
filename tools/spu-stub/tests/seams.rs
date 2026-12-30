@@ -238,6 +238,15 @@ impl Stub {
         else {
             panic!("AppendAndGenerate answers Generated");
         };
+        // Each output token's bytes of the emission, which sum to it, as the
+        // real SPU's.
+        let measurement: serde_json::Value =
+            serde_json::from_str(generation.measurement.get()).unwrap();
+        assert_eq!(
+            measurement["output_token_bytes"],
+            serde_json::json!([generation.emission.len()])
+        );
+        assert_eq!(measurement["output_tokens"].as_array().unwrap().len(), 1);
         (generation, size)
     }
 
@@ -275,6 +284,15 @@ fn admit_open_generate_flush_cancel_release() {
 
     let (twenty, _) = stub.generate("size:20");
     assert_eq!(twenty.emission, "0123456789abcdef0123");
+
+    let (calling, _) = stub.generate(r#"size:20 call:run_python {"code":"1"}"#);
+    let [ContentBlock::ToolCall(call)] = calling.content.as_slice() else {
+        panic!("one call: {:?}", calling.content);
+    };
+    assert_eq!(
+        (call.name.as_str(), call.arguments.as_str()),
+        ("run_python", r#"{"code":"1"}"#)
+    );
 
     let (capped, frame) = stub.generate("size:99999999");
     assert_eq!(capped.emission.len(), SIZE_BUDGET);
@@ -324,6 +342,9 @@ fn admit_open_generate_flush_cancel_release() {
 #[test]
 fn a_lifecycle_closed_before_any_admit_exits_zero() {
     let mut stub = spawn();
+    // An answer proves that the entry is behind it: an end closed before that
+    // is a worker that has gone, which refuses.
+    let _ = stub.exchange(serde_json::json!({ "kind": "release" }));
     drop(stub.decode.take());
     drop(stub.lifecycle.take());
     assert_eq!(stub.child.wait().unwrap().code(), Some(0));
@@ -350,4 +371,34 @@ fn an_unknown_parameter_refuses_to_serve() {
         .status()
         .expect("the stub runs");
     assert_eq!(status.code(), Some(1));
+}
+
+/// **The stub dies with the thread that started it, though both ends stay open
+/// and it never reads them again**, as the real SPU does. Perturbation: drop
+/// the arming in `die_with_the_worker`.
+#[test]
+fn the_stub_dies_with_the_thread_that_started_it() {
+    use std::os::unix::process::ExitStatusExt;
+
+    let mut stub = std::thread::spawn(|| {
+        let mut stub = spawn();
+        // An answer proves that the entry is behind it.
+        stub.admit();
+        stub
+    })
+    .join()
+    .expect("the starting thread");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let status = loop {
+        if let Some(status) = stub.child.try_wait().expect("a child of ours") {
+            break status;
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = stub.child.kill();
+            let _ = stub.child.wait();
+            panic!("the stub outlived the thread that started it");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    assert_eq!(status.signal(), Some(libc::SIGKILL), "{status:?}");
 }

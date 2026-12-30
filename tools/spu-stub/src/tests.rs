@@ -95,3 +95,16 @@ fn a_frame_past_the_bound_with_nothing_to_shrink_comes_back() {
         "past the bound, for its send to fault"
     );
 }
+
+#[test]
+fn a_call_is_named_by_the_last_user_text_alone() {
+    let call =
+        named_call(&[user(r#"size:20 call:run_python {"code":"print(6 * 7)"}"#)]).expect("a call");
+    assert_eq!(call.name, "run_python");
+    assert_eq!(call.arguments, r#"{"code":"print(6 * 7)"}"#);
+    assert_eq!(named_call(&[user("hello")]), None);
+    assert_eq!(named_call(&[user("call: nothing")]), None);
+    assert_eq!(named_call(&[user("call:run_python")]), None);
+    // A tool round's delta holds no user message.
+    assert_eq!(named_call(&[]), None);
+}

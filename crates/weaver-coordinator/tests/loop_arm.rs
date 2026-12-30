@@ -5,9 +5,9 @@
 //!
 //! **Each case runs in a child process inside `unshare --map-root-user`**,
 //! where the suite's scratch files are root's, as the launcher asks, and where
-//! the fork's own `PR_SET_PDEATHSIG` is armed after the namespace is entered,
-//! so the parent-death case measures the organ fork's arming and not one a
-//! wrapper laid. The case's standard error is the worker's, where the last
+//! the parent-death signal is armed after the namespace is entered, so the
+//! parent-death case measures the arming of the fork and of the launcher and
+//! not one a wrapper laid. The case's standard error is the worker's, where the last
 //! word copies the launcher's and the runner's lines. The grant is computed by
 //! `deploy/loop-grant.sh`, the stack's own computation. No test reaches a
 //! privileged program, and none skips: a box with no user namespace fails.
@@ -746,8 +746,9 @@ fn a_launch_the_launcher_refuses_refuses_the_start_with_its_line() {
 /// good `hello` and never reads its end again, so the end of file the case's
 /// death brings does not end it. Killed by `SIGKILL`, the case leaves the
 /// runner dead within seconds, through both execs, the launcher's and the
-/// interpreter's. Perturbation: drop the fork's arming, and the runner
-/// outlives the case.
+/// interpreter's. Perturbation: drop the fork's arming and the launcher's, and
+/// the runner outlives the case. `tests/loop_launch.rs` holds the launcher's
+/// alone.
 #[test]
 fn the_runner_dies_with_the_worker_through_the_launcher() {
     let layout = Layout::new("dies", Some(DEAF), b"the wire file\n");

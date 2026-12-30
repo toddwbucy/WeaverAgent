@@ -121,9 +121,13 @@ impl LoopArm {
         let (last_word, stderr) = LastWord::stand()
             .map_err(|e| StartRefused::Fork(format!("the last word's pipe: {e}")))?;
         // SAFETY: the caller's contract, and `fork_organ`'s child runs only its
-        // six async-signal-safe calls.
+        // async-signal-safe calls.
         let forked = unsafe {
             crate::spawn::fork_organ(
+                // The launcher runs in the loop's own domain from its start,
+                // so its exec of Python changes none and keeps the
+                // parent-death signal that it arms.
+                weaver_types::domain::Domain::Loop,
                 &launch.launcher,
                 &[far.as_fd()],
                 &arguments,

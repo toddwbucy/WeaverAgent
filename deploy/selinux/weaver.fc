@@ -4,7 +4,7 @@
 # the deploy copy keep the types that Fedora gives such folders beneath /opt.
 
 /opt/weaver/bin/worker	--	gen_context(system_u:object_r:weaver_agent_exec_t,s0)
-/opt/weaver/bin/weaver-loop-launch	--	gen_context(system_u:object_r:weaver_agent_exec_t,s0)
+/opt/weaver/bin/weaver-loop-launch	--	gen_context(system_u:object_r:weaver_loop_exec_t,s0)
 /opt/weaver/bin/weaver-admin	--	gen_context(system_u:object_r:weaver_admin_exec_t,s0)
 /opt/weaver/bin/weaver-admin-service	--	gen_context(system_u:object_r:weaver_service_exec_t,s0)
 /opt/weaver/bin/weaver-spu	--	gen_context(system_u:object_r:weaver_spu_exec_t,s0)
@@ -28,7 +28,14 @@
 /var/lib/weaver-agent/[^/]+/weaver-[^/]+/state/state\.log	--	gen_context(system_u:object_r:weaver_log_t,s0)
 /var/lib/weaver-agent/[^/]+/weaver-[^/]+/(admin|worker|runner)\.log	--	gen_context(system_u:object_r:weaver_log_t,s0)
 
-# The same folders where the setup keeps them on the system's own disk.
+# The same folders at the place where the appliance's setup mounts the state disk,
+# and where it keeps them on the system's own disk.
+/mnt/weaver/state(/.*)?		gen_context(system_u:object_r:weaver_territory_t,s0)
+/mnt/weaver/state/[^/]+/home(/.*)?		gen_context(system_u:object_r:weaver_home_t,s0)
+/mnt/weaver/state/[^/]+/weaver-[^/]+/state(/.*)?		gen_context(system_u:object_r:weaver_room_t,s0)
+/mnt/weaver/state/[^/]+/weaver-[^/]+/state/[^/]+\.sock	-s	gen_context(system_u:object_r:weaver_run_t,s0)
+/mnt/weaver/state/[^/]+/weaver-[^/]+/state/state\.log	--	gen_context(system_u:object_r:weaver_log_t,s0)
+/mnt/weaver/state/[^/]+/weaver-[^/]+/(admin|worker|runner)\.log	--	gen_context(system_u:object_r:weaver_log_t,s0)
 /srv/weaver-state(/.*)?		gen_context(system_u:object_r:weaver_territory_t,s0)
 /srv/weaver-state/[^/]+/home(/.*)?		gen_context(system_u:object_r:weaver_home_t,s0)
 /srv/weaver-state/[^/]+/weaver-[^/]+/state(/.*)?		gen_context(system_u:object_r:weaver_room_t,s0)

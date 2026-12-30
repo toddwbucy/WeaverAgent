@@ -100,10 +100,11 @@ fn exactly_two_descriptors_serve() {
     let (mut child, log_path) =
         spawn_holding(vec![child_lifecycle.as_raw_fd(), child_decode.as_raw_fd()]);
 
-    // A served process blocks on its first read rather than exiting. Closing
-    // the parent's end is what ends it, and the clean exit below is the whole
-    // proof it got past entry: an immediate liveness poll would race the exec
-    // and assert nothing either way.
+    // An answer proves that the process got past its entry. Closing the
+    // parent's end then ends it, with a clean exit. An end closed before the
+    // entry is a starter that is gone, which refuses.
+    common::bound_receives(&lifecycle, 30);
+    let _ = common::ask(&lifecycle, 1, weaver_types::LifecycleDirective::Release);
     drop(lifecycle);
     let status = wait_bounded(&mut child, 30, "exactly_two_descriptors_serve");
     assert!(
@@ -170,6 +171,70 @@ fn the_dumpable_flag_is_clear_after_entry() {
         Some(0),
         "a cleared dumpable flag makes /proc/{pid}/fd owned by root, found {owner:?}"
     );
+}
+
+/// **The death of the one that started it ends the process, though its
+/// channels stay open and it never reads them again** (Spec section 2, on the
+/// ruling that an orphan holds no device). The signal follows the thread that
+/// forked, so a thread starts the process and ends, and both parent ends stay
+/// open here. This start arms nothing itself, which is what a changed SELinux
+/// domain leaves of the worker's arming. Perturbation: drop the arming in
+/// `die_with_the_worker`, and the process lives on.
+#[test]
+fn the_process_dies_with_the_thread_that_started_it() {
+    use std::os::unix::process::ExitStatusExt;
+
+    let (lifecycle, child_lifecycle) = seqpacket_pair();
+    let (decode, child_decode) = seqpacket_pair();
+    let (mut child, log_path, lifecycle) = std::thread::spawn(move || {
+        let (child, log_path) =
+            spawn_holding(vec![child_lifecycle.as_raw_fd(), child_decode.as_raw_fd()]);
+        drop((child_lifecycle, child_decode));
+        // An answer proves that the entry is behind it.
+        common::bound_receives(&lifecycle, 30);
+        let _ = common::ask(&lifecycle, 1, weaver_types::LifecycleDirective::Release);
+        (child, log_path, lifecycle)
+    })
+    .join()
+    .expect("the starting thread");
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let status = loop {
+        if let Some(status) = child.try_wait().expect("a child of ours") {
+            break Some(status);
+        }
+        if Instant::now() >= deadline {
+            let _ = child.kill();
+            let _ = child.wait();
+            break None;
+        }
+        std::thread::sleep(Duration::from_millis(20));
+    };
+    drop((lifecycle, decode));
+    let said = complaint(&log_path);
+    std::fs::remove_file(&log_path).ok();
+    let status = status.expect("the process outlived the thread that started it");
+    assert_eq!(
+        status.signal(),
+        Some(nix::libc::SIGKILL),
+        "{status:?} {said}"
+    );
+}
+
+/// **A process whose starter died before it armed the signal ends itself**:
+/// the starter's end is closed then. Perturbation: drop the poll in
+/// `die_with_the_worker`.
+#[test]
+fn a_process_whose_starter_is_gone_refuses_to_serve() {
+    let (lifecycle, child_lifecycle) = seqpacket_pair();
+    let (_decode, child_decode) = seqpacket_pair();
+    drop(lifecycle);
+    let (mut child, log_path) =
+        spawn_holding(vec![child_lifecycle.as_raw_fd(), child_decode.as_raw_fd()]);
+    let status = wait_bounded(&mut child, 30, "a_process_whose_starter_is_gone");
+    let said = complaint(&log_path);
+    std::fs::remove_file(&log_path).ok();
+    assert!(!status.success(), "{said}");
+    assert!(said.contains("worker_gone"), "{said}");
 }
 
 /// **A failed exec still reaches the parent.**

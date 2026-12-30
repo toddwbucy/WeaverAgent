@@ -195,3 +195,60 @@ fn the_stream_and_the_emission_decide_alike_over_any_chunking() {
         assert_eq!(streamed, replaced(&raw).0, "bytes {raw:02x?}");
     }
 }
+
+/// The counts of `pieces`, held against the recorded text: one for each token,
+/// and their sum is the text's length.
+fn counted(pieces: &[&[u8]]) -> Vec<u64> {
+    let pieces: Vec<Vec<u8>> = pieces.iter().map(|piece| piece.to_vec()).collect();
+    let raw = pieces.concat();
+    let counts = token_bytes(&raw, &pieces).expect("the pieces are the emission");
+    assert_eq!(counts.len(), pieces.len());
+    assert_eq!(
+        counts.iter().sum::<u64>(),
+        replaced(&raw).0.len() as u64,
+        "the sum is the length of the recorded text"
+    );
+    counts
+}
+
+/// **Each token's count is its share of the recorded text**, for a plain
+/// answer, one with characters of several bytes, one with a call, one cut
+/// inside a character, and one whose bytes are not UTF-8. Perturbations: count
+/// characters and not bytes, or a replaced sequence at its own length.
+#[test]
+fn every_token_counts_the_bytes_it_wrote_of_the_recorded_text() {
+    assert_eq!(counted(&[b"Hel", b"lo", b" there", b"."]), [3, 2, 6, 1]);
+    // A character split across two tokens counts at both, and a token that
+    // writes nothing counts none.
+    assert_eq!(
+        counted(&["caf\u{e9}".as_bytes(), b" \xf0\x9f", b"", b"\x98\x80!"]),
+        [5, 3, 0, 3]
+    );
+    assert_eq!(
+        counted(&[b"<tool_call>", b"{\"name\":", b"\"sh\"}", b"</tool_call>"]),
+        [11, 8, 5, 12]
+    );
+    // Cut short after two of a character's four bytes: one U+FFFD, three bytes
+    // long, at the token that began the character.
+    assert_eq!(counted(&[b"so ", b"\xf0\x9f"]), [3, 3]);
+    assert_eq!(counted(&[b"so \xf0", b"\x9f"]), [6, 0]);
+    // Granite's bytes that are not UTF-8, one replaced alone and one in a token.
+    assert_eq!(
+        counted(&[b"Perfect! ", b"\xe2", b"(\xa1", b"89"]),
+        [9, 3, 4, 2]
+    );
+}
+
+/// **Where the pieces are not the emission there is no count at all**, and none
+/// where no token was drawn. The native tokenizer renders half a character
+/// alone as a U+FFFD, and whole beside its other half. Perturbation: leave out
+/// the comparison, and the counts are given.
+#[test]
+fn pieces_that_are_not_the_emission_give_no_count() {
+    let whole = "\u{1f600}".as_bytes();
+    let alone = ["\u{fffd}".as_bytes().to_vec(), Vec::new()];
+    assert_eq!(token_bytes(whole, &alone), None);
+    // Of the same length and not the same text.
+    assert_eq!(token_bytes(b"ab", &[b"ba".to_vec()]), None);
+    assert_eq!(token_bytes(b"", &[]), None);
+}
