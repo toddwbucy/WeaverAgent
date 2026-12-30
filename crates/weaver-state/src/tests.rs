@@ -344,6 +344,7 @@ fn an_acknowledgement_finishes_only_on_its_number_and_digest() {
         filter: weaver_state::RuleHolding::default(),
         keeping: None,
         landed: None,
+        landing: 0,
     };
     let finished = |dir: &std::path::Path| {
         std::fs::read_dir(dir)
@@ -546,6 +547,7 @@ fn a_landing_the_schema_refuses_poisons_nothing() {
         filter: weaver_state::RuleHolding::default(),
         keeping: None,
         landed: None,
+        landing: 0,
     };
     let (mut ours, _theirs) = std::os::unix::net::UnixStream::pair().expect("pair");
     let mut reader = LineReader::new(&mut ours);
@@ -608,6 +610,7 @@ fn a_landing_that_fails_refuses_every_later_snapshot() {
         filter: weaver_state::RuleHolding::default(),
         keeping: None,
         landed: None,
+        landing: 0,
     };
     answer_frame(
         &Ask::Snapshot {
@@ -702,6 +705,7 @@ fn a_part_refused_at_landing_refuses_every_later_snapshot() {
         filter: weaver_state::RuleHolding::default(),
         keeping: None,
         landed: None,
+        landing: 0,
     };
     land_or_note(
         &mut custody,
@@ -777,6 +781,7 @@ fn a_snapshot_past_the_bound_answers_nothing_and_leaves_no_part() {
         filter: weaver_state::RuleHolding::default(),
         keeping: None,
         landed: None,
+        landing: 0,
     };
     let answered = answer_frame(
         &Ask::Snapshot {
@@ -840,6 +845,7 @@ fn a_snapshot_under_a_refused_schema_answers_nothing() {
         filter: weaver_state::RuleHolding::default(),
         keeping: None,
         landed: None,
+        landing: 0,
     };
     let refused = answer_frame(
         &Ask::Snapshot {
@@ -1039,6 +1045,7 @@ fn a_snapshot_over_a_run_past_the_bound_answers_nothing() {
         filter: weaver_state::RuleHolding::default(),
         keeping: None,
         landed: None,
+        landing: 0,
     };
     let refused = answer_frame(
         &Ask::Snapshot {
@@ -1293,6 +1300,7 @@ fn a_written_value_reads_back_through_the_member_byte_for_byte() {
         filter: weaver_state::RuleHolding::default(),
         keeping: None,
         landed: None,
+        landing: 0,
     };
     let read = |custody: &mut Custody<'_>, key: &str| {
         answer_frame(&Ask::Read { key: key.into() }, custody).expect("answers")
@@ -1404,6 +1412,7 @@ fn an_appends_outcome_is_held_for_its_ask_and_read_once() {
         filter: weaver_state::RuleHolding::default(),
         keeping: None,
         landed: None,
+        landing: 0,
     };
     let append = |sequence: i64, name: &str, values: &str| weaver_state::Distillate {
         carried: Vec::new(),
@@ -1536,6 +1545,7 @@ fn the_restored_answer_names_the_queries_and_no_bad_row_is_saved() {
             filter: weaver_state::RuleHolding::default(),
             keeping: None,
             landed: None,
+            landing: 0,
         };
         let restored = one_line_of(answer_frame(&Ask::Restored, &mut custody).expect("answers"));
         let saved = answer_frame(
@@ -1641,6 +1651,7 @@ fn a_query_answer_carries_its_mark_beside_the_value() {
         filter: weaver_state::RuleHolding::default(),
         keeping: None,
         landed: None,
+        landing: 0,
     };
     let ask = |custody: &mut Custody<'_>, name: &str| {
         one_line_of(
@@ -1740,6 +1751,7 @@ fn an_engine_refusal_answers_on_the_seam_and_a_full_answer_is_one_line() {
         filter: weaver_state::RuleHolding::default(),
         keeping: None,
         landed: None,
+        landing: 0,
     };
     let query = |custody: &mut Custody<'_>, name: &str, params| {
         answer_frame(
@@ -1857,6 +1869,7 @@ fn a_filtered_ask_is_answered_against_the_lines_before_it() {
         filter: weaver_state::RuleHolding::default(),
         keeping: None,
         landed: None,
+        landing: 0,
     };
     let ask = |ordinal: u64, acknowledged: u64| {
         format!(
@@ -1935,6 +1948,7 @@ fn through_does_not_move_past_a_line_not_landed() {
             filter,
             keeping: None,
             landed: None,
+            landing: 0,
         };
         let line = weaver_state::parse_distillate(&tool_frame(5, "7")).expect("parses");
         land_or_note(&mut custody, &line);

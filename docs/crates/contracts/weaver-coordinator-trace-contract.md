@@ -321,6 +321,12 @@ of a reply failed, and at most one for each reply (`weaver-coordinator-Spec` sec
 6.2, REPLY-ENDED). Adding the kind moves `weaver-trace-PRD` section 3.1 and this
 contract together, per section 7.
 
+**What a run that plays on stands on.** On the operator's word of 2026-12-30, the
+coordinator loop authors one `replay.fed` when it has fed the model an earlier run's
+turns, and one `replay.changed` after the `turn.started` of the run's first turn, where
+the earlier run had a message there (`weaver-trace-Spec` section 3). It authors none of
+the fed turns' own lines.
+
 **The files a call changed.** The coordinator loop authors `tool.files` from the list
 the gate hands it inside an open execution, before that call's `tool.call.completed` and
 with its `exchange` (`weaver-coordinator-Spec` section 6). Adding the kind moves

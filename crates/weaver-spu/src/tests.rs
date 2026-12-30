@@ -949,3 +949,49 @@ fn a_replays_byte_counts_go_where_a_draw_differs() {
     assert_eq!(kept(&[7, 8]), None);
     assert_eq!(counts_of_draws(None, &recorded, &recorded), None);
 }
+
+/// **A replay's first difference is spelled in the two tokens' own text**
+/// (Spec section 4.6), the input searched before the draws, and a token that
+/// is a part of a character is left out.
+///
+/// Perturbations: show the replaced text of a part, and the second case holds
+/// a mark; spell the draws first, and the third names them.
+#[test]
+fn a_replays_first_difference_is_spelled() {
+    let of = |ids: &[u32]| ids.iter().map(|id| TokenId(*id)).collect::<Vec<_>>();
+    let spell = |token: TokenId| {
+        let bytes: &[u8] = match token.0 {
+            7 => b" red",
+            8 => b" blue",
+            9 => &[0xf0, 0x9f],
+            _ => return None,
+        };
+        let (text, invalid_utf8) = weaver_spu::emission::replaced(bytes);
+        Some(Emission {
+            text,
+            invalid_utf8,
+            token_bytes: None,
+        })
+    };
+    let told = |input: (&[u32], &[u32]), output: (&[u32], &[u32])| {
+        difference_text(
+            (&of(input.0), &of(input.1)),
+            (&of(output.0), &of(output.1)),
+            &spell,
+        )
+        .map(|text| (text.recorded, text.recomputed))
+    };
+    let text = |text: &str| Some(text.to_string());
+    let same: (&[u32], &[u32]) = (&[1], &[1]);
+    assert_eq!(
+        told(same, (&[7], &[8])),
+        Some((text(" red"), text(" blue")))
+    );
+    assert_eq!(told(same, (&[7], &[9])), Some((text(" red"), None)));
+    assert_eq!(
+        told((&[8], &[7]), (&[7], &[9])),
+        Some((text(" blue"), text(" red")))
+    );
+    assert_eq!(told(same, (&[7, 8], &[7])), Some((text(" blue"), None)));
+    assert_eq!(told(same, (&[7], &[7])), None);
+}

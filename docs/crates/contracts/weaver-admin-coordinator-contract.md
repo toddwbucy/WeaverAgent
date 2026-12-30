@@ -396,6 +396,28 @@ logs and drops (`weaver-admin-Spec` section 8). Admin never decides from the tra
 records persisted, since the record is the service's to hold and never admin's to read
 (`weaver-admin-Spec` sections 5 and 8).
 
+**An enter that replays from a page carries the stream**
+(`weaver-admin-operator-contract` section 8.21). It is a diagnostic enter, and it names
+`replay`: the `source` (`session`, `run` and `through`), the number of `turns` in the
+stream, and the `bytes` and `sha256` of the stream. The stream crosses in a memfd
+holding exactly it, at most 64 MiB, sealed as the entries memfd is. **It is the last
+descriptor, and no state channel's end is sent**: a replay stands no state member, so
+nothing it does can reach the agent's state. The harness judges the memfd against the
+enter's three, and then the stream by the judgment admin made of it (`weaver-types-Spec`
+section 4.2), and refuses the enter before it records anything where either fails. A
+`Seeding` enter never names `replay`.
+
+**An enter that plays on is a serving enter**
+(`weaver-admin-operator-contract` section 8.21.1), and its `replay` has one member more,
+`go_on`: the `change`, as the ask gave it, and of the state's stream its
+`bytes`, the count of its `lines` between its opener and its seal, and the last one's
+`sequence`. That stream follows the first one in the same memfd, and `bytes` and
+`sha256` beside `source` are the first one's alone. The enter names the save point in
+`restore`, with `built_from` in it, and the state channel's end crosses as at every
+serving enter. `land_changes` is false, and no `acts` and no `reset` are named. `Ready`
+answers it before a gate stands and before anything is fed (`weaver-coordinator-Spec`
+section 6.1).
+
 **Enter the run.** Opened by admin. Admin directs the coordinator loop to enter, supplying
 the session identity, the run reference, the kind of the binding, the trace sink handle,
 which is the record's intake (`weaver-admin-Spec` section 5), the state channel's end
@@ -796,8 +818,8 @@ the digest of the bytes it read, judged on their descriptors, and none under a
 diagnostic binding alone, a serving load with no loop folder standing being refused
 `ConfigInvalid` naming `loop` before the enter (`weaver-admin-Spec` section 4), the
 lineage of the save point the load restores, its digest, the run, sequence and last turn
-it covers, whether it was named at a restore, where the offline builder made it from a
-record that record's session and the run and turn of its cut, resolved by admin from the
+it covers, whether it was named at a restore, where the load plays on from a replay
+the source's session and the run and turn of its cut, resolved by admin from the
 save point's stamp and the manifest's line and never the save point's path, beside it
 and apart from it the reset, where the agent's last run did not end in a clean unload or
 was forced to end and its leave save point could not be taken, that run and the reason,
@@ -859,7 +881,9 @@ sender.** It guarantees that it authors the run's bracket events, that it writes
 through the handle it was handed, that it resolves no path, and that a ready answer is
 given only after a standing working structure, an admitted model where the kind declares
 one (a `Seeding` binding declares no SPU and admits none, section 3), and every further
-component the kind declares started, the gate where one is declared. It guarantees that
+component the kind declares started, the gate where one is declared. An enter that plays
+on is the one exception: its ready answer comes before the feeding, and its gate starts
+after it (section 3). It guarantees that
 a refusal names where the fan-out stopped, so that admin rolls back on the answer alone.
 It guarantees that a fault the worker survives is authored to the stream as a `fault`
 event, per the fault-carrier ruling, and that no run blocks on anything downstream of
@@ -937,6 +961,12 @@ ask, because admin answers nothing. The cases:
 - an enter naming `acts` whose `count` is 0 or above 256, or whose memfd is absent, is
   past 1,048,832 bytes, lacks one of its four seals, or holds bytes that do not digest to the enter's `sha256` or parse as the canonical form with
   its `count`, or one naming `acts` under the diagnostic binding, refused before `load`
+- an enter naming `replay` whose memfd is absent, is past 64 MiB, lacks one of its four
+  seals, holds another count of bytes than `bytes`, with `go_on`'s `bytes` added where
+  the enter plays on, or whose first `bytes` do not digest to `sha256`, whose stream
+  does not judge or holds another number of turns, or one naming `replay` under a
+  `Seeding` binding, under a serving one without `go_on`, or with it and no save point,
+  refused `Malformed` with nothing recorded
 - a sink that did not commit the handed act records within 10 seconds of the last one's
   submit, as where the service, holding the agent past its full buffer, reads none
   (`weaver-admin-operator-contract` section 8.5.2), the drain run directly after them,

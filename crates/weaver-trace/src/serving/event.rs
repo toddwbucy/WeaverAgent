@@ -185,6 +185,8 @@ fn channel_origin_licensed(envelope: &Envelope) -> bool {
         | K::StateChange
         | K::StateRemove
         | K::ReplyEnded
+        | K::ReplayFed
+        | K::ReplayChanged
         | K::MessageRestored
         | K::MessageSystem => (channel, origin) == (C::Internal, O::Runtime),
     }

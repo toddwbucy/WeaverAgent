@@ -191,6 +191,8 @@ fn registry_is_closed_and_covers_every_merged_kind() {
         "state.change",
         "state.remove",
         "reply.ended",
+        "replay.fed",
+        "replay.changed",
         "tool.files",
     ];
     assert_eq!(REGISTRY_ID, "state-copy/1");

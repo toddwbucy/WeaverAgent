@@ -6,6 +6,9 @@ use super::*;
 use std::io::BufRead;
 use std::os::unix::fs::PermissionsExt;
 
+#[path = "tests_replay.rs"]
+mod replay;
+
 const INSTANCE: &str = "0123456789abcdef";
 const CLOCK_MS: u64 = 1_795_651_200_000;
 /// The fake's configured `elapsed_ms` (section 8.15).
@@ -62,6 +65,7 @@ impl Service {
                 grant: Duration::from_millis(1500),
                 frame: Duration::from_millis(600),
                 send: Duration::from_millis(600),
+                series: Duration::from_secs(5),
                 feed: Duration::from_millis(600),
                 log_tick: Duration::from_millis(20),
                 log_stall: Duration::from_secs(1),
@@ -540,7 +544,7 @@ fn the_opening_refusals_carry_their_words() {
             "version_unknown" => {
                 assert_eq!(
                     value["refused"]["versions"],
-                    serde_json::json!([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11])
+                    serde_json::json!([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13])
                 )
             }
             "purpose_unknown" => {
@@ -735,7 +739,7 @@ fn a_close_the_flag_has_not_seen_starts_nothing() {
         principal,
         Instant::now(),
         (&closed, watch),
-        None,
+        Input::None,
         VERSION,
         &tx,
     );
@@ -751,7 +755,7 @@ fn a_close_the_flag_has_not_seen_starts_nothing() {
         principal,
         Instant::now(),
         (&closed, watch),
-        None,
+        Input::None,
         VERSION,
         &tx,
     );
@@ -3331,6 +3335,7 @@ fn the_transcript_is_the_services_own() {
     r.answer("feed again", &mut f);
     r.ask("feed taken malformed", &mut f, r#"{"taken":{"n":9}}"#);
     r.answer("feed taken malformed", &mut f);
+    replay::transcript(&fx, &mut r);
     let mut text = r.lines.join("\n");
     text.push('\n');
     if std::env::var("WEAVER_ADMIN_SERVICE_TRANSCRIPT").as_deref() == Ok("write") {

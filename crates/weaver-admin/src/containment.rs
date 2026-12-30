@@ -1119,6 +1119,10 @@ pub struct Record {
     pub dev: u64,
     pub ino: u64,
     pub run: String,
+    /// **The run writes no clean-unload marker**: a diagnostic run's, which
+    /// leaves the agent as it was. While this record stands the marker is an
+    /// earlier run's, or none, and no verb takes it for this one's.
+    pub unmarked: bool,
 }
 
 /// **Writes the record atomically** in the run directory: a temporary,
@@ -1139,6 +1143,7 @@ pub fn write_record(run_directory: BorrowedFd<'_>, record: &Record) -> std::io::
         "dev": record.dev,
         "ino": record.ino,
         "run": record.run,
+        "unmarked": record.unmarked,
     })
     .to_string();
     file.write_all(text.as_bytes())?;
@@ -1171,6 +1176,12 @@ pub fn read_record(run_directory: BorrowedFd<'_>, agent: &str) -> Result<Option<
         dev: value["dev"].as_u64().ok_or(())?,
         ino: value["ino"].as_u64().ok_or(())?,
         run: value["run"].as_str().ok_or(())?.to_string(),
+        // Absent from a record an earlier version of this program wrote,
+        // which wrote a marker for every run.
+        unmarked: match value.get("unmarked") {
+            None => false,
+            Some(said) => said.as_bool().ok_or(())?,
+        },
     };
     let named = Path::new(&record.path)
         .file_name()

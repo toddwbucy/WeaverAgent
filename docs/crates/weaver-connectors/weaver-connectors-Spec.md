@@ -112,7 +112,21 @@ admin-con's `request`, `pair` and `adopt`, and the loop's install runs gate-con'
 until the move, for an agent that was registered and not paired. It does so no more, and
 nothing here takes that over.
 
-### 1.3 The look after a first load
+### 1.3 No hello without the ceiling
+
+**admin-con says its hello only when the service has answered `grants`.** The hello
+declares what the service lets it ask, and Weaver Web holds that for the whole
+connection. An answer that names no line is an answer, and the hello goes out with it.
+**An ask that fails, or that passes its bound, is none.** The attempt ends there and
+admin-con tries again on its backoff. Before, it declared that nothing is granted, so an
+agent whose service came up a moment later could not be loaded from the page until the
+connection broke.
+
+The first failure of a stretch is one entry, `ceiling_not_read`, which Weaver Web gets
+once the connection stands. **One limit:** where the service refuses the ask each time,
+admin-con never connects, and the reason is in the machine's journal alone.
+
+### 1.4 The look after a first load
 
 After the first load through admin-con the operator can read each of the agent's
 processes in `/proc/<pid>/cgroup`. Each must stand in the agent's own scope
@@ -163,10 +177,10 @@ library of the lock file fetched, since one of them reads the whole graph offlin
 These six rules go beyond `weaver-web-Spec`, or say what it left open (#989). None changes
 a word that a connector and the server speak.
 
-1. **A dial that is not admitted reads the config and the key again before the next one**,
-   whatever ended it. A server that refuses the connector's certificate in the handshake
-   says so in no frame, so an expired one was read as a lost link. A new config then needed
-   a restart.
+1. **A dial that is not admitted reads the config and the key again before the next
+   one**, whatever ended it, a refusal's frame of any word among them. A server that
+   refuses the connector's certificate in the handshake says so in no frame, so an
+   expired one was read as a lost link. A new config then needed a restart.
 2. **Each line of a `show` has the bound that a listing's line has.** A service that stops
    answering no longer keeps the one invocation slot.
 3. **A dropped verb is `unknown` where another run has ended since.** The service keeps its
@@ -177,8 +191,11 @@ a word that a connector and the server speak.
    trace connection ends, and the next one asks again.
 5. **A stop that waits for a verb still reads the link**, so what the server stored goes to
    the service as a `taken`. Under `hold` with a full buffer an `unload` ends only then. An
-   ask that comes in the wait is answered `not_started`.
+   ask that comes in the wait is answered `not_started`, a `trace_full` among them, but a
+   verb outside the ceiling is answered `outside_ceiling`, as at any other time. A
+   transfer asked in the wait ends `failed` and is not begun.
 6. **An election may name every kind that the tee sends**: the trace's kinds less
    `save_point`, `admin.act` and `tool.files`. A test reads them from the agent's
-   source. A trace filter rule may name `reply.ended`, and may not name `tool.files`, as
-   the agent's own reading of a rule takes it.
+   source. A trace filter rule may name `reply.ended`, `replay.fed` and
+   `replay.changed`, and may not name `tool.files`, as the agent's own reading of a rule
+   takes it.

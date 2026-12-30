@@ -73,7 +73,10 @@ vocabulary!(Kind {
     StateChange => "state.change", StateRemove => "state.remove",
     // The legacy record's thirty-ninth kind, carried by name as `admin.act` is.
     ReplyEnded => "reply.ended",
-    // The legacy record's fortieth kind, the files a call changed, which
+    // The legacy record's fortieth and forty-first kinds, carried by name as
+    // `admin.act` is.
+    ReplayFed => "replay.fed", ReplayChanged => "replay.changed",
+    // The legacy record's forty-second kind, the files a call changed, which
     // stands inside the call's pair.
     ToolFiles => "tool.files",
 });
@@ -144,6 +147,8 @@ pub fn content_schema(kind: Kind) -> ContentSchema {
         | K::StateChange
         | K::StateRemove
         | K::ReplyEnded
+        | K::ReplayFed
+        | K::ReplayChanged
         | K::ToolFiles => S::None,
     }
 }
@@ -181,7 +186,8 @@ pub fn turn_rule(kind: Kind) -> TurnRule {
         | K::Match
         | K::StateAppend
         | K::StateChange
-        | K::StateRemove => T::Required,
+        | K::StateRemove
+        | K::ReplayChanged => T::Required,
         K::Load
         | K::Unload
         | K::SessionClosed
@@ -196,6 +202,7 @@ pub fn turn_rule(kind: Kind) -> TurnRule {
         | K::ConversationSet
         | K::StateFiltered
         | K::ReplyEnded
+        | K::ReplayFed
         | K::InputOffered => T::Forbidden,
         K::MessageSystem
         | K::Fault

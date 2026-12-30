@@ -505,13 +505,13 @@ pub const SCHEMA_SQL_BOUND: usize = 8_192;
 /// too (`state-management-spec-16` TF-CARRY).
 pub const SCHEMA_ELECTION_BOUND: usize = 8_192;
 
-/// **The trace's vocabulary as the floor holds it**, the forty spellings
+/// **The trace's vocabulary as the floor holds it**, the forty-two spellings
 /// of `weaver-trace-Spec` section 3, in that section's order
 /// (`weaver-types-Spec` section 2.1). A rule's `kind` is judged against it at
 /// the parse, and Weaver Web checks a rule against it before it lays one. The
 /// floor links no trace crate, so a test in `weaver-coordinator`, which links
 /// both, pins the list to the trace's kinds.
-pub const TRACE_KINDS: [&str; 40] = [
+pub const TRACE_KINDS: [&str; 42] = [
     "load",
     "unload",
     "session.closed",
@@ -551,6 +551,8 @@ pub const TRACE_KINDS: [&str; 40] = [
     "state.change",
     "state.remove",
     "reply.ended",
+    "replay.fed",
+    "replay.changed",
     "tool.files",
 ];
 

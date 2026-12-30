@@ -63,6 +63,7 @@ document needs no node of its own.
     src/admin_act.rs      one admin act's record
     src/conversation.rs   a channel's conversation and a held turn's answer
     src/laid_loop.rs      several loops, by name
+    src/replay_stream.rs  the stream of a replay from a page, and its one judgment
     src/write_grammar.rs  the loop's write grammar
     src/state_flow/       the vocabulary of the state-management amendments
 
@@ -1640,7 +1641,7 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `state.filtered`,
   naming `rule.<n>.kind`
   (`state-management-spec-16` TF-RULE and TF-WRITE). **`TRACE_KINDS` is the trace's
-  vocabulary as the floor holds it**, the forty spellings of `weaver-trace-Spec`
+  vocabulary as the floor holds it**, the forty-two spellings of `weaver-trace-Spec`
   section 3: `load`, `unload`, `session.closed`, `turn.started`, `turn.closed`,
   `flush`, `elision`, `refusal`, `message.system`, `message.user`,
   `message.assistant`, `message.tool_result`, `tool.call.started`,
@@ -1649,8 +1650,9 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `recall`, `message.restored`, `score`, `save_point`, `model.unrecovered_call`,
   `loop.ask`, `state.write`, `admin.act`, `turn.path`, `match`, `state.clear`,
   `state.append`, `conversation.set`, `state.filtered`, `state.change`,
-  `state.remove`, `reply.ended` and `tool.files`. Weaver Web checks a rule
-  against this list before it lays one. The floor links no trace crate, so a test in
+  `state.remove`, `reply.ended`, `replay.fed`, `replay.changed` and `tool.files`. Weaver
+  Web checks a rule against this list before it lays one. The floor links no trace crate,
+  so a test in
   `weaver-coordinator`, which links both, pins the list to the trace's kinds, and the
   coordinator loop judges each rule's kind again at the enter (`weaver-coordinator-Spec`
   section 6.1).
@@ -2509,7 +2511,12 @@ pub enum LifecycleAnswer {
     GateQuiesced,
     GateStopped,
     Validated { tool_text: Option<String> },
-    State { state: AgentState, load: Option<Box<LoadFacts>>, constituents: Vec<u32> },
+    State {
+        state: AgentState,
+        load: Option<Box<LoadFacts>>,
+        constituents: Vec<u32>,
+        replay: Option<Box<ReplayStanding>>,
+    },
     InTransition,
     LoopInstalled { sha256: String, bytes: u64, name: String, max_decodes: u8 },
     LoopLaid { sha256: String, bytes: u64, laid: String, name: String, max_decodes: u8 },
@@ -2533,6 +2540,7 @@ pub enum LifecycleAnswer {
     TurnRefused { run: String, turn: String },
     ConversationTaken { channel: u64 },
     ConversationKept { channel: u64, conversation: Option<String>, at: ConversationAt },
+    Replaying { run: String, session: String, source: ReplaySource, turns: u64 },
 }
 
 pub enum HoldAnswer {
@@ -2920,6 +2928,17 @@ Each enum spells its cases in snake case, and every struct refuses an unknown me
   `next_turn` where the worker took it and `next_load` otherwise.
   **`ConversationRefused`** refuses the line: `cause` `input` for a standard input out
   of its shape, `count` for a 65th channel.
+- **`Replaying`** answers `replay` once its run stands, on the operator's word of
+  2026-12-30: the `run`, the `session` it stands under, the `source` and the `turns` it
+  will feed. **`ReplayRefused`** refuses it: `cause` is `input`, `frame`, `digest`,
+  `encoding` or `stream` for what was sent, `go_on` for a playing on out of its shape
+  or with a word that is not built, and `model` or
+  `context` where the record names another than the declaration, which alone carry
+  `recorded` and `declared` (`weaver-admin-Spec` section 4.2).
+- **`NotReady`** refuses a start, or a verb that opens the territory, where a part that
+  it needs is not there yet: `missing` is `models_disk`, `state_disk`, `driver` or
+  `card`. `needed` and `found` count cards and stand beside `card` alone
+  (`weaver-admin-Spec-vm-environment` section 1).
 - **`conversations`** on the enter is every channel's current conversation as admin
   keeps it, in `channel` order, at most 64 lines, `[]` where none is set. Each
   **`ConversationLine`** carries the `channel`, the `conversation` and the `uid` that
@@ -3019,6 +3038,26 @@ pub enum LifecycleRefusal {
     NotHeld { run: String, turn: String },
     HoldAnswerRefused { cause: HoldInput },
     ConversationRefused { cause: ConversationInput },
+    ReplayRefused { cause: ReplayInput, recorded: Option<String>, declared: Option<String> },
+    NotReady { missing: NotReadyPart, needed: Option<u32>, found: Option<u32> },
+}
+
+pub enum NotReadyPart {
+    ModelsDisk,
+    StateDisk,
+    Driver,
+    Card,
+}
+
+pub enum ReplayInput {
+    Input,
+    Frame,
+    Digest,
+    Encoding,
+    Stream,
+    Model,
+    Context,
+    GoOn,
 }
 
 pub enum HoldInput {
@@ -3116,6 +3155,7 @@ pub struct EnterPayload {
     pub schema: Option<CarriedSchema>,
     pub conversations: Vec<ConversationLine>,
     pub land_changes: bool,
+    pub replay: Option<EnterReplay>,
 }
 
 pub struct ConversationLine {
@@ -3262,8 +3302,8 @@ resolved by admin from the save point the load restores, on the operator's rulin
 2026-10-02 on #58: the save point's digest, the run, sequence and last turn it covers,
 whether it was named at a restore (`named_at_restore`, which replaced
 `operator_supplied` with A3.2 on the operator's ruling of 2026-10-06 on #1 that there is
-no operator-supplied save point), and, where the offline builder made it from a record,
-that record's session and the run and turn of its cut. **`reset` rides beside it and
+no operator-supplied save point), and, where the load plays on from a replay,
+the source's session and the run and turn of its cut. **`reset` rides beside it and
 apart from it, present where the agent's last run did not end in a clean unload**,
 whether or not any save point stands, because a run that stopped before its first save
 point still owes the record its reset, on the operator's ruling of 2026-10-02 on #58
@@ -3327,6 +3367,45 @@ judges `wires`. The route grammar's loop name (`config::loop_name_admitted`) and
 bound are this module's own, so a route never names a loop no install can lay. **From
 the loop seam's version 7, `loops` replaces `wires`** (`weaver-coordinator-Spec` section
 2.5), one launcher per laid loop.
+
+**`replay` of a replay alone rides a diagnostic enter**, and is absent on the wire where
+there is none: `{"source":{"session","run","through"},"turns","bytes","sha256"}`, what
+the enter says of the stream its memfd carries (`weaver-admin-coordinator-contract`
+section 3). **One that plays on rides a serving enter** and has the member `go_on`:
+`{"change":{"at","what","from_sha256"},"state":{"bytes","lines","sequence"}}`, a
+`from_sha256` that is `null` spelled so and never left out.
+`well_formed` refuses either under the other's binding, and a playing on that names no
+`restore` or lands a changes file.
+
+**`ReplayGoOn::read` judges the ask's `go_on`**: every member of section 8.21.1 of the
+operator contract and no other, `tools` the word `off`, `what` the word `message`, `at`
+the turn after the cut, the digests of their spelling, and the state's size below the
+ask's. A word that is not built is refused by its name. **`read_state_stream` judges the
+state's stream**: an opener under the source's own session that names a rule for state,
+then lines of the tee under that session, then one seal. The source's lines come last
+and in their order, none past the cut, and the last is the `turn.closed` of the cut's
+turn. Lines of an earlier run may stand before them. Its faults too name no value. It
+answers the stream's size, the count of its lines and the last one's number.
+**`stream_session` answers the session that a stream's own opener names**, by which a
+run that plays on, which enters under the source's, judges the first stream.
+
+**The module `replay_stream` holds the one judgment of that stream**
+(`read_replay_stream`), which admin makes before it takes a lock and the harness makes
+again over the bytes that reached it. It is a function of the bytes, the new session and
+the source, and it opens nothing: no value in the stream becomes a path, an account or
+an argument. It refuses bytes that are not UTF-8, and names the line of the first other
+fault, with the column and the kind of it where the line did not read, and **no value of
+the stream**, since its reason reaches logs and a page while the stream holds what a
+person wrote: a stream that is not an opener, events and one seal, each a line of its
+own, a key spelled twice, or a member no line has; an opener whose election does not
+name every member of `REPLAY_ELECTION`; a line under another session; an event of
+another run but a `message.system` of no turn; a turn not spelled `t-N`; a turn past the
+cut; a `model.measurement` with no `model` or a `model.output` with no `capacity`; and a
+stream without a `model.request` in the cut's own turn. It answers the events, each
+value as the raw JSON that crossed, the number of turns that hold a `model.request`, and
+the models and sizes of the context the lines name, which admin holds to the
+declaration. **It does not judge whether the record can be replayed**, which is
+`diagnostic-replay-loop`'s input identity.
 
 **`schema` rides the enter as of 2026-12-11**, on the operator's rulings of that day that
 the agent owns its schema and nothing on the agent's side changes it: the laid schema
@@ -3399,6 +3478,11 @@ state member, which `show` adds from the holder scan the escalation already runs
 caller can check each sits in its own containment. It is admin's fact and never the
 coordinator loop's, absent from the observation the coordinator loop answers and
 wherever no run holds the lock, and empty is absent on the wire.
+
+**`State` carries `replay` while a replay from a page stands**
+(`weaver-admin-operator-contract` section 8.21): the source, the turns to feed, the
+turns fed whole, and the outcome, `null` until there is one. It is the harness's fact,
+there from before `Ready` on, and absent from every other observation.
 
 **`InTransition` is an answer, not a state**, on the same ruling: `show` answers it
 where another invocation holds the agent's invocation lock, a load or an unload in
@@ -4156,6 +4240,14 @@ pub struct Generation {
     pub scale: Option<f32>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub invalid_utf8: Vec<InvalidUtf8>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub difference: Option<DifferenceText>,
+}
+
+/// On a re-feed's answer alone, and only where a token differs.
+pub struct DifferenceText {
+    pub recorded: Option<String>,
+    pub recomputed: Option<String>,
 }
 
 pub struct InvalidUtf8 {

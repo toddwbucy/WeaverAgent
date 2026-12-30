@@ -8,4 +8,5 @@ mod dir_at_tests;
 pub mod frames;
 pub mod names;
 pub mod pair_code;
+pub mod replay;
 pub mod tls;

@@ -431,6 +431,37 @@ pub enum RowQueries {
     Refused(String),
 }
 
+/// **The lines of an earlier run that a load which plays on hands its state
+/// member** (`weaver-coordinator-state-contract` section 2, `landing`): each as
+/// the tee spells it, with its newline, and how many they are.
+#[derive(Debug)]
+pub(crate) struct HandedLines {
+    text: String,
+    pub(crate) count: u64,
+}
+
+impl HandedLines {
+    /// The lines between the opener and the seal of the state's stream, which
+    /// has judged whole and holds `count` of them.
+    pub(crate) fn of(stream: &[u8], count: u64) -> HandedLines {
+        let text = String::from_utf8_lossy(stream);
+        let body = text.split_once('\n').map_or("", |(_, rest)| rest);
+        let end = body
+            .strip_suffix('\n')
+            .and_then(|body| body.rfind('\n'))
+            .map_or(0, |at| at + 1);
+        HandedLines {
+            text: body[..end].to_owned(),
+            count,
+        }
+    }
+
+    #[cfg(test)]
+    pub(crate) fn text(&self) -> &str {
+        &self.text
+    }
+}
+
 /// The harness's end of the serve direction: the ask, the bounded wait, and
 /// the parse. Held on the run, granted to the seat, mintable nowhere else.
 pub struct StateSeam {
@@ -769,6 +800,36 @@ impl StateSeam {
                 "weaver-coordinator: the state seam dropped {late} while waiting for filtered ask {ordinal}, a late answer to a missed ask"
             );
         }
+    }
+
+    /// **An earlier run's lines, announced and sent**, after the opener and
+    /// before the `restored` ask, whose answer says what came of them. Whether
+    /// every byte was taken: the member reads as it lands them, so the send
+    /// waits for room, each wait within the `restored` ask's bound. One that
+    /// misses it retires the seam, as a missed ask does.
+    pub(crate) fn hand(&mut self, lines: &HandedLines) -> bool {
+        use nix::poll::{PollFd, PollFlags, poll};
+        let opening = format!("{{\"landing\":{{\"count\":{}}}}}\n", lines.count);
+        for mut bytes in [opening.as_bytes(), lines.text.as_bytes()] {
+            while !bytes.is_empty() && !self.dead {
+                match self.channel.write(bytes) {
+                    Ok(written) if written > 0 => bytes = &bytes[written..],
+                    Err(error) if error.kind() == std::io::ErrorKind::Interrupted => {}
+                    Err(error) if error.kind() == std::io::ErrorKind::WouldBlock => {
+                        let until = std::time::Instant::now()
+                            + std::time::Duration::from_millis(self.restored_answer_bound_ms);
+                        let wait = crate::lifecycle::poll_timeout_until(Some(until));
+                        let mut fds = [PollFd::new(self.channel.as_fd(), PollFlags::POLLOUT)];
+                        self.dead = !matches!(
+                            poll(&mut fds, wait),
+                            Err(nix::errno::Errno::EINTR) | Ok(1..)
+                        );
+                    }
+                    _ => self.dead = true,
+                }
+            }
+        }
+        !self.dead
     }
 
     /// The `restored` ask, per the contract's `restored` ask of 2026-10-02: what

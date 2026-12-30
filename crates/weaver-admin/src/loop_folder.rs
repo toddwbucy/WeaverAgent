@@ -121,6 +121,8 @@ pub(crate) struct Named {
 pub(crate) struct Input<'a> {
     fd: BorrowedFd<'a>,
     deadline: std::time::Instant,
+    /// The longest one read waits, where it is less than the deadline's rest.
+    still: Option<std::time::Duration>,
 }
 
 impl<'a> Input<'a> {
@@ -128,6 +130,20 @@ impl<'a> Input<'a> {
         Input {
             fd,
             deadline: std::time::Instant::now() + bound,
+            still: None,
+        }
+    }
+
+    /// An input read for `bound` at most, no one read of it waiting longer
+    /// than `still`: `replay`'s (Spec section 4.2).
+    pub(crate) fn standing_still(
+        fd: BorrowedFd<'a>,
+        still: std::time::Duration,
+        bound: std::time::Duration,
+    ) -> Input<'a> {
+        Input {
+            still: Some(still),
+            ..Input::new(fd, bound)
         }
     }
 }
@@ -135,10 +151,11 @@ impl<'a> Input<'a> {
 impl std::io::Read for Input<'_> {
     fn read(&mut self, buffer: &mut [u8]) -> std::io::Result<usize> {
         use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+        let deadline = self.still.map_or(self.deadline, |still| {
+            self.deadline.min(std::time::Instant::now() + still)
+        });
         loop {
-            let left = self
-                .deadline
-                .saturating_duration_since(std::time::Instant::now());
+            let left = deadline.saturating_duration_since(std::time::Instant::now());
             if left.is_zero() {
                 return Err(std::io::ErrorKind::TimedOut.into());
             }
@@ -225,7 +242,7 @@ fn frame_line(line: &[u8], bound: u64) -> Option<(u64, String)> {
 
 /// [`frame_line`] with what follows the digest named: `"}` for the one form,
 /// `","form":"state"}` for `seed`'s state form.
-fn frame_line_ending(line: &[u8], bound: u64, ending: &[u8]) -> Option<(u64, String)> {
+pub(crate) fn frame_line_ending(line: &[u8], bound: u64, ending: &[u8]) -> Option<(u64, String)> {
     let (length, sha256, rest) = frame_head(line, bound)?;
     (rest == ending).then_some((length, sha256))
 }

@@ -27,19 +27,36 @@
 //! `weaver-diagnostic-Spec` section 7 carries the five claims.
 
 use weaver_diagnostic::{
-    AbandonReason, Divergence, Kind, ModelId, Payload, ReplayClosed, ReplayIdentity, ReplayOpened,
-    ReplayOutcome, TemplateId, TokenId, WeightsHash,
+    AbandonReason, Divergence, Kind, ModelId, Payload, ReplayClosed, ReplayFed, ReplayIdentity,
+    ReplayOpened, ReplayOutcome, TemplateId, TokenId, WeightsHash,
 };
 use weaver_types::TurnKey;
 
 use crate::engine::TurnError;
 use crate::state::{Recalled, ReplayAnswer};
 
+/// What the engine answered to a flush or an elision made again.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Cut {
+    /// It was made: the resident before it and after.
+    Made(u64, u64),
+    /// It was refused, the refusal recorded, or a stop was heard before it.
+    Ended,
+    /// The engine faulted, the fault recorded.
+    Faulted,
+}
+
 /// The replay walker has no transport policy. The entered owner keeps every
 /// wait under management, and interruption never becomes a Generation.
 pub(crate) trait ReplaySeat {
     fn checkpoint(&mut self) -> Result<bool, TurnError>;
     fn replay(&mut self, bound_ms: u64) -> Option<ReplayAnswer>;
+    /// The stream this run was handed at its enter, where it was handed one.
+    fn source(&self) -> Option<&weaver_types::replay_stream::EnterReplay> {
+        None
+    }
+    /// A turn was fed whole and nothing in it differed.
+    fn turn_fed(&mut self) {}
     fn session_name(&self) -> String;
     fn author_replay(&mut self, kind: Kind, payload: Payload) -> Result<(), TurnError>;
     fn replay_turn_started(&mut self, turn: &TurnKey) -> Result<bool, TurnError>;
@@ -57,8 +74,8 @@ pub(crate) trait ReplaySeat {
         path: Vec<u32>,
         sampling: weaver_types::Sampling,
     ) -> Result<Option<weaver_types::Generation>, TurnError>;
-    fn flush(&mut self, keep: u64) -> Result<Option<(u64, u64)>, TurnError>;
-    fn elide(&mut self, from: u64, to: u64) -> Result<Option<(u64, u64)>, TurnError>;
+    fn flush(&mut self, keep: u64) -> Result<Cut, TurnError>;
+    fn elide(&mut self, from: u64, to: u64) -> Result<Cut, TurnError>;
 }
 
 #[cfg(test)]
@@ -99,14 +116,19 @@ impl ReplaySeat for crate::engine::Ports<'_> {
         self.refeed(turn, rendered, input_tokens, path, sampling)
             .map(Some)
     }
-    fn flush(&mut self, keep: u64) -> Result<Option<(u64, u64)>, TurnError> {
+    fn flush(&mut self, keep: u64) -> Result<Cut, TurnError> {
         // The interim replay re-feeds and cuts at the declared scale
         // (SCL-4's interim row): the election act sends the recorded one.
-        Ok(self.flush(keep, None))
+        Ok(made(self.flush(keep, None)))
     }
-    fn elide(&mut self, from: u64, to: u64) -> Result<Option<(u64, u64)>, TurnError> {
-        Ok(self.elide(from, to, None))
+    fn elide(&mut self, from: u64, to: u64) -> Result<Cut, TurnError> {
+        Ok(made(self.elide(from, to, None)))
     }
+}
+
+#[cfg(test)]
+fn made(counts: Option<(u64, u64)>) -> Cut {
+    counts.map_or(Cut::Ended, |(before, after)| Cut::Made(before, after))
 }
 
 /// How long the replay ask waits on the seal, milliseconds. The operator
@@ -127,7 +149,23 @@ struct SourceGeneration {
     output_tokens: Vec<u32>,
     model: String,
     weights_hash: String,
+    engine: SourceEngine,
 }
+
+/// **The engine a recorded generation ran on**, each member by its path in the
+/// `model.measurement` and its raw JSON: its name, its version and its commit
+/// (`diagnostic-replay-loop` section 3, step 1). A member the record does not
+/// hold is not here, and a record that names no engine has none to judge. The
+/// files' digests are left out: an engine built again from one commit is the
+/// same engine, and both records carry the digests for a reader.
+struct SourceEngine(Vec<(&'static str, serde_json::Value)>);
+
+/// The members of the `engine` block a re-feed is held to.
+const ENGINE_MEMBERS: [&str; 3] = [
+    "engine.backend",
+    "engine.build.ggml_version",
+    "engine.build.ggml_commit",
+];
 
 /// A resident edit the source made between generations, with the counts the
 /// record carried for it. The replay reproduces each where it fell, so the
@@ -172,6 +210,8 @@ enum Reproduced {
     Stopped,
     /// The port refused or answered nothing, its refusal already authored.
     Refused,
+    /// The engine faulted, its fault already authored.
+    Faulted,
     /// The counts disagree with the record's, named.
     Diverged(String),
 }
@@ -185,7 +225,7 @@ enum Reproduced {
 fn reproduce(seat: &mut impl ReplaySeat, edit: Edit) -> Result<bool, TurnError> {
     match reproduce_edit(seat, edit)? {
         Reproduced::Held => Ok(true),
-        Reproduced::Stopped | Reproduced::Refused => Ok(false),
+        Reproduced::Stopped | Reproduced::Refused | Reproduced::Faulted => Ok(false),
         Reproduced::Diverged(detail) => {
             refuse_identity(seat, detail)?;
             Ok(false)
@@ -197,7 +237,8 @@ fn reproduce(seat: &mut impl ReplaySeat, edit: Edit) -> Result<bool, TurnError> 
 /// flush fell between two of its generations (`diagnostic-replay-loop`
 /// section 2). **Every exit closes the bracket first**, the re-feed's own
 /// rule: a stop closes it stopped by the directive, a refusal stopped
-/// refused with no `replay.closed`, disagreeing counts close it clean and
+/// refused and a fault stopped by it, each with no
+/// `replay.closed`, disagreeing counts close it clean and
 /// then the pass abandoned at identity, and a lost channel closes it
 /// stopped by a fault, best-effort.
 fn reproduce_inside(
@@ -213,6 +254,11 @@ fn reproduce_inside(
         }
         Ok(Reproduced::Refused) => {
             seat.replay_turn_stopped(turn, weaver_trace::StopReason::Refused)
+                .map_err(|_| TurnError::ChannelLost)?;
+            Ok(false)
+        }
+        Ok(Reproduced::Faulted) => {
+            seat.replay_turn_stopped(turn, weaver_trace::StopReason::Fault)
                 .map_err(|_| TurnError::ChannelLost)?;
             Ok(false)
         }
@@ -241,8 +287,12 @@ fn reproduce_edit(seat: &mut impl ReplaySeat, edit: Edit) -> Result<Reproduced, 
             after,
         } => (seat.elide(from, to), (before, after), "elision"),
     };
-    let Some(answered) = answered? else {
-        return Ok(Reproduced::Refused);
+    let answered = match answered? {
+        Cut::Made(before, after) => (before, after),
+        // A stop heard before the ask was sent ends here too. The seat's close
+        // of the turn names the stop it heard, whatever this one says.
+        Cut::Ended => return Ok(Reproduced::Refused),
+        Cut::Faulted => return Ok(Reproduced::Faulted),
     };
     if answered != recorded {
         return Ok(Reproduced::Diverged(format!(
@@ -361,10 +411,17 @@ pub(crate) fn drive(
         }
     }
     let identity = ReplayIdentity {
-        replayed_session: seat.session_name(),
+        replayed_session: seat
+            .source()
+            .map_or_else(|| seat.session_name(), |named| named.source.session.clone()),
         model: ModelId(first.model.clone()),
         weights_hash: WeightsHash(first.weights_hash.clone()),
         template: TemplateId(first.template.clone()),
+        fed: seat.source().map(|named| ReplayFed {
+            replayed_run: named.source.run.clone(),
+            through: named.source.through,
+            fed_sha256: named.sha256.clone(),
+        }),
     };
     seat.author_replay(Kind::ReplayIdentity, Payload::ReplayIdentity(identity))?;
 
@@ -472,6 +529,7 @@ pub(crate) fn drive(
             }
         }
         seat.replay_turn_closed(&turn)?;
+        seat.turn_fed();
     }
     for edit in outside(turns.len()) {
         if !reproduce(seat, edit)? {
@@ -538,6 +596,13 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
     let mut independent = false;
     let mut flushed: Option<&str> = None;
     let mut unaccounted: Option<(String, String)> = None;
+    // **Where the record holds the loop's asks, they say what a flush owes**
+    // (#933): `loop.ask` names every ask the loop was answered, so a loop that
+    // asked for no recall after its flush put nothing back, and only one that
+    // asked and has no `recall` before its ask lacks its provenance.
+    let mut carries_asks = false;
+    let mut asked: Option<(String, String)> = None;
+    let mut asked_since_flush = false;
     // Whether the source said its state was lost, after which no recall answers.
     let mut state_lost = false;
     let mut run: Option<&str> = None;
@@ -584,7 +649,11 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
                     ));
                 }
                 if let Some(flush) = flushed.take() {
-                    unaccounted.get_or_insert((flush.to_string(), turn.clone()));
+                    let owed = (flush.to_string(), turn.clone());
+                    if std::mem::take(&mut asked_since_flush) {
+                        asked.get_or_insert(owed.clone());
+                    }
+                    unaccounted.get_or_insert(owed);
                 }
                 pending.insert(turn.clone(), request_members(event, turn)?);
             }
@@ -674,6 +743,13 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
             "load" => {
                 independent = pair(event, "turn_context") == Some("\"independent\"");
             }
+            "loop.ask" => {
+                let ask = pair(event, "ask").ok_or_else(|| {
+                    format!("the loop.ask at sequence {} holds no ask", event.sequence)
+                })?;
+                carries_asks = true;
+                asked_since_flush |= flushed.is_some() && ask == "\"recall\"";
+            }
             // Only the seat's own recall accounts for a re-entry: the
             // enter's identity ask and the replay port's answer are recalls
             // of other asks, and an ask this walk cannot read accounts for
@@ -684,7 +760,10 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
                     .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
                     .and_then(|ask| ask.get("verb").and_then(|v| v.as_str()).map(str::to_string));
                 match verb.as_deref() {
-                    Some("recall") => flushed = None,
+                    Some("recall") => {
+                        flushed = None;
+                        asked_since_flush = false;
+                    }
                     Some("identity") => {
                         seated =
                             pair(event, "seated").and_then(|raw| serde_json::from_str(raw).ok());
@@ -710,8 +789,10 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
             "fault" if pair(event, "case") == Some("\"state_lost\"") => {
                 state_lost = true;
                 flushed = None;
-                if unaccounted.as_ref().map(|(_, turn)| turn.as_str()) == named {
-                    unaccounted = None;
+                for owed in [&mut unaccounted, &mut asked] {
+                    if owed.as_ref().map(|(_, turn)| turn.as_str()) == named {
+                        *owed = None;
+                    }
                 }
             }
             // Turnless events - the run brackets - inform identity and feed
@@ -729,7 +810,7 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
     }
     if carries_recall
         && !independent
-        && let Some((flush, turn)) = unaccounted
+        && let Some((flush, turn)) = if carries_asks { asked } else { unaccounted }
     {
         return Err(format!(
             "the flush at sequence {flush} is followed by turn {turn}'s request with no recall between them, on a record that carries the recall kind, so the post-flush input's provenance is not in the record"
@@ -754,6 +835,18 @@ fn is_prefix(event: &Recalled) -> bool {
     event.kind == "message.system" && event.turn.is_none()
 }
 
+/// The prompt a run over these events opens with, by the member's own rule
+/// (`weaver-coordinator-state-contract` section 2): the turnless
+/// `message.system` events of the newest run holding any, in landing order.
+pub(crate) fn seated_prefix(events: &[Recalled]) -> Vec<Recalled> {
+    let newest = events.iter().rfind(|event| is_prefix(event));
+    events
+        .iter()
+        .filter(|event| is_prefix(event) && newest.is_some_and(|last| last.run == event.run))
+        .cloned()
+        .collect()
+}
+
 /// **What this load's open seated is what the source's seated**, per
 /// `diagnostic-replay-loop` section 2. The open took the member's identity
 /// answer: the turnless `message.system` events of the newest run holding any,
@@ -770,11 +863,7 @@ fn seats_the_recorded_prompt(
     seated: Option<&[String]>,
 ) -> Result<(), String> {
     let newest = events.iter().rfind(|event| is_prefix(event));
-    let prefix: Vec<Recalled> = events
-        .iter()
-        .filter(|event| is_prefix(event) && newest.is_some_and(|last| last.run == event.run))
-        .cloned()
-        .collect();
+    let prefix = seated_prefix(events);
     let Some(seated) = seated else {
         return match newest {
             Some(last) if run.is_some_and(|run| run != last.run) => Err(format!(
@@ -893,7 +982,20 @@ fn measurement_members(
         output_tokens,
         model,
         weights_hash,
+        engine: source_engine(event, turn)?,
     })
+}
+
+fn source_engine(event: &Recalled, turn: &str) -> Result<SourceEngine, String> {
+    let mut members = Vec::new();
+    for path in ENGINE_MEMBERS {
+        if let Some(raw) = pair(event, path) {
+            let value = serde_json::from_str(raw)
+                .map_err(|_| format!("the {path} of turn {turn} does not parse"))?;
+            members.push((path, value));
+        }
+    }
+    Ok(SourceEngine(members))
 }
 
 enum Comparison {
@@ -945,6 +1047,20 @@ fn compare(source: &SourceGeneration, refed: &weaver_types::Generation) -> Compa
             source.weights_hash
         ));
     }
+    // **The engine too**: one seed draws one path under one engine
+    // (`weaver-spu-Spec` section 8.5), so a difference is named here and never
+    // met as a divergence, which would blame the run.
+    for (path, recorded) in &source.engine.0 {
+        let loaded = path
+            .split('.')
+            .try_fold(&measurement, |at, member| at.get(member));
+        if loaded != Some(recorded) {
+            let loaded = loaded.map_or("absent".to_string(), |value| value.to_string());
+            return Comparison::IdentityBroken(format!(
+                "the loaded {path} is {loaded} and the recorded one is {recorded}"
+            ));
+        }
+    }
     if request.get("template") != Some(&serde_json::Value::String(source.template.clone())) {
         return Comparison::IdentityBroken(format!(
             "the loaded template {:?} is not the recorded {}",
@@ -983,74 +1099,28 @@ fn compare(source: &SourceGeneration, refed: &weaver_types::Generation) -> Compa
     // identifiers, and the SPU appends its own tokenizer's all the same
     // (`weaver-spu-Spec` section 4.6), so a string the tokenizer no longer
     // cuts into them diverges here.
-    for (position, (recorded, recomputed)) in source
-        .input_tokens
-        .iter()
-        .zip(refed_input.iter())
-        .enumerate()
-    {
-        if recorded != recomputed {
-            return Comparison::Diverged(Divergence::TokenPath {
-                position: input_floor + position as u64,
-                recorded: TokenId(*recorded),
-                recomputed: TokenId(*recomputed),
-            });
-        }
-    }
-    if source.input_tokens.len() != refed_input.len() {
-        return Comparison::Diverged(Divergence::TokenPath {
-            position: input_floor + source.input_tokens.len().min(refed_input.len()) as u64,
-            recorded: TokenId(
-                source
-                    .input_tokens
-                    .get(refed_input.len())
-                    .copied()
-                    .unwrap_or(0),
-            ),
-            recomputed: TokenId(
-                refed_input
-                    .get(source.input_tokens.len())
-                    .copied()
-                    .unwrap_or(0),
-            ),
-        });
-    }
-    // **The null comparison itself**: the recomputed draws in the output
+    // **Then the null comparison itself**: the recomputed draws in the output
     // slots against the recorded path, exactly, integers.
-    for (ordinal, (recorded, recomputed)) in source
-        .output_tokens
-        .iter()
-        .zip(refed_output.iter())
-        .enumerate()
-    {
-        if recorded != recomputed {
-            return Comparison::Diverged(Divergence::TokenPath {
-                position: first_draw + ordinal as u64,
-                recorded: TokenId(*recorded),
-                recomputed: TokenId(*recomputed),
-            });
-        }
-    }
-    if source.output_tokens.len() != refed_output.len() {
+    if let Some(first) = weaver_types::replay_stream::first_difference(
+        (&source.input_tokens, &refed_input),
+        (&source.output_tokens, &refed_output),
+    ) {
+        let floor = if first.in_input {
+            input_floor
+        } else {
+            first_draw
+        };
+        let text = refed.difference.clone().unwrap_or_default();
         return Comparison::Diverged(Divergence::TokenPath {
-            position: first_draw + source.output_tokens.len().min(refed_output.len()) as u64,
-            recorded: TokenId(
-                source
-                    .output_tokens
-                    .get(refed_output.len())
-                    .copied()
-                    .unwrap_or(0),
-            ),
-            recomputed: TokenId(
-                refed_output
-                    .get(source.output_tokens.len())
-                    .copied()
-                    .unwrap_or(0),
-            ),
+            position: floor + first.index as u64,
+            recorded: TokenId(first.recorded.unwrap_or(0)),
+            recomputed: TokenId(first.recomputed.unwrap_or(0)),
+            recorded_text: text.recorded,
+            recomputed_text: text.recomputed,
         });
     }
     Comparison::Matches
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

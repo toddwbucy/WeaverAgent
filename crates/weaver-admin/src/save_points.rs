@@ -1979,6 +1979,53 @@ fn refuse_unlisted_files(
     Ok(())
 }
 
+/// What an enter names of the save point that a manifest's line stands for.
+fn lineage_of(line: &ManifestLine) -> weaver_types::Lineage {
+    weaver_types::Lineage {
+        save_point: line.digest.clone(),
+        run: weaver_types::RunId(line.stamp.run.clone()),
+        sequence: line.stamp.sequence,
+        turn: line.stamp.turn,
+        named_at_restore: line.arrived == Arrival::Restore,
+        built_from: None,
+    }
+}
+
+/// **The published save point of a digest**, for the run that plays on
+/// (`weaver-admin-Spec` section 4.2), whatever its place among the others:
+/// nothing is named or written, and the latest stays the next load's. None
+/// where the manifest has no such line or its file is gone. A file that is not
+/// what its line says refuses, as at a load.
+pub fn select_digest(
+    directory: BorrowedFd<'_>,
+    file_owner: (u32, u32),
+    owner: Owner,
+    digest: &str,
+) -> Result<Option<Selected>, LifecycleRefusal> {
+    let lines = read_manifest(directory, owner)?;
+    let Some(line) = lines
+        .iter()
+        .filter(|line| line.digest == digest)
+        .max_by_key(|line| line.ordinal)
+    else {
+        return Ok(None);
+    };
+    match open_published(directory, line, file_owner) {
+        Ok(descriptor) => Ok(descriptor.map(|descriptor| Selected {
+            descriptor,
+            lineage: lineage_of(line),
+            line: line.clone(),
+        })),
+        Err(why) => {
+            diag!(
+                "weaver-admin: the save point {} is not the file its line says ({why})",
+                line.name
+            );
+            Err(LifecycleRefusal::BoundaryUnverified)
+        }
+    }
+}
+
 /// `select` with the directory's listing a parameter, so a test can make it
 /// fail.
 fn select_with(
@@ -1989,14 +2036,6 @@ fn select_with(
 ) -> Result<Option<Selected>, LifecycleRefusal> {
     let lines = read_manifest(directory, owner)?;
     refuse_unlisted_files(directory, &lines, list)?;
-    let lineage_of = |line: &ManifestLine| weaver_types::Lineage {
-        save_point: line.digest.clone(),
-        run: weaver_types::RunId(line.stamp.run.clone()),
-        sequence: line.stamp.sequence,
-        turn: line.stamp.turn,
-        named_at_restore: line.arrived == Arrival::Restore,
-        built_from: None,
-    };
     // **The latest is the highest ordinal, never passed over** (the
     // Planner's ruling of 2026-10-08 on #94, beyond the survey's S9): a
     // latest gone, differing or not judged refuses `BoundaryUnverified`,

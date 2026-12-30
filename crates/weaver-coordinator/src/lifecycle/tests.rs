@@ -437,6 +437,7 @@ fn entered_run_on(
             loop_decodes: weaver_types::laid_loop::DECODES_DEFAULT,
             enter_refused: false,
             seeding: false,
+            play_on: None,
         },
         near,
         path,
@@ -526,6 +527,7 @@ fn position_walks_three_point_zero_for_every_kind_of_leave() {
 
     // A diagnostic binding: S4 on the diagnostic arm, then S6, no S5.
     run.diagnostic = Some(DiagnosticSeat {
+        held: None,
         reader_elected: false,
         artifact: String::new(),
         admitted: true,
@@ -646,6 +648,7 @@ fn the_declared_election_reaches_the_tee() {
         acts: None,
         conversations: Vec::new(),
         land_changes: false,
+        replay: None,
     };
 
     // The fan-out fails after-load at the SPU exec, which is the point:
@@ -745,6 +748,7 @@ fn loop_enter(
         acts: None,
         conversations: Vec::new(),
         land_changes: false,
+        replay: None,
     }
 }
 
@@ -1254,7 +1258,8 @@ fn a_loop_that_does_not_start_at_a_load_says_why_on_the_record() {
 /// speaks on the seam's descriptor. Perturbations: author no fault, and the
 /// four rows fail; take the last word before the child is reaped with no
 /// wait, or drop it, and the row that speaks fails; leave the child running,
-/// and the kill's reading fails.
+/// and the kill's reading fails; read a frame past the bound as any other
+/// fault, and its row says that the time ran out.
 #[test]
 fn a_classifier_that_does_not_stand_names_itself_on_the_record() {
     let refused = serde_json::to_string(&weaver_types::LabelRefusal::NotAdmitted {
@@ -1291,6 +1296,14 @@ fn a_classifier_that_does_not_stand_names_itself_on_the_record() {
         (
             "says something else",
             format!("{word}; printf nothing >&3; read x <&3"),
+            20_000,
+            Some("sent a frame that is no answer of its seam"),
+        ),
+        // Past the seam's bound in one write, the seam left open: the frame
+        // came, so its time did not run out.
+        (
+            "says too much",
+            format!("{word}; dd if=/dev/zero bs=70000 count=1 2>/dev/null >&3; read x <&3"),
             20_000,
             Some("sent a frame that is no answer of its seam"),
         ),
@@ -1736,6 +1749,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
         acts: None,
         conversations: Vec::new(),
         land_changes: false,
+        replay: None,
     };
     // The fan-out fails after-load at the SPU exec, which is the arm
     // this test exists for: the bracket stands and the refusal is the
@@ -1934,6 +1948,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
             acts: None,
             conversations: Vec::new(),
             land_changes: false,
+            replay: None,
         };
         // The member's end, where it stands: one half of a pair the test
         // holds, the way admin's spawn hands the harness its half, its
@@ -2084,6 +2099,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
         acts: None,
         conversations: Vec::new(),
         land_changes: false,
+        replay: None,
     };
     let refusal = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::BeforeLoad(refusal)) => refusal,
@@ -2313,6 +2329,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
         acts: None,
         conversations: Vec::new(),
         land_changes: false,
+        replay: None,
     };
     let refusal = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::BeforeLoad(refusal)) => refusal,
@@ -2625,6 +2642,7 @@ fn enter_against_a_member_filtering(
         // The answer says which case stands: changes land where they were
         // asked for, but for the run named `unasked`.
         land_changes: restored_answer.contains("changes") && !restored_answer.contains("unasked"),
+        replay: None,
     };
     let (near, far) = std::os::unix::net::UnixStream::pair().expect("pair");
     // Every line the member reads and every directive the gate stand-in
@@ -4246,6 +4264,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
         acts: None,
         conversations: Vec::new(),
         land_changes: false,
+        replay: None,
     };
     let mut run = match harness.enter(payload, Some(sink), None) {
         Err(EnterFailure::AfterLoad(run, _)) => run,
@@ -4371,6 +4390,7 @@ fn the_declared_elections_reach_the_load_record() {
             acts: None,
             conversations: Vec::new(),
             land_changes: false,
+            replay: None,
         };
         let mut run = match harness.enter(payload, Some(sink), None) {
             Err(EnterFailure::AfterLoad(run, _)) => run,
@@ -4557,6 +4577,7 @@ fn the_diagnostic_enter_forks_no_gate() {
         acts: None,
         conversations: Vec::new(),
         land_changes: false,
+        replay: None,
     };
 
     let mut run = match harness.enter(payload, Some(sink), None) {
@@ -4718,6 +4739,7 @@ fn the_turn_rehearses_on_the_device() {
         acts: None,
         conversations: Vec::new(),
         land_changes: false,
+        replay: None,
     };
 
     // The real fan-out: real forks, real admit against real weights,
@@ -4894,6 +4916,7 @@ fn observe_answers_from_any_position_and_authors_nothing() {
         state: weaver_types::AgentState::Unloaded,
         load: None,
         constituents: Vec::new(),
+        replay: None,
     };
     assert_eq!(
         observed(&mut harness_at(ChannelState::BeforeEnter).0),
@@ -5302,6 +5325,7 @@ fn a_graceful_leave_with_a_dead_spu_or_gate_starts_forced() {
         run.gate_lowered = lowered;
         if diagnostic {
             run.diagnostic = Some(DiagnosticSeat {
+                held: None,
                 reader_elected: false,
                 artifact: String::new(),
                 admitted: true,
@@ -5706,6 +5730,7 @@ fn a_leave_against_late_stand_ins(
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             scale: None,
+            difference: None,
         });
         let _ = sock_send(
             far.as_raw_fd(),
@@ -7122,6 +7147,7 @@ fn a_leave_whose_gate_dies(
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             scale: None,
+            difference: None,
         });
         let _ = sock_send(
             far.as_raw_fd(),
@@ -7311,6 +7337,7 @@ fn a_turn_whose_gate_dies(
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             scale: None,
+            difference: None,
         });
         let _ = sock_send(
             far.as_raw_fd(),
@@ -7520,6 +7547,7 @@ fn a_diagnostic_leave_never_steps_into_the_wind_down() {
         let (mut run, _spare, _sink) = entered_run(None);
         if diagnostic {
             run.diagnostic = Some(DiagnosticSeat {
+                held: None,
                 reader_elected: false,
                 artifact: String::new(),
                 admitted: true,
@@ -7589,6 +7617,7 @@ fn a_turn_refused_with_the_spu_alive_and_a_leave_held_stays_graceful() {
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             scale: None,
+            difference: None,
         });
         sock_send(
             far.as_raw_fd(),
@@ -7836,8 +7865,8 @@ fn answer_appends(far: crate::channel::ChildEnd, mark: impl Fn() + Send + 'stati
                 measurement: serde_json::value::RawValue::from_string(
                     r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[2],"blocks":[],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#.into(),
                 )
-                .unwrap(), scale: None,
-            });
+                .unwrap(), scale: None, difference: None,
+});
             let _ = send(
                 fd,
                 &serde_json::to_vec(&summary).unwrap(),
@@ -8812,6 +8841,7 @@ fn a_graceful_leave_heard_mid_turn_is_carried_out_after_the_turn() {
             resident: 64,
             capacity: 4096,
             scale: None,
+            difference: None,
         });
         let bytes = serde_json::to_vec(&answer).expect("answer renders");
         sock_send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
@@ -9093,6 +9123,7 @@ fn a_gate_dying_during_a_call_with_a_leave_held_forces_the_leave() {
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
             scale: None,
+            difference: None,
         });
         sock_send(
             far.as_raw_fd(),
@@ -9548,6 +9579,7 @@ fn a_frame_grants_the_seat_and_is_answered() {
             resident: 64,
             capacity: 4096,
             scale: None,
+            difference: None,
         });
         let bytes = serde_json::to_vec(&answer).expect("answer renders");
         sock_send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
@@ -9983,6 +10015,7 @@ fn the_turn_key_stands_while_a_turn_runs() {
             resident: 64,
             capacity: 4096,
             scale: None,
+            difference: None,
         });
         let bytes = serde_json::to_vec(&answer).expect("answer renders");
         sock_send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
@@ -10646,6 +10679,7 @@ fn gate_dies_with_a_call_open(tag: &str, granted: bool) {
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
             scale: None,
+            difference: None,
         });
         sock_send(
             far.as_raw_fd(),
@@ -11090,6 +11124,7 @@ fn a_forced_leave_closes_a_call_its_gate_never_answers_within_the_lower_bound() 
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
             scale: None,
+            difference: None,
         });
         sock_send(
             far.as_raw_fd(),
@@ -11239,6 +11274,7 @@ fn containment_a_live_gates_bad_frame_kills_nothing() {
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
             scale: None,
+            difference: None,
         });
         sock_send(
             far.as_raw_fd(),
@@ -11600,6 +11636,9 @@ mod changes;
 #[path = "stop_tests.rs"]
 mod stop;
 
+#[path = "feed_tests.rs"]
+mod feed;
+
 #[path = "cap_tests.rs"]
 mod cap;
 
@@ -11717,6 +11756,7 @@ fn an_answer_cut_at_capacity_says_so_at_the_close() {
                 resident,
                 capacity: 4096,
                 scale: None,
+                difference: None,
             });
             let bytes = serde_json::to_vec(&answer).expect("answer renders");
             sock_send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("send answer");
@@ -12525,6 +12565,7 @@ fn a_gate_that_dies_with_a_call_open_leaves_the_reply_failed() {
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             scale: None,
+            difference: None,
         });
         sock_send(
             far.as_raw_fd(),
@@ -12700,6 +12741,7 @@ fn an_answer_too_long_for_one_message_stops_its_turn_and_the_run_goes_on() {
                 resident: 64,
                 capacity: 4096,
                 scale: None,
+                difference: None,
             });
             let bytes = serde_json::to_vec(&answer).unwrap();
             sock_send(far.as_raw_fd(), &bytes, MsgFlags::empty()).expect("the answer");
