@@ -21,6 +21,9 @@
 #   ./deploy/verify-lifecycle.sh --agent vtest1 --cleanup                plan the take-down
 #   ./deploy/verify-lifecycle.sh --agent vtest1 --cleanup --archive <dir> --apply
 #
+# An option that takes a value is given once: a second one is refused before
+# anything is read or made, naming both values. A switch may repeat.
+#
 # **The agent is a throwaway this script makes.** Step 1 is create-agent.sh,
 # so a name that already stands, as an account, a group, a root, a territory
 # or a sudo rule, is refused before anything is done. Before step 1 acts, the
@@ -156,7 +159,20 @@ CLEANUP=0
 KEEP=0
 STAGED_KEY=0
 ROOT_OPERATOR=0
+# **An option that takes a value is given once**, judged here for every option
+# but the switches, which may repeat, so a new option needs no line of its own.
+# The last of two would be taken with no word.
+declare -A GIVEN=()
 while [ $# -gt 0 ]; do
+  case "$1" in
+    --cleanup|--keep|--root-operator|--apply) ;;
+    --*)
+      if [ $# -ge 2 ]; then
+        [ -z "${GIVEN[$1]+given}" ] \
+          || die "$1 is given twice, ${GIVEN[$1]@Q} and then ${2@Q}, and neither is taken: give it once (a list is one value, comma-separated)"
+        GIVEN[$1]=$2
+      fi ;;
+  esac
   case "$1" in
     --agent)        [ $# -ge 2 ] || die "--agent needs a name"; AGENT=$2; shift ;;
     --artifact)     [ $# -ge 2 ] || die "--artifact needs a path"; ARTIFACT=$2; shift ;;

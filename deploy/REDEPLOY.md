@@ -243,6 +243,12 @@ from before #50, then removes what the list names in the order below, removes a 
 left empty, and prints what remains. After it, `getent passwd | grep weaver-` and
 `ls /opt/weaver` should show nothing but `models`.
 
+Where systemd manages the box and does not answer for the units of the two connectors, or
+for the `weaver-worker@` units of a box from before #50, the plan says they could not be
+read, and `--archive` and `--purge` stop before anything goes, root's record of a purge
+already begun kept. A unit that systemctl refuses to stop, and that may still run, stops
+the purge before the agents' files go. Stop it by hand, then rerun the purge.
+
 **The order** (#140):
 
 1. The config roots. Each root is withdrawn whole by one rename to a name no discovery
@@ -384,6 +390,11 @@ directory if the box shares one with a gate.
 deploy/bootstrap-stack.sh              # preflight, tests, release build, plan
 deploy/bootstrap-stack.sh --install    # then install under sudo
 ```
+
+`bootstrap-stack.sh`, `install-carry.sh`, `update-stack.sh`, `build-busybox.sh` and
+`verify-lifecycle.sh` take an option with a value once, as `create-agent.sh` does. A second
+one is refused before anything is read or made, the same value included, and both values
+are named.
 
 Where the box's models lie elsewhere than the model mount `/mnt/weaver/models` and
 `<prefix>/models`, add `--models-root <path>` to both runs: the stack record then names it

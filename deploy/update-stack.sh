@@ -21,6 +21,9 @@
 #                                       agent's graceful unload (default 300)
 #                                       before force-unload joins it
 #
+# An option that takes a value is given once: a second one is refused before
+# anything is read or made, naming both values. `--install` may repeat.
+#
 # Plan mode writes git refs and build artifacts. On main it also fast-forwards
 # HEAD and rewrites the working tree. It invokes no sudo.
 # A box with no agent root is updated all the same: there is then nothing to
@@ -50,7 +53,20 @@ ORIGINAL_ARGS=("$@")
 INSTALL=0
 UNLOAD_TIMEOUT=300
 SUDO_REFRESH=60
+# **An option that takes a value is given once**, judged here for every option
+# but the switches, which may repeat, so a new option needs no line of its own.
+# The last of two would be taken with no word.
+declare -A GIVEN=()
 while [ $# -gt 0 ]; do
+  case "$1" in
+    --install) ;;
+    --*)
+      if [ $# -ge 2 ]; then
+        [ -z "${GIVEN[$1]+given}" ] \
+          || { printf 'update-stack.sh: %s\n' "$1 is given twice, ${GIVEN[$1]@Q} and then ${2@Q}, and neither is taken: give it once (a list is one value, comma-separated)" >&2; exit 2; }
+        GIVEN[$1]=$2
+      fi ;;
+  esac
   case $1 in
     --install) INSTALL=1; shift ;;
     --unload-timeout)
