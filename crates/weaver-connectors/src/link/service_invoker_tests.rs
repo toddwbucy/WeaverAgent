@@ -1154,7 +1154,8 @@ async fn a_service_that_restarts_speaking_less_is_stepped_down_to_again() {
 /// service is opened at `VERSION` at once, and stays there.
 ///
 /// Perturbation (measured 2026-12-30): keep the lower version on the first
-/// refusal alone, with no second ask, and it stays at 8.
+/// refusal alone, with no second ask, and it stays at 8. Drop the newer
+/// opening, and the connection that serves is the lower one.
 #[tokio::test]
 async fn a_service_replaced_during_the_step_down_is_opened_at_the_higher_version() {
     const VERSION: u64 = super::admin_service::VERSION;
@@ -1172,7 +1173,13 @@ async fn a_service_replaced_during_the_step_down_is_opened_at_the_higher_version
             }));
         });
         let (invoker, _) = invoker(&fake, SOON);
-        invoker.grants().await.unwrap();
+        // The connection that is used is the newer service's.
+        let used = invoker.control().await.unwrap();
+        assert!(
+            matches!(&used, super::Opened::Open(conn) if conn.version == VERSION),
+            "after {passed}"
+        );
+        drop(used);
         assert_eq!(invoker.version(), Some(VERSION), "after {passed}");
         invoker.grants().await.unwrap();
         assert_eq!(invoker.version(), Some(VERSION), "after {passed}");
