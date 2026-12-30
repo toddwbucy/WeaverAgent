@@ -346,6 +346,7 @@ fn load(loading: Loading<'_>) -> Loaded {
         run: weaver_types::RunId("r-1".into()),
         spu_instruction: Some(weaver_types::SpuInstruction {
             classify: loading.classify.then(|| weaver_types::ClassifyInstruction {
+                max_tokens: None,
                 model_binding: model("labels", 0),
             }),
             decoder: weaver_types::DecoderInstruction {

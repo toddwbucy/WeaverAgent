@@ -269,7 +269,14 @@ impl Writer {
         self.boolean(&format!("{PREFIX}.refeed-permission"), *refeed_permission);
         self.boolean(&format!("{PREFIX}.column-permission"), *column_permission);
         self.tunables(&format!("{PREFIX}.tunable-values"), tunable_values)?;
-        if let Some(ClassifyInstruction { model_binding }) = classify {
+        if let Some(ClassifyInstruction {
+            max_tokens,
+            model_binding,
+        }) = classify
+        {
+            if let Some(limit) = max_tokens {
+                self.line("spu-instruction.classify.max-tokens", &limit.to_string());
+            }
             self.model("spu-instruction.classify.model-binding", model_binding)?;
         }
         // In the order of the names, which the floor admits as bare keys.

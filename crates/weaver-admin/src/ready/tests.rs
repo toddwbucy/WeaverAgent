@@ -124,6 +124,7 @@ fn the_cards_are_the_highest_ordinal_plus_one() {
     );
     assert_eq!(ready(&consulting), card(3, 1));
     classified.spu_instruction.classify = Some(weaver_types::ClassifyInstruction {
+        max_tokens: None,
         model_binding: binding,
     });
     assert_eq!(ready(&classified), card(3, 1));

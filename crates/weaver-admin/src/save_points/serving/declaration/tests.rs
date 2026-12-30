@@ -146,6 +146,7 @@ fn every_operational_field_survives_with_ordered_arrays_and_empty_options() {
              lifecycle.drain-bound = 9223372036854775807\n\
              lifecycle.wind-down-bound = 26\n\
              spu-instruction.decoder.field-election.depth = 4294967295\n\
+             spu-instruction.classify.max-tokens = 2048\n\
              spu-instruction.classify.model-binding.artifact = \"/models/scorer\"\n\
              spu-instruction.classify.model-binding.devices = [4, 2]",
         )
@@ -180,6 +181,7 @@ fn every_operational_field_survives_with_ordered_arrays_and_empty_options() {
         Some(i64::MAX as u64)
     );
     assert!(rendered.contains("devices = [4294967295, 0, 3]"));
+    assert!(rendered.contains("spu-instruction.classify.max-tokens = 2048"));
     assert!(rendered.contains("allowed-uids = [1, 23]"));
     assert!(rendered.contains("origins = [\"external\", \"operator\"]"));
     assert!(rendered.contains("blocks = [\"content.text[2]\", \"content.text[0]\"]"));
