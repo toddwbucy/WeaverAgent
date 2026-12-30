@@ -758,6 +758,10 @@ fn an_empty_recorded_input_diverges_at_the_first_position() {
     assert_eq!(outcome["divergence"]["recomputed"], 1, "{outcome}");
 }
 
+/// The kept count of a flush, or the start of an elision, that
+/// [`resident_spu`] answers with a fault.
+pub(crate) const CUT_FAULTS: u64 = 7;
+
 /// A scripted SPU that holds a resident count, as the real one does: a
 /// flush returns it to `keep`, an elision removes its span, and a re-feed
 /// appends the input, the draws and the terminator. **It draws the
@@ -765,7 +769,7 @@ fn an_empty_recorded_input_diverges_at_the_first_position() {
 /// source's generation started at**, and draws 9999 otherwise, which is
 /// the device's behaviour the M1 run showed: the same rendered delta on a
 /// different resident drew a different token.
-fn resident_spu(far: std::os::fd::OwnedFd, mut resident: u64, starts: &[u64]) {
+pub(crate) fn resident_spu(far: std::os::fd::OwnedFd, mut resident: u64, starts: &[u64]) {
     let mut buf = vec![0u8; 65536];
     let mut refeeds = 0;
     while let Ok(n) = recv(far.as_raw_fd(), &mut buf, MsgFlags::empty()) {
@@ -775,6 +779,15 @@ fn resident_spu(far: std::os::fd::OwnedFd, mut resident: u64, starts: &[u64]) {
         let directive: serde_json::Value =
             serde_json::from_slice(&buf[..n]).expect("the directive parses");
         let answer = match directive["kind"].as_str() {
+            Some("flush" | "elide")
+                if directive["keep"] == CUT_FAULTS || directive["from"] == CUT_FAULTS =>
+            {
+                let report = crate::authorship::harness_report(
+                    weaver_types::FaultCase::ResidencyDegraded,
+                    "{}",
+                );
+                serde_json::to_string(&weaver_types::TokenAnswer::Fault(report)).expect("renders")
+            }
             Some("flush") => {
                 let before = resident;
                 resident = directive["keep"].as_u64().expect("a keep");
@@ -826,7 +839,7 @@ fn resident_spu(far: std::os::fd::OwnedFd, mut resident: u64, starts: &[u64]) {
 
 /// One recorded generation of the sealed answer's shape, in `turn`, at
 /// the sequences given, for building a longer holdings list.
-fn generation(turn: &str, request: u64, measurement: u64) -> String {
+pub(crate) fn generation(turn: &str, request: u64, measurement: u64) -> String {
     format!(
         concat!(
             r#"{{"envelope":{{"kind":"model.request","run":"r-1","turn":"{t}","sequence":"{a}"}},"#,
@@ -840,7 +853,7 @@ fn generation(turn: &str, request: u64, measurement: u64) -> String {
     )
 }
 
-fn holdings(events: &[String]) -> String {
+pub(crate) fn holdings(events: &[String]) -> String {
     format!(
         "{}{}{}\n",
         r#"{"answer":{"replay":{"events":["#,
@@ -849,7 +862,7 @@ fn holdings(events: &[String]) -> String {
     )
 }
 
-fn flush_event(sequence: u64, before: u64, after: u64) -> String {
+pub(crate) fn flush_event(sequence: u64, before: u64, after: u64) -> String {
     format!(
         r#"{{"envelope":{{"kind":"flush","run":"r-1","sequence":"{sequence}"}},"pairs":{{"resident_before":{before},"resident_after":{after}}}}}"#
     )
@@ -1648,7 +1661,7 @@ fn an_input_divergence_names_the_tokens_resident_length() {
     assert_eq!(divergence["recomputed"], 9);
 }
 
-fn turned_flush_event(sequence: u64, turn: &str, before: u64, after: u64) -> String {
+pub(crate) fn turned_flush_event(sequence: u64, turn: &str, before: u64, after: u64) -> String {
     format!(
         r#"{{"envelope":{{"kind":"flush","run":"r-1","turn":"{turn}","sequence":"{sequence}"}},"pairs":{{"resident_before":{before},"resident_after":{after}}}}}"#
     )

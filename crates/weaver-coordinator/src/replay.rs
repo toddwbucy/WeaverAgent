@@ -35,6 +35,17 @@ use weaver_types::TurnKey;
 use crate::engine::TurnError;
 use crate::state::{Recalled, ReplayAnswer};
 
+/// What the engine answered to a flush or an elision made again.
+#[derive(Debug, PartialEq, Eq)]
+pub(crate) enum Cut {
+    /// It was made: the resident before it and after.
+    Made(u64, u64),
+    /// It was refused, the refusal recorded, or a stop was heard before it.
+    Ended,
+    /// The engine faulted, the fault recorded.
+    Faulted,
+}
+
 /// The replay walker has no transport policy. The entered owner keeps every
 /// wait under management, and interruption never becomes a Generation.
 pub(crate) trait ReplaySeat {
@@ -63,8 +74,8 @@ pub(crate) trait ReplaySeat {
         path: Vec<u32>,
         sampling: weaver_types::Sampling,
     ) -> Result<Option<weaver_types::Generation>, TurnError>;
-    fn flush(&mut self, keep: u64) -> Result<Option<(u64, u64)>, TurnError>;
-    fn elide(&mut self, from: u64, to: u64) -> Result<Option<(u64, u64)>, TurnError>;
+    fn flush(&mut self, keep: u64) -> Result<Cut, TurnError>;
+    fn elide(&mut self, from: u64, to: u64) -> Result<Cut, TurnError>;
 }
 
 #[cfg(test)]
@@ -105,14 +116,19 @@ impl ReplaySeat for crate::engine::Ports<'_> {
         self.refeed(turn, rendered, input_tokens, path, sampling)
             .map(Some)
     }
-    fn flush(&mut self, keep: u64) -> Result<Option<(u64, u64)>, TurnError> {
+    fn flush(&mut self, keep: u64) -> Result<Cut, TurnError> {
         // The interim replay re-feeds and cuts at the declared scale
         // (SCL-4's interim row): the election act sends the recorded one.
-        Ok(self.flush(keep, None))
+        Ok(made(self.flush(keep, None)))
     }
-    fn elide(&mut self, from: u64, to: u64) -> Result<Option<(u64, u64)>, TurnError> {
-        Ok(self.elide(from, to, None))
+    fn elide(&mut self, from: u64, to: u64) -> Result<Cut, TurnError> {
+        Ok(made(self.elide(from, to, None)))
     }
+}
+
+#[cfg(test)]
+fn made(counts: Option<(u64, u64)>) -> Cut {
+    counts.map_or(Cut::Ended, |(before, after)| Cut::Made(before, after))
 }
 
 /// How long the replay ask waits on the seal, milliseconds. The operator
@@ -194,6 +210,8 @@ enum Reproduced {
     Stopped,
     /// The port refused or answered nothing, its refusal already authored.
     Refused,
+    /// The engine faulted, its fault already authored.
+    Faulted,
     /// The counts disagree with the record's, named.
     Diverged(String),
 }
@@ -207,7 +225,7 @@ enum Reproduced {
 fn reproduce(seat: &mut impl ReplaySeat, edit: Edit) -> Result<bool, TurnError> {
     match reproduce_edit(seat, edit)? {
         Reproduced::Held => Ok(true),
-        Reproduced::Stopped | Reproduced::Refused => Ok(false),
+        Reproduced::Stopped | Reproduced::Refused | Reproduced::Faulted => Ok(false),
         Reproduced::Diverged(detail) => {
             refuse_identity(seat, detail)?;
             Ok(false)
@@ -219,7 +237,8 @@ fn reproduce(seat: &mut impl ReplaySeat, edit: Edit) -> Result<bool, TurnError> 
 /// flush fell between two of its generations (`diagnostic-replay-loop`
 /// section 2). **Every exit closes the bracket first**, the re-feed's own
 /// rule: a stop closes it stopped by the directive, a refusal stopped
-/// refused with no `replay.closed`, disagreeing counts close it clean and
+/// refused and a fault stopped by it, each with no
+/// `replay.closed`, disagreeing counts close it clean and
 /// then the pass abandoned at identity, and a lost channel closes it
 /// stopped by a fault, best-effort.
 fn reproduce_inside(
@@ -235,6 +254,11 @@ fn reproduce_inside(
         }
         Ok(Reproduced::Refused) => {
             seat.replay_turn_stopped(turn, weaver_trace::StopReason::Refused)
+                .map_err(|_| TurnError::ChannelLost)?;
+            Ok(false)
+        }
+        Ok(Reproduced::Faulted) => {
+            seat.replay_turn_stopped(turn, weaver_trace::StopReason::Fault)
                 .map_err(|_| TurnError::ChannelLost)?;
             Ok(false)
         }
@@ -263,8 +287,10 @@ fn reproduce_edit(seat: &mut impl ReplaySeat, edit: Edit) -> Result<Reproduced, 
             after,
         } => (seat.elide(from, to), (before, after), "elision"),
     };
-    let Some(answered) = answered? else {
-        return Ok(Reproduced::Refused);
+    let answered = match answered? {
+        Cut::Made(before, after) => (before, after),
+        Cut::Ended => return Ok(Reproduced::Refused),
+        Cut::Faulted => return Ok(Reproduced::Faulted),
     };
     if answered != recorded {
         return Ok(Reproduced::Diverged(format!(
@@ -1095,4 +1121,4 @@ fn compare(source: &SourceGeneration, refed: &weaver_types::Generation) -> Compa
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

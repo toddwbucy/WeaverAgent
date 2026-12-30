@@ -843,6 +843,103 @@ fn diagnostic_replay_uninterrupted_fault_stands_for_leave() {
     });
 }
 
+/// **A fault at a flush or an elision made again ends the pass, not the run**,
+/// as one at a ReFeed does (Spec section 6.2): it is recorded, in the turn where
+/// one is open, whose bracket then closes stopped by a fault, no `replay.closed`
+/// follows, and the bound of its record does not outlive it.
+#[test]
+fn diagnostic_replay_a_fault_at_a_cut_stands_for_leave() {
+    use crate::replay::tests::{
+        CUT_FAULTS, flush_event, generation, holdings, resident_spu, turned_flush_event,
+    };
+    use std::io::{Read, Write};
+    use std::os::unix::net::UnixStream;
+    let elision = format!(
+        r#"{{"envelope":{{"kind":"elision","run":"r-1","sequence":"7"}},"pairs":{{"from":{CUT_FAULTS},"to":9,"resident_before":104,"resident_after":102}}}}"#
+    );
+    for (name, cut, inside) in [
+        ("between", flush_event(7, 104, CUT_FAULTS), false),
+        (
+            "inside",
+            turned_flush_event(7, "t-1", 104, CUT_FAULTS),
+            true,
+        ),
+        ("elided", elision, false),
+    ] {
+        fixture(&format!("cut-fault-{name}"), |owner, _| {
+            let (near, far) = nix::sys::socket::socketpair(
+                nix::sys::socket::AddressFamily::Unix,
+                nix::sys::socket::SockType::SeqPacket,
+                None,
+                nix::sys::socket::SockFlag::SOCK_CLOEXEC,
+            )
+            .unwrap();
+            let decode = crate::channel::decode_from_owned(near);
+            let spu = std::thread::spawn(move || resident_spu(far, 100, &[100]));
+            let (member, mut custodian) = UnixStream::pair().unwrap();
+            member.set_nonblocking(true).unwrap();
+            let mut state = crate::state::StateSeam::new(member);
+            let next = if inside { "t-1" } else { "t-2" };
+            let turns = [generation("t-1", 4, 6), cut, generation(next, 9, 11)];
+            custodian.write_all(holdings(&turns).as_bytes()).unwrap();
+            let (sink, mut reader) = UnixStream::pair().unwrap();
+            let mut recorder = recorder(sink);
+            let author = Author::new(&SessionId("s".into()), &weaver_types::RunId("r".into()));
+            let mut ports = ReplayPorts {
+                named: None,
+                stream: None,
+                management: owner,
+                decode: &decode,
+                author: &author,
+                recorder: &mut recorder,
+                state: Some(&mut state),
+                failed: false,
+            };
+            let driven = crate::replay::drive(&mut ports, false, "art", None);
+            assert!(driven.is_ok(), "{name}: the run stands: {driven:?}");
+            assert!(!ports.failed);
+            let control = ports.management.replay.as_ref().unwrap();
+            assert!(control.turn.is_none() && !control.decode_busy);
+            assert!(
+                control.failure_deadline.is_none(),
+                "{name}: the run is not capped"
+            );
+            drop(decode);
+            spu.join().unwrap();
+
+            reader
+                .set_read_timeout(Some(Duration::from_millis(100)))
+                .unwrap();
+            let (mut record, mut bytes) = (Vec::new(), [0; 16_384]);
+            while let Ok(n) = reader.read(&mut bytes)
+                && n > 0
+            {
+                record.extend_from_slice(&bytes[..n]);
+            }
+            let lines: Vec<serde_json::Value> = String::from_utf8(record)
+                .unwrap()
+                .lines()
+                .map(|line| serde_json::from_str(line).unwrap())
+                .collect();
+            let kinds: Vec<_> = lines.iter().map(|l| l["kind"].as_str().unwrap()).collect();
+            assert!(!kinds.contains(&"replay.closed"), "{name}: {kinds:?}");
+            let fault = kinds.iter().position(|kind| *kind == "fault").expect(name);
+            assert_eq!(
+                lines[fault]["turn"].is_string(),
+                inside,
+                "{name}: {lines:?}"
+            );
+            let closed = lines.iter().rfind(|l| l["kind"] == "turn.closed").unwrap();
+            if inside {
+                assert_eq!(kinds.last(), Some(&"turn.closed"), "{name}: {kinds:?}");
+                assert_eq!(closed["payload"]["reason"], "fault", "{closed}");
+            } else {
+                assert_eq!(fault, kinds.len() - 1, "{name}: {kinds:?}");
+            }
+        });
+    }
+}
+
 /// A Stop heard while a clean turn.closed is still being written answers
 /// AtRest after that close and leaves the pass running (Spec section 6.2).
 #[test]
@@ -1100,8 +1197,14 @@ fn diagnostic_replay_interim_cuts_send_a_null_scale() {
             state: None,
             failed: false,
         };
-        assert_eq!(ReplaySeat::flush(&mut ports, 30).unwrap(), Some((40, 30)));
-        assert_eq!(ReplaySeat::elide(&mut ports, 2, 4).unwrap(), Some((30, 28)));
+        assert_eq!(
+            ReplaySeat::flush(&mut ports, 30).unwrap(),
+            Cut::Made(40, 30)
+        );
+        assert_eq!(
+            ReplaySeat::elide(&mut ports, 2, 4).unwrap(),
+            Cut::Made(30, 28)
+        );
         assert_eq!(
             take_directive(&spu),
             TokenDirective::Flush {
