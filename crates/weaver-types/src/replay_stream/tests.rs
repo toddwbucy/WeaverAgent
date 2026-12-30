@@ -46,6 +46,7 @@ fn good() -> Vec<String> {
             r#"{"role":"system","content":[]}"#,
         ),
         line("r-1", None, "load", r#"{"turn_context":"continuous"}"#),
+        line("r-1", Some("t-1"), "model.request", r#"{"rendered":"r"}"#),
         line("r-1", Some("t-1"), "model.output", r#"{"capacity":4096}"#),
         line(
             "r-1",
@@ -53,6 +54,7 @@ fn good() -> Vec<String> {
             "model.measurement",
             r#"{"model":"m","output_tokens":[ 3 ]}"#,
         ),
+        line("r-1", Some("t-2"), "model.request", r#"{"rendered":"r"}"#),
         line("r-1", Some("t-2"), "model.output", r#"{"capacity":4096}"#),
         line("r-1", Some("t-2"), "model.measurement", r#"{"model":"m"}"#),
         "{}".into(),
@@ -80,10 +82,10 @@ fn a_whole_stream_answers_its_events_turns_models_and_sizes() {
     assert_eq!(read.turns, 2);
     assert_eq!(read.models, BTreeSet::from(["m".to_string()]));
     assert_eq!(read.capacities, BTreeSet::from([4096]));
-    assert_eq!(read.events.len(), 6);
+    assert_eq!(read.events.len(), 8);
     assert_eq!(read.events[0].run, "r-seed");
     // Each value is the raw JSON that crossed, its spaces among it.
-    assert_eq!(read.events[3].pair("output_tokens"), Some("[ 3 ]"));
+    assert_eq!(read.events[4].pair("output_tokens"), Some("[ 3 ]"));
     assert_eq!(stream_session(&joined(&good())), Ok(SESSION.into()));
     assert!(stream_session(b"{}\n").is_err());
 }
@@ -102,30 +104,30 @@ fn the_frame_of_a_stream_is_an_opener_events_and_one_seal() {
         Err(StreamFault::Stream(why)) if why.contains("newline")
     ));
     refused(&whole[1..], "no opener");
-    refused(&whole[..7], "no seal");
+    refused(&whole[..9], "no seal");
     refused(&whole[..1], "no seal");
     // A second seal, a blank line and an event after the seal.
     let mut twice = whole.clone();
     twice.push("{}".into());
-    refused(&twice, "line 8 is no event");
+    refused(&twice, "line 10 is no event");
     let mut blank = whole.clone();
     blank.insert(3, String::new());
     refused(&blank, "line 4 is no event");
     let mut after = whole.clone();
-    after.swap(6, 7);
+    after.swap(8, 9);
     refused(&after, "no seal");
     // A key spelled twice, and a member no line has.
     let mut doubled = whole.clone();
-    doubled[3] = line(
+    doubled[4] = line(
         "r-1",
         Some("t-1"),
         "model.output",
         r#"{"capacity":1,"capacity":2}"#,
     );
-    refused(&doubled, "line 4 is no event");
+    refused(&doubled, "line 5 is no event");
     let mut unknown = whole;
-    unknown[3] = unknown[3].replacen(r#"{"envelope""#, r#"{"path":"/x","envelope""#, 1);
-    refused(&unknown, "line 4 is no event");
+    unknown[4] = unknown[4].replacen(r#"{"envelope""#, r#"{"path":"/x","envelope""#, 1);
+    refused(&unknown, "line 5 is no event");
 }
 
 /// Perturbation: drop the walk of `REPLAY_ELECTION` and every case passes.
@@ -156,12 +158,16 @@ fn a_line_of_another_session_run_or_later_turn_is_refused() {
         refused(&lines, "of another run");
     }
     let mut lines = good();
-    lines[6] = line("r-1", Some("t-3"), "model.measurement", r#"{"model":"m"}"#);
-    refused(&lines, "line 7 is past the cut");
-    // The cut's own turn is there.
+    lines[8] = line("r-1", Some("t-3"), "model.measurement", r#"{"model":"m"}"#);
+    refused(&lines, "line 9 is past the cut");
+    // The cut's own turn is there, and with a request: the turn that the walk
+    // feeds last. Its other lines alone are a turn that never reached the model.
     let mut short = good();
-    short.drain(5..7);
-    refused(&short, "holds no turn 2");
+    short.drain(6..9);
+    refused(&short, "no model.request of turn 2");
+    let mut unasked = good();
+    unasked.remove(6);
+    refused(&unasked, "no model.request of turn 2");
     for turn in ["t-01", "t-+1", "1", "t-"] {
         let mut lines = good();
         lines[3] = line("r-1", Some(turn), "model.output", r#"{"capacity":4096}"#);
@@ -169,14 +175,123 @@ fn a_line_of_another_session_run_or_later_turn_is_refused() {
     }
 }
 
+/// **A turn before the cut that has no `model.request` is not counted**: the
+/// loop refused it before the model was asked, its lines cross, and the walk
+/// feeds nothing of it.
+///
+/// Perturbation: count a turn by any line of it, and `turns` is 2.
+#[test]
+fn a_turn_that_never_reached_the_model_is_not_counted() {
+    let mut lines = good();
+    lines.splice(
+        3..6,
+        [line("r-1", Some("t-1"), "turn.closed", r#"{"status":"r"}"#)],
+    );
+    let read = judged(&lines).expect("judges");
+    assert_eq!((read.turns, read.events.len()), (1, 6));
+}
+
+/// The word that a person wrote and that no fault may repeat.
+const PLANTED: &str = "PLANTED-7f3a";
+
+/// **No fault repeats what a line holds**: a planted word in each place where
+/// serde's own text would quote it, and in a kind, comes out in no reason, and
+/// each reason names its line and, where the line did not read, the column.
+///
+/// Perturbation: give any of the reasons serde's text, or the kind.
+#[test]
+fn a_fault_names_its_place_and_no_value_of_the_stream() {
+    let whole = good();
+    let at = |index: usize, text: String| {
+        let mut lines = whole.clone();
+        lines[index] = text;
+        lines
+    };
+    let event = whole[4].clone();
+    let planted = |from: &str, to: &str| {
+        assert!(event.contains(from), "{event}");
+        event.replacen(from, &to.replace('P', PLANTED), 1)
+    };
+    for (lines, place) in [
+        (
+            at(4, planted(r#"{"envelope""#, r#"{"P":1,"envelope""#)),
+            "line 5",
+        ),
+        (
+            at(4, planted(r#""run":"r-1""#, r#""run":"r-1","P":1"#)),
+            "line 5",
+        ),
+        (
+            at(4, planted(r#"{"envelope""#, r#"{"P":1,"P":2,"envelope""#)),
+            "line 5",
+        ),
+        (
+            at(4, planted(r#""pairs":{"#, r#""pairs":"P","x":{"#)),
+            "line 5",
+        ),
+        (at(4, planted("{\"envelope\"", "P{\"envelope\"")), "line 5"),
+        (at(4, format!("{{\"envelope\":\"{PLANTED}\"}}")), "line 5"),
+        (at(4, format!("\"{PLANTED}\"")), "line 5"),
+        (at(4, format!("{{\"envelope\":\"{PLANTED}")), "line 5"),
+        (at(0, format!("{{\"{PLANTED}\":1}}")), "line 1"),
+        (
+            at(
+                0,
+                format!("{{\"session\":\"{SESSION}\",\"election\":\"{PLANTED}\"}}"),
+            ),
+            "line 1",
+        ),
+    ] {
+        let why = match judged(&lines) {
+            Err(StreamFault::Stream(why)) => why,
+            other => panic!("{other:?}"),
+        };
+        assert!(!why.contains(PLANTED), "{why}");
+        assert!(why.starts_with(place) && why.contains("column "), "{why}");
+    }
+    // The places that no reader of JSON judges.
+    for lines in [
+        at(4, line("r-2", Some("t-1"), PLANTED, "{}")),
+        at(4, line(PLANTED, Some("t-1"), "load", "{}")),
+        at(4, line("r-1", Some(PLANTED), "load", "{}")),
+        at(
+            5,
+            line(
+                "r-1",
+                Some("t-1"),
+                "model.measurement",
+                &format!(r#"{{"model":["{PLANTED}"]}}"#),
+            ),
+        ),
+        at(
+            4,
+            line(
+                "r-1",
+                Some("t-1"),
+                "model.output",
+                &format!(r#"{{"capacity":"{PLANTED}"}}"#),
+            ),
+        ),
+        at(4, event.replace(SESSION, PLANTED)),
+        at(0, whole[0].replace(SESSION, PLANTED)),
+        at(9, format!("{{\"{PLANTED}\":1}}")),
+    ] {
+        let why = format!("{:?}", judged(&lines).expect_err("refuses"));
+        assert!(!why.contains(PLANTED), "{why}");
+    }
+    let opener = stream_session(&joined(&at(0, format!("{{\"{PLANTED}\":1}}"))));
+    let why = format!("{:?}", opener.expect_err("refuses"));
+    assert!(why.contains("column ") && !why.contains(PLANTED), "{why}");
+}
+
 #[test]
 fn a_measurement_names_its_model_and_an_output_its_size() {
     let mut lines = good();
-    lines[4] = line("r-1", Some("t-1"), "model.measurement", "{}");
-    refused(&lines, "line 5 names no model");
+    lines[5] = line("r-1", Some("t-1"), "model.measurement", "{}");
+    refused(&lines, "line 6 names no model");
     let mut lines = good();
-    lines[3] = line("r-1", Some("t-1"), "model.output", r#"{"capacity":"4096"}"#);
-    refused(&lines, "line 4 names no size");
+    lines[4] = line("r-1", Some("t-1"), "model.output", r#"{"capacity":"4096"}"#);
+    refused(&lines, "line 5 names no size");
 }
 
 #[test]

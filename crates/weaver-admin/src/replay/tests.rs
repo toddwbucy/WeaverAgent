@@ -25,6 +25,7 @@ fn stream(model: &str, capacity: u64) -> Vec<u8> {
     ];
     for turn in ["t-1", "t-2"] {
         for (kind, pairs) in [
+            ("model.request", serde_json::json!({"rendered": "r"})),
             ("model.output", serde_json::json!({"capacity": capacity})),
             ("model.measurement", serde_json::json!({"model": model})),
         ] {
