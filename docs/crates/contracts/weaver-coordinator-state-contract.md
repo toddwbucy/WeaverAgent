@@ -384,10 +384,10 @@ another number and keeps waiting inside its bound. **A frame of this protocol is
 another ask's answer**: one that lands while the coordinator loop awaits any other ask
 is dropped and the wait goes on inside that ask's bound. **The answer leg's bound is 120
 seconds**, on the operator's ruling of 2026-10-08, since the custodian writes the image
-before it answers and 120 seconds covers a 1 GiB image; the ask, the `finished` answer
-and the small asks (`shape`, `recall`, `grants`, `read`, `query`, a serving `identity`)
-are awaited inside the coordinator loop's two seconds; `restored` is awaited 120
-seconds, and a parked ask (`replay`, or `identity` under a diagnostic load) 600 seconds,
+before it answers and 120 seconds covers a 1 GiB image; **the `finished` answer is
+awaited for what is left of the same 120 seconds, and never less than two**; the ask and
+the small asks (`shape`, `recall`, `grants`, `read`, `query`, a serving `identity`) are
+awaited inside the coordinator loop's two seconds; `restored` is awaited 120 seconds, and a parked ask (`replay`, or `identity` under a diagnostic load) 600 seconds,
 per `weaver-coordinator-Spec` sections 6 and 6.1. The custodian writes the whole of its
 holdings with the schema they stand under as a part in its own room, the territory's
 `state/`, never overwriting one that stands, per `weaver-state-PRD` section
