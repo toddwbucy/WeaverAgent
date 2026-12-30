@@ -3775,9 +3775,6 @@ the entries; and an install of a running agent.
 
 ### 8.21 A replay, and playing on (version 13)
 
-**The code builds the replay alone. Playing on is written here so that its members have
-their place, and is refused until its own code lands.**
-
 **Version 13 adds one control ask, `replay`**, on the operator's rulings of 2026-10-04
 (WeaverAgent issue 84) and 2026-12-30: a finished run, or its first turns, is generated
 again by the agent that made it, each token compared with the recorded one, and the
