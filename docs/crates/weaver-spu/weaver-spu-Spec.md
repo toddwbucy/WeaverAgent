@@ -715,11 +715,11 @@ from: weaver-spu
 to: spu-descriptor-count-check
 ```
 
-**Entry arms the parent-death signal to `SIGKILL`, then asks whether the coordinator loop's end is
-closed**, and refuses `worker_gone` where it is. The classify arm does the same. The
-kernel clears the signal that the worker armed (`weaver-coordinator-Spec` section 2.2) at
-an exec that changes the SELinux domain. Without it an orphan in a long decode would hold
-the device until it next read its channel.
+**Entry arms the parent-death signal to `SIGKILL`, then asks whether the coordinator
+loop's end is closed**, and refuses `worker_gone` where it is. The classify arm does the
+same. The kernel clears the signal that the worker armed (`weaver-coordinator-Spec`
+section 2.2) at an exec that changes the SELinux domain. Without it an orphan in a long
+decode would hold the device until it next read its channel.
 
 **The lifecycle channel carries the organ envelope and the decode socket does
 not.** Per charter section 13.2 the decode socket is not an organ channel, so
@@ -1790,21 +1790,21 @@ to: spu-flush-mechanism-from-declaration
 permits.** After an elision the resident sequence is what preceded the span followed by
 what followed it, every surviving position in the order it held, per charter section
 13.13: the coordinator loop names a half-open span of resident positions, this crate
-makes it absent, and the confirmation carries the resident counts either side, taken around
-the call. The charter permits a rollback to the span's start where the resolved entry's
-flush allows one - `resident[..from]` is a prefix of what stood, so an entry whose flush
-truncates could truncate to the span's start and re-decode the tail alone, a primitive
-the backend seam already supplies - and this Spec elects the one path anyway: **the
-session re-establishes and decodes the kept sequence whole whatever the resolved entry's
-flush mechanism declares.** One path, one instrument, and no per-entry divergence to
-keep honest, which is the divergence the recurrent-architecture failure the survey
-records punishes. The cost is therefore a full re-decode of every survivor, and it is
-stated as the ceiling it is: the unelected rollback path would bound the refill by what
-follows the span for the entries that can roll back, per section 12, and until that
-election the figure a loop's elision policy prices against is a prefill of what remains,
-so a loop consolidates its spans rather than eliding per turn. The discipline of section
-4.2 holds here unweakened - the interior outcome is reached through the re-establish
-path and never through a scoped clear on the backend.
+makes it absent, and the confirmation carries the resident counts either side, taken
+around the call. The charter permits a rollback to the span's start where the resolved
+entry's flush allows one - `resident[..from]` is a prefix of what stood, so an entry
+whose flush truncates could truncate to the span's start and re-decode the tail alone, a
+primitive the backend seam already supplies - and this Spec elects the one path anyway:
+**the session re-establishes and decodes the kept sequence whole whatever the resolved
+entry's flush mechanism declares.** One path, one instrument, and no per-entry
+divergence to keep honest, which is the divergence the recurrent-architecture failure
+the survey records punishes. The cost is therefore a full re-decode of every survivor,
+and it is stated as the ceiling it is: the unelected rollback path would bound the
+refill by what follows the span for the entries that can roll back, per section 12, and
+until that election the figure a loop's elision policy prices against is a prefill of
+what remains, so a loop consolidates its spans rather than eliding per turn. The
+discipline of section 4.2 holds here unweakened - the interior outcome is reached
+through the re-establish path and never through a scoped clear on the backend.
 
 **The bounds refuse rather than clamp, which is the flush's rule reversed
 and deliberately.** Four spans describe no removable region, per the decode
@@ -1919,6 +1919,14 @@ operator's approval of 2026-12-24. The record holds a render's string and not th
 section 5 tokenizes by, so the string alone does not say how a marker spelled in it was
 read. The re-feed therefore carries the `input_tokens` the generation's
 `model.measurement` recorded, beside the string.
+
+**Where a token of the replay is not the record's, the answer spells the first pair**
+(`difference`, `weaver-types-Spec` section 4.4): the recorded token's text and the
+recomputed one's, each token decoded alone. The input is searched before the draws, by
+the floor's `first_difference`, which the coordinator loop closes the replay by. A side
+is absent where its list had ended, or where the token's bytes alone are not UTF-8, a
+part of a character and no text. It is judged by nothing and changes nothing of the
+re-feed.
 
 **The SPU appends its own tokenizer's answer and never the carried list.** It takes
 these steps:
@@ -2589,10 +2597,10 @@ these limits.
 **The family renders an `UnrecoveredCall` block back as written**, the fragment's bytes
 unchanged and no marker added or dropped, so a context the coordinator loop rebuilds
 from the message kinds, at a re-entry after a flush or a recall, gives the model what it
-emitted. A renderer that dropped the block would rebuild a turn the model never had, and one
-that rendered it as text would hand the model a call disguised as prose. **A re-feed's
-answer carries the parse as a generation's does**, its content and its report, the
-diagnostic loop replaying a recorded path and regenerating nothing.
+emitted. A renderer that dropped the block would rebuild a turn the model never had, and
+one that rendered it as text would hand the model a call disguised as prose. **A
+re-feed's answer carries the parse as a generation's does**, its content and its report,
+the diagnostic loop replaying a recorded path and regenerating nothing.
 
 **Modules become member crates when a second operation type consumes them,
 and not before,** per charter section 14. A directory move is what that
@@ -3956,12 +3964,11 @@ one engine.**
   the two engines.
 - The record names the engine. The `engine` block carries
   `build.ggml_version` and `build.ggml_commit` (section 3.1.1).
-- The replay's input identity (`diagnostic-replay-loop` section 3, step 1)
-  does not judge them yet. A record drawn under one engine and re-fed under
-  another can fail its null replay at the first position whose selected
-  token differs, and the failure names the run, not the engine.
-- **Until input identity judges the engine block, a re-feed certifies only
-  under the engine its record names.**
+- The replay's input identity (`diagnostic-replay-loop` section 3, step 1) judges the
+  engine by its name, version and commit at the first re-fed answer. A record drawn
+  under another engine is abandoned there, naming both, and is no divergence. A re-feed
+  certifies only under the engine its record names. A record that names none is not
+  judged on it.
 
 **Each token that becomes resident enters the window once, in every
 drive.** A window of `repetition_window` tokens holds that many resident
@@ -4626,21 +4633,21 @@ because that seam's encoding is section 12's open election. The nine claims sect
 names are another Spec's to ground, including the socket election and the envelope bound
 the truncation obligation rests on.
 
-**The loop invariant reaches three claims and stops at this crate's interior.** It
-binds what crosses between domains and says nothing about what happens inside one,
-so the decode submodule's relationship with its own organ, the one service loop over
-two channels, and the placement of each family's code are outside it whatever they
-resemble one level up. The three claims are on the other side of that line, each
-being this crate declining what the coordinator loop orchestrates rather than settling
-it here, and each argued at its own clause: the two out-of-order refusals of section 9,
-where the mis-ordering is a timing failure the loop is answerable for, and the
-overflow refusal of section 4.2, where what a full context means is the operator's
-loop's to decide. **Two candidates were weighed and refused.** The envelope's confinement to
-the lifecycle channel grounds in the organ axiom, which is the reason it exists, and
-the loop invariant adds no second reason to it. The entry check on the descriptor
-count exists for the first walk above, a writable handle to the agent's own record
-sitting inside the agent's model server, and the discipline it checks is the
-coordinator loop's at the fork rather than the loop's at a seam.
+**The loop invariant reaches three claims and stops at this crate's interior.** It binds
+what crosses between domains and says nothing about what happens inside one, so the
+decode submodule's relationship with its own organ, the one service loop over two
+channels, and the placement of each family's code are outside it whatever they resemble
+one level up. The three claims are on the other side of that line, each being this crate
+declining what the coordinator loop orchestrates rather than settling it here, and each
+argued at its own clause: the two out-of-order refusals of section 9, where the
+mis-ordering is a timing failure the loop is answerable for, and the overflow refusal of
+section 4.2, where what a full context means is the operator's loop's to decide. **Two
+candidates were weighed and refused.** The envelope's confinement to the lifecycle
+channel grounds in the organ axiom, which is the reason it exists, and the loop
+invariant adds no second reason to it. The entry check on the descriptor count exists
+for the first walk above, a writable handle to the agent's own record sitting inside the
+agent's model server, and the discipline it checks is the coordinator loop's at the fork
+rather than the loop's at a seam.
 
 **Seventy-eight claims grounding in no invariant is the expected result and not a gap**,
 per Document Format section 4, and the ratio is low here for a structural reason

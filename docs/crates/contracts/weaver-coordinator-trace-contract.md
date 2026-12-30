@@ -26,13 +26,13 @@ contract is done.
   holds the working structure, and hands the same rendering to the outbound
   stream. Holds no policy and decides nothing about content.
 
-No third party writes. Components elsewhere in the system report to the coordinator loop and
-the coordinator loop authors. A crate that emits directly into the trace is outside this
-contract and is a defect.
+No third party writes. Components elsewhere in the system report to the coordinator loop
+and the coordinator loop authors. A crate that emits directly into the trace is outside
+this contract and is a defect.
 
 **This seam is a library boundary, not a wire.** The `weaver-coordinator` crate links
-`weaver-trace` as a crate rather than reaching it over a socket. A contract is not the same
-thing as a socket, and this one governs an API surface rather than a protocol on a
+`weaver-trace` as a crate rather than reaching it over a socket. A contract is not the
+same thing as a socket, and this one governs an API surface rather than a protocol on a
 transport.
 
 ```graph
@@ -60,20 +60,20 @@ defines it. A contract without this clause is not a valid contract, and a group 
 stated even when empty, because an explicit nothing is an assertion someone checked
 and an absent group is silence.
 
-**From `weaver-traits`.** The message model. The `message.system`,
-`message.user`, `message.assistant`, `message.tool_result`,
-and `message.restored` payloads carry conversation messages in whatever shape that
-crate defines, and this contract does not redefine them. The coordinator loop draws it. The
-recorder does not, because those five payloads are opaque to it per `weaver-trace-PRD`
-section 3, so this name crosses the seam in one direction only.
+**From `weaver-traits`.** The message model. The `message.system`, `message.user`,
+`message.assistant`, `message.tool_result`, and `message.restored` payloads carry
+conversation messages in whatever shape that crate defines, and this contract does not
+redefine them. The coordinator loop draws it. The recorder does not, because those five
+payloads are opaque to it per `weaver-trace-PRD` section 3, so this name crosses the
+seam in one direction only.
 
-**From `weaver-types`.** Five shapes the coordinator loop renders and the recorder splices
-without reading: `fault-report` on `fault`, `refusal-record` on `refusal`, the admin act
-record on `admin.act`, the unrecovered call's report on `model.unrecovered_call`, and the
-tool's outcome on `tool.call.completed`. The first two are nodes
-of that charter and are drawn below. The recorder receives events and never reads the
-operator's declaration. Values the coordinator loop resolved from it reach the recorder as
-event payloads, the elections on `load` among them.
+**From `weaver-types`.** Five shapes the coordinator loop renders and the recorder
+splices without reading: `fault-report` on `fault`, `refusal-record` on `refusal`, the
+admin act record on `admin.act`, the unrecovered call's report on
+`model.unrecovered_call`, and the tool's outcome on `tool.call.completed`. The first two
+are nodes of that charter and are drawn below. The recorder receives events and never
+reads the operator's declaration. Values the coordinator loop resolved from it reach the
+recorder as event payloads, the elections on `load` among them.
 
 **From `weaver-trace`.** The event envelope and its field set, the closed event-kind
 vocabulary, the per-kind payload shapes, the three commit-boundary states, the
@@ -133,14 +133,14 @@ tune, so there is no policy for any principal to hold.
 ---
 
 **The envelope field set appears here and in `weaver-trace-PRD` section 3,
-deliberately.** A Spec is derived from its crate's PRD plus every contract that crate
-is party to, so the writer of the coordinator loop's Spec reads this document and never
-opens the trace charter. Pointing there instead of enumerating would break that derivation
-for the crate on the other side of the seam. The two copies are not redundant, because the
-charter says what an event **is** and this document says what the coordinator loop
-**supplies**, but they describe the same field set and can diverge. **If they ever
-disagree the charter is authoritative**, and the divergence is a defect to file
-rather than one a reader resolves by choosing.
+deliberately.** A Spec is derived from its crate's PRD plus every contract that crate is
+party to, so the writer of the coordinator loop's Spec reads this document and never
+opens the trace charter. Pointing there instead of enumerating would break that
+derivation for the crate on the other side of the seam. The two copies are not
+redundant, because the charter says what an event **is** and this document says what the
+coordinator loop **supplies**, but they describe the same field set and can diverge.
+**If they ever disagree the charter is authoritative**, and the divergence is a defect
+to file rather than one a reader resolves by choosing.
 
 ## 1. What this contract governs
 
@@ -163,16 +163,17 @@ What remains is the exchange that happens once per event.
 
 One authored event moves through four steps, in this order, always.
 
-1. **Submit.** The coordinator loop offers an authored event carrying its kind, its payload,
-   its session, run, and turn identity, its producing subsystem, its causal parent
-   when it has one, and both timestamps of section 3. It does not carry a sequence
-   number.
+1. **Submit.** The coordinator loop offers an authored event carrying its kind, its
+   payload, its session, run, and turn identity, its producing subsystem, its causal
+   parent when it has one, and both timestamps of section 3. It does not carry a
+   sequence number.
 2. **Admit or refuse.** `weaver-trace` validates the envelope and admits the event,
    or refuses it with a named failure and no partial effect.
 3. **Order and canonicalize.** An admitted event is assigned its sequence and
    rendered to canonical bytes once.
 4. **Fan out.** That one rendering enters the working structure and is handed to the
-   stream writer in the same act, and the assigned sequence returns to the coordinator loop.
+   stream writer in the same act, and the assigned sequence returns to the coordinator
+   loop.
 
 **The order is the guarantee.** Admission precedes the fan-out, so neither
 materialization can hold an event the other refused, and the account Weaver Web
@@ -193,8 +194,8 @@ reporting component does not submit.
 
 **Identity the recorder cannot derive.** The session, the run, the turn key, the
 producing subsystem, and the causal parent when one applies. `weaver-trace` has no
-notion of a turn or of a load episode and must not acquire one. A run is bracketed
-by the coordinator loop authoring its `load` and `unload` events, so the recorder could not
+notion of a turn or of a load episode and must not acquire one. A run is bracketed by
+the coordinator loop authoring its `load` and `unload` events, so the recorder could not
 infer a run boundary even if it tried, because nothing else writes one.
 
 **Both timestamps, stamped at authoring.** The recorder's own clock would read
@@ -224,18 +225,18 @@ monotonic is run-scoped and is the microsecond instrument. No field is ever read
 handle, obtained from `weaver-admin` in the enter directive. The coordinator loop never
 asks the recorder to open a path, and the recorder offers no way to.
 
-**Everything authored, and no filtering at either end.** The coordinator loop submits every
-event it authors and the recorder records every event it admits, per the ruling of
-2026-08-02 that retired the recording levels. What an operator elects at load
-governs what the agent produces rather than what reaches the record, so neither
-party holds a level and neither drops an event for being one. A recorder that
-dropped an event because it judged its kind would be taking a policy nobody holds.
+**Everything authored, and no filtering at either end.** The coordinator loop submits
+every event it authors and the recorder records every event it admits, per the ruling of
+2026-08-02 that retired the recording levels. What an operator elects at load governs
+what the agent produces rather than what reaches the record, so neither party holds a
+level and neither drops an event for being one. A recorder that dropped an event because
+it judged its kind would be taking a policy nobody holds.
 
 An earlier version of this section carried both halves of a filter: the level named
-under what the coordinator loop owes, and a rule that the coordinator loop does not submit
-events above it. The two could not both be operative even before the ruling, since nothing
-above an unelected ceiling was ever submitted for the recorder to apply a level to,
-and the ruling removed the subject rather than adjudicating between them.
+under what the coordinator loop owes, and a rule that the coordinator loop does not
+submit events above it. The two could not both be operative even before the ruling,
+since nothing above an unelected ceiling was ever submitted for the recorder to apply a
+level to, and the ruling removed the subject rather than adjudicating between them.
 
 **Both layers of a decode, and neither standing for the other.** From the
 token workflow's trace act of 2026-08-02: the coordinator loop submits the emission
@@ -250,16 +251,15 @@ the replaced decode where the model's bytes were not UTF-8**, per
 coordinator loop submits the SPU's `invalid_utf8` mark beside it unread, so the record
 holds the model's bytes exactly.
 
-**An unrecovered call, as its own kind.** On the operator's ruling of 2026-10-13 on
-#31: where the family parse could not recover a call the emission attempted, the
-coordinator loop submits `model.unrecovered_call`, one per call, carrying the fragment as
-written, the parse's reason, and the grammar that judged it, beside the verbatim
-`model.output` and the canonical parse, whose `message.assistant` keeps the fragment
-marked as an unrecovered call. A record that held only the verbatim would leave a
-reader re-running a parser it does not name to learn what was refused and why, and one
-that held only the parse held an empty assistant turn where the model had written a
-call. Adding the kind moves `weaver-trace-PRD` section 3.1 and this contract together,
-per section 7.
+**An unrecovered call, as its own kind.** On the operator's ruling of 2026-10-13 on #31:
+where the family parse could not recover a call the emission attempted, the coordinator
+loop submits `model.unrecovered_call`, one per call, carrying the fragment as written,
+the parse's reason, and the grammar that judged it, beside the verbatim `model.output`
+and the canonical parse, whose `message.assistant` keeps the fragment marked as an
+unrecovered call. A record that held only the verbatim would leave a reader re-running a
+parser it does not name to learn what was refused and why, and one that held only the
+parse held an empty assistant turn where the model had written a call. Adding the kind
+moves `weaver-trace-PRD` section 3.1 and this contract together, per section 7.
 
 **The rendered form and its template identity, with `model.request`.**
 The coordinator loop submits what the model was asked this turn, the turn's delta
@@ -275,41 +275,41 @@ replay through a template that may have changed, per `weaver-trace-PRD`
 section 3.2.
 
 **Every judgment the loop makes, recorded.** The loop is state management and state is
-rebuilt from the record alone, per `weaver-agent-PRD` section 5.5, so the coordinator loop
-authors every judgment its loop makes before the loop acts on it, a model-made
+rebuilt from the record alone, per `weaver-agent-PRD` section 5.5, so the coordinator
+loop authors every judgment its loop makes before the loop acts on it, a model-made
 classification or ranking as surely as a flush or a verdict, on the precedents of
 `classify.request`, `classify.output` and `score`. A judgment whose kind the closed set
 does not yet carry enters by section 7 with the loop act that makes it.
 
 **Every ask the loop makes, recorded, and its writes as a kind of their own.** Under
-`weaver-coordinator-loop-contract` the coordinator loop authors one `loop.ask` for each ask
-of a pass it answers, on the operator's ruling of 2026-12-02 ("Each ask writes an event with
-its name and what it returned"), and one `state.write` for each `write`, before that ask's
-`loop.ask`, on the planning seat's acceptance of 2026-12-03 of act 4's plan. The write's
-value crosses the tee whole under every election, so it reaches state wherever a tee
-stands and takes it, and no other ask's value does (`weaver-trace-Spec` sections 3 and
-11). Adding the two kinds moves `weaver-trace-PRD` section 3.1 and this contract
-together, per section 7: `loop.ask` entered the charter on 2026-12-02 without this
-clause, and the act that adds `state.write` writes it for both.
+`weaver-coordinator-loop-contract` the coordinator loop authors one `loop.ask` for each
+ask of a pass it answers, on the operator's ruling of 2026-12-02 ("Each ask writes an
+event with its name and what it returned"), and one `state.write` for each `write`,
+before that ask's `loop.ask`, on the planning seat's acceptance of 2026-12-03 of act 4's
+plan. The write's value crosses the tee whole under every election, so it reaches state
+wherever a tee stands and takes it, and no other ask's value does (`weaver-trace-Spec`
+sections 3 and 11). Adding the two kinds moves `weaver-trace-PRD` section 3.1 and this
+contract together, per section 7: `loop.ask` entered the charter on 2026-12-02 without
+this clause, and the act that adds `state.write` writes it for both.
 
 **Every admin act on the agent, recorded at a later load.** On the operator's word of
 2026-12-11 that every admin act on an agent writes a timed record to that agent's trace,
-the coordinator loop authors one `admin.act` for each record the enter hands it, directly
-after `load` and before anything else the run authors (`weaver-trace-Spec` section 3,
-`weaver-admin-coordinator-contract` section 3). Admin composes each record, `subsystem`
-`admin`, and the coordinator loop submits it, so the coordinator loop stays the single
-writer as it is of every `cause` admin hands it. Adding the kind moves `weaver-trace-PRD`
-section 3.1 and this contract together, per section 7.
+the coordinator loop authors one `admin.act` for each record the enter hands it,
+directly after `load` and before anything else the run authors (`weaver-trace-Spec`
+section 3, `weaver-admin-coordinator-contract` section 3). Admin composes each record,
+`subsystem` `admin`, and the coordinator loop submits it, so the coordinator loop stays
+the single writer as it is of every `cause` admin hands it. Adding the kind moves
+`weaver-trace-PRD` section 3.1 and this contract together, per section 7.
 
 **Each channel's current conversation, recorded when it holds.** On the operator's
 rulings of 2026-12-16 at 18:42 and 18:43 UTC, the coordinator loop authors one turnless
 `conversation.set` for each channel the enter names with a conversation, directly after
 the `admin.act` records, and one for each change admin's `set-conversation` hands it
 while the run serves, before it answers (`weaver-trace-Spec` section 3,
-`weaver-admin-coordinator-contract` section 3). Admin keeps the setting and writes no line,
-so the coordinator loop stays the single writer. Each `turn.started` carries its channel's
-conversation, and both cross the tee under every election. Adding the kind moves
-`weaver-trace-PRD` section 3.1 and this contract together, per section 7, and the
+`weaver-admin-coordinator-contract` section 3). Admin keeps the setting and writes no
+line, so the coordinator loop stays the single writer. Each `turn.started` carries its
+channel's conversation, and both cross the tee under every election. Adding the kind
+moves `weaver-trace-PRD` section 3.1 and this contract together, per section 7, and the
 charter's table lists it.
 
 **What crosses the gate, by its exchange ID.** On the operator's approval of 2026-12-29
@@ -321,6 +321,12 @@ of a reply failed, and at most one for each reply (`weaver-coordinator-Spec` sec
 6.2, REPLY-ENDED). Adding the kind moves `weaver-trace-PRD` section 3.1 and this
 contract together, per section 7.
 
+**What a run that plays on stands on.** On the operator's word of 2026-12-30, the
+coordinator loop authors one `replay.fed` when it has fed the model an earlier run's
+turns, and one `replay.changed` after the `turn.started` of the run's first turn, where
+the earlier run had a message there (`weaver-trace-Spec` section 3). It authors none of
+the fed turns' own lines.
+
 **Faults as the floor's report.** A fault the worker survives is submitted as
 a `fault` event carrying `weaver-types`' `fault-report`, the same shape the
 reporting organ handed the coordinator loop, against the case set closed across the
@@ -331,8 +337,8 @@ clean or stopped, and a stopped close carries the reason, authored when the abor
 `weaver-admin-coordinator-contract` section 3's stop exchange lands. The charter is
 authoritative for the shape, per the divergence rule of the vocabulary clause.
 
-**Handling refusal.** A refused event is not emitted. The coordinator loop must not project
-it, must not treat it as recorded, and must not retry it under a new sequence as
+**Handling refusal.** A refused event is not emitted. The coordinator loop must not
+project it, must not treat it as recorded, and must not retry it under a new sequence as
 though it were a new occurrence.
 
 ## 4. What the recorder owes
@@ -464,9 +470,10 @@ How each check is implemented is Spec work. What must be checkable is stated her
 - No write surface accepts a path. This is a compile-time property and is pinned as
   one, because a runtime test cannot demonstrate the absence of a function.
 - **The sink handle is withheld from the coordinator loop's children.** A handle the
-  coordinator loop receives gains that property at the receive site, which is the only place
-  a receiver can supply it. A handle the coordinator loop creates has it from creation. This
-  seam supplies the first case and `weaver-organ-channel` section 2 governs the second.
+  coordinator loop receives gains that property at the receive site, which is the only
+  place a receiver can supply it. A handle the coordinator loop creates has it from
+  creation. This seam supplies the first case and `weaver-organ-channel` section 2
+  governs the second.
 - Commit pressure is surfaced as an event while the sink remains writable and is
   fatal when it is not. **The surfacing is the coordinator loop's authored `fault` and
   never a returned failure**, the submission it followed having landed.

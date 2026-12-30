@@ -28,8 +28,8 @@ until they come back. Meanwhile an agent records a fact through a behaviour row'
 The baseline is 2eb5c5a2. Admin accepts fixed command lines and no stdin. The only
 external execution tool is the confined sh grant. The coordinator loop does not execute
 programs. The revised carriers below extend those interfaces, rather than inventing a
-management request from WeaverWeb or a private test runner. [PLAN-6, October 18 R5, October
-18 R6]
+management request from WeaverWeb or a private test runner. [PLAN-6, October 18 R5,
+October 18 R6]
 
 ## 1. Operator carrier and declaration
 
@@ -68,16 +68,16 @@ contains {replacement: PlanReplacement}, the replace body rather than a recursiv
 operation. A StepDraft is {id: null-or-StepId, instruction: String}. New IDs are null.
 create requires every ID null and expected null. authorize also requires expected null.
 replace and answer_break require an exact expected PlanRef. The coordinator loop
-allocates them after classification, never before a model has supplied its step count. Every
-instruction must classify as exactly one statement. [PLAN-1, PLAN-5, PLAN-6]
+allocates them after classification, never before a model has supplied its step count.
+Every instruction must classify as exactly one statement. [PLAN-1, PLAN-5, PLAN-6]
 
 The typed operation is authoritative. There is no second free prose description whose
 equivalence the coordinator loop must guess. Task and instruction strings are the exact
-STE100 content to check and file. Model creation takes each accepted binding in Spec 02's
-EffectiveEmission order as one step instruction, and no classifier supplies one now,
-so model creation is parked with the plan. The original pass must finish
-Completed, with nonempty statements and attempted_call false. The candidate remains a
-proposal until lock. [PLAN-1, PLAN-5, CLASS-2]
+STE100 content to check and file. Model creation takes each accepted binding in Spec
+02's EffectiveEmission order as one step instruction, and no classifier supplies one
+now, so model creation is parked with the plan. The original pass must finish Completed,
+with nonempty statements and attempted_call false. The candidate remains a proposal
+until lock. [PLAN-1, PLAN-5, CLASS-2]
 
 **CATEGORY.** A category is {id, verbs: Vec<String>, acts: Vec<PlanAct>,
 review_required:bool}. The operator supplies review_required explicitly for every
@@ -212,14 +212,15 @@ preserved as the read's refusal, never recast as an empty instruction or permiss
 preserve a closure. A valid later next refusal keeps the acquired cursor until release.
 No refusal alone proves that release occurred. [PLAN-1, PLAN-6, MARK-6, SEAM-3]
 
-The initial selector table excludes unsupported_operation and invalid_selector:
-these are required selectors that the coordinator loop constructs in this serving
-contract. wrong_seed and the span-only codes do not belong to these selectors. read_busy is
-incompatible with the sole owner's initial read, and unknown_snapshot/wrong_offset are not
-initial read outcomes. Do not downgrade an invalid leg/code, uncorrelated reply, malformed
-result or observation, failed cleanup, dead seam, or expired bound to read_refused.
-Their existing component-failure or lifecycle account applies. This rule changes no
-generic read codec, selector semantics or state-member refusal. [SEAM-3, FLOW-4]
+The initial selector table excludes unsupported_operation and invalid_selector: these
+are required selectors that the coordinator loop constructs in this serving contract.
+wrong_seed and the span-only codes do not belong to these selectors. read_busy is
+incompatible with the sole owner's initial read, and unknown_snapshot/wrong_offset are
+not initial read outcomes. Do not downgrade an invalid leg/code, uncorrelated reply,
+malformed result or observation, failed cleanup, dead seam, or expired bound to
+read_refused. Their existing component-failure or lifecycle account applies. This rule
+changes no generic read codec, selector semantics or state-member refusal. [SEAM-3,
+FLOW-4]
 
 Copy the validated read's code into read_code and its detail unchanged into detail. Keep
 rejected_blocks empty. Record the existing lifecycle refusal with ask plan_update before
@@ -572,21 +573,20 @@ returns the unaccepted request under PLAN-STATES and is outside this record. [PL
 PLAN-5, PLAN-6, FLOW-3]
 
 License internal/runtime, subsystem coordinator, the accepted operation's run and
-nullable turn, with no selectable content. For any nonnull read_code, causal_parent is the
-refusing leg's Recorded state.store.measurement sequence. For template_rejected it is
-the existing
-Recorded state_template_rejected fault sequence. For the remaining cases use the latest
-Recorded read proof consumed by that operation, including a checked proof already held
-in its committed cache. Use null only when the refusal precedes consumption of any
-read proof, such as local request-identity validation or a record_break validation that
-needs no read. A judgment about held plan or work state still requires its owning
-clause's checked proof. Do not omit that proof to manufacture a null parent. This rule
-adds no fresh read when an already held proof satisfies the owning clause.
-The owner retains that parent before authoring. Neither a caller-supplied sequence nor a
+nullable turn, with no selectable content. For any nonnull read_code, causal_parent is
+the refusing leg's Recorded state.store.measurement sequence. For template_rejected it
+is the existing Recorded state_template_rejected fault sequence. For the remaining cases
+use the latest Recorded read proof consumed by that operation, including a checked proof
+already held in its committed cache. Use null only when the refusal precedes consumption
+of any read proof, such as local request-identity validation or a record_break
+validation that needs no read. A judgment about held plan or work state still requires
+its owning clause's checked proof. Do not omit that proof to manufacture a null parent.
+This rule adds no fresh read when an already held proof satisfies the owning clause. The
+owner retains that parent before authoring. Neither a caller-supplied sequence nor a
 later unrelated event can replace it. Keep the same event and author ticket through
-pressure. Only Recorded completes the refusal, and cancellation/failure retains the
-owed account without releasing a dependent grant. No lifecycle plan_update ask, new
-trace kind, counter or clock is introduced. [PLAN-6, FLOW-3, FLOW-4, COST-4]
+pressure. Only Recorded completes the refusal, and cancellation/failure retains the owed
+account without releasing a dependent grant. No lifecycle plan_update ask, new trace
+kind, counter or clock is introduced. [PLAN-6, FLOW-3, FLOW-4, COST-4]
 
 **WORK-REFERENCE.** WorkRef is {plan:PlanRef,step_id:StepId,span:SpanRef,
 through:SourcePosition,content_sha256:Digest}. PLAN-PORT's
@@ -812,9 +812,9 @@ Exercise both category values with reviewed and unreviewed grants. Unreviewed cl
 succeeds under either value, and either value may use a valid review. Remove the
 coordinator loop's category-existence check, the private-grant check or the
 unchanged-work check separately and require each fixture to fail. The store's category
-existence is held by plan_step's foreign key to plan_category, so removing its Rust lookup
-alone fails no fixture. Repeat the unreviewed closure under review_required true after dump
-and load and after a replacement that preserves it. [PLAN-2, PLAN-5, R20-17]
+existence is held by plan_step's foreign key to plan_category, so removing its Rust
+lookup alone fails no fixture. Repeat the unreviewed closure under review_required true
+after dump and load and after a replacement that preserves it. [PLAN-2, PLAN-5, R20-17]
 
 ## 7. Owning amendments and dependencies
 

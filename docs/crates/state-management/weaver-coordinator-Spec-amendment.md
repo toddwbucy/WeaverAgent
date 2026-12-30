@@ -10,9 +10,9 @@
 
 Replacement text for the coordinator loop's Spec 2, 3, 4, 6, and 7, with instruments for
 section 8. This unit includes the store/read and seed/boot clauses. It has no classifier
-port: the model-based classifier is retired, and the lookup of `state-management-spec-15`
-section 5 stands in its place. Tool pairing remains a dependency, not implied
-implementation. Source anchors use 2eb5c5a2.
+port: the model-based classifier is retired, and the lookup of
+`state-management-spec-15` section 5 stands in its place. Tool pairing remains a
+dependency, not implied implementation. Source anchors use 2eb5c5a2.
 
 ## 1. Ownership, authoring, and capacity, destinations sections 2 and 4
 
@@ -281,16 +281,16 @@ recursive error-report authoring is allowed. [FLOW-4, FLOW-6]
 
 **HARNESS-AUTHOR.** AuthoredSource is BoundaryInput(uid), ManagementInput(Cause), Model,
 Tool, Loop, or Runtime. Only input.offered and message.user accept BoundaryInput,
-compared against Run.operator to yield operator or external. Tool yields, as the
-rows below give it: external for a result the gate answered as the agent's request
+compared against Run.operator to yield operator or external. Tool yields, as the rows
+below give it: external for a result the gate answered as the agent's request
 (message.tool_result, tool.call.completed's gate answer, tool.return_rejected); loop for
 a result the coordinator loop wrote in its own word with no gate answer
-(message.tool_result, tool.call.completed); and model or loop for tool.call.started, by its
-request. A behaviour row's script output has no kind of its own: its `match` pass reads it,
-and where an action saves or appends it, state.write or state.append carries the origin
-state-management-spec-15 VB-ORIGIN binds, external for a tool the operator placed
-external and tool for one placed internal, by the placement the tools table carries.
-Missing serving peer uid is a boundary failure. The table covers
+(message.tool_result, tool.call.completed); and model or loop for tool.call.started, by
+its request. A behaviour row's script output has no kind of its own: its `match` pass
+reads it, and where an action saves or appends it, state.write or state.append carries
+the origin state-management-spec-15 VB-ORIGIN binds, external for a tool the operator
+placed external and tool for one placed internal, by the placement the tools table
+carries. Missing serving peer uid is a boundary failure. The table covers
 TRACE-REGISTRY. A new kind requires an explicit row. No payload may choose channel or
 origin. [TAP-1, TAP-5]
 
@@ -468,9 +468,10 @@ This replacement applies at the [foundation cutover][cutover]. Until then, the p
 serving contract remains applicable.
 
 **HARNESS-CLASSIFY.** Retired with the model-based classifier: the coordinator loop
-holds no classifier port, submits no classifier request and authors no classifier result.
-The lookup of `state-management-spec-15` section 5, which a loop's `lookup` ask runs, stands
-in its place, and FLOW-4 stands as that Spec's section 1 reads it. [CLASS-4, FLOW-4]
+holds no classifier port, submits no classifier request and authors no classifier
+result. The lookup of `state-management-spec-15` section 5, which a loop's `lookup` ask
+runs, stands in its place, and FLOW-4 stands as that Spec's section 1 reads it.
+[CLASS-4, FLOW-4]
 
 **HARNESS-RECALL-REFUSAL.** Retired with classifier repair: it rested on a classified
 statement's accepted bindings and on the repair account, and no classifier reports a
@@ -721,15 +722,15 @@ armed. A save completes or fails before another model turn starts. [MARK-4, PERS
 PERSIST-4, CLASS-8]
 
 **HARNESS-CAPTURE.** The capture frontier is a local trace boundary of the coordinator
-loop, distinct from the member's captured SourcePosition. The recording context retains the
-greatest sequence whose author operation has returned Recorded in its current run, including
-enter, serving and leave. Every such completion advances this watermark through the same
-recording owner, including load, Boot and Read recall, ordinary authors, state
-measurements and flow observations. Partition selection,
-RecordPurpose and the reducer that receives the completion do not change this rule.
-CapacityPending has no sequence and advances nothing. Preserve the admitted sequence
-before any later fallible clock or lifecycle check. The watermark proves trace
-admission, not filing or sink survival. [FLOW-2, FLOW-3, FLOW-6, PERSIST-4]
+loop, distinct from the member's captured SourcePosition. The recording context retains
+the greatest sequence whose author operation has returned Recorded in its current run,
+including enter, serving and leave. Every such completion advances this watermark
+through the same recording owner, including load, Boot and Read recall, ordinary
+authors, state measurements and flow observations. Partition selection, RecordPurpose
+and the reducer that receives the completion do not change this rule. CapacityPending
+has no sequence and advances nothing. Preserve the admitted sequence before any later
+fallible clock or lifecycle check. The watermark proves trace admission, not filing or
+sink survival. [FLOW-2, FLOW-3, FLOW-6, PERSIST-4]
 
 At the between-turn boundary, freeze new content admission and settle any pending
 content author before choosing the frontier. prepare_save freezes the current run and
@@ -1102,16 +1103,16 @@ R3]
 This replacement applies at the [foundation cutover][cutover]. Until then, the previous
 serving contract remains applicable.
 
-**HARNESS-EVIDENCE.** Keep lifecycle.rs's load before SPU start.
-TRACE-LOAD records admin's stack, verified starting identity, scheme and template
-inventory, plus the member identity returned on open. Keep the engine's existing
-Generation request/measurement carriage for effective model and sampling facts. Spec 09
+**HARNESS-EVIDENCE.** Keep lifecycle.rs's load before SPU start. TRACE-LOAD records
+admin's stack, verified starting identity, scheme and template inventory, plus the
+member identity returned on open. Keep the engine's existing Generation
+request/measurement carriage for effective model and sampling facts. Spec 09
 EVIDENCE-SOURCES names the external build and host observations that join these records.
 The coordinator loop opens no build manifest, probes no assigned device for
-qualification and accepts no RunEvidence over a serving port. A missing external evidence
-artifact cannot become a serving refusal or halt. Reason: qualification reads the trace
-after the fact, while serving records what each component knows when it acts. [FLOW-2,
-FLOW-3, COST-5, SCOPE-1, October 18 R9]
+qualification and accepts no RunEvidence over a serving port. A missing external
+evidence artifact cannot become a serving refusal or halt. Reason: qualification reads
+the trace after the fact, while serving records what each component knows when it acts.
+[FLOW-2, FLOW-3, COST-5, SCOPE-1, October 18 R9]
 
 **HARNESS-ACCOUNT.** FlowObservation fields are phase, optional source_id/input_id,
 optional request_id, pending_count, oldest_age_ns, optional elapsed_ns, and optional
@@ -1148,10 +1149,10 @@ ordinary response disposition. [FLOW-4, COST-2, COST-5]
 The open observation is held until TRACE-LOAD and partition activation, then recorded
 before the boot read. Validate member_observation and convert it into
 load.state_member_observation, preserving unknown start facts. The coordinator loop
-never copies that measurement back through the tee. The store retains its own metadata under
-STATE-OBSERVE. The response field never becomes model content. On pre-load failure use
-existing diagnostic reporting. A lifecycle halt remains terminal and never waits for a
-new OS read or another trace slot. Raw sample clocks and envelope elapsed clocks share
+never copies that measurement back through the tee. The store retains its own metadata
+under STATE-OBSERVE. The response field never becomes model content. On pre-load failure
+use existing diagnostic reporting. A lifecycle halt remains terminal and never waits for
+a new OS read or another trace slot. Raw sample clocks and envelope elapsed clocks share
 HARNESS-CLOCK's origin. [FLOW-2, FLOW-5, TAP-3, COST-4]
 
 The owner schedules the next FLOW-COUNTS tick from the last sampled timestamp plus the
@@ -1162,11 +1163,12 @@ backpressure as Spec 09 states. No timer resets cut, decision or lifecycle bound
 [CLASS-6, CLASS-8, FALS-5, COST-4]
 
 The coordinator/state fixture delays both partial response writes and trace capacity,
-then checks exactly one measurement and receipt. It also returns a valid filed payload with
-a wrong operation ID, missing observation or reversed clock, proving that no acceptance
-grant escapes. An unavailable counter must still allow the receipt. A zero-receipt
-interval must appear while work is pending. Removing any of those checks must change its
-assertion, not merely the number of log lines. [SEAM-2, FLOW-4, COST-5, FALS-5]
+then checks exactly one measurement and receipt. It also returns a valid filed payload
+with a wrong operation ID, missing observation or reversed clock, proving that no
+acceptance grant escapes. An unavailable counter must still allow the receipt. A
+zero-receipt interval must appear while work is pending. Removing any of those checks
+must change its assertion, not merely the number of log lines. [SEAM-2, FLOW-4, COST-5,
+FALS-5]
 
 **HARNESS-PASS.** Partition validation certifies finite tuple and projection syntax,
 registered kinds and exclusions, and no overlapping selection. Evidence is the exact
@@ -1376,8 +1378,8 @@ Build one complete unit before returning it to sort. Preserve the requested text
 interval, whole raw pair sources and canonical ToolOutcome content. The adapter can
 reconstruct floor Message records for held assistant and tool traffic, but cannot mint
 the coordinator loop's ToolResult grant, an AcceptedInput, a TemplateExpansion or a
-dispatch capability. The private pure outcome-format helper in tools.rs is shared with live
-completion. Only the existing completion door still constructs ToolResult. Reason:
+dispatch capability. The private pure outcome-format helper in tools.rs is shared with
+live completion. Only the existing completion door still constructs ToolResult. Reason:
 reading held traffic and authoring new traffic require different authority. [FLOW-8,
 STORE-8, PAIR-3, PLACE-1]
 
@@ -1476,16 +1478,15 @@ MARK-4, MARK-5, PLAN-2]
 
 **HARNESS-BOOT.** Follow PERSIST-LOAD once per enter: opened, untapped load, semantic
 partition validation and recorder activation, the template inventory check
-(TEMPLATE-CHECK), first content read system_prompt, recall
-evidence, cached BootHead, decoder open with that head first, pair repair, then user
-gate. BootHead is a Message plus SpanRef and end byte offset. The state member can open
-before load because that check is structural and emits no agent content. Remove the old
-implicit ask_recall boot-tail path and
-#76 seeding-turn branch. A second mandatory boot query is an integration error in the
-coordinator loop, not a store-side ban on later explicit recall. Run Spec 05's
-BOOT-REPAIR through open_pairs, tool.call.completed, PairCopy and file_pair, then require
-its second empty query before gate open. It uses the remaining load budget and never edits
-during adoption. [PERSIST-5, PERSIST-6, PROMPT-1, STORE-8]
+(TEMPLATE-CHECK), first content read system_prompt, recall evidence, cached BootHead,
+decoder open with that head first, pair repair, then user gate. BootHead is a Message
+plus SpanRef and end byte offset. The state member can open before load because that
+check is structural and emits no agent content. Remove the old implicit ask_recall
+boot-tail path and #76 seeding-turn branch. A second mandatory boot query is an
+integration error in the coordinator loop, not a store-side ban on later explicit
+recall. Run Spec 05's BOOT-REPAIR through open_pairs, tool.call.completed, PairCopy and
+file_pair, then require its second empty query before gate open. It uses the remaining
+load budget and never edits during adoption. [PERSIST-5, PERSIST-6, PROMPT-1, STORE-8]
 
 Boot recall Recorded establishes BootHead before decoder Open. HARNESS-OPEN consumes
 that private provenance to bind the one Open exchange and its boot placement. The
@@ -1737,17 +1738,16 @@ the complete management owner through teardown. After Recorded, lost or expired
 delivery creates no retry and no new foundation failure. [PLAN-6, FLOW-1, FLOW-4]
 
 At boot, after pair repair and before enter confirmation/user admission, read
-plan_current through HARNESS-READ. At HARNESS-RECALL's Recording/Recorded
-transition, cache PlanSummary by projecting plan, status, document_sha256 and
-last_source under PLAN-SUMMARY-EVIDENCE. Snapshot release is already complete.
-Preserve the exact nullable turn. Do not reconstruct missing facts from the
-current run, trace sequence, model text or a newly hashed plan. The member owns
-stored provenance validation. The coordinator loop checks strict shape, result
-association and any already-held trusted expected facts. Without such an expectation, boot
-cannot independently detect a well-shaped false member digest or turn. A refused
-or malformed boot read cannot establish enter success and follows failed-enter
-rollback. The boot read consumes the existing load budget and is not a filing.
-[PLAN-1, PLAN-6, PERSIST-6, SEAM-3]
+plan_current through HARNESS-READ. At HARNESS-RECALL's Recording/Recorded transition,
+cache PlanSummary by projecting plan, status, document_sha256 and last_source under
+PLAN-SUMMARY-EVIDENCE. Snapshot release is already complete. Preserve the exact nullable
+turn. Do not reconstruct missing facts from the current run, trace sequence, model text
+or a newly hashed plan. The member owns stored provenance validation. The coordinator
+loop checks strict shape, result association and any already-held trusted expected
+facts. Without such an expectation, boot cannot independently detect a well-shaped false
+member digest or turn. A refused or malformed boot read cannot establish enter success
+and follows failed-enter rollback. The boot read consumes the existing load budget and
+is not a filing. [PLAN-1, PLAN-6, PERSIST-6, SEAM-3]
 
 After every plan-effect receipt, refresh the committed cache through that same
 read and Recording/Recorded transition before the control answer or next
@@ -1879,9 +1879,9 @@ serving contract remains applicable.
 **HARNESS-SORT.** flow/sort.rs implements Spec 08's typed selection and identity ports.
 It accepts caller-supplied criteria, immutable source grants and PreparedPrefix. It owns
 no strategy, automatic retrieval schedule, pass order or filing handle. The coordinator
-loop records its exact decision and measurement before releasing a selection grant. Typed
-operation refusals retain their source and PlacementCode and do not latch a component
-failure. [SORT-1 through SORT-4, SERVE-1, PLACE-4, R20-12]
+loop records its exact decision and measurement before releasing a selection grant.
+Typed operation refusals retain their source and PlacementCode and do not latch a
+component failure. [SORT-1 through SORT-4, SERVE-1, PLACE-4, R20-12]
 
 **HARNESS-OPERATION-CLOSE.** A caller may return an operation refusal through the
 existing stopped turn closure. Author turn.closed with reason Refused and absent cause,

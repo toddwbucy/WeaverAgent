@@ -554,11 +554,12 @@ That is distinct from selection for placement. [H1, H5.2, G2, A3]
 
 **SORT-4.** The loop and the coordinator loop author each sort decision and step outcome
 as a new trace event when it happens. That event then passes the tap like any other. No
-event crosses the tap twice, and nothing is written back into an earlier event. The loop and
-the coordinator loop supply mechanical review closure in its new event, and sort labels
-the step from that event. The partition decides retention from the tee's copy, with no
-sort-to-store write. Reason: each later selection or outcome must be accountable at its own
-time in the record and use the one operating feed. [D4, G7, P:walk/rung-6, H1, G1, G2, REV4]
+event crosses the tap twice, and nothing is written back into an earlier event. The loop
+and the coordinator loop supply mechanical review closure in its new event, and sort
+labels the step from that event. The partition decides retention from the tee's copy,
+with no sort-to-store write. Reason: each later selection or outcome must be accountable
+at its own time in the record and use the one operating feed. [D4, G7, P:walk/rung-6,
+H1, G1, G2, REV4]
 
 ### 6.1 Outbound sort
 
@@ -587,11 +588,11 @@ arrangement are different duties, and neither can silently discard external inpu
 [H5.2, H5.3, P:walk/rung-6]
 
 **SERVE-3.** Sort labels a step closed from the recorded result that it passed the
-mechanical review setup, tests and gate, and can name its outcome. The loop and
-the coordinator loop own review and firing the next step. The model does not close a
-step by claiming completion. These labels support cuts at step boundaries and placement of
-later outcomes and forward flags. Reason: a cut requires a named boundary, and the
-return defines closed as passed review rather than a model assertion. [REV4, H5.3,
+mechanical review setup, tests and gate, and can name its outcome. The loop and the
+coordinator loop own review and firing the next step. The model does not close a step by
+claiming completion. These labels support cuts at step boundaries and placement of later
+outcomes and forward flags. Reason: a cut requires a named boundary, and the return
+defines closed as passed review rather than a model assertion. [REV4, H5.3,
 P:walk/rung-6]
 
 ### Open for spec
@@ -896,10 +897,9 @@ for the plan representation or stable-ID guarantee is supplied in the return.
 
 **PLAN-2.** A step closes only when it passes the mechanical review setup, tests and
 gate. A model assertion of completion does not close it. The loop and the coordinator
-loop own the review and fire the next step on closure. State management receives the closure
-as an event on the trace and labels the step closed. It does not judge the work.
-Reason: the return gives the closed label the concrete meaning of passed review.
-[REV4]
+loop own the review and fire the next step on closure. State management receives the
+closure as an event on the trace and labels the step closed. It does not judge the work.
+Reason: the return gives the closed label the concrete meaning of passed review. [REV4]
 
 **PLAN-3.** A forward flag is a statement whose governing condition names the stable ID
 of a later step. The classifier labels it, the loop carries it, and the store files it
@@ -1095,9 +1095,9 @@ placement changes. No identity encoding is elected here. [B8]
 ## 13. The renderer: place and the engine boundary
 
 The renderer is hosted in the coordinator loop and performs place. Its input contract
-takes selected material, the pinned argument head, the declaration's bounds, and the engine
-facts needed to report valid reuse. Its output contract supplies the complete next
-argument and N to the loop for the engine. It does not select or retain material.
+takes selected material, the pinned argument head, the declaration's bounds, and the
+engine facts needed to report valid reuse. Its output contract supplies the complete
+next argument and N to the loop for the engine. It does not select or retain material.
 [H1, H7.2 item 1, P:rulings/per-turn-line, P:walk/rung-6]
 
 **PLACE-1.** Place lays the pinned argument head first and the moving tail after it.

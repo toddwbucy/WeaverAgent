@@ -75,14 +75,12 @@ section 6.** This document names its parties and does not restate the edge.
 
 ## 1. The channel
 
-**An unaddressable connected pair, created by the coordinator loop before the child exists,
-beside the lifecycle and token pairs.** **The classify process receives one end when it
-is created and the coordinator loop retains the other**, per `weaver-spu-PRD` section 15.3,
-and it holds no handle beyond what that section names. Possession authenticates, because a
-pair
-no third party can address has no second opener, and the channel lives exactly as long
-as
-the process at its far end.
+**An unaddressable connected pair, created by the coordinator loop before the child
+exists, beside the lifecycle and token pairs.** **The classify process receives one end
+when it is created and the coordinator loop retains the other**, per `weaver-spu-PRD`
+section 15.3, and it holds no handle beyond what that section names. Possession
+authenticates, because a pair no third party can address has no second opener, and the
+channel lives exactly as long as the process at its far end.
 
 **One write is one message, and the property comes from the socket type.**
 The seam's traffic is framed by the channel rather than by a layer above it,
@@ -106,16 +104,15 @@ here unchanged: an exchange the coordinator loop opens asks and its answer retur
 the ask produced, and an emission is owed nothing back, the trace entry
 being the acknowledgment.
 
-**Readiness, emitted once.** The classify process admits its artifact at
-start, per `weaver-spu-PRD` section 15.3, and its first message on this seam
-is the admission's outcome: ready, or a typed refusal naming itself the way
-the model's admission refusals do, either traveling in the enter aggregate
-as the fan-out arm's answer. A refusal, and any other end before readiness, is also a
-turnless `fault` on the record that names the classifier and why
-(`weaver-coordinator-Spec` section 6). The coordinator loop asks nothing before it, and a
-directive arriving before readiness anyway is refused as not ready and
-never answered late, section 3's ordering rule stating the same edge from
-its side.
+**Readiness, emitted once.** The classify process admits its artifact at start, per
+`weaver-spu-PRD` section 15.3, and its first message on this seam is the admission's
+outcome: ready, or a typed refusal naming itself the way the model's admission refusals
+do, either traveling in the enter aggregate as the fan-out arm's answer. A refusal, and
+any other end before readiness, is also a turnless `fault` on the record that names the
+classifier and why (`weaver-coordinator-Spec` section 6). The coordinator loop asks
+nothing before it, and a directive arriving before readiness anyway is refused as not
+ready and never answered late, section 3's ordering rule stating the same edge from its
+side.
 
 **Classify.** Opened by the coordinator loop, carrying the content to classify and
 the turn's trace context, per apex invariant 5.3. The answer returns whole:

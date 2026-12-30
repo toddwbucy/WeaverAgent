@@ -165,9 +165,9 @@ COST-2]
 PlacementConfig is {c_head:u64,c_tail:u64,measurement_ref:String} on the wire, with
 kebab-case TOML members. The parser checks positivity, a nonempty reference and checked
 c_head+c_tail arithmetic. After SPU Opened, the coordinator loop checks the complete
-budget against the returned capacity, generation_limit and terminal_tokens under Spec 06's
-CAPACITY. No parser guesses a compiled SPU limit from an absent tunable key. A failed
-semantic fit refuses enter before user input. [PLACE-1, PLACE-3]
+budget against the returned capacity, generation_limit and terminal_tokens under Spec
+06's CAPACITY. No parser guesses a compiled SPU limit from an absent tunable key. A
+failed semantic fit refuses enter before user input. [PLACE-1, PLACE-3]
 
 Each PartitionRule has the fields in the example and optional context. When present,
 context is exactly the string "context", selecting that top-level metadata member.
@@ -184,11 +184,11 @@ preserve complete source blocks. [TAP-1, TAP-5, STORE-3]
 
 At parse, refuse empty rule IDs, empty channel/origin/blocks lists, repeated strings,
 invalid index syntax, overlapping projections, and duplicate IDs. At coordinator loop
-enter, refuse unknown kinds or envelope values, unavailable projections, forbidden kinds,
-and overlapping kind/channel/origin tuples. An empty partition list is permitted by the flow
-mechanic. A complete deployment must separately satisfy the capability coverage rules of
-its later amendments. Do not infer a hidden default partition. [TAP-1, TAP-2, TAP-3,
-CAP-1]
+enter, refuse unknown kinds or envelope values, unavailable projections, forbidden
+kinds, and overlapping kind/channel/origin tuples. An empty partition list is permitted
+by the flow mechanic. A complete deployment must separately satisfy the capability
+coverage rules of its later amendments. Do not infer a hidden default partition. [TAP-1,
+TAP-2, TAP-3, CAP-1]
 
 For serving, state-election and state-flow are retired spellings and refuse with
 ConfigInvalid. The serving declaration also refuses the old restore table and the
@@ -424,20 +424,20 @@ after may be zero, through is the fixed held frontier, and every record's operat
 is strictly increasing in (after,through]. Empty records is valid. request_source is
 nonnull exactly for file/file_pair. The coordinator loop checks these invariants and
 selector echoes before exposing query data. The query's own response observation remains
-outside this result, with its usual new operation ID. No content unit or automatic argument
-material is implied by either form. Reason: retention and presentation have distinct
-contracts. [SEAM-3, COST-2, R20-19]
+outside this result, with its usual new operation ID. No content unit or automatic
+argument material is implied by either form. Reason: retention and presentation have
+distinct contracts. [SEAM-3, COST-2, R20-19]
 
 Add MemberObservationIdentity with Spec 09's OBSERVATION-IDENTITY shape. opened requires
 member_observation, and all other frames refuse that member. Its PID is a u32 JSON
 number and its start/tick values are explicit nullable DecimalU64. A current opened
 requires state-observation/2, the sampling definition in Spec 09 SNAPSHOT-SAMPLING. The
 coordinator loop copies it into load, never StartIdentity. Historical observation_run
-identities and observations query results permit /1 or /2 and retain the recorded value. The
-shared validator separates historical identity validation from the current-open version
-check. Unknown versions refuse both contexts. The store retains the run-keyed copy in
-ordinary dumps under R20-19. Missing optional start facts keep their reason and do not
-become an open refusal. [FLOW-3, COST-5, PERSIST-1]
+identities and observations query results permit /1 or /2 and retain the recorded value.
+The shared validator separates historical identity validation from the current-open
+version check. Unknown versions refuse both contexts. The store retains the run-keyed
+copy in ordinary dumps under R20-19. Missing optional start facts keep their reason and
+do not become an open refusal. [FLOW-3, COST-5, PERSIST-1]
 
 The response parser requires observation on opened, filed, refused and control_answer,
 including control_refused. Requests refuse it. The dispatcher supplies the expected
@@ -509,10 +509,10 @@ STORE-3]
 **TYPES-LIMITS.** Retain the member's 8 MiB incoming line bound, including newline. The
 coordinator loop measures the serialized frame before sending. A larger filing is
 frame_too_large and halts as failed carry with the unsent block still owed. A peer that
-exceeds the bound closes. Control answers retain the 1 MiB line bound, including the outer
-wrapper and newline. Oversized control results are explicit operation refusals, never
-silence or truncation. The read amendment supplies pagination. Reason: removing existing
-memory guards requires separate evidence. [FLOW-4, COST-2, SEAM-2, SEAM-3]
+exceeds the bound closes. Control answers retain the 1 MiB line bound, including the
+outer wrapper and newline. Oversized control results are explicit operation refusals,
+never silence or truncation. The read amendment supplies pagination. Reason: removing
+existing memory guards requires separate evidence. [FLOW-4, COST-2, SEAM-2, SEAM-3]
 
 **TYPES-CLASSIFIER.** Retired with the classifier (`state-management-spec-15` section
 0): no `Ste100Target`, `Ste100Request` or `Ste100Reply` stands, and there is no
@@ -573,30 +573,29 @@ The sentence is an exact slice, never a caller-authored substitute.
 **TYPES-EMISSION-CHANGE.** Add EmissionChangeRecord
 {matched:ThesaurusMatch,span:Span,replaced:String,replacement:String,
 method:EmissionChangeMethod}. The externally tagged method is splice:{} or
-offer:{instruction:SourceBlockId,reemission:SourceBlockId,reemission_span:Span}.
-The instruction reference names block zero of its one-Text loop.instruction. The
-reemission field identifies the generation that consumed that instruction's Recorded
-grant. Its run and sequence name that transaction's message.assistant event, and block
-is an original Text index in that response. The binding field is the response event's
-envelope causal_parent, which must equal instruction.sequence. It is required for this
-response. The coordinator loop obtains the source from the bound transaction's Recorded
-receipt under HARNESS-LOOKUP-OFFER, never from the caller. A different generation or
-instruction parent refuses invalid_context under HARNESS-OUTBOUND-CHANGE, even in the same
-turn. All references belong to the current run and external turn. replaced and replacement
-are nonempty. An offer's reemission_span must select exactly replacement. The codec
-grants no authority to apply a change. HARNESS-OUTBOUND-CHANGE owns that private grant
-and all comparisons.
-Use the same strict codec, scalar and canonical rules as TYPES-LOOKUP. This is O02-6's
-floor representation under #437, comment 6586494090, of 2026-11-02.
-[OUT-1, CLASS-10, FLOW-3, FLOW-8]
+offer:{instruction:SourceBlockId,reemission:SourceBlockId,reemission_span:Span}. The
+instruction reference names block zero of its one-Text loop.instruction. The reemission
+field identifies the generation that consumed that instruction's Recorded grant. Its run
+and sequence name that transaction's message.assistant event, and block is an original
+Text index in that response. The binding field is the response event's envelope
+causal_parent, which must equal instruction.sequence. It is required for this response.
+The coordinator loop obtains the source from the bound transaction's Recorded receipt
+under HARNESS-LOOKUP-OFFER, never from the caller. A different generation or instruction
+parent refuses invalid_context under HARNESS-OUTBOUND-CHANGE, even in the same turn. All
+references belong to the current run and external turn. replaced and replacement are
+nonempty. An offer's reemission_span must select exactly replacement. The codec grants
+no authority to apply a change. HARNESS-OUTBOUND-CHANGE owns that private grant and all
+comparisons. Use the same strict codec, scalar and canonical rules as TYPES-LOOKUP. This
+is O02-6's floor representation under #437, comment 6586494090, of 2026-11-02. [OUT-1,
+CLASS-10, FLOW-3, FLOW-8]
 
 Shared fixtures cover both method variants, all required fields, null previous_change,
 noncanonical counters, reversed or split-UTF-8 spans, changed nested fields and
 duplicate keys. Coordinator loop fixtures check source and artifact equality and swap
-responses between two offers in one turn. Trace fixtures retain each response's instruction
-parent. Compile-time checks keep a decoded record from constructing a lookup, expansion
-or applied-change grant. Removing each check must fail its fixture. These are code-act
-obligations, not results of this document act.
+responses between two offers in one turn. Trace fixtures retain each response's
+instruction parent. Compile-time checks keep a decoded record from constructing a
+lookup, expansion or applied-change grant. Removing each check must fail its fixture.
+These are code-act obligations, not results of this document act.
 
 Finish is the existing weaver_types::Finish in wire.rs, with Completed, Stopped and
 Length. No new Finish enum or conversion by spelling is introduced for
@@ -639,14 +638,14 @@ ToolInterrupt becomes `ToolInterrupt { by: KillCause }`, allowing only unload or
 flow_failure on this command. Add KillCause::FlowFailure with wire spelling
 flow_failure. It means the live gate contained the call because the serving flow failed.
 Keep Fault's existing meaning: the gate died before answering, so the coordinator loop
-reports an indeterminate outcome. Fault, Clock and Cancel are not accepted interrupt-command
-causes. A FlowFailure outcome is terminal and is never retried automatically as an
-interrupted unload. [FLOW-4, FLOW-5, PAIR-2] Cancel keeps its existing command. The gate
-returns its existing Killed {by} only after containment. A fault interrupt never
-authorizes an unload retry. TRACE-HALT owns the UnloadClose extension: end_reason and
-state_flow_failure appear together only for component failure. Ordinary unload keeps
-both absent. The floor defines no second unload payload or operator_leave spelling.
-[GATE-1, FLOW-4, FLOW-5, PAIR-2]
+reports an indeterminate outcome. Fault, Clock and Cancel are not accepted
+interrupt-command causes. A FlowFailure outcome is terminal and is never retried
+automatically as an interrupted unload. [FLOW-4, FLOW-5, PAIR-2] Cancel keeps its
+existing command. The gate returns its existing Killed {by} only after containment. A
+fault interrupt never authorizes an unload retry. TRACE-HALT owns the UnloadClose
+extension: end_reason and state_flow_failure appear together only for component failure.
+Ordinary unload keeps both absent. The floor defines no second unload payload or
+operator_leave spelling. [GATE-1, FLOW-4, FLOW-5, PAIR-2]
 
 | Claim | Instrument | Protective change that must fail |
 | --- | --- | --- |
@@ -676,8 +675,8 @@ answer_too_large. Reason: reads cannot have a second writer or hidden order toke
 ReadLimits is {max_result_bytes:DecimalU64, measurement_ref:String} on the wire. Both
 endpoints require a positive size representable by their allocation index and a nonempty
 measurement reference. The coordinator loop sends its loaded declaration's value in open
-and checks the opened echo. The member holds it unchanged for the session. The measure is
-not a claim that either codec ran qualification. [STORE-1, SEAM-3, COST-2]
+and checks the opened echo. The member holds it unchanged for the session. The measure
+is not a claim that either codec ran qualification. [STORE-1, SEAM-3, COST-2]
 
 | Control frame | Result frame |
 | --- | --- |
@@ -771,18 +770,17 @@ not a new lifecycle directive, gate request or serialized private grant. [PLAN-2
 PLAN-5, PLAN-6, FLOW-3]
 
 Use the strict object codec. Reject unknown or omitted fields, a non-string enum code,
-read_refused/null and incompatible case/read_code combinations. read_refused admits
-only the resource/next table's code union. invalid_target admits null or not_found.
+read_refused/null and incompatible case/read_code combinations. read_refused admits only
+the resource/next table's code union. invalid_target admits null or not_found.
 work_changed admits null, invalid_selector, span_pending or partial_pair. Every other
-case requires null. Reject null step_id for every operation except record_break.
-The coordinator loop checks selector, leg and private proof association before
-constructing a read-derived record. A local identity refusal preserves the requested
-identities as metadata, while every submitted selector and granted operation requires the
-loaded seed. No refused identity is normalized into a usable one. Codec acceptance alone
-grants no
-operation or continuation. Exhaustive refusal consumers must retain this family and
-its exact nested outcome. Root PlanUpdateRefused and PlanBreakCase are unchanged.
-[PLAN-6, SEAM-2, SEAM-3, FLOW-3]
+case requires null. Reject null step_id for every operation except record_break. The
+coordinator loop checks selector, leg and private proof association before constructing
+a read-derived record. A local identity refusal preserves the requested identities as
+metadata, while every submitted selector and granted operation requires the loaded seed.
+No refused identity is normalized into a usable one. Codec acceptance alone grants no
+operation or continuation. Exhaustive refusal consumers must retain this family and its
+exact nested outcome. Root PlanUpdateRefused and PlanBreakCase are unchanged. [PLAN-6,
+SEAM-2, SEAM-3, FLOW-3]
 
 **TYPES-PLAN-CONTROL.** Add LifecycleDirective::PlanUpdate and
 LifecycleAnswer::PlanUpdated with Spec 07's PLAN-EXCHANGE fields, using the existing
@@ -826,10 +824,10 @@ scheme_id, read_limits and that complete start. position is SourcePosition or nu
 no second top-level position in opened. The opener refuses a scheme_id unequal to
 store_meta.scheme_id. The coordinator loop checks the echoed value before any content
 read or filing. Each filing carries the same scheme_id and the member checks it again. A
-rebind may change partition or bounds, but cannot relabel an existing dump under a different
-scheme. It refuses scheme_mismatch before publication. No member claims to verify B,
-because it cannot read configuration. Admin verifies the triple before passing start,
-and the member checks the image/schema. SourcePosition is {block_id,
+rebind may change partition or bounds, but cannot relabel an existing dump under a
+different scheme. It refuses scheme_mismatch before publication. No member claims to
+verify B, because it cannot read configuration. Admin verifies the triple before passing
+start, and the member checks the image/schema. SourcePosition is {block_id,
 turn:null-or-string}, or null for a seed without operating events. [PERSIST-2,
 PERSIST-3, STORE-5]
 
@@ -902,13 +900,13 @@ Existing SavePointTaken/Left retain their role as outcomes. Replace SavePointRep
 event_sequence:DecimalU64}. The event fields name the confirmed save_point record. The
 captured content SourcePosition appears once, at start.position. It is not the
 coordinator loop's frozen trace boundary. These fields replace the old one-file name,
-save_point, run, sequence, turn, event_run and position fields, not aliases for them. Only a
-Published capture produces this report. Diagnostic takes no
-save point and uses Left.no_state without a report. SavePointNotTaken remains for
-explicit operation refusal. Its missing snapshot/finished use remains under R20-6.
-Prepared is an admin request to confirm a frozen healthy capture. Commit is the worker's
-one-way confirmation, as defined by the persistence contract. Snapshot paths never come
-from an external caller. [PERSIST-1 through PERSIST-4, FLOW-5]
+save_point, run, sequence, turn, event_run and position fields, not aliases for them.
+Only a Published capture produces this report. Diagnostic takes no save point and uses
+Left.no_state without a report. SavePointNotTaken remains for explicit operation
+refusal. Its missing snapshot/finished use remains under R20-6. Prepared is an admin
+request to confirm a frozen healthy capture. Commit is the worker's one-way
+confirmation, as defined by the persistence contract. Snapshot paths never come from an
+external caller. [PERSIST-1 through PERSIST-4, FLOW-5]
 
 | Claim | Instrument | Protective change that must fail |
 | --- | --- | --- |
@@ -951,25 +949,25 @@ indexed artifact, but never substitutes for successful Left or elects the pendin
 branch. [PERSIST-2, PERSIST-4, FLOW-5]
 
 On a leave exchange after Beginning and before Commit, SavePointCaptureRefused
-acknowledges that the refused capture's cleanup and trace accounting are complete.
-Its missed leg is Answer, Finished or Published, never CaptureNotReady or MemberDead.
-Answer and Finished name the worker's snapshot and finished refusal or timeout.
-Published includes admin's preparation refusal before ImageChecked or Prepared, not
-only failure after publication begins. The first retained refusal supplies the leg,
-so a crossed admin Aborted cannot replace an earlier Answer or Finished.
-It uses Continue and the original exchange and capture IDs. PERSIST-LEAVE-REFUSAL owns
-the ordering and timing. The next normal outcome is either Left with forced true,
-no_state false and no save report, or SavePointNotTaken with the same missed leg for a
-still-graceful leave. Terminal unwind refusals follow ADMIN-SAVE's enumerated negative
-outcomes at every capture receive, local-work checkpoint and joined Leave. FailedRun
-is admin's projection shape, with no current coordinator loop producer. Defensive
-acceptance requires the original observed run and, after Beginning, the original capture ID.
-A join that cannot identify the run rejects that shape. It has no capture ID to compare.
-Neither a worker refusal nor its nested organ reason supplies admin's own publication
-facts. The receiver rejects other refusal codes, a save report, CaptureComplete or a
-return to publication after this acknowledgement. Aborted keeps its cancellation
-and failure meaning and never substitutes for CaptureRefused. This adds one internal continuation,
-no trace field, event kind or external command. [PERSIST-4, SEAM-2, FLOW-5]
+acknowledges that the refused capture's cleanup and trace accounting are complete. Its
+missed leg is Answer, Finished or Published, never CaptureNotReady or MemberDead. Answer
+and Finished name the worker's snapshot and finished refusal or timeout. Published
+includes admin's preparation refusal before ImageChecked or Prepared, not only failure
+after publication begins. The first retained refusal supplies the leg, so a crossed
+admin Aborted cannot replace an earlier Answer or Finished. It uses Continue and the
+original exchange and capture IDs. PERSIST-LEAVE-REFUSAL owns the ordering and timing.
+The next normal outcome is either Left with forced true, no_state false and no save
+report, or SavePointNotTaken with the same missed leg for a still-graceful leave.
+Terminal unwind refusals follow ADMIN-SAVE's enumerated negative outcomes at every
+capture receive, local-work checkpoint and joined Leave. FailedRun is admin's projection
+shape, with no current coordinator loop producer. Defensive acceptance requires the
+original observed run and, after Beginning, the original capture ID. A join that cannot
+identify the run rejects that shape. It has no capture ID to compare. Neither a worker
+refusal nor its nested organ reason supplies admin's own publication facts. The receiver
+rejects other refusal codes, a save report, CaptureComplete or a return to publication
+after this acknowledgement. Aborted keeps its cancellation and failure meaning and never
+substitutes for CaptureRefused. This adds one internal continuation, no trace field,
+event kind or external command. [PERSIST-4, SEAM-2, FLOW-5]
 
 On a leave exchange, admin sends at most one Aborted for a capture. Its first matching
 Aborted may cross the worker's refusal acknowledgement before the final leave outcome.
@@ -1185,9 +1183,9 @@ SPU facts. UnitOccurrenceId cannot stand in for MarkOccurrenceId. [MARK-6, PLACE
 Measured values are decision-wait.elapsed-ns and cut-wait.elapsed-ns. Their measurement
 method is in the coordinator loop amendment. Schema and control vocabulary expansions
 are named dependencies, not an open map for a coder to fill. The scheme declaration is
-defined above. Its production artifact is the scheme that `state-management-spec-15` section
-2 (VB-VOCAB) lays into the vocabulary table, and the tool binding implementation remains
-owed to the pair amendment.
+defined above. Its production artifact is the scheme that `state-management-spec-15`
+section 2 (VB-VOCAB) lays into the vocabulary table, and the tool binding implementation
+remains owed to the pair amendment.
 
 [cutover]:
 state-management-foundation-Spec.md#1-applicability-and-the-serving-cutover

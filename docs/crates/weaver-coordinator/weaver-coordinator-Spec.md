@@ -101,6 +101,7 @@ spine of the deliverable rather than its leftovers.
     src/lifecycle_table.rs  the in-run event and organ-death tables, section 8
     src/open_evidence.rs  the check of the SPU's open evidence
     src/replay.rs      the diagnostic replay loop, section 6.2
+    src/lifecycle/feed.rs  the feeding of a run that plays on, section 6.1
     src/failure.rs     the failure vocabulary, section 7
     src/record.rs      the run's record, one shape over two mechanisms, section 9
 
@@ -1680,8 +1681,8 @@ the operator's ruling of 2026-08-26 the enter's ancillary payload is not that
 count alone: the state channel's end rides beside the sink where the member
 stands, under a state-form install the entries' sealed memfd rides third, the laid
 schema's sealed memfd follows it where the enter names a schema, and where admin hands
-act records their sealed memfd rides last (section 6.1, `weaver-admin-coordinator-contract`
-section 3), so the test that reaches this claim discriminates by what a descriptor is for
+act records their sealed memfd rides last, as a replay's stream does under an
+enter that names one, after the act records' place (section 6.1, `weaver-admin-coordinator-contract` section 3), so the test that reaches this claim discriminates by what a descriptor is for
 rather than counting the payload, one sink always, one state end where the leg stands,
 one memfd where an install carries entries, one where the enter names a schema and one
 where admin hands act records, and the node below states the claim its name always
@@ -2422,9 +2423,9 @@ reads memory alone. So `tool.call.started` carries the execution's exchange ID w
 call goes out and none where it does not, and the completed line carries the same
 (`weaver-trace-Spec` section 3, `exchange`). **Nothing refuses between the start line
 and the send.** Where the send itself fails, this crate writes `tool.call.completed`
-with `errored`, the ID and the subsystem `coordinator`, and then treats the gate as lost, as
-before: a call that has a start line has an end on every path but the worker's own
-death.
+with `errored`, the ID and the subsystem `coordinator`, and then treats the gate as
+lost, as before: a call that has a start line has an end on every path but the worker's
+own death.
 
 **No diagnostic or `Seeding` run has a tool time.** Neither raises a gate, so neither
 runs a tool, and their bindings do not carry the number.
@@ -3976,6 +3977,66 @@ and its leave drains under its own shared deadline (section 6). These records re
 and no `admin.act` is authored anywhere else in a run. A diagnostic enter naming `acts` is
 refused before anything.
 
+**A diagnostic enter that names `replay` feeds the stream it was handed**
+(`weaver-admin-operator-contract` section 8.21, `weaver-admin-coordinator-contract`
+section 3). This crate judges the memfd's seals, size and digest and then the stream, by
+the floor's `read_replay_stream`, before it authors anything, and refuses `Malformed`
+where any fails. It holds the events for the run's one replay. **No state member stands,
+and none is asked**: the open seats the prompt from the stream, the `message.system`
+lines of no turn of the newest run that has any, which is the member's own rule
+(`weaver-coordinator-state-contract` section 2), and the replay port answers the held
+events, so no `recall` is authored. `show` reads the replay's place from this crate:
+`done` rises when a turn was fed whole and nothing in it differed, and `outcome` is what
+`replay.closed` recorded, or `stopped` where the pass ended without one.
+
+**A serving enter whose `replay` plays on is fed before it serves**
+(`weaver-admin-operator-contract` section 8.21.1, on the operator's rulings of
+2026-12-30). What differs from a load, in its order:
+
+1. **Both streams are judged** before anything is authored: the turns' stream as above,
+   under the session that its own opener names, which is not the enter's, and after it the
+   state's by the floor's `read_state_stream`, which must answer what `go_on` says of it.
+   The enter's session is the source's.
+2. **The state at the cut is landed.** The opener of the tee asks for no changes file.
+   The coordinator loop announces the source's lines, sends them, and then asks
+   `restored` (`weaver-coordinator-state-contract` section 2). The answer must name the
+   source's run and the last line's number, and may count fewer lines than were sent,
+   since a line that the schema refuses lands nowhere. `load` names what it answered.
+3. **The prompt that the state seats is the one in the stream**, by the digests of the
+   newest seeding, or the enter refuses `Malformed` before an engine is forked.
+4. **`Ready` is answered with no gate and no loop standing.** The turns are numbered from
+   the cut, so the first new one is `through` + 1.
+5. **The turns are fed** by the walk of `Loops/diagnostic-replay-loop.md`, the serve
+   loop's first act. This crate records none of what the walk tells it but one line,
+   `replay.fed`, at an end that the walk itself reached. The fullness of each re-fed
+   generation is the one that the loop's first question about its room reads.
+6. **The doors stand**, by the enter's own last arm, the gate and then the loop, where the
+   feeding is certified and no leave is held.
+
+| The run is | Event | What this crate does |
+|---|---|---|
+| Feeding | Every token came out again | `replay.fed`, then the doors. Serving |
+| Feeding | One did not, or the stream is not what stands here | `replay.fed` with that outcome. Shut |
+| Feeding | The engine refuses or faults, at a re-feed or at a cut of the source's | That record alone, under no turn. Shut |
+| Feeding | The engine dies | The death as at any time. Shut, and a leave is forced |
+| Feeding | `Observe` | `Active`, with `replay` at the turns done and no outcome |
+| Feeding | `Leave`, `Stop` | One `Cancel` to the re-feed under way, and none to a cut. No `replay.fed`, whatever the last answer was. The leave is then carried out, and a stop is answered `AtRest`. Shut |
+| Feeding | No answer of the engine's 60 seconds after that | A leave goes on forced. A stop ends service |
+| Feeding | Any other directive | `OutOfOrder`, or `NotHeld` to one that names a held turn |
+| Doors | One does not stand | Its refusal, recorded as an enter's. Shut |
+| Shut | `Observe`, `Leave` | The outcome, and the leave. No line is served |
+| Serving | A line | A turn. After the `turn.started` of the first, `replay.changed`, where the ask named a digest |
+
+**The invariants.** A gate stands only after `certified`. A record that failed ends
+service, as in every run. **No save point is taken**, at a leave or at `SavePoint`, which
+is refused `OutOfOrder`; no wind-down turn runs; and `Left` says that no state is kept.
+A graceful leave of a run that is not serving is not forced for the gate it never had.
+
+**The instruments** are in `src/lifecycle/feed_tests.rs`, against a stand-in engine that
+draws, differs, refuses, faults, dies or is deaf by the token it is fed. **A test has no
+cgroup scope of the worker's own**, so there the doors refuse, and the turn after them is
+served over a gate that the test stands.
+
 **The door's refusal in a `Seeding` run is the enter's refusal**, naming the rule, per
 section 6.1, after `load` and before `Ready`: admin rolls the run back and publishes
 nothing, so no state holds a prompt the record cannot show. The
@@ -4189,6 +4250,7 @@ to the owner's matching Cancel or a malformed terminal naming a foreign turn.
 | Turn open, no decode ask outstanding | Stop or forced interruption | Start the same interval, admit no further decode ask, close the turn without inventing Cancel or AtRest |
 | Turn open, its turn.closed being written | Stop | Retain opener/cause without starting a cancellation interval, keep the close's own wait, answer AtRest once the close is Recorded, and continue the pass |
 | Turn open, ReFeed active, no Cancel sent | Fault | Record the fault in the turn under a bound that covers only that record, close the turn stopped for the fault, and stand for the operator's Leave without certification |
+| No Cancel sent, a turn open or none | Fault at a flush or an elision made again | Record the fault, in the turn where one is open, under a bound that covers only that record, close that turn stopped for the fault, and stand for the operator's Leave without certification |
 | Turn open | Graceful Leave | Retain Leave and original drain origin, finish only the current turn, then give back the seat without certification. With no declared drain bound, keep the drain unbounded and management responsive until that turn finishes or a joining force arrives |
 | Turn open | Forced Leave, rollback, joining force or drain expiry | Preserve earlier obligations, start cancellation only if none is already owed, settle the same turn and return the seat |
 | Cancel outstanding | RefeedInterrupted | Validate original turn, consumed less than path length and checked consumed + 1 no greater than resident no greater than capacity, retain the terminal and await AtRest |

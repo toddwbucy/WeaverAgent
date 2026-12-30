@@ -156,14 +156,14 @@ before landing. This documentation pass changes no deploy implementation.
 **FOUNDATION-OWNERS.** The trace records one completed event and leaves it whole. The
 tee takes its copy and applies only the validated envelope declaration. No classifier
 labels a statement, so the coordinator loop files no statement in serving
-(HARNESS-LEDGER), and the lookup of `state-management-spec-15` section 5 stands where the
-classifier stood. Statement filings are parked, not retired, until after January, with marks
-and plan steps, on the operator's approval of 2026-12-16 at 20:22 UTC. The coordinator loop
-carries a complete pair item on the store's one serving channel. The member commits its
-content and index atomically, then returns its source-matched receipt. Reads use that same
-owner and return held content without filing it again. Reason: the fixed verbs and
-single-feed rule need one accountable owner at each handoff. [FLOW-1, FLOW-2, TAP-1, TAP-4,
-SEAM-1, SEAM-2, STORE-8]
+(HARNESS-LEDGER), and the lookup of `state-management-spec-15` section 5 stands where
+the classifier stood. Statement filings are parked, not retired, until after January,
+with marks and plan steps, on the operator's approval of 2026-12-16 at 20:22 UTC. The
+coordinator loop carries a complete pair item on the store's one serving channel. The
+member commits its content and index atomically, then returns its source-matched
+receipt. Reads use that same owner and return held content without filing it again.
+Reason: the fixed verbs and single-feed rule need one accountable owner at each handoff.
+[FLOW-1, FLOW-2, TAP-1, TAP-4, SEAM-1, SEAM-2, STORE-8]
 
 The seeded system prompt is the sole pre-agent insertion. At load it is read into the
 head once, before the user channel opens. The trace head records the deployment and
@@ -273,11 +273,11 @@ sequence as proof of completeness. [SEAM-2, MARK-4, CLASS-6, FALS-5]
 StateOperationObservation. TYPES-OBSERVATION, STATE-OBSERVE and HARNESS-OBSERVE give its
 matching type, producer and consumer. A snapshot continuation is a new observed
 operation within its existing exchange. The coordinator loop records the validated
-observation before granting completion, with the single held open result recorded after load
-and partition activation. A malformed answer halts even when its filed payload claims
-commit. Unknown optional OS counters do not halt. Reason: the operator needs store costs
-and uncertainty without adding a content feed or weakening the receipt. [COST-2, COST-5,
-SEAM-2, FLOW-4]
+observation before granting completion, with the single held open result recorded after
+load and partition activation. A malformed answer halts even when its filed payload
+claims commit. Unknown optional OS counters do not halt. Reason: the operator needs
+store costs and uncertainty without adding a content feed or weakening the receipt.
+[COST-2, COST-5, SEAM-2, FLOW-4]
 
 **FOUNDATION-READ.** Every caller consumes the tagged QueryResult. Ordinary queries
 return entries with whole paired outcomes, while open_pairs returns its explicit pair
@@ -446,7 +446,8 @@ serving contract remains applicable.
 turn boundary. It cannot force a mid-round cut. This replaces ActivityNotAtRest for
 save-point only. The coordinator loop starts no new turn after that boundary until save
 finishes. The capture uses the loaded configuration copy, never a newly edited territory
-draft. A successful rebind is a separate administrative act. [PERSIST-1, PERSIST-4, R2, R7]
+draft. A successful rebind is a separate administrative act. [PERSIST-1, PERSIST-4, R2,
+R7]
 
 | State | Admin event or duty | Coordinator loop event or duty | Member event or duty |
 | --- | --- | --- | --- |
@@ -555,12 +556,12 @@ rewrite follows from this distinction. [FLOW-3, PERSIST-3, PERSIST-4, STORE-5, C
 | ReleasingRefusedCapture | Missing, refused, malformed or wrongly correlated cleanup, failed carry or dead peer | Component failure, halt without successful leave |
 | After Commit | Aborted or other backward continuation | Protocol failure, do not retract a sent Commit |
 
-**PERSIST-LEAVE-REFUSAL.** A save refusal does not close an accepted Leave before
-its lifecycle outcome. After Beginning and before Commit, an explicit image or finish
+**PERSIST-LEAVE-REFUSAL.** A save refusal does not close an accepted Leave before its
+lifecycle outcome. After Beginning and before Commit, an explicit image or finish
 refusal, a missing-result timeout with successful PERSIST-CLEANUP, or a local admin
 preparation refusal follows this rule. The coordinator loop records the refusal and
-proves capture cleanup before continuing. A cleanup failure still halts with no successful
-Left. A timeout alone does not halt. [PERSIST-4, FLOW-4, FLOW-5, R20-6]
+proves capture cleanup before continuing. A cleanup failure still halts with no
+successful Left. A timeout alone does not halt. [PERSIST-4, FLOW-4, FLOW-5, R20-6]
 
 Once the member has released its holdings and the refusal is Recorded, the coordinator
 loop carries SavePointCaptureRefused {capture_id,missed} on the original Leave exchange.
@@ -687,9 +688,9 @@ replace the corresponding serving cells of admin Spec 3.0 and coordinator loop's
 
 Commit authorizes the matching captured image and its returned content SourcePosition,
 after the coordinator loop checks the unchanged frozen trace boundary, settled
-selected-source obligations and clear latch. It proves neither publication nor completion of
-the save operation. A worker failure before final matching SavePointTaken or Left breaks
-that save point, even after a valid Commit. Admin stops publication,
+selected-source obligations and clear latch. It proves neither publication nor
+completion of the save operation. A worker failure before final matching SavePointTaken
+or Left breaks that save point, even after a valid Commit. Admin stops publication,
 keeps committed artifacts in place and reports the capture, A/B when known, phase and
 every extant location. It never promotes the leftovers in recovery. A save completed
 before a later unrelated worker failure remains a good save point. [PERSIST-2,
@@ -787,9 +788,9 @@ TAP-2, R2]
 **PERSIST-RECOVERY.** An unclean end without Commit retains the last indexed save point
 as the next start. Under existing S0d/S8b recovery, admin supplies Reset {prior_run,
 reason} and the verified StartIdentity on enter. The coordinator loop records load.reset
-beside load.state_start, so the same load line holds the unclean run and selected A/B. No
-standalone reset event or new Reset member is added. Unconfirmed pre-Commit parts may be
-discarded under the existing cleanup. A pending or broken publication guard keeps its
+beside load.state_start, so the same load line holds the unclean run and selected A/B.
+No standalone reset event or new Reset member is added. Unconfirmed pre-Commit parts may
+be discarded under the existing cleanup. A pending or broken publication guard keeps its
 artifacts for manual repair. Only a fully completed save with no guard is selectable,
 and no incomplete publication is recovered. Refuse a malformed latest index entry
 instead of skipping it. Old one-file save points are unsupported_layout, and old agents
@@ -838,9 +839,9 @@ deadline_ns from the loaded persistence.save_wait. The prior Observe exchange sp
 own existing bound. The window includes carry, any queued turn, barrier, image, hashing,
 confirmation, publication and the result. The coordinator loop requires the declared
 duration and began_ns no later than its receive reading. A well-formed window already
-expired in transit follows queued expiry, not a renewed timer. Reason: one absolute window
-exposes transport delay without electing another clock or resetting a bound at a later
-phase. [PERSIST-1, PERSIST-4, CLASS-8, COST-4]
+expired in transit follows queued expiry, not a renewed timer. Reason: one absolute
+window exposes transport delay without electing another clock or resetting a bound at a
+later phase. [PERSIST-1, PERSIST-4, CLASS-8, COST-4]
 
 **PERSIST-FORCE-ADMISSION.** Before a sole force-unload has sent Leave, capture
 admission can fail because no trustworthy loaded facts or declaration copy is
@@ -861,21 +862,20 @@ on-demand save or an already admitted capture. [PERSIST-3, PERSIST-4, FLOW-5]
 and escalation rules in admin Spec 3.0, with ADMIN-FORCE-ADMISSION's pre-capture
 exception. No save window runs during S4 or S5. If either declared lifecycle bound is
 absent, the graceful phase remains unbounded. After the lower, at entry to the save
-stage, the coordinator loop samples began_ns and computes the capture
-deadline from save_wait, capped by its existing shared leave deadline. That shared
-window still starts at the recorded interrupt/lower anchor, under coordinator loop's
-Spec 6, and uses LEAVE_BOUND_MS. A rollback or flow halt starts no capture. Reason: a save's
-budget must not replace the operator's graceful-drain election. [PERSIST-4, FLOW-5, admin
-Spec 3.0, coordinator loop's Spec 6]
+stage, the coordinator loop samples began_ns and computes the capture deadline from
+save_wait, capped by its existing shared leave deadline. That shared window still starts
+at the recorded interrupt/lower anchor, under coordinator loop's Spec 6, and uses
+LEAVE_BOUND_MS. A rollback or flow halt starts no capture. Reason: a save's budget must
+not replace the operator's graceful-drain election. [PERSIST-4, FLOW-5, admin Spec 3.0,
+coordinator loop's Spec 6]
 
 **PERSIST-BEGIN.** Before the filing barrier, the coordinator loop carries
 SavePointBeginning {capture_id,window,tail_window} on the original lifecycle exchange.
 window is the exact on-demand window, or the newly started leave capture window above.
-tail_window is null on demand and the actual shared leave SaveWindow on unload. It is not a
-new command or a grant to publish. The coordinator loop completes that frame before
-beginning the barrier and
-retains the same bytes across partial sends. Later messages may not replace either
-window. [PERSIST-4, SEAM-2, COST-4]
+tail_window is null on demand and the actual shared leave SaveWindow on unload. It is
+not a new command or a grant to publish. The coordinator loop completes that frame
+before beginning the barrier and retains the same bytes across partial sends. Later
+messages may not replace either window. [PERSIST-4, SEAM-2, COST-4]
 
 Admin validates the run/exchange and capture ID. On demand it requires equality with the
 sent window and null tail_window. On leave it requires began_ns <= now, the declared
@@ -891,12 +891,13 @@ applicable deadline wins. This makes S6's already bounded tail visible even when
 preceding graceful drain was unbounded. A join may shorten a wait under the existing
 force rule and never restarts a capture. Pre-Commit Leave cancellation uses
 PERSIST-LEAVE-REFUSAL's refusal-only timing. On success, the capture window ends when
-the image is released and the capture's trace outcomes are recorded. On demand that includes the
-command reply. On leave, the coordinator loop then carries SavePointCaptureComplete
-{capture_id} before disarming that window. Admin consumes that exact completion before
-disarming its capture window. It is permitted only on a leave exchange after Published and
-is not Left. Remaining release/unload/Left work uses the unchanged shared tail and admin's
-outer leave window. [PERSIST-4, FLOW-5, admin Spec 3.0, coordinator loop's Spec 6]
+the image is released and the capture's trace outcomes are recorded. On demand that
+includes the command reply. On leave, the coordinator loop then carries
+SavePointCaptureComplete {capture_id} before disarming that window. Admin consumes that
+exact completion before disarming its capture window. It is permitted only on a leave
+exchange after Published and is not Left. Remaining release/unload/Left work uses the
+unchanged shared tail and admin's outer leave window. [PERSIST-4, FLOW-5, admin Spec
+3.0, coordinator loop's Spec 6]
 
 **PERSIST-EXPIRY.** If the on-demand window expires while still queued, the coordinator
 loop withdraws that save and returns CaptureNotReady after recording its refusal. It

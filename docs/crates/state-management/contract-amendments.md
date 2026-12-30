@@ -21,22 +21,23 @@ serving contract remains applicable.
 After admission and canonicalization, the recorder makes the one tap attempt before
 external handoff. It returns the assigned event identity and the tap outcome to the
 coordinator loop. The outcome distinguishes an unselected copy, selected source blocks,
-and a failed tap. A failed tap does not recast an already recorded event as an unrecorded
-submission. The canonical trace record remains whole. The trace head has a distinct
-untapped disposition. [FLOW-2, FLOW-3, TAP-4]
+and a failed tap. A failed tap does not recast an already recorded event as an
+unrecorded submission. The canonical trace record remains whole. The trace head has a
+distinct untapped disposition. [FLOW-2, FLOW-3, TAP-4]
 
 The coordinator loop supplies kind, channel, and origin from the producing boundary,
 never from claims in the content. It supplies a validated declaration. The recorder may
 assume that declaration has passed the registry check, but must report a failure if an
-admitted event cannot be projected as declared. It must not turn a bad projection into an
-unselected event. The coordinator loop must consume every tap outcome, even when the
+admitted event cannot be projected as declared. It must not turn a bad projection into
+an unselected event. The coordinator loop must consume every tap outcome, even when the
 original author ignores the event's returned sequence. [TAP-1, TAP-3, FLOW-4]
 
 A submission waiting for trace capacity has not been admitted and has no sequence. The
 coordinator loop retains that offered event and continues servicing control, failure,
-and deadline observations. It starts no dependent decision before that event is recorded.
-The recorder never changes a record after its tap. Its later delivery failure is a trace
-failure, not evidence that a store receipt was false. [FLOW-2, FLOW-6, CLASS-8]
+and deadline observations. It starts no dependent decision before that event is
+recorded. The recorder never changes a record after its tap. Its later delivery failure
+is a trace failure, not evidence that a store receipt was false. [FLOW-2, FLOW-6,
+CLASS-8]
 
 After the flow halt, failure and shutdown authoring may continue. They cannot restart
 state filing or authorize another decision. Failure-report delivery is subject to the
@@ -78,15 +79,15 @@ the bindings or pair metadata required by its content class. Statement filings c
 verb/noun/condition spans. No classifier supplies them (`state-management-spec-15`
 section 0), so the coordinator loop files no statement in serving (HARNESS-LEDGER, the
 operator's ruling of 2026-11-02 on #437, Q3). A licensed mark statement also carries its
-copied mechanical context and matching effect. Context refers to held content, and cannot
-carry unclassified message text as another content feed. Pair filings carry the complete
-request or terminal record and its request-statement reference where the pair names one,
-without classification. A filing identity names the source, not a send attempt. The seed
-is outside this operating exchange. The store builds and enforces its fixed schema and
-the agent's laid schema (the operator's rulings of 2026-12-11) and confirms its
-supported filing schema when the channel opens. The coordinator loop carries the laid
-schema and supplies no table definitions of its own or the loop's. [STORE-2 through STORE-5,
-SEAM-1]
+copied mechanical context and matching effect. Context refers to held content, and
+cannot carry unclassified message text as another content feed. Pair filings carry the
+complete request or terminal record and its request-statement reference where the pair
+names one, without classification. A filing identity names the source, not a send
+attempt. The seed is outside this operating exchange. The store builds and enforces its
+fixed schema and the agent's laid schema (the operator's rulings of 2026-12-11) and
+confirms its supported filing schema when the channel opens. The coordinator loop
+carries the laid schema and supplies no table definitions of its own or the loop's.
+[STORE-2 through STORE-5, SEAM-1]
 
 No recall pair opens, on the planning seat's ruling of 2026-12-16 (Spec 02 RECALL), so
 the store checks no recall shape at filing or at image adoption. A pair's statement is
@@ -94,19 +95,19 @@ optional (Spec 05 PAIR-IDENTITY), and the store checks one only where the pair n
 [READ-3, PAIR-1, PAIR-4, SEAM-2]
 
 The coordinator loop supplies mark effects only under the authority of its boundary or
-plan coordinator. No classifier exists, so begin_task refuses invalid_context and no mark
-effect reaches the store (HARNESS-MARKS, Q3 of 2026-11-02). The store may assume that
-operator/review grants belong to the coordinator loop, but must refuse mismatched source
-context, invalid references, crossed scopes or an attempt to alter an ended mark. It commits
-the source, index and effect together. Neither party may infer a closure from the model's
-claim that work is done. [MARK-1, MARK-5, PLAN-2, SEAM-2]
+plan coordinator. No classifier exists, so begin_task refuses invalid_context and no
+mark effect reaches the store (HARNESS-MARKS, Q3 of 2026-11-02). The store may assume
+that operator/review grants belong to the coordinator loop, but must refuse mismatched
+source context, invalid references, crossed scopes or an attempt to alter an ended mark.
+It commits the source, index and effect together. Neither party may infer a closure from
+the model's claim that work is done. [MARK-1, MARK-5, PLAN-2, SEAM-2]
 
 A mark read returns the content fixed at that span's end, including whole pairs that
 existed by that frontier. A preview instead names a committed frontier in an open span.
 It writes nothing and supplies no closed-mark or cut authority. The coordinator loop
-must preserve the result distinction. The store must refuse partial or unterminated included
-pairs rather than return a partial marked span. Later filing cannot change an ended
-span's membership. [MARK-3, MARK-4, MARK-6, PAIR-4]
+must preserve the result distinction. The store must refuse partial or unterminated
+included pairs rather than return a partial marked span. Later filing cannot change an
+ended span's membership. [MARK-3, MARK-4, MARK-6, PAIR-4]
 
 subjects selects whole message.user/message.assistant blocks by exact noun and returns
 every binding and pair of each chosen block. statement resolves exactly one original
@@ -114,25 +115,25 @@ StatementRef. All reads expose binding ordinals from the filed block. The coordi
 loop may assume store commit order and complete attachments, but must refuse malformed
 results or wrong query variants. The store refuses invalid selector lists and absent
 statement identities explicitly. Neither side may turn a result-size refusal into empty
-history or treat a filtered binding's array position as its original ordinal. The selected
-result's byte limit includes all pair attachments. [READ-1, READ-2, READ-4, PLAN-3, STORE-3,
-PAIR-4]
+history or treat a filtered binding's array position as its original ordinal. The
+selected result's byte limit includes all pair attachments. [READ-1, READ-2, READ-4,
+PLAN-3, STORE-3, PAIR-4]
 
 The store holds at most one immutable read result for the channel. A refused initial
 read leaves none. The coordinator loop releases a result only after acquiring its
 snapshot identity, once on success or a valid later refusal. A failed channel drops the
-result instead. The read's existing deadline includes release, and neither party can extend
-it by paging or cleanup. [SEAM-3, CLASS-8, COST-2]
+result instead. The read's existing deadline includes release, and neither party can
+extend it by paging or cleanup. [SEAM-3, CLASS-8, COST-2]
 
 Reading held statements does not refile them. The recall provenance event and a placed
 tool-result copy are not admission carriers. [STORE-2, STORE-8, PAIR-3]
 
 The coordinator loop sends each filing at most once on the standing channel. The store
 either commits its block, index entries, and associated metadata together and answers
-accepted, or leaves all of them unchanged and answers refused. Acceptance names the filing
-and the request it closes. It carries no replacement content. No acceptance may be emitted
-before commit. A lost answer leaves the commit outcome uncertain. The coordinator loop
-must not resend to resolve that uncertainty. [SEAM-2, FLOW-4, FLOW-5]
+accepted, or leaves all of them unchanged and answers refused. Acceptance names the
+filing and the request it closes. It carries no replacement content. No acceptance may
+be emitted before commit. A lost answer leaves the commit outcome uncertain. The
+coordinator loop must not resend to resolve that uncertainty. [SEAM-2, FLOW-4, FLOW-5]
 
 One coordinator loop owner sequences all write and read traffic. The replacement read
 and lifecycle exchanges in this unit run through that owner. A read observes filings
@@ -147,12 +148,12 @@ coordinator loop's transport or admin's publication. It retains the measurement 
 separate operation metadata under STATE-OBSERVE, never as classified content. Only an
 explicit observations query returns those records as query data. The coordinator loop
 validates correlation and timing before exposing a completion, then records the exact
-observation on the trace. It may assume a well-formed unavailable counter is unknown, not
-zero or component failure. It must refuse a malformed required observation as a malformed
-answer, preserving unknown commit status and never resending. Measurement carriage does
-not weaken the after-commit meaning of acceptance. Spec 09 STORE-OBSERVATION and the two
-owning Specs supply the representation and sampling boundaries. [SEAM-2, SEAM-3, FLOW-4,
-COST-2, COST-5]
+observation on the trace. It may assume a well-formed unavailable counter is unknown,
+not zero or component failure. It must refuse a malformed required observation as a
+malformed answer, preserving unknown commit status and never resending. Measurement
+carriage does not weaken the after-commit meaning of acceptance. Spec 09
+STORE-OBSERVATION and the two owning Specs supply the representation and sampling
+boundaries. [SEAM-2, SEAM-3, FLOW-4, COST-2, COST-5]
 
 | Standing | Coordinator loop may cause | Store may cause | Next standing and invariant |
 | --- | --- | --- | --- |
@@ -168,10 +169,10 @@ trusted closes the channel. A refused filing, malformed answer, mismatched answe
 lost channel halts serving. Delayed output filing remains pending until a model-blocking
 wait reaches its declared bound. The coordinator loop retains all owed copies within its
 measured retention capacity and reports increasing lag. If it cannot retain a whole new
-admitted copy, that is intake failure and ends serving, with the failed copy accounted. It
-never drops a queued block, admits part of a copy, or treats age alone as failure. No silent
-drop or continue-without-state rule remains for serving operation. [FLOW-4, FLOW-5,
-CLASS-8]
+admitted copy, that is intake failure and ends serving, with the failed copy accounted.
+It never drops a queued block, admits part of a copy, or treats age alone as failure. No
+silent drop or continue-without-state rule remains for serving operation. [FLOW-4,
+FLOW-5, CLASS-8]
 
 Diagnostic replay retains its separately chartered access and is never granted this
 serving writer by a serving load. No live reattachment repairs a failed channel.
@@ -181,9 +182,9 @@ Replace section 8's dead-peer conformance claim for serving with this instrument
 the real state member while a selected filing is pending, and prove the coordinator loop
 stops every later decoder request and tool dispatch, records the owed source and its
 uncertain commit, and exits without a save point or successful Left. Repeat with a lost
-receipt after a real commit. Removing the halt check must make the test fail. Diagnostic's
-separately specified retirement behavior is unchanged. This replaces the old assertion
-that killing the member leaves turns unaffected. [FLOW-4, FLOW-5, SEAM-2]
+receipt after a real commit. Removing the halt check must make the test fail.
+Diagnostic's separately specified retirement behavior is unchanged. This replaces the
+old assertion that killing the member leaves turns unaffected. [FLOW-4, FLOW-5, SEAM-2]
 
 ## 3. Admin-coordinator contract, sections 3, 5, 6, and 8
 
@@ -192,10 +193,10 @@ serving contract remains applicable.
 
 Admin supplies the parsed state-management declaration and the already established state
 connection under its existing custody. After the first load event, the coordinator loop
-checks the semantic partition, activates the recorder and checks the template inventory, in
-that order (TEMPLATE-CHECK). The load names the inventory, and no template-check record
-follows it, since no STE100 duty stands (`state-management-spec-15` section 11). All
-checks precede the boot content read and user input. A failed check refuses enter
+checks the semantic partition, activates the recorder and checks the template inventory,
+in that order (TEMPLATE-CHECK). The load names the inventory, and no template-check
+record follows it, since no STE100 duty stands (`state-management-spec-15` section 11).
+All checks precede the boot content read and user input. A failed check refuses enter
 through AfterLoad with attributed state-management validation details. Admin then
 applies its existing failed-enter rollback. A confirmation certifies that the required
 flow stands, and nothing about any future input. [TAP-3, CLASS-4, CLASS-8, GATE-1,
@@ -247,9 +248,9 @@ sent always stands. [FLOW-4, FLOW-5, GATE-1, COST-4]
 A refused input has no opened turn. For a bad shape the coordinator loop records
 input.offered and refusal/Input, and returns the existing refused JSON response that
 HARNESS-INPUT states. No input fragment reaches argument assembly before its shape is
-accepted. Role system is no longer a seeding command and is refused as invalid_input_shape.
-The gate relays this answer without acquiring classifier or store access. [GATE-1, CLASS-4,
-PERSIST-5]
+accepted. Role system is no longer a seeding command and is refused as
+invalid_input_shape. The gate relays this answer without acquiring classifier or store
+access. [GATE-1, CLASS-4, PERSIST-5]
 
 ## 5. Required adjacent contract work
 
@@ -279,8 +280,8 @@ Add to coordinator-trace contract 7's change protocol: this unit expands the clo
 serving set as enumerated by TRACE-REGISTRY and introduces state-copy/1 with Text
 ContentBlock and whole pair-payload projections. The serving caller and recorder change
 together. No older distillate or whole-system exception is accepted as an alternative
-representation. The trace's no-internal-crate boundary still stands. [TAP-1 through TAP-5,
-SEAM-1]
+representation. The trace's no-internal-crate boundary still stands. [TAP-1 through
+TAP-5, SEAM-1]
 
 state-copy/1 names the tap projection, state-flow/1 names the store channel protocol,
 and state-content/1 names the member's content schema (state-content/2 at weaver-state
@@ -301,11 +302,11 @@ replacement is defined here, with the external party's landing explicitly owed.
 [SCOPE-1, PERSIST-5, October 18 R8]
 
 In coordinator-state Parties and section 7, the schema is the member's versioned
-contract. The opener names a supported schema ID and carries the agent's laid schema with
-its digest (the operator's rulings of 2026-12-11). The loop names a declared query and never
-supplies SQL or table definitions.
-Serving compatibility changes require both endpoint amendments and schema validation.
-Diagnostic caller schemas remain isolated in their separate mode. [SEAM-1]
+contract. The opener names a supported schema ID and carries the agent's laid schema
+with its digest (the operator's rulings of 2026-12-11). The loop names a declared query
+and never supplies SQL or table definitions. Serving compatibility changes require both
+endpoint amendments and schema validation. Diagnostic caller schemas remain isolated in
+their separate mode. [SEAM-1]
 
 The strict schema, read-page and capture control representations are in TYPES-READ,
 TYPES-PERSIST, STATE-READ and STATE-PERSIST-STATES. No caller may replace them with
@@ -319,25 +320,26 @@ serving contract remains applicable.
 
 Replace section 2's six-exchange count with seven and add the read-only measurement
 exchange beside the existing decode exchanges. The coordinator loop supplies the exact
-canonical proposal and granted tool schemas, with the resident prefix it proposes to keep.
-The SPU renders through the same family and tokenizer as append and returns the resulting
-counts without decoding or changing the resident sequence. Open also returns the actual
-prefix, capacity and effective generation limits, the exact requested session echo, and the
-SPU-OPEN request/measurement boxes under TYPES-DECODE. The coordinator loop may rely on
-those facts, not on a token count it derives independently. [PLACE-1, PLACE-3, PLACE-5]
+canonical proposal and granted tool schemas, with the resident prefix it proposes to
+keep. The SPU renders through the same family and tokenizer as append and returns the
+resulting counts without decoding or changing the resident sequence. Open also returns
+the actual prefix, capacity and effective generation limits, the exact requested session
+echo, and the SPU-OPEN request/measurement boxes under TYPES-DECODE. The coordinator
+loop may rely on those facts, not on a token count it derives independently. [PLACE-1,
+PLACE-3, PLACE-5]
 
-The SPU guarantees that Opened's request is its single complete identity render, and
-the measurement's prefix_token_ids are the vector used by its successful prefix prefill.
-The one identity-prefix block covers that rendered UTF-8 byte interval. Template
-identity belongs only in request. No generation, timing or residual reading is invented.
-The coordinator loop checks the session, closed shape, count and interval agreement
-against its held request, complete send and exact reserved port. It preserves the raw boxes
-for the assembly-zero state.placement, causally linked to the previously Recorded boot
-recall. It does not render, tokenize or equate family-rendered text with canonical prompt
-Text. The coordinator loop refuses malformed evidence before authoring. TRACE-PLACEMENT
-checks its
-outer wrapper and event envelope while retaining the SPU boxes opaquely, and never
-projects them. [PROMPT-1, FLOW-3, PLACE-1, PLACE-5, SEAM-2, TAP-3]
+The SPU guarantees that Opened's request is its single complete identity render, and the
+measurement's prefix_token_ids are the vector used by its successful prefix prefill. The
+one identity-prefix block covers that rendered UTF-8 byte interval. Template identity
+belongs only in request. No generation, timing or residual reading is invented. The
+coordinator loop checks the session, closed shape, count and interval agreement against
+its held request, complete send and exact reserved port. It preserves the raw boxes for
+the assembly-zero state.placement, causally linked to the previously Recorded boot
+recall. It does not render, tokenize or equate family-rendered text with canonical
+prompt Text. The coordinator loop refuses malformed evidence before authoring.
+TRACE-PLACEMENT checks its outer wrapper and event envelope while retaining the SPU
+boxes opaquely, and never projects them. [PROMPT-1, FLOW-3, PLACE-1, PLACE-5, SEAM-2,
+TAP-3]
 
 HARNESS-OPEN retains the complete exchange and author continuation under the original
 enter bound. Recorded placement plus checked fit and HARNESS-OPEN-LIVE permit journal
@@ -366,34 +368,35 @@ authorized. [SEAM-1, SEAM-2, SCOPE-1, FLOW-4]
 The SPU may assume one outstanding request on the existing decode channel. The
 coordinator loop must refuse an unexpected, malformed or incomplete answer, and may not
 reuse a measurement after an unrelated resident mutation. The SPU refuses an unopened
-session, out-of-order ask or malformed family input. An oversized proposal may be measured
-without being appended. The measurement pass certifies exact size under that residency,
-not selection quality or a deployment budget. [PLACE-3, PLACE-4, PLACE-5, FALS-4]
+session, out-of-order ask or malformed family input. An oversized proposal may be
+measured without being appended. The measurement pass certifies exact size under that
+residency, not selection quality or a deployment budget. [PLACE-3, PLACE-4, PLACE-5,
+FALS-4]
 
 Only the existing Flush and Elide operations reduce the buffer. The coordinator loop
-grants them between external turns, and measurement cannot supply that grant. It may measure
-an append between tool rounds while keeping the whole resident prefix. The identity prefix
-remains permanent. The existing physical overflow, whole answer, cancellation and
-terminator guarantees remain. New counts and schema carriage use the existing
-whole-message channel, without another socket or a store feed. [MARK-4, PLACE-5,
-PLACE-6, October 18 R7]
+grants them between external turns, and measurement cannot supply that grant. It may
+measure an append between tool rounds while keeping the whole resident prefix. The
+identity prefix remains permanent. The existing physical overflow, whole answer,
+cancellation and terminator guarantees remain. New counts and schema carriage use the
+existing whole-message channel, without another socket or a store feed. [MARK-4,
+PLACE-5, PLACE-6, October 18 R7]
 
 Conformance cases include one shared strict Opened/evidence corpus at both peers and
 trace, real family prefill fixtures proving the reported render and vector were used,
 and coordinator loop pressure/cancellation fixtures preserving the original source and
 bound. They reject old unit/four-count Opened, wrong session, missing/duplicate/unknown
 fields, wrong counts or byte intervals, incomplete send/answer and oversized evidence.
-Removing one admission or continuation predicate must fail the corresponding case. They also
-compare measurement with actual append rendering, prove no
-resident/backend/sampler mutation during measurement, and exercise every refusal and
-turn-boundary guard. The paired amendments must clear together. Diagnostic senders
-consume the same token vocabulary while their separate replay operation retains its own
-scope. [PLACE-5, PLACE-6, SCOPE-1]
+Removing one admission or continuation predicate must fail the corresponding case. They
+also compare measurement with actual append rendering, prove no resident/backend/sampler
+mutation during measurement, and exercise every refusal and turn-boundary guard. The
+paired amendments must clear together. Diagnostic senders consume the same token
+vocabulary while their separate replay operation retains its own scope. [PLACE-5,
+PLACE-6, SCOPE-1]
 
 The R20-15/R20-16 composite ends Staged. The coordinator loop must pin its replacement
-as the mandatory head of the next ordinary AppendAndGenerate and measure the entire delta,
-including later input. It may assume only the confirmed cut is resident before that
-append. The complete Generated resident count and existing measurement token counts
+as the mandatory head of the next ordinary AppendAndGenerate and measure the entire
+delta, including later input. It may assume only the confirmed cut is resident before
+that append. The complete Generated resident count and existing measurement token counts
 confirm the placement, including the terminator. A mismatch is component failure. ReFeed
 retains diagnostic permission, and no new serving exchange is added. Both sides enforce
 Spec 06's STAGED-APPEND and the SPU's existing count guarantees. [SEAM-2, PLACE-5,
@@ -407,9 +410,9 @@ serving clause remains applicable.
 **PLAN-CONTROL-AGREEMENT.** Amend admin-operator sections 2 through 5 and
 admin-coordinator sections 3, 5 and 6. The root operator may supply a plan update only
 through admin's fixed plan-update command. Its fixed protected input belongs to admin's
-configuration root, not the caller's command line or stdin. Neither connector role gains the
-verb. Admin must refuse a nonroot cause or untrusted input file and may assume only the
-root-custodied bytes it read once. [PLAN-6, R5]
+configuration root, not the caller's command line or stdin. Neither connector role gains
+the verb. Admin must refuse a nonroot cause or untrusted input file and may assume only
+the root-custodied bytes it read once. [PLAN-6, R5]
 
 The worker receives those exact bytes and their digest over the existing judged
 coordination channel. It must refuse an incompatible current revision, busy state,
@@ -424,12 +427,12 @@ ADMIN-PLAN, TYPES-PLAN-CONTROL and HARNESS-PLAN. [PLAN-6, STORE-5, FLOW-4, SEAM-
 **PLAN-STORE-AGREEMENT.** Amend coordinator-state sections 2 through 5 and 8. The
 coordinator loop supplies only held statement references and a trace-copied plan effect
 under its private operator or typed closure grant. It may assume a receipt commits the
-source, materialized plan and required marks together. The store refuses stale identities,
-unknown references, changed preserved closure or incompatible mark/plan state. It stores
-the supplied label but does not run the tests, judge work or authorize an operator. A
-read returns the same stable IDs and source evidence after reload. No new direct
-plan-update store call or side feed exists. [PLAN-1, PLAN-2, PLAN-6, MARK-5, SEAM-2,
-SEAM-3]
+source, materialized plan and required marks together. The store refuses stale
+identities, unknown references, changed preserved closure or incompatible mark/plan
+state. It stores the supplied label but does not run the tests, judge work or authorize
+an operator. A read returns the same stable IDs and source evidence after reload. No new
+direct plan-update store call or side feed exists. [PLAN-1, PLAN-2, PLAN-6, MARK-5,
+SEAM-2, SEAM-3]
 
 Both plan_current and historical plan return Spec 07 PLAN-SUMMARY-EVIDENCE in
 their PlanSnapshot: the held operator source's document_sha256 and the exact
@@ -446,36 +449,36 @@ no extra source lookup, inferred value or successful null plan. The wire change
 and all producers/consumers land together at the qualified cutover. [PLAN-1,
 PLAN-6, FLOW-3, FLOW-4, SEAM-3]
 
-The plan_flags read supplies PlanRef and last_source.block_id as its exact
-last-effect SourceBlockId. The store may assume the caller requests a mechanical
-count, but must refuse an absent, wrong-seed or stale identity. It returns
-PLAN-FLAG-READ's one snapshot and counts, with ordinary bounded paging and release.
-The coordinator loop must check the result tag, identity echo and count sum before
-recording it. It must preserve a typed refusal as an unavailable reading, never zero or a
-reversal of the committed update. Neither party writes a flag's target or decides
-task relevance. [PLAN-3, SEAM-3, COST-4, SCOPE-1]
+The plan_flags read supplies PlanRef and last_source.block_id as its exact last-effect
+SourceBlockId. The store may assume the caller requests a mechanical count, but must
+refuse an absent, wrong-seed or stale identity. It returns PLAN-FLAG-READ's one snapshot
+and counts, with ordinary bounded paging and release. The coordinator loop must check
+the result tag, identity echo and count sum before recording it. It must preserve a
+typed refusal as an unavailable reading, never zero or a reversal of the committed
+update. Neither party writes a flag's target or decides task relevance. [PLAN-3, SEAM-3,
+COST-4, SCOPE-1]
 
 For the coordinator-trace agreement, PLAN-OBSERVATION has one author in the plan
 coordinator. The trace receives the exact tagged reading and enforces its payload and
 envelope licensing. The coordinator loop owns receipt/placement clock endpoints and
-assembly deduplication. Sort and place supply outcomes, not another plan counter. A pending
-author ticket preserves its original reading. Both parties refuse a measurement
+assembly deduplication. Sort and place supply outcomes, not another plan counter. A
+pending author ticket preserves its original reading. Both parties refuse a measurement
 projection, and the external reader treats an unavailable or censored reading as
 incomplete evidence rather than measured zero. [PLAN-3, PLAN-4, FLOW-3, TAP-3, COST-4]
 
 **PLAN-REVIEW-AGREEMENT.** Amend coordinator-gate section 2's model-request-only
-supplies clause. The coordinator loop may additionally send a review request on the trusted
-caller's request, bound to the held operator setup identity, plan and immutable work. It
-uses the same granted shell, execution shape, confinement, clock and outcomes. The gate may
-assume the ordinary request contract and must refuse the same unavailable tool or
-inadmissible clock. It interprets neither a plan nor a review report. The coordinator
-loop must refuse a model report as review authority. The step's operator
+supplies clause. The coordinator loop may additionally send a review request on the
+trusted caller's request, bound to the held operator setup identity, plan and immutable
+work. It uses the same granted shell, execution shape, confinement, clock and outcomes.
+The gate may assume the ordinary request contract and must refuse the same unavailable
+tool or inadmissible clock. It interprets neither a plan nor a review report. The
+coordinator loop must refuse a model report as review authority. The step's operator
 Category.review_required is held and returned, and no primitive enforces it: requesting,
-running and judging a review are the loop's (#423). Spec 07's private attest_closure grant
-and a matching held review return with a recorded assessment are both available under either
-value. Both forms bind current work and require the complete structural evidence. The gate
-has no role in the no-review form. No new runner, process, socket or timeout clock is
-authorized. [PLAN-2, PAIR-1, PAIR-2, R6, R20-17]
+running and judging a review are the loop's (#423). Spec 07's private attest_closure
+grant and a matching held review return with a recorded assessment are both available
+under either value. Both forms bind current work and require the complete structural
+evidence. The gate has no role in the no-review form. No new runner, process, socket or
+timeout clock is authorized. [PLAN-2, PAIR-1, PAIR-2, R6, R20-17]
 
 **PLAN-DIAGNOSTIC-AGREEMENT.** Amend coordinator-diagnostic record vocabulary to reject
 these serving plan events as OutsideDiagnosticVocabulary. No serving plan updater or
@@ -503,8 +506,8 @@ still fails the run and permits no save publication. [CLASS-8, CLASS-9, FLOW-4,
 PERSIST-4, R20-12]
 
 In coordinator-gate contract sections 3 and 4, state-management operation refusals use
-the same single external close and existing named stopped client shape. They do not create
-another turn, clock or execution. The exact record-before-close ordering is
+the same single external close and existing named stopped client shape. They do not
+create another turn, clock or execution. The exact record-before-close ordering is
 HARNESS-OPERATION-CLOSE. Each primitive retains its own refusal payload. There is no
 StateTurn refusal enum. The gate still relays these responses without interpreting their
 cause. [FLOW-3, PLAN-5, PLACE-4]

@@ -398,6 +398,7 @@ fn refused_enter_leaves_the_state_at_before_enter() {
                 acts: None,
                 conversations: Vec::new(),
                 land_changes: false,
+                replay: None,
             }),
         },
     );
@@ -695,6 +696,7 @@ fn serving_enter(session: &str, bounds: (Option<u64>, Option<u64>)) -> Lifecycle
             acts: None,
             conversations: Vec::new(),
             land_changes: false,
+            replay: None,
         }),
     }
 }

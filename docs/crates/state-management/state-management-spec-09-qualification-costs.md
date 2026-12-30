@@ -212,11 +212,11 @@ FALS-1]
 
 **CLOCK.** Use Linux CLOCK_MONOTONIC nanoseconds for cross-process observations. The
 coordinator loop captures origin_ns once at run start and records it with clock_source
-in load. Envelope monotonic_ns remains nanoseconds since that origin, preserving its merged
-meaning. Member samples carry raw clock readings and the coordinator loop subtracts the
-same origin when presenting them. A Rust Instant never crosses a seam. wall_ms remains the
-independent civil timestamp. Deadline enforcement and measurements use the same
-monotonic source. [COST-4, CLASS-8]
+in load. Envelope monotonic_ns remains nanoseconds since that origin, preserving its
+merged meaning. Member samples carry raw clock readings and the coordinator loop
+subtracts the same origin when presenting them. A Rust Instant never crosses a seam.
+wall_ms remains the independent civil timestamp. Deadline enforcement and measurements
+use the same monotonic source. [COST-4, CLASS-8]
 
 **OBSERVATION-IDENTITY.** opened also carries member_observation:
 MemberObservationIdentity {instrument_version, pid, start_ticks, ticks_per_second,
@@ -229,11 +229,11 @@ reason for nulls. No caller supplies these values. [COST-2, COST-5, FALS-3]
 
 The coordinator loop validates the shape and instrument version, then records that exact
 identity in load.state_member_observation before releasing the held open sample. The
-external observer verifies the live process start identity before attributing counters to
-this run. Missing start facts make that attribution inconclusive, not a serving failure or
-permission to use a different process. A changed instrument definition requires a new
-version in both endpoints and the analysis reader. Reason: raw counters need a named
-producer and measurement definition. [FLOW-3, COST-5, FALS-3]
+external observer verifies the live process start identity before attributing counters
+to this run. Missing start facts make that attribution inconclusive, not a serving
+failure or permission to use a different process. A changed instrument definition
+requires a new version in both endpoints and the analysis reader. Reason: raw counters
+need a named producer and measurement definition. [FLOW-3, COST-5, FALS-3]
 
 **AXES.** Resources and elapsed time remain separate. Resource values include recomputed
 tokens, deciding-pass tokens, selection evaluations, bytes held/copied and CPU
@@ -307,8 +307,8 @@ ended_ns follows encoding of the answer's operation payload, before the observat
 final wrapper are encoded. The encode phase is that payload encoding, including
 construction of an explicit refusal when necessary. It does not claim to measure its own
 metadata encoding or the subsequent socket send. The coordinator loop interval below
-includes that remaining work. No transport phase is invented inside an answer whose send has
-not happened yet. [COST-2, COST-4]
+includes that remaining work. No transport phase is invented inside an answer whose send
+has not happened yet. [COST-2, COST-4]
 
 resource is {cpu_ns, copied_bytes, held_bytes, unavailable}. The first three are
 nullable DecimalU64. unavailable is a unique list of {field, reason}, sorted in that
@@ -346,10 +346,10 @@ refusal into component failure. [COST-2, COST-5, FLOW-4]
 
 Counter collection is inside the operation wall interval and therefore the enclosing
 coordinator loop interval. It is outside the capture and filesystem phase intervals.
-Sequential CPU and disk reads may include sampler overhead in their deltas. Do not subtract
-an estimated overhead or equate those deltas with either phase's wall duration. The sample
-characterizes lifecycle capture, not per-turn disk wait. [COST-1, COST-2, COST-4,
-STORE-1]
+Sequential CPU and disk reads may include sampler overhead in their deltas. Do not
+subtract an estimated overhead or equate those deltas with either phase's wall duration.
+The sample characterizes lifecycle capture, not per-turn disk wait. [COST-1, COST-2,
+COST-4, STORE-1]
 
 | Sampling state | Event | Required result |
 | --- | --- | --- |
@@ -425,8 +425,8 @@ file/file_pair and null for controls/open. Queue time starts when the owner acce
 operation for sequencing. sent is just before the first request byte, and received is
 when its complete answer is available. Require queued <= sent <= observation.began_ns <=
 observation.ended_ns <= received. All are raw values from CLOCK. The coordinator loop
-authors state.store.measurement, channel measurement, origin runtime, before releasing the
-completion. It follows the source event's turn for a filing and the current turn, if
+authors state.store.measurement, channel measurement, origin runtime, before releasing
+the completion. It follows the source event's turn for a filing and the current turn, if
 any, for a control. [COST-2, COST-4, FLOW-3]
 
 The valid open observation waits in one held completion until load is recorded and the

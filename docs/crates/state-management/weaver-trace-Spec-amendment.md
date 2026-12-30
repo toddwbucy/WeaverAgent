@@ -23,14 +23,15 @@ serving contract remains applicable.
 gain a dependency on weaver-types. Channel spellings are `input`, `output`, `internal`,
 `tool`, and `measurement`. Origin spellings are `operator`, `external`, `model`, `loop`,
 `tool`, and `runtime`. The coordinator loop constructs these values at its one authoring
-boundary from HARNESS-AUTHOR's kind/source table and verified caller identity. No additional
-Channel or Origin wire enum is implied in the floor. Reason: TAP-1's predicate is on the
-recorded envelope, not a payload inference. [TAP-1, TAP-5]
+boundary from HARNESS-AUTHOR's kind/source table and verified caller identity. No
+additional Channel or Origin wire enum is implied in the floor. Reason: TAP-1's
+predicate is on the recorded envelope, not a payload inference. [TAP-1, TAP-5]
 
 Keep existing canonical rules: sequence and monotonic_ns are decimal strings, wall_ms is
 a JSON number, and absent turn and causal_parent are omitted. Keep subsystem
-`coordinator` for conversation messages. Message and ContentBlock remain the weaver-traits
-shapes. No top-level message `text` or `return` is introduced. [FLOW-3, STORE-5]
+`coordinator` for conversation messages. Message and ContentBlock remain the
+weaver-traits shapes. No top-level message `text` or `return` is introduced. [FLOW-3,
+STORE-5]
 
 **TRACE-REGISTRY.** Define `tee::ContentSchema` and a total `content_schema(Kind) ->
 ContentSchema` in this crate. Its registry ID is `state-copy/1`. The schema is a finite
@@ -69,16 +70,16 @@ both the trace and declaration parser. [TAP-1, TAP-3]
 | state.append | StateAppend, as weaver-trace-Spec section 3 names it | No selectable surface: the floor carries it whole | Required |
 | All other kinds | Existing payloads | No selectable surface in this amendment | Existing rule |
 
-**TRACE-REJECTED-RETURN.** Spec 05's RejectedReturn.raw_envelope is a JSON string
-whose decoded UTF-8 bytes equal the original organ frame's complete payload, as held
-by ReceivedOrgan.raw_bytes, excluding transport delimiters and length prefixes. The
-trace mirrors this as a serialize-only String field, never RawValue or a parsed
-object. Serialize the
-outer string normally so quotes, backslashes and literal CR/LF in that packet cannot
-introduce a second trace line. The event retains one final newline and all existing
-kind, channel, origin, attribution and partition rules. The coordinator loop retains the
-actual received packet until the exact rejection is Recorded, through capacity pressure and
-cancellation under the existing applicable bound. [FLOW-3, TAP-3, TAP-5, PAIR-2]
+**TRACE-REJECTED-RETURN.** Spec 05's RejectedReturn.raw_envelope is a JSON string whose
+decoded UTF-8 bytes equal the original organ frame's complete payload, as held by
+ReceivedOrgan.raw_bytes, excluding transport delimiters and length prefixes. The trace
+mirrors this as a serialize-only String field, never RawValue or a parsed object.
+Serialize the outer string normally so quotes, backslashes and literal CR/LF in that
+packet cannot introduce a second trace line. The event retains one final newline and all
+existing kind, channel, origin, attribution and partition rules. The coordinator loop
+retains the actual received packet until the exact rejection is Recorded, through
+capacity pressure and cancellation under the existing applicable bound. [FLOW-3, TAP-3,
+TAP-5, PAIR-2]
 
 The organ packet bound governs the received payload, not the escaped trace line.
 The recorder has no per-record byte ceiling. The resulting line may exceed the organ
@@ -93,19 +94,18 @@ execution grant. [FLOW-3, FLOW-4, TAP-3, COST-4]
 
 The existing refusal kind also carries TYPES-PLAN-PORT-REFUSAL's raw
 RefusalRecord::PlanOperation encoding, which the coordinator loop authors. Its envelope
-is internal/runtime, subsystem coordinator, with the accepted operation's run and nullable
-turn. It has no selectable projection. The coordinator loop validates exact request
-identities, case/read_code combination,
-required step, original evidence and PLAN-PORT-RECORD's parent before submission. Trace
-preserves these bytes under its existing refusal payload/envelope checks, without a
-floor dependency, new event kind or private-grant constructor. A Recorded refusal
-certifies its account, not a plan break or successful operation. [PLAN-2, PLAN-6,
-FLOW-3, TAP-1, TAP-5]
+is internal/runtime, subsystem coordinator, with the accepted operation's run and
+nullable turn. It has no selectable projection. The coordinator loop validates exact
+request identities, case/read_code combination, required step, original evidence and
+PLAN-PORT-RECORD's parent before submission. Trace preserves these bytes under its
+existing refusal payload/envelope checks, without a floor dependency, new event kind or
+private-grant constructor. A Recorded refusal certifies its account, not a plan break or
+successful operation. [PLAN-2, PLAN-6, FLOW-3, TAP-1, TAP-5]
 
 `input_id` is a run-local decimal-string counter assigned by the coordinator loop at
 serialized check intake, before input.offered authoring, under Spec 02's INPUT. The gate
-deadline starts at that same intake. Arrival behind an active turn assigns no input_id and
-starts no check deadline. [FLOW-3, CLASS-4, GATE-1]
+deadline starts at that same intake. Arrival behind an active turn assigns no input_id
+and starts no check deadline. [FLOW-3, CLASS-4, GATE-1]
 
 LoopInstructionRecord and StepOutcomeRecord each have one Text block. SortDecision has
 exactly one Text block. All have role user and no tool blocks, and their text comes from
@@ -115,9 +115,9 @@ have a context surface. Their explicit partition member context="context" select
 top-level context bytes, alongside the complete Text block at index zero. The
 coordinator loop owns their mechanical meaning under Specs 06 and 07, and the tee never
 interprets them. A failed step.outcome has literal null context, which is still copied.
-Every other kind refuses that projection until its owning amendment licenses it. The sidecar
-cannot substitute for Text, contain another message or grant an effect by itself. [FLOW-8,
-SORT-4, PLAN-2, CLASS-4]
+Every other kind refuses that projection until its owning amendment licenses it. The
+sidecar cannot substitute for Text, contain another message or grant an effect by
+itself. [FLOW-8, SORT-4, PLAN-2, CLASS-4]
 
 The coordinator loop's kind-to-payload licensing checks these shapes before submit. Add
 the new Kind variants to `event.rs::Kind`, `writer.rs::admit`, and
@@ -139,15 +139,14 @@ share one event kind without sharing update authority. [PLAN-1, PLAN-2, PLAN-6, 
 FLOW-8]
 
 Spec 07 PLAN-ADMISSION-REFUSAL uses the existing refusal payload and event, carrying
-RefusalRecord::Lifecycle with TYPES-PLAN-CONTROL's LifecycleAsk::PlanUpdate, encoded
-as {"ask":"plan_update"}, and the exact refusal. This depends on implementing that
-floor ask variant and its typed consumers together with the coordinator loop author
-path. The coordinator loop authors it as runtime metadata with no turn or causal parent. The
-envelope omits turn and causal_parent under the existing absence rule, without explicit JSON
-null members. The recorder keeps the payload opaque and applies its existing envelope
-validation. Trace gains no new Cargo dependency on the floor, event kind or selectable
-content. [PLAN-6, FLOW-3,
-FLOW-8]
+RefusalRecord::Lifecycle with TYPES-PLAN-CONTROL's LifecycleAsk::PlanUpdate, encoded as
+{"ask":"plan_update"}, and the exact refusal. This depends on implementing that floor
+ask variant and its typed consumers together with the coordinator loop author path. The
+coordinator loop authors it as runtime metadata with no turn or causal parent. The
+envelope omits turn and causal_parent under the existing absence rule, without explicit
+JSON null members. The recorder keeps the payload opaque and applies its existing
+envelope validation. Trace gains no new Cargo dependency on the floor, event kind or
+selectable content. [PLAN-6, FLOW-3, FLOW-8]
 
 Payload::StepOutcome carries Spec 07's exact StepOutcomeRecord and licenses only
 Kind::StepOutcome on internal/loop with a turn. A closed outcome requires its matching
@@ -155,8 +154,9 @@ close context. A failed outcome requires null context. Payload::PlanBreak carrie
 PlanBreakReport and licenses only Kind::PlanBreak on internal/loop, with an optional
 turn. The trace mirrors all nested identities and closed variants without linking
 weaver-types. The coordinator loop performs the explicit conversion and retains the
-private operator/review grants. Payload licensing checks recorded structure, never the truth
-of a review or the authority claimed in text. [PLAN-2, PLAN-5, PLAN-6, SORT-4, FLOW-3]
+private operator/review grants. Payload licensing checks recorded structure, never the
+truth of a review or the authority claimed in text. [PLAN-2, PLAN-5, PLAN-6, SORT-4,
+FLOW-3]
 
 Payload::PlanMeasurement mirrors PLAN-OBSERVATION's exact instrument_version, plan and
 tagged event fields, including the measured/unavailable flag result. It licenses only
@@ -226,8 +226,8 @@ inspect the array structure to copy it, but its result cannot depend on text mea
 Tool blocks remain whole on the trace but this registry does not offer them to the text
 ledger. A pair projection instead copies the entire payload and produces PairCopy. It
 cannot mix with a Text projection. The coordinator loop, not the tee, validates that
-copy against Spec 05's pair codec before producing PairFile. A malformed licensed payload is
-a component fault, never an unselected event. [TAP-1, PAIR-1, PAIR-3, FLOW-4]
+copy against Spec 05's pair codec before producing PairFile. A malformed licensed
+payload is a component fault, never an unselected event. [TAP-1, PAIR-1, PAIR-3, FLOW-4]
 
 **TRACE-VALIDATION.** Load refuses a partition selecting measurement payload,
 save_point, message.restored, message.system, input.offered, recall, state.placement,
@@ -295,11 +295,11 @@ thread. Reason: the coordinator loop's poll owner must still observe gate and cu
 deadlines when the trace queue is full. [FLOW-4, CLASS-8, GATE-1]
 
 CapacityPending returns ownership of the unchanged Event. The coordinator loop retains
-it and polls a capacity-wake descriptor while servicing its other work. No retained event is
-submitted again after Recorded. Fatal-report authoring uses its reserved entry and
-bounded shutdown. Exhausted trace delivery can prevent a report from reaching the sink
-and must not prevent the failure latch from stopping decisions. No extra durable outbox
-or guarantee of sink survival is introduced. Past the sink a line is held in the
+it and polls a capacity-wake descriptor while servicing its other work. No retained
+event is submitted again after Recorded. Fatal-report authoring uses its reserved entry
+and bounded shutdown. Exhausted trace delivery can prevent a report from reaching the
+sink and must not prevent the failure latch from stopping decisions. No extra durable
+outbox or guarantee of sink survival is introduced. Past the sink a line is held in the
 weaver-admin service's RAM until Weaver Web takes it, and is lost where the service
 stops or dies or the machine loses power (`weaver-admin-operator-contract` section
 8.5.5). [FLOW-4 through FLOW-6]
@@ -360,41 +360,39 @@ notification. Recorder exposes the read end as a borrowed descriptor and a drain
 never the stream writer. The writer thread sends one byte on a transition from no
 ordinary capacity to available capacity, or on standing writer failure. WouldBlock means
 a wake is already pending. A broken notifier is a trace failure. The coordinator loop
-drains notifications, attempts its reservation again, then polls. A notification arriving
-between that attempt and poll remains readable. This replaces the condvar-only wake at
-writer.rs without adding a coordinator loop thread. Reason: trace capacity must wake the
-same wait that enforces CLASS-8. [FLOW-4, CLASS-8]
+drains notifications, attempts its reservation again, then polls. A notification
+arriving between that attempt and poll remains readable. This replaces the condvar-only
+wake at writer.rs without adding a coordinator loop thread. Reason: trace capacity must
+wake the same wait that enforces CLASS-8. [FLOW-4, CLASS-8]
 
 **TRACE-LOAD.** `FlowDeclarationRecord` is serialize-only trace-owned data with
-registry_id, version, partition, cut_wait, observation_interval, backlog,
-scheme, persistence, reads, tools, placement and decision_wait. These configuration
-members carry the types amendment's fields as explicit trace-owned representations. Each
-member
+registry_id, version, partition, cut_wait, observation_interval, backlog, scheme,
+persistence, reads, tools, placement and decision_wait. These configuration members
+carry the types amendment's fields as explicit trace-owned representations. Each member
 has the types amendment's wire spelling. The coordinator loop converts each field
 explicitly. The load also carries clock_source with the literal CLOCK_MONOTONIC and
-origin_ns as a decimal-string count. All envelope monotonic_ns values are elapsed from that
-one origin. Measurement records that carry raw component clock readings retain those
-readings and their declared clock source, under Spec 09's CLOCK.
+origin_ns as a decimal-string count. All envelope monotonic_ns values are elapsed from
+that one origin. Measurement records that carry raw component clock readings retain
+those readings and their declared clock source, under Spec 09's CLOCK.
 load.state_member_observation is the explicit trace-owned mirror of Spec 09's
-MemberObservationIdentity, preserving its u32
-PID, decimal start/tick fields and unavailable reason. It names the current member and
-instrument, never an identity restored from the dump. [COST-4, COST-5]
-`StateStartRecord` carries seed_id, artifact_id, dump_sha256, config_sha256, and
-parent_artifact_id and position, each null where absent in the verified start. The
-load's old tee-election member is removed for serving. The load also records
-template_inventory: {scheme_id, inventory_sha256, checker_artifact_sha256, templates}.
-templates is the ordered Vec<TemplateSpec> defined by Spec 02's TEMPLATES, including
-every literal and typed slot. The load also holds ste100_scheme, the exact scheme bytes,
-among its executable facts. No checker exists: the model-based classifier is retired
-(`state-management-spec-15` sections 0 and 5), so the load carries no checker binary
-digest, template_inventory.checker_artifact_sha256 is explicit null, and no template
-check runs after load. Each runtime expansion is checked structurally
-under the coordinator loop amendment's TEMPLATE-CHECK. This is the operator's ruling of
-2026-11-02 on #437 (Q3). No organ fork is moved ahead of the trace bracket. A
-partition refusal is recorded after load by the preflight recorder, before any
-activation. Diagnostic load retains its old fields and has no state_flow member.
-Reason: the trace must name the declaration used, without linking the trace crate to
-the floor wire crate. [TAP-2, FLOW-3, PERSIST-2, CLASS-2, review S2]
+MemberObservationIdentity, preserving its u32 PID, decimal start/tick fields and
+unavailable reason. It names the current member and instrument, never an identity
+restored from the dump. [COST-4, COST-5] `StateStartRecord` carries seed_id,
+artifact_id, dump_sha256, config_sha256, and parent_artifact_id and position, each null
+where absent in the verified start. The load's old tee-election member is removed for
+serving. The load also records template_inventory: {scheme_id, inventory_sha256,
+checker_artifact_sha256, templates}. templates is the ordered Vec<TemplateSpec> defined
+by Spec 02's TEMPLATES, including every literal and typed slot. The load also holds
+ste100_scheme, the exact scheme bytes, among its executable facts. No checker exists:
+the model-based classifier is retired (`state-management-spec-15` sections 0 and 5), so
+the load carries no checker binary digest, template_inventory.checker_artifact_sha256 is
+explicit null, and no template check runs after load. Each runtime expansion is checked
+structurally under the coordinator loop amendment's TEMPLATE-CHECK. This is the
+operator's ruling of 2026-11-02 on #437 (Q3). No organ fork is moved ahead of the trace
+bracket. A partition refusal is recorded after load by the preflight recorder, before
+any activation. Diagnostic load retains its old fields and has no state_flow member.
+Reason: the trace must name the declaration used, without linking the trace crate to the
+floor wire crate. [TAP-2, FLOW-3, PERSIST-2, CLASS-2, review S2]
 
 Spec 09 RUN-EVIDENCE binds external build and host observations to this exact load and
 captured trace. It is an analysis artifact, not a payload kind, load extension or
@@ -407,10 +405,10 @@ admission that has not happened. [FLOW-2, FLOW-3, COST-5, SCOPE-1]
 **TRACE-INSTRUCTION.** Payload::LoopInstruction mirrors Spec 02's single
 LoopInstructionRecord and closed metadata enum. The trace does not import a wire crate
 to obtain those types. The coordinator loop converts every field explicitly, preserving
-its typed source IDs, DecimalU64 strings, WorkRef and review digest. Kind licensing checks
-the metadata variant and its turn rule before submit. The tee projects only the declared
-Message Text, and neither parses purpose to decide admission nor creates a second filing
-from metadata. [FLOW-8, TAP-1, PLAN-2, CLASS-2]
+its typed source IDs, DecimalU64 strings, WorkRef and review digest. Kind licensing
+checks the metadata variant and its turn rule before submit. The tee projects only the
+declared Message Text, and neither parses purpose to decide admission nor creates a
+second filing from metadata. [FLOW-8, TAP-1, PLAN-2, CLASS-2]
 
 Add the offer metadata variant and its nested ThesaurusMatch mirror under
 TYPES-LOOKUP. Its message is the exact structural expansion permitted by Spec 02
@@ -424,9 +422,10 @@ For the response's message.assistant, causal_parent is required and names the Re
 offer instruction sequence. This is the generation binding defined by
 TYPES-EMISSION-CHANGE. The coordinator loop sets it from the private decode-transaction
 binding, never from model text or a caller's source reference. Preserve output/model,
-subsystem coordinator and the same external turn. This ordinary record proves no independent
-answer right. Spec 02 LOOKUP-OFFER keeps it subordinate to the original answer generation.
-Only an emission.change can put its selected bytes into that generation's Y.
+subsystem coordinator and the same external turn. This ordinary record proves no
+independent answer right. Spec 02 LOOKUP-OFFER keeps it subordinate to the original
+answer generation. Only an emission.change can put its selected bytes into that
+generation's Y.
 
 **TRACE-EMISSION-CHANGE.** Add Kind::EmissionChange, spelled emission.change, and
 Payload::EmissionChange holding a serialize-only, trace-owned EmissionChangeRecord.
@@ -441,16 +440,16 @@ This is O02-6's trace representation under #437, comment 6586494090, of 2026-11-
 [OUT-1, CLASS-10, FLOW-3, FLOW-8]
 
 Preserve replaced and replacement as JSON strings whose decoded UTF-8 bytes are exact.
-Normal JSON escaping keeps embedded quotes and newlines inside one canonical record.
-All counters and span endpoints retain DecimalU64 string spelling. The match's source
+Normal JSON escaping keeps embedded quotes and newlines inside one canonical record. All
+counters and span endpoints retain DecimalU64 string spelling. The match's source
 identifies the original model Text block. previous_change identifies its preceding
-effective version, and span addresses that version under Spec 02 OUTBOUND-CHANGE.
-An offer also identifies the instruction and the exact model Text slice used for the
+effective version, and span addresses that version under Spec 02 OUTBOUND-CHANGE. An
+offer also identifies the instruction and the exact model Text slice used for the
 replacement. method.offer.reemission names the response whose envelope causal_parent
 equals method.offer.instruction.sequence. The coordinator loop verifies that pair
-against the private result of the transaction started under that instruction's grant. Trace
-keeps both links without inferring a grant from their serialized values. These links permit
-reconstruction of Y without editing any earlier event.
+against the private result of the transaction started under that instruction's grant.
+Trace keeps both links without inferring a grant from their serialized values. These
+links permit reconstruction of Y without editing any earlier event.
 
 This payload has no selectable projection. Add it to the registry and partition refusal
 set. An offer's loop.instruction keeps its existing one-Text projection, while the
@@ -533,8 +532,8 @@ event only within the existing bound. No additional queue reserve is elected her
 
 Payload::MarkPosition mirrors Spec 06's MARK-POSITION, including the distinct
 MarkOccurrenceId, ArgumentCursor and boot/placed/native source variants. The coordinator
-loop authors state.mark.position only after its licensing receipt or complete append. The
-payload contains no projection surface. The loader refuses any attempt to select it,
+loop authors state.mark.position only after its licensing receipt or complete append.
+The payload contains no projection surface. The loader refuses any attempt to select it,
 including a wildcard. Diagnostic conversion refuses this new serving kind. Neither a
 placement proposal nor a preview is a completed mark occurrence. [FLOW-3, FLOW-8, TAP-3,
 MARK-6]
@@ -560,9 +559,9 @@ Payload::StateStoreMeasurement with explicit serialize-only mirrors of Spec 09's
 StateStoreMeasurement and all nested observation types. The coordinator loop converts
 each field without linking the trace to weaver-types. Channel is measurement, origin
 runtime, subsystem coordinator. A filing measurement retains its source turn. A control
-measurement uses the current turn when one exists. The record has no selectable surface, and
-the loader rejects every projection of it. Diagnostic conversion refuses this new serving
-kind. [FLOW-3, TAP-3, COST-2]
+measurement uses the current turn when one exists. The record has no selectable surface,
+and the loader rejects every projection of it. Diagnostic conversion refuses this new
+serving kind. [FLOW-3, TAP-3, COST-2]
 
 FlowObservation mirrors HARNESS-ACCOUNT, including phases sampled, backlog_wait and
 backlog_resumed and the exact FLOW-COUNTS gauges, interval deltas and raw timestamps.
@@ -638,20 +637,21 @@ together before cutover; this clause does not activate a partial replacement.
 [FLOW-3, FLOW-4, FLOW-5]
 
 **TRACE-HALT.** Keep fault as the existing FaultReport raw payload. The coordinator loop
-supplies HARNESS-HALT-ACCOUNT under the HALT-ACCOUNT-SIZE bound, one account per terminal
-record, under case state_flow_failed, or the existing stream_write_failed case for trace
-failure. Trace does not reconstruct an outstanding ledger from that account or feed any
-of it to state. Extend UnloadClose with optional end_reason and state_flow_failure.
-end_reason has the single new spelling component_failure and is absent on an ordinary
-unload. state_flow_failure is {fault_sequence,account}, with fault_sequence an optional
-Sequence encoded as a decimal string or null, and account Box<RawValue>. These two
-UnloadClose members are either both absent or both present. Diagnostic conversion
-refuses them under the serving-vocabulary rule. [FLOW-3 through FLOW-6]
+supplies HARNESS-HALT-ACCOUNT under the HALT-ACCOUNT-SIZE bound, one account per
+terminal record, under case state_flow_failed, or the existing stream_write_failed case
+for trace failure. Trace does not reconstruct an outstanding ledger from that account or
+feed any of it to state. Extend UnloadClose with optional end_reason and
+state_flow_failure. end_reason has the single new spelling component_failure and is
+absent on an ordinary unload. state_flow_failure is {fault_sequence,account}, with
+fault_sequence an optional Sequence encoded as a decimal string or null, and account
+Box<RawValue>. These two UnloadClose members are either both absent or both present.
+Diagnostic conversion refuses them under the serving-vocabulary rule. [FLOW-3 through
+FLOW-6]
 
 The coordinator loop supplies the same first-failure snapshot as the fault and adds only
-its secondary failures to account.secondary. fault_sequence names the successfully recorded
-first fault in this run, or is null if it could not be recorded. Existing forced,
-forced_by, cause and grant_surface keep their meanings. Release remains required
+its secondary failures to account.secondary. fault_sequence names the successfully
+recorded first fault in this run, or is null if it could not be recorded. Existing
+forced, forced_by, cause and grant_surface keep their meanings. Release remains required
 on every new Unload; optional `release.spu` follows TRACE-RELEASE-ABSENT and
 HARNESS-RELEASE-ABSENT at the same foundation cutover. Its absence describes actual
 noncreation of an SPU child, not missing failure evidence. An unload with
@@ -775,11 +775,11 @@ Reason: representation errors must fail at the authoring seam that can observe t
 [FLOW-3, STORE-3, STORE-5, MARK-3, SEAM-3]
 
 The coordinator loop has the checked QueryResult needed to compare returned binding
-ordinals, UTF-8 boundaries, interval limits and original content bytes. It performs those
-checks before conversion under HARNESS-MATERIAL and HARNESS-RECALL. The trace checks the
-record's structure and its boot Message, not whether a source exists in state. It never
-queries the store or reruns selection to validate recall. [FLOW-3, STORE-3, MARK-3,
-SEAM-3]
+ordinals, UTF-8 boundaries, interval limits and original content bytes. It performs
+those checks before conversion under HARNESS-MATERIAL and HARNESS-RECALL. The trace
+checks the record's structure and its boot Message, not whether a source exists in
+state. It never queries the store or reruns selection to validate recall. [FLOW-3,
+STORE-3, MARK-3, SEAM-3]
 
 **TRACE-RECALL-SOURCES.** Build sources in the traversal order below. Visiting an
 EventSource contributes event:{block_id}, and visiting a SeedSource contributes
@@ -848,15 +848,15 @@ its returned original binding ordinals. spans has exactly that full selected_spa
 Reason: the prompt is held by the seed, not authored or filed again at load. [PROMPT-1,
 PERSIST-5, PERSIST-6, STORE-8, MARK-1]
 
-message is the canonical system-role Message with exactly one Text block, containing
-the complete unchanged decoded prompt. end_mark.span equals that selected SpanRef, and
+message is the canonical system-role Message with exactly one Text block, containing the
+complete unchanged decoded prompt. end_mark.span equals that selected SpanRef, and
 end_mark.end equals its end byte offset. This is the stored prompt boundary, not a token
 count, N, argument position or later mark occurrence. The coordinator loop checks these
-fields against the loaded seed identity and its completed read before authoring. The trace
-checks their structural agreement and the Message shape before recording. It performs
-no store read and adds no source event for the seed. Later explicit system_prompt reads
-use Read, not Boot, and do not seat a second boot head. [PROMPT-1, PERSIST-6, MARK-1,
-MARK-6, PLACE-1, FLOW-3]
+fields against the loaded seed identity and its completed read before authoring. The
+trace checks their structural agreement and the Message shape before recording. It
+performs no store read and adds no source event for the seed. Later explicit
+system_prompt reads use Read, not Boot, and do not seat a second boot head. [PROMPT-1,
+PERSIST-6, MARK-1, MARK-6, PLACE-1, FLOW-3]
 
 A pass at trace authoring certifies the closed payload shape, canonical bytes, envelope
 license and boot's internal field agreement. It does not certify store contents or

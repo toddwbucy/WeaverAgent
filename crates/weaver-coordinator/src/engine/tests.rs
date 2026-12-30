@@ -790,6 +790,7 @@ fn a_turn_authors_the_whole_bracket() {
             request,
             measurement,
             scale: None,
+            difference: None,
         }));
     });
 
@@ -1256,6 +1257,7 @@ fn tool_rounds(scale: Option<f32>) {
                 r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[2],"blocks":[{"label":"turn-delta","start":0,"end":1}],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#,
             ),
             scale,
+            difference: None,
         }));
 
         // Round two: the tool-result delta arrives, carrying the granted
@@ -1310,6 +1312,7 @@ fn tool_rounds(scale: Option<f32>) {
                 r#"{"model":"m","weights_hash":"h","input_tokens":[3],"output_tokens":[4],"blocks":[{"label":"turn-delta","start":0,"end":1}],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#,
             ),
             scale,
+            difference: None,
         }));
     });
 
@@ -2044,6 +2047,7 @@ fn a_judged_call_by(
                 r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[2],"blocks":[{"label":"turn-delta","start":0,"end":1}],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#,
             ),
             scale: None,
+            difference: None,
         }));
 
         // Round two: the tool-result delta arrives, carrying the granted
@@ -2079,6 +2083,7 @@ fn a_judged_call_by(
                 r#"{"model":"m","weights_hash":"h","input_tokens":[3],"output_tokens":[4],"blocks":[{"label":"turn-delta","start":0,"end":1}],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#,
             ),
             scale: None,
+            difference: None,
         }));
         result
     });
@@ -2334,6 +2339,7 @@ fn each_field_intermediate_authors_its_event() {
             request,
             measurement,
             scale: None,
+            difference: None,
         }));
     });
 
@@ -2684,6 +2690,7 @@ fn dial_mid_stream_ending(
             request,
             measurement,
             scale: None,
+            difference: None,
         }));
         // The SPU stays standing until the turn is joined, as a real
         // one does, so a cancel the engine sends finds it.
@@ -2911,6 +2918,7 @@ fn a_turn_the_stop_directive_ended_is_not_marked_cut_at_capacity() {
         request: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
         measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
         scale: None,
+        difference: None,
     };
     let full = at(Finish::Stopped, 4096);
     let cut = |clean, aborted, generation: &Generation| {
@@ -3092,6 +3100,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
             scale: None,
+            difference: None,
         })
     };
     let with_call = generated(
@@ -3398,6 +3407,7 @@ fn a_directive_mid_turn_with_a_leave_held(
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             scale: None,
+            difference: None,
         });
         send(
             far.as_raw_fd(),
@@ -3568,6 +3578,7 @@ fn a_join_during_the_wind_down_cancels_it_and_turns_the_leave_forced() {
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             scale: None,
+            difference: None,
         });
         send(
             far.as_raw_fd(),
@@ -3725,6 +3736,7 @@ fn a_leave_dialed_while_the_spu_streams_is_heard() {
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             scale: None,
+            difference: None,
         });
         send(
             far.as_raw_fd(),
@@ -3868,6 +3880,7 @@ fn a_bound_passing_while_the_spu_streams_cancels_the_turn() {
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             scale: None,
+            difference: None,
         });
         send(
             far.as_raw_fd(),
@@ -3992,6 +4005,7 @@ fn a_drain_bound_passing_mid_turn_cancels_the_turn_and_turns_the_leave_forced() 
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             scale: None,
+            difference: None,
         });
         send(
             far.as_raw_fd(),
@@ -4233,6 +4247,7 @@ fn a_call_asked_in_the_wind_down_is_never_sent() {
             .unwrap(),
         measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
         scale: None,
+        difference: None,
     });
     send(
         far.as_raw_fd(),
@@ -4353,6 +4368,7 @@ fn loop_zeros_own_turns_flush_first_under_independent() {
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
             scale: None,
+            difference: None,
         });
         send(
             far.as_raw_fd(),
@@ -4654,6 +4670,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
                 .unwrap(),
             measurement: serde_json::value::RawValue::from_string(r#"{}"#.into()).unwrap(),
             scale: None,
+            difference: None,
         })
     };
     let calls = (0..call_count)
@@ -5070,6 +5087,7 @@ fn stop_dialed_mid_stream(latched: bool) {
             request,
             measurement,
             scale: None,
+            difference: None,
         }));
     });
 
@@ -5315,6 +5333,7 @@ fn a_stop_is_not_answered_after_a_close_over_a_latched_record() {
             request: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             measurement: serde_json::value::RawValue::from_string("{}".into()).unwrap(),
             scale: None,
+            difference: None,
         };
         let mut stop = Some((
             weaver_types::ExchangeId {
@@ -6062,6 +6081,7 @@ fn an_unrecovered_call_is_authored_at_the_answer_and_handed_to_the_loop() {
             request,
             measurement,
             scale: None,
+            difference: None,
         }));
     });
 
@@ -6281,6 +6301,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
                 r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[2],"blocks":[{"label":"turn-delta","start":0,"end":1}],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#,
             ),
             scale: None,
+            difference: None,
         }));
 
         // Round two: the tool-result delta arrives, carrying the granted
@@ -6316,6 +6337,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
                 r#"{"model":"m","weights_hash":"h","input_tokens":[3],"output_tokens":[4],"blocks":[{"label":"turn-delta","start":0,"end":1}],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#,
             ),
             scale: None,
+            difference: None,
         }));
     });
 
@@ -6581,6 +6603,7 @@ fn a_re_fed_unrecovered_call_is_authored_at_the_answer() {
             request,
             measurement,
             scale: None,
+            difference: None,
         }));
     });
 
@@ -6763,8 +6786,8 @@ fn pass_generation(emission: &str, finish: Finish, resident: u64) -> Generation 
             r#"{"model":"m","weights_hash":"h","input_tokens":[1],"output_tokens":[7],"blocks":[],"timings":{"prefill_ns":"1","decode_ns":"2"}}"#
                 .to_string(),
         )
-        .unwrap(), scale: None,
-    }
+        .unwrap(), scale: None, difference: None,
+}
 }
 
 /// What a pass test saw beside the body's answer: the record's lines,

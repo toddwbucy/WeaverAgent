@@ -214,10 +214,9 @@ rendering in one place and the acknowledgment is the sequence.
 
 ## 5. Failure vocabulary
 
-**A refused submission has no effect on the sink.** The recorder names the
-refusal and the coordinator loop holds an unrecorded event, which is the coordinator loop's
-to answer with a fault under its own contracts rather than a condition this seam
-resolves.
+**A refused submission has no effect on the sink.** The recorder names the refusal and
+the coordinator loop holds an unrecorded event, which is the coordinator loop's to
+answer with a fault under its own contracts rather than a condition this seam resolves.
 
 **A sink that will not take the write is terminal for the record**, as where
 the intake ends because the service that holds it stops or dies, per

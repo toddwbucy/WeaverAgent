@@ -50,9 +50,9 @@ exists. This Spec specifies one.
    match it. Each rule's row lands, or is refused alone (TF-RUN).
 5. Each row names the event it came from, by run and sequence (TF-ROW).
 6. After each turn, and once in a leave, the coordinator loop asks the member for the
-   rules' outcomes and authors one `state.filtered` record naming them, how far the member
-   has seen, any outcomes it could not hold, and the tee's loss. The member drops an outcome
-   only once an ask says it was recorded (TF-RECORD).
+   rules' outcomes and authors one `state.filtered` record naming them, how far the
+   member has seen, any outcomes it could not hold, and the tee's loss. The member drops
+   an outcome only once an ask says it was recorded (TF-RECORD).
 
 **The tee selects and the member computes.** The tee never computes (`weaver-trace-Spec`
 section 11, the assertion `trace-tee-selects-never-computes`), and organizing what it
@@ -89,10 +89,10 @@ copy = [
   a coordinator loop test pins `TRACE_KINDS` to the trace's kinds (`weaver-trace-Spec`
   section 3), and the coordinator loop judges each rule's kind again at the enter as the
   backstop (`weaver-coordinator-Spec` section 6.1). So a misspelled kind never lays, and
-  never stands a rule that silently matches nothing. It names none of these: - `save_point`
-  and `admin.act`, which the tee never carries; - `state.write`, `state.append`,
-  `state.change`, `state.remove`, `state.clear` and `state.filtered`, which are
-  themselves state's records (TF-WRITE).
+  never stands a rule that silently matches nothing. It names none of these: -
+  `save_point` and `admin.act`, which the tee never carries; - `state.write`,
+  `state.append`, `state.change`, `state.remove`, `state.clear` and `state.filtered`,
+  which are themselves state's records (TF-WRITE).
 - **`match`** lists 0 to 8 conditions (`RULE_MATCH_BOUND`), and the rule matches an
   event only where every condition holds. A condition is a `path` and an `equals`. - The
   path names a member of the event's payload, in the election's path grammar
@@ -275,9 +275,9 @@ Install state refuses an entry for it, or a part of one, `PromptRefused` naming
 ## 5. What records a rule's write
 
 **TF-RECORD. The member holds each rule's outcome until the coordinator loop has
-recorded it.** `state.filtered` names every row that landed and every refusal, with the gap
-and `through` for the bound, on the operator's approval of 2026-12-17, so the agent page's
-marks come from the trace alone.
+recorded it.** `state.filtered` names every row that landed and every refusal, with the
+gap and `through` for the bound, on the operator's approval of 2026-12-17, so the agent
+page's marks come from the trace alone.
 
 **The member's holding.** It numbers the outcomes of each run from 1, `n`, one per rule
 that matched a line, in landing order, and holds each:
@@ -289,53 +289,52 @@ that matched a line, in landing order, and holds each:
   where the table refused the row for a constraint.
 
 It holds at most `FILTER_OUTCOME_BOUND`, 1024 outcomes the coordinator loop has not
-acknowledged, between asks and not per run. **Past that it holds a gap**: the numbers and
-the event sequences of the first and the last outcome it did not hold, and how many of them
-landed and how many were refused. The holding stays full until an ask acknowledges it, so
-the outcomes it did not hold are one contiguous run of numbers, and one gap at a time names
-them. It also keeps `through`, the highest sequence it has landed in the run, a line of
-any kind. A store that fails under a landing records no outcome and does not move
-`through`, and the member's existing fault stands for the store (`weaver-state-Spec`
-section 4).
+acknowledged, between asks and not per run. **Past that it holds a gap**: the numbers
+and the event sequences of the first and the last outcome it did not hold, and how many
+of them landed and how many were refused. The holding stays full until an ask
+acknowledges it, so the outcomes it did not hold are one contiguous run of numbers, and
+one gap at a time names them. It also keeps `through`, the highest sequence it has
+landed in the run, a line of any kind. A store that fails under a landing records no
+outcome and does not move `through`, and the member's existing fault stands for the
+store (`weaver-state-Spec` section 4).
 
 **The `filtered` ask** is `{"ask":"filtered","run":R,"ordinal":K,"acknowledged":A}`: `K`
 the coordinator loop's ask ordinal in the run, from 1, and `A` the highest outcome
-number the coordinator loop has recorded, 0 for none. The member first drops every outcome
-numbered `A` or
-lower, and the gap if its last number is `A` or lower, then answers
-`{"answer":{"filtered":{"ordinal":K,"through":S,"outcomes":[...],"gap":{...}}}}` with
-every outcome it still holds, in number order, and the gap where one stands. It answers
-against the holdings the stream carried before the ask, at once, and never parks. An
-outcome leaves the member only once an ask says the coordinator loop recorded it, so a
-late answer loses nothing. The answer is one line within the state seam's answer bound of 1
-MiB: 1024 outcomes take far less.
+number the coordinator loop has recorded, 0 for none. The member first drops every
+outcome numbered `A` or lower, and the gap if its last number is `A` or lower, then
+answers `{"answer":{"filtered":{"ordinal":K,"through":S,"outcomes":[...],"gap":{...}}}}`
+with every outcome it still holds, in number order, and the gap where one stands. It
+answers against the holdings the stream carried before the ask, at once, and never
+parks. An outcome leaves the member only once an ask says the coordinator loop recorded
+it, so a late answer loses nothing. The answer is one line within the state seam's
+answer bound of 1 MiB: 1024 outcomes take far less.
 
 **The `state.filtered` record.** The coordinator loop asks after each serving turn, once
-the turn's last record is authored and its close sent to the dialer, and before the serve
-loop takes the next frame. It asks once more in a leave, before the leave's `snapshot`
-ask, so turnless lines are covered too. It drops an answer whose ordinal is not its
-ask's, a late answer to an earlier ask. From an answer it authors one `state.filtered`
-carrying `through`, every outcome numbered above its `acknowledged`, and the gap where
-it is new (`weaver-trace-Spec` section 3). Once the recorder accepts that record,
-`acknowledged` becomes the highest number it names, the gap's included. It is turnless,
-since it follows the turn's close and a record inside a closed turn's bracket would
-break it, and each entry names its event by sequence. An answer holding no new outcome,
-no new gap and a `through` already recorded authors nothing. **An agent with no filter
-rule laid asks nothing**, after a turn or in a leave, and writes no `state.filtered`
-record, on the operator's approval of 2026-12-24: no rule ran, so there is no outcome to
-tell.
+the turn's last record is authored and its close sent to the dialer, and before the
+serve loop takes the next frame. It asks once more in a leave, before the leave's
+`snapshot` ask, so turnless lines are covered too. It drops an answer whose ordinal is
+not its ask's, a late answer to an earlier ask. From an answer it authors one
+`state.filtered` carrying `through`, every outcome numbered above its `acknowledged`,
+and the gap where it is new (`weaver-trace-Spec` section 3). Once the recorder accepts
+that record, `acknowledged` becomes the highest number it names, the gap's included. It
+is turnless, since it follows the turn's close and a record inside a closed turn's
+bracket would break it, and each entry names its event by sequence. An answer holding no
+new outcome, no new gap and a `through` already recorded authors nothing. **An agent
+with no filter rule laid asks nothing**, after a turn or in a leave, and writes no
+`state.filtered` record, on the operator's approval of 2026-12-24: no rule ran, so there
+is no outcome to tell.
 
 **A missed answer is recorded.** The coordinator loop awaits the answer inside two
 seconds, as it awaits `query` and `append`. Where none comes it authors `state.filtered`
-with `unanswered` true, and `acknowledged` does not move, so the next answer carries what
-this one would have.
+with `unanswered` true, and `acknowledged` does not move, so the next answer carries
+what this one would have.
 
 **The tee's loss is recorded.** Where the recorder's tee has detached
 (`weaver-trace-Spec` section 11), the next `state.filtered` carries `tee_lost_at`, the
 first sequence the tee did not carry, and the coordinator loop sends no further
 `filtered` ask in that load: the tee never reattaches within a load, so no later line
-reaches a rule. The state seam shares the tee's socket, so a member that dies loses both,
-and the record names that loss the same way, after the `unanswered` its ask meets.
+reaches a rule. The state seam shares the tee's socket, so a member that dies loses
+both, and the record names that loss the same way, after the `unanswered` its ask meets.
 
 The coordinator loop's side of one ask:
 
@@ -405,8 +404,8 @@ holds.
   caught.
 - **A `state.filtered` the reader lacks** takes its outcomes with it, and the member has
   dropped them, since the coordinator loop recorded them. The reader marks the events
-  between the `through` of the last `state.filtered` it holds and the `through` of the next
-  one unknown, the gap in its own holdings naming the range.
+  between the `through` of the last `state.filtered` it holds and the `through` of the
+  next one unknown, the gap in its own holdings naming the range.
 - **The declared tables' rebuild** lands the same rows only from a record with no such
   loss (TF-RAM).
 
@@ -443,12 +442,12 @@ never both. The reasons:
    and noun pair the lookup matches (`state-management-spec-15` section 5). A rule fires
    on what happened, on every line of its kind, whatever the model said.
 2. **Different inputs.** An append binds what the coordinator loop computes for an
-   action: the received text, the noun, the turn, the time and the origin. A rule copies the
-   record's members verbatim.
+   action: the received text, the noun, the turn, the time and the origin. A rule copies
+   the record's members verbatim.
 3. **Different provenance.** An append's row carries the origin the coordinator loop
    computed (VB-ORIGIN). A rule's row carries its event's run and sequence and the mark
-   `filter`. One table takes rows from one of the two, so its rows' provenance is uniform
-   and a query reading it knows which.
+   `filter`. One table takes rows from one of the two, so its rows' provenance is
+   uniform and a query reading it knows which.
 4. **Different owners of the moment.** An append is the agent's act inside a turn, with
    chains, budgets and a Failed outcome the match acts on (VB-MATCH). A rule is the
    operator's standing projection, and its outcome changes no turn.
@@ -507,8 +506,8 @@ Written in the same pull request as this Spec:
 - `weaver-trace-Spec` section 3: the `state.filtered` kind, the world's text in state
   through a rule, and `filter` as a row's mark that no record carries; section 5, its
   turn rule; section 11, `carried`, its bound and `elided` (TF-CARRY).
-- `weaver-coordinator-Spec` section 4: when the coordinator loop asks, what it records, and
-  the tee's loss. Section 6.1: the enter's judgment of each rule's kind.
+- `weaver-coordinator-Spec` section 4: when the coordinator loop asks, what it records,
+  and the tee's loss. Section 6.1: the enter's judgment of each rule's kind.
 - `weaver-admin-Spec` section 4: the inventory resolves `carried`, and Install state
   refuses a rule's table.
 - `state-management-spec-15` VB-ORIGIN: the mark `filter` in the lineage rule, its place

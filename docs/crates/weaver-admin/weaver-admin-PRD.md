@@ -209,8 +209,8 @@ vector clause, which is the clause the claim is about.
 transition across its one seam and the coordinator loop sequences it, each organ
 performing its own operation, and the transition publishes only after every organ has
 confirmed to the coordinator loop and the coordinator loop has returned the aggregate to
-admin. What admin owns is the directive and the aggregate it gets back, which is a different
-act from coordinating a turn, and the two never run at the same time.
+admin. What admin owns is the directive and the aggregate it gets back, which is a
+different act from coordinating a turn, and the two never run at the same time.
 
 **One named firewall table, and never the firewall, on the operator's rulings of
 2026-11-14 and 2026-11-15.** Admin owns one named table of the kernel's nftables

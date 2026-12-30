@@ -1644,6 +1644,29 @@ fn the_latest_is_read_from_the_manifest_and_a_file_it_does_not_name_is_not_loada
         .expect("a latest");
     assert_eq!(latest.line.ordinal, 3);
     assert!(!latest.lineage.named_at_restore);
+    // **One is chosen by its digest as well**, and a line that is not the
+    // latest answers its own file, the latest's state counting for nothing. A
+    // digest that no line has is none. Its file gone is none too, and one that
+    // is not what its line says refuses. Perturbation: answer the latest.
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let by = |digest: &str| select_digest(dir_fd.as_fd(), (mine.uid, mine.gid), mine, digest);
+        let second = by(&lines[1].digest).unwrap().expect("the second line's");
+        assert_eq!((second.line.ordinal, second.lineage.sequence), (2, 2));
+        assert!(by(&"0".repeat(64)).unwrap().is_none());
+        let first = dir.join(&lines[0].name);
+        std::fs::set_permissions(&first, std::fs::Permissions::from_mode(0o644)).unwrap();
+        assert_eq!(
+            by(&lines[0].digest).err(),
+            Some(LifecycleRefusal::BoundaryUnverified)
+        );
+        std::fs::remove_file(&first).unwrap();
+        assert!(by(&lines[0].digest).unwrap().is_none());
+        let latest = by(&lines[2].digest).unwrap().expect("the latest too");
+        assert_eq!(latest.line.ordinal, 3);
+        std::fs::write(&first, save_point("r-1", 1, 0, 1_000_000_000, b"img")).unwrap();
+        std::fs::set_permissions(&first, std::fs::Permissions::from_mode(0o640)).unwrap();
+    }
     // **A latest that cannot be judged refuses, never passed over** (the
     // #94 survey's S9): its mode changed by hand to 0644 is a fault, not
     // a file gone or differing, so the selection refuses rather than

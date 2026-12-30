@@ -131,9 +131,10 @@ sent through the adapter (section 5), so no internal process spends a model deco
 The lookup finds the verb and noun of a side's STE, and the behaviour row of that side's
 table for the pair is in force. The row names a pre-written action, which the
 coordinator loop runs with no loop ask and no model tokens. An action's answer is state
-output, which the lookup reads again, against the state-output rows the action's row names.
-That is a chain, and a chain is bounded (section 7). Once per turn, when the loop ends it
-and before the gate releases anything, the supervisory table runs over what the sides found.
+output, which the lookup reads again, against the state-output rows the action's row
+names. That is a chain, and a chain is bounded (section 7). Once per turn, when the loop
+ends it and before the gate releases anything, the supervisory table runs over what the
+sides found.
 
 **VB-LOOP. A turn is the loop its source is declared to**, on the operator's rulings of
 2026-12-16. At about 17:18 UTC: "If we create the interface and the primitives to do
@@ -149,9 +150,9 @@ processing is rejected at the gate."
 - **A loop is an operator's Python wire file**, laid by name with admin's
   `install-loop`, under `weaver-coordinator-loop-contract` (section 2.5, version 7). It
   composes the coordinator loop's primitives as asks, in any order and as often as its
-  bounds allow: `translate`, `tripwire`, `hold`, `lookup` and `script` (this Spec's), and
-  `decode`, `read`, `write`, `query`, `recall`, `flush` and `end` (the contract's). The
-  decoder may run more than once in a turn.
+  bounds allow: `translate`, `tripwire`, `hold`, `lookup` and `script` (this Spec's),
+  and `decode`, `read`, `write`, `query`, `recall`, `flush` and `end` (the contract's).
+  The decoder may run more than once in a turn.
 - **What a loop composes is the operator's.** That covers whether and where a text is
   put into STE, which side a lookup reads, whether the tripwire runs and on what, and
   whether the answer is STE. In the operator's words of 2026-12-16: "Maybe it is
@@ -181,8 +182,8 @@ processing is rejected at the gate."
   - **The bounds**: the loop's own decode cap, declared when it is laid; the per-turn
     budget of section 7, across every lookup of the turn; at most 64 asks and 10 seconds
     of the loop's own time in a pass; and the coordinator loop closing a turn its loop
-    never ends (`weaver-coordinator-loop-contract` section 2.5). So every turn ends, and no
-    laying has to prove that a loop does.
+    never ends (`weaver-coordinator-loop-contract` section 2.5). So every turn ends, and
+    no laying has to prove that a loop does.
   - **The supervisory pass** runs once, when the loop ends the pass, and **a `stop`
     withholds the reply** (below).
   - **The trace**: each turn's source and loop, and every ask with its arguments and
@@ -264,8 +265,8 @@ it, and a person approves each row.
   coordinator loop reads `routes` with the other tables and hands the gate the rule:
   every `uid` row's uid and every `group` row's gid (`weaver-coordinator-gate-contract`
   section 2). The rule is derived at load, not written at the laying, so a restore that
-  brings back older routes brings back their rule with them, and the two never differ. There
-  is no default route and no fallback.
+  brings back older routes brings back their rule with them, and the two never differ.
+  There is no default route and no fallback.
 - **The checks on a `routes` row**, at the laying and at load, under the same rule as
   sections 2 to 7: two rows with one `position`, a `caller_kind` other than `uid` or
   `group`, a `caller` outside 0 to 4294967295, which no uid or gid holds, or a row
@@ -558,21 +559,20 @@ process's, and names every part. `loop` and `runtime` stand only for content tho
 processes make themselves.
 
 **An action's save is built by the coordinator loop from items it holds**, so it knows
-each part's mark and source exactly, and no comparison is needed. **A loop's write and an
-internal tool's output come back from a process the coordinator loop cannot see
-inside**, so the coordinator loop tells a copy from a derived item by comparing canonical
-JSON with what it handed
-that process. For a loop, that is the frames of the write's pass before it: the pass's
-`text`, a `decode`'s answer with the mark the coordinator loop computed for it (below),
-a `read`'s value, a `query`'s rows and a `recall`'s events, and from version 7 a
-`translate`'s STE (`model`), a `script`'s output (`tool`), each answer a `lookup`
-returned and each answer of the pass's `carried`, each with its own mark. A pass's
-`text` keeps its dialer's mark (rule 1), whatever loop runs it. A decode's tool results
-are never handed to the loop, so they are not in its set, and a decode's answer carries
-them in its own mark. For an internal tool, it is the `noun`, `sentences` and `turn` of
-its call. **Canonical** is the JSON Canonicalization Scheme of RFC 8785: members sorted
-by key, no insignificant whitespace, and one spelling for each string and number. A
-handed text is a JSON string.
+each part's mark and source exactly, and no comparison is needed. **A loop's write and
+an internal tool's output come back from a process the coordinator loop cannot see
+inside**, so the coordinator loop tells a copy from a derived item by comparing
+canonical JSON with what it handed that process. For a loop, that is the frames of the
+write's pass before it: the pass's `text`, a `decode`'s answer with the mark the
+coordinator loop computed for it (below), a `read`'s value, a `query`'s rows and a
+`recall`'s events, and from version 7 a `translate`'s STE (`model`), a `script`'s output
+(`tool`), each answer a `lookup` returned and each answer of the pass's `carried`, each
+with its own mark. A pass's `text` keeps its dialer's mark (rule 1), whatever loop runs
+it. A decode's tool results are never handed to the loop, so they are not in its set,
+and a decode's answer carries them in its own mark. For an internal tool, it is the
+`noun`, `sentences` and `turn` of its call. **Canonical** is the JSON Canonicalization
+Scheme of RFC 8785: members sorted by key, no insignificant whitespace, and one spelling
+for each string and number. A handed text is a JSON string.
 
 - **A whole-value copy** is a written value whose canonical form equals that of one
   handed item: a text, a read's value, a query's row or whole answer, or a recall's
@@ -628,13 +628,14 @@ from.
 2026-12-16 at about 14:00 UTC: a tool that is the agent's own internal process gives
 `tool`, linked to what it was given, and a tool past the gate gives `external`. **The
 caller and the place agree**, on his words of about 14:01 UTC: what the coordinator loop
-calls is "something that the harness executed internally", and a call to a tool outside the
-agent "had to be externalized through the gate". **A request that leaves through the gate is
-the agent's request**, on his words of about 14:03 UTC: "if it left through the gate
-then the agent requested it not the harness". So what comes back through the gate as the
-agent's request is `external`, and what the coordinator loop does itself is internal,
-with the coordinator loop's or the loop's mark: a refusal or a kill in its own word, its own
-functions, and the loop's inward callables (the calculator and recall of `weaver-internal`).
+calls is "something that the harness executed internally", and a call to a tool outside
+the agent "had to be externalized through the gate". **A request that leaves through the
+gate is the agent's request**, on his words of about 14:03 UTC: "if it left through the
+gate then the agent requested it not the harness". So what comes back through the gate
+as the agent's request is `external`, and what the coordinator loop does itself is
+internal, with the coordinator loop's or the loop's mark: a refusal or a kill in its own
+word, its own functions, and the loop's inward callables (the calculator and recall of
+`weaver-internal`).
 
 **Where a tool stands is the operator's placement**, on his words of about 14:08 UTC:
 "it depends on where the operator puts the script". **An internal tool** is an autonomic
@@ -662,27 +663,28 @@ is governed outside the agent, by firewall rules and identity and access managem
   coordinator loop runs it on a match, never the model. Placed `internal`, it is the
   loop's processing and its output is `tool`. Placed `external`, its run is the agent's
   request through the gate and its output is `external`. Both run under the gate's
-  confinement, which for an internal tool is its wall, not its way out: the confinement does
-  not place a tool past the gate, the operator's placement does.
+  confinement, which for an internal tool is its wall, not its way out: the confinement
+  does not place a tool past the gate, the operator's placement does.
 - **No decode's tool round reaches a tool of the agent's own.** The coordinator loop
   sends every call it runs to the gate, whose one granted tool is the shell, past the
   boundary, and the loop's inward callables are never offered to the model
-  (`weaver-internal-Spec` section 2). So a round's result the gate answered is `external`,
-  and its `message.tool_result` record carries it (`weaver-coordinator-Spec-amendment`
-  HARNESS-AUTHOR). A call the coordinator loop closes in its own word, without the gate
-  (a tool not elected, or one killed at a leave), holds none of the world's text and takes
-  the coordinator loop's own mark, as `tool.call.completed`'s row gives it.
+  (`weaver-internal-Spec` section 2). So a round's result the gate answered is
+  `external`, and its `message.tool_result` record carries it
+  (`weaver-coordinator-Spec-amendment` HARNESS-AUTHOR). A call the coordinator loop
+  closes in its own word, without the gate (a tool not elected, or one killed at a
+  leave), holds none of the world's text and takes the coordinator loop's own mark, as
+  `tool.call.completed`'s row gives it.
 - **A decode's answer is `model`**, and the coordinator loop computes its mark against
-  that decode's tool results, which it holds as it fed them back: where the answer holds a
-  tool result by the copy rules above, it takes `external`, since rule 3 applies to that
-  part. That mark goes with the answer handed to the loop. The decode's own record
+  that decode's tool results, which it holds as it fed them back: where the answer holds
+  a tool result by the copy rules above, it takes `external`, since rule 3 applies to
+  that part. That mark goes with the answer handed to the loop. The decode's own record
   stays `model`, and a save that copies the answer names the decode's `loop.ask`.
 - **The STE translator's rendering is not compared with the gate input**: it is the
   trust step (rule 4), `model` whole, and its `model.output` links it to the input.
 - **The trace names no requester member.** A record's `subsystem` names its author, the
   coordinator loop for a gate call and for a script run alike, never the requester. A
-  request through the gate is the agent's, and the record ties it to its cause: a decode's
-  call by its `tool.call.started`, whose origin is the model's request
+  request through the gate is the agent's, and the record ties it to its cause: a
+  decode's call by its `tool.call.started`, whose origin is the model's request
   (`weaver-coordinator-Spec-amendment` HARNESS-AUTHOR), and a script run by its `match`,
   whose `row` names the action and, through it, the tool and its placement.
 
@@ -723,9 +725,9 @@ this." It is "the place for safety and alignment rules".
 | `approved_at` | text | When, as `YYYY-MM-DDTHH:MM:SSZ` (RFC 3339 in UTC, whole seconds) |
 
 **A table may be `hidden`, and this one is meant to be** (`weaver-types-Spec` section
-2.1, on the operator's ruling of 2026-12-28): no query answers its rows, and the coordinator
-loop is to read them to run them. So every record and every answer the loop or the model may
-see names a rule by its `id` and never by its conditions.
+2.1, on the operator's ruling of 2026-12-28): no query answers its rows, and the
+coordinator loop is to read them to run them. So every record and every answer the loop
+or the model may see names a rule by its `id` and never by its conditions.
 
 **When it runs.** Once per turn, when the loop ends the pass (`end` or `refuse`), and
 before the gate releases anything. A condition is met when the lookup on its side found
@@ -913,9 +915,10 @@ exists in memory. It just gets ran." (the operator, 2026-12-14 at about 20:10 UT
   digested then. A load whose `tools` row does not digest to its `sha256` is refused,
   naming the tool.
 - **At a run** the coordinator loop hands the bytes from RAM to the gate in the call.
-  The gate digests the bytes it received and runs those same bytes from memory, on standard
-  input or a memory-backed descriptor, never from a path on the drive. Bytes that do not
-  digest to `sha256` do not run (Failed). No turn reads the drive to run a script.
+  The gate digests the bytes it received and runs those same bytes from memory, on
+  standard input or a memory-backed descriptor, never from a path on the drive. Bytes
+  that do not digest to `sha256` do not run (Failed). No turn reads the drive to run a
+  script.
 - **A script runs under the gate's confinement**, since the gate is where the agent's
   processes run confined (`weaver-gate-Spec` section 8.1: no socket, and no write
   outside the agent's own folder). Its output is marked by its placement
@@ -966,8 +969,9 @@ bullets below hold for a named query's pass as for a tool's.
   supervisory rule's answer is never looked up (section 4).
 
 An internal tool is never offered to the model: a `tools` row is run by the coordinator
-loop on a match, or on a loop's `script` ask, which runs only an internal tool listing no
-side effect (VB-LOOP), and the decode's tool rounds reach only the gate's shell (VB-ORIGIN).
+loop on a match, or on a loop's `script` ask, which runs only an internal tool listing
+no side effect (VB-LOOP), and the decode's tool rounds reach only the gate's shell
+(VB-ORIGIN).
 
 **Where the approval comes from.** It is Weaver Web's, carried by `approved_by` and
 `approved_at` into the laying. `install-state` records the approval as carried. It does
@@ -1049,21 +1053,21 @@ eight.
   of its state, in every dump and every save point. They count among the 32 tables a
   schema file may declare (`weaver-types-Spec` section 2.1).
 - **Their columns are the same in every agent**, since the coordinator loop reads them
-  to run a turn. A laid schema declares all eight vocabulary tables with the columns this
-  Spec names, or none of them, and **every schema laid from version 9 declares `routes`**,
-  since every source is declared to a loop (VB-ROUTE). Admin's `lay-schema` refuses a
-  schema that declares some of the eight but not all, or one of the nine with other
-  columns, and refuses one with no `routes` where its frame asks for them, which the
-  service's frame does on a connection of version 9 alone, on the operator's ruling of
-  2026-12-17 (`weaver-admin-Spec` section 4). A laying at version 8 stands as it
-  was. The member refuses at open a schema that declares some of the eight but not
-  all, or one of the nine with other columns, as the backstop. **Whether a schema
-  declares `routes` is not the member's to judge**: a `Seeding` run opens a schema laid
-  before `routes`, so that agent's state can be read and carried into a new one. A
-  serving load's backstop is the coordinator loop's: it refuses a `tables` answer with
-  no `routes`, or with no row in it (`weaver-coordinator-state-contract` section 2). With
-  none of the eight, a loop's lookups find no row. A schema with no `routes` serves no turn
-  once D1 lands its serving inventory's refusal, and its agent is replaced by a new
+  to run a turn. A laid schema declares all eight vocabulary tables with the columns
+  this Spec names, or none of them, and **every schema laid from version 9 declares
+  `routes`**, since every source is declared to a loop (VB-ROUTE). Admin's `lay-schema`
+  refuses a schema that declares some of the eight but not all, or one of the nine with
+  other columns, and refuses one with no `routes` where its frame asks for them, which
+  the service's frame does on a connection of version 9 alone, on the operator's ruling
+  of 2026-12-17 (`weaver-admin-Spec` section 4). A laying at version 8 stands as it was.
+  The member refuses at open a schema that declares some of the eight but not all, or
+  one of the nine with other columns, as the backstop. **Whether a schema declares
+  `routes` is not the member's to judge**: a `Seeding` run opens a schema laid before
+  `routes`, so that agent's state can be read and carried into a new one. A serving
+  load's backstop is the coordinator loop's: it refuses a `tables` answer with no
+  `routes`, or with no row in it (`weaver-coordinator-state-contract` section 2). With
+  none of the eight, a loop's lookups find no row. A schema with no `routes` serves no
+  turn once D1 lands its serving inventory's refusal, and its agent is replaced by a new
   one (section 8.16 there).
 - **Which columns are required.** A key column is required, and so is every column
   but these, which may be left without a value: `vocabulary`'s `forms`, `sense`,
@@ -1095,9 +1099,9 @@ eight.
   (VB-APPEND). So no script enters `tools` without a person's approval. A changed row is
   an `install-tables`, a new Install state, or a restore.
 - **The coordinator loop reads them once, at load**, across the state seam, and runs
-  every turn from what it read. It runs the checks of sections 1 (VB-ROUTE), 2, 3, 4 and 7
-  again on the rows it read, and digests every `tools` row (VB-TOOLS). A load whose tables
-  fail a check is refused, naming the table and the row.
+  every turn from what it read. It runs the checks of sections 1 (VB-ROUTE), 2, 3, 4 and
+  7 again on the rows it read, and digests every `tools` row (VB-TOOLS). A load whose
+  tables fail a check is refused, naming the table and the row.
 - **Each value the checks read is judged in its spellings**, at the laying and at load,
   and refused naming its column: `part`, `forms` on a noun kind (a list of text),
   `action_kind` and `receives` among their kind's values, `window` a non-negative
@@ -1124,10 +1128,10 @@ They are named in two groups, which `operational-ontology.md` section 3 gives:
 Each table has one digest, so a reader sees which one changed. **The digest is the
 sha256 of the table's rows** as the coordinator loop read them at load, a list in key
 order, spelled by the JSON Canonicalization Scheme of RFC 8785. An empty table has the
-digest of the empty list. A table the schema does not declare is absent, and a schema that
-declares neither group's tables gives the `load` it gave before. A `Seeding` run names
-none, since it runs no lookup. `schema.queries` stays beside them: it names each query's
-text apart (VB-QUERIES).
+digest of the empty list. A table the schema does not declare is absent, and a schema
+that declares neither group's tables gives the `load` it gave before. A `Seeding` run
+names none, since it runs no lookup. `schema.queries` stays beside them: it names each
+query's text apart (VB-QUERIES).
 
 **A restore brings back the tables its save point holds**, with the rest of the state,
 on the operator's ruling of 2026-12-16 at 03:48 UTC (OPEN-9). A save point taken before
@@ -1451,8 +1455,8 @@ panel and WeaverAnalysis's reader can be written against it:
   before the cutover; and a tables-form `Seeding` load naming the save point it restored
   as `lineage`. The recorder's refusal of a `state.write` without `origin` lands with
   S15-D2, the code child that builds VB-ORIGIN and so makes the coordinator loop write
-  `origin`, since until then the coordinator loop writes none and the refusal would refuse
-  every write.
+  `origin`, since until then the coordinator loop writes none and the refusal would
+  refuse every write.
 - `weaver-state-Spec` section 3: the rebuild follows a tables-form load's lineage, and
   the rebuild of a declared table from the record is written there when it lands.
 - `weaver-admin-operator-contract` section 8.18: the tables-form run's `load` names its

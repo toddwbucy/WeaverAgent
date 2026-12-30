@@ -1,6 +1,6 @@
 //! The connectors' own modules, beside the language they share with the server.
 
-pub use weaver_link::link::{admin_service, dir_at, frames, names, pair_code, tls};
+pub use weaver_link::link::{admin_service, dir_at, frames, names, pair_code, replay, tls};
 
 pub mod admin_con;
 pub mod admin_log;
@@ -14,11 +14,14 @@ pub mod gate_con;
 pub mod key_config;
 pub mod pair_client;
 pub mod relay;
+pub mod replay_parts;
 pub mod service_invoker;
 pub mod setup_pull;
 pub mod transfer_box;
 pub mod verified;
 
+#[cfg(test)]
+mod admin_con_replay_tests;
 #[cfg(any(test, feature = "stand-ins"))]
 pub mod admin_con_rig;
 #[cfg(test)]
@@ -61,6 +64,8 @@ mod service_invoker_tests;
 mod service_named_tests;
 #[cfg(test)]
 mod service_prompt_tests;
+#[cfg(test)]
+mod service_replay_tests;
 #[cfg(test)]
 mod service_seed_tests;
 #[cfg(any(test, feature = "stand-ins"))]

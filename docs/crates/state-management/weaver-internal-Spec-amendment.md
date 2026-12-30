@@ -23,8 +23,7 @@ tests go in the code act that `state-management-spec-15` section 11 names.
 
 **HARNESS-RECALL.** Retired. The coordinator loop's normal dependency on weaver-internal
 and its manifest test's allowed set go in the same code act. This is the internal
-amendment's HARNESS-RECALL. The coordinator loop amendment's clause of the same name, which
-converts a
-checked read into the trace's recall record, stands.
+amendment's HARNESS-RECALL. The coordinator loop amendment's clause of the same name,
+which converts a checked read into the trace's recall record, stands.
 
 [charters]: charter-amendments.md

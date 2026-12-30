@@ -58,11 +58,11 @@ each new record when the decision happens. Nothing amends an earlier event or gi
 trace a plan or review judgment. [PLAN-1, PLAN-2, PLAN-5, PLAN-6, SORT-4, FLOW-8]
 
 The state member returns operation measurements beside its replies. The coordinator loop
-records them as state.store.measurement, with the queue and transport interval it observed.
-Neither the member nor the trace files this payload. Unknown counters remain explicit,
-and neither party claims disk-wait attribution from an unavailable sample. The trace and
-store Specs define the representation and measurement boundaries under Spec 09. [COST-1,
-COST-2, COST-4, COST-5, TAP-3]
+records them as state.store.measurement, with the queue and transport interval it
+observed. Neither the member nor the trace files this payload. Unknown counters remain
+explicit, and neither party claims disk-wait attribution from an unavailable sample. The
+trace and store Specs define the representation and measurement boundaries under Spec
+09. [COST-1, COST-2, COST-4, COST-5, TAP-3]
 
 state.mark records a load-certified boundary statement and its mechanical source
 references. The declared partition may copy its text and licensed context. The store
@@ -77,13 +77,13 @@ through-going trace. [MARK-1, MARK-5, MARK-6, PLACE-5, TAP-1, TAP-3]
 Extend the fault case table with state_flow_failed and state_template_rejected. The
 former names a terminal operating-flow failure. The latter names a template expansion in
 coordinator loop text that fails its structural check (TEMPLATE-CHECK) and never
-authorizes a component halt. The typed refusal for a semantic partition or template check at
-enter follows load, uses the existing refusal event kind, and carries the admin-coordinator
-refusal. The load records the template inventory identity. The worker checks the
-inventory after the load, before boot content and the user channel, and records no
-template result, since no STE100 duty stands (`state-management-spec-15` section 11).
-An invalid partition permits only the preflight recorder's refusal and terminal records,
-never operating content. [FLOW-3, FLOW-4, CLASS-8, review S2]
+authorizes a component halt. The typed refusal for a semantic partition or template
+check at enter follows load, uses the existing refusal event kind, and carries the
+admin-coordinator refusal. The load records the template inventory identity. The worker
+checks the inventory after the load, before boot content and the user channel, and
+records no template result, since no STE100 duty stands (`state-management-spec-15`
+section 11). An invalid partition permits only the preflight recorder's refusal and
+terminal records, never operating content. [FLOW-3, FLOW-4, CLASS-8, review S2]
 
 ## 2. State PRD sections 1 through 5
 
@@ -99,11 +99,11 @@ their continued-serving and missing-schema behavior. The replacement is:
 The store builds and enforces the agent's laid schema, which Weaver Web writes and admin
 lays (the operator's rulings of 2026-12-11), and owns its reads and writes. A content
 write carries content selected from the tap with its attribution. The store accepts the
-complete filing atomically or refuses it.
-Acceptance is evidence that the write committed to the in-memory holdings. The
-coordinator loop receives that acceptance before considering the filing complete. A refused
-filing, broken carry, or failed store is a failure of the operating state flow and stops
-serving. [STORE-1 through STORE-5, SEAM-1, SEAM-2, FLOW-4, FLOW-5]
+complete filing atomically or refuses it. Acceptance is evidence that the write
+committed to the in-memory holdings. The coordinator loop receives that acceptance
+before considering the filing complete. A refused filing, broken carry, or failed store
+is a failure of the operating state flow and stops serving. [STORE-1 through STORE-5,
+SEAM-1, SEAM-2, FLOW-4, FLOW-5]
 
 A halted run takes no save point. The last published save point remains the default
 starting state. There is no attempt to publish incomplete holdings as the next starting
@@ -174,10 +174,10 @@ admission and request/result vocabulary is retired with the election
 [CLASS-2, CLASS-4, PROMPT-2, SEAM-2]
 
 **HARNESS-STE100-CHARTER.** Retired with the STE100 port (HARNESS-CLASSIFY): the
-coordinator loop checks no content for conformance, repairs no model emission and certifies
-no template through a model. A loop puts text into STE where it asks a `translate`
-(`state-management-spec-15` VB-LOOP). The coordinator loop links no organ into the
-worker. [CLASS-2, CLASS-4, CLASS-9, SEAM-2, SEAM-3]
+coordinator loop checks no content for conformance, repairs no model emission and
+certifies no template through a model. A loop puts text into STE where it asks a
+`translate` (`state-management-spec-15` VB-LOOP). The coordinator loop links no organ
+into the worker. [CLASS-2, CLASS-4, CLASS-9, SEAM-2, SEAM-3]
 
 **ADMIN-STE100-CHARTER.** Add to admin PRD sections 2 and 4.1: inventory holds the
 scheme under the existing custody rules, and carries its exact verified identity into
@@ -217,21 +217,21 @@ normal load reads the stored prompt and never files it again. A new prompt requi
 new seed and chain. Diagnostic preload does not seed a serving agent. No configuration
 contains a prompt. [PERSIST-5 through PERSIST-7, PROMPT-1]
 
-Amend admin PRD 3, 4.1 and 8 for the pre-agent seed duty. Admin's fixed
-`install-state` verb, reached over admin-con's `install_prompt` ask
-(`weaver-admin-operator-contract` version 4) or from a root shell, reads the prompt on standard input and its certificate,
-verifies their attribution, and asks a temporary member to insert the exact bytes.
-This exception exists before an agent is created. It carries no prompt to a loaded
-agent and grants no arbitrary turn-input verb. Normal load selects and verifies the
-bound declaration and dump, and the coordinator loop reads the held prompt. Remove 4.1's
-claim that load reads a system prompt named by configuration. The separate plan-update duty
-below has its own boundary.
-[PERSIST-3, PERSIST-5, PERSIST-6, PROMPT-1, PROMPT-2, October 18 R1]
+Amend admin PRD 3, 4.1 and 8 for the pre-agent seed duty. Admin's fixed `install-state`
+verb, reached over admin-con's `install_prompt` ask (`weaver-admin-operator-contract`
+version 4) or from a root shell, reads the prompt on standard input and its certificate,
+verifies their attribution, and asks a temporary member to insert the exact bytes. This
+exception exists before an agent is created. It carries no prompt to a loaded agent and
+grants no arbitrary turn-input verb. Normal load selects and verifies the bound
+declaration and dump, and the coordinator loop reads the held prompt. Remove 4.1's claim
+that load reads a system prompt named by configuration. The separate plan-update duty
+below has its own boundary. [PERSIST-3, PERSIST-5, PERSIST-6, PROMPT-1, PROMPT-2,
+October 18 R1]
 
 Replace the coordinator loop's Spec 6.1 and trace PRD 11's load-no-content wording: the
-boot recall records the complete seated prompt for replay, excluded from state admission.
-Replace trace PRD 3.1's numeric count with the closed TRACE-REGISTRY set. The primitive
-still never changes an earlier event. [FLOW-3, PERSIST-6, STORE-8]
+boot recall records the complete seated prompt for replay, excluded from state
+admission. Replace trace PRD 3.1's numeric count with the closed TRACE-REGISTRY set. The
+primitive still never changes an earlier event. [FLOW-3, PERSIST-6, STORE-8]
 
 ## 6. Registers changed by these clauses
 
@@ -278,20 +278,20 @@ This addition applies at the [foundation cutover][cutover]. Until then, the prev
 serving contract remains applicable.
 
 The family remains the renderer and tokenizer. The coordinator loop lays canonical
-messages and source references, and asks the SPU for the exact size of a proposal without
-altering the resident argument. The SPU supplies actual prefix, capacity and effective
-generation limits at open. A measurement changes no resident token, sampler or backend
-state, and does not authorize a cut. The coordinator loop grants cuts only between external
-turns, with the
-existing Flush and Elide operations. No tokenizer, device pointer or saved KV entry
-enters the coordinator loop or store. [PLACE-1, PLACE-3, PLACE-5, PLACE-6, DEFER-1,
-October 18 R7]
+messages and source references, and asks the SPU for the exact size of a proposal
+without altering the resident argument. The SPU supplies actual prefix, capacity and
+effective generation limits at open. A measurement changes no resident token, sampler or
+backend state, and does not authorize a cut. The coordinator loop grants cuts only
+between external turns, with the existing Flush and Elide operations. No tokenizer,
+device pointer or saved KV entry enters the coordinator loop or store. [PLACE-1,
+PLACE-3, PLACE-5, PLACE-6, DEFER-1, October 18 R7]
 
 This adds the read-only exchange to the decode charter and its seam enumeration. It
 preserves the permanent identity prefix and physical overflow guarantees. The
-coordinator loop's deterministic assembly and part-order duties remain, with selected state
-content replacing the old trace-kind-only read filter. Measurements and source maps reach
-the trace and are excluded from state admission. [FLOW-3, TAP-3, PLACE-1, PLACE-4, PLACE-5]
+coordinator loop's deterministic assembly and part-order duties remain, with selected
+state content replacing the old trace-kind-only read filter. Measurements and source
+maps reach the trace and are excluded from state admission. [FLOW-3, TAP-3, PLACE-1,
+PLACE-4, PLACE-5]
 
 ## 8. Admin, coordinator loop, state and trace plan duties
 
@@ -303,11 +303,11 @@ fixed plan update verb. It carries the protected update into the worker and repo
 outcome. It does not edit the live store, accept a caller path or grant plan updates to
 WeaverWeb. Section 3's turn-content exclusion retains its ordinary-input boundary, with
 only this fixed plan-update duty admitted here. Amend the coordinator loop's PRD
-sections 2 and 4 for the review-request port, locked-plan predicates, source-backed state
-changes and operator update through the one feed. The caller chooses and invokes the review
-through the existing gate. The primitive checks held setup, work and pair identity before
-closure. It contains no reviewing organ or workflow. [R20-12] [PLAN-2, PLAN-4, PLAN-5,
-PLAN-6, October 18 R5, October 18 R6]
+sections 2 and 4 for the review-request port, locked-plan predicates, source-backed
+state changes and operator update through the one feed. The caller chooses and invokes
+the review through the existing gate. The primitive checks held setup, work and pair
+identity before closure. It contains no reviewing organ or workflow. [R20-12] [PLAN-2,
+PLAN-4, PLAN-5, PLAN-6, October 18 R5, October 18 R6]
 
 Amend state PRD sections 2 through 5 for stable step identity, source-backed plan rows
 and atomic label/mark writes behind its own contract. The store holds the review account
@@ -329,17 +329,17 @@ These additions apply at the [foundation cutover][cutover]. Until then, the prev
 serving contract remains applicable.
 
 **SORT-CHARTERS.** Amend the coordinator loop's Spec sections 5 and 6 for
-caller-supplied typed selection criteria under Spec 08. No strategy declaration, trigger,
-pass ordering or basic-inference-loop replacement is added by this set. Those choices belong
-to the loop under R20-12. The primitive applies exactly the criterion in its request and
-records that decision. [SORT-1, SORT-3, R20-12]
+caller-supplied typed selection criteria under Spec 08. No strategy declaration,
+trigger, pass ordering or basic-inference-loop replacement is added by this set. Those
+choices belong to the loop under R20-12. The primitive applies exactly the criterion in
+its request and records that decision. [SORT-1, SORT-3, R20-12]
 
 In the coordinator loop's PRD sections 2 and 4, sort has read and measure authority
-only. It receives whole attributed units and returns a choice. The loop records and applies
-that choice, place preserves it, and the SPU alone renders and changes its buffer. A held
-tool record can be placed as history without granting execution. No loop caller can supply a
-raw role or use a historical record to mint a fresh tool-result grant. [SORT-1 through
-SORT-4, SERVE-1, PLACE-1, FLOW-8]
+only. It receives whole attributed units and returns a choice. The loop records and
+applies that choice, place preserves it, and the SPU alone renders and changes its
+buffer. A held tool record can be placed as history without granting execution. No loop
+caller can supply a raw role or use a historical record to mint a fresh tool-result
+grant. [SORT-1 through SORT-4, SERVE-1, PLACE-1, FLOW-8]
 
 State PRD's read duty includes exact original binding identities and whole pairs.
 Automatic retrieval selects whole user/model blocks by noun, and plan reads address

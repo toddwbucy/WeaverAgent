@@ -85,18 +85,28 @@ use std::time::Duration;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
-/// **The contract version this connector opens at** (section 8.2): 11, the
-/// trace streamed to Weaver Web as the agent's feed (section 8.5,
+/// **The contract version this connector opens at** (section 8.2): 13, a
+/// replay (section 8.21, [`REPLAY_VERSION`]), beside version 11's, the trace
+/// streamed to Weaver Web as the agent's feed (section 8.5,
 /// [`FEED_VERSION`]), beside the loops by name, listed and removed (section
 /// 8.9), a held turn released or refused (section 8.17), the fixed tables
 /// installed alone (section 8.18), a channel's conversation set (section
 /// 8.19), the schema laid and the state installed, a run's time on its final
 /// line, the widened seed, the model's check at pairing, the prompt and a
 /// previous state, gate-con's enrollment and the loop. **`seed` stays among
-/// the lines at 11** (Spec 7.11: its removal is a later version's), and this
+/// the lines at 13** (Spec 7.11: its removal is a later version's), and this
 /// connector sends a `seed_state` to any service from [`SEED_VERSION`]. On a
 /// control connection 11 adds `trace_full` and no line.
-pub const VERSION: u64 = 11;
+pub const VERSION: u64 = 13;
+
+/// **The version this connector does not speak below [`VERSION`]**: 12, the
+/// install in a series (the contract's section 8.20), whose code is to come.
+/// A service that speaks it and not [`VERSION`] is opened at the next below.
+pub const UNSPOKEN: u64 = 12;
+
+/// **The version that carries a replay** (section 8.21): `replay`, by the
+/// line of that name, its frames after its `started`.
+pub const REPLAY_VERSION: u64 = 13;
 
 /// **The version of the trace's feed** (section 8.5): a `trace` opening at it
 /// is the feed's exchange, and one below it is refused `relay_unreachable` by
@@ -383,6 +393,9 @@ pub const HOLD_LINES: [&str; 4] = [
 /// `remove_loop` is asked by it. `loops` is read under `read-loop`'s grant.
 pub const NAMED_LINES: [&str; 1] = ["remove-loop"];
 
+/// **The line version 13 adds to the grants** (section 8.21).
+pub const REPLAY_LINES: [&str; 1] = ["replay"];
+
 /// **The loop an ask below version 10 acts on** (section 8.9), and the one
 /// this connector names at version 10 where the server named none.
 pub const DEFAULT_LOOP: &str = "default";
@@ -500,8 +513,8 @@ pub const ORIGIN_BOUND: usize = 255;
 /// 5 the model's check after those, sixteen in all (section 8.3), at 8
 /// the schema's lay and the state's install after those, eighteen, at 9 a
 /// held turn's two answers, the tables' install and a channel's
-/// conversation after those, twenty-two, and at 10 the loop's removal after
-/// those, twenty-three. Versions 6 and 7 add no line: `seed_state` is asked
+/// conversation after those, twenty-two, at 10 the loop's removal after
+/// those, twenty-three, and at 13 the replay, twenty-four. Versions 6 and 7 add no line: `seed_state` is asked
 /// by `seed` (section 8.14).
 pub fn lines(version: u64) -> Vec<&'static str> {
     let mut lines = VERBS.to_vec();
@@ -525,6 +538,9 @@ pub fn lines(version: u64) -> Vec<&'static str> {
     }
     if version >= NAMED_VERSION {
         lines.extend(NAMED_LINES);
+    }
+    if version >= REPLAY_VERSION {
+        lines.extend(REPLAY_LINES);
     }
     lines
 }
@@ -777,6 +793,20 @@ pub enum Ask {
         sha256: String,
         principal: Principal,
     },
+    /// **A finished run replayed** (section 8.21), at version 13: the line
+    /// alone, then `frames` frames, each a `{"frame":...}` line and its bytes,
+    /// the first after `started` and each later one after the `fed` before
+    /// it. A verb ask by `replay`.
+    Replay {
+        source: crate::link::replay::Source,
+        session: String,
+        go_on: serde_json::Value,
+        elect: crate::link::replay::Elect,
+        frames: u64,
+        bytes: u64,
+        sha256: String,
+        principal: Principal,
+    },
     /// **A channel's conversation set** (section 8.19), at version 9: the
     /// channel, a `routes` row's `position`, and the conversation, or
     /// `null` to clear it. A verb ask by `set-conversation`; nothing beside
@@ -786,6 +816,19 @@ pub enum Ask {
         conversation: Option<String>,
         principal: Principal,
     },
+}
+
+/// A frame's line of a series, its members in the contract's order.
+#[derive(Serialize)]
+struct FrameLine {
+    frame: FrameSaid,
+}
+
+#[derive(Serialize)]
+struct FrameSaid {
+    n: u64,
+    length: u64,
+    sha256: String,
 }
 
 /// The empty object a `loop` answer names where none is laid.
@@ -1163,6 +1206,11 @@ pub enum ControlLine {
     },
     Started {
         run: String,
+    },
+    /// **A frame of a series written to the root program** (section 8.20):
+    /// the next may come.
+    Fed {
+        n: u64,
     },
     Ran(Ran),
     Fault(Fault),
@@ -1593,6 +1641,23 @@ impl Connection {
         }
         let stream = self.reader.get_mut();
         stream.write_all(&line).await?;
+        stream.flush().await
+    }
+
+    /// **Send one frame of a series** (section 8.20): its line, then its
+    /// bytes. It has no bound of its own, since the service has one and closes
+    /// where it passes, and the ask's own bound stands over all.
+    pub async fn frame(&mut self, n: u64, bytes: &[u8]) -> std::io::Result<()> {
+        let line = to_line(&FrameLine {
+            frame: FrameSaid {
+                n,
+                length: bytes.len() as u64,
+                sha256: sha256_hex(bytes),
+            },
+        });
+        let stream = self.reader.get_mut();
+        stream.write_all(&line).await?;
+        stream.write_all(bytes).await?;
         stream.flush().await
     }
 

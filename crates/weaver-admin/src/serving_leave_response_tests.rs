@@ -206,7 +206,7 @@ fn leave_public_worker_outcomes_never_promote_publication_claims_from_owner_or_j
             if joined {
                 failure.evidence = None;
                 failure.joined = Some(Box::new(super::super::join::Evidence {
-                    noted_run: Some(Some("original-run".into())),
+                    noted_run: Some(crate::RunNoted::marked("original-run")),
                     directive: None,
                     received: Some(received),
                 }));

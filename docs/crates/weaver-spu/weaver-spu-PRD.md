@@ -152,10 +152,10 @@ device, and the cache is on the device, so nothing survives a release to be reat
 to a later admission. This is the same fact as residency ending at unload, stated once
 about the surface most likely to grow quietly into session state.
 
-**What it reports about itself, and nothing it authors.** The coordinator loop is the sole writer
-of the trace, so this crate reports and the coordinator loop authors, per apex section 6 and
-`weaver-coordinator-trace-contract`. That holds at every exchange in section 4 and it is why
-this charter names no event kind.
+**What it reports about itself, and nothing it authors.** The coordinator loop is the
+sole writer of the trace, so this crate reports and the coordinator loop authors, per
+apex section 6 and `weaver-coordinator-trace-contract`. That holds at every exchange in
+section 4 and it is why this charter names no event kind.
 
 ## 3. What this crate must not hold
 
@@ -750,8 +750,9 @@ landed reads as settled and an entry landed and not cleared reads as outstanding
 
 - **The coordinator loop's never-asks assertions**, owed by 13.7 and 13.14 as amended
   2026-08-31: the discipline that a serving coordinator loop never writes the column
-  ask and never opens the re-feed drive is watched on the coordinator loop, and each
-  assertion lands with the code act that builds its ask.
+  ask, and opens the re-feed drive only for a run that plays on from an earlier one
+  (13.14), is watched on the coordinator loop, and each assertion lands with the code
+  act that builds its ask.
 - `open-items.md`, the note owed to this crate's stub: discharged by section 2 of this
   charter carrying its substance directly, so the item leaves the list rather than
   moving into the stub it was owed to. Named by substance because that list renumbers.
@@ -1406,8 +1407,10 @@ coherent session. A new certification attempt requires a fresh diagnostic load.
 
 **The permission is admin's, set from the binding's kind, named
 individually beside the column's per the no-bundle rule.** A serving
-coordinator loop never opens the drive and cannot usefully lie about it: the drive
-refuses, typed, where the instruction carries no admitted re-feed
+coordinator loop opens the drive in one case, a run that plays on from an earlier one,
+where admin grants the permission and the drive is over before the gate stands
+(`weaver-admin-operator-contract` section 8.21.1). It cannot usefully lie about any
+other: the drive refuses, typed, where the instruction carries no admitted re-feed
 permission. **The registry is this clause's, one arm and no other**: no
 admitted permission. An empty recorded path is no refusal: it is the record of a
 generation that drew nothing, and it re-runs as one. The session and ordering refusals of the seam cover

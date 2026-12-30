@@ -33,8 +33,8 @@ adapter may return to, in its own Spec, and describes no part of the agent until
 Representation, transport and state tables belong to [Spec 02][protocol] and the types,
 coordinator loop and SPU amendments. This agreement states what the parties may assume,
 what each must refuse and what an outcome means. It does not grant the checker a store,
-tool, trace or argument-writing duty. Reason: a classification result and the loop's use of
-it are separate acts. [CLASS-1, CLASS-2, SEAM-1, SEAM-2, FLOW-1]
+tool, trace or argument-writing duty. Reason: a classification result and the loop's use
+of it are separate acts. [CLASS-1, CLASS-2, SEAM-1, SEAM-2, FLOW-1]
 
 ## 1. Admission and identity
 
@@ -63,8 +63,8 @@ inferred by parsing checker prose. [CLASS-8, PERSIST-6, SEAM-2]
 The checker may assume that the coordinator loop supplies the inventory's exact bytes.
 It must validate its artifact, grammar, vocabulary and compatibility before claiming
 readiness. It refuses an unsupported language construct or incompatible model instead of
-silently reducing the language checked. It neither extends the verb set during service nor
-changes the scheme between requests. The parties' load pass proves identity and
+silently reducing the language checked. It neither extends the verb set during service
+nor changes the scheme between requests. The parties' load pass proves identity and
 compatibility, while production fidelity requires the separately recorded qualification.
 [CLASS-1, CLASS-2, CLASS-7, STORE-8]
 
@@ -78,11 +78,11 @@ interpretation and seed verification belong to PERSIST-5 and Spec 02's SEED-CERT
 ## 2. Requests and outcomes
 
 The coordinator loop supplies an exact whole Text block with its source or input target,
-or a template from the recorded inventory with its template target. It retains the target,
-scheme and bytes until the result is disposed. The checker may assume one outstanding
-request and must return one complete, correlated result. It may divide computation
-internally, but it cannot return a partial acceptance that permits a prefix of the
-requested block to be filed. [CLASS-2, CLASS-4, STORE-3, PLACE-4]
+or a template from the recorded inventory with its template target. It retains the
+target, scheme and bytes until the result is disposed. The checker may assume one
+outstanding request and must return one complete, correlated result. It may divide
+computation internally, but it cannot return a partial acceptance that permits a prefix
+of the requested block to be filed. [CLASS-2, CLASS-4, STORE-3, PLACE-4]
 
 For accepted Text, the result binds every admitted statement's verb to its noun or nouns
 and governing condition, with exact source spans. The coordinator loop validates the
@@ -91,18 +91,18 @@ language/binding judgment, not a claim of truth, safety or authorization. The ch
 does not know whether the partition selected that source for state. [CLASS-2, CLASS-4,
 STORE-2, STORE-3, TAP-1]
 
-Each accepted Text binding has one or more nouns. An Accepted reply with no noun for
-a binding is a malformed result and follows component failure, not an invented
-accepted recall request. A valid compound or conditional binding can instead violate
-the recall operation's narrower shape. Spec 02 RECALL-REFUSAL belongs to the coordinator
-loop and does not change the checker's grammar or authorize a fabricated non_ste100 result.
+Each accepted Text binding has one or more nouns. An Accepted reply with no noun for a
+binding is a malformed result and follows component failure, not an invented accepted
+recall request. A valid compound or conditional binding can instead violate the recall
+operation's narrower shape. Spec 02 RECALL-REFUSAL belongs to the coordinator loop and
+does not change the checker's grammar or authorize a fabricated non_ste100 result.
 [CLASS-2, CLASS-8, CLASS-9, READ-3]
 
 For a template, acceptance means that every substitution from its declared classes
 satisfies the checked grammar. It is not sampled approval of a few example expansions
 and carries no invented bindings over template syntax. The coordinator loop may
-instantiate only the certified template and typed substitution classes. Arbitrary strings
-cannot acquire that certificate. [CLASS-2, FLOW-8, PROMPT-2, review S2]
+instantiate only the certified template and typed substitution classes. Arbitrary
+strings cannot acquire that certificate. [CLASS-2, FLOW-8, PROMPT-2, review S2]
 
 A correctly reported language defect is an ordinary result. The coordinator loop records
 it and refuses external input or restates a model emission under CLASS-9. A bad template
@@ -114,7 +114,8 @@ The checker judges the model's emission, e, as the decoder emitted it. Each corr
 is itself a model emission, judged as e. A valid correction enters the coordinator
 loop's EffectiveEmission under Spec 02, which is the agent's act Y of OUT-1. Y is what
 leaves the gate and what the store files, and the trace keeps e. This is the operator's
-ruling of 2026-11-01 (ruling A), confirmed on 2026-11-02 (#432). [OUT-1, CLASS-9, CLASS-10]
+ruling of 2026-11-01 (ruling A), confirmed on 2026-11-02 (#432). [OUT-1, CLASS-9,
+CLASS-10]
 
 A crash, absent terminal result or malformed result is component failure. Capacity that
 prevents a conforming input from being checked is absent work, not a language defect.
@@ -125,17 +126,17 @@ channel closure as an accepted STE100 result. [CLASS-2, CLASS-8, FLOW-4, R10]
 ## 3. Ordering, lag and termination
 
 The coordinator loop records the load before the checker starts and records every
-complete result before reuse, filing, repair or a dependent decision. No reply changes an
-earlier trace event. Template checks complete before boot placement and opening the user
-channel. The checker authors no trace event of its own. [FLOW-2, FLOW-3, SORT-4, PROMPT-1,
-PERSIST-6]
+complete result before reuse, filing, repair or a dependent decision. No reply changes
+an earlier trace event. Template checks complete before boot placement and opening the
+user channel. The checker authors no trace event of its own. [FLOW-2, FLOW-3, SORT-4,
+PROMPT-1, PERSIST-6]
 
 Ordinary output lag is measured. Where a check blocks input, a cut or another model
 decision, the coordinator loop owns the declared bound and its failure disposition.
-Partial progress does not renew a bound. A pending result below the bound is not missing. A
-result still pending at the bound is missing and the flow halts. The checker may not
-extend that wait by withholding its terminal answer. [CLASS-6, CLASS-8, GATE-1, MARK-4,
-FLOW-4]
+Partial progress does not renew a bound. A pending result below the bound is not
+missing. A result still pending at the bound is missing and the flow halts. The checker
+may not extend that wait by withholding its terminal answer. [CLASS-6, CLASS-8, GATE-1,
+MARK-4, FLOW-4]
 
 Once failed, the serving flow does not reattach this checker and continue. The halt
 stops further decisions and uses the foundation's terminal account. It creates no

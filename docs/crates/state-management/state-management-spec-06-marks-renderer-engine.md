@@ -25,12 +25,11 @@ VB-SAVE). [MARK-1]
 
 The baseline is main 2eb5c5a2. The decoder already holds a hot resident sequence and
 implements Flush and Elide. Its family library renders and tokenizes. The coordinator
-loop has neither its tokenizer nor its buffer. Saved-buffer restoration remains deferred.
-This revision removes the invented decode call and coordinator loop tokenizer from v0.1. It
-does not change the framing ruling in weaver-spu-PRD section 13.4. The PRD's coordinator
-loop renderer is
-message-level place, with token facts supplied by the SPU. [PLACE-1, PLACE-5, PLACE-6,
-DEFER-1, October 18 R7]
+loop has neither its tokenizer nor its buffer. Saved-buffer restoration remains
+deferred. This revision removes the invented decode call and coordinator loop tokenizer
+from v0.1. It does not change the framing ruling in weaver-spu-PRD section 13.4. The
+PRD's coordinator loop renderer is message-level place, with token facts supplied by the
+SPU. [PLACE-1, PLACE-5, PLACE-6, DEFER-1, October 18 R7]
 
 ## 1. Marks and their creation
 
@@ -262,14 +261,14 @@ framing is silently elected by this field. Reason: the SPU owns both the actual 
 length and the effective generation limits. [PROMPT-1, PERSIST-6, PLACE-1, PLACE-5]
 
 The coordinator loop binds the complete answer to its exact sent Open, sole decode
-reservation, source port and existing recorded BootHead. It checks the session echo, closed
-boxes, token-vector length and whole-render byte interval without rendering or tokenizing.
-Family framing means rendered text need not equal the canonical system Text. The SPU's
-instrument proves the actual render/prefill correspondence. The coordinator loop
-preserves both boxes unchanged for PLACEMENT-RECORD, without a usable token-vector cache.
-The counts remain typed journal facts only after that record is Recorded and the fit
-succeeds. BootHead itself is already held from the earlier boot recall. [PROMPT-1, FLOW-3,
-PLACE-1, PLACE-5, SEAM-2]
+reservation, source port and existing recorded BootHead. It checks the session echo,
+closed boxes, token-vector length and whole-render byte interval without rendering or
+tokenizing. Family framing means rendered text need not equal the canonical system Text.
+The SPU's instrument proves the actual render/prefill correspondence. The coordinator
+loop preserves both boxes unchanged for PLACEMENT-RECORD, without a usable token-vector
+cache. The counts remain typed journal facts only after that record is Recorded and the
+fit succeeds. BootHead itself is already held from the earlier boot recall. [PROMPT-1,
+FLOW-3, PLACE-1, PLACE-5, SEAM-2]
 
 **MEASURE-DELTA.** Add the read-only TokenDirective::MeasureDelta {keep, delta,
 tool_schemas} and TokenAnswer::DeltaMeasured {resident, prefix_tokens, keep,
@@ -289,10 +288,10 @@ by a single LF after the supplied delta, when the list is nonempty. It passes th
 complete sequence once through family::render_each, then appends the existing generation
 opener. This is a rendering adapter, not another authored user input. The schemas are
 the coordinator loop's loaded tool declarations, recorded in the trace before use. They
-are machine metadata, not extra system prompts or model emissions to file. This moves the
-already specified prompt-part order onto the concrete decode path. An empty tool grant
-supplies an empty list. The coordinator loop does not serialize a family-specific schema
-wrapper. [PLACE-1, PLACE-3, FLOW-3]
+are machine metadata, not extra system prompts or model emissions to file. This moves
+the already specified prompt-part order onto the concrete decode path. An empty tool
+grant supplies an empty list. The coordinator loop does not serialize a family-specific
+schema wrapper. [PLACE-1, PLACE-3, FLOW-3]
 
 The MeasureDelta request is owned by the existing single-reader decode port and uses the
 seam's current message segmentation. One request is outstanding. A measure answer closes
@@ -332,8 +331,8 @@ pressure. The values stay open until qualified under Spec 09. [PLACE-3, PLACE-4]
 ## 3. N and the resident journal
 
 **POSITION.** The coordinator loop keeps a session-local placement journal, not a second
-store or a token vector. Each completed decode exchange contributes its canonical delta, the
-returned canonical assistant message, unit/source occurrences and the SPU's resident
+store or a token vector. Each completed decode exchange contributes its canonical delta,
+the returned canonical assistant message, unit/source occurrences and the SPU's resident
 count at close. Open contributes the prefix count. A journal entry is usable only after
 the generation's whole answer, when the terminator is resident. Spec 05's pair state is
 an annotation, not a change to that recorded message. A cut removes logical content past
@@ -570,11 +569,11 @@ MARK-4, PLACE-5, FALS-4]
 
 **CUT-RELOAD.** R20-15 and R20-16 retain cut-and-reload as a fixed composite primitive
 of the coordinator loop engine. It drains, quiesces, checks and files new material,
-measures, cuts the suffix and pins the replacement. It ends Staged. The next caller append
-performs the refill and generation under the existing decode contract. It chooses no
-summary, strategy, trigger or next task. Reason: the component must preserve its input
-through the cut without inventing a between-turn serving exchange. [MARK-4, PLACE-4
-through PLACE-6, SEAM-2, R20-15, R20-16]
+measures, cuts the suffix and pins the replacement. It ends Staged. The next caller
+append performs the refill and generation under the existing decode contract. It chooses
+no summary, strategy, trigger or next task. Reason: the component must preserve its
+input through the cut without inventing a between-turn serving exchange. [MARK-4,
+PLACE-4 through PLACE-6, SEAM-2, R20-15, R20-16]
 
 The local port is engine.cut_and_reload(prefix:PreparedPrefix, tail:ReloadTail).
 ReloadTail is a private ordered Vec<ReloadItem>. ReloadItem is held:SelectedUnit or
@@ -664,8 +663,8 @@ length of Generation.measurement.output_tokens, whose existing SPU producer excl
 terminator. Also require measurement.input_tokens length = final_measure.input_tokens.
 Validate those arrays' existing shape without retaining a token vector or tokenizing
 text in the coordinator loop. The current terminal_tokens is one under CAPACITY. The
-resident count includes it. Wrong or missing facts are component failure. [PLACE-3, PLACE-5,
-FLOW-4, R20-16]
+resident count includes it. Wrong or missing facts are component failure. [PLACE-3,
+PLACE-5, FLOW-4, R20-16]
 
 Only that confirmation installs rebuilt and new Message occurrences, clears the pinned
 tail and releases the reservation. A complete stopped Generated answer still accounts

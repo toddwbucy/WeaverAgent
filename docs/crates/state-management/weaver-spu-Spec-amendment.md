@@ -50,25 +50,24 @@ framing. [PLACE-1, PLACE-3, PLACE-5, FLOW-3]
 The schema Message is an internal rendering adapter. It is not a new gate input or a
 conversation event. The coordinator loop records the exact schemas as granted metadata
 before their use, and model.request retains the actual rendered input. The SPU owns no
-STE100 check over this metadata. Identity rendering remains render_identity with no schema
-Message and no generation opener. No new Family trait method or family-independent
-marker syntax is needed. [FLOW-3, PROMPT-1, PLACE-1, CLASS-4]
+STE100 check over this metadata. Identity rendering remains render_identity with no
+schema Message and no generation opener. No new Family trait method or
+family-independent marker syntax is needed. [FLOW-3, PROMPT-1, PLACE-1, CLASS-4]
 
 **SPU-OPEN.** Render the supplied identity once with render_identity and tokenize that
 complete string once, every marker in it read as a marker (SPU Spec section 5). After
-session.open succeeds, answer Opened with the exact
-Open.session echo, prefix_tokens from
-Session::prefix_len, capacity from Session::capacity, generation_limit from the resolved
-max_tokens_per_turn and terminal_tokens equal to one. Use checked u64 conversion. The
-current renderer supplies one promoted terminator token under SPU Spec 4.3. A different
-convention is outside this wire's admitted behavior. The coordinator loop checks its
-measured head/tail budget and foundation serving's positive effective generation requirement
-against these facts before enter can succeed. Report a resolved zero unchanged. It is
-valid Opened evidence and fails that coordinator loop fit check. This adds no SPU-side
-zero-limit refusal or change to diagnostic generation. A failed fit closes this residency by
-existing failed-enter teardown, not a second Open. Reason: a resolved
-OperatorTunable generation limit is an SPU fact even when no declaration key carries it.
-[PLACE-1, PLACE-3, PLACE-5, PERSIST-6]
+session.open succeeds, answer Opened with the exact Open.session echo, prefix_tokens
+from Session::prefix_len, capacity from Session::capacity, generation_limit from the
+resolved max_tokens_per_turn and terminal_tokens equal to one. Use checked u64
+conversion. The current renderer supplies one promoted terminator token under SPU Spec
+4.3. A different convention is outside this wire's admitted behavior. The coordinator
+loop checks its measured head/tail budget and foundation serving's positive effective
+generation requirement against these facts before enter can succeed. Report a resolved
+zero unchanged. It is valid Opened evidence and fails that coordinator loop fit check.
+This adds no SPU-side zero-limit refusal or change to diagnostic generation. A failed
+fit closes this residency by existing failed-enter teardown, not a second Open. Reason:
+a resolved OperatorTunable generation limit is an SPU fact even when no declaration key
+carries it. [PLACE-1, PLACE-3, PLACE-5, PERSIST-6]
 
 Opened also carries the following required, closed request and measurement objects as
 raw JSON boxes. These field orders are their emitted order. Unknown, missing or
@@ -159,11 +158,10 @@ never a zero count. [PLACE-3, PLACE-5, FALS-4, FLOW-4]
 | Any | Component failure | Existing fault/teardown, no successful measure or fabricated count |
 
 The SPU can see at-rest decode position. The coordinator loop owns the stronger
-between-turn rule because only it knows the externally opened turn. It may measure an append
-between tool rounds, with keep equal to resident. A smaller keep proposal, Flush or Elide
-requires the coordinator loop's between-turn grant. The measurement adds no turn-close
-directive or second
-clock. [MARK-4, PLACE-5, October 18 R7]
+between-turn rule because only it knows the externally opened turn. It may measure an
+append between tool rounds, with keep equal to resident. A smaller keep proposal, Flush
+or Elide requires the coordinator loop's between-turn grant. The measurement adds no
+turn-close directive or second clock. [MARK-4, PLACE-5, October 18 R7]
 
 The count runs synchronously in the SPU's serial decode dispatcher. It reads no next
 directive while measuring. The coordinator loop must not send one until the complete
@@ -188,31 +186,30 @@ serving contract remains applicable.
 whole-message transport, not a new socket or organ envelope, carries the request and
 reply. Opened retains TokenAnswer's adjacent tagging and requires its session, four
 counts and both SPU-OPEN boxes. Neither the old unit nor the four-count-only answer is
-accepted after cutover.
-AppendAndGenerate requires tool_schemas, even when empty. There is no alias for the old
-shape after cutover. The paired coordinator loop and SPU amendments must deploy
-together. Diagnostic senders validate the same Opened shape and session echo. They consume
-the answer without authoring a new diagnostic event or a serving placement. They use an
-empty schema list when their recorded rendering supplies none. ReFeed stays unchanged.
-[SEAM-2, PLACE-3, SCOPE-1]
+accepted after cutover. AppendAndGenerate requires tool_schemas, even when empty. There
+is no alias for the old shape after cutover. The paired coordinator loop and SPU
+amendments must deploy together. Diagnostic senders validate the same Opened shape and
+session echo. They consume the answer without authoring a new diagnostic event or a
+serving placement. They use an empty schema list when their recorded rendering supplies
+none. ReFeed stays unchanged. [SEAM-2, PLACE-3, SCOPE-1]
 
 The coordinator loop associates one outstanding MeasureDelta with one complete
-DeltaMeasured or refusal. Fault emissions retain their existing non-answer role. It holds
-the exact proposal until use or refusal. Between a successful measure and append, it permits
-only the planned Flush or suffix Elide, or administrative cancellation. It compares
-Flushed's or Elided's actual counts with the proposal, and invalidates the measurement after
-any other mutation. No counter inferred from message bytes may replace the returned resident
-or prefix facts. [PLACE-5, PLACE-6, FLOW-4]
+DeltaMeasured or refusal. Fault emissions retain their existing non-answer role. It
+holds the exact proposal until use or refusal. Between a successful measure and append,
+it permits only the planned Flush or suffix Elide, or administrative cancellation. It
+compares Flushed's or Elided's actual counts with the proposal, and invalidates the
+measurement after any other mutation. No counter inferred from message bytes may replace
+the returned resident or prefix facts. [PLACE-5, PLACE-6, FLOW-4]
 
 **SPU-RELOAD-BOUNDARY.** Spec 06's composite ends Staged in the coordinator loop engine.
-The SPU owns rendering, tokenization and cache mutation. Its ReFeed remains the diagnostic
-recorded-path drive in Spec 4.6 and charter 13.14. The next ordinary AppendAndGenerate
-seats the pinned tail and new delta, then samples. MeasureDelta counts that complete
-delta before dispatch. Generated.resident includes input, output and the terminator,
-while measurement.output_tokens excludes the terminator. Preserve those existing facts
-for STAGED-APPEND's confirmation. No prefill-only serving exchange is added. Test
-serving ReFeed refusal and full count agreement for complete and stopped answers.
-[SEAM-2, PLACE-5, SCOPE-1, R20-15, R20-16]
+The SPU owns rendering, tokenization and cache mutation. Its ReFeed remains the
+diagnostic recorded-path drive in Spec 4.6 and charter 13.14. The next ordinary
+AppendAndGenerate seats the pinned tail and new delta, then samples. MeasureDelta counts
+that complete delta before dispatch. Generated.resident includes input, output and the
+terminator, while measurement.output_tokens excludes the terminator. Preserve those
+existing facts for STAGED-APPEND's confirmation. No prefill-only serving exchange is
+added. Test serving ReFeed refusal and full count agreement for complete and stopped
+answers. [SEAM-2, PLACE-5, SCOPE-1, R20-15, R20-16]
 
 ## 4. Enforcement, destination section 10
 

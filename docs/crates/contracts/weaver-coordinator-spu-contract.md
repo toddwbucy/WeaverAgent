@@ -27,15 +27,16 @@ how any of it is encoded is the Spec's.
 **The seam has two initiators and there is one document for it.** Either party may open
 an exchange. That is not a feature this seam happens to have, it is what makes the SPU
 an organ under apex section 5.4, which requires a domain and a two-initiator channel
-with the coordinator loop, both properties and not either. This pass charters the exchanges
-the coordinator loop opens. The direction the SPU opens is the fault it raises, which
-`weaver-coordinator-spu-decode-contract` carries, its case set closed as section 8 says.
+with the coordinator loop, both properties and not either. This pass charters the
+exchanges the coordinator loop opens. The direction the SPU opens is the fault it
+raises, which `weaver-coordinator-spu-decode-contract` carries, its case set closed as
+section 8 says.
 
 **This document draws its channel from `weaver-organ-channel` rather than describing
 one.** The mechanics of an organ channel, the envelope, the exchange as the unit, what
-the layer does and does not provide, are the same for every organ the coordinator loop holds
-a two-initiator channel with, and they are stated once in `weaver-organ-channel` rather
-than in each contract. What stays here is what is specific to this seam, which is
+the layer does and does not provide, are the same for every organ the coordinator loop
+holds a two-initiator channel with, and they are stated once in `weaver-organ-channel`
+rather than in each contract. What stays here is what is specific to this seam, which is
 section 1.
 
 ```graph
@@ -95,74 +96,69 @@ from this side.
 **The creating party is the coordinator loop and the pair is unaddressable.** The
 coordinator loop creates the connected pair first and the child process second, **so the
 child holds its end from its first instruction** and the coordinator loop retains the
-counterpart. The coordinator loop creates because it is the party that exists first, which
-is the creating-party rule of `weaver-organ-channel` section 2 landing on this seam, and it
-is the ruled topology of 2026-07-31 rather than an assumption. This is apex section 5.1's
-possession case with the coordinator loop as the creating party, and it is the simple form
-of that case: the pair is created and inherited inside one act, with no third process
-holding an end in transit and no interface question about how the far end travels. The
-coordination seam above pays a cell for that question and this one does not.
+counterpart. The coordinator loop creates because it is the party that exists first,
+which is the creating-party rule of `weaver-organ-channel` section 2 landing on this
+seam, and it is the ruled topology of 2026-07-31 rather than an assumption. This is apex
+section 5.1's possession case with the coordinator loop as the creating party, and it is
+the simple form of that case: the pair is created and inherited inside one act, with no
+third process holding an end in transit and no interface question about how the far end
+travels. The coordination seam above pays a cell for that question and this one does
+not.
 
 **Possession is the authentication, per `weaver-organ-channel` section 2, and one fact
-of it is this seam's.** A named socket admits any number of connections, and a dial
-from the agent's own principal proves nothing about which process dialed, an elected
-shell tool
-being one candidate. The unaddressable pair removes the dial entirely, so the peer is
-the
-exact process the coordinator loop forked, because holding an end is the only way onto the
-channel.
+of it is this seam's.** A named socket admits any number of connections, and a dial from
+the agent's own principal proves nothing about which process dialed, an elected shell
+tool being one candidate. The unaddressable pair removes the dial entirely, so the peer
+is the exact process the coordinator loop forked, because holding an end is the only way
+onto the channel.
 
 **The channel lives exactly as long as the residency it is about.** It is not
 reconnected, not reopened, and not shared with a second SPU. A coordinator loop that has
-lost this channel has lost the residency, not a connection to it, and section 5 says what
-that means.
+lost this channel has lost the residency, not a connection to it, and section 5 says
+what that means.
 
 **The child carries this end and nothing else.** At the moment the child is created the
-coordinator loop holds the trace sink and its channel to admin, both withheld from children
-under the receiver rule of `weaver-organ-channel` section 2, bound on that seam by
-`weaver-admin-coordinator-contract` section 2 and `weaver-coordinator-PRD` section 5. That
-discipline is what keeps them out of the SPU's process, and this contract binds the
+coordinator loop holds the trace sink and its channel to admin, both withheld from
+children under the receiver rule of `weaver-organ-channel` section 2, bound on that seam
+by `weaver-admin-coordinator-contract` section 2 and `weaver-coordinator-PRD` section 5.
+That discipline is what keeps them out of the SPU's process, and this contract binds the
 coordinator loop to it here rather than leaving the reader to derive it: **the
-coordinator loop passes this seam's handle to the child it creates and no other, and every
-handle it holds on another party's behalf is withheld from its children at the moment it
-creates.** The obligation is the coordinator loop's because the coordinator loop is the only
-party that can meet it, in the same way establishing it at the receive is the coordinator
-loop's obligation on the seam above and not admin's. The SPU makes its own memory unreadable
-to processes sharing its principal after its final image replacement, per `weaver-spu-PRD`
-section 7, which stops one of them from attaching to it and driving this channel.
-The SPU also re-establishes the property on its own end of this channel after that same
-final
-image replacement, and the step is a set rather than a check, per `weaver-organ-channel`
-section 2,
-so that the seam survives the exec of no child process a later workflow spawns from
-the SPU. The
-coordinator loop's own end of this channel carries the same flag from the moment the pair is
-created, before any child exists rather than after one. The property is established
-before any child, so the copy of
-that end the SPU's child carries closes at the SPU's own final image replacement, which
-is what keeps a
-second end of this seam out of the SPU's address space, per `weaver-spu-PRD` section
-7's rule that the crate receives the channel end and no other handle. And it is
-what keeps this end out of every tool the agent runs for the life of the seam: the
-coordinator loop forks its organs, the gate among them, and the gate forks a shell per tool
-call, so a handle without the flag would cross the gate's exec and every shell's after it,
-an inherited end there handing the tool surface a release directive on the residency seam.
+coordinator loop passes this seam's handle to the child it creates and no other, and
+every handle it holds on another party's behalf is withheld from its children at the
+moment it creates.** The obligation is the coordinator loop's because the coordinator
+loop is the only party that can meet it, in the same way establishing it at the receive
+is the coordinator loop's obligation on the seam above and not admin's. The SPU makes
+its own memory unreadable to processes sharing its principal after its final image
+replacement, per `weaver-spu-PRD` section 7, which stops one of them from attaching to
+it and driving this channel. The SPU also re-establishes the property on its own end of
+this channel after that same final image replacement, and the step is a set rather than
+a check, per `weaver-organ-channel` section 2, so that the seam survives the exec of no
+child process a later workflow spawns from the SPU. The coordinator loop's own end of
+this channel carries the same flag from the moment the pair is created, before any child
+exists rather than after one. The property is established before any child, so the copy
+of that end the SPU's child carries closes at the SPU's own final image replacement,
+which is what keeps a second end of this seam out of the SPU's address space, per
+`weaver-spu-PRD` section 7's rule that the crate receives the channel end and no other
+handle. And it is what keeps this end out of every tool the agent runs for the life of
+the seam: the coordinator loop forks its organs, the gate among them, and the gate forks
+a shell per tool call, so a handle without the flag would cross the gate's exec and
+every shell's after it, an inherited end there handing the tool surface a release
+directive on the residency seam.
 
 ## 2. The exchanges
 
 Two, and no others in this pass. Both are opened by the coordinator loop.
 
-**Admit the model.** Opened by the coordinator loop during the enter fan-out, carrying the
-SPU instruction admin supplied in the enter directive, the model binding and the readout
-election together. The SPU resolves the binding, reads what the artifact declares
-about itself without loading it, judges the assigned devices against what admission
-requires, judges the election against what the family's engine can honor, per
-`weaver-spu-PRD` section 13.7, takes the devices in the binding's shard order, and
-loads the weights. It answers residency
-confirmed, or it refuses. **The refusal carries a reason the coordinator loop places in the
-enter aggregate without translation,** which is what makes
-`weaver-admin-coordinator-contract` section 6's refusing-organ case one refusal rather than
-a report to parse. The answer, either way, closes the exchange.
+**Admit the model.** Opened by the coordinator loop during the enter fan-out, carrying
+the SPU instruction admin supplied in the enter directive, the model binding and the
+readout election together. The SPU resolves the binding, reads what the artifact
+declares about itself without loading it, judges the assigned devices against what
+admission requires, judges the election against what the family's engine can honor, per
+`weaver-spu-PRD` section 13.7, takes the devices in the binding's shard order, and loads
+the weights. It answers residency confirmed, or it refuses. **The refusal carries a
+reason the coordinator loop places in the enter aggregate without translation,** which
+is what makes `weaver-admin-coordinator-contract` section 6's refusing-organ case one
+refusal rather than a report to parse. The answer, either way, closes the exchange.
 
 **Release the model.** Opened by the coordinator loop during the leave fan-out. The SPU
 stops serving against the residency, frees the device, and answers released. **The
@@ -198,11 +194,10 @@ routes. The session's ceiling, which the same section names, stays in the
 instruction. The loop's default bound is that ceiling as the Open answer
 states it (`weaver-spu-Spec` section 4.2).
 
-**No exchange carries a path.** The coordinator loop sends the instruction it was handed,
-less the sampling defaults its loop holds, and
-the SPU resolves the binding inside it against what it can reach, and neither party
-learns a trace path or a record name from the other. This is the handle
-discipline of `weaver-coordinator-PRD` section 5
+**No exchange carries a path.** The coordinator loop sends the instruction it was
+handed, less the sampling defaults its loop holds, and the SPU resolves the binding
+inside it against what it can reach, and neither party learns a trace path or a record
+name from the other. This is the handle discipline of `weaver-coordinator-PRD` section 5
 reaching a second seam.
 
 **No exchange carries turn context, because neither exchange belongs to a turn.** Apex
@@ -212,16 +207,15 @@ counterexample to the invariant as written, and it is the same counterexample th
 coordination seam already is. `weaver-admin-PRD` section 11 files the scoping edit, and
 this contract is the second case that edit has to cover rather than a second edit.
 
-**Diagnostic setup rollback does not cancel Admit by sending Release early.**
-Under the coordinator loop's Spec 6.1.1, a completely sent Admit is drained for its exact
-terminal inside the already-running rollback interval. An Admitted answer is a residency
-to release, never permission to send Open or Ready after rollback. A refusal or
-channel loss supplies no residency confirmation. A pending Admit that cannot settle
-by that interval ends through channel closure and owned-child failure cleanup,
-not a concurrent Release, a fabricated Released answer or a second Admit.
-The already-selected rollback Enter refusal is retained; a later arm failure
-affects cleanup rather than replacing that outcome. The SPU's ordinary ordering
-and refusal vocabulary stay unchanged.
+**Diagnostic setup rollback does not cancel Admit by sending Release early.** Under the
+coordinator loop's Spec 6.1.1, a completely sent Admit is drained for its exact terminal
+inside the already-running rollback interval. An Admitted answer is a residency to
+release, never permission to send Open or Ready after rollback. A refusal or channel
+loss supplies no residency confirmation. A pending Admit that cannot settle by that
+interval ends through channel closure and owned-child failure cleanup, not a concurrent
+Release, a fabricated Released answer or a second Admit. The already-selected rollback
+Enter refusal is retained; a later arm failure affects cleanup rather than replacing
+that outcome. The SPU's ordinary ordering and refusal vocabulary stay unchanged.
 
 ## 3. Ordering
 
@@ -231,12 +225,12 @@ and refusal vocabulary stay unchanged.
   there is no residency for it to end.
 - Messages within one exchange are ordered.
 - A directive that arrives out of this order is refused and is not queued.
-- An answer to admit arrives only after the device holds the weights, so the
-  coordinator loop may rely on a confirmation meaning the model is resident rather than
-  loading. The reliance is exactly as large as the sequence, and it is what the coordinator
-  loop's own ready answer to admin rests one arm of the enter aggregate on.
-- An answer to release arrives only after the device is free, so the coordinator loop may
-  rely on a confirmation meaning the device is available to the next load.
+- An answer to admit arrives only after the device holds the weights, so the coordinator
+  loop may rely on a confirmation meaning the model is resident rather than loading. The
+  reliance is exactly as large as the sequence, and it is what the coordinator loop's
+  own ready answer to admin rests one arm of the enter aggregate on.
+- An answer to release arrives only after the device is free, so the coordinator loop
+  may rely on a confirmation meaning the device is available to the next load.
 
 **Closure is not an answer, per `weaver-organ-channel` section 2, and it is not
 restated here.** What a closure means on this seam is section 5's. The reason the rule
@@ -249,22 +243,20 @@ This section is derived from section 2 rather than prose beside it, because ever
 exchange payload change is a supplies change by construction and a Spec writer reads
 this list.
 
-**The coordinator loop supplies** the SPU instruction it was handed in the enter directive,
-and the directive to release.
+**The coordinator loop supplies** the SPU instruction it was handed in the enter
+directive, and the directive to release.
 
-**The coordinator loop guarantees** that the instruction it sends is the instruction admin
-sent it, unaltered and uninterpreted, because a coordinator loop that adjusted one would put
-a second reading of the agent's configuration between the operator's declaration and the
-device. It guarantees that it opens no exchange this document does not enumerate. It
-guarantees that it creates this seam's channel and passes its handle across the
-child it creates, and that every handle it holds on another party's behalf is withheld
-from children
-at
-that moment, per section 1. It guarantees that its own end of this channel is
-withheld from children from the pair's creation, per section 1, so that no process it
-forks for
-the life of this seam inherits it. It guarantees that it does not treat a confirmation
-as authorization for anything beyond the exchange that produced it.
+**The coordinator loop guarantees** that the instruction it sends is the instruction
+admin sent it, unaltered and uninterpreted, because a coordinator loop that adjusted one
+would put a second reading of the agent's configuration between the operator's
+declaration and the device. It guarantees that it opens no exchange this document does
+not enumerate. It guarantees that it creates this seam's channel and passes its handle
+across the child it creates, and that every handle it holds on another party's behalf is
+withheld from children at that moment, per section 1. It guarantees that its own end of
+this channel is withheld from children from the pair's creation, per section 1, so that
+no process it forks for the life of this seam inherits it. It guarantees that it does
+not treat a confirmation as authorization for anything beyond the exchange that produced
+it.
 
 **The SPU supplies** its confirmation of residency, its confirmation of release, and its
 refusal with the reason.
@@ -298,8 +290,8 @@ because the coordinator loop answers nothing on this seam. The cases:
 - the artifact does not parse, or declares a shape this crate cannot serve
 - the device cannot take what admission requires
 - an election asks a readout the family's engine cannot honor
-- the instruction names a sampling value, one of the six names the coordinator loop takes
-  out of the map (section 2)
+- the instruction names a sampling value, one of the six names the coordinator loop
+  takes out of the map (section 2)
 - the directive is out of order for the channel's state
 - there is no residency to release
 
@@ -340,66 +332,66 @@ record**, the `load` event being what opens the run. That is named at
 **The set is open and its exit is named.** `weaver-spu-PRD` section 10 holds the cell,
 carrying the candidate list the old tree's device authority offers as mechanics, and the
 cases above are the shape rather than the enumeration. What this contract binds is that
-every refusal is typed, that it names its case, and that the coordinator loop can carry it
-into the enter aggregate unchanged.
+every refusal is typed, that it names its case, and that the coordinator loop can carry
+it into the enter aggregate unchanged.
 
 **A refusal leaves the SPU in the state it was in before the directive.** A refused
 admit means no model was admitted and no device memory is held, which is what keeps a
 refused load from leaving a device occupied against the next admission.
 
-**An admit that fails after taking any assigned device frees every taken device
-before answering.** The two
-failures are one refusal to the coordinator loop and two different obligations on the SPU,
-and naming only the first would leave the expensive case unstated. A set taken in shard
-order makes a partial take ordinary, so what the refusal owes is all of what it took
-rather than the last of it.
+**An admit that fails after taking any assigned device frees every taken device before
+answering.** The two failures are one refusal to the coordinator loop and two different
+obligations on the SPU, and naming only the first would leave the expensive case
+unstated. A set taken in shard order makes a partial take ordinary, so what the refusal
+owes is all of what it took rather than the last of it.
 
 **An SPU that dies has refused nothing, and what the coordinator loop reports depends on
-when.** The coordinator loop observes the process exit and the channel closure together, and
-no typed reason accompanies either. Before the enter aggregate is answered, the coordinator
-loop carries the death upward as a refusal on the enter exchange naming this arm, because
-there is no run yet for a fault to belong to, which is the same rule
-`weaver-admin-coordinator-contract` section 4 applies to a fault before ready. The refusal
-is the coordinator loop's report, not the SPU's answer. After the aggregate is answered, the
-death is a fault the worker survived, authored to the stream as the `fault` event per the
-fault-carrier ruling of 2026-08-01, its case set closed as section 8 says.
+when.** The coordinator loop observes the process exit and the channel closure together,
+and no typed reason accompanies either. Before the enter aggregate is answered, the
+coordinator loop carries the death upward as a refusal on the enter exchange naming this
+arm, because there is no run yet for a fault to belong to, which is the same rule
+`weaver-admin-coordinator-contract` section 4 applies to a fault before ready. The
+refusal is the coordinator loop's report, not the SPU's answer. After the aggregate is
+answered, the death is a fault the worker survived, authored to the stream as the
+`fault` event per the fault-carrier ruling of 2026-08-01, its case set closed as section
+8 says.
 
-**A release that cannot be confirmed is reported unconfirmed.** The coordinator loop does
-not synthesize a release from a closure and does not retry one. The release comes before
-the `unload` event, which carries its outcome, `Confirmed` or `Unconfirmed`, and a death
-in the release is the `fault` above, authored before `unload` (`weaver-admin-Spec`
-section 3, I9). What makes this survivable is that the device is reclaimed when the
-process exits and the worker's exit follows the leave answer regardless, so an
-unconfirmed release is a reporting failure rather than a leaked residency.
+**A release that cannot be confirmed is reported unconfirmed.** The coordinator loop
+does not synthesize a release from a closure and does not retry one. The release comes
+before the `unload` event, which carries its outcome, `Confirmed` or `Unconfirmed`, and
+a death in the release is the `fault` above, authored before `unload`
+(`weaver-admin-Spec` section 3, I9). What makes this survivable is that the device is
+reclaimed when the process exits and the worker's exit follows the leave answer
+regardless, so an unconfirmed release is a reporting failure rather than a leaked
+residency.
 
-**Nothing on this seam retries.** A refused directive returns to the coordinator loop, which
-unwinds along the same seams it fanned out on and returns the refusal to admin. A
-coordinator loop that re-sent a directive after a refusal would put two attempts behind one
-operator intent.
+**Nothing on this seam retries.** A refused directive returns to the coordinator loop,
+which unwinds along the same seams it fanned out on and returns the refusal to admin. A
+coordinator loop that re-sent a directive after a refusal would put two attempts behind
+one operator intent.
 
 ## 6. Prohibitions
 
-**On the coordinator loop.** It opens no exchange this document does not enumerate. It sends
-no path. It does not alter the binding it was handed. It does not ask the SPU to author an
-event on its behalf, because it is the sole writer of the trace and an organ that
-authored would end that property. It does not treat a directive as authorization for
-anything beyond the directive. It does not pass a handle to the child it creates other
-than
-this seam's.
+**On the coordinator loop.** It opens no exchange this document does not enumerate. It
+sends no path. It does not alter the binding it was handed. It does not ask the SPU to
+author an event on its behalf, because it is the sole writer of the trace and an organ
+that authored would end that property. It does not treat a directive as authorization
+for anything beyond the directive. It does not pass a handle to the child it creates
+other than this seam's.
 
-**On the SPU.** It authors no trace event and holds no handle to the record. It
-opens no exchange this document does not enumerate, which in this pass means it opens
-none, and the direction reserved for it is deferred rather than forbidden. It reaches no
-other crate and holds no channel to `weaver-admin`, because admin holds one seam and
-what this crate has to say to admin travels through the coordinator loop as hub. It does not
-read the agent's configuration file. It does not decide whether a load should happen, and
-it evicts no occupant, refusal being admission's only answer to a conflict, per the
-relocated binding of apex section 6. It binds no socket. It
-retains nothing across a residency.
+**On the SPU.** It authors no trace event and holds no handle to the record. It opens no
+exchange this document does not enumerate, which in this pass means it opens none, and
+the direction reserved for it is deferred rather than forbidden. It reaches no other
+crate and holds no channel to `weaver-admin`, because admin holds one seam and what this
+crate has to say to admin travels through the coordinator loop as hub. It does not read
+the agent's configuration file. It does not decide whether a load should happen, and it
+evicts no occupant, refusal being admission's only answer to a conflict, per the
+relocated binding of apex section 6. It binds no socket. It retains nothing across a
+residency.
 
-**On both.** Neither party carries a fact about the other's interior. The coordinator loop
-does not know how the device is allocated and the SPU does not know what a turn contains,
-and the exchanges above are the whole of what either learns in this workflow.
+**On both.** Neither party carries a fact about the other's interior. The coordinator
+loop does not know how the device is allocated and the SPU does not know what a turn
+contains, and the exchanges above are the whole of what either learns in this workflow.
 
 ## 7. Vocabulary
 
@@ -418,15 +410,15 @@ live in `weaver-organ-channel`, per `weaver-types-PRD` section 2.3.
 `model-binding` is a field of the agent's configuration file, defined at
 `weaver-types-PRD` section 2.1, drawn here because it is what crosses this seam and not
 interpreted here beyond being carried. Neither party redefines it. The operator writes
-it, admin validates it, the coordinator loop carries it, and the SPU resolves it. **It may
-carry one `adapter` table** (weaver-spu adapter binding amendment ADP-1, `weaver-types-Spec`
-section 2): the coordinator loop carries it opaque, an absent adapter crosses as no
-`adapter` key, and the SPU builds its adapter request from the table and checks it at
-admission. Nothing else in this contract changes with it. **It carries the base's `sha256`
-and `file-type`** (`weaver-types-Spec` section 2), on the operator's ruling of 2026-12-09:
-the coordinator loop and the SPU carry both opaque and judge neither. Admin's `check-model`
-confirms them at pairing (`weaver-admin-Spec` section 4), so no refusal case joins this
-seam.
+it, admin validates it, the coordinator loop carries it, and the SPU resolves it. **It
+may carry one `adapter` table** (weaver-spu adapter binding amendment ADP-1,
+`weaver-types-Spec` section 2): the coordinator loop carries it opaque, an absent
+adapter crosses as no `adapter` key, and the SPU builds its adapter request from the
+table and checks it at admission. Nothing else in this contract changes with it. **It
+carries the base's `sha256` and `file-type`** (`weaver-types-Spec` section 2), on the
+operator's ruling of 2026-12-09: the coordinator loop and the SPU carry both opaque and
+judge neither. Admin's `check-model` confirms them at pairing (`weaver-admin-Spec`
+section 4), so no refusal case joins this seam.
 
 `residual-readout-election` is drawn as of the route act of 2026-08-10, defined
 beside the binding at the same section. The SPU judges at admit what the
@@ -463,15 +455,15 @@ ruling, the convention having collided on the harness.
 
 **Drawn from `weaver-traits`:** nothing. The clause is present with that answer because
 `weaver-types-PRD` section 5 asks for it even when it is empty. `provider-trait` is the
-abstraction the coordinator loop issues decode requests through, constructed at the worker
-composition root, so it sits on the coordinator loop's side of this seam's transport rather
-than crossing it. Whether the decode workflow changes that answer is that workflow's to
-state.
+abstraction the coordinator loop issues decode requests through, constructed at the
+worker composition root, so it sits on the coordinator loop's side of this seam's
+transport rather than crossing it. Whether the decode workflow changes that answer is
+that workflow's to state.
 
-**Drawn from `weaver-trace`:** nothing. The SPU reports and the coordinator loop authors, so
-no event kind, no envelope field, and no payload shape crosses this seam. This is the
-negative that keeps the sole-writer property checkable from this side rather than only
-asserted from the coordinator loop's.
+**Drawn from `weaver-trace`:** nothing. The SPU reports and the coordinator loop
+authors, so no event kind, no envelope field, and no payload shape crosses this seam.
+This is the negative that keeps the sole-writer property checkable from this side rather
+than only asserted from the coordinator loop's.
 
 **No definition is owed by this act.** The trio this contract draws already
 lives at `weaver-types-PRD` section 2.3, one owner and four drawers, so the

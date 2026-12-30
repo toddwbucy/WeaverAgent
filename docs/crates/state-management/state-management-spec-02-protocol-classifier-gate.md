@@ -113,11 +113,11 @@ thesaurus's rulings and the loop's workflow document. [CLASS-2, OUT-1]
 **CUSTODY.** Admin reads the scheme once during inventory, verifies its digest and
 closed dictionary against the bound declaration, and carries the exact bytes in
 `EnterBinding::Serving.ste100_scheme`. The coordinator loop never opens agent.toml or
-this root file. Admin and the coordinator loop retain the same artifact identity. Rebinding
-the same dump
-cannot change its scheme, as ADMIN-REBIND requires. The configuration has no prompt
-field. Reason: repeating a path lookup after inventory would allow a different scheme
-to serve the checked declaration. [TAP-2, CLASS-2, PERSIST-3, PERSIST-7]
+this root file. Admin and the coordinator loop retain the same artifact identity.
+Rebinding the same dump cannot change its scheme, as ADMIN-REBIND requires. The
+configuration has no prompt field. Reason: repeating a path lookup after inventory would
+allow a different scheme to serve the checked declaration. [TAP-2, CLASS-2, PERSIST-3,
+PERSIST-7]
 
 With the governing tables held in state (weaver-state STATE-GOVERNING), inventory reads
 the scheme and, where elected, the thesaurus from the selected save point's files under
@@ -200,20 +200,20 @@ concatenating it into a different sentence conforms. [CLASS-2, FLOW-8, SORT-4, P
 No checker certifies templates, since the classifier is retired
 (`state-management-spec-15` section 0). The coordinator loop sends no template to a
 checker and serves without a TemplateCertificate. The load tuple records the inventory's
-digest, and the inventory bytes are serialized in the load tuple so replay can recover them.
-This holds the operator's ruling of 2026-11-02 on #437 (Q7) for every agent. [CLASS-2,
-FLOW-3, FLOW-8]
+digest, and the inventory bytes are serialized in the load tuple so replay can recover
+them. This holds the operator's ruling of 2026-11-02 on #437 (Q7) for every agent.
+[CLASS-2, FLOW-3, FLOW-8]
 
-Runtime TemplateExpansion is private and constructed only from a registered ID and
-typed TechnicalName or StepId values. Each expansion is checked structurally, by
-template ID, slot classes and the metadata of INSTRUCTION-METADATA, before it reaches
-the argument. Invalid substitutions or unknown IDs refuse the operation before
-authoring, with refusal evidence. The coordinator loop emits each expansion's own event
-before its text reaches the argument. An expansion that fails its structural check records
-state_template_rejected and fails that operation, never component halt. This check
-does not prove arbitrary substitution, safety, step authorization or model accuracy.
-Removing the typed-value constructor or the structural check must make its acceptance
-test fail. [FLOW-8, CLASS-2, CLASS-8]
+Runtime TemplateExpansion is private and constructed only from a registered ID and typed
+TechnicalName or StepId values. Each expansion is checked structurally, by template ID,
+slot classes and the metadata of INSTRUCTION-METADATA, before it reaches the argument.
+Invalid substitutions or unknown IDs refuse the operation before authoring, with refusal
+evidence. The coordinator loop emits each expansion's own event before its text reaches
+the argument. An expansion that fails its structural check records
+state_template_rejected and fails that operation, never component halt. This check does
+not prove arbitrary substitution, safety, step authorization or model accuracy. Removing
+the typed-value constructor or the structural check must make its acceptance test fail.
+[FLOW-8, CLASS-2, CLASS-8]
 
 **INSTRUCTION-METADATA.** loop.instruction has one trace-owned shape,
 LoopInstructionRecord {template_id:String,message:Message,
@@ -649,7 +649,8 @@ inside a code PR. [FLOW-7, CLASS-8, October 18 A1, R10]
 
 The SPU's rows this table carried, the [coordinator-SPU STE100
 contract][ste100-contract] and TYPES-STE100-ADMISSION are retired with the
-`weaver-spu-ste100` checker bin (`state-management-spec-15` section 11). [CLASS-2, CLASS-8]
+`weaver-spu-ste100` checker bin (`state-management-spec-15` section 11). [CLASS-2,
+CLASS-8]
 
 | Delta | Earlier owner and required change |
 | --- | --- |

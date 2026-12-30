@@ -28,12 +28,12 @@ field list here, the ordering it fixes is stated as a rule rather than a state
 machine, and how any of it is encoded is the Spec's, elected against a
 measurement because this is the hot path.
 
-**The name carries the seam's traffic, because three seams between one pair need
-three names.** The Document Format names a contract for its parties, initiator
-first, and all three seams between this pair have the coordinator loop initiating, so the
-party rule alone cannot distinguish them. The `-decode-` infix is the
-distinguisher, naming the governed traffic the way the wire vocabulary is
-named for its loop, and the residency contract's name stands unchanged.
+**The name carries the seam's traffic, because three seams between one pair need three
+names.** The Document Format names a contract for its parties, initiator first, and all
+three seams between this pair have the coordinator loop initiating, so the party rule
+alone cannot distinguish them. The `-decode-` infix is the distinguisher, naming the
+governed traffic the way the wire vocabulary is named for its loop, and the residency
+contract's name stands unchanged.
 
 **This document does not draw `weaver-organ-channel`.** The token seam is not
 an organ channel, per `weaver-spu-PRD` section 13.2: the organ test names one
@@ -79,13 +79,12 @@ section 6.** This document names its parties and does not restate the edge.
 
 ## 1. The channel
 
-**An unaddressable connected pair, created by the coordinator loop before the child exists,
-beside the lifecycle pair.** The same act creates both pairs, **the child carries one
-end of each and the coordinator loop retains the counterparts**, and `weaver-spu-PRD`
-section 7 counts them: the SPU receives its two channel ends and no other handle. Possession
-authenticates, because a
-pair no third party can address has no second opener, and the channel lives exactly as
-long as the process at its far end.
+**An unaddressable connected pair, created by the coordinator loop before the child
+exists, beside the lifecycle pair.** The same act creates both pairs, **the child
+carries one end of each and the coordinator loop retains the counterparts**, and
+`weaver-spu-PRD` section 7 counts them: the SPU receives its two channel ends and no
+other handle. Possession authenticates, because a pair no third party can address has no
+second opener, and the channel lives exactly as long as the process at its far end.
 
 **One write is one message, and the property comes from the socket type.**
 The seam's traffic is framed by the channel rather than by a layer above
@@ -109,11 +108,11 @@ spelled, recognized, and bounded in total is the Spec's, and a series
 violating the total bound or arriving short is a channel fault, never a
 partial message.
 
-**Non-inheritance on both ends, by the split the corpus already runs.** The
-coordinator loop's end carries the flag from the pair's creation, so it cannot survive the
-exec of any organ the coordinator loop forks, the gate's included, and so cannot reach any
-shell the gate forks per tool call: the gate holds an inherited copy only between its fork
-and its exec, which closes it. The SPU's end is set after its final image replacement, a set
+**Non-inheritance on both ends, by the split the corpus already runs.** The coordinator
+loop's end carries the flag from the pair's creation, so it cannot survive the exec of
+any organ the coordinator loop forks, the gate's included, and so cannot reach any shell
+the gate forks per tool call: the gate holds an inherited copy only between its fork and
+its exec, which closes it. The SPU's end is set after its final image replacement, a set
 and not a check, so it survives the exec of nothing a later workflow spawns from the SPU
 either.
 
@@ -151,86 +150,73 @@ the operator with this act. The SPU renders through the family library,
 establishes the resident session with the prefix resident, and answers
 opened, or refuses, typed.
 
-**Append and generate.** Opened by the coordinator loop, one per generation - a
-turn running as many generations as its tool rounds, per `weaver-spu-PRD`
-section 13.8's derivation, so a tool round's result re-feeds as its own
-append - carrying the turn's context per apex section 5.2 and that
-generation's delta as canonical messages under the same framing ruling.
-An earlier wording said one per turn, which 13.8 already contradicted and
-the column gloss below made sharp. **It carries the generation's sampling
-values**, per `weaver-spu-Spec` section 8 on the operator's ruling of
-2026-11-11: the six values `Sampling` holds (`weaver-types-Spec` section
-4.4) and the generation's bound, each required and none defaulted by the
-SPU. The coordinator loop sends the same set with every generation of a turn, the
-declaration's defaults in this act. **It carries the generation's key**,
-`draw`, on the operator's ruling of 2026-12-09 that the seed is keyed to the
-loop's ask: the decode ask's `tag`, `null` for loop 0's wind-down, and the
-generation's `round` within that decode, zero-based (`weaver-types-Spec`
-section 4.4). The SPU derives the generation's seed from it under
-`weaver-spu-Spec` section 8.5's second rule and counts no generation of its
-own. The SPU refuses, typed, a value outside
-its range before any append, and a bound above the session's ceiling. An
-earlier wording sent the values in the declaration at admit, because the
-engine built its sampler once at session open, and both engines build it
-per generation. **The delta's text from outside the model is plain text**, a tool
-result's content first of all, per `weaver-spu-Spec` section 5 on the operator's
-approval of 2026-12-24 and within the limits that section states: a marker spelled in it
-reaches the model as ordinary tokens, and the rendered string returns with the spelling
-unchanged. The names and values of a `ToolCall` block in a delta are held to the same
-rule. The coordinator loop sends the content as it has it and escapes nothing. The SPU
-appends the delta at the resident end and generates, **and the exchange streams as it
-does**, per
-the operator's ruling of 2026-08-11: each token crosses as it is drawn,
-an intermediate message carrying the token's identifier and its rendered
-piece, any number of them and possibly none, ordered, and none closing
-the exchange. **A piece is the rendering that became decided at its
-token**, per `weaver-spu-Spec` section 6 on the ruling of 2026-11-08
-(#493): a character split across tokens crosses whole with the token
-that completes it (on the Native container, where the tokenizer renders
-each token's piece itself, it crosses as replaced halves), a sequence
-that is not UTF-8 crosses as U+FFFD, and a piece the engine cannot render
-ends the phase as a decode fault rather than holding the stream. The
-answer closes the exchange as it always did, carrying the generation
-whole, the model.request content beside the measurement
-because each splices into its own box of the record, the request being the
-turn's delta as rendered with its template and effective sampling per the
-ruling of 2026-08-12, the SPU
-rendering it whole per the custody act of 2026-08-11, its measurement:
-the token identifiers, the per-token signals, the timings, the block
-partition, and, where the residency was admitted with readout elected, the
-residual reductions. **The measurement also carries the residency's
-`engine` and `device` blocks**, per `weaver-spu-Spec` sections 3.1 and 6
-on the operator's ruling of 2026-11-11: the engine settings whose change
-would invalidate the KV cache, and the device settings, the same bytes in
-every generation of a session. On a backend that renders none yet, both
-members stand and state no block, never omitted (`weaver-spu-Spec` section
-3.1.5). The coordinator loop carries them opaque. At the foundation cutover the opened
-answer carries the same two blocks, per the SPU-OPEN amendment
-(`state-management/weaver-spu-Spec-amendment.md`). Beside the two boxes, as the generation's
-own typed members and never inside the measurement, the session's fullness as the
-generation closed: the resident token count and the capacity, added
-2026-08-19 so the loop that elects a flush sees the pressure before the
-wall rather than in the wall's refusal, shaped at `weaver-types-Spec`
-section 4.4 because the coordinator loop consumes them. **The emission is the
-replaced decode**, per `weaver-spu-Spec` sections 6 and 9 (#493): bytes
-that are not UTF-8 are kept as U+FFFD, and a third typed member,
-`invalid_utf8`, names each replacement's offset and bytes, absent where
-the emission was UTF-8, so a turn never faults on what the model drew. **The template identity
-travels in the request and only
-there**, per the ruling of 2026-08-17 on #129: it is an input-side fact of
-the same kind as the sampling values, which moved to the request for the
-same reason, and a member carried by both boxes of one turn's pair would be
-one fact in two places with no authority named. **A second intermediate crosses where
-the field election stands**, added
-2026-08-21 on `weaver-spu-PRD` section 13.11. It carries one decode
-position's ranked candidates with their probabilities and the rank the
-draw landed on, one message per retained token, and like the token
-intermediate it closes nothing. **It is a separate message rather than a
-member of the token's**, and the reason is mechanical rather than
-aesthetic: the token intermediate crosses once per renderable piece and a
-piece may span several tokens, so a field carried inside it would be
-paired with a position it does not name. The field's own message carries
-its position and is paired by that.
+**Append and generate.** Opened by the coordinator loop, one per generation - a turn
+running as many generations as its tool rounds, per `weaver-spu-PRD` section 13.8's
+derivation, so a tool round's result re-feeds as its own append - carrying the turn's
+context per apex section 5.2 and that generation's delta as canonical messages under the
+same framing ruling. An earlier wording said one per turn, which 13.8 already
+contradicted and the column gloss below made sharp. **It carries the generation's
+sampling values**, per `weaver-spu-Spec` section 8 on the operator's ruling of
+2026-11-11: the six values `Sampling` holds (`weaver-types-Spec` section 4.4) and the
+generation's bound, each required and none defaulted by the SPU. The coordinator loop
+sends the same set with every generation of a turn, the declaration's defaults in this
+act. **It carries the generation's key**, `draw`, on the operator's ruling of 2026-12-09
+that the seed is keyed to the loop's ask: the decode ask's `tag`, `null` for loop 0's
+wind-down, and the generation's `round` within that decode, zero-based
+(`weaver-types-Spec` section 4.4). The SPU derives the generation's seed from it under
+`weaver-spu-Spec` section 8.5's second rule and counts no generation of its own. The SPU
+refuses, typed, a value outside its range before any append, and a bound above the
+session's ceiling. An earlier wording sent the values in the declaration at admit,
+because the engine built its sampler once at session open, and both engines build it per
+generation. **The delta's text from outside the model is plain text**, a tool result's
+content first of all, per `weaver-spu-Spec` section 5 on the operator's approval of
+2026-12-24 and within the limits that section states: a marker spelled in it reaches the
+model as ordinary tokens, and the rendered string returns with the spelling unchanged.
+The names and values of a `ToolCall` block in a delta are held to the same rule. The
+coordinator loop sends the content as it has it and escapes nothing. The SPU appends the
+delta at the resident end and generates, **and the exchange streams as it does**, per
+the operator's ruling of 2026-08-11: each token crosses as it is drawn, an intermediate
+message carrying the token's identifier and its rendered piece, any number of them and
+possibly none, ordered, and none closing the exchange. **A piece is the rendering that
+became decided at its token**, per `weaver-spu-Spec` section 6 on the ruling of
+2026-11-08 (#493): a character split across tokens crosses whole with the token that
+completes it (on the Native container, where the tokenizer renders each token's piece
+itself, it crosses as replaced halves), a sequence that is not UTF-8 crosses as U+FFFD,
+and a piece the engine cannot render ends the phase as a decode fault rather than
+holding the stream. The answer closes the exchange as it always did, carrying the
+generation whole, the model.request content beside the measurement because each splices
+into its own box of the record, the request being the turn's delta as rendered with its
+template and effective sampling per the ruling of 2026-08-12, the SPU rendering it whole
+per the custody act of 2026-08-11, its measurement: the token identifiers, the per-token
+signals, the timings, the block partition, and, where the residency was admitted with
+readout elected, the residual reductions. **The measurement also carries the residency's
+`engine` and `device` blocks**, per `weaver-spu-Spec` sections 3.1 and 6 on the
+operator's ruling of 2026-11-11: the engine settings whose change would invalidate the
+KV cache, and the device settings, the same bytes in every generation of a session. On a
+backend that renders none yet, both members stand and state no block, never omitted
+(`weaver-spu-Spec` section 3.1.5). The coordinator loop carries them opaque. At the
+foundation cutover the opened answer carries the same two blocks, per the SPU-OPEN
+amendment (`state-management/weaver-spu-Spec-amendment.md`). Beside the two boxes, as
+the generation's own typed members and never inside the measurement, the session's
+fullness as the generation closed: the resident token count and the capacity, added
+2026-08-19 so the loop that elects a flush sees the pressure before the wall rather than
+in the wall's refusal, shaped at `weaver-types-Spec` section 4.4 because the coordinator
+loop consumes them. **The emission is the replaced decode**, per `weaver-spu-Spec`
+sections 6 and 9 (#493): bytes that are not UTF-8 are kept as U+FFFD, and a third typed
+member, `invalid_utf8`, names each replacement's offset and bytes, absent where the
+emission was UTF-8, so a turn never faults on what the model drew. **The template
+identity travels in the request and only there**, per the ruling of 2026-08-17 on #129:
+it is an input-side fact of the same kind as the sampling values, which moved to the
+request for the same reason, and a member carried by both boxes of one turn's pair would
+be one fact in two places with no authority named. **A second intermediate crosses where
+the field election stands**, added 2026-08-21 on `weaver-spu-PRD` section 13.11. It
+carries one decode position's ranked candidates with their probabilities and the rank
+the draw landed on, one message per retained token, and like the token intermediate it
+closes nothing. **It is a separate message rather than a member of the token's**, and
+the reason is mechanical rather than aesthetic: the token intermediate crosses once per
+renderable piece and a piece may span several tokens, so a field carried inside it would
+be paired with a position it does not name. The field's own message carries its position
+and is paired by that.
 
 **Where the election does not stand the message does not cross**, rather
 than crossing empty, so a consumer counts what was produced instead of
@@ -238,27 +224,24 @@ filtering what was not. A party that receives no field message learns
 nothing about why from the seam, the election's record being the load
 event's per `weaver-trace-PRD` section 3.1 and not this seam's to carry.
 
-**A third intermediate crosses where the column ask stands**, added
-2026-08-31 on the operator's ruling of 2026-08-30. `weaver-spu-PRD` section
-13.7 as amended holds the elections this paragraph carries out: the cadence,
-the enforcement, and the position bound are that clause's, cited here rather
-than fixed here. It carries one sampled position's residual columns, the
-tap's own copy per layer at the width the artifact sets, one message per
-sampled position - each decode forward, and each append's prefill final
-position, a tool round's append adding its own, nothing else of the
-prompt - paired by
-the position it names like the field's, and like both intermediates it
-closes nothing. **The ask crosses once, at session open, and its permission
-crosses at admit**: admin sets the permission from the binding's kind inside
-the instruction, so the SPU never learns the kind and never needs to, and an
-open carrying the ask against no admitted permission, or against a family
-whose declaration holds no column, refuses typed at the open. A serving
-coordinator loop never writes the ask, the discipline watched on the coordinator loop per
-that clause's owed assertion. Where the ask does not stand the message does not
-cross, on the same no-empty-crossing rule as the field's. The column crosses
-in `weaver-types-Spec` section 4.4's provisional bare JSON, the efficient
-framing staying `weaver-spu-Spec` section 12's open election, settled
-against the consumer draining it.
+**A third intermediate crosses where the column ask stands**, added 2026-08-31 on the
+operator's ruling of 2026-08-30. `weaver-spu-PRD` section 13.7 as amended holds the
+elections this paragraph carries out: the cadence, the enforcement, and the position
+bound are that clause's, cited here rather than fixed here. It carries one sampled
+position's residual columns, the tap's own copy per layer at the width the artifact
+sets, one message per sampled position - each decode forward, and each append's prefill
+final position, a tool round's append adding its own, nothing else of the prompt -
+paired by the position it names like the field's, and like both intermediates it closes
+nothing. **The ask crosses once, at session open, and its permission crosses at admit**:
+admin sets the permission from the binding's kind inside the instruction, so the SPU
+never learns the kind and never needs to, and an open carrying the ask against no
+admitted permission, or against a family whose declaration holds no column, refuses
+typed at the open. A serving coordinator loop never writes the ask, the discipline
+watched on the coordinator loop per that clause's owed assertion. Where the ask does not
+stand the message does not cross, on the same no-empty-crossing rule as the field's. The
+column crosses in `weaver-types-Spec` section 4.4's provisional bare JSON, the efficient
+framing staying `weaver-spu-Spec` section 12's open election, settled against the
+consumer draining it.
 
 **The stream changes the seam's rhythm
 and not the record's
@@ -269,18 +252,18 @@ turn's context returns with it.
 
 **The answer carries the family's parse of the emission beside it, and the parse's
 report of every call it could not recover**, the report added on the operator's ruling
-of 2026-10-13 on #31. The parse is the canonical form the coordinator loop authors as the
-message kinds, text, recovered calls, and each unrecovered call kept as written, per
+of 2026-10-13 on #31. The parse is the canonical form the coordinator loop authors as
+the message kinds, text, recovered calls, and each unrecovered call kept as written, per
 `weaver-traits-Spec` section 3. The report names, per unrecovered call, the fragment,
-the parse's reason, and the family grammar that judged it, per `weaver-spu-Spec`
-section 5, and the coordinator loop authors it as the record's `model.unrecovered_call`.
-**It is data on the answer and never a fault or an emission**: an unrecovered call is a fact
+the parse's reason, and the family grammar that judged it, per `weaver-spu-Spec` section
+5, and the coordinator loop authors it as the record's `model.unrecovered_call`. **It is
+data on the answer and never a fault or an emission**: an unrecovered call is a fact
 about what the model wrote, the generation answered whole, and before this ruling the
 report reached the SPU's standard error and no record. A completed re-feed's answer
 carries the parse and its report the same way, inferring no missing closer because it
 holds no terminator of the source's, per `weaver-spu-Spec` section 5, until the
-directive carries one (#144). **What anyone does about an unrecovered call is not
-this seam's**: the SPU reports it and decides nothing, and a loop's response is designed
+directive carries one (#144). **What anyone does about an unrecovered call is not this
+seam's**: the SPU reports it and decides nothing, and a loop's response is designed
 under state management (#1) on the same ruling, nothing on this seam retrying, per
 section 5.
 
@@ -321,8 +304,8 @@ supplied path in a sampled path's clothes, which is the collapse the
 protoautonomic design names as the defect class, made unrepresentable here
 by the answer's own type. The ask refuses, typed, where the instruction
 carries no admitted re-feed permission - admin's, set from the binding's
-kind like the column's and named individually beside it per the no-bundle
-rule - where the session is not open, or where the ask is out of order.
+kind like the column's, granted to a serving run that plays on as well, and
+named individually beside it per the no-bundle rule - where the session is not open, or where the ask is out of order.
 **An empty path is no refusal**, on the planning seat's answer of
 2026-12-28: it is the record of a generation that drew nothing. The SPU
 appends the input and the terminator as that generation did, and answers no
@@ -691,13 +674,13 @@ reason the trace charter adds in the same act. The two are not one fact
 twice: the close says the bracket ended and the event says what was refused,
 which is the division a fault already runs on here.
 
-**A fault inside a generation is the exchange's typed answer**, naming the
-fault the way section 13.10 enumerates, and the turn fails with its
-account on the record. **A fault outside any exchange is the SPU's
-emitted report.** **A death is neither:** the coordinator loop observes closure, the run's
-account shows what was authored, and what the coordinator loop does with a dead
-decoder is the coordination seam's business, the fault travelling to the
-record as the death's observation rather than the dead party's report.
+**A fault inside a generation is the exchange's typed answer**, naming the fault the way
+section 13.10 enumerates, and the turn fails with its account on the record. **A fault
+outside any exchange is the SPU's emitted report.** **A death is neither:** the
+coordinator loop observes closure, the run's account shows what was authored, and what
+the coordinator loop does with a dead decoder is the coordination seam's business, the
+fault travelling to the record as the death's observation rather than the dead party's
+report.
 
 **Nothing on this seam retries.** A refused ask returns to the coordinator loop,
 and a re-sent generation would put two attempts behind one turn.

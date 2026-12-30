@@ -546,8 +546,8 @@ Retain an already completed save after a later crash. An incomplete or broken
 publication remains in place with its guard for manual repair. Unconfirmed parts without
 a publication guard follow pre-Commit cleanup, never recovery as latest. Admin supplies
 the existing Reset {prior_run, reason} on enter. The coordinator loop records it in
-load.reset, beside the selected state_start carrying A/B. Neither actor invents a separate
-reset event or duplicates A/B inside Reset. [PERSIST-3, FLOW-3, FLOW-5, R3]
+load.reset, beside the selected state_start carrying A/B. Neither actor invents a
+separate reset event or duplicates A/B inside Reset. [PERSIST-3, FLOW-3, FLOW-5, R3]
 
 ## 4. Deployment retirements, destinations section 9 and runbooks
 
@@ -556,8 +556,8 @@ serving contract remains applicable.
 
 **ADMIN-RETIRE.** The combined unit removes #76's live seeding turn and the empty first
 load at FOUNDATION-TRANSITION's qualified code cutover. Coordinator loop parsing refuses
-role system through the ordinary input-refusal path. Remove deploy/turn.py --system and all
-claims it replaces a running prompt. create-agent.sh prepares root draft files, then
+role system through the ordinary input-refusal path. Remove deploy/turn.py --system and
+all claims it replaces a running prompt. create-agent.sh prepares root draft files, then
 seed must complete before load. No storeless engine can pass create, inventory or
 serving enter. [PERSIST-5, PERSIST-7, PROMPT-1]
 
