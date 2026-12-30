@@ -1,4 +1,4 @@
-Read from toddwbucy/WeaverAgent at 60c253e3ea82253a296d4fb74ba0f1e44286429a, docs/crates/weaver-types/weaver-types-Spec.md, section 2.1, byte for byte from its heading to the next section's.
+Read from toddwbucy/WeaverAgent at c820ed3f1418a61efe1125fca0320db0164b8990, docs/crates/weaver-types/weaver-types-Spec.md, section 2.1, byte for byte from its heading to the next section's.
 
 ### 2.1 The schema file
 
@@ -14,7 +14,7 @@ is part of the schema**, on the operator's ruling of the same date ("changing wh
 tee filters are is a change to the schema, so yeah, a new agent"), so the election is
 the file's `[election]` and not the declaration's (section 2). The loop supplies no part
 of the schema: it supplies no table and no SQL, and its `write` and `read` land where
-`weaver-harness-loop-contract` section 2.2 lands them.
+`weaver-coordinator-loop-contract` section 2.2 lands them.
 
 **The declaration binds the file by digest, and admin writes the binding.** Weaver Web
 writes no agent file, on the planning seat's note of 2026-12-11 on a measurement of
@@ -286,7 +286,7 @@ an `about`. `type` is one of four, any other value refusing `BadValue` naming
 `table.<n>.column.<m>.type`: `text`, a UTF-8 string, `integer`, a signed 64-bit integer
 from -2^63 to 2^63 - 1, the engine's range, narrower than the write grammar's -2^63 to
 2^64 - 1, `boolean`, true or false, and `json`, a value under the loop's write grammar
-(`weaver-harness-loop-contract` section 2.2) held as its compact spelling, the spelling
+(`weaver-coordinator-loop-contract` section 2.2) held as its compact spelling, the spelling
 that section names, so a value of any shape the loop could write is carried whole
 (Weaver Web's second ask). `required` is a plain flag and nothing else: where it is true
 the column is `NOT NULL`, and where it is false a row may leave the column without a
@@ -415,7 +415,7 @@ parameters = [{ name = "q", type = "text" }]
 its absence the default election (section 2). A declaration's former `[state-election]`
 moves into the file without translation and reads the same there (Weaver Web's fifth
 ask). **Its rendering is at most `SCHEMA_ELECTION_BOUND`, 8192 bytes** of the compact
-JSON the enter carries (`weaver-admin-harness-contract` section 3), refusing `BadValue`
+JSON the enter carries (`weaver-admin-coordinator-contract` section 3), refusing `BadValue`
 naming `election` past it. The table is measured as its own two members, `all-kinds`
 and `keys`, as it was before the election held `carried`, so a file that laid before
 the rules lays still: the empty `carried` the enter writes beside them, 13 bytes, is
@@ -434,7 +434,7 @@ references each as `:name` and holds no other parameter: an anonymous `?`, a num
 `?N`, an `@name` or a `$name` fails the member's proof below. Absent, `parameters` is
 the empty list, a query that takes none. The loop names a declared query and never
 supplies SQL. The loop's `query` ask runs one and states what it answers
-(`weaver-harness-loop-contract` section 2.2, row 10).
+(`weaver-coordinator-loop-contract` section 2.2, row 10).
 
 **A query's `translate_returns`, the file's key `translate-returns`, is a boolean,
 `false` where the query does not state it**, on the operator's pick of 2026-12-16 at
@@ -482,7 +482,7 @@ statement, and the member builds the one `INSERT` from the bindings
 columns it `takes`**, from 0 to 32 writes a file, on the operator's approval of
 2026-12-28. It carries no SQL: the member builds the one statement (`weaver-state-Spec`
 section 3). It reaches one row and never more. **A loop's `change_state` runs one by its
-name**, as it runs an append (`weaver-harness-loop-contract` section 2.2), and a
+name**, as it runs an append (`weaver-coordinator-loop-contract` section 2.2), and a
 behaviour row's `append` names an append alone. Each refusal is `BadValue` unless said:
 
 - `does` is `add`, `change` or `remove`, naming `write.<n>.does`.
@@ -531,7 +531,7 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `state.append`, `state.change`, `state.remove`, `state.clear` and `state.filtered`,
   naming `rule.<n>.kind`
   (`state-management-spec-16` TF-RULE and TF-WRITE). **`TRACE_KINDS` is the trace's
-  vocabulary as the floor holds it**, the thirty-eight spellings of `weaver-trace-Spec`
+  vocabulary as the floor holds it**, the thirty-nine spellings of `weaver-trace-Spec`
   section 3: `load`, `unload`, `session.closed`, `turn.started`, `turn.closed`,
   `flush`, `elision`, `refusal`, `message.system`, `message.user`,
   `message.assistant`, `message.tool_result`, `tool.call.started`,
@@ -539,11 +539,11 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `model.measurement`, `model.context`, `classify.request`, `classify.output`,
   `recall`, `message.restored`, `score`, `save_point`, `model.unrecovered_call`,
   `loop.ask`, `state.write`, `admin.act`, `turn.path`, `match`, `state.clear`,
-  `state.append`, `conversation.set`, `state.filtered`, `state.change` and
-  `state.remove`. Weaver Web checks a rule
+  `state.append`, `conversation.set`, `state.filtered`, `state.change`,
+  `state.remove` and `reply.ended`. Weaver Web checks a rule
   against this list before it lays one. The floor links no trace crate, so a test in
-  `weaver-harness`, which links both, pins the list to the trace's kinds, and the
-  harness judges each rule's kind again at the enter (`weaver-harness-Spec` section
+  `weaver-coordinator`, which links both, pins the list to the trace's kinds, and the
+  harness judges each rule's kind again at the enter (`weaver-coordinator-Spec` section
   6.1).
 - `match` holds at most 8 conditions (`RULE_MATCH_BOUND`), naming `rule.<n>.match`.
   Each `path` is the election's dotted path grammar (section 2), not empty and with no
@@ -722,7 +722,7 @@ existing agents' entries carry into a schema with one entries table: one table,
 recreated under it. **Its entries are installed as keyed entries, and admin converts
 none.** A row of a declared table is not found by a loop's `read`, which answers from
 `event` and `field` by the write's key (`weaver-state-Spec` section 4), and a loop
-finds a row by the named query ask (`weaver-harness-loop-contract` section 2.2). So the
+finds a row by the named query ask (`weaver-coordinator-loop-contract` section 2.2). So the
 recreated agent's entries are installed as keyed entries, keys that name no table, which
 `read` finds as today, and they are rows of `entries`, found by the query `entry`
 below, only where the operator or Weaver Web installs them so.
