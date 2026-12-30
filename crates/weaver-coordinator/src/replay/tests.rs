@@ -1608,6 +1608,29 @@ fn a_draw_divergence_names_the_resident_length_at_the_draw() {
     );
     assert_eq!(divergence["recorded"], 3);
     assert_eq!(divergence["recomputed"], 4);
+    assert!(divergence.get("recorded_text").is_none(), "{divergence}");
+}
+
+/// **The close carries the text the SPU spelled for the first difference**
+/// (`weaver-diagnostic-Spec` section 3), a side it left out being absent.
+///
+/// Perturbation: change the two over, or drop them.
+#[test]
+fn a_divergence_carries_the_text_of_the_two_tokens() {
+    let close = diverging_close(|far| {
+        let spelled = r#""scale":null,"difference":{"recorded":" red","recomputed":" blue"}}}"#;
+        answers(far, &DRAW_DIFFERS.replace(r#""scale":null}}"#, spelled));
+    });
+    let divergence = &close["payload"]["outcome"]["divergence"];
+    assert_eq!(divergence["recorded_text"], " red", "{close}");
+    assert_eq!(divergence["recomputed_text"], " blue");
+    let close = diverging_close(|far| {
+        let spelled = r#""scale":null,"difference":{"recomputed":"x"}}}"#;
+        answers(far, &DRAW_DIFFERS.replace(r#""scale":null}}"#, spelled));
+    });
+    let divergence = &close["payload"]["outcome"]["divergence"];
+    assert!(divergence.get("recorded_text").is_none(), "{close}");
+    assert_eq!(divergence["recomputed_text"], "x");
 }
 
 /// conforms: diagnostic-divergence-position-is-the-resident-length

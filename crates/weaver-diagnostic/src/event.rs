@@ -194,6 +194,11 @@ pub enum Divergence {
         position: u64,
         recorded: TokenId,
         recomputed: TokenId,
+        /// Each token's text, absent where its bytes alone are no text.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        recorded_text: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        recomputed_text: Option<String>,
     },
     Readout {
         position: u64,

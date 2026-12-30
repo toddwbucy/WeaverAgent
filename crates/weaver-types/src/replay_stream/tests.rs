@@ -224,6 +224,32 @@ fn an_end_is_spelled_as_the_contract_spells_it() {
     }
 }
 
+/// Perturbation: search what was drawn first, and the first row names it.
+#[test]
+fn the_first_difference_is_the_inputs_then_the_draws() {
+    let at = |input: (&[u32], &[u32]), output: (&[u32], &[u32])| {
+        first_difference(input, output).map(|d| (d.in_input, d.index, d.recorded, d.recomputed))
+    };
+    assert_eq!(
+        at((&[1, 2], &[1, 9]), (&[3], &[4])),
+        Some((true, 1, Some(2), Some(9)))
+    );
+    assert_eq!(
+        at((&[1], &[1]), (&[3, 4], &[3, 5])),
+        Some((false, 1, Some(4), Some(5)))
+    );
+    // One list a beginning of the other: the side that ended names no token.
+    assert_eq!(
+        at((&[1], &[1, 0]), (&[], &[])),
+        Some((true, 1, None, Some(0)))
+    );
+    assert_eq!(
+        at((&[], &[]), (&[3, 0], &[3])),
+        Some((false, 1, Some(0), None))
+    );
+    assert_eq!(at((&[1], &[1]), (&[3], &[3])), None);
+}
+
 /// **`show` names the second trace's session and its source apart**
 /// (`weaver-admin-operator-contract` section 8.21): a sender whose connection
 /// closed finds its replay by the first.

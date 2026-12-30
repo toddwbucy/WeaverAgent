@@ -933,6 +933,7 @@ fn diagnostic_replay_output_carries_the_emission_mark() {
             resident: 5,
             capacity: 64,
             scale: None,
+            difference: None,
         };
         let mut ports = ReplayPorts {
             named: None,
