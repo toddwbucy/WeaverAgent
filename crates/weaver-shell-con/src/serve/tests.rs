@@ -67,11 +67,12 @@ impl Served {
         stream
     }
 
-    /// One line to a new connection, then its one answer.
+    /// One line to a new connection, then its one answer. The answer is read
+    /// where the write fails too: `busy` is sent and the connection closed
+    /// before a line is read.
     fn ask(&self, line: &str) -> Value {
         let mut stream = self.connect();
-        stream.write_all(line.as_bytes()).unwrap();
-        stream.write_all(b"\n").unwrap();
+        let _ = stream.write_all(format!("{line}\n").as_bytes());
         answer(&stream)
     }
 

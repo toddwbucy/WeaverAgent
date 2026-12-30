@@ -52,11 +52,14 @@ resolved tree, and the two targets.
 **The raw system calls, each a stated exception to "no raw `libc`"**, made by number
 through `nix`'s re-exported `libc` because `nix` 0.31 has no wrapper:
 `landlock_create_ruleset`, `landlock_add_rule` and `landlock_restrict_self`, as the
-shell's are (`weaver-gate-Spec` section 1); and `close_range` with
-`CLOSE_RANGE_CLOEXEC`, for the request's descriptors (section 6); and
-`lsm_set_self_attr`, for the program's SELinux domain (section 6). No other call is
-made by number. `openat2`, for `write_file`'s resolution beneath the folder (section
-7) and the cgroup's beneath `/sys/fs/cgroup` (section 4), is `nix`'s own wrapper.
+shell's are (`weaver-gate-Spec` section 1); `close_range` with
+`CLOSE_RANGE_CLOEXEC`, for the request's descriptors (section 6); `lsm_set_self_attr`,
+for the program's SELinux domain (section 6); and `fchmodat2` with `AT_EMPTY_PATH`, for
+the mode of a folder or file the store opens up, reached through its descriptor, the
+folder itself included (section 11). No other call is made by number. `openat2`, for
+`write_file`'s resolution beneath the folder (section 7), the cgroup's beneath
+`/sys/fs/cgroup` (section 4) and the store's beneath the folder (section 11), is `nix`'s
+own wrapper.
 
 **The confinement mechanism is a copy** of the gate's (`crates/weaver-gate/src/tools/
 confine.rs`): the Landlock structures and the three calls, the ABI query, `allow`,
@@ -665,3 +668,76 @@ need the real namespace or the dropped credentials (steps 3, 4 and 8 of section 
   live session, as contract section 8.3 says. The first measurement on this VM's kernel
   (2026-12-19) read Landlock ABI 11.
 - **The contract's two open questions** (section 10) are open here too.
+
+## 11. The store
+
+**Specified, not yet called:** nothing in shell-con calls what this section states. The
+socket's lines, the mount, the declaration's keys and admin's part are later parts of
+`weaver-shell-con-amendment`, whose sections 4 and 5 this is the representation of.
+
+**The list's text** (`src/list.rs`) is the amendment's section 4, settled where that
+leaves it open:
+
+- The first line is `# weaver files 1`. Each line ends in a newline, and the lines are
+  sorted by the bytes of the written path, strictly rising, so a folder stands before
+  what is in it. The folder itself has no line.
+- `<mode>` is four octal digits of the permission bits alone. `<time>` is a decimal of
+  nanoseconds, with `-` before 1970, never `-0`, and its seconds fit 64 bits.
+- `%XX` has capital digits. `%` and every byte outside `!` to `~` are written so, and
+  nothing else is.
+- `parse` takes only what `write` writes, so one folder has one text. Each refusal
+  names its line.
+
+**The store** (`src/store.rs`) is a `Store` over the open store folder, with `files/`,
+`lists/` and the limit. `open` makes the two folders (`0700`), removes every name in
+them that is not 64 lower hex digits, and counts what is held: the sum of the sizes of
+the files in both. Each file is `0600`.
+
+**A save:**
+
+- The walk holds no recursion and no descriptor for each level. Each folder and file is
+  opened beneath the folder's descriptor by its whole path with `openat2` and
+  `RESOLVE_BENEATH | RESOLVE_NO_SYMLINKS | RESOLVE_NO_MAGICLINKS`. A path over 4,095
+  bytes fails the save `store_failed`, with its first 80 bytes.
+- A file its owner cannot read gets the read bit for the open and its own mode back at
+  once. A folder its owner cannot read or search gets those bits until all beneath it
+  has been read, since each open beneath passes through it.
+- Each file is read whole and its SHA taken. A content held under that SHA with that
+  size is not written again. A file of a size that no held content has is new, and is
+  copied while it is read. A file of a held size is read first, and read again where it
+  proves new.
+- The copies are synced by one `syncfs`, on a descriptor opened before the first write,
+  then renamed to their SHAs, and `files/` is synced. Then the list, where it is not
+  there: its copy, `fsync`, rename. Then `lists/` is synced.
+- Before each write it counts: what is held and new over `limit`, or the drive's free
+  bytes less the new under 2 GiB (`DRIVE_LEFT`), is `store_full`. So is a list over
+  256 MiB, and `ENOSPC` or `EDQUOT` from the store. A file's size counts, holes
+  included.
+- On any failure what the save made goes, the list first.
+
+**A lay** reads the list, checks its bytes against its SHA and parses it, then makes
+each entry beneath the folder, which is empty, with `O_EXCL`. Each content is checked
+while it is copied. The folders get their modes and times last, the deepest first.
+
+**A block of 4,096 bytes that is all zero is left as a hole**, in the store's copy and
+in the folder.
+
+**`tidy`** removes each list that is neither kept nor saved or laid since `open`, syncs
+`lists/`, then removes each content that no list left names. Where a list that stays
+does not read, parse or have its SHA, it removes nothing.
+
+**A failure** is one of `store_full`, `store_failed`, `list_missing`, `list_damaged`,
+`folder_full` and `time_out`, with a detail in printable ASCII of at most 300 bytes. The
+deadline is read between entries and between the blocks of a file.
+
+| Claim | Instrument | Perturbation |
+| --- | --- | --- |
+| One folder has one text | plain tests of each spelling refused, and 100,000 damaged texts | a judgment of `parse` dropped |
+| A folder saved and laid is the same folder | a made-up folder of odd names, modes, times and kinds | a shut folder not opened up, a time not set |
+| A change that keeps size and time is saved | a plain test | a content taken by size and time |
+| A save cut short leaves the earlier list whole | the test binary killed at each step of a save | the list written before the contents have their names |
+| A failed save leaves what was held | plain tests of each `store_full` and `time_out` | the taking back dropped |
+| A damaged list or content is not laid | a flipped byte in each | a SHA's check dropped |
+| Nothing is removed beside a damaged list | a plain test | the damaged list passed over |
+
+No instrument shows what a loss of power would: the syncs are held by review.

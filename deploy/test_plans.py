@@ -1458,7 +1458,7 @@ elif name == 'sudo':
         # **Root's look for a folder of ours** (label_selinux), a path of the
         # box's own: answered by FIXTURE_SELINUX_STANDS, never by the box.
         sys.exit(0 if rest[-1] in os.environ.get('FIXTURE_SELINUX_STANDS', '').split(':') else 1)
-    elif op == 'tail' or (op == 'test' and not identity):
+    elif op in ('head', 'tail') or (op == 'test' and not identity):
         # A look made as root, or the state log read as the member: run on
         # the scratch file.
         file = pathlib.Path(mapped(rest[-1]))
@@ -1799,6 +1799,10 @@ class PlanTests(unittest.TestCase):
         self.root = Path(self.scratch.name)
         self.repo = self.root / "repo"
         shutil.copytree(DEPLOY, self.repo / "deploy")
+        # update-stack.sh reads the versions of a save point out of it.
+        points = "crates/weaver-admin/src/save_points.rs"
+        (self.repo / points).parent.mkdir(parents=True)
+        shutil.copy(DEPLOY.parent / points, self.repo / points)
         # The loop runner's files, which the stack's scripts lay
         # (deploy/loop-grant.sh), as the repository holds them.
         (self.repo / "loop-runner").mkdir()
@@ -8669,6 +8673,92 @@ esac
                     self.assertNotEqual(result.returncode, 0, result.stdout)
                     self.assertIn(f"the verify load answered {answer}, not the idle state", result.stderr)
                     self.assertNotIn("the box is at", result.stdout)
+
+    def save_points_fixture(self, *versions, show_fails=False, restores=True):
+        """An agent whose manifest names one save point of each version, and an
+        admin whose unload after a load takes one of version 3."""
+        territory = self.existing_territory.resolve()
+        (territory / "agent.toml").write_text('[state-store]\nengine = "sqlite"\n' + SAMPLING)
+        (self.root / "installed").mkdir(exist_ok=True)
+        points = territory / "save-points"
+        for old in points.iterdir(): old.unlink()
+        names = [f"20261230T00000{at}Z-{format(at, 'x') * 64}.save-point" for at in range(len(versions) + 1)]
+        for name, version in zip(names, (*versions, 3)):
+            (points / name).write_text(json.dumps({"weaver-save-point": version}) + "\n{}\nimage")
+        line = lambda name: json.dumps({"ordinal": 1, "name": name})
+        manifest = points / "save-points.manifest"
+        if versions: manifest.write_text("".join(line(name) + "\n" for name in names[:-1]))
+        loaded, asked = self.root / "admin-loaded", self.root / "restored"
+        for left in (loaded, asked): left.unlink(missing_ok=True)
+        admin = self.root / "fixture-admin"
+        shown = '{"kind":"refused"}' if show_fails else '{"kind":"state","state":"idle","constituents":[4242]}'
+        named = ('{"kind":"restore_named","save_point":"x","name":"y"}' if restores
+                 else '{"kind":"refused","reason":"config_invalid"}')
+        admin.write_text(f"""#!/bin/sh
+case "$1" in
+  validate) echo '{{"kind":"validated"}}' ;;
+  unload) if [ -e '{loaded}' ]; then rm '{loaded}'; echo '{line(names[-1])}' >>'{manifest}'; fi
+          echo '{{"kind":"state","state":"unloaded"}}' ;;
+  load) touch '{loaded}'; echo '{{"kind":"state","state":"idle"}}' ;;
+  show) if [ -e '{loaded}' ]; then echo '{shown}'; else echo '{{"kind":"state","state":"unloaded"}}'; fi ;;
+  restore) cat >>'{asked}'; echo '{named}' ;;
+  *) exit 2 ;;
+esac
+""")
+        admin.chmod(0o755)
+        self.log.unlink(missing_ok=True)
+        shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+        self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_ADMIN=str(admin))
+        return names, asked, self.run_script("update-stack.sh", "--install")
+
+    def test_a_rollback_names_the_save_point_from_before_the_update(self):
+        """**An agent is left with a save point the build put back reads** (the
+        planning seat's word of 2026-12-30): the verify's unload takes one of
+        the new version, and the admin that took it names the earlier one again
+        before any file goes back. Perturbations: drop the naming, and nothing
+        is asked; name it after the files, and the order fails."""
+        names, asked, result = self.save_points_fixture(2, 2, show_fails=True)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(asked.read_text(), json.dumps({"save_point": names[1]}, separators=(",", ":")) + "\n")
+        said = result.stderr
+        self.assertIn(f"existing goes back to its save point {names[1]}", said)
+        self.assertLess(said.index("goes back to its save point"), said.index("rolling the binaries back"))
+        self.assertNotIn("RESTORE INCOMPLETE", said)
+
+    def test_a_save_point_that_is_not_named_back_is_said(self):
+        """Admin refused the name, or the agent had none before: the run says
+        so and puts the files back all the same. Perturbation: take any answer
+        for a naming, and the refused one is not said."""
+        for versions, had in (((2,), f"20261230T000000Z-{'0' * 64}.save-point"), ((), "none")):
+            with self.subTest(versions=versions):
+                _, asked, result = self.save_points_fixture(*versions, show_fails=True, restores=False)
+                self.assertIn("FAILED: the latest save point of existing is one of this run", result.stderr)
+                self.assertIn(f"It had {had}", result.stderr)
+                self.assertIn("rolling the binaries back", result.stderr)
+                self.assertIn("RESTORE INCOMPLETE", result.stderr)
+
+    def test_a_save_point_the_build_put_back_reads_is_left(self):
+        """The version did not change, or the install stood: no save point is
+        named again. Perturbation: compare the names alone, and one is."""
+        for versions, fails in (((2, 3), True), ((2,), False)):
+            with self.subTest(versions=versions, fails=fails):
+                _, asked, result = self.save_points_fixture(*versions, show_fails=fails)
+                self.assertFalse(asked.exists())
+                self.assertEqual(result.returncode == 0, not fails, result.stderr)
+
+    def test_a_save_point_of_a_later_build_stops_the_install_before_any_file(self):
+        """**Going back to an earlier build is refused before anything moves**
+        where an agent's latest save point is of a version this tree does not
+        read. Perturbation: drop the look, and the install goes on."""
+        names, _, result = self.save_points_fixture(2, 4)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn(f"existing: its latest save point {names[1]} is of version 4, and the build this installs reads only 3 2", result.stderr)
+        self.assertNotIn("rolling the binaries back", result.stderr)
+        self.assertNotIn("installed worker", result.stdout)
+        (self.repo / "crates/weaver-admin/src/save_points.rs").unlink()
+        _, _, result = self.save_points_fixture(2)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("the versions of a save point this tree reads are not found", result.stderr)
 
     def test_an_agent_with_tools_reconciles_as_validated(self):
         """**update-stack.sh takes a validate that carries the tools' text**

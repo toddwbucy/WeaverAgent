@@ -668,9 +668,10 @@ def closed(events, reply):
 
 # The save points.
 
-# The version of the file that this reads (crates/weaver-state/src/save_point.rs): one
+# The versions of the file that this reads (crates/weaver-state/src/save_point.rs): one
 # line of JSON that is the stamp, one that holds the check, and the image of the store.
-SAVE_POINT_VERSION = 2
+# Version 3 names the agent's files in its stamp, which this does not read.
+SAVE_POINT_VERSIONS = (2, 3)
 
 COLUMNS = {"notes": ("id", "note", "turn", "at", "origin"),
            "working": ("place", "name", "value", "amount", "turn", "at", "origin")}
@@ -684,8 +685,8 @@ def image_of(path):
         raise ValueError("it has no stamp line and check line")
     stamp, check, image = parts
     held, sum_ = json.loads(stamp), json.loads(check)
-    if not isinstance(held, dict) or held.get("weaver-save-point") != SAVE_POINT_VERSION:
-        raise ValueError("it is not a save point of version %d" % SAVE_POINT_VERSION)
+    if not isinstance(held, dict) or held.get("weaver-save-point") not in SAVE_POINT_VERSIONS:
+        raise ValueError("it is not a save point of version %d or %d" % SAVE_POINT_VERSIONS)
     if held.get("image") != len(image):
         raise ValueError("its image is not as long as its stamp says")
     if sum_ != {"check": hashlib.sha256(stamp + b"\n" + image).hexdigest()}:

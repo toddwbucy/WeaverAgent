@@ -3175,6 +3175,7 @@ fn report() -> weaver_types::SavePointReport {
         event_run: weaver_types::RunId("r-1".into()),
         position: 7,
         entries: None,
+        files: None,
     }
 }
 
@@ -3915,6 +3916,7 @@ fn a_clean_unload_whose_save_point_did_not_publish_stops() {
             sequence: 5,
             turn: 1,
             schema: String::new(),
+            files: None,
             wall_ns: 0,
         },
         position: None,

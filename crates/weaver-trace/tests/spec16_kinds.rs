@@ -84,6 +84,7 @@ fn elections() -> Payload {
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
         changes: None,
+        files: None,
     }))
 }
 

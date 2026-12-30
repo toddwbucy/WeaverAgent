@@ -1771,7 +1771,7 @@ point's bytes are judged here**, before any process exists, under this crate's c
 through the descriptor it opens and never by path: the entry judgment of section 9 (a
 regular file, not a link, root's, mode 0640, grouped to the access group (judged by
 name, section 9), carrying no access-control entry beyond its mode), a stamp line
-of the format's eight members, a check over the bytes that holds, a digest equal to the
+of exactly its version's members, a check over the bytes that holds, a digest equal to the
 manifest's and a published name computable from the stamp per `weaver-state-Spec`
 section 3, and any of these failing refuses `ConfigInvalid` naming the save point, so a
 damaged save point never reaches the member and the operator names another. **The judgment is the member's format rule read twice, and held equal by one corpus**:
@@ -4559,7 +4559,10 @@ last taken and never a recovered older file the listing happened to yield later.
 save point the `restore` verb names that no line names enters with the next, highest
 ordinal**, as section 4 says, so every later load continues from it until a newer save
 point is published: that is intended, a restore meaning "continue from here" (the
-operator's ruling of 2026-10-08 on #99). **Each publication appends one
+operator's ruling of 2026-10-08 on #99). **`files` comes from the stamp of the file
+this crate read and never from the report.** Where a report names another list than that
+stamp, the publication refuses `BoundaryUnverified` before any line is written, the file
+left in the room. **Each publication appends one
 line to the manifest**, `save-points.manifest` in the territory's `save-points/`, a file
 this crate creates root-owned and mode `0644` and opens for reading and appending, never
 rewriting a line, a manifest whose creation does not finish (its owner, its mode, the
@@ -4567,7 +4570,10 @@ directory's sync, its judgment or its first line failing) unlinked again with th
 directory synced, so the next publication creates it afresh rather than meeting a file
 every later publication would refuse (#99, W1), a torn tail alone truncated as below: one JSON object per line carrying `ordinal`, a monotonic integer minted under the
 lock as one past the highest line standing; `digest`; `name`, the published name;
-`stamp`, the run, sequence, turn and schema digest the stamp line carries; `taken`, its
+`stamp`, the run, sequence, turn and schema digest the stamp line carries; `files`, the
+SHA-256 of the list of the agent's files that the stamp names, its format in
+`weaver-shell-con-amendment` section 4, absent where it names none and on a line written
+before the member existed; `taken`, its
 wall clock; `position`, the trace position of the `save_point` event that named it, the
 event's own run and sequence as the coordinator loop reported them in its `Left` or
 `SavePointTaken` answer beside the position the save point covers, the two runs

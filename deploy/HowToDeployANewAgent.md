@@ -928,15 +928,15 @@ sudo /opt/weaver/bin/weaver-admin force-unload <name> # stop the work at once, s
 **The save points and the manifest.** Every unload takes a save point at the leave and
 `save-point` takes one on demand; admin publishes each into `<territory>/save-points/`
 under a name computed from its own bytes, `<YYYYMMDDTHHMMSSZ>-<digest>.save-point`,
-root:weaver-<name>-admin 0640, and names it on one line of `save-points.manifest`
-there, root 0644: the ordinal, the digest, the position it covers, where the trace
-names it, and how it arrived. You read both through the access group and write
-neither. The next load restores the latest line of the manifest, the highest ordinal;
-where its file is gone or does not digest to its line, the load refuses rather than
-restore an older one, and `restore` names another. A file the manifest does not name is not loadable. To start
-from another state, put the file in the directory as root, root:weaver-<name>-admin
-0640, its name the one its bytes compute, since `restore` refuses any other owner, group
-or mode:
+root:weaver-<name>-admin 0640, and names it on one line of `save-points.manifest` there,
+root 0644: the ordinal, the digest, the position it covers, where the trace names it,
+how it arrived, and `files`, the list of the agent's files, where it names one. You read
+both through the access group and write neither. The next load restores the latest line
+of the manifest, the highest ordinal; where its file is gone or does not digest to its
+line, the load refuses rather than restore an older one, and `restore` names another. A
+file the manifest does not name is not loadable. To start from another state, put the
+file in the directory as root, root:weaver-<name>-admin 0640, its name the one its bytes
+compute, since `restore` refuses any other owner, group or mode:
 
 ```sh
 sudo install -o root -g weaver-<name>-admin -m 0640 <file> <territory>/save-points/<save point name>
@@ -947,6 +947,17 @@ it the manifest's latest, then `load`. A save point the manifest already names i
 restored the same way, without the install. The manifest is root's; the one way a file enters it is the `restore`
 verb, and removing the manifest makes every published save point unloadable until a
 restore names one again.
+
+**Going back to an earlier build of the stack.** The first line of a save point says
+which version of the format it is, as `"weaver-save-point"`. An earlier build refuses to
+load an agent whose latest save point is of a version it does not know. So after the
+first save by a build that writes a new version, going back means going back to a save
+point from before the update, and what the agent did since then is not in it. Unload the
+agent, name that save point with `restore` while the new build still stands, then put the
+earlier build back. `update-stack.sh` refuses, before it moves a file, to install a build
+that does not read an agent's latest save point. Where its own verify fails, it names the
+save point from before the update by itself. A build from before 2026-12-30 has no such
+look: it meets the save point at the load of its verify, and puts back what stood.
 
 **`restore` reads one line, `{"save_point":"<name>"}`**, the name the published file
 carries or its digest, at most 255 bytes, within 30 seconds (`weaver-admin-Spec` section

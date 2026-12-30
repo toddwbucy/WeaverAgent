@@ -330,6 +330,7 @@ fn a_refused_turn_closes_once_and_names_the_refusal() {
                 runner: None,
                 shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -509,6 +510,7 @@ fn a_refused_ask_reaches_the_record() {
                 runner: None,
                 shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -657,6 +659,7 @@ fn the_elision_event_carries_the_span_the_loop_named() {
                 runner: None,
                 shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -835,6 +838,7 @@ fn a_turn_authors_the_whole_bracket() {
                 runner: None,
                 shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -1093,6 +1097,7 @@ fn a_fault_emission_lands_inside_the_bracket_before_the_close() {
                 runner: None,
                 shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -1378,6 +1383,7 @@ fn tool_rounds(scale: Option<f32>) {
                 runner: None,
                 shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -2179,6 +2185,7 @@ fn a_judged_call_by(
                 runner: None,
                 shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -2386,6 +2393,7 @@ fn each_field_intermediate_authors_its_event() {
                 runner: None,
                 shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -2740,6 +2748,7 @@ fn dial_mid_stream_ending(
                 runner: None,
                 shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -3279,6 +3288,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
                 runner: None,
                 shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -4854,6 +4864,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
                 runner: None,
                 shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -5126,6 +5137,7 @@ fn stop_dialed_mid_stream(latched: bool) {
                 runner: None,
                 shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -5642,6 +5654,7 @@ fn loaded_recorder() -> (crate::record::Record, Author) {
                 runner: None,
                 shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -6120,6 +6133,7 @@ fn an_unrecovered_call_is_authored_at_the_answer_and_handed_to_the_loop() {
                 runner: None,
                 shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -6396,6 +6410,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
                 runner: None,
                 shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -6641,6 +6656,7 @@ fn a_re_fed_unrecovered_call_is_authored_at_the_answer() {
                 runner: None,
                 shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
