@@ -14,6 +14,8 @@ import errno
 import fcntl
 import fnmatch
 import hashlib
+import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -31,6 +33,7 @@ import tempfile
 import termios
 import threading
 import time
+import types
 import unittest
 import unittest.mock
 
@@ -16788,6 +16791,225 @@ class RunnerTreeTests(unittest.TestCase):
         self.assertIn("runner_tree.py install PREFIX TAR TAR_SHA256 MANIFEST MANIFEST_SHA256", ran.stderr)
 
 
+class SelinuxRecordTests(unittest.TestCase):
+    """**deploy/selinux-record.py** (`weaver-admin-Spec` section 12.7), against
+    stand-ins for every tool it calls: an audit log in a file, which
+    `auditctl -m` writes to and `ausearch` prints. The records are a real
+    machine's, of 2026-12-29."""
+
+    AVC = ('type=AVC msg=audit(1798586753.294:2060): avc:  denied  { write } for  pid=2909 comm="weaver-admin" '
+           'name="run" dev="tmpfs" ino=56 scontext=system_u:system_r:weaver_admin_t:s0 '
+           "tcontext=system_u:object_r:var_run_t:s0 tclass=dir permissive=1")
+    REFUSED = ('type=AVC msg=audit(1798586902.842:6375): avc:  denied  { nnp_transition } for  pid=8423 '
+               'comm="weaver-admin" scontext=system_u:system_r:weaver_admin_t:s0 '
+               "tcontext=system_u:system_r:weaver_state_t:s0 tclass=process2 permissive=0")
+    ERR = ("type=SELINUX_ERR msg=audit(1798586902.842:6376): op=security_bounded_transition seresult=denied "
+           "oldcontext=system_u:system_r:weaver_admin_t:s0 newcontext=system_u:system_r:weaver_state_t:s0")
+    OTHERS = ('type=AVC msg=audit(1798586753.300:2061): avc:  denied  { read } for  pid=1 comm="systemd" '
+              "scontext=system_u:system_r:init_t:s0 tcontext=system_u:object_r:etc_t:s0 tclass=file permissive=0")
+
+    def setUp(self):
+        made = tempfile.TemporaryDirectory(prefix="weaver-selinux-record-test-")
+        self.addCleanup(made.cleanup)
+        self.at = Path(made.name)
+        spec = importlib.util.spec_from_file_location("weaver_selinux_record", DEPLOY / "selinux-record.py")
+        self.record = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.record)
+        self.log, self.calls = self.at / "audit.log", self.at / "calls"
+        (self.at / "lost").write_text("0")
+        self.log.write_text(self.OTHERS + "\n")
+        self.calls.write_text("")
+        tools = {
+            "semodule": 'case $1 in -l) /bin/cat "$AT/modules" ;; -DB) [ ! -e "$AT/no-db" ] || { echo "no policy" >&2; exit 1; } ;; esac',
+            "auditctl": 'case $1 in -s) echo "enabled 1"; echo "lost $(/bin/cat "$AT/lost")" ;; '
+                        '-m) [ -e "$AT/no-log" ] || echo "type=USER msg=audit(1.1:1): pid=1 uid=0 msg=\'text=$2 exe=x\'" >> "$AT/audit.log" ;; esac',
+            "ausearch": '/bin/cat "$AT/audit.log"',
+            "restorecon": '/bin/cat "$AT/wrong-labels" 2>/dev/null || true',
+            "rpm": "echo selinux-policy-45.24-1.fc45.noarch",
+        }
+        bin_dir = self.at / "bin"
+        bin_dir.mkdir()
+        for name, body in tools.items():
+            (bin_dir / name).write_text(f'#!/bin/sh\necho "{name} $*" >> "$AT/calls"\n{body}\n')
+            (bin_dir / name).chmod(0o755)
+        (bin_dir / "bash").symlink_to(shutil.which("bash", path=BOX_PATH))
+        (self.at / "modules").write_text("abrt\nweaver\n")
+        (self.at / "enforce").write_text("1")
+        self.state = self.at / "state.json"
+        r = self.record
+        for patch in (unittest.mock.patch.dict(os.environ, {"PATH": str(bin_dir), "AT": str(self.at)}),
+                      unittest.mock.patch.object(r.os, "geteuid", lambda: 0),
+                      unittest.mock.patch.multiple(r, SELINUX=self.at / "enforce", STATE=self.state, MARK_WAIT_S=0.3,
+                                          PROC=self.at / "proc", CONFIG_ROOTS=self.at / "roots")):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def ask(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = self.record.main(list(argv))
+        return code, out.getvalue() + err.getvalue()
+
+    def write(self, *lines):
+        with open(self.log, "a") as f:
+            f.write("".join(line + "\n" for line in lines))
+
+    def rules(self):
+        return [c for c in self.calls.read_text().splitlines() if c in ("semodule -DB", "semodule -B")]
+
+    def test_a_record_holds_what_lies_between_its_marks(self):
+        """**One line for each kind that touches a type of ours, and the real
+        refusals counted.** What came before `start` and what touches no type
+        of ours stays out of the list. Perturbations: read from the log's
+        beginning, or count no refusal as real."""
+        self.write(self.AVC.replace("{ write }", "{ unlink }"))
+        self.assertEqual(self.ask("start")[0], 0)
+        self.write(self.AVC, self.AVC.replace("{ write }", "{ write add_name }"), self.OTHERS, self.REFUSED, self.ERR)
+        code, said = self.ask("stop", str(self.at / "run-1"))
+        self.assertEqual(code, 0, said)
+        self.assertIn("5 records, 3 kinds of ours, 1 of ours really refused", said)
+        self.assertEqual((self.at / "run-1" / "records.raw").read_text().splitlines(),
+                         [self.AVC, self.AVC.replace("{ write }", "{ write add_name }"), self.OTHERS, self.REFUSED,
+                          self.ERR])
+        listed = [l for l in (self.at / "run-1" / "list.txt").read_text().splitlines() if not l.startswith("#")]
+        self.assertEqual([l.split() for l in listed[:2]],
+                         [["weaver_admin_t", "var_run_t", "dir", "add_name:1", "write:2", "[weaver-admin]"],
+                          ["weaver_admin_t", "weaver_state_t", "process2", "nnp_transition:1", "[weaver-admin]"]])
+        self.assertEqual(listed[2:], [f"other: {self.ERR}"])
+        self.assertEqual(self.rules(), ["semodule -DB", "semodule -B"])
+        self.assertFalse(self.state.exists())
+
+    def test_a_record_that_is_not_whole_says_so(self):
+        """**A first mark that is gone, and records the kernel lost, each make
+        the list say that it is not whole**, and the machine gets its rules
+        back. Perturbations: drop either look."""
+        for case, words in (("turned", "the first mark is no longer in the audit log"), ("lost", "the kernel lost 7 records")):
+            with self.subTest(case):
+                self.assertEqual(self.ask("start")[0], 0)
+                if case == "turned":
+                    self.log.write_text(self.AVC + "\n")
+                else:
+                    (self.at / "lost").write_text("7")
+                code, said = self.ask("stop", str(self.at / f"run-{case}"))
+                self.assertEqual(code, 1, said)
+                self.assertIn(f"NOT WHOLE: {words}", said)
+                self.assertIn(f"# NOT WHOLE: {words}", (self.at / f"run-{case}" / "list.txt").read_text())
+                self.assertEqual(self.rules()[-1], "semodule -B")
+                self.assertFalse(self.state.exists())
+
+    def test_a_start_that_cannot_record_changes_nothing(self):
+        """**A stopped audit log, a missing module, SELinux off, an account
+        other than root and an open record each refuse before the policy is
+        touched**, and a policy that does not load is put back. Perturbation:
+        start without looking for the mark."""
+        def refuses(words):
+            code, said = self.ask("start")
+            self.assertEqual((code, self.rules()), (2, []), said)
+            self.assertIn(words, said)
+
+        (self.at / "no-log").touch()
+        refuses("a mark written into the audit log is not found there")
+        self.assertFalse(self.state.exists())
+        (self.at / "no-log").unlink()
+        (self.at / "modules").write_text("weaverbird\n")
+        refuses("the SELinux module weaver is not loaded here")
+        (self.at / "modules").write_text("weaver\n")
+        with unittest.mock.patch.object(self.record, "SELINUX", self.at / "none"):
+            refuses("SELinux is off here")
+        with unittest.mock.patch.object(self.record.os, "geteuid", lambda: 1000):
+            refuses("runs as root")
+        self.state.write_text("{}")
+        refuses("a record is open already")
+        self.state.unlink()
+        (self.at / "no-db").touch()
+        code, said = self.ask("start")
+        self.assertEqual((code, self.rules()), (2, ["semodule -DB", "semodule -B"]), said)
+        self.assertIn("no policy", said)
+        self.assertFalse(self.state.exists())
+
+    def test_a_stop_always_gives_the_machine_its_rules_back(self):
+        """**With no open record, as after a reboot, and with our module gone,
+        `stop` still turns the policy's rules on again.** A folder that stands
+        is never written into, and the record stays open. Perturbation: refuse
+        before `semodule -B`."""
+        code, said = self.ask("stop", str(self.at / "a"))
+        self.assertEqual((code, self.rules()), (2, ["semodule -B"]), said)
+        self.assertIn("no record is open", said)
+        self.assertFalse((self.at / "a").exists())
+        self.assertEqual(self.ask("start")[0], 0)
+        (self.at / "b").mkdir()
+        code, said = self.ask("stop", str(self.at / "b"))
+        self.assertEqual((code, self.rules()[-1], list((self.at / "b").iterdir())), (2, "semodule -DB", []), said)
+        self.assertTrue(self.state.exists())
+        (self.at / "modules").write_text("abrt\n")
+        (self.at / "no-log").touch()
+        code, said = self.ask("stop", str(self.at / "c"))
+        self.assertEqual((code, self.rules()[-1]), (1, "semodule -B"), said)
+        self.assertIn("NOT WHOLE: a mark written into the audit log is not found there", said)
+
+    def process(self, pid, program, uid, domain):
+        at = self.at / "proc" / str(pid)
+        (at / "attr").mkdir(parents=True)
+        (at / "exe").symlink_to(program)
+        (at / "status").write_text(f"Name:\tx\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n")
+        (at / "attr" / "current").write_text(f"system_u:system_r:{domain}:s0\0")
+
+    def test_a_process_in_its_parents_domain_is_found(self):
+        """**Every process of ours is in its own domain, and an empty look is no
+        pass.** The model's program in the worker's domain is what a start
+        falls back to; the loop is the machine's own Python under the agent's
+        account. Perturbations: take any domain of ours for a program, or
+        leave an agent's other programs out."""
+        (self.at / "roots" / "a").mkdir(parents=True)
+        accounts = [types.SimpleNamespace(pw_name=n, pw_uid=u) for n, u in
+                    (("weaver-a", 901), ("weaver-a-state", 902), ("weaver-ab", 903), ("root", 0), ("weaver-admin", 904))]
+        good = [(10, "/opt/weaver/bin/worker", 901, "weaver_agent_t"), (11, "/opt/weaver/bin/weaver-spu", 901, "weaver_spu_t"),
+                (12, "/opt/weaver/bin/weaver-state (deleted)", 902, "weaver_state_t"),
+                (13, "/usr/bin/python3.15", 901, "weaver_loop_t"), (14, "/usr/bin/bash", 0, "unconfined_t"),
+                (15, "/opt/weaver/bin/weaver-admin-service", 904, "weaver_service_t"),
+                (16, "/opt/weaver-web/bin/admin-con", 905, "weaver_pairing_t"), (17, "/usr/bin/x", 903, "unconfined_t")]
+        with unittest.mock.patch.object(self.record.pwd, "getpwall", lambda: accounts):
+            (self.at / "proc").mkdir()
+            code, said = self.ask("check", "a")
+            self.assertEqual(code, 2, said)
+            self.assertIn("the agent a is not loaded here", said)
+            for row in good:
+                self.process(*row)
+            code, said = self.ask("check", "a")
+            self.assertEqual(code, 0, said)
+            self.assertIn("6 processes looked at, 0 in the wrong domain. 0 names", said)
+            self.process(20, "/opt/weaver/bin/weaver-spu", 901, "weaver_agent_t")
+            self.process(21, "/usr/bin/python3.15", 901, "weaver_agent_t")
+            self.process(22, "/usr/bin/sudo", 0, "weaver_service_t")
+            code, said = self.ask("check")
+            self.assertEqual(code, 1, said)
+            wrong = [l.split()[1] for l in said.splitlines() if l.startswith("WRONG")]
+            self.assertEqual(wrong, ["20", "21", "22"], said)
+        self.assertEqual(self.rules(), [])
+
+    def test_a_wrong_label_is_found_and_not_changed(self):
+        """**`check` asks restorecon and lets it change nothing.**
+        Perturbation: drop `-n`, or the count of its lines."""
+        (self.at / "proc").mkdir()
+        (self.at / "wrong-labels").write_text("Would relabel /opt/weaver/bin/worker from a to b\n")
+        with unittest.mock.patch.object(self.record, "labelled_paths", lambda: ["/opt/weaver/bin"]):
+            code, said = self.ask("check")
+        self.assertEqual(code, 1, said)
+        self.assertIn("1 names in our folders with a wrong label", said)
+        self.assertIn("restorecon -R -n -v -- /opt/weaver/bin", self.calls.read_text())
+
+    def test_the_programs_are_those_the_module_labels(self):
+        """**The table of programs is weaver.fc's**, which a machine does not
+        carry, and every domain in it is the module's. Perturbation: drop a
+        program from the table."""
+        labelled = {p: t.removesuffix("_exec_t") + "_t" for p, t in SelinuxModuleTests.fc() if t.endswith("_exec_t")}
+        self.assertEqual({p: d[0] for p, d in self.record.PROGRAMS.items()}, labelled)
+        used = {d for ds in self.record.PROGRAMS.values() for d in ds} | set(self.record.BENEATH)
+        declared = set(re.findall(r"^permissive (\w+);", SelinuxModuleTests.te(), re.M))
+        self.assertEqual(declared - used, {"weaver_sudo_t"})
+        self.assertLessEqual(used, declared)
+
+
 class SelinuxModuleTests(unittest.TestCase):
     """**The agent's SELinux module** (`weaver-admin-Spec` section 12):
     deploy/selinux/, deploy/selinux.sh and the scripts that call it. No case
@@ -16904,6 +17126,37 @@ class SelinuxModuleTests(unittest.TestCase):
             self.assertTrue(any(re.fullmatch(p, path) or re.fullmatch(p, path + "/x")
                                 or p.replace("\\.", ".").startswith(path + "/") for p in patterns if p != apart[0]),
                             f"{path} is labelled by no line of weaver.fc")
+
+    def test_every_start_that_the_code_names_has_its_rule(self):
+        """**Each start of `weaver-admin-Spec` section 12.3 has its rule in the
+        module, and the module lets nothing else start so**: every
+        `Domain::<child>` that a program's source names, from the domain that
+        program runs in, is one `weaver_start` or the loop's pair of rules, and
+        every such rule is a start that the code names. The worker's start of
+        the launcher stays in its domain and needs none. Perturbation: drop
+        the runner's `weaver_start`, or add one that no program names."""
+        crates = DEPLOY.parent / "crates"
+        kinds = dict(re.findall(r'Domain::(\w+) => "(\w+)"', (crates / "weaver-types/src/domain.rs").read_text()))
+        named = set()
+        for crate, parent in (("weaver-admin", "weaver_admin_t"), ("weaver-coordinator", "weaver_agent_t"),
+                              ("weaver-gate", "weaver_gate_t"), ("weaver-runner", "weaver_runner_t"),
+                              ("weaver-state", "weaver_state_t"), ("weaver-spu", "weaver_spu_t")):
+            for source in (crates / crate / "src").rglob("*.rs"):
+                text = source.read_text()
+                # The runner has a `Domain` of its own, which is Landlock's.
+                if "tests" in source.name or "tests" in source.parts or "weaver_types::domain" not in text:
+                    continue
+                named |= {(parent, kinds[k]) for k in re.findall(r"\bDomain::([A-Z]\w+)", text)}
+        self.assertIn(("weaver_agent_t", "weaver_agent_t"), named)
+        named.remove(("weaver_agent_t", "weaver_agent_t"))
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        started = {(m[1], m[2]) for r in rules if (m := re.match(r"weaver_start\((\w+), \w+, (\w+)\)$", r))}
+        first = {(m[1], m[2]) for r in rules if (m := re.match(r"allow (\w+) (\w+):process transition;$", r))}
+        second = {(m[1], m[2]) for r in rules
+                  if (m := re.match(r"allow (\w+) (\w+):process2 \{ nnp_transition nosuid_transition \};$", r))}
+        self.assertEqual(first, second)
+        self.assertEqual(started | first, named)
+        self.assertGreaterEqual(len(named), 8, named)
 
     def test_a_load_runs_nothing_where_selinux_is_off_and_labels_what_stands_where_on(self):
         """**Off means no semodule and no restorecon; on means the module

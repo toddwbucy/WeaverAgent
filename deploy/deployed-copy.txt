@@ -10,6 +10,7 @@ account-drop.sh
 retired-python.sh
 admin-service.sh
 selinux.sh
+selinux-record.py
 agent_tuple.py
 turn.py
 install-carry.sh

@@ -7129,3 +7129,33 @@ Where it is on and `semodule` or `restorecon` is missing, an install, an update 
 program of ours that still ran, a connector among them, would be left with no valid
 domain, and Fedora's enforced policy then blocks it. The next install loads its own
 module over the one that stands.
+
+### 12.7 What a machine is asked
+
+**`deploy/selinux-record.py` asks a machine two questions**, as root, for a trial and
+never in normal use. It stands in the deployed copy. No program of ours runs it.
+
+| Asked | Answered by |
+| --- | --- |
+| Does each program run in its own domain, and does each name have its label? | `check`, which changes nothing |
+| What would our domains refuse? | `start`, then a use of the agent, then `stop` |
+
+`check` reads each process that runs a program of ours or belongs to an agent's account.
+A start that fell back into its parent's domain is seen there. It then asks `restorecon`,
+which changes nothing here, for each name with a label other than the module's. An agent
+named to it must be loaded, so that an empty look is no pass.
+
+**The record.** A permissive domain records each kind of refusal once, and Fedora keeps
+some out of the record altogether. `start` turns those rules of Fedora's off, which loads
+the policy anew and lets each kind be recorded again. `stop` turns them on again,
+whatever else it finds. It writes the records and a list with one line for each kind that
+touches a type of ours.
+
+**A list that is not whole says so.** `start` and `stop` each write a mark into the audit
+log. `start` refuses where the mark does not arrive, since the log is then stopped or
+full. `stop` marks its list where either mark is missing or the kernel counts lost
+records.
+
+**An audit log must go on where its disk is full.** Fedora's auditd suspends itself then
+and does not wake up. An image sets `admin_space_left_action` and `disk_full_action` in
+`/etc/audit/auditd.conf` to `rotate`, so that the oldest file goes.

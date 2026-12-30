@@ -399,6 +399,9 @@ if@@finish-copy job: nm-stop failing refuses"
  "D5 reads no weaver-admin account@@$C_@@sys_account weaver-admin
 @@@@check-parts D5: no weaver-admin account is missing"
  "pairing/admin may be admin-con's@@$C_@@owned /etc/weaver-web/pairing/admin root 700@@owned /etc/weaver-web/pairing/admin weaver-admincon 700@@check-parts E: pairing/admin that is not root's is missing"
+ "I12 reads one setting alone@@$C_@@for k in admin_space_left_action disk_full_action; do@@for k in admin_space_left_action; do@@check-parts I12: an auditd that suspends itself on a full disk"
+ "I12 reads the first line of a name@@$C_@@\"\$R\$ac\" | tail -n 1)@@\"\$R\$ac\" | head -n 1)@@check-parts I12: a later line"
+ "I12 asks for no file@@$C_@@        M+=(\"the file \$ac\")@@        :@@check-parts I12: no settings for auditd"
  "I11 reads no unit file@@$C_@@for u in weaver-admin.socket weaver-admin.service; do
     owned \"/etc/systemd/system/\$u\" root 644 file@@for u in weaver-admin.socket weaver-admin.service; do
     :@@check-parts I11: no socket unit for the weaver-admin service is missing"

@@ -584,6 +584,10 @@ PY
     printf '%s\n' '## Allows people in group wheel to run all commands' '%wheel  ALL=(ALL)       ALL' '' \
         '## Read drop-in files from /etc/sudoers.d (the # here does not mean a comment)' '#includedir /etc/sudoers.d' >"$r/etc/sudoers"
     mkdir -p "$r/etc/ssh/sshd_config.d"
+    # auditd's settings, Fedora's but for the two
+    mkdir -p "$r/etc/audit"
+    printf '%s\n' 'space_left_action = SYSLOG' 'admin_space_left = 50' 'admin_space_left_action = ROTATE' 'disk_full_action = rotate' \
+        'disk_error_action = SUSPEND' >"$r/etc/audit/auditd.conf"
     # the resolver's port 5355 off
     mkdir -p "$r/etc/systemd/resolved.conf.d"
     printf '[Resolve]\n#LLMNR=resolve\n' >"$r/etc/systemd/resolved.conf"
@@ -659,9 +663,9 @@ listing() {
 }
 
 # ---------------------------------------------------------------- check-parts
-ALL_IDS="A1 A2 A3 A4 A5 A6 A7 A8 B C1 C2 C3 C4 D1 D2 D3 D4 D5 E F1 F2 F3 F4 G1 G2 G3 G4 H1 H2 H3 H4 I1 I2 I3 I4 I5 I6 I7 I8 I9 I10 I11 2.1 2.2 2.3 2.4 2.5 2.6 2.7 2.8 2.9 2.10 2.11 2.12 2.13 2.14 2.15 2.16 2.17 2.18 2.19 2.20 2.21 2.22 2.23 2.24 2.25 "
+ALL_IDS="A1 A2 A3 A4 A5 A6 A7 A8 B C1 C2 C3 C4 D1 D2 D3 D4 D5 E F1 F2 F3 F4 G1 G2 G3 G4 H1 H2 H3 H4 I1 I2 I3 I4 I5 I6 I7 I8 I9 I10 I11 I12 2.1 2.2 2.3 2.4 2.5 2.6 2.7 2.8 2.9 2.10 2.11 2.12 2.13 2.14 2.15 2.16 2.17 2.18 2.19 2.20 2.21 2.22 2.23 2.24 2.25 "
 WAITS="B C2 C3 D4 I2 I3"
-ROOT_ONLY="H1 H2 H3 2.4 2.5 2.8 2.9 2.12 2.13 2.14 2.16 2.17 2.18 2.20 2.21 2.24 2.25"
+ROOT_ONLY="H1 H2 H3 I12 2.4 2.5 2.8 2.9 2.12 2.13 2.14 2.16 2.17 2.18 2.20 2.21 2.24 2.25"
 
 complete user
 listing "$S/w/user/root" >"$S/before-user"
@@ -1015,6 +1019,10 @@ mutate I8 "the address lines' unit not enabled is missing" 'sed -i "s/^weaver-ad
 mutate I8 "no tmpfiles line for the address lines' folder is missing" 'rm root/etc/tmpfiles.d/weaver-address-issue.conf' 'the file /etc/tmpfiles.d/weaver-address-issue.conf'
 mutate I8 "a tmpfiles line others may write is missing" 'chmod 0666 root/etc/tmpfiles.d/weaver-address-issue.conf' 'the file /etc/tmpfiles.d/weaver-address-issue.conf'
 mutate I8 "a tmpfiles line that differs from this one is missing" 'echo "# changed" >>root/etc/tmpfiles.d/weaver-address-issue.conf' "the same as this repository's walk/weaver-address-issue-tmpfiles.conf"
+mutate I12 "no settings for auditd is missing" 'rm root/etc/audit/auditd.conf' 'the file /etc/audit/auditd.conf'
+mutate I12 "an auditd that suspends itself near a full disk, as Fedora's does, is missing" 'sed -i "s/^admin_space_left_action = .*/admin_space_left_action = SUSPEND/" root/etc/audit/auditd.conf' 'admin_space_left_action = rotate in /etc/audit/auditd.conf, not SUSPEND'
+mutate I12 "an auditd that suspends itself on a full disk is missing" 'sed -i "s/^disk_full_action = .*/disk_full_action = SUSPEND/" root/etc/audit/auditd.conf' 'disk_full_action = rotate in /etc/audit/auditd.conf, not SUSPEND'
+mutate I12 "a later line that suspends auditd again is missing" 'echo "Disk_Full_Action=halt" >>root/etc/audit/auditd.conf' 'not halt'
 mutate I9 "no LLMNR drop-in is missing" 'rm root/etc/systemd/resolved.conf.d/50-weaver-appliance.conf' "systemd-resolved's LLMNR=no, in a drop-in, not resolve"
 mutate I9 "a later drop-in that turns LLMNR on again is missing" 'printf "[Resolve]\nLLMNR=yes\n" >root/etc/systemd/resolved.conf.d/60-other.conf' "not yes"
 mutate I9 "a drop-in in /usr that /etc does not hide, turning it on, is missing" 'mkdir -p root/usr/lib/systemd/resolved.conf.d && printf "LLMNR=resolve\n" >root/usr/lib/systemd/resolved.conf.d/90-vendor.conf' "not resolve"
