@@ -459,16 +459,18 @@ absent. No quota of a drive bounds it: shell-con counts what it holds against
 **Its passage is shell-con's mount namespace, not the territory's groups.** The
 territory is `root:weaver-<agent>-state 0710`: it gives passage to the state group
 alone. shell-con is in no group of the territory, so it cannot reach the store by its
-path. Admin's start step therefore attaches it in shell-con's own mount namespace before
-it drops to shell-con's uid (section 8). Inside that namespace the store is `/run/store`.
-**No program reaches it**: a request's domain grants nothing beneath `/run/store`.
+path. Admin's start step therefore hands it over open (section 8). **The store has no
+path in shell-con's namespace. It is descriptor 3, a detached copy of the folder, so a
+program of a call has no name to call it by.** That matters because a program runs as
+shell-con's account and Landlock judges no `chmod`: under a path, a program could put
+the store out of shape and keep the agent from loading.
 
 **What shell-con reaches of the agent's machine, and what it does not:**
 
 | Place | shell-con's reach | Why |
 | --- | --- | --- |
 | `/run/work`, its folder | read and write, never execute | the mount is `noexec`, and Landlock grants every right but execute beneath it |
-| `/run/store`, its store | shell-con's alone, and none for a request | the mount is `noexec`, and no request's domain grants anything beneath it |
+| its store, at descriptor 3 | shell-con's alone, and none for a request | the detached mount is `noexec,nosuid,nodev`, and it has no path |
 | its private `/tmp` and `/dev/shm` | read and write, never execute | tmpfs mounts of its own namespace, `noexec` |
 | the pinned interpreter's tree | read, and execute on the interpreter's one file and the ELF loader | Landlock |
 | the state member's room `state/` | none | the room is `0700` the member's; shell-con is in no group of the territory; Landlock grants nothing there |
@@ -566,13 +568,14 @@ and a request's domain what its one config needs.
    whole (section 7). The layout is `weaver-admin-Spec` section 6.1's, in R2.
 2. **The mount namespace.** Admin takes a detached copy of the store and of `shell-con/`
    in the run directory by `open_tree`, before anything is mounted over them and before
-   the unshare, since `open_tree` clones only a mount of the caller's own namespace;
-   then unshares one for shell-con, with propagation private, then:
-   1. holds the two copies, which the namespace's mounts never cover;
-   2. mounts an empty tmpfs on `/run` and makes `/run/work`, `/run/store` and
-      `/run/serve` in it, mounts the folder's tmpfs at `/run/work` as section 6 says it,
-      and attaches the store at `/run/store` and `shell-con/` at `/run/serve`, each
-      `noexec,nosuid,nodev`;
+   the unshare, since `open_tree` clones only a mount of the caller's own namespace. It
+   sets `noexec,nosuid,nodev` on the store's copy itself by `mount_setattr`, and never
+   attaches that copy. It then unshares a namespace for shell-con, with propagation
+   private, then:
+   1. holds the socket folder's copy, which the namespace's mounts never cover;
+   2. mounts an empty tmpfs on `/run` and makes `/run/work` and `/run/serve` in it,
+      mounts the folder's tmpfs at `/run/work` as section 6 says it, and attaches
+      `shell-con/` at `/run/serve`, each `noexec,nosuid,nodev`;
    3. remounts the `/run` tmpfs read-only. No host socket under `/run` is visible in the
       namespace: the system bus, the journal and the name resolver's socket among them;
    4. covers `/dev/log` with `/dev/null` where it is a socket. Where it is a link into
@@ -586,8 +589,10 @@ and a request's domain what its one config needs.
    `weaver-<agent>-shellcon`: its own uid, its own group, no supplementary group. The
    drop clears the permitted and effective sets, the inheritable set is already empty,
    and no later `exec` can raise one.
-4. **The start.** Admin starts shell-con in `serve/` with `PR_SET_NO_NEW_PRIVS` and
-   holds a pipe on its standard output (section 8.4). Its standard error is
+4. **The start.** Admin starts shell-con in `serve/` with `PR_SET_NO_NEW_PRIVS`, with
+   the store's copy at descriptor 3 and no other descriptor above 2, and holds a pipe on
+   its standard output (section 8.4). A copy, a `mount_setattr` or a hand-over that is
+   refused refuses the load `BoundaryUnverified`, and `admin.log` names the store. Its standard error is
    `shell-con.log` in the agent's territory, which admin opens and shell-con only
    appends to (`weaver-admin-Spec` section 8). The declared bounds of section 4
    reach it on its argument vector (`weaver-admin-Spec` section 6).
@@ -855,7 +860,7 @@ sides.
 | shell-con | `weaver-shell-con`, the process under `weaver-<agent>-shellcon` that answers this seam |
 | a request | one `run_python`, `write_file`, `lay` or `save`, on one connection |
 | the folder | the tmpfs at `/run/work`, in shell-con's namespace |
-| the store | `shell-con/` in the territory, `/run/store` in shell-con's namespace |
+| the store | `shell-con/` in the territory, descriptor 3 of shell-con |
 | shell-con's cgroup | the root-owned cgroup admin makes for shell-con, with leaves `serve/` and `request/` |
 | the request's cgroup | `request/`, where a `run_python` runs |
 | the clock | the caller's `timeout_ms`, the one kill clock |

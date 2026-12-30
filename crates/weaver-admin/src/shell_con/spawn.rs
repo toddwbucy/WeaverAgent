@@ -8,13 +8,19 @@
 use super::stand::{self, Readiness};
 use std::ffi::CString;
 use std::io::Read;
-use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd, RawFd};
+use std::os::fd::{AsFd, AsRawFd, BorrowedFd, FromRawFd, OwnedFd, RawFd};
 use std::path::Path;
 use std::time::{Duration, Instant};
 
 /// `open_tree`'s and `move_mount`'s flags (`linux/mount.h`).
 const OPEN_TREE_CLONE: nix::libc::c_uint = 0x1;
 const MOVE_MOUNT_F_EMPTY_PATH: nix::libc::c_uint = 0x4;
+/// The number shell-con holds its store at (contract section 8.1).
+pub(crate) const STORE_FD: RawFd = 3;
+/// `mount_setattr`'s attributes (`linux/mount.h`).
+const MOUNT_ATTR_NOSUID: u64 = 0x2;
+const MOUNT_ATTR_NODEV: u64 = 0x4;
+const MOUNT_ATTR_NOEXEC: u64 = 0x8;
 /// The `prctl` options of the credentials (`linux/prctl.h`).
 const PR_CAPBSET_DROP: nix::libc::c_int = 24;
 const PR_SET_SECUREBITS: nix::libc::c_int = 28;
@@ -88,12 +94,19 @@ pub(crate) const SECURE_BITS: nix::libc::c_int = nix::libc::SECBIT_NOROOT
 const SEALED: nix::libc::c_ulong =
     nix::libc::MS_NOEXEC | nix::libc::MS_NOSUID | nix::libc::MS_NODEV;
 
-/// **What the namespace is laid from**, opened before the fork: the
-/// shell-con's store in the territory and the socket folder in the run
-/// directory, as descriptors the child clones before anything is mounted
-/// over them, and the three tmpfs mounts' data.
+/// `struct mount_attr`.
+#[repr(C)]
+struct MountAttr {
+    attr_set: u64,
+    attr_clr: u64,
+    propagation: u64,
+    userns_fd: u64,
+}
+
+/// **What the namespace is laid from**, opened before the fork: the socket
+/// folder in the run directory, as a descriptor the child clones before
+/// anything is mounted over it, and the three tmpfs mounts' data.
 pub(crate) struct Namespace {
-    pub(crate) store: RawFd,
     pub(crate) sockets: RawFd,
     pub(crate) work: CString,
     pub(crate) tmp: CString,
@@ -102,7 +115,6 @@ pub(crate) struct Namespace {
 
 impl Namespace {
     pub(crate) fn new(
-        store: BorrowedFd<'_>,
         sockets: BorrowedFd<'_>,
         bounds: &weaver_types::ResolvedShellConBounds,
         uid: u32,
@@ -110,7 +122,6 @@ impl Namespace {
     ) -> Self {
         let work = stand::work_data(bounds.folder_bytes, bounds.folder_files, uid, gid);
         Namespace {
-            store: store.as_raw_fd(),
             sockets: sockets.as_raw_fd(),
             work: CString::new(work).expect("no NUL in digits"),
             tmp: CString::new(stand::tmpfs_data(bounds.tmp_bytes)).expect("no NUL in digits"),
@@ -191,14 +202,84 @@ unsafe fn attach(tree: RawFd, target: &std::ffi::CStr) -> std::io::Result<()> {
     Ok(())
 }
 
+/// **The store, cloned as a detached tree** that is never attached
+/// (contract section 8.1, step 2). The programs of a call run as shell-con's
+/// account and Landlock judges no `chmod`, so the store must have no name to
+/// call it by. The flags go on the detached mount itself, since a bind
+/// remount needs a path. Cloned in admin, so a refusal is said by name, and
+/// copied high, so no placement in the child lands on it.
+pub(crate) fn clone_store(store: BorrowedFd<'_>) -> Result<OwnedFd, String> {
+    // SAFETY: the descriptor is borrowed for the call.
+    let cloned = unsafe { clone_tree(store.as_raw_fd()) }
+        .map_err(|error| format!("does not clone: {error}"))?;
+    // SAFETY: the clone was just made and nothing else owns it.
+    let cloned = unsafe { OwnedFd::from_raw_fd(cloned) };
+    let attributes = MountAttr {
+        attr_set: MOUNT_ATTR_NOSUID | MOUNT_ATTR_NODEV | MOUNT_ATTR_NOEXEC,
+        attr_clr: 0,
+        propagation: 0,
+        userns_fd: 0,
+    };
+    // SAFETY: one system call on an owned descriptor, a static string and a
+    // structure whose size is given.
+    let sealed = unsafe {
+        nix::libc::syscall(
+            nix::libc::SYS_mount_setattr,
+            cloned.as_raw_fd(),
+            c"".as_ptr(),
+            nix::libc::AT_EMPTY_PATH,
+            &attributes,
+            std::mem::size_of::<MountAttr>(),
+        )
+    };
+    if sealed < 0 {
+        let error = std::io::Error::last_os_error();
+        return Err(format!("does not take noexec,nosuid,nodev: {error}"));
+    }
+    crate::start::high(cloned.as_raw_fd()).map_err(|error| format!("does not copy: {error}"))
+}
+
+/// **Descriptor 3 held until the spawn has made its own descriptors**, so
+/// the standard library's pipe, which reports a failed exec, is not at the
+/// number the child places the store on. Where 3 is taken already the copy
+/// lands above it, and 3 stays taken.
+pub(crate) fn hold_store_number(store: BorrowedFd<'_>) -> std::io::Result<OwnedFd> {
+    // SAFETY: F_DUPFD_CLOEXEC on a borrowed descriptor.
+    let raw = unsafe { nix::libc::fcntl(store.as_raw_fd(), nix::libc::F_DUPFD_CLOEXEC, STORE_FD) };
+    if raw < 0 {
+        return Err(std::io::Error::last_os_error());
+    }
+    // SAFETY: the number was just made and nothing else owns it.
+    Ok(unsafe { OwnedFd::from_raw_fd(raw) })
+}
+
+/// **The hand-over**: the store at descriptor 3, not close-on-exec. It comes
+/// after the namespace, when the child needs no other descriptor it was
+/// handed. A refusal writes one byte to `refused`, so admin can name the
+/// store: the spawn carries back an error number alone.
+///
+/// # Safety
+/// For the child between fork and exec: async-signal-safe.
+pub(crate) unsafe fn hand_store(store: RawFd, refused: RawFd) -> std::io::Result<()> {
+    let handed = crate::start::place(store, STORE_FD).and_then(|()| {
+        // SAFETY: one system call on the number just placed.
+        let cleared = unsafe { nix::libc::fcntl(STORE_FD, nix::libc::F_SETFD, 0) };
+        step(cleared, b"the store at descriptor 3").map(|_| ())
+    });
+    if handed.is_err() {
+        // SAFETY: write is async-signal-safe, on a static byte.
+        unsafe { nix::libc::write(refused, b"s".as_ptr().cast(), 1) };
+    }
+    handed
+}
+
 /// **The mount namespace** (contract section 8.1, step 2), in its order:
-/// the store and the socket folder cloned as detached trees before
-/// anything is mounted, and before the unshare, since `open_tree` clones
-/// only a mount of the caller's own namespace; the namespace unshared with
-/// propagation private; an empty tmpfs on `/run` holding `work`, `store`
-/// and `serve`; the folder in memory mounted at `/run/work`, the store
-/// attached at `/run/store` and the socket folder at `/run/serve`, each
-/// `noexec,nosuid,nodev`; `/run` remounted
+/// the socket folder cloned as a detached tree before anything is mounted,
+/// and before the unshare, since `open_tree` clones only a mount of the
+/// caller's own namespace; the namespace unshared with
+/// propagation private; an empty tmpfs on `/run` holding `work` and `serve`;
+/// the folder in memory mounted at `/run/work` and the socket folder
+/// attached at `/run/serve`, each `noexec,nosuid,nodev`; `/run` remounted
 /// read-only; `/dev/log` covered with `/dev/null` where it is a socket; and
 /// a private tmpfs on `/tmp` and on `/dev/shm` with their declared sizes.
 ///
@@ -209,7 +290,6 @@ pub(crate) unsafe fn lay_namespace(namespace: &Namespace) -> std::io::Result<()>
     // SAFETY: each call is one async-signal-safe system call on descriptors
     // and strings the caller prepared before the fork.
     unsafe {
-        let store = clone_tree(namespace.store)?;
         let serve = clone_tree(namespace.sockets)?;
         step(nix::libc::unshare(nix::libc::CLONE_NEWNS), b"unshare")?;
         step(
@@ -234,10 +314,6 @@ pub(crate) unsafe fn lay_namespace(namespace: &Namespace) -> std::io::Result<()>
         )?;
         step(nix::libc::mkdir(c"/run/work".as_ptr(), 0o755), b"/run/work")?;
         step(
-            nix::libc::mkdir(c"/run/store".as_ptr(), 0o755),
-            b"/run/store",
-        )?;
-        step(
             nix::libc::mkdir(c"/run/serve".as_ptr(), 0o755),
             b"/run/serve",
         )?;
@@ -253,7 +329,6 @@ pub(crate) unsafe fn lay_namespace(namespace: &Namespace) -> std::io::Result<()>
             ),
             b"the folder's tmpfs",
         )?;
-        attach(store, c"/run/store")?;
         attach(serve, c"/run/serve")?;
         step(
             nix::libc::mount(
@@ -376,18 +451,22 @@ pub(crate) struct ShellConStart<'a> {
     /// itself in first (Spec 6.1).
     pub(crate) placement: RawFd,
     pub(crate) namespace: Namespace,
+    /// The store as [`clone_store`] made it.
+    pub(crate) store: OwnedFd,
     /// `shell-con.log`, or `/dev/null` where it was refused (Spec section 8).
     pub(crate) log: std::process::Stdio,
 }
 
 /// **Forks shell-con** (contract section 8.1): standard input `/dev/null`,
 /// standard output a pipe this side holds, standard error `shell-con.log`, no
-/// environment but `LANG`, every other descriptor sealed (Spec section 10's
-/// allowlist); then, in the child, the move into `serve/`, a new session,
-/// the namespace, the credentials and the exec.
-pub(crate) fn spawn(start: ShellConStart<'_>) -> std::io::Result<std::process::Child> {
+/// environment but `LANG`, the store at descriptor 3 and every other
+/// descriptor sealed (Spec section 10's allowlist); then, in the child, the move into `serve/`, a new session,
+/// the namespace, the credentials, the store's hand-over and the exec. A
+/// refusal answers in words.
+pub(crate) fn spawn(start: ShellConStart<'_>) -> Result<std::process::Child, String> {
     use std::os::unix::process::CommandExt;
-    let last_cap = last_cap()?;
+    let forked = |error: std::io::Error| format!("does not fork: {error}");
+    let last_cap = last_cap().map_err(forked)?;
     let ShellConStart {
         binary,
         vector,
@@ -395,8 +474,15 @@ pub(crate) fn spawn(start: ShellConStart<'_>) -> std::io::Result<std::process::C
         gid,
         placement,
         namespace,
+        store,
         log,
     } = start;
+    let held = hold_store_number(store.as_fd())
+        .map_err(|error| format!("its store does not reach descriptor 3: {error}"))?;
+    let (noted, note) =
+        nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC | nix::fcntl::OFlag::O_NONBLOCK)
+            .map_err(|errno| format!("does not fork: {errno}"))?;
+    let (handed, note_raw) = (store.as_raw_fd(), note.as_raw_fd());
     let mut command = std::process::Command::new(binary);
     command
         .args(&vector)
@@ -415,11 +501,18 @@ pub(crate) fn spawn(start: ShellConStart<'_>) -> std::io::Result<std::process::C
             crate::start::detach_and_reset()?;
             lay_namespace(&namespace)?;
             clear_capabilities(last_cap)?;
-            drop_to_shell_con(uid, gid)
+            drop_to_shell_con(uid, gid)?;
+            hand_store(handed, note_raw)
         });
     }
-    weaver_types::domain::start_in(weaver_types::domain::Domain::ShellCon, binary, || {
-        command.spawn()
+    let spawned =
+        weaver_types::domain::start_in(weaver_types::domain::Domain::ShellCon, binary, || {
+            command.spawn()
+        });
+    drop(held);
+    spawned.map_err(|error| match nix::unistd::read(&noted, &mut [0u8; 1]) {
+        Ok(1) => format!("its store is not handed over at descriptor 3: {error}"),
+        _ => forked(error),
     })
 }
 

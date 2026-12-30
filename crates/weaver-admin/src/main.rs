@@ -1939,6 +1939,8 @@ fn stand_shell_con(
             std::process::Stdio::null()
         }
     };
+    let store = shell_con::spawn::clone_store(judged.store.as_fd())
+        .map_err(|why| refuse(format!("its store {why}")))?;
     let mut child = shell_con::spawn::spawn(shell_con::spawn::ShellConStart {
         binary: &judged.binary,
         vector: shell_con::stand::vector(grant, account.uid, bounds.store_bytes),
@@ -1946,15 +1948,15 @@ fn stand_shell_con(
         gid: judged.account.gid,
         placement: placement.as_raw_fd(),
         namespace: shell_con::spawn::Namespace::new(
-            judged.store.as_fd(),
             sockets.as_fd(),
             &bounds,
             judged.account.uid,
             judged.account.gid,
         ),
+        store,
         log,
     })
-    .map_err(|why| refuse(format!("does not fork: {why}")))?;
+    .map_err(&refuse)?;
     drop(placement);
     drop(sockets);
     let readiness = shell_con::spawn::wait_ready(&mut child, shell_con::stand::READINESS);

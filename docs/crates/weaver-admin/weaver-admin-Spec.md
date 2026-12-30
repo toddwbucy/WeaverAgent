@@ -153,7 +153,8 @@ dependency, and each descriptor a raw call opens wrapped at once as an owned one
   through `syscall`, `pidfd_open` and `pidfd_send_signal`, for the escalation's pinned
   signal (section 3), the run end's fallback and shell-con's signal (section 6.1),
   `close_range`, for the start step's descriptor sweep before exec (section 6), and
-  `open_tree` and `move_mount`, for shell-con's namespace (section 6).
+  `open_tree`, `move_mount` and `mount_setattr`, for shell-con's namespace and its
+  store (section 6).
 - **The start step's process set-up** (section 6), in the spawn's pre-exec hooks and
   around them: `chdir`, `umask`, `prctl` (no-new-privileges), `setsid`, `signal`,
   `sigemptyset`, `sigprocmask` and `dup2` in `start.rs` (`dup2` and `fcntl` again in
@@ -165,7 +166,8 @@ dependency, and each descriptor a raw call opens wrapped at once as an owned one
   (`shell-con/spawn.rs`), `unshare`, `mount`, `mkdir`, `lstat`, `close` and `write` for
   its namespace and its failed step's name, `prctl`'s `PR_CAPBSET_DROP`,
   `PR_CAP_AMBIENT`, `PR_SET_SECUREBITS` and `PR_SET_NO_NEW_PRIVS`, `capget` and `capset`
-  for the inheritable set, and the drop's three calls again.
+  for the inheritable set, `dup2` and `fcntl` for the store's hand-over, and the drop's
+  three calls again.
 - **Descriptors opened and set at the call**: `open`, `openat`, `fchown` and `fchmod`,
   for the logs (section 8) and the start step's files, and
   `fcntl`, for a descriptor's status and close-on-exec flags, `F_DUPFD_CLOEXEC`, and the
@@ -3973,7 +3975,14 @@ stands none of the four parts below:
    unshares a mount namespace and lays it, clears and locks its capabilities, drops to
    shell-con's account and execs `shell-con-binary` with no-new-privs, its standard
    output a pipe the start step holds and its standard error `shell-con.log` (section
-   8), in the steps and the order of contract section 8.1. **The declared bounds reach
+   8), in the steps and the order of contract section 8.1. **The store has no path in
+   shell-con's namespace. It is descriptor 3, a detached copy of the folder, so a program
+   of a call has no name to call it by.** Admin makes the copy and sets
+   `noexec,nosuid,nodev` on it before the fork, and the child places it at 3 last, with
+   no other descriptor above 2. Admin holds 3 across the spawn, so the standard library's
+   report of a failed exec is never at that number. A copy, a flag or a hand-over that is
+   refused refuses the load `BoundaryUnverified`, and `admin.log` names the store.
+   **The declared bounds reach
    shell-con on its argument vector**, as the worker's socket reaches the worker as
    `--gate-socket`: the start step renders it from the grant the inventory built:
    `--clock-max-seconds`, `--answer-bytes`, `tool-answer-bytes` as this crate resolves
