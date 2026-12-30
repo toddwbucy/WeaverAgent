@@ -3323,6 +3323,7 @@ impl PartialEq for Generation {
             && self.capacity == other.capacity
             && self.scale.map(scale_key) == other.scale.map(scale_key)
             && self.invalid_utf8 == other.invalid_utf8
+            && self.difference == other.difference
     }
 }
 

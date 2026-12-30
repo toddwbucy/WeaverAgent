@@ -367,15 +367,16 @@ impl Feeding<'_> {
             }
             _ => weaver_types::Payload::Refusal(LifecycleRefusal::OutOfOrder),
         };
-        let _ = deliver(
-            &connection,
-            &OrganEnvelope {
-                exchange,
-                position: Position::Close,
-                payload,
-            },
-        );
-        *self.pending = Some(connection);
+        // A dialer that asks and never reads must not hold up the feeding, nor
+        // a stop or an unload behind it. It is let go, and reads the close.
+        let answered = connection.send_at_once(&OrganEnvelope {
+            exchange,
+            position: Position::Close,
+            payload,
+        });
+        if matches!(answered, Ok(true)) {
+            *self.pending = Some(connection);
+        }
         Ok(())
     }
 

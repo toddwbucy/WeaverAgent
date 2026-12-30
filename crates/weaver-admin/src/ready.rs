@@ -15,6 +15,10 @@ use weaver_types::{AgentConfig, LifecycleRefusal, NotReadyPart};
 /// names another, which a machine with a stand-in for the driver does.
 pub(crate) const DRIVER_FOLDER: &str = "/proc/driver/nvidia";
 
+/// The devices on the machine's bus, each a folder with its `vendor` and
+/// `class`.
+pub(crate) const BUS: &str = "/sys/bus/pci/devices";
+
 /// The disks `required-at-load` lists. An empty file lists neither.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub(crate) struct Disks {
@@ -145,15 +149,53 @@ fn cards_needed(config: &AgentConfig) -> Option<u32> {
         .max()
 }
 
+/// **The NVIDIA display devices on the bus**, by the vendor and the two
+/// classes that `weaver-setup` counts a card by. None where the bus does not
+/// read.
+fn cards_on_the_bus(bus: &Path) -> Option<u32> {
+    let holds = |folder: &Path, name: &str, starts: &[&str]| {
+        std::fs::read_to_string(folder.join(name))
+            .is_ok_and(|text| starts.iter().any(|start| text.trim().starts_with(start)))
+    };
+    let count = std::fs::read_dir(bus)
+        .ok()?
+        .filter_map(Result::ok)
+        .map(|entry| entry.path())
+        .filter(|folder| {
+            holds(folder, "vendor", &["0x10de"]) && holds(folder, "class", &["0x0300", "0x0302"])
+        })
+        .count();
+    Some(u32::try_from(count).unwrap_or(u32::MAX))
+}
+
 /// **The driver and then the cards**, asked where a model starts. The driver
 /// is there where its folder holds `version`, and each card is a folder in its
 /// `gpus/`. More cards than are needed is fine.
-pub(crate) fn judge_cards(config: &AgentConfig, driver: &Path) -> Result<(), LifecycleRefusal> {
+///
+/// **A machine with no card has no driver either**, since the driver does not
+/// stay loaded without one. So where the driver is away and the bus holds no
+/// card at all, the card is what is missing, and the refusal says so.
+pub(crate) fn judge_cards(
+    config: &AgentConfig,
+    driver: &Path,
+    bus: &Path,
+) -> Result<(), LifecycleRefusal> {
     let Some(needed) = cards_needed(config) else {
         return Ok(());
     };
     let version = driver.join("version");
     if let Err(why) = std::fs::metadata(&version) {
+        if cards_on_the_bus(bus) == Some(0) {
+            diag!(
+                "weaver-admin: not ready: the declaration needs {needed} cards and this machine \
+                 has none"
+            );
+            return Err(LifecycleRefusal::NotReady {
+                missing: NotReadyPart::Card,
+                needed: Some(needed),
+                found: Some(0),
+            });
+        }
         diag!(
             "weaver-admin: not ready: the card's driver is not there: {}: {why}",
             version.display()

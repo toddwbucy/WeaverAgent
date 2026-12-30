@@ -215,7 +215,13 @@ impl Played {
         let deltas = self.entered.root.0.join("deltas.ndjson");
         let directed = self.entered.root.0.join("directed");
         let operator = std::thread::spawn(move || {
+            let patience = std::time::Duration::from_secs(20);
+            let by = std::time::Instant::now() + patience;
             while !std::fs::read_to_string(&deltas).is_ok_and(|asked| asked.contains(held)) {
+                assert!(
+                    std::time::Instant::now() < by,
+                    "the engine was asked no {held}"
+                );
                 std::thread::sleep(std::time::Duration::from_millis(2));
             }
             let mut answers = Vec::new();
@@ -230,6 +236,12 @@ impl Played {
                 })
                 .expect("the directive sends");
                 std::fs::write(&directed, "").expect("the mark is made");
+                let mut fds = [nix::poll::PollFd::new(
+                    std::os::fd::AsFd::as_fd(&far),
+                    nix::poll::PollFlags::POLLIN,
+                )];
+                let came = nix::poll::poll(&mut fds, patience.as_millis() as u16);
+                assert_eq!(came, Ok(1), "directive {} has no answer", ordinal + 1);
                 match far.recv() {
                     Ok(answer) => answers.push(answer.payload),
                     Err(_) => break,
@@ -422,6 +434,41 @@ fn an_unload_ends_the_feeding_and_leaves_no_state() {
         "{read:?}"
     );
     assert!(played.of_kind("replay.fed").is_empty());
+}
+
+/// **A dialer that asks and never reads does not hold up the feeding**: its
+/// queue is full, its answer is not written, and it is let go.
+///
+/// Perturbation: wait for room in its queue, and the feeding stands until the
+/// dialer goes.
+#[test]
+fn a_dialer_that_never_reads_does_not_hold_up_the_feeding() {
+    use std::os::fd::AsFd;
+    let mut played = playing(&[3, 4]);
+    let (near, far) = OrganChannel::pair().expect("dial pair");
+    let far = far.into_channel();
+    while crate::channel::managed::try_send(near.as_fd(), &[b'x'; 4096]).expect("it fills") {}
+    far.send(&OrganEnvelope {
+        exchange: ExchangeId {
+            opener: Opener::Admin,
+            ordinal: 1,
+        },
+        position: Position::Open,
+        payload: weaver_types::Payload::Directive(LifecycleDirective::Observe),
+    })
+    .expect("the directive sends");
+    let (ended, end) = std::sync::mpsc::channel();
+    let dialer = std::thread::spawn(move || {
+        let stood = end.recv_timeout(std::time::Duration::from_secs(5)).is_err();
+        drop(far);
+        stood
+    });
+    let mut pending = Some(near);
+    let _ = played.entered.harness.feed(&mut pending);
+    let _ = ended.send(());
+    assert!(!dialer.join().unwrap(), "the feeding waited for the dialer");
+    assert!(pending.is_none(), "it is let go");
+    assert_eq!(played.of_kind("replay.fed")[0]["payload"]["turns"], 2);
 }
 
 /// **A stop ends the feeding and leaves the run**, answered at rest. The same

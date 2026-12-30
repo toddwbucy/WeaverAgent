@@ -1029,11 +1029,18 @@ REQUIRED_AT_LOAD=()
 if [ -f "$APPLIANCE_RECORD" ]; then
   command -v findmnt >/dev/null \
     || die "findmnt (util-linux's) is needed to see the appliance's disks, and none is on PATH"
-  findmnt -rn -M "$MODELS_ROOT" >/dev/null \
-    || die "nothing is mounted at the models folder $MODELS_ROOT, so the agent could not load on this appliance: mount the models disk and run this again"
+  # **A disk of its own is another device than the system disk's**, never
+  # merely another mount: a btrfs subvolume, as the image's `/var` is one, is
+  # mounted at every start and guards nothing. `-v` leaves the subvolume out
+  # of the source.
+  SYSTEM_DISK=$(findmnt -vn -o SOURCE --target /) || die "the disk under / cannot be read"
+  MODELS_DISK=$(findmnt -vn -o SOURCE -M "$MODELS_ROOT") || MODELS_DISK=$SYSTEM_DISK
+  [ "$MODELS_DISK" != "$SYSTEM_DISK" ] \
+    || die "no disk of its own is mounted at the models folder $MODELS_ROOT, so the agent could not load on this appliance: mount the models disk there and run this again"
+  STATE_DISK=$(findmnt -vn -o SOURCE --target "$AGENT_DIR") || die "the disk under $AGENT_DIR cannot be read"
+  [ "$STATE_DISK" != "$SYSTEM_DISK" ] \
+    || die "the agents' folder $AGENT_DIR lies on the system disk, and on this appliance it goes on the state disk: mount the state disk, write its folder (/mnt/weaver/state, where setup mounts it) into $STACK/agent-directory, and run this again"
   STATE_MOUNT=$(findmnt -n -o TARGET --target "$AGENT_DIR") || die "the mount point under $AGENT_DIR cannot be read"
-  [ "$STATE_MOUNT" != / ] \
-    || die "nothing is mounted at or above the agents' folder $AGENT_DIR but the system disk, so the agent could not load on this appliance: mount the state disk and run this again"
   REQUIRED_AT_LOAD=("models_disk $MODELS_ROOT" "state_disk $STATE_MOUNT")
 fi
 

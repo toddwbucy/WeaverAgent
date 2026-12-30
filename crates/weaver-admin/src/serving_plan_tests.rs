@@ -416,6 +416,7 @@ fn root_plan_actual_admin_process() {
         models_root: Ok(None),
         required: None,
         driver_folder: "/nonexistent/driver".into(),
+        bus: "/nonexistent/bus".into(),
         territory: root.clone(),
         territory_fd: None,
         save_points: None,

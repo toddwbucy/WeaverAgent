@@ -7,7 +7,7 @@ use std::collections::BTreeSet;
 use serde::Serialize;
 
 use super::{Pairs, REPLAY_STREAM_BOUND, ReplayLine, ReplaySource, Seal, StreamFault, is_sha256};
-use super::{decode_lines, turn_number};
+use super::{decode_lines, turn_number, unread};
 use crate::state_flow::decode_strict;
 
 crate::state_flow::codec::closed_object! {
@@ -143,7 +143,8 @@ struct Line {
 /// Another run's may stand before them, a run that had died and whose changes
 /// the source's load landed.
 ///
-/// Whether they land is the state member's to say.
+/// Whether they land is the state member's to say. A fault names no value of
+/// the stream, as [`read_replay_stream`](super::read_replay_stream)'s.
 pub fn read_state_stream(bytes: &[u8], source: &ReplaySource) -> Result<EnterState, StreamFault> {
     let fault = |why: String| StreamFault::Stream(format!("the state's stream: {why}"));
     let mut lines = decode_lines(bytes).map_err(|why| match why {
@@ -154,7 +155,8 @@ pub fn read_state_stream(bytes: &[u8], source: &ReplaySource) -> Result<EnterSta
         .next()
         .ok_or_else(|| fault("it holds no opener".into()))
         .and_then(|line| {
-            decode_strict(line).map_err(|why| fault(format!("line 1 is no opener: {why}")))
+            decode_strict(line)
+                .map_err(|why| fault(format!("line 1 is no opener: {}", unread(&why))))
         })?;
     if opener.session != source.session {
         return Err(fault("the opener stands under another session".into()));
@@ -173,8 +175,12 @@ pub fn read_state_stream(bytes: &[u8], source: &ReplaySource) -> Result<EnterSta
     let mut closed = None;
     for (index, line) in lines.enumerate() {
         let at = index + 2;
-        let line: Line = decode_strict(line)
-            .map_err(|why| fault(format!("line {at} is no line of the tee's: {why}")))?;
+        let line: Line = decode_strict(line).map_err(|why| {
+            fault(format!(
+                "line {at} is no line of the tee's: {}",
+                unread(&why)
+            ))
+        })?;
         let envelope = line.envelope;
         if envelope.session != source.session {
             return Err(fault(format!("line {at} stands under another session")));

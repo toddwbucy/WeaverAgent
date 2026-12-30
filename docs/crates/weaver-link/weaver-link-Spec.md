@@ -174,6 +174,15 @@ two are equal. Where `show` says that the agent is down, it does not stand: it n
 began, or was refused, or has ended since. Lines of the feed under that session say how
 far it came, and where there are none it did not begin.
 
+**For a playing on the session tells nothing**, since it is the source's own (section
+5.7). The server compares two other things, both in `show`: `source` of the member
+`replay`, which must be the ask's, and `run` of the member `load`, which must be a run
+that the server did not know when it asked. Where both hold, that run is the one asked
+for. Where `show` names a run that the server knew, the agent was not down and the ask
+was refused. Where the agent is down, it does not stand. The feed's lines of a new run
+whose name ends in `-play-on`, and whose `load` names the source in `built_from`, say
+how far it came, and where there are none it did not begin.
+
 **A name for the session that admin may have seen is not used again**, or `show` could
 point at an earlier replay. After `busy` and `not_started` nothing ran, and the same
 stream goes again as it is. After anything else, a lost answer among them, the server

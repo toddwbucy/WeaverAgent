@@ -1651,9 +1651,10 @@ fn generation_with(unrecovered: Vec<weaver_types::UnrecoveredCall>) -> weaver_ty
 }
 
 /// **Two generations at different scales are not equal**, nor two whose
-/// accounts of their invalid bytes differ, and a scale of 0 equals one of
-/// -0 (SCL-2). Perturbation: leave `scale` or `invalid_utf8` out of
-/// `Generation`'s equality and the unequal pairs compare equal.
+/// accounts of their invalid bytes or of their first difference differ, and a
+/// scale of 0 equals one of -0 (SCL-2). Perturbation: leave `scale`,
+/// `invalid_utf8` or `difference` out of `Generation`'s equality and the
+/// unequal pairs compare equal.
 #[test]
 fn a_generations_equality_reads_its_scale_and_its_bytes() {
     let at = |scale| weaver_types::Generation {
@@ -1672,6 +1673,14 @@ fn a_generations_equality_reads_its_scale_and_its_bytes() {
         ..generation_with(vec![])
     };
     assert_ne!(replaced, generation_with(vec![]));
+    let differing = weaver_types::Generation {
+        difference: Some(weaver_types::DifferenceText {
+            recorded: Some("a".into()),
+            recomputed: Some("b".into()),
+        }),
+        ..generation_with(vec![])
+    };
+    assert_ne!(differing, generation_with(vec![]));
 }
 
 #[test]

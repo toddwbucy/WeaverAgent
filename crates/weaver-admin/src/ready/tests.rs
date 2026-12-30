@@ -101,7 +101,8 @@ fn a_disk_is_there_where_a_mount_stands() {
 fn the_cards_are_the_highest_ordinal_plus_one() {
     let folder = scratch("cards");
     let base: PathBuf = folder.join("nvidia");
-    let ready = |config: &AgentConfig| judge_cards(config, &base);
+    // No bus to read, so a driver that is away is what is named.
+    let ready = |config: &AgentConfig| judge_cards(config, &base, &folder.join("bus"));
     let no_driver = Err(not_ready(NotReadyPart::Driver));
     assert_eq!(ready(&declaring(&[0])), no_driver);
     std::fs::create_dir_all(base.join("gpus/0")).unwrap();
@@ -133,5 +134,34 @@ fn the_cards_are_the_highest_ordinal_plus_one() {
     std::fs::remove_dir_all(base.join("gpus")).unwrap();
     assert_eq!(ready(&declaring(&[0])), card(1, 0));
     // No device named asks for no card and no driver.
-    assert_eq!(judge_cards(&declaring(&[]), &folder.join("none")), Ok(()));
+    let none = folder.join("none");
+    assert_eq!(judge_cards(&declaring(&[]), &none, &none), Ok(()));
+}
+
+/// **A machine with no card says that the card is missing**, though its driver
+/// is away too, and one whose card the driver did not take names the driver.
+///
+/// Perturbation: name the driver whatever the bus holds, count a device of
+/// another vendor or another class, or name the card where the bus does not
+/// read, and a row fails.
+#[test]
+fn a_machine_with_no_card_misses_the_card_and_not_its_driver() {
+    let folder = scratch("no-card");
+    let bus = folder.join("bus");
+    let ready = || judge_cards(&declaring(&[0]), &folder.join("nvidia"), &bus);
+    let no_driver = Err(not_ready(NotReadyPart::Driver));
+    let device = |name: &str, vendor: &str, class: &str| {
+        let at = bus.join(name);
+        std::fs::create_dir_all(&at).unwrap();
+        std::fs::write(at.join("vendor"), format!("{vendor}\n")).unwrap();
+        std::fs::write(at.join("class"), format!("{class}\n")).unwrap();
+    };
+    assert_eq!(ready(), no_driver);
+    device("0000:00:01.0", "0x1234", "0x030000");
+    device("0000:01:00.1", "0x10de", "0x040300");
+    assert_eq!(ready(), card(1, 0));
+    device("0000:01:00.0", "0x10de", "0x030000");
+    assert_eq!(ready(), no_driver);
+    device("0000:01:00.0", "0x10de", "0x030200");
+    assert_eq!(ready(), no_driver);
 }

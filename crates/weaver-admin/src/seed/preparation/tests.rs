@@ -136,6 +136,7 @@ pub(crate) fn fixture_with_member(member: inventory::MemberAccount) -> Fixture {
         models_root: Ok(None),
         required: None,
         driver_folder: "/nonexistent/driver".into(),
+        bus: "/nonexistent/bus".into(),
         territory: territory.clone(),
         territory_fd: Some(crate::save_points::open_directory(&territory).unwrap()),
         save_points: Some(

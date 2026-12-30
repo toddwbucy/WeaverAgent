@@ -12,7 +12,8 @@
 //! relaying every event with its position, replaying from the acknowledged
 //! position at every opening of the door and marking every discontinuity.
 //! It declares its ceiling in the hello, exactly what
-//! its invoker's `grants` answers; and it answers verb asks through that
+//! its invoker's `grants` answers, and says no hello until it has that
+//! answer; and it answers verb asks through that
 //! invoker, one at a time, each answer placed in the stream at its
 //! invocation.
 //!
@@ -53,6 +54,7 @@ use serde::Deserialize;
 use std::collections::{BTreeSet, VecDeque};
 use std::future::Future;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use tokio::sync::watch;
@@ -2064,6 +2066,9 @@ pub async fn run<I: Invoker>(
         Some(entries.clone()),
     );
     let hello_entries = entries.clone();
+    // Whether the last `grants` ask failed, so that one stretch of failures
+    // is one entry, however many attempts it holds.
+    let grants_failing = Arc::new(AtomicBool::new(false));
     let transfers = Arc::new(crate::link::transfer_box::TransferSlot::paced(
         cfg.models_dir.clone(),
         cfg.transfer_pace,
@@ -2105,65 +2110,56 @@ pub async fn run<I: Invoker>(
             let invoker = hello_invoker.clone();
             let socket = socket.clone();
             let entries = hello_entries.clone();
+            let failing = grants_failing.clone();
             // **The transfer is offered where the models place stands as
             // admin-con's own** (Spec 8.3), read at each hello, so a place
             // the kit hands over later is offered at the next.
             let offered = hello_transfers.at_hello(link);
             async move {
-                // **The ceiling is exactly what `grants` answers** (Spec 8);
-                // an ask that fails declares nothing rather than guessing.
-                // **The ask is bounded**, by the hello's own bound: an
-                // invoker that never answers declares the empty ceiling and
-                // the hello goes on, so a hung `grants` cannot hold the
-                // link down.
-                let mut loops = false;
-                let mut gates = false;
-                let mut prompts = false;
-                let mut checks = false;
-                let mut seeds = false;
-                let mut moves = false;
-                let mut holds = false;
-                let mut conversations = false;
-                let mut named = false;
-                let mut replays = false;
-                let mut feed = false;
-                let ceiling: BTreeSet<String> =
-                    match tokio::time::timeout(grants_bound, invoker.grants()).await {
-                        Ok(Ok(verbs)) => {
-                            loops = invoker.speaks_loop();
-                            gates = invoker.speaks_gate();
-                            prompts = invoker.speaks_prompt();
-                            checks = invoker.speaks_check();
-                            seeds = invoker.speaks_seed();
-                            moves = invoker.speaks_move();
-                            holds = invoker.speaks_hold();
-                            conversations = invoker.speaks_conversation();
-                            named = invoker.speaks_named();
-                            replays = invoker.speaks_replay();
-                            feed = invoker.speaks_feed();
-                            verbs.into_iter().collect()
-                        }
-                        Ok(Err(e)) => {
-                            tracing::warn!(
-                                "the grants ask failed ({e:#}); declaring an empty ceiling"
-                            );
+                // **The ceiling is exactly what `grants` answers** (Spec 8),
+                // and an empty list is an answer. **An ask that fails is
+                // not one**: a hello sent without it would declare that
+                // nothing is granted, and the server would hold that for
+                // the whole connection, with the agent not to be loaded and
+                // nothing to say why. So the attempt fails, and
+                // `client::run` tries again on its backoff. **The ask is
+                // bounded**, by the hello's own bound: a `grants` that
+                // hangs holds the link down on purpose, and the bound ends
+                // that ask so that the next can be made.
+                let answered = match tokio::time::timeout(grants_bound, invoker.grants()).await {
+                    Ok(Ok(verbs)) => Ok(verbs),
+                    Ok(Err(e)) => Err(format!("the grants ask failed ({e:#})")),
+                    Err(_) => Err(format!("the grants ask passed its {grants_bound:?} bound")),
+                };
+                let ceiling: BTreeSet<String> = match answered {
+                    Ok(verbs) => {
+                        failing.store(false, Ordering::Relaxed);
+                        verbs.into_iter().collect()
+                    }
+                    Err(why) => {
+                        // The entry reaches the server once the link is up.
+                        if !failing.swap(true, Ordering::Relaxed) {
                             entries.failure(
                                 "ceiling_not_read",
-                                format!("the grants ask failed ({e:#}); the hello declares an empty ceiling"),
+                                format!("{why}; no hello is said until the ask is answered"),
                             );
-                            BTreeSet::new()
                         }
-                        Err(_) => {
-                            tracing::warn!(
-                                "the grants ask passed its {grants_bound:?} bound; declaring an empty ceiling"
-                            );
-                            entries.failure(
-                                "ceiling_not_read",
-                                format!("the grants ask passed its {grants_bound:?} bound; the hello declares an empty ceiling"),
-                            );
-                            BTreeSet::new()
-                        }
-                    };
+                        return Err(why);
+                    }
+                };
+                let speaks = Speaks {
+                    loops: invoker.speaks_loop(),
+                    gates: invoker.speaks_gate(),
+                    prompts: invoker.speaks_prompt(),
+                    checks: invoker.speaks_check(),
+                    seeds: invoker.speaks_seed(),
+                    moves: invoker.speaks_move(),
+                    holds: invoker.speaks_hold(),
+                    conversations: invoker.speaks_conversation(),
+                    named: invoker.speaks_named(),
+                    replays: invoker.speaks_replay(),
+                    feed: invoker.speaks_feed(),
+                };
                 // **The hello reports the door, and an open door's boundary**
                 // (Spec 7.2): an opening taken now, before any verb of this
                 // connection, its boundary measured at the header's length
@@ -2176,7 +2172,7 @@ pub async fn run<I: Invoker>(
                 // the feed's connection opens only once the server has named
                 // the instance and the next number, which it does after the
                 // hello's answer, and no relay is measured.
-                let opened = if feed {
+                let opened = if speaks.feed {
                     None
                 } else {
                     match measure(&socket, &from, backfill, boundary_bound).await {
@@ -2190,8 +2186,8 @@ pub async fn run<I: Invoker>(
                 let tail = opened.as_ref().map(|o| o.boundary.clone());
                 shared.prepared = Some(Prepared {
                     ceiling: ceiling.clone(),
-                    moves,
-                    feed,
+                    moves: speaks.moves,
+                    feed: speaks.feed,
                     opened,
                     measured: tokio::time::Instant::now(),
                 });
@@ -2211,22 +2207,7 @@ pub async fn run<I: Invoker>(
                     // 6, `move` where it speaks 8 and `hold` where it speaks
                     // 9; **`transfer` only where the models place stands**
                     // (Spec 8.3).
-                    capabilities: Some(capabilities(
-                        Speaks {
-                            loops,
-                            gates,
-                            prompts,
-                            checks,
-                            seeds,
-                            moves,
-                            holds,
-                            conversations,
-                            named,
-                            feed,
-                            replays,
-                        },
-                        offered.is_ok(),
-                    )),
+                    capabilities: Some(capabilities(speaks, offered.is_ok())),
                     no_transfer: offered.err().map(str::to_owned),
                     uid: None,
                 })

@@ -289,6 +289,8 @@ fn reproduce_edit(seat: &mut impl ReplaySeat, edit: Edit) -> Result<Reproduced, 
     };
     let answered = match answered? {
         Cut::Made(before, after) => (before, after),
+        // A stop heard before the ask was sent ends here too. The seat's close
+        // of the turn names the stop it heard, whatever this one says.
         Cut::Ended => return Ok(Reproduced::Refused),
         Cut::Faulted => return Ok(Reproduced::Faulted),
     };
