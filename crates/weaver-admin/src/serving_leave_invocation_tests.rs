@@ -391,6 +391,7 @@ fn root_case(case: &str) {
         &AgentName(f.config.agent.clone()),
         Cause { uid: 73 },
         UnloadBounds {
+            files: std::time::Duration::ZERO,
             leave: if graceful {
                 Duration::from_millis(50)
             } else if escalation_case {

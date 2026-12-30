@@ -2206,7 +2206,8 @@ mod gid_tests;
 /// `Observe`, after the dial's bound, which covers only the connect.
 const OBSERVE_BOUND: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// The leave's own bound, per Spec section 3: 150 seconds from the
+/// The leave's own bound where the agent saves no files ([`leave_bound`] is
+/// the agent's), per Spec section 3: 150 seconds from the
 /// directive, past the harness's 120 for the save point's answer leg (the
 /// operator's ruling of 2026-10-08 on #1) and its two-second legs, so admin
 /// never gives up on a save point the harness is still waiting for. The
@@ -2769,7 +2770,7 @@ fn run_load(
     // the intake ends when the worker's end closes.
     drop(sink);
     standing.entered = true;
-    match coordination.recv_within(config.load_bound) {
+    match coordination.recv_within(enter_bound(config.load_bound, &inventory.binding)) {
         Ok(answer) => match answer.payload {
             weaver_types::Payload::Answer(LifecycleAnswer::Ready) => {
                 // **The marker is written only once the run stands**, per
@@ -3205,7 +3206,7 @@ fn save_point(
             },
         )
         .map_err(|_| LifecycleRefusal::Unanswered)?;
-    let report = match coordination.recv_within(LEAVE_BOUND) {
+    let report = match coordination.recv_within(leave_bound(config)) {
         Ok(answer) => match answer.payload {
             weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken { report }) => report,
             weaver_types::Payload::Refusal(refusal) => return Err(refusal),
@@ -3612,7 +3613,7 @@ fn roll_back_as(
     // its `unload` says forced.
     let leave = standing
         .entered
-        .then(|| direct_leave_within(config, LEAVE_BOUND, LeaveDirected::Rollback));
+        .then(|| direct_leave_within(config, leave_bound(config), LeaveDirected::Rollback));
     let left = matches!(leave, Some(Ok(_)));
     // **A run whose `load` is on the trace leaves the marker open on it**
     // (the #94 survey's S10, and the operator's ruling of 2026-10-08 on #99,
@@ -4105,11 +4106,50 @@ fn force_unload(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefu
     unload_within(config, UNLOAD_BOUNDS, true)
 }
 
-/// The unload's four waits, fixed in production by Spec section 3 and
-/// passed in so a test can run the same path at a test's pace.
+/// **What the lay of the agent's files adds to the enter's wait**, where the
+/// enter grants shell-con: the gate lays before it answers the raise
+/// (`weaver-admin-Spec` section 3).
+fn enter_bound(
+    load_bound: std::time::Duration,
+    binding: &weaver_types::EnterBinding,
+) -> std::time::Duration {
+    match binding {
+        weaver_types::EnterBinding::Serving {
+            shell_con: Some(_), ..
+        } => load_bound.saturating_add(std::time::Duration::from_millis(
+            weaver_types::FILES_BOUND_MS,
+        )),
+        _ => load_bound,
+    }
+}
+
+/// **Whether the agent's declaration elects a tool of shell-con**, and so
+/// whether its leave may save files. A declaration that does not read is
+/// taken to: the longer wait is the one that abandons no save.
+fn declares_shell_con(declaration: Option<&[u8]>) -> bool {
+    declaration
+        .and_then(|bytes| std::str::from_utf8(bytes).ok())
+        .and_then(|source| inventory::parse_declaration(source).ok())
+        .is_none_or(|declared| !shell_con::elected(&declared.tool_set).is_empty())
+}
+
+/// [`declares_shell_con`] over the agent's declaration as it stands.
+fn files_elected(config: &ServiceConfig) -> bool {
+    declares_shell_con(read_declaration_bytes(config).ok().as_deref())
+}
+
+/// The floor's leave bound for this agent (`weaver-types-Spec` section 3).
+fn leave_bound(config: &ServiceConfig) -> std::time::Duration {
+    std::time::Duration::from_millis(weaver_types::leave_bound_ms(files_elected(config)))
+}
+
+/// The unload's waits, fixed in production by Spec section 3 and passed in
+/// so a test can run the same path at a test's pace.
 #[derive(Clone, Copy)]
 struct UnloadBounds {
     leave: std::time::Duration,
+    /// What the leave's bound grows by where the agent's files are saved.
+    files: std::time::Duration,
     after_left: std::time::Duration,
     term: std::time::Duration,
     kill: std::time::Duration,
@@ -4121,10 +4161,13 @@ struct UnloadBounds {
 /// publication: the observation's dial 1 and answer 5, the leave's dial 1,
 /// the leave 150, the escalation 45 (thirty, ten and five) and the run end's
 /// containment bound 30 (6.1); a graceful one those past its declared drain
-/// and wind-down bounds, or without a deadline where either is undeclared. A
-/// number WeaverWeb builds against.
+/// and wind-down bounds, or without a deadline where either is undeclared.
+/// Where the declaration elects a tool of shell-con the leave has 120 more
+/// for the save of the files, so 270 and 352 in all. Numbers WeaverWeb
+/// builds against.
 const UNLOAD_BOUNDS: UnloadBounds = UnloadBounds {
     leave: LEAVE_BOUND,
+    files: std::time::Duration::from_millis(weaver_types::FILES_BOUND_MS),
     after_left: start::AFTER_LEFT,
     term: start::TERM_GRACE,
     kill: start::KILL_GRACE,
@@ -4136,6 +4179,16 @@ fn unload_within(
     forced: bool,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let run_directory = config.run_directory();
+    // **One leave's bound for every wait of this verb**, the join's and the
+    // wait past the seal among them.
+    let bounds = if files_elected(config) {
+        UnloadBounds {
+            leave: bounds.leave.saturating_add(bounds.files),
+            ..bounds
+        }
+    } else {
+        bounds
+    };
     let _invocation = if forced {
         match take_or_join(config, bounds)? {
             Taken::Sole(lock) => lock,

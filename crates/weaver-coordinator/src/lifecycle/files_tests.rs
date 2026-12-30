@@ -1,0 +1,521 @@
+//! **The agent's files at a save point** (`weaver-coordinator-Spec` section
+//! 6): the coordinator loop against a stand-in gate and a stand-in member.
+
+use super::tests::{entered_run, test_listener};
+use super::*;
+use crate::tools::tests::GrantedFor as _;
+use std::io::{BufRead, BufReader, Write};
+use std::sync::{Arc, Mutex};
+use weaver_types::{FilesOutcome, FilesWord, SavePointLeg};
+
+/// The list the run stands on, and the one a save answers.
+const LOADED: &str = "5555555555555555555555555555555555555555555555555555555555555555";
+const SAVED: &str = "6666666666666666666666666666666666666666666666666666666666666666";
+
+/// The gate's last line where it lost shell-con, and the same as an account
+/// carries it.
+const LOST_LINE: &str = r#"{"fault":"shell_con_lost"}"#;
+
+/// What the stand-in gate does at one `FilesSave`.
+#[derive(Clone, Copy)]
+enum Reply {
+    Saved,
+    Failed(FilesWord),
+    /// `shell_con_lost`, and the gate exits.
+    Lost,
+    /// The gate exits with no answer and no last word.
+    Dies,
+    /// A dialer's frame first, then saved.
+    FrameThenSaved,
+}
+
+/// Every mark the stand-ins made, in arrival order.
+type Order = Arc<Mutex<Vec<String>>>;
+
+struct Fixture {
+    harness: Coordinator,
+    order: Order,
+    sink: crate::scratch::Scratch,
+}
+
+/// A run at rest with a member seam, a resident SPU and a gate that answers
+/// each save as `replies` says.
+fn fixture(replies: &[Reply]) -> Fixture {
+    let (mut run, _near, sink) = entered_run(None);
+    let order: Order = Default::default();
+    let (near, far) = std::os::unix::net::UnixStream::pair().expect("pair");
+    let member = order.clone();
+    std::thread::spawn(move || {
+        let mut answers = far.try_clone().expect("clone");
+        for line in BufReader::new(far).lines() {
+            let Ok(line) = line else { break };
+            let value: serde_json::Value = serde_json::from_str(&line).unwrap_or_default();
+            let answer = if let Some(asked) = value["ask"]["snapshot"].as_object() {
+                member
+                    .lock()
+                    .unwrap()
+                    .push(format!("<snapshot {}>", asked["files"]));
+                format!(
+                    r#"{{"answer":{{"snapshot":{{"ask":{},"save-point":"ab.save-point","run":"r-0","sequence":5,"turn":1,"digest":"ab","files":{}}}}}}}"#,
+                    asked["ask"], asked["files"]
+                )
+            } else if let Some(acked) = value["acknowledge"]["snapshot"].as_object() {
+                format!(
+                    r#"{{"answer":{{"finished":{{"ask":{},"save-point":"ab.save-point"}}}}}}"#,
+                    acked["ask"]
+                )
+            } else {
+                continue;
+            };
+            if answers.write_all(format!("{answer}\n").as_bytes()).is_err() {
+                break;
+            }
+        }
+    });
+    run.state = Some(crate::state::StateSeam::new(near));
+    run.files = Some(LOADED.to_string());
+    run.files_granted = true;
+    run.files_dirty = true;
+
+    let (lifecycle, spu_far) = OrganChannel::pair().expect("spu pair");
+    let spu = run.spu.as_mut().expect("resident");
+    spu.lifecycle = lifecycle;
+    spu.pid = nix::unistd::Pid::from_raw(i32::MAX);
+    let spu_far = spu_far.into_channel();
+    std::thread::spawn(move || {
+        while let Ok(asked) = spu_far.recv() {
+            let _ = spu_far.send(&OrganEnvelope {
+                exchange: asked.exchange,
+                position: Position::Close,
+                payload: weaver_types::Payload::Answer(LifecycleAnswer::Released),
+            });
+        }
+    });
+
+    let (gate_near, gate_far) = OrganChannel::pair().expect("gate pair");
+    #[allow(clippy::zombie_processes)]
+    let child = std::process::Command::new("true").spawn().expect("a child");
+    let last_word = crate::spawn::LastWord::quiet();
+    if replies.iter().any(|reply| matches!(reply, Reply::Lost)) {
+        last_word.speak(LOST_LINE);
+    }
+    run.gate = Some(GateChannel {
+        channel: gate_near,
+        pid: nix::unistd::Pid::from_raw(child.id() as i32),
+        last_word,
+        granted: crate::tools::GrantedTools::of(true, None),
+    });
+    let gate = order.clone();
+    let replies = replies.to_vec();
+    let mut replies = replies.into_iter();
+    std::thread::spawn(move || {
+        let channel = gate_far.into_channel();
+        while let Ok(envelope) = channel.recv() {
+            let close = |payload| {
+                let _ = channel.send(&OrganEnvelope {
+                    exchange: envelope.exchange.clone(),
+                    position: Position::Close,
+                    payload,
+                });
+            };
+            let mark = |mark: &str| gate.lock().unwrap().push(mark.to_string());
+            match envelope.payload {
+                weaver_types::Payload::Directive(LifecycleDirective::Quiesce) => {
+                    close(weaver_types::Payload::Answer(LifecycleAnswer::GateQuiesced))
+                }
+                weaver_types::Payload::Directive(LifecycleDirective::Lower) => {
+                    mark("<lower>");
+                    close(weaver_types::Payload::Answer(LifecycleAnswer::GateStopped));
+                }
+                weaver_types::Payload::FilesSave => {
+                    mark("<files save>");
+                    let reply = replies.next().expect("a save the test expects");
+                    if matches!(reply, Reply::FrameThenSaved) {
+                        let _ = channel.send(&OrganEnvelope {
+                            exchange: ExchangeId {
+                                opener: Opener::Gate,
+                                ordinal: 9,
+                            },
+                            position: Position::Open,
+                            payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(
+                                b"{}",
+                            )),
+                        });
+                    }
+                    let failed = |word| {
+                        weaver_types::Payload::FilesSaved(FilesOutcome::Failed {
+                            word,
+                            detail: "why".into(),
+                        })
+                    };
+                    match reply {
+                        Reply::Dies => break,
+                        Reply::Saved | Reply::FrameThenSaved => {
+                            close(weaver_types::Payload::FilesSaved(FilesOutcome::Saved {
+                                list: SAVED.into(),
+                                files: 1,
+                                bytes: 1,
+                                skipped: 0,
+                            }));
+                        }
+                        Reply::Failed(word) => close(failed(word)),
+                        Reply::Lost => {
+                            close(failed(FilesWord::ShellConLost));
+                            break;
+                        }
+                    }
+                }
+                _ => {}
+            }
+        }
+    });
+    let harness = Coordinator {
+        coordination: {
+            let (listener, dir) = test_listener();
+            std::mem::forget(dir);
+            listener
+        },
+        organs: OrganBinaries {
+            loop_launch: None,
+            classify: None,
+            spu: "/nonexistent/weaver-spu".into(),
+            gate: "/nonexistent/weaver-gate".into(),
+        },
+        parameters: OrganParameters::default(),
+        state: ChannelState::Entered(Box::new(run)),
+        composer: None,
+    };
+    Fixture {
+        harness,
+        order,
+        sink,
+    }
+}
+
+impl Fixture {
+    fn run(&mut self) -> &mut Run {
+        match &mut self.harness.state {
+            ChannelState::Entered(run) => run,
+            _ => panic!("the run does not stand"),
+        }
+    }
+
+    fn entered(&self) -> bool {
+        matches!(self.harness.state, ChannelState::Entered(_))
+    }
+
+    /// One directive: what the dispatch returned as a fault, and the answer.
+    fn direct(&mut self, directive: LifecycleDirective) -> (bool, weaver_types::Payload) {
+        let (connection, peer) = OrganChannel::pair().expect("verb pair");
+        let peer = peer.into_channel();
+        let ended = self
+            .harness
+            .dispatch_on(&connection, test_exchange_of(), directive, None, None)
+            .is_err();
+        (ended, peer.recv().expect("the verb is answered").payload)
+    }
+
+    fn save_point(&mut self) -> weaver_types::Payload {
+        self.direct(LifecycleDirective::SavePoint {
+            cause: weaver_types::Cause { uid: 1000 },
+        })
+        .1
+    }
+
+    fn leave(&mut self, forced: bool) -> weaver_types::Payload {
+        self.direct(LifecycleDirective::Leave {
+            cause: weaver_types::Cause { uid: 1000 },
+            forced,
+            rollback: false,
+        })
+        .1
+    }
+
+    fn marks(&self) -> Vec<String> {
+        self.order.lock().unwrap().clone()
+    }
+
+    fn events(&mut self) -> Vec<serde_json::Value> {
+        // A standing run's writer may still hold what was authored.
+        if let ChannelState::Entered(run) = &mut self.harness.state {
+            run.recorder.drain().expect("the writer drains");
+        }
+        std::fs::read_to_string(&*self.sink)
+            .expect("the sink reads")
+            .lines()
+            .map(|line| serde_json::from_str(line).expect("each line parses"))
+            .collect()
+    }
+
+    fn event(&mut self, kind: &str) -> Option<serde_json::Value> {
+        self.events()
+            .into_iter()
+            .find(|event| event["kind"] == kind)
+    }
+}
+
+fn test_exchange_of() -> ExchangeId {
+    ExchangeId {
+        opener: Opener::Admin,
+        ordinal: 1,
+    }
+}
+
+fn refused(word: FilesWord) -> weaver_types::Payload {
+    weaver_types::Payload::Refusal(LifecycleRefusal::SavePointNotTaken {
+        missed: SavePointLeg::Files { word },
+    })
+}
+
+fn snapshot_of(list: &str) -> String {
+    format!("<snapshot \"{list}\">")
+}
+
+/// **The files, then the member, then the event** (`weaver-shell-con-amendment`
+/// section 5.2), the member asked with the new list; and a second save point
+/// with no call between asks no save. Perturbations: ask the member first;
+/// leave `files_dirty` set after a save.
+#[test]
+fn a_save_point_saves_the_files_then_asks_the_member() {
+    let mut fixture = fixture(&[Reply::Saved]);
+    for _ in 0..2 {
+        let weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken { report }) =
+            fixture.save_point()
+        else {
+            panic!("a save point expected");
+        };
+        assert_eq!(report.files.as_deref(), Some(SAVED));
+    }
+    assert_eq!(
+        fixture.marks(),
+        [
+            "<files save>".to_string(),
+            snapshot_of(SAVED),
+            snapshot_of(SAVED)
+        ]
+    );
+    let event = fixture.event("save_point").expect("on the record");
+    assert_eq!(event["payload"]["files"], SAVED);
+}
+
+/// **No save is asked where no call ran**, nor of an agent with no shell-con
+/// tool, whose list is carried on. Perturbations: ask on every save point; ask
+/// an ungranted run.
+#[test]
+fn no_save_is_asked_where_no_call_ran_or_none_is_granted() {
+    for (granted, dirty) in [(true, false), (false, false), (false, true)] {
+        let mut fixture = fixture(&[]);
+        fixture.run().files_granted = granted;
+        fixture.run().files_dirty = dirty;
+        let answer = fixture.save_point();
+        assert!(
+            matches!(
+                answer,
+                weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken { .. })
+            ),
+            "{answer:?}"
+        );
+        assert_eq!(fixture.marks(), [snapshot_of(LOADED)], "{granted} {dirty}");
+    }
+}
+
+/// **A save that fails at rest refuses by the files leg**, the member unasked
+/// and the run standing. Perturbation: ask the member whatever the save said.
+#[test]
+fn a_failed_save_at_rest_asks_the_member_nothing() {
+    for word in [
+        FilesWord::StoreFull,
+        FilesWord::StoreFailed,
+        FilesWord::TimeOut,
+    ] {
+        let mut fixture = fixture(&[Reply::Failed(word), Reply::Saved]);
+        assert_eq!(fixture.save_point(), refused(word));
+        assert_eq!(fixture.marks(), ["<files save>"]);
+        assert!(fixture.entered());
+        // The files are still to be saved.
+        assert!(matches!(
+            fixture.save_point(),
+            weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken { .. })
+        ));
+    }
+}
+
+/// **A graceful leave stops at a failed save, and the next one saves**, the
+/// lowered gate standing meanwhile; the save follows the lower. Perturbations:
+/// close the gate at its lower, and the second leave has no one to ask; ask
+/// before the lower.
+#[test]
+fn a_graceful_leave_stops_at_a_failed_save_and_tries_again() {
+    let mut fixture = fixture(&[Reply::Failed(FilesWord::TimeOut), Reply::Saved]);
+    assert_eq!(fixture.leave(false), refused(FilesWord::TimeOut));
+    assert!(fixture.entered());
+    assert!(fixture.run().lowered_gate.is_some());
+    let left = fixture.leave(false);
+    let weaver_types::Payload::Answer(LifecycleAnswer::Left {
+        save_point: Some(report),
+        forced: false,
+        ..
+    }) = left
+    else {
+        panic!("a graceful Left with its save point expected, got {left:?}");
+    };
+    assert_eq!(report.files.as_deref(), Some(SAVED));
+    assert_eq!(
+        fixture.marks(),
+        [
+            "<lower>".to_string(),
+            "<files save>".into(),
+            "<files save>".into(),
+            snapshot_of(SAVED)
+        ]
+    );
+}
+
+/// **A forced leave goes on past a failed save and takes no save point of
+/// either**, the record saying so.
+#[test]
+fn a_forced_leave_past_a_failed_save_takes_neither() {
+    let mut fixture = fixture(&[Reply::Failed(FilesWord::StoreFailed)]);
+    let left = fixture.leave(true);
+    assert!(
+        matches!(
+            left,
+            weaver_types::Payload::Answer(LifecycleAnswer::Left {
+                save_point: None,
+                forced: true,
+                ..
+            })
+        ),
+        "{left:?}"
+    );
+    assert_eq!(fixture.marks(), ["<lower>", "<files save>"]);
+    let refusal = fixture.event("refusal").expect("the miss is recorded");
+    assert_eq!(refusal["payload"]["asked"]["ask"], "leave", "{refusal}");
+    assert!(refusal.to_string().contains("store_failed"), "{refusal}");
+}
+
+/// **A save that meets a lost shell-con refuses, and the gate's exit ends
+/// service** with the gate's last word on the record. Perturbations: serve on
+/// after the gate's death; drop the flag the last word sets.
+#[test]
+fn a_shell_con_lost_at_a_save_point_ends_service() {
+    let mut fixture = fixture(&[Reply::Lost]);
+    assert_eq!(fixture.save_point(), refused(FilesWord::ShellConLost));
+    assert_eq!(
+        fixture.harness.serve_gate_wake(&mut None),
+        Err(ChannelFault::Closed)
+    );
+    let fault = fixture.event("fault").expect("the death is recorded");
+    assert!(fault.to_string().contains(r#"shell_con_lost"#), "{fault}");
+    assert!(!fixture.marks().iter().any(|m| m.starts_with("<snapshot")));
+}
+
+/// **A leave whose save meets the loss turns forced** and takes no save point,
+/// the gate's death recorded with its last word. Perturbation: leave it
+/// graceful, and it stops in S9 with nothing left to save.
+#[test]
+fn a_shell_con_lost_at_a_leaves_save_turns_it_forced() {
+    let mut fixture = fixture(&[Reply::Lost]);
+    let left = fixture.leave(false);
+    assert!(
+        matches!(
+            left,
+            weaver_types::Payload::Answer(LifecycleAnswer::Left {
+                save_point: None,
+                forced: true,
+                ..
+            })
+        ),
+        "{left:?}"
+    );
+    let fault = fixture.event("fault").expect("the death is recorded");
+    assert!(fault.to_string().contains("shell_con_lost"), "{fault}");
+    assert!(fault.to_string().contains("lost at the save"), "{fault}");
+    assert!(fixture.event("save_point").is_none());
+}
+
+/// **A loss met from a stopped leave ends service at the verb**, the lowered
+/// gate being watched by nothing.
+#[test]
+fn a_shell_con_lost_from_a_stopped_leave_ends_service() {
+    let mut fixture = fixture(&[Reply::Failed(FilesWord::StoreFull), Reply::Lost]);
+    assert_eq!(fixture.leave(false), refused(FilesWord::StoreFull));
+    let (ended, answer) = fixture.direct(LifecycleDirective::SavePoint {
+        cause: weaver_types::Cause { uid: 1000 },
+    });
+    assert_eq!(answer, refused(FilesWord::ShellConLost));
+    assert!(ended, "service ends");
+}
+
+/// **A kept gate that dies at its save takes the files with it**, whatever its
+/// last word: service ends at the verb. Perturbation: end it on the word
+/// alone.
+#[test]
+fn a_kept_gate_that_dies_at_its_save_ends_service() {
+    let mut fixture = fixture(&[Reply::Failed(FilesWord::StoreFull), Reply::Dies]);
+    assert_eq!(fixture.leave(false), refused(FilesWord::StoreFull));
+    let (ended, answer) = fixture.direct(LifecycleDirective::SavePoint {
+        cause: weaver_types::Cause { uid: 1000 },
+    });
+    assert_eq!(answer, refused(FilesWord::ShellConLost));
+    assert!(ended, "service ends");
+}
+
+/// **A dialer's frame sent while the files are saved waits on the shelf.**
+#[test]
+fn a_frame_sent_during_a_save_waits_on_the_shelf() {
+    let mut fixture = fixture(&[Reply::FrameThenSaved]);
+    fixture.save_point();
+    assert_eq!(fixture.run().held_frames.len(), 1);
+}
+
+/// **A gate's death at rest ends service where its last word says shell-con is
+/// lost**, and as before where it says nothing. No cgroup handle stands here,
+/// so only the word can end it.
+#[test]
+fn a_gates_last_word_ends_service_only_for_a_lost_shell_con() {
+    for (line, ends) in [(Some(LOST_LINE), true), (Some("{}"), false), (None, false)] {
+        let mut fixture = fixture(&[]);
+        if let Some(line) = line {
+            fixture.run().gate.as_ref().unwrap().last_word.speak(line);
+        }
+        assert_eq!(
+            fixture.harness.organ_died(OrganDeath::Gate).is_err(),
+            ends,
+            "{line:?}"
+        );
+    }
+}
+
+/// **A turn that lost such a gate names the word and ends service**; another
+/// death's account is as it was, with no last word. Perturbation: put every
+/// gate's last word on the account.
+#[test]
+fn a_turn_that_lost_the_gate_to_the_loss_ends_service() {
+    for (line, lost) in [(LOST_LINE, true), (r#"{"gate_death":"x"}"#, false)] {
+        let mut fixture = fixture(&[]);
+        let run = fixture.run();
+        let (gate_near, gate_far) = OrganChannel::pair().expect("gate pair");
+        drop(gate_far);
+        let gate = run.gate.as_mut().unwrap();
+        gate.channel = gate_near;
+        gate.last_word.speak(line);
+        let closed = close_turn_on_death(run, crate::tools_cgroup::Context::Serving);
+        assert_eq!(closed.is_err(), lost, "{line}");
+        let fault = fixture.event("fault").expect("the death is recorded");
+        assert_eq!(fault.to_string().contains("last_word"), lost, "{fault}");
+    }
+}
+
+/// **The leave's deadline is the floor's bound for the agent**: 120 seconds
+/// longer with shell-con granted.
+#[test]
+fn the_leaves_shared_deadline_grows_with_the_grant() {
+    let anchor = std::time::Instant::now();
+    for (files, seconds) in [(false, 150), (true, 270)] {
+        assert_eq!(
+            shared_deadline(anchor, files),
+            Some(anchor + std::time::Duration::from_secs(seconds))
+        );
+    }
+}

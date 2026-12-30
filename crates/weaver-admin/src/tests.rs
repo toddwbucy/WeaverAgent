@@ -5003,6 +5003,8 @@ fn the_rollback_after_load_leaves_the_marker_open() {
 /// Short bounds for the unload path, the production values being fixed.
 const TEST_UNLOAD_BOUNDS: UnloadBounds = UnloadBounds {
     leave: std::time::Duration::from_secs(2),
+    // No test declaration reads, so each is taken to save files.
+    files: std::time::Duration::ZERO,
     after_left: std::time::Duration::from_millis(300),
     term: std::time::Duration::from_secs(2),
     kill: std::time::Duration::from_secs(2),
@@ -9190,4 +9192,110 @@ fn the_shell_cons_stand_sets_its_quota_before_it_opens_its_cgroup() {
         )),
         "the quota is set before the cgroup is opened"
     );
+}
+
+/// A serving declaration electing `tools`.
+fn declaration_electing(tools: &str) -> String {
+    format!(
+        "session = \"s-1\"\ntool-set = {tools}\n{}",
+        concat!(
+            "[spu-instruction.decoder]\nresidual-readout-election = false\ntunable-values = {}\n",
+            "[spu-instruction.decoder.model-binding]\nartifact = \"a\"\ndevices = [0]\n",
+            "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
+            "file-type = \"bf16\"\n",
+            "[gate-instruction.access-rule]\n",
+            "allowed-uids = [0]\nallowed-gids = []\ndenied-uids = []\n",
+        )
+    )
+}
+
+/// **The waits grow by the files' bound for an agent that elects a tool of
+/// shell-con, and for no other** (`weaver-admin-Spec` section 3): a
+/// declaration that does not read is taken to elect one. Perturbations: take
+/// an unreadable one to elect none; ask `sh` as a tool of shell-con.
+#[test]
+fn a_declaration_electing_a_shell_con_tool_waits_for_the_files() {
+    for (tools, saves) in [
+        ("[]", false),
+        ("[\"sh\"]", false),
+        ("[\"run_python\"]", true),
+        ("[\"sh\", \"write_file\"]", true),
+    ] {
+        let source = declaration_electing(tools);
+        assert_eq!(
+            declares_shell_con(Some(source.as_bytes())),
+            saves,
+            "{tools}"
+        );
+    }
+    assert!(declares_shell_con(None));
+    assert!(declares_shell_con(Some(b"not a declaration = [")));
+    let (config, _scratch) = scratch_config("leave-bound");
+    assert_eq!(leave_bound(&config), std::time::Duration::from_secs(270));
+}
+
+/// **The forced unload's sum is 352 seconds where the files are saved and
+/// 232 where not**: dial and answer, dial, leave, escalation and run end.
+/// Perturbation: give the production bounds no `files`.
+#[test]
+fn the_unloads_bounds_hold_the_files_save() {
+    let secs = std::time::Duration::from_secs;
+    assert_eq!(UNLOAD_BOUNDS.leave, secs(150));
+    assert_eq!(UNLOAD_BOUNDS.files, secs(120));
+    let rest = secs(1 + 5 + 1 + 45 + 30);
+    assert_eq!(rest + UNLOAD_BOUNDS.leave, secs(232));
+    assert_eq!(rest + UNLOAD_BOUNDS.leave + UNLOAD_BOUNDS.files, secs(352));
+}
+
+/// **The enter waits for the lay where it grants shell-con** and no longer
+/// where it does not. Perturbation: give every enter the load bound alone.
+#[test]
+fn the_enter_waits_for_the_lay_where_shell_con_is_granted() {
+    let secs = std::time::Duration::from_secs;
+    let mut fixture = shell_con_fixture("enter-bound");
+    assert_eq!(
+        enter_bound(secs(900), &fixture.inventory.binding),
+        secs(900)
+    );
+    grant_shell_con(
+        &fixture.config,
+        &mut fixture.inventory,
+        &shell_con::tests::QUOTA,
+        fixture_accounts,
+    )
+    .expect("shell-con judges");
+    assert_eq!(
+        enter_bound(secs(900), &fixture.inventory.binding),
+        secs(1020)
+    );
+    assert_eq!(
+        enter_bound(secs(900), &weaver_types::EnterBinding::Diagnostic),
+        secs(900)
+    );
+}
+
+/// **An unload's leave is waited on past the base bound** where the agent may
+/// save files: a force against a silent worker escalates only once both have
+/// passed. Perturbation: leave the verb's bounds as they were passed.
+#[test]
+fn a_forced_unload_waits_for_the_files_save() {
+    let (config, _scratch) = scratch_config("files-unload");
+    save_points::write_marker(
+        &config.root,
+        Some(&save_points::Marker::Open { run: "r-1".into() }),
+    )
+    .unwrap();
+    let holder = stand_in_holder(&config);
+    let worker = silent_worker(&config);
+    let bounds = UnloadBounds {
+        files: std::time::Duration::from_secs(4),
+        ..TEST_UNLOAD_BOUNDS
+    };
+    let began = std::time::Instant::now();
+    let _ = unload_within(&config, bounds, true);
+    let took = began.elapsed();
+    drop(worker);
+    end(holder);
+    // The observation's own five seconds, then the leave's two and four.
+    assert!(took >= std::time::Duration::from_secs(11), "{took:?}");
 }

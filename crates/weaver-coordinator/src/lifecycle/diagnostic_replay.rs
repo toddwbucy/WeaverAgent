@@ -117,7 +117,7 @@ impl Setup<'_> {
                 control.interrupted = true;
                 if control.turn.is_some() {
                     control.failure_deadline.get_or_insert(
-                        shared_deadline(Instant::now()).ok_or(ChannelFault::Closed)?,
+                        shared_deadline(Instant::now(), false).ok_or(ChannelFault::Closed)?,
                     );
                 }
             }
@@ -201,7 +201,7 @@ impl Setup<'_> {
                 let forced_now = forced || rollback;
                 control.interrupted = true;
                 let deadline = if control.turn.is_none() {
-                    Some(shared_deadline(Instant::now()).ok_or(ChannelFault::Closed)?)
+                    Some(shared_deadline(Instant::now(), false).ok_or(ChannelFault::Closed)?)
                 } else {
                     None
                 };
@@ -370,7 +370,8 @@ impl Setup<'_> {
         // Leave forced, preserving the original request and cause.
         leave.forced |= run.spu.is_none();
         if leave.deadline.is_none() {
-            leave.deadline = Some(shared_deadline(Instant::now()).ok_or(ChannelFault::Closed)?);
+            leave.deadline =
+                Some(shared_deadline(Instant::now(), false).ok_or(ChannelFault::Closed)?);
         }
         self.replay.as_mut().unwrap().drain_deadline = None;
         self.cleanup(run)?;
@@ -798,7 +799,7 @@ impl ReplayPorts<'_, '_> {
                     control.active = false;
                     let earlier = control.failure_deadline.is_some();
                     control.failure_deadline.get_or_insert_with(|| {
-                        shared_deadline(Instant::now()).expect("representable cleanup bound")
+                        shared_deadline(Instant::now(), false).expect("representable cleanup bound")
                     });
                     let raw = serde_json::to_string(&report)
                         .ok()
@@ -1026,7 +1027,7 @@ impl ReplaySeat for ReplayPorts<'_, '_> {
             self.failed = true;
             let control = self.management.replay.as_mut().unwrap();
             control.failure_deadline.get_or_insert_with(|| {
-                shared_deadline(Instant::now()).expect("representable cleanup bound")
+                shared_deadline(Instant::now(), false).expect("representable cleanup bound")
             });
         }
         result
