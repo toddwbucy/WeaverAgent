@@ -4264,7 +4264,7 @@ impl Harness {
             if !classifier_stands(
                 &mut run,
                 arm,
-                setup.as_deref_mut(),
+                setup,
                 std::time::Duration::from_millis(CLASSIFY_READY_BOUND_MS),
             ) {
                 after_load!(run, LifecycleRefusal::NoResidency);
