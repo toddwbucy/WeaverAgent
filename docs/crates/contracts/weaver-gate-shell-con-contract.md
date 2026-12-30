@@ -49,9 +49,6 @@ own amendment.
 operator's approval of 2026-12-29. `weaver-shell-con-amendment` names each clause here
 that changes, and which part changes it.
 
-**Specified, not yet built:** shell-con does not yet answer `lay` or `save`; the gate
-sends them as sections 2 and 3 say.
-
 ## 1. The channel
 
 **A Unix stream socket that shell-con binds and the gate dials** (the planning seat's
@@ -826,7 +823,7 @@ sides.
 | R2 | the program exits | the program | R3, then R4 `result` |
 | R2 | the clock | shell-con | R3, then R4 `killed` `clock` |
 | R2 | a cancel line | gate | R3, then R4 `killed` with its `by` |
-| R1 | a `lay` or a `save` (**Specified, not yet built**) | gate | R4, `laid`, `saved` or `errored` |
+| R1 | a `lay` or a `save` | gate | R4, `laid`, `saved` or `errored` |
 | R2 | the gate's end of the connection | gate | R3, then R0 with no answer |
 | R3 | the cgroup or the two mounts are not empty in 15 s, or the kill cannot be written | the kernel | shell-con exits, the request unanswered |
 | R4 | a cancel line | gate | dropped |

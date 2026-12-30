@@ -23,8 +23,8 @@ checks and their words, the serve loop, how each request is carried out, and the
 instruments. Where the two seem to differ, the contract holds and this document is
 wrong.
 
-**Specified, not yet built:** `weaver-shell-con-amendment` changes this crate's name,
-its requests, its folder and its programs, part by part.
+**Specified, not yet built:** `weaver-shell-con-amendment` changes this crate's
+programs and what it says of a call's files, part by part.
 
 ## 1. The crate
 
@@ -83,6 +83,7 @@ exits 2 (section 4):
 | --- | --- | --- |
 | `--clock-max-seconds` | the clock's maximum | 1 to 3600 |
 | `--answer-bytes` | the declaration's `tool-answer-bytes` | 1024 to 61440 |
+| `--store-bytes` | the most the store may hold | 67108864 to 1099511627776 |
 | `--tools` | the shell-con tools the declaration elects | `run_python`, `write_file` or both, comma-separated, each once |
 | `--python-address-space-bytes` | `RLIMIT_AS` of a `run_python` | 268435456 to 68719476736 |
 | `--python-processes` | its `RLIMIT_NPROC` | 16 to 4096 |
@@ -364,17 +365,19 @@ the load (`weaver-admin-Spec` section 6, item 4).
 | 6 | `/proc/self/oom_score_adj` takes `1000` | `oom_score` |
 | 7 | only where the vector holds `run_python`'s config: the manifest reads whole; the tree's root is a directory, root's, `0755`, and `bin` and `bin/python3.10` match their rows (section 3); the closure file and every row of it open with no link followed at the last component, each judged as section 3 says | `closure` |
 | 8 | `/run/work`, `/tmp`, `/dev/shm`, `/run/serve`, `/dev/null` and `/dev/urandom` open, each the kind it must be | `folder` |
-| 9 | shell-con's own domain (contract section 8.2), its rules built from the descriptors steps 5, 7 and 8 opened, restricts shell-con | `domain` |
-| 10 | a `shell-con.sock` that stands as a socket from an earlier load is removed, and one that stands as another kind of file refuses; `/run/serve/shell-con.sock` binds, is made `0660` by `fchmodat` beneath the folder's descriptor, and takes the agent's group by the directory's set-group-id bit; then `listen`. A connect before the `listen` is refused, so nothing meets the socket at the bind's mode, and the umask, which is the whole process's, is not changed | `bind` |
-| 11 | `ready` and a newline on standard output, which then closes | - |
+| 9 | the store: `/run/store` opens as a folder and `Store::open` takes it (section 11), and `/run/serve/keep` opens as a regular file and is read, at most 64 MiB | `store` |
+| 10 | shell-con's own domain (contract section 8.2, and what section 5 adds), its rules built from the descriptors steps 5, 7, 8 and 9 opened, restricts shell-con | `domain` |
+| 11 | a `shell-con.sock` that stands as a socket from an earlier load is removed, and one that stands as another kind of file refuses; `/run/serve/shell-con.sock` binds, is made `0660` by `fchmodat` beneath the folder's descriptor, and takes the agent's group by the directory's set-group-id bit; then `listen`. A connect before the `listen` is refused, so nothing meets the socket at the bind's mode, and the umask, which is the whole process's, is not changed | `bind` |
+| 12 | `ready` and a newline on standard output, which then closes | - |
 
-Steps 3 to 6 read and write beneath `/proc`, which the domain of step 9 then denies, so
-nothing after reaches `/proc`. The descriptors of steps 5, 7 and 8 are held for the
+Steps 3 to 6 read and write beneath `/proc`, which the domain of step 10 then denies,
+so nothing after reaches `/proc`. `keep` is read at step 9, since no domain grants a
+read of it. The descriptors of steps 5, 7, 8 and 9 are held for the
 shell-con's life, close-on-exec, and every later open is `openat` beneath one of them.
 
 **Every word refuses the load `BoundaryUnverified`, naming the word**
 (`weaver-admin-Spec` section 6, item 4). shell-con is part of the boundary the load
-stands, so no word is a new refusal case. Admin knows the ten words; any other line is
+stands, so no word is a new refusal case. Admin knows the eleven words; any other line is
 a line out of shape:
 
 | Word | What it means | Admin's refusal | What `admin.log` names |
@@ -387,16 +390,18 @@ a line out of shape:
 | `oom_score` | `oom_score_adj` would not take 1000 | `BoundaryUnverified` | the shortage standing |
 | `closure` | the interpreter's tree, manifest or closure is out of shape | `BoundaryUnverified` | the interpreter's install |
 | `folder` | a folder of the namespace is missing or of the wrong kind | `BoundaryUnverified` | shell-con's namespace |
+| `store` | the store or `keep` does not open | `BoundaryUnverified` | shell-con's store |
 | `domain` | shell-con's own Landlock domain could not be made | `BoundaryUnverified` | shell-con's domain |
 | `bind` | the socket could not be bound or listened on | `BoundaryUnverified` | shell-con's socket |
 
 **`shell-con.log`**, shell-con's standard error (`weaver-admin-Spec` section 8), takes
 one line at the start, `weaver-shell-con: start abi=<n> pid=<pid> tree=<manifest sha256>`
-after step 11, with no `tree=` where step 7 was not made, or
+after step 12, with no `tree=` where step 7 was not made, or
 `weaver-shell-con: refused <word>: <reason>` at a failure, and one at the end,
 `weaver-shell-con: end <reason>`, where the reason is `stopping`, `containment` or a
-system error. Each line is ASCII and at most 4096 bytes. Nothing is written per
-request, so no request grows it.
+system error. Each line is ASCII and at most 4096 bytes. A request that succeeds writes
+nothing. A tidying that removes nothing and a facts file that cannot be written each
+write one line (section 5).
 
 ## 5. The serve loop
 
@@ -420,8 +425,8 @@ how each event is met.
   `request_too_large`, the rest unread, and no complete line in the 10 seconds answers
   `request_late`. The line is parsed whole (section 8); a fault answers `refused` with
   its word.
-- **R2 is a `run_python`** (section 6); a `write_file` is carried out in R1 and goes to
-  R4 (section 7).
+- **R2 is a `run_python`** (section 6); a `write_file` (section 7), a `lay` and a
+  `save` are carried out in R1 and go to R4.
 - **R4 sends the one answer line and closes**, then R0.
 - **Every descriptor the loop makes is close-on-exec from its creation** (`accept4`,
   `pipe2`, `openat` with `O_CLOEXEC`), so no request inherits one by accident; the
@@ -432,6 +437,32 @@ cancel `by` `unload` would end it and answered `killed` `unload`; a connection i
 is answered `refused` `stopping`; shell-con writes its end line, closes its listener
 and exits 0. A `write_file` under way finishes or meets its clock first, since a write
 is not cut part way (contract section 5).
+
+**The lay and the save** (contract section 2.3, `src/files.rs`). The loop serves
+nothing else while either runs, and reads no cancel for either.
+
+- **One lay, and nothing before it.** A `call` or a `save` before a lay that succeeded
+  answers `refused` `not_laid`, and a lay after one answers `refused` `already_laid`. A
+  lay that failed leaves shell-con not laid, and the gate ends it.
+- **The lay** lays the list into `/run/work` (section 11), or nothing for `null`, writes
+  the facts file, answers `laid`, and then tidies the store by `keep`.
+- **The save** saves `/run/work`, writes the facts file and answers `saved`. **No
+  program runs meanwhile** (W-I3): this one thread starts every program, and no request
+  ends before `request/` reads empty, or shell-con exits (section 6, step 5). A client
+  that goes away does not stop it, and a `SIGTERM` is met after its answer.
+- **A full store is answered only after the tidying** removed what it could and the save
+  was tried once more, within the same deadline.
+- **`keep`** holds one SHA-256 in lowercase hex on each line, each line closed, and may
+  be empty. Where a line is anything else the tidying removes nothing, and the log says
+  why. A list saved or laid in this run stays whatever `keep` says.
+- **The facts file** is `/run/serve/files`, one line
+  `{"list":"<64 hex>"|null,"folder":n,"store":n,"limit":n,"room":n}`, counted at the lay
+  or at the save. It is written under another name and renamed, `0640`. One that cannot
+  be written is a line in the log and no failure of the request.
+- **shell-con's own domain grants**, beyond contract section 8.2's list: reading,
+  making, writing, cutting and removing files, and reading and making folders, beneath
+  `/run/store`; and making and writing a file beneath `/run/serve`. A request's domain
+  grants nothing beneath either.
 
 **The exit statuses**: 0 after `SIGTERM`, 1 where a request cannot be contained (R3: the
 kill not written, or the cgroup and the two mounts not empty within 15 seconds), 2 at a
@@ -529,7 +560,8 @@ second line, or a cancel that crosses the answer is dropped.
    the clock read before each, then `fsync`, then `renameat` over the last
    component. Where the last component stands as a folder, the rename refuses and
    `path_refused` answers.
-4. `EDQUOT` from any call answers `refused` `folder_full`; any other failure answers
+4. `ENOSPC` or `EDQUOT` from any call answers `refused` `folder_full`; any other failure
+   answers
    `errored` `write_failed`. Either way the temporary is removed and the path stands as
    it was. The clock reached before the rename removes the temporary and answers
    `killed` `clock`. A `result` follows the rename alone, carrying the path, the byte
@@ -537,8 +569,12 @@ second line, or a cancel that crosses the answer is dropped.
 
 ## 8. The lines
 
-**A request line** is one JSON object with exactly one member, `call`, whose value is an
-object with exactly `id`, `tool`, `arguments` and `timeout_ms` (contract section 2):
+**A request line** is one JSON object with exactly one member, `call`, `lay` or `save`
+(contract section 2). A `lay`'s value is an object with exactly `id`, `list` and
+`timeout_ms`, and a `save`'s one with exactly `id` and `timeout_ms`: the `id` as a
+call's, `list` 64 lowercase hex or `null`, and `timeout_ms` an integer from 1 to 120000,
+a copy of `FILES_BOUND_MS`. Each is refused as a `call` is. A `call`'s value is an
+object with exactly `id`, `tool`, `arguments` and `timeout_ms`:
 `id` 16 lowercase hex, `tool` and `arguments` strings, `timeout_ms` present. Anything
 else answers `refused` `request_malformed`, with the `id` where it reads and `null`
 where it does not. Duplicate keys are malformed: the parse reads the raw object and
@@ -564,6 +600,9 @@ carriage return, and as the `_base64` member otherwise, never both. `detail` is 
 1024 bytes of ASCII, shell-con's own text and never a byte of the request's values; a
 stray argument's name is quoted in its first 64 characters, what is not printable ASCII
 written `?`.
+
+**A lay is answered `laid` and a save `saved`**, or either `errored` with the store's
+word (section 11). Their objects have the room a `result` has.
 
 **Every answer is built to its room** (the operator's approvals of 2026-12-24 and
 2026-12-25). `weaver-coordinator-gate-contract` section 2 states what
@@ -626,12 +665,13 @@ passing by skip. The tests that need no cgroup are plain tests.
 
 **No test mounts anything or holds a privilege.** The library takes every path it
 serves from one `Layout` value: the folder, the socket's folder, the two temporary
-folders, `/dev/null`, `/dev/urandom`, the interpreter's tree with its manifest and
+folders, the store's folder, `/dev/null`, `/dev/urandom`, the interpreter's tree with its manifest and
 closure, and the cgroup's three directories. The binary's
-`Layout` is the fixed one of section 4, built from `/run/work`, `/run/serve`, `/tmp`,
+`Layout` is the fixed one of section 4, built from `/run/work`, `/run/store`, `/run/serve`, `/tmp`,
 `/dev/shm` and `/proc/self/cgroup`. A test builds its own through a `cfg(test)`
-constructor, as the gate's `Shell::bare` is: four scratch folders it makes beneath its
-own temporary folder stand for `/run/work`, `/run/serve`, `/tmp` and `/dev/shm`, a
+constructor, as the gate's `Shell::bare` is: five scratch folders it makes beneath its
+own temporary folder stand for `/run/work`, `/run/store`, `/run/serve`, `/tmp` and
+`/dev/shm`, a
 scratch tree with its manifest and closure, made over the machine's own interpreter,
 stands for the pinned one, and the scratch cgroup for the cgroup's. The checks that
 need the real namespace or the dropped credentials (steps 3, 4 and 8 of section 4, the
@@ -660,6 +700,13 @@ need the real namespace or the dropped credentials (steps 3, 4 and 8 of section 
 | A failed exec answers `start_failed`, not success | an instrument with an interpreter path that exists and cannot be executed | step 6 closing every descriptor in place of marking them |
 | `write_file` is whole or not at all, follows no link, refuses its grammar | plain tests against a scratch folder | the rename replaced by a write in place; `RESOLVE_NO_SYMLINKS` dropped |
 | `folder_full` on `EDQUOT` | the live session (R3.9), on the test machine's project quota | - |
+| A new shell-con over the same store lays every entry as it was | an instrument: lay, call, save, a new shell-con, lay, save, the same list | the lay not made |
+| Nothing is served before the lay, and one lay alone | an instrument | either refusal dropped, a failed lay counted |
+| `keep` says which lists outlive the tidying | instruments over shell-cons in turn | the tidying dropped, or made by an empty `keep` |
+| A full store is tidied and the save tried again; a bad `keep` removes nothing | plain tests of `src/files.rs` | the second try dropped, a bad line passed over |
+| No program runs while the folder is saved | an instrument: a call whose child writes for ever, then a save | the request's kill and wait dropped |
+| A request's domain grants nothing beneath the store or the socket's folder | a plain test over the real domains, and the walled instrument | either granted in the request's rules |
+| The facts file | a plain test and instruments | the write dropped |
 | The interpreter's tree and closure are whole | the contract's section 9 acceptance test, in the live session | - |
 
 ## 10. Open elections
@@ -668,12 +715,18 @@ need the real namespace or the dropped credentials (steps 3, 4 and 8 of section 
   live session, as contract section 8.3 says. The first measurement on this VM's kernel
   (2026-12-19) read Landlock ABI 11.
 - **The contract's two open questions** (section 10) are open here too.
+- **A request can change a store file's mode and times.** Landlock judges no `stat`,
+  `chmod` or `utime` by path, and a program runs as shell-con's account in shell-con's
+  mount namespace. It lists, opens, writes and removes nothing there. But it can `stat`,
+  `chmod` and set the times of a content or a list whose SHA-256 it can tell, and of the
+  folders (measured on 2026-12-30). A mode taken from the store makes the next save
+  answer `store_failed`. What holds this is not yet chosen.
 
 ## 11. The store
 
-**Specified, not yet called:** nothing in shell-con calls what this section states. The
-socket's lines, the mount, the declaration's keys and admin's part are later parts of
-`weaver-shell-con-amendment`, whose sections 4 and 5 this is the representation of.
+The serve loop calls this (section 5). The mount of the store, the declaration's keys and
+admin's part are in `weaver-shell-con-amendment`, whose sections 4 and 5 this is the
+representation of.
 
 **The list's text** (`src/list.rs`) is the amendment's section 4, settled where that
 leaves it open:

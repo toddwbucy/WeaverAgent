@@ -25,9 +25,10 @@ and `write_file`. Every fact of its seam is `weaver-gate-shell-con-contract`'s, 
 charter states what the crate is accountable for beside that contract, not the
 seam again.
 
-**Specified, not yet built:** on the operator's approval of 2026-12-29 this crate
-becomes shell-con, the one program through which the model works on the machine and its
-files. `weaver-shell-con-amendment`, beside this charter, says how.
+On the operator's approval of 2026-12-29 this crate is shell-con, the one program
+through which the model works on the machine and its files, and it saves those files
+with the agent's memory. `weaver-shell-con-amendment`, beside this charter, says what of
+that is not yet built.
 
 ## 2. What this crate owns
 
@@ -35,9 +36,12 @@ files. `weaver-shell-con-amendment`, beside this charter, says how.
   start step stands under the account `weaver-<agent>-shellcon` (the operator's ruling of
   2026-12-19, `weaver-admin-Spec` section 6). It serves one request at a time, from the
   gate alone.
-- **The two requests and their answers** (contract sections 2 and 3): a program run by
-  the pinned interpreter in a cgroup of its own, ended whole at every end, and a file
-  written whole or not at all into the agent's folder.
+- **The requests and their answers** (contract sections 2 and 3): a program run by the
+  pinned interpreter in a cgroup of its own, ended whole at every end, a file written
+  whole or not at all into the agent's folder, and the folder laid from the store at the
+  raise and saved to it.
+- **The store**, where the folder is saved (`weaver-shell-con-Spec` section 11). No
+  request's domain grants anything beneath it.
 - **Its own checks before it stands** (contract section 8.2), its domain, and each
   request's layers (contract section 8.3). A check that fails stands no shell-con.
 - **The kill and wait of each request's cgroup** before any answer (contract section
@@ -65,8 +69,8 @@ shell-con stands at each load where `tool-set` elects `run_python` or `write_fil
 before the worker, and its readiness line is the one fact admin waits on (contract
 section 8.4). It ends at the run end: `SIGTERM` first, then the kill of the agent's
 cgroup, which holds shell-con's (`weaver-admin-Spec` sections 6 and 6.1). It is not
-stood again inside a load. A shell-con lost inside a load leaves the gate answering
-`shell_con_unreachable` until the next load (contract section 7).
+stood again inside a load. A shell-con lost inside a load ends the run (contract section
+7).
 
 ## 5. Failure
 
@@ -74,7 +78,7 @@ The failures shell-con meets are the contract's, each with its answer: refused a
 errored words for a request it judges, a killed answer for each end it causes, and its
 own exit, unanswered, where it cannot contain a request. **It fails closed**: a kernel
 below the Landlock floor, a capability set not empty, a cgroup out of place, or an
-interpreter's tree, manifest or closure out of shape stands no shell-con. Each of its ten
+interpreter's tree, manifest or closure out of shape stands no shell-con. Each of its eleven
 start words refuses the load `BoundaryUnverified`, naming the word (`weaver-shell-con-Spec`
 section 4, `weaver-admin-Spec` section 6). Its own standard error is
 `shell-con.log`, written at its start and at its end (`weaver-admin-Spec` section 8).
@@ -101,14 +105,14 @@ assumed.
 
 ## 8. Open cells
 
-The contract's section 10 carries both, and this charter rides them rather than opening
-twins:
+The contract's section 10 carries it, and this charter rides it rather than opening a
+twin:
 
 - **A memory controller** on shell-con's cgroups.
-- **The folder across loads**: kept until the operator clears it, or emptied at each
-  load.
 
-`weaver-shell-con-amendment` answers both, and neither answer is built yet.
+`weaver-shell-con-amendment` answers it, and the answer is not built yet. **The folder
+across loads** is closed: it is saved to the store and laid again at a load
+(`weaver-shell-con-Spec` sections 5 and 11).
 
 ## 9. Edits owed
 
