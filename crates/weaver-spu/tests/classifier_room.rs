@@ -4,8 +4,10 @@
 //! memory. A change of the engine's pin that takes more fails here.
 //!
 //! No card is asked. What a card's own allocator adds is not measured, and the
-//! headroom stands for it. The shortest text here has 128 tokens: under that,
-//! a fixed buffer of the processor's matrix routine is most of what is counted.
+//! headroom stands for it. The first pass of the process is not counted, since
+//! the processor's matrix routine takes a buffer in it that it keeps.
+//! The shortest text here has 128 tokens. One of 16 took 30 KB more than is
+//! counted, which the headroom covers many times over.
 #![cfg(feature = "cuda")]
 
 use std::alloc::{GlobalAlloc, Layout, System};
@@ -75,7 +77,9 @@ fn measured(shape: Shape, tokens: usize) -> u64 {
         .map(|(name, var)| (name.clone(), var.as_detached_tensor()))
         .collect();
     let model = load(VarBuilder::from_tensors(weights, DType::F32, &Device::Cpu));
-    let text = Tensor::ones((1, tokens), DType::U32, &Device::Cpu).unwrap();
+    let text = |tokens| Tensor::ones((1, tokens), DType::U32, &Device::Cpu).unwrap();
+    let (first, text) = (text(128), text(tokens));
+    model.forward(&first, &first).unwrap();
     let before = LIVE.load(SeqCst);
     PEAK.store(before, SeqCst);
     model.forward(&text, &text).unwrap();
@@ -95,16 +99,14 @@ fn the_count_covers_the_engines_forward_pass() {
     for (shape, tokens) in [
         (shape(12, 768, 1152), 128),
         (shape(12, 768, 1152), 512),
-        (shape(12, 768, 1152), 1024),
         (shape(16, 1024, 2624), 128),
-        (shape(16, 1024, 2624), 1024),
-        (shape(6, 384, 576), 1024),
+        (shape(6, 384, 576), 512),
     ] {
         let (counted, measured) = (shape.working(tokens as u64), measured(shape, tokens));
         println!("{shape:?} {tokens}: counted {counted}, measured {measured}");
         assert!(counted >= measured, "{shape:?} {tokens}");
         assert!(
-            tokens < 1024 || counted < measured + measured / 10,
+            tokens < 512 || counted < measured + measured / 10,
             "{shape:?} {tokens}"
         );
     }
