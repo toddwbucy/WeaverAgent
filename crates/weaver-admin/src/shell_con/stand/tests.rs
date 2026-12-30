@@ -20,13 +20,11 @@ fn the_vector_is_the_shell_cons_table() {
         .iter()
         .map(|arg| arg.to_str().unwrap().to_string())
         .collect();
-    assert_eq!(rendered.len(), 20);
+    assert_eq!(rendered.len(), 16);
     let flags: Vec<&str> = rendered.iter().step_by(2).map(String::as_str).collect();
     assert_eq!(
         flags,
         [
-            "--code-bytes",
-            "--file-bytes",
             "--clock-max-seconds",
             "--address-space-bytes",
             "--processes",
@@ -47,9 +45,7 @@ fn the_vector_is_the_shell_cons_table() {
     assert_eq!(
         values,
         [
-            b.code_bytes.to_string().as_str(),
-            &b.file_bytes.to_string(),
-            &b.clock_max_seconds.to_string(),
+            b.clock_max_seconds.to_string().as_str(),
             &b.address_space_bytes.to_string(),
             &b.processes.to_string(),
             &b.open_files.to_string(),
@@ -59,7 +55,7 @@ fn the_vector_is_the_shell_cons_table() {
             "980",
         ]
     );
-    for value in &values[..8] {
+    for value in &values[..6] {
         assert!(
             value.bytes().all(|byte| byte.is_ascii_digit()) && !value.starts_with('0'),
             "{value}"

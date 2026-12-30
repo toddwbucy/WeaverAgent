@@ -26,8 +26,6 @@ pub(crate) fn vector(
 ) -> Vec<OsString> {
     let mut vector = Vec::with_capacity(20);
     for (flag, value) in [
-        ("--code-bytes", bounds.code_bytes),
-        ("--file-bytes", bounds.file_bytes),
         ("--clock-max-seconds", bounds.clock_max_seconds),
         ("--address-space-bytes", bounds.address_space_bytes),
         ("--processes", bounds.processes),

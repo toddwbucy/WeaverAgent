@@ -409,7 +409,7 @@ fn the_shell_con_table_and_its_policies_survive_the_published_declaration() {
              state-management.tools.write_file.clock-ms = 1000\n\
              state-management.tools.write_file.measurement-ref = \"fixture-write\"",
         );
-    let lines = "shell-con.code-bytes = 2048\nshell-con.capture-bytes = 65536\n";
+    let lines = "shell-con.open-files = 2048\nshell-con.tmp-bytes = 67108864\n";
     let (parsed, rendered) = round_trip(&format!("{electing}{lines}"));
     let table = parsed
         .agent()
@@ -417,13 +417,13 @@ fn the_shell_con_table_and_its_policies_survive_the_published_declaration() {
         .as_ref()
         .expect("the table is kept");
     assert_eq!(
-        (table.code_bytes, table.capture_bytes),
-        (Some(2048), Some(65536))
+        (table.open_files, table.tmp_bytes),
+        (Some(2048), Some(67_108_864))
     );
     assert_eq!(table.processes, None, "a silent key stays silent");
     for line in [
-        "shell-con.code-bytes = 2048",
-        "shell-con.capture-bytes = 65536",
+        "shell-con.open-files = 2048",
+        "shell-con.tmp-bytes = 67108864",
         "state-management.tools.run_python.clock-ms = 240000",
         "state-management.tools.write_file.measurement-ref = \"fixture-write\"",
     ] {

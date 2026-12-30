@@ -718,10 +718,7 @@ fn the_grant_carries_what_was_judged() {
         project: 4242,
     };
     let mut bounds = weaver_types::ShellConBounds::resolve(None);
-    bounds.capture_bytes = 1 << 20;
     bounds.clock_max_seconds = 77;
-    bounds.code_bytes = 2_048;
-    bounds.file_bytes = 4_096;
     let grant = grant(
         names(&["run_python"]),
         Path::new("/nonexistent/run/weaver.run/a"),
@@ -737,11 +734,8 @@ fn the_grant_carries_what_was_judged() {
     assert_eq!(grant.uid, 990);
     assert_eq!(grant.interpreter, judged.interpreter);
     assert_eq!(grant.tree_sha256, "ab".repeat(32));
-    assert_eq!(grant.capture_bytes, 1 << 20);
     assert_eq!(grant.clock_max_seconds, 77);
-    assert_eq!(grant.code_bytes, 2_048);
     assert_eq!(grant.answer_bytes, 1_024);
-    assert_eq!(grant.file_bytes, 4_096);
     assert!(grant.tools_in_shape() && grant.grants("run_python") && !grant.grants("write_file"));
 }
 

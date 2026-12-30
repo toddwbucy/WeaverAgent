@@ -2460,6 +2460,22 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             listed.append(tools)
         return listed
 
+    def test_the_shell_cons_copied_numbers_are_the_floors(self):
+        """shell-con links no weaver-* crate, so its room's two bounds and the
+        coordinator loop's lead are copies. Each is read from both sources."""
+        import re as _re
+        crates = DEPLOY.parent / "crates"
+        def one(path, pattern):
+            found = _re.findall(pattern, (crates / path).read_text(), _re.M)
+            self.assertEqual(len(found), 1, pattern)
+            return tuple(int(n.replace("_", "")) for n in (found[0] if isinstance(found[0], tuple) else (found[0],)))
+        _default, least, most = one("weaver-types/src/config.rs",
+            r"^pub const TOOL_ANSWER_BYTES: \(u64, u64, u64\) = \(([\d_]+), ([\d_]+), ([\d_]+)\);$")
+        (lead,) = one("weaver-types/src/wire.rs", r"^pub const TOOL_ANSWER_LEAD: usize = ([\d_]+);$")
+        for name, expected in (("LEAST", least), ("MOST", most), ("LEAD", lead)):
+            self.assertEqual(one("weaver-shell-con/src/fit.rs",
+                rf"^pub const ANSWER_{name}: \w+ = ([\d_]+);$"), (expected,), name)
+
     def name_the_tools_keys(self):
         """The stack record's three keys admin requires where the shell or the
         shell-con is elected, as bootstrap-stack.sh writes them, and the files

@@ -14,8 +14,7 @@ use crate::wire::{EnterBinding, MAX_ENVELOPE_BYTES};
 /// arm is for callers less careful.
 pub const SHELL_CLOCK_MS: u64 = 30_000;
 
-/// **The most code or content a shell-con's schema asks for, whatever larger
-/// bound is declared**, in bytes (`weaver-types-Spec` section 2.2): what one
+/// **The most code or content a shell-con's schema asks for**, in bytes (`weaver-types-Spec` section 2.2): what one
 /// message of `MAX_ENVELOPE_BYTES` carries of text that needs no escaping,
 /// beside its envelope, the longest path and some spacing in the arguments.
 /// Escaped text costs more, which the schemas say.
@@ -34,12 +33,8 @@ const PATH_BYTES: usize = 1_024;
 struct Terms {
     /// The clock its calls are sent with, in milliseconds.
     clock_ms: u64,
-    /// The most code or content its schema asks for, in bytes: the declared
-    /// bound, or [`MESSAGE_TEXT_BYTES`] where that is lower. The shell
-    /// declares no bound, and its schema states none.
-    text_bytes: u64,
     /// The most bytes of one answer the model is given, the grant's
-    /// `answer_bytes`: the gate cuts to it and its schema states it.
+    /// `answer_bytes`: the answer is held to it and its schema states it.
     answer_bytes: u64,
 }
 
@@ -57,7 +52,7 @@ struct Terms {
 /// [`SHELL_CLOCK_MS`]; `run_python`'s is the declared
 /// maximum shell-con's grant carries; and `write_file`'s is the shell's
 /// clock, or the declared maximum where that is lower, a write being short
-/// and its cancel never sent (`weaver-gate-shell-con-contract` section 5).
+/// and its cancel dropped (`weaver-gate-shell-con-contract` section 5).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct GrantedTools {
     shell: Option<Terms>,
@@ -83,17 +78,14 @@ impl GrantedTools {
         GrantedTools {
             shell: shell.map(|grant| Terms {
                 clock_ms: SHELL_CLOCK_MS,
-                text_bytes: MESSAGE_TEXT_BYTES,
                 answer_bytes: grant.answer_bytes,
             }),
             run_python: granted(RUN_PYTHON_TOOL).map(|grant| Terms {
                 clock_ms: maximum(grant),
-                text_bytes: grant.code_bytes.min(MESSAGE_TEXT_BYTES),
                 answer_bytes: grant.answer_bytes,
             }),
             write_file: granted(WRITE_FILE_TOOL).map(|grant| Terms {
                 clock_ms: maximum(grant).min(SHELL_CLOCK_MS),
-                text_bytes: grant.file_bytes.min(MESSAGE_TEXT_BYTES),
                 answer_bytes: grant.answer_bytes,
             }),
             turn_seconds,
@@ -184,7 +176,6 @@ fn schema(tool: &'static str, terms: Terms, turn_seconds: u64) -> String {
          one turn's tool calls may take together run out first.",
         (terms.clock_ms / 1000).min(turn_seconds)
     );
-    let text_bytes = terms.text_bytes;
     let answer_bytes = terms.answer_bytes;
     let string =
         |description: &str| serde_json::json!({"type": "string", "description": description});
@@ -223,7 +214,7 @@ fn schema(tool: &'static str, terms: Terms, turn_seconds: u64) -> String {
                  between calls. That folder is not on sys.path: add it before importing a \
                  module from it. There is no network, and no program but the Python \
                  interpreter can be started. {killed} \
-                 Keep the code to at most {text_bytes} bytes of UTF-8. The whole call \
+                 Keep the code to at most {MESSAGE_TEXT_BYTES} bytes of UTF-8. The whole call \
                  {message}."
             ),
             serde_json::json!({"code": string("The program's source text")}),
@@ -240,7 +231,7 @@ fn schema(tool: &'static str, terms: Terms, turn_seconds: u64) -> String {
                  '_' and '-', and none of them '.' or '..'. The answer is a JSON object \
                  naming the path, its byte count and its sha256, in at most \
                  {answer_bytes} bytes. {killed} Keep \
-                 the content to at most {text_bytes} bytes of UTF-8. The whole call, path \
+                 the content to at most {MESSAGE_TEXT_BYTES} bytes of UTF-8. The whole call, path \
                  and content together, {message}."
             ),
             serde_json::json!({

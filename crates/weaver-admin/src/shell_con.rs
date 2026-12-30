@@ -674,10 +674,7 @@ pub fn grant(
         uid: judged.account.uid,
         interpreter: judged.interpreter.clone(),
         tree_sha256: judged.tree_sha256.clone(),
-        capture_bytes: bounds.capture_bytes,
         clock_max_seconds: bounds.clock_max_seconds,
-        code_bytes: bounds.code_bytes,
-        file_bytes: bounds.file_bytes,
         answer_bytes,
     }
 }
