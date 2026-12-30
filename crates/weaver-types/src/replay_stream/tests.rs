@@ -309,3 +309,67 @@ fn the_analysis_programs_own_stream_reads() {
         "the seed keeps every digit"
     );
 }
+
+/// **An array is no first line and no line of a stream.** serde reads a struct
+/// from an array of its values too, and no document here gives that shape.
+///
+/// Perturbation: derive `Deserialize` on one of the types, and its row reads.
+#[test]
+fn an_array_of_values_is_no_object() {
+    let sha = "a".repeat(64);
+    let line = |source: &str, elect: &str| {
+        format!(
+            r#"{{"form":"replay","source":{source},"session":"s-2","go_on":null,"elect":{elect},"frames":1,"bytes":9,"sha256":"{sha}"}}"#
+        )
+    };
+    let source = r#"{"session":"s-1","run":"r-1","through":2}"#;
+    let elect = r#"{"readout":true,"surprisal":true,"field":4}"#;
+    assert!(ReplayLine::read(&line(source, elect)).is_ok());
+    for bad in [
+        line(r#"["s-1","r-1",2]"#, elect),
+        line(source, "[true,true,4]"),
+        format!(r#"["replay",{source},"s-2",null,{elect},1,9,"{sha}"]"#),
+    ] {
+        assert!(ReplayLine::read(&bad).is_err(), "{bad}");
+    }
+    let object = |line: &str| serde_json::from_str::<serde_json::Value>(line).unwrap();
+    // The seal, then the opener, its election, and its election's first entry.
+    let mut lines = good();
+    *lines.last_mut().unwrap() = "[]".into();
+    refused(&lines, "no seal");
+    let whole = object(&good()[0]);
+    let mut election = whole.clone();
+    election["election"] =
+        serde_json::json!([whole["election"]["all_kinds"], whole["election"]["keys"]]);
+    let mut entry = whole.clone();
+    let first = &whole["election"]["keys"][0];
+    entry["election"]["keys"][0] = serde_json::json!([first["kind"], first["paths"]]);
+    for bad in [
+        serde_json::json!([whole["session"], whole["election"]]),
+        election,
+        entry,
+    ] {
+        let mut lines = good();
+        lines[0] = bad.to_string();
+        refused(&lines, "no opener");
+    }
+    // An event, and its envelope.
+    let whole = object(&good()[1]);
+    let mut envelope = whole.clone();
+    let of = &whole["envelope"];
+    envelope["envelope"] = serde_json::json!([
+        of["session"],
+        of["run"],
+        of["turn"],
+        of["kind"],
+        of["sequence"]
+    ]);
+    for bad in [
+        serde_json::json!([whole["envelope"], whole["pairs"]]),
+        envelope,
+    ] {
+        let mut lines = good();
+        lines[1] = bad.to_string();
+        refused(&lines, "is no event");
+    }
+}

@@ -175,6 +175,20 @@ fn an_input_that_stands_still_or_trickles_is_let_go() {
     );
     assert_eq!(cause_of(read_judged(&mut { still })), ReplayInput::Frame);
     assert!(began.elapsed() < Duration::from_secs(5));
+    // The read that waited its bound is the last one: the refusal does not
+    // read on to the input's end.
+    let once = Instant::now();
+    let still = loop_folder::Input::standing_still(
+        ours.as_fd(),
+        Duration::from_millis(600),
+        Duration::from_secs(20),
+    );
+    assert_eq!(cause_of(read(still)), ReplayInput::Frame);
+    assert!(
+        once.elapsed() < Duration::from_millis(1100),
+        "one bound and not two: {:?}",
+        once.elapsed()
+    );
     let writer = std::thread::spawn(move || {
         while nix::unistd::write(&theirs, b" ").is_ok() && began.elapsed().as_secs() < 5 {
             std::thread::sleep(Duration::from_millis(20));
