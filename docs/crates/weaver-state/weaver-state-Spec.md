@@ -946,18 +946,21 @@ Queries read memory alone, and the drive is never read during a turn. Only the c
 is written, never the whole state again. The writer judges nothing: it writes what
 landed, and a change that did not land joins no queue.
 
-**One wait stands, once for each file: its making.** The change that begins a file waits
-until the file's head and its name are synced, and what is asked of the state member
-meanwhile waits with it. That is the run's first change, its `load` event, before any
-turn, and the first change after a save point taken while the agent runs, which may be in
-a turn. Measured on 2026-12-29 on a virtual machine's virtual disk: about 7 ms, and 32 ms
-the slowest of 120. A slow drive makes it as long as its syncs take, which can be
-seconds.
+**One wait stands, once for each file: its making**, until the file's head and its name
+are synced. **A run's first file is made before the member answers `restored`**, for
+which the coordinator loop waits 120 seconds, so no question of two seconds stands
+behind a slow drive. A question behind the run's first change did until 2026-12-30: on
+that day a folder's sync took two seconds, `grants` went unanswered, and the load was
+refused. **The first change after a save point taken while the agent runs still waits**
+for its file, and what is asked of the state member meanwhile waits with it. Measured on
+2026-12-29 on a virtual machine's virtual disk: about 7 ms, and 32 ms the slowest of
+120. A slow drive makes it as long as its syncs take, which can be seconds.
 
 **The file stands in the state member's own room and names the save point it follows**,
 by that save point's SHA, or none where the run began with no save point. Its name is
-`changes-<n>`, `n` one more than the highest that stands. It is begun at the run's first
-change, so a run that changes nothing leaves none. It is made under another name and
+`changes-<n>`, `n` one more than the highest that stands. It is begun as the run's
+member stands, and a run that ends without a finished turn removes it, so a run that
+changes nothing leaves none. It is made under another name and
 then given its own, so no file ever stands with half a header. Each change in it has its
 length and a checksum. **A mark at its head says how far the drive has confirmed the
 file**, written after each sync. A change past the mark that is short or fails its
@@ -1040,7 +1043,7 @@ the same.
 
 | From | Event | To, and what happens |
 |---|---|---|
-| F0 | the writer writes a change | F1 |
+| F0 | a run stands that keeps its changes | F1, on a new file, before `restored` is answered |
 | F1 | the drive stops or is slow | F1: the agent goes on, `show` says how far behind |
 | F1 | more than 64 MB waits | F2: the writer says so |
 | F1, F2 | unload, and the save point read back has the SHA in memory | F0: the file is removed |
@@ -1054,8 +1057,8 @@ the same.
 
 The invariants, in every state:
 
-- Nothing in the agent waits for the writer, and one change for each file waits for the
-  file's making.
+- Nothing in the agent waits for the writer. The answer of `restored` waits for the
+  making of the run's first file, and one change for that of each later one.
 - The drive is never read during a turn.
 - The file holds changes in the order they landed, with no hole, and never the whole
   state.
