@@ -1,6 +1,7 @@
 # The runner becomes shell-con: amendment
 
-**Status:** DRAFT. **Specified, not yet built:** every clause below.
+**Status:** DRAFT. **Specified, not yet built:** every clause below. SHC-1, the names,
+is built, and its clauses stand in the documents they belong to.
 
 **Version:** 0.1 **Date filed:** 2026-12-30 **Document ID:**
 `weaver-shell-con-amendment` **Parent:** `weaver-shell-con-PRD` **Seam:**
@@ -28,7 +29,6 @@ is in, this file goes.
 
 | Clause | Part | What | Destination |
 | --- | --- | --- | --- |
-| SHC-1 | 2 | The names | the contract, `weaver-runner-PRD` and `-Spec`, each renamed; `weaver-admin-Spec` 4, 6, 6.1, 8, 9, 12; `weaver-types-Spec` 2; `weaver-trace-Spec` 3; the deploy scripts and runbooks |
 | SHC-2 | 3 | The call goes through as it came, and the cut leaves the gate | the contract 1 to 4, 7; `weaver-gate-Spec` 8.2; `weaver-coordinator-gate-contract` 2; `weaver-types-Spec` 2, 2.2 |
 | SHC-3 | 4 | Python is a config | the contract 8, 9; `weaver-shell-con-Spec` 2, 4, 6; `weaver-types-Spec` 2; `weaver-admin-Spec` 4, 6, 9 |
 | SHC-4 | 5 | The folder in memory | the contract 6, 8.1, 10; `weaver-admin-Spec` 3.0, 4, 6, 9 |
@@ -45,39 +45,6 @@ them. **Part 10 follows part 9 at once, before part 11, and no agent that a pers
 relies on elects these tools before part 10 is in** (the planning seat's word of
 2026-12-30). Until then a crash takes such an agent back to its last save point (section
 5.6).
-
-## 1. The names
-
-**SHC-1.** Part 2 changes names and no behaviour.
-
-| What | Today | Then |
-| --- | --- | --- |
-| Crate and program | `weaver-runner` | `weaver-shell-con` |
-| Account | `weaver-<agent>-runner` | `weaver-<agent>-shellcon` |
-| Socket | `runner/runner.sock` | `shell-con/shell-con.sock` |
-| Cgroup | `runner/`, with `serve/` and `request/` | `shell-con/`, with the same two |
-| Folder in the territory | `runner/` | `shell-con/` |
-| Log | `runner.log` | `shell-con.log` |
-| Declaration | `[runner]` | `[shell-con]` |
-| Keys of the agent's root | `runner-binary`, `runner-interpreter` | `shell-con-binary`, `python-interpreter` |
-| Grant | `RunnerGrant`, `runner` | `ShellConGrant`, `shell_con` |
-| The gate's words | `runner_unreachable`, `runner_untrusted`, `runner_lost` | `shell_con_unreachable`, `shell_con_untrusted`, `shell_con_lost` |
-| The `load` event's member | `runner` | `shell_con` |
-| SELinux | `weaver_runner_t`, `weaver_runner_exec_t` | `weaver_shellcon_t`, `weaver_shellcon_exec_t` |
-
-- **The account has no second hyphen** in its last word. With one, the longest agent
-  name would make a name of 33 characters, and Linux takes 32.
-- **`-shellcon` joins the names no agent may end in**, in place of `-runner`, for the
-  reason `weaver-admin-Spec` section 4 gives.
-- **The loop's runner keeps its name.** `runner.py` and "the loop's runner" are another
-  thing, so no replacement is made without reading the line.
-- **Old records keep the old words.** No build writes `runner` on `load` any more, and
-  the member stays readable, since a member is never retired (`weaver-trace-Spec`
-  section 3).
-- **`[runner]` in a declaration refuses by name**, and so does an agent whose territory
-  holds the old folder. An agent with tools is made new, once, after part 9. No old
-  folder's files are carried over. An agent without tools needs nothing: admin passes
-  over the two old keys in its root.
 
 ## 2. The call goes through as it came
 
@@ -736,7 +703,6 @@ Each is watched to fail when the property is removed (`weaver-agent-PRD` section
 
 | Clause | The test |
 | --- | --- |
-| SHC-1 | A declaration with `[runner]` refuses by name. An agent name that ends in `-shellcon` refuses. The longest agent name gives an account name Linux takes |
 | SHC-2 | The arguments reach shell-con byte for byte. A name the grant lacks is not dialled. The cut's tests of today, moved. The last line of a stderr of 16 MiB is kept. The gate takes an answer one byte too long as a loss |
 | SHC-3 | An agent with `bash` or `write_file` alone starts with no Python tree. Python cannot start bash, nor bash Python |
 | SHC-4 | A program finds nothing at `/run/store`. A file past `folder-bytes` answers `folder_full`. The mount's options are read back in the live session |

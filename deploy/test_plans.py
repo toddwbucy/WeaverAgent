@@ -4902,6 +4902,19 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 run = subprocess.run(["bash", "-c", fn + 'agent_name_ok "$1"', "x", name], capture_output=True)
                 self.assertEqual(run.returncode == 0, admitted, name)
 
+    def test_the_longest_agent_name_gives_account_names_linux_takes(self):
+        """**Every account and group of the longest agent name has at most the
+        32 characters that Linux takes** (weaver-gate-shell-con-contract section
+        8). Perturbation: spell the ending `-shell-con`, and it has 33."""
+        script = (DEPLOY / "create-agent.sh").read_text()
+        most = re.search(r'\[\[ "\$NAME" =~ \^\[a-z\]\[a-z0-9\]\{1,(\d+)\}\$ \]\]', script)
+        self.assertIsNotNone(most, "the name's bound is not where this test reads it")
+        endings = sorted(set(re.findall(r'weaver-\$NAME(-[a-z][a-z-]*)', script)))
+        self.assertTrue([e for e in endings if e.startswith("-shell")], endings)
+        for ending in endings:
+            with self.subTest(ending=ending):
+                self.assertLessEqual(len("weaver-") + 1 + int(most[1]) + len(ending), 32)
+
     def test_the_declaration_directory_flag_is_retired(self):
         # The operator's ruling of 2026-10-07 on #1: the declaration lives in
         # the territory and nothing is written into the operator's home, so

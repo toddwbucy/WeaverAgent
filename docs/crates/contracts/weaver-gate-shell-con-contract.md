@@ -849,7 +849,9 @@ Each is a child of this act (R2), after this contract is graded:
 - `weaver-admin-Spec` section 4: `-shellcon` joins the reserved suffixes, so an agent
   named `x-shellcon` refuses. Without it, an agent named `foo-shellcon` would own
   `weaver-foo-shellcon`: agent `foo`'s shell-con uid, the owner of `foo`'s folder, and the
-  uid `foo`'s gate admits as its shell-con.
+  uid `foo`'s gate admits as its shell-con. The ending has no hyphen within it: with
+  one, the longest agent name would make an account name of 33 characters, and Linux
+  takes 32.
 - `weaver-admin-Spec` sections 6 and 6.1: shell-con stood at load (section 8.1), the
   declared bounds carried on its argument vector (section 4), its readiness (section
   8.4), `shell-con/` in the run directory, shell-con's cgroup and its
