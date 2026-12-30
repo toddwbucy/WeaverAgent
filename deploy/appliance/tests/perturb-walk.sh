@@ -396,6 +396,11 @@ if \"models_dir\" not in doc: facts[\"models_dir\"] = models@@W7: a config adopt
  "an unknown member is a difference though the same@@walk/read-lines.py@@if any((k in old) != (k in new) or differ(old.get(k), new.get(k)) for k in (set(old) | set(new)) - known):@@if (set(old) | set(new)) - known:@@W9: a member no version knows, the same on both sides"
  "the values are compared by Python's ==@@walk/read-lines.py@@        if type(a) is not type(b):
             return True@@        return a != b@@W9: a member no version knows, 1 in the file and true now"
+ "a refused delete at the start keeps the earlier connection aside@@$F@@nm delete id \"\$new\" || stuck=1; fi@@nm delete id \"\$new\" || return 1; fi@@W2: net-new-kept-first: the walk names the connection left"
+ "a refused delete in the rollback keeps the earlier connection aside@@$F@@        nm delete id \"\$new\" || stuck=1
+        [ -z@@        nm delete id \"\$new\" || { unfinished \"\$c\"; return 3; }
+        [ -z@@W2: net-new-kept-rename: the walk names the connection left"
+ "an earlier connection that cannot take its name back is said as put back@@$F@@then nm modify id \"\$old\" connection.id \"\$name\" || stuck=1@@then nm modify id \"\$old\" connection.id \"\$name\" || return 1@@W2: an earlier connection that cannot take its name back is named as left"
  "a fraction is read as a float@@walk/read-lines.py@@,
                          parse_float=decimal.Decimal)@@)@@W9: two fractions that differ past a float's precision are a difference"
  "the disk is not read again before the erase@@$F@@[ \"\${D_SERIAL[\$j]}\" != \"\$serial\" ]@@false@@W4: a disk not as it was shown is not erased"
@@ -423,13 +428,14 @@ if \"models_dir\" not in doc: facts[\"models_dir\"] = models@@W7: a config adopt
  "the anchor check refuses no row@@tests/perturb-walk.sh@@        print(\"STALE@@        bad -= 1; print(\"FINE@@perturb-walk.sh: a row standing twice"
 
  "a connection is named after --@@$F@@connection up id \"\$name\" >/dev/null@@connection up -- \"\$name\" >/dev/null@@W2: two cards with no address, each typed"
- "the new connection stays when the earlier one will not step aside@@$F@@        nm delete id \"\$new\" || { UNSURE=\"\$UNSURE \$c \"; return 3; }@@        :@@net-aside-refused: the card's connections are now"
- "the new connection stays when it cannot take the name@@$F@@        nm delete id \"\$new\" && { [ -z \"\$had\" ] || nm modify id \"\$old\" connection.id \"\$name\"; } \\@@        { [ -z \"\$had\" ] || nm modify id \"\$old\" connection.id \"\$name\"; } \\@@net-rename-refused-first: the card's connections are now"
- "the earlier connection keeps its aside name@@$F@@        nm delete id \"\$new\" && { [ -z \"\$had\" ] || nm modify id \"\$old\" connection.id \"\$name\"; } \\@@        nm delete id \"\$new\" \\@@net-rename-refused-replace: the card's connections are now"
+ "the new connection stays when the earlier one will not step aside@@$F@@        nm delete id \"\$new\" || { unfinished \"\$c\"; return 3; }@@:@@net-aside-refused: the card's connections are now"
+ "the new connection stays when it cannot take the name@@$F@@        nm delete id \"\$new\" || stuck=1
+        [ -z@@        [ -z@@net-rename-refused-first: the card's connections are now"
+ "the earlier connection keeps its aside name@@$F@@        [ -z \"\$had\" ] || nm modify id \"\$old\" connection.id \"\$name\" || stuck=1@@        :@@net-rename-refused-replace: the card's connections are now"
  "a refused delete of the earlier connection is not put back@@$F@@nm modify id \"\$name\" connection.id \"\$new\" && nm modify id \"\$old\" connection.id \"\$name\" && nm delete id \"\$new\"@@true@@net-delete-refused-replace: the card's connections are now"
  "a refusal not put back is said as put back@@$F@@        if [ \"\$r\" = 3 ]; then@@        if false; then@@W2: a refusal NetworkManager will not let setup put back is said as it is"
  "unused says a card not put back is as it was@@$F@@    *\" \$1 \"*) say \"\$1 is left unused. Setup gives it no plane. Its connections@@    *\" never \"*) say \"\$1 is left unused. Setup gives it no plane. Its connections@@W2: a refusal NetworkManager will not let setup put back is said as it is"
- "an earlier connection a stopped walk left aside is deleted@@$F@@        else nm modify id \"\$old\" connection.id \"\$name\" || return 1@@        else nm delete id \"\$old\" || return 1@@the connection left aside"
+ "an earlier connection a stopped walk left aside is deleted@@$F@@then nm modify id \"\$old\" connection.id \"\$name\" || stuck=1@@then nm delete id \"\$old\" || stuck=1@@the connection left aside"
  "a command without privilege holds the walk's lock@@$F@@    } <&0 9>&- &@@    } <&0 &@@W7: commands without privilege hold the walk's lock"
  "the walk's end leaves the sessions it started@@$F@@walk_end() { end_children; restore_kernel; }@@walk_end() { restore_kernel; }@@W7: the call waiting for the code outlived the walk"
  "the walk's end signals sessions alone@@$F@@        if kill -TERM -- \"-\$p\" 2>/dev/null || { ours \"\$p\" && kill -TERM -- \"\$p\" 2>/dev/null; }; then@@        if kill -TERM -- \"-\$p\" 2>/dev/null; then@@W7: end_children and a command outside its own session"

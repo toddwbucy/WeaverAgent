@@ -1812,10 +1812,46 @@ echo setup-new-enp1s0 >"$S/w/npb/nm-modify-fails"; echo setup-new-enp1s0 >"$S/w/
 rc=$(rc_of walk root npb net-put-back-refused "One card with no connection: the new connection can neither take its name nor be deleted, then the card is left unused." \
     < <(printf %s $'dhcp\nyes\nunused\n'))
 want "W2: a refusal NetworkManager will not let setup put back is said as it is" net-put-back-refused 1 "$rc" \
-    '^NetworkManager did not take the setting for enp1s0, and refused to put its connections back as they were\.$' \
+    '^NetworkManager refused to put enp1s0.s connections back as they were, and still holds setup-new-enp1s0\.$' \
     '^Its reasons are in /var/lib/weaver-setup/network\.log\. Choose again, or type unused\.$' \
     '^enp1s0 is left unused\. Setup gives it no plane\. Its connections are not as they were: /var/lib/weaver-setup/network\.log names what NetworkManager refused\.$'
 lacks "  and does not say its connections stand as they were" net-put-back-refused 'stand as they were'
+# A refused delete of the new connection does not keep the earlier one aside: it takes its
+# name back all the same, at the start of a run after a stopped walk, and where the new
+# one cannot take the name. kept_case WORLD CASE DESC INPUT LEFT: after the walk the card
+# holds weaver-enp1s0 as the earlier one was, and setup-new-enp1s0, which is left.
+kept_case() {
+    local w=$1 c=$2 d=$3 in=$4
+    rc=$(rc_of walk root "$w" "$c" "$d" < <(printf %s "$in"))
+    want "W2: $c: the walk names the connection left, and no other" "$c" 1 "$rc" \
+        '^NetworkManager refused to put enp1s0.s connections back as they were, and still holds setup-new-enp1s0\.$' \
+        '^Its reasons are in /var/lib/weaver-setup/network\.log\. Choose again, or type unused\.$' \
+        '^enp1s0 is left unused\. Setup gives it no plane\. Its connections are not as they were: /var/lib/weaver-setup/network\.log names what NetworkManager refused\.$'
+    lacks "  and does not say they stand as they were" "$c" 'stand as they were'
+    [ "$(ls "$S/w/$w/nm" | tr '\n' ' ')" = "setup-new-enp1s0 weaver-enp1s0 " ] && grep -q '"ipv4.method": "auto"' "$S/w/$w/nm/weaver-enp1s0" \
+        && ok "  and the earlier connection has its name back" || bad "$c: the card's connections are now: $(nm_before "$w" | tr '\n' '|')"
+}
+world nsk; mkdir -p "$S/w/nsk/nm"; net nsk "$C1" 'addr 192.0.2.77/24 dynamic'
+printf '{"con-name": "setup-old-enp1s0", "ifname": "enp1s0", "ipv4.method": "auto"}' >"$S/w/nsk/nm/setup-old-enp1s0"
+printf '{"con-name": "setup-new-enp1s0", "ifname": "enp1s0", "ipv4.method": "manual"}' >"$S/w/nsk/nm/setup-new-enp1s0"
+echo setup-new-enp1s0 >"$S/w/nsk/nm-delete-fails"
+kept_case nsk net-new-kept-first "A stopped walk left both setup-new-enp1s0 and setup-old-enp1s0, and the new one cannot be deleted, then the card is left unused." \
+    $'no\ndhcp\nyes\nunused\n'
+! grep -q "^$ADD " "$S/w/nsk/calls" && ok "  and nothing is added over the one left" || bad "a connection added though setup-new-enp1s0 stands"
+world nrk; mkdir -p "$S/w/nrk/nm"; net nrk "$C1" 'addr 192.0.2.77/24 dynamic'
+printf '{"con-name": "weaver-enp1s0", "ifname": "enp1s0", "ipv4.method": "auto"}' >"$S/w/nrk/nm/weaver-enp1s0"
+echo setup-new-enp1s0 >"$S/w/nrk/nm-modify-fails"; echo setup-new-enp1s0 >"$S/w/nrk/nm-delete-fails"
+kept_case nrk net-new-kept-rename "One card with an earlier connection: the new one can neither take its name nor be deleted, then the card is left unused." \
+    $'no\ndhcp\nyes\nunused\n'
+# The other step refused: the earlier connection cannot take its name back, and is named.
+world nok; mkdir -p "$S/w/nok/nm"; net nok "$C1" 'addr 192.0.2.77/24 dynamic'
+printf '{"con-name": "setup-old-enp1s0", "ifname": "enp1s0", "ipv4.method": "auto"}' >"$S/w/nok/nm/setup-old-enp1s0"
+echo setup-old-enp1s0 >"$S/w/nok/nm-modify-fails"
+rc=$(rc_of walk root nok net-old-kept-aside "A stopped walk left setup-old-enp1s0, and it cannot take its name back, then the card is left unused." \
+    < <(printf %s $'no\ndhcp\nyes\nunused\n'))
+want "W2: an earlier connection that cannot take its name back is named as left" net-old-kept-aside 1 "$rc" \
+    '^NetworkManager refused to put enp1s0.s connections back as they were, and still holds setup-old-enp1s0\.$'
+lacks "  and does not say its connections stand as they were" net-old-kept-aside 'stand as they were'
 # A typed IPv6 address
 world n6; net n6 "$C1"; : >"$S/w/n6/route"
 rc=$(rc_of walk root n6 net-typed-ipv6 "One card given an IPv6 address typed, with a link-local gateway and a name server, then both planes." \
