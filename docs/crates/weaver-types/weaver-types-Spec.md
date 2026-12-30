@@ -3164,9 +3164,10 @@ close, `Stopped { reason: loop }`, or the halt's close where the pass had halted
 refused one (`weaver-trace-Spec` section 3). A loop found broken between two turns has the
 same fault without a turn.
 
-**`LoopNotStarted` is the fault of a fresh copy that did not start** after a loop broke, on
-the operator's approval of 2026-12-28 (`weaver-coordinator-loop-contract` section 3.3,
-invariant 10). It is turnless, one for each start that failed, and its account is
+**`LoopNotStarted` is the fault of a loop that did not start**: a fresh copy after a loop
+broke, on the operator's approval of 2026-12-28 (`weaver-coordinator-loop-contract`
+section 3.3, invariant 10), or the loop of a load, which is then refused
+(`weaver-coordinator-Spec` section 2.5). It is turnless, one for each start that failed, and its account is
 `{"reason":"<why>","last_word":<the launcher's or the runner's last line, or null>}`.
 
 **`state_store` rides the enter resolved, beside the election, as of

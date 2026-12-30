@@ -395,6 +395,8 @@ if \"models_dir\" not in doc: facts[\"models_dir\"] = models@@W7: a config adopt
  "the disk is not read again before the erase@@$F@@[ \"\${D_SERIAL[\$j]}\" != \"\$serial\" ]@@false@@W4: a disk not as it was shown is not erased"
  "a disk whose partitions changed is erased@@$F@@ || [ \"\${D_DETAIL[\$j]}\" != \"\$detail\" ]@@@@W4: a disk whose partitions changed since it was shown is not erased"
  "a stopped hand-over is chosen again@@$F@@    if { [ -n \"\$f\" ] || [ -n \"\$u\" ]; } && [ -n \"\$p\" ] && fstab_has \"\$role\" \"\$p\" && mounted_here \"\$role\" \"\$p\"; then@@    if false; then@@W5: the next run finishes the hand-over"
+ "the models disk is not labelled@@$F@@            restorecon -R -- \"\$R\$p\" 2>>\"\$LOGS/places.log\" \\@@            true \\@@W5: a models disk that takes no label"
+ "the models disk is labelled with SELinux off@@$F@@        if [ -e \"\$R/sys/fs/selinux/enforce\" ]; then@@        if true; then@@W5: a label with SELinux off"
  "a models place not handed over is taken as done@@$F@@        && { [ \"\$role\" != models ] || handed_over \"\$p\"; }@@        && true@@W5: a models place recorded and bound but not handed over"
  "the models place's owner is not read@@$F@@    [ \"\$(stat -c %U -- \"\$at\" 2>/dev/null)\" = weaver-admincon ] && @@    @@W5: a models place recorded and bound but not handed over"
  "the models place's mode is not read@@$F@@ && [ \"\$(stat -c %a -- \"\$at\" 2>/dev/null)\" = 755 ]@@@@W5: a models place handed over closed is handed over again"

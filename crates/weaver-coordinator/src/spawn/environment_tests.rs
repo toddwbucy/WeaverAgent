@@ -49,6 +49,30 @@ fn the_mask_replaces_inherited_values_in_binding_order() {
     );
 }
 
+/// **The model's program keeps what the card's driver makes in the one folder
+/// that admin names** (`weaver-admin-Spec` section 6), beside the binding's
+/// mask. Perturbation: drop the inherited variables of the driver.
+#[test]
+fn the_cards_cache_folder_reaches_the_models_program() {
+    let folder = ("CUDA_CACHE_PATH", "/run/weaver.run/alpha/card-cache");
+    let size = ("CUDA_CACHE_MAXSIZE", "201326592");
+    let environment = organ_environment(
+        inherited(&[("HOME", "/h"), folder, size]),
+        &device_environment(&[DeviceOrdinal(0)]),
+    )
+    .expect("an environment");
+    assert_eq!(
+        strings(&environment),
+        [
+            "HOME=/h",
+            "CUDA_CACHE_PATH=/run/weaver.run/alpha/card-cache",
+            "CUDA_CACHE_MAXSIZE=201326592",
+            "CUDA_DEVICE_ORDER=PCI_BUS_ID",
+            "CUDA_VISIBLE_DEVICES=0",
+        ]
+    );
+}
+
 /// No override leaves the inherited environment as it was, which is the
 /// gate's launch.
 #[test]

@@ -880,6 +880,33 @@ took, and the deployment tuple `verify-load.sh` printed: its live rows (the driv
 hold and nothing else records. Anything the scripts refused and what was done about it, since a refusal is the
 thing the next box will hit first.
 
+### A look at SELinux, for a trial
+
+`deploy/selinux-record.py` says whether each program runs in its own SELinux domain and
+what those domains would refuse (`weaver-admin-Spec` section 12.7). No install lays it.
+Copy it and `deploy/selinux.sh` into one folder on the machine, and run it there as root:
+
+```bash
+sudo python3 -I selinux-record.py check <agent>    # with the agent loaded
+sudo python3 -I selinux-record.py start
+# load, use and unload each agent, and run every verb once
+sudo python3 -I selinux-record.py stop <new folder>
+```
+
+`start` changes the machine: Fedora's rules that keep some refusals out of the record are
+off until `stop`, and a reboot does not turn them on again. After a reboot run `stop` all
+the same. A list that says `NOT WHOLE` is not used: the trial runs again. Nobody runs
+`semodule -B` meanwhile, which turns those rules on unseen.
+
+**First set auditd so that it survives a full disk.** Fedora's own setting suspends it
+for good. In `/etc/audit/auditd.conf`, with the spaces, since auditd does not start on a
+line without them:
+
+```text
+admin_space_left_action = rotate
+disk_full_action = rotate
+```
+
 ## 6. The hypervisor, where it differs
 
 - Three cards. A declaration's `devices` names cards in the box's PCI bus order, which

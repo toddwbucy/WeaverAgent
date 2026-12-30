@@ -39,6 +39,7 @@ macro_rules! diag {
 
 mod acts;
 mod agent_cgroup;
+mod card_cache;
 mod channel;
 mod conclusion;
 mod containment;
@@ -2662,6 +2663,10 @@ fn run_load(
         }
     };
     let socket_path = config.coordination_socket();
+    let card_cache = card_cache::make(&config.run_directory()).map_err(|why| {
+        diag!("weaver-admin: the folder for the card's cache cannot be made: {why}");
+        LifecycleRefusal::BoundaryUnverified
+    })?;
     let mut worker = start::spawn_worker(start::WorkerStart {
         binary: &config.worker,
         arguments: start::worker_arguments(
@@ -2685,6 +2690,7 @@ fn run_load(
             use std::os::fd::AsRawFd;
             cgroup.run_procs().as_raw_fd()
         },
+        card_cache: &card_cache,
     })
     .map_err(|why| {
         diag!("weaver-admin: the worker does not start: {why}");
@@ -6173,7 +6179,8 @@ fn models_root(
 #[cfg(test)]
 mod tests;
 
-/// **The run directory's `commands/` and `runner/`, removed after the
+/// **The run directory's `commands/`, `runner/` and the empty folder of the
+/// card's cache, removed after the
 /// agent's cgroup and its record** (#29, Spec sections 6 and 6.1), a
 /// rollback's run end included. A removal that fails is said in
 /// `admin.log`, and the next load removes the stale one before it lays.
@@ -6193,6 +6200,15 @@ fn remove_commands(config: &ServiceConfig, verb: &'static str) {
             verb,
             &format!(
                 "the runner's socket folder did not remove ({error}); the next load removes it"
+            ),
+        );
+    }
+    if let Err(error) = card_cache::remove(&config.run_directory()) {
+        record(
+            config,
+            verb,
+            &format!(
+                "the empty folder of the card's cache did not remove ({error}); the next load takes it"
             ),
         );
     }

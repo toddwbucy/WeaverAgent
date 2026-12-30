@@ -126,7 +126,7 @@ PAGE_AGENT="The agent's Pair page"
 # are left to W3, which has its own sentences for them: without nvidia-smi the driver does
 # not answer, and mokutil only chooses between two sentences for a driver that is not
 # loaded. realpath and dirname find the walk's own folder, before any check can run.
-PROGRAMS="awk basename blkid cat chmod chown cut date df find findmnt flock getent grep head id ip journalctl ldd lsblk mkdir mkfs.ext4 mktemp mount mv nmcli python3 rm sed setpriv setsid sleep stat systemctl tail timeout touch tr tty umount wc wipefs"
+PROGRAMS="awk basename blkid cat chmod chown cut date df find findmnt flock getent grep head id ip journalctl ldd lsblk mkdir mkfs.ext4 mktemp mount mv nmcli python3 restorecon rm sed setpriv setsid sleep stat systemctl tail timeout touch tr tty umount wc wipefs"
 # admin-con's unit, laid when the appliance is made (the appliance's part I6), and how long
 # the walk waits, in seconds, for Weaver Web to admit the link it starts. admin-con dials
 # at once and again after about 1, 2, 4 and 8 seconds (WeaverWeb src/link/client.rs,
@@ -1477,6 +1477,12 @@ place_disk() {
     if [ "$role" = models ]; then
         chown weaver-admincon:weaver-admincon -- "$R$p" && chmod 0755 -- "$R$p" \
             || refuse "Setup cannot hand the models disk at $p to the management link's account." "Type $START to try again."
+        # Its label with the hand-over (weaver-admin-Spec section 12.4): a disk made new
+        # holds none, and what is written into a folder takes the folder's.
+        if [ -e "$R/sys/fs/selinux/enforce" ]; then
+            restorecon -R -- "$R$p" 2>>"$LOGS/places.log" \
+                || refuse "Setup cannot label the models disk at $p for SELinux." "Its reason is in /var/lib/weaver-setup/places.log. Type $START to try again."
+        fi
     fi
     local state models
     state=$(rec_get "$STATE/directories" state); models=$(rec_get "$STATE/directories" models)
