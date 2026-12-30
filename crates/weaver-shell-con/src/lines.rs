@@ -641,7 +641,7 @@ pub fn path_in_grammar(path: &str) -> bool {
 pub fn parse_request<'a>(
     line: &[u8],
     clock_max_ms: u64,
-    program: Option<&'a Program>,
+    programs: &'a [Program],
     writes: bool,
 ) -> Result<Request<'a>, Answer> {
     let malformed =
@@ -720,7 +720,7 @@ pub fn parse_request<'a>(
         _ => Err(malformed(Some(&id), &format!("{name} is not a string"))),
     };
     let tool = text("tool")?;
-    let program = program.filter(|program| program.config.tool == tool);
+    let program = programs.iter().find(|program| program.config.tool == tool);
     if program.is_none() && !(writes && tool == WRITE_FILE) {
         return Err(refused(
             Refusal::ToolUnknown,

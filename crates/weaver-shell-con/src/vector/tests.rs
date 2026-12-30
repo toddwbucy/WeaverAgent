@@ -47,14 +47,14 @@ fn the_defaults_parse() {
     assert_eq!(vector.agent_uid, 1000);
     assert_eq!(vector.prefix, Path::new("/opt/weaver"));
     assert_eq!(
-        vector.program,
-        Some(config::Values {
+        vector.programs,
+        [config::Values {
             interpreter: PathBuf::from("/opt/weaver/lib/weaver-shell-con-python/bin/python3.10"),
             address_space_bytes: 4_294_967_296,
             processes: 1_024,
             open_files: 1_024,
             file_size_bytes: 1_073_741_824,
-        })
+        }]
     );
     assert_eq!(vector.clock_max_ms(), 240_000);
 }
@@ -191,7 +191,7 @@ fn the_configs_options_are_all_or_none_with_its_tool() {
         "--python-file-size-bytes",
     ];
     let vector = parse(&without("write_file")).unwrap();
-    assert_eq!(vector.program, None);
+    assert_eq!(vector.programs, []);
     for flag in flags {
         let full = defaults();
         let at = full.iter().position(|a| a == flag).unwrap();

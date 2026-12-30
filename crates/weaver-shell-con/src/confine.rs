@@ -119,6 +119,7 @@ const STORE_ACCESS: u64 = FS_READ_FILE
 
 /// **The descriptors the domains are built from**, opened by start steps 5, 7
 /// and 8 and held for shell-con's life (`weaver-shell-con-Spec` section 4).
+#[derive(Clone, Copy)]
 pub struct Places<'a> {
     pub work: &'a OwnedFd,
     pub tmp: &'a OwnedFd,
@@ -128,8 +129,9 @@ pub struct Places<'a> {
     pub store: &'a OwnedFd,
     pub null: &'a OwnedFd,
     pub urandom: &'a OwnedFd,
-    /// What the elected config adds, where one is.
-    pub config: Option<&'a Config>,
+    /// What each elected config adds. A request's domain is built from its
+    /// own config alone, and shell-con's from all of them.
+    pub configs: &'a [Config],
     pub request_procs: &'a OwnedFd,
     pub request_kill: &'a OwnedFd,
     pub request_events: &'a OwnedFd,
@@ -151,10 +153,10 @@ pub enum Domain {
 /// **The rules both domains grant**, the request's whole list (contract
 /// section 8.3's wall row): every right but execute beneath the folder, `/tmp`
 /// and `/dev/shm`, and a pathname-socket connect beneath the folder and `/tmp`
-/// alone; read and write on `/dev/null`, read on `/dev/urandom`; and what the
-/// config adds, where one is elected: execute and read on each file it may
-/// start, read on each file and beneath each folder it reads. With none, no
-/// rule grants execute.
+/// alone; read and write on `/dev/null`, read on `/dev/urandom`; and what each
+/// config of `places` adds: execute and read on each file it may start, read
+/// on each file and beneath each folder it reads. With none, no rule grants
+/// execute.
 fn shared_rules<'a>(places: &'a Places<'a>) -> Vec<(&'a OwnedFd, u64)> {
     let beneath = FS_ALL_V5 & !FS_EXECUTE;
     let mut rules = vec![
@@ -164,22 +166,24 @@ fn shared_rules<'a>(places: &'a Places<'a>) -> Vec<(&'a OwnedFd, u64)> {
         (places.null, FS_READ_FILE | FS_WRITE_FILE),
         (places.urandom, FS_READ_FILE),
     ];
-    let Some(config) = places.config else {
+    if places.configs.is_empty() {
         return rules;
-    };
-    rules.extend(
-        config
-            .reads_beneath
-            .iter()
-            .map(|folder| (folder, FS_READ_FILE | FS_READ_DIR)),
-    );
-    rules.extend(
-        config
-            .starts
-            .iter()
-            .map(|file| (file, FS_EXECUTE | FS_READ_FILE)),
-    );
-    rules.extend(config.reads.iter().map(|file| (file, FS_READ_FILE)));
+    }
+    for config in places.configs {
+        rules.extend(
+            config
+                .reads_beneath
+                .iter()
+                .map(|folder| (folder, FS_READ_FILE | FS_READ_DIR)),
+        );
+        rules.extend(
+            config
+                .starts
+                .iter()
+                .map(|file| (file, FS_EXECUTE | FS_READ_FILE)),
+        );
+        rules.extend(config.reads.iter().map(|file| (file, FS_READ_FILE)));
+    }
     #[cfg(test)]
     rules.extend(
         places

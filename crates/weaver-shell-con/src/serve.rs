@@ -314,8 +314,8 @@ impl Server<'_> {
         }
         let standing = self.standing;
         let clock_max_ms = standing.vector.clock_max_ms();
-        let (program, writes) = (standing.program.as_ref(), standing.vector.writes);
-        match parse_request(&line, clock_max_ms, program, writes) {
+        let (programs, writes) = (&standing.programs, standing.vector.writes);
+        match parse_request(&line, clock_max_ms, programs, writes) {
             Err(answer) => self.send(conn, &answer),
             Ok(Request::Lay {
                 id,

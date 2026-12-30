@@ -230,7 +230,7 @@ fn only_the_configs_files_may_be_started() {
         events,
     ] = &held;
     let extra = [null()];
-    let places = |config| Places {
+    let places = |configs| Places {
         work,
         tmp,
         shm,
@@ -238,7 +238,7 @@ fn only_the_configs_files_may_be_started() {
         store,
         null: dev_null,
         urandom,
-        config,
+        configs,
         request_procs: procs,
         request_kill: kill,
         request_events: events,
@@ -251,7 +251,7 @@ fn only_the_configs_files_may_be_started() {
             .map(|(fd, _)| fd.as_raw_fd())
             .collect()
     };
-    let with = places(Some(&program.config));
+    let with = places(std::slice::from_ref(&program.config));
     let rules = shared_rules(&with);
     let starts: Vec<i32> = program
         .config
@@ -261,7 +261,7 @@ fn only_the_configs_files_may_be_started() {
         .collect();
     assert_eq!(starts.len(), 2, "the interpreter and the loader");
     assert_eq!(fds(&rules, FS_EXECUTE), starts);
-    let without = places(None);
+    let without = places(&[]);
     let rules = shared_rules(&without);
     assert!(fds(&rules, FS_EXECUTE).is_empty());
     let granted: Vec<i32> = rules.iter().map(|(fd, _)| fd.as_raw_fd()).collect();
@@ -306,7 +306,7 @@ fn a_requests_domain_grants_nothing_beneath_the_store_or_the_sockets_folder() {
             store: &store,
             null: &null,
             urandom: &urandom,
-            config: None,
+            configs: &[],
             request_procs: &procs,
             request_kill: &kill,
             request_events: &events,

@@ -11,6 +11,7 @@ use std::ffi::OsString;
 use std::os::fd::OwnedFd;
 use std::path::{Path, PathBuf};
 
+use crate::confine::Sockets;
 use crate::layout::Layout;
 use crate::tree::Tree;
 
@@ -114,7 +115,7 @@ impl Values {
             reads_beneath: vec![tree.root],
             program: self.interpreter,
             options: &["-I"],
-            code_file: ".weaver-request.py",
+            text: Text::File(".weaver-request.py"),
             variables: vec![
                 ("HOME", layout.work.clone().into_os_string()),
                 ("TMPDIR", layout.tmp.clone().into_os_string()),
@@ -125,9 +126,21 @@ impl Values {
             processes: self.processes,
             open_files: self.open_files,
             file_size_bytes: self.file_size_bytes,
-            tree_sha256: tree.manifest_sha256,
+            sockets: Sockets::Local,
+            sums: vec![("tree", tree.manifest_sha256)],
         }
     }
+}
+
+/// **How a program's text reaches it**, as the last argument.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Text {
+    /// Written to a file of this name beneath `/tmp`, and the file's path is
+    /// the argument.
+    File(&'static str),
+    /// The text itself is the argument, and no file is written. An argument
+    /// cannot hold a NUL, so such a text is refused at its parse.
+    Argument,
 }
 
 /// **One tool that runs a program.** The files are held open for shell-con's
@@ -144,20 +157,22 @@ pub struct Config {
     /// with everything beneath them.
     pub reads: Vec<OwnedFd>,
     pub reads_beneath: Vec<OwnedFd>,
-    /// **How the arguments become a command**: the text is written to
-    /// `code_file` beneath `/tmp`, and `program` is run with `options` and
-    /// then that file.
+    /// **How the arguments become a command**: `program` is run with
+    /// `options` and then the program's text as `text` says.
     pub program: PathBuf,
     pub options: &'static [&'static str],
-    pub code_file: &'static str,
+    pub text: Text,
     /// The environment, whole.
     pub variables: Vec<(&'static str, OsString)>,
     pub address_space_bytes: u64,
     pub processes: u64,
     pub open_files: u64,
     pub file_size_bytes: u64,
-    /// The sha256 of the tree's manifest, for the start line.
-    pub tree_sha256: String,
+    /// The sockets its request's filter lets it make.
+    pub sockets: Sockets,
+    /// The SHA-256 of what the start judged, each under its name, for the
+    /// start line.
+    pub sums: Vec<(&'static str, String)>,
 }
 
 #[cfg(test)]

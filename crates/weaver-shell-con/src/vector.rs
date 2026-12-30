@@ -30,9 +30,9 @@ pub struct Vector {
     pub answer_bytes: u64,
     /// The most the store may hold.
     pub store_bytes: u64,
-    /// The values of the config of a tool that runs a program, where the
-    /// vector's tools elect one.
-    pub program: Option<config::Values>,
+    /// The values of the config of each tool that runs a program, of those
+    /// the vector's tools elect.
+    pub programs: Vec<config::Values>,
     /// Whether the vector's tools hold `write_file`.
     pub writes: bool,
     /// shell-con's prefix, read from its own binary.
@@ -90,8 +90,10 @@ impl Vector {
             }
         }
         let prefix = prefix_of(exe)?;
-        let program =
-            config::Values::parse(given, tools.contains(&config::TOOL), &prefix, decimal)?;
+        let programs =
+            config::Values::parse(given, tools.contains(&config::TOOL), &prefix, decimal)?
+                .into_iter()
+                .collect();
         let agent_uid = decimal(get("--agent-uid")?)
             .and_then(|uid| u32::try_from(uid).ok())
             .ok_or_else(|| "--agent-uid is not a decimal uid".to_string())?;
@@ -105,7 +107,7 @@ impl Vector {
             clock_max_seconds,
             answer_bytes,
             store_bytes,
-            program,
+            programs,
             writes: tools.contains(&WRITE_FILE),
             prefix,
             agent_uid,

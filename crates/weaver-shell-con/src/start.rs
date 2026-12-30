@@ -87,8 +87,9 @@ pub struct Standing {
     pub cgroup: Cgroup,
     pub shortage: Shortage,
     pub folders: Folders,
-    /// The elected tool that runs a program, where the vector's tools hold one.
-    pub program: Option<Program>,
+    /// The elected tools that run a program, of those the vector's tools
+    /// hold.
+    pub programs: Vec<Program>,
     pub listener: OwnedFd,
 }
 
@@ -310,16 +311,17 @@ pub fn start(
     let cgroup =
         Cgroup::open(&layout.own_cgroup, &layout.cgroup_root).map_err(|why| (Word::Cgroup, why))?;
     let shortage = Shortage::open(&layout.oom_score_adj).map_err(|why| (Word::OomScore, why))?;
-    // Step 7 is made for an elected config alone: with none, no file of a tree
-    // is read and no domain grants one.
-    let config = match vector.program.clone() {
-        Some(values) => {
+    // Step 7 is made for the elected configs alone: with none, no file of a
+    // program is read and no domain grants one.
+    let configs = vector
+        .programs
+        .iter()
+        .map(|values| {
             let tree =
                 judge_tree(&vector.prefix, layout.owner).map_err(|why| (Word::Closure, why))?;
-            Some(values.config(tree, &layout))
-        }
-        None => None,
-    };
+            Ok(values.clone().config(tree, &layout))
+        })
+        .collect::<Result<Vec<Config>, (Word, String)>>()?;
     let folders = folders(&layout).map_err(|why| (Word::Folder, why))?;
     // Step 9. `keep` is read before the restriction, which grants no read
     // beneath the socket's folder.
@@ -335,17 +337,24 @@ pub fn start(
         store: &store,
         null: &folders.null,
         urandom: &folders.urandom,
-        config: config.as_ref(),
+        configs: &configs,
         request_procs: &cgroup.procs_rule,
         request_kill: &cgroup.kill_rule,
         request_events: &cgroup.events_rule,
         #[cfg(test)]
         extra_read: &folders.extra_read,
     };
-    let request_ruleset = config
-        .is_some()
-        .then(|| confine::ruleset(Domain::Request, &places))
-        .transpose()
+    // One ruleset for each program, from its own config alone.
+    let request_rulesets = configs
+        .iter()
+        .map(|config| {
+            let alone = Places {
+                configs: std::slice::from_ref(config),
+                ..places
+            };
+            confine::ruleset(Domain::Request, &alone)
+        })
+        .collect::<Result<Vec<_>, _>>()
         .map_err(|why| (Word::Domain, why))?;
     // Read before the restriction, which grants nothing beneath `/proc`.
     let selinux = crate::selinux::Change::read(&layout.own_domain);
@@ -361,11 +370,15 @@ pub fn start(
         cgroup,
         shortage,
         folders,
-        program: config.zip(request_ruleset).map(|(config, domain)| Program {
-            config,
-            domain,
-            selinux,
-        }),
+        programs: configs
+            .into_iter()
+            .zip(request_rulesets)
+            .map(|(config, domain)| Program {
+                config,
+                domain,
+                selinux: selinux.clone(),
+            })
+            .collect(),
         listener,
     };
     Ok((standing, files))
@@ -441,15 +454,16 @@ pub(crate) fn run_as(
             let _ = stdout.write_all(b"ready\n");
             let _ = stdout.flush();
             drop(stdout);
-            let tree = standing
-                .program
-                .as_ref()
-                .map(|program| format!(" tree={}", program.config.tree_sha256))
-                .unwrap_or_default();
+            let sums: String = standing
+                .programs
+                .iter()
+                .flat_map(|program| &program.config.sums)
+                .map(|(name, sha256)| format!(" {name}={sha256}"))
+                .collect();
             log_line(
                 log,
                 &format!(
-                    "weaver-shell-con: start abi={} pid={}{tree}",
+                    "weaver-shell-con: start abi={} pid={}{sums}",
                     standing.abi,
                     std::process::id(),
                 ),
