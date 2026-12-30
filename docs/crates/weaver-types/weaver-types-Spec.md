@@ -268,10 +268,16 @@ pub enum BindingKind {
 pub struct SpuInstruction {
     pub decoder: DecoderInstruction,
     pub classify: Option<ClassifyInstruction>,
+    pub consults: BTreeMap<String, ConsultInstruction>,
 }
 
 pub struct ClassifyInstruction {
     pub model_binding: ModelBinding,
+}
+
+pub struct ConsultInstruction {
+    pub model_binding: ModelBinding,
+    pub tunable_values: BTreeMap<String, f64>,
 }
 
 pub struct DecoderInstruction {
@@ -466,6 +472,61 @@ section 9. The no-defaulting argument below survives the nesting untouched:
 every field of a present section is required, absence of a required field
 refuses the load, and the depth
 at which a field sits changes nothing about what its absence means.
+
+**A declaration may name further models beside the decoder**, on the operator's
+approval of 2026-12-30: the optional table `consults`, each entry a model under a name.
+The decoder stays the one that talks. An absent table names none, and an empty one is
+written as no key, so a declaration and a line that name none are the bytes they were.
+An entry requires `model-binding` and `tunable-values`, and takes no other key. Its
+values mean what the decoder's mean: the context, the token limit and the six sampling
+values. Nothing starts a further model yet: the harness carries the table and no SPU
+reads it.
+
+```toml
+[spu-instruction.consults.second.model-binding]
+artifact = "<GGUF>"
+devices = [1]
+sha256 = "<64 lowercase hex>"
+file-type = "q8_0"
+
+[spu-instruction.consults.second.tunable-values]
+context-capacity = 8192
+temperature = 0.5
+top-k = 20
+top-p = 0.9
+repetition-penalty = 1.1
+repetition-window = 64
+seed = 7
+```
+
+The parse judges the table, and the serving grammar by the same judgments. In the
+refusals below `<c>` is `spu-instruction.consults.<name>`, and each is `BadValue` but
+where the row says otherwise.
+
+| The declaration | Field named |
+| --- | --- |
+| a name that is not 1 to 32 of `a-z`, `0-9` and `-`, beginning with a letter | `spu-instruction.consults`, the name not echoed |
+| more than 8 entries (`CONSULTS_BOUND`) | `spu-instruction.consults` |
+| a diagnostic binding with any entry | `spu-instruction.consults` |
+| an empty `devices` | `<c>.model-binding.devices` |
+| an `adapter` | `<c>.model-binding.adapter` |
+| no `sha256` or no `file-type` (`MissingField`) | `<c>.model-binding.<member>` |
+| a `sha256` or `file-type` out of its shape, as the decoder's | `<c>.model-binding.<member>` |
+| an empty `artifact`, or one with a control character | `<c>.model-binding.artifact` |
+| a tunable value that is not finite | `<c>.tunable-values.<key>` |
+| a sampling value missing or out of its range, by the decoder's rules | `<c>.tunable-values.<key>` |
+| a card shared as below | `<c>.model-binding.devices` |
+
+**A card is shared only after a GGUF with no adapter.** Where an entry and the decoder
+name one device, the decoder declares no `adapter` and its artifact's name ends in
+`.gguf`. Such a decoder is the one that takes no more of the card after its load. Any
+other would make the room judged for the second model at its admission wrong. The
+entries load after the decoder in the order of their names, so where two share a card
+the name of the first one's artifact ends in `.gguf` too, and the refusal names the
+second.
+
+**`check-model` confirms the decoder's binding alone.** An entry's `sha256` and
+`file-type` are judged here for shape and not confirmed against its artifact for now.
 
 **The identity is state, and no declaration carries it**, on the operator's rulings of
 2026-10-06 (#1) and 2026-12-02. The operator enters the prompt through admin's
