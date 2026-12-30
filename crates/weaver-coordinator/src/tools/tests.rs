@@ -119,6 +119,29 @@ fn the_refusal_for_the_turns_time_keeps_to_the_least_answer_bound() {
     }
 }
 
+/// **A kill for memory tells the model what happened and what to do about
+/// it**, with the partial output and without, on either clock: the clock is no
+/// part of it.
+///
+/// Perturbation: word `memory` as the clock is worded, and the model reads
+/// that time ran out.
+#[test]
+fn a_kill_for_memory_says_memory_and_to_use_less() {
+    let lead = "the command ran out of memory and was killed; use less memory";
+    let by = weaver_types::KillCause::Memory;
+    for clock in [ClockOf::Call, ClockOf::Turn] {
+        let partial = Some("out".to_string());
+        assert_eq!(
+            outcome_content(&ToolOutcome::Killed { partial, by }, clock),
+            format!("{lead}. Partial output before the kill:\nout")
+        );
+        assert_eq!(
+            outcome_content(&ToolOutcome::Killed { partial: None, by }, clock),
+            format!("{lead}, with no output before the kill")
+        );
+    }
+}
+
 /// **The words set before an outcome's text take at most the floor's
 /// `TOOL_ANSWER_LEAD`**, spelled as the answer is counted
 /// (`weaver-coordinator-Spec` section 6): for every outcome and cause that
