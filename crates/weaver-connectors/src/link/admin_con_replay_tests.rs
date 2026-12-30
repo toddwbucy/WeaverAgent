@@ -9,13 +9,16 @@ use super::frames::{
     FromClient, Line, LineReader, Principal, ToClient, VerbFault, VerbOutcome, WireBytes,
     capability,
 };
-use super::replay::{Named, PART_BYTES, Waits};
+use super::replay::{Named, Waits};
 use super::service_replay_tests::{named, stream};
 use super::tests::SOON;
 use serde_json::json;
 use std::sync::Arc;
 use std::time::Duration;
 use tokio::io::{AsyncWriteExt, ReadHalf, WriteHalf};
+
+/// `weaver-link-Spec` section 5.2's own figure, not read from the code.
+const PART_BYTES: usize = 1_048_576;
 
 /// Admin-con up on one connection, its admission past.
 struct Rig {

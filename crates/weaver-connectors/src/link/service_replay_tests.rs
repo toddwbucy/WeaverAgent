@@ -7,7 +7,7 @@ use super::admin_service::{self, sha256_hex};
 use super::entries::Entries;
 use super::fake_service::FakeService;
 use super::frames::{Principal, VerbFault, VerbOutcome};
-use super::replay::{Elect, FRAME_BYTES, Named, Source};
+use super::replay::{Elect, Named, Source};
 use super::service_invoker::ServiceInvoker;
 use super::tests::SOON;
 use serde_json::{Value, json};
@@ -15,6 +15,10 @@ use std::time::Duration;
 use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
 
 const AGENT: &str = "karl";
+
+/// The contract's own figure (section 8.20), written here and not read from
+/// the code, so that a change of either is seen.
+const FRAME_BYTES: usize = 262_144;
 
 /// `length` bytes, no two frames of them alike.
 pub(super) fn stream(length: usize) -> Vec<u8> {
