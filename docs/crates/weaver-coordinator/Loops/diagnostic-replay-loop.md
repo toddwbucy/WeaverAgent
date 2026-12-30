@@ -68,8 +68,9 @@ The operator sequences three acts, and the loop is the third:
    granted once at the run's opening, on the run itself as the work, and
    the two criteria partition by binding with neither widening the other.
 2. **Run the driver.** `weaver-analysis` parses the record from Weaver Web's
-   store, outside the agent, dials the preload door as an operator principal,
-   sends the election and the distillates, and seals. **The driver also
+   store, outside the agent, and writes the election, the distillates and the
+   seal to its standard output. The operator carries that stream to the
+   preload door (`weaver-analysis-state-contract` section 1). **The driver also
    derives the declaration step one loads**, per `weaver-analysis-PRD`
    section 3 as amended 2026-09-01 on issue #394: every source-run fact
    from the record, the analyst declaring only device placement, the

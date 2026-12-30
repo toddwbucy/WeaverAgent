@@ -879,7 +879,9 @@ sender.** It guarantees that it authors the run's bracket events, that it writes
 through the handle it was handed, that it resolves no path, and that a ready answer is
 given only after a standing working structure, an admitted model where the kind declares
 one (a `Seeding` binding declares no SPU and admits none, section 3), and every further
-component the kind declares started, the gate where one is declared. It guarantees that
+component the kind declares started, the gate where one is declared. An enter that plays
+on is the one exception: its ready answer comes before the feeding, and its gate starts
+after it (section 3). It guarantees that
 a refusal names where the fan-out stopped, so that admin rolls back on the answer alone.
 It guarantees that a fault the worker survives is authored to the stream as a `fault`
 event, per the fault-carrier ruling, and that no run blocks on anything downstream of
@@ -958,10 +960,11 @@ ask, because admin answers nothing. The cases:
   past 1,048,832 bytes, lacks one of its four seals, or holds bytes that do not digest to the enter's `sha256` or parse as the canonical form with
   its `count`, or one naming `acts` under the diagnostic binding, refused before `load`
 - an enter naming `replay` whose memfd is absent, is past 64 MiB, lacks one of its four
-  seals, or holds bytes whose count or sha256 is not the enter's, whose stream does not
-  judge or holds another number of turns, or one naming `replay` under a `Seeding`
-  binding, under a serving one without `go_on`, or with it and no save point, refused
-  `Malformed` with nothing recorded
+  seals, holds another count of bytes than `bytes`, with `go_on`'s `bytes` added where
+  the enter plays on, or whose first `bytes` do not digest to `sha256`, whose stream
+  does not judge or holds another number of turns, or one naming `replay` under a
+  `Seeding` binding, under a serving one without `go_on`, or with it and no save point,
+  refused `Malformed` with nothing recorded
 - a sink that did not commit the handed act records within 10 seconds of the last one's
   submit, as where the service, holding the agent past its full buffer, reads none
   (`weaver-admin-operator-contract` section 8.5.2), the drain run directly after them,
