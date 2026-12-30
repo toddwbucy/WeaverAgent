@@ -256,7 +256,7 @@ SCHEMA_FILE='' SCHEMA_VERSION='' SCHEMA_ORIGIN='' SCHEMA_GIVEN=0 NO_SCHEMA=0
 declare -A GIVEN=()
 while [ $# -gt 0 ]; do
   case "$1" in
-    --apply|--shell-con|--root-operator|--no-schema|--schema|--schema-version|--schema-origin) ;;
+    --apply|--shell-con|--runner|--root-operator|--no-schema|--schema|--schema-version|--schema-origin) ;;
     --*)
       if [ $# -ge 2 ]; then
         [ -z "${GIVEN[$1]+given}" ] \
@@ -296,6 +296,7 @@ while [ $# -gt 0 ]; do
     --home-quota)       [ $# -ge 2 ] || die "--home-quota needs a size, such as 64G"; HOME_QUOTA=$2; shift ;;
     --tools)            [ $# -ge 2 ] || die "--tools needs tool names, such as sh or sh,run_python"; TOOLS=$2; shift ;;
     --shell-con)           SHELL_CON=1 ;;
+    --runner) die "--runner is retired: the program is shell-con, so give --shell-con" ;;
     --schema)           [ $# -ge 2 ] || die "--schema needs a path"; SCHEMA_FILE=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
     --schema-version)   [ $# -ge 2 ] || die "--schema-version needs a count"; SCHEMA_VERSION=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;
     --schema-origin)    [ $# -ge 2 ] || die "--schema-origin needs a string"; SCHEMA_ORIGIN=$2; SCHEMA_GIVEN=$((SCHEMA_GIVEN + 1)); shift ;;

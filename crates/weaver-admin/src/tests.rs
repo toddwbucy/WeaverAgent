@@ -6509,6 +6509,69 @@ fn fixture_accounts(name: &str) -> (Option<shell_con::Found>, Option<u32>) {
     )
 }
 
+/// **An agent of the earlier layout refuses where it elects a tool of
+/// shell-con's, naming the folder** (Spec section 9): its territory holds
+/// `runner/`. The refusal comes before the keys, which such a root holds
+/// under their earlier names. With no such tool nothing is asked of it.
+///
+/// Perturbation: drop the `judge_layout` call, and the fixture, sound in all
+/// else, is granted shell-con.
+#[test]
+fn an_agent_of_the_earlier_layout_refuses_only_with_a_tool() {
+    let mut fixture = shell_con_fixture("earlier-layout");
+    let territory = fixture._root.0.join("territory");
+    std::fs::create_dir(territory.join("runner")).unwrap();
+    let grant = |fixture: &mut ShellConFixture| {
+        grant_shell_con(
+            &fixture.config,
+            &mut fixture.inventory,
+            &shell_con::tests::QUOTA,
+            fixture_accounts,
+        )
+    };
+    assert_eq!(
+        grant(&mut fixture),
+        Err(LifecycleRefusal::BoundaryUnverified)
+    );
+    assert!(fixture.inventory.shell_con.is_none());
+    fixture.config.shell_con_binary = None;
+    fixture.config.python_interpreter = None;
+    assert_eq!(
+        grant(&mut fixture),
+        Err(LifecycleRefusal::BoundaryUnverified),
+        "the folder is judged before the keys"
+    );
+    fixture.inventory.config.tool_set = vec![weaver_types::ToolName("sh".into())];
+    assert_eq!(grant(&mut fixture), Ok(()));
+    let why = shell_con::judge_layout(std::os::fd::AsFd::as_fd(
+        fixture.config.territory_fd.as_ref().unwrap(),
+    ))
+    .expect_err("the folder stands");
+    assert!(
+        why.starts_with("runner/ ") && why.contains("made anew"),
+        "{why}"
+    );
+}
+
+/// **An agent's root that still holds the earlier keys reads** (Spec section
+/// 9): `runner-binary` and `runner-interpreter` are passed over, whatever
+/// they say. Perturbation: read either as an optional path, and the relative
+/// value fails the read.
+#[test]
+fn the_earlier_keys_in_a_root_are_passed_over() {
+    let root = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-root-earlier-{}", std::process::id())),
+    );
+    let _ = std::fs::remove_dir_all(&root);
+    write_root(&root);
+    std::fs::write(root.join("runner-binary"), "relative/path").unwrap();
+    std::fs::write(root.join("runner-interpreter"), "relative/path").unwrap();
+    let config = load_service_config_from(&root, "alpha").expect("the earlier keys are no refusal");
+    assert_eq!(config.shell_con_binary, None);
+    assert_eq!(config.python_interpreter, None);
+    let _ = std::fs::remove_dir_all(&root);
+}
+
 /// **A serving inventory electing shell-con carries its grant on the
 /// binding** (Spec sections 4 and 9, `weaver-types-Spec` section 2): the
 /// tools, the socket in the run directory's `shell-con/`, shell-con's uid, the

@@ -2642,6 +2642,17 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                                  (once.returncode, once.stdout, once.stderr))
                 self.assertEqual(once.returncode, 0 if switch == "--shell-con" else 1, once.stderr)
 
+    def test_the_runner_flag_is_retired(self):
+        """**`--runner` refuses naming `--shell-con`**, before anything, with
+        or without `--apply` and given once or twice. Perturbation: drop its
+        arm, and it is an unknown argument."""
+        for given in (("--runner",), ("--runner", "--apply"), ("--runner", "--runner")):
+            with self.subTest(given=given):
+                result = self.create(*given)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("give --shell-con", result.stderr)
+        self.assertEqual(self.calls(), [])
+
     def test_a_tool_the_stack_record_cannot_serve_refuses(self):
         """**A tool whose stack key the record lacks refuses** (weaver-admin-
         Spec section 9): admin requires `shell-binary` where `sh` is elected

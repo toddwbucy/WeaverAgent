@@ -6409,6 +6409,13 @@ empties what is kept or raises the bound. The folder and its project are laid by
 `deploy/create-agent.sh`, which sets no limit, and no verb of this crate makes, repairs
 or empties the folder.
 
+**An agent of the earlier layout refuses by name.** Where `tool-set` elects `run_python`
+or `write_file` and the territory holds a folder `runner/`, the inventory refuses
+`BoundaryUnverified` before it judges a key, naming the folder and saying that the agent
+is made anew. An agent that elects neither needs nothing of this. The root's keys
+`runner-binary` and `runner-interpreter` are read by nothing and are no refusal, and
+`deploy/create-agent.sh` refuses `--runner` naming `--shell-con`.
+
 ## 10. What is enforced, and by which instrument
 
 Per apex section 11, with the threat walks stated first and each test a walk

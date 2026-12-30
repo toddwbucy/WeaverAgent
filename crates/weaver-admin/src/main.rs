@@ -1760,6 +1760,15 @@ fn grant_shell_con(
     if tools.is_empty() {
         return Ok(());
     }
+    // Before the keys: an agent of the earlier layout holds none under these
+    // names, and its refusal is to name the folder. A territory that was not
+    // opened is refused below, where the folder is judged.
+    if let Some(territory) = &config.territory_fd {
+        shell_con::judge_layout(std::os::fd::AsFd::as_fd(territory)).map_err(|why| {
+            diag!("boundary unverified: {}/{why}", config.territory.display());
+            LifecycleRefusal::BoundaryUnverified
+        })?;
+    }
     let owner = nix::unistd::geteuid().as_raw();
     let (binary, interpreter) = shell_con::judge_keys(
         config.shell_con_binary.as_deref(),

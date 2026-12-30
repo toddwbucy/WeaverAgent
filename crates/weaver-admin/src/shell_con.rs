@@ -32,6 +32,9 @@ pub const SOCKET_FOLDER_MODE: u32 = 0o2750;
 /// The folder's mode in the territory (contract section 6).
 const FOLDER_MODE: u32 = 0o700;
 
+/// The folder's name in a territory laid when shell-con had its earlier name.
+const EARLIER_FOLDER: &str = "runner";
+
 /// The shell-con binary's file name beneath `<prefix>/bin` (Spec section 9).
 const BINARY_NAME: &str = "weaver-shell-con";
 
@@ -555,6 +558,25 @@ fn quotactl_fd(
         return Err(std::io::Error::last_os_error());
     }
     Ok(())
+}
+
+/// **A territory that holds the folder of the earlier layout refuses** (Spec
+/// section 9): no old layout is carried forward, so the text names the folder
+/// and says that the agent is made anew. Judged only where a tool of
+/// shell-con's is elected, since an agent without one needs nothing of it.
+pub fn judge_layout(territory: BorrowedFd<'_>) -> Result<(), String> {
+    match nix::sys::stat::fstatat(
+        territory,
+        EARLIER_FOLDER,
+        nix::fcntl::AtFlags::AT_SYMLINK_NOFOLLOW,
+    ) {
+        Ok(stat) if stat.st_mode & nix::libc::S_IFMT == nix::libc::S_IFDIR => Err(format!(
+            "{EARLIER_FOLDER}/ is a folder of an earlier layout, so the agent is made anew with \
+             create-agent.sh --shell-con"
+        )),
+        Ok(_) | Err(nix::errno::Errno::ENOENT) => Ok(()),
+        Err(errno) => Err(format!("{EARLIER_FOLDER}/ does not stat: {errno}")),
+    }
 }
 
 /// **The folder, judged on its descriptor** (Spec section 9, contract
