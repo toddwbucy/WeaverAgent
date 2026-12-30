@@ -527,6 +527,60 @@ fn the_shells_text_is_these_bytes() {
     );
 }
 
+/// **shell-con's two texts, byte for byte** where `bash` is not granted
+/// (`weaver-types-Spec` section 2.2): a tool added to the floor changes
+/// nothing a prompt of an earlier declaration seats.
+///
+/// Perturbation: say "programs start" for "Python programs start" whatever
+/// is granted, and the comparison fails.
+#[test]
+fn the_shell_cons_texts_are_these_bytes() {
+    let grant = shell_con_grant(&["run_python", "write_file"], 240);
+    assert_eq!(
+        GrantedTools::of(false, Some(&grant))
+            .in_turns_of(180)
+            .text()
+            .as_deref(),
+        Some(concat!(
+            r#"{"description":"Run one Python program with CPython 3.10 and the "#,
+            r#"libraries pinned for this agent. The answer is a JSON object: the "#,
+            r#"exit status, or the signal that ended the program, standard output "#,
+            r#"and standard error, and stdout_dropped and stderr_dropped, which "#,
+            r#"count the bytes of each left out of a long answer. The answer is at "#,
+            r#"most 16384 bytes: a longer one keeps the start of standard output and "#,
+            r#"the end of standard error. The program starts in the working folder, "#,
+            r#"which keeps its files between calls. That folder is not on sys.path: "#,
+            r#"add it before importing a module from it. There is no network, and no "#,
+            r#"program but the Python interpreter can be started. The call is killed "#,
+            r#"after 180 seconds, or sooner where the 180 seconds that one turn's "#,
+            r#"tool calls may take together run out first. Keep the code to at most "#,
+            r#"60000 bytes of UTF-8. The whole call must also fit one message of "#,
+            r#"65536 bytes, where a tab or a line end counts as 3 bytes and a double "#,
+            r#"quote or a backslash as "#,
+            r#"4.","name":"run_python","parameters":{"properties":{"code":{"description":"The "#,
+            r#"program's source "#,
+            r#"text","type":"string"}},"required":["code"],"type":"object"}}"#,
+            "\n",
+            r#"{"description":"Write one UTF-8 text file in the working folder, "#,
+            r#"where this agent's Python programs start, replacing the whole file. "#,
+            r#"The path is relative to that folder and at most 1024 bytes: 1 to 16 "#,
+            r#"names joined by /, each of 1 to 255 ASCII letters, digits, '.', '_' "#,
+            r#"and '-', and none of them '.' or '..'. The answer is a JSON object "#,
+            r#"naming the path, its byte count and its sha256, in at most 16384 "#,
+            r#"bytes. The call is killed after 30 seconds, or sooner where the 180 "#,
+            r#"seconds that one turn's tool calls may take together run out first. "#,
+            r#"Keep the content to at most 60000 bytes of UTF-8. The whole call, "#,
+            r#"path and content together, must also fit one message of 65536 bytes, "#,
+            r#"where a tab or a line end counts as 3 bytes and a double quote or a "#,
+            r#"backslash as "#,
+            r#"4.","name":"write_file","parameters":{"properties":{"content":{"description":"The "#,
+            r#"file's whole text","type":"string"},"path":{"description":"The file's "#,
+            r#"path, relative to the working "#,
+            r#"folder","type":"string"}},"required":["path","content"],"type":"object"}}"#
+        ))
+    );
+}
+
 /// **What the shell's text says is missing is missing from the build**: the
 /// shell's own arithmetic and `sleep`. Perturbation: build one of them in.
 #[test]
