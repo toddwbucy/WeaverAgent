@@ -7,7 +7,6 @@ policy_module(weaver, 1.0.0)
 # builds, loads and removes this module.
 
 gen_require(`
-	type bin_t;
 	type sudo_exec_t;
 	type unconfined_t;
 	type unconfined_service_t;
@@ -68,12 +67,14 @@ type weaver_runner_t;
 type weaver_runner_exec_t;
 application_domain(weaver_runner_t, weaver_runner_exec_t)
 
-# The loop is Python, a program of the machine's own, and the pairing is a run
-# of admin-con. No program of its own tells either from another start, so a
-# start gets the domain only where it names it.
+# The loop's launcher becomes Python, a program of the machine's own, and that
+# exec changes no domain.
 type weaver_loop_t;
-application_domain(weaver_loop_t, bin_t)
+type weaver_loop_exec_t;
+application_domain(weaver_loop_t, weaver_loop_exec_t)
 
+# The pairing is a run of admin-con. No program of its own tells it from another
+# start, so a start gets the domain only where it names it.
 type weaver_pairing_t;
 application_domain(weaver_pairing_t, weaver_admincon_exec_t)
 
@@ -155,12 +156,8 @@ weaver_start(weaver_admin_t, weaver_runner_exec_t, weaver_runner_t)
 weaver_start(weaver_admin_t, weaver_gatecon_exec_t, weaver_gatecon_t)
 weaver_start(weaver_agent_t, weaver_spu_exec_t, weaver_spu_t)
 weaver_start(weaver_agent_t, weaver_gate_exec_t, weaver_gate_t)
+weaver_start(weaver_agent_t, weaver_loop_exec_t, weaver_loop_t)
 weaver_start(weaver_gate_t, weaver_shell_exec_t, weaver_shell_t)
-
-# The loop's start names its domain: python3 is no program of ours, so no rule
-# here changes the domain of every python3 that the launcher could start.
-allow weaver_agent_t weaver_loop_t:process transition;
-allow weaver_agent_t weaver_loop_t:process2 { nnp_transition nosuid_transition };
 
 ########################################
 # The labels that files get as they are made, where a folder's own type is not

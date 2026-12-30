@@ -55,7 +55,7 @@ MARK_WAIT_S = 5.0
 # this equal to deploy/selinux/weaver.fc, which a machine does not carry.
 PROGRAMS = {
     "/opt/weaver/bin/worker": ("weaver_agent_t",),
-    "/opt/weaver/bin/weaver-loop-launch": ("weaver_agent_t",),
+    "/opt/weaver/bin/weaver-loop-launch": ("weaver_loop_t",),
     "/opt/weaver/bin/weaver-admin": ("weaver_admin_t",),
     "/opt/weaver/bin/weaver-admin-service": ("weaver_service_t",),
     "/opt/weaver/bin/weaver-spu": ("weaver_spu_t",),
@@ -67,8 +67,8 @@ PROGRAMS = {
     "/opt/weaver-web/bin/gate-con": ("weaver_gatecon_t",),
     "/opt/weaver-web/bin/admin-con": ("weaver_admincon_t", "weaver_pairing_t"),
 }
-# What an agent's account runs that is no program of ours, each in a domain that
-# its start names: the loop's Python, what the shell runs, the runner's Python,
+# What an agent's account runs that is no program of ours, each in the domain of
+# the program that starts it or becomes it: the loop's Python, what the shell runs, the runner's Python,
 # and a stand-in for the model's program.
 BENEATH = ("weaver_loop_t", "weaver_shell_t", "weaver_runner_t", "weaver_spu_t")
 

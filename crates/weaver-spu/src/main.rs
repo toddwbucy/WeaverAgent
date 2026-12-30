@@ -370,6 +370,17 @@ fn finish_refeed(
     Ok(true)
 }
 
+/// **A replay's byte counts, where they are its draws'** (Spec section 6): they
+/// are counted on the recorded tokens, whose text the record holds, so a draw
+/// that differs from its recorded token leaves them all out.
+fn counts_of_draws<'a>(
+    counts: Option<&'a [u64]>,
+    drawn: &[TokenId],
+    recorded: &[TokenId],
+) -> Option<&'a [u64]> {
+    counts.filter(|_| drawn == recorded)
+}
+
 /// The measurement, rendered by this organ to the shape the trace's model
 /// events accept, per the custody rule: the trace owns the boxes, the organ
 /// owns the contents, and conformance is the harness's to check at the
@@ -1318,7 +1329,7 @@ fn serve_decode(
                     ran.blocks(),
                     &delta_tokens,
                     &generated,
-                    token_bytes.as_deref(),
+                    counts_of_draws(token_bytes.as_deref(), &generated.tokens, &path_tokens),
                     rendered.len(),
                 );
                 let measurement = match serde_json::value::RawValue::from_string(measurement) {
@@ -1699,6 +1710,7 @@ fn entry_refusal_line(fault: &EntryFault) -> String {
         EntryFault::DescriptorsUnusable => "{\"refusal\":\"descriptors_unusable\"}".to_string(),
         EntryFault::AlreadyAdopted => "{\"refusal\":\"descriptors_already_adopted\"}".to_string(),
         EntryFault::HygieneFailed => "{\"refusal\":\"boundary_unverified\"}".to_string(),
+        EntryFault::WorkerGone => "{\"refusal\":\"worker_gone\"}".to_string(),
     }
 }
 

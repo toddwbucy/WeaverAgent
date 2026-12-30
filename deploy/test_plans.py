@@ -7073,7 +7073,9 @@ esac
         build = next(c for c in self.calls() if c[:2] == ["cargo", "build"])
         self.assertIn("--locked", build)
         self.assertIn("--workspace", build)
-        self.assertNotIn("--exclude", build)
+        # Only the connectors' two packages stay out of the agent's build.
+        self.assertEqual([build[i + 1] for i, word in enumerate(build) if word == "--exclude"],
+                         ["weaver-link", "weaver-connectors"])
         self.assertIn("weaver-spu/cuda", build[-1])
         # The eight members, the runner among them, the shell's busybox and
         # applet list (#29), the loop runner's two files, the grant and its
@@ -17154,10 +17156,10 @@ class SelinuxModuleTests(unittest.TestCase):
         """**Each start of `weaver-admin-Spec` section 12.3 has its rule in the
         module, and the module lets nothing else start so**: every
         `Domain::<child>` that a program's source names, from the domain that
-        program runs in, is one `weaver_start` or the loop's pair of rules, and
-        every such rule is a start that the code names. The worker's start of
-        the launcher stays in its domain and needs none. Perturbation: drop
-        the runner's `weaver_start`, or add one that no program names."""
+        program runs in, is one `weaver_start`, every `weaver_start` is a start
+        that the code names, and no rule beside them lets a program change its
+        domain. Perturbation: drop the runner's `weaver_start`, or add one
+        that no program names."""
         crates = DEPLOY.parent / "crates"
         kinds = dict(re.findall(r'Domain::(\w+) => "(\w+)"', (crates / "weaver-types/src/domain.rs").read_text()))
         named = set()
@@ -17170,15 +17172,10 @@ class SelinuxModuleTests(unittest.TestCase):
                 if "tests" in source.name or "tests" in source.parts or "weaver_types::domain" not in text:
                     continue
                 named |= {(parent, kinds[k]) for k in re.findall(r"\bDomain::([A-Z]\w+)", text)}
-        self.assertIn(("weaver_agent_t", "weaver_agent_t"), named)
-        named.remove(("weaver_agent_t", "weaver_agent_t"))
         rules = [line for line in self.te().splitlines() if not line.startswith("#")]
         started = {(m[1], m[2]) for r in rules if (m := re.match(r"weaver_start\((\w+), \w+, (\w+)\)$", r))}
-        first = {(m[1], m[2]) for r in rules if (m := re.match(r"allow (\w+) (\w+):process transition;$", r))}
-        second = {(m[1], m[2]) for r in rules
-                  if (m := re.match(r"allow (\w+) (\w+):process2 \{ nnp_transition nosuid_transition \};$", r))}
-        self.assertEqual(first, second)
-        self.assertEqual(started | first, named)
+        self.assertEqual([r for r in rules if r.startswith("allow") and "transition" in r], [])
+        self.assertEqual(started, named)
         self.assertGreaterEqual(len(named), 8, named)
 
     def test_a_load_runs_nothing_where_selinux_is_off_and_labels_what_stands_where_on(self):
@@ -17215,6 +17212,8 @@ class SelinuxModuleTests(unittest.TestCase):
         self.assertEqual(made, [load, f"restorecon -R -- {box}/a", f"restorecon -R -- {box}/b"])
         ran, made = run(program=f"label_selinux {box}/b {box}/missing\n")
         self.assertEqual((ran.returncode, made), (0, [f"restorecon -R -- {box}/b"]), ran.stderr)
+        ran, made = run(program=f"label_selinux --top {box}/a {box}/b\n")
+        self.assertEqual((ran.returncode, made), (0, [f"restorecon -- {box}/a", f"restorecon -R -- {box}/b"]), ran.stderr)
         ran, made = run(semodule=1)
         self.assertNotEqual(ran.returncode, 0)
         self.assertEqual(made, [load])
@@ -17332,7 +17331,7 @@ class SelinuxModuleTests(unittest.TestCase):
         def label(path):
             fits = [(stem(p), len(p), t) for p, t in self.fc() if re.fullmatch(p, path) and "sock" not in p]
             return max(fits)[2]
-        for base in ("/var/lib/weaver-agent", "/srv/weaver-state"):
+        for base in ("/var/lib/weaver-agent", "/mnt/weaver/state", "/srv/weaver-state"):
             at = f"{base}/a/weaver-a"
             for name in ("admin.log", "worker.log", "runner.log", "state/state.log"):
                 self.assertEqual(label(f"{at}/{name}"), "weaver_log_t", name)
@@ -17583,8 +17582,9 @@ class SelinuxModuleTests(unittest.TestCase):
         """**The agent's folder gets its labels while nothing of the agent
         runs** (`weaver-admin-Spec` section 12, deploy/create-agent.sh):
         `restorecon -R` of it comes before the service's restart, and a relabel
-        that fails refuses with no restart run. Perturbations: move the call
-        after the service's step; drop the `if !` around it."""
+        that fails refuses with no restart run. **The folder it stands in is
+        labelled first, alone**: the top of a disk made new holds no label.
+        Perturbations: drop the first call; move the call after the service's step; drop the `if !` around it."""
         rig = self.plan_tests()
         rig.env["ALLOW_APPLY_CHECKS"] = "1"
         rig.env["FIXTURE_SELINUX"] = "1"
@@ -17593,6 +17593,7 @@ class SelinuxModuleTests(unittest.TestCase):
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = rig.calls()
         label = calls.index(["sudo", "restorecon", "-R", "--", str(rig.folder)])
+        self.assertLess(calls.index(["sudo", "restorecon", "--", str(rig.folder.parent)]), label)
         restart = calls.index(["sudo", "systemctl", "try-restart", "weaver-admin.service"])
         self.assertLess(label, restart)
         rig.reset_made()
@@ -17607,6 +17608,30 @@ class SelinuxModuleTests(unittest.TestCase):
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("its folder could not be labelled for SELinux", result.stderr)
         self.assertFalse([c for c in rig.calls() if c[:3] == ["sudo", "systemctl", "try-restart"]])
+
+    def test_the_setups_own_places_are_labelled_as_the_default_folder_is(self):
+        """**The appliance's setup keeps the agents at a place of its own**
+        (`weaver-admin-Spec` section 12.6): its default for the state disk
+        and its folder on the system's disk have the very lines that
+        /var/lib/weaver-agent has. Perturbation: drop one of the lines."""
+        setup = (DEPLOY / "appliance" / "walk" / "weaver-setup").read_text()
+        place = re.search(r"^DEFAULT_STATE_DIR=(\S+)$", setup, re.M).group(1)
+        beneath = lambda top: sorted((p[len(top):], t) for p, t in self.fc() if p.startswith(top))
+        want = beneath("/var/lib/weaver-agent")
+        self.assertGreater(len(want), 5)
+        self.assertEqual(beneath(place), want)
+        self.assertEqual(beneath("/srv/weaver-state"), want)
+
+    def test_the_setup_knows_every_file_that_the_making_of_an_agent_sources(self):
+        """**The setup compares each of them with the appliance's record
+        before root runs one** (deploy/appliance/walk/weaver-setup): its list
+        is create-agent.sh and the files that script sources. Perturbation:
+        drop selinux.sh from the list."""
+        setup = (DEPLOY / "appliance" / "walk" / "weaver-setup").read_text()
+        listed = re.search(r'^CREATE_FILES="([^"]*)"$', setup, re.M).group(1).split()
+        sourced = re.findall(r'^source "\$\(dirname "\$\{BASH_SOURCE\[0\]\}"\)/([\w.-]+)"$',
+                             (DEPLOY / "create-agent.sh").read_text(), re.M)
+        self.assertEqual(listed, ["create-agent.sh", *sourced])
 
     def test_a_purge_leaves_the_module_loaded_and_says_so(self):
         """**A purge never removes the module** (`weaver-admin-Spec` section
@@ -24187,6 +24212,33 @@ exit "${CARGO_EXIT:-0}"
         self.assertEqual(settings("update-stack.sh"), settings("bootstrap-stack.sh"))
         self.assertIn(("CMAKE_CUDA_ARCHITECTURES", '"86-real;89-real;120a-real;121a-real"'),
                       settings("update-stack.sh"))
+
+    def test_every_build_of_the_agent_leaves_the_connectors_out(self):
+        """**The agent's programs are never built or tested in one command
+        with the connectors** (`weaver-connectors-Spec` section 3), whose
+        features cargo would join to theirs: each `--workspace` command of a
+        deploy script, of the runbook and of CI names both packages. No
+        script builds the two, so no carry set can hold them, and CI tests
+        them in a step of their own. Perturbation: drop an `--exclude` from
+        any one command."""
+        root = DEPLOY.parent
+        places = {}
+        for path in (*sorted(DEPLOY.glob("*.sh")), DEPLOY / "REDEPLOY.md", root / ".github" / "workflows" / "ci.yml"):
+            text = "\n".join(l for l in path.read_text().splitlines() if not l.lstrip().startswith("#"))
+            for said in re.findall(r"\bcargo (?:build|test|run|rustc)\b(?:[^\n`|;&]|(?<=\\)\n|\n(?=   \S))*", text):
+                if "--workspace" in said or "--all " in said:
+                    places.setdefault(path.name, []).append(said)
+                    for package in ("weaver-link", "weaver-connectors"):
+                        self.assertIn(f"--exclude {package}", " ".join(said.replace("\\", " ").split()), path.name)
+                elif path.name != "ci.yml":
+                    self.assertNotIn("weaver-link", said, path.name)
+                    self.assertNotIn("weaver-connectors", said, path.name)
+        self.assertEqual({name: len(found) for name, found in places.items()},
+                         {"bootstrap-stack.sh": 1, "update-stack.sh": 1, "REDEPLOY.md": 1, "ci.yml": 2})
+        self.assertIn("cargo test -p weaver-link -p weaver-connectors --locked",
+                      (root / ".github" / "workflows" / "ci.yml").read_text())
+        members = re.search(r'^MEMBERS="([^"]*)"', (DEPLOY / "bootstrap-stack.sh").read_text(), re.M).group(1).split()
+        self.assertFalse({"gate-con", "admin-con"} & set(members))
 
     def test_a_run_of_no_tests_refuses(self):
         for script in ("update-stack.sh", "bootstrap-stack.sh"):

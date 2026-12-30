@@ -2074,10 +2074,12 @@ if [ "$ADMIN_BASE" = /etc/weaver/admin ]; then
 fi
 # **The agent's folder gets its labels** (deploy/selinux.sh): a folder made in
 # another takes its label, and the home, state's room and the logs have their
-# own. Before the service restarts, so nothing of the agent runs yet.
-if ! label_selinux "$AGENT_FOLDER"; then
+# own. The folder it stands in may be a new disk's top, with no label yet, so
+# that one is labelled too, alone, since other agents' folders lie in it.
+# Before the service restarts, so nothing of the agent runs yet.
+if ! label_selinux --top "$AGENT_DIR" "$AGENT_FOLDER"; then
   trap - EXIT
-  die "$NAME stands made, but its folder could not be labelled for SELinux (said above), which blocks nothing today. Put the cause right, then run as root restorecon -R $AGENT_FOLDER. The weaver-admin service is not restarted, so it holds none of $NAME's groups: once every agent under $ADMIN_BASE is unloaded, run as root systemctl restart weaver-admin.socket weaver-admin.service$SCHEMA_RECOVERY"
+  die "$NAME stands made, but its folder could not be labelled for SELinux (said above), which blocks nothing today. Put the cause right, then run as root restorecon $AGENT_DIR and restorecon -R $AGENT_FOLDER. The weaver-admin service is not restarted, so it holds none of $NAME's groups: once every agent under $ADMIN_BASE is unloaded, run as root systemctl restart weaver-admin.socket weaver-admin.service$SCHEMA_RECOVERY"
 fi
 # **The weaver-admin service's units start once the accounts they name stand,
 # and a service already running is restarted** (deploy/admin-service.sh). The

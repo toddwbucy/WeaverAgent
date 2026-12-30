@@ -42,10 +42,11 @@ the declaration's model binding is never opened.
 
 A serving turn's answer carries the whole emission to the gate in one envelope
 of at most 64 KiB (`MAX_ENVELOPE_BYTES`), its text JSON-escaped inside it. An
-emission past about 48 KB makes that send fail, and the run ends as for an
-organ's death. So a serving row keeps `size:` small and grows its lines with
-`request:<bytes>`, which never reaches the gate. That limit is the harness's,
-not the stub's, and it is filed as its own question.
+emission past about 48 KB does not fit. The turn then closes `stopped` with the
+reason, the record holds the answer whole, and the run goes on. So a serving row
+that wants its answer back keeps `size:` small and grows its lines with
+`request:<bytes>`, which never reaches the gate. That limit is the worker's and
+not the stub's.
 
 ## The seams
 

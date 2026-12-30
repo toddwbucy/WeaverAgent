@@ -715,6 +715,12 @@ from: weaver-spu
 to: spu-descriptor-count-check
 ```
 
+**Entry arms the parent-death signal to `SIGKILL`, then asks whether the harness's end is
+closed**, and refuses `worker_gone` where it is. The classify arm does the same. The
+kernel clears the signal that the worker armed (`weaver-coordinator-Spec` section 2.2) at
+an exec that changes the SELinux domain. Without it an orphan in a long decode would hold
+the device until it next read its channel.
+
 **The lifecycle channel carries the organ envelope and the decode socket does
 not.** Per charter section 13.2 the decode socket is not an organ channel, so
 the envelope crosses only on the first end, and the token trio crosses the
@@ -3002,7 +3008,8 @@ U+FFFD that the conversion put in counts its three bytes at the token that holds
 first byte it replaced. **Where the tokens rendered one by one are not the text, the
 member is absent**, and nothing is guessed: on the Native container a tokenizer can
 render half a character alone as a U+FFFD. It is absent too where no token was drawn. A
-replay renders it and does not compare it.
+replay renders it and does not compare it. A replay counts on the recorded tokens, so
+where one of its draws is another token, the member is absent.
 
 **What travels with a generation.** The token identifiers in and out, the bytes each
 drawn token wrote, the two signal vectors, the timings the charter's row names, the model identity and its weights hash

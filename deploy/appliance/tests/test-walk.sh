@@ -1153,12 +1153,12 @@ world() {
     echo /opt/weaver/bin/weaver-gate >"$w/root/etc/weaver/stack/gate-binary"; echo /run >"$w/root/etc/weaver/stack/coordination-root"
     # The deploy copy under the stack's prefix, as install-carry.sh lays it, with a
     # stand-in create-agent.sh, the real admin-service.sh, whose judgment of a models place
-    # the walk asks, stand-ins for the other two files it sources, and the install's default
+    # the walk asks, stand-ins for the other three files it sources, and the install's default
     # agent-directory, which the walk moves to the state disk's place.
     echo /opt/weaver >"$w/root/etc/weaver/stack/prefix"; echo /var/lib/weaver-agent >"$w/root/etc/weaver/stack/agent-directory"
     mkdir -p "$w/root/opt/weaver/deploy"; cp "$S/create-agent" "$w/root/opt/weaver/deploy/create-agent.sh"
     cp "$DEPLOY/admin-service.sh" "$w/root/opt/weaver/deploy/admin-service.sh"
-    for f in retired-python.sh account-drop.sh; do printf '# %s, as the deploy copy carries it\n' "$f" >"$w/root/opt/weaver/deploy/$f"; done
+    for f in retired-python.sh selinux.sh account-drop.sh; do printf '# %s, as the deploy copy carries it\n' "$f" >"$w/root/opt/weaver/deploy/$f"; done
     mkdir -p "$w/root/etc/weaver-appliance"; echo "appliance.version = 1.0" >"$w/root/etc/weaver-appliance/stamp"
     mkdir -p "$w/root/usr/lib64"; echo "a library" >"$w/root/usr/lib64/libweaver-model.so.1"
     echo "/opt/weaver/bin/weaver-spu /usr/lib64/libweaver-model.so.1" >"$w/libs"

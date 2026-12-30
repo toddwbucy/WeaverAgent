@@ -141,8 +141,8 @@ its own yet. The appliance's list of parts gives each part's source.
 - **The agent's programs**: `/etc/weaver/stack` stands, not a link, and holds the four
   program keys `create-agent.sh` requires (`worker-binary`, `spu-binary`, `gate-binary`,
   `coordination-root`), each `*-binary` naming an executable file, and `prefix`, under
-  which `deploy/create-agent.sh` is executable and the three files it sources
-  (`retired-python.sh`, `admin-service.sh`, `account-drop.sh`) stand. The agent's step
+  which `deploy/create-agent.sh` is executable and the four files it sources
+  (`retired-python.sh`, `admin-service.sh`, `selinux.sh`, `account-drop.sh`) stand. The agent's step
   runs it from there. `create-agent.sh` requires `agent-directory` too, which this check
   does not read and the agent's step writes, with `models-root` (below). The install fills that folder
   beside its place and renames it in last, so it stands whole or not at all

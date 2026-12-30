@@ -124,9 +124,10 @@ impl LoopArm {
         // async-signal-safe calls.
         let forked = unsafe {
             crate::spawn::fork_organ(
-                // The launcher stays in the worker's domain, and names the
-                // loop's for the exec that makes it Python.
-                weaver_types::domain::Domain::Agent,
+                // The launcher runs in the loop's own domain from its start,
+                // so its exec of Python changes none and keeps the
+                // parent-death signal that it arms.
+                weaver_types::domain::Domain::Loop,
                 &launch.launcher,
                 &[far.as_fd()],
                 &arguments,

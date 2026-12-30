@@ -565,10 +565,11 @@ operator's approval of 2026-12-29: the SPU, the classify arm, the gate and the l
 launcher (`weaver-admin-Spec` section 12.3). The serving thread writes the name before
 the fork and clears it after, so the child's calls stay the ones above. A name that the
 kernel does not take forks nothing, and the worker's log says why. **Where the exec is
-refused, the child writes one finished line to its error stream before it exits**, and
-the death's account carries it as the last word. The line names the program, the two
-domains and the rules that the start needs. It is built before the fork, and only where
-a domain was named.
+refused, the child writes one finished line to its error stream before it exits**, as its
+last word. The worker's log takes every such line. Where the organ's death is recorded,
+its account carries the line too. A start refused in a load records the load's refusal
+and no death. The line names the program, the two domains and the rules that the start
+needs. It is built before the fork, and only where a domain was named.
 
 **The organs die with the worker, so an orphaned SPU never holds the device**, on the
 operator's ruling of 2026-10-03 on #50 that the agent leaves systemd, whose cgroup ended
@@ -577,9 +578,14 @@ child sets `PR_SET_PDEATHSIG` to `SIGKILL` as its first call, so the kernel kill
 SPU, the classify arm or the gate the instant the worker dies, cleanly or not, and then
 compares `getppid` with the worker's pid read before the fork, calling `_exit` at once
 where they differ, because a worker that died between the fork and the first call would
-otherwise leave a child the signal was armed too late to reach. The gate re-arms its own
-`SIGTERM` death signal after its exec, per `weaver-gate-Spec`, and the worker's death
-still ends it. **The signal follows the thread that forked, not the process**, so the
+otherwise leave a child the signal was armed too late to reach. **The kernel clears the
+signal at an exec that changes the SELinux domain**, permissive or not, so each of them
+arms it again as it enters: the SPU, the classify arm and the loop's launcher to
+`SIGKILL`, the gate to `SIGTERM`, per `weaver-gate-Spec`. The first three then ask
+whether the worker's end of their channel is closed, and end where it is. The kernel
+closes a dying process's descriptors before it signals the children, so a worker that
+died before the arming is seen there. The gate waits on its channel at all times and
+reads the same end there. **The signal follows the thread that forked, not the process**, so the
 worker forks its organs from its main thread, which lives for the process, and never
 from a thread that may end while the worker serves. **The worker exits after it answers
 left**, the run being its only purpose, so the run lock admin's `unload` waits on is
@@ -1075,9 +1081,10 @@ the launcher's path and the grant file's as `--loop-launcher` and `--loop-grant`
   last word), and the runner cuts a reason at 1024 characters
   (`weaver-coordinator-loop-contract` section 7), so a wire file's exception text decides
   neither what the worker holds nor what its log takes.
-- **The worker's death.** The organ fork arms `PR_SET_PDEATHSIG` to `SIGKILL` before
-  the launcher's exec, and it survives the launcher's exec and the interpreter's, so the
-  runner dies with the worker.
+- **The worker's death.** The launcher arms `PR_SET_PDEATHSIG` to `SIGKILL` as its first
+  act (section 2.2). It runs in the loop's own SELinux domain from its start, so its exec
+  of the interpreter changes no domain and keeps the signal, and the runner dies with the
+  worker.
 
 **From the loop seam's version 7, one launcher per laid loop**
 (`weaver-coordinator-loop-contract` section 2.5, `state-management-spec-15` VB-LOOP). The
@@ -1165,7 +1172,9 @@ granted is the wire file's, `/etc/weaver/<agent>/loop/`.
 
 **Its steps, in order.** Any step that fails ends it before its exec, with exit 1 and one
 JSON line on standard error, `{"loop": "launch", "reason": "<why>"}`, which the last word
-keeps. No runner starts with a wall missing.
+keeps. No runner starts with a wall missing. **Before the first step it arms its
+parent-death signal**, and after the fourth it asks whether the worker still stands
+(section 2.2). A launch whose worker is gone refuses.
 
 1. **Descriptor 3 is judged a socket**, the loop's end. A launch without it refuses.
 2. **The null device is opened and placed at 0 and 1**, before Landlock, so the grant does
@@ -1273,12 +1282,13 @@ gate's copy and this one one module waits on the layout of the repository.
   - `runner.py`, the board and the pycache folder of another owner, each a root-owned
     path bound over it in a mount namespace of the launch's own, end the launch naming
     the owner.
-  - the runner dies by `SIGKILL` with the thread that forked it, through both execs.
+  - the runner dies by `SIGKILL` with the thread that forked it, by the launcher's own
+    arming, and a launch whose worker is gone starts no runner.
   - the grant `deploy/loop-grant.sh` computes is the suite's, and a launch under it
     serves.
 - `tests/loop_arm.rs`, the loop arm forked by the organ fork through the real launcher
   on the real interpreter, each case in a child process inside a user namespace, where
-  the fork arms its own parent-death signal:
+  the fork and the launcher each arm the parent-death signal:
   - a started loop leaves the worker two new descriptors, serves its pass, the seat's
     answer comes back unchanged, and the stop ends the runner at its end of file, exit 0,
     with a child forked since holding a copy of the near end, its end-of-file line on the

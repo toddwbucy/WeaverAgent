@@ -12437,6 +12437,38 @@ fn an_answer_too_long_for_one_message_stops_its_turn_and_the_run_goes_on() {
     }
 }
 
+/// **The second close is not sent over a record that has failed** (#116): the
+/// reply's end is written between the two closes and may be the event that
+/// the record refuses. Over a sound record it is sent. Perturbation: drop the
+/// latch's reading in `announced_again`.
+#[test]
+fn a_second_close_is_not_announced_over_a_latched_record() {
+    for latched in [false, true] {
+        let (mut run, gate_peer, _spare, _sink) = run_with_a_gate();
+        if latched {
+            latch_by_refusal(&mut run);
+        }
+        let close = OrganEnvelope {
+            exchange: ExchangeId {
+                opener: Opener::Gate,
+                ordinal: 1,
+            },
+            position: Position::Close,
+            payload: weaver_types::Payload::Frame(weaver_types::TurnFrame::carry(b"{}")),
+        };
+        let sent = announced_again(&run, &close);
+        drop(run);
+        let heard = gate_peer.recv();
+        if latched {
+            assert!(matches!(sent, Err(ChannelFault::Closed)), "{sent:?}");
+            assert!(matches!(heard, Err(ChannelFault::Closed)), "{heard:?}");
+        } else {
+            assert!(matches!(sent, Ok(Some(Ok(())))), "{sent:?}");
+            assert_eq!(heard.expect("the close"), close);
+        }
+    }
+}
+
 /// The events of one kind that a sink holds, in order.
 fn events_in(sink_path: &crate::scratch::Scratch, kind: &str) -> Vec<serde_json::Value> {
     crate::scratch::read_sink(sink_path)

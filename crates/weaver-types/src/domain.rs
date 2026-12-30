@@ -20,13 +20,13 @@ const ATTRIBUTES: &str = "/proc/thread-self/attr";
 /// Each program of ours that another program of ours starts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Domain {
-    /// The worker, and the loop's launcher.
+    /// The worker.
     Agent,
     State,
     /// The model's program, and the classifier.
     Spu,
     Gate,
-    /// The operator's loop, in Python.
+    /// The loop's launcher, and the operator's loop, in Python, that it becomes.
     Loop,
     Shell,
     Runner,
@@ -87,13 +87,6 @@ fn start_through<T>(
         );
     }
     started.map_err(|error| refused(&parent, child, program, error))
-}
-
-/// **Names `child`'s domain for this thread's own next exec**, for a program
-/// that becomes its child. It answers this thread's own type where a name was
-/// written, for [`refused`] to say what an exec that then failed lacked.
-pub fn name_own_exec(child: Domain, program: &Path) -> io::Result<Option<String>> {
-    name_through(Path::new(ATTRIBUTES), child, program)
 }
 
 /// Writes the name, and answers this thread's own type where it did.

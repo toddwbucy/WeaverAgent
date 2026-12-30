@@ -18,7 +18,10 @@
 //! kernel kills the organ the instant the worker dies, and then compares
 //! `getppid` with the worker's pid read before the fork, because a worker
 //! that died between the fork and the arming would otherwise leave a child
-//! the signal was armed too late to reach.
+//! the signal was armed too late to reach. **The kernel clears the signal at
+//! an exec that changes the SELinux domain**, so this arming covers the child
+//! up to its exec, and each program arms it again as it enters
+//! (`weaver-coordinator-Spec` section 2.2).
 
 use std::ffi::{CString, OsString};
 use std::path::Path;
