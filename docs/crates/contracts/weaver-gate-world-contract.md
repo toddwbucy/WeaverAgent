@@ -94,7 +94,7 @@ through its own front door. Whoever connects gets to converse with the agent and
 nothing else.
 
 **The world at this door is one declared caller per box**, on the operator's rulings of
-2026-11-10: `weaver-gatecon`, the box's system account that runs WeaverWeb's gate-con,
+2026-11-10: `weaver-gatecon`, the box's system account that runs gate-con,
 which an agent's access rule names alone. **It reaches the endpoint by the agent's gate
 group**, `weaver-<agent>-gate`, the group of the door the endpoint stands in, and never
 by the agent's own group, per `weaver-gate-Spec` section 3 and `weaver-admin-Spec`

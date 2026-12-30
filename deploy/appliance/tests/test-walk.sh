@@ -2588,8 +2588,8 @@ want "W7: a config is not laid with no models disk's place on record" config-no-
 [ ! -e "$S/w/p13/root/etc/weaver-web/connectors/first/admin/admin-con.toml" ] && ok "  and no config is laid" || bad "a config laid with no models place"
 
 # ---------------------------------------------------------------- W7: the management link
-# admin-con's unit (the appliance's part I6) is WeaverWeb's, rendered from its template and
-# tested there. The walk's side: the config it lays where the unit's %i reads it.
+# admin-con's unit (the appliance's part I6) is rendered from deploy/units and tested in
+# deploy/test_plans.py. The walk's side: the config it lays where the unit reads it.
 grep -qxF 'CONNECTORS=$WEB/connectors' "$ROOT/walk/weaver-setup" && grep -qxF 'WEB=$R/etc/weaver-web' "$ROOT/walk/weaver-setup" \
     && ok "I6: the walk lays admin-con's config under /etc/weaver-web/connectors, where the unit reads it" \
     || bad "I6: the walk's config place for admin-con's unit"

@@ -2,10 +2,8 @@
 
 **Status:** MERGED. In `main` and the source of truth.
 
-**Date filed:** 2026-12-29
-**Document ID:** `weaver-link-PRD`
-**Parent:** `weaver-agent-PRD`
-**Editorial:** Per the Working Rules.
+**Date filed:** 2026-12-29 **Document ID:** `weaver-link-PRD` **Parent:**
+`weaver-agent-PRD` **Editorial:** Per the Working Rules.
 
 ---
 
@@ -19,11 +17,12 @@ It is a library and no program. It is **not part of the agent**: no process of t
 uses it. It stands in this repository because the connectors do, on the operator's
 approval of 2026-12-29.
 
-**Weaver Web's Spec is still the authority on behaviour**, on the operator's approval of
-the move of 2026-12-29. The sections that the code's comments cite (7.2, 7.4, 8, 8.1,
-8.2 and 8.3 most of all) are sections of `weaver-web-Spec` in `toddwbucy/WeaverWeb`, and
-not of a document here. A later act of the move says where that text stands. Until then
-this repository changes nothing in the package.
+**What crosses the link is said in `weaver-web-Spec`** in `toddwbucy/WeaverWeb`. A
+section number in a comment of this package ("Spec 7.2") is a section of that document
+as it stood at d9da2c64c7970c68499cab904e8e555aad4f96a8, the commit the package came
+from. **An act that changes the language writes the new text here** and says which
+section it replaces. A change of it takes two pull requests, one here and then one in
+Weaver Web, which uses this package at an exact commit.
 
 ## 2. What this crate owns
 
