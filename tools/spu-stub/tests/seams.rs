@@ -333,6 +333,9 @@ fn admit_open_generate_flush_cancel_release() {
 #[test]
 fn a_lifecycle_closed_before_any_admit_exits_zero() {
     let mut stub = spawn();
+    // An answer proves that the entry is behind it: an end closed before that
+    // is a worker that has gone, which refuses.
+    let _ = stub.exchange(serde_json::json!({ "kind": "release" }));
     drop(stub.decode.take());
     drop(stub.lifecycle.take());
     assert_eq!(stub.child.wait().unwrap().code(), Some(0));
@@ -359,4 +362,34 @@ fn an_unknown_parameter_refuses_to_serve() {
         .status()
         .expect("the stub runs");
     assert_eq!(status.code(), Some(1));
+}
+
+/// **The stub dies with the thread that started it, though both ends stay open
+/// and it never reads them again**, as the real SPU does. Perturbation: drop
+/// the arming in `die_with_the_worker`.
+#[test]
+fn the_stub_dies_with_the_thread_that_started_it() {
+    use std::os::unix::process::ExitStatusExt;
+
+    let mut stub = std::thread::spawn(|| {
+        let mut stub = spawn();
+        // An answer proves that the entry is behind it.
+        stub.admit();
+        stub
+    })
+    .join()
+    .expect("the starting thread");
+    let deadline = std::time::Instant::now() + std::time::Duration::from_secs(10);
+    let status = loop {
+        if let Some(status) = stub.child.try_wait().expect("a child of ours") {
+            break status;
+        }
+        if std::time::Instant::now() >= deadline {
+            let _ = stub.child.kill();
+            let _ = stub.child.wait();
+            panic!("the stub outlived the thread that started it");
+        }
+        std::thread::sleep(std::time::Duration::from_millis(20));
+    };
+    assert_eq!(status.signal(), Some(libc::SIGKILL), "{status:?}");
 }

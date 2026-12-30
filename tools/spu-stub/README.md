@@ -68,6 +68,9 @@ The stub follows `crates/weaver-spu/src/main.rs` and `channel.rs`:
   answer against a resident count that grows by the delta's messages, one
   output token and the terminator. `Cancel` answers `AtRest`. `ReFeed` refuses
   `RefeedPermissionAbsent`, and any scale refuses `ScaleWithoutAdapter`.
+- **The worker's death.** The stub arms its parent-death signal as it enters and
+  then asks whether the worker's end is closed, as the real SPU does
+  (`weaver-coordinator-Spec` section 2.2).
 - **The exit.** The harness drops the decode end, sends `Release`, reads
   `Released` and drops the lifecycle end. The stub exits 0 when the lifecycle
   end closes. The argument vector may carry `--headroom-bytes <count>`, which
