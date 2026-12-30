@@ -84,21 +84,30 @@ exits 2 (section 4):
 | `--clock-max-seconds` | the clock's maximum | 1 to 3600 |
 | `--answer-bytes` | the declaration's `tool-answer-bytes` | 1024 to 61440 |
 | `--store-bytes` | the most the store may hold | 67108864 to 1099511627776 |
-| `--tools` | the shell-con tools the declaration elects | `run_python`, `write_file` or both, comma-separated, each once |
+| `--tools` | the shell-con tools the declaration elects | one or more of `run_python`, `bash` and `write_file`, comma-separated, each once |
 | `--python-address-space-bytes` | `RLIMIT_AS` of a `run_python` | 268435456 to 68719476736 |
 | `--python-processes` | its `RLIMIT_NPROC` | 16 to 4096 |
 | `--python-open-files` | its `RLIMIT_NOFILE` | 64 to 65536 |
 | `--python-file-size-bytes` | its `RLIMIT_FSIZE` | 1048576 to 17179869184 |
 | `--interpreter` | the pinned interpreter's file | exactly `<prefix>/lib/weaver-shell-con-python/bin/python3.10` (section 3) |
+| `--bash-address-space-bytes` | `RLIMIT_AS` of a `bash` | 268435456 to 68719476736 |
+| `--bash-processes` | its `RLIMIT_NPROC` | 16 to 4096 |
+| `--bash-open-files` | its `RLIMIT_NOFILE` | 64 to 65536 |
+| `--bash-file-size-bytes` | its `RLIMIT_FSIZE` | 1048576 to 17179869184 |
+| `--bash` | the shell's file | exactly `<prefix>/lib/weaver-shell-con-bash/bash` |
+| `--busybox` | the file of its commands | exactly `<prefix>/lib/weaver-shell-con-bash/busybox` |
 | `--agent-uid` | the uid shell-con admits | a decimal uid other than 0 and shell-con's own |
 
 Each flag is given as `--flag value` in two arguments, at most once. **The five flags of
 `run_python`'s config, the four `--python-` limits and `--interpreter`, stand all or
-none**: all where `--tools` holds `run_python`, none where it does not. Every other flag
-is given once. Every value but `--tools`' names and `--interpreter`'s path is decimal
-ASCII with no sign, no leading zero and no space. A missing, repeated or unknown flag, a
-value out of its range, or a stray argument is a fault, and the log line names the flag.
-The ranges are `weaver-types-Spec` section 2's, so a vector admin rendered from a valid
+none**: all where `--tools` holds `run_python`, none where it does not. **So do the six
+of `bash`'s**, the four `--bash-` limits, `--bash` and `--busybox`, with `bash`. A path
+other than the fixed one is a fault that names its flag. **Built in the crate, not yet
+elected by anything**: admin renders no vector that holds `bash`. Every other flag is
+given once. Every value but `--tools`' names and the three paths is decimal ASCII with
+no sign, no leading zero and no space. A missing, repeated or unknown flag, a value out
+of its range, or a stray argument is a fault, and the log line names the flag. The
+ranges are `weaver-types-Spec` section 2's, so a vector admin rendered from a valid
 declaration always parses. The request line's bound is the constant 66,560 and derives
 from no flag (contract section 4).
 
@@ -348,6 +357,14 @@ read<TAB><absolute path>
   program meets that as the library's error. The acceptance test shows which, if any,
   the benchmarks need.
 
+**`bash`'s two files are `<prefix>/lib/weaver-shell-con-bash/bash` and `busybox` beside
+it**, each static, so that no loader is among the files a command may start. They have
+no manifest and no closure. Start step 7 judges each as it judges the interpreter's file
+(`src/tree.rs`): opened with no link followed at its last component, a regular file,
+root's, not writable by group or others, and executable by every account. shell-con
+reads each whole through the descriptor it judged, at most 64 MiB, and takes its SHA-256
+for the start line. The same descriptor is what the domains grant.
+
 ## 4. The start
 
 In this order, each before the next, and none after the first `ready`. A failure writes
@@ -363,8 +380,8 @@ the load (`weaver-admin-Spec` section 6, item 4).
 | 4 | `PR_GET_SECUREBITS` reads `SECBIT_NOROOT`, `SECBIT_NO_CAP_AMBIENT_RAISE` and the three locks set, and `SECBIT_KEEP_CAPS` clear | `secure_bits` |
 | 5 | `/proc/self/cgroup`'s unified line names a path ending `/shell-con/serve`; the parent `shell-con/` and its `request/` open `O_DIRECTORY` beneath `/sys/fs/cgroup`, each judged `cgroup2` by `fstatfs`; `request/cgroup.events` reads `populated 0`; `request/memory.events` opens and its `oom_kill` line reads | `cgroup` |
 | 6 | `/proc/self/oom_score_adj` takes `1000` and then `500`, each read back, and is held open (contract section 8.2) | `oom_score` |
-| 7 | only where the vector holds `run_python`'s config: the manifest reads whole; the tree's root is a directory, root's, `0755`, and `bin` and `bin/python3.10` match their rows (section 3); the closure file and every row of it open with no link followed at the last component, each judged as section 3 says | `closure` |
-| 8 | `/run/work`, `/tmp`, `/dev/shm`, `/run/serve`, `/dev/null` and `/dev/urandom` open, each the kind it must be | `folder` |
+| 7 | for each config the vector holds, and no other. `run_python`'s: the manifest reads whole; the tree's root is a directory, root's, `0755`, and `bin` and `bin/python3.10` match their rows (section 3); the closure file and every row of it open with no link followed at the last component, each judged as section 3 says. `bash`'s: each of its two files judged and hashed (section 3) | `closure` |
+| 8 | `/run/work`, `/tmp`, `/dev/shm`, `/run/serve`, `/dev/null` and `/dev/urandom` open, each the kind it must be; and where `bash` is elected, and not otherwise, `/run/bin`, the folder of command names, opens as a folder | `folder` |
 | 9 | the store: descriptor 3 is a folder and `Store::open` takes it (section 11), and `/run/serve/keep` opens as a regular file and is read, at most 64 MiB | `store` |
 | 10 | shell-con's own domain (contract section 8.2, and what section 5 adds), its rules built from the descriptors steps 5, 7, 8 and 9 opened, restricts shell-con | `domain` |
 | 11 | a `shell-con.sock` that stands as a socket from an earlier load is removed, and one that stands as another kind of file refuses; `/run/serve/shell-con.sock` binds, is made `0660` by `fchmodat` beneath the folder's descriptor, and takes the agent's group by the directory's set-group-id bit; then `listen`. A connect before the `listen` is refused, so nothing meets the socket at the bind's mode, and the umask, which is the whole process's, is not changed | `bind` |
@@ -388,20 +405,20 @@ is a line out of shape:
 | `secure_bits` | the secure bits are not those of contract section 8.1 | `BoundaryUnverified` | the secure-bits check |
 | `cgroup` | shell-con is not in `serve/`, `request/` is not empty, or its `memory.events` does not read | `BoundaryUnverified` | the cgroup check |
 | `oom_score` | `oom_score_adj` would not take 1000 or 500 | `BoundaryUnverified` | the shortage standing |
-| `closure` | the interpreter's tree, manifest or closure is out of shape | `BoundaryUnverified` | the interpreter's install |
+| `closure` | the interpreter's tree, manifest or closure, or a file of `bash`'s, is out of shape | `BoundaryUnverified` | the interpreter's install |
 | `folder` | a folder of the namespace is missing or of the wrong kind | `BoundaryUnverified` | shell-con's namespace |
 | `store` | the store or `keep` does not open | `BoundaryUnverified` | shell-con's store |
 | `domain` | shell-con's own Landlock domain could not be made | `BoundaryUnverified` | shell-con's domain |
 | `bind` | the socket could not be bound or listened on | `BoundaryUnverified` | shell-con's socket |
 
 **`shell-con.log`**, shell-con's standard error (`weaver-admin-Spec` section 8), takes
-one line at the start, `weaver-shell-con: start abi=<n> pid=<pid> tree=<manifest sha256>`
-after step 12, with no `tree=` where step 7 was not made, or
-`weaver-shell-con: refused <word>: <reason>` at a failure, and one at the end,
-`weaver-shell-con: end <reason>`, where the reason is `stopping`, `containment` or a
-system error. Each line is ASCII and at most 4096 bytes. A request that succeeds writes
-nothing. A tidying that removes nothing and a facts file that cannot be written each
-write one line (section 5).
+one line at the start, `weaver-shell-con: start abi=<n> pid=<pid> tree=<manifest
+sha256>` after step 12, with no `tree=` where `run_python` is not elected, and with
+`bash=<sha256> busybox=<sha256>` after it where `bash` is, or `weaver-shell-con: refused
+<word>: <reason>` at a failure, and one at the end, `weaver-shell-con: end <reason>`,
+where the reason is `stopping`, `containment` or a system error. Each line is ASCII and
+at most 4096 bytes. A request that succeeds writes nothing. A tidying that removes
+nothing and a facts file that cannot be written each write one line (section 5).
 
 ## 5. The serve loop
 
@@ -425,8 +442,8 @@ how each event is met.
   `request_too_large`, the rest unread, and no complete line in the 10 seconds answers
   `request_late`. The line is parsed whole (section 8); a fault answers `refused` with
   its word.
-- **R2 is a `run_python`** (section 6); a `write_file` (section 7), a `lay` and a
-  `save` are carried out in R1 and go to R4.
+- **R2 is a program's request**, a `run_python` or a `bash` (section 6); a `write_file`
+  (section 7), a `lay` and a `save` are carried out in R1 and go to R4.
 - **R4 sends the one answer line and closes**, then R0. Where a program or a write ran,
   the folder is compared first and the `files` line goes before the answer line
   (section 12).
@@ -434,14 +451,14 @@ how each event is met.
   `pipe2`, `openat` with `O_CLOEXEC`), so no request inherits one by accident; the
   child's own step 6 marks the rest (contract section 8.3).
 
-**`SIGTERM`** (contract section 11, the unload): a `run_python` in R2 is ended as a
+**`SIGTERM`** (contract section 11, the unload): a program's request in R2 is ended as a
 cancel `by` `unload` would end it and answered `killed` `unload`; a connection in R1
 is answered `refused` `stopping`; shell-con writes its end line, closes its listener
 and exits 0. A `write_file` under way finishes or meets its clock first, since a write
 is not cut part way (contract section 5).
 
 **The `files` line and the answer line are one write**, within 10 seconds. A
-`run_python`'s comparison follows the kill and the emptying, and `busy` is answered
+program's comparison follows the kill and the emptying, and `busy` is answered
 while it reads. `SIGTERM` is met after it. A request whose gate has gone is not
 compared, and its changes show in the next call's list.
 
@@ -486,23 +503,34 @@ kill not written, or the cgroup and the two mounts not empty within 15 seconds),
 start check.
 shell-con never exits with an answer owed that it could have given.
 
-## 6. `run_python`
+## 6. `run_python` and `bash`
 
-**Its config** (contract section 8) is `src/config.rs`, one value with one constructor,
-read by the start's domain, the request's domain and the spawn. Outside it and the
-tree's check (`src/tree.rs`) no code of the crate names Python, and a test reads the
-sources for that.
+**A config** (contract section 8) is a value of `src/config.rs`, one constructor to
+each, read by the start's domain, the request's domain and the spawn. It says the files
+a request may start, what it may read, how its text reaches the program, its variables,
+its four limits and which sockets its filter lets through. Outside `src/config.rs` and
+the start's judgment of the files (`src/tree.rs`) no code of the crate names Python or
+bash, and a test reads the sources for that. **Each elected program has its own
+domain**, built from its config alone, and shell-con's own grants their union. **Built
+in the crate, not yet elected by anything**: `bash`'s config.
+
+`bash` differs from `run_python` in these, and in nothing else: its member is `command`;
+a command that holds a NUL is refused `arguments_refused` at the line's parse; step 1
+below writes no file, the command being the last argument after `--noprofile --norc -c`;
+its `PATH` is `/run/bin`; and its filter refuses every socket family.
 
 **Before step 1** the count of kills for memory is read: `oom_kill` of
 `request/memory.events`, through the descriptor the start opened. Where it does not
 read, the answer is `errored` `cgroup_failed` and nothing is written or spawned.
 
-1. The code is written to `/tmp/.weaver-request.py`, `openat` beneath `/tmp`'s
-   descriptor with `O_CREAT|O_EXCL|O_NOFOLLOW`, mode `0600`. A name that stands, or a
-   write that fails, answers `errored` `start_failed` (contract section 2.1).
+1. For a `run_python`, the code is written to `/tmp/.weaver-request.py`, `openat`
+   beneath `/tmp`'s descriptor with `O_CREAT|O_EXCL|O_NOFOLLOW`, mode `0600`. A name
+   that stands, or a write that fails, answers `errored` `start_failed` (contract
+   section 2.1).
 2. Three pipes are made, `O_CLOEXEC`: standard output, standard error and the status
    pipe. The child is spawned with the standard library's `Command`: the interpreter,
-   `-I` and the code's path; standard input `/dev/null`; its working folder
+   `-I` and the code's path, or `bash`, `--noprofile`, `--norc`, `-c` and the command;
+   standard input `/dev/null`; its working folder
    `/run/work`; its environment cleared and set to the contract's four variables
    (contract section 8.3, environment).
 3. **The child's `pre_exec` takes contract section 8.3's steps 1 to 9 in order.** Every
@@ -610,6 +638,7 @@ each with the request's `id` (contract section 3):
   `timeout_refused`;
 - `arguments` not one JSON object of the tool's members, each once and each a string,
   answers `arguments_refused`; a lone surrogate's escape is no text and answers so;
+- a `bash`'s `command` that holds a NUL answers `arguments_refused`;
 - a `write_file`'s path is judged by section 7, step 1.
 
 A line past the request bound never reaches the parse: it is `request_too_large`
@@ -687,6 +716,11 @@ as the gate's shell suites are, each in a scratch `shell-con/` with `serve/` and
 `request/` beneath the scope, and outside a delegated scope they fail naming why, never
 passing by skip. The tests that need no cgroup are plain tests.
 
+**The instruments of `bash` run a stand-in in its place and in busybox's**, a static C
+program built from `src/scratch/stand_in.c` by the machine's `gcc` with its static C
+library. It takes bash's arguments and answers what the kernel lets it do. The tests run
+no bash and no busybox.
+
 **No test mounts anything or holds a privilege.** The library takes every path it
 serves from one `Layout` value: the folder, the socket's folder, the two temporary
 folders, `/dev/null`, `/dev/urandom`, the interpreter's tree with its manifest and
@@ -704,6 +738,14 @@ need the real namespace or the dropped credentials (steps 3, 4 and 8 of section 
 | Claim | Instrument | Perturbation |
 | --- | --- | --- |
 | The edges: three dependencies, no `weaver-*`, two targets | `tests/manifest.rs` | a `weaver-types` line, a fourth dependency, a second binary, each failing |
+| The shell's six options stand together with `bash`, in Python's ranges, at the two fixed paths, and both, either and neither program tool parse | plain tests | an option taken or defaulted, a range check or a path check dropped, one config kept alone |
+| `bash` takes `command`, and a NUL in it is refused | plain tests | the member renamed, the judgment dropped |
+| Each of the shell's files is judged on each fact, and its SHA-256 is its own | plain tests against a scratch folder; an instrument for the start's word | each judgment dropped, a link followed, one file judged twice |
+| The folder of names is opened where `bash` is elected, and only there | an instrument | not opened; opened at every start |
+| Each program's domain grants its own config alone, and shell-con serves both by turns | a plain test over the rules; an instrument in which each tries the other's files | a request's rules built from every config, the folder of names left out |
+| A `bash` command is one argument, with no file beneath `/tmp`, no socket, its own variables, and each file's SHA-256 on the start line | an instrument | a file written, `AF_UNIX` let through, an option or a sum dropped |
+| Each program runs under its own limits | an instrument with different numbers for the two | one given the other's |
+| The filter with no socket differs from the other in `AF_UNIX`'s verdict alone | a plain test walking both | either changed |
 | The vector parses exactly (section 2) | plain tests over every flag's edges, a repeat, an unknown flag, a stray argument | a range check dropped |
 | Each start check refuses with its word (section 4) | plain tests for steps 1 to 5 with each fact stood in, the ABI against the kernel's own answer; instruments for steps 5 to 10, since a start passes step 5 only in a delegated cgroup | each check dropped in turn |
 | Admission by uid (I6) | an instrument: the vector names another uid as the agent's, so the suite's own connection is a stranger's and closes with nothing read | the check dropped |

@@ -1,5 +1,6 @@
 //! `weaver-shell-con`: the gate's first registered tool, which runs the agent's
-//! Python and writes the agent's files under its own account, on the seam
+//! Python, and its shell's commands where `bash` is elected, and writes the
+//! agent's files under its own account, on the seam
 //! `weaver-gate-shell-con-contract` states. `weaver-shell-con-PRD` is the charter
 //! and `weaver-shell-con-Spec` the representation.
 

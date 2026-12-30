@@ -40,10 +40,10 @@ hand to admin's start step (section 14). The shell the gate forks for each call
 | `weaver-gate` | the agent's uid, `weaver-<agent>` | dials shell-con for each request the coordinator loop hands it, judges shell-con's uid, carries the answer back on the execution exchange (`weaver-coordinator-gate-contract` section 2), and ends a lost runner whole (section 7) |
 | `weaver-shell-con` | its own uid, `weaver-<agent>-shellcon` (the operator's ruling of 2026-12-19) | binds the socket, admits the gate's uid alone, runs each request inside its layers, and answers it |
 
-**What crosses:** one request, `call`, for either of the tools `run_python` and
-`write_file`, its answer, and the gate's cancel. Nothing else. A new tool arrives only
-by an amendment of this contract. A request to read a file is not here, and comes as its
-own amendment.
+**What crosses:** one request, `call`, for one of the tools `run_python`, `write_file`
+and `bash` (section 2.4), its answer, and the gate's cancel. Nothing else. A new tool
+arrives only by an amendment of this contract. A request to read a file is not here, and
+comes as its own amendment.
 
 **Specified, not yet built:** bash and Python become configs of shell-con, on the
 operator's approval of 2026-12-29. `weaver-shell-con-amendment` names each clause here
@@ -191,6 +191,22 @@ section 2). That is the one bound on either, and the tools' text states it
 lay, or `null` for an empty folder. `save` asks that the folder be written to the store.
 `timeout_ms` is `FILES_BOUND_MS` (`weaver-types-Spec` section 3).
 
+### 2.4 `bash`
+
+**Built in the crate, not yet elected by anything** (`weaver-shell-con-amendment`
+SHC-8): no declaration, admin start or gate names `bash` yet, and admin does not lay the
+folder of command names that sections 8.1 to 8.3 speak of.
+
+`arguments` is `{"command": "<text>"}`.
+
+- **`command`** is the text of the shell's command. shell-con runs `<bash> --noprofile
+  --norc -c <command>`, the text being one argument, with its working folder the agent's
+  folder. **shell-con writes no file for it**, in `/tmp` or elsewhere.
+- **A command that holds a NUL is refused `arguments_refused`**, since an argument ends
+  at one, and nothing runs.
+- At the clock the request is killed (section 3).
+- The command reads standard input from `/dev/null`.
+
 ## 3. The answers
 
 **Every request gets exactly one answer, of one of four kinds**, as the shell's
@@ -204,7 +220,7 @@ The speaker of each kind is its meaning:
 | `errored` | shell-con's machinery, or the gate for its own words (section 7) | nothing ran, because a step before the program failed, or nothing was written. **The one exception is the gate's `shell_con_lost`**: the call's outcome is indeterminate, since the program may have run part way or the write may have landed |
 | `killed` | the clock, the cancel, the unload or the limit on memory | the program or the write was ended before its own end, or a process of the program was killed for memory |
 
-**`result`, for `run_python`:**
+**`result`, for `run_python` and for `bash`:**
 
 ```json
 {"result":{"id":"0123456789abcdef","exit":0,"stdout":"2\n","stderr":"","stdout_dropped":0,"stderr_dropped":0,"wall_ms":41}}
@@ -239,7 +255,7 @@ but those JSON requires** (the quote, the backslash and the control characters).
 | `request_too_large` | the line passes the request bound before its newline |
 | `tool_unknown` | shell-con was not started with the tool that `tool` names |
 | `timeout_refused` | `timeout_ms` is not an integer from 1 to the declared maximum, or for a `lay` or a `save` to `FILES_BOUND_MS` |
-| `arguments_refused` | `arguments` is not one JSON object of the tool's members, each a string, none twice |
+| `arguments_refused` | `arguments` is not one JSON object of the tool's members, each a string, none twice, or `bash`'s `command` holds a NUL |
 | `path_refused` | the path is out of its grammar, or a folder or a file stands where the write needs the other |
 | `folder_full` | the folder has no room for the write, of bytes or of files (section 6) |
 | `not_laid` | a `call` or a `save` before a `lay` that succeeded |
@@ -302,11 +318,11 @@ at the path the call named, whatever is shown of it.
 **The gate shortens nothing.** It reads the line's shape and judges the object against
 its room, and one past the room is a loss (section 7).
 
-**The list of changed files.** Every `result` and every `killed` of a `run_python` or a
-`write_file` has one line before it on the same connection, the `files` line, at `count`
-0 too. A `refused` and an `errored` have none, since nothing ran or nothing was written,
-and a `lay` and a `save` have none. A `shell_con_lost` has none, and a reader then knows
-that nothing is known.
+**The list of changed files.** Every `result` and every `killed` of a `run_python`, a
+`bash` or a `write_file` has one line before it on the same connection, the `files`
+line, at `count` 0 too. A `refused` and an `errored` have none, since nothing ran or
+nothing was written, and a `lay` and a `save` have none. A `shell_con_lost` has none,
+and a reader then knows that nothing is known.
 
 ```json
 {"files":{"id":"0123456789abcdef","count":2,"digest":"<64 hex>","files":[{"path":"a.py","kind":"file","what":"changed","bytes":210,"before":"<64 hex>","after":"<64 hex>"},{"path":"out","kind":"folder","what":"made","bytes":null,"before":null,"after":null}],"left_out":0,"unread":0}}
@@ -335,7 +351,7 @@ that nothing is known.
   apart from the answer's.
 - **The answer gains `files_changed`**, the count, and `files_unread` where `unread` is
   not
-  0. Both are inside the answer's room, after `wall_ms` of a `run_python` and after
+  0. Both are inside the answer's room, after `wall_ms` of a program and after
   `sha256` of a `write_file`.
 - **The comparison is made after the kill and the emptying**, so nothing runs that could
   change a file meanwhile. After a program shell-con reads every file again and compares
@@ -352,8 +368,9 @@ that nothing is known.
 - **A call that has no answer to send**, because the gate's end closed, has no list. Its
   changes show in the next call's list.
 
-**Every end of a `run_python` kills the request's cgroup whole before the answer is
-sent**: the program's own exit, the clock, the cancel and the unload alike.
+**Every end of a program's request, a `run_python` or a `bash`, kills the request's
+cgroup whole before the answer is sent**: the program's own exit, the clock, the cancel
+and the unload alike.
 
 1. shell-con writes `cgroup.kill` of the request's cgroup.
 2. It waits for the cgroup's `cgroup.events` to read `populated 0`.
@@ -426,6 +443,11 @@ together, 180 by default (`weaver-types-Spec` section 2).
 **Each stream's drain keeps at most the number of bytes**, since nothing past it is ever
 handed on. The line holds the object, which fits the number, and 1,024 bytes for the
 member that names its kind.
+
+**Each tool that runs a program has its own address space, processes, open files and
+file size**, from the same ranges, and a request runs under its own tool's four.
+`bash`'s reach shell-con on its argument vector. Its keys in the declaration are
+**specified, not yet built** (`weaver-shell-con-amendment` SHC-8).
 
 **`RLIMIT_NPROC` bounds the request here, as it cannot bound the shell.** It counts
 every process of a uid. The shell runs as the agent's uid, beside the worker's organs,
@@ -631,10 +653,18 @@ stays inside every layer below: measured on 2026-12-19, it was refused a socket,
 it may start, what it may read beside the work places, how the arguments become a
 command, its variables and its four limits. It is code in the crate. The declaration
 elects it by the tool's name and sets its limits, and no declaration names a program to
-run. `run_python` is a config (section 9), and `write_file` runs no program and has
-none. **Only an elected config's files must stand**: an agent with `write_file` alone
-needs no interpreter tree. shell-con's own domain grants what its elected configs need,
-and a request's domain what its one config needs.
+run. `run_python` is a config (section 9), `bash` is a config (section 2.4), and
+`write_file` runs no program and has none. **Only an elected config's files must
+stand**: an agent with `write_file` alone needs no interpreter tree and no shell.
+shell-con's own domain grants what its elected configs need, and a request's domain what
+its one config needs, so Python cannot start `bash` or busybox, and `bash` cannot start
+the interpreter or read its tree.
+
+**`bash`'s files are two, each static**, `<prefix>/lib/weaver-shell-con-bash/bash` and
+`<prefix>/lib/weaver-shell-con-bash/busybox`, so no loader is among what a command may
+start. shell-con judges each at its start as it judges the interpreter's file: no link
+followed at its last component, a regular file, root's, not writable by group or others,
+and executable by every account. It takes each file's SHA-256 then.
 
 ### 8.1 Admin's start step, as root, before the drop
 
@@ -717,6 +747,8 @@ every right a request's does**, and beyond them only what shell-con itself serve
 - where `run_python` is elected, and not otherwise: read on the interpreter's tree;
   execute and read on the interpreter's one file and the ELF loader; read on each shared
   library of the interpreter's closure, file by file;
+- where `bash` is elected, and not otherwise: execute and read on its two files, and
+  listing and reading the folder of command names, `/run/bin`, with no execute there;
 - read and write on `/dev/null`, and read on `/dev/urandom`;
 - making and removing its socket beneath `/run/serve`, and making and writing the facts
   file there (`weaver-shell-con-Spec` section 5);
@@ -760,7 +792,7 @@ its first use, so the two lists move together.
 8. **The wall.** The Landlock domain of the table below.
 9. **The sockets and the rest.** The seccomp filter of the table below, last, because
    it refuses calls the steps before it make.
-10. **The exec** of the pinned interpreter.
+10. **The exec** of the config's program: the pinned interpreter, or `bash`.
 
 A failure at steps 3 to 9 writes its word to the status pipe, and the request is
 answered `errored` `layer_failed` with nothing run. An exec that fails writes its word
@@ -789,6 +821,14 @@ the libraries and the variables named here are:
 | file attributes | the same filter: `file_setattr` refused, and `ioctl` refused for `FS_IOC_FSSETXATTR`, `FS_IOC_SETFLAGS` and `FS_IOC32_SETFLAGS` | the request sets no flag on a file that outlives it, such as immutable | as the shell's (`weaver-gate-Spec` section 8.1) |
 | resources | the rlimits of section 4, soft and hard alike, and `oom_score_adj` 1000 | runaway processes, descriptors, file sizes and address space; no core; the request first at a shortage | section 4 |
 | environment | `HOME=/run/work`, `TMPDIR=/tmp`, `PATH` the interpreter's `bin/`, `LANG=C.UTF-8`, and no other variable | nothing: a convenience, not a control. `TMPDIR` keeps temporaries in the private `/tmp` | measured: without it `tempfile` finds no usable folder |
+
+**At the exec of a `bash`** the layers are those above but for three:
+
+| Layer | What differs for `bash` |
+| --- | --- |
+| the wall | in place of the interpreter's tree, file, loader and libraries: execute and read on `bash` and busybox alone, and listing and reading `/run/bin`. No loader is granted |
+| sockets | `socket` and `socketpair` refused for every family, `AF_UNIX` too, as the shell's in the gate (`weaver-gate-Spec` section 8.1). The filter is otherwise the same program |
+| environment | `HOME=/run/work`, `TMPDIR=/tmp`, `PATH=/run/bin`, `LANG=C.UTF-8`, and no other variable |
 
 **A request cannot undo the namespace's mounts**, and two kernel facts hold it apart
 from the filter:
