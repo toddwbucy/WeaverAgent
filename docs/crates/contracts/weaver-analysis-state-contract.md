@@ -27,9 +27,8 @@ WeaverAnalysis#7.
   door, to the coordinator loop, exactly as if a tee had landed it.
 
 No third party reaches this seam. The agent holds no end of it: the coordinator loop never
-dials
-this door, the model has no path to it, and the door refuses the agent's own credential
-at the accept. The one ruled crossing into the agent that is not the two external
+dials this door, the model has no path to it, and the door refuses the agent's own
+credential at the accept. The one ruled crossing into the agent that is not the two external
 contracts of 2026-08-01, per `weaver-agent-PRD` section 0 as amended 2026-08-24, and it
 exists only under a diagnostic binding or for the operator's offline save-point
 builder, per section 1.

@@ -22,11 +22,9 @@ Section 5 states where it files and what marks its kind.
 ## 0. What this document is
 
 The mechanics of the channel an organ holds with the coordinator loop. Apex section 5.4
-makes a
-two-initiator channel with the coordinator loop one of the two properties of an organ, so
-every
-organ has one of these and every organ contract would otherwise describe it. This
-document describes it once.
+makes a two-initiator channel with the coordinator loop one of the two properties of an
+organ, so every organ has one of these and every organ contract would otherwise describe it.
+This document describes it once.
 
 **The layering is the point, and it is not new here.** `weaver-admin-coordinator-contract`
 section 0 already marks the boundary inside itself: sections 1 and 2 are the organ
@@ -56,10 +54,9 @@ this section alone if its domain so chooses.
 
 **Either party may open an exchange.** Two initiators exist on an organ channel and both
 directions are first-class. The coordinator loop opening an exchange is a normal event
-rather
-than an intrusion, and an implementation that treats a message the coordinator loop opened
-as a
-protocol error has the seam backwards. The same holds read the other way for the organ.
+rather than an intrusion, and an implementation that treats a message the coordinator loop
+opened as a protocol error has the seam backwards. The same holds read the other way for the
+organ.
 
 **Two-initiator is the property's name, per the initiation ruling of 2026-08-07.** The
 earlier name was duplex, and the flow words are retired from live prose because they

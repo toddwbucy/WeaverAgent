@@ -592,8 +592,7 @@ typed as `lifecycle-refusal` and returned by the invocation. The peer predicate 
 among them anywhere, the service admitting the connector's uid alone and the command
 lines judging nothing of the caller. An organ refusing a field it registered is still
 not on any of these lists: that refusal is the organ's, travels back through the
-coordinator loop
-on its own seam, and reaches the operator inside the aggregate.
+coordinator loop on its own seam, and reaches the operator inside the aggregate.
 
 ## 6. Prohibitions
 
@@ -2928,8 +2927,7 @@ seconds for the coordinator loop's reply.
   - Any refusal a root line answers before it reaches the agent (a name, an agent).
 
 **The held turn's state table.** The coordinator loop holds it, one hold at a time, since
-the
-agent runs one turn at a time.
+the agent runs one turn at a time.
 
 | State | Entered when | Event | Next state, and what the trace records |
 | --- | --- | --- | --- |
@@ -2949,8 +2947,7 @@ agent runs one turn at a time.
   hold on its monotonic clock, as it measures every deadline
   (`state-management-spec-09` CLOCK). The first of a release, a refusal, a leave the
   coordinator loop receives, the operator's stop, a fault that closes the turn and the
-  deadline
-  ends the hold. The coordinator loop checks the deadline when
+  deadline ends the hold. The coordinator loop checks the deadline when
   it honours an answer, as it writes the answer's record, and whenever it runs past the
   deadline it ends the hold as `hold_ms`'s at once, before it reads anything else. So
   an answer honoured after the deadline is `NotHeld`, and a leave read after it goes on
@@ -2963,8 +2960,7 @@ agent runs one turn at a time.
   names the run, the turn, the risky words, the English and its STE, and the time
   `hold_ms` ends, twice: `deadline_ns` on the coordinator loop's monotonic clock, which the
   coordinator loop keeps, and `deadline_wall_ms`, which a caller shows. So Weaver Web can
-  show
-  the hold from the trace. The trace is the worker's alone to author.
+  show the hold from the trace. The trace is the worker's alone to author.
 - **A caller clears a hold** on the trace's `turn.path` `released` or `refused` for it,
   whatever the `refused` names (a person, `hold_ms`, an unload, a stop or a fault), on a
   `NotHeld` answer naming it, on the trace's first record of a later run, or on a `show`
@@ -2972,8 +2968,7 @@ agent runs one turn at a time.
   one an escalation ends, writes no record of the hold's end, so the last two are how a
   caller learns that its run ended. After `Unanswered` the caller may ask again. The
   time a caller shows is the `held` record's `deadline_wall_ms`, on the coordinator loop's
-  wall
-  clock and approximate: a caller may show the hold as lapsed past it, and keeps the
+  wall clock and approximate: a caller may show the hold as lapsed past it, and keeps the
   buttons and asks again on `busy` until the hold is cleared, since an answer then finds
   the hold or `NotHeld`.
 - **The gate's next line waits** while a turn is held, the agent running one turn at a
@@ -3101,8 +3096,7 @@ the `state.write` events of the earlier laying, keyed by the same table names, o
 with the same value. So the coordinator loop's read-back of a tables-form write accepts only
 this run's own event, by its run and sequence, never a value alone, and a landing the
 member rolled back refuses the run's load. The coordinator loop answers `Ready` only after
-the
-last write is so confirmed, so no save point is ever taken of the state between the
+the last write is so confirmed, so no save point is ever taken of the state between the
 clear and the last landing. How the read-back names the event is the code act's, in
 `weaver-coordinator-Spec` section 6.1 and `weaver-coordinator-state-contract` section 2.
 
@@ -3695,10 +3689,9 @@ as it meets any line, and a `Seeding` run has no turn for `hold` to stop:
   service reads every line of the run whether or not the catcher takes one, and the
   install finishes. A `hold` sent inside the run stops none of its writes, and the
   coordinator loop takes it on a reader of its own while the entries are written. An empty
-  buffer
-  at the default ceiling of 64 MiB has room for any install of at most 56623104 bytes,
-  54 MiB. A larger one may need more, up to 77594624 bytes, and where the room is short
-  it is refused `buffer_short` before it starts.
+  buffer at the default ceiling of 64 MiB has room for any install of at most 56623104
+  bytes, 54 MiB. A larger one may need more, up to 77594624 bytes, and where the room is
+  short it is refused `buffer_short` before it starts.
 - **What can still end in the new state and a short record, after a refusal or a
   close**, is a run that took its save point and then lost lines, by a stop or a starved
   machine, and an install in one frame, whose room nothing judges. `weaver-admin-Spec`

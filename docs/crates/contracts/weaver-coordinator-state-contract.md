@@ -18,8 +18,7 @@
   laid schema, the tee's election among it, which Weaver Web writes and nothing on the
   agent's side changes, on the operator's rulings of 2026-12-11. The loop is state
   management, per `weaver-agent-PRD` section 5.5, and its judgments are the
-  coordinator loop's
-  to carry and never this seam's to hold an opinion about.
+  coordinator loop's to carry and never this seam's to hold an opinion about.
 - **`weaver-state`, the custodian.** Receives the distillate, holds it organized in the
   shape the agent's laid schema admits, answers asks, and writes or restores a save
   point when asked. Transforms as part of organizing, per its charter, and decides
@@ -67,9 +66,8 @@ draws it.
 
 **From `weaver-types`.** The schema file's grammar, `weaver-types-Spec` section 2.1, in
 which the opener's `schema` is written: the coordinator loop carries the file's bytes and
-state
-parses them. The term is this seam's own and is defined below, so no edge names a node of
-that crate. The distillate's shape is this seam's own too, and the floor carries no
+state parses them. The term is this seam's own and is defined below, so no edge names a node
+of that crate. The distillate's shape is this seam's own too, and the floor carries no
 member for it, per the custody rule of apex section 5.2: the floor carries only what the
 coordinator loop itself consumes, and what crosses here is consumed by state.
 
@@ -79,8 +77,7 @@ member of a conversation message in the shape that crate defines, and this contr
 does not redefine it. The coordinator loop renders the message from it and state reads the
 pair through it, so the name crosses in both directions. It is floor on the
 coordinator loop's own consumption, the coordinator loop being the party that reads a
-message as a
-message, so state drawing it adds no member to the floor, per apex section 5.2.
+message as a message, so state drawing it adds no member to the floor, per apex section 5.2.
 
 **From `weaver-spu`.** Three members of the generation measurement, `perplexity`,
 `entropies` and `surprisals`, in the spelling and with the absence `weaver-spu-Spec`
@@ -117,8 +114,7 @@ the store holding no boundary between sessions of its own. The `distillate`: one
 distilled event, carrying the envelope whole and the elected payload pairs beside it,
 each pair a payload key path and the value the canonical JSON held at it. The `ask`: one
 question the coordinator loop puts to the holdings on the standing channel, carrying a name
-from
-the closed vocabulary section 2 enumerates. The `answer`: the custodian's one reply to
+from the closed vocabulary section 2 enumerates. The `answer`: the custodian's one reply to
 one well-formed ask, sent only when asked and at no other time. The `schema`: the
 agent's laid schema, the schema file of `weaver-types-Spec` section 2.1 that Weaver Web
 writes and admin lays in the agent's territory and carries on the enter, declaring the
@@ -178,8 +174,7 @@ to: laid-schema
 
 The one seam between the coordinator loop and its state member: the channel's standing, the
 ingest traffic, the serve direction, the save points the coordinator loop asks for, what
-each
-party owes, how the seam fails, and what neither party may do. It is read alongside
+each party owes, how the seam fails, and what neither party may do. It is read alongside
 `weaver-state-PRD` and neither is complete without the other.
 
 ## 2. The traffic
@@ -188,9 +183,8 @@ party owes, how the seam fails, and what neither party may do. It is read alongs
 every standing of the channel is the election itself, whole: the elected kinds and their
 payload key paths, as the load declared them, and the agent's laid schema, its bytes and
 their sha256, which the coordinator loop carries from the enter where the enter carried one,
-a
-serving or `Seeding` enter (`weaver-admin-coordinator-contract` section 3). **The opener is
-sent blocking, under a send timeout of ten seconds, before the channel turns
+a serving or `Seeding` enter (`weaver-admin-coordinator-contract` section 3). **The opener
+is sent blocking, under a send timeout of ten seconds, before the channel turns
 nonblocking** (`weaver-trace-Spec` section 11), since the schema grows it by up to 65536
 bytes plus their escapes, and an opener that large is never a single nonblocking write.
 The timeout bounds each wait for room in the member's buffer, not the whole send: a
@@ -211,8 +205,7 @@ distillate, because its indexes are built from it and its schema stood from it a
 and a restarted member receives the identical election with its reopened channel, which
 is what keeps the selection deterministic across the processes of one load. After the
 opener, the coordinator loop sends a `distillate` per elected event, in sequence order, and
-per
-event the tee carries whole whatever the election: a turnless `message.system`, a
+per event the tee carries whole whatever the election: a turnless `message.system`, a
 `message.restored` and, as of `weaver-coordinator-loop-contract` version 3, a `state.write`,
 the value a loop wrote, whose whole point is to reach the holdings (`weaver-trace-Spec`
 section 11), and, as of `state-management-spec-15`, a `state.append`, a `state.change`,
@@ -220,11 +213,10 @@ a `state.remove` and a `state.clear`, an action's or a loop's change of a declar
 and the clearing of the nine tables before a tables-form install lands their rows. Each
 crosses as the distillate's own shape, one pair per top-level payload member, so nothing
 in this seam's vocabulary is added for it. The coordinator loop is owed nothing back: the
-fact
-has one home, state's holdings, and a confirmation whose one reader would discard it is
+fact has one home, state's holdings, and a confirmation whose one reader would discard it is
 the retired receipt's error again. The coordinator loop does not wait, and a distillate is
-not a
-turn's work: nothing about a turn's completion depends on this seam accepting anything.
+not a turn's work: nothing about a turn's completion depends on this seam accepting
+anything.
 
 **Serve, flowing, the second direction, asked and answered on the one
 channel.** The cell that stood here closed 2026-08-19: the first asker
@@ -304,8 +296,7 @@ preload the parked ask should answer against. So the seal is the only fact that 
 transport openness answers nothing, and an ask on a standing that never seals is
 converted by the asker's bound into the missing answer it always was, per section 3's
 bounded-wait rule. **Under a diagnostic load the `identity` ask the coordinator loop sends
-at
-the enter parks the same way**, per `weaver-state-PRD` section 3: the replay stands from
+at the enter parks the same way**, per `weaver-state-PRD` section 3: the replay stands from
 holdings the driver has yet to seal, so the enter waits on the seal rather than reading
 a store that is empty for a moment, and the identity ask's refusal of the dead-peer
 conversion is unchanged, a channel closed unsealed converting to the missed answer that
@@ -339,8 +330,7 @@ like its two siblings.
 **The `grants` ask returns the boundary as the store states it**, added 2026-09-04
 against the leave clause of `weaver-trace-PRD` section 3.1: the record names what its
 state was built into, and the coordinator loop reads the store's grant surface at the enter
-and
-again at the leave so the `unload` event can say whether the boundary moved inside the
+and again at the leave so the `unload` event can say whether the boundary moved inside the
 session. The ask carries no members. The answer carries one member, `surface`, an
 ordered list of strings the custodian renders from its boundary, which with the store in
 memory is the member's room: the owner, group and mode of the territory's `state/`,
@@ -355,8 +345,7 @@ like `shape`.
 2026-09-04, and **it governs every serving and diagnostic load** on the operator's ruling
 of 2026-10-06 (#1) that the system prompt is state, which supersedes the narrowing of
 2026-10-02 to the diagnostic load: the coordinator loop asks once at every enter, after this
-seam
-stands, after `restored` at a serving enter, and before the decode session opens, and
+seam stands, after `restored` at a serving enter, and before the decode session opens, and
 seats what custody answers (a `Seeding` run asks it never, since it seats nothing and
 enters the new prompt alone, on the operator's answer of 2026-12-02), the prompt admin's `install-state` verb entered and a save point
 carried, per `weaver-coordinator-Spec` section 6.1. The ask carries no members. The answer carries one member, `messages`, the turnless
@@ -379,36 +368,31 @@ parking never, like `shape`.
 
 **The `snapshot` ask writes a save point and answers where it stands, and the finished
 name follows the coordinator loop's acknowledgement**, added 2026-10-02 on the operator's
-ruling
-on issue #1, shaped by the rulings of the same day on #58, and amended on the operator's
-ruling of 2026-10-06 on #1 (A3.0 item 4) to write, answer, acknowledge: the store
+ruling on issue #1, shaped by the rulings of the same day on #58, and amended on the
+operator's ruling of 2026-10-06 on #1 (A3.0 item 4) to write, answer, acknowledge: the store
 initiates nothing, so a save point is taken when the coordinator loop asks, at every serving
 leave that is not forced and whose tee still stands, and on the operator's demand, and never under a diagnostic binding, per
 `weaver-coordinator-Spec` section 6. **The ask carries one member, `ask`, the
-coordinator loop's
-ordinal for the exchange**, counted per residency from 1 (Codex on #94, round 10), so a
-late answer is told from the retry's by its number: the custodian echoes it on the
-answer and on the `finished` answer, matches the acknowledgement to the part by number
-and digest both, and the coordinator loop drops an answer carrying another number and keeps
-waiting inside its bound. **A frame of this protocol is never another ask's answer**:
+coordinator loop's ordinal for the exchange**, counted per residency from 1 (Codex on #94,
+round 10), so a late answer is told from the retry's by its number: the custodian echoes it
+on the answer and on the `finished` answer, matches the acknowledgement to the part by
+number and digest both, and the coordinator loop drops an answer carrying another number and
+keeps waiting inside its bound. **A frame of this protocol is never another ask's answer**:
 one that lands while the coordinator loop awaits any other ask is dropped and the wait goes
-on
-inside that ask's bound. **The answer leg's bound is 120 seconds**, on the operator's
+on inside that ask's bound. **The answer leg's bound is 120 seconds**, on the operator's
 ruling of 2026-10-08, since the custodian writes the image before it answers and 120
 seconds covers a 1 GiB image; the ask, the `finished` answer and the small asks
 (`shape`, `recall`, `grants`, `read`, `query`, a serving `identity`) are awaited inside
 the coordinator loop's two seconds; `restored` is awaited 120 seconds, and a parked ask
-(`replay`,
-or `identity` under a diagnostic load) 600 seconds, per `weaver-coordinator-Spec` sections 6
-and 6.1. The custodian writes the
-whole of its holdings with the schema they stand under as a part in its own room, the
-territory's `state/`, never overwriting one that stands, per `weaver-state-PRD` section
+(`replay`, or `identity` under a diagnostic load) 600 seconds, per `weaver-coordinator-Spec`
+sections 6 and 6.1. The custodian writes the whole of its holdings with the schema they
+stand under as a part in its own room, the territory's `state/`, never overwriting one that
+stands, per `weaver-state-PRD` section
 4. The answer carries six members: `ask`, the ordinal echoed, `save-point`, the finished
 name the file will take, `run` and `sequence`, the trace position of the last distillate
 it holds, `turn`, the last turn that run's holdings carry, and `digest`, the digest of
 its bytes. **The coordinator loop then sends `acknowledge`**, the one message on this seam
-that
-is not an ask, `{"acknowledge":{"snapshot":{"ask":N,"digest":...}}}` naming the ordinal
+that is not an ask, `{"acknowledge":{"snapshot":{"ask":N,"digest":...}}}` naming the ordinal
 and the digest it was answered, and the custodian gives the file its finished name and
 answers `{"answer":{"finished":{"ask":N,"save-point":...}}}`, on which the coordinator loop
 records the `save_point` event of
@@ -423,8 +407,7 @@ leaves the install in part and counts as such a fault), per `weaver-state-Spec` 
 point is taken over holdings that lack what the trace holds; an unanswered write leaves
 no file under a finished name, the asker's bound converting the
 silence into the missing answer of section 5, and the coordinator loop records no save point
-for
-it; an acknowledgement the custodian cannot honour is answered by nothing and the part
+for it; an acknowledgement the custodian cannot honour is answered by nothing and the part
 is removed. The answer is a stamp and never the holdings: no byte of a save point
 crosses this seam.
 
@@ -432,20 +415,17 @@ crosses this seam.
 drive** and compares its digest with the one it answered, on the operator's approval of
 2026-12-29. One that differs loses its finished name, and the acknowledgement is
 answered by nothing, as one that the custodian cannot honour is, so the coordinator loop
-meets a
-leg that did not come and the leave stops. The member says why on standard error.
+meets a leg that did not come and the leave stops. The member says why on standard error.
 
 **The `restored` ask answers what the load restored**, added 2026-10-02 on the Planner's
 ruling on #58's fourth review round, because the opener is one-way and a schema the
 member refuses would otherwise have no path to the enter. The coordinator loop sends it at
-every
-serving or `Seeding` enter, after the opener and before it authors `load`, the `Seeding`
-enter since the operator's rulings of 2026-12-11, so a named query that does not prove
-refuses an install as it refuses a load. The ask carries no
+every serving or `Seeding` enter, after the opener and before it authors `load`, the
+`Seeding` enter since the operator's rulings of 2026-12-11, so a named query that does not
+prove refuses an install as it refuses a load. The ask carries no
 members. The answer carries either `lineage`, the stamp of the save point the member
 restored, its digest, run, sequence and last turn, which the coordinator loop compares with
-the
-same four members of the enter's lineage and never with the members admin alone
+the same four members of the enter's lineage and never with the members admin alone
 resolves, or nothing where it stood empty with
 no save point handed to it, or `refused` with a reason string, among them `schema-mismatch`
 where the save point's schema is not the opener's, `query-refused: <name>` where a named
@@ -453,8 +433,7 @@ query of the laid schema does not prove (`weaver-state-Spec` section 3), `schema
 file` or `schema-refused: <table>` where the laid schema itself does not stand, and `stamp
 disagrees with the image`
 where the image's own last landing is not the stamp's; the coordinator loop refuses the
-enter on
-any reason. The member judges the save point at the opener,
+enter on any reason. The member judges the save point at the opener,
 seats it, holds the outcome, and answers it once that is done, parking never; the
 coordinator loop waits 120 seconds for the answer (the operator's ruling of 2026-10-08 on
 #99), the
@@ -480,9 +459,8 @@ table is as it was.
 approval of 2026-12-29 (`weaver-state-Spec` section 3.1): the member `changes`,
 `{"land":B,"keep":B}`, both present and each true or false. `land` asks the member to
 land what the last run did not save, and `keep` to write this run's changes. The
-coordinator loop
-copies `land` from the enter's `land_changes`, admin's decision, and sends `keep` true
-on a serving load and false on a `Seeding` one. A diagnostic opener carries no
+coordinator loop copies `land` from the enter's `land_changes`, admin's decision, and sends
+`keep` true on a serving load and false on a `Seeding` one. A diagnostic opener carries no
 `changes`, and neither does the preload door's, and the member then touches no changes
 file. Any other shape refuses the opener.
 
@@ -490,8 +468,7 @@ file. Any other shape refuses the opener.
 answer that is not `refused` carries `changes`, `{"run":R,"count":N,"sequence":S}`, the
 run whose change came last, how many were landed and that last one's sequence number.
 The coordinator loop writes the three on `load`, and refuses the enter where they stand and
-it
-sent no `land`. A file that is damaged, or a change that does
+it sent no `land`. A file that is damaged, or a change that does
 not land again, answers `refused` with `changes-refused: ` and the reason, and the enter
 is refused as on any reason.
 
@@ -518,14 +495,12 @@ which orders the writes within the holdings the answer was read from
 does not rerun the order that timing produced. **A `Seeding` run asks it too**, on the
 operator's ruling of 2026-12-10 (`weaver-coordinator-Spec` section 6.1): after each of a
 seed's turnless `state.write` events the coordinator loop reads the key back and requires
-the
-value written under this run and that write's sequence, which drains the tee's socket
+the value written under this run and that write's sequence, which drains the tee's socket
 between writes. That read is the coordinator loop's own and records no `loop.ask`, since no
-loop
-asked it. The member answers it as any `read`, the write's turn absent. **Landing order is the member's**, and
-with one tee it is the order the recorder sequenced the writes in. The ordinal records
-it, so a reader of the record needs no second writer's absence to know which write a
-read saw. **Keyed, and the newest
+loop asked it. The member answers it as any `read`, the write's turn absent. **Landing order
+is the member's**, and with one tee it is the order the recorder sequenced the writes in.
+The ordinal records it, so a reader of the record needs no second writer's absence to know
+which write a read saw. **Keyed, and the newest
 wins**, on the operator's ruling of 2026-12-04 between keyed and appended: every write
 the member landed stays held as its event row, and the record keeps every write, landed
 or not, so the rule chooses what this ask answers and discards nothing. **The
@@ -539,16 +514,13 @@ contract drawing the turnless-system exception alone (`weaver-analysis-state-con
 section 3). It answers against the holdings the stream carried before it, like `shape`,
 so a write the coordinator loop recorded before the ask, whose feed the tee took and whose
 landing it held, is in its view, parks never, and is awaited inside the coordinator loop's
-two
-seconds. A missed answer is the dead peer of section 5, which the coordinator loop converts
-into
-an absence. **`written`'s run is a run id, bounded as a save point stamp's run is**
-(`weaver-state-Spec` section 3, on the operator's ruling of 2026-10-08 on #1): at most
+two seconds. A missed answer is the dead peer of section 5, which the coordinator loop
+converts into an absence. **`written`'s run is a run id, bounded as a save point stamp's run
+is** (`weaver-state-Spec` section 3, on the operator's ruling of 2026-10-08 on #1): at most
 128 bytes, each printable ASCII. A found answer whose `written` names a run outside that
 bound is malformed, which the coordinator loop converts into the same absence. Its answer
-frame is
-bounded by the value's bound and the run's: a written value's spelling is at most 61440
-bytes, so the frame is at most 61,567 octets with its newline and the run reference's
+frame is bounded by the value's bound and the run's: a written value's spelling is at most
+61440 bytes, so the frame is at most 61,567 octets with its newline and the run reference's
 spelling inside its quotes, at most 256 bytes with each `"` and `\` escaped in two, so
 61,823 at most (`weaver-coordinator-loop-contract` section 2.2), far inside the mebibyte of
 section 3.
@@ -580,13 +552,11 @@ only `turn`, `event`, `message` and `part`, across every session the store holds
 operator's ruling of 2026-12-16 at 18:43 UTC (`weaver-state-Spec` section 3). It holds
 no write. It answers against the holdings the stream carried before it, like `shape`,
 parks never, and is awaited inside the coordinator loop's two seconds, the member's time
-bound of
-500 milliseconds from its read of the ask's frame interrupting a query that would run on
-(`weaver-state-Spec` section 4, and `weaver-coordinator-loop-contract` section 2.2 for what
-that bound does not cover). A missed answer is the dead peer of section 5, which the
-coordinator loop converts into an absence, and so is an answer outside the two forms. Its
-answer
-frame is bounded by `QUERY_ANSWER_BOUND`: the value's spelling, its column names
+bound of 500 milliseconds from its read of the ask's frame interrupting a query that would
+run on (`weaver-state-Spec` section 4, and `weaver-coordinator-loop-contract` section 2.2
+for what that bound does not cover). A missed answer is the dead peer of section 5, which
+the coordinator loop converts into an absence, and so is an answer outside the two forms.
+Its answer frame is bounded by `QUERY_ANSWER_BOUND`: the value's spelling, its column names
 included, is at most 65280 bytes, so the frame is at most 65,322 octets with its
 newline, the answer's mark included. **A query that reads a table taking appends or
 rules answers its mark beside the value**, `"origin":O`, the least trusted origin any
@@ -600,9 +570,8 @@ coordinator loop gives the answer that origin, never one read from its columns
 (VB-APPEND): a behaviour row or a supervisory rule may append a row to a declared table
 through a named append of the laid schema. **The row travels in the record, and the ask
 reads the outcome.** The coordinator loop authors `state.append` (`weaver-trace-Spec`
-section 3),
-naming the table, the named append, the values, the origin and the sources. The tee
-carries it whole whatever the election. The member lands the event row and the appended
+section 3), naming the table, the named append, the values, the origin and the sources. The
+tee carries it whole whatever the election. The member lands the event row and the appended
 row in one transaction and holds the outcome by the record's `run` and `sequence`
 (`weaver-state-Spec` section 4). The coordinator loop then asks
 `{"ask":"append","run":R,"sequence":S}` and the member answers `"landed"` or
@@ -611,11 +580,9 @@ which makes the action Failed, `append_refused` (`weaver-trace-Spec` section 3).
 record of an append always stands before its row, as VB-APPEND requires, and the row
 never lands without the record. **A loop's `change_state` takes the same path** (below).
 The coordinator loop awaits the answer inside two seconds, as it awaits `query`; a missed
-answer
-is the dead peer of section 5, and the action is Failed, `append_unanswered`. **The
+answer is the dead peer of section 5, and the action is Failed, `append_unanswered`. **The
 coordinator loop asks each outcome before it authors its next `state.append`, `state.change`
-or
-`state.remove`**, so the member holds at most one outcome unread. **A missed answer does
+or `state.remove`**, so the member holds at most one outcome unread. **A missed answer does
 not say the row is absent**: the row may have landed, and the record names the append
 either way, so a reader of the record finds what was asked and the state the next
 `query` reads finds what landed.
@@ -643,8 +610,7 @@ that one, so it holds at most one under every election.
 `{"ask":"prepare","name":N,"values":{...}}` names an append or a prepared write of the
 laid schema, and the values the loop handed over. The member answers what it does, its
 table, the columns the coordinator loop fills and the whole old row, or `{"refused":R}`, `R`
-one
-of `unknown-write`, `values`, `no-row` and `row-stands` (`weaver-state-Spec` section 4).
+one of `unknown-write`, `values`, `no-row` and `row-stands` (`weaver-state-Spec` section 4).
 It changes nothing and is awaited inside two seconds. **The ask is made first so that a
 change that cannot run leaves no record of one, and so that the record of one that can
 holds the old row.** The coordinator loop then records the change as `state.append`,
@@ -663,8 +629,7 @@ holds the old row.** The coordinator loop then records the change as `state.appe
 | Unknown | No answer | The loop reads `null` | The change may stand only where it was recorded. The next `query` reads what did |
 
 The coordinator loop serves one turn at a time and answers one ask at a time, so no other
-change
-comes between `prepare` and the record. The member still compares the row with the
+change comes between `prepare` and the record. The member still compares the row with the
 record's `before` as it lands, since the record and not the order is what it trusts.
 
 **The `filtered` ask answers what the operator's rules landed**, added with
@@ -674,10 +639,9 @@ transaction, and the member numbers and holds each matched rule's outcome until 
 acknowledges it (`weaver-state-Spec` section 4). A distillate of a kind a rule names
 also holds the election's `carried` pairs and any `elided` paths (`weaver-trace-Spec`
 section 11), which the member reads for the rules and lands as no field row. The
-coordinator loop
-asks `{"ask":"filtered","run":R,"ordinal":K,"acknowledged":A}`, `K` its ask ordinal in
-the run from 1 and `A` the highest outcome number it has recorded, 0 for none. The
-member drops what `A` acknowledges and answers
+coordinator loop asks `{"ask":"filtered","run":R,"ordinal":K,"acknowledged":A}`, `K` its ask
+ordinal in the run from 1 and `A` the highest outcome number it has recorded, 0 for none.
+The member drops what `A` acknowledges and answers
 `{"answer":{"filtered":{"ordinal":K,"through":S,"outcomes":[...],"gap":{...}}}}`:
 `through` the highest sequence it has landed, each outcome
 `{"n":N,"sequence":S,"rule":R,"row":K}` or `{"n":N,"sequence":S,"rule":R,"refused":C}`,
@@ -690,8 +654,7 @@ decimal strings, as the canonical form and the distillate's envelope do. `outcom
 always present, empty where the member holds none; `through` is absent where the member
 has landed no line of the run `R`, and `gap` where none stands. An answer at its widest
 stays inside the mebibyte of section 3. **The coordinator loop asks after each serving turn
-and
-once in a leave**, while the tee stands and where the laid schema lays a filter rule: an
+and once in a leave**, while the tee stands and where the laid schema lays a filter rule: an
 agent with none asks nothing and writes no `state.filtered` record, on the operator's
 approval of 2026-12-24. It drops an answer whose ordinal is not its ask's, and authors
 one `state.filtered` of what is new in it (`weaver-coordinator-Spec` section 4,
@@ -699,14 +662,12 @@ one `state.filtered` of what is new in it (`weaver-coordinator-Spec` section 4,
 `query`, and the next frame waits that long at most. A missed answer is recorded as
 `unanswered`, and nothing is dropped, so the next answer carries it. **It retires
 nothing**: the coordinator loop asks again after the next turn, and tells a late answer by
-its
-ordinal (`weaver-coordinator-Spec` section 4). No turn waits on a rule: the rules run as the
-member lands the line, and the ask runs between turns. The state table of one ask is
+its ordinal (`weaver-coordinator-Spec` section 4). No turn waits on a rule: the rules run as
+the member lands the line, and the ask runs between turns. The state table of one ask is
 `state-management-spec-16` TF-RECORD's.
 
 **The `tables` ask returns the nine tables' rows for the coordinator loop's load**, added
-with
-`state-management-spec-15` (VB-TABLES): "The harness reads them once, at load, across
+with `state-management-spec-15` (VB-TABLES): "The harness reads them once, at load, across
 the state seam, and runs every turn from what it read". The ask is `{"ask":"tables"}`.
 The member answers each of the nine tables the laid schema declares with its rows, in
 key order, or `{"tables":{}}` where the schema declares none, or `{"tables":
@@ -717,8 +678,7 @@ series laying the nine in its first frame alone (`weaver-admin-Spec` section 4.1
 frame is at most
 262,167 octets with its newline,
 inside the mebibyte of section 3. **The coordinator loop asks it once per serving run**,
-after
-`restored` answers a restore or an empty start and before it derives the gate's access
+after `restored` answers a restore or an empty start and before it derives the gate's access
 rule and raises the gate (`weaver-coordinator-Spec` section 6.1, written with the admin and
 coordinator loop seam). It awaits the answer inside the load bound admin holds for `Ready`
 (`weaver-admin-Spec` section 2), and a missed answer, a refusal or an answer outside its
@@ -752,8 +712,7 @@ section 7 and does not exist until it merges there.
 - **The election applied faithfully.** Every event matching the election
   crosses, whole per the election, in the order the record assigned. The
   coordinator loop neither thins what was elected nor adds what was not, beyond the kinds
-  the tee
-  carries whole whatever the election (section 2). **The save-point
+  the tee carries whole whatever the election (section 2). **The save-point
   kinds are outside every election**, on the operator's rulings of 2026-10-02 on #58:
   taking, restoring and resetting a save point are provenance about the holdings,
   authored after the holdings they name, so no election matches them, `all_kinds`
@@ -809,8 +768,7 @@ section 7 and does not exist until it merges there.
   frame that did not fit, its line feed counted. The ask waits up to ten minutes for a
   seal, so silence there reads as a driver that never sealed. It is an answer: the seam
   stands, the replay reads no event, and the coordinator loop authors no `recall`. No part
-  of the
-  events crosses.
+  of the events crosses.
 - **Custody whole.** What arrived is held, organized, and attributable by its
   envelope, and nothing that arrived is judged, ranked, or discarded by any
   policy of the custodian's own. Retention is total across runs and sessions in the
@@ -859,8 +817,7 @@ from the record, so the cheapest honest answer to a broken seam is to stop
 distilling until the next load. **A broken seam takes no save point** (the operator's
 ruling of 2026-10-08 on #99): where the tee has stopped distilling, the holdings miss
 what came after, so the coordinator loop asks no snapshot; the save point and the clean
-unload
-refuse, and the next load records the reset, never a stale save point published as
+unload refuse, and the next load records the reset, never a stale save point published as
 whole. **It is said once**, on the operator's approval of 2026-12-28: the turn loses
 nothing, and what follows is not remembered, so the coordinator loop authors one `fault`
 `state_lost` a run after the turn's close that finds the tee lost or the seam dead
@@ -880,21 +837,17 @@ for what was elected. The seam does not fault the worker for a bad row.
 **A dead or silent peer costs the answer and never the turn.** The serve direction fails
 the way the ingest does: where state is gone, or an answer does not arrive inside the
 coordinator loop's bound, the coordinator loop proceeds as if nothing were held, the loop
-composes its
-turn without the fact, and no retry follows on this standing of the channel. A malformed
-ask is dropped by the custodian without an answer, which the coordinator loop's bound
-converts
-into the same missing-answer outcome, and a malformed answer is dropped by the
-coordinator loop
-to the same effect. In every one of these the record remains whole and the next load's
-channel asks again against holdings that never moved. The `filtered` ask is retried on
-the same standing (section 2), its answer carrying the ordinal that tells a late one.
-The `identity` ask of section 2 at
-a diagnostic load is the stated exception, ruled 2026-09-04 and narrowed 2026-10-02: its
-miss refuses the enter rather than costing an answer, the turn it would cost being every
-turn of the replay. The `restored` ask at a serving enter is the second, ruled
-2026-10-02 on #58: its miss or refusal refuses the enter, a `load` event naming state
-the member never restored being an untrue record.
+composes its turn without the fact, and no retry follows on this standing of the channel. A
+malformed ask is dropped by the custodian without an answer, which the coordinator loop's
+bound converts into the same missing-answer outcome, and a malformed answer is dropped by
+the coordinator loop to the same effect. In every one of these the record remains whole and
+the next load's channel asks again against holdings that never moved. The `filtered` ask is
+retried on the same standing (section 2), its answer carrying the ordinal that tells a late
+one. The `identity` ask of section 2 at a diagnostic load is the stated exception, ruled
+2026-09-04 and narrowed 2026-10-02: its miss refuses the enter rather than costing an
+answer, the turn it would cost being every turn of the replay. The `restored` ask at a
+serving enter is the second, ruled 2026-10-02 on #58: its miss or refusal refuses the enter,
+a `load` event naming state the member never restored being an untrue record.
 
 ## 6. What neither party may do
 

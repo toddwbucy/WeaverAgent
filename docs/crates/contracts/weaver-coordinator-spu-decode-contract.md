@@ -82,8 +82,7 @@ section 6.** This document names its parties and does not restate the edge.
 **An unaddressable connected pair, created by the coordinator loop before the child exists,
 beside the lifecycle pair.** The same act creates both pairs, **the child carries one
 end of each and the coordinator loop retains the counterparts**, and `weaver-spu-PRD`
-section 7
-counts them: the SPU receives its two channel ends and no other handle. Possession
+section 7 counts them: the SPU receives its two channel ends and no other handle. Possession
 authenticates, because a
 pair no third party can address has no second opener, and the channel lives exactly as
 long as the process at its far end.
@@ -112,12 +111,10 @@ partial message.
 
 **Non-inheritance on both ends, by the split the corpus already runs.** The
 coordinator loop's end carries the flag from the pair's creation, so it cannot survive the
-exec
-of any organ the coordinator loop forks, the gate's included, and so cannot reach any shell
-the
-gate forks per tool call: the gate holds an inherited copy only between its fork and its
-exec, which closes it. The SPU's end is set after its final image replacement, a set and
-not a check, so it survives the exec of nothing a later workflow spawns from the SPU
+exec of any organ the coordinator loop forks, the gate's included, and so cannot reach any
+shell the gate forks per tool call: the gate holds an inherited copy only between its fork
+and its exec, which closes it. The SPU's end is set after its final image replacement, a set
+and not a check, so it survives the exec of nothing a later workflow spawns from the SPU
 either.
 
 **Closure is not an answer.** A closed channel with an exchange outstanding
@@ -207,10 +204,10 @@ on the operator's ruling of 2026-11-11: the engine settings whose change
 would invalidate the KV cache, and the device settings, the same bytes in
 every generation of a session. On a backend that renders none yet, both
 members stand and state no block, never omitted (`weaver-spu-Spec` section
-3.1.5). The coordinator loop carries them opaque. At the foundation cutover the opened answer carries the same two blocks, per the
-SPU-OPEN amendment (`state-management/weaver-spu-Spec-amendment.md`).
-Beside the two boxes, as the generation's own typed
-members and never inside the measurement, the session's fullness as the
+3.1.5). The coordinator loop carries them opaque. At the foundation cutover the opened
+answer carries the same two blocks, per the SPU-OPEN amendment
+(`state-management/weaver-spu-Spec-amendment.md`). Beside the two boxes, as the generation's
+own typed members and never inside the measurement, the session's fullness as the
 generation closed: the resident token count and the capacity, added
 2026-08-19 so the loop that elects a flush sees the pressure before the
 wall rather than in the wall's refusal, shaped at `weaver-types-Spec`
@@ -257,8 +254,7 @@ the instruction, so the SPU never learns the kind and never needs to, and an
 open carrying the ask against no admitted permission, or against a family
 whose declaration holds no column, refuses typed at the open. A serving
 coordinator loop never writes the ask, the discipline watched on the coordinator loop per
-that
-clause's owed assertion. Where the ask does not stand the message does not
+that clause's owed assertion. Where the ask does not stand the message does not
 cross, on the same no-empty-crossing rule as the field's. The column crosses
 in `weaver-types-Spec` section 4.4's provisional bare JSON, the efficient
 framing staying `weaver-spu-Spec` section 12's open election, settled
@@ -278,8 +274,7 @@ message kinds, text, recovered calls, and each unrecovered call kept as written,
 `weaver-traits-Spec` section 3. The report names, per unrecovered call, the fragment,
 the parse's reason, and the family grammar that judged it, per `weaver-spu-Spec`
 section 5, and the coordinator loop authors it as the record's `model.unrecovered_call`.
-**It is
-data on the answer and never a fault or an emission**: an unrecovered call is a fact
+**It is data on the answer and never a fault or an emission**: an unrecovered call is a fact
 about what the model wrote, the generation answered whole, and before this ruling the
 report reached the SPU's standard error and no record. A completed re-feed's answer
 carries the parse and its report the same way, inferring no missing closer because it
@@ -342,9 +337,9 @@ closes the re-feed first, then the cancel answers at rest. No later recorded-pat
 position is read or appended. A completed re-feed that wins the race retains its
 ordinary answer, and the subsequent cancel answers at rest. A refusal of the re-feed
 that wins the race is likewise its terminal, and the subsequent cancel answers at
-rest. The coordinator loop drains both
-exchanges before starting another decode ask or claiming a completed stop. A fault in
-the engine or stream cannot be replaced by the interrupted answer.
+rest. The coordinator loop drains both exchanges before starting another decode ask or
+claiming a completed stop. A fault in the engine or stream cannot be replaced by the
+interrupted answer.
 
 **Cancel.** Opened by the coordinator loop while a generation or re-feed is in flight,
 carrying the turn's context and nothing else. The generation stops at the
@@ -453,8 +448,7 @@ residency seam's release, which ends the residency.
 elision confirmation and the delta measurement's answer. A refusal carries a scale only
 where its case is the scale's own, `ScaleCacheBound`, `ScaleCacheFailed` and
 `NoScaleContext`, and the record names any refused ask's scale from the ask the
-coordinator loop
-sent (below). The coordinator loop
+coordinator loop sent (below). The coordinator loop
 authors the record's `flush` and `elision` events from the answer's number and not from
 the loop's argument. It learns the declared scale from the open's answer, whose
 `adapter` member it already validates, and resolves a loop's `null` to that number

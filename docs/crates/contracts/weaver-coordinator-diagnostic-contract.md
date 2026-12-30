@@ -216,8 +216,7 @@ rendering in one place and the acknowledgment is the sequence.
 
 **A refused submission has no effect on the sink.** The recorder names the
 refusal and the coordinator loop holds an unrecorded event, which is the coordinator loop's
-to
-answer with a fault under its own contracts rather than a condition this seam
+to answer with a fault under its own contracts rather than a condition this seam
 resolves.
 
 **A sink that will not take the write is terminal for the record**, as where

@@ -90,11 +90,10 @@ Format section 4. This document names its parties and does not restate the edge.
 `weaver-organ-channel` states the elected mechanics. Four facts are this seam's.
 
 **The creating party is the coordinator loop and the pair is unaddressable.** The
-coordinator loop
-creates the connected pair during the enter fan-out, after the SPU has confirmed
-residency, then creates the gate's process holding one end, the same act the residency
-seam uses. The pair is
-created and inherited inside one act, with no third process holding an end in transit.
+coordinator loop creates the connected pair during the enter fan-out, after the SPU has
+confirmed residency, then creates the gate's process holding one end, the same act the
+residency seam uses. The pair is created and inherited inside one act, with no third process
+holding an end in transit.
 
 **Possession is the authentication on this pair, and the named socket this seam
 raises is the opposite case on purpose.** The interior channel has no name and no
@@ -105,8 +104,7 @@ its argument holds.
 
 **The channel lives exactly as long as the gate process.** It is not reconnected,
 not reopened, and not shared with a second gate. A coordinator loop that observes closure
-has
-lost the agent's reachability, not a connection to it, and section 5 says what that
+has lost the agent's reachability, not a connection to it, and section 5 says what that
 means. A gate that observes closure closes its listener and exits, which is how a
 gate process never outlives the interior it fronts.
 
@@ -139,30 +137,25 @@ which dials it once for each call of `run_python` or `write_file`
 here as for the shell and never meets the runner.
 
 **Raise the hook.** Opened by the coordinator loop, last in the enter fan-out, carrying the
-gate
-instruction admin supplied in the enter directive, and beside it the shell's grant where
-the declaration elects the shell (#29, `weaver-types-Spec` section 2), and the runner's
-grant where it elects `run_python` or `write_file` (`weaver-gate-runner-contract`
+gate instruction admin supplied in the enter directive, and beside it the shell's grant
+where the declaration elects the shell (#29, `weaver-types-Spec` section 2), and the
+runner's grant where it elects `run_python` or `write_file` (`weaver-gate-runner-contract`
 section 9), each carried unaltered by the coordinator loop, which reads only the shell's
-presence
-and its `answer_bytes`, and the runner's `tools`, `clock_max_seconds`, `code_bytes`,
-`file_bytes` and `answer_bytes` (`weaver-coordinator-Spec` sections 5 and 6), and from the
-loop seam's version 7 the access rule the coordinator loop derives (below). The gate
-resolves the
-instruction, binds the socket it names, builds the shell's confinement where the grant
-is present (`weaver-gate-Spec` section 8.1), and answers ready, or it refuses. **Ready
-is sent only after the bind has returned,** so the coordinator loop's own ready answer to
-admin
-rests on a bound listener and never on a starting process. The refusal carries a reason
-the coordinator loop places in the enter aggregate without translation, which is what makes
-`weaver-admin-coordinator-contract` section 6's refusing-organ case one refusal rather than
-a report to parse. The answer, either way, closes the exchange.
+presence and its `answer_bytes`, and the runner's `tools`, `clock_max_seconds`,
+`code_bytes`, `file_bytes` and `answer_bytes` (`weaver-coordinator-Spec` sections 5 and 6),
+and from the loop seam's version 7 the access rule the coordinator loop derives (below). The
+gate resolves the instruction, binds the socket it names, builds the shell's confinement
+where the grant is present (`weaver-gate-Spec` section 8.1), and answers ready, or it
+refuses. **Ready is sent only after the bind has returned,** so the coordinator loop's own
+ready answer to admin rests on a bound listener and never on a starting process. The refusal
+carries a reason the coordinator loop places in the enter aggregate without translation,
+which is what makes `weaver-admin-coordinator-contract` section 6's refusing-organ case one
+refusal rather than a report to parse. The answer, either way, closes the exchange.
 
 **From the loop seam's version 7 the raise carries the access rule the coordinator loop
 derived**, not one the declaration names (`weaver-coordinator-loop-contract` section 2.5,
 `state-management-spec-15` VB-ROUTE). The coordinator loop reads `routes` from state at
-load,
-before the raise, and the rule it hands the gate is every `uid` route's uid and every
+load, before the raise, and the rule it hands the gate is every `uid` route's uid and every
 `group` route's gid. The gate judges a peer against it with the peer's groups as well
 as its uid, and refuses one no route names before reading a byte. The rule is the
 routes the load read, so a restore that brings back older routes brings back their rule.
@@ -173,40 +166,34 @@ operator on 2026-10-09 and recorded on #1, whose text is `weaver-admin-Spec` sec
 the two exchanges below implement its graceful and forced unloads and cite their rows.
 
 **Quiesce the hook.** Opened by the coordinator loop, the graceful leave's first step, at
-the
-moment `weaver-coordinator-Spec` section 6, item 1, and `weaver-admin-Spec` section 3, the
-graceful unload, step 2, name. The gate closes
+the moment `weaver-coordinator-Spec` section 6, item 1, and `weaver-admin-Spec` section 3,
+the graceful unload, step 2, name. The gate closes
 the listener, closes every connection owed nothing, stops reading the rest, and answers
 `GateQuiesced`. **Every turn frame the gate admitted precedes that answer on the
 channel**, the gate sending what waited on writability before it answers, so the
 coordinator loop reading to `GateQuiesced` has met every request it will ever be sent, and
-it
-answers each it had not started with the `refused` close naming the unload while the
+it answers each it had not started with the `refused` close naming the unload while the
 connection still stands, recording the refusal with `Unloading` (S4 x dialer request;
 I5).
 
 **Lower the hook.** Opened by the coordinator loop, after the drain and the wind-down on a
 graceful leave, or at once on a forced one. **From a quiescing gate, `GateStopped` is
 sent only once every response the coordinator loop sent has been written to its
-connection**, so
-a dialer the drain answered has its answer before the gate goes, inside the lower bound, 10 s
-(`LOWER_BOUND_MS`, `weaver-coordinator-Spec` section 6), a delivery the bound outruns being lost and not the
-turn (step 5). **From a raised gate, the forced path** (the forced unload (sole)), the
-listener and every connection close at once, every frame the gate admitted reaching
-the channel ahead of the answer so the coordinator loop records each refused with
-`Unloading`,
-its connection
-closing unanswered (I5). **Stopped is sent only after the closes have returned,** so
-nothing new can arrive anywhere in the interior once the coordinator loop proceeds. **A
-force
-that joins a leave whose gate is quiescing or draining sends `Lower` as well** (the
-forced unload (joining)): the gate sends every frame it admitted
-and had not yet sent ahead of its answer, the coordinator loop recording each refused with
-`Unloading`, writes what it owes inside the lower bound, 10 s (`LOWER_BOUND_MS`), closes, and answers stopped
+connection**, so a dialer the drain answered has its answer before the gate goes, inside the
+lower bound, 10 s (`LOWER_BOUND_MS`, `weaver-coordinator-Spec` section 6), a delivery the
+bound outruns being lost and not the turn (step 5). **From a raised gate, the forced path**
+(the forced unload (sole)), the listener and every connection close at once, every frame the
+gate admitted reaching the channel ahead of the answer so the coordinator loop records each
+refused with `Unloading`, its connection closing unanswered (I5). **Stopped is sent only
+after the closes have returned,** so nothing new can arrive anywhere in the interior once
+the coordinator loop proceeds. **A force that joins a leave whose gate is quiescing or
+draining sends `Lower` as well** (the forced unload (joining)): the gate sends every frame
+it admitted and had not yet sent ahead of its answer, the coordinator loop recording each
+refused with `Unloading`, writes what it owes inside the lower bound, 10 s
+(`LOWER_BOUND_MS`), closes, and answers stopped
 (I5). Closing the coordinator loop's end of this channel is only the escalation, where the
-gate
-does not answer `Lower` inside the lower bound, 10 s (`LOWER_BOUND_MS`), the gate then meeting closure per
-section 1.
+gate does not answer `Lower` inside the lower bound, 10 s (`LOWER_BOUND_MS`), the gate then
+meeting closure per section 1.
 
 **Carry a turn.** Opened by the gate, one exchange per client request, from the token
 workflow's act of 2026-08-02. The gate relays the client's line inward as a
@@ -214,31 +201,26 @@ workflow's act of 2026-08-02. The gate relays the client's line inward as a
 2026-10-06 (#1), the dialer**: the frame's `dialer` member is the peer uid the gate read
 from the kernel at accept, the same credential its predicate judged, set on every
 inbound frame and absent on a response, so the coordinator loop judges nothing the gate did
-not
-read. The coordinator loop marks the turn's line by it, `operator` where it is the uid the
-enter's `operator` names and `external` where it is not (`state-management-spec-15`
+not read. The coordinator loop marks the turn's line by it, `operator` where it is the uid
+the enter's `operator` names and `external` where it is not (`state-management-spec-15`
 VB-ORIGIN), and refuses no line by it. **The frame carries `dialer_groups` beside it**:
 the peer's groups that the access rule names, its primary gid from `SO_PEERCRED` among
 them beside the supplementary groups `SO_PEERGROUPS` reads at accept, each once, in
 ascending order, and absent on a response (`weaver-gate-Spec` section 3). The
-coordinator loop
-reads the member from the loop seam's version 7, and a coordinator loop below it ignores the
-member. From version 7 the coordinator loop picks the turn's loop from the two, by the first
-route that matches (`state-management-spec-15` VB-ROUTE, `weaver-coordinator-loop-contract`
-section 2.5), and the gate stays opaque to the line. Every `system` line is refused,
-from every dialer, on the operator's ruling of 2026-12-02, because the system prompt
-enters state through admin's `seed` verb (`weaver-admin-Spec`) and only the outside
-world's turns cross this seam. The exchange's identity, the opening party and its
-ordinal per the channel's own mechanics, is the correlation the response returns on. The
-coordinator loop interprets the line, runs the turn, and answers with the response frame,
-which
-the gate relays to the client by the path the request took. The gate carries no
+coordinator loop reads the member from the loop seam's version 7, and a coordinator loop
+below it ignores the member. From version 7 the coordinator loop picks the turn's loop from
+the two, by the first route that matches (`state-management-spec-15` VB-ROUTE,
+`weaver-coordinator-loop-contract` section 2.5), and the gate stays opaque to the line.
+Every `system` line is refused, from every dialer, on the operator's ruling of 2026-12-02,
+because the system prompt enters state through admin's `seed` verb (`weaver-admin-Spec`) and
+only the outside world's turns cross this seam. The exchange's identity, the opening party
+and its ordinal per the channel's own mechanics, is the correlation the response returns on.
+The coordinator loop interprets the line, runs the turn, and answers with the response
+frame, which the gate relays to the client by the path the request took. The gate carries no
 `turn_key` inward and mints nothing, the turn not existing until the coordinator loop opens
-it,
-per `weaver-gate-PRD` section 9. A line the coordinator loop cannot parse answers as a
-refused
-turn inside the frame, content to the client and an ordinary answer on this seam, per
-`weaver-gate-world-contract` section 2.
+it, per `weaver-gate-PRD` section 9. A line the coordinator loop cannot parse answers as a
+refused turn inside the frame, content to the client and an ordinary answer on this seam,
+per `weaver-gate-world-contract` section 2.
 
 **A frame may carry a report and not a request**, on the operator's approval of
 2026-12-29 of the gate table: the client's line that says it holds a reply
@@ -275,12 +257,12 @@ less than that maximum, and the gate adopts the caller's number as the kill
 clock for that invocation. **The kill fires at the caller's number, and the exchange
 completes within the caller's number plus the containment bound, or plus twice it
 where the gate dies during its own wait**, answered by the gate or closed by the
-coordinator loop, the bound being the one `weaver-admin-Spec` section 6.1 states once, the wait for the invocation's containment
-to empty after the kill. That bound is no second clock: it moves no kill, and a caller
-that waits for the answer waits on that sum. A clock beyond the maximum refuses rather than
-clamps, because a clamped clock silently changes the caller's wait and the
-two-clock disagreement returns by the back door. **What the clock holds is
-every process still in the invocation's containment** (the operator's ruling
+coordinator loop, the bound being the one `weaver-admin-Spec` section 6.1 states once, the
+wait for the invocation's containment to empty after the kill. That bound is no second
+clock: it moves no kill, and a caller that waits for the answer waits on that sum. A clock
+beyond the maximum refuses rather than clamps, because a clamped clock silently changes the
+caller's wait and the two-clock disagreement returns by the back door. **What the clock
+holds is every process still in the invocation's containment** (the operator's ruling
 of 2026-10-14 on #111, `weaver-admin-Spec` section 6.1 stating the
 mechanism). At the clock, and at every other end of the invocation, the gate
 ends every such process before it answers, so nothing left in the
@@ -297,8 +279,7 @@ ended at the run's end, not the invocation's.
 of 2026-12-24, `weaver-coordinator-Spec` section 6): 30 s for `sh`; the declared maximum for
 `run_python`, 240 s by default (`weaver-gate-runner-contract` section 4), which the
 runner's grant carries to the coordinator loop as `clock_max_seconds`; and 30 s for
-`write_file`,
-or the declared maximum where that is lower. It stands until
+`write_file`, or the declared maximum where that is lower. It stands until
 `state-management-spec-05`'s TOOL-CLOCK gives each tool a declared clock. **The number
 is lowered to what is left of the turn's tool time** where that is less (the operator's
 approval of 2026-12-25): the calls of one turn share the declaration's
@@ -315,9 +296,9 @@ content past about 60 KB is therefore refused**, and less where it holds many of
 characters, though the runner's own code and file bounds are larger at their defaults
 (`weaver-gate-runner-contract` section 4). A schema states the smaller of the two to the
 model (`weaver-types-Spec` section 2.2). The coordinator loop judges the message before it
-sends
-and closes the call `Refused` in its own word, naming the bound (`weaver-coordinator-Spec`
-section 6). No exchange opens, the channel takes no fault, and the gate does not exit.
+sends and closes the call `Refused` in its own word, naming the bound
+(`weaver-coordinator-Spec` section 6). No exchange opens, the channel takes no fault, and
+the gate does not exit.
 
 **The gate runs one call at a time, and other dialers wait while it runs.** The gate
 executes a call on the thread that serves its dialers, so a dialer of the gate's socket
@@ -346,15 +327,15 @@ channel has carried unused until this act, and carrying nothing beyond its
 kind: the operator's stop reached the coordinator loop while the tool ran, and the
 coordinator loop wants the exchange closed now rather than at the clock. The gate on
 receipt ends every process still in the invocation's containment exactly as the clock would, descendants included, and the exchange completes with its one answer
-as every execution does, or, where the gate cannot contain the execution, the gate exits and the coordinator loop closes the execution `Killed { by: fault }` (section 5). The cancel is the caller's clock brought forward on
-the caller's word, so it adds no second clock: the kill fires by the number that
-crossed at the open whether or not the cancel is heard, and the exchange completes
-within the completion rule above (section 2, one clock), the caller's number plus the
-containment bound or twice it. A gate that never reads the cancel still kills by the
-clock. **A cancel that
-crosses the answer in flight is dropped by the gate**, neither refused nor
-queued, because the exchange it names is already closed from the gate's side
-and the coordinator loop learns what became of the invocation from the answer it is
+as every execution does, or, where the gate cannot contain the execution, the gate exits and
+the coordinator loop closes the execution `Killed { by: fault }` (section 5). The cancel is
+the caller's clock brought forward on the caller's word, so it adds no second clock: the
+kill fires by the number that crossed at the open whether or not the cancel is heard, and
+the exchange completes within the completion rule above (section 2, one clock), the caller's
+number plus the containment bound or twice it. A gate that never reads the cancel still
+kills by the clock. **A cancel that crosses the answer in flight is dropped by the gate**,
+neither refused nor queued, because the exchange it names is already closed from the gate's
+side and the coordinator loop learns what became of the invocation from the answer it is
 about to read. The coordinator loop accepts any of the four contents after a cancel,
 or closes the execution `Killed { by: fault }` itself where the gate cannot contain
 it and exits (section 5), for the same reason: the supervisor answers with whatever it observed first,
@@ -392,17 +373,14 @@ being who speaks in the return:
   is the gate, and for the runner's two tools the runner as well: the runner's own
   `refused` words (`weaver-gate-runner-contract` section 3) cross through the gate as
   it received them, as its `errored` words do. The coordinator loop speaks a `Refused` of
-  its
-  own, outside this seam, for a call
-  naming a tool the enter did not grant, one too large for one message, or one asked
-  with the turn's tool time used up, each of which opens no exchange (#29,
-  `weaver-coordinator-Spec` section 6), and the record tells the two apart by the event's
-  subsystem. The gate's: a name it does not hold, or the shell where the raise carried
-  no grant for it (#29), or `run_python` or `write_file` where it carried no runner
-  grant - never
-  a nearest match, the registry discipline of the family table applied one organ
-  over - malformed arguments, or a clock beyond the declared maximum. No side effect exists and a corrected call is
-  safe to re-ask.
+  its own, outside this seam, for a call naming a tool the enter did not grant, one too
+  large for one message, or one asked with the turn's tool time used up, each of which opens
+  no exchange (#29, `weaver-coordinator-Spec` section 6), and the record tells the two apart
+  by the event's subsystem. The gate's: a name it does not hold, or the shell where the
+  raise carried no grant for it (#29), or `run_python` or `write_file` where it carried no
+  runner grant - never a nearest match, the registry discipline of the family table applied
+  one organ over - malformed arguments, or a clock beyond the declared maximum. No side
+  effect exists and a corrected call is safe to re-ask.
 - **Errored.** The invocation machinery failed - the fork, a pipe, the
   supervisor - and the account's speaker is the infrastructure, never the
   tool. **For the runner's two tools the gate has three words of its own**
@@ -443,18 +421,15 @@ refusal, an error and a kill among them, and this is how it is counted:
   backslashes or line ends. The same spelling is what bounds a value a loop writes to
   state.
 - **The coordinator loop's own words are inside it.** The coordinator loop gives the model a
-  `Result`'s
-  text as it crossed, and sets a phrase of its own before a `Refused`, an `Errored` and
-  a `Killed`'s partial (`weaver-coordinator-Spec` section 6). The gate leaves 100 bytes for
-  the phrase in those three, `TOOL_ANSWER_LEAD` in the floor, which the coordinator loop's
-  suite
-  holds to the words.
+  `Result`'s text as it crossed, and sets a phrase of its own before a `Refused`, an
+  `Errored` and a `Killed`'s partial (`weaver-coordinator-Spec` section 6). The gate leaves
+  100 bytes for the phrase in those three, `TOOL_ANSWER_LEAD` in the floor, which
+  `weaver-coordinator`'s suite holds to the words.
 - **What either party says in its own voice fits the least number, 1,024**, whatever is
   declared. A refusal quotes at most 256 bytes of the call. The gate's own text that
   would still pass, a quote of many escaped characters, keeps its start and ends
   `... [cut: N bytes dropped]`. The coordinator loop's own refusals and kills never cross
-  this
-  seam and are not cut: each is at most 1,024 bytes as counted here, a refused name
+  this seam and are not cut: each is at most 1,024 bytes as counted here, a refused name
   quoted in fewer bytes where its spelling is long.
 
 **The gate keeps the start of stdout and the end of stderr and says what it dropped**,
@@ -462,20 +437,18 @@ the shell's answer by a marked line (`weaver-gate-Spec` section 8) and the runne
 its `_dropped` counts, with `stderr_dropped_before` beside them where the gate cut
 stderr's start (its section 8.2, `weaver-gate-runner-contract` section 3). An answer
 that fits crosses uncut. **This is the one cut**: the coordinator loop shortens nothing, so
-the
-record and the model hold the same answer. **An answer's size is never a channel
+the record and the model hold the same answer. **An answer's size is never a channel
 fault**: the number's top is inside the one envelope of at most 65,536 bytes an answer
 crosses in, so the coordinator loop reads every answer the gate sends, and a gate that exits
-with
-an execution unanswered has met one of section 5's failures, never an output too long.
+with an execution unanswered has met one of section 5's failures, never an output too long.
 
 **The runner's calls keep this section's one clock.** The call's deadline is the
 caller's number plus the containment bound, the sum above: the runner's own kill takes
 at most 15 seconds of the bound, the gate waits for the answer until 20 seconds past the
 clock, and its kill at a loss takes at most 10 more (`weaver-gate-runner-contract`
 section 5). A gate that cannot contain the loss exits by the deadline, and the
-coordinator loop's
-close falls within twice the bound, as for the shell. The completion rule is unchanged.
+coordinator loop's close falls within twice the bound, as for the shell. The completion rule
+is unchanged.
 
 All four are content rather than channel faults, per the layer split every
 seam of this program runs, because each is a fact the model must learn: a
@@ -483,14 +456,12 @@ tool that does not exist is an answer the next turn reasons over, not a hole
 in the conversation.
 
 **Executions are serial and ordered by the emission.** The coordinator loop opens at most
-one at
-a time, in the order the family parse recovered the calls, and the next opens after the
-previous answered. Correlation is the channel's own exchange identity, opening party and
+one at a time, in the order the family parse recovered the calls, and the next opens after
+the previous answered. Correlation is the channel's own exchange identity, opening party and
 ordinal, which the coordinator loop writes on the call's two lines of the record, so no
 call identifier rides the payload, and the conversation's ordering is the emission's:
 the coordinator loop authors the tool-result turns in the order it opened the executions,
-which
-is the order the model spoke them.
+which is the order the model spoke them.
 
 **The answer crosses this seam exactly once per call and nothing else mints
 what it grants**, which is the half of the loop closure this contract
@@ -539,8 +510,8 @@ that exchange.
 - An answer to raise arrives only after the bind has returned, an answer to
   quiesce only after the listener's close and every admitted frame, and an answer
   to lower only after the closes have returned and, from a quiescing gate, every
-  response the coordinator loop sent is written or its bound has passed, so each answer is a fact about
-  the listener rather than a statement of intent.
+  response the coordinator loop sent is written or its bound has passed, so each answer is a
+  fact about the listener rather than a statement of intent.
 
 **Closure is not an answer, per `weaver-organ-channel` section 2, and it is not
 restated here.** What a closure means on this seam is section 5's.
@@ -552,8 +523,7 @@ exchange payload change is a supplies change by construction, and a Spec writer 
 this list.
 
 **The coordinator loop supplies** the gate instruction it was handed in the enter directive
-and
-the shell's grant and the runner's beside it where each was handed, the directives to
+and the shell's grant and the runner's beside it where each was handed, the directives to
 quiesce and to lower, and, per call, the tool execution's name, arguments
 as the family parse recovered them, uninterpreted, and the caller's clock, the tool's
 own (section 2),
@@ -562,17 +532,16 @@ execution while its exchange stands open from the coordinator loop's side.
 
 **The gate guarantees** that every execution opened inside the raised window is
 answered, carrying one of the four contents of section 2, or that, where it cannot
-contain the execution, the gate exits and the coordinator loop closes the execution `Killed { by: fault }` (section 5). It guarantees the kill clock is the caller's number
-and the kill reaches every process still in the invocation's containment. It guarantees
-that a cancel it reads brings that same kill forward, that the exchange still completes
-with exactly one answer or by that same exit and closure, and that a cancel arriving past
-the answer changes nothing. **What the turn can rely on is a closed execution either
-way**: the coordinator loop's grant construction site fires exactly once per opened call,
-from
+contain the execution, the gate exits and the coordinator loop closes the execution `Killed
+{ by: fault }` (section 5). It guarantees the kill clock is the caller's number and the kill
+reaches every process still in the invocation's containment. It guarantees that a cancel it
+reads brings that same kill forward, that the exchange still completes with exactly one
+answer or by that same exit and closure, and that a cancel arriving past the answer changes
+nothing. **What the turn can rely on is a closed execution either way**: the coordinator
+loop's grant construction site fires exactly once per opened call, from
 the gate's answer or from the coordinator loop's own `Killed { by: fault }`, and a call
-never
-dangles. A call the coordinator loop opens no exchange for, one asked after the leave, one
-naming a tool the enter did not grant (#29) or one too large for one message (section
+never dangles. A call the coordinator loop opens no exchange for, one asked after the leave,
+one naming a tool the enter did not grant (#29) or one too large for one message (section
 2), closes in the coordinator loop's own word, never
 crossing this seam.
 
@@ -652,9 +621,8 @@ agent's reachability, observed through closure and authored to the stream as the
 `fault` event, per the fault-carrier ruling of 2026-08-01, the operator's tooling
 keying on it there. A tool execution open when the gate dies has no answer coming: the
 coordinator loop closes it `Killed { by: fault }`, **its outcome indeterminate and never
-re-run
-automatically**. The coordinator loop first delivers an end to every process still in the
-execution's containment, or, where it cannot, ends service with that failure recorded
+re-run automatically**. The coordinator loop first delivers an end to every process still in
+the execution's containment, or, where it cannot, ends service with that failure recorded
 and leaves the rest to admin's run end (#111, `weaver-admin-Spec` section 6.1 stating the
 mechanism and its stated exceptions). Where the end was delivered, nothing of the
 command left in its containment does further work. Where it could not be, the command
@@ -720,8 +688,7 @@ it as content the coordinator loop authored, named for the seam's currency under
 naming ruling's ratified extension. `fault-report` is what section 2's fault
 exchange carries, and it is drawn rather than invented here because every
 reporting seam hands the coordinator loop the same fact and the coordinator loop authors all
-of
-them into one event kind. Both are owed to `weaver-types-PRD` section 2.3 by
+of them into one event kind. Both are owed to `weaver-types-PRD` section 2.3 by
 this act and land with it, entering the envelope's payload as the variants
 that carry them, the frame under that enum's later-loop rule and the fault
 report on the different ground that Spec's section 4.1 states.
@@ -733,8 +700,7 @@ coordination and residency contracts draw it.
 `weaver-types-PRD` section 2.1 beside `model-binding` per `weaver-gate-PRD` section
 10, drawn here because it is what crosses and not interpreted here beyond being
 carried. The operator writes it, admin validates it, the coordinator loop carries it, the
-gate
-resolves it.
+gate resolves it.
 
 `lifecycle-refusal` is drawn rather than twinned, per section 5.
 

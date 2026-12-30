@@ -78,8 +78,7 @@ section 6.** This document names its parties and does not restate the edge.
 **An unaddressable connected pair, created by the coordinator loop before the child exists,
 beside the lifecycle and token pairs.** **The classify process receives one end when it
 is created and the coordinator loop retains the other**, per `weaver-spu-PRD` section 15.3,
-and
-it holds no handle beyond what that section names. Possession authenticates, because a
+and it holds no handle beyond what that section names. Possession authenticates, because a
 pair
 no third party can address has no second opener, and the channel lives exactly as long
 as

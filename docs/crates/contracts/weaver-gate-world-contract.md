@@ -22,12 +22,10 @@ names, and it is read alongside that charter and `weaver-coordinator-gate-contra
 
 Three parties act at this boundary and only two sign. The client speaks, the gate
 admits and relays, and the coordinator loop interprets. The gate stays opaque per its
-charter,
-so the framing of section 2 is an agreement between the client and the coordinator loop that
-the gate carries without reading, delimiter and octets, never fields. The coordinator loop
-is
-bound to this page through `weaver-coordinator-gate-contract` when the token workflow
-charters the turn exchanges, and this document does not restate that seam.
+charter, so the framing of section 2 is an agreement between the client and the coordinator
+loop that the gate carries without reading, delimiter and octets, never fields. The
+coordinator loop is bound to this page through `weaver-coordinator-gate-contract` when the
+token workflow charters the turn exchanges, and this document does not restate that seam.
 
 **The filename carries the `-contract` suffix like every contract,** per
 `weaver-admin-operator-contract` section 0, whose naming correction of 2026-08-01
@@ -122,9 +120,8 @@ any input not labeled for processing is rejected at the gate."
   agent's state. The first route that matches a caller wins, so a caller gets exactly
   one loop.
 - **The access rule is the routes' callers**, derived by the coordinator loop at load from
-  the
-  routes it reads, and handed to the gate (`weaver-coordinator-gate-contract` section 2).
-  A peer no route names fails the predicate and is refused before any byte of its ask
+  the routes it reads, and handed to the gate (`weaver-coordinator-gate-contract` section
+  2). A peer no route names fails the predicate and is refused before any byte of its ask
   is read, as every refused peer is. There is no default route and no fallback.
 - **The match is on the verified peer alone**: its uid and its groups as the channel
   authenticates them, never the content of a line.
@@ -146,9 +143,8 @@ bound. The framing is this document's,
 because a client is built against this page and nothing else.
 
 The gate does not parse the line. Delimiting and meaning are the coordinator loop's
-question,
-and the gate relays octets in order, per its charter's opacity rule. A line that does
-not parse as one JSON value is a refused turn, and the refusal returns by the path
+question, and the gate relays octets in order, per its charter's opacity rule. A line that
+does not parse as one JSON value is a refused turn, and the refusal returns by the path
 the line took.
 
 **No line enters the system prompt.** The system prompt is state, on the operator's
