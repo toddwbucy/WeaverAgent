@@ -461,9 +461,11 @@ why the declared number holds all three full and 1 GiB beside them. A request th
 passes its own limit is ended whole, shell-con standing, and the next call is served.
 
 **Where the machine runs out of memory anyway, the request goes first.** The request's
-child inherits shell-con's `oom_score_adj` of 1000 (section 8.2), so the kernel's
-out-of-memory killer takes a request's process before the state member, the worker or
-any other process of the agent's.
+processes stand at an `oom_score_adj` of 1000 and shell-con at 500 (section 8.2), so the
+kernel's out-of-memory killer takes a request's process before shell-con, and shell-con
+before the state member, the worker or any other process of the agent's. **The same holds
+at the limit of shell-con's own cgroup**, which the pages of the files shell-con laid count
+against: a request that meets it there is ended whole, as at its own.
 
 ## 5. Ordering, the cancel and the unload
 
@@ -698,10 +700,12 @@ Before it binds, shell-con checks and refuses to stand where any fails:
   empty, and its secure bits are those of step 3.
 - It is in `serve/`, `request/` is empty, and `request/memory.events` reads.
 
-It sets its own `oom_score_adj` to 1000, before its domain. A raise needs no privilege,
-and each request's child inherits the value, so the child writes nothing beneath
-`/proc`. At a shortage the kernel's killer takes the larger process first, the
-request's, and a shell-con it takes is a lost shell-con (section 7).
+It opens its own `oom_score_adj` before its domain and holds it. It stands at 500, and at
+1000 for the moment of each request's fork, so the child inherits 1000 and writes nothing
+beneath `/proc`. Neither needs a privilege, since neither is below what shell-con was
+started with. At one value for both the kernel's killer takes the larger process first,
+which is shell-con where a request is many small processes (measured on 2026-12-30); a
+shell-con it takes is a lost shell-con (section 7).
 
 shell-con then puts itself in its own Landlock domain. **Each request's domain stacks
 beneath shell-con's, so a request holds only what both grant, and shell-con's grants
@@ -742,8 +746,8 @@ its first use, so the two lists move together.
 3. **Its session and its signals.** `setsid`, then an empty signal mask: shell-con
    holds `SIGTERM` blocked, a blocked signal crosses the exec, and a program's own child
    would not end on `terminate()`.
-4. **Its standing at a shortage**, inherited: shell-con's `oom_score_adj` of 1000
-   (section 8.2). Nothing is written beneath `/proc`.
+4. **Its standing at a shortage**, inherited: the `oom_score_adj` of 1000 at which
+   shell-con stands for the fork (section 8.2). Nothing is written beneath `/proc`.
 5. **Its resources.** The rlimits of section 4, soft and hard alike.
 6. **Its descriptors.** Every descriptor above standard error marked close-on-exec
    (`close_range` with `CLOSE_RANGE_CLOEXEC`), so the exec closes them; standard input

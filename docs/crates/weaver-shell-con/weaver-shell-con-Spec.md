@@ -362,7 +362,7 @@ the load (`weaver-admin-Spec` section 6, item 4).
 | 3 | `/proc/self/status`: `CapInh`, `CapPrm`, `CapEff`, `CapBnd` and `CapAmb` are each zero | `capabilities` |
 | 4 | `PR_GET_SECUREBITS` reads `SECBIT_NOROOT`, `SECBIT_NO_CAP_AMBIENT_RAISE` and the three locks set, and `SECBIT_KEEP_CAPS` clear | `secure_bits` |
 | 5 | `/proc/self/cgroup`'s unified line names a path ending `/shell-con/serve`; the parent `shell-con/` and its `request/` open `O_DIRECTORY` beneath `/sys/fs/cgroup`, each judged `cgroup2` by `fstatfs`; `request/cgroup.events` reads `populated 0`; `request/memory.events` opens and its `oom_kill` line reads | `cgroup` |
-| 6 | `/proc/self/oom_score_adj` takes `1000` | `oom_score` |
+| 6 | `/proc/self/oom_score_adj` takes `1000` and then `500`, each read back, and is held open (contract section 8.2) | `oom_score` |
 | 7 | only where the vector holds `run_python`'s config: the manifest reads whole; the tree's root is a directory, root's, `0755`, and `bin` and `bin/python3.10` match their rows (section 3); the closure file and every row of it open with no link followed at the last component, each judged as section 3 says | `closure` |
 | 8 | `/run/work`, `/tmp`, `/dev/shm`, `/run/serve`, `/dev/null` and `/dev/urandom` open, each the kind it must be | `folder` |
 | 9 | the store: descriptor 3 is a folder and `Store::open` takes it (section 11), and `/run/serve/keep` opens as a regular file and is read, at most 64 MiB | `store` |
@@ -387,7 +387,7 @@ is a line out of shape:
 | `capabilities` | a capability set is not empty | `BoundaryUnverified` | the capability check |
 | `secure_bits` | the secure bits are not those of contract section 8.1 | `BoundaryUnverified` | the secure-bits check |
 | `cgroup` | shell-con is not in `serve/`, `request/` is not empty, or its `memory.events` does not read | `BoundaryUnverified` | the cgroup check |
-| `oom_score` | `oom_score_adj` would not take 1000 | `BoundaryUnverified` | the shortage standing |
+| `oom_score` | `oom_score_adj` would not take 1000 or 500 | `BoundaryUnverified` | the shortage standing |
 | `closure` | the interpreter's tree, manifest or closure is out of shape | `BoundaryUnverified` | the interpreter's install |
 | `folder` | a folder of the namespace is missing or of the wrong kind | `BoundaryUnverified` | shell-con's namespace |
 | `store` | the store or `keep` does not open | `BoundaryUnverified` | shell-con's store |

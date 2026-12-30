@@ -14,7 +14,7 @@ use nix::sys::stat::Mode;
 
 use crate::lines::Fault;
 use crate::selinux::Change;
-use crate::start::{Program, Standing};
+use crate::start::{Program, Shortage, Standing};
 
 /// The status pipe's three bytes: the cgroup's, the SELinux domain's, and every
 /// other step's.
@@ -78,7 +78,8 @@ fn child_steps(steps: Steps, selinux: Option<&Change>) -> std::io::Result<()> {
     if let Err(errno) = nix::sys::signal::SigSet::empty().thread_set_mask() {
         return fail(LAYER_BYTE, errno.into());
     }
-    // 4. Its standing at a shortage is shell-con's, inherited.
+    // 4. Its standing at a shortage is inherited: [`spawn`] stands at a
+    //    program's value for the fork.
     // 5. Its resources, soft and hard alike.
     for (resource, value) in steps.limits {
         if let Err(errno) = setrlimit(resource, value, value) {
@@ -175,7 +176,15 @@ pub fn spawn(
     unsafe {
         command.pre_exec(move || child_steps(steps, selinux.as_ref()));
     }
+    standing
+        .shortage
+        .stand_at(Shortage::PROGRAMS)
+        .map_err(|error| (Fault::LayerFailed, format!("oom_score_adj: {error}")))?;
     let spawned = command.spawn();
+    // Back at once, whatever the spawn gave. Both values were written at the
+    // start, and one that no longer takes leaves shell-con the first to go and
+    // nothing uncontained.
+    let _ = standing.shortage.stand_at(Shortage::OWN);
     // The parent's ends of the child's pipes close here, so a read meets the
     // end once every process of the request has gone.
     drop(command);

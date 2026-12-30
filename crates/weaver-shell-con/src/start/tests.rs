@@ -153,8 +153,11 @@ fn the_later_steps_refuse_with_their_words() {
         Ok(())
     );
     assert_eq!(
-        std::fs::read_to_string(&stood.layout.oom_score_adj).unwrap(),
-        "1000",
+        std::fs::read_to_string(&stood.layout.oom_score_adj)
+            .unwrap()
+            .lines()
+            .next(),
+        Some("500"),
         "step 6 writes the shortage standing"
     );
     use std::os::unix::fs::PermissionsExt;

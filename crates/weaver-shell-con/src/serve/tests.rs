@@ -389,6 +389,41 @@ fn a_program_past_its_memory_is_killed_by_memory_and_the_next_is_served() {
     assert_eq!(next["result"]["stdout"], "next\n", "{next}");
 }
 
+/// **At a shortage the program goes before shell-con** (contract section 8.2):
+/// the program stands at 1000 while shell-con, which is this process here,
+/// stands at 500, before the program, beside it and after it.
+///
+/// Perturbations: leave out the step to 1000 before the fork, or the step
+/// back after it.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_program_stands_before_shell_con_at_a_shortage() {
+    let mut scratch = Scratch::delegated();
+    scratch.layout.oom_score_adj = "/proc/self/oom_score_adj".into();
+    let served = Served::new(scratch);
+    let at = |pid: &str| {
+        let path = format!("/proc/{pid}/oom_score_adj");
+        std::fs::read_to_string(path).unwrap().trim().to_string()
+    };
+    assert_eq!(at("self"), "500");
+    let mut stream = served.connect();
+    writeln!(stream, "{}", run_line(SPIN, 3_000)).unwrap();
+    let procs = served.scratch.cgroup.as_ref().unwrap().request();
+    let until = Instant::now() + Duration::from_secs(10);
+    let program = loop {
+        let held = std::fs::read_to_string(procs.join("cgroup.procs")).unwrap();
+        if let Some(pid) = held.lines().next() {
+            break pid.to_string();
+        }
+        assert!(Instant::now() < until, "no program stands");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!((at(&program), at("self")), ("1000".into(), "500".into()));
+    assert_eq!(answer(&stream)["killed"]["by"], "clock");
+    assert_eq!(at("self"), "500");
+}
+
 /// **A kill for memory of a child the program waited for reads `memory`**,
 /// though the program then ended by itself: what it did was not what it was
 /// written to do.
