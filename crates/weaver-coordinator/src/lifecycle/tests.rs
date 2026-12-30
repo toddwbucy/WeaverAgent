@@ -374,6 +374,7 @@ fn entered_run_on(
                 pid: nix::unistd::Pid::from_raw(1),
                 last_word: crate::spawn::LastWord::quiet(),
             }),
+            consults: Vec::new(),
             gate: None,
             tools: None,
             runner: None,
@@ -2225,13 +2226,14 @@ fn the_sampling_defaults_are_judged_whole_before_the_load() {
     assert!(at_depth.is_empty());
 }
 
-/// **The admit carries the instruction less the six sampling names and
-/// nothing else changed** (`weaver-coordinator-spu-contract` section 2): the
-/// session parameters still ride the admit and the classify instruction and
-/// the consults are untouched, so the values reach the SPU by one route, the generation.
+/// **The decoder's admit carries the instruction less the six sampling names
+/// and the further models** (`weaver-coordinator-spu-contract` section 2): the
+/// session parameters still ride the admit and the classify instruction is
+/// untouched, so the values reach the SPU by one route, the generation.
 ///
-/// Perturbation: return the instruction unchanged from
-/// `admitted_instruction` and the six names stand in the admit.
+/// Perturbations: return the instruction unchanged from
+/// `admitted_instruction` and the six names stand in the admit; hand
+/// `consults` on and the further models ride it.
 #[test]
 fn the_admit_carries_no_sampling_name() {
     let mut values = test_tunable_values();
@@ -2254,6 +2256,7 @@ fn the_admit_carries_no_sampling_name() {
         "only the session parameters ride the admit"
     );
     let mut expected = instruction.clone();
+    expected.consults.clear();
     expected
         .decoder
         .tunable_values
@@ -11546,6 +11549,9 @@ mod stop;
 
 #[path = "feed_tests.rs"]
 mod feed;
+
+#[path = "consults_tests.rs"]
+mod consults;
 
 #[path = "cap_tests.rs"]
 mod cap;

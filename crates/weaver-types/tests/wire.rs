@@ -2585,3 +2585,20 @@ fn a_not_ready_refusal_names_the_missing_part() {
         );
     }
 }
+
+/// **`consult_refused` names the further model and carries the decoder's
+/// reason.** Perturbation: rename the case or a member and the line differs.
+#[test]
+fn a_consult_refusal_names_the_further_model_and_its_reason() {
+    let refusal = LifecycleRefusal::ConsultRefused {
+        name: "second".into(),
+        reason: Box::new(LifecycleRefusal::DeviceCannotAdmit),
+    };
+    let wire =
+        r#"{"kind":"consult_refused","name":"second","reason":{"kind":"device_cannot_admit"}}"#;
+    assert_eq!(serde_json::to_string(&refusal).unwrap(), wire);
+    assert_eq!(
+        serde_json::from_str::<LifecycleRefusal>(wire).unwrap(),
+        refusal
+    );
+}

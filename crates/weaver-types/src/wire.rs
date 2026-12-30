@@ -1015,6 +1015,13 @@ pub enum LifecycleRefusal {
         organ: RefusingOrgan,
         reason: Box<LifecycleRefusal>,
     },
+    /// **A further model that the declaration names did not stand**, so the
+    /// load refuses whole: `name` is its entry under `consults`, and `reason`
+    /// what the same failure of the decoder gives.
+    ConsultRefused {
+        name: String,
+        reason: Box<LifecycleRefusal>,
+    },
     ActivityNotAtRest,
     /// **The leave or the save point on demand did not finish its save
     /// point**, as of A3.2 on the operator's ruling of 2026-10-06 on #1 (A3.0

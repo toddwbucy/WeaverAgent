@@ -1,0 +1,224 @@
+//! The further models a declaration names, per `weaver-coordinator-Spec`
+//! section 3: one SPU process for each, stood by a serving load and ended by
+//! the unload. No loop asks one yet.
+
+use std::collections::BTreeMap;
+
+use weaver_types::{
+    ConsultInstruction, DecoderInstruction, LifecycleDirective, LifecycleRefusal, Opener,
+    SessionId, SpuInstruction,
+};
+
+use super::{
+    Run, SpuChannels, author_unstood_fault, classify_organ_death, exchange, fork_spu, open_session,
+    reap, release_channels,
+};
+
+/// One further model's SPU, standing.
+pub(super) struct ConsultArm {
+    pub(super) name: String,
+    channels: SpuChannels,
+    /// The last exchange opened on its channel, which numbers its own as the
+    /// decoder's does.
+    pub(super) ordinal: u64,
+    /// The session's contexts, as its `Opened` answered them. This and the
+    /// two below are held for the ask, which no loop has yet.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(super) contexts: crate::contexts::Contexts,
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(super) generation_limit: u64,
+    /// The six sampling defaults of its own tunable values.
+    #[cfg_attr(not(test), expect(dead_code))]
+    pub(super) sampling: weaver_types::Sampling,
+}
+
+/// Why a further model did not stand: the step, the refusal the decoder gives
+/// for the same failure, and the process's last word where it spoke one.
+struct Unstood {
+    step: &'static str,
+    reason: LifecycleRefusal,
+    last_word: Option<String>,
+}
+
+/// **A replay, and a run that plays on, take no further model**: nothing
+/// replays an agent that has one. Refused before the load.
+pub(super) fn refused(
+    payload: &weaver_types::EnterPayload,
+    plays_on: bool,
+) -> Option<LifecycleRefusal> {
+    let replayed = plays_on || matches!(payload.binding, weaver_types::EnterBinding::Diagnostic);
+    let named = payload
+        .spu_instruction
+        .as_ref()
+        .is_some_and(|instruction| !instruction.consults.is_empty());
+    (replayed && named).then(|| LifecycleRefusal::ConfigInvalid {
+        field: Some(weaver_types::FieldName("spu-instruction.consults".into())),
+    })
+}
+
+/// **Stands the further models in the order of their names**, each one whole
+/// before the next begins, since the next one's room is judged by what the
+/// driver then says is free. The first that does not stand refuses the load,
+/// its fault authored first, and those before it stay for the rollback.
+///
+/// # Safety
+///
+/// The calling thread's lifetime is the worker's, as [`fork_spu`] asks.
+pub(super) unsafe fn stand(
+    run: &mut Run,
+    binary: &std::path::Path,
+    arguments: &[String],
+    consults: &BTreeMap<String, ConsultInstruction>,
+) -> Result<(), LifecycleRefusal> {
+    for (name, consult) in consults {
+        // SAFETY: the caller's contract.
+        match unsafe { stand_one(binary, arguments, &run.session, name, consult) } {
+            Ok(arm) => run.consults.push(arm),
+            Err(unstood) => {
+                let Unstood {
+                    step,
+                    reason,
+                    last_word,
+                } = *unstood;
+                let death = format!("{step}: {}", word(&reason));
+                let account =
+                    serde_json::json!({ "organ": "consult", "name": name, "death": death });
+                author_unstood_fault(run, account, last_word);
+                return Err(LifecycleRefusal::ConsultRefused {
+                    name: name.clone(),
+                    reason: Box::new(reason),
+                });
+            }
+        }
+    }
+    Ok(())
+}
+
+/// A refusal as it reads on the wire, for the fault's account.
+fn word(refusal: &LifecycleRefusal) -> String {
+    serde_json::to_string(refusal).unwrap_or_default()
+}
+
+/// One further model's SPU, forked, admitted and its session opened, as the
+/// decoder's is. It opens on no message and asks no column.
+///
+/// # Safety
+///
+/// As [`stand`].
+unsafe fn stand_one(
+    binary: &std::path::Path,
+    arguments: &[String],
+    session: &SessionId,
+    name: &str,
+    consult: &ConsultInstruction,
+) -> Result<ConsultArm, Box<Unstood>> {
+    let unstood = |step, reason, last_word| {
+        Box::new(Unstood {
+            step,
+            reason,
+            last_word,
+        })
+    };
+    let unstarted = |reason| unstood("not started", reason, None);
+    let decoder = DecoderInstruction {
+        model_binding: consult.model_binding.clone(),
+        residual_readout_election: false,
+        field_election: None,
+        surprisal_election: false,
+        column_permission: false,
+        refeed_permission: false,
+        tunable_values: consult.tunable_values.clone(),
+    };
+    let sampling = decoder
+        .sampling_defaults()
+        .map_err(|field| unstarted(LifecycleRefusal::ConfigInvalid { field: Some(field) }))?;
+    // SAFETY: the caller's contract.
+    let channels = unsafe { fork_spu(binary, arguments, &consult.model_binding.devices) }
+        .map_err(unstarted)?;
+    let ordinal = 1;
+    let admitted = exchange(
+        &channels.lifecycle,
+        Opener::Harness,
+        ordinal,
+        weaver_types::RefusingOrgan::Spu,
+        LifecycleDirective::Admit {
+            instruction: SpuInstruction {
+                decoder: decoder.without_sampling_defaults(),
+                classify: None,
+                consults: BTreeMap::new(),
+            },
+        },
+    );
+    if let Err(refusal) = admitted {
+        let reason = match refusal {
+            LifecycleRefusal::NoResidency => {
+                classify_organ_death(channels.pid).unwrap_or(LifecycleRefusal::NoResidency)
+            }
+            other => other,
+        };
+        return Err(unstood("not admitted", reason, end(channels)));
+    }
+    match open_session(&channels.decode, session.clone(), Vec::new(), false) {
+        Ok((generation_limit, contexts)) => Ok(ConsultArm {
+            name: name.to_string(),
+            channels,
+            ordinal,
+            contexts,
+            generation_limit,
+            sampling,
+        }),
+        Err(reason) => Err(unstood("its session did not open", reason, end(channels))),
+    }
+}
+
+/// Ends a process that did not stand, and answers its last word.
+fn end(channels: SpuChannels) -> Option<String> {
+    use nix::sys::wait::{WaitPidFlag, WaitStatus, waitpid};
+    let SpuChannels {
+        lifecycle,
+        decode,
+        pid,
+        last_word,
+    } = channels;
+    drop(decode);
+    drop(lifecycle);
+    // The death's reading may have reaped it already, so only a process that
+    // still runs is killed.
+    if matches!(
+        waitpid(pid, Some(WaitPidFlag::WNOHANG)),
+        Ok(WaitStatus::StillAlive)
+    ) {
+        let _ = nix::sys::signal::kill(pid, nix::sys::signal::Signal::SIGKILL);
+        reap(pid);
+    }
+    last_word.take()
+}
+
+/// **Releases the further models in the reverse of their order**, each as the
+/// decoder is released, under the leave's shared deadline. A release that is
+/// not confirmed goes on.
+pub(super) fn release(run: &mut Run, serving: bool, shared: Option<std::time::Instant>) {
+    while let Some(arm) = run.consults.pop() {
+        let lost = serde_json::json!({
+            "organ": "consult",
+            "name": arm.name,
+            "death": "its channel was lost in the release",
+        });
+        release_channels(run, arm.channels, arm.ordinal + 1, lost, serving, shared);
+    }
+}
+
+/// The last words of the further models that spoke one, by name, for the
+/// account of the service's end.
+pub(super) fn last_words(run: &Run) -> Option<serde_json::Value> {
+    let words: serde_json::Map<String, serde_json::Value> = run
+        .consults
+        .iter()
+        .filter_map(|arm| {
+            let line = arm.channels.last_word.take()?;
+            let value = serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
+            Some((arm.name.clone(), value))
+        })
+        .collect();
+    (!words.is_empty()).then_some(serde_json::Value::Object(words))
+}

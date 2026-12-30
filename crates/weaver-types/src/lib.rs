@@ -118,6 +118,7 @@
 //!         LifecycleRefusal::WorkerWouldNotExit => "worker_would_not_exit",
 //!         LifecycleRefusal::Unanswered => "unanswered",
 //!         LifecycleRefusal::OrganRefused { .. } => "organ_refused",
+//!         LifecycleRefusal::ConsultRefused { .. } => "consult_refused",
 //!         LifecycleRefusal::ActivityNotAtRest => "activity_not_at_rest",
 //!         LifecycleRefusal::SavePointNotTaken { .. } => "save_point_not_taken",
 //!         LifecycleRefusal::Unloading => "unloading",
