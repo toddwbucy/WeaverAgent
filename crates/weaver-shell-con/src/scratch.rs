@@ -233,10 +233,18 @@ pub(crate) struct ScratchCgroup {
 pub(crate) const DELEGATED: &str = "shell-con's instruments need a delegated scope this account owns: run them as \
      `systemd-run --user --scope -p Delegate=yes cargo test -p weaver-shell-con --locked -- --ignored`";
 
-impl ScratchCgroup {
-    pub(crate) fn new() -> ScratchCgroup {
-        use std::os::unix::fs::MetadataExt;
-        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// The leaf of the suite's scope its processes stand in, so the scope can
+/// enable a controller for the scratch cgroups beside it.
+const SUITE_LEAF: &str = "weaver-suite";
+
+/// **The suite's scope with the memory controller enabled for its children**,
+/// as admin enables it on an agent's: the kernel does so only where the scope
+/// holds no process, so every process of the suite's moves into a leaf first,
+/// once. Answers the scope's path as `/proc/self/cgroup` names it.
+fn offering_scope() -> &'static str {
+    use std::os::unix::fs::MetadataExt;
+    static SCOPE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    SCOPE.get_or_init(|| {
         let own = std::fs::read_to_string("/proc/self/cgroup")
             .ok()
             .and_then(|text| {
@@ -245,18 +253,56 @@ impl ScratchCgroup {
                     .map(|own| own.trim().trim_end_matches('/').to_string())
             })
             .expect("/proc/self/cgroup names a unified cgroup");
-        let parent = PathBuf::from(format!("/sys/fs/cgroup{own}"));
+        let own = own
+            .strip_suffix(&format!("/{SUITE_LEAF}"))
+            .unwrap_or(&own)
+            .to_string();
+        let scope = PathBuf::from(format!("/sys/fs/cgroup{own}"));
         assert!(
-            std::fs::metadata(&parent)
+            std::fs::metadata(&scope)
                 .is_ok_and(|meta| meta.uid() == nix::unistd::getuid().as_raw())
-                && parent.join("cgroup.procs").exists(),
+                && scope.join("cgroup.procs").exists(),
             "{DELEGATED}; {own} is not one"
         );
+        // A scope a harness made for the suite, as the mapped-root lane does,
+        // is offered no memory until the cgroup above it offers it.
+        if let Some(above) = scope.parent() {
+            let _ = std::fs::write(above.join("cgroup.subtree_control"), "+memory");
+        }
+        let leaf = scope.join(SUITE_LEAF);
+        let _ = std::fs::create_dir(&leaf);
+        let mut enabled = Ok(());
+        // A process forked while the others move is moved on the next pass.
+        for _ in 0..20 {
+            let procs = std::fs::read_to_string(scope.join("cgroup.procs")).unwrap_or_default();
+            for pid in procs.lines() {
+                let _ = std::fs::write(leaf.join("cgroup.procs"), pid);
+            }
+            enabled = std::fs::write(scope.join("cgroup.subtree_control"), "+memory");
+            if enabled.is_ok() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        enabled.expect("memory is enabled on the suite's scope");
+        own
+    })
+}
+
+impl ScratchCgroup {
+    pub(crate) fn new() -> ScratchCgroup {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let own = offering_scope();
+        let parent = PathBuf::from(format!("/sys/fs/cgroup{own}"));
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let name = format!("weaver-shell-con-test-{}-{n}", std::process::id());
         let top = parent.join(&name);
         for leaf in ["", "shell-con", "shell-con/serve", "shell-con/request"] {
             std::fs::create_dir(top.join(leaf)).expect("a scratch cgroup is made");
+        }
+        for enabled in ["", "shell-con"] {
+            std::fs::write(top.join(enabled).join("cgroup.subtree_control"), "+memory")
+                .expect("memory is enabled in the scratch cgroup");
         }
         ScratchCgroup {
             top,

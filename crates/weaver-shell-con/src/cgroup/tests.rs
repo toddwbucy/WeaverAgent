@@ -27,6 +27,16 @@ fn the_populated_line_reads_strictly() {
 }
 
 /// A plain folder holding the files of a cgroup's names is no cgroup.
+/// `oom_kill` alone is the count: `oom_group_kill` counts groups.
+#[test]
+fn the_oom_kill_line_reads_strictly() {
+    let events = "low 0\nhigh 0\nmax 9\noom 1\noom_kill 3\noom_group_kill 1\n";
+    assert_eq!(oom_kills_of(events), Some(3));
+    assert_eq!(oom_kills_of("oom_group_kill 1\n"), None);
+    assert_eq!(oom_kills_of("oom_kill many\n"), None);
+    assert_eq!(oom_kills_of(""), None);
+}
+
 #[test]
 fn a_plain_folder_is_no_cgroup() {
     let scratch = std::env::temp_dir().join(format!("weaver-shell-con-cg-{}", std::process::id()));
