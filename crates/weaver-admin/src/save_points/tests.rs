@@ -3316,7 +3316,7 @@ fn an_empty_manifest_beside_a_published_file_is_a_first_load() {
 }
 
 /// [`save_point`] as version 3, naming `files`.
-fn save_point_naming(files: &str, ordinal: u64) -> Vec<u8> {
+pub(crate) fn save_point_naming(files: &str, ordinal: u64) -> Vec<u8> {
     let image = b"image";
     let header = serde_json::json!({
         "weaver-save-point": 3,

@@ -57,7 +57,7 @@ table.
 | The box's admin-con account, admin-con's service user, one per box | `weaver-admincon`, no home | system user below `UID_MIN`, nologin, its own primary group shared with no other account; laid and judged as gate-con's is; holds its own group alone, no rule and no reader role; it asks `weaver-admin-service` on the service's socket (`weaver-admin-operator-contract` section 8) |
 | Territory | `<agent-directory>/<name>/weaver-<name>/`, in the agent's folder | root:weaver-<name>-state 0710, not setgid: the state group passes to what stands in it by name, which the member holds as its own and the operator and the box's weaver-admin account join; the agent's own uid passes not; none lists; the files' own modes are the wall beneath, and no access entry is set |
 | State room (agents with a store) | `<territory>/state/`, where the member writes its save points | member 0700, unreachable by the agent's uid |
-| shell-con's folder, with `--shell-con` | `<territory>/shell-con/`, where `run_python` and `write_file` requests run (`weaver-gate-shell-con-contract` section 6) | the shell-con account's, 0700, no access entry; its project the shell-con account's uid with the inherit flag, laid by create-agent, which sets no limit; admin's start step sets the limits from the declaration at every load, on a drive that enforces project quotas |
+| shell-con's store, with `--shell-con` | `<territory>/shell-con/`, where the folder that `run_python` and `write_file` requests work in is saved; the folder itself lives in memory while the agent runs (`weaver-gate-shell-con-contract` section 6) | the shell-con account's, 0700, no access entry, holding nothing beside the `files/` and `lists/` that shell-con makes; laid by create-agent |
 | Declaration | `<territory>/agent.toml` | root:weaver-<name>-admin 0640, written by create-agent as root; you edit it with `sudoedit`, and admin refuses any other owner, group or mode |
 | Prompt draft | `<territory>/system-prompt.md` | root:weaver-<name>-admin 0640, written by create-agent; you read it through the access group and install it from a root shell with admin's `install-state`, while the agent is unloaded (section 4) |
 | Each channel's conversation | `<territory>/conversations` | made by admin's `set-conversation`, root:weaver-<name>-admin 0640, one line per channel, absent where none is set; `install-state`, `install-tables` and `restore` empty it |
@@ -183,16 +183,10 @@ apply: `newgrp` selects one group in one shell.
   accounts through it, and no sudo credential is asked for. The include and the
   original sudo still bind, since the weaver-admin account's rule is sudo's, and root
   lists that rule through sudo at the end.
-- **For an agent made with `--shell-con`, the agent-directory stands on a drive that
-  enforces project quotas**: ext4 or XFS formatted with project quotas and mounted
-  `prjquota`, and not XFS mounted `pqnoenforce`, which counts and enforces nothing. The
-  shell-con's folder takes a project of its own (section 2), and create-agent refuses any
-  other drive, naming it, before anything is made. `chattr` and `lsattr` (e2fsprogs),
-  `repquota` (the quota tools) and `findmnt` are on the box, and `setquota` too with
-  `--home-quota`, whose home cap needs ext4. The box's setup lays the drive out so: the
-  setup script on an appliance, the operator on a workstation. Without `--shell-con` or
-  `--home-quota`, neither the drive nor these tools are judged, so a plain drive serves
-  an agent that never runs Python (the operator's approval of 2026-12-22).
+- With `--home-quota`, whose home cap is an ext4 project quota, the agent-directory
+  stands on ext4 mounted `prjquota`, and `chattr`, `lsattr` (e2fsprogs), `repquota` and
+  `setquota` (the quota tools) and `findmnt` are on the box. Without it the drive and
+  these tools are not judged: shell-con needs no quota of the drive.
 
 ## 2. An agent with a store
 
@@ -460,26 +454,26 @@ like a change of base.
 
 ### An agent that runs Python: `--shell-con`
 
-**`--shell-con` gives the agent shell-con's account and folder**
+**`--shell-con` gives the agent shell-con's account and store**
 (`weaver-gate-shell-con-contract` sections 6 and 8), on the operator's approval of
 2026-12-22: give it to an agent whose `--tools` names `run_python` or `write_file`,
 which the script refuses without it. `--shell-con` alone elects neither tool. Without it,
-no part of shell-con's is laid and the drive is not judged for shell-con, and the plan
-and the run each say so. Admin's load refuses a declaration that elects `run_python` or
-`write_file` where shell-con's account or its folder is absent, so an agent made
-without `--shell-con` cannot elect shell-con: take it down by section 7 and make it again
-with `--shell-con`. The name `weaver-<name>-shellcon` is refused either way where an account
-or group of it stands. With `--shell-con`, the account `weaver-<name>-shellcon` is laid
-after the member's, as the member's is. Once the territory stands,
-`<territory>/shell-con/` is laid shell-con's and 0700, and root gives it the shell-con
-account's uid as its project and the inherit flag, so what a request makes in it counts
-against the folder. No limit is set here: admin's start step sets the limits the
-declaration's `[shell-con]` names at every load and reads them back. A project the drive
-already carries with any usage or any limit refuses once shell-con's account stands, as
-the home's does. At `--apply`, once the territory stands, the run checks that
-shell-con's uid cannot pass it, and refuses where it can. The stack record's
-`shell-con-binary` and `python-interpreter` are copied into the root where it names
-them; admin requires them only where the tool-set elects shell-con, and the
+no part of shell-con's is laid, and the plan and the run each say so. Admin's load
+refuses a declaration that elects `run_python` or `write_file` where shell-con's account
+or its store is absent, so an agent made without `--shell-con` cannot elect shell-con:
+take it down by section 7 and make it again with `--shell-con`. The name
+`weaver-<name>-shellcon` is refused either way where an account or group of it stands.
+With `--shell-con`, the account `weaver-<name>-shellcon` is laid after the member's, as
+the member's is. Once the territory stands, `<territory>/shell-con/`, the store, is laid
+shell-con's and 0700. **The folder the programs work in lives in memory**, at `/run/work`
+in shell-con's own namespace, bounded by `[shell-con]`'s `folder-bytes` and
+`folder-files`; a load whose mount of it is refused refuses. The store is bounded by
+`store-bytes`, which shell-con counts. **A store that holds anything beside `files/` and
+`lists/` refuses the load**, naming the entry: an earlier build kept the folder there, so
+take the agent down by section 7 and make it again. At `--apply`, once the territory
+stands, the run checks that shell-con's uid cannot pass it, and refuses where it can. The
+stack record's `shell-con-binary` and `python-interpreter` are copied into the root where
+it names them; admin requires them only where the tool-set elects shell-con, and the
 interpreter's tree is laid apart from these scripts.
 
 **The box must hold every library the interpreter's tree needs from outside itself**
@@ -1109,14 +1103,6 @@ account's uid as its project: `sudo lsattr -pd <agent-directory>/<name>` prints 
 folder carries project 0, the script set no cap, and a limit on that number is
 another's. Never take the project from `lsattr` on the home, which the agent can
 change.
-Where the agent was made with `--shell-con` and `<territory>/shell-con` stands, remove the
-shell-con's limits too, while its account stands. Without that folder leave them: the
-script lays it only after it has found the project free, so a limit on the number is
-then another's. Admin's start step sets shell-con's at every load on the project of
-the shell-con account's uid, so `id -u weaver-<name>-shellcon` names the project and
-`sudo setquota -P <uid> 0 0 0 0 <mount point>` sets its limits to none, on the drive of
-the agent's folder. Never take the project from `lsattr` on `<territory>/shell-con`, which
-shell-con's uid owns.
 Then `userdel -r` the agent's account, which removes its home in the agent's folder, and
 `userdel` the member's and, where they stand, shell-con's, the relay's and the
 per-agent connector's,
@@ -1137,9 +1123,7 @@ done
 it has archived and removed nothing, since a purge that took the folder and the account
 would leave the limit with nothing to name it. Read the mark by hand as above, and rerun
 once it reads. Or, where it carries the account's uid, set the limit to none by hand as
-above, clear the mark with `sudo chattr -p 0 <agent-directory>/<name>`, and rerun. The
-shell-con's limits are found from its account's uid and the agent folder's mount alone, so
-only a mount that cannot be read refuses over them.
+above, clear the mark with `sudo chattr -p 0 <agent-directory>/<name>`, and rerun.
 
 **Where `decommission.sh` refuses over a target that holds a base** (#606), it has
 archived and removed nothing. The plan's `REFUSED` lines name each target and what it
@@ -1155,8 +1139,7 @@ made in (`sudoedit`), put back any `territory` key that was moved, and rerun.
 `create-agent.sh` refuses a base inside an agent whose root stands under the admin base
 it reads, so it does not make the nested layout while the outer agent stands.
 
-**Where a rerun of the purge refuses over a home quota's or a shell-con folder's
-limit**, the project's number names an account the purge did not judge, or `repquota`
+**Where a rerun of the purge refuses over a home quota's limit**, the project's number names an account the purge did not judge, or `repquota`
 shows the project with a limit while no account the purge judged holds the number, or
 the quotas cannot be read. The limit may be another's: a later agent given the same uid,
 or a project set by hand. `sudo repquota -P -n -v <mount point>` shows the project, and

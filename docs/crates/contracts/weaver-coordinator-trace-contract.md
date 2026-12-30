@@ -321,9 +321,9 @@ of a reply failed, and at most one for each reply (`weaver-coordinator-Spec` sec
 6.2, REPLY-ENDED). Adding the kind moves `weaver-trace-PRD` section 3.1 and this
 contract together, per section 7.
 
-**The files a call changed.** The coordinator loop authors `tool.files` from the list the
-gate hands it inside an open execution, before that call's `tool.call.completed` and with
-its `exchange` (`weaver-coordinator-Spec` section 6). Adding the kind moves
+**The files a call changed.** The coordinator loop authors `tool.files` from the list
+the gate hands it inside an open execution, before that call's `tool.call.completed` and
+with its `exchange` (`weaver-coordinator-Spec` section 6). Adding the kind moves
 `weaver-trace-PRD` section 3.1 and this contract together, per section 7.
 
 **Faults as the floor's report.** A fault the worker survives is submitted as

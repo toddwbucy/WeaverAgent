@@ -3809,7 +3809,7 @@ fn asked_files(read: &[String]) -> Vec<serde_json::Value> {
 }
 
 /// **Every save point of a run names the list its load brought**
-/// (`weaver-shell-con-amendment` section 5.2), on demand and at the leave,
+/// (`weaver-shell-con-Spec` section 12.2), on demand and at the leave,
 /// and so do the `load` and `save_point` events and the report; a run whose
 /// member stood empty names none, and writes no member.
 ///

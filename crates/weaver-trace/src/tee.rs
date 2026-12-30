@@ -262,7 +262,7 @@ pub fn distill(line: &str, election: &Election) -> Option<String> {
     }
     // **Nor the list of the files a call changed**, per `weaver-trace-Spec`
     // section 3: it is for the trace alone, and no election carries it to
-    // state (`weaver-shell-con-amendment` section 6).
+    // state (`weaver-gate-shell-con-contract` section 3).
     if event.kind == "tool.files" {
         return None;
     }

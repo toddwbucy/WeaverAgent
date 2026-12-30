@@ -860,25 +860,25 @@ to: trace-subsystem-case-set
 ```
 
 **Forty kinds, exhaustive.** `tool.files` joins on the operator's approval of 2026-12-29
-of shell-con (`weaver-shell-con-amendment` SHC-6), the charter edited in that act.
-`reply.ended` joins on the operator's approval of 2026-12-29 of the gate table, the
-charter edited in that act. `state.change` and
-`state.remove` join on the operator's approval of 2026-12-28 that an agent changes and
-removes rows of its own tables, the charter edited in that act. `loop.ask` joined on the
-operator's ruling of 2026-12-02 ("Each ask writes an event with its name and what it
-returned"), the charter edited in the same act, `state.write` on the planning seat's
-acceptance of 2026-12-03 of act 4's plan, the charter edited in that act, and
-`admin.act` on the operator's word of 2026-12-11 that every admin act on an agent writes
-a timed record to its trace, the charter edited in that act. `model.context` joins on
-the operator's approval of 2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`,
-SCL-4). `turn.path`, `match`, `state.clear` and `state.append` join on the operator's
-approval of 2026-12-15 of `state-management-spec-15` and its rulings of 2026-12-16, and
-`conversation.set` on the operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC, and
-`state.filtered` on the operator's approval of 2026-12-17 of `state-management-spec-16`.
-Charter section 3.1 lists each of them. The enum is exhaustive rather than
-`#[non_exhaustive]` because the set is closed by ruling and adding one is an edit to the
-charter and to every contract naming the set: an attribute that let a consumer absorb a
-further kind into a wildcard would defeat the closure the corpus keys on.
+of shell-con (`weaver-gate-shell-con-contract` section 3), the charter edited in that
+act. `reply.ended` joins on the operator's approval of 2026-12-29 of the gate table, the
+charter edited in that act. `state.change` and `state.remove` join on the operator's
+approval of 2026-12-28 that an agent changes and removes rows of its own tables, the
+charter edited in that act. `loop.ask` joined on the operator's ruling of 2026-12-02
+("Each ask writes an event with its name and what it returned"), the charter edited in
+the same act, `state.write` on the planning seat's acceptance of 2026-12-03 of act 4's
+plan, the charter edited in that act, and `admin.act` on the operator's word of
+2026-12-11 that every admin act on an agent writes a timed record to its trace, the
+charter edited in that act. `model.context` joins on the operator's approval of
+2026-12-15 (`weaver-spu-adapter-scale-Spec-amendment`, SCL-4). `turn.path`, `match`,
+`state.clear` and `state.append` join on the operator's approval of 2026-12-15 of
+`state-management-spec-15` and its rulings of 2026-12-16, and `conversation.set` on the
+operator's rulings of 2026-12-16 at 18:42 and 18:43 UTC, and `state.filtered` on the
+operator's approval of 2026-12-17 of `state-management-spec-16`. Charter section 3.1
+lists each of them. The enum is exhaustive rather than `#[non_exhaustive]` because the
+set is closed by ruling and adding one is an edit to the charter and to every contract
+naming the set: an attribute that let a consumer absorb a further kind into a wildcard
+would defeat the closure the corpus keys on.
 
 ```graph
 node: trace-kind-enum-exhaustive
@@ -1122,39 +1122,39 @@ from: weaver-trace
 to: trace-turn-close-internally-tagged
 ```
 
-**The kind-to-payload mapping is total, forty kinds and thirty-three
-dispositions**, the payload-free case counting as one of them. `refusal` carries
-`Refusal`, spliced, the organ's own account of what it turned away. `session.closed`
-carries `None`, `turn.started` carries `TurnStarted`, and `unload` carries
-`UnloadClose`, its grant surface present where a member stood, its cause where a leave
-directive asked, and, as of A3.2 on the operator's ruling of 2026-10-06 on #1 (A3.0 item
-6), `forced`, the leave's state at its end per `weaver-admin-Spec` section 3's
-definition (directed forced, joined, a declared bound passing, or a dead gate or SPU), a
-forced leave lowering the gate at once and cancelling the turn in flight. **A load's
-rollback also writes `forced` true and is the named exemption from I2**
-(`weaver-admin-Spec` section 3, S1 x Leave): the coordinator loop tells it by the
-`Leave`'s `rollback`, never by its own position, takes no save point for it, and admin
-leaves the marker `Open` once `load` is on the trace, so its `unload` says `forced` over
-a run that kept nothing and agrees with no closed marker. Since the lifecycle act
-(2026-10-09, the lifecycle state table approved by the operator that day, recorded on
-#1, which `weaver-admin-Spec` section 3 holds) `forced` no longer says the leave's save
-point was lost: a forced leave takes it as any leave does, and whether it was taken is
-told by the `save_point` event before `unload`, or, where it could not be, by a
-`refusal` of the leave naming `save_point_not_taken` and its leg, so the record says
-what state the operator's choice kept. **`forced_by` names the account that forced a
-leave another account asked for** (`weaver-admin-Spec` section 3, the forced unload,
-joining, and I2): where a `force-unload` joined a graceful unload's pending leave,
-`cause` stays the leave's own, the graceful caller's, and `forced_by` carries the cause
-of the first force that turned the still-graceful leave forced, so the record keeps both
-accounts rather than attributing the force to the caller who asked for a graceful
-unload. A later join receives the same answer and is named nowhere, as is a join into a
-leave a declared bound already turned forced, the bound having been first. It is absent
-where no force joined, a sole forced unload included, whose `cause` already names it,
-and a leave turned forced by a declared bound, whose `cause` stays the graceful
-caller's, and is never written null. It is absent at the read in a record written before
-the lifecycle act, which no force could join, so the absence reads the same, per section
-3's rule for an added member. An optional member on a standing kind's payload, it names
-no new kind. **`release` says how the run's organs let go**, on the lifecycle act's I9
+**The kind-to-payload mapping is total, forty kinds and thirty-three dispositions**, the
+payload-free case counting as one of them. `refusal` carries `Refusal`, spliced, the
+organ's own account of what it turned away. `session.closed` carries `None`,
+`turn.started` carries `TurnStarted`, and `unload` carries `UnloadClose`, its grant
+surface present where a member stood, its cause where a leave directive asked, and, as
+of A3.2 on the operator's ruling of 2026-10-06 on #1 (A3.0 item 6), `forced`, the
+leave's state at its end per `weaver-admin-Spec` section 3's definition (directed
+forced, joined, a declared bound passing, or a dead gate or SPU), a forced leave
+lowering the gate at once and cancelling the turn in flight. **A load's rollback also
+writes `forced` true and is the named exemption from I2** (`weaver-admin-Spec` section
+3, S1 x Leave): the coordinator loop tells it by the `Leave`'s `rollback`, never by its
+own position, takes no save point for it, and admin leaves the marker `Open` once `load`
+is on the trace, so its `unload` says `forced` over a run that kept nothing and agrees
+with no closed marker. Since the lifecycle act (2026-10-09, the lifecycle state table
+approved by the operator that day, recorded on #1, which `weaver-admin-Spec` section 3
+holds) `forced` no longer says the leave's save point was lost: a forced leave takes it
+as any leave does, and whether it was taken is told by the `save_point` event before
+`unload`, or, where it could not be, by a `refusal` of the leave naming
+`save_point_not_taken` and its leg, so the record says what state the operator's choice
+kept. **`forced_by` names the account that forced a leave another account asked for**
+(`weaver-admin-Spec` section 3, the forced unload, joining, and I2): where a
+`force-unload` joined a graceful unload's pending leave, `cause` stays the leave's own,
+the graceful caller's, and `forced_by` carries the cause of the first force that turned
+the still-graceful leave forced, so the record keeps both accounts rather than
+attributing the force to the caller who asked for a graceful unload. A later join
+receives the same answer and is named nowhere, as is a join into a leave a declared
+bound already turned forced, the bound having been first. It is absent where no force
+joined, a sole forced unload included, whose `cause` already names it, and a leave
+turned forced by a declared bound, whose `cause` stays the graceful caller's, and is
+never written null. It is absent at the read in a record written before the lifecycle
+act, which no force could join, so the absence reads the same, per section 3's rule for
+an added member. An optional member on a standing kind's payload, it names no new kind.
+**`release` says how the run's organs let go**, on the lifecycle act's I9
 (`weaver-admin-Spec` section 3): the SPU and the member are released before `unload` is
 authored, so `unload` is the run's terminal event and carries the outcome. The SPU's is
 `Confirmed` or `Unconfirmed`, its `Release` answered `Released` or not, per
@@ -1193,19 +1193,20 @@ since. The six model kinds carry their six own shapes, one each,
 `ClassifyScored`. **A refused classify authors no output at all** and reaches the record
 under `refusal`, so a refusal the exchange met is still the record's fact and never a
 fabricated answer, carried by the kind the class gives it rather than by the outcome's
-own variant. The tool bracket's two and `tool.files` carry `Deferred`. `recall` carries `RecallAccount`.
-`score` carries `TaskScore`. `save_point` carries `SavePointTaken`. `loop.ask` carries
-`LoopAsk`, `state.write` carries `StateWrite` (below), and `admin.act` carries
-`AdminAct`, spliced, the floor's `AdminActRecord`. `turn.path` carries `TurnPath`,
-`match` carries `Match`, `state.clear` carries `StateClear` and `state.append` carries
-`StateAppend` (below), `conversation.set` carries `ConversationSet`, `state.filtered`
-carries `StateFiltered`, `state.change` and `state.remove` carry `RowWrite`, and
-`reply.ended` carries `ReplyEnded` (below). Three plus one plus five plus one plus one
-plus two plus six plus two plus two plus one plus one plus one plus one plus one plus
-one plus one plus four plus one plus one plus two plus one plus one is forty: the
-twenty-nine kinds through `admin.act`, `model.context`, the four of
-`state-management-spec-15`, `conversation.set`, `state.filtered`, `state.change`,
-`state.remove`, `reply.ended` and `tool.files`, each in charter section 3.1.
+own variant. The tool bracket's two and `tool.files` carry `Deferred`. `recall` carries
+`RecallAccount`. `score` carries `TaskScore`. `save_point` carries `SavePointTaken`.
+`loop.ask` carries `LoopAsk`, `state.write` carries `StateWrite` (below), and
+`admin.act` carries `AdminAct`, spliced, the floor's `AdminActRecord`. `turn.path`
+carries `TurnPath`, `match` carries `Match`, `state.clear` carries `StateClear` and
+`state.append` carries `StateAppend` (below), `conversation.set` carries
+`ConversationSet`, `state.filtered` carries `StateFiltered`, `state.change` and
+`state.remove` carry `RowWrite`, and `reply.ended` carries `ReplyEnded` (below). Three
+plus one plus five plus one plus one plus two plus six plus two plus two plus one plus
+one plus one plus one plus one plus one plus one plus four plus one plus one plus two
+plus one plus one is forty: the twenty-nine kinds through `admin.act`, `model.context`,
+the four of `state-management-spec-15`, `conversation.set`, `state.filtered`,
+`state.change`, `state.remove`, `reply.ended` and `tool.files`, each in charter section
+3.1.
 
 **The count is stated because it has twice been wrong, and the second time
 it was wrong silently.** An earlier draft assigned thirteen and left
@@ -1411,8 +1412,8 @@ and carries that run as `prior_run` and the reason as admin resolved it,
 closed that run and its leave save point could not be taken. Both are copied from the
 enter per `weaver-types-Spec` section 4 and never the save point's path, which the
 coordinator loop does not hold. **`files` stands beside `lineage`**: the SHA-256 of the
-list of the agent's files that the load lays, its format in `weaver-shell-con-amendment`
-section 4, as the state member answered it at `restored`. It is there only where the
+list of the agent's files that the load lays, its format in `weaver-shell-con-Spec`
+section 11, as the state member answered it at `restored`. It is there only where the
 load restored a save point that names a list, and is never null. `stack` is the digests
 of the organ binaries admin started and of the agent's SPU and the gate it hands the
 worker to fork, keyed by the binary's name, sha256 hex, copied from the enter, so a
@@ -2401,7 +2402,7 @@ names, never its path. `cause` is the uid admin's directive carried, the leave's
 at a leave and the `save-point` verb's on demand, as `unload` carries its own, so a save
 point is attributed to the account that asked for it, absent only where no directive
 asked. `files` is the SHA-256 of the list of the agent's files that the save point names,
-its format in `weaver-shell-con-amendment` section 4, absent where it names none.
+its format in `weaver-shell-con-Spec` section 11, absent where it names none.
 **The kind forbids a turn**, the save point being taken at the leave or between
 turns, outside any bracket. **It never crosses the tee into state, whatever the
 election**, per the charter's section 3: it is provenance about the holdings, authored
@@ -2724,19 +2725,16 @@ Both carry `exchange` beside these where the call was sent (above, `exchange`), 
 build writes it.
 
 **`tool.files` is the list of the files that a call changed, the fortieth kind**
-(`weaver-shell-con-amendment` SHC-6). It stands before the call's `tool.call.completed`
-with the same `exchange`, under the subsystem `gate`, inside the turn, and it opens no
-pair of its own. Its payload is shell-con's object as the gate handed it on, `id`,
-`count`, `digest`, `files`, `left_out` and `unread`
+(`weaver-gate-shell-con-contract` section 3). It stands before the call's
+`tool.call.completed` with the same `exchange`, under the subsystem `gate`, inside the
+turn, and it opens no pair of its own. Its payload is shell-con's object as the gate
+handed it on, `id`, `count`, `digest`, `files`, `left_out` and `unread`
 (`weaver-gate-shell-con-contract` section 3), and `exchange` beside them. **It is on the
 channel `tool`, of the origin `tool`**, and a serving record holds no content of it.
 **It crosses the tee under no election**, and no filter rule names it
 (`weaver-types-Spec` section 2.1), so no state holds it. The model is given none of it.
 
-**Specified, not yet built:** `by` gains `memory`
-(`weaver-shell-con-amendment` SHC-5 and SHC-7). `load` and `save_point` carry `files`
-already (above, `load` and `save_point`), and `load` carries it as null, for an agent
-that elects a tool of shell-con's and restores no list, once something makes one.
+**Specified, not yet built:** `by` gains `memory` (`weaver-shell-con-amendment` SHC-7).
 
 The coordinator loop renders both. A typed variant in this one's place would change no
 byte of the record, and section 12 holds it.
@@ -2895,7 +2893,8 @@ breaks a turn's bracket, and its entries name their events by sequence.
 **`reply.ended` forbids a turn** (section 3), for the reason `state.filtered` does: the
 turn it tells of is closed, and its payload names it.
 
-**`tool.files` requires a turn** (section 3), as the tool bracket that it stands in does.
+**`tool.files` requires a turn** (section 3), as the tool bracket that it stands in
+does.
 
 **The turn rule for the four kinds of `state-management-spec-15`** (section 3):
 `turn.path` requires a turn, save its `answer_dropped`, which forbids one; `match` and

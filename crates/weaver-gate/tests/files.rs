@@ -219,8 +219,8 @@ fn saved() -> Payload {
 
 const OUT_OF_ORDER: Payload = Payload::Refusal(LifecycleRefusal::OutOfOrder);
 
-/// **The files are laid before the gate binds** (`weaver-shell-con-amendment`
-/// section 5.1, W-I4): at the lay no socket stands, and after `GateReady` it
+/// **The files are laid before the gate binds** (`weaver-shell-con-Spec`
+/// section 12.1, W-I4): at the lay no socket stands, and after `GateReady` it
 /// does. Perturbation: lay after the bind.
 #[test]
 fn the_files_are_laid_before_the_socket_is_bound() {
@@ -399,7 +399,7 @@ fn an_uncontained_loss_ends_with_the_losss_line() {
 }
 
 /// **shell-con's loss ends the gate, at a call, a save and a lay**
-/// (`weaver-shell-con-amendment` section 5.4): the exchange is answered
+/// (`weaver-shell-con-Spec` section 12.4): the exchange is answered
 /// `shell_con_lost`, the gate's last line says so, and it exits with a
 /// failure. Perturbations: serve on after the answer; write another line after
 /// the loss's.

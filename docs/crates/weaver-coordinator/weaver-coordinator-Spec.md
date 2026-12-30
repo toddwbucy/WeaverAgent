@@ -2272,12 +2272,12 @@ the record from the grant rather than by sealing the record. The world mints
 nothing: the turn ingress parses one `text` member and refuses everything else, a `role` member included (section 6.1),
 verified at the parse.
 
-**The agent's files** (`weaver-shell-con-amendment` section 5). Where shell-con is
+**The agent's files** (`weaver-shell-con-Spec` section 12). Where shell-con is
 granted, the folder's files are saved with the state and laid with it.
 
 - **The lay.** The raise carries the run's `files`, the list the state member named at
-  `restored`, so the gate has the folder laid before anyone is admitted. A run granted no
-  shell-con tool whose save point names a list carries the list on: each of its save
+  `restored`, so the gate has the folder laid before anyone is admitted. A run granted
+  no shell-con tool whose save point names a list carries the list on: each of its save
   points names it, and no save is asked.
 - **The save comes first.** A save point, on demand and at the leave after the lower,
   runs in this order: `FilesSave` to the gate, then the member's `snapshot` ask naming
@@ -2287,8 +2287,8 @@ granted, the folder's files are saved with the state and laid with it.
 - **A save that misses** refuses `SavePointNotTaken` with the leg `files` and the word,
   and the member is not asked. The leg follows section 6's rules for a missed one: a
   graceful leave stops in S9 and a forced one goes on, taking no save point. This crate
-  waits `FILES_BOUND_MS` and 30 seconds for the answer, and what the gate opens meanwhile,
-  a dialer's frame or a fault, waits on the shelf.
+  waits `FILES_BOUND_MS` and 30 seconds for the answer, and what the gate opens
+  meanwhile, a dialer's frame or a fault, waits on the shelf.
 - **The lowered gate is kept** while its files are still to be saved, its channel held
   past `GateStopped` until they are or the run is released, so a leave tried again from
   S9 can save them.
@@ -2446,8 +2446,8 @@ sends each call's clock, and no other party reads it.
 - **The total is passed once at most, by the last call's ending.** That call is killed
   when the number is reached, and its answer comes within the containment bound of
   `weaver-coordinator-gate-contract` section 2, 30 seconds, and 10 seconds more for a
-  tool of shell-con's, whose folder is compared before it answers. A turn's answered calls
-  therefore take at most the number and 40 seconds.
+  tool of shell-con's, whose folder is compared before it answers. A turn's answered
+  calls therefore take at most the number and 40 seconds.
 - **A leave is judged first.** A call asked after the leave was heard is closed
   `Killed { by: unload }`, never refused for time, since it can run in a later turn.
 
@@ -2462,20 +2462,21 @@ with `errored`, the ID and the subsystem `coordinator`, and then treats the gate
 before: a call that has a start line has an end on every path but the worker's own
 death.
 
-**The list of the files a call changed is written as it arrives** (`weaver-shell-con-amendment`
-SHC-6). The gate sends it at the continue position of the open execution, before the
-answer (`weaver-coordinator-gate-contract` section 2). This crate writes it as
-`tool.files`, under the subsystem `gate`, in the turn and with the execution's `exchange`,
-so it stands before the call's `tool.call.completed` on every path, the gate's death
-after the list among them. **It is given to no model**: the conversation, the tool-result
-message and the feed to the loop hold none of it. The text is judged as a tool's answer
-that this crate did not write: one object of exactly the contract's members, the call's
-`id`, a digest and each SHA 64 lowercase hexadecimal characters, a path non-empty and of
-printable ASCII with no space, and a `count` that is the entries' and `left_out`'s sum
-(`src/files_list.rs`). A text of another shape is the gate's or shell-con's fault and does
-not reach the trace as if it were a list, and neither does a second list of one call. Each
-writes one line in the worker's log, and the call goes on to its answer. A list whose
-execution has closed is passed by. A replay passes the event by.
+**The list of the files a call changed is written as it arrives**
+(`weaver-shell-con-amendment` SHC-6). The gate sends it at the continue position of the
+open execution, before the answer (`weaver-coordinator-gate-contract` section 2). This
+crate writes it as `tool.files`, under the subsystem `gate`, in the turn and with the
+execution's `exchange`, so it stands before the call's `tool.call.completed` on every
+path, the gate's death after the list among them. **It is given to no model**: the
+conversation, the tool-result message and the feed to the loop hold none of it. The text
+is judged as a tool's answer that this crate did not write: one object of exactly the
+contract's members, the call's `id`, a digest and each SHA 64 lowercase hexadecimal
+characters, a path non-empty and of printable ASCII with no space, and a `count` that is
+the entries' and `left_out`'s sum (`src/files_list.rs`). A text of another shape is the
+gate's or shell-con's fault and does not reach the trace as if it were a list, and
+neither does a second list of one call. Each writes one line in the worker's log, and
+the call goes on to its answer. A list whose execution has closed is passed by. A replay
+passes the event by.
 
 **No diagnostic or `Seeding` run has a tool time.** Neither raises a gate, so neither
 runs a tool, and their bindings do not carry the number.
@@ -3638,7 +3639,7 @@ and raises no gate.
 stands to have restored it and none can be asked, so the enter refuses before `load`
 rather than skip the comparison. **The run holds the list of the agent's files that the
 answer named**, `files`, the SHA-256 of a list whose format is
-`weaver-shell-con-amendment` section 4, or none where the member stood empty. The `load`
+`weaver-shell-con-Spec` section 11, or none where the member stood empty. The `load`
 event names it where there is one, and every `snapshot` ask of the run carries it, at
 the leave and on demand, in a run without a gate too. **The `restored` answer is waited
 on for 120 seconds** (`RESTORED_ANSWER_BOUND_MS`, the operator's ruling of 2026-10-08 on

@@ -393,11 +393,10 @@ changes and removes rows of its own tables, each recorded first with the old val
 **`reply.ended` is the thirty-ninth**, on the operator's approval of 2026-12-29 of the
 gate table: the close of a turn says that a reply went out, and nothing said that it
 arrived. **`tool.files` is the fortieth**, on the operator's approval of 2026-12-29 of
-shell-con (`weaver-shell-con-amendment` SHC-6): what a program changed in the agent's files
-is on the record, and the model is told the count alone. Each was named in
-`weaver-trace-Spec` section 3 with its emitter before this
-table caught up with it, the gap this edit closes. `weaver-trace-Spec` section 3 argues
-each shape.
+shell-con (`weaver-gate-shell-con-contract` section 3): what a program changed in the
+agent's files is on the record, and the model is told the count alone. Each was named in
+`weaver-trace-Spec` section 3 with its emitter before this table caught up with it, the
+gap this edit closes. `weaver-trace-Spec` section 3 argues each shape.
 
 **What crosses the gate is named on the record by its exchange ID**, on the same
 approval. The ID stands on the lines that a crossing already makes and on `reply.ended`,

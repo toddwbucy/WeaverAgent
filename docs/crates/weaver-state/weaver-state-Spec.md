@@ -749,7 +749,7 @@ lowercase hex, so no reader
 holds a string of the stamp the size of the file, and a stamp outside either is refused
 as one of another type is; the workspace's save-point corpus carries a case of each.
 **`files` names the agent's files that go with the state**: it is the SHA-256 of a list of
-them, whose format is `weaver-shell-con-amendment` section 4, as 64 lowercase hex, or
+them, whose format is `weaver-shell-con-Spec` section 11, as 64 lowercase hex, or
 `null`, and it is what the `snapshot` ask named. The member writes version 3 alone. **A
 save point of version 2 is still read**: it carries the other eight members exactly, names
 no files, and keeps the digest of its bytes. The check line names sha256 over the stamp
@@ -990,6 +990,10 @@ not landed, so the model is never handed half a turn. The half turn stays on the
 crash lands no half turn either. What the operator's rules and the appends answered in
 the ended run is on its record, so none of it is held for the new one.
 
+**An agent that elects a tool of shell-con's, or whose save point names a list of files,
+has no changes landed**, at any load: admin asks for none, since its files go back to
+the save point and its state goes with them (`weaver-admin-Spec` section 4).
+
 **A turn answered within some milliseconds of the crash can be lost, and it is lost
 whole**, since no answer waits for the drive. Measured on 2026-12-29 on a virtual
 machine's virtual disk, every process of the agent killed at once: 10 ms after the answer
@@ -1075,8 +1079,8 @@ The instruments are the tests of `changes.rs`, `changes/keeping.rs` and
 `tests/changes.rs` in this crate, each perturbation named beside its test. The contents
 of the agent's files are a later act's.
 
-**Specified, not yet built:** for an agent with tools that write files, state and files
-go back together (`weaver-shell-con-amendment` SHC-5 and SHC-10).
+**Specified, not yet built:** the files of an agent with tools that write files are
+written behind each turn, as its state is (`weaver-shell-con-amendment` SHC-10).
 
 ## 4. The ingest and the serve
 

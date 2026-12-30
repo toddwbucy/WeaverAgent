@@ -2508,7 +2508,7 @@ fn a_request_line_names_its_conversation_and_person_by_one_rule() {
 const FILES_LIST: &str = "5555555555555555555555555555555555555555555555555555555555555555";
 
 /// **The raise names the list to lay, and nothing where there is none**
-/// (`weaver-shell-con-amendment` section 5.1). Perturbation: write an absent
+/// (`weaver-shell-con-Spec` section 12.1). Perturbation: write an absent
 /// list as null.
 #[test]
 fn a_raise_carries_the_list_to_lay_only_where_there_is_one() {

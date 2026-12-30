@@ -400,7 +400,7 @@ pub struct SavePointStamp {
     pub sequence: u64,
     pub turn: u64,
     /// The sha256 of the list of the agent's files that the save point names
-    /// (`weaver-shell-con-amendment` section 4), none where it names none.
+    /// (`weaver-shell-con-Spec` section 11), none where it names none.
     pub files: Option<String>,
 }
 

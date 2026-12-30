@@ -21,7 +21,7 @@ use crate::lines::{
     parse_request,
 };
 use crate::list::Sha;
-use crate::picture::Changes;
+use crate::picture::{COMPARE, COMPARE_AT_UNLOAD, Changes};
 use crate::report::{self, Tally};
 use crate::start::{Program, Standing, log_line};
 
@@ -154,6 +154,14 @@ fn turn_away(standing: &Standing) {
         if let Some(line) = busy.line(standing.vector.answer_bytes) {
             let _ = nix::unistd::write(&conn, line.bytes());
         }
+    }
+}
+
+/// The comparison's time after a call that ended so.
+fn compare_time(answer: &Answer) -> Duration {
+    match answer {
+        Answer::Killed { by: By::Unload, .. } => COMPARE_AT_UNLOAD,
+        _ => COMPARE,
     }
 }
 
@@ -356,7 +364,9 @@ impl Server<'_> {
     }
 
     /// **The lay** (section 5): no program has run, since a call before it is
-    /// refused. The store is tidied once the answer has gone.
+    /// refused. **The store is tidied before the answer**, within the lay's own
+    /// time: a call that waited for it could pass the gate's wait, and that
+    /// ends the run. A tidying that did not finish fails no lay.
     fn lay(&mut self, conn: OwnedFd, id: &str, list: Option<Sha>, timeout_ms: u64) {
         if self.files.laid() {
             let detail = "the folder was laid before";
@@ -367,6 +377,7 @@ impl Server<'_> {
         let folders = &self.standing.folders;
         match self.files.lay(&folders.work, list, deadline) {
             Ok(laid) => {
+                self.files.tidy(false, deadline, self.log);
                 self.files.tell(&folders.serve, self.log);
                 let answer = Answer::Laid {
                     id: id.to_string(),
@@ -374,7 +385,6 @@ impl Server<'_> {
                     bytes: laid.bytes,
                 };
                 self.send(conn, &answer);
-                self.files.tidy(self.log);
             }
             Err(failure) => {
                 let answer = Answer::errored(id, Fault::Files(failure.word), failure.detail);
@@ -534,9 +544,11 @@ impl Server<'_> {
         // changed.** With none, the changes stand for the next call's list.
         if let Some(answer) = answer {
             let standing = self.standing;
-            let changes = self
-                .files
-                .compare(&standing.folders.work, &mut || turn_away(standing));
+            let changes =
+                self.files
+                    .compare(&standing.folders.work, compare_time(&answer), &mut || {
+                        turn_away(standing)
+                    });
             self.send_ran(conn, id, &answer, &changes);
         }
         if stopping {

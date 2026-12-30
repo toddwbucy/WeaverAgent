@@ -78,7 +78,7 @@ pub const LOOP_PASS_ASKS: u64 = 64;
 const LEAVE_BASE_MS: u64 = 150_000;
 
 /// **The bound of one save or lay of the agent's files**, per
-/// `weaver-shell-con-amendment` section 4: the gate sends it to shell-con as
+/// `weaver-shell-con-Spec` section 11: the gate sends it to shell-con as
 /// the request's `timeout_ms`, and every wait around that request grows by it.
 pub const FILES_BOUND_MS: u64 = 120_000;
 
@@ -207,7 +207,7 @@ pub enum Payload {
     ToolAnswer(ToolOutcome),
     /// **The list of the files a call changed**, gate to coordinator loop, of
     /// the open execution at the continue position and before the answer
-    /// closes it (`weaver-shell-con-amendment` section 6). It is the object of
+    /// closes it (`weaver-gate-shell-con-contract` section 3). It is the object of
     /// shell-con's `files` line, which the gate hands on unread. No model is
     /// given it.
     ToolFiles(String),
@@ -219,7 +219,7 @@ pub enum Payload {
         by: KillCause,
     },
     /// Save the agent's files, coordinator loop to gate, outside any open
-    /// execution (`weaver-shell-con-amendment` section 5.2). It carries
+    /// execution (`weaver-shell-con-Spec` section 12.2). It carries
     /// nothing: shell-con saves the folder it holds.
     FilesSave,
     /// The save's answer, closing it.
@@ -483,7 +483,7 @@ pub struct SavePointReport {
     pub event_run: RunId,
     pub position: u64,
     /// The sha256 of the list of the agent's files that the save point names
-    /// (`weaver-shell-con-amendment` section 4), absent where it names none.
+    /// (`weaver-shell-con-Spec` section 11), absent where it names none.
     /// Admin writes the manifest's from the file it reads and never from
     /// here.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -614,7 +614,7 @@ pub enum SavePointLeg {
     /// complete, publication being part of taking the save point.
     Published,
     /// The agent's files were not saved, so the state member was not asked
-    /// (`weaver-shell-con-amendment` section 5.2).
+    /// (`weaver-shell-con-Spec` section 12.2).
     Files {
         word: FilesWord,
     },

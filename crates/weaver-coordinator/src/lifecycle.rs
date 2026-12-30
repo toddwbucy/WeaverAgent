@@ -653,7 +653,7 @@ struct Run {
     /// `message.system` events alone.
     held_prompt: Vec<String>,
     /// **The list of the agent's files that go with the run's state**
-    /// (`weaver-shell-con-amendment` section 5.2): the one the load's
+    /// (`weaver-shell-con-Spec` section 12.2): the one the load's
     /// `restored` answer named, none where the member stood empty. Every
     /// save point of the run names it, in a run without a gate too.
     files: Option<String>,
@@ -5039,7 +5039,7 @@ fn lower_gate_within(
         author_containment_undelivered(run, contained);
     }
     // **A gate that answered stands on where the agent's files are still to
-    // be saved** (`weaver-shell-con-amendment` section 5.1): its channel is
+    // be saved** (`weaver-shell-con-Spec` section 12.1): its channel is
     // closed once they are, or when the run is released.
     if matches!(lowered, Ok(true)) && run.files_granted && run.files_dirty {
         run.lowered_gate = Some(gate);

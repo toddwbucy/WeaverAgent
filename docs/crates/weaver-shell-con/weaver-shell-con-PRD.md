@@ -78,10 +78,11 @@ The failures shell-con meets are the contract's, each with its answer: refused a
 errored words for a request it judges, a killed answer for each end it causes, and its
 own exit, unanswered, where it cannot contain a request. **It fails closed**: a kernel
 below the Landlock floor, a capability set not empty, a cgroup out of place, or an
-interpreter's tree, manifest or closure out of shape stands no shell-con. Each of its eleven
-start words refuses the load `BoundaryUnverified`, naming the word (`weaver-shell-con-Spec`
-section 4, `weaver-admin-Spec` section 6). Its own standard error is
-`shell-con.log`, written at its start and at its end (`weaver-admin-Spec` section 8).
+interpreter's tree, manifest or closure out of shape stands no shell-con. Each of its
+eleven start words refuses the load `BoundaryUnverified`, naming the word
+(`weaver-shell-con-Spec` section 4, `weaver-admin-Spec` section 6). Its own standard
+error is `shell-con.log`, written at its start and at its end (`weaver-admin-Spec`
+section 8).
 
 ## 6. Identity and process boundaries
 
@@ -99,7 +100,7 @@ shell-con's claims are behaviours, held by perturbation-verified tests (apex sec
 11): each layer of contract section 8.3 is watched to fail when the layer is dropped,
 the kill and wait of section 3 when the kill is dropped, and the write's atomicity when
 the rename is replaced. Its edges are a compile-time fact, held by its manifest test.
-The kernel's facts the contract cites (the Landlock ABI, the project quota, the mount
+The kernel's facts the contract cites (the Landlock ABI, the mount
 locks) are measured on the test machine in the shell-con act's live session, never
 assumed.
 
@@ -112,7 +113,7 @@ twin:
 
 `weaver-shell-con-amendment` answers it, and the answer is not built yet. **The folder
 across loads** is closed: it is saved to the store and laid again at a load
-(`weaver-shell-con-Spec` sections 5 and 11).
+(`weaver-shell-con-Spec` sections 5, 11 and 12).
 
 ## 9. Edits owed
 

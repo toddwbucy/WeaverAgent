@@ -14,6 +14,8 @@ use std::time::{Duration, Instant};
 
 use serde_json::Value;
 
+use super::{COMPARE, compare_time};
+use crate::lines::{Answer, By};
 use crate::scratch::{Prefix, SHELL_CON_UID, Scratch};
 
 const ID: &str = "0123456789abcdef";
@@ -980,8 +982,8 @@ fn a_folder_closed_by_the_program_is_saved() {
 
 /// **A list that `keep` names outlives the tidying of a shell-con that did not
 /// lay it**, as an agent whose tool was taken away for a while needs, and one
-/// `keep` does not name goes with the contents no other list names. The write
-/// after each lay is answered once the tidying is done.
+/// `keep` does not name goes with the contents no other list names. The tidying
+/// is done when the lay is answered, so no call waits for it.
 ///
 /// Perturbations: tidy by nothing, and the second lay misses its list; tidy
 /// never, and the list `keep` dropped stands.
@@ -1004,18 +1006,15 @@ fn keep_says_which_lists_outlive_the_tidying_after_a_lay() {
     std::fs::write(served.scratch.keep(), format!("{first}\n{second}\n")).unwrap();
     served.restart();
     assert!(served.lay(Some(&second))["laid"].is_object());
-    write(&served, "done", "");
     assert!(served.stored("lists", &first).exists());
 
     served.restart();
     let laid = served.lay(Some(&first));
     assert_eq!(laid["laid"]["files"], 2, "{laid}");
-    write(&served, "done", "");
 
     std::fs::write(served.scratch.keep(), format!("{second}\n")).unwrap();
     served.restart();
     assert!(served.lay(Some(&second))["laid"].is_object());
-    write(&served, "done", "");
     assert!(!served.stored("lists", &first).exists());
     assert!(!served.stored("files", &one).exists());
     assert!(served.stored("files", &shared).exists());
@@ -1023,9 +1022,81 @@ fn keep_says_which_lists_outlive_the_tidying_after_a_lay() {
     std::fs::write(served.scratch.keep(), b"").unwrap();
     served.restart();
     assert!(served.lay(None)["laid"].is_object());
-    write(&served, "done", "");
     assert!(!served.stored("lists", &second).exists());
     assert!(!served.stored("files", &shared).exists());
+}
+
+/// **The folder is compared in a shorter time where the agent is unloading**,
+/// so the call's answer comes before the coordinator loop gives the gate up
+/// (section 13). Perturbation: give every call the same time.
+#[test]
+fn an_unload_shortens_the_comparison() {
+    let killed = |by| Answer::Killed {
+        id: ID.to_string(),
+        by,
+        stdout: Default::default(),
+        stderr: Default::default(),
+        wall_ms: 0,
+    };
+    let lower = weaver_floor_number("LOWER_BOUND_MS");
+    assert!(compare_time(&killed(By::Unload)).as_millis() * 2 < lower);
+    for by in [By::Clock, By::Cancel] {
+        assert_eq!(compare_time(&killed(by)), COMPARE);
+    }
+}
+
+/// A number the floor declares, which this crate does not link.
+fn weaver_floor_number(name: &str) -> u128 {
+    let wire = std::fs::read_to_string(concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/../weaver-types/src/wire.rs"
+    ))
+    .expect("the floor stands beside this crate");
+    wire.split_once(&format!("pub const {name}: u64 = "))
+        .and_then(|(_, rest)| rest.split_once(';'))
+        .and_then(|(number, _)| number.replace('_', "").parse().ok())
+        .expect("the floor declares it")
+}
+
+/// **An agent whose tool is taken away and given back finds every file as it
+/// was** (section 12). Meanwhile no shell-con stands, and the two save points
+/// taken name the list the run was loaded with, so `keep` names it for each.
+/// In between a load goes back to an earlier
+/// save point, so a shell-con tidies the store with the later one not laid.
+///
+/// Perturbation: tidy by the first line of `keep` alone, and the last lay
+/// answers `list_missing`.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_tool_taken_away_and_given_back_finds_every_file_as_it_was() {
+    let mut served = Served::stood();
+    let code = "import os\n\
+        os.makedirs('a/empty')\n\
+        open('a/f', 'w').write('one')\n\
+        os.utime('a/f', ns=(1, 1234567890123456789))\n\
+        os.symlink('f', 'a/link')\n";
+    let ran = served.ask(&run_line(code, 30_000));
+    assert_eq!(ran["result"]["exit"], 0, "{ran}");
+    let earlier = served.saved();
+    let ran = served.ask(&run_line(
+        "import os\nopen('b', 'wb').write(bytes(range(256)))\nos.chmod('b', 0o500)\n",
+        30_000,
+    ));
+    assert_eq!(ran["result"]["exit"], 0, "{ran}");
+    let work = served.scratch.layout.work.clone();
+    let before = entries(&work);
+    let held = served.saved();
+
+    let keep = format!("{earlier}\n{held}\n{held}\n{held}\n");
+    std::fs::write(served.scratch.keep(), keep).unwrap();
+    served.restart();
+    assert!(served.lay(Some(&earlier))["laid"].is_object());
+    served.restart();
+    let laid = served.lay(Some(&held));
+    assert_eq!(laid["laid"]["files"], 2, "{laid}");
+    assert_eq!(entries(&work), before);
+    // One folder has one text, so its times are the same too.
+    assert_eq!(served.saved(), held);
 }
 
 /// **A call and a save before the lay are refused `not_laid`, and a second lay

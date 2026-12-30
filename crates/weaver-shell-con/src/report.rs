@@ -1,4 +1,4 @@
-//! **The `files` line** (`weaver-shell-con-Spec` section 12, contract section
+//! **The `files` line** (`weaver-shell-con-Spec` section 13, contract section
 //! 3): what a call changed, sent before the answer line. It is for the trace
 //! and no model, so it has a room of its own and not the answer's.
 

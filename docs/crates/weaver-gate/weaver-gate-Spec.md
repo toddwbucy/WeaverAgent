@@ -505,10 +505,10 @@ to: axiom-floor-is-vocabulary-behavior-is-socket
 **The files are laid before the bind.** Where the raise carries shell-con's grant, this
 crate judges the raise's `files`, a SHA-256 or absent for an empty folder, anything else
 refusing `BoundaryUnverified`, and after the grant and descriptor 5 are judged and the
-shell's ruleset is built it has shell-con lay the folder (section 8.2). Only then does it
-bind, so nobody is admitted to an agent whose files are not there
-(`weaver-shell-con-amendment` section 5.1). A lay that fails refuses
-`BoundaryUnverified` with shell-con's word on standard error, with no listener bound.
+shell's ruleset is built it has shell-con lay the folder (section 8.2). Only then does
+it bind, so nobody is admitted to an agent whose files are not there
+(`weaver-shell-con-Spec` section 12.1). A lay that fails refuses `BoundaryUnverified`
+with shell-con's word on standard error, with no listener bound.
 
 **The bind takes the path as given and refuses what it finds in the way.**
 The socket is created with the close-on-exec flag in the creating call and
@@ -1479,43 +1479,43 @@ does four things in this order:
    signal.
 
 Each call is async-signal-safe and allocates nothing: the path and the domain's name are
-built before the fork, and none needs raw `libc`. So the child runs only
-this crate's own code until the move succeeds, and the command and everything it forks
-start in `tools/`, a new session or a double fork included. **No instant leaves a
-command outside while the gate may already have killed `tools/`**: the spawn returns
-only once the child has exec'd, the standard library reporting an exec or `pre_exec`
-failure through its own close-on-exec pipe, so the gate's supervision, and every kill
-it makes, begins after the move. **A gate that dies takes the shell with it at any
-moment**, by the parent-death signal (#997). The exec of busybox changes no domain, so
-the kernel leaves the signal armed. `a_shell_dies_with_its_gate` holds this. What the
-shell started itself has no such signal: the worker, which reads the gate's death, kills
-`tools/` whole (`weaver-admin-Spec` section 6.1). **A child whose move or whose change
-fails ends before its exec**, the spawn answering that failure, and the gate answers `Errored` with nothing run, never a
-containment failure: nothing reached `tools/`. The move needs write on
-`tools/cgroup.procs` and on the common ancestor's, `worker/cgroup.procs`, both among the
-three files the agent's account holds (`weaver-admin-Spec` section 6.1). The caller's timeout crossed the exchange,
-already validated against the declared maximum at the refusal layer, and it is
-the one kill clock. **Every end of an execution kills `tools/` whole**: the
-shell's exit, the clock, a cancel, an interrupt and the channel's closure each
-write `tools/cgroup.kill` and wait for `tools/` to empty, within the kill's
+built before the fork, and none needs raw `libc`. So the child runs only this crate's
+own code until the move succeeds, and the command and everything it forks start in
+`tools/`, a new session or a double fork included. **No instant leaves a command outside
+while the gate may already have killed `tools/`**: the spawn returns only once the child
+has exec'd, the standard library reporting an exec or `pre_exec` failure through its own
+close-on-exec pipe, so the gate's supervision, and every kill it makes, begins after the
+move. **A gate that dies takes the shell with it at any moment**, by the parent-death
+signal (#997). The exec of busybox changes no domain, so the kernel leaves the signal
+armed. `a_shell_dies_with_its_gate` holds this. What the shell started itself has no
+such signal: the worker, which reads the gate's death, kills `tools/` whole
+(`weaver-admin-Spec` section 6.1). **A child whose move or whose change fails ends
+before its exec**, the spawn answering that failure, and the gate answers `Errored` with
+nothing run, never a containment failure: nothing reached `tools/`. The move needs write
+on `tools/cgroup.procs` and on the common ancestor's, `worker/cgroup.procs`, both among
+the three files the agent's account holds (`weaver-admin-Spec` section 6.1). The
+caller's timeout crossed the exchange, already validated against the declared maximum at
+the refusal layer, and it is the one kill clock. **Every end of an execution kills
+`tools/` whole**: the shell's exit, the clock, a cancel, an interrupt and the channel's
+closure each write `tools/cgroup.kill` and wait for `tools/` to empty, within the kill's
 bound, then signal the shell's leader by its pid and reap it within the same bound,
 before the answer goes: the leader may have moved itself out of `tools/` (the agent's
 account can write `worker/cgroup.procs`), where the kill does not reach it, and an
 unbounded reap would hold this crate on it (Codex on #167). A leader not reaped within
 the bound is an execution not contained. A shell leaves descendants holding the pipes'
-write ends, and a kill that reached only the leader, or only its process
-group, would hold the answer open on a straggler's schedule, or leave a
-command that left its group running past its execution's end. **This crate
-never answers an execution it cannot contain**: a failed write of
-`tools/cgroup.kill`, or a `tools/` not empty within the bound, ends this crate
-with the execution unanswered, so the coordinator loop meets the gate's death and
-closes the execution itself, as `weaver-admin-Spec` section 6.1 says. **Nor does it wait
-past the containment bound to deliver the answer of a call that ran**: where the channel
-takes no answer by then, this crate writes one `bounded_nondelivery` line to standard
-error, naming the exchange and what was undelivered, and exits as failed. A call
-refused before its clock starts holds no such bound, and its answer waits for the
-channel. Once a shell-con call's clock has started, its answer holds the call's deadline,
-the clock and 40 seconds (section 8.2), even where nothing was sent to shell-con.
+write ends, and a kill that reached only the leader, or only its process group, would
+hold the answer open on a straggler's schedule, or leave a command that left its group
+running past its execution's end. **This crate never answers an execution it cannot
+contain**: a failed write of `tools/cgroup.kill`, or a `tools/` not empty within the
+bound, ends this crate with the execution unanswered, so the coordinator loop meets the
+gate's death and closes the execution itself, as `weaver-admin-Spec` section 6.1 says.
+**Nor does it wait past the containment bound to deliver the answer of a call that
+ran**: where the channel takes no answer by then, this crate writes one
+`bounded_nondelivery` line to standard error, naming the exchange and what was
+undelivered, and exits as failed. A call refused before its clock starts holds no such
+bound, and its answer waits for the channel. Once a shell-con call's clock has started,
+its answer holds the call's deadline, the clock and 40 seconds (section 8.2), even where
+nothing was sent to shell-con.
 
 **The shell starts in the uid's home with `HOME`, `PATH` and `TMPDIR` and no other variable.**
 This crate runs with the agent's environment, per `weaver-coordinator-Spec` section 2.2
@@ -1990,12 +1990,12 @@ bounded; the declared maximum is shell-con's to judge (`timeout_refused`).
 
 **The `files` line** (contract section 3) comes before a `result` and before a `killed`,
 once. This crate judges its shape as far as one member `files` whose object repeats the
-call's `id`, and its size: the line at most 61,024 bytes and the object at most 60,000 as
-the message carries it. It reads nothing else of it. The object's own text is sent to the
-coordinator loop as `ToolFiles` at the continue position, and the answer then closes the
-exchange. A `result` or a `killed` with no `files` line, a `refused` or an `errored` with
-one, a second one, another `id` and a line past its bound are each the loss, and no list is
-handed on for a call that is lost.
+call's `id`, and its size: the line at most 61,024 bytes and the object at most 60,000
+as the message carries it. It reads nothing else of it. The object's own text is sent to
+the coordinator loop as `ToolFiles` at the continue position, and the answer then closes
+the exchange. A `result` or a `killed` with no `files` line, a `refused` or an `errored`
+with one, a second one, another `id` and a line past its bound are each the loss, and no
+list is handed on for a call that is lost.
 
 **The answers carried** (contract section 3). shell-con's `result`, `refused`,
 `errored` and `killed` cross as the exchange's `Result`, `Refused`, `Errored` and
@@ -2046,13 +2046,12 @@ of the lay's words refuses it. At a save, `saved` crosses as `FilesSaved`'s `sav
 ending of either is the loss: a peer that is not shell-con's, an answer out of shape or
 past the bound, a `refused`, a word outside those, no answer in the wait, no socket.
 
-**The loss** (contract section 7). shell-con is lost when no socket stands for a dial or a
-connect is refused, when it closes the connection
-before its answer, sends a line past the answer bound, an object past its room or a
-line out of shape, or sends nothing
-until 30 seconds past the call's clock, or past the cancel where one was sent first
-(contract section 5). The request it held may still run, so this crate answers nothing
-until everything shell-con started is gone:
+**The loss** (contract section 7). shell-con is lost when no socket stands for a dial or
+a connect is refused, when it closes the connection before its answer, sends a line past
+the answer bound, an object past its room or a line out of shape, or sends nothing until
+30 seconds past the call's clock, or past the cancel where one was sent first (contract
+section 5). The request it held may still run, so this crate answers nothing until
+everything shell-con started is gone:
 
 1. It writes `cgroup.kill` of shell-con's whole cgroup, beneath the handle on that
    cgroup at descriptor 5 (section 2), which the worker hands it at its fork
@@ -2078,9 +2077,9 @@ they reach `tools/` (`weaver-admin-Spec` section 6.1).
 
 **The deadline holds by construction** (contract section 5): shell-con's own ending
 takes at most 25 of the 30 seconds, 15 to kill and empty and 10 to compare the folder,
-this crate's kill at a loss at most 10 more, so an answered call completes by the clock and
-40 seconds, the containment bound and the comparison's time, and a gate that cannot contain
-exits by it.
+this crate's kill at a loss at most 10 more, so an answered call completes by the clock
+and 40 seconds, the containment bound and the comparison's time, and a gate that cannot
+contain exits by it.
 
 **The watches** are plain tests against a stand-in shell-con: a listener the suite binds,
 which answers as each test scripts it, and a plain folder holding `cgroup.kill` and
@@ -2106,8 +2105,8 @@ so none needs a delegated scope. Each is confirmed by the removal named:
   raise or with no grant. It fails where one position is dropped.
 - **A save hears its channel close**, and fails where the wait ignores it.
 - **Each loss ends this crate with its last line**: at a call, at a lay and at a save,
-  through the binary, the answer comes first and `{"fault":"shell_con_lost"}` is the last
-  line of standard error. It fails where the exit or the line is dropped.
+  through the binary, the answer comes first and `{"fault":"shell_con_lost"}` is the
+  last line of standard error. It fails where the exit or the line is dropped.
 - **Each kind crosses as shell-con's own object**: the four kinds' text arrives
   byte for byte, their members' order kept. It fails where the object is re-encoded.
 - **An answer of the room passes and one byte more is a loss**, each kind, at 1,024,
@@ -2142,8 +2141,8 @@ so none needs a delegated scope. Each is confirmed by the removal named:
 - **The read hears the channel**: a stand-in streaming whitespace is cancelled and
   answers. It fails where the channel is read only while no byte of the answer has come.
 - **The connect is bounded**: a shell-con whose backlog is full is lost within the wait,
-  and fails where the connect blocks. A cancel, an unload or a flow failure heard while it
-  retries ends the call `Killed` by that cause with no partial, and fails where the
+  and fails where the connect blocks. A cancel, an unload or a flow failure heard while
+  it retries ends the call `Killed` by that cause with no partial, and fails where the
   retry does not read the channel.
 - **A raise with the grant and its cgroup at 5 installs the dial**: through the
   binary, against a stand-in that answers, the raise answers `GateReady` and a

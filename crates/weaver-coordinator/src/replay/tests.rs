@@ -1695,7 +1695,7 @@ fn the_interim_replay_sends_null_on_every_refeed_and_cut() {
 }
 
 /// **Holdings that carry a call's list of changed files replay as they did
-/// without it** (`weaver-shell-con-amendment` section 6): a `tool.files`
+/// without it** (`weaver-gate-shell-con-contract` section 3): a `tool.files`
 /// event of the turn is passed by. Perturbation: refuse a kind the walk does
 /// not read, and the pass abandons.
 #[test]

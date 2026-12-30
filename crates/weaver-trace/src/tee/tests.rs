@@ -59,7 +59,7 @@ fn an_admin_act_never_crosses_the_tee() {
 
 /// **A `tool.files` line never crosses the tee**, under the default election,
 /// under `all_kinds`, and under an election naming the kind
-/// (`weaver-shell-con-amendment` section 6). Perturbation: drop the kind check
+/// (`weaver-gate-shell-con-contract` section 3). Perturbation: drop the kind check
 /// from `distill` and the `all_kinds` case distills.
 #[test]
 fn a_calls_file_list_never_crosses_the_tee() {

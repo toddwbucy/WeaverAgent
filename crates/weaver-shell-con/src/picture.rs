@@ -1,5 +1,5 @@
 //! **The picture of the folder and what changed in it**
-//! (`weaver-shell-con-Spec` section 12): each entry's kind, mode, size and the
+//! (`weaver-shell-con-Spec` section 13): each entry's kind, mode, size and the
 //! SHA of a file's content or of a link's target. It is made at the lay from
 //! the list, and made anew after each call. A new time alone is no change.
 //!
@@ -21,9 +21,13 @@ use crate::walk::{self, Met, beneath, open_file, reading};
 
 /// **The comparison's time, its own**, after the kill and the emptying.
 pub const COMPARE: Duration = Duration::from_secs(10);
-/// Of it, what is kept for the walk once no more files are read, so that the
-/// names behind a file not reached are still seen.
-const WALK_LEFT: Duration = Duration::from_secs(2);
+/// **The same at an unload.** The coordinator loop waits 10 seconds for a call
+/// it interrupted (`weaver-types`' `LOWER_BOUND_MS`) and then closes the gate,
+/// and with no gate no save point is taken.
+pub const COMPARE_AT_UNLOAD: Duration = Duration::from_secs(3);
+/// The part of the time that is kept for the walk once no more files are read,
+/// so that the names behind a file not reached are still seen.
+const WALK_PART: u32 = 5;
 /// How often the caller is let in while the folder is compared.
 const BETWEEN: Duration = Duration::from_millis(10);
 
@@ -106,11 +110,11 @@ pub struct Clocks {
 }
 
 impl Clocks {
-    /// The comparison's own time, from now.
-    pub fn from_now() -> Clocks {
-        let walk = Instant::now() + COMPARE;
+    /// The comparison's own `time`, from now.
+    pub fn from_now(time: Duration) -> Clocks {
+        let walk = Instant::now() + time;
         Clocks {
-            read: walk - WALK_LEFT,
+            read: walk - time / WALK_PART,
             walk,
         }
     }

@@ -282,8 +282,8 @@ fn snapshot_of(list: &str) -> String {
     format!("<snapshot \"{list}\">")
 }
 
-/// **The files, then the member, then the event** (`weaver-shell-con-amendment`
-/// section 5.2), the member asked with the new list; and a second save point
+/// **The files, then the member, then the event** (`weaver-shell-con-Spec`
+/// section 12.2), the member asked with the new list; and a second save point
 /// with no call between asks no save. Perturbations: ask the member first;
 /// leave `files_dirty` set after a save.
 #[test]
@@ -310,23 +310,27 @@ fn a_save_point_saves_the_files_then_asks_the_member() {
 }
 
 /// **No save is asked where no call ran**, nor of an agent with no shell-con
-/// tool, whose list is carried on. Perturbations: ask on every save point; ask
-/// an ungranted run.
+/// tool, whose list is carried on by one save point after another.
+/// Perturbations: ask on every save point; ask an ungranted run; drop the list
+/// once it is named.
 #[test]
 fn no_save_is_asked_where_no_call_ran_or_none_is_granted() {
     for (granted, dirty) in [(true, false), (false, false), (false, true)] {
         let mut fixture = fixture(&[]);
         fixture.run().files_granted = granted;
         fixture.run().files_dirty = dirty;
-        let answer = fixture.save_point();
-        assert!(
-            matches!(
-                answer,
-                weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken { .. })
-            ),
-            "{answer:?}"
-        );
-        assert_eq!(fixture.marks(), [snapshot_of(LOADED)], "{granted} {dirty}");
+        for _ in 0..2 {
+            let answer = fixture.save_point();
+            assert!(
+                matches!(
+                    answer,
+                    weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken { .. })
+                ),
+                "{answer:?}"
+            );
+        }
+        let twice = [snapshot_of(LOADED), snapshot_of(LOADED)];
+        assert_eq!(fixture.marks(), twice, "{granted} {dirty}");
     }
 }
 

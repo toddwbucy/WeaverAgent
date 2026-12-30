@@ -377,8 +377,8 @@ shell-con's life, close-on-exec, and every later open is `openat` beneath one of
 
 **Every word refuses the load `BoundaryUnverified`, naming the word**
 (`weaver-admin-Spec` section 6, item 4). shell-con is part of the boundary the load
-stands, so no word is a new refusal case. Admin knows the eleven words; any other line is
-a line out of shape:
+stands, so no word is a new refusal case. Admin knows the eleven words; any other line
+is a line out of shape:
 
 | Word | What it means | Admin's refusal | What `admin.log` names |
 | --- | --- | --- | --- |
@@ -441,9 +441,9 @@ and exits 0. A `write_file` under way finishes or meets its clock first, since a
 is not cut part way (contract section 5).
 
 **The `files` line and the answer line are one write**, within 10 seconds. A
-`run_python`'s comparison follows the kill and the emptying, and `busy` is answered while
-it reads. `SIGTERM` is met after it. A request whose gate has gone is not compared, and
-its changes show in the next call's list.
+`run_python`'s comparison follows the kill and the emptying, and `busy` is answered
+while it reads. `SIGTERM` is met after it. A request whose gate has gone is not
+compared, and its changes show in the next call's list.
 
 **The lay and the save** (contract section 2.3, `src/files.rs`). The loop serves
 nothing else while either runs, and reads no cancel for either.
@@ -452,7 +452,10 @@ nothing else while either runs, and reads no cancel for either.
   answers `refused` `not_laid`, and a lay after one answers `refused` `already_laid`. A
   lay that failed leaves shell-con not laid, and the gate ends it.
 - **The lay** lays the list into `/run/work` (section 11), or nothing for `null`, writes
-  the facts file, answers `laid`, and then tidies the store by `keep`.
+  the facts file and answers `laid`. Between the lay and the facts file it tidies the
+  store by `keep`, within the lay's own time. No call waits for it, since a call that
+  did could pass the gate's wait, which ends the run. A tidying that did not finish
+  fails no lay.
 - **The save** saves `/run/work`, writes the facts file and answers `saved`. **No
   program runs meanwhile** (W-I3): this one thread starts every program, and no request
   ends before `request/` reads empty, or shell-con exits (section 6, step 5). A client
@@ -470,13 +473,13 @@ nothing else while either runs, and reads no cancel for either.
   making, writing, cutting and removing files, and reading and making folders, beneath
   the store; and making and writing a file beneath `/run/serve`. A request's domain
   grants nothing beneath either.
-- **The store has no path in shell-con's namespace.** Admin hands it over as descriptor
-  3, a detached copy of the folder. Landlock judges no `chmod`, `utime` or `stat`, and a
-  program runs as shell-con's account, so under a path a program could close the store
-  for every later load. It has no name to call the store by: `/proc` would name the held
-  descriptor, and the kernel refuses that to a process of a narrower Landlock domain.
-  The socket's folder has a path, and a `chmod` there costs that run alone, since admin
-  makes the folder anew at each load.
+- **The store has no path in shell-con's namespace, and must not get one.** Admin hands
+  it over as descriptor 3, a detached copy of the folder. Landlock judges no `chmod`,
+  `utime` or `stat`, and a program runs as shell-con's account, so under a path a
+  program could close the store for every later load. It has no name to call the store
+  by: `/proc` would name the held descriptor, and the kernel refuses that to a process
+  of a narrower Landlock domain. The socket's folder has a path, and a `chmod` there
+  costs that run alone, since admin makes the folder anew at each load.
 
 **The exit statuses**: 0 after `SIGTERM`, 1 where a request cannot be contained (R3: the
 kill not written, or the cgroup and the two mounts not empty within 15 seconds), 2 at a
@@ -517,9 +520,9 @@ sources for that.
      has this change for the gate's shell and writes it through `/proc`, which this
      child cannot open, so here `lsm_set_self_attr` takes it, with no allocation.
    - A step that fails writes one byte to the status pipe, `c` for the cgroup, `d` for
-     the SELinux domain and `l` for steps 2 to 9, and the spawn fails; shell-con answers `errored`
-     `cgroup_failed` or `layer_failed`, after killing `request/` as at every end. A
-     spawn that fails with no byte written is the exec's, and answers `errored`
+     the SELinux domain and `l` for steps 2 to 9, and the spawn fails; shell-con answers
+     `errored` `cgroup_failed` or `layer_failed`, after killing `request/` as at every
+     end. A spawn that fails with no byte written is the exec's, and answers `errored`
      `start_failed`.
    - **Step 2 writes no byte where the parent has gone.** `PR_SET_PDEATHSIG` cannot
      fail with a valid signal, and were it to, it writes `l`. A parent that is no longer
@@ -713,7 +716,7 @@ need the real namespace or the dropped credentials (steps 3, 4 and 8 of section 
 | A folder left `0000` or `0555` is emptied, and the next request is served | an instrument, and the live session: a request leaves a `0000` folder holding a file, and a `0555` one | the `fchmodat` dropped |
 | A failed exec answers `start_failed`, not success | an instrument with an interpreter path that exists and cannot be executed | step 6 closing every descriptor in place of marking them |
 | `write_file` is whole or not at all, follows no link, refuses its grammar | plain tests against a scratch folder | the rename replaced by a write in place; `RESOLVE_NO_SYMLINKS` dropped |
-| `folder_full` on `EDQUOT` | the live session (R3.9), on the test machine's project quota | - |
+| `folder_full` where the folder in memory is full | an instrument on a tmpfs of its own | `ENOSPC` answered `write_failed` |
 | A new shell-con over the same store lays every entry as it was | an instrument: lay, call, save, a new shell-con, lay, save, the same list | the lay not made |
 | Nothing is served before the lay, and one lay alone | an instrument | either refusal dropped, a failed lay counted |
 | `keep` says which lists outlive the tidying | instruments over shell-cons in turn | the tidying dropped, or made by an empty `keep` |
@@ -738,12 +741,28 @@ need the real namespace or the dropped credentials (steps 3, 4 and 8 of section 
 
 ## 11. The store
 
-The serve loop calls this (section 5). The hand-over of the store, the declaration's keys and
-admin's part are in `weaver-shell-con-amendment`, whose sections 4 and 5 this is the
-representation of.
+The serve loop calls this (section 5). Admin's part is in `weaver-admin-Spec` sections
+4, 6 and 9.
 
-**The list's text** (`src/list.rs`) is the amendment's section 4, settled where that
-leaves it open:
+**A list is the whole folder in text**, its lines sorted by path, and one folder has one
+text:
+
+```text
+# weaver files 1
+folder<TAB>-<TAB><mode><TAB>-<TAB><time><TAB><path>
+file<TAB><sha256><TAB><mode><TAB><bytes><TAB><time><TAB><path>
+link<TAB><target><TAB>-<TAB>-<TAB><time><TAB><path>
+```
+
+- A path is relative to the folder. In a path and in a link's target, `%` and every byte
+  that is not printable ASCII is written `%XX`. So a name that is not text has one
+  spelling too.
+- `<time>` is the last change in nanoseconds. It is kept because build tools compare
+  times.
+- **Not kept:** a FIFO, a socket and a device, which are counted as `skipped`, and
+  extended attributes. Two names of one file come back as two files.
+
+**Its text, letter for letter** (`src/list.rs`):
 
 - The first line is `# weaver files 1`. Each line ends in a newline, and the lines are
   sorted by the bytes of the written path, strictly rising, so a folder stands before
@@ -791,7 +810,13 @@ in the folder.
 
 **`tidy`** removes each list that is neither kept nor saved or laid since `open`, syncs
 `lists/`, then removes each content that no list left names. Where a list that stays
-does not read, parse or have its SHA, it removes nothing.
+does not read, parse or have its SHA, it removes nothing. Where no list goes it reads
+nothing, so what a save cut short left stays until a list goes or the store is full.
+Past its time it stops.
+
+**What a save costs** (measured on 2026-12-30, 100,000 files of 4 KB, btrfs, warm): 11.8
+s the first time, 1.5 s where 100 files changed and 1.4 s where none did. The floor is
+the reading of every file.
 
 **A failure** is one of `store_full`, `store_failed`, `list_missing`, `list_damaged`,
 `folder_full` and `time_out`, with a detail in printable ASCII of at most 300 bytes. The
@@ -805,38 +830,219 @@ deadline is read between entries and between the blocks of a file.
 | A save cut short leaves the earlier list whole | the test binary killed at each step of a save | the list written before the contents have their names |
 | A failed save leaves what was held | plain tests of each `store_full` and `time_out` | the taking back dropped |
 | A damaged list or content is not laid | a flipped byte in each | a SHA's check dropped |
+| A tidying reads nothing where no list goes, and stops at its time | a plain test | the early return dropped, the clock dropped |
 | Nothing is removed beside a damaged list | a plain test | the damaged list passed over |
 
 No instrument shows what a loss of power would: the syncs are held by review.
 
-## 12. The picture and the `files` line
+## 12. The files and the state
+
+State and files are saved together and come back together, or neither does (the
+operator's approval of 2026-12-29). This section says it across the parts of the agent.
+Each part's own document says its share.
+
+### 12.1 The exchanges
+
+On the gate's seam with shell-con, `lay` once, before any call, and `save`
+(`weaver-gate-shell-con-contract` section 2.3).
+
+On the coordinator loop's seam with the gate:
+
+- **The raise carries `files`**, the SHA of the list to lay, or `null` for an empty
+  folder, beside the grant of shell-con. The gate has the folder laid before it binds
+  its own socket, so nobody is admitted to an agent whose files are not there. A failure
+  is the raise's refusal, `BoundaryUnverified` with shell-con's word, and the load rolls
+  back.
+- **A seventh exchange, save the files**, opened by the coordinator loop with no call
+  open: from a raised gate, a draining one or a lowered one. A lowered gate's process
+  stands until its channel closes, so an unload that stopped can try again. It answers
+  `FilesSaved` with the list's SHA and its counts, or a refusal with the word.
+
+### 12.2 A save point
+
+The order, for `save-point` at rest and for the leave alike:
+
+1. The coordinator loop asks the gate to save the files. At a leave this follows the
+   lower. Where no call has run since the folder was laid or last saved, it does not
+   ask: the list it holds still stands.
+2. It asks the state member for its save point (`snapshot`), and the ask names the list,
+   `files`.
+3. The state member writes `files` into the save point's stamp, of the format's version
+   3. The stamp is under the save point's own SHA, the list is under the SHA the
+   stamp names, and each content is under the SHA the list names. So one SHA says all of
+   it. A save point of version 2 is still read, and names no files.
+4. The `save_point` event carries `files` too, and so does admin's line in the manifest.
+
+**The `load` event names the list that the load lays**, `files`, copied from what the
+state member answered at `restored`, and absent where there is none. It is written
+before the raise, so a load whose lay fails has named what it could not lay.
+
+**shell-con reads every file again at a save** (section 11). Time and size do not show
+every change in memory: a file changed through a memory map keeps both (measured on
+2026-12-29). A save cut short leaves contents that no list names, and never a list that
+names a content that is not there. **It holds the agent for as long as it takes.**
+
+**A run without a gate keeps the list it was loaded with.** An install and a series of
+installs change no file, so their save point names the same `files` as the one they
+began from.
+
+### 12.3 The time
+
+`FILES_BOUND_MS` is 120,000, the bound the state member's save point has. **The leave's
+bound is 270 seconds for an agent that elects a tool of shell-con's, and 150 for every
+other**, one function of the floor that admin and the coordinator loop both call. The
+whole of a forced unload is then 352 seconds, and 232 for every other. The wait for the
+raise's answer is longer by the same 120.
+
+**So whoever waits for a verb waits longer.** For such an agent `save-point`, `load` and
+`unload` may each take 120 seconds more than for another, and **`force-unload` at most
+352 seconds**. admin-con's 960 seconds for a verb hold all of them. Weaver Web's server
+waits for each of them too, with a bound of its own, and must raise it before the first
+such agent is made.
+
+### 12.4 When it fails
+
+| What fails | What happens |
+| --- | --- |
+| The save, at `save-point` | the verb refuses `SavePointNotTaken` naming `files` and the word. The state member is not asked. The agent goes on |
+| The save, at a graceful unload | the same refusal, and the unload stops there (`weaver-admin-Spec` section 3.0, S9). The operator tries again, or forces |
+| The save, at a forced unload | the unload goes on and takes no save point of either, and the record says so, as for the state alone |
+| The state member's save point, after the files' | as for an agent without files. The list stays in the store, and a later load that finds no save point naming it removes it |
+| The lay, at a load | the load refuses, naming the list. The operator names another save point |
+| shell-con dies during a run | the folder is gone. The gate ends what is left, answers the open call `shell_con_lost`, and exits. The run ends with no save point (below) |
+
+**On the last row:** an agent whose files are gone must not go on and save a state that
+remembers them. The gate learns of the death at the next call or the next save. A save
+that meets it fails, and the gate then exits in the same way.
+
+**It also differs from another death of the gate.** After one of those the run stands
+with no gate, and a later unload still takes a save point (`weaver-admin-Spec` section
+3.0, the table of deaths). Here the worker ends service, as it does where `tools/` will
+not empty, and the run unwinds to S8b. In a leave that is under way the leave turns
+forced and takes no save point.
+
+**The person sees why, by one word in each place: `shell_con_lost`.**
+
+| Where | What stands there |
+| --- | --- |
+| The trace, where a call was open | `tool.call.completed`, `errored`, its `detail` opening with `shell_con_lost` |
+| The trace, always | a `fault` of case `organ_death_observed`, whose account has `organ` `gate` and in `last_word` the gate's own last line, `{"fault":"shell_con_lost"}`. A turn in flight closes `Stopped` with the reason `fault`. No `unload` follows |
+| `save-point`, where the save met it | `SavePointNotTaken` naming `files` and `shell_con_lost` |
+| `unload`, where the save met it | the outcome of a forced leave, naming the same |
+| `show` | `InTransition` while a process of the run still stands, then `Unloaded` |
+| The next `load` | loads from the last save point, with its files, and says `no-clean-unload` |
+
+`show` keeps no reason, since an agent that is down has none to tell. So Weaver Web
+takes its words from the `fault`: the program that holds the agent's files ended, the
+run ended with it, and the next load goes back to the last save point.
+
+### 12.5 A store that fills
+
+**It is seen before the save that fails.** `show`'s facts of a loaded agent have
+`files`, as shell-con counted at the lay or at the last save, whichever came later:
+
+```json
+{"files":{"list":"<64 hex>","folder":7340032,"store":9663676416,"limit":17179869184,"room":7516192768}}
+```
+
+- `folder` is what the folder held then, `store` what the store holds, and `limit` is
+  `store-bytes`.
+- **`room` is what one more save may add**: the least of `limit` less `store`, and the
+  drive's free bytes less the 2 GiB that stay free. Every count is in bytes.
+- **Where `room` is less than `folder`, a save may fail**, since a program may have
+  rewritten every file.
+- `list` is `null` before the first save of an agent that began with none. An agent
+  without these tools has no `files`.
+- The person's way out is a larger `store-bytes`, or fewer files in the folder. Until
+  the write-behind's rule stands no save point goes, and the store only grows.
+
+### 12.6 After a crash
+
+**State and files go back together to the last turn that both have safely on the
+drive.** The files are on the drive at a save point alone. **So for an agent that elects
+a tool of shell-con's, or whose save point names a list, admin does not have the changes
+file landed** (`weaver-admin-Spec` section 4): both go back to the last save point. The
+turns since then stay on the trace, and `load` says `no-clean-unload`. Every other agent
+lands its changes. `weaver-shell-con-amendment` SHC-10 is to bring the files to the last
+turn too.
+
+**A save point that the operator names brings its files with it.** What lies in the
+folder now is dropped, as state's changes are.
+
+### 12.7 What leaves the store
+
+**Admin hands shell-con the lists to keep**: a file `keep` in the socket's folder,
+root's and read only, one SHA in each line. Admin writes it at each load from the
+manifest, after it has published what the state member's room still held, so a save
+point recovered there keeps its files. After the folder is laid, shell-con removes each
+list that `keep` does not name and each content that no list left names (section 11). It
+does so too before a save would answer `store_full`. **Every list saved in this run
+stays**, whatever `keep` says, since `keep` is older than it. Admin itself opens none of
+these files: they are what the agent's programs wrote. The rule for which save points
+stay is the write-behind's (`weaver-admin-Spec` section 4), and until it stands the
+manifest only grows, and the store with it, up to its limit.
+
+**A save point is then more than one file.** Whoever copies one to another machine
+copies its list and its contents too. A copy without them is found at the lay.
+
+### 12.8 The states
+
+| State | The folder | The store |
+| --- | --- | --- |
+| W0, not laid | empty | holds the lists of the save points |
+| W1, equal | as list L says | holds L whole |
+| W2, ahead | changed since L | holds L whole |
+| W3, saving | no program runs | L whole, and contents of the next list |
+| W4, gone | dropped with shell-con | holds L whole |
+
+| From | Event | Who causes it | To |
+| --- | --- | --- | --- |
+| W0 | `lay` of a list, or of none | the gate, at its raise | W1 |
+| W0 | the lay fails | the store | W4, the load refused |
+| W1, W2 | a call ends | the gate | W2, or W1 where no file changed |
+| W1, W2 | `save` | the gate, on the coordinator loop's word | W3 |
+| W3 | the list is synced and in place | shell-con | W1, on the new list |
+| W3 | the save fails | the store | W2, the store holds L |
+| any | shell-con, the agent or the machine dies | a crash | W4 |
+| W4 | the next load | admin | W0 |
+
+**The invariants:**
+
+- **W-I1.** No published save point names a list the store does not hold whole.
+- **W-I2.** No save point holds a state whose files are of another moment.
+- **W-I3.** No program runs while the folder is saved or laid.
+- **W-I4.** No dialer is admitted and no call runs before the folder is laid.
+- **W-I5.** No account but shell-con's opens a content of the store.
+
+## 13. The picture and the `files` line
 
 The contract's section 3 states what crosses. This is how it is made.
 
 **The walk** (`src/walk.rs`) is the store's (section 11), shared: every name beneath the
-folder's descriptor, with no link followed. The save makes a list of what it meets and the
-picture compares it.
+folder's descriptor, with no link followed. The save makes a list of what it meets and
+the picture compares it.
 
 **The picture** (`src/picture.rs`) holds each entry's kind, its mode (0 for a link), a
 file's size and the SHA-256 of a file's content or of a link's target. It holds no time.
 The lay makes it from the list's entries, so nothing is read for it. A lay of nothing
 leaves it empty.
 
-**After a program** every file is read again, since neither a time nor a size shows every
-change. The files the last comparison did not reach are read first: in one order alone the
-same files would be left out each time. Files are read until 8 of the 10 seconds are gone,
-and the walk goes on for the rest, so the names behind a file not reached are still seen.
-A file not reached keeps its old picture, is counted in `unread` and is owed to the next
-comparison. A path over 4,095 bytes is not descended and counts in `unread`. Where the
-walk itself does not end, a name not seen is not taken as removed, and the log says why.
+**After a program** every file is read again, since neither a time nor a size shows
+every change. The files the last comparison did not reach are read first: in one order
+alone the same files would be left out each time. Files are read until four fifths of
+the time are gone, 10 seconds or 3 at an unload, and the walk goes on for the rest, so
+the names behind a file not reached are still seen. A file not reached keeps its old
+picture, is counted in `unread` and is owed to the next comparison. A path over 4,095
+bytes is not descended and counts in `unread`. Where the walk itself does not end, a
+name not seen is not taken as removed, and the log says why.
 
 **After a write** only the written path and the folders on the way to it are looked at.
 
 **The line** (`src/report.rs`) is built to its own room of 60,000 bytes as the message
-carries it, a copy of `weaver-types`' `FILES_LINE_BOUND` that `tests/manifest.rs` holds it
-to. The entries go in the order of their written paths until the next one does not fit,
-and `count` and `digest` cover all of them. The two counts in the answer are part of the
-object that section 8 builds to its room, so a stream gives way to them.
+carries it, a copy of `weaver-types`' `FILES_LINE_BOUND` that `tests/manifest.rs` holds
+it to. The entries go in the order of their written paths until the next one does not
+fit, and `count` and `digest` cover all of them. The two counts in the answer are part
+of the object that section 8 builds to its room, so a stream gives way to them.
 
 **The time** of a comparison is the reading of every file. On 2026-12-30 a release build
 compared 100,000 files of 4 KB, held in memory, in 0.95 to 0.98 s.

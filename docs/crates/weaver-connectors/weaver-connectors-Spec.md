@@ -179,6 +179,6 @@ a word that a connector and the server speak.
    the service as a `taken`. Under `hold` with a full buffer an `unload` ends only then. An
    ask that comes in the wait is answered `not_started`.
 6. **An election may name every kind that the tee sends**: the trace's kinds less
-   `save_point`, `admin.act` and `tool.files`. A test reads them from the agent's source.
-   A trace filter rule may name `reply.ended`, and may not name `tool.files`, as the
-   agent's own reading of a rule takes it.
+   `save_point`, `admin.act` and `tool.files`. A test reads them from the agent's
+   source. A trace filter rule may name `reply.ended`, and may not name `tool.files`, as
+   the agent's own reading of a rule takes it.

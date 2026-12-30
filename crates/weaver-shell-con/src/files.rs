@@ -5,7 +5,7 @@
 use std::collections::BTreeSet;
 use std::io::{Read, Write};
 use std::os::fd::OwnedFd;
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use nix::errno::Errno;
 use nix::fcntl::{OFlag, openat, renameat};
@@ -13,7 +13,7 @@ use nix::sys::stat::{Mode, SFlag, fchmod, fstat};
 use nix::unistd::{UnlinkatFlags, unlinkat};
 
 use crate::list::Sha;
-use crate::picture::{Changes, Clocks, Picture};
+use crate::picture::{COMPARE, Changes, Clocks, Picture};
 use crate::start::log_line;
 use crate::store::{Failure, Laid, Saved, Store, Word};
 
@@ -78,15 +78,21 @@ impl Files {
         Ok(laid)
     }
 
-    /// What a program's call changed in `folder`, in the comparison's own
-    /// time.
-    pub fn compare(&mut self, folder: &OwnedFd, between: &mut dyn FnMut()) -> Changes {
-        self.picture.compare(folder, Clocks::from_now(), between)
+    /// What a program's call changed in `folder`, as far as `time` reaches.
+    pub fn compare(
+        &mut self,
+        folder: &OwnedFd,
+        time: Duration,
+        between: &mut dyn FnMut(),
+    ) -> Changes {
+        self.picture
+            .compare(folder, Clocks::from_now(time), between)
     }
 
     /// What a write of `path` changed in `folder`.
     pub fn compare_path(&mut self, folder: &OwnedFd, path: &str) -> Changes {
-        self.picture.compare_path(folder, path, Clocks::from_now())
+        self.picture
+            .compare_path(folder, path, Clocks::from_now(COMPARE))
     }
 
     /// Save `folder`. **A full store is answered only after the lists not kept
@@ -99,7 +105,9 @@ impl Files {
         log: &mut dyn Write,
     ) -> Result<Saved, Failure> {
         let mut saved = self.store.save(folder, deadline);
-        if matches!(&saved, Err(failure) if failure.word == Word::StoreFull) && self.tidy(log) {
+        if matches!(&saved, Err(failure) if failure.word == Word::StoreFull)
+            && self.tidy(true, deadline, log)
+        {
             saved = self.store.save(folder, deadline);
         }
         if let Ok(saved) = &saved {
@@ -109,12 +117,12 @@ impl Files {
     }
 
     /// Remove the lists `keep` does not name and this run has not used, and the
-    /// contents no list left names. Whether it was done; where not, the log
-    /// says why.
-    pub fn tidy(&mut self, log: &mut dyn Write) -> bool {
+    /// contents no list left names ([`Store::tidy`]). Whether it was done;
+    /// where not, the log says why.
+    pub fn tidy(&mut self, leftovers: bool, deadline: Instant, log: &mut dyn Write) -> bool {
         let done = parse_keep(&self.keep)
             .map_err(|why| format!("the tidying removed nothing: {why}"))
-            .and_then(|keep| self.store.tidy(&keep));
+            .and_then(|keep| self.store.tidy(&keep, leftovers, deadline));
         if let Err(why) = &done {
             log_line(log, &format!("weaver-shell-con: {why}"));
         }
