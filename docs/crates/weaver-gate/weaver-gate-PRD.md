@@ -505,6 +505,10 @@ loop code holding no separate process. The shell is external too (#172), and the
 turns on who forks it. Section 7 carries the reasoning. Until settled, admin's
 assumption stands and nothing builds against the separate-uid arm.
 
+**Specified, not yet built:** the operator approved on 2026-12-29 that this crate starts
+no shell. shell-con runs it under an account of its own (`weaver-shell-con-amendment`
+SHC-9). The cell closes with that part, since this crate then forks no process.
+
 **The refusal type.** This seam's refusal reuses `lifecycle-refusal` rather than
 taking a definition of its own, on the grounds the SPU charter states: the refusal has
 to reach admin inside the enter aggregate unchanged. Whether the case set grows to

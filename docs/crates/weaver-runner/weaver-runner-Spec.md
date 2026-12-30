@@ -23,6 +23,9 @@ checks and their words, the serve loop, how each request is carried out, and the
 instruments. Where the two seem to differ, the contract holds and this document is
 wrong.
 
+**Specified, not yet built:** `weaver-shell-con-amendment` changes this crate's name,
+its requests, its folder and its programs, part by part.
+
 ## 1. The crate
 
 **One library and one binary, `weaver-runner`.** The library holds every module and

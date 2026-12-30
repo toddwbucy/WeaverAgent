@@ -136,6 +136,10 @@ which dials it once for each call of `run_python` or `write_file`
 (`weaver-gate-runner-contract` section 1). The harness opens the execution exchange
 here as for the shell and never meets the runner.
 
+**Specified, not yet built:** `weaver-shell-con-amendment` adds a seventh exchange, save
+the files, a list of files inside an open execution, and the list to lay on the raise.
+It takes the shell out of the gate.
+
 **Raise the hook.** Opened by the harness, last in the enter fan-out, carrying the gate
 instruction admin supplied in the enter directive, and beside it the shell's grant where
 the declaration elects the shell (#29, `weaver-types-Spec` section 2), and the runner's

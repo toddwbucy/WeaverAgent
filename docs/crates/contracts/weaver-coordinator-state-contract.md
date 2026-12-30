@@ -416,6 +416,9 @@ drive** and compares its digest with the one it answered, on the operator's appr
 answered by nothing, as one that the custodian cannot honour is, so the harness meets a
 leg that did not come and the leave stops. The member says why on standard error.
 
+**Specified, not yet built:** the ask names the list of the agent's files, and the stamp
+holds it (`weaver-shell-con-amendment` SHC-5).
+
 **The `restored` ask answers what the load restored**, added 2026-10-02 on the Planner's
 ruling on #58's fourth review round, because the opener is one-way and a schema the
 member refuses would otherwise have no path to the enter. The harness sends it at every

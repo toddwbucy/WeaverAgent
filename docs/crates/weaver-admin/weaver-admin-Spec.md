@@ -3880,6 +3880,10 @@ answered `Left` included, an `unload` whose graceful leave turned forced before 
 `Left`, a rollback and a run end over an ended run (S0d) send no signal and take the
 kill alone.
 
+**Specified, not yet built:** `weaver-shell-con-amendment` renames the runner here, puts
+its folder in memory with a save at each save point (SHC-4 and SHC-5), and sets a limit
+on its memory (SHC-7).
+
 **The runtime directory is made by the start step, with its owner and mode stated**:
 `<coordination-root>/weaver-<agent>/`, `/run/weaver-<agent>/` by default, owned by the
 agent's account and the agent's own group, `weaver-<agent>`, mode `0750`, so the agent

@@ -44,6 +44,10 @@ hand to admin's start step (section 14). The shell the gate forks for each call
 gate's cancel. Nothing else. A new request arrives only by an amendment of this
 contract. A request to read a file is not here, and comes as its own amendment.
 
+**Specified, not yet built:** the runner becomes shell-con, and bash and Python are
+configs of it, on the operator's approval of 2026-12-29. `weaver-shell-con-amendment`
+names each clause here that changes, and which part changes it.
+
 ## 1. The channel
 
 **A Unix stream socket that the runner binds and the gate dials** (the planning seat's
@@ -741,8 +745,11 @@ sides.
   cgroups would bound a request's sum, which `RLIMIT_AS` and `RLIMIT_NPROC` do not
   (section 4). Electing it means enabling the controllers on a delegated subtree, which
   meets the shell's own `pids` question (`weaver-gate-Spec` section 8.1).
+  **Answered** by `weaver-shell-con-amendment` SHC-7, which is not yet built.
 - **The folder across loads.** Kept until the operator clears it, or emptied at each
   load.
+  **Answered** by `weaver-shell-con-amendment` SHC-4 and SHC-5, which are not yet built:
+  it lives in memory, is saved with each save point, and comes back with it.
 
 ## 11. State table
 

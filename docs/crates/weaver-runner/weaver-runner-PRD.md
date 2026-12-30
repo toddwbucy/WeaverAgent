@@ -25,6 +25,10 @@ and `write_file`. Every fact of its seam is `weaver-gate-runner-contract`'s, and
 charter states what the crate is accountable for beside that contract, not the
 seam again.
 
+**Specified, not yet built:** on the operator's approval of 2026-12-29 this crate
+becomes shell-con, the one program through which the model works on the machine and its
+files. `weaver-shell-con-amendment`, beside this charter, says how.
+
 ## 2. What this crate owns
 
 - **One process for each loaded agent that elects it**, `weaver-runner`, which admin's
@@ -104,6 +108,8 @@ twins:
 - **The folder across loads**: kept until the operator clears it, or emptied at each
   load.
 
+`weaver-shell-con-amendment` answers both, and neither answer is built yet.
+
 ## 9. Edits owed
 
 None outside this act. `weaver-gate-runner-contract` section 14 names every document
@@ -112,3 +118,4 @@ the runner changes, and R2 (#862) landed them.
 ## 10. Children
 
 `weaver-runner-Spec`, beside this charter.
+`weaver-shell-con-amendment`, beside it.
