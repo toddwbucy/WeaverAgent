@@ -597,6 +597,7 @@ pub struct Elections {
     pub library_path: Option<String>,
     pub turn_context: TurnContext,
     pub schema: Option<SchemaIdentity>,
+    pub runner: Option<ShellConIdentity>,
     pub shell_con: Option<ShellConIdentity>,
 }
 
@@ -1432,7 +1433,9 @@ that interpreter's tree's manifest, both copied from the grant admin authored
 (`weaver-gate-shell-con-contract` section 9) and read from no deployment, and named in
 the record's snake_case. A path is not a binary's digest, so neither joins `stack`. It
 rides the `Elections` payload by section 3's growth by addition, and a record older
-than the approval lacks it, which reads as the fact being unrecoverable. Watched to
+than the approval lacks it, which reads as the fact being unrecoverable. A record of
+the time when shell-con had its earlier name carries the same two facts as `runner`:
+that member stays in the listing and no build writes it. Watched to
 fail when the member is written without a grant, written null without one, or carries
 a value other than the grant's.
 

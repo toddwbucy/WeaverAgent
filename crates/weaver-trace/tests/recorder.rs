@@ -139,6 +139,7 @@ fn elections() -> Payload {
         composer: weaver_trace::LoopIdentity::compiled("test"),
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
+        runner: None,
         shell_con: None,
         changes: None,
     }))
@@ -1521,6 +1522,7 @@ fn the_load_carries_the_tee_election() {
             composer: weaver_trace::LoopIdentity::compiled("test"),
             schema: None,
             turn_context: weaver_trace::TurnContext::Continuous,
+            runner: None,
             shell_con: None,
             changes: None,
         }))),
@@ -1578,6 +1580,7 @@ fn a_declined_surprisal_election_is_written_down() {
             composer: weaver_trace::LoopIdentity::compiled("test"),
             schema: None,
             turn_context: weaver_trace::TurnContext::Continuous,
+            runner: None,
             shell_con: None,
             changes: None,
         }))),
@@ -2088,6 +2091,7 @@ fn the_load_names_its_loop_and_its_member() {
         ),
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
+        runner: None,
         shell_con: None,
         changes: None,
     })
@@ -2136,6 +2140,7 @@ fn the_load_names_its_loop_and_its_member() {
         composer: weaver_trace::LoopIdentity::compiled("worker"),
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
+        runner: None,
         shell_con: None,
         changes: None,
     })
@@ -2204,6 +2209,7 @@ fn the_load_names_the_shell_con_where_granted() {
         composer: weaver_trace::LoopIdentity::compiled("worker"),
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
+        runner: None,
         shell_con,
         changes: None,
     };
@@ -2221,6 +2227,54 @@ fn the_load_names_the_shell_con_where_granted() {
         absent.get("shell_con").is_none(),
         "no grant writes no member: {absent}"
     );
+}
+
+/// **A `load` of an earlier time stays readable** (`weaver-trace-Spec` section
+/// 3): `runner` is the member shell-con's identity was written under, which
+/// the shape keeps and no build writes. The line is one the earlier build
+/// wrote. The tee reads it, and the shape holds each of its members.
+/// Perturbation: skip `runner` in serialization and the shape writes a line
+/// without it.
+#[test]
+fn a_load_that_names_runner_still_reads() {
+    let earlier = concat!(
+        r#"{"session":"s-1","run":"r-1","sequence":"0","kind":"load","#,
+        r#""subsystem":"coordinator","wall_ms":1754400000000,"#,
+        r#""monotonic_ns":"9007199254740993","payload":{"residual_readout":false,"#,
+        r#""surprisal":false,"state_member":false,"state_store":{"engine":""},"#,
+        r#""declaration":"","composer":{"binary":"test"},"#,
+        r#""tee":{"all_kinds":true,"keys":[],"carried":[]},"stack":{},"cause":{"uid":0},"#,
+        r#""turn_context":"continuous","runner":{"interpreter":"/nonexistent/python3","#,
+        r#""tree_sha256":"cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd"}}}"#
+    );
+    let frame = weaver_trace::distill(
+        earlier,
+        &weaver_trace::Election {
+            all_kinds: false,
+            keys: vec![weaver_trace::ElectedKind {
+                kind: "load".into(),
+                paths: vec!["runner.interpreter".into()],
+            }],
+            carried: Vec::new(),
+        },
+    )
+    .expect("an elected kind distills");
+    assert!(frame.contains("/nonexistent/python3"), "{frame}");
+
+    let (mut r, path) = recorder();
+    let Payload::Elections(mut load) = elections() else {
+        panic!("the fixture is a load");
+    };
+    load.runner = Some(weaver_trace::ShellConIdentity {
+        interpreter: "/nonexistent/python3".into(),
+        tree_sha256: "cd".repeat(32),
+    });
+    r.submit(event(Kind::Load, None, Some(Payload::Elections(load))))
+        .unwrap();
+    r.drain().unwrap();
+    let mut out = String::new();
+    File::open(&path).unwrap().read_to_string(&mut out).unwrap();
+    assert_eq!(out.trim_end(), earlier);
 }
 
 /// **The `load` event names every laid loop**, per `weaver-trace-Spec`
@@ -2265,6 +2319,7 @@ fn the_load_names_every_laid_loop() {
         ),
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
+        runner: None,
         shell_con: None,
         changes: None,
     })

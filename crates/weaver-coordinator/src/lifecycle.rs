@@ -3504,6 +3504,7 @@ impl Coordinator {
             // (`weaver-trace-Spec` section 3, on the operator's approval of
             // 2026-12-21): present only where the enter carries the grant,
             // copied from what admin authored and read from no deployment.
+            runner: None,
             shell_con: shell_con_identity(&payload.binding),
         };
         // **Every serving enter where the member stands asks `restored`

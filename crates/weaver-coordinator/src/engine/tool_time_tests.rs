@@ -353,6 +353,7 @@ fn loaded_record() -> crate::record::Record {
                 composer: weaver_trace::LoopIdentity::compiled("test"),
                 schema: None,
                 turn_context: weaver_trace::TurnContext::Continuous,
+                runner: None,
                 shell_con: None,
                 changes: None,
             }))),
