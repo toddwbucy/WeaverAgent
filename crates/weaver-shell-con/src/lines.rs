@@ -1,14 +1,24 @@
 //! **The lines** (`weaver-shell-con-Spec` section 8, contract sections 2, 3 and
 //! 5): the request line's parse and its judgments in order, the cancel line,
 //! and the answer line, written compactly as UTF-8 with no character escaped
-//! but those JSON requires.
+//! but those JSON requires, and built to its room ([`crate::fit`]).
 
-use std::collections::HashSet;
+use std::collections::{HashSet, VecDeque};
 
 use serde_json::Value;
 
+use crate::fit::{self, Kept, Kind, Line};
 use crate::vector::Vector;
 
+/// **The request line's bound**, its newline excluded (contract section 4):
+/// one message of the gate's channel, 65,536 bytes, in which the whole call
+/// reaches the gate, and 1 KiB for this seam's own members.
+pub const REQUEST_BOUND: usize = 66_560;
+/// The two tools shell-con has a config of, by the names the model calls.
+const RUN_PYTHON: &str = "run_python";
+const WRITE_FILE: &str = "write_file";
+/// The most characters of a stray argument's name a refusal quotes.
+const QUOTED_NAME: usize = 64;
 /// The path grammar's bounds (contract section 2.2).
 pub const PATH_MAX_BYTES: usize = 1_024;
 pub const PATH_MAX_COMPONENTS: usize = 16;
@@ -47,9 +57,9 @@ pub enum Refusal {
     RequestLate,
     RequestTooLarge,
     TimeoutRefused,
-    CodeTooLarge,
+    ToolUnknown,
+    ArgumentsRefused,
     PathRefused,
-    FileTooLarge,
     FolderFull,
     Busy,
     Stopping,
@@ -62,9 +72,9 @@ impl Refusal {
             Refusal::RequestLate => "request_late",
             Refusal::RequestTooLarge => "request_too_large",
             Refusal::TimeoutRefused => "timeout_refused",
-            Refusal::CodeTooLarge => "code_too_large",
+            Refusal::ToolUnknown => "tool_unknown",
+            Refusal::ArgumentsRefused => "arguments_refused",
             Refusal::PathRefused => "path_refused",
-            Refusal::FileTooLarge => "file_too_large",
             Refusal::FolderFull => "folder_full",
             Refusal::Busy => "busy",
             Refusal::Stopping => "stopping",
@@ -110,22 +120,49 @@ impl By {
     }
 }
 
-/// One captured stream: its kept bytes and the count of the rest.
+/// What a drain keeps of one pipe, up to a bound, counting the rest.
+pub trait Capture {
+    /// Keep of `bytes` what the bound leaves to be kept, and count the rest
+    /// as dropped.
+    fn take(&mut self, bytes: &[u8], bound: u64);
+}
+
+/// **Stdout's capture: the first bytes it wrote.**
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Capture {
+pub struct Head {
     pub kept: Vec<u8>,
     pub dropped: u64,
 }
 
-impl Capture {
-    /// Keep `bytes` up to `bound` in all, and count the rest as dropped.
-    pub fn take(&mut self, bytes: &[u8], bound: u64) {
+impl Capture for Head {
+    fn take(&mut self, bytes: &[u8], bound: u64) {
         let room = usize::try_from(bound)
             .unwrap_or(usize::MAX)
             .saturating_sub(self.kept.len());
         let kept = bytes.len().min(room);
         self.kept.extend_from_slice(&bytes[..kept]);
         self.dropped += (bytes.len() - kept) as u64;
+    }
+}
+
+/// **Stderr's capture: the last bytes it wrote**, since an error's last line
+/// is the one that matters. A ring, so a read moves only the bytes it brings
+/// and the ones they push out, and never holds more than the bound.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct Tail {
+    pub kept: VecDeque<u8>,
+    pub dropped: u64,
+}
+
+impl Capture for Tail {
+    fn take(&mut self, bytes: &[u8], bound: u64) {
+        let bound = usize::try_from(bound).unwrap_or(usize::MAX);
+        let skipped = bytes.len().saturating_sub(bound);
+        let new = &bytes[skipped..];
+        let pushed = (self.kept.len() + new.len()).saturating_sub(bound);
+        self.kept.drain(..pushed);
+        self.kept.extend(new);
+        self.dropped += (skipped + pushed) as u64;
     }
 }
 
@@ -142,8 +179,8 @@ pub enum Answer {
     Ran {
         id: String,
         ended: Ended,
-        stdout: Capture,
-        stderr: Capture,
+        stdout: Head,
+        stderr: Tail,
         wall_ms: u64,
     },
     Wrote {
@@ -165,8 +202,8 @@ pub enum Answer {
     Killed {
         id: String,
         by: By,
-        stdout: Capture,
-        stderr: Capture,
+        stdout: Head,
+        stderr: Tail,
         wall_ms: u64,
     },
 }
@@ -188,16 +225,17 @@ impl Answer {
         }
     }
 
-    /// **The answer line**, compact UTF-8 ending in one newline. `serde_json`
-    /// escapes the quote, the backslash and the control characters and writes
-    /// every other character as its own bytes (section 8), so a plain stream
-    /// crosses in at most twice its kept bytes.
-    pub fn line(&self) -> Vec<u8> {
-        let string = |text: &str| Value::String(text.to_owned()).to_string();
-        let id = |id: Option<&str>| id.map_or_else(|| "null".to_owned(), string);
-        let mut out = match self {
+    /// **The answer line**, compact UTF-8 ending in one newline, **built to
+    /// its room under `answer_bytes`** and never built and then cut.
+    /// `serde_json` escapes the quote, the backslash and the control
+    /// characters and writes every other character as its own bytes (section
+    /// 8). A result's or a kill's streams are cut to what the object's other
+    /// members leave them, and another answer's one long text is shortened.
+    /// `None` where no cut fits, which no bound of the range comes to.
+    pub fn line(&self, answer_bytes: u64) -> Option<Line> {
+        match self {
             Answer::Ran {
-                id: request,
+                id,
                 ended,
                 stdout,
                 stderr,
@@ -207,85 +245,275 @@ impl Answer {
                     Ended::Exit(code) => format!("\"exit\":{code}"),
                     Ended::Signal(signal) => format!("\"signal\":{signal}"),
                 };
-                format!(
-                    "{{\"result\":{{\"id\":{},{end},{},{},\"stdout_dropped\":{},\"stderr_dropped\":{},\"wall_ms\":{wall_ms}}}}}",
-                    string(request),
-                    stream("stdout", stdout),
-                    stream("stderr", stderr),
-                    stdout.dropped,
-                    stderr.dropped,
-                )
+                let lead = format!("\"id\":{},{end}", string(id));
+                streamed(Kind::Result, &lead, stdout, stderr, *wall_ms, answer_bytes)
             }
-            Answer::Wrote {
-                id: request,
-                path,
-                bytes,
-                sha256,
-            } => format!(
-                "{{\"result\":{{\"id\":{},\"path\":{},\"bytes\":{bytes},\"sha256\":{}}}}}",
-                string(request),
-                string(path),
-                string(sha256),
-            ),
-            Answer::Refused {
-                id: request,
-                word,
-                detail,
-            } => format!(
-                "{{\"refused\":{{\"id\":{},\"word\":{},\"detail\":{}}}}}",
-                id(request.as_deref()),
-                string(word.word()),
-                string(&bounded_detail(detail)),
-            ),
-            Answer::Errored {
-                id: request,
-                word,
-                detail,
-            } => format!(
-                "{{\"errored\":{{\"id\":{},\"word\":{},\"detail\":{}}}}}",
-                string(request),
-                string(word.word()),
-                string(&bounded_detail(detail)),
-            ),
             Answer::Killed {
-                id: request,
+                id,
                 by,
                 stdout,
                 stderr,
                 wall_ms,
-            } => format!(
-                "{{\"killed\":{{\"id\":{},\"by\":{},{},{},\"stdout_dropped\":{},\"stderr_dropped\":{},\"wall_ms\":{wall_ms}}}}}",
-                string(request),
-                string(by.word()),
-                stream("stdout", stdout),
-                stream("stderr", stderr),
-                stdout.dropped,
-                stderr.dropped,
+            } => {
+                let lead = format!("\"id\":{},\"by\":{}", string(id), string(by.word()));
+                streamed(Kind::Killed, &lead, stdout, stderr, *wall_ms, answer_bytes)
+            }
+            Answer::Wrote {
+                id,
+                path,
+                bytes,
+                sha256,
+            } => {
+                // The path's end is kept, the file's own name.
+                shortened(Kind::Result, path, true, answer_bytes, |part, gone| {
+                    let count = count("path_dropped", gone);
+                    format!(
+                        "{{\"id\":{},\"path\":{}{count},\"bytes\":{bytes},\"sha256\":{}}}",
+                        string(id),
+                        string(part),
+                        string(sha256),
+                    )
+                })
+            }
+            Answer::Refused { id, word, detail } => {
+                let id = id.as_deref().map_or_else(|| "null".to_owned(), string);
+                said(Kind::Refused, &id, word.word(), detail, answer_bytes)
+            }
+            Answer::Errored { id, word, detail } => said(
+                Kind::Errored,
+                &string(id),
+                word.word(),
+                detail,
+                answer_bytes,
             ),
         }
-        .into_bytes();
-        out.push(b'\n');
-        out
     }
 }
 
-/// **A captured stream as it crosses** (contract section 3): the plain
-/// member where its kept bytes are valid UTF-8 with no control character but
-/// tab, line feed and carriage return, else the `_base64` member, never both.
-fn stream(name: &str, capture: &Capture) -> String {
-    match std::str::from_utf8(&capture.kept) {
-        Ok(text)
-            if text
-                .chars()
-                .all(|c| !c.is_control() || matches!(c, '\t' | '\n' | '\r')) =>
-        {
-            format!("\"{name}\":{}", Value::String(text.to_owned()))
-        }
-        _ => format!(
-            "\"{name}_base64\":\"{}\"",
-            crate::base64::encode(&capture.kept)
-        ),
+/// `text` as one JSON string.
+fn string(text: &str) -> String {
+    Value::String(text.to_owned()).to_string()
+}
+
+/// The member that counts a shortened text's bytes gone, where any are.
+fn count(member: &str, gone: Option<usize>) -> String {
+    gone.map_or_else(String::new, |gone| format!(",\"{member}\":{gone}"))
+}
+
+/// A `refused` or an `errored`, its `detail`'s start kept, where a sentence
+/// says what failed. `id` is rendered.
+fn said(kind: Kind, id: &str, word: &str, detail: &str, answer_bytes: u64) -> Option<Line> {
+    let detail = bounded_detail(detail);
+    shortened(kind, &detail, false, answer_bytes, |part, gone| {
+        let count = count("detail_dropped", gone);
+        format!(
+            "{{\"id\":{id},\"word\":{},\"detail\":{}{count}}}",
+            string(word),
+            string(part),
+        )
+    })
+}
+
+/// **An answer with one long text**, `text` whole where its object fits, and
+/// otherwise cut on a whole character to what the other members leave it,
+/// its end kept where `end`, the bytes gone counted by `object`. The count is
+/// costed at the digits of the whole text's length, which no cut passes.
+fn shortened(
+    kind: Kind,
+    text: &str,
+    end: bool,
+    answer_bytes: u64,
+    object: impl Fn(&str, Option<usize>) -> String,
+) -> Option<Line> {
+    if let Some(whole) = Line::judged(kind, &object(text, None), answer_bytes) {
+        return Some(whole);
     }
+    let left = kind
+        .room(answer_bytes)
+        .checked_sub(fit::rendered(&object("", Some(text.len()))))?;
+    let unit = |c: char| (fit::cost_twice(c), c.len_utf8());
+    let part = if end {
+        let kept = fit::keep(text.chars().rev().map(unit), left);
+        &text[text.len() - kept.size..]
+    } else {
+        &text[..fit::keep(text.chars().map(unit), left).size]
+    };
+    let cut = object(part, Some(text.len() - part.len()));
+    Line::judged(kind, &cut, answer_bytes)
+}
+
+/// Whether a captured stream crosses as text (contract section 3): no control
+/// character but tab, line feed and carriage return.
+fn is_text(text: &str) -> bool {
+    text.chars()
+        .all(|c| !c.is_control() || matches!(c, '\t' | '\n' | '\r'))
+}
+
+/// One stream as an answer carries it.
+struct Stream<'a> {
+    name: &'static str,
+    /// The bytes it may hand on.
+    bytes: &'a [u8],
+    /// The same as text, where it crosses as the plain member.
+    text: Option<&'a str>,
+    /// The bytes of the program's output that are not among them.
+    dropped: u64,
+    /// Whether a cut keeps the end: stderr's.
+    end: bool,
+}
+
+impl<'a> Stream<'a> {
+    /// **Judged plain or `_base64` on the bytes the drain kept.** Where it
+    /// dropped some, its edge may stand inside a character: at most 3 bytes
+    /// of that character are dropped here, and only where that makes the rest
+    /// text. They count as dropped.
+    fn judged(name: &'static str, kept: &'a [u8], dropped: u64, end: bool) -> Self {
+        let whole = if dropped == 0 {
+            kept
+        } else if end {
+            let tail = kept.iter().take(3).take_while(|b| **b & 0xc0 == 0x80);
+            &kept[tail.count()..]
+        } else {
+            match std::str::from_utf8(kept) {
+                // No length: the bytes end inside a character.
+                Err(error) if error.error_len().is_none() => &kept[..error.valid_up_to()],
+                _ => kept,
+            }
+        };
+        match std::str::from_utf8(whole).ok().filter(|text| is_text(text)) {
+            Some(text) => Stream {
+                name,
+                bytes: whole,
+                text: Some(text),
+                dropped: dropped + (kept.len() - whole.len()) as u64,
+                end,
+            },
+            None => Stream {
+                name,
+                bytes: kept,
+                text: None,
+                dropped,
+                end,
+            },
+        }
+    }
+
+    /// The member holding `size` of its bytes: the first, or for stderr the
+    /// last.
+    fn member(&self, size: usize) -> String {
+        let from = if self.end { self.bytes.len() - size } else { 0 };
+        match self.text {
+            Some(text) => format!("\"{}\":{}", self.name, string(&text[from..from + size])),
+            None => format!(
+                "\"{}_base64\":\"{}\"",
+                self.name,
+                crate::base64::encode(&self.bytes[from..from + size])
+            ),
+        }
+    }
+
+    /// The program's bytes an answer that keeps `size` of these does not
+    /// carry.
+    fn dropped_at(&self, size: usize) -> u64 {
+        self.dropped
+            .saturating_add((self.bytes.len() - size) as u64)
+    }
+
+    /// **What `room` bytes of the message keep of the stream.** A text is cut
+    /// on a character, each costing what it takes escaped inside the object
+    /// and again inside the message. A `_base64` stream is cut on a group of
+    /// 3 of its own bytes, four characters no escape touches, counted from
+    /// the end that is kept, so what is kept decodes alone.
+    fn kept(&self, room: usize) -> Option<Kept> {
+        let unit = |c: char| (fit::cost_twice(c), c.len_utf8());
+        let group = |group: &[u8]| (4, group.len());
+        match self.text {
+            Some(text) if self.end => self.most(text.chars().rev().map(unit), room),
+            Some(text) => self.most(text.chars().map(unit), room),
+            None if self.end => self.most(self.bytes.rchunks(3).map(group), room),
+            None => self.most(self.bytes.chunks(3).map(group), room),
+        }
+    }
+
+    /// **The most whole units, from the first, that fit `room`**: the whole
+    /// stream where it fits, and otherwise the longest cut whose units and
+    /// whose count's added digits together cost at most `room`.
+    ///
+    /// Every cut is judged, and the longest that fits is kept: keeping one
+    /// more unit can shorten the count, so a cut may fit where a shorter one
+    /// does not. The walk ends at the first unit that passes `room` by the
+    /// units alone, so it reads at most `room` units of cost. `None` where
+    /// not even the empty cut fits.
+    fn most(&self, units: impl Iterator<Item = (usize, usize)>, room: usize) -> Option<Kept> {
+        let mut longest = None;
+        let (mut cost, mut size) = (0, 0);
+        for (unit_cost, unit_size) in units {
+            // Short of this unit, the stream is cut at `size`.
+            let charged = cost + digits(self.dropped_at(size)) - digits(self.dropped);
+            if charged <= room {
+                longest = Some(Kept {
+                    size,
+                    cost: charged,
+                    whole: false,
+                });
+            }
+            cost += unit_cost;
+            size += unit_size;
+            if cost > room {
+                return longest;
+            }
+        }
+        Some(Kept {
+            size,
+            cost,
+            whole: true,
+        })
+    }
+}
+
+/// The decimal digits of `count`, as JSON writes it.
+fn digits(count: u64) -> usize {
+    count.checked_ilog10().map_or(1, |log| log as usize + 1)
+}
+
+/// **A `result` or a `killed` with its two streams** (`weaver-shell-con-Spec`
+/// section 8): the object with both streams empty and both counts as the
+/// drain left them is costed first. Of what is left each stream is sure of
+/// half, and takes what the other does not use. A stream that is cut pays
+/// from its own share for the digits its count gains, and its cut bytes are
+/// added to that count, so kept and dropped together are what the program
+/// wrote.
+fn streamed(
+    kind: Kind,
+    lead: &str,
+    stdout: &Head,
+    stderr: &Tail,
+    wall_ms: u64,
+    answer_bytes: u64,
+) -> Option<Line> {
+    let (first, second) = stderr.kept.as_slices();
+    let joined = [first, second].concat();
+    let out = Stream::judged("stdout", &stdout.kept, stdout.dropped, false);
+    let err = Stream::judged("stderr", &joined, stderr.dropped, true);
+    let object = |head: usize, tail: usize, out_dropped: u64, err_dropped: u64| {
+        format!(
+            "{{{lead},{},{},\"stdout_dropped\":{out_dropped},\"stderr_dropped\":{err_dropped},\"wall_ms\":{wall_ms}}}",
+            out.member(head),
+            err.member(tail),
+        )
+    };
+    let frame = fit::rendered(&object(0, 0, out.dropped, err.dropped));
+    let left = kind.room(answer_bytes).checked_sub(frame)?;
+    let alone = err.kept(left)?;
+    let head = out.kept(fit::head_room(left, &alone))?;
+    let tail = err.kept(left - head.cost)?;
+    let built = object(
+        head.size,
+        tail.size,
+        out.dropped_at(head.size),
+        err.dropped_at(tail.size),
+    );
+    Line::judged(kind, &built, answer_bytes)
 }
 
 /// `detail` held to its bound: printable ASCII and space alone, at most 1024
@@ -328,10 +556,12 @@ pub fn path_in_grammar(path: &str) -> bool {
 }
 
 /// **Parse and judge one request line** (section 8), its newline excluded,
-/// in this order: the shape (`request_malformed`, with the `id` where it
-/// reads), then `timeout_refused`, `code_too_large`, and for a write
-/// `path_refused` and `file_too_large`. The line's bound is judged at the
-/// read, before this (`request_too_large`).
+/// in this order: the line's shape, one object with the one member `call`
+/// holding `id`, `tool`, `arguments` and `timeout_ms`, each once
+/// (`request_malformed`, with the `id` where it reads); then `tool_unknown`,
+/// `timeout_refused`, the arguments by the tool's own members
+/// (`arguments_refused`), and for a write `path_refused`. The line's bound is
+/// judged at the read, before this (`request_too_large`).
 pub fn parse_request(line: &[u8], vector: &Vector) -> Result<Request, Answer> {
     let malformed =
         |id: Option<&str>, detail: &str| Answer::refused(id, Refusal::RequestMalformed, detail);
@@ -345,25 +575,14 @@ pub fn parse_request(line: &[u8], vector: &Vector) -> Result<Request, Answer> {
     {
         return Err(malformed(None, "the line names a key twice"));
     }
-    let Value::Object(outer) = value else {
+    let Value::Object(mut outer) = value else {
         return Err(malformed(None, "the line is not an object"));
     };
-    if outer.len() != 1 {
-        return Err(malformed(None, "the line names no request or two"));
-    }
-    let (kind, inner) = outer.into_iter().next().expect("one member");
-    let members: &[&str] = match kind.as_str() {
-        "run_python" => &["id", "code", "timeout_ms"],
-        "write_file" => &["id", "path", "base64", "timeout_ms"],
-        _ => {
-            return Err(malformed(
-                None,
-                "the line names no request of this contract",
-            ));
-        }
+    let (1, Some(inner)) = (outer.len(), outer.remove("call")) else {
+        return Err(malformed(None, "the line's one member is not call"));
     };
     let Value::Object(inner) = inner else {
-        return Err(malformed(None, "the request is not an object"));
+        return Err(malformed(None, "the call is not an object"));
     };
     let id = match inner.get("id") {
         Some(Value::String(id)) if id_shaped(id) => Some(id.clone()),
@@ -373,38 +592,29 @@ pub fn parse_request(line: &[u8], vector: &Vector) -> Result<Request, Answer> {
     if duplicate.is_some() {
         return Err(refuse("the line names a key twice"));
     }
+    let members = ["id", "tool", "arguments", "timeout_ms"];
     if inner.len() != members.len() || !members.iter().all(|m| inner.contains_key(*m)) {
-        return Err(refuse(
-            "the request lacks a member or carries one not named",
-        ));
+        return Err(refuse("the call lacks a member or carries one not named"));
     }
     let Some(id) = id.clone() else {
         return Err(refuse("the id is not 16 lowercase hexadecimal characters"));
     };
+    let refused = |word: Refusal, detail: String| Answer::refused(Some(&id), word, detail);
     let text = |name: &str| match &inner[name] {
-        Value::String(text) => Ok(text.clone()),
+        Value::String(text) => Ok(text.as_str()),
         _ => Err(malformed(Some(&id), &format!("{name} is not a string"))),
     };
-    let code = if kind == "run_python" {
-        Some(text("code")?)
-    } else {
-        None
-    };
-    let path = if kind == "write_file" {
-        Some(text("path")?)
-    } else {
-        None
-    };
-    let base64 = if kind == "write_file" {
-        Some(text("base64")?)
-    } else {
-        None
-    };
+    let tool = text("tool")?;
+    if tool != RUN_PYTHON && tool != WRITE_FILE {
+        return Err(refused(
+            Refusal::ToolUnknown,
+            "shell-con has no config of that name".to_owned(),
+        ));
+    }
     let timeout_ms = match inner["timeout_ms"].as_u64() {
         Some(ms) if (1..=vector.clock_max_ms()).contains(&ms) => ms,
         _ => {
-            return Err(Answer::refused(
-                Some(&id),
+            return Err(refused(
                 Refusal::TimeoutRefused,
                 format!(
                     "timeout_ms is not an integer from 1 to {}",
@@ -413,54 +623,64 @@ pub fn parse_request(line: &[u8], vector: &Vector) -> Result<Request, Answer> {
             ));
         }
     };
-    if let Some(code) = code {
-        if code.len() as u64 > vector.code_bytes {
-            return Err(Answer::refused(
-                Some(&id),
-                Refusal::CodeTooLarge,
-                format!("code passes the code bound of {} bytes", vector.code_bytes),
-            ));
-        }
+    let text = text("arguments")?;
+    let of_arguments = |why| refused(Refusal::ArgumentsRefused, why);
+    if tool == RUN_PYTHON {
+        let [code] = arguments(text, tool, ["code"]).map_err(of_arguments)?;
         return Ok(Request::RunPython {
             id,
             code,
             timeout_ms,
         });
     }
-    let (path, base64) = (path.expect("a write"), base64.expect("a write"));
+    let [path, content] = arguments(text, tool, ["path", "content"]).map_err(of_arguments)?;
     if !path_in_grammar(&path) {
-        return Err(Answer::refused(
-            Some(&id),
+        return Err(refused(
             Refusal::PathRefused,
-            "the path is out of its grammar",
+            "the path is out of its grammar".to_owned(),
         ));
-    }
-    let too_large = || {
-        Answer::refused(
-            Some(&id),
-            Refusal::FileTooLarge,
-            format!(
-                "the bytes pass the file bound of {} bytes",
-                vector.file_bytes
-            ),
-        )
-    };
-    // The decoded length is judged on the text's length before a byte is
-    // decoded, then exactly on the octets.
-    if crate::base64::decoded_at_most(base64.len()) as u64 > vector.file_bytes + 2 {
-        return Err(too_large());
-    }
-    let bytes = crate::base64::decode(&base64)
-        .ok_or_else(|| malformed(Some(&id), "base64 is not standard base64 with padding"))?;
-    if bytes.len() as u64 > vector.file_bytes {
-        return Err(too_large());
     }
     Ok(Request::WriteFile {
         id,
         path,
-        bytes,
+        bytes: content.into_bytes(),
         timeout_ms,
     })
+}
+
+/// **The model's arguments by `tool`'s own members**: one JSON object holding
+/// each of `named` once, a string, and no other. The reason quotes no value,
+/// and a stray member's name only within a short bound and in printable
+/// ASCII, since both are the model's own text.
+fn arguments<const N: usize>(
+    text: &str,
+    tool: &str,
+    named: [&str; N],
+) -> Result<[String; N], String> {
+    let Ok(Value::Object(mut members)) = serde_json::from_str(text) else {
+        return Err("the arguments are not one JSON object of text".to_owned());
+    };
+    if duplicate_key(text.as_bytes()).is_some() {
+        return Err("the arguments name a member twice".to_owned());
+    }
+    if let Some(stray) = members.keys().find(|key| !named.contains(&key.as_str())) {
+        let quoted: String = stray
+            .chars()
+            .take(QUOTED_NAME)
+            .map(|c| if c.is_ascii_graphic() { c } else { '?' })
+            .collect();
+        return Err(format!(
+            "the arguments carry a member {tool} does not take: {quoted}"
+        ));
+    }
+    let mut out = [const { String::new() }; N];
+    for (slot, name) in out.iter_mut().zip(named) {
+        let Some(Value::String(value)) = members.remove(name) else {
+            return Err(format!("the arguments carry no {name} string"));
+        };
+        *slot = value;
+    }
+    Ok(out)
 }
 
 /// **A cancel line** (contract section 5): `{"cancel":{"id":...,"by":...}}`

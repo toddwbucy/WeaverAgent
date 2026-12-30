@@ -461,6 +461,19 @@ for root in "$ADMIN_BASE"/*/; do
   fi
   [ -f "$root/territory" ] && [ ! -L "$root/territory" ] \
     || die "$agent: its root $root names no territory as a regular file, which admin refuses at every verb. $(recreate "$agent")"
+  # **An agent whose runner's account stands refuses** (the operator's ruling
+  # of 2026-10-08 on #1): the runner is shell-con now, and no script of this
+  # build takes that account down. An agent named `<agent>-runner` owns an
+  # account of the same name, so where its root stands, the account is its own.
+  if [ ! -e "$ADMIN_BASE/$agent-runner" ] && [ ! -L "$ADMIN_BASE/$agent-runner" ]; then
+    rc=0
+    getent passwd "weaver-$agent-runner" >/dev/null || rc=$?
+    case $rc in
+      0) die "$agent: the account weaver-$agent-runner stands, of the layout before the runner became shell-con. The scripts of this build do not take it down. Take $agent down by section 7 of deploy/HowToDeployANewAgent.md as it stands at the commit the agent was made from, with that commit's scripts, recreate it with deploy/create-agent.sh, then rerun." ;;
+      2) ;;
+      *) die "$agent: whether the account weaver-$agent-runner stands cannot be read: getent exited $rc" ;;
+    esac
+  fi
   # Space-separated with no leading space, so the box facts print the list
   # in their column; every other use splits it or tests it for empty.
   AGENTS="${AGENTS:+$AGENTS }$agent"

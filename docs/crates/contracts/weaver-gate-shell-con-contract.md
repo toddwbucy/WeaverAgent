@@ -40,9 +40,10 @@ hand to admin's start step (section 14). The shell the gate forks for each call
 | `weaver-gate` | the agent's uid, `weaver-<agent>` | dials shell-con for each request the coordinator loop hands it, judges shell-con's uid, carries the answer back on the execution exchange (`weaver-coordinator-gate-contract` section 2), and ends a lost runner whole (section 7) |
 | `weaver-shell-con` | its own uid, `weaver-<agent>-shellcon` (the operator's ruling of 2026-12-19) | binds the socket, admits the gate's uid alone, runs each request inside its layers, and answers it |
 
-**What crosses:** two requests, `run_python` and `write_file`, their answers, and the
-gate's cancel. Nothing else. A new request arrives only by an amendment of this
-contract. A request to read a file is not here, and comes as its own amendment.
+**What crosses:** one request, `call`, for either of the tools `run_python` and
+`write_file`, its answer, and the gate's cancel. Nothing else. A new tool arrives only
+by an amendment of this contract. A request to read a file is not here, and comes as its
+own amendment.
 
 **Specified, not yet built:** bash and Python become configs of shell-con, on the
 operator's approval of 2026-12-29. `weaver-shell-con-amendment` names each clause here
@@ -94,7 +95,7 @@ connection after its answer.
 
 **The framing is newline-delimited JSON**, one object a line, UTF-8. A request line is
 bounded by the request bound of section 4, and the gate's read of an answer line by the
-answer bound. A file's bytes travel in the line as base64.
+answer bound.
 
 **shell-con serves one request at a time.** An admitted connection that arrives while a
 request runs is answered `refused` `busy` before its line is read, and closed. A peer
@@ -102,36 +103,43 @@ that is not admitted gets nothing, `busy` included. The gate's executions are se
 (`weaver-coordinator-gate-contract` section 2), so `busy` means a second dialer of the
 agent's uid, a stale connection or a fault.
 
-## 2. The requests
+## 2. The request
 
-Each request carries an `id`, 16 lowercase hexadecimal characters, which the gate makes
-for the call. The answer repeats it. The `id` joins the gate's record of the call to the
-shell-con's answer, and shell-con gives it no other meaning.
+**There is one request, `call`, and it carries the model's call as it came:**
 
-Each request carries **`timeout_ms`**, the caller's clock, an integer from 1 to the
-declared maximum (section 4). Every call has a clock (`weaver-coordinator-gate-contract`
-section 2), and it is the one kill clock of the request. **The caller is the
-coordinator loop, and it states each tool's own clock** by the interim rule of that section
-(the operator's approval of 2026-12-24): the declared maximum for `run_python`, which the
-raise's grant carries to the coordinator loop as `clock_max_seconds` (`weaver-types-Spec`
-section 2), and 30 s for `write_file`, or the declared maximum where that is lower.
+```json
+{"call":{"id":"0123456789abcdef","tool":"run_python","arguments":"{\"code\":\"print(2)\\n\"}","timeout_ms":30000}}
+```
+
+- **`id`** is 16 lowercase hexadecimal characters, which the gate makes for the call.
+  The answer repeats it. It joins the gate's record of the call to shell-con's answer,
+  and shell-con gives it no other meaning.
+- **`tool`** is the name the model called. The gate refuses a name the grant leaves out
+  and reads no more of it. A name shell-con has no config of is refused `tool_unknown`.
+- **`arguments`** is the string of the model's call, byte for byte as the coordinator
+  loop handed it to the gate, once the line's string is read back. The gate parses none
+  of it. shell-con parses it: one JSON object of the tool's own members (sections 2.1
+  and 2.2), each a string, each required, no other named and none named twice.
+  Arguments that are not that are refused `arguments_refused`.
+- **`timeout_ms`** is the caller's clock, an integer from 1 to the declared maximum
+  (section 4). Every call has a clock (`weaver-coordinator-gate-contract` section 2),
+  and it is the one kill clock of the request. **The caller is the coordinator loop, and
+  it states each tool's own clock** by the interim rule of that section (the operator's
+  approval of 2026-12-24): the declared maximum for `run_python`, which the raise's
+  grant carries to the coordinator loop as `clock_max_seconds` (`weaver-types-Spec`
+  section 2), and 30 s for `write_file`, or the declared maximum where that is lower.
 
 **A call reaches the gate as one message of at most 65,536 bytes, so code or content
 past about 60 KB is refused before the gate sees it**, by the coordinator loop, and less
 where it holds many quotes, backslashes or line ends (`weaver-coordinator-gate-contract`
-section 2). The code and file bounds of section 4 are shell-con's own judgment of a request
-line. Their defaults are larger than a call can carry today, and a declaration may set
-either lower, to 1 KiB, where shell-con's judgment is the one a call meets. The raise's
-grant carries both, and the tools' text states them (`weaver-types-Spec` section 2.2).
+section 2). That is the one bound on either, and the tools' text states it
+(`weaver-types-Spec` section 2.2).
 
 ### 2.1 `run_python`
 
-```json
-{"run_python":{"id":"0123456789abcdef","code":"print(1 + 1)\n","timeout_ms":30000}}
-```
+`arguments` is `{"code": "<program>"}`.
 
-- **`code`** is the program, a JSON string whose decoded UTF-8 bytes are at most the
-  code bound (section 4).
+- **`code`** is the program. Its UTF-8 bytes are written as they are.
 - **shell-con writes it to a file it names itself**, `/tmp/.weaver-request.py` in the
   private `/tmp`, opened `O_CREAT|O_EXCL|O_NOFOLLOW`. The private `/tmp` is emptied
   after every request (section 3), so the name is free at every request, and a name that
@@ -144,16 +152,13 @@ grant carries both, and the tools' text states them (`weaver-types-Spec` section
 
 ### 2.2 `write_file`
 
-```json
-{"write_file":{"id":"0123456789abcdef","path":"src/solution.py","base64":"cHJpbnQoMSkK","timeout_ms":5000}}
-```
+`arguments` is `{"path": "<relative path>", "content": "<text>"}`.
 
 - **`path`** is relative to the agent's folder: one to 16 components, each 1 to 255
   bytes of `A` to `Z`, `a` to `z`, `0` to `9`, `.`, `_` and `-`, and neither `.` nor
   `..`, joined by `/`, at most 1024 bytes in all. A path out of this grammar is refused
   `path_refused`, and nothing is written.
-- **`base64`** is the file's bytes, standard base64 with padding. Its decoded length is
-  at most the file bound (section 4).
+- **`content`** is text, and its UTF-8 bytes are the file's.
 - **The write replaces the file whole, or leaves it as it stood.** shell-con makes any
   missing parent folder, writes the bytes to a temporary name in the same folder, sets
   its mode to `0644`, syncs it, and renames it over the path. A path where a folder
@@ -194,10 +199,11 @@ program's own answer.
 `stdout` or `stderr`, where its kept bytes are valid UTF-8 with no control character
 but tab, line feed and carriage return. Otherwise it is carried as `stdout_base64` or
 `stderr_base64`, standard base64 of the kept bytes, and the plain member is absent. The
-member's name marks which, and no byte is replaced. **The answer line is UTF-8, and no
-character is escaped but those JSON requires** (the quote, the backslash and the control
-characters), so a plain stream crosses in at most twice its kept bytes, and a base64
-one in four thirds of them, which is what the answer bound of section 4 holds.
+member's name marks which, and no byte is replaced. **The bytes judged are those the
+drain keeps.** Where it dropped any, its edge may stand inside a character: at most 3
+bytes of that character are dropped there, only where that makes the rest such text, and
+they are counted in `_dropped`. **The answer line is UTF-8, and no character is escaped
+but those JSON requires** (the quote, the backslash and the control characters).
 
 **`result`, for `write_file`:**
 
@@ -209,13 +215,13 @@ one in four thirds of them, which is what the answer bound of section 4 holds.
 
 | Word | When |
 | --- | --- |
-| `request_malformed` | the line does not parse, names no request or two, lacks a member, carries a member not named here, or names an `id` out of its shape. Where the `id` cannot be read the answer carries `id` `null` |
+| `request_malformed` | the line does not parse, is not one object with the one member `call`, lacks a member of the call, carries one not named in section 2, names a key twice, names an `id` out of its shape, or `tool` or `arguments` is not a string. Where the `id` cannot be read the answer carries `id` `null` |
 | `request_late` | no complete line within 10 seconds of the connect |
 | `request_too_large` | the line passes the request bound before its newline |
+| `tool_unknown` | shell-con has no config of the name `tool` carries |
 | `timeout_refused` | `timeout_ms` is not an integer from 1 to the declared maximum |
-| `code_too_large` | `code` passes the code bound |
+| `arguments_refused` | `arguments` is not one JSON object of the tool's members, each a string, none twice |
 | `path_refused` | the path is out of its grammar, or a folder or a file stands where the write needs the other |
-| `file_too_large` | the decoded bytes pass the file bound |
 | `folder_full` | the folder's quota refuses the write, of bytes or of files (section 6) |
 | `busy` | a request already runs (section 1) |
 | `stopping` | shell-con is stopping |
@@ -235,44 +241,32 @@ What the program wrote before the kill rides with it, carried and bounded as a
 result's is, and it is never a result. `by` names the end: the caller's clock, the
 gate's cancel, or the unload's interrupt (section 5).
 
-**Both pipes are drained while the program runs**, each kept up to the capture bound
-(section 4). The rest is read and discarded, and its byte count is the `_dropped`
-member. A pipe left unread would fill and block the program, and turn a program that
-writes much into a false kill.
+**Both pipes are drained while the program runs.** shell-con keeps the first bytes of
+stdout and the last bytes of stderr, each up to the number below, an error's last line
+being the one that matters. The rest is read and discarded, and its byte count is the
+`_dropped` member. A pipe left unread would fill and block the program, and turn a
+program that writes much into a false kill.
 
-**The gate may cut each stream further, to fit the declaration's `tool-answer-bytes`**
-(the operator's approvals of 2026-12-24 and 2026-12-25; `weaver-gate-Spec` section 8.2,
-`weaver-coordinator-gate-contract` section 2, which states what the number counts). An
-answer that fits it crosses as shell-con wrote it. Where a `result` or a `killed` does
-not, the gate keeps the start of stdout and the end of the captured stderr, an error's
-last line being the one that matters, and adds the bytes it cuts to that stream's
-`_dropped`, so the member the coordinator loop reads counts every byte of the program's
-output the answer does not carry. **shell-con keeps the first bytes of a stream, up to the
-capture bound**, so the end of a stderr longer than the bound is already gone, and the
-end the gate keeps is the end of those first bytes. The gate needs a count it can add
-to: where a stream must be cut and its `_dropped` is absent or is not a non-negative
-integer, the answer is out of shape, a loss (section 7).
-
-**Where the gate cuts stderr, it adds one member, `stderr_dropped_before`**, right
-after `stderr_dropped`: the bytes of the program's output it cut from the start of the
-kept text, a `_base64` stream's counted as decoded. `stderr_dropped` stays the total,
-shell-con's count and the gate's together. So a reader of a `result` or a `killed`
-concludes this: with the member absent, the kept stderr starts where the program's
-did, and `stderr_dropped` bytes followed it; with it present, that many bytes went
-before the kept text, and `stderr_dropped` less that many followed it. Stdout needs no
-such member, since shell-con's discard and the gate's cut both follow its kept start.
+**Every answer shell-con sends fits the declaration's `tool-answer-bytes`** (the
+operator's approvals of 2026-12-24 and 2026-12-25), which it is told at its start.
+`weaver-coordinator-gate-contract` section 2 states how that number is counted, and
+`weaver-shell-con-Spec` section 8 how an answer is built to it. Where the two streams do
+not fit beside the object's other members, each is sure of half of what is left and
+takes what the other does not use. Stdout keeps its start and stderr its end, and the
+bytes cut are added to that stream's `_dropped`. So `_dropped` counts every byte of the
+program's output the answer does not carry, in the program's own bytes: what stdout
+lost followed its kept text, and what stderr lost went before it.
 
 **An answer that holds no stream has its one long text shortened** where it is past the
-bound. A `write_file`'s `result` keeps the end of its `path`, which holds the file's own
+number. A `write_file`'s `result` keeps the end of its `path`, which holds the file's own
 name, and gains `path_dropped` right after it; a `refused` or an `errored` keeps the
 start of its `detail` and gains `detail_dropped`. Each count is the bytes of the text
 that are gone. Neither text passes 1,024 bytes (section 2.2, `weaver-shell-con-Spec`
 section 8), so only a declared number near its low end meets this. The file was written
 at the path the call named, whatever is shown of it.
 
-**The three members are the gate's alone**, `stderr_dropped_before`, `path_dropped` and
-`detail_dropped`. shell-con never writes one, and an answer of any
-kind whose object carries one from shell-con is out of shape, a loss (section 7).
+**The gate shortens nothing.** It reads the line's shape and judges the object against
+its room, and one past the room is a loss (section 7).
 
 **Every end of a `run_python` kills the request's cgroup whole before the answer is
 sent**: the program's own exit, the clock, the cancel and the unload alike.
@@ -309,9 +303,7 @@ together, 180 by default (`weaver-types-Spec` section 2).
 
 | Bound | Default | Range | Holds | Instrument |
 | --- | --- | --- | --- | --- |
-| Code | 1 MiB | 1 KiB to 4 MiB | `code`'s decoded UTF-8 bytes | shell-con's judgment |
-| File | 8 MiB | 1 KiB to 12 MiB | `write_file`'s decoded bytes | shell-con's judgment |
-| Request line | derived: six times the code bound or four thirds of the file bound, whichever is larger, and 64 KiB; 10.73 MiB at the defaults | follows the two above | one request line, its newline excluded | shell-con's read |
+| Request line | 66,560 bytes | fixed | one request line, its newline excluded: the 65,536 bytes of the gate's message and 1,024 for this seam's own members | shell-con's read |
 | Clock | 240 s maximum | 1 s to 3600 s | `timeout_ms`'s largest value | shell-con's kill of the request's cgroup |
 | Containment | 30 s | fixed | a call's ending past its clock: shell-con's kill to an empty request cgroup and two empty temporary mounts within 15 s, and at a loss the gate's kill to an empty shell-con cgroup within 10 s, both before the clock plus 30 s (section 5) | `cgroup.events` |
 | Address space | 4 GiB | 256 MiB to 64 GiB | each process of a request, soft and hard alike | `RLIMIT_AS` |
@@ -323,19 +315,12 @@ together, 180 by default (`weaver-types-Spec` section 2).
 | Private `/dev/shm` | 1 GiB | 64 MiB to 32 GiB | the tmpfs's pages | the tmpfs's `size=` |
 | Entries of `/tmp` and of `/dev/shm` | 65536 each | fixed | the files, folders and links of each mount, a hard link counting as one more, and so what shell-con empties at every end (section 3) | the tmpfs's `nr_inodes=` |
 | The folder | 4 GiB and 100000 files | 64 MiB to 1 TiB, and 1000 to 10000000 files | the folder's bytes and files | the filesystem's project quota (section 6) |
-| Capture | 1 MiB each | 64 KiB to 16 MiB | stdout and stderr each, in the answer | shell-con's drain |
-| Answer line | derived: four times the capture bound and 64 KiB; 4.06 MiB at the defaults | follows the capture bound | one answer line, as the gate reads it | the gate's read |
+| Answer | `tool-answer-bytes`, 16,384 | 1,024 to 61,440 | one answer, as `weaver-coordinator-gate-contract` section 2 counts it | shell-con, which builds to it, and the gate, which judges it |
+| Answer line | derived: the answer's number and 1,024; 17,408 bytes at the default | follows the number | one answer line, as the gate reads it | the gate's read |
 
-**The line bounds follow from the member bounds, so a request within its members'
-bounds always fits its line.** A JSON string escapes a byte into at most six (a control
-character as `\u00XX`), so six times the code bound holds any code. Base64 is four
-thirds of the bytes it carries. 64 KiB holds the envelope and the path. A stream crosses
-in at most twice its kept bytes (section 3), so four times the capture bound holds two.
-
-**The capture bound is what shell-con keeps, and less of it may cross to the
-coordinator loop.** The gate cuts the two streams so that the whole answer fits the
-declaration's `tool-answer-bytes` (section 3), 16,384 bytes by default and 61,440 at most,
-whatever the capture bound, with the rest counted in `_dropped`.
+**Each stream's drain keeps at most the number of bytes**, since nothing past it is ever
+handed on. The line holds the object, which fits the number, and 1,024 bytes for the
+member that names its kind.
 
 **`RLIMIT_NPROC` bounds the request here, as it cannot bound the shell.** It counts
 every process of a uid. The shell runs as the agent's uid, beside the worker's organs,
@@ -385,8 +370,12 @@ line from the gate, then shell-con's one answer line, then shell-con's close.
 - **A cancel that crosses the answer is dropped.** The first end wins: an answer
   shell-con sent before the cancel reached it stands, and the call is recorded with that
   answer.
-- **A cancel for a `write_file` is dropped.** A write is short, its own clock bounds it
-  (section 2.2), and it is not interrupted part way.
+- **A cancel for a `write_file` is dropped.** The gate knows no tool apart from the
+  grant's names, so it sends the cancel line for every call, and shell-con drops the one
+  of a call that starts no program, whose own answer then stands. A write is short, its
+  own clock bounds it (section 2.2), and it is not interrupted part way. The gate's wait
+  after the cancel is the same for every call, so a write that a drive holds longer than
+  20 seconds past a cancel is a loss (section 7).
 - **The gate's end of the connection before the answer is a cancel `by` `cancel`.**
   shell-con kills the request's cgroup and has no one to answer. A dialer that disappears
   leaves no program running.
@@ -470,7 +459,8 @@ that fills it must not fill theirs.
 **A lost shell-con.** shell-con is lost when any of these happens:
 
 - it closes a connection before the answer;
-- it sends an answer line past the answer bound, or out of this contract's shape;
+- it sends an answer line past the answer bound, an object past its room (section 4),
+  or a line out of this contract's shape;
 - it sends no answer within the gate's wait (section 5).
 
 The request it held may still be running: its processes are in shell-con's cgroup,
@@ -772,8 +762,8 @@ sides.
 | R1, R2, R3 | connect, peer the agent's uid | gate | `busy` to the new connection; the state does not change |
 | R1 | a request line refused (section 3) | gate | R4, `refused` |
 | R1 | no line in 10 s | gate | R4, `request_late` |
-| R1 | a `write_file` within its bounds | gate | the write, then R4 with its `result`, `refused` `folder_full` or `path_refused`, `errored` `write_failed`, or `killed` `clock` before its rename |
-| R1 | a `run_python` within its bounds | gate | R2, or R4 `errored` where a step of section 8.3 fails |
+| R1 | a `write_file` that passes its judgments | gate | the write, then R4 with its `result`, `refused` `folder_full` or `path_refused`, `errored` `write_failed`, or `killed` `clock` before its rename |
+| R1 | a `run_python` that passes its judgments | gate | R2, or R4 `errored` where a step of section 8.3 fails |
 | R2 | the program exits | the program | R3, then R4 `result` |
 | R2 | the clock | shell-con | R3, then R4 `killed` `clock` |
 | R2 | a cancel line | gate | R3, then R4 `killed` with its `by` |

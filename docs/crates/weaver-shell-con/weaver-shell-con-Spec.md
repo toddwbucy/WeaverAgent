@@ -77,14 +77,12 @@ exits 2 (section 4):
 
 | Flag | Value | Range |
 | --- | --- | --- |
-| `--code-bytes` | the code bound | 1024 to 4194304 |
-| `--file-bytes` | the file bound | 1024 to 12582912 |
 | `--clock-max-seconds` | the clock's maximum | 1 to 3600 |
 | `--address-space-bytes` | `RLIMIT_AS` | 268435456 to 68719476736 |
 | `--processes` | `RLIMIT_NPROC` | 16 to 4096 |
 | `--open-files` | `RLIMIT_NOFILE` | 64 to 65536 |
 | `--file-size-bytes` | `RLIMIT_FSIZE` | 1048576 to 17179869184 |
-| `--capture-bytes` | the capture bound | 65536 to 16777216 |
+| `--answer-bytes` | the declaration's `tool-answer-bytes` | 1024 to 61440 |
 | `--interpreter` | the pinned interpreter's file | exactly `<prefix>/lib/weaver-shell-con-python/bin/python3.10` (section 3) |
 | `--agent-uid` | the uid shell-con admits | a decimal uid other than 0 and shell-con's own |
 
@@ -92,9 +90,8 @@ Each flag appears exactly once, as `--flag value` in two arguments. Every value 
 `--interpreter`'s, which is the one path the table names, is decimal ASCII with no sign,
 no leading zero and no space. A missing, repeated or unknown flag, a value out of its
 range, or a stray argument is a fault. The ranges are `weaver-types-Spec` section 2's,
-so a vector admin rendered from a valid declaration always parses. The derived bounds
-are computed here, never passed: the request line, six times the code bound or four
-thirds of the file bound, whichever is larger, and 64 KiB (contract section 4).
+so a vector admin rendered from a valid declaration always parses. The request line's
+bound is the constant 66,560 and derives from no flag (contract section 4).
 
 ## 3. The interpreter's tree
 
@@ -411,7 +408,7 @@ how each event is met.
   arriving while one is served (R1 to R3) is answered `busy` and closed, the state
   unchanged, its answer carrying `id` `null`.
 - **R1 reads at most one request line**, with 10 seconds from the accept. A line that
-  passes the derived request bound before its newline answers `refused`
+  passes the request bound before its newline answers `refused`
   `request_too_large`, the rest unread, and no complete line in the 10 seconds answers
   `request_late`. The line is parsed whole (section 8); a fault answers `refused` with
   its word.
@@ -464,9 +461,11 @@ shell-con never exits with an answer owed that it could have given.
      fail with a valid signal, and were it to, it writes `l`. A parent that is no longer
      shell-con (`getppid` against the pid shell-con took before the fork) has no
      reader of the status pipe, so the child exits 1 with nothing written.
-4. **While it runs**, both pipes are read without blocking, each kept up to the
-   capture bound and the rest counted as dropped (contract section 3). The clock is the
-   request's `timeout_ms` from the spawn.
+4. **While it runs**, both pipes are read without blocking, standard output's first
+   bytes and standard error's last kept, each up to `--answer-bytes`, and the rest
+   counted as dropped (contract section 3). The tail's buffer is a ring that drops from
+   its front as it takes, so it never holds more than its bound and moves no byte it
+   keeps. The clock is the request's `timeout_ms` from the spawn.
 5. **Every end kills `request/` whole before the answer** (contract section 3): the
    leader's exit, the clock, a cancel, the gate's close and `SIGTERM` alike. shell-con
    writes `request/cgroup.kill`, waits for `cgroup.events` to read `populated 0`, reaps
@@ -501,8 +500,7 @@ second line, or a cancel that crosses the answer is dropped.
 ## 7. `write_file`
 
 1. The path is judged by its grammar (contract section 2.2) before any call, and
-   `path_refused` answers a path out of it. The bytes are decoded by the strict base64
-   of section 1, and `file_too_large` answers past the file bound.
+   `path_refused` answers a path out of it. The bytes are the content's UTF-8.
 2. Each component but the last is resolved beneath `/run/work`'s descriptor by
    `openat2` with `RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS` and
    `O_DIRECTORY`; a missing one is made by `mkdirat`, mode `0755`, and resolved again.
@@ -520,20 +518,20 @@ second line, or a cancel that crosses the answer is dropped.
 
 ## 8. The lines
 
-**A request line** is one JSON object with exactly one member, `run_python` or
-`write_file`, whose value is an object with exactly the members contract section 2
-names, no other, each of its type: `id` 16 lowercase hex; `timeout_ms` present;
-`code` a string; `path` a string; `base64` a string. Anything else answers `refused`
-`request_malformed`, with the `id` where it reads and `null` where it does not.
-Duplicate keys are malformed: the parse reads the raw object and refuses a key it meets
-twice, since `serde_json` keeps the last. Then, in this order, each with the request's
-`id` (contract section 3):
+**A request line** is one JSON object with exactly one member, `call`, whose value is an
+object with exactly `id`, `tool`, `arguments` and `timeout_ms` (contract section 2):
+`id` 16 lowercase hex, `tool` and `arguments` strings, `timeout_ms` present. Anything
+else answers `refused` `request_malformed`, with the `id` where it reads and `null`
+where it does not. Duplicate keys are malformed: the parse reads the raw object and
+refuses a key it meets twice, since `serde_json` keeps the last. Then, in this order,
+each with the request's `id` (contract section 3):
 
+- a `tool` that is not `run_python` or `write_file` answers `tool_unknown`;
 - `timeout_ms` not an integer from 1 to the clock's maximum in milliseconds answers
   `timeout_refused`;
-- `code` past the code bound, counted in its decoded UTF-8 bytes, answers
-  `code_too_large`;
-- a `write_file`'s path and bytes are judged by section 7, step 1.
+- `arguments` not one JSON object of the tool's members, each once and each a string,
+  answers `arguments_refused`; a lone surrogate's escape is no text and answers so;
+- a `write_file`'s path is judged by section 7, step 1.
 
 A line past the request bound never reaches the parse: it is `request_too_large`
 (section 5).
@@ -541,14 +539,56 @@ A line past the request bound never reaches the parse: it is `request_too_large`
 **An answer line** is the contract's (section 3), written compactly as UTF-8, ending in
 one newline. **No character but those JSON requires is escaped**: `serde_json`'s
 writer escapes the quote, the backslash and the control characters, and writes every
-other character as its own UTF-8 bytes. So a plain stream, whose only control
-characters are tab, line feed and carriage return, crosses in at most twice its kept
-bytes, which the answer bound holds. Escaping each non-ASCII character as `\uXXXX`
-would triple such a stream and pass the bound, and the gate would call a healthy
-shell-con lost. A captured stream crosses as the plain member where its kept bytes are
-valid UTF-8 with no control character but tab, line feed and carriage return, and as
-the `_base64` member otherwise, never both. `detail` is at most 1024 bytes of ASCII,
-shell-con's own text and never a byte of the request's.
+other character as its own UTF-8 bytes. A captured stream crosses as the plain member
+where its kept bytes are valid UTF-8 with no control character but tab, line feed and
+carriage return, and as the `_base64` member otherwise, never both. `detail` is at most
+1024 bytes of ASCII, shell-con's own text and never a byte of the request's values; a
+stray argument's name is quoted in its first 64 characters, what is not printable ASCII
+written `?`.
+
+**Every answer is built to its room** (the operator's approvals of 2026-12-24 and
+2026-12-25). `weaver-coordinator-gate-contract` section 2 states what
+`tool-answer-bytes` counts. So the object's room is that number, `--answer-bytes`, less
+the string's two quotes, and for every kind but a `result` less the coordinator loop's
+100 bytes, measured as the message renders the object's text. The least number, 1,024,
+and the 100 are copies, since this crate links no `weaver-*` crate, and
+`deploy/test_plans.py` holds them to the floor's. **Every answer that leaves goes
+through one judgment**, `busy` and `stopping` among them: the line is a type whose one
+constructor judges the object against its kind's room, and the channel writes nothing
+else.
+
+For an answer with streams:
+
+1. The object is costed with each stream empty and each stream's count as the drain left
+   it. What is left of the room is the streams'.
+2. Each stream is sure of half of it, and takes what the other does not use.
+3. **A stream that is cut pays from its own share for what its cut adds to the
+   object**: the digits its count gains (step 6). A stream keeps the most whole units
+   (step 5) that fit its share so charged, so no room is held for a count beyond the
+   digits it is written with, and where a stream is cut the room left unused is less
+   than one more unit of a stream that was cut.
+4. **Stdout keeps its start and stderr keeps its end.** At the least number, 1,024, with
+   both streams full, stderr keeps at least its last 300 rendered bytes, which hold a
+   traceback's last line.
+5. A plain stream is cut on a whole character, each charged what it takes escaped
+   inside the object and again inside the message: a quote or a backslash four bytes, a
+   tab, a line feed or a carriage return three, any other character its UTF-8 length. A
+   `_base64` stream is cut on a group of three of its own bytes, a start of them for
+   stdout and an end of them for stderr, so the kept text decodes alone. A stream's
+   kind is judged on the bytes the drain keeps (contract section 3), and the cut does
+   not change it.
+6. **The bytes cut are added to the stream's `_dropped`**, with what the drain dropped,
+   counted in the program's own bytes, and the sum saturates. Kept and dropped together
+   count what the program wrote.
+
+**An object with no stream has its one long text shortened** (contract section 3): a
+`write_file`'s `result` its `path`, which keeps its end; a `refused` or an `errored` its
+`detail`, which keeps its start. The text is cut on a whole character, costed as step 5
+costs a plain stream's, and the member after it, `path_dropped` or `detail_dropped`,
+counts the bytes gone. A text that fits is not cut and gains no count.
+
+No number of the range leaves an answer with no line. Were one to, the channel would
+close with nothing sent, which the gate takes as a loss (contract section 7).
 
 ## 9. What is enforced, and by which instrument
 
@@ -585,6 +625,10 @@ need the real namespace or the dropped credentials (steps 3, 4 and 8 of section 
 | Each start check refuses with its word (section 4) | plain tests for steps 1 to 5 with each fact stood in, the ABI against the kernel's own answer; instruments for steps 5 to 10, since a start passes step 5 only in a delegated cgroup | each check dropped in turn |
 | Admission by uid (I6) | an instrument: the vector names another uid as the agent's, so the suite's own connection is a stranger's and closes with nothing read | the check dropped |
 | `busy`, `request_late`, every `refused` word | plain tests of each judgment (section 8), and instruments through the in-tree client, since the socket stands only after step 5 | each judgment dropped |
+| The arguments are read from the string as it came, and no refusal quotes a value | plain tests: quotes, a NUL's escape, 65,000 bytes, a lone surrogate, a repeated member at each level, a long stray name | the string cut short, a repeat kept, the name quoted whole |
+| Every answer fits its room, whole where it can be, and one unit more would not have fitted | plain tests of each kind at the least number and at both ends of the range, and a property test over many made-up streams with a fixed seed | a byte of room held back, a count not added to, a `killed` given a `result`'s room |
+| Stderr keeps its end from the pipe on, and stdout its start | a plain test feeding 16 MiB through both drains | stderr's drain keeping the first bytes |
+| A cancel of a `write_file` changes nothing | an instrument: the cancel sent with the request | the bytes after a write's line judged |
 | No answer before the request's cgroup is empty (I2) | an instrument: a program that forks a sleeper and exits; the answer arrives after `populated 0` | the kill dropped |
 | The clock, the cancel and `SIGTERM` end the request `killed` with the right `by` | instruments | each end's kill dropped |
 | A request cannot leave `request/` or reach `/run/serve`, `/proc` or the cgroup filesystem | instruments: the request tries each | the Landlock step dropped |

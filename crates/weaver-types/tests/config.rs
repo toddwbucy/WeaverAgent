@@ -1440,9 +1440,7 @@ fn a_diagnostic_binding_electing_a_shell_con_tool_refuses() {
 /// The `[shell-con]` table's keys, defaults and ranges as `weaver-types-Spec`
 /// section 2 states them, written out here rather than read from
 /// `SHELL_CON_BOUNDS`, so a slip in that table is caught.
-const SHELL_CON_KEYS: [(&str, u64, u64, u64); 12] = [
-    ("code-bytes", 1048576, 1024, 4194304),
-    ("file-bytes", 8388608, 1024, 12582912),
+const SHELL_CON_KEYS: [(&str, u64, u64, u64); 9] = [
     ("clock-max-seconds", 240, 1, 3600),
     ("address-space-bytes", 4294967296, 268435456, 68719476736),
     ("processes", 1024, 16, 4096),
@@ -1452,7 +1450,6 @@ const SHELL_CON_KEYS: [(&str, u64, u64, u64); 12] = [
     ("shm-bytes", 1073741824, 67108864, 34359738368),
     ("folder-bytes", 4294967296, 67108864, 1099511627776),
     ("folder-files", 100000, 1000, 10000000),
-    ("capture-bytes", 1048576, 65536, 16777216),
 ];
 
 /// A declaration electing `run_python`, with `[shell-con]` appended as given.
@@ -1465,8 +1462,6 @@ fn shell_con_config(table: &str) -> String {
 /// The key's value in force, read by its spelling.
 fn resolved(bounds: &weaver_types::ResolvedShellConBounds, key: &str) -> u64 {
     match key {
-        "code-bytes" => bounds.code_bytes,
-        "file-bytes" => bounds.file_bytes,
         "clock-max-seconds" => bounds.clock_max_seconds,
         "address-space-bytes" => bounds.address_space_bytes,
         "processes" => bounds.processes,
@@ -1476,7 +1471,6 @@ fn resolved(bounds: &weaver_types::ResolvedShellConBounds, key: &str) -> u64 {
         "shm-bytes" => bounds.shm_bytes,
         "folder-bytes" => bounds.folder_bytes,
         "folder-files" => bounds.folder_files,
-        "capture-bytes" => bounds.capture_bytes,
         other => panic!("no key {other}"),
     }
 }
@@ -1563,7 +1557,14 @@ fn a_shell_con_value_out_of_range_refuses_naming_its_key() {
 /// parse.
 #[test]
 fn an_unknown_shell_con_key_refuses() {
-    for key in ["code-byte", "request-bytes", "answer-bytes"] {
+    for key in [
+        "process",
+        "request-bytes",
+        "answer-bytes",
+        "code-bytes",
+        "file-bytes",
+        "capture-bytes",
+    ] {
         let err = parse(&shell_con_config(&format!("{key} = 1024\n"))).expect_err("refuses");
         assert_eq!(err.kind, ConfigErrorKind::UnknownField, "{key}");
         assert_eq!(err.field, Some(FieldName(key.into())), "{key}");
@@ -1580,17 +1581,17 @@ fn an_unknown_shell_con_key_refuses() {
 fn a_shell_con_table_without_a_shell_con_tool_refuses() {
     for set in ["[]", "[\"sh\"]"] {
         let source = full_config().replace("tool-set = []", &format!("tool-set = {set}"))
-            + "\n[shell-con]\ncode-bytes = 2048\n";
+            + "\n[shell-con]\nprocesses = 2048\n";
         let err = parse(&source).expect_err("refuses");
         assert_eq!(err.kind, ConfigErrorKind::BadValue, "{set}");
         assert_eq!(err.field, Some(FieldName("shell-con".into())), "{set}");
     }
     for tool in ["run_python", "write_file"] {
         let source = full_config().replace("tool-set = []", &format!("tool-set = [\"{tool}\"]"))
-            + "\n[shell-con]\ncode-bytes = 2048\n";
+            + "\n[shell-con]\nprocesses = 2048\n";
         let config = parse(&source).unwrap_or_else(|err| panic!("{tool}: {err:?}"));
         assert_eq!(
-            config.shell_con.and_then(|table| table.code_bytes),
+            config.shell_con.and_then(|table| table.processes),
             Some(2048)
         );
     }

@@ -6575,9 +6575,9 @@ fn the_earlier_keys_in_a_root_are_passed_over() {
 /// **A serving inventory electing shell-con carries its grant on the
 /// binding** (Spec sections 4 and 9, `weaver-types-Spec` section 2): the
 /// tools, the socket in the run directory's `shell-con/`, shell-con's uid, the
-/// canonical interpreter, the manifest's digest, and the capture bound and
-/// the clock maximum as the declaration's `[shell-con]` table resolves them, a
-/// declared value and never the default beside it, and the inventory keeps
+/// canonical interpreter, the manifest's digest, and the clock maximum as the
+/// declaration's `[shell-con]` table resolves it, a declared value and never
+/// the default beside it, and the inventory keeps
 /// shell-con as judged.
 ///
 /// Perturbations: leave the grant off the serving binding, and the binding's
@@ -6592,9 +6592,6 @@ fn a_serving_inventory_carries_the_shell_cons_grant() {
     fixture.inventory.config.tool_answer_bytes = Some(2_048);
     fixture.inventory.config.shell_con = Some(weaver_types::ShellConBounds {
         clock_max_seconds: Some(77),
-        capture_bytes: Some(131_072),
-        code_bytes: Some(2_048),
-        file_bytes: Some(4_096),
         ..Default::default()
     });
     grant_shell_con(
@@ -6623,10 +6620,7 @@ fn a_serving_inventory_carries_the_shell_cons_grant() {
             .iter()
             .map(|byte| format!("{byte:02x}"))
             .collect(),
-        capture_bytes: 131_072,
         clock_max_seconds: 77,
-        code_bytes: 2_048,
-        file_bytes: 4_096,
         answer_bytes: 2_048,
     };
     match &fixture.inventory.binding {
@@ -8225,10 +8219,7 @@ fn both_grants() -> (weaver_types::ShellGrant, weaver_types::ShellConGrant) {
         uid: 1234,
         interpreter: "/nonexistent/python3".into(),
         tree_sha256: "ab".repeat(32),
-        capture_bytes: 65_536,
         clock_max_seconds: 77,
-        code_bytes: 5_000,
-        file_bytes: 6_000,
         answer_bytes: 2_048,
     };
     (shell, shell_con)
@@ -8266,7 +8257,7 @@ fn validate_answers_the_text_of_the_tools_it_grants() {
             .as_ref()
     );
     assert_eq!(text.lines().count(), 3);
-    for number in ["2048 bytes", "5000 bytes", "6000 bytes"] {
+    for number in ["2048 bytes", "60000 bytes"] {
         assert!(text.contains(number), "{number}: {text}");
     }
     // The call's clock and the turn's total beside it, this agent's own: the
