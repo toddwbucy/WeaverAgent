@@ -104,7 +104,23 @@ fn gguf_string(out: &mut Vec<u8>, text: &str) {
 /// `general.file_type` where given, then a split's keys where given, then
 /// bytes standing for the weights.
 fn gguf(file_type: Option<u32>, split: Option<(u16, u16)>) -> Vec<u8> {
-    let mut keys = 2 + u64::from(file_type.is_some());
+    gguf_of("llama", Some(SERVED), file_type, split)
+}
+
+/// SmolLM2's chat form, the shortest served one, whose text the SPU's
+/// fixtures hold.
+const SERVED: &str = include_str!(
+    "../../../weaver-spu/tests/fixtures/chat_forms/872be49dbb638044ad01b60388f48d469ff2980e5f0dccdc22ec907db54d0788.jinja"
+);
+
+/// [`gguf`] of a named kind and chat form, the form after the precision.
+fn gguf_of(
+    kind: &str,
+    form: Option<&str>,
+    file_type: Option<u32>,
+    split: Option<(u16, u16)>,
+) -> Vec<u8> {
+    let mut keys = 2 + u64::from(form.is_some()) + u64::from(file_type.is_some());
     if split.is_some() {
         keys += 2;
     }
@@ -114,7 +130,7 @@ fn gguf(file_type: Option<u32>, split: Option<(u16, u16)>) -> Vec<u8> {
     out.extend_from_slice(&keys.to_le_bytes());
     gguf_string(&mut out, "general.architecture");
     out.extend_from_slice(&GGUF_STRING.to_le_bytes());
-    gguf_string(&mut out, "llama");
+    gguf_string(&mut out, kind);
     gguf_string(&mut out, "tokenizer.ggml.tokens");
     out.extend_from_slice(&GGUF_ARRAY.to_le_bytes());
     out.extend_from_slice(&GGUF_STRING.to_le_bytes());
@@ -126,6 +142,11 @@ fn gguf(file_type: Option<u32>, split: Option<(u16, u16)>) -> Vec<u8> {
         gguf_string(&mut out, "general.file_type");
         out.extend_from_slice(&GGUF_U32.to_le_bytes());
         out.extend_from_slice(&value.to_le_bytes());
+    }
+    if let Some(form) = form {
+        gguf_string(&mut out, "tokenizer.chat_template");
+        out.extend_from_slice(&GGUF_STRING.to_le_bytes());
+        gguf_string(&mut out, form);
     }
     if let Some((index, count)) = split {
         gguf_string(&mut out, "split.no");
@@ -1182,4 +1203,50 @@ fn the_deepest_root_holding_the_artifact_judges_it() {
         );
     }
     assert_eq!(beneath_a_root("/srv/base.gguf", &[outer, inner]), None);
+}
+
+/// **A chat form this agent was not tested with refuses, naming the kind and
+/// the form** (Spec section 4): an unlisted text, a listed one that differs by
+/// a line feed, one under another kind, and none at all.
+///
+/// Perturbation: leave the judgment out and each answers `ModelChecked`.
+#[test]
+fn an_untested_chat_form_refuses_naming_the_kind_and_the_form() {
+    let fixture = fixture("chat-form");
+    let longer = format!("{SERVED}\n");
+    for (kind, form, word) in [
+        ("granite", Some("{{ messages }}"), sha(b"{{ messages }}")),
+        ("llama", Some(longer.as_str()), sha(longer.as_bytes())),
+        ("qwen2", Some(SERVED), sha(SERVED.as_bytes())),
+        ("llama", None, "absent".to_owned()),
+    ] {
+        let bytes = gguf_of(kind, form, Some(1), None);
+        let artifact = fixture.write("base.gguf", &bytes);
+        assert_eq!(
+            fixture.check(&artifact, one(&bytes), FileType::F16),
+            Err(LifecycleRefusal::ChatFormUntested {
+                architecture: kind.to_owned(),
+                form: word,
+            })
+        );
+    }
+}
+
+/// **A digest mismatch outranks the chat form**: a file that is not the one
+/// named says so first.
+///
+/// Perturbation: judge the form as the header is read and this refuses
+/// `ChatFormUntested`.
+#[test]
+fn a_digest_mismatch_outranks_the_chat_form() {
+    let fixture = fixture("chat-form-order");
+    let bytes = gguf_of("granite", Some("{{ messages }}"), Some(1), None);
+    let artifact = fixture.write("base.gguf", &bytes);
+    refused_mismatch(
+        fixture.check(&artifact, one(b"another"), FileType::F16),
+        ModelCheck::BaseSha256,
+        &sha(b"another"),
+        &sha(&bytes),
+        &artifact,
+    );
 }

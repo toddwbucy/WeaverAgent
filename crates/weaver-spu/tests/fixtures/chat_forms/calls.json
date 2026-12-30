@@ -1,0 +1,78 @@
+{
+ "call_and_result": [
+  {
+   "role": "system",
+   "content": "Use STE."
+  },
+  {
+   "role": "user",
+   "content": "List the files."
+  },
+  {
+   "role": "assistant",
+   "content": "",
+   "tool_calls": [
+    {
+     "function": {
+      "name": "sh",
+      "arguments": {
+       "command": "ls -la"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "role": "tool",
+   "content": "a\nb"
+  }
+ ],
+ "longer_talk_with_calls": [
+  {
+   "role": "system",
+   "content": "Use STE."
+  },
+  {
+   "role": "user",
+   "content": "List the files."
+  },
+  {
+   "role": "assistant",
+   "content": "I will look.",
+   "tool_calls": [
+    {
+     "function": {
+      "name": "sh",
+      "arguments": {
+       "command": "ls"
+      }
+     }
+    },
+    {
+     "function": {
+      "name": "sh",
+      "arguments": {
+       "command": "pwd"
+      }
+     }
+    }
+   ]
+  },
+  {
+   "role": "tool",
+   "content": "a"
+  },
+  {
+   "role": "tool",
+   "content": "/srv"
+  },
+  {
+   "role": "assistant",
+   "content": "There is one."
+  },
+  {
+   "role": "user",
+   "content": "Thank you."
+  }
+ ]
+}
