@@ -217,7 +217,22 @@ struct Started {
 /// the launcher's own steps show.
 fn start(layout: &Layout, arm: Arm, with_end: bool) -> Started {
     let (near, far) = UnixStream::pair().unwrap();
-    let far: OwnedFd = far.into();
+    let (child, stderr) = start_on(layout, arm, with_end, far.into());
+    Started {
+        child,
+        stderr,
+        near,
+    }
+}
+
+/// [`start`] on a far end the caller made, whose near end it holds or has
+/// closed already.
+fn start_on(
+    layout: &Layout,
+    arm: Arm,
+    with_end: bool,
+    far: OwnedFd,
+) -> (Child, BufReader<std::process::ChildStderr>) {
     let far_fd = far.as_raw_fd();
     let leak = std::fs::File::open(&layout.root).unwrap();
     let leak_fd = leak.as_raw_fd();
@@ -266,11 +281,7 @@ fn start(layout: &Layout, arm: Arm, with_end: bool) -> Started {
     drop(far);
     drop(leak);
     let stderr = BufReader::new(child.stderr.take().unwrap());
-    Started {
-        child,
-        stderr,
-        near,
-    }
+    (child, stderr)
 }
 
 /// The probe's line, read while the probe waits on its end, with its
@@ -659,12 +670,18 @@ fn a_runner_board_or_pycache_of_another_owner_refuses_the_launch() {
 }
 
 /// **A launch whose worker is gone starts no runner**: the worker's end is
-/// closed, so the signal was armed too late to tell. Perturbation: drop
-/// `the_worker_stands`, and the probe runs.
+/// closed before the launcher starts, so it cannot look too early, and the
+/// signal is armed too late to tell. Perturbation: drop `the_worker_stands`,
+/// and the probe runs.
 #[test]
 fn a_launch_whose_worker_is_gone_starts_no_runner() {
     let layout = Layout::new("gone");
-    let (exit, said) = refused(&layout, Arm::Launched, true);
+    let (near, far) = UnixStream::pair().unwrap();
+    drop(near);
+    let (mut child, mut stderr) = start_on(&layout, Arm::Launched, true, far.into());
+    let mut said = String::new();
+    std::io::Read::read_to_string(&mut stderr, &mut said).unwrap();
+    let exit = child.wait().unwrap();
     assert!(!exit.success(), "{said}");
     assert!(said.contains("the worker has gone"), "{said}");
 }

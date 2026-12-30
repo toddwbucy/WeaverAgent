@@ -1081,8 +1081,9 @@ the launcher's path and the grant file's as `--loop-launcher` and `--loop-grant`
   last word), and the runner cuts a reason at 1024 characters
   (`weaver-coordinator-loop-contract` section 7), so a wire file's exception text decides
   neither what the worker holds nor what its log takes.
-- **The worker's death.** The launcher arms `PR_SET_PDEATHSIG` to `SIGKILL` as its first
-  act (section 2.2). It runs in the loop's own SELinux domain from its start, so its exec
+- **The worker's death.** The launcher reads its two arguments, and then arms
+  `PR_SET_PDEATHSIG` to `SIGKILL` before anything else. Directly before it confines
+  itself and becomes the interpreter, it asks whether the worker still stands. It runs in the loop's own SELinux domain from its start, so its exec
   of the interpreter changes no domain and keeps the signal, and the runner dies with the
   worker.
 

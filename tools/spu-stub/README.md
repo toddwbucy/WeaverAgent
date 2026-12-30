@@ -34,9 +34,13 @@ the declaration's model binding is never opened.
   case that the turn's rendering is so large that the frame would still pass
   8 MiB, the pad and then the emission shrink by the overshoot until the
   `Generated` frame fits.
-- **The content.** The answer's `content` is empty, so the emission is carried
-  once in the frame and `message.assistant` holds no block. No `token` stream is
-  sent: the harness skips tokens and waits for `Generated`.
+- **The call.** Where the text carries `call:<tool> <arguments>`, the answer's
+  `content` holds one tool call: that name, and the rest of the text as its
+  arguments, unread. The round that brings the tool's result back holds no user
+  message, so it is answered without a call and the turn ends.
+- **The content.** Without a `call:` the answer's `content` is empty, so the
+  emission is carried once in the frame and `message.assistant` holds no block.
+  No `token` stream is sent: the harness skips tokens and waits for `Generated`.
 
 ## The answer's limit on a serving run
 
@@ -68,6 +72,9 @@ The stub follows `crates/weaver-spu/src/main.rs` and `channel.rs`:
   answer against a resident count that grows by the delta's messages, one
   output token and the terminator. `Cancel` answers `AtRest`. `ReFeed` refuses
   `RefeedPermissionAbsent`, and any scale refuses `ScaleWithoutAdapter`.
+- **The worker's death.** The stub arms its parent-death signal as it enters and
+  then asks whether the worker's end is closed, as the real SPU does
+  (`weaver-coordinator-Spec` section 2.2).
 - **The exit.** The harness drops the decode end, sends `Release`, reads
   `Released` and drops the lifecycle end. The stub exits 0 when the lifecycle
   end closes. The argument vector may carry `--headroom-bytes <count>`, which

@@ -2268,9 +2268,12 @@ model_step() {
 # whose result is absent, and never runs create-agent.sh over a config root that stands.
 #
 # ADMIN_BASE is create-agent.sh's default, which the walk leaves as it is. CONFIRM_EVERY
-# is how often, in seconds, the walk asks Weaver Web while it waits for Confirm.
+# is how often, in seconds, the walk asks Weaver Web while it waits for Confirm. STORE_ASKS
+# is how many answers in a row may say that Weaver Web's store cannot be read, before the
+# walk stops: five minutes of them.
 ADMIN_BASE=/etc/weaver/admin
 CONFIRM_EVERY=15
+STORE_ASKS=20
 
 # admin_config AGENT: admin-con's config, which its setup asks read
 admin_config() { printf '%s' "$CONNECTORS/$1/admin/admin-con.toml"; }
@@ -2280,11 +2283,12 @@ stands() { [ -d "$1" ] && [ ! -L "$1" ]; }
 # and at once at the person's Enter. CONFIRMED holds describe's checked line
 # (read-lines.py).
 wait_confirm() {
-    local agent=$1 said= rc key
+    local agent=$1 said= rc key store=0
     while :; do
         CONFIRMED=()
         read -r -a CONFIRMED < <(run_checked describe.log describe "$agent" -- \
             as weaver-admincon "$WEB_BIN/admin-con" setup describe --config "$(admin_config "$agent")")
+        [ "${CONFIRMED[*]}" = "refused store_unavailable" ] && store=$((store + 1)) || store=0
         case ${CONFIRMED[0]:-fault} in
         confirmed | unusable) return 0 ;;
         none)
@@ -2297,11 +2301,17 @@ wait_confirm() {
         refused)
             # Before Confirm, describe answers described with no choices (none, above), and
             # refuses busy only while another describe of the same setup is being answered,
-            # so busy alone is asked again. Every other refusal stops the walk.
+            # and store_unavailable where the question met a write of the agent's row. The
+            # question writes nothing, so both are asked again, the second STORE_ASKS times
+            # in a row at most. Every other refusal stops the walk.
             case ${CONFIRMED[1]:-} in
             busy)
                 [ "$said" = busy ] || say "Weaver Web is answering another question about this setup. Setup asks again every $CONFIRM_EVERY seconds, or at once when you press Enter."
                 said=busy ;;
+            store_unavailable)
+                [ "$store" -lt "$STORE_ASKS" ] || refuse "Weaver Web could not read its own records, $STORE_ASKS times in a row." "Setup changed nothing at this step. Its reason is in /var/lib/weaver-setup/describe.log. Wait a few minutes, then type $START to ask again."
+                [ "$said" = store ] || say "Weaver Web cannot read its own records at this moment. Setup asks again every $CONFIRM_EVERY seconds, or at once when you press Enter."
+                said=store ;;
             *) refuse "Weaver Web would not say how to set up the agent: it refused the question (${CONFIRMED[1]:-other})." "Its reason is in /var/lib/weaver-setup/describe.log. Type $START to try again." ;;
             esac ;;
         *) refuse "Setup cannot read what Weaver Web said about the agent." "Its reason is in /var/lib/weaver-setup/describe.log. Type $START to try again." ;;
