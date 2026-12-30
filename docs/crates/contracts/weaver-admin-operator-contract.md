@@ -539,9 +539,9 @@ meets a refusal of a kind that it does not know. **A further model that the decl
 names and that does not stand refuses `ConsultRefused`**: `name` is its entry under
 `consults` and `reason` the refusal that the same failure of the decoder gives, as
 `{"kind":"consult_refused","name":"second","reason":{"kind":"device_cannot_admit"}}`.
-The load is rolled back. A reader made before it meets a kind that it does not know. A
-declaration that still names
-`trace-sink` refuses `ConfigInvalid` naming `trace-sink`. An `unload` or a
+The load is rolled back, and a reader made before it meets an unknown kind as well. A
+declaration that still names `trace-sink` refuses `ConfigInvalid` naming `trace-sink`.
+An `unload` or a
 `force-unload` that finds the run lock held by no process of the agent's scope signals
 nothing and refuses `LockHolderUnknown`, saying on standard error how root finds the
 holder, and one whose worker still holds the run lock after the escalation refuses
