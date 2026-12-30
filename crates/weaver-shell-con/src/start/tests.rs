@@ -245,3 +245,52 @@ fn the_later_steps_refuse_with_their_words() {
     let _ = sleeper.kill();
     let _ = sleeper.wait();
 }
+
+/// **Step 7 judges the shell's two files and step 8 opens the folder of
+/// names, each only where `bash` is elected** (section 4).
+///
+/// Perturbations: judge one file alone; open the folder of names for every
+/// start, and the start without it refuses; do not open it where `bash` is
+/// elected, and the start stands without it.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn the_shells_files_and_names_are_judged_where_bash_is_elected() {
+    use std::os::unix::fs::PermissionsExt;
+    let shell = |tools| {
+        let mut scratch = Scratch::delegated();
+        scratch.elect_bash(tools);
+        if !tools.contains("run_python") {
+            scratch.drop_python();
+        }
+        scratch
+    };
+    let stood = shell("run_python,bash,write_file");
+    assert_eq!(
+        stood.start_in_thread().map_err(|(w, why)| (w.word(), why)),
+        Ok(())
+    );
+    for file in [
+        |s: &Scratch| s.prefix.bash(),
+        |s: &Scratch| s.prefix.busybox(),
+    ] {
+        let writable = shell("bash");
+        let path = file(&writable);
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o775)).unwrap();
+        let (word, why) = writable.start_in_thread().err().unwrap();
+        assert_eq!(word.word(), "closure", "{why}");
+        assert!(why.starts_with(path.to_str().unwrap()), "{why}");
+    }
+    let unnamed = shell("bash");
+    std::fs::remove_dir_all(&unnamed.layout.names).unwrap();
+    assert_eq!(word(&unnamed), "folder");
+    std::fs::write(&unnamed.layout.names, b"").unwrap();
+    assert_eq!(word(&unnamed), "folder");
+    let without = Scratch::delegated();
+    std::fs::remove_dir(&without.layout.names).unwrap();
+    assert_eq!(
+        without
+            .start_in_thread()
+            .map_err(|(w, why)| (w.word(), why)),
+        Ok(())
+    );
+}

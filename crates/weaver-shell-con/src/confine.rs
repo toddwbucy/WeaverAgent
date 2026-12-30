@@ -119,6 +119,7 @@ const STORE_ACCESS: u64 = FS_READ_FILE
 
 /// **The descriptors the domains are built from**, opened by start steps 5, 7
 /// and 8 and held for shell-con's life (`weaver-shell-con-Spec` section 4).
+#[derive(Clone, Copy)]
 pub struct Places<'a> {
     pub work: &'a OwnedFd,
     pub tmp: &'a OwnedFd,
@@ -128,8 +129,9 @@ pub struct Places<'a> {
     pub store: &'a OwnedFd,
     pub null: &'a OwnedFd,
     pub urandom: &'a OwnedFd,
-    /// What the elected config adds, where one is.
-    pub config: Option<&'a Config>,
+    /// What each elected config adds. A request's domain is built from its
+    /// own config alone, and shell-con's from all of them.
+    pub configs: &'a [Config],
     pub request_procs: &'a OwnedFd,
     pub request_kill: &'a OwnedFd,
     pub request_events: &'a OwnedFd,
@@ -151,10 +153,10 @@ pub enum Domain {
 /// **The rules both domains grant**, the request's whole list (contract
 /// section 8.3's wall row): every right but execute beneath the folder, `/tmp`
 /// and `/dev/shm`, and a pathname-socket connect beneath the folder and `/tmp`
-/// alone; read and write on `/dev/null`, read on `/dev/urandom`; and what the
-/// config adds, where one is elected: execute and read on each file it may
-/// start, read on each file and beneath each folder it reads. With none, no
-/// rule grants execute.
+/// alone; read and write on `/dev/null`, read on `/dev/urandom`; and what each
+/// config of `places` adds: execute and read on each file it may start, read
+/// on each file and beneath each folder it reads. With none, no rule grants
+/// execute.
 fn shared_rules<'a>(places: &'a Places<'a>) -> Vec<(&'a OwnedFd, u64)> {
     let beneath = FS_ALL_V5 & !FS_EXECUTE;
     let mut rules = vec![
@@ -164,22 +166,24 @@ fn shared_rules<'a>(places: &'a Places<'a>) -> Vec<(&'a OwnedFd, u64)> {
         (places.null, FS_READ_FILE | FS_WRITE_FILE),
         (places.urandom, FS_READ_FILE),
     ];
-    let Some(config) = places.config else {
+    if places.configs.is_empty() {
         return rules;
-    };
-    rules.extend(
-        config
-            .reads_beneath
-            .iter()
-            .map(|folder| (folder, FS_READ_FILE | FS_READ_DIR)),
-    );
-    rules.extend(
-        config
-            .starts
-            .iter()
-            .map(|file| (file, FS_EXECUTE | FS_READ_FILE)),
-    );
-    rules.extend(config.reads.iter().map(|file| (file, FS_READ_FILE)));
+    }
+    for config in places.configs {
+        rules.extend(
+            config
+                .reads_beneath
+                .iter()
+                .map(|folder| (folder, FS_READ_FILE | FS_READ_DIR)),
+        );
+        rules.extend(
+            config
+                .starts
+                .iter()
+                .map(|file| (file, FS_EXECUTE | FS_READ_FILE)),
+        );
+        rules.extend(config.reads.iter().map(|file| (file, FS_READ_FILE)));
+    }
     #[cfg(test)]
     rules.extend(
         places
@@ -378,14 +382,25 @@ const fn nr(call: libc::c_long) -> u32 {
     call as u32
 }
 
-/// **The request's seccomp filter** (contract section 8.3's sockets,
+/// **Which sockets a request's program may make**: the one thing in which the
+/// filters of two configs differ.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Sockets {
+    /// `AF_UNIX` alone.
+    Local,
+    /// No family at all, as the gate's shell has it.
+    Refused,
+}
+
+/// **A request's seccomp filter** (contract section 8.3's sockets,
 /// namespaces and file attributes rows), every refusal `EACCES` but
 /// `clone3`'s `ENOSYS`:
 ///
 /// - any architecture but x86-64 refused whole, and every x32 call;
 /// - `io_uring_setup`, whose `IORING_OP_SOCKET` makes a socket without
 ///   `socket`;
-/// - `socket` and `socketpair` for every family but `AF_UNIX`;
+/// - `socket` and `socketpair` for every family but `AF_UNIX`, or, under
+///   [`Sockets::Refused`], for every family;
 /// - `unshare`, `setns`, `clone` with any `CLONE_NEW*` flag, and `clone3`;
 /// - the mount calls;
 /// - `file_setattr`, and `ioctl` for `FS_IOC_FSSETXATTR`, `FS_IOC_SETFLAGS`
@@ -394,7 +409,14 @@ const fn nr(call: libc::c_long) -> u32 {
 ///
 /// Each block returns, so a jump is local to its block: a jump goes to the
 /// next instruction plus its offset.
-static REQUEST_FILTER: [SockFilter; 61] = {
+///
+/// Both filters are built here, from the one table, so they cannot drift.
+const fn filter_of(sockets: Sockets) -> [SockFilter; 61] {
+    // What `AF_UNIX` answers. The program is otherwise the same.
+    let unix = match sockets {
+        Sockets::Local => SECCOMP_RET_ALLOW,
+        Sockets::Refused => DENY,
+    };
     let head = [
         op(BPF_LD_W_ABS, 0, 0, DATA_ARCH),
         op(BPF_JEQ_K, 1, 0, AUDIT_ARCH_X86_64),
@@ -425,17 +447,17 @@ static REQUEST_FILTER: [SockFilter; 61] = {
         // file_setattr
         op(BPF_JEQ_K, 0, 1, SYS_FILE_SETATTR),
         op(BPF_RET_K, 0, 0, DENY),
-        // socket: AF_UNIX alone
+        // socket: AF_UNIX at most
         op(BPF_JEQ_K, 0, 4, nr(libc::SYS_socket)),
         op(BPF_LD_W_ABS, 0, 0, DATA_ARG0_LOW),
         op(BPF_JEQ_K, 0, 1, libc::AF_UNIX as u32),
-        op(BPF_RET_K, 0, 0, SECCOMP_RET_ALLOW),
+        op(BPF_RET_K, 0, 0, unix),
         op(BPF_RET_K, 0, 0, DENY),
-        // socketpair: AF_UNIX alone
+        // socketpair: AF_UNIX at most
         op(BPF_JEQ_K, 0, 4, nr(libc::SYS_socketpair)),
         op(BPF_LD_W_ABS, 0, 0, DATA_ARG0_LOW),
         op(BPF_JEQ_K, 0, 1, libc::AF_UNIX as u32),
-        op(BPF_RET_K, 0, 0, SECCOMP_RET_ALLOW),
+        op(BPF_RET_K, 0, 0, unix),
         op(BPF_RET_K, 0, 0, DENY),
         // clone: no CLONE_NEW* flag
         op(BPF_JEQ_K, 0, 4, nr(libc::SYS_clone)),
@@ -477,13 +499,23 @@ static REQUEST_FILTER: [SockFilter; 61] = {
     }
     assert!(at == 61, "the filter's length is its instructions'");
     out
-};
+}
+
+static LOCAL_FILTER: [SockFilter; 61] = filter_of(Sockets::Local);
+static REFUSED_FILTER: [SockFilter; 61] = filter_of(Sockets::Refused);
+
+fn filter_for(sockets: Sockets) -> &'static [SockFilter; 61] {
+    match sockets {
+        Sockets::Local => &LOCAL_FILTER,
+        Sockets::Refused => &REFUSED_FILTER,
+    }
+}
 
 /// The filter's address, for a child's `pre_exec`: a `static`, so it outlives
 /// every fork, and an address, not a pointer, so a closure holding it is
 /// `Send`.
-pub fn request_filter() -> usize {
-    REQUEST_FILTER.as_ptr() as usize
+pub fn request_filter(sockets: Sockets) -> usize {
+    filter_for(sockets).as_ptr() as usize
 }
 
 /// **Load the request's filter** on the calling thread (contract section 8.3,
@@ -494,7 +526,7 @@ pub fn request_filter() -> usize {
 /// `filter` is [`request_filter`]'s address, and no-new-privs is set.
 pub unsafe fn load_filter(filter: usize) -> std::io::Result<()> {
     let prog = SockFprog {
-        len: REQUEST_FILTER.len() as u16,
+        len: LOCAL_FILTER.len() as u16,
         filter: filter as *const SockFilter,
     };
     // SAFETY: the program lives in a static; the caller's contract covers the
@@ -514,10 +546,10 @@ pub unsafe fn load_filter(filter: usize) -> std::io::Result<()> {
     Ok(())
 }
 
-/// **The request's filter's instructions as `(code, jt, jf, k)`**, read-only,
-/// so a test walks the program production loads.
-pub fn request_filter_instructions() -> impl Iterator<Item = (u16, u8, u8, u32)> {
-    REQUEST_FILTER.iter().map(|instruction| {
+/// **A filter's instructions as `(code, jt, jf, k)`**, read-only, so a test
+/// walks the program production loads.
+pub fn request_filter_instructions(sockets: Sockets) -> impl Iterator<Item = (u16, u8, u8, u32)> {
+    filter_for(sockets).iter().map(|instruction| {
         (
             instruction.code,
             instruction.jt,

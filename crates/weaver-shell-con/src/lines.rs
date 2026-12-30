@@ -7,6 +7,7 @@ use std::collections::{HashSet, VecDeque};
 
 use serde_json::Value;
 
+use crate::config::Text;
 use crate::fit::{self, Kept, Kind, Line};
 use crate::list::Sha;
 use crate::report::Tally;
@@ -641,7 +642,7 @@ pub fn path_in_grammar(path: &str) -> bool {
 pub fn parse_request<'a>(
     line: &[u8],
     clock_max_ms: u64,
-    program: Option<&'a Program>,
+    programs: &'a [Program],
     writes: bool,
 ) -> Result<Request<'a>, Answer> {
     let malformed =
@@ -720,7 +721,7 @@ pub fn parse_request<'a>(
         _ => Err(malformed(Some(&id), &format!("{name} is not a string"))),
     };
     let tool = text("tool")?;
-    let program = program.filter(|program| program.config.tool == tool);
+    let program = programs.iter().find(|program| program.config.tool == tool);
     if program.is_none() && !(writes && tool == WRITE_FILE) {
         return Err(refused(
             Refusal::ToolUnknown,
@@ -732,6 +733,14 @@ pub fn parse_request<'a>(
     let of_arguments = |why| refused(Refusal::ArgumentsRefused, why);
     if let Some(program) = program {
         let [code] = arguments(text, tool, [program.config.argument]).map_err(of_arguments)?;
+        // An argument of a command ends at a NUL, so a text that holds one
+        // could not reach the program whole.
+        if program.config.text == Text::Argument && code.contains('\0') {
+            return Err(of_arguments(format!(
+                "the {} holds a NUL",
+                program.config.argument
+            )));
+        }
         return Ok(Request::Program {
             id,
             program,

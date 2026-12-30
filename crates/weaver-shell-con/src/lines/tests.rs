@@ -6,7 +6,7 @@ const ID: &str = "0123456789abcdef";
 fn parse(line: &[u8]) -> Result<Request<'static>, Answer> {
     static PROGRAM: std::sync::OnceLock<Program> = std::sync::OnceLock::new();
     let program = PROGRAM.get_or_init(crate::scratch::python_program);
-    parse_request(line, 240_000, Some(program), true)
+    parse_request(line, 240_000, std::slice::from_ref(program), true)
 }
 
 fn refusal(line: &str) -> (Option<String>, &'static str) {
@@ -1167,14 +1167,14 @@ fn every_made_up_answer_fits_and_wastes_less_than_a_unit() {
 #[test]
 fn without_the_config_run_python_is_tool_unknown_and_a_write_is_read() {
     let line = call("run_python", &code_of("x"), "1");
-    let Err(Answer::Refused { word, .. }) = parse_request(line.as_bytes(), 240_000, None, true)
+    let Err(Answer::Refused { word, .. }) = parse_request(line.as_bytes(), 240_000, &[], true)
     else {
         panic!("a refusal");
     };
     assert_eq!(word.word(), "tool_unknown");
     let write = call("write_file", r#"{"path":"a","content":"x"}"#, "1");
     assert!(matches!(
-        parse_request(write.as_bytes(), 240_000, None, true),
+        parse_request(write.as_bytes(), 240_000, &[], true),
         Ok(Request::WriteFile { .. })
     ));
 }
@@ -1185,9 +1185,12 @@ fn without_the_config_run_python_is_tool_unknown_and_a_write_is_read() {
 fn a_write_that_is_not_elected_is_tool_unknown() {
     let write = call("write_file", r#"{"path":"a","content":"x"}"#, "1");
     let program = crate::scratch::python_program();
-    let Err(Answer::Refused { word, .. }) =
-        parse_request(write.as_bytes(), 240_000, Some(&program), false)
-    else {
+    let Err(Answer::Refused { word, .. }) = parse_request(
+        write.as_bytes(),
+        240_000,
+        std::slice::from_ref(&program),
+        false,
+    ) else {
         panic!("a refusal");
     };
     assert_eq!(word.word(), "tool_unknown");
@@ -1198,7 +1201,7 @@ fn a_write_that_is_not_elected_is_tool_unknown() {
 fn a_lay_and_a_save_are_read_with_a_calls_care() {
     let sha = "a".repeat(64);
     let id = "0123456789abcdef";
-    let parse = |line: &str| parse_request(line.as_bytes(), 240_000, None, false);
+    let parse = |line: &str| parse_request(line.as_bytes(), 240_000, &[], false);
     let lay = |list: &str, ms: &str| {
         format!(r#"{{"lay":{{"id":"{id}","list":{list},"timeout_ms":{ms}}}}}"#)
     };
@@ -1326,4 +1329,66 @@ fn the_files_counts_are_inside_the_answers_room() {
         (&some["files_changed"], &some["files_unread"]),
         (&3.into(), &2.into())
     );
+}
+
+/// The shell's call with `arguments`, judged with both programs elected.
+fn shell_call(arguments: &str) -> Result<(String, String), Answer> {
+    static BOTH: std::sync::OnceLock<[crate::start::Program; 2]> = std::sync::OnceLock::new();
+    let both = BOTH.get_or_init(|| {
+        [
+            crate::scratch::python_program(),
+            crate::scratch::bash_program(),
+        ]
+    });
+    let line = call("bash", arguments, "1000");
+    match parse_request(line.as_bytes(), 240_000, both, true)? {
+        Request::Program { program, code, .. } => Ok((program.config.tool.to_owned(), code)),
+        other => panic!("a program's request: {other:?}"),
+    }
+}
+
+/// **`bash` takes the one member `command`**, as it came, and its config is
+/// the one asked for.
+///
+/// Perturbations: take the first config whatever the tool; name the shell's
+/// member `code`.
+#[test]
+fn the_shells_call_takes_a_command() {
+    let text = "printf '%s\\n' \"a b\" | wc -l\n# -x";
+    let arguments = serde_json::json!({ "command": text }).to_string();
+    let (tool, command) = shell_call(&arguments).unwrap();
+    assert_eq!((tool.as_str(), command.as_str()), ("bash", text));
+    for bad in [
+        r#"{"code":"true"}"#,
+        r#"{"command":"true","code":"true"}"#,
+        r#"{"command":1}"#,
+        r#"{}"#,
+        r#"{"command":"a","command":"b"}"#,
+        "true",
+    ] {
+        let Err(Answer::Refused { word, .. }) = shell_call(bad) else {
+            panic!("{bad} is refused");
+        };
+        assert_eq!(word, Refusal::ArgumentsRefused, "{bad}");
+    }
+}
+
+/// **A command that holds a NUL is refused at its parse**, since an argument
+/// ends at one, so nothing runs. A program that reaches its runner in a file
+/// keeps its NUL.
+///
+/// Perturbation: drop the judgment, and the command parses.
+#[test]
+fn a_command_with_a_nul_is_arguments_refused() {
+    let Err(Answer::Refused { word, detail, .. }) = shell_call(r#"{"command":"echo a\u0000b"}"#)
+    else {
+        panic!("refused");
+    };
+    assert_eq!(word, Refusal::ArgumentsRefused);
+    assert_eq!(detail, "the command holds a NUL");
+    let program = crate::scratch::python_program();
+    let line = call("run_python", r#"{"code":"a\u0000b"}"#, "1000");
+    let programs = std::slice::from_ref(&program);
+    let parsed = parse_request(line.as_bytes(), 240_000, programs, true).unwrap();
+    assert!(matches!(parsed, Request::Program { code, .. } if code == "a\0b"));
 }

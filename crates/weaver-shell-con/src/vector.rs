@@ -15,7 +15,7 @@ pub const BINARY: &str = "/bin/weaver-shell-con";
 
 /// shell-con's own three bounded flags, each with its range, both ends
 /// inclusive (`weaver-types-Spec` section 2's ranges). A config's limits are
-/// its own ([`config::LIMITS`]).
+/// its own ([`config::LIMITS`], [`config::BASH_LIMITS`]).
 pub const BOUNDS: [(&str, u64, u64); 3] = [
     ("--clock-max-seconds", 1, 3_600),
     ("--answer-bytes", ANSWER_LEAST, ANSWER_MOST),
@@ -30,9 +30,9 @@ pub struct Vector {
     pub answer_bytes: u64,
     /// The most the store may hold.
     pub store_bytes: u64,
-    /// The values of the config of a tool that runs a program, where the
-    /// vector's tools elect one.
-    pub program: Option<config::Values>,
+    /// The values of the config of each tool that runs a program, of those
+    /// the vector's tools elect.
+    pub programs: Vec<config::Values>,
     /// Whether the vector's tools hold `write_file`.
     pub writes: bool,
     /// shell-con's prefix, read from its own binary.
@@ -45,7 +45,7 @@ impl Vector {
     /// **Parse the vector** (section 2): each flag at most once as `--flag
     /// value`, each number decimal ASCII with no sign, no leading zero and no
     /// space, within its range; `--tools` the shell-con tools `tool-set`
-    /// elects, comma-separated, each once; a config's five options all where
+    /// elects, comma-separated, each once; each config's options all where
     /// its tool is among them and none where it is not; `--agent-uid` neither 0
     /// nor `own_uid`. A missing, repeated or unknown flag, a stray argument or
     /// a value out of its grammar or range is a fault, and the fault names
@@ -85,13 +85,12 @@ impl Vector {
         }
         let tools: Vec<&str> = get("--tools")?.split(',').collect();
         for (at, tool) in tools.iter().enumerate() {
-            if ![config::TOOL, WRITE_FILE].contains(tool) || tools[..at].contains(tool) {
+            if !(config::is_tool(tool) || *tool == WRITE_FILE) || tools[..at].contains(tool) {
                 return Err(format!("--tools names {tool:?}, unknown or twice"));
             }
         }
         let prefix = prefix_of(exe)?;
-        let program =
-            config::Values::parse(given, tools.contains(&config::TOOL), &prefix, decimal)?;
+        let programs = config::Values::parse(given, &tools, &prefix, decimal)?;
         let agent_uid = decimal(get("--agent-uid")?)
             .and_then(|uid| u32::try_from(uid).ok())
             .ok_or_else(|| "--agent-uid is not a decimal uid".to_string())?;
@@ -105,7 +104,7 @@ impl Vector {
             clock_max_seconds,
             answer_bytes,
             store_bytes,
-            program,
+            programs,
             writes: tools.contains(&WRITE_FILE),
             prefix,
             agent_uid,

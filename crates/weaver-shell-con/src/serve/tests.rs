@@ -217,6 +217,34 @@ fn run_line(code: &str, timeout_ms: u64) -> String {
     )
 }
 
+fn bash_line(command: &str, timeout_ms: u64) -> String {
+    format!(
+        r#"{{"call":{{"id":"{ID}","tool":"bash","arguments":{},"timeout_ms":{timeout_ms}}}}}"#,
+        Value::String(serde_json::json!({ "command": command }).to_string())
+    )
+}
+
+/// A shell-con with `bash` elected, its two files the stand-in's
+/// (`src/scratch/stand_in.c`), standing with its folder laid.
+fn with_bash(tools: &str) -> Served {
+    let mut scratch = Scratch::delegated();
+    scratch.elect_bash(tools);
+    Served::new(scratch)
+}
+
+/// The stand-in's answers to `command`, a line each.
+fn told(served: &Served, command: &str) -> Vec<String> {
+    let answer = served.ask(&bash_line(command, 30_000));
+    let result = &answer["result"];
+    assert_eq!(result["exit"], 0, "{answer}");
+    result["stdout"]
+        .as_str()
+        .unwrap_or_else(|| panic!("{answer}"))
+        .lines()
+        .map(str::to_string)
+        .collect()
+}
+
 fn write_line(path: &str, content: &str) -> String {
     let arguments = serde_json::json!({"path": path, "content": content}).to_string();
     format!(
@@ -1423,4 +1451,149 @@ fn what_was_laid_is_not_listed() {
     assert!(served.lay(Some(&list))["laid"].is_object());
     let (files, _) = ran(&served, &run_line("open('new', 'w').close()", 30_000));
     assert_eq!(changed(&files), ["made new"]);
+}
+
+/// **An agent with `bash` alone stands with no Python tree, and a call runs
+/// its command as one argument**: `--noprofile --norc -c -- <command>`, the text
+/// whole, with the four variables and `PATH` the folder of names, no socket of
+/// any family, and no file written beneath `/tmp`. The start line carries each
+/// file's SHA-256 and no tree's.
+///
+/// Perturbations: write the command to a file, and `/tmp` holds it; give bash
+/// the filter that lets `AF_UNIX` through; drop an option or a variable; leave
+/// a file's sum off the start line.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_command_runs_as_one_argument_with_no_file_and_no_socket() {
+    use sha2::{Digest, Sha256};
+    let mut scratch = Scratch::delegated();
+    scratch.elect_bash("bash");
+    scratch.drop_python();
+    let mut served = Served::new(scratch);
+    let tmp = served.scratch.layout.tmp.display().to_string();
+    let command = format!("args\nenv\nsockets\nlist {tmp}\n# \"q\" $x `y` \u{e9}");
+    let seen = told(&served, &command);
+    let layout = &served.scratch.layout;
+    let mut expected = vec!["6 --noprofile --norc -c --".to_string()];
+    expected.extend(command.lines().map(str::to_string));
+    expected.extend([
+        format!("HOME={}", layout.work.display()),
+        "LANG=C.UTF-8".to_string(),
+        format!("PATH={}", layout.names.display()),
+        format!("TMPDIR={tmp}"),
+    ]);
+    expected.extend(["EACCES", "EACCES", "EACCES", "."].map(str::to_string));
+    assert_eq!(seen, expected);
+    assert!(served.folder_is_empty(&served.scratch.layout.tmp));
+    let sum = |path: std::path::PathBuf| {
+        Sha256::digest(std::fs::read(path).unwrap())
+            .iter()
+            .map(|byte| format!("{byte:02x}"))
+            .collect::<String>()
+    };
+    let (bash, busybox) = (
+        sum(served.scratch.prefix.bash()),
+        sum(served.scratch.prefix.busybox()),
+    );
+    let (code, log) = served.term();
+    assert_eq!(code, 0, "{log}");
+    let start = log.lines().next().unwrap();
+    assert!(
+        start.ends_with(&format!(" bash={bash} busybox={busybox}")),
+        "{start}"
+    );
+    assert!(!start.contains("tree="), "{start}");
+}
+
+/// **Neither program can start the other's files or read them**, and both are
+/// served by turns by one shell-con (contract section 8.3): each request's
+/// domain is built from its own config alone. Each starts its own, so a
+/// refusal is the wall's.
+///
+/// Perturbations: build each request's ruleset from every config, and each
+/// starts the other's; leave the folder of names out of bash's, and it does
+/// not list it.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn neither_program_can_start_or_read_the_others() {
+    let served = with_bash("run_python,bash,write_file");
+    let prefix = &served.scratch.prefix;
+    let (bash, busybox) = (prefix.bash(), prefix.busybox());
+    let interpreter = prefix.interpreter();
+    let tree = prefix.path().join(crate::config::TREE);
+    let names = &served.scratch.layout.names;
+    let code = format!(
+        r#"import os, subprocess, sys
+def t(name, f):
+    try:
+        f()
+        print(name, "ok")
+    except Exception as e:
+        print(name, type(e).__name__)
+for path in [{bash:?}, {busybox:?}]:
+    t("start", lambda: subprocess.run([path], check=True))
+    t("read", lambda: open(path, "rb").read())
+t("names", lambda: os.listdir({names:?}))
+t("by name", lambda: subprocess.run([{names:?} + "/bash"], check=True))
+t("own", lambda: subprocess.run([sys.executable, "-c", "pass"], check=True))
+"#
+    );
+    let asked = format!(
+        "exec {interpreter}\nread {interpreter}\nlist {tree}\nlist {tree}/bin\n\
+         exec {bash}\nexec {busybox}\nexec {names}/sh\nread {busybox}\nlist {names}",
+        interpreter = interpreter.display(),
+        tree = tree.display(),
+        bash = bash.display(),
+        busybox = busybox.display(),
+        names = names.display(),
+    );
+    for turn in 0..2 {
+        let answer = served.ask(&run_line(&code, 30_000));
+        assert_eq!(
+            answer["result"]["stdout"],
+            "start PermissionError\nread PermissionError\n\
+             start PermissionError\nread PermissionError\n\
+             names PermissionError\nby name PermissionError\nown ok\n",
+            "turn {turn}: {answer}"
+        );
+        assert_eq!(
+            told(&served, &asked),
+            [
+                "EACCES",
+                "EACCES",
+                "EACCES",
+                "EACCES",
+                "ran",
+                "ran",
+                "ran",
+                "ok",
+                "bash sh ."
+            ],
+            "turn {turn}"
+        );
+    }
+}
+
+/// **Each program runs under its own limits**, soft and hard alike: the two
+/// configs' numbers differ, and each request reads its own.
+///
+/// Perturbation: give either config the other's limits.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn each_program_runs_under_its_own_limits() {
+    let served = with_bash("run_python,bash");
+    let code = "import resource as r\n\
+        for n in (r.RLIMIT_AS, r.RLIMIT_NPROC, r.RLIMIT_NOFILE, r.RLIMIT_FSIZE):\n\
+        \x20   print('%d/%d' % r.getrlimit(n), end=' ')\n\
+        print()\n";
+    let python = served.ask(&run_line(code, 30_000));
+    assert_eq!(
+        python["result"]["stdout"],
+        "4294967296/4294967296 4096/4096 1024/1024 1073741824/1073741824 \n",
+        "{python}"
+    );
+    assert_eq!(
+        told(&served, "limits"),
+        ["2147483648/2147483648 2048/2048 512/512 536870912/536870912 "]
+    );
 }

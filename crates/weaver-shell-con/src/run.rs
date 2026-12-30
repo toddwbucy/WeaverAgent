@@ -1,7 +1,9 @@
 //! **A program's spawn** (`weaver-shell-con-Spec` section 6, steps 1 to 3):
-//! the code written beneath `/tmp`, three close-on-exec pipes, and the child's
-//! `pre_exec` taking contract section 8.3's steps 1 to 9 in order.
+//! the text written beneath `/tmp` where its config says so, three
+//! close-on-exec pipes, and the child's `pre_exec` taking contract section
+//! 8.3's steps 1 to 9 in order.
 
+use std::ffi::OsString;
 use std::os::fd::{AsRawFd, OwnedFd, RawFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
@@ -12,6 +14,7 @@ use nix::libc;
 use nix::sys::resource::{Resource, setrlimit};
 use nix::sys::stat::Mode;
 
+use crate::config::Text;
 use crate::lines::Fault;
 use crate::selinux::Change;
 use crate::start::{Program, Shortage, Standing};
@@ -129,15 +132,25 @@ pub fn spawn(
 ) -> Result<Running, (Fault, String)> {
     let config = &program.config;
     let start_failed = |what: &str, why: String| (Fault::StartFailed, format!("{what}: {why}"));
-    let code_file = openat(
-        &standing.folders.tmp,
-        config.code_file,
-        OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_EXCL | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC,
-        Mode::S_IRUSR | Mode::S_IWUSR,
-    )
-    .map_err(|errno| start_failed("the code's file", errno.to_string()))?;
-    std::io::Write::write_all(&mut std::fs::File::from(code_file), code.as_bytes())
-        .map_err(|error| start_failed("the code's file", error.to_string()))?;
+    let argument = match config.text {
+        Text::File(name) => {
+            let file = openat(
+                &standing.folders.tmp,
+                name,
+                OFlag::O_WRONLY
+                    | OFlag::O_CREAT
+                    | OFlag::O_EXCL
+                    | OFlag::O_NOFOLLOW
+                    | OFlag::O_CLOEXEC,
+                Mode::S_IRUSR | Mode::S_IWUSR,
+            )
+            .map_err(|errno| start_failed("the code's file", errno.to_string()))?;
+            std::io::Write::write_all(&mut std::fs::File::from(file), code.as_bytes())
+                .map_err(|error| start_failed("the code's file", error.to_string()))?;
+            standing.layout.tmp.join(name).into_os_string()
+        }
+        Text::Argument => OsString::from(code),
+    };
     let pipe = || {
         nix::unistd::pipe2(OFlag::O_CLOEXEC)
             .map_err(|errno| start_failed("pipe2", errno.to_string()))
@@ -151,19 +164,19 @@ pub fn spawn(
         request: standing.cgroup.request_raw(),
         status: status_w.as_raw_fd(),
         limits: [
-            (Resource::RLIMIT_AS, config.address_space_bytes),
-            (Resource::RLIMIT_NPROC, config.processes),
-            (Resource::RLIMIT_NOFILE, config.open_files),
-            (Resource::RLIMIT_FSIZE, config.file_size_bytes),
+            (Resource::RLIMIT_AS, config.limits.address_space_bytes),
+            (Resource::RLIMIT_NPROC, config.limits.processes),
+            (Resource::RLIMIT_NOFILE, config.limits.open_files),
+            (Resource::RLIMIT_FSIZE, config.limits.file_size_bytes),
             (Resource::RLIMIT_CORE, 0),
         ],
         ruleset: program.domain.as_raw_fd(),
-        filter: crate::confine::request_filter(),
+        filter: crate::confine::request_filter(config.sockets),
     };
     let mut command = Command::new(&config.program);
     command
         .args(config.options)
-        .arg(layout.tmp.join(config.code_file))
+        .arg(argument)
         .stdin(Stdio::null())
         .stdout(Stdio::from(stdout_w))
         .stderr(Stdio::from(stderr_w))
