@@ -271,6 +271,73 @@ fn only_the_configs_files_may_be_started() {
     );
 }
 
+/// **Each program's domain grants its own config's files and no other's, and
+/// shell-con's grants them all** (contract sections 8.2 and 8.3). The shell
+/// starts its two files with no loader, and its request reads the folder of
+/// names and starts nothing in it.
+///
+/// Perturbations: build a request's rules from every config; give the shell a
+/// loader; grant execute beneath a folder a config reads.
+#[test]
+fn each_programs_rules_are_its_own_configs() {
+    let python = crate::scratch::python_program().config;
+    let mut shell = crate::scratch::bash_program().config;
+    let null = || OwnedFd::from(std::fs::File::open("/dev/null").unwrap());
+    // Step 8 adds the folder of names so.
+    shell.reads_beneath.push(null());
+    let names = shell.reads_beneath[0].as_raw_fd();
+    let configs = [python, shell];
+    /// What the rules of `configs` grant, each place the one held descriptor.
+    fn granted(held: &OwnedFd, configs: &[Config]) -> Vec<(i32, u64)> {
+        let places = Places {
+            work: held,
+            tmp: held,
+            shm: held,
+            serve: held,
+            store: held,
+            null: held,
+            urandom: held,
+            configs,
+            request_procs: held,
+            request_kill: held,
+            request_events: held,
+            extra_read: &[],
+        };
+        shared_rules(&places)
+            .iter()
+            .map(|(fd, access)| (fd.as_raw_fd(), *access))
+            .collect()
+    }
+    let held = null();
+    let starts = |configs: &[Config]| -> Vec<i32> {
+        granted(&held, configs)
+            .into_iter()
+            .filter(|(_, access)| access & FS_EXECUTE != 0)
+            .map(|(fd, _)| fd)
+            .collect()
+    };
+    let of =
+        |config: &Config| -> Vec<i32> { config.starts.iter().map(|fd| fd.as_raw_fd()).collect() };
+    assert_eq!(of(&configs[1]).len(), 2, "bash and busybox, and no loader");
+    assert_eq!(starts(std::slice::from_ref(&configs[0])), of(&configs[0]));
+    assert_eq!(starts(std::slice::from_ref(&configs[1])), of(&configs[1]));
+    assert_eq!(
+        starts(&configs),
+        [of(&configs[0]), of(&configs[1])].concat()
+    );
+    let listed = |configs: &[Config]| {
+        granted(&held, configs)
+            .into_iter()
+            .find(|(fd, _)| *fd == names)
+            .map(|(_, access)| access)
+    };
+    assert_eq!(
+        listed(std::slice::from_ref(&configs[1])),
+        Some(FS_READ_FILE | FS_READ_DIR)
+    );
+    assert_eq!(listed(std::slice::from_ref(&configs[0])), None);
+}
+
 /// **The real domains over real folders**: shell-con's own opens and lists the
 /// store and reads beneath the socket's folder what it made, and a request's,
 /// stacked beneath it, does neither in either. Landlock judges no `stat`.

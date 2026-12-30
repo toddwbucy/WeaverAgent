@@ -19,7 +19,6 @@ use crate::config::Config;
 use crate::confine::{self, Domain, Places};
 use crate::files::Files;
 use crate::layout::Layout;
-use crate::tree::judge_tree;
 use crate::vector::Vector;
 
 /// The eleven start words, in their steps' order (section 4's table).
@@ -313,16 +312,20 @@ pub fn start(
     let shortage = Shortage::open(&layout.oom_score_adj).map_err(|why| (Word::OomScore, why))?;
     // Step 7 is made for the elected configs alone: with none, no file of a
     // program is read and no domain grants one.
-    let configs = vector
+    let mut configs = vector
         .programs
         .iter()
-        .map(|values| {
-            let tree =
-                judge_tree(&vector.prefix, layout.owner).map_err(|why| (Word::Closure, why))?;
-            Ok(values.clone().config(tree, &layout))
-        })
-        .collect::<Result<Vec<Config>, (Word, String)>>()?;
+        .map(|values| values.judge(&vector.prefix, layout.owner, &layout))
+        .collect::<Result<Vec<Config>, String>>()
+        .map_err(|why| (Word::Closure, why))?;
     let folders = folders(&layout).map_err(|why| (Word::Folder, why))?;
+    // A folder a config lists is opened for that config alone.
+    for config in &mut configs {
+        if let Some(path) = &config.listed {
+            let folder = place(path, None).map_err(|why| (Word::Folder, why))?;
+            config.reads_beneath.push(folder);
+        }
+    }
     // Step 9. `keep` is read before the restriction, which grants no read
     // beneath the socket's folder.
     let store = store.ok_or_else(|| (Word::Store, "no store was handed over".to_string()))?;

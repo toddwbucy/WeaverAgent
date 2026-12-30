@@ -14,6 +14,9 @@ pub struct Layout {
     pub work: PathBuf,
     /// The socket's folder, `/run/serve`.
     pub serve: PathBuf,
+    /// The folder of command names, `/run/bin`, opened only where the shell
+    /// is elected.
+    pub names: PathBuf,
     /// The private `/tmp` and `/dev/shm`.
     pub tmp: PathBuf,
     pub shm: PathBuf,
@@ -50,6 +53,7 @@ impl Layout {
         Layout {
             work: PathBuf::from("/run/work"),
             serve: PathBuf::from("/run/serve"),
+            names: PathBuf::from("/run/bin"),
             tmp: PathBuf::from("/tmp"),
             shm: PathBuf::from("/dev/shm"),
             null: PathBuf::from("/dev/null"),

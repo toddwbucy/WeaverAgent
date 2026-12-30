@@ -171,6 +171,14 @@ impl Prefix {
         self.folder.0.join(crate::config::INTERPRETER)
     }
 
+    pub(crate) fn bash(&self) -> PathBuf {
+        self.folder.0.join(crate::config::BASH)
+    }
+
+    pub(crate) fn busybox(&self) -> PathBuf {
+        self.folder.0.join(crate::config::BUSYBOX)
+    }
+
     pub(crate) fn exe(&self) -> PathBuf {
         self.folder.0.join("bin/weaver-shell-con")
     }
@@ -193,12 +201,43 @@ pub(crate) fn closure_text() -> String {
     text
 }
 
+/// A program with `bash`'s config over no file, as [`python_program`].
+pub(crate) fn bash_program() -> crate::start::Program {
+    let null = || OwnedFd::from(std::fs::File::open("/dev/null").unwrap());
+    let limits = python_program().config.limits;
+    let path = PathBuf::from("/opt/weaver").join(crate::config::BASH);
+    let file = || (null(), "0".repeat(64));
+    let layout = crate::layout::Layout::fixed();
+    crate::start::Program {
+        config: crate::config::bash(&path, limits, file(), file(), &layout),
+        domain: null(),
+        selinux: None,
+    }
+}
+
+/// **A static program that stands in for bash and for busybox**, built at
+/// `path` from the suite's own source. Built by the compiler there, so this
+/// process never holds it open for writing.
+fn stand_in(path: &std::path::Path) {
+    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/src/scratch/stand_in.c");
+    let built = std::process::Command::new("gcc")
+        .args(["-static", "-O1", "-Wall", "-Werror", "-o"])
+        .arg(path)
+        .arg(source)
+        .output()
+        .expect("the shell's instruments build their stand-in with gcc");
+    assert!(
+        built.status.success(),
+        "the stand-in needs gcc and a static C library: {}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+}
+
 /// A program with `run_python`'s config over no tree, for the judgments that
 /// open nothing: every descriptor is `/dev/null`'s.
 pub(crate) fn python_program() -> crate::start::Program {
     let null = || OwnedFd::from(std::fs::File::open("/dev/null").unwrap());
-    let values = crate::config::Values {
-        interpreter: PathBuf::from("/opt/weaver").join(crate::config::INTERPRETER),
+    let limits = crate::config::Limits {
         address_space_bytes: 4_294_967_296,
         processes: 1_024,
         open_files: 1_024,
@@ -211,8 +250,10 @@ pub(crate) fn python_program() -> crate::start::Program {
         loader: null(),
         libraries: vec![null()],
     };
+    let interpreter = PathBuf::from("/opt/weaver").join(crate::config::INTERPRETER);
+    let layout = crate::layout::Layout::fixed();
     crate::start::Program {
-        config: values.config(tree, &crate::layout::Layout::fixed()),
+        config: crate::config::run_python(&interpreter, limits, tree, &layout),
         domain: null(),
         selinux: None,
     }
@@ -371,7 +412,7 @@ impl Scratch {
     fn laid(cgroup: Option<ScratchCgroup>, prefix: Prefix) -> Scratch {
         let places = Folder::new("places");
         let at = |name: &str| places.0.join(name);
-        for folder in ["work", "store", "serve", "tmp", "shm", "cgroup-root"] {
+        for folder in ["work", "store", "serve", "bin", "tmp", "shm", "cgroup-root"] {
             std::fs::create_dir(at(folder)).unwrap();
         }
         // Admin lays the lists to keep before shell-con starts.
@@ -404,6 +445,7 @@ impl Scratch {
         let layout = crate::layout::Layout {
             work: at("work"),
             serve: at("serve"),
+            names: at("bin"),
             tmp: at("tmp"),
             shm: at("shm"),
             null: PathBuf::from("/dev/null"),
@@ -473,8 +515,51 @@ impl Scratch {
         slot.1 = value.to_string();
     }
 
-    /// **An agent with `write_file` alone**: the config's five options gone
-    /// from the vector, and no tree, manifest or closure beneath the prefix.
+    /// **`bash` elected**, `tools` the vector's: the two files the stand-in,
+    /// the folder of names holding `bash` and `sh`, and the vector's six
+    /// options.
+    pub(crate) fn elect_bash(&mut self, tools: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        let (bash, busybox) = (self.prefix.bash(), self.prefix.busybox());
+        std::fs::create_dir_all(bash.parent().unwrap()).unwrap();
+        stand_in(&bash);
+        stand_in(&busybox);
+        for file in [&bash, &busybox] {
+            std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        for name in ["bash", "sh"] {
+            std::os::unix::fs::symlink(&bash, self.layout.names.join(name)).unwrap();
+        }
+        self.set("--tools", tools);
+        let paths = [bash, busybox].map(|path| path.display().to_string());
+        for (flag, value) in [
+            ("--bash", paths[0].as_str()),
+            ("--busybox", paths[1].as_str()),
+            ("--bash-address-space-bytes", "2147483648"),
+            ("--bash-processes", "2048"),
+            ("--bash-open-files", "512"),
+            ("--bash-file-size-bytes", "536870912"),
+        ] {
+            self.args.push((flag.to_string(), value.to_string()));
+        }
+    }
+
+    /// The options of `run_python`'s config gone, and its tree with them.
+    pub(crate) fn drop_python(&mut self) {
+        let python = |flag: &str| {
+            flag == crate::config::PATH_FLAG
+                || crate::config::LIMITS.iter().any(|(name, ..)| *name == flag)
+        };
+        self.args.retain(|(flag, _)| !python(flag));
+        std::fs::remove_dir_all(self.prefix.path().join(crate::config::TREE)).unwrap();
+        for file in ["manifest", "closure"] {
+            let name = format!("lib/weaver-shell-con-python.{file}");
+            std::fs::remove_file(self.prefix.path().join(name)).unwrap();
+        }
+    }
+
+    /// **An agent with `write_file` alone**: each config's options gone from
+    /// the vector, and no tree, manifest or closure beneath the prefix.
     pub(crate) fn without_python(&mut self) {
         self.args.retain(|(flag, _)| !crate::config::is_flag(flag));
         self.set("--tools", "write_file");

@@ -1330,3 +1330,65 @@ fn the_files_counts_are_inside_the_answers_room() {
         (&3.into(), &2.into())
     );
 }
+
+/// The shell's call with `arguments`, judged with both programs elected.
+fn shell_call(arguments: &str) -> Result<(String, String), Answer> {
+    static BOTH: std::sync::OnceLock<[crate::start::Program; 2]> = std::sync::OnceLock::new();
+    let both = BOTH.get_or_init(|| {
+        [
+            crate::scratch::python_program(),
+            crate::scratch::bash_program(),
+        ]
+    });
+    let line = call("bash", arguments, "1000");
+    match parse_request(line.as_bytes(), 240_000, both, true)? {
+        Request::Program { program, code, .. } => Ok((program.config.tool.to_owned(), code)),
+        other => panic!("a program's request: {other:?}"),
+    }
+}
+
+/// **`bash` takes the one member `command`**, as it came, and its config is
+/// the one asked for.
+///
+/// Perturbations: take the first config whatever the tool; name the shell's
+/// member `code`.
+#[test]
+fn the_shells_call_takes_a_command() {
+    let text = "printf '%s\\n' \"a b\" | wc -l\n# -x";
+    let arguments = serde_json::json!({ "command": text }).to_string();
+    let (tool, command) = shell_call(&arguments).unwrap();
+    assert_eq!((tool.as_str(), command.as_str()), ("bash", text));
+    for bad in [
+        r#"{"code":"true"}"#,
+        r#"{"command":"true","code":"true"}"#,
+        r#"{"command":1}"#,
+        r#"{}"#,
+        r#"{"command":"a","command":"b"}"#,
+        "true",
+    ] {
+        let Err(Answer::Refused { word, .. }) = shell_call(bad) else {
+            panic!("{bad} is refused");
+        };
+        assert_eq!(word, Refusal::ArgumentsRefused, "{bad}");
+    }
+}
+
+/// **A command that holds a NUL is refused at its parse**, since an argument
+/// ends at one, so nothing runs. A program that reaches its runner in a file
+/// keeps its NUL.
+///
+/// Perturbation: drop the judgment, and the command parses.
+#[test]
+fn a_command_with_a_nul_is_arguments_refused() {
+    let Err(Answer::Refused { word, detail, .. }) = shell_call(r#"{"command":"echo a\u0000b"}"#)
+    else {
+        panic!("refused");
+    };
+    assert_eq!(word, Refusal::ArgumentsRefused);
+    assert_eq!(detail, "the command holds a NUL");
+    let program = crate::scratch::python_program();
+    let line = call("run_python", r#"{"code":"a\u0000b"}"#, "1000");
+    let programs = std::slice::from_ref(&program);
+    let parsed = parse_request(line.as_bytes(), 240_000, programs, true).unwrap();
+    assert!(matches!(parsed, Request::Program { code, .. } if code == "a\0b"));
+}

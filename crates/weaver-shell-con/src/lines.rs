@@ -7,6 +7,7 @@ use std::collections::{HashSet, VecDeque};
 
 use serde_json::Value;
 
+use crate::config::Text;
 use crate::fit::{self, Kept, Kind, Line};
 use crate::list::Sha;
 use crate::report::Tally;
@@ -732,6 +733,14 @@ pub fn parse_request<'a>(
     let of_arguments = |why| refused(Refusal::ArgumentsRefused, why);
     if let Some(program) = program {
         let [code] = arguments(text, tool, [program.config.argument]).map_err(of_arguments)?;
+        // An argument of a command ends at a NUL, so a text that holds one
+        // could not reach the program whole.
+        if program.config.text == Text::Argument && code.contains('\0') {
+            return Err(of_arguments(format!(
+                "the {} holds a NUL",
+                program.config.argument
+            )));
+        }
         return Ok(Request::Program {
             id,
             program,
