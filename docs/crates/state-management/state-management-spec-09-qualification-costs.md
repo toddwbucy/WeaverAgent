@@ -12,7 +12,7 @@
 **SCOPE.** The agent emits the evidence required by COST-1 through COST-5. Analysis,
 falsifier evaluation, model comparison and release qualification run in WeaverAnalysis
 under October 18 R9. No test-fixture loader, miss judge or report writer is installed in
-the serving harness. This Spec defines the producer contract and the obligations its
+the agent. This Spec defines the producer contract and the obligations its
 external reader must meet. It does not claim the reader already exists. [COST-1 through
 COST-5, FALS-1, SEAM-4, SCOPE-1]
 

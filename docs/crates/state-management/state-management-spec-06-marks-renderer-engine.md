@@ -323,7 +323,8 @@ At place, require prefix_tokens <= c-head, and keep - prefix_tokens + input_toke
 c-tail. Also check keep + input_tokens + generation_limit + terminal_tokens <= capacity.
 The SPU retains its independent physical check that resident plus input plus its
 terminator fits, before any append mutation. Its existing capacity stop remains in
-place. It does not know the harness's declared tail budget or selection policy.
+place. It does not know the declared tail budget or the operator's loop's selection
+policy.
 MeasureDelta may report an oversized proposal without accepting it. No text is
 truncated. The measured maximum must include concurrent state/classifier work and memory
 pressure. The values stay open until qualified under Spec 09. [PLACE-3, PLACE-4]
