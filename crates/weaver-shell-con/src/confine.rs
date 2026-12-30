@@ -17,6 +17,8 @@ use std::path::Path;
 
 use nix::libc;
 
+use crate::config::Config;
+
 // **The seccomp filter names x86-64's architecture word and refuses every
 // other** (contract section 8.3), and reads an argument's low word at its
 // little-endian offset, so a build for another architecture would offer a
@@ -110,10 +112,8 @@ pub struct Places<'a> {
     pub serve: &'a OwnedFd,
     pub null: &'a OwnedFd,
     pub urandom: &'a OwnedFd,
-    pub tree: &'a OwnedFd,
-    pub interpreter: &'a OwnedFd,
-    pub loader: &'a OwnedFd,
-    pub libraries: &'a [OwnedFd],
+    /// What the elected config adds, where one is.
+    pub config: Option<&'a Config>,
     pub request_procs: &'a OwnedFd,
     pub request_kill: &'a OwnedFd,
     pub request_events: &'a OwnedFd,
@@ -135,27 +135,35 @@ pub enum Domain {
 /// **The rules both domains grant**, the request's whole list (contract
 /// section 8.3's wall row): every right but execute beneath the folder, `/tmp`
 /// and `/dev/shm`, and a pathname-socket connect beneath the folder and `/tmp`
-/// alone; read on the tree; execute and read on the interpreter's one file and
-/// the loader; read on each library of the closure, file by file; read and
-/// write on `/dev/null`, read on `/dev/urandom`.
+/// alone; read and write on `/dev/null`, read on `/dev/urandom`; and what the
+/// config adds, where one is elected: execute and read on each file it may
+/// start, read on each file and beneath each folder it reads. With none, no
+/// rule grants execute.
 fn shared_rules<'a>(places: &'a Places<'a>) -> Vec<(&'a OwnedFd, u64)> {
     let beneath = FS_ALL_V5 & !FS_EXECUTE;
     let mut rules = vec![
         (places.work, beneath | FS_RESOLVE_UNIX),
         (places.tmp, beneath | FS_RESOLVE_UNIX),
         (places.shm, beneath),
-        (places.tree, FS_READ_FILE | FS_READ_DIR),
-        (places.interpreter, FS_EXECUTE | FS_READ_FILE),
-        (places.loader, FS_EXECUTE | FS_READ_FILE),
         (places.null, FS_READ_FILE | FS_WRITE_FILE),
         (places.urandom, FS_READ_FILE),
     ];
+    let Some(config) = places.config else {
+        return rules;
+    };
     rules.extend(
-        places
-            .libraries
+        config
+            .reads_beneath
             .iter()
-            .map(|library| (library, FS_READ_FILE)),
+            .map(|folder| (folder, FS_READ_FILE | FS_READ_DIR)),
     );
+    rules.extend(
+        config
+            .starts
+            .iter()
+            .map(|file| (file, FS_EXECUTE | FS_READ_FILE)),
+    );
+    rules.extend(config.reads.iter().map(|file| (file, FS_READ_FILE)));
     #[cfg(test)]
     rules.extend(
         places

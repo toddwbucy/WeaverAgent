@@ -1,32 +1,16 @@
-use std::path::Path;
-
 use super::*;
 
 const ID: &str = "0123456789abcdef";
 
-fn vector() -> Vector {
-    let mut args = Vec::new();
-    for (flag, value) in [
-        ("--clock-max-seconds", "240"),
-        ("--address-space-bytes", "4294967296"),
-        ("--processes", "1024"),
-        ("--open-files", "1024"),
-        ("--file-size-bytes", "1073741824"),
-        ("--answer-bytes", "16384"),
-        (
-            "--interpreter",
-            "/opt/weaver/lib/weaver-shell-con-python/bin/python3.10",
-        ),
-        ("--agent-uid", "1000"),
-    ] {
-        args.push(flag.to_string());
-        args.push(value.to_string());
-    }
-    Vector::parse(&args, Path::new("/opt/weaver/bin/weaver-shell-con"), 4242).unwrap()
+/// A shell-con with `run_python`'s config, its clock's maximum 240 seconds.
+fn parse(line: &[u8]) -> Result<Request<'static>, Answer> {
+    static PROGRAM: std::sync::OnceLock<Program> = std::sync::OnceLock::new();
+    let program = PROGRAM.get_or_init(crate::scratch::python_program);
+    parse_request(line, 240_000, Some(program))
 }
 
 fn refusal(line: &str) -> (Option<String>, &'static str) {
-    match parse_request(line.as_bytes(), &vector()).unwrap_err() {
+    match parse(line.as_bytes()).unwrap_err() {
         Answer::Refused { id, word, .. } => (id, word.word()),
         other => panic!("{other:?}"),
     }
@@ -48,28 +32,35 @@ fn code_of(code: &str) -> String {
 #[test]
 fn the_contracts_one_request_parses_for_both_tools() {
     let run = r#"{"call":{"id":"0123456789abcdef","tool":"run_python","arguments":"{\"code\":\"print(1 + 1)\\n\"}","timeout_ms":30000}}"#;
+    let Ok(Request::Program {
+        id,
+        program,
+        code,
+        timeout_ms,
+    }) = parse(run.as_bytes())
+    else {
+        panic!("a program's request");
+    };
     assert_eq!(
-        parse_request(run.as_bytes(), &vector()).unwrap(),
-        Request::RunPython {
-            id: ID.into(),
-            code: "print(1 + 1)\n".into(),
-            timeout_ms: 30_000
-        }
+        (id.as_str(), program.config.tool, code.as_str(), timeout_ms),
+        (ID, "run_python", "print(1 + 1)\n", 30_000)
     );
     let write = call(
         "write_file",
         r#"{ "content" : "h\u00e9llo\n", "path": "src/solution.py" }"#,
         "5000",
     );
-    assert_eq!(
-        parse_request(write.as_bytes(), &vector()).unwrap(),
-        Request::WriteFile {
-            id: ID.into(),
-            path: "src/solution.py".into(),
-            bytes: "h\u{e9}llo\n".into(),
-            timeout_ms: 5_000
-        }
-    );
+    let Ok(Request::WriteFile {
+        id,
+        path,
+        bytes,
+        timeout_ms,
+    }) = parse(write.as_bytes())
+    else {
+        panic!("a write");
+    };
+    assert_eq!((id.as_str(), path.as_str()), (ID, "src/solution.py"));
+    assert_eq!((bytes, timeout_ms), ("h\u{e9}llo\n".into(), 5_000));
 }
 
 /// **The arguments are read as the string they came in**: quotes, an escaped
@@ -84,8 +75,7 @@ fn the_arguments_are_read_from_the_string_as_it_came() {
     let long = "x".repeat(65_000 - 11);
     for code in ["print(\"a\\\"b\")\n", "a\u{0}b", long.as_str()] {
         let line = call("run_python", &code_of(code), "1");
-        let Ok(Request::RunPython { code: read, .. }) = parse_request(line.as_bytes(), &vector())
-        else {
+        let Ok(Request::Program { code: read, .. }) = parse(line.as_bytes()) else {
             panic!("{}", &line[..100]);
         };
         assert_eq!(read, code);
@@ -160,13 +150,7 @@ fn each_refusal_has_its_word_and_they_come_in_order() {
             "{timeout}"
         );
     }
-    assert!(
-        parse_request(
-            call("run_python", &code_of("x"), "240000").as_bytes(),
-            &vector()
-        )
-        .is_ok()
-    );
+    assert!(parse(call("run_python", &code_of("x"), "240000").as_bytes()).is_ok());
     for (tool, arguments) in [
         ("run_python", "not json"),
         ("run_python", ""),
@@ -218,7 +202,7 @@ fn each_refusal_has_its_word_and_they_come_in_order() {
         assert_eq!(refusal(&write(path)).1, "path_refused", "{path:?}");
     }
     for path in [&"a".repeat(255), &["a"; 16].join("/"), ".hidden/x-1_2.py"] {
-        assert!(parse_request(write(path).as_bytes(), &vector()).is_ok());
+        assert!(parse(write(path).as_bytes()).is_ok());
     }
 }
 
@@ -229,10 +213,7 @@ fn each_refusal_has_its_word_and_they_come_in_order() {
 /// whole, or as it came, and the bound or the characters fail.
 #[test]
 fn a_refusal_quotes_no_value_and_a_short_printable_name() {
-    let detail = |arguments: &str| match parse_request(
-        call("run_python", arguments, "1").as_bytes(),
-        &vector(),
-    ) {
+    let detail = |arguments: &str| match parse(call("run_python", arguments, "1").as_bytes()) {
         Err(Answer::Refused { detail, .. }) => detail,
         other => panic!("{other:?}"),
     };
@@ -1174,4 +1155,23 @@ fn every_made_up_answer_fits_and_wastes_less_than_a_unit() {
         );
     }
     assert!(cuts > 100 && encoded > 50, "{cuts} {encoded}");
+}
+
+/// **A shell-con without the config has no tool of that name**, and a write
+/// stands without one (`weaver-shell-con-Spec` section 3).
+///
+/// Perturbation: take `run_python` by its name where no config is, and the
+/// line is judged further.
+#[test]
+fn without_the_config_run_python_is_tool_unknown_and_a_write_is_read() {
+    let line = call("run_python", &code_of("x"), "1");
+    let Err(Answer::Refused { word, .. }) = parse_request(line.as_bytes(), 240_000, None) else {
+        panic!("a refusal");
+    };
+    assert_eq!(word.word(), "tool_unknown");
+    let write = call("write_file", r#"{"path":"a","content":"x"}"#, "1");
+    assert!(matches!(
+        parse_request(write.as_bytes(), 240_000, None),
+        Ok(Request::WriteFile { .. })
+    ));
 }

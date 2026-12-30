@@ -19,7 +19,7 @@ use crate::lines::{
     Answer, By, Capture, Ended, Head, REQUEST_BOUND, Refusal, Request, Tail, parse_cancel,
     parse_request,
 };
-use crate::start::{Standing, log_line};
+use crate::start::{Program, Standing, log_line};
 
 /// R1's wait for the request line, from the accept (contract section 5).
 pub const LATE: Duration = Duration::from_secs(10);
@@ -44,7 +44,7 @@ enum Next {
     Exit(u8),
 }
 
-/// How a `run_python` ended.
+/// How a program's request ended.
 enum End {
     Leader(ExitStatus, Instant),
     Clock,
@@ -277,7 +277,9 @@ impl Server<'_> {
             );
             return Next::Serve;
         }
-        match parse_request(&line, &self.standing.vector) {
+        let standing = self.standing;
+        let clock_max_ms = standing.vector.clock_max_ms();
+        match parse_request(&line, clock_max_ms, standing.program.as_ref()) {
             Err(answer) => self.send(conn, &answer),
             Ok(Request::WriteFile {
                 id,
@@ -295,19 +297,28 @@ impl Server<'_> {
                 );
                 self.send(conn, &answer);
             }
-            Ok(Request::RunPython {
+            Ok(Request::Program {
                 id,
+                program,
                 code,
                 timeout_ms,
-            }) => return self.run(conn, &id, &code, timeout_ms, rest),
+            }) => return self.run(conn, program, &id, &code, timeout_ms, rest),
         }
         Next::Serve
     }
 
-    /// **R2 to R4 for one `run_python`.**
-    fn run(&mut self, conn: OwnedFd, id: &str, code: &str, timeout_ms: u64, rest: Vec<u8>) -> Next {
+    /// **R2 to R4 for one program's request.**
+    fn run(
+        &mut self,
+        conn: OwnedFd,
+        program: &Program,
+        id: &str,
+        code: &str,
+        timeout_ms: u64,
+        rest: Vec<u8>,
+    ) -> Next {
         let capture_bound = self.standing.vector.answer_bytes;
-        let mut running = match crate::run::spawn(self.standing, code) {
+        let mut running = match crate::run::spawn(self.standing, program, code) {
             Ok(running) => running,
             Err((fault, detail)) => {
                 if self

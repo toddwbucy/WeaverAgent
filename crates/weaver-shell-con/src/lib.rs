@@ -5,6 +5,7 @@
 
 pub mod base64;
 pub mod cgroup;
+pub mod config;
 pub mod confine;
 pub mod empty;
 pub mod fit;

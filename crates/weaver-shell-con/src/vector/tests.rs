@@ -1,4 +1,6 @@
 use super::*;
+use crate::config;
+use std::path::PathBuf;
 
 const EXE: &str = "/opt/weaver/bin/weaver-shell-con";
 const OWN: u32 = 4242;
@@ -7,11 +9,12 @@ fn defaults() -> Vec<String> {
     let mut args = Vec::new();
     for (flag, value) in [
         ("--clock-max-seconds", "240"),
-        ("--address-space-bytes", "4294967296"),
-        ("--processes", "1024"),
-        ("--open-files", "1024"),
-        ("--file-size-bytes", "1073741824"),
         ("--answer-bytes", "16384"),
+        ("--tools", "run_python,write_file"),
+        ("--python-address-space-bytes", "4294967296"),
+        ("--python-processes", "1024"),
+        ("--python-open-files", "1024"),
+        ("--python-file-size-bytes", "1073741824"),
         (
             "--interpreter",
             "/opt/weaver/lib/weaver-shell-con-python/bin/python3.10",
@@ -42,8 +45,14 @@ fn the_defaults_parse() {
     assert_eq!(vector.agent_uid, 1000);
     assert_eq!(vector.prefix, Path::new("/opt/weaver"));
     assert_eq!(
-        vector.tree(),
-        Path::new("/opt/weaver/lib/weaver-shell-con-python")
+        vector.program,
+        Some(config::Values {
+            interpreter: PathBuf::from("/opt/weaver/lib/weaver-shell-con-python/bin/python3.10"),
+            address_space_bytes: 4_294_967_296,
+            processes: 1_024,
+            open_files: 1_024,
+            file_size_bytes: 1_073_741_824,
+        })
     );
     assert_eq!(vector.clock_max_ms(), 240_000);
 }
@@ -51,7 +60,7 @@ fn the_defaults_parse() {
 /// Perturbation: drop a range check and its edge past the range parses.
 #[test]
 fn every_bound_holds_its_range_at_both_edges() {
-    for (flag, low, high) in BOUNDS {
+    for (flag, low, high) in BOUNDS.into_iter().chain(config::LIMITS) {
         for good in [low, high] {
             assert!(
                 parse(&with(flag, &good.to_string())).is_ok(),
@@ -78,7 +87,7 @@ fn a_value_out_of_the_decimal_grammar_is_a_fault() {
         "0x400",
         "99999999999999999999",
     ] {
-        assert!(parse(&with("--processes", bad)).is_err(), "{bad:?}");
+        assert!(parse(&with("--python-processes", bad)).is_err(), "{bad:?}");
     }
 }
 
@@ -92,7 +101,7 @@ fn a_missing_repeated_unknown_or_stray_argument_is_a_fault() {
             .contains("--clock-max-seconds is missing")
     );
     let mut repeated = defaults();
-    repeated.extend(["--processes".to_string(), "1024".to_string()]);
+    repeated.extend(["--python-processes".to_string(), "1024".to_string()]);
     assert!(parse(&repeated).unwrap_err().contains("twice"));
     let mut unknown = defaults();
     unknown.extend(["--tmp-bytes".to_string(), "1024".to_string()]);
@@ -148,4 +157,67 @@ fn the_agent_uid_is_neither_root_nor_the_shell_cons_own() {
         parse(&with("--agent-uid", "4294967295")).unwrap().agent_uid,
         u32::MAX
     );
+}
+
+/// The defaults without the config's five options, its tools as given.
+fn without(tools: &str) -> Vec<String> {
+    let mut args = with("--tools", tools);
+    let mut at = 0;
+    while at < args.len() {
+        if config::is_flag(&args[at]) {
+            args.drain(at..at + 2);
+        } else {
+            at += 2;
+        }
+    }
+    args
+}
+
+/// **The config's five options stand together, and only where its tool is
+/// among the vector's**, each fault naming the option.
+///
+/// Perturbations: take the options that are there where the tool is not
+/// elected, and the first loop parses; let an elected tool's option default,
+/// and the second does.
+#[test]
+fn the_configs_options_are_all_or_none_with_its_tool() {
+    let flags = [
+        "--interpreter",
+        "--python-address-space-bytes",
+        "--python-processes",
+        "--python-open-files",
+        "--python-file-size-bytes",
+    ];
+    let vector = parse(&without("write_file")).unwrap();
+    assert_eq!(vector.program, None);
+    for flag in flags {
+        let full = defaults();
+        let at = full.iter().position(|a| a == flag).unwrap();
+        let mut stray = without("write_file");
+        stray.extend_from_slice(&full[at..at + 2]);
+        assert_eq!(
+            parse(&stray).unwrap_err(),
+            format!("{flag} is given and --tools does not hold run_python")
+        );
+        let mut short = defaults();
+        short.drain(at..at + 2);
+        assert_eq!(parse(&short).unwrap_err(), format!("{flag} is missing"));
+    }
+    assert!(
+        parse(&without("run_python"))
+            .unwrap_err()
+            .contains("is missing")
+    );
+}
+
+#[test]
+fn the_tools_are_shell_cons_own_each_once() {
+    for bad in ["", "sh", "run_python,", "write_file,write_file", "bash"] {
+        let error = parse(&without(bad)).unwrap_err();
+        assert!(error.starts_with("--tools names "), "{bad:?}: {error}");
+    }
+    let mut args = defaults();
+    let at = args.iter().position(|a| a == "--tools").unwrap();
+    args.drain(at..at + 2);
+    assert_eq!(parse(&args).unwrap_err(), "--tools is missing");
 }

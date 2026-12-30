@@ -725,3 +725,22 @@ fn a_failed_exec_is_start_failed() {
         "the code's file is emptied"
     );
 }
+
+/// **An agent with `write_file` alone stands with no Python tree**, writes, and
+/// refuses a `run_python` line as `tool_unknown`, starting nothing
+/// (`weaver-shell-con-Spec` sections 3 and 4). Perturbation: judge the tree
+/// whatever the vector elects, and shell-con does not stand.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn without_the_config_shell_con_stands_with_no_tree_and_starts_nothing() {
+    let mut scratch = Scratch::delegated();
+    scratch.without_python();
+    assert!(!scratch.prefix.path().join("lib").exists());
+    let served = Served::new(scratch);
+    let written = served.ask(&write_line("a", "x"));
+    assert!(written.get("result").is_some(), "{written}");
+    let refused = served.ask(&run_line("print(1)", 5_000));
+    assert_eq!(refused["refused"]["word"], "tool_unknown", "{refused}");
+    assert!(served.folder_is_empty(&served.scratch.layout.tmp));
+    assert!(served.request_events().contains("populated 0"));
+}

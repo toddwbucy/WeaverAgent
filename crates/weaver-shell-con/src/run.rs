@@ -1,4 +1,4 @@
-//! **`run_python`'s spawn** (`weaver-shell-con-Spec` section 6, steps 1 to 3):
+//! **A program's spawn** (`weaver-shell-con-Spec` section 6, steps 1 to 3):
 //! the code written beneath `/tmp`, three close-on-exec pipes, and the child's
 //! `pre_exec` taking contract section 8.3's steps 1 to 9 in order.
 
@@ -13,10 +13,7 @@ use nix::sys::resource::{Resource, setrlimit};
 use nix::sys::stat::Mode;
 
 use crate::lines::Fault;
-use crate::start::Standing;
-
-/// The code's name beneath `/tmp` (contract section 2.1).
-pub const CODE: &str = ".weaver-request.py";
+use crate::start::{Program, Standing};
 
 /// The status pipe's two bytes: the cgroup step's, and every other step's.
 const CGROUP_BYTE: u8 = b'c';
@@ -115,11 +112,16 @@ fn child_steps(steps: Steps) -> std::io::Result<()> {
 /// the `errored` word and detail where nothing ran: `start_failed` where the
 /// code could not be written or the exec failed, `cgroup_failed` or
 /// `layer_failed` for the child's steps.
-pub fn spawn(standing: &Standing, code: &str) -> Result<Running, (Fault, String)> {
+pub fn spawn(
+    standing: &Standing,
+    program: &Program,
+    code: &str,
+) -> Result<Running, (Fault, String)> {
+    let config = &program.config;
     let start_failed = |what: &str, why: String| (Fault::StartFailed, format!("{what}: {why}"));
     let code_file = openat(
         &standing.folders.tmp,
-        CODE,
+        config.code_file,
         OFlag::O_WRONLY | OFlag::O_CREAT | OFlag::O_EXCL | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC,
         Mode::S_IRUSR | Mode::S_IWUSR,
     )
@@ -133,39 +135,31 @@ pub fn spawn(standing: &Standing, code: &str) -> Result<Running, (Fault, String)
     let (stdout, stdout_w) = pipe()?;
     let (stderr, stderr_w) = pipe()?;
     let (status, status_w) = pipe()?;
-    let vector = &standing.vector;
     let layout = &standing.layout;
     let steps = Steps {
         shell_con: std::process::id() as libc::pid_t,
         request: standing.cgroup.request_raw(),
         status: status_w.as_raw_fd(),
         limits: [
-            (Resource::RLIMIT_AS, vector.address_space_bytes),
-            (Resource::RLIMIT_NPROC, vector.processes),
-            (Resource::RLIMIT_NOFILE, vector.open_files),
-            (Resource::RLIMIT_FSIZE, vector.file_size_bytes),
+            (Resource::RLIMIT_AS, config.address_space_bytes),
+            (Resource::RLIMIT_NPROC, config.processes),
+            (Resource::RLIMIT_NOFILE, config.open_files),
+            (Resource::RLIMIT_FSIZE, config.file_size_bytes),
             (Resource::RLIMIT_CORE, 0),
         ],
-        ruleset: standing.request_ruleset.as_raw_fd(),
+        ruleset: program.domain.as_raw_fd(),
         filter: crate::confine::request_filter(),
     };
-    let bin = vector
-        .interpreter
-        .parent()
-        .expect("the interpreter is under bin/");
-    let mut command = Command::new(&vector.interpreter);
+    let mut command = Command::new(&config.program);
     command
-        .arg("-I")
-        .arg(layout.tmp.join(CODE))
+        .args(config.options)
+        .arg(layout.tmp.join(config.code_file))
         .stdin(Stdio::null())
         .stdout(Stdio::from(stdout_w))
         .stderr(Stdio::from(stderr_w))
         .current_dir(&layout.work)
         .env_clear()
-        .env("HOME", &layout.work)
-        .env("TMPDIR", &layout.tmp)
-        .env("PATH", bin)
-        .env("LANG", "C.UTF-8");
+        .envs(config.variables.iter().map(|(name, value)| (*name, value)));
     // SAFETY: `child_steps` makes only async-signal-safe calls on values read
     // before the fork, allocating nothing.
     unsafe {
