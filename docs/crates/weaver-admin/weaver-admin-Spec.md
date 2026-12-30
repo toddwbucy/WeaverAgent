@@ -5817,7 +5817,10 @@ hands the record arrives.
   on the queue's open descriptor**, and an appender that takes the lock then confirms its
   descriptor still names the path, the device and inode of `fstat` matching those of the
   path's `lstat`, and reopens and locks again where they do not, so no record lands in a
-  queue a replacement has already read. Under the lock, the appender reads the queue's
+  queue a replacement has already read. **The lock is waited for at most 10 seconds**,
+  since any process that can read the queue can hold it, and past that an append names
+  `unqueued`, a start step hands no acts and a replacement is `not replaced`, the queue
+  left as it stands in each. Under the lock, the appender reads the queue's
   length, and where the queue does not end in a line feed (a fragment an earlier death
   left) it writes one line feed first, so a fragment stands on a line of its own and
   never joins the next record. Each record is one line, written in one `write`. **A
