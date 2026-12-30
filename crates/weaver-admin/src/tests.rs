@@ -1510,6 +1510,7 @@ fn show_reads_the_lock_and_names_the_constituents() {
             state: weaver_types::AgentState::Unloaded,
             load: None,
             constituents: Vec::new(),
+            replay: None,
         }),
         "a free lock is no run"
     );
@@ -1569,6 +1570,7 @@ fn show_ladder_rung_0_to_iv() {
             state,
             load: None,
             constituents: Vec::new(),
+            replay: None,
         })
     };
     // (case, the worker's answer or none for a wedged one, the answer for
@@ -1584,6 +1586,7 @@ fn show_ladder_rung_0_to_iv() {
                     state: weaver_types::AgentState::Idle,
                     load: None,
                     constituents: vec![pid],
+                    replay: None,
                 })
             },
         ),
@@ -1639,6 +1642,7 @@ fn unloaded() -> Result<LifecycleAnswer, LifecycleRefusal> {
         state: weaver_types::AgentState::Unloaded,
         load: None,
         constituents: Vec::new(),
+        replay: None,
     })
 }
 
@@ -1705,6 +1709,7 @@ fn a_force_on_a_run_never_entered_directs_the_leave_first() {
                 state: weaver_types::AgentState::Unloaded,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
         ),
         (
@@ -2315,6 +2320,7 @@ fn concluded_by(
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Answer(left),
         ],
@@ -2515,6 +2521,7 @@ fn answers_past_the_seal() -> Vec<(weaver_types::Payload, LifecycleRefusal)> {
             state: weaver_types::AgentState::Idle,
             load: None,
             constituents: Vec::new(),
+            replay: None,
         }),
         LifecycleRefusal::Malformed,
     ));
@@ -2549,6 +2556,7 @@ fn a_leave_refused_past_the_seal_concludes_as_no_answer() {
                     state: weaver_types::AgentState::Idle,
                     load: None,
                     constituents: Vec::new(),
+                    replay: None,
                 }),
                 payload,
             ],
@@ -2697,6 +2705,7 @@ fn idle_declaring(bounds: (Option<u64>, Option<u64>)) -> weaver_types::Payload {
             wind_down_bound: bounds.1,
         })),
         constituents: Vec::new(),
+        replay: None,
     })
 }
 
@@ -3210,6 +3219,7 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::SavePointNotTaken {
                 missed: weaver_types::SavePointLeg::Finished,
@@ -3258,6 +3268,7 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::Left {
                 save_point: None,
@@ -3273,6 +3284,7 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
             state: weaver_types::AgentState::Unloaded,
             load: None,
             constituents: Vec::new(),
+            replay: None,
         })
     );
     let directed = worker.join().unwrap();
@@ -3311,6 +3323,7 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::Left {
                 save_point: None,
@@ -3363,6 +3376,7 @@ fn a_refused_save_point_names_the_run_it_was_directed_at() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::SavePointNotTaken {
                 missed: weaver_types::SavePointLeg::Finished,
@@ -3418,6 +3432,7 @@ fn the_save_point_verb_answers_the_report_and_is_out_of_order_without_a_run() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken { report: report() }),
         ],
@@ -3477,6 +3492,7 @@ fn the_save_point_verb_answers_the_report_and_is_out_of_order_without_a_run() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken {
                 report: report.clone(),
@@ -3548,6 +3564,7 @@ fn a_save_point_reported_for_another_run_publishes_as_recovered() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken {
                 report: report.clone(),
@@ -3601,6 +3618,7 @@ fn a_save_point_over_a_marker_that_does_not_read_refuses_and_publishes_nothing()
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken {
                 report: report.clone(),
@@ -3633,6 +3651,7 @@ fn a_force_refused_before_left_answers_without_the_wait() {
                 state: weaver_types::AgentState::Active,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::ActivityNotAtRest),
         ],
@@ -3793,6 +3812,7 @@ fn the_marker_where_the_run_already_ended() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::DescriptorsUnusable),
         ],
@@ -3876,6 +3896,7 @@ fn a_clean_unload_whose_save_point_did_not_publish_stops() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::Left {
                 save_point: Some(report()),
@@ -4616,6 +4637,7 @@ fn a_leave_ended_by_the_escalation_still_publishes_its_save_point() {
                     state: weaver_types::AgentState::Idle,
                     load: None,
                     constituents: Vec::new(),
+                    replay: None,
                 }),
                 weaver_types::Payload::Answer(LifecycleAnswer::Left {
                     save_point: Some(report.clone()),
@@ -4782,6 +4804,7 @@ fn a_leave_reporting_another_runs_save_point_leaves_the_marker_open() {
                         state: weaver_types::AgentState::Idle,
                         load: None,
                         constituents: Vec::new(),
+                        replay: None,
                     }),
                     weaver_types::Payload::Answer(LifecycleAnswer::Left {
                         save_point: Some(report.clone()),
@@ -5027,6 +5050,7 @@ fn unload_leaves_waits_and_escalates() {
                 state: weaver_types::AgentState::Idle,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
         ),
         (
@@ -5054,6 +5078,7 @@ fn unload_leaves_waits_and_escalates() {
                 state: weaver_types::AgentState::Unloaded,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             "{tag}"
         );
@@ -5111,6 +5136,7 @@ fn a_refused_leave_ends_nothing() {
                 state: weaver_types::AgentState::Active,
                 load: None,
                 constituents: Vec::new(),
+                replay: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::ActivityNotAtRest),
         ],
@@ -5317,6 +5343,7 @@ fn unload_ends_a_run_that_never_entered() {
             state: weaver_types::AgentState::Unloaded,
             load: None,
             constituents: Vec::new(),
+            replay: None,
         })
     );
     let ended = ended_within(&mut holder, END_BOUND);

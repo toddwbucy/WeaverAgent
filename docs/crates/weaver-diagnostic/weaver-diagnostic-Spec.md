@@ -237,7 +237,8 @@ ruling of 2026-09-26 that made an answered state-seam ask a serving kind, per
 holdings, and the harness records the answered ask as a `recall` whatever the record's
 mechanism, so a record that could not carry one would refuse the replay's own walk. It
 lands inside the bracket after `replay.opened` and before `replay.identity`, named by
-the holdings' first and last events and their count. The replay's enter records
+the holdings' first and last events and their count. A replay from a page asks no
+member, so it authors none: `replay.identity` names what it was fed. The replay's enter records
 nothing, as it records no load and no prefix, per the same section. It splices the
 serving payload as the other fourteen shared kinds do. The walk reads the source's
 flush and elision since 2026-09-26, and a source's own `recall` since the same day: a
@@ -356,6 +357,13 @@ the shape.
         pub model: ModelId,
         pub weights_hash: WeightsHash,
         pub template: TemplateId,
+        pub fed: Option<ReplayFed>,       // its members stand beside the four
+    }
+
+    pub struct ReplayFed {
+        pub replayed_run: String,
+        pub through: u64,
+        pub fed_sha256: String,
     }
 
     pub struct ReplayClosed {
@@ -389,6 +397,12 @@ template are known from the answered holdings. **Established means read and
 checked, not merely read**: a step one that read the holdings and refused them has
 established nothing, so the pass authors no identity event and closes
 `Abandoned`, which is the distinction this kind exists to keep.
+
+**A replay from a page names what it was fed** (`weaver-admin-operator-contract` section
+8.21): `replayed_session` is then the source's session and not the pass's own, and
+beside it stand `replayed_run`, `through`, the last turn that is fed, and `fed_sha256`,
+the sha256 of the stream. A pass whose holdings came by the preload door carries none of
+the three.
 
 **Step one refuses a source whose record does not account for its model's input**,
 as of 2026-09-26 under epic #690. A certification says the recorded path reproduces
