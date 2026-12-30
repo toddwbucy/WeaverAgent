@@ -2015,7 +2015,7 @@ else bad "perturb-make.sh: a row that is missed: exit $rc"; sed 's/^/      | /' 
 SD=$S/side SL=$S/side/log
 mkdir -p "$SD/tests" "$SD/walk" "$SD/make"
 unset JOBS
-# side ROWS [CAP]: the copy's driver with ROWS rows, and its cap where one is given.
+# side ROWS [CAP [BESIDE]]: the copy's driver with ROWS rows, and its caps where they are given.
 side() {
     local i
     rm -rf -- "$SL" "$SD/runs"; mkdir -p "$SL/running"; : >"$SD/walk/stand"
@@ -2028,6 +2028,7 @@ side() {
       echo ')'
       sed -n '/^# \*\*Every row/,$p' "$ROOT/tests/perturb-make.sh"; } >"$SD/tests/perturb-make.sh"
     [ -z "${2:-}" ] || sed -i "s/^CAP=.*/CAP=$2/" "$SD/tests/perturb-make.sh"
+    [ -z "${3:-}" ] || sed -i "s/^CAP_BESIDE=.*/CAP_BESIDE=$3/" "$SD/tests/perturb-make.sh"
 }
 cat >"$SD/tests/test-make.sh" <<'EOF'
 H=$(dirname -- "$(realpath -e -- "$0")"); L=$H/../../../log
@@ -2079,13 +2080,14 @@ CAUGHT   row 5: FAIL  want 5.
     && ok "perturb-make.sh: a row's suite is not given JOBS" \
     || bad "perturb-make.sh: a row's suite was given JOBS: $(sort -u "$SL/jobs" | tr '\n' ' ')"
 
-# The cap, two at once: row 2 is ended by it the first time only and passes where it then
-# runs alone, after row 3, which is still running when the cap ends row 2. Row 4 is ended
-# by it both times.
-side 4 4
+# The caps, two at once: 6 seconds beside others and 2 alone. Row 1 takes 3 and is not
+# ended. Row 2 is ended the first time only and passes where it then runs alone, after row
+# 3, which is still running when the cap ends row 2. Row 4 is ended both times, and its line
+# names the cap it met last.
+side 4 2 6
 cat >"$SL/plan" <<'EOF'
 case $n in
-    1) sleep 2 ;;
+    1) sleep 3 ;;
     2) if [ ! -e "$L/first" ]; then echo "$$" >"$L/first"; sleep 60; fi
        [ "$(now)" = 1 ] && [ -e "$L/ended.3" ] || exit 0 ;;
     3) await "$L/first"; for i in {1..100}; do kill -0 "$(<"$L/first")" 2>/dev/null || break; sleep 0.1; done; sleep 0.5 ;;
@@ -2098,10 +2100,10 @@ alone='[run again alone: the cap ended it beside other rows]'
 want="CAUGHT   row 1: FAIL  want 1.
 CAUGHT   row 2: FAIL  want 2. $alone
 CAUGHT   row 3: FAIL  want 3.
-NOT JUDGED   row 4 (the cap of 4 s ended it; its output kept in X) $alone
+NOT JUDGED   row 4 (the cap of 2 s ended it; its output kept in X) $alone
 == 4 run, 0 missed or not run, 1 not judged"
 [ "$rc" = 1 ] && [ "$said" = "$want" ] \
-    && ok "perturb-make.sh: a row the cap ends beside others runs again alone, after them, and that verdict counts" \
+    && ok "perturb-make.sh: a row the cap ends beside others runs again alone, after them, and that verdict counts, and beside others the cap is the longer one" \
     || { bad "perturb-make.sh: a capped row run again: exit $rc"; sed 's/^/      | /' <<<"$said" | head -12; }
 # One row at a time, the cap's verdict stands and the row runs once.
 side 2 2

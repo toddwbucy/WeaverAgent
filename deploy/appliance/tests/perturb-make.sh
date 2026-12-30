@@ -24,6 +24,8 @@ fi
 export -n JOBS
 # The seconds one row's run of the suite may take.
 CAP=900
+# And beside other rows. There a row waits for the processor, and the cap is for one that hangs.
+CAP_BESIDE=2700
 ROOT=$(dirname -- "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")")
 C_=make/check-parts S_=make/seal F_=make/finish FC_=make/finish-copy
 # Fields: name @@ file @@ text to change @@ its replacement @@ the FAIL text that must appear.
@@ -607,7 +609,7 @@ fi
 # row I: row I's run in its copy, as a job of its own.
 row() {
     set +m
-    local i=$1 spec=${sel[$1]} C=${cop[$1]} name rest rel old new want rc out is=missed
+    local cap=$CAP i=$1 spec=${sel[$1]} C=${cop[$1]} name rest rel old new want rc out is=missed
     name=${spec%%@@*}; rest=${spec#*@@}; rel=${rest%%@@*}; rest=${rest#*@@}; old=${rest%%@@*}; rest=${rest#*@@}
     new=${rest%%@@*}; want=${rest#*@@}
     cp -rp "$ROOT"/{walk,tests,make} "$C/"
@@ -620,7 +622,8 @@ if s.count(old) != 1:
 open(p, "w").write(s.replace(old, new))
 PYEOF
     then echo "NOT RUN  $name"; rm -rf -- "$C"; echo notrun >"$D/$i.is"; return; fi
-    timeout "$CAP" bash "$C/tests/test-make.sh" >"$C.out" 2>&1; rc=$?
+    [ "$beside" = 0 ] || cap=$CAP_BESIDE
+    timeout "$cap" bash "$C/tests/test-make.sh" >"$C.out" 2>&1; rc=$?
     out=$(<"$C.out")
     # The match reads all its input: a grep -q that stops early can end the first grep by
     # SIGPIPE, which pipefail counts as no match.
@@ -629,7 +632,7 @@ PYEOF
     # timeout exits 124 where the cap ended the suite. That row was not judged, so it is
     # neither caught nor missed, whatever the suite had printed by then.
     if [ "$rc" = 124 ]; then
-        echo "NOT JUDGED   $name (the cap of $CAP s ended it; its output kept in $C.out)"; is=capped
+        echo "NOT JUDGED   $name (the cap of $cap s ended it; its output kept in $C.out)"; is=capped
     elif [ "$want" = - ] && [ "$rc" = 0 ]; then
         echo "SOUND    $name: the suite passes in a copy"; rm -f -- "$C.out"; is=caught
     elif [ "$want" != - ] && [ "$rc" = 1 ] && grep -qE '^== [0-9]+ checks, [1-9][0-9]* wrong' <<<"$out" && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
