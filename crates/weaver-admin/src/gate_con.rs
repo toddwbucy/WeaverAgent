@@ -12,7 +12,7 @@
 //!   agent's gate socket appended, atomically.
 //!
 //! Neither starts a unit and neither changes a group: gate-con's units are
-//! Weaver Web's install's, and its account holds the agent's gate group from
+//! deploy/connectors.sh's, and its account holds the agent's gate group from
 //! the agent's creation.
 
 use std::io::{Read as _, Write as _};
