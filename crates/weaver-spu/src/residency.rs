@@ -1007,15 +1007,8 @@ impl Residency {
         // **The header is read again beside the hash** (TID-3): a chat form
         // that changed, appeared or went since it selected the entry would
         // leave a record that names another one, so the load refuses.
-        let again = artifact::read_header(&mut pinned)
+        artifact::unchanged(&mut pinned, &header)
             .map_err(|refusal| AdmitRefusal::on_artifact(refusal, &path, "header"))?;
-        if again != header {
-            return Err(AdmitRefusal::on_artifact(
-                LifecycleRefusal::ArtifactUnreadable,
-                &path,
-                "header",
-            ));
-        }
 
         if let Some(adapter) = &mut adapter {
             adapter

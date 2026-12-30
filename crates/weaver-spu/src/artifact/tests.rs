@@ -104,6 +104,7 @@ fn the_split_pattern_is_exact() {
 }
 
 use super::*;
+use crate::family::TemplateReading;
 use std::io::Write;
 
 /// A minimal GGUF whose one metadata value is an array nested past the
@@ -627,4 +628,68 @@ fn a_name_that_is_not_absolute_has_no_sidecar_directory() {
         sidecar_dir_of_name(Path::new("/models/snapshots/rev/m.safetensors")).as_deref(),
         Some(Path::new("/models/snapshots/rev"))
     );
+}
+
+/// **A safetensors export's two places yield one text, none, or a conflict**,
+/// by TID-4's case table, and nothing is normalized.
+///
+/// Perturbation: read `tokenizer_config.json` alone and the second row fails.
+/// Prefer either file where both stand and the fourth does. Take a list's
+/// first entry and the last two do.
+#[test]
+fn the_two_places_of_a_chat_form_are_judged_together() {
+    let text = r#"{"chat_template": "a form"}"#;
+    let list = r#"{"chat_template": [{"name": "default", "template": "a form"}]}"#;
+    let rows: [(&str, Option<&str>, TemplateReading); 8] = [
+        (text, None, TemplateReading::One("a form")),
+        ("{}", Some("a form"), TemplateReading::One("a form")),
+        (text, Some("a form"), TemplateReading::One("a form")),
+        (text, Some("a form\n"), TemplateReading::Conflict),
+        (
+            r#"{"chat_template": null}"#,
+            Some("a form"),
+            TemplateReading::One("a form"),
+        ),
+        ("{}", None, TemplateReading::Absent),
+        (list, None, TemplateReading::Absent),
+        (list, Some("a form"), TemplateReading::Conflict),
+    ];
+    let (root, snapshot) = snapshot_fixture("forms", &["model.safetensors"], SNAPSHOT_CONFIG);
+    let config = root.join("blobs/tok");
+    assert!(config.is_file(), "the fixture's tokenizer file");
+    let sidecar = snapshot.join("chat_template.jinja");
+    for (key, beside, reading) in rows {
+        std::fs::write(&config, key).unwrap();
+        std::fs::remove_file(&sidecar).ok();
+        if let Some(beside) = beside {
+            std::fs::write(&sidecar, beside).unwrap();
+        }
+        let header = header_of(&snapshot).expect("the header reads");
+        assert_eq!(
+            header.chat_templates.reading(),
+            reading,
+            "{key} beside {beside:?}"
+        );
+    }
+    std::fs::remove_dir_all(&root).ok();
+}
+
+/// **A chat form that appears after the header was read refuses** (TID-3), so
+/// the record names no form the selection did not see.
+///
+/// Perturbation: answer `Ok` without reading again and this passes a
+/// changed export.
+#[test]
+fn a_chat_form_that_appears_after_the_header_refuses() {
+    let (root, snapshot) = snapshot_fixture("appears", &["model.safetensors"], SNAPSHOT_CONFIG);
+    let resolved = resolve(&ArtifactRef(snapshot.to_string_lossy().into_owned())).unwrap();
+    let mut pinned = pin(&resolved).unwrap();
+    let header = read_header(&mut pinned).unwrap();
+    assert_eq!(unchanged(&mut pinned, &header), Ok(()));
+    std::fs::write(snapshot.join("chat_template.jinja"), "another").unwrap();
+    assert_eq!(
+        unchanged(&mut pinned, &header),
+        Err(LifecycleRefusal::ArtifactUnreadable)
+    );
+    std::fs::remove_dir_all(&root).ok();
 }

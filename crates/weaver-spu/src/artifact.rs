@@ -427,6 +427,20 @@ pub fn read_header(pinned: &mut PinnedArtifact) -> Result<ArtifactHeader, Lifecy
     }
 }
 
+/// **Whether the header still reads as it did** (TID-3): the chat form in the
+/// container or in the two files beside it included, whether it changed, went
+/// or appeared.
+pub fn unchanged(
+    pinned: &mut PinnedArtifact,
+    header: &ArtifactHeader,
+) -> Result<(), LifecycleRefusal> {
+    if read_header(pinned)? == *header {
+        Ok(())
+    } else {
+        Err(LifecycleRefusal::ArtifactUnreadable)
+    }
+}
+
 /// The single container file inside a directory artifact.
 fn container_within(dir: &Path) -> Result<PathBuf, LifecycleRefusal> {
     let mut found = Vec::new();
