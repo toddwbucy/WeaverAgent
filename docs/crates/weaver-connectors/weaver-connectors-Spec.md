@@ -13,11 +13,8 @@
 history left there. It holds two programs, `gate-con` and `admin-con`, and depends on
 `weaver-link` by its path.
 
-**Weaver Web's Spec is still the authority on behaviour**, on the operator's approval of
-the move of 2026-12-29. The sections that the code's comments cite (7.2, 7.4, 8, 8.1,
-8.2 and 8.3 most of all) are sections of `weaver-web-Spec` in `toddwbucy/WeaverWeb`, and
-not of a document here. A later act of the move says where that text stands. Until then
-this repository changes nothing in the package.
+**Who says what** is `weaver-connectors-PRD` section 1: this document holds what stands
+on the machine, and `weaver-web-Spec` what crosses the link.
 
 **The deploy scripts build and lay the two programs**, with their three units
 (`deploy/connectors.sh`): from the commit the stack is built from, by a cargo command of
@@ -53,9 +50,76 @@ plan names them, since a running agent's chat is cut for a moment. It fails wher
 them does not stay up, and an update that fails puts back what stood and starts again
 each connector that ran before it.
 
+### 1.1 The three units
+
+`deploy/units/` holds a template of each. The operator's rulings of 2026-10-02 and
+2026-10-03 give each connector an account of its own. Weaver Web's Spec said the reasons
+below until the move.
+
+| Unit | What it does |
+| --- | --- |
+| `weaver-web-admin-con@.service` | runs admin-con for one agent |
+| `weaver-web-gate-con@.path` | waits for gate-con's config and then starts its service |
+| `weaver-web-gate-con@.service` | runs gate-con for one agent |
+
+**One file serves every agent of the machine.** The instance is the agent's name, so
+each agent's connectors start, stop and fail apart. **It is the name as written, never
+escaped**: the units read `%i` and never `%I`, which turns a dash into a slash. With
+`%I` an agent `my-agent` would read its config at `my/agent` (measured on 2026-12-12).
+
+What the two services carry, and why:
+
+- **`User=` and `Group=`**: the connector's own account and its group. Its config and
+  its key are root's files, `0640`, and it reads them by that group.
+- **`UMask=0077`**: what a program creates is its own alone.
+- **`After=network-online.target`**, wanted as well: each connector dials Weaver Web.
+- **`Restart=on-failure`, after 5 seconds**: a connector that ends on a fault comes
+  back. One that was asked to stop stays stopped.
+- **No setting for a log**: each program writes to standard output, which goes to the
+  journal, each event with its level.
+
+**gate-con starts when its config appears, and not before.** The loop's install lays the
+config (`weaver-admin-Spec` section 4). The path unit's `PathExists=`, the service's
+`ConditionPathExists=` and its `--config` read one and the same path. So a start with no
+config is skipped and does not fail.
+
+**admin-con's service has three lines more:**
+
+- **`KillMode=mixed`**: a stop signals admin-con alone. It is the one that knows whether
+  a verb is under way, and it decides how long to wait, within its grace.
+- **`TimeoutStopSec=1140`**: the default grace and 60 seconds, so that systemd never
+  cuts the grace short.
+- **`Environment=PATH=`**: from the time when admin-con ran sudo and found it by `PATH`.
+  It runs no program today, and the line stayed as it was.
+
+**The connectors' units close nothing that the agent needs open**: no new privileges
+denied, no smaller set of root's capabilities, no filter of system calls, no private or
+read-only view of the files, and no `Limit...=` of any kind.
+`weaver-admin-operator-contract` section 2 asks that of whoever starts admin. That was
+admin-con until the `weaver-admin` service took its place, and by section 8 of that
+contract the duty is the service's now. The connectors' units are as they were. To close
+more in them is an act of its own.
+
+**The names keep `weaver-web`** in the units and in `/opt/weaver-web` and
+`/etc/weaver-web`: the move changes no name, account or folder.
+
+### 1.2 How a connector gets its config
+
+**By pairing, and in no other way that a tool offers.** The setup's walk runs
+admin-con's `request`, `pair` and `adopt`, and the loop's install runs gate-con's
+(`weaver-admin-Spec` section 4). Weaver Web's staging tool laid the two configs by hand
+until the move, for an agent that was registered and not paired. It does so no more, and
+nothing here takes that over.
+
+### 1.3 The look after a first load
+
+After the first load through admin-con the operator can read each of the agent's
+processes in `/proc/<pid>/cgroup`. Each must stand in the agent's own scope
+(`weaver-admin-Spec` section 6.1), and none in a connector's unit.
+
 ## 2. The copies it carries
 
-**They stay copies in the move**, as `weaver-link-Spec` section 2 says of its own:
+They came as copies, as `weaver-link-Spec` section 2 says of its own:
 
 - `tests/fixtures/service-transcript.ndjson` is the same bytes as
   `crates/weaver-admin/tests/fixtures/`' own.
