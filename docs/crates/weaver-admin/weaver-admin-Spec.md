@@ -1991,7 +1991,7 @@ section 7 landing at the one site that constructs. It is the one site because
 the same validated name is what section 6's start step interpolates,
 so a name reaching a path or a process has one origin and review reads that origin
 rather than every use. **A name ending in a reserved suffix refuses**: `-state`,
-`-trace`, `-relay`, `-admin`, `-admincon`, `-gate` and `-runner`. `-admincon` is the
+`-trace`, `-relay`, `-admin`, `-admincon`, `-gate` and `-shellcon`. `-admincon` is the
 per-agent
 connector account of the operator's ruling of 2026-10-03 on #50, which an agent whose
 gate rule names the operator still carries. `-gate` is the gate's door group,
@@ -2038,10 +2038,10 @@ of that name stands:
 - `-gate`: the gate's door group, `weaver-<name>-gate`, the one group the gate
   connector holds for the agent.
 
-**`-runner` refuses always** (`weaver-gate-shell-con-contract` section 8, the operator's
+**`-shellcon` refuses always** (`weaver-gate-shell-con-contract` section 8, the operator's
 ruling of 2026-12-19 on shell-con's account): `deploy/create-agent.sh --shell-con` makes
 the account `weaver-<name>-shellcon` (the operator's approval of 2026-12-22), and any agent
-may be made with it, so an agent named `foo-runner` would own
+may be made with it, so an agent named `foo-shellcon` would own
 `weaver-foo-shellcon`, agent `foo`'s shell-con uid, the owner of `foo`'s shell-con
 folder and the
 one uid `foo`'s gate admits as its shell-con (`weaver-gate-shell-con-contract` section 1).

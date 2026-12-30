@@ -5180,7 +5180,7 @@ fn a_reserved_suffix_refuses() {
         "x-admin",
         "x-admincon",
         "x-gate",
-        "x-runner",
+        "x-shellcon",
     ] {
         assert!(!well_formed(reserved), "{reserved}");
         assert_eq!(
@@ -5192,8 +5192,12 @@ fn a_reserved_suffix_refuses() {
     assert!(well_formed("x-relays"), "a suffix is matched whole");
     assert!(well_formed("x-gates"), "the gate's suffix is matched whole");
     assert!(
-        well_formed("x-runners"),
+        well_formed("x-shellcons"),
         "shell-con's suffix is matched whole"
+    );
+    assert!(
+        well_formed("x-runner"),
+        "no account of this build ends in the earlier suffix"
     );
 }
 

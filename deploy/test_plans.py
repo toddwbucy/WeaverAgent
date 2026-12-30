@@ -4886,7 +4886,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         fn = fn[:fn.index("\n}\n") + 3]
         for name, admitted in (("adminx", False), ("stack", False), ("admin", False), ("xadmin", True), ("stacks", True),
                                ("m1-gate", False), ("m1-gates", True), ("gate", True),
-                               ("m1-runner", False), ("m1-runners", True), ("runner", True)):
+                               ("m1-shellcon", False), ("m1-shellcons", True), ("shellcon", True), ("m1-runner", True)):
             with self.subTest(agent_name_ok=name):
                 run = subprocess.run(["bash", "-c", fn + 'agent_name_ok "$1"', "x", name], capture_output=True)
                 self.assertEqual(run.returncode == 0, admitted, name)

@@ -846,8 +846,8 @@ Each is a child of this act (R2), after this contract is graded:
   loss of section 7 with its kill of shell-con's cgroup.
 - `weaver-types-Spec` section 2: `tool-set` names `run_python` and `write_file`, and the
   bounds of section 4 are the declaration's keys.
-- `weaver-admin-Spec` section 4: `-runner` joins the reserved suffixes, so an agent
-  named `x-runner` refuses. Without it, an agent named `foo-runner` would own
+- `weaver-admin-Spec` section 4: `-shellcon` joins the reserved suffixes, so an agent
+  named `x-shellcon` refuses. Without it, an agent named `foo-shellcon` would own
   `weaver-foo-shellcon`: agent `foo`'s shell-con uid, the owner of `foo`'s folder, and the
   uid `foo`'s gate admits as its shell-con.
 - `weaver-admin-Spec` sections 6 and 6.1: shell-con stood at load (section 8.1), the
@@ -864,7 +864,7 @@ Each is a child of this act (R2), after this contract is graded:
   words by name; and `weaver-admin-Spec` section 9 fixes `python-interpreter`'s path
   and reads the tree's manifest.
 - `create-agent.sh`: the account, the folder and its project with `--shell-con`, its
-  refusal where the drive has none, and `-runner` in its name rule.
+  refusal where the drive has none, and `-shellcon` in its name rule.
 - `decommission.sh`: the account and the folder removed with the agent, where they
   stand, and the folder's project limits set to none before them. Without the folder in
   its root-owned territory, a limit on the number is not shown to be this agent's, and
