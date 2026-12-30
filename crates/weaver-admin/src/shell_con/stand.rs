@@ -13,8 +13,8 @@ use weaver_types::ShellConGrant;
 /// `--tools`, the shell-con tools the grant names;
 /// where the grant holds `python`, its four limits, each behind its own flag,
 /// and `--interpreter`; and `--agent-uid`. Each number is a decimal integer.
-/// `tmp-bytes`, `shm-bytes`, `folder-bytes` and `folder-files` are applied by
-/// the start step and never rendered. The first element is not the program:
+/// `tmp-bytes`, `shm-bytes`, `folder-bytes`, `folder-files` and `memory-bytes`
+/// are applied by the start step and never rendered. The first element is not the program:
 /// the spawn names `shell-con-binary`.
 pub(crate) fn vector(grant: &ShellConGrant, agent_uid: u32, store_bytes: u64) -> Vec<OsString> {
     let mut vector = Vec::with_capacity(20);

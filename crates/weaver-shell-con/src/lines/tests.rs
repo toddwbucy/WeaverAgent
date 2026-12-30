@@ -247,6 +247,8 @@ fn the_cancel_names_the_request_and_a_by() {
         Some(By::Unload)
     );
     assert_eq!(parse_cancel(line(ID, "clock").as_bytes(), ID), None);
+    // `memory` is the answer's alone.
+    assert_eq!(parse_cancel(line(ID, "memory").as_bytes(), ID), None);
     assert_eq!(
         parse_cancel(line("fedcba9876543210", "cancel").as_bytes(), ID),
         None

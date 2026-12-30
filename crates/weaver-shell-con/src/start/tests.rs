@@ -153,8 +153,11 @@ fn the_later_steps_refuse_with_their_words() {
         Ok(())
     );
     assert_eq!(
-        std::fs::read_to_string(&stood.layout.oom_score_adj).unwrap(),
-        "1000",
+        std::fs::read_to_string(&stood.layout.oom_score_adj)
+            .unwrap()
+            .lines()
+            .next(),
+        Some("500"),
         "step 6 writes the shortage standing"
     );
     use std::os::unix::fs::PermissionsExt;
@@ -216,6 +219,16 @@ fn the_later_steps_refuse_with_their_words() {
         again.start_in_thread().is_ok(),
         "the standing socket is replaced"
     );
+
+    // A request/ with no memory controller, so with no limit, refuses cgroup:
+    // it has no memory.events to read.
+    let unlimited = Scratch::delegated();
+    let shell_con = unlimited.cgroup.as_ref().unwrap().request();
+    let shell_con = shell_con.parent().unwrap();
+    std::fs::write(shell_con.join("cgroup.subtree_control"), "-memory").unwrap();
+    let refused = unlimited.start_in_thread().err().unwrap();
+    assert_eq!(refused.0.word(), "cgroup");
+    assert!(refused.1.contains("memory.events"), "{}", refused.1);
 
     // A request/ that is not empty refuses cgroup: a sleeper moved in, and
     // killed with the scratch cgroup when it drops.

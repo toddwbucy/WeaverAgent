@@ -4098,9 +4098,6 @@ answered `Left` included, an `unload` whose graceful leave turned forced before 
 `Left`, a rollback and a run end over an ended run (S0d) send no signal and take the
 kill alone.
 
-**Specified, not yet built:** `weaver-shell-con-amendment` sets a limit on all of
-shell-con's memory (SHC-7).
-
 **The runtime directory is made by the start step, with its owner and mode stated**:
 `<coordination-root>/weaver-<agent>/`, `/run/weaver-<agent>/` by default, owned by the
 agent's account and the agent's own group, `weaver-<agent>`, mode `0750`, so the agent
@@ -4994,18 +4991,23 @@ cgroup** (Codex on #161). The start step, once its own reading names the scope:
   ancestor's directory and `cgroup.procs` up to the mount's root, by `fstat` of the
   scope's descriptor, `fstatat` beneath it and `openat` of `..`, since a move needs
   write on the common ancestor's `cgroup.procs`, which can be any of them,
+- where `tool-set` elects a tool of shell-con's at a serving load, reads `memory` among
+  the scope's `cgroup.controllers`, before any `mkdir` (the memory limit, below),
 - makes `weaver-<agent>/` beneath the scope's cgroup, which answers whether the scope
   admits a child that root makes,
 - and requires a `cgroup.kill` file in what it made.
 
 The delegate mark is the first question, the scope's ownership the second, and the
-`mkdir` the third. **Where the mount is not `cgroup2`, the scope's cgroup carries no
+`mkdir` the third, with the memory controller asked before it where shell-con is
+elected. **Where the mount is not `cgroup2`, the scope's cgroup carries no
 delegate mark or is not root's, the `mkdir` fails other than with `EEXIST` (a cgroup
 already standing, which the start judges below), or what it made carries no
 `cgroup.kill`, the load refuses `BoundaryUnverified`, naming the cgroup and which,
 removes what it made, and stands nothing**, failing closed, as the dial does on a
 kernel without its pidfd (section 7). An agent with no containment would be an agent
-whose tools outlive their calls.
+whose tools outlive their calls. **A scope that offers no `memory` controller refuses
+the same way, naming it**, where shell-con is elected, before anything of the agent is
+made or forked: its programs would run with no limit on their memory.
 
 **The scope bound: 10 seconds for the move to read in `/proc/self/cgroup`, counted from
 the request**, and for a scope standing empty to be collected, this Spec's election, a
@@ -5090,6 +5092,7 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
   grouped to the agent's group, mode `0620`, so the gate, which holds that group, ends
   shell-con whole at a loss, and shell-con's account, which does not, cannot. A
   request is granted nothing beneath the cgroup filesystem (contract section 8.2).
+- **The limit on memory** is the next paragraphs'.
 - **The gate's handle.** The worker opens `shell-con/` `O_DIRECTORY` once at the enter,
   judges it, and hands it to the gate at its fork beside `tools/`'s
   (`weaver-coordinator-Spec` section 2.2). The gate writes `shell-con/cgroup.kill` and reads
@@ -5105,6 +5108,41 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
   comes first; its kill of the agent's cgroup reaches `shell-con/` beneath it, and the
   run end removes `request/`, `serve/` and `shell-con/` with the rest. A shell-con that will
   not empty within the bound is the agent's cgroup not emptying, refused as that is.
+
+**The limit on shell-con's memory.** Where
+shell-con's cgroup is made, and nowhere else, the start step limits what shell-con and
+its programs hold together, after the layout and before the record and any fork:
+
+- **It steps aside first.** The kernel enables a controller for the children of a cgroup
+  only where that cgroup holds no process, and the start step stands in the scope. So it
+  makes a leaf, `start/`, beneath the scope beside `weaver-<agent>/`, and writes its own
+  pid to `start/cgroup.procs`. It cannot move back while the controller is enabled, so
+  `start/` stands, empty once the start step has exited, until the run end or the
+  scope's collection removes it.
+- **It enables `memory`** by writing `+memory` to `cgroup.subtree_control` of the scope,
+  of `weaver-<agent>/` and of `shell-con/`, and reads each back. The other cgroups
+  beneath `weaver-<agent>/` are offered the controller with them and are given no limit.
+- **Two limits.** `shell-con/memory.max` is `memory-bytes` as resolved
+  (`weaver-types-Spec` section 2), and `shell-con/request/memory.max` is 256 MiB less,
+  which leaves shell-con its room. Both get `memory.swap.max` 0, and
+  `request/memory.oom.group` is 1, so a request is ended whole and shell-con is not.
+  Each is read back, a `memory.max` in the whole pages the kernel keeps.
+- **The files the controller brings are root's**, made by the kernel as the enabling
+  writer's, and the start step gives none of them away: `memory.max`,
+  `memory.swap.max` and `memory.oom.group` are `0644` and `memory.events` is `0444`.
+  shell-con's account reads `request/memory.events` and writes none of them.
+- **A step, a write or a read back that fails refuses `BoundaryUnverified`**, naming the
+  file, removes what the start made and stands nothing.
+
+**Where shell-con is not elected the layout is unchanged**: no `start/`, the start step
+stays in the scope, and no controller is enabled. A `Seeding` run is one of these.
+
+**What meets `start/`.** The scope's populated reading and its holders' scan read the
+whole subtree, so a process in `start/` counts as one in the scope does: the scope
+standing and populated refuses `AgentRunning`, and the holder scan excludes the asking
+process by its pid. The record, the run end's kill and wait, `show` and the gate's and
+the worker's handles act on `weaver-<agent>/` and beneath, which `start/` is not. PID1
+collects an emptied scope with its empty children.
 
 - **Every directory is root's, and three files are the agent's account's**:
   `worker/cgroup.procs`, `tools/cgroup.procs` and `tools/cgroup.kill`. That is exactly
@@ -5132,8 +5170,10 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
 - **Processes are placed only in leaves**, `constituents/`, `run/` and `tools/`, and,
   where shell-con is elected, the shell-con cgroup's `serve/` and `request/`. The
   agent's account can still move one of its processes into `worker/` itself (C1's first
-  exception, below). No controller is enabled on any of them, so cgroup v2's rule against
-  processes in an inner cgroup does not bind today.
+  exception, below). Where shell-con is elected the memory controller is enabled on the
+  scope, `weaver-<agent>/` and `shell-con/` (above), so cgroup v2's rule against
+  processes in an inner cgroup binds those three: none holds a process, and a move into
+  one fails.
 - **Root places every constituent itself, shell-con among them.** The start step
   makes the cgroups, sets the delegated files' owners and writes the record before it
   forks any constituent, holding both
@@ -5272,9 +5312,12 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
   - **The kill and the removal:** admin writes `cgroup.kill` on `weaver-<agent>/` and
     waits for it to empty. It then removes `run/`, `tools/`, `worker/`, `constituents/`,
     the shell-con cgroup's `request/`, `serve/` and `shell-con/` where they stand, and
-    `weaver-<agent>/`, deepest first, an `ENOENT` read as removed, then the record,
+    `weaver-<agent>/`, deepest first, an `ENOENT` read as removed, then the scope's
+    `start/` where it stands, then the record,
     then the run directory's `commands/`, `shell-con/` and `card-cache/` where they stand
-    (#29, section 6), and only then publishes, writes the marker and prints.
+    (#29, section 6), and only then publishes, writes the marker and prints. **The removal
+    of `start/` refuses nothing**: a rollback's own start step may still stand in it, and
+    it goes with the scope.
   - **The record:** a kill that found processes still standing is said in `admin.log`
     with their pids, the one record that something of the run outlived its leave.
   - **Its failures.** A write of `cgroup.kill` that fails falls back, as root, to the
@@ -5438,6 +5481,8 @@ scope.
 | admin's start step, the scope's cgroup, a file systemd delegates with it, or any cgroup above it not root's (#166's guard) | any | unchanged | refuses `BoundaryUnverified`, naming the cgroup and that it is not root's, before any `mkdir` |
 | admin's start step, the floor missing (no `cgroup2`, the `mkdir` refused, no `cgroup.kill` in what it made) | any | unchanged | refuses `BoundaryUnverified`, removing what it made |
 | admin's start step | A0 | A1, then A2 | makes the cgroups and the record, sets the three files' owner, places the member and the worker |
+| admin's start step, shell-con elected, the scope offering no `memory` controller | any | unchanged | refuses `BoundaryUnverified`, naming the controller, before any `mkdir` |
+| admin's start step, shell-con elected, the step aside, an enable, a limit's write or its read back failing | A0 or A1, the start's own A1 once made | A0 | refuses `BoundaryUnverified`, naming the file, removes what it made and stands nothing |
 | admin's start step | A1 | A0, then as above | removes it and its record and makes it afresh |
 | admin's start step | A3 | A3 | refuses `AgentRunning`, naming the processes, and kills nothing (I8) |
 | admin's start step, the agent's cgroup at its path or the recorded one giving no populated reading, and its path reading absent by then | A0 | as from A0 | reads it absent, removed since its open, and goes on as from A0, a record naming it stale and removed before the `mkdir` |

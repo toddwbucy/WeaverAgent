@@ -171,11 +171,12 @@ pub fn make_in_scope(
     owner: impl Into<containment::Owners>,
     floor_owner: u32,
 ) -> Result<Made, StartRefused> {
+    let pid = step.pid;
     let held = scope::enter(step).map_err(|refused| match refused {
         ScopeRefused::Leftovers(pids) => StartRefused::Leftovers(pids),
         ScopeRefused::Unverified(why) => StartRefused::Unverified(why),
     })?;
-    make_beneath(Ok(held), run_directory, agent, run, owner, floor_owner)
+    make_beneath_for(pid, Ok(held), run_directory, agent, run, owner, floor_owner)
 }
 
 /// **The root instruments' making**: the agent's cgroup beneath the cgroup
@@ -198,7 +199,30 @@ pub(crate) fn make_beneath_own_cgroup(
 /// `floor_owner` is the owner the floor requires of the scope's directory
 /// and its delegated files: root in production, the suite's own uid under a
 /// user scope, which is the level the instruments reach.
+#[cfg(test)]
 pub fn make_beneath(
+    scope: std::io::Result<Cgroup>,
+    run_directory: BorrowedFd<'_>,
+    agent: &str,
+    run: &str,
+    owner: impl Into<containment::Owners>,
+    floor_owner: u32,
+) -> Result<Made, StartRefused> {
+    make_beneath_for(
+        std::process::id(),
+        scope,
+        run_directory,
+        agent,
+        run,
+        owner,
+        floor_owner,
+    )
+}
+
+/// [`make_beneath`] for the start step `pid`, which steps aside in the scope
+/// where shell-con is elected.
+fn make_beneath_for(
+    pid: u32,
     scope: std::io::Result<Cgroup>,
     run_directory: BorrowedFd<'_>,
     agent: &str,
@@ -374,6 +398,14 @@ pub fn make_beneath(
     let scope = scope.map_err(|error| {
         StartRefused::Unverified(format!("the scope's cgroup does not open: {error}"))
     })?;
+    // **A scope that offers no memory refuses before anything is made**,
+    // where shell-con is elected: its programs would run with no limit.
+    if owner.shell_con.is_some() && !containment::offers_memory(&scope) {
+        return Err(StartRefused::Unverified(format!(
+            "the scope's cgroup {scope_path} offers no memory controller, which the limit on \
+             shell-con's memory needs"
+        )));
+    }
     let made = scope.make_child(&name);
     let check = |step: MadeStep, what: &str| -> Result<(), StartRefused> {
         match containment::made_judgment(step) {
@@ -417,11 +449,23 @@ pub fn make_beneath(
             MadeStep::LayoutMade(_) => "its layout is not made",
             MadeStep::ModesSet(_) => "a mode does not set",
             MadeStep::OwnersSet(_) => "a delegated file's owner or mode does not set",
-            MadeStep::CgroupMade(_) | MadeStep::KillFilePresent(_) | MadeStep::RecordWritten(_) => {
-                "a step failed"
-            }
+            MadeStep::CgroupMade(_)
+            | MadeStep::KillFilePresent(_)
+            | MadeStep::MemoryLimited(_)
+            | MadeStep::RecordWritten(_) => "a step failed",
         };
         check(step, what)?;
+    }
+    // **The limit on memory, where shell-con is elected** (6.1): the start
+    // step leaves the scope's own cgroup first. With none, nothing moves and
+    // no controller is enabled.
+    if let Some(shell_con) = owner.shell_con {
+        let limited = containment::step_aside(&scope, pid)
+            .map_err(|error| format!("the start step does not step aside: {error}"))
+            .and_then(|()| containment::limit_memory(&scope, agent_cgroup, shell_con.memory_bytes));
+        if let Err(why) = limited {
+            check(MadeStep::MemoryLimited(false), &why)?;
+        }
     }
     let identity = agent_cgroup.identity();
     let opened = |path: &str| {
@@ -600,9 +644,20 @@ pub fn run_end(
             RunEndAction::Fallback => containment::run_end_next(RunEndStep::Fallback {
                 emptied: cgroup.fallback_until_empty(bound),
             }),
-            RunEndAction::Remove => containment::run_end_next(RunEndStep::Remove {
-                removed: containment::remove_layout(&parent, &name).is_ok(),
-            }),
+            RunEndAction::Remove => {
+                let removed = containment::remove_layout(&parent, &name).is_ok();
+                // The start step's leaf beside it, where one stands. One a
+                // process still stands in, a rollback's own start step, goes
+                // with the scope, and refuses nothing here.
+                if removed {
+                    let _ = nix::unistd::unlinkat(
+                        parent.fd(),
+                        containment::START_LEAF,
+                        nix::unistd::UnlinkatFlags::RemoveDir,
+                    );
+                }
+                containment::run_end_next(RunEndStep::Remove { removed })
+            }
             RunEndAction::RemoveRecord => containment::run_end_next(RunEndStep::RemoveRecord {
                 removed: containment::remove_record(run_directory).is_ok(),
             }),

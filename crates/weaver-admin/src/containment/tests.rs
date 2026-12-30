@@ -228,6 +228,8 @@ fn a_failed_step_of_the_making_removes_and_refuses() {
         (MadeStep::KillFilePresent(true), MadeAction::GoOn),
         (MadeStep::ModesSet(true), MadeAction::GoOn),
         (MadeStep::OwnersSet(true), MadeAction::GoOn),
+        (MadeStep::MemoryLimited(true), MadeAction::GoOn),
+        (MadeStep::MemoryLimited(false), MadeAction::RemoveAndRefuse),
         (MadeStep::RecordWritten(true), MadeAction::GoOn),
         (
             MadeStep::KillFilePresent(false),
@@ -399,6 +401,7 @@ impl ScratchCgroup {
     pub(crate) fn new(tag: &str) -> Self {
         let own = own_cgroup().expect("/proc/self/cgroup reads");
         let parent = Cgroup::open(&own).expect("the suite's own cgroup opens");
+        offer_memory(&parent);
         // The user manager's delegated scope carries no delegate mark of its
         // own (measured 2026-10-14: systemd's system manager marks its
         // delegated units, its user manager does not), so the guard is what
@@ -417,6 +420,46 @@ impl ScratchCgroup {
             name,
             cgroup,
         }
+    }
+}
+
+/// **The suite's scope offers memory to its children**, as PID1's does for
+/// the agent's: the kernel enables it only where the scope holds no process,
+/// so every process of the suite's moves into a leaf first, once. Where the
+/// scope is offered none, nothing is done.
+fn offer_memory(scope: &Cgroup) {
+    static OFFERED: std::sync::OnceLock<()> = std::sync::OnceLock::new();
+    OFFERED.get_or_init(|| {
+        // A scope a harness made for the suite, as the mapped-root lane does,
+        // is offered none until the cgroup above it offers it.
+        if !offers_memory(scope)
+            && let Some(above) = std::path::Path::new(scope.relative()).parent()
+            && let Some(above) = above.to_str()
+            && let Ok(above) = Cgroup::open(above)
+        {
+            let _ = above.write_file("cgroup.subtree_control", b"+memory");
+        }
+        if !offers_memory(scope) || scope.read_file("cgroup.procs").is_err() {
+            return;
+        }
+        let _ = scope.make_child(SUITE_LEAF);
+        let leaf = scope.child(SUITE_LEAF).expect("the suite's leaf opens");
+        for pid in scope.procs().expect("the scope lists") {
+            let _ = leaf.write_file("cgroup.procs", pid.to_string().as_bytes());
+        }
+        scope
+            .write_file("cgroup.subtree_control", b"+memory")
+            .expect("memory is enabled on the suite's scope");
+    });
+}
+
+/// `cgroup`'s children offered memory, where it is offered it, as the slice
+/// and the cgroups above an agent's scope offer it on a host.
+pub(crate) fn offer_memory_below(cgroup: &Cgroup) {
+    if offers_memory(cgroup) {
+        cgroup
+            .write_file("cgroup.subtree_control", b"+memory")
+            .expect("memory is enabled for the children");
     }
 }
 
@@ -626,7 +669,11 @@ fn containment_the_shell_con_layout_is_laid_where_elected() {
     let owners = Owners {
         uid,
         gid,
-        shell_con: Some(ShellConOwner { uid, gid }),
+        shell_con: Some(ShellConOwner {
+            uid,
+            gid,
+            memory_bytes: 2 << 30,
+        }),
     };
     make_layout(&scratch.cgroup, owners).expect("the layout is made");
     for inner in SHELL_CON_DEEPEST_FIRST {
@@ -673,6 +720,7 @@ fn containment_the_shell_con_files_go_to_their_own_accounts() {
         ShellConOwner {
             uid: 61003,
             gid: 61004,
+            memory_bytes: 2 << 30,
         },
     );
     let scratch = ScratchCgroup::new("shell-con-owners");

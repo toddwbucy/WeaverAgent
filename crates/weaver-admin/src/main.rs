@@ -1892,7 +1892,8 @@ fn stood_shell_con(
 }
 
 /// **Who the agent's cgroup's delegated files go to** (Spec 6.1): the agent's
-/// account, and shell-con's where [`stood_shell_con`] stands one.
+/// account, and shell-con's where [`stood_shell_con`] stands one, with the
+/// limit on its memory.
 fn layout_owners(account: &AgentAccount, inventory: &inventory::Inventory) -> containment::Owners {
     containment::Owners {
         uid: account.uid,
@@ -1900,6 +1901,10 @@ fn layout_owners(account: &AgentAccount, inventory: &inventory::Inventory) -> co
         shell_con: stood_shell_con(inventory).map(|(judged, _)| containment::ShellConOwner {
             uid: judged.account.uid,
             gid: judged.account.gid,
+            memory_bytes: weaver_types::ShellConBounds::resolve(
+                inventory.config.shell_con.as_ref(),
+            )
+            .memory_bytes,
         }),
     }
 }

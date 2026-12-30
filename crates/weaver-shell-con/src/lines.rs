@@ -134,6 +134,9 @@ pub enum By {
     Clock,
     Cancel,
     Unload,
+    /// A process of the program was killed for passing the limit on its
+    /// memory. The answer's alone: no cancel line names it.
+    Memory,
 }
 
 impl By {
@@ -142,6 +145,7 @@ impl By {
             By::Clock => "clock",
             By::Cancel => "cancel",
             By::Unload => "unload",
+            By::Memory => "memory",
         }
     }
 }

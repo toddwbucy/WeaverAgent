@@ -428,6 +428,13 @@ impl Server<'_> {
         rest: Vec<u8>,
     ) -> Next {
         let capture_bound = self.standing.vector.answer_bytes;
+        // The kills for memory before the program, which the count after it
+        // is read against. With no count nothing runs: a kill would go unsaid.
+        let Some(kills) = self.standing.cgroup.oom_kills() else {
+            let detail = "request/memory.events does not read".to_string();
+            self.send(conn, &Answer::errored(id, Fault::CgroupFailed, detail));
+            return Next::Serve;
+        };
         let mut running = match crate::run::spawn(self.standing, program, code) {
             Ok(running) => running,
             Err((fault, detail)) => {
@@ -519,6 +526,10 @@ impl Server<'_> {
             stderr,
             wall_ms: wall(emptied),
         };
+        // **A word shell-con acted on stands.** The count is read once
+        // `request/` is empty, and `memory` stands over the leader's own exit
+        // or signal alone: a kill the clock, a cancel or the unload came
+        // before is theirs.
         let answer = match end {
             End::Leader(status, at) => {
                 use std::os::unix::process::ExitStatusExt;
@@ -527,13 +538,24 @@ impl Server<'_> {
                     (None, Some(signal)) => Ended::Signal(signal),
                     (None, None) => Ended::Exit(-1),
                 };
-                Some(Answer::Ran {
-                    id: id.to_string(),
-                    ended,
-                    stdout,
-                    stderr,
-                    wall_ms: wall(at),
-                })
+                let Some(now) = self.standing.cgroup.oom_kills() else {
+                    log_line(
+                        self.log,
+                        "weaver-shell-con: request/memory.events did not read",
+                    );
+                    return Next::Exit(self.end(1, "containment"));
+                };
+                if now > kills {
+                    Some(killed(By::Memory, stdout, stderr))
+                } else {
+                    Some(Answer::Ran {
+                        id: id.to_string(),
+                        ended,
+                        stdout,
+                        stderr,
+                        wall_ms: wall(at),
+                    })
+                }
             }
             End::Clock => Some(killed(By::Clock, stdout, stderr)),
             End::Cancel(by) => Some(killed(by, stdout, stderr)),

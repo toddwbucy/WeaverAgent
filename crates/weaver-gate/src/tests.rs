@@ -1005,6 +1005,7 @@ fn idle_controls_require_a_known_answer_and_valid_cause() {
         weaver_types::KillCause::Clock,
         weaver_types::KillCause::Cancel,
         weaver_types::KillCause::Fault,
+        weaver_types::KillCause::Memory,
     ] {
         let envelope = OrganEnvelope {
             exchange: ExchangeId {

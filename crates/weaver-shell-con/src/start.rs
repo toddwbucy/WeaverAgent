@@ -85,6 +85,7 @@ pub struct Standing {
     pub layout: Layout,
     pub abi: i64,
     pub cgroup: Cgroup,
+    pub shortage: Shortage,
     pub folders: Folders,
     /// The elected tool that runs a program, where the vector's tools hold one.
     pub program: Option<Program>,
@@ -139,15 +140,53 @@ fn securebits(layout: &Layout) -> Result<i32, String> {
     Ok(bits)
 }
 
-/// **Step 6**: `1000` written, then read back.
-fn raise_oom_score(path: &Path) -> Result<(), String> {
-    std::fs::write(path, b"1000").map_err(|error| format!("{}: {error}", path.display()))?;
-    let read =
-        std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
-    if read.trim() != "1000" {
-        return Err(format!("{} reads {:?}", path.display(), read.trim()));
+/// **shell-con's standing at a shortage of memory**: its own `oom_score_adj`,
+/// opened before its domain and held, since the domain grants nothing beneath
+/// `/proc`. A program inherits the value at its fork and has no `/proc` to
+/// write another, so shell-con stands at [`Shortage::PROGRAMS`] for the fork
+/// alone and at [`Shortage::OWN`] otherwise. The kernel's killer takes the
+/// process with the largest memory and standing together, so with one value for
+/// both it takes shell-con before a program of many small processes.
+pub struct Shortage {
+    file: std::fs::File,
+}
+
+impl Shortage {
+    /// A program's: the first to go.
+    pub const PROGRAMS: &str = "1000";
+    /// shell-con's own: before the agent's other processes, after a program.
+    pub const OWN: &str = "500";
+
+    /// **Step 6**: each value written and read back, shell-con's own last.
+    fn open(path: &Path) -> Result<Shortage, String> {
+        let file = std::fs::File::options()
+            .read(true)
+            .write(true)
+            .open(path)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        let shortage = Shortage { file };
+        for value in [Self::PROGRAMS, Self::OWN] {
+            shortage
+                .stand_at(value)
+                .map_err(|error| format!("{}: {error}", path.display()))?;
+        }
+        Ok(shortage)
     }
-    Ok(())
+
+    /// `value` written, then read back.
+    pub fn stand_at(&self, value: &str) -> std::io::Result<()> {
+        use std::os::unix::fs::FileExt;
+        self.file.write_all_at(format!("{value}\n").as_bytes(), 0)?;
+        let mut read = [0u8; 16];
+        let length = self.file.read_at(&mut read, 0)?;
+        let read = String::from_utf8_lossy(&read[..length]);
+        if read.lines().next() != Some(value) {
+            return Err(std::io::Error::other(format!(
+                "reads {read:?} after {value}"
+            )));
+        }
+        Ok(())
+    }
 }
 
 /// One place of step 8, opened `O_PATH` with no link followed at its last
@@ -270,7 +309,7 @@ pub fn start(
         .map_err(|why| (Word::SecureBits, why))?;
     let cgroup =
         Cgroup::open(&layout.own_cgroup, &layout.cgroup_root).map_err(|why| (Word::Cgroup, why))?;
-    raise_oom_score(&layout.oom_score_adj).map_err(|why| (Word::OomScore, why))?;
+    let shortage = Shortage::open(&layout.oom_score_adj).map_err(|why| (Word::OomScore, why))?;
     // Step 7 is made for an elected config alone: with none, no file of a tree
     // is read and no domain grants one.
     let config = match vector.program.clone() {
@@ -320,6 +359,7 @@ pub fn start(
         layout,
         abi,
         cgroup,
+        shortage,
         folders,
         program: config.zip(request_ruleset).map(|(config, domain)| Program {
             config,

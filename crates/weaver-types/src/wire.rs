@@ -315,6 +315,11 @@ pub enum KillCause {
     /// The gate died with the call open and the harness closed it: its outcome
     /// indeterminate, never re-run automatically.
     Fault,
+    /// A process of the program was killed for passing the limit on its
+    /// memory. shell-con's answer alone says it
+    /// (`weaver-gate-shell-con-contract` section 3): no cancel or interrupt
+    /// names it.
+    Memory,
 }
 
 /// The organs that refuse inside a fan-out: only the SPU and the gate. Admin

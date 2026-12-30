@@ -2,9 +2,9 @@
 
 **Status:** DRAFT. **Specified, not yet built:** every clause below. SHC-1, the names,
 SHC-2, the call that goes through as it came, SHC-3, a config, but for what section 3
-keeps for `bash`, SHC-4, the folder in memory, SHC-5, the save and the return, and
-SHC-6, the list of changed files, are built, and their clauses stand in the documents
-they belong to.
+keeps for `bash`, SHC-4, the folder in memory, SHC-5, the save and the return,
+SHC-6, the list of changed files, and SHC-7, the limit on all memory, are built, and
+their clauses stand in the documents they belong to.
 
 **Version:** 0.1 **Date filed:** 2026-12-30 **Document ID:**
 `weaver-shell-con-amendment` **Parent:** `weaver-shell-con-PRD` **Seam:**
@@ -39,7 +39,6 @@ close it for every later load. Admin hands it over as descriptor 3
 | Clause | Part | What | Destination |
 | --- | --- | --- | --- |
 | SHC-3 | 8 | What is left: what `bash` adds | the contract 8 |
-| SHC-7 | 7 | The limit on all memory | `weaver-admin-Spec` 6.1; the contract 4, 10; `weaver-types-Spec` 2, 4.2 |
 | SHC-8 | 8 | bash | the contract 2, 8; `weaver-types-Spec` 2, 2.2; `weaver-admin-Spec` 4, 9; the build scripts |
 | SHC-9 | 9 | The shell leaves the gate | `weaver-gate-PRD` 2, 7, 10; `weaver-gate-Spec` 2, 8, 8.1; `weaver-coordinator-Spec` 2.2; `weaver-admin-Spec` 6.1, 12; `weaver-internal-Spec` 2 |
 | SHC-10 | 10 | The files are written behind | `weaver-state-Spec` 3.1; `weaver-coordinator-state-contract` 2; the contract |
@@ -67,37 +66,6 @@ with SHC-8.
 
 - **bash cannot start Python, and Python cannot start bash**: a request's domain grants
   what its one config needs. They share the folder.
-- `[shell-con]` also takes `memory-bytes` (SHC-7).
-
-## 7. The limit on all memory
-
-**SHC-7.** It comes before any agent has bash.
-
-- **`memory-bytes`** in `[shell-con]`: 8 GiB by default, 1 GiB to 128 GiB. The parse
-  refuses one that is below the sum of `folder-bytes`, `tmp-bytes`, `shm-bytes` and 1
-  GiB, since the pages of the three count and stay counted after the program has ended
-  (measured on 2026-12-29).
-- **Two limits.** `shell-con/` gets `memory.max` at the number. `request/` gets 256 MiB
-  less, and `memory.oom.group`, so that the program is ended whole and shell-con is not.
-  Both get `memory.swap.max` 0.
-- **A program that passes it is answered `killed` `by` `memory`**, with what it wrote
-  until then. shell-con reads the count of kills in `request/memory.events` before and
-  after. `KillCause` and the record's `by` gain the word.
-- **Admin steps aside first.** The kernel enables a controller for the children of a
-  cgroup only where that cgroup holds no process, and admin's start step stands in the
-  agent's scope. So it moves into a leaf of its own, `start/`, and then enables `memory`
-  on the scope, on the agent's cgroup and on `shell-con/`. The rest of
-  `weaver-admin-Spec` section 6.1 stands. The leaf is removed as the start step exits
-  the scope, or by the run end.
-- **A machine whose scope offers no `memory` refuses the load** of an agent that elects
-  a tool of shell-con's, `BoundaryUnverified`, naming it.
-- `address-space-bytes` stays, for the comparison with the baseline (the contract,
-  section 9).
-- **Not in it:** whether all agents and the model together fit the machine. That is
-  issue #998.
-
-**To measure first, before the code:** that PID1's scope offers the controller to a
-child root makes, with the layout above.
 
 ## 8. bash
 
@@ -289,7 +257,6 @@ Each is watched to fail when the property is removed (`weaver-agent-PRD` section
 | Clause | The test |
 | --- | --- |
 | SHC-3 | An agent with `bash` alone starts with no Python tree. Python cannot start bash, nor bash Python |
-| SHC-7 | A program that takes more than the limit is `killed` `by` `memory`, and shell-con serves the next call |
 | SHC-8 | M1 to M14's questions put to bash. The commands compiled in are the list. No `ash` |
 | SHC-9 | No process under the agent's account is a program that a call started |
 | SHC-10 | A kill at each step of the writer, then a load: state and files are of one turn |

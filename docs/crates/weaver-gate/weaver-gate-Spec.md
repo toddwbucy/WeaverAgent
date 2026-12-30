@@ -1982,7 +1982,10 @@ bounded; the declared maximum is shell-con's to judge (`timeout_refused`).
    `by` `flow_failure` is sent `unload`**, the line naming only the two, and the call is
    answered `Killed` with the coordinator loop's own cause, `flow_failure` where the
    coordinator loop named it, before the cancel line or after it, shell-con's `killed`
-   object riding in `partial` as sent (the operator's approval of 2026-12-21). **The
+   object riding in `partial` as sent (the operator's approval of 2026-12-21). **A
+   `killed` `by` `memory` is answered `Killed` by memory, with or without a cancel
+   line sent**: the word is shell-con's alone, and a program it says it of had ended
+   before shell-con acted on the line. No interrupt names it. **The
    wait and the channel are read on every pass** of the read, a pass that read bytes
    skipping only the poll, and only the bytes a pass read are searched for the newline,
    so a shell-con that streams holds neither the clock nor a cancel off, and the read

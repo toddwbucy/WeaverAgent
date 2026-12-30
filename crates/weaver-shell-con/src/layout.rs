@@ -23,7 +23,7 @@ pub struct Layout {
     pub status: PathBuf,
     /// `/proc/self/cgroup`, read for shell-con's own cgroup (step 5).
     pub own_cgroup: PathBuf,
-    /// `/proc/self/oom_score_adj`, written `1000` (step 6).
+    /// `/proc/self/oom_score_adj`, held open and written (step 6).
     pub oom_score_adj: PathBuf,
     /// `/proc/self/attr/current`, read for the SELinux domain a program's own
     /// is built from.

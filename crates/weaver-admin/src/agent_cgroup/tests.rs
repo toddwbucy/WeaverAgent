@@ -12,7 +12,9 @@
 //! for the start step into it, so the suite never asks the system's PID1.
 
 use super::*;
-use crate::containment::tests::{ScratchCgroup, escaper_in, mark_delegated, run_directory};
+use crate::containment::tests::{
+    ScratchCgroup, escaper_in, mark_delegated, offer_memory_below, run_directory,
+};
 use crate::scope::Site;
 use std::cell::Cell;
 use std::os::fd::AsRawFd;
@@ -536,6 +538,8 @@ fn fake_pid1(
                 .make_child(scope::SLICE)
                 .map_err(|error| format!("the slice: {error:?}"))?,
         };
+        offer_memory_below(&scratch.cgroup);
+        offer_memory_below(&slice);
         if slice.child(&call.unit).is_ok() {
             return Err(format!("Call failed: Unit {} already exists.", call.unit));
         }
@@ -925,7 +929,11 @@ fn made_with_shell_con(tag: &str, run: &str) -> (ScratchCgroup, crate::scratch::
     let owners = containment::Owners {
         uid,
         gid,
-        shell_con: Some(containment::ShellConOwner { uid, gid }),
+        shell_con: Some(containment::ShellConOwner {
+            uid,
+            gid,
+            memory_bytes: 2 << 30,
+        }),
     };
     drop(
         make_beneath(host(&scratch), fd.as_fd(), "alpha", run, owners, uid)
@@ -1076,4 +1084,211 @@ fn containment_a_run_end_with_no_grace_takes_the_kill_alone() {
         "{ended:?}"
     );
     assert_eq!(ended_by(&mut shell_con), Some(nix::libc::SIGKILL));
+}
+
+// --------------------------------------------------------- the memory limit
+
+/// shell-con's account as the suite's own, with a limit of `memory_bytes`.
+fn with_shell_con(memory_bytes: u64) -> containment::Owners {
+    let (uid, gid) = owner();
+    containment::Owners {
+        uid,
+        gid,
+        shell_con: Some(containment::ShellConOwner {
+            uid,
+            gid,
+            memory_bytes,
+        }),
+    }
+}
+
+/// A scope step for a stand-in start step, then the start's making: the
+/// scope's site, the stand-in and what the making answered.
+fn made_in_scope(
+    scratch: &ScratchCgroup,
+    fd: BorrowedFd<'_>,
+    owners: containment::Owners,
+) -> (Site, std::process::Child, Result<Made, StartRefused>) {
+    let (_invoker, start_step) = start_step_in(scratch);
+    let site = site(scratch);
+    let made = make_in_scope(
+        scope::Step {
+            site: site.clone(),
+            pid: start_step.id(),
+            request: fake_pid1(scratch, true),
+            bound: BOUND,
+        },
+        fd,
+        "alpha",
+        "run-1",
+        owners,
+        owner().0,
+    );
+    (site, start_step, made)
+}
+
+/// One interface file beneath the scope, its text trimmed, and its owner and
+/// mode.
+fn file_of(site: &Site, relative: &str) -> (String, u32, u32) {
+    use std::os::unix::fs::MetadataExt;
+    let path = std::path::PathBuf::from(containment::CGROUP_ROOT)
+        .join(site.path().trim_start_matches('/'))
+        .join(relative);
+    let text = std::fs::read_to_string(&path).unwrap_or_else(|e| panic!("{relative}: {e}"));
+    let meta = std::fs::metadata(&path).unwrap();
+    (text.trim().to_string(), meta.uid(), meta.mode() & 0o7777)
+}
+
+/// The cgroups directly beneath `cgroup`, sorted.
+fn children(cgroup: &Cgroup) -> Vec<String> {
+    let path = std::path::PathBuf::from(containment::CGROUP_ROOT)
+        .join(cgroup.relative().trim_start_matches('/'));
+    let mut names: Vec<String> = std::fs::read_dir(path)
+        .unwrap()
+        .flatten()
+        .filter(|entry| entry.path().is_dir())
+        .map(|entry| entry.file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    names
+}
+
+/// **Where shell-con is elected the start step steps aside and the limits
+/// stand** (6.1, the memory limit): the stand-in is in the scope's `start/`,
+/// the controller is enabled on the scope, the agent's cgroup and
+/// `shell-con/`, `shell-con/` holds the whole number and `request/` 256 MiB
+/// less and is killed whole, neither has swap, and every file of the
+/// controller's is the maker's to write and no other's.
+///
+/// Perturbations: drop the step aside, and the enable fails busy; drop a
+/// write, and its file reads `max` or `0`.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_the_memory_limit_stands_and_the_start_step_steps_aside() {
+    let scratch = ScratchCgroup::new("memory");
+    let (_dir, fd) = run_directory("memory");
+    // Not a whole number of pages: the kernel keeps whole pages, and the
+    // read back allows for it.
+    let bytes = (2_u64 << 30) + 1;
+    let (site, start_step, made) = made_in_scope(&scratch, fd.as_fd(), with_shell_con(bytes));
+    let at = containment::process_cgroup(start_step.id() as i32);
+    made.expect("the agent's cgroup is made and limited");
+    assert_eq!(at, Some(format!("{}/start", site.path())));
+    for enabled in ["", "weaver-alpha/", "weaver-alpha/shell-con/"] {
+        let (list, ..) = file_of(&site, &format!("{enabled}cgroup.subtree_control"));
+        assert_eq!(list, "memory", "{enabled}");
+    }
+    let me = owner().0;
+    for (file, value) in [
+        ("shell-con/memory.max", "2147483648"),
+        ("shell-con/memory.swap.max", "0"),
+        ("shell-con/memory.oom.group", "0"),
+        ("shell-con/request/memory.max", "1879048192"),
+        ("shell-con/request/memory.swap.max", "0"),
+        ("shell-con/request/memory.oom.group", "1"),
+    ] {
+        let (read, uid, mode) = file_of(&site, &format!("weaver-alpha/{file}"));
+        assert_eq!((read.as_str(), uid, mode), (value, me, 0o644), "{file}");
+    }
+    let (events, uid, mode) = file_of(&site, "weaver-alpha/shell-con/request/memory.events");
+    assert!(events.contains("oom_kill 0"), "{events}");
+    assert_eq!((uid, mode), (me, 0o444), "read by all, written by none");
+
+    // **The run end with the start step still in `start/`**, a rollback's:
+    // the agent's cgroup goes and the leaf stays, refusing nothing.
+    let held = Cgroup::open(&site.path()).unwrap();
+    let ended = run_end(fd.as_fd(), "alpha", Concluding::Recorded, None, BOUND);
+    assert!(matches!(ended, Ok(Ended::Removed { .. })), "{ended:?}");
+    assert_eq!(children(&held), ["start"]);
+    end(start_step);
+}
+
+/// **The run end removes a `start/` left behind** (6.1, admin's run end):
+/// the start step gone, its empty leaf goes with the agent's cgroup, and the
+/// scope holds no child.
+///
+/// Perturbation: drop the removal, and `start` is left.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_the_run_end_removes_the_start_steps_leaf() {
+    let scratch = ScratchCgroup::new("start-leaf");
+    let (_dir, fd) = run_directory("start-leaf");
+    let (site, start_step, made) = made_in_scope(&scratch, fd.as_fd(), with_shell_con(2 << 30));
+    made.expect("the agent's cgroup is made");
+    end(start_step);
+    let held = Cgroup::open(&site.path()).unwrap();
+    assert_eq!(children(&held), ["start", "weaver-alpha"]);
+    let ended = run_end(fd.as_fd(), "alpha", Concluding::Recorded, None, BOUND);
+    assert!(matches!(ended, Ok(Ended::Removed { .. })), "{ended:?}");
+    assert_eq!(children(&held), Vec::<String>::new());
+}
+
+/// **With no tool of shell-con's the layout is as it was** (6.1): the start
+/// step stays in the scope's own cgroup, no leaf of its own stands, no
+/// controller is enabled anywhere and no cgroup carries a memory file.
+///
+/// Perturbation: step aside whatever is elected, and `start` stands.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_without_shell_con_nothing_of_the_memory_limit_stands() {
+    let scratch = ScratchCgroup::new("no-memory-limit");
+    let (_dir, fd) = run_directory("no-memory-limit");
+    let (site, start_step, made) = made_in_scope(&scratch, fd.as_fd(), owner().into());
+    let at = containment::process_cgroup(start_step.id() as i32);
+    made.expect("the agent's cgroup is made");
+    assert_eq!(at, Some(site.path()));
+    let held = Cgroup::open(&site.path()).unwrap();
+    assert_eq!(children(&held), ["weaver-alpha"]);
+    let agent = held.child("weaver-alpha").unwrap();
+    assert_eq!(children(&agent), ["constituents", "worker"]);
+    for enabled in [
+        "cgroup.subtree_control",
+        "weaver-alpha/cgroup.subtree_control",
+    ] {
+        assert_eq!(file_of(&site, enabled).0, "", "{enabled}");
+    }
+    assert!(!agent.has_file("memory.max"));
+    end(start_step);
+}
+
+/// **A scope that offers no memory refuses before anything is made** (6.1,
+/// the floor, where shell-con is elected): beneath a cgroup that enables
+/// nothing for its children, the start refuses `BoundaryUnverified` naming
+/// the controller, nothing stands beneath the scope, no record is written and
+/// the start step has not moved.
+///
+/// Perturbation: drop the check, and the refusal comes after the cgroup is
+/// made, from the enable.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_a_scope_without_memory_refuses_before_anything_is_made() {
+    let scratch = ScratchCgroup::new("unoffered");
+    let inner = scratch.cgroup.make_child("inner").unwrap();
+    assert!(!containment::offers_memory(&inner), "nothing enabled above");
+    mark_delegated(&inner);
+    let (_dir, fd) = run_directory("unoffered");
+    let refused = make_beneath(
+        Cgroup::open(inner.relative()),
+        fd.as_fd(),
+        "alpha",
+        "run-1",
+        with_shell_con(2 << 30),
+        owner().0,
+    );
+    assert!(
+        matches!(&refused, Err(StartRefused::Unverified(why)) if why.contains("offers no memory controller")),
+        "{refused:?}"
+    );
+    assert_eq!(children(&inner), Vec::<String>::new());
+    assert_eq!(containment::read_record(fd.as_fd(), "alpha"), Ok(None));
+    // With no tool of shell-con's the same scope admits the agent.
+    make_beneath(
+        Cgroup::open(inner.relative()),
+        fd.as_fd(),
+        "alpha",
+        "run-1",
+        owner(),
+        owner().0,
+    )
+    .expect("no limit, no memory needed");
 }

@@ -829,6 +829,45 @@ fn a_killed_by_another_word_than_the_line_sent_is_a_loss() {
     }
 }
 
+/// **A `killed` by `memory` is carried as it came**, with no line sent and
+/// over either cancel line, which shell-con's answer crossed: the cause is
+/// shell-con's own, the object is the partial, and shell-con is not lost.
+///
+/// Perturbations: take `memory` for no word of shell-con's and each is a loss;
+/// take it only with no line sent and the two crossings are.
+#[test]
+fn a_killed_by_memory_is_carried_with_or_without_a_cancel_line() {
+    for payload in [
+        None,
+        Some(Payload::ToolCancel),
+        Some(interrupt(KillCause::Unload)),
+        Some(interrupt(KillCause::FlowFailure)),
+    ] {
+        let bench = Bench::both();
+        let answer = format!("{{\"killed\":{{\"id\":\"{ID}\",\"by\":\"memory\",\"wall_ms\":60}}}}");
+        let sent = payload.is_some();
+        let seen = stand_in(bench.listen(), sent, Some(answer));
+        let execution = execution(RUN_PYTHON_TOOL, code("1"), 5000);
+        let outcome = bench
+            .call_with(&execution, move |far| {
+                if let Some(payload) = payload {
+                    control(payload)(far);
+                }
+            })
+            .expect("answered")
+            .outcome;
+        assert_eq!(
+            seen.recv().expect("the stand-in reports").len(),
+            if sent { 2 } else { 1 }
+        );
+        let ToolOutcome::Killed { by, partial } = outcome else {
+            panic!("killed expected, got {outcome:?}");
+        };
+        assert_eq!(by, KillCause::Memory);
+        assert!(partial.is_some_and(|text| text.contains("\"by\":\"memory\"")));
+    }
+}
+
 /// **An unload, then a flow failure while shell-con answers**, names the
 /// flow failure: the loop raises the cause it already holds. Perturbation:
 /// drop the loop's raise, and the answer is `Unload`.

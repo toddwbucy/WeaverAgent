@@ -86,6 +86,15 @@ pub const REQUEST_KILL: (&str, u32) = ("shell-con/request/cgroup.kill", 0o660);
 /// ends shell-con whole and shell-con's account cannot (6.1).
 pub const SHELL_CON_KILL: (&str, u32) = ("shell-con/cgroup.kill", 0o620);
 
+/// **The start step's own leaf**, beneath the scope beside the agent's cgroup,
+/// where shell-con is elected: the kernel enables a controller for the
+/// children of a cgroup only where that cgroup holds no process (6.1, the
+/// memory limit).
+pub const START_LEAF: &str = "start";
+
+/// What `request/`'s limit leaves of `shell-con/`'s for shell-con itself.
+pub const REQUEST_ROOM: u64 = 256 << 20;
+
 /// **Who the layout's delegated files go to** (6.1): the agent's account,
 /// and shell-con's where shell-con is elected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -95,11 +104,13 @@ pub struct Owners {
     pub shell_con: Option<ShellConOwner>,
 }
 
-/// shell-con's account: its uid and its own group.
+/// shell-con's account, its uid and its own group, and the limit on the
+/// memory of its cgroup, `memory-bytes` as resolved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct ShellConOwner {
     pub uid: u32,
     pub gid: u32,
+    pub memory_bytes: u64,
 }
 
 impl From<(u32, u32)> for Owners {
@@ -283,6 +294,9 @@ pub enum MadeStep {
     KillFilePresent(bool),
     ModesSet(bool),
     OwnersSet(bool),
+    /// Where shell-con is elected: the start step's step aside, the memory
+    /// controller enabled and the limits written and read back.
+    MemoryLimited(bool),
     RecordWritten(bool),
 }
 
@@ -304,12 +318,14 @@ pub fn made_judgment(step: MadeStep) -> MadeAction {
         | MadeStep::KillFilePresent(true)
         | MadeStep::ModesSet(true)
         | MadeStep::OwnersSet(true)
+        | MadeStep::MemoryLimited(true)
         | MadeStep::RecordWritten(true) => MadeAction::GoOn,
         MadeStep::CgroupMade(false)
         | MadeStep::LayoutMade(false)
         | MadeStep::KillFilePresent(false)
         | MadeStep::ModesSet(false)
         | MadeStep::OwnersSet(false)
+        | MadeStep::MemoryLimited(false)
         | MadeStep::RecordWritten(false) => MadeAction::RemoveAndRefuse,
     }
 }
@@ -784,11 +800,21 @@ pub(crate) fn process_cgroup(pid: i32) -> Option<String> {
 #[cfg(test)]
 pub(crate) fn own_cgroup() -> std::io::Result<String> {
     let text = std::fs::read_to_string("/proc/self/cgroup")?;
-    text.lines()
+    let own = text
+        .lines()
         .find_map(|line| line.strip_prefix("0::"))
         .map(normalized)
-        .ok_or_else(|| std::io::Error::other("no unified hierarchy line in /proc/self/cgroup"))
+        .ok_or_else(|| std::io::Error::other("no unified hierarchy line in /proc/self/cgroup"))?;
+    // The suite's scope, though the memory instruments stood the suite in a
+    // leaf of it.
+    let leaf = format!("/{SUITE_LEAF}");
+    Ok(own.strip_suffix(&leaf).unwrap_or(&own).to_string())
 }
+
+/// The leaf of its scope the suite stands in once the scope offers memory to
+/// its children.
+#[cfg(test)]
+pub(crate) const SUITE_LEAF: &str = "weaver-suite";
 
 fn normalized(relative: &str) -> String {
     let trimmed = relative.trim().trim_end_matches('/');
@@ -962,6 +988,8 @@ pub fn make_layout(agent: &Cgroup, owners: impl Into<Owners>) -> Result<(), Made
             return Err(MadeStep::OwnersSet(false));
         }
     }
+    // The memory limit is [`limit_memory`]'s, which needs the start step
+    // out of the scope first.
     if let Some(shell_con) = shell_con {
         let cgroup = agent.make_child(SHELL_CON).map_err(failed)?;
         cgroup.make_child(SHELL_CON_SERVE).map_err(failed)?;
@@ -984,6 +1012,101 @@ pub fn make_layout(agent: &Cgroup, owners: impl Into<Owners>) -> Result<(), Made
         }
     }
     Ok(())
+}
+
+// ------------------------------------------------------------- the memory limit
+
+/// Whether the cgroup is offered the memory controller, so it can enable it
+/// for its children. A list that does not read offers nothing.
+pub fn offers_memory(cgroup: &Cgroup) -> bool {
+    lists_memory(cgroup, "cgroup.controllers")
+}
+
+fn lists_memory(cgroup: &Cgroup, file: &str) -> bool {
+    cgroup
+        .read_file(file)
+        .is_ok_and(|list| list.split_whitespace().any(|name| name == "memory"))
+}
+
+/// **The start step steps aside** (6.1, the memory limit): where `pid` stands
+/// in the scope's own cgroup, it is moved into [`START_LEAF`] beneath it,
+/// made where it does not stand. A process that stands elsewhere keeps the
+/// scope from nothing and is left where it is.
+pub fn step_aside(scope: &Cgroup, pid: u32) -> std::io::Result<()> {
+    if process_cgroup(pid as i32).as_deref() != Some(scope.relative()) {
+        return Ok(());
+    }
+    match scope.make_child(START_LEAF) {
+        Ok(_) | Err(MakeChildError::Mkdir(Errno::EEXIST)) => {}
+        Err(error) => {
+            return Err(std::io::Error::other(format!(
+                "{START_LEAF}/ is not made: {error:?}"
+            )));
+        }
+    }
+    scope
+        .child(START_LEAF)?
+        .write_file("cgroup.procs", pid.to_string().as_bytes())
+}
+
+/// **The limit on shell-con's memory** (6.1): the memory controller enabled
+/// for the children of the scope, of the agent's cgroup and of `shell-con/`;
+/// `shell-con/` limited to `bytes` and `request/` to [`REQUEST_ROOM`] less,
+/// neither with any swap, and `request/` ended whole where the limit is met.
+/// Each write is read back, the limits in the whole pages the kernel keeps.
+/// The files the controller brings are the writer's, root's, and none is
+/// given away: shell-con's account reads `request/memory.events` and writes
+/// none of them.
+pub fn limit_memory(scope: &Cgroup, agent: &Cgroup, bytes: u64) -> Result<(), String> {
+    let failed =
+        |cgroup: &Cgroup, file: &str, why: String| format!("{}/{file}: {why}", cgroup.relative());
+    let enable = |cgroup: &Cgroup| -> Result<(), String> {
+        const FILE: &str = "cgroup.subtree_control";
+        cgroup
+            .write_file(FILE, b"+memory")
+            .map_err(|error| failed(cgroup, FILE, error.to_string()))?;
+        if !lists_memory(cgroup, FILE) {
+            return Err(failed(cgroup, FILE, "memory does not read back".into()));
+        }
+        Ok(())
+    };
+    let set = |cgroup: &Cgroup, file: &str, value: u64, read: u64| -> Result<(), String> {
+        cgroup
+            .write_file(file, value.to_string().as_bytes())
+            .map_err(|error| failed(cgroup, file, error.to_string()))?;
+        let got = cgroup
+            .read_file(file)
+            .map_err(|error| failed(cgroup, file, error.to_string()))?;
+        if got.trim().parse() != Ok(read) {
+            return Err(failed(
+                cgroup,
+                file,
+                format!("reads {:?} after {value}", got.trim()),
+            ));
+        }
+        Ok(())
+    };
+    let page = nix::unistd::sysconf(nix::unistd::SysconfVar::PAGE_SIZE)
+        .ok()
+        .flatten()
+        .and_then(|size| u64::try_from(size).ok())
+        .filter(|size| *size > 0)
+        .ok_or("the size of a page does not read")?;
+    let shell_con = agent
+        .child(SHELL_CON)
+        .map_err(|error| failed(agent, SHELL_CON, error.to_string()))?;
+    enable(scope)?;
+    enable(agent)?;
+    enable(&shell_con)?;
+    let request = shell_con
+        .child("request")
+        .map_err(|error| failed(&shell_con, "request", error.to_string()))?;
+    let inner = bytes.saturating_sub(REQUEST_ROOM);
+    for (cgroup, limit) in [(&shell_con, bytes), (&request, inner)] {
+        set(cgroup, "memory.max", limit, limit - limit % page)?;
+        set(cgroup, "memory.swap.max", 0, 0)?;
+    }
+    set(&request, "memory.oom.group", 1, 1)
 }
 
 // ------------------------------------------------------------- the record's file

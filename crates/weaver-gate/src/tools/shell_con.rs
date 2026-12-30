@@ -1076,8 +1076,10 @@ pub(super) fn carried(
             // the cancel line this crate sent. An `unload` stays `Unload`
             // here: [`upgrade`] alone names a flow failure, which the cancel
             // line cannot carry, whether the harness named it before the line
-            // left or after.
+            // left or after. `memory` is shell-con's alone and stands whatever
+            // line was sent: the program ended before shell-con acted on it.
             let by = match (fields.value("by"), sent) {
+                (Some(serde_json::Value::String(by)), _) if by == "memory" => KillCause::Memory,
                 (Some(serde_json::Value::String(by)), _) if by == "clock" => KillCause::Clock,
                 (Some(serde_json::Value::String(by)), Some("cancel")) if by == "cancel" => {
                     KillCause::Cancel
@@ -1087,7 +1089,7 @@ pub(super) fn carried(
                 }
                 _ => {
                     return Err(out_of_shape(
-                        "its by is not the clock or the cancel line sent",
+                        "its by is not the clock, memory or the cancel line sent",
                     ));
                 }
             };

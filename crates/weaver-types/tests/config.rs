@@ -1440,13 +1440,14 @@ fn a_diagnostic_binding_electing_a_shell_con_tool_refuses() {
 /// The `[shell-con]` table's keys, defaults and ranges as `weaver-types-Spec`
 /// section 2 states them, written out here rather than read from
 /// `SHELL_CON_BOUNDS`, so a slip in that table is caught.
-const SHELL_CON_KEYS: [(&str, u64, u64, u64); 6] = [
+const SHELL_CON_KEYS: [(&str, u64, u64, u64); 7] = [
     ("clock-max-seconds", 240, 1, 3600),
     ("tmp-bytes", 1073741824, 67108864, 34359738368),
     ("shm-bytes", 1073741824, 67108864, 34359738368),
     ("folder-bytes", 4294967296, 67108864, 68719476736),
     ("folder-files", 100000, 1000, 1000000),
     ("store-bytes", 17179869184, 67108864, 1099511627776),
+    ("memory-bytes", 8589934592, 1073741824, 137438953472),
 ];
 
 /// The `[shell-con.python]` table's, written out in the same way.
@@ -1492,6 +1493,7 @@ fn resolved(bounds: &weaver_types::ResolvedShellConBounds, key: &str) -> u64 {
         "folder-bytes" => bounds.folder_bytes,
         "folder-files" => bounds.folder_files,
         "store-bytes" => bounds.store_bytes,
+        "memory-bytes" => bounds.memory_bytes,
         other => panic!("no key {other}"),
     }
 }
@@ -1531,6 +1533,12 @@ fn each_shell_con_key_parses_at_both_ends_of_its_range() {
         for value in [low, high] {
             // The folder and the store are judged together, so the top of
             // the one and the bottom of the other take the second with them.
+            // The limit on memory holds the folder and both temporaries, so a
+            // large one of those takes it along, and its own low end is under
+            // what the three at their least need: the sum's own test has it.
+            if (key, value) == ("memory-bytes", low) {
+                continue;
+            }
             let other_key = match (key, value) {
                 ("folder-bytes", v) if v == high => Some(("store-bytes", v)),
                 ("store-bytes", v) if v == low => Some(("folder-bytes", v)),
@@ -1540,12 +1548,25 @@ fn each_shell_con_key_parses_at_both_ends_of_its_range() {
             if let Some((other, v)) = other_key {
                 table.push_str(&format!("{other} = {v}\n"));
             }
+            let held = |name: &str, default: u64| if key == name { value } else { default };
+            let needed = 1073741824
+                + held("folder-bytes", 4294967296)
+                + held("tmp-bytes", 1073741824)
+                + held("shm-bytes", 1073741824);
+            let raised = (key != "memory-bytes" && needed > 8589934592).then_some(needed);
+            if let Some(needed) = raised {
+                table.push_str(&format!("memory-bytes = {needed}\n"));
+            }
             let config = parse(&shell_con_config(&table))
                 .unwrap_or_else(|err| panic!("{key} = {value} parses: {err:?}"));
             let bounds = weaver_types::ShellConBounds::resolve(config.shell_con.as_ref());
             for (other, default, ..) in SHELL_CON_KEYS {
                 let moved = other == key || other_key.is_some_and(|(k, _)| k == other);
-                let expected = if moved { value } else { default };
+                let expected = match raised {
+                    Some(needed) if other == "memory-bytes" => needed,
+                    _ if moved => value,
+                    _ => default,
+                };
                 assert_eq!(
                     resolved(&bounds, other),
                     expected,
@@ -1605,11 +1626,51 @@ fn a_store_smaller_than_the_folder_refuses_naming_the_store() {
     }
     for table in [
         "folder-bytes = 134217728\nstore-bytes = 134217728\n",
-        "folder-bytes = 17179869184\n",
+        "folder-bytes = 17179869184\nmemory-bytes = 20401094656\n",
         "store-bytes = 4294967296\n",
     ] {
         parse(&shell_con_config(table)).expect(table);
     }
+}
+
+/// **A `memory-bytes` below `folder-bytes`, `tmp-bytes`, `shm-bytes` and 1 GiB
+/// together refuses naming it** (`weaver-types-Spec` section 2), each as
+/// resolved: the defaults pass, the sum itself passes and one byte under it
+/// refuses, at the low end of the key's range too.
+///
+/// Perturbations: drop the comparison in `check_shell_con_bounds`, or leave
+/// the 1 GiB or one of the three out of its sum, and a refused case parses.
+#[test]
+fn a_memory_limit_below_what_it_holds_refuses_naming_it() {
+    parse(&shell_con_config("")).expect("the defaults pass");
+    // The three at their least, and then each at its default in turn.
+    let least = "folder-bytes = 67108864\ntmp-bytes = 67108864\nshm-bytes = 67108864\n";
+    for (table, needed) in [
+        (String::new(), 7_u64 << 30),
+        ("folder-bytes = 8589934592\n".to_string(), 11 << 30),
+        ("tmp-bytes = 4294967296\n".to_string(), 10 << 30),
+        ("shm-bytes = 4294967296\n".to_string(), 10 << 30),
+        (least.to_string(), (1 << 30) + 3 * 67108864),
+    ] {
+        parse(&shell_con_config(&format!(
+            "{table}memory-bytes = {needed}\n"
+        )))
+        .unwrap_or_else(|err| panic!("{table}{needed} parses: {err:?}"));
+        for short in [needed - 1, 1 << 30] {
+            let table = format!("{table}memory-bytes = {short}\n");
+            let err = parse(&shell_con_config(&table)).expect_err(&table);
+            assert_eq!(err.kind, ConfigErrorKind::BadValue, "{table}");
+            assert_eq!(
+                err.field,
+                Some(FieldName("shell-con.memory-bytes".into())),
+                "{table}"
+            );
+        }
+    }
+    // The default is judged too: a folder it cannot hold refuses.
+    let err =
+        parse(&shell_con_config("folder-bytes = 8589934592\n")).expect_err("over the default");
+    assert_eq!(err.field, Some(FieldName("shell-con.memory-bytes".into())));
 }
 
 /// **Each `[shell-con.python]` key resolves to its default where the table is

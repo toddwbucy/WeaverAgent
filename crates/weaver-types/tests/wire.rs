@@ -929,6 +929,7 @@ fn the_lifecycle_vocabulary_round_trips() {
     for (cause, spelled) in [
         (weaver_types::KillCause::Unload, r#""unload""#),
         (weaver_types::KillCause::Fault, r#""fault""#),
+        (weaver_types::KillCause::Memory, r#""memory""#),
     ] {
         assert_eq!(serde_json::to_string(&cause).unwrap(), spelled);
         assert_eq!(

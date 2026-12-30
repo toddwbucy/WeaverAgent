@@ -346,6 +346,121 @@ fn the_clock_kills_and_answers_killed_clock() {
     assert!(served.request_events().contains("populated 0"));
 }
 
+/// The limit the memory instruments hold `request/` to, as admin holds it,
+/// with no swap, and killed whole where `group`.
+fn limit_memory(served: &Served, group: bool) {
+    let request = served.scratch.cgroup.as_ref().unwrap().request();
+    for (file, value) in [
+        ("memory.max", "209715200"),
+        ("memory.swap.max", "0"),
+        ("memory.oom.group", if group { "1" } else { "0" }),
+    ] {
+        std::fs::write(request.join(file), value).unwrap();
+    }
+}
+
+fn oom_kills(served: &Served) -> u64 {
+    let request = served.scratch.cgroup.as_ref().unwrap().request();
+    let events = std::fs::read_to_string(request.join("memory.events")).unwrap();
+    crate::cgroup::oom_kills_of(&events).unwrap()
+}
+
+/// 400 MiB written, past the instruments' 200 MiB.
+const TAKE: &str = "x = b'x' * (400 << 20)\n";
+
+/// **A program past the limit on its memory is killed and answers `killed` by
+/// `memory`** (contract section 3), with what it had written, and the next
+/// call is served: the count before that call holds the kills before it.
+///
+/// Perturbations: answer the leader's signal and the first answer is a
+/// `result`; compare the count against nothing and the second is `killed`.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_program_past_its_memory_is_killed_by_memory_and_the_next_is_served() {
+    let served = Served::stood();
+    limit_memory(&served, true);
+    let code = format!("print('up', flush=True)\n{TAKE}print('past')");
+    let answer = served.ask(&run_line(&code, 60_000));
+    let killed = &answer["killed"];
+    assert_eq!(killed["by"], "memory", "{answer}");
+    assert_eq!(killed["stdout"], "up\n");
+    assert!(served.request_events().contains("populated 0"));
+    let next = served.ask(&run_line("print('next')", 60_000));
+    assert_eq!(next["result"]["stdout"], "next\n", "{next}");
+}
+
+/// **At a shortage the program goes before shell-con** (contract section 8.2):
+/// the program stands at 1000 while shell-con, which is this process here,
+/// stands at 500, before the program, beside it and after it.
+///
+/// Perturbations: leave out the step to 1000 before the fork, or the step
+/// back after it.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_program_stands_before_shell_con_at_a_shortage() {
+    let mut scratch = Scratch::delegated();
+    scratch.layout.oom_score_adj = "/proc/self/oom_score_adj".into();
+    let served = Served::new(scratch);
+    let at = |pid: &str| {
+        let path = format!("/proc/{pid}/oom_score_adj");
+        std::fs::read_to_string(path).unwrap().trim().to_string()
+    };
+    assert_eq!(at("self"), "500");
+    let mut stream = served.connect();
+    writeln!(stream, "{}", run_line(SPIN, 3_000)).unwrap();
+    let procs = served.scratch.cgroup.as_ref().unwrap().request();
+    let until = Instant::now() + Duration::from_secs(10);
+    let program = loop {
+        let held = std::fs::read_to_string(procs.join("cgroup.procs")).unwrap();
+        if let Some(pid) = held.lines().next() {
+            break pid.to_string();
+        }
+        assert!(Instant::now() < until, "no program stands");
+        std::thread::sleep(Duration::from_millis(10));
+    };
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!((at(&program), at("self")), ("1000".into(), "500".into()));
+    assert_eq!(answer(&stream)["killed"]["by"], "clock");
+    assert_eq!(at("self"), "500");
+}
+
+/// **A kill for memory of a child the program waited for reads `memory`**,
+/// though the program then ended by itself: what it did was not what it was
+/// written to do.
+///
+/// Perturbation: read the count only where the leader ended by a signal, and
+/// the answer is a `result`.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_child_killed_for_memory_reads_memory_over_the_programs_own_exit() {
+    let served = Served::stood();
+    limit_memory(&served, false);
+    let code = "import os\npid = os.fork()\nif pid == 0:\n    x = b'x' * (400 << 20)\n    \
+                os._exit(0)\nos.waitpid(pid, 0)\nprint('parent done')";
+    let answer = served.ask(&run_line(code, 60_000));
+    assert_eq!(answer["killed"]["by"], "memory", "{answer}");
+    assert_eq!(answer["killed"]["stdout"], "parent done\n");
+}
+
+/// **A clock that ended the program reads `clock`, though memory was passed
+/// before it**: the word shell-con acted on stands.
+///
+/// Perturbation: let a grown count replace the clock's word.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_clock_after_a_kill_for_memory_reads_clock() {
+    let served = Served::stood();
+    limit_memory(&served, false);
+    let code = format!(
+        "import os\npid = os.fork()\nif pid == 0:\n    x = b'x' * (400 << 20)\n    \
+         os._exit(0)\nos.waitpid(pid, 0)\n{SPIN}"
+    );
+    let answer = served.ask(&run_line(&code, 5_000));
+    assert_eq!(answer["killed"]["by"], "clock", "{answer}");
+    assert_eq!(answer["killed"]["stdout"], "up\n");
+    assert!(oom_kills(&served) > 0, "the child was killed for memory");
+}
+
 /// **A flood yields to the clock.** The serve loop reads one chunk of each open
 /// pipe a wake, so the clock, `SIGTERM`, the cancel and the leader's end are
 /// judged between chunks. Three flooding requests each end within 100 ms of
