@@ -1013,8 +1013,9 @@ naming the key:
 | `clock-max-seconds` | 240 | 1 to 3600 |
 | `tmp-bytes` | 1073741824 (1 GiB) | 67108864 to 34359738368 |
 | `shm-bytes` | 1073741824 (1 GiB) | 67108864 to 34359738368 |
-| `folder-bytes` | 4294967296 (4 GiB) | 67108864 to 1099511627776 |
-| `folder-files` | 100000 | 1000 to 10000000 |
+| `folder-bytes` | 4294967296 (4 GiB) | 67108864 to 68719476736 |
+| `folder-files` | 100000 | 1000 to 1000000 |
+| `store-bytes` | 17179869184 (16 GiB) | 67108864 to 1099511627776 |
 
 | Key of `[shell-con.python]` | Default | Range |
 | --- | --- | --- |
@@ -1022,6 +1023,9 @@ naming the key:
 | `processes` | 1024 | 16 to 4096 |
 | `open-files` | 1024 | 64 to 65536 |
 | `file-size-bytes` | 1073741824 (1 GiB) | 1048576 to 17179869184 |
+
+**`store-bytes` is at least `folder-bytes`**, each as resolved: a declaration whose
+store is smaller than its folder refuses `BadValue` naming `shell-con.store-bytes`.
 
 A value of the second table refuses naming `shell-con.python.<key>`. **Each of its four
 keys in `[shell-con]` refuses as an unknown field**, `UnknownField` naming
