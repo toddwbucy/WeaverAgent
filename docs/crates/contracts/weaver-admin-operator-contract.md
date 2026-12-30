@@ -4081,6 +4081,8 @@ run and the last line landed at the close of the cut, and `count` the lines land
 reader that follows a `load` back takes `changes` before `lineage`, so turns 1 to
 `through` are in what it rebuilds. **A `load` with `built_from` takes nothing over from
 the run it names**: that run's later turns are neither lost nor continued by it.
+**`built_from` means a play-on and nothing else**, so a reader takes such a `load` as no
+part of the agent's own line of runs.
 
 **What the second trace says was changed.** The run's name ends in `-play-on`.
 `replay.fed` carries `tools`. The changed message arrives after it, so a line of its own

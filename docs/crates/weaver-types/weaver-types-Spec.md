@@ -3182,8 +3182,8 @@ resolved by admin from the save point the load restores, on the operator's rulin
 2026-10-02 on #58: the save point's digest, the run, sequence and last turn it covers,
 whether it was named at a restore (`named_at_restore`, which replaced
 `operator_supplied` with A3.2 on the operator's ruling of 2026-10-06 on #1 that there is
-no operator-supplied save point), and, where the offline builder made it from a record,
-that record's session and the run and turn of its cut. **`reset` rides beside it and
+no operator-supplied save point), and, where the load plays on from a replay,
+the source's session and the run and turn of its cut. **`reset` rides beside it and
 apart from it, present where the agent's last run did not end in a clean unload**,
 whether or not any save point stands, because a run that stopped before its first save
 point still owes the record its reset, on the operator's ruling of 2026-10-02 on #58

@@ -1691,8 +1691,8 @@ pub struct LandedChanges {
 /// whether the operator named it through admin's `restore` verb rather than
 /// the inventory selecting the latest published (as of A3.2, replacing
 /// `operator_supplied` on the operator's ruling of 2026-10-06 on #1), and
-/// `built_from`, present only where the offline builder made it from a
-/// record, that record's session and cut.
+/// `built_from`, present only where the load plays on from a replay, the
+/// source's session and cut: a play-on and nothing else.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Lineage {
     pub save_point: String,
@@ -1704,8 +1704,8 @@ pub struct Lineage {
     pub built_from: Option<Branch>,
 }
 
-/// Where the offline builder cut a record: its session as `parent`, the run
-/// the cut falls in, and the turn the holdings stop at.
+/// Where a play-on cut its source: the source's session as `parent`, the run
+/// the cut falls in, and the last turn that was fed.
 #[derive(Debug, Clone, PartialEq, Serialize)]
 pub struct Branch {
     pub parent: String,

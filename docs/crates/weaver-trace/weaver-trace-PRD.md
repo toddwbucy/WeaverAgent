@@ -641,7 +641,7 @@ alone could not. **The `load` event names its lineage and its stack as of 2026-0
 the lineage reshaped on the operator's rulings of 2026-10-02 on #58, which retire the
 record restore of issue #432. Where the load restores a save point it names the save
 point by digest, the run, sequence and last turn it covers, whether it was named
-at a restore, where the offline builder made it from a record that record's session and
+at a restore, where the load plays on from a replay the source's session and
 the run and turn of its cut, and, apart from the lineage and whether or not a save point
 stands, where the agent's last run did not end in a clean unload, or was forced to end
 and its leave save point could not be taken, that run and the reason, so a resume and a branch each say what they came from,

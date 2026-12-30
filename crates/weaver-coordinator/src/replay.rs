@@ -127,7 +127,23 @@ struct SourceGeneration {
     output_tokens: Vec<u32>,
     model: String,
     weights_hash: String,
+    engine: SourceEngine,
 }
+
+/// **The engine a recorded generation ran on**, each member by its path in the
+/// `model.measurement` and its raw JSON: its name, its version and its commit
+/// (`diagnostic-replay-loop` section 3, step 1). A member the record does not
+/// hold is not here, and a record that names no engine has none to judge. The
+/// files' digests are left out: an engine built again from one commit is the
+/// same engine, and both records carry the digests for a reader.
+struct SourceEngine(Vec<(&'static str, serde_json::Value)>);
+
+/// The members of the `engine` block a re-feed is held to.
+const ENGINE_MEMBERS: [&str; 3] = [
+    "engine.backend",
+    "engine.build.ggml_version",
+    "engine.build.ggml_commit",
+];
 
 /// A resident edit the source made between generations, with the counts the
 /// record carried for it. The replay reproduces each where it fell, so the
@@ -538,6 +554,13 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
     let mut independent = false;
     let mut flushed: Option<&str> = None;
     let mut unaccounted: Option<(String, String)> = None;
+    // **Where the record holds the loop's asks, they say what a flush owes**
+    // (#933): `loop.ask` names every ask the loop was answered, so a loop that
+    // asked for no recall after its flush put nothing back, and only one that
+    // asked and has no `recall` before its ask lacks its provenance.
+    let mut carries_asks = false;
+    let mut asked: Option<(String, String)> = None;
+    let mut asked_since_flush = false;
     // Whether the source said its state was lost, after which no recall answers.
     let mut state_lost = false;
     let mut run: Option<&str> = None;
@@ -584,7 +607,11 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
                     ));
                 }
                 if let Some(flush) = flushed.take() {
-                    unaccounted.get_or_insert((flush.to_string(), turn.clone()));
+                    let owed = (flush.to_string(), turn.clone());
+                    if std::mem::take(&mut asked_since_flush) {
+                        asked.get_or_insert(owed.clone());
+                    }
+                    unaccounted.get_or_insert(owed);
                 }
                 pending.insert(turn.clone(), request_members(event, turn)?);
             }
@@ -674,6 +701,13 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
             "load" => {
                 independent = pair(event, "turn_context") == Some("\"independent\"");
             }
+            "loop.ask" => {
+                let ask = pair(event, "ask").ok_or_else(|| {
+                    format!("the loop.ask at sequence {} holds no ask", event.sequence)
+                })?;
+                carries_asks = true;
+                asked_since_flush |= flushed.is_some() && ask == "\"recall\"";
+            }
             // Only the seat's own recall accounts for a re-entry: the
             // enter's identity ask and the replay port's answer are recalls
             // of other asks, and an ask this walk cannot read accounts for
@@ -684,7 +718,10 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
                     .and_then(|raw| serde_json::from_str::<serde_json::Value>(raw).ok())
                     .and_then(|ask| ask.get("verb").and_then(|v| v.as_str()).map(str::to_string));
                 match verb.as_deref() {
-                    Some("recall") => flushed = None,
+                    Some("recall") => {
+                        flushed = None;
+                        asked_since_flush = false;
+                    }
                     Some("identity") => {
                         seated =
                             pair(event, "seated").and_then(|raw| serde_json::from_str(raw).ok());
@@ -710,8 +747,10 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
             "fault" if pair(event, "case") == Some("\"state_lost\"") => {
                 state_lost = true;
                 flushed = None;
-                if unaccounted.as_ref().map(|(_, turn)| turn.as_str()) == named {
-                    unaccounted = None;
+                for owed in [&mut unaccounted, &mut asked] {
+                    if owed.as_ref().map(|(_, turn)| turn.as_str()) == named {
+                        *owed = None;
+                    }
                 }
             }
             // Turnless events - the run brackets - inform identity and feed
@@ -729,7 +768,7 @@ fn group(events: &[Recalled]) -> Result<Grouped, String> {
     }
     if carries_recall
         && !independent
-        && let Some((flush, turn)) = unaccounted
+        && let Some((flush, turn)) = if carries_asks { asked } else { unaccounted }
     {
         return Err(format!(
             "the flush at sequence {flush} is followed by turn {turn}'s request with no recall between them, on a record that carries the recall kind, so the post-flush input's provenance is not in the record"
@@ -893,7 +932,20 @@ fn measurement_members(
         output_tokens,
         model,
         weights_hash,
+        engine: source_engine(event, turn)?,
     })
+}
+
+fn source_engine(event: &Recalled, turn: &str) -> Result<SourceEngine, String> {
+    let mut members = Vec::new();
+    for path in ENGINE_MEMBERS {
+        if let Some(raw) = pair(event, path) {
+            let value = serde_json::from_str(raw)
+                .map_err(|_| format!("the {path} of turn {turn} does not parse"))?;
+            members.push((path, value));
+        }
+    }
+    Ok(SourceEngine(members))
 }
 
 enum Comparison {
@@ -944,6 +996,20 @@ fn compare(source: &SourceGeneration, refed: &weaver_types::Generation) -> Compa
             measurement.get("weights_hash"),
             source.weights_hash
         ));
+    }
+    // **The engine too**: one seed draws one path under one engine
+    // (`weaver-spu-Spec` section 8.5), so a difference is named here and never
+    // met as a divergence, which would blame the run.
+    for (path, recorded) in &source.engine.0 {
+        let loaded = path
+            .split('.')
+            .try_fold(&measurement, |at, member| at.get(member));
+        if loaded != Some(recorded) {
+            let loaded = loaded.map_or("absent".to_string(), |value| value.to_string());
+            return Comparison::IdentityBroken(format!(
+                "the loaded {path} is {loaded} and the recorded one is {recorded}"
+            ));
+        }
     }
     if request.get("template") != Some(&serde_json::Value::String(source.template.clone())) {
         return Comparison::IdentityBroken(format!(

@@ -242,7 +242,8 @@ nothing, as it records no load and no prefix, per the same section. It splices t
 serving payload as the other fourteen shared kinds do. The walk reads the source's
 flush and elision since 2026-09-26, and a source's own `recall` since the same day: a
 post-flush request with no recall of the `recall` verb before it refuses at identity on
-a record carrying the kind, per `diagnostic-replay-loop` section 2.
+a record carrying the kind, unless the record's `loop.ask` events show that the loop
+asked for none, per `diagnostic-replay-loop` section 2.
 
 **Setup failure and pre-Ready rollback record nothing**, under harness Spec
 6.1.1 DIAGNOSTIC-SETUP-ROLLBACK. A partial load is cleanup custody rather than an
@@ -396,7 +397,8 @@ from gives it nothing to stand on. Two cases reach step one, per
 `diagnostic-replay-loop` section 2: an open that recorded an
 `identity_prefix_unrecorded` fault, whose opening prefix is missing, and a post-flush
 request with no seat recall before it on a record carrying the `recall` kind, whose
-re-entry's provenance is missing. Each closes `Abandoned` at identity naming what was
+re-entry's provenance is missing. The second is judged by the loop's own asks where the
+record holds them: a loop that asked for no recall there owes none. Each closes `Abandoned` at identity naming what was
 missing, and authors no `replay.identity`, per the paragraph above.
 
 ```graph
@@ -792,7 +794,8 @@ under gate H2. No async runtime and no socket crate in the resolved tree.
   while a refused reading has everything and must still author nothing.
 - An unaccounted input is refused: a source whose open recorded an
   `identity_prefix_unrecorded` fault, and one whose post-flush request has no seat
-  recall before it on a record carrying the kind, each close abandoned at identity,
+  recall before it on a record carrying the kind, the loop's own asks deciding whether
+  one was owed where the record holds them, each close abandoned at identity,
   watched to fail when either refusal is dropped from step one and when a later flush
   goes untracked once one recall has been seen.
 - The prompt seated is the source's: a source whose identity recall names prompts by

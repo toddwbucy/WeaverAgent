@@ -1618,8 +1618,8 @@ pub struct WiresElection {
 /// `weaver-types-Spec` section 4 on the operator's rulings of 2026-10-02 on
 /// #58: the save point's digest, the run and sequence of the last distillate
 /// it holds, the last turn that run holds in it, whether the operator
-/// supplied it, and, where the offline builder made it from a record, that
-/// record's session and the cut.
+/// supplied it, and, where the load plays on from a replay, the source's
+/// session and the cut.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Lineage {
     pub save_point: String,
@@ -1635,8 +1635,8 @@ pub struct Lineage {
     pub built_from: Option<Branch>,
 }
 
-/// Where the offline builder cut a record to make a save point: the record's
-/// session, the run the cut falls in, and the turn the holdings stop at.
+/// Where a play-on cut its source: the source's session, the run the cut
+/// falls in, and the last turn that was fed.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct Branch {
     pub parent: SessionId,
