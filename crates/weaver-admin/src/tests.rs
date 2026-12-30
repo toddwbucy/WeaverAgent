@@ -4151,7 +4151,7 @@ fn a_restore_gives_up_the_unsaved_turns_and_no_later_ones() {
             .into_iter()
             .max_by_key(|line| line.ordinal)
     };
-    let lands = || lands_changes(&config, latest().as_ref()).unwrap();
+    let lands = || lands_changes(&config, &[], latest().as_ref()).unwrap();
     assert!(!lands(), "nothing stands");
     publish_from_room(&config, &agent, &[]).unwrap();
     std::fs::write(room.join("changes-3"), b"").unwrap();
@@ -5003,6 +5003,8 @@ fn the_rollback_after_load_leaves_the_marker_open() {
 /// Short bounds for the unload path, the production values being fixed.
 const TEST_UNLOAD_BOUNDS: UnloadBounds = UnloadBounds {
     leave: std::time::Duration::from_secs(2),
+    // No test declaration reads, so each is taken to save files.
+    files: std::time::Duration::ZERO,
     after_left: std::time::Duration::from_millis(300),
     term: std::time::Duration::from_secs(2),
     kill: std::time::Duration::from_secs(2),
@@ -6380,23 +6382,13 @@ fn the_shell_cons_grant_refuses_without_its_keys() {
     let mut config = unread_config();
     let mut inventory = over("[\"sh\"]");
     assert_eq!(
-        grant_shell_con(
-            &config,
-            &mut inventory,
-            &shell_con::Kernel,
-            shell_con::look_up
-        ),
+        grant_shell_con(&config, &mut inventory, shell_con::look_up),
         Ok(())
     );
     assert!(inventory.shell_con.is_none(), "not elected, nothing judged");
     let mut inventory = over("[\"run_python\"]");
     assert_eq!(
-        grant_shell_con(
-            &config,
-            &mut inventory,
-            &shell_con::Kernel,
-            shell_con::look_up
-        ),
+        grant_shell_con(&config, &mut inventory, shell_con::look_up),
         Err(LifecycleRefusal::ConfigInvalid { field: None })
     );
     assert!(inventory.shell_con.is_none());
@@ -6405,12 +6397,7 @@ fn the_shell_cons_grant_refuses_without_its_keys() {
         "/nonexistent/lib/weaver-shell-con-python/bin/python3.10",
     ));
     assert_eq!(
-        grant_shell_con(
-            &config,
-            &mut inventory,
-            &shell_con::Kernel,
-            shell_con::look_up
-        ),
+        grant_shell_con(&config, &mut inventory, shell_con::look_up),
         Err(LifecycleRefusal::BoundaryUnverified)
     );
     assert!(inventory.shell_con.is_none());
@@ -6441,6 +6428,9 @@ fn shell_con_fixture(tag: &str) -> ShellConFixture {
     let mut config = unread_config();
     config.coordination_root = root.join("coordination");
     std::fs::create_dir_all(config.run_directory()).unwrap();
+    let published = root.join("save-points");
+    std::fs::create_dir_all(&published).unwrap();
+    config.save_points = Some(save_points::open_directory(&published).unwrap());
     config.shell_con_binary = Some(prefix.join("bin/weaver-shell-con"));
     config.python_interpreter = Some(prefix.join("lib/weaver-shell-con-python/bin/python3.10"));
     config.territory_fd = Some(
@@ -6524,12 +6514,7 @@ fn an_agent_of_the_earlier_layout_refuses_only_with_a_tool() {
     let territory = fixture._root.0.join("territory");
     std::fs::create_dir(territory.join("runner")).unwrap();
     let grant = |fixture: &mut ShellConFixture| {
-        grant_shell_con(
-            &fixture.config,
-            &mut fixture.inventory,
-            &shell_con::tests::QUOTA,
-            fixture_accounts,
-        )
+        grant_shell_con(&fixture.config, &mut fixture.inventory, fixture_accounts)
     };
     assert_eq!(
         grant(&mut fixture),
@@ -6600,13 +6585,8 @@ fn a_serving_inventory_carries_the_shell_cons_grant() {
         }),
         ..Default::default()
     });
-    grant_shell_con(
-        &fixture.config,
-        &mut fixture.inventory,
-        &shell_con::tests::QUOTA,
-        fixture_accounts,
-    )
-    .expect("shell-con judges");
+    grant_shell_con(&fixture.config, &mut fixture.inventory, fixture_accounts)
+        .expect("shell-con judges");
     let manifest =
         std::fs::read(fixture.prefix.join("lib/weaver-shell-con-python.manifest")).unwrap();
     let expected = weaver_types::ShellConGrant {
@@ -6646,7 +6626,6 @@ fn a_serving_inventory_carries_the_shell_cons_grant() {
         .shell_con
         .as_ref()
         .expect("shell-con is kept");
-    assert_eq!(judged.project, nix::unistd::geteuid().as_raw());
     assert_eq!(judged.account.uid, nix::unistd::geteuid().as_raw());
 }
 
@@ -6663,12 +6642,7 @@ fn a_write_file_agent_is_granted_where_no_tree_stands() {
     std::fs::remove_dir_all(fixture.prefix.join("lib")).unwrap();
     fixture.config.python_interpreter = None;
     let grant = |fixture: &mut ShellConFixture| {
-        grant_shell_con(
-            &fixture.config,
-            &mut fixture.inventory,
-            &shell_con::tests::QUOTA,
-            fixture_accounts,
-        )
+        grant_shell_con(&fixture.config, &mut fixture.inventory, fixture_accounts)
     };
     assert_eq!(
         grant(&mut fixture),
@@ -6708,12 +6682,7 @@ fn a_shell_con_with_the_agents_group_refuses_at_the_inventory() {
         other => fixture_accounts(other),
     };
     assert_eq!(
-        grant_shell_con(
-            &fixture.config,
-            &mut fixture.inventory,
-            &shell_con::tests::QUOTA,
-            shared
-        ),
+        grant_shell_con(&fixture.config, &mut fixture.inventory, shared),
         Err(LifecycleRefusal::BoundaryUnverified)
     );
     assert!(fixture.inventory.shell_con.is_none());
@@ -6731,13 +6700,8 @@ fn a_shell_con_with_the_agents_group_refuses_at_the_inventory() {
 #[test]
 fn a_serving_load_alone_lays_the_shell_cons_parts() {
     let mut fixture = shell_con_fixture("laid");
-    grant_shell_con(
-        &fixture.config,
-        &mut fixture.inventory,
-        &shell_con::tests::QUOTA,
-        fixture_accounts,
-    )
-    .expect("shell-con judges");
+    grant_shell_con(&fixture.config, &mut fixture.inventory, fixture_accounts)
+        .expect("shell-con judges");
     let own = (
         nix::unistd::geteuid().as_raw(),
         nix::unistd::getegid().as_raw(),
@@ -6779,6 +6743,348 @@ fn a_serving_load_alone_lays_the_shell_cons_parts() {
         .is_err(),
         "a seeding run lays no socket folder"
     );
+}
+
+/// **Every list a save point names is kept** (contract section 8.1): the
+/// manifest holds a line of an unload, one of `save-point`, one recovered
+/// from the room and one named by `restore`, each with a list of its own,
+/// and the load writes the four to `keep`, sorted, `0640`. A second load
+/// makes the file anew. A manifest that does not read refuses.
+///
+/// Perturbation: leave out the recovered line or the restored one, and the
+/// file is short; write over a standing file, and the write of a read-only
+/// one refuses.
+#[test]
+fn every_list_a_save_point_names_is_kept() {
+    use std::os::fd::AsFd;
+    use std::os::unix::fs::{MetadataExt, PermissionsExt};
+    let mut fixture = shell_con_fixture("keep");
+    grant_shell_con(&fixture.config, &mut fixture.inventory, fixture_accounts)
+        .expect("shell-con judges");
+    let (uid, gid) = (
+        nix::unistd::geteuid().as_raw(),
+        nix::unistd::getegid().as_raw(),
+    );
+    let mine = save_points::Owner { uid, gid };
+    TEST_PUBLICATION.with(|cell| cell.set(Some((uid, mine))));
+    let run_directory = fixture.config.run_directory();
+    let keep = run_directory
+        .join(shell_con::SOCKET_FOLDER)
+        .join(shell_con::KEEP);
+    let lay = |fixture: &ShellConFixture| {
+        lay_shell_con_socket_folder(&fixture.config, &fixture.inventory, gid)
+    };
+    lay(&fixture).expect("an agent with no save point");
+    assert_eq!(std::fs::read_to_string(&keep).unwrap(), "");
+    let lists: Vec<String> = ["d", "b", "c", "a"].iter().map(|c| c.repeat(64)).collect();
+    let room = fixture._root.join("room");
+    std::fs::create_dir_all(&room).unwrap();
+    let published = fixture.config.save_points_fd().unwrap();
+    let files: Vec<Vec<u8>> = lists
+        .iter()
+        .zip(1..)
+        .map(|(list, ordinal)| save_points::tests::save_point_naming(list, ordinal))
+        .collect();
+    let digests: Vec<String> = files
+        .iter()
+        .map(|bytes| save_points::judge(bytes).unwrap().digest)
+        .collect();
+    let report = |at: usize| weaver_types::SavePointReport {
+        prompt: weaver_types::HeldPrompt::None,
+        save_point: digests[at].clone(),
+        name: format!("{}{}", digests[at], save_points::SUFFIX),
+        run: weaver_types::RunId("r-1".into()),
+        sequence: 1,
+        turn: 1,
+        event_run: weaver_types::RunId("r-1".into()),
+        position: 1,
+        entries: None,
+        files: Some(lists[at].clone()),
+    };
+    // The unload's, `save-point`'s and a recovered one; the fourth is found
+    // at a `restore`.
+    for (at, bytes) in files.iter().take(3).enumerate() {
+        std::fs::write(
+            room.join(format!("{}{}", digests[at], save_points::SUFFIX)),
+            bytes,
+        )
+        .unwrap();
+    }
+    save_points::publish(
+        save_points::open_directory(&room).unwrap().as_fd(),
+        uid,
+        published,
+        (uid, gid),
+        mine,
+        &[
+            (report(0), save_points::Arrival::Leave),
+            (report(1), save_points::Arrival::Demand),
+        ],
+    )
+    .expect("publishes");
+    let judged = save_points::judge(&files[3]).unwrap();
+    let named = fixture
+        ._root
+        .join("save-points")
+        .join(save_points::published_name(&judged));
+    std::fs::write(&named, &files[3]).unwrap();
+    std::fs::set_permissions(&named, std::fs::Permissions::from_mode(0o640)).unwrap();
+    save_points::name_at_restore(published, (uid, gid), &digests[3], mine, 0).expect("named");
+    let arrived: Vec<_> = save_points::read_manifest(published, mine)
+        .unwrap()
+        .iter()
+        .map(|line| line.arrived)
+        .collect();
+    for arrival in [
+        save_points::Arrival::Leave,
+        save_points::Arrival::Demand,
+        save_points::Arrival::Recovered,
+        save_points::Arrival::Restore,
+    ] {
+        assert!(arrived.contains(&arrival), "{arrival:?} in {arrived:?}");
+    }
+    std::fs::set_permissions(&keep, std::fs::Permissions::from_mode(0o666)).unwrap();
+    lay(&fixture).expect("laid");
+    let expected: String = ["a", "b", "c", "d"]
+        .iter()
+        .map(|c| format!("{}\n", c.repeat(64)))
+        .collect();
+    assert_eq!(std::fs::read_to_string(&keep).unwrap(), expected);
+    let metadata = std::fs::symlink_metadata(&keep).unwrap();
+    assert_eq!(
+        (metadata.uid(), metadata.gid(), metadata.mode() & 0o7777),
+        (uid, gid, 0o640)
+    );
+    // A file standing at the name is replaced, never written over.
+    std::fs::set_permissions(&keep, std::fs::Permissions::from_mode(0o400)).unwrap();
+    shell_con::write_keep(&run_directory, &Default::default(), gid).expect("made anew");
+    assert_eq!(std::fs::read_to_string(&keep).unwrap(), "");
+    std::fs::write(
+        fixture
+            ._root
+            .join("save-points")
+            .join(save_points::MANIFEST),
+        "not a line\n",
+    )
+    .unwrap();
+    assert_eq!(
+        lay(&fixture),
+        Err(LifecycleRefusal::BoundaryUnverified),
+        "a manifest that does not read"
+    );
+    TEST_PUBLICATION.with(|cell| cell.set(None));
+}
+
+/// **An agent with a tool of shell-con's lands no changes** (Spec section 4):
+/// its files are as the save point left them, so its state is too. **Nor does
+/// one whose save point names files**, since the tools may have been taken away
+/// after the run that left the changes. An agent with neither lands what the
+/// last run did not save, as before.
+///
+/// Perturbations: drop the tool-set's question, and the first two cases land;
+/// drop the line's, and the last does.
+#[test]
+fn an_agent_with_a_tool_of_shell_cons_lands_no_changes() {
+    let fixture = shell_con_fixture("lands");
+    let room = fixture._root.join("territory").join(save_points::ROOM);
+    std::fs::create_dir_all(&room).unwrap();
+    std::fs::write(room.join("changes-3"), "a turn").unwrap();
+    let lands = |tools: &[&str], files: Option<&str>| {
+        let tools: Vec<_> = tools
+            .iter()
+            .map(|tool| weaver_types::ToolName((*tool).into()))
+            .collect();
+        let line = save_points::ManifestLine {
+            prompt: save_points::LinePrompt::Absent,
+            ordinal: 1,
+            digest: "ab".into(),
+            name: "x".into(),
+            stamp: save_points::Stamp {
+                run: "r-1".into(),
+                sequence: 5,
+                turn: 1,
+                schema: String::new(),
+                files: files.map(str::to_string),
+                wall_ns: 0,
+            },
+            position: None,
+            arrived: save_points::Arrival::Leave,
+            entries: None,
+            changes_given_up: 0,
+        };
+        lands_changes(&fixture.config, &tools, Some(&line))
+    };
+    assert_eq!(lands(&["run_python"], None), Ok(false));
+    assert_eq!(lands(&["sh", "write_file"], None), Ok(false));
+    assert_eq!(lands(&["sh"], None), Ok(true));
+    assert_eq!(lands(&[], None), Ok(true));
+    assert_eq!(lands(&["sh"], Some("cd")), Ok(false));
+}
+
+/// **`show` reads shell-con's facts as a stranger's** (contract section 6): a
+/// loaded agent with a shell-con has `files`, rendered anew from the five
+/// members. A link, a FIFO, another owner's file, one over 1 KiB, a member
+/// more, one fewer, one twice or one of another kind leaves `files` out, and
+/// `show` still answers. No `files` without a shell-con, nor of an agent
+/// that is down.
+///
+/// Perturbation: drop any one judgment of `read_facts`, and its case has
+/// `files`; follow the link, and the link's has.
+#[test]
+fn show_reads_the_shell_cons_facts_as_a_strangers() {
+    let fixture = shell_con_fixture("facts");
+    let run_directory = fixture.config.run_directory();
+    let uid = nix::unistd::geteuid().as_raw();
+    let folder = run_directory.join(shell_con::SOCKET_FOLDER);
+    std::fs::create_dir_all(&folder).unwrap();
+    let path = folder.join(shell_con::FACTS);
+    let loaded = LifecycleAnswer::State {
+        plan: None,
+        state: weaver_types::AgentState::Idle,
+        load: None,
+        constituents: Vec::new(),
+    };
+    let shown = |owner: u32| shown_files(&fixture.config, &loaded, true, || Some(owner));
+    let list = "a".repeat(64);
+    let good = format!("{{\"list\":\"{list}\",\"folder\":1,\"store\":2,\"limit\":3,\"room\":4}}");
+    std::fs::write(&path, format!("{good}\n")).unwrap();
+    assert_eq!(shown(uid), vec![("files", good.clone())]);
+    let line: serde_json::Value =
+        serde_json::from_str(&render_shown(&loaded, &shown(uid))).unwrap();
+    assert_eq!(line["kind"], "state");
+    assert_eq!(line["files"]["room"], 4);
+    let empty = good.replace(&format!("\"{list}\""), "null");
+    std::fs::write(&path, &empty).unwrap();
+    assert_eq!(shown(uid), vec![("files", empty)]);
+    assert!(shown(uid + 1).is_empty(), "another account's");
+    for (case, bytes) in [
+        ("over 1 KiB", format!("{good}{}", " ".repeat(1024))),
+        ("a member more", good.replace('}', ",\"next\":5}")),
+        ("a member fewer", good.replace(",\"room\":4", "")),
+        ("a member twice", good.replace('}', ",\"room\":4}")),
+        ("a count that is text", good.replace(":4", ":\"4\"")),
+        ("a count below zero", good.replace(":4", ":-4")),
+        ("a short list", good.replace(&list, "abc")),
+        ("another member", good.replace("\"room\"", "\"rooms\"")),
+        ("no object", "[1,2,3,4,5]".to_string()),
+    ] {
+        std::fs::write(&path, bytes).unwrap();
+        assert!(shown(uid).is_empty(), "{case}");
+    }
+    std::fs::remove_file(&path).unwrap();
+    assert!(shown(uid).is_empty(), "no file");
+    let elsewhere = fixture._root.join("elsewhere");
+    std::fs::write(&elsewhere, &good).unwrap();
+    std::os::unix::fs::symlink(&elsewhere, &path).unwrap();
+    assert!(shown(uid).is_empty(), "a link");
+    std::fs::remove_file(&path).unwrap();
+    nix::unistd::mkfifo(&path, nix::sys::stat::Mode::from_bits_truncate(0o600)).unwrap();
+    assert!(shown(uid).is_empty(), "a FIFO");
+    std::fs::remove_file(&path).unwrap();
+    std::fs::write(&path, &good).unwrap();
+    let down = LifecycleAnswer::InTransition {
+        constituents: Vec::new(),
+    };
+    assert!(shown_files(&fixture.config, &down, true, || Some(uid)).is_empty());
+}
+
+/// **Files that are not laid are said** (Spec section 4): where the latest
+/// save point names a list and the declaration elects no tool of
+/// shell-con's, `show` has `files_not_laid` with the list's digest and a
+/// load writes its line to `admin.log`. Neither says it where a tool is
+/// elected, where the latest names no list, or where the declaration does
+/// not read.
+///
+/// Perturbation: take any line that names a list rather than the latest, and
+/// the last case has it; drop the tool-set's question, and the elected cases
+/// do.
+#[test]
+fn files_that_are_not_laid_are_said() {
+    use std::os::fd::AsFd;
+    use std::os::unix::fs::PermissionsExt;
+    let mut fixture = shell_con_fixture("not-laid");
+    let (uid, gid) = (
+        nix::unistd::geteuid().as_raw(),
+        nix::unistd::getegid().as_raw(),
+    );
+    let mine = save_points::Owner { uid, gid };
+    TEST_PUBLICATION.with(|cell| cell.set(Some((uid, mine))));
+    let territory = fixture._root.join("territory");
+    fixture.config.territory = territory.clone();
+    fixture.config.access_gid = gid;
+    let declare = |tools: &str| {
+        let path = territory.join("agent.toml");
+        let source = format!(
+            "session = \"s-1\"\ntool-set = [{tools}]\n\
+             [spu-instruction.decoder]\nresidual-readout-election = false\ntunable-values = {{}}\n\
+             [spu-instruction.decoder.model-binding]\nartifact = \"a\"\ndevices = [0]\n\
+             sha256 = \"{}\"\nfile-type = \"bf16\"\n\
+             [gate-instruction.access-rule]\nallowed-uids = [0]\nallowed-gids = []\ndenied-uids = []\n",
+            "0".repeat(64)
+        );
+        std::fs::write(&path, source).unwrap();
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o640)).unwrap();
+    };
+    let down = LifecycleAnswer::State {
+        plan: None,
+        state: weaver_types::AgentState::Unloaded,
+        load: None,
+        constituents: Vec::new(),
+    };
+    let shown = |fixture: &ShellConFixture| shown_files(&fixture.config, &down, false, || None);
+    let room = fixture._root.join("room");
+    std::fs::create_dir_all(&room).unwrap();
+    let publish = |bytes: Vec<u8>| {
+        let digest = save_points::judge(&bytes).unwrap().digest;
+        std::fs::write(room.join(format!("{digest}{}", save_points::SUFFIX)), bytes).unwrap();
+        save_points::publish(
+            save_points::open_directory(&room).unwrap().as_fd(),
+            uid,
+            fixture.config.save_points_fd().unwrap(),
+            (uid, gid),
+            mine,
+            &[],
+        )
+        .expect("publishes")
+        .remove(0)
+    };
+    declare("\"sh\"");
+    assert!(shown(&fixture).is_empty(), "no save point");
+    let list = "b".repeat(64);
+    let line = publish(save_points::tests::save_point_naming(&list, 1));
+    assert_eq!(
+        shown(&fixture),
+        vec![("files_not_laid", format!("\"{list}\""))]
+    );
+    let log = || std::fs::read_to_string(territory.join("admin.log")).unwrap_or_default();
+    let said = "the agent has files that are not laid, since its declaration elects no tool \
+                that works with them; its save points keep them";
+    say_files_not_laid(
+        &fixture.config,
+        "load",
+        &[weaver_types::ToolName("write_file".into())],
+        &line,
+    );
+    assert!(!log().contains(said), "{}", log());
+    say_files_not_laid(&fixture.config, "load", &[], &line);
+    assert_eq!(log().matches(said).count(), 1, "{}", log());
+    declare("\"run_python\"");
+    assert!(shown(&fixture).is_empty(), "a tool is elected");
+    std::fs::write(territory.join("agent.toml"), "not a declaration").unwrap();
+    assert!(shown(&fixture).is_empty(), "the declaration does not read");
+    declare("\"sh\"");
+    // A later save point naming no list: nothing is left unlaid.
+    let line = publish(save_points::tests::save_point(
+        "r-1",
+        2,
+        2,
+        1_759_788_000_000_000_000,
+        b"later",
+    ));
+    assert!(shown(&fixture).is_empty(), "the latest names none");
+    say_files_not_laid(&fixture.config, "load", &[], &line);
+    assert_eq!(log().matches(said).count(), 1, "{}", log());
+    TEST_PUBLICATION.with(|cell| cell.set(None));
 }
 
 /// **The run end removes shell-con's socket folder beside `commands/`**
@@ -9160,27 +9466,19 @@ fn containment_a_joined_force_kills_the_shell_con_with_no_signal() {
     let _ = std::fs::remove_dir_all(&base);
 }
 
-/// **shell-con's stand, up to its fork** (Spec sections 6 and 9): a run
-/// that stands no shell-con forks nothing; a serving one sets the folder's
-/// quota first, a quota that does not read back refusing
-/// `BoundaryUnverified` before anything is opened, and then opens the
-/// shell-con's cgroup, whose absence refuses with the quota already set. The
-/// fork and the readiness wait run as root (the root lane, R3.9).
+/// **shell-con's stand, up to its fork** (Spec section 6): a run that
+/// stands no shell-con forks nothing and opens nothing; a serving one opens
+/// shell-con's cgroup, whose absence refuses `BoundaryUnverified`. The fork
+/// and the readiness wait run as root (the root lane, R3.9).
 ///
-/// Perturbation: skip the quota's set, and the drive records nothing; go on
-/// past a quota that refuses, and the cgroup's reason is logged; stand a
-/// shell-con for a `Seeding` binding, and the first case forks.
+/// Perturbation: stand a shell-con for a `Seeding` binding, and the first
+/// case refuses.
 #[test]
-fn the_shell_cons_stand_sets_its_quota_before_it_opens_its_cgroup() {
+fn the_shell_cons_stand_opens_its_cgroup_for_a_serving_run_alone() {
     let mut fixture = shell_con_fixture("stand");
     fixture.config.territory = fixture.prefix.parent().unwrap().join("territory");
-    grant_shell_con(
-        &fixture.config,
-        &mut fixture.inventory,
-        &shell_con::tests::QUOTA,
-        fixture_accounts,
-    )
-    .expect("shell-con judges");
+    grant_shell_con(&fixture.config, &mut fixture.inventory, fixture_accounts)
+        .expect("shell-con judges");
     let account = AgentAccount {
         uid: 980,
         gid: nix::unistd::getegid().as_raw(),
@@ -9193,53 +9491,187 @@ fn the_shell_cons_stand_sets_its_quota_before_it_opens_its_cgroup() {
         prompt: Some("p".into()),
         entries: None,
     };
-    // Both refusals are `BoundaryUnverified`, so the operations log's reason
-    // tells the quota's from the absent cgroup's.
     let last = || {
         let log = std::fs::read_to_string(fixture.config.admin_log()).unwrap();
         log.lines().last().unwrap().to_owned()
     };
-    let drive = shell_con::tests::Drive::default();
     assert_eq!(
-        stand_shell_con(&fixture.config, "load", &seeding, absent, &account, &drive),
+        stand_shell_con(&fixture.config, "load", &seeding, absent, &account),
         Ok(false)
     );
-    assert_eq!(drive.set.get(), None, "a seeding run sets no quota");
-    let refused = shell_con::tests::Drive {
-        skew: 1,
-        ..shell_con::tests::Drive::default()
-    };
     assert_eq!(
         stand_shell_con(
             &fixture.config,
             "load",
             &fixture.inventory,
             absent,
-            &account,
-            &refused
-        ),
-        Err(LifecycleRefusal::BoundaryUnverified)
-    );
-    assert!(last().contains("reads back"), "{}", last());
-    assert_eq!(
-        stand_shell_con(
-            &fixture.config,
-            "load",
-            &fixture.inventory,
-            absent,
-            &account,
-            &drive
+            &account
         ),
         Err(LifecycleRefusal::BoundaryUnverified)
     );
     assert!(last().contains("its cgroup does not open"), "{}", last());
-    let bounds = weaver_types::ShellConBounds::resolve(None);
+}
+
+/// A serving declaration electing `tools`.
+fn declaration_electing(tools: &str) -> String {
+    format!(
+        "session = \"s-1\"\ntool-set = {tools}\n{}",
+        concat!(
+            "[spu-instruction.decoder]\nresidual-readout-election = false\ntunable-values = {}\n",
+            "[spu-instruction.decoder.model-binding]\nartifact = \"a\"\ndevices = [0]\n",
+            "sha256 = \"0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef\"\n",
+            "file-type = \"bf16\"\n",
+            "[gate-instruction.access-rule]\n",
+            "allowed-uids = [0]\nallowed-gids = []\ndenied-uids = []\n",
+        )
+    )
+}
+
+/// **The waits grow by the files' bound for an agent that elects a tool of
+/// shell-con, and for no other** (`weaver-admin-Spec` section 3): a
+/// declaration that does not read is taken to elect one. Perturbations: take
+/// an unreadable one to elect none; ask `sh` as a tool of shell-con.
+#[test]
+fn a_declaration_electing_a_shell_con_tool_waits_for_the_files() {
+    for (tools, saves) in [
+        ("[]", false),
+        ("[\"sh\"]", false),
+        ("[\"run_python\"]", true),
+        ("[\"sh\", \"write_file\"]", true),
+    ] {
+        let source = declaration_electing(tools);
+        assert_eq!(
+            declares_shell_con(Some(source.as_bytes())),
+            saves,
+            "{tools}"
+        );
+    }
+    assert!(declares_shell_con(None));
+    assert!(declares_shell_con(Some(b"not a declaration = [")));
+    let (config, _scratch) = scratch_config("leave-bound");
+    assert_eq!(leave_bound(&config), std::time::Duration::from_secs(270));
+}
+
+/// **An edit of the declaration does not shorten the wait of a run that has a
+/// shell-con** (`weaver-admin-Spec` section 3): its cgroup stands until the run
+/// ends. Perturbation: ask the declaration alone.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_a_standing_shell_con_keeps_the_longer_wait() {
+    let (config, _report, base) = territory_with_one_room_file("cg-files");
+    let (_scratch, agent) = agent_cgroup_for(&config, "cg-files", "r-1");
+    let declaration = config.territory.join("agent.toml");
+    std::fs::write(&declaration, declaration_electing("[]")).unwrap();
+    std::fs::set_permissions(
+        &declaration,
+        std::os::unix::fs::PermissionsExt::from_mode(0o640),
+    )
+    .unwrap();
+    assert!(!runs_shell_con(&config), "none was laid");
+    assert_eq!(leave_bound(&config), std::time::Duration::from_secs(150));
+    agent.make_child(containment::SHELL_CON).unwrap();
+    assert!(runs_shell_con(&config));
+    assert_eq!(leave_bound(&config), std::time::Duration::from_secs(270));
+    nix::unistd::unlinkat(
+        std::os::fd::AsFd::as_fd(&agent.fd()),
+        containment::SHELL_CON,
+        nix::unistd::UnlinkatFlags::RemoveDir,
+    )
+    .unwrap();
+    let _ = std::fs::remove_dir_all(&base);
+}
+
+/// **A forced leave with no save point says that the files go back**, once in
+/// `admin.log` and only where the run had a shell-con (`weaver-admin-Spec`
+/// 3.0). Perturbations: say it for every run; say nothing.
+#[test]
+#[ignore = "needs a delegated cgroup scope"]
+fn containment_a_forced_leave_says_that_the_files_go_back() {
+    for had_files in [true, false] {
+        let label = if had_files { "cg-back" } else { "cg-back-none" };
+        let (config, _report, base) = territory_with_one_room_file(label);
+        let (_scratch, agent) = agent_cgroup_for(&config, label, "r-1");
+        if had_files {
+            agent.make_child(containment::SHELL_CON).unwrap();
+        }
+        let open = save_points::Marker::Open { run: "r-1".into() };
+        save_points::write_marker(&config.root, Some(&open)).unwrap();
+        let left = Left {
+            save_point: None,
+            forced: true,
+            no_state: false,
+        };
+        assert_eq!(
+            conclude_answered(&config, LeaveDirected::Graceful, Some("r-1"), &left),
+            Ok(unloaded_answer())
+        );
+        let log = std::fs::read_to_string(config.territory.join("admin.log")).unwrap_or_default();
+        assert_eq!(
+            log.matches(FILES_GO_BACK).count(),
+            usize::from(had_files),
+            "{log}"
+        );
+        let _ = std::fs::remove_dir_all(&base);
+    }
+}
+
+/// **The forced unload's sum is 352 seconds where the files are saved and
+/// 232 where not**: dial and answer, dial, leave, escalation and run end.
+/// Perturbation: give the production bounds no `files`.
+#[test]
+fn the_unloads_bounds_hold_the_files_save() {
+    let secs = std::time::Duration::from_secs;
+    assert_eq!(UNLOAD_BOUNDS.leave, secs(150));
+    assert_eq!(UNLOAD_BOUNDS.files, secs(120));
+    let rest = secs(1 + 5 + 1 + 45 + 30);
+    assert_eq!(rest + UNLOAD_BOUNDS.leave, secs(232));
+    assert_eq!(rest + UNLOAD_BOUNDS.leave + UNLOAD_BOUNDS.files, secs(352));
+}
+
+/// **The enter waits for the lay where it grants shell-con** and no longer
+/// where it does not. Perturbation: give every enter the load bound alone.
+#[test]
+fn the_enter_waits_for_the_lay_where_shell_con_is_granted() {
+    let secs = std::time::Duration::from_secs;
+    let mut fixture = shell_con_fixture("enter-bound");
     assert_eq!(
-        drive.set.get(),
-        Some((
-            nix::unistd::geteuid().as_raw(),
-            shell_con::stand::limits(&bounds, 4096)
-        )),
-        "the quota is set before the cgroup is opened"
+        enter_bound(secs(900), &fixture.inventory.binding),
+        secs(900)
     );
+    grant_shell_con(&fixture.config, &mut fixture.inventory, fixture_accounts)
+        .expect("shell-con judges");
+    assert_eq!(
+        enter_bound(secs(900), &fixture.inventory.binding),
+        secs(1020)
+    );
+    assert_eq!(
+        enter_bound(secs(900), &weaver_types::EnterBinding::Diagnostic),
+        secs(900)
+    );
+}
+
+/// **An unload's leave is waited on past the base bound** where the agent may
+/// save files: a force against a silent worker escalates only once both have
+/// passed. Perturbation: leave the verb's bounds as they were passed.
+#[test]
+fn a_forced_unload_waits_for_the_files_save() {
+    let (config, _scratch) = scratch_config("files-unload");
+    save_points::write_marker(
+        &config.root,
+        Some(&save_points::Marker::Open { run: "r-1".into() }),
+    )
+    .unwrap();
+    let holder = stand_in_holder(&config);
+    let worker = silent_worker(&config);
+    let bounds = UnloadBounds {
+        files: std::time::Duration::from_secs(4),
+        ..TEST_UNLOAD_BOUNDS
+    };
+    let began = std::time::Instant::now();
+    let _ = unload_within(&config, bounds, true);
+    let took = began.elapsed();
+    drop(worker);
+    end(holder);
+    // The observation's own five seconds, then the leave's two and four.
+    assert!(took >= std::time::Duration::from_secs(11), "{took:?}");
 }

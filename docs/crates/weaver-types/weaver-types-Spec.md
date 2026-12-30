@@ -618,7 +618,8 @@ seconds above zero, refusing `BadValue` naming `lifecycle.drain-bound` or
 `lifecycle.wind-down-bound` otherwise, an unknown key refusing as every table's does.
 Past a declared bound the coordinator loop turns the leave forced, with no `forced_by`,
 the leave's `cause` staying the graceful caller's. Admin's wait for `Left` follows: with
-both declared it is their sum and 150 seconds, and with either absent it has no
+both declared it is their sum and the leave's bound (section 4, `leave_bound_ms`), and
+with either absent it has no
 deadline, the phase it would cover being unbounded, per `weaver-admin-Spec` section 3's
 bounds. **The bounds cross to the coordinator loop on the enter**: admin alone parses
 the declaration, and the coordinator loop, which times the drain and the wind-down,
@@ -1012,8 +1013,9 @@ naming the key:
 | `clock-max-seconds` | 240 | 1 to 3600 |
 | `tmp-bytes` | 1073741824 (1 GiB) | 67108864 to 34359738368 |
 | `shm-bytes` | 1073741824 (1 GiB) | 67108864 to 34359738368 |
-| `folder-bytes` | 4294967296 (4 GiB) | 67108864 to 1099511627776 |
-| `folder-files` | 100000 | 1000 to 10000000 |
+| `folder-bytes` | 4294967296 (4 GiB) | 67108864 to 68719476736 |
+| `folder-files` | 100000 | 1000 to 1000000 |
+| `store-bytes` | 17179869184 (16 GiB) | 67108864 to 1099511627776 |
 
 | Key of `[shell-con.python]` | Default | Range |
 | --- | --- | --- |
@@ -1021,6 +1023,9 @@ naming the key:
 | `processes` | 1024 | 16 to 4096 |
 | `open-files` | 1024 | 64 to 65536 |
 | `file-size-bytes` | 1073741824 (1 GiB) | 1048576 to 17179869184 |
+
+**`store-bytes` is at least `folder-bytes`**, each as resolved: a declaration whose
+store is smaller than its folder refuses `BadValue` naming `shell-con.store-bytes`.
 
 A value of the second table refuses naming `shell-con.python.<key>`. **Each of its four
 keys in `[shell-con]` refuses as an unknown field**, `UnknownField` naming
@@ -2194,6 +2199,20 @@ pub enum Payload {
     ToolAnswer(ToolOutcome),
     ToolCancel,
     ToolInterrupt,
+    FilesSave,
+    FilesSaved(FilesOutcome),
+}
+
+pub enum FilesOutcome {
+    Saved { list: String, files: u64, bytes: u64, skipped: u64 },
+    Failed { word: FilesWord, detail: String },
+}
+
+pub enum FilesWord {
+    StoreFull,
+    StoreFailed,
+    TimeOut,
+    ShellConLost,
 }
 
 pub enum RefusingOrgan {
@@ -2201,6 +2220,17 @@ pub enum RefusingOrgan {
     Gate,
 }
 ```
+
+**The agent's files cross in four places** (`weaver-shell-con-Spec` section 12.1).
+`Raise` carries `files`, the SHA-256 of the list to lay, and omits the member where
+there is none, so a raise without it is byte for byte what it was. `FilesSave` is the
+coordinator loop's ask of the gate, `{"kind":"files_save"}`. `FilesSaved` is its answer,
+`{"kind":"files_saved","body":{...}}`, the body tagged `outcome`, `saved` or `failed`,
+with the words in `snake_case`. `SavePointLeg::Files` names the leg and the word,
+`{"files":{"word":"store_full"}}`, the four other legs unchanged. **`FILES_BOUND_MS`,
+120,000, bounds a lay and a save**, and `leave_bound_ms(files)` is the leave's bound,
+150,000 milliseconds and `FILES_BOUND_MS` more where `files`, the run being granted
+shell-con: one function that the coordinator loop and admin both call.
 
 **`Position` is three, per `weaver-organ-channel` section 1**, which defines a
 message's position in its exchange as open or continue or close. A two-variant
@@ -2441,6 +2471,7 @@ pub enum LifecycleDirective {
         socket: PathBuf,
         shell: Option<ShellGrant>,
         shell_con: Option<ShellConGrant>,
+        files: Option<String>,
     },
     Quiesce,
     Lower,
@@ -2560,18 +2591,17 @@ section 3, S1 x `Leave`; Codex on #109, round 28), and always comes with `forced
 the coordinator loop takes no save point and runs no wind-down for it in any position,
 `Entered` included, so a rollback is told by the directive, never by the coordinator
 loop's position. Like `forced`, it is required on the wire with no default, a `Leave`
-without it refusing at the parse.
-`SavePointReport` is what the coordinator loop reports of a finished save point, its
-digest, the finished name the member gave it, the position it covers (`run`, `sequence`,
-`turn`) and the trace position of the `save_point` event, its own run and sequence
-(`event_run`, `position`), so admin's manifest records the event's position without
-reading the record; `Left` carries none where a forced leave's save point could not be
-taken, the binding is diagnostic, or the leave is a load's rollback, which takes none
-(`weaver-admin-Spec` section 3, S1 x Leave), a forced leave otherwise taking its save
-point as any leave does (the forced unload). `files` is the SHA-256 of the list of the
-agent's files that the save point names, its format in `weaver-shell-con-amendment`
-section 4, and the member is absent where it names none. Admin writes its manifest's from
-the file it reads and never from the report.
+without it refusing at the parse. `SavePointReport` is what the coordinator loop reports
+of a finished save point, its digest, the finished name the member gave it, the position
+it covers (`run`, `sequence`, `turn`) and the trace position of the `save_point` event,
+its own run and sequence (`event_run`, `position`), so admin's manifest records the
+event's position without reading the record; `Left` carries none where a forced leave's
+save point could not be taken, the binding is diagnostic, or the leave is a load's
+rollback, which takes none (`weaver-admin-Spec` section 3, S1 x Leave), a forced leave
+otherwise taking its save point as any leave does (the forced unload). `files` is the
+SHA-256 of the list of the agent's files that the save point names, its format in
+`weaver-shell-con-Spec` section 11, and the member is absent where it names none. Admin
+writes its manifest's from the file it reads and never from the report.
 
 **The lifecycle act (2026-10-09) adds six cases and three members**, `Left.forced`, `Left.no_state` and `Leave.rollback`, on the lifecycle
 state table approved by the operator on 2026-10-09, recorded on #1, which
@@ -3048,6 +3078,7 @@ pub enum SavePointLeg {
     Finished,
     MemberDead,
     Published,
+    Files { word: FilesWord },
 }
 
 pub struct EnterPayload {

@@ -1161,7 +1161,7 @@ pub struct SavePointTaken {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cause: Option<Cause>,
     /// The sha256 of the list of the agent's files that the save point
-    /// names (`weaver-shell-con-amendment` section 4). Absent where it names
+    /// names (`weaver-shell-con-Spec` section 11). Absent where it names
     /// none, never null.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub files: Option<String>,
@@ -1574,7 +1574,7 @@ pub struct Elections {
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lineage: Option<Box<Lineage>>,
     /// **The list of the agent's files that the load lays**
-    /// (`weaver-shell-con-amendment` section 5.2), as the member's `restored`
+    /// (`weaver-shell-con-Spec` section 12.2), as the member's `restored`
     /// answer named it: there only where the load restored a save point that
     /// names a list, and absent otherwise, never null.
     #[serde(skip_serializing_if = "Option::is_none")]

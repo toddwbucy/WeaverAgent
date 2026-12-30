@@ -64,8 +64,8 @@ fn install(payload: weaver_types::EnterPayload, form: &str, read_back: ReadBack)
 /// and `tools.2`), the parts name their table and the clear names the nine.
 ///
 /// The run has no gate, and its save point names the list of the agent's
-/// files that the restored one named (`weaver-shell-con-amendment` section
-/// 5.2).
+/// files that the restored one named (`weaver-shell-con-Spec` section
+/// 12.2).
 ///
 /// Perturbations: author no clear, and the kinds differ; admit the run's
 /// writes under `Admitted`, and the clear is refused after `load`; leave

@@ -703,12 +703,13 @@ pub const TURN_TOOL_SECONDS: (u64, u64, u64) = (180, 1, 3_600);
 /// key's name as the operator spells it, its default and its range, both ends
 /// inclusive (`weaver-gate-shell-con-contract` section 4). The one source the
 /// parse's range check and [`ShellConBounds::resolve`] read.
-pub const SHELL_CON_BOUNDS: [(&str, u64, u64, u64); 5] = [
+pub const SHELL_CON_BOUNDS: [(&str, u64, u64, u64); 6] = [
     ("clock-max-seconds", 240, 1, 3_600),
     ("tmp-bytes", 1_073_741_824, 67_108_864, 34_359_738_368),
     ("shm-bytes", 1_073_741_824, 67_108_864, 34_359_738_368),
-    ("folder-bytes", 4_294_967_296, 67_108_864, 1_099_511_627_776),
-    ("folder-files", 100_000, 1_000, 10_000_000),
+    ("folder-bytes", 4_294_967_296, 67_108_864, 68_719_476_736),
+    ("folder-files", 100_000, 1_000, 1_000_000),
+    ("store-bytes", 17_179_869_184, 67_108_864, 1_099_511_627_776),
 ];
 
 /// **The `[shell-con.python]` table's keys**, `run_python`'s own limits, as
@@ -770,6 +771,10 @@ pub struct ShellConBounds {
     pub folder_bytes: Option<u64>,
     #[serde(default)]
     pub folder_files: Option<u64>,
+    /// The most the store of the saved folder may hold, at least
+    /// `folder-bytes`.
+    #[serde(default)]
+    pub store_bytes: Option<u64>,
     /// The `[shell-con.python]` table, which stands only where `tool-set`
     /// elects `run_python`.
     #[serde(default)]
@@ -800,6 +805,7 @@ pub struct ResolvedShellConBounds {
     pub shm_bytes: u64,
     pub folder_bytes: u64,
     pub folder_files: u64,
+    pub store_bytes: u64,
 }
 
 /// **`run_python`'s limits in force**, as [`ResolvedShellConBounds`].
@@ -827,6 +833,7 @@ impl ShellConBounds {
             shm_bytes: or_default(declared.shm_bytes, "shm-bytes"),
             folder_bytes: or_default(declared.folder_bytes, "folder-bytes"),
             folder_files: or_default(declared.folder_files, "folder-files"),
+            store_bytes: or_default(declared.store_bytes, "store-bytes"),
         }
     }
 
@@ -1337,6 +1344,21 @@ fn check_shell_con_bounds(source: &str) -> Result<(), ConfigError> {
                 });
             }
         }
+    }
+    // **A store smaller than the folder could not hold one save of it**, so
+    // the two are judged together, defaults included.
+    let held = |key: &str| {
+        shell_con
+            .get(key)
+            .and_then(|value| value.as_integer())
+            .and_then(|n| u64::try_from(n).ok())
+            .unwrap_or_else(|| shell_con_bound(key).0)
+    };
+    if held("store-bytes") < held("folder-bytes") {
+        return Err(ConfigError {
+            field: Some(FieldName("shell-con.store-bytes".to_string())),
+            kind: ConfigErrorKind::BadValue,
+        });
     }
     Ok(())
 }

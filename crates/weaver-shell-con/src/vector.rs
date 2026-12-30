@@ -13,12 +13,13 @@ use crate::write::WRITE_FILE;
 /// The binary's place beneath the prefix: `/proc/self/exe` must end so.
 pub const BINARY: &str = "/bin/weaver-shell-con";
 
-/// shell-con's own two bounded flags, each with its range, both ends inclusive
-/// (`weaver-types-Spec` section 2's ranges). A config's limits are its own
-/// ([`config::LIMITS`]).
-pub const BOUNDS: [(&str, u64, u64); 2] = [
+/// shell-con's own three bounded flags, each with its range, both ends
+/// inclusive (`weaver-types-Spec` section 2's ranges). A config's limits are
+/// its own ([`config::LIMITS`]).
+pub const BOUNDS: [(&str, u64, u64); 3] = [
     ("--clock-max-seconds", 1, 3_600),
     ("--answer-bytes", ANSWER_LEAST, ANSWER_MOST),
+    ("--store-bytes", 64 << 20, 1 << 40),
 ];
 
 /// The vector as parsed.
@@ -27,6 +28,8 @@ pub struct Vector {
     pub clock_max_seconds: u64,
     /// The declaration's `tool-answer-bytes`, which every answer fits.
     pub answer_bytes: u64,
+    /// The most the store may hold.
+    pub store_bytes: u64,
     /// The values of the config of a tool that runs a program, where the
     /// vector's tools elect one.
     pub program: Option<config::Values>,
@@ -72,7 +75,7 @@ impl Vector {
                 .map(|(_, value)| *value)
         };
         let get = |flag: &str| given(flag).ok_or_else(|| format!("{flag} is missing"));
-        let mut bounded = [0u64; 2];
+        let mut bounded = [0u64; 3];
         for (slot, (flag, low, high)) in bounded.iter_mut().zip(BOUNDS) {
             let value = decimal(get(flag)?).ok_or_else(|| format!("{flag} is not decimal"))?;
             if !(low..=high).contains(&value) {
@@ -97,10 +100,11 @@ impl Vector {
                 "--agent-uid {agent_uid} is root or shell-con's own"
             ));
         }
-        let [clock_max_seconds, answer_bytes] = bounded;
+        let [clock_max_seconds, answer_bytes, store_bytes] = bounded;
         Ok(Vector {
             clock_max_seconds,
             answer_bytes,
+            store_bytes,
             program,
             writes: tools.contains(&WRITE_FILE),
             prefix,

@@ -1190,3 +1190,92 @@ fn a_write_that_is_not_elected_is_tool_unknown() {
     };
     assert_eq!(word.word(), "tool_unknown");
 }
+
+/// **A lay and a save are read with a call's care** (contract section 2.3).
+#[test]
+fn a_lay_and_a_save_are_read_with_a_calls_care() {
+    let sha = "a".repeat(64);
+    let id = "0123456789abcdef";
+    let parse = |line: &str| parse_request(line.as_bytes(), 240_000, None, false);
+    let lay = |list: &str, ms: &str| {
+        format!(r#"{{"lay":{{"id":"{id}","list":{list},"timeout_ms":{ms}}}}}"#)
+    };
+    let save = |ms: &str| format!(r#"{{"save":{{"id":"{id}","timeout_ms":{ms}}}}}"#);
+    let Ok(Request::Lay {
+        list, timeout_ms, ..
+    }) = parse(&lay(&format!("\"{sha}\""), "120000"))
+    else {
+        panic!("a lay");
+    };
+    assert_eq!(list.unwrap().to_string(), sha);
+    assert_eq!(timeout_ms, 120_000);
+    assert!(matches!(
+        parse(&lay("null", "1")),
+        Ok(Request::Lay { list: None, .. })
+    ));
+    assert!(matches!(
+        parse(&save("1")),
+        Ok(Request::Save { timeout_ms: 1, .. })
+    ));
+    let word = |line: &str| match parse(line) {
+        Err(Answer::Refused { word, .. }) => word.word(),
+        other => panic!("{line}: {other:?}"),
+    };
+    for ms in ["0", "120001", "-1", "1.5", "\"5\"", "null"] {
+        assert_eq!(word(&save(ms)), "timeout_refused", "{ms}");
+        assert_eq!(word(&lay("null", ms)), "timeout_refused", "{ms}");
+    }
+    let upper = format!("\"{}\"", sha.to_uppercase());
+    let short = format!("\"{}\"", "a".repeat(63));
+    for list in ["\"\"", "\"null\"", "1", "[]", &upper, &short] {
+        assert_eq!(word(&lay(list, "1")), "request_malformed", "{list}");
+    }
+    for line in [
+        save("1").replace(id, "0123456789ABCDEF"),
+        save("1").replace("\"timeout_ms\":1", "\"timeout_ms\":1,\"more\":1"),
+        save("1").replace("\"timeout_ms\":1", "\"timeout_ms\":1,\"timeout_ms\":1"),
+        save("1").replace("\"timeout_ms\":1", "\"list\":null"),
+        lay("null", "1").replace("\"list\":null,", ""),
+        lay("null", "1").replace("\"lay\"", "\"save\""),
+        save("1").replace("\"save\"", "\"drop\""),
+        save("1").replace("}}", "},\"save\":{}}"),
+        r#"{"save":null}"#.to_string(),
+    ] {
+        assert_eq!(word(&line), "request_malformed", "{line}");
+    }
+}
+
+#[test]
+fn the_answers_to_a_lay_and_a_save() {
+    let list = crate::list::Sha::of(b"l");
+    let line =
+        |answer: Answer| String::from_utf8(answer.line(1_024).unwrap().bytes().to_vec()).unwrap();
+    assert_eq!(
+        line(Answer::Laid {
+            id: "i".into(),
+            files: 812,
+            bytes: 7
+        }),
+        "{\"laid\":{\"id\":\"i\",\"files\":812,\"bytes\":7}}\n"
+    );
+    assert_eq!(
+        line(Answer::Saved {
+            id: "i".into(),
+            list,
+            files: 1,
+            bytes: 2,
+            skipped: 3
+        }),
+        format!(
+            "{{\"saved\":{{\"id\":\"i\",\"list\":\"{list}\",\"files\":1,\"bytes\":2,\"skipped\":3}}}}\n"
+        )
+    );
+    assert_eq!(
+        line(Answer::errored(
+            "i",
+            Fault::Files(crate::store::Word::StoreFull),
+            "full"
+        )),
+        "{\"errored\":{\"id\":\"i\",\"word\":\"store_full\",\"detail\":\"full\"}}\n"
+    );
+}

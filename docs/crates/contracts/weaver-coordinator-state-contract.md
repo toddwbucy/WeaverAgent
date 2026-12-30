@@ -375,7 +375,7 @@ loop asks, at every serving leave that is not forced and whose tee still stands,
 the operator's demand, and never under a diagnostic binding, per
 `weaver-coordinator-Spec` section 6. **The ask carries two members, `ask` and `files`,
 both always.** `files` is the SHA-256 of the list of the agent's files that the save
-point is to name, its format in `weaver-shell-con-amendment` section 4, as 64 lowercase
+point is to name, its format in `weaver-shell-con-Spec` section 11, as 64 lowercase
 hex, or `null`; an ask without it, or with another shape, is no ask. The custodian
 writes it into the save point's stamp. **`ask` is the coordinator loop's ordinal for the
 exchange**, counted per residency from 1 (Codex on #94, round 10), so a late answer is

@@ -622,7 +622,9 @@ member, the two outcomes joined by `; `, so an account with no shell-con granted
 as before. A `shell-con/` that does not empty within its bound, or whose kill is not
 delivered, is named there and changes nothing else. **The unwind's sweep of a gate
 that lowered reaches `tools/` alone**: shell-con is admin's, and the run end ends it
-with the agent's cgroup. A gate that died at the lower is a death like the others.
+with the agent's cgroup. A gate that died at the lower is a death like the others. **A
+gate whose last word is
+`{"fault":"shell_con_lost"}` ends service** (section 6, the agent's files).
 **An empty number is skipped and said**: a worker started by hand,
 or by a stack from before the start step, holds nothing at 9 and serves, and it names
 the absence on its standard error, as it names a 9 holding something other than a
@@ -1598,6 +1600,9 @@ unaltered where the enter carries them. This crate reads the shell's by its pres
 its `answer_bytes`, and three members of shell-con's: `tools` and `clock_max_seconds`,
 from which it keeps the tools the run elects and each one's clock (section 6), and
 `answer_bytes`, which the floor's schemas state (`weaver-types-Spec` section 2.2).
+Where shell-con's grant rides it, the raise carries `files` too, the list the run holds
+for the gate to have laid, absent where it holds none, and absent where no grant stands
+(section 6, the agent's files).
 The enter's `turn_tool_seconds` does not ride the raise: it is this crate's to hold a
 turn to (section 6).
 
@@ -2266,6 +2271,36 @@ round-trip hurdle the boundary document registered, resolved by splitting
 the record from the grant rather than by sealing the record. The world mints
 nothing: the turn ingress parses one `text` member and refuses everything else, a `role` member included (section 6.1),
 verified at the parse.
+
+**The agent's files** (`weaver-shell-con-Spec` section 12). Where shell-con is
+granted, the folder's files are saved with the state and laid with it.
+
+- **The lay.** The raise carries the run's `files`, the list the state member named at
+  `restored`, so the gate has the folder laid before anyone is admitted. A run granted
+  no shell-con tool whose save point names a list carries the list on: each of its save
+  points names it, and no save is asked.
+- **The save comes first.** A save point, on demand and at the leave after the lower,
+  runs in this order: `FilesSave` to the gate, then the member's `snapshot` ask naming
+  the list, then the `save_point` event. A saved list replaces the run's at once, before
+  the member is asked. No save is asked where no call of a shell-con tool was sent since
+  the files were laid or last saved, whatever that call answered.
+- **A save that misses** refuses `SavePointNotTaken` with the leg `files` and the word,
+  and the member is not asked. The leg follows section 6's rules for a missed one: a
+  graceful leave stops in S9 and a forced one goes on, taking no save point. This crate
+  waits `FILES_BOUND_MS` and 30 seconds for the answer, and what the gate opens
+  meanwhile, a dialer's frame or a fault, waits on the shelf.
+- **The lowered gate is kept** while its files are still to be saved, its channel held
+  past `GateStopped` until they are or the run is released, so a leave tried again from
+  S9 can save them.
+- **A lost shell-con ends service.** The gate's last word `{"fault":"shell_con_lost"}`,
+  or the death of a kept gate at its save, says the folder is gone. So does a save that
+  finds no gate: one that did not lower is closed, and nothing reaches the files again.
+  The turn in flight
+  closes `Stopped` for the fault, the gate's death is authored with its last word, no
+  save point is taken and service ends, as at a `tools/` that will not empty. A leave
+  under way turns forced. A call answered `shell_con_lost` ends its turn once the gate
+  hangs up, the word alone not ending it, since shell-con's own answers cross as sent.
+  Any other death of the gate is taken as before.
 
 **The grant is `ToolResult`, a type on this crate's surface with three
 negatives, each pinned the way the floor pins `PeerIdentity`:** no
@@ -3280,12 +3315,14 @@ Every other leg is bounded in this crate: the `filtered` ask, the save point's a
 10 seconds (`LOWER_BOUND_MS`, the operator's ruling of 2026-10-09 on #1, defined once in
 `weaver-types` and read by this crate and the gate), past which an unread delivery is lost
 per `weaver-gate-PRD` section 13.4; these, the trace's drain, the SPU's `Release` and the
-reaps sum inside admin's 150 seconds: the four two-second legs, the leave's `filtered`
+reaps sum inside admin's 150 seconds, and 120 more where shell-con is granted for the
+save of the agent's files (below): the four two-second legs, the leave's `filtered`
 ask among them (section 4), the 120-second answer leg
 and the 10-second lower take 138 seconds, leaving 12 for the trace's drain, the release
 and the reaps. **Those three share one deadline**, the lower's start plus the leave bound,
-150 seconds (`LEAVE_BOUND_MS`, defined once in `weaver-types` and read by this crate and
-admin), so they get whatever the lower and the legs left (the Planner's ruling of
+150 seconds, 270 where shell-con is granted (`leave_bound_ms`, one function of
+`weaver-types` that this crate and admin call), so they get whatever the lower and the
+legs left (the Planner's ruling of
 2026-10-09); past it the drain stops waiting and the records still queued are forfeited, a
 `fault` naming them authored before `unload` where the writer's queue has room below
 `unload`'s reserved slot (`weaver-trace-Spec` section 7), `release.spu` reads
@@ -3297,7 +3334,7 @@ by the deadline refuses the leave `DescriptorsUnusable`, admin concluding as for
 for `GateQuiesced` is the drain's, not one of these legs: a declared `drain-bound`
 covers it and the turn's finish together, and with none declared it is unbounded, a
 force being the recourse (Codex on #109, round 40). A force, sole or joining, skips the drain and the wind-down, so its
-legs sit inside those 150 seconds, and a coordinator loop that does not answer within
+legs sit inside that bound, and a coordinator loop that does not answer within
 them is escalated by admin (I3).
 
 This crate sends the leave's `snapshot` ask after the last turn, the wind-down's
@@ -3585,7 +3622,7 @@ and raises no gate.
 stands to have restored it and none can be asked, so the enter refuses before `load`
 rather than skip the comparison. **The run holds the list of the agent's files that the
 answer named**, `files`, the SHA-256 of a list whose format is
-`weaver-shell-con-amendment` section 4, or none where the member stood empty. The `load`
+`weaver-shell-con-Spec` section 11, or none where the member stood empty. The `load`
 event names it where there is one, and every `snapshot` ask of the run carries it, at
 the leave and on demand, in a run without a gate too. **The `restored` answer is waited
 on for 120 seconds** (`RESTORED_ANSWER_BOUND_MS`, the operator's ruling of 2026-10-08 on
@@ -4069,7 +4106,8 @@ refusal retains its exact code instead. An Enter reply already committed is not
 replaced; a rollback after Ready follows the existing entered-run rule.
 
 The worker retains the rollback's peer, exchange and cause and starts the
-existing LEAVE_BOUND_MS interval at its acceptance. The interval includes setup
+existing 150-second leave interval at its acceptance, no shell-con standing under a
+Diagnostic binding. The interval includes setup
 settlement, release, reap, record drain and reply delivery; entering another
 phase or receiving traffic never renews it. It changes neither admin's bounds
 nor escalation and run-end duties (admin Spec section 3, S1 rollback).

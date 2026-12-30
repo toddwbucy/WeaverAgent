@@ -218,7 +218,7 @@ save point through `weaver-coordinator-state-contract` section 2's four legs, au
 the `save_point` event, and answers `SavePointTaken` naming the digest, the finished
 name, the position the save point covers, the trace position of the event, its own run
 and sequence, `files`, the list of the agent's files that the save point names
-(`weaver-shell-con-amendment` section 4), absent where it names none, and `prompt`, the
+(`weaver-shell-con-Spec` section 11), absent where it names none, and `prompt`, the
 sha256 of the prompt the run seated at its load or entered as a `Seeding` run, `null`
 where it held none, and absent where the save point holds more than one prompt message,
 this run's own seedings where it entered any and otherwise what it seated, since no one
@@ -235,8 +235,10 @@ has no member to ask and is never reported as the member dead, and wherever a le
 pending (S4 to S7, and S10): while the leave's invocation lives admin refuses the verb
 `InvocationInFlight` before it dials (I1), and where it has died, outside the envelope,
 the verb reaches the coordinator loop and is refused here. The legs the coordinator loop
-names are the answer, the finished answer and the member dead, a member's failed write
-arriving as the answer missed; admin names a fourth of its own, `published`, at the
+names are the answer, the finished answer, the member dead, a member's failed write
+arriving as the answer missed, and `files` with its word, the save of the agent's files
+that comes before the member's ask (`weaver-shell-con-Spec` section 12.2); admin
+names one of its own, `published`, at the
 unload and the `save-point` verb, where the save point was reported and its publication
 did not land, or, at the `save-point` verb, where the report names another run than the
 one the marker stands open on and its file publishes as recovered, per
@@ -564,7 +566,8 @@ forced leave never waits on what remains (I3). **With no leave pending** (S2, S3
 before the enter) the coordinator loop refuses `OutOfOrder`, which tells admin the unload
 holding the lock has not yet directed its leave, and the force retries the join while the
 lock's recorded verb is `unload` (`weaver-admin-Spec` section 3, the forced unload,
-joining). A join unanswered within 150 seconds is a silent coordinator loop, which admin
+joining). A join unanswered within the leave's bound (`weaver-admin-Spec` section 3) is
+a silent coordinator loop, which admin
 ends without the lock (S11, and I3); this seam carries nothing of that escalation.
 
 **Stop the turn.** Opened by admin. Admin conveys the operator's intent to stop, one bit

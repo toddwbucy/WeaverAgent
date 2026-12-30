@@ -222,7 +222,7 @@ impl<'a> Setup<'a> {
                         rollback,
                     } if self.leaving.is_none() && (self.ready || forced && rollback) => {
                         let began = Instant::now();
-                        let deadline = shared_deadline(began).ok_or(ChannelFault::Closed)?;
+                        let deadline = shared_deadline(began, false).ok_or(ChannelFault::Closed)?;
                         self.leaving = Some(Leaving {
                             peer,
                             exchange: envelope.exchange,
@@ -738,7 +738,7 @@ impl<'a> Setup<'a> {
         children.kill();
         self.phase = Phase::Cleanup;
         // An established rollback keeps its interval even on this road.
-        let deadline = self.deadline(shared_deadline(Instant::now()));
+        let deadline = self.deadline(shared_deadline(Instant::now(), false));
         let _ = children.reap_by(self, deadline);
     }
 }

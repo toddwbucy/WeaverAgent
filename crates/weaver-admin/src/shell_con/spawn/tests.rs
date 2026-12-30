@@ -69,10 +69,18 @@ fn the_readiness_wait_reads_one_line_within_its_bound() {
 /// child that lays the
 /// namespace and clears the capabilities under the secure bits, staying uid
 /// 0, then execs `sh` to
-/// report from inside. The folder's file reads at `/run/work`, the socket
-/// folder's at `/run/serve`, `/run` refuses a write, `/run/work`, `/tmp`
-/// and `/dev/shm` are `noexec,nosuid,nodev`, `/tmp` carries its declared
-/// size, and every capability set reads empty.
+/// report from inside. The store's file reads through descriptor 3, which
+/// is the only one above 2, is the store's folder, and runs nothing; the
+/// store has no path under `/run`; its detached mount is
+/// `noexec,nosuid,nodev`. The socket folder's file reads at `/run/serve`, `/run` refuses a write, `/run/work` is an
+/// empty tmpfs of its declared size and inodes, `/run/work`, `/tmp` and
+/// `/dev/shm` are `noexec,nosuid,nodev`, `/tmp`
+/// carries its declared size, and every capability set reads empty.
+///
+/// **The folder's tmpfs is mounted here without `noswap`**, which the
+/// kernel takes from real root alone, as no mapped root is. Its data's bytes
+/// are `stand::tests`', and only a live session shows the mount with
+/// `noswap` in force.
 ///
 /// Run: `unshare --map-root-user --mount <test binary> --ignored --exact
 /// shell_con::spawn::tests::userns_the_namespace_and_credentials_are_laid`.
@@ -81,18 +89,26 @@ fn the_readiness_wait_reads_one_line_within_its_bound() {
 /// the clearing of it is shown, not assumed.
 ///
 /// Perturbation: drop the read-only remount, and the write to `/run`
-/// succeeds; drop the bounding set's clearing, and `CapBnd` reads full;
+/// succeeds; drop a flag from the store's `mount_setattr`, and its flag
+/// assertion fails; drop the hand-over, and descriptor 3 is not there;
+/// drop the bounding set's clearing, and `CapBnd` reads full;
 /// drop the inheritable set's clearing, and `CapInh` reads `CAP_CHOWN`.
 #[test]
 #[ignore = "runs as root over a user namespace"]
 fn userns_the_namespace_and_credentials_are_laid() {
     use std::os::unix::process::CommandExt;
     let root = crate::shell_con::tests::scratch("userns-ns");
-    let folder_path = root.join("folder");
+    let store_path = root.join("store");
     let sockets_path = root.join("sockets");
-    std::fs::create_dir(&folder_path).unwrap();
+    std::fs::create_dir(&store_path).unwrap();
     std::fs::create_dir(&sockets_path).unwrap();
-    std::fs::write(folder_path.join("kept"), "in the folder").unwrap();
+    std::fs::write(store_path.join("kept"), "in the store").unwrap();
+    std::fs::write(store_path.join("run"), "#!/bin/sh\necho ran\n").unwrap();
+    std::fs::set_permissions(
+        store_path.join("run"),
+        std::os::unix::fs::PermissionsExt::from_mode(0o755),
+    )
+    .unwrap();
     std::fs::write(sockets_path.join("marker"), "in the socket folder").unwrap();
     let open = |path: &Path| {
         nix::fcntl::open(
@@ -102,13 +118,33 @@ fn userns_the_namespace_and_credentials_are_laid() {
         )
         .unwrap()
     };
-    let (folder, sockets) = (open(&folder_path), open(&sockets_path));
+    let (store, sockets) = (open(&store_path), open(&sockets_path));
     let mut bounds = weaver_types::ShellConBounds::resolve(None);
     bounds.tmp_bytes = 67_108_864;
-    let namespace = Namespace::new(folder.as_fd(), sockets.as_fd(), &bounds);
+    bounds.folder_bytes = 134_217_728;
+    bounds.folder_files = 1000;
+    let cloned = clone_store(store.as_fd()).expect("the store clones");
+    let flags = nix::sys::statvfs::fstatvfs(&cloned).unwrap().flags();
+    use nix::sys::statvfs::FsFlags;
+    for flag in [FsFlags::ST_NOSUID, FsFlags::ST_NODEV, FsFlags::ST_NOEXEC] {
+        assert!(flags.contains(flag), "{flag:?} in {flags:?}");
+    }
+    let other = std::fs::File::open("/dev/null").unwrap();
+    let held = hold_store_number(other.as_fd()).unwrap();
+    let (_noted, note) = nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC).unwrap();
+    let (handed, note_raw) = (cloned.as_raw_fd(), note.as_raw_fd());
+    let mut namespace = Namespace::new(sockets.as_fd(), &bounds, 0, 0);
+    let work = namespace.work.to_str().unwrap().to_string();
+    namespace.work = CString::new(work.strip_suffix(",noswap").expect("noswap is asked")).unwrap();
     let last_cap = last_cap().unwrap();
     let script = concat!(
-        "cat /run/work/kept; echo; cat /run/serve/marker; echo; ",
+        "ls /proc/$$/fd | sed 's/^/fd /'; ",
+        "echo \"store $(stat -L -c %d:%i /proc/$$/fd/3)\"; ",
+        "if /proc/$$/fd/3/run; then :; else echo store-runs-nothing; fi; ",
+        "if test -e /run/store; then echo store-has-a-path; fi; ",
+        "cat /proc/$$/fd/3/kept; echo; cat /run/serve/marker; echo; ",
+        "echo \"work holds [$(ls -A /run/work)]\"; stat -f -c 'work files %c' /run/work; ",
+        "echo \"work bytes $(df -B1 --output=size /run/work | tail -1)\"; ",
         "if touch /run/x 2>/dev/null; then echo run-writable; else echo run-read-only; fi; ",
         "grep -E ' /run/work | /tmp | /dev/shm ' /proc/self/mountinfo; ",
         "grep -E '^Cap(Inh|Prm|Eff|Bnd|Amb)' /proc/self/status; ",
@@ -123,23 +159,45 @@ fn userns_the_namespace_and_credentials_are_laid() {
             // CAP_CHOWN, capability 0 (`linux/capability.h`).
             data[0].inheritable |= 1;
             capset(header, data, b"the instrument's inheritable set")?;
+            crate::start::seal_except(&[])?;
             lay_namespace(&namespace)?;
             clear_capabilities(last_cap)?;
             // `setgroups` is denied in an unprivileged user namespace, so
             // the drop's three calls are the root lane's; uid 0 under the
             // secure bits still execs with every set empty.
             step(nix::libc::setresuid(0, 0, 0), b"setresuid")?;
-            Ok(())
+            hand_store(handed, note_raw)
         });
     }
     let output = command.output().expect("the child runs");
+    drop(held);
     let out = String::from_utf8_lossy(&output.stdout);
     assert!(
         output.status.success(),
         "{out}\n{}",
         String::from_utf8_lossy(&output.stderr)
     );
-    assert!(out.contains("in the folder"), "{out}");
+    assert!(out.contains("in the store"), "{out}");
+    let fds: Vec<&str> = out
+        .lines()
+        .filter_map(|line| line.strip_prefix("fd "))
+        .collect();
+    assert_eq!(fds, ["0", "1", "2", "3"], "{out}");
+    let folder = std::fs::metadata(&store_path).unwrap();
+    use std::os::unix::fs::MetadataExt;
+    assert!(
+        out.contains(&format!("store {}:{}", folder.dev(), folder.ino())),
+        "{out}"
+    );
+    assert!(out.contains("store-runs-nothing"), "{out}");
+    assert!(!out.contains("store-has-a-path"), "{out}");
+    assert!(out.contains("work holds []"), "{out}");
+    assert!(out.contains("work files 1001"), "{out}");
+    let bytes = out
+        .lines()
+        .find_map(|line| line.strip_prefix("work bytes "))
+        .map(str::trim);
+    assert_eq!(bytes, Some("134217728"), "{out}");
     assert!(out.contains("in the socket folder"), "{out}");
     assert!(out.contains("run-read-only"), "{out}");
     for target in [" /run/work ", " /tmp ", " /dev/shm "] {
@@ -164,6 +222,76 @@ fn userns_the_namespace_and_credentials_are_laid() {
         .and_then(|size| size.parse().ok())
         .unwrap();
     assert_eq!(size, 67_108_864, "{out}");
+    // **A refused folder's mount fails the start, with no second try without
+    // `noswap`**: the data as the start step builds it, which the kernel
+    // refuses to this mapped root.
+    let namespace = Namespace::new(sockets.as_fd(), &bounds, 0, 0);
+    let mut command = std::process::Command::new("/bin/true");
+    // SAFETY: the step is async-signal-safe.
+    unsafe {
+        command.pre_exec(move || lay_namespace(&namespace));
+    }
+    let refused = command.output().expect_err("the folder's tmpfs is refused");
+    assert_eq!(refused.raw_os_error(), Some(nix::libc::EINVAL), "{refused}");
+}
+
+/// **The child holds its store at descriptor 3 and nothing else above 2**
+/// (contract section 8.1): the hand-over as [`spawn`] makes it, after the
+/// seal, with 3 held in the parent. A failed exec is still reported, with no
+/// word about the store; a refused hand-over is reported and names it.
+///
+/// Perturbation: drop the placement, and descriptor 3 is not the store;
+/// drop the note of a refusal, and its byte is not there.
+#[test]
+fn the_child_holds_its_store_at_three_and_nothing_else_above_two() {
+    use std::os::unix::fs::MetadataExt;
+    use std::os::unix::process::CommandExt;
+    let root = crate::shell_con::tests::scratch("store-fd");
+    let opened = nix::fcntl::open(
+        &*root,
+        nix::fcntl::OFlag::O_PATH | nix::fcntl::OFlag::O_DIRECTORY,
+        nix::sys::stat::Mode::empty(),
+    )
+    .unwrap();
+    let store = crate::start::high(opened.as_raw_fd()).unwrap();
+    // Held on another file than the store, so 3 is the store only where the
+    // hand-over put it there.
+    let other = std::fs::File::open("/dev/null").unwrap();
+    let held = hold_store_number(other.as_fd()).unwrap();
+    let (noted, note) =
+        nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC | nix::fcntl::OFlag::O_NONBLOCK).unwrap();
+    let note_raw = note.as_raw_fd();
+    let started = |program: &Path, handed: RawFd| {
+        let mut command = std::process::Command::new(program);
+        command.args(["-c", "ls /proc/$$/fd; stat -L -c %d:%i /proc/$$/fd/3; true"]);
+        // SAFETY: both steps are async-signal-safe.
+        unsafe {
+            command.pre_exec(move || {
+                crate::start::seal_except(&[])?;
+                hand_store(handed, note_raw)
+            });
+        }
+        command.output()
+    };
+    let output = started(Path::new("/bin/sh"), store.as_raw_fd()).expect("sh runs");
+    let folder = std::fs::metadata(&*root).unwrap();
+    assert_eq!(
+        String::from_utf8_lossy(&output.stdout),
+        format!("0\n1\n2\n3\n{}:{}\n", folder.dev(), folder.ino()),
+        "{}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    let missing = started(&root.join("no-such-binary"), store.as_raw_fd()).unwrap_err();
+    assert_eq!(missing.kind(), std::io::ErrorKind::NotFound);
+    let mut byte = [0u8; 1];
+    assert!(
+        nix::unistd::read(&noted, &mut byte).is_err(),
+        "nothing noted"
+    );
+    let refused = started(Path::new("/bin/sh"), -1).unwrap_err();
+    assert_eq!(refused.raw_os_error(), Some(nix::libc::EBADF));
+    assert_eq!(nix::unistd::read(&noted, &mut byte), Ok(1));
+    drop(held);
 }
 
 /// **The socket folder is judged on the descriptor that is cloned** (Spec

@@ -41,7 +41,10 @@ pub(crate) const FS_WRITE_FILE: u64 = 1 << 1;
 pub(crate) const FS_READ_FILE: u64 = 1 << 2;
 pub(crate) const FS_READ_DIR: u64 = 1 << 3;
 const FS_REMOVE_FILE: u64 = 1 << 5;
+const FS_MAKE_DIR: u64 = 1 << 7;
+const FS_MAKE_REG: u64 = 1 << 8;
 const FS_MAKE_SOCK: u64 = 1 << 9;
+const FS_TRUNCATE: u64 = 1 << 14;
 /// Every filesystem right through ABI 5: `REFER` (2), `TRUNCATE` (3) and
 /// `IOCTL_DEV` (5) beside ABI 1's.
 const FS_ALL_V5: u64 = (1 << 16) - 1;
@@ -101,6 +104,17 @@ pub fn abi_at_floor(query: Result<i64, i32>) -> Result<i64, String> {
     }
 }
 
+/// What the store does beneath its folder ([`crate::store`]): it makes its two
+/// folders, lists them, and makes, reads, writes, cuts, renames and removes
+/// the files in them.
+const STORE_ACCESS: u64 = FS_READ_FILE
+    | FS_READ_DIR
+    | FS_WRITE_FILE
+    | FS_TRUNCATE
+    | FS_MAKE_DIR
+    | FS_MAKE_REG
+    | FS_REMOVE_FILE;
+
 // ------------------------------------------------------------ the two domains
 
 /// **The descriptors the domains are built from**, opened by start steps 5, 7
@@ -110,6 +124,8 @@ pub struct Places<'a> {
     pub tmp: &'a OwnedFd,
     pub shm: &'a OwnedFd,
     pub serve: &'a OwnedFd,
+    /// The store, which shell-con's own domain grants and no request's does.
+    pub store: &'a OwnedFd,
     pub null: &'a OwnedFd,
     pub urandom: &'a OwnedFd,
     /// What the elected config adds, where one is.
@@ -177,9 +193,10 @@ fn shared_rules<'a>(places: &'a Places<'a>) -> Vec<(&'a OwnedFd, u64)> {
 /// **One domain's ruleset**, built from held descriptors: every filesystem
 /// right the kernel offers handled, TCP bind and connect handled with no port
 /// granted, and signal and abstract-socket scoping. shell-con's adds, beyond
-/// the request's (contract section 8.2), making and removing its socket beneath
-/// `/run/serve`, and write on `request/`'s `cgroup.procs` and `cgroup.kill`
-/// and read on its `cgroup.events`. Nothing beneath `/proc`, and nothing else
+/// the request's (contract section 8.2), what the store does beneath it, making
+/// and removing its socket and writing the facts file beneath `/run/serve`,
+/// write on `request/`'s `cgroup.procs` and `cgroup.kill` and read on its
+/// `cgroup.events`. Nothing beneath `/proc`, and nothing else
 /// beneath the cgroup filesystem.
 pub fn ruleset(domain: Domain, places: &Places<'_>) -> Result<OwnedFd, String> {
     let attr = RulesetAttr {
@@ -205,7 +222,11 @@ pub fn ruleset(domain: Domain, places: &Places<'_>) -> Result<OwnedFd, String> {
     let mut rules = shared_rules(places);
     if domain == Domain::ShellCon {
         rules.extend([
-            (places.serve, FS_MAKE_SOCK | FS_REMOVE_FILE),
+            (
+                places.serve,
+                FS_MAKE_SOCK | FS_REMOVE_FILE | FS_MAKE_REG | FS_WRITE_FILE,
+            ),
+            (places.store, STORE_ACCESS),
             (places.request_procs, FS_WRITE_FILE),
             (places.request_kill, FS_WRITE_FILE),
             (places.request_events, FS_READ_FILE),

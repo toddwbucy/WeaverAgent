@@ -30,14 +30,12 @@ enum Short {
 }
 
 impl Short {
-    /// `EDQUOT` from any call is `folder_full`; any other failure is
+    /// `ENOSPC` and `EDQUOT` from any call are `folder_full`, a folder in
+    /// memory answering the first and a quota the second; any other failure is
     /// `write_failed`.
     fn of(what: &str, errno: Errno) -> Short {
-        if errno == Errno::EDQUOT {
-            Short::Refused(
-                Refusal::FolderFull,
-                format!("{what}: the folder's quota is met"),
-            )
+        if matches!(errno, Errno::ENOSPC | Errno::EDQUOT) {
+            Short::Refused(Refusal::FolderFull, format!("{what}: the folder is full"))
         } else {
             Short::Failed(format!("{what}: {errno}"))
         }

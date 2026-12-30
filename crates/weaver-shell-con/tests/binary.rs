@@ -39,6 +39,8 @@ fn a_binary_outside_a_prefix_refuses_a_whole_vector() {
         "240",
         "--answer-bytes",
         "16384",
+        "--store-bytes",
+        "17179869184",
         "--tools",
         "run_python",
         "--python-address-space-bytes",

@@ -691,19 +691,34 @@ impl Store {
     /// **Remove each list that is neither in `keep` nor saved or laid since
     /// `open`, then each content no list left names.** Where a list that stays
     /// does not read or parse, nothing is removed, since nobody knows what it
-    /// names.
-    pub fn tidy(&mut self, keep: &BTreeSet<Sha>) -> Result<(), String> {
+    /// names. **Where no list goes, nothing is read**, unless `leftovers` asks
+    /// for the contents that a save cut short left: each list that stays costs
+    /// a read. Past `deadline` it stops, and what is left goes another time.
+    pub fn tidy(
+        &mut self,
+        keep: &BTreeSet<Sha>,
+        leftovers: bool,
+        deadline: Instant,
+    ) -> Result<(), String> {
         let fault = |what: &str, errno: Errno| format!("the tidying: {what}: {errno}");
-        let mut named = BTreeSet::new();
-        let mut going = Vec::new();
+        let (mut staying, mut going) = (Vec::new(), Vec::new());
         for name in names(&self.lists).map_err(|errno| fault("lists/", errno))? {
             let Some(sha) = Sha::parse(name.to_bytes()) else {
                 continue;
             };
-            if !keep.contains(&sha) && !self.used.contains(&sha) {
+            if keep.contains(&sha) || self.used.contains(&sha) {
+                staying.push(sha);
+            } else {
                 going.push(name);
-                continue;
             }
+        }
+        if going.is_empty() && !leftovers {
+            return Ok(());
+        }
+        let mut named = BTreeSet::new();
+        for sha in staying {
+            clock(deadline)
+                .map_err(|_| "the tidying removed nothing: its time is over".to_string())?;
             let entries = self
                 .read_list(sha)
                 .map_err(|failure| format!("the tidying removed nothing: {}", failure.detail))?;
@@ -722,6 +737,7 @@ impl Store {
         fsync(&self.lists).map_err(|errno| fault("lists/", errno))?;
         let mut sizes = BTreeSet::new();
         for name in names(&self.files).map_err(|errno| fault("files/", errno))? {
+            clock(deadline).map_err(|_| "the tidying stopped: its time is over".to_string())?;
             match Sha::parse(name.to_bytes()) {
                 Some(sha) if !named.contains(&sha) => {
                     self.remove(true, &name)

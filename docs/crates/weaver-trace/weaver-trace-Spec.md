@@ -1408,8 +1408,8 @@ and carries that run as `prior_run` and the reason as admin resolved it,
 closed that run and its leave save point could not be taken. Both are copied from the
 enter per `weaver-types-Spec` section 4 and never the save point's path, which the
 coordinator loop does not hold. **`files` stands beside `lineage`**: the SHA-256 of the
-list of the agent's files that the load lays, its format in `weaver-shell-con-amendment`
-section 4, as the state member answered it at `restored`. It is there only where the
+list of the agent's files that the load lays, its format in `weaver-shell-con-Spec`
+section 11, as the state member answered it at `restored`. It is there only where the
 load restored a save point that names a list, and is never null. `stack` is the digests
 of the organ binaries admin started and of the agent's SPU and the gate it hands the
 worker to fork, keyed by the binary's name, sha256 hex, copied from the enter, so a
@@ -2397,7 +2397,7 @@ names, never its path. `cause` is the uid admin's directive carried, the leave's
 at a leave and the `save-point` verb's on demand, as `unload` carries its own, so a save
 point is attributed to the account that asked for it, absent only where no directive
 asked. `files` is the SHA-256 of the list of the agent's files that the save point names,
-its format in `weaver-shell-con-amendment` section 4, absent where it names none.
+its format in `weaver-shell-con-Spec` section 11, absent where it names none.
 **The kind forbids a turn**, the save point being taken at the leave or between
 turns, outside any bracket. **It never crosses the tee into state, whatever the
 election**, per the charter's section 3: it is provenance about the holdings, authored
@@ -2720,9 +2720,7 @@ build writes it.
 
 **Specified, not yet built:** `tool.files`, the list of the files that a call changed,
 stands before `tool.call.completed` with the same `exchange`. `by` gains `memory`
-(`weaver-shell-con-amendment` SHC-5 to SHC-7). `load` and `save_point` carry `files`
-already (above, `load` and `save_point`), and `load` carries it as null, for an agent
-that elects a tool of shell-con's and restores no list, once something makes one.
+(`weaver-shell-con-amendment` SHC-6 and SHC-7).
 
 The coordinator loop renders both. A typed variant in this one's place would change no
 byte of the record, and section 12 holds it.

@@ -1,4 +1,4 @@
-//! **The start** (`weaver-shell-con-Spec` section 4): eleven steps, each before
+//! **The start** (`weaver-shell-con-Spec` section 4): twelve steps, each before
 //! the next and none after the first `ready`. A failure writes its word in
 //! place of `ready`, one line to `shell-con.log` naming the step and the system's
 //! error, and exits 2.
@@ -17,11 +17,12 @@ use nix::sys::stat::{Mode, SFlag, fstat};
 use crate::cgroup::Cgroup;
 use crate::config::Config;
 use crate::confine::{self, Domain, Places};
+use crate::files::Files;
 use crate::layout::Layout;
 use crate::tree::judge_tree;
 use crate::vector::Vector;
 
-/// The ten start words, in their steps' order (section 4's table).
+/// The eleven start words, in their steps' order (section 4's table).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Word {
     Vector,
@@ -32,6 +33,7 @@ pub enum Word {
     OomScore,
     Closure,
     Folder,
+    Store,
     Domain,
     Bind,
 }
@@ -47,6 +49,7 @@ impl Word {
             Word::OomScore => "oom_score",
             Word::Closure => "closure",
             Word::Folder => "folder",
+            Word::Store => "store",
             Word::Domain => "domain",
             Word::Bind => "bind",
         }
@@ -157,7 +160,13 @@ fn place(path: &Path, device: Option<(u64, u64)>) -> Result<OwnedFd, String> {
         Mode::empty(),
     )
     .map_err(|errno| format!("{}: {errno}", path.display()))?;
-    let stat = fstat(&fd).map_err(|errno| format!("{}: fstat: {errno}", path.display()))?;
+    of_kind(&fd, &path.display().to_string(), device)?;
+    Ok(fd)
+}
+
+/// Judge a held descriptor a folder, or the character device of `device`.
+fn of_kind(fd: &OwnedFd, name: &str, device: Option<(u64, u64)>) -> Result<(), String> {
+    let stat = fstat(fd).map_err(|errno| format!("{name}: fstat: {errno}"))?;
     let kind = SFlag::from_bits_truncate(stat.st_mode) & SFlag::S_IFMT;
     let fits = match device {
         None => kind == SFlag::S_IFDIR,
@@ -168,9 +177,9 @@ fn place(path: &Path, device: Option<(u64, u64)>) -> Result<OwnedFd, String> {
         }
     };
     if !fits {
-        return Err(format!("{} is not of its kind", path.display()));
+        return Err(format!("{name} is not of its kind"));
     }
-    Ok(fd)
+    Ok(())
 }
 
 fn folders(layout: &Layout) -> Result<Folders, String> {
@@ -190,7 +199,7 @@ fn folders(layout: &Layout) -> Result<Folders, String> {
     })
 }
 
-/// **Step 10**: a socket that stands from an earlier load is removed, never
+/// **Step 11**: a socket that stands from an earlier load is removed, never
 /// another kind of file; then `shell-con.sock` binds, is made `0660` by
 /// `fchmodat` beneath the folder's descriptor, and listens. A connect before
 /// the `listen` is refused, and the folder is shell-con's alone, so nothing
@@ -236,14 +245,15 @@ fn bind_socket(layout: &Layout, serve: &OwnedFd) -> Result<OwnedFd, String> {
     Ok(listener)
 }
 
-/// **Steps 1 to 10**, each with its word. `exe` is `/proc/self/exe` as read,
+/// **Steps 1 to 11**, each with its word. `exe` is `/proc/self/exe` as read,
 /// or `None` where it did not read.
 pub fn start(
     args: &[String],
     exe: Option<&Path>,
     own_uid: u32,
     layout: Layout,
-) -> Result<Standing, (Word, String)> {
+    store: Option<OwnedFd>,
+) -> Result<(Standing, Files), (Word, String)> {
     let exe = exe.ok_or((Word::Vector, "/proc/self/exe does not read".to_string()))?;
     let vector = Vector::parse(args, exe, own_uid).map_err(|why| (Word::Vector, why))?;
     let abi =
@@ -272,11 +282,18 @@ pub fn start(
         None => None,
     };
     let folders = folders(&layout).map_err(|why| (Word::Folder, why))?;
+    // Step 9. `keep` is read before the restriction, which grants no read
+    // beneath the socket's folder.
+    let store = store.ok_or_else(|| (Word::Store, "no store was handed over".to_string()))?;
+    of_kind(&store, "the store", None).map_err(|why| (Word::Store, why))?;
+    let files = Files::open(&store, &folders.serve, vector.store_bytes)
+        .map_err(|why| (Word::Store, why))?;
     let places = Places {
         work: &folders.work,
         tmp: &folders.tmp,
         shm: &folders.shm,
         serve: &folders.serve,
+        store: &store,
         null: &folders.null,
         urandom: &folders.urandom,
         config: config.as_ref(),
@@ -298,7 +315,7 @@ pub fn start(
     confine::restrict_self(&shell_con_ruleset).map_err(|why| (Word::Domain, why))?;
     drop(shell_con_ruleset);
     let listener = bind_socket(&layout, &folders.serve).map_err(|why| (Word::Bind, why))?;
-    Ok(Standing {
+    let standing = Standing {
         vector,
         layout,
         abi,
@@ -310,7 +327,8 @@ pub fn start(
             selinux,
         }),
         listener,
-    })
+    };
+    Ok((standing, files))
 }
 
 /// A `shell-con.log` line: ASCII alone, at most 4096 bytes with its newline.
@@ -339,6 +357,7 @@ pub fn run(
     args: &[String],
     exe: Option<&Path>,
     layout: Layout,
+    store: Option<OwnedFd>,
     stdout: Box<dyn Write>,
     log: &mut dyn Write,
 ) -> u8 {
@@ -347,6 +366,7 @@ pub fn run(
         exe,
         nix::unistd::getuid().as_raw(),
         layout,
+        store,
         stdout,
         log,
     )
@@ -359,6 +379,7 @@ pub(crate) fn run_as(
     exe: Option<&Path>,
     own_uid: u32,
     layout: Layout,
+    store: Option<OwnedFd>,
     mut stdout: Box<dyn Write>,
     log: &mut dyn Write,
 ) -> u8 {
@@ -366,7 +387,7 @@ pub(crate) fn run_as(
     // `ready` at once meets the serve loop's `signalfd`, never the default
     // action. It cannot fail with this mask.
     let _ = crate::serve::signals().thread_block();
-    match start(args, exe, own_uid, layout) {
+    match start(args, exe, own_uid, layout, store) {
         Err((word, why)) => {
             let _ = writeln!(stdout, "{}", word.word());
             let _ = stdout.flush();
@@ -376,7 +397,7 @@ pub(crate) fn run_as(
             );
             2
         }
-        Ok(standing) => {
+        Ok((standing, files)) => {
             let _ = stdout.write_all(b"ready\n");
             let _ = stdout.flush();
             drop(stdout);
@@ -393,7 +414,7 @@ pub(crate) fn run_as(
                     std::process::id(),
                 ),
             );
-            crate::serve::serve(standing, log)
+            crate::serve::serve(standing, files, log)
         }
     }
 }

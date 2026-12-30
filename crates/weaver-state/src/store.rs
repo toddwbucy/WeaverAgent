@@ -572,7 +572,7 @@ pub enum Ask {
     /// answer and the `finished` answer echo, so a late answer is told from
     /// the retry's by its number. Carries `files` too, always: the sha256 of
     /// the list of the agent's files that the save point is to name
-    /// (`weaver-shell-con-amendment` section 4), or `null`.
+    /// (`weaver-shell-con-Spec` section 11), or `null`.
     Snapshot { ordinal: u64, files: Option<String> },
     /// What the load restored, per the contract's `restored` ask of 2026-10-02.
     /// Carries no members.

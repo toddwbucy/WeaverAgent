@@ -244,7 +244,7 @@ use weaver_trace::Kind;
 /// **The directory lives as long as the test holds the guard**, because
 /// the listener keeps its path and an enter names the gate's socket
 /// beside it, so it is not removed at the bind.
-fn test_listener() -> (CoordinationListener, crate::scratch::Scratch) {
+pub(super) fn test_listener() -> (CoordinationListener, crate::scratch::Scratch) {
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     // A directory left by an earlier run would hold a stale socket, and
@@ -265,7 +265,7 @@ fn test_exchange() -> ExchangeId {
     }
 }
 
-fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratch) {
+pub(super) fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratch) {
     entered_run_on(turn, false)
 }
 
@@ -422,6 +422,10 @@ fn entered_run_on(
             service_held: false,
             turn_ordinal: 0,
             gate_lowered: false,
+            files_granted: false,
+            files_dirty: false,
+            shell_con_lost: false,
+            lowered_gate: None,
             lower_refusal: None,
             drain_bound: None,
             wind_down_bound: None,
@@ -3805,7 +3809,7 @@ fn asked_files(read: &[String]) -> Vec<serde_json::Value> {
 }
 
 /// **Every save point of a run names the list its load brought**
-/// (`weaver-shell-con-amendment` section 5.2), on demand and at the leave,
+/// (`weaver-shell-con-Spec` section 12.2), on demand and at the leave,
 /// and so do the `load` and `save_point` events and the report; a run whose
 /// member stood empty names none, and writes no member.
 ///
@@ -8291,7 +8295,8 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
             shell_con: shell_con.clone(),
             turn_tool_seconds: 90,
         };
-        let (raise, granted) = gate_raise(&binding, socket.clone()).expect("serving raises");
+        let (raise, granted) =
+            gate_raise(&binding, socket.clone(), Some(LIST)).expect("serving raises");
         assert_eq!(
             raise,
             LifecycleDirective::Raise {
@@ -8299,6 +8304,8 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
                 socket: socket.clone(),
                 shell: shell.clone(),
                 shell_con: shell_con.clone(),
+                // The list goes to a granted shell-con and nowhere else.
+                files: shell_con.as_ref().map(|_| LIST.to_string()),
             },
             "the grants cross as the enter carried them"
         );
@@ -8318,12 +8325,19 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
             "the floor's reading of the binding, which admin prints from"
         );
     }
-    assert!(gate_raise(&weaver_types::EnterBinding::Diagnostic, socket.clone()).is_none());
+    assert!(
+        gate_raise(
+            &weaver_types::EnterBinding::Diagnostic,
+            socket.clone(),
+            None
+        )
+        .is_none()
+    );
     let seeding = weaver_types::EnterBinding::Seeding {
         prompt: Some("a prompt".into()),
         entries: None,
     };
-    assert!(gate_raise(&seeding, socket).is_none());
+    assert!(gate_raise(&seeding, socket, None).is_none());
 }
 
 /// **The seat's prompt offers the elected schemas alone** (#29,

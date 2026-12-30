@@ -318,6 +318,7 @@ fn scenario(mode: &str, verb: &str) {
         &AgentName(f.config.agent.clone()),
         Cause { uid: 73 },
         UnloadBounds {
+            files: std::time::Duration::ZERO,
             leave: Duration::from_millis(400),
             after_left: Duration::from_millis(60),
             term: Duration::from_millis(100),

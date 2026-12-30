@@ -465,6 +465,7 @@ fn socket_pressure_keeps_unsent_unload_revisable_until_actual_send() {
                         by: KillCause::Unload,
                     },
                     containment_deadline: Some(Instant::now() + Duration::from_secs(2)),
+                    ends_gate: false,
                 },
                 &BTreeSet::new(),
             ))
@@ -512,6 +513,7 @@ fn a_backpressured_answer_expires_at_its_original_containment_deadline() {
                 by: KillCause::Unload,
             },
             containment_deadline: Some(deadline),
+            ends_gate: false,
         },
         &BTreeSet::new(),
     );
@@ -544,6 +546,7 @@ fn an_ordinary_result_is_not_rewritten_while_waiting_to_send() {
         ExecutionAnswer {
             outcome: outcome.clone(),
             containment_deadline: Some(Instant::now() + Duration::from_secs(1)),
+            ends_gate: false,
         },
         &BTreeSet::new(),
     )
@@ -675,6 +678,7 @@ fn a_later_answer_sends_no_second_outcome_for_earlier_late_controls() {
         ExecutionAnswer {
             outcome: outcome.clone(),
             containment_deadline: Some(Instant::now() + Duration::from_secs(1)),
+            ends_gate: false,
         },
         &answered,
     )

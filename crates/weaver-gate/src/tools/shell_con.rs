@@ -1,23 +1,24 @@
-//! **shell-con's execution**, per `weaver-gate-Spec` section 8.2 and
+//! **The dial to shell-con**, per `weaver-gate-Spec` section 8.2 and
 //! `weaver-gate-shell-con-contract`: this crate holds shell-con's two tools,
-//! `run_python` and `write_file`, and executes neither itself. Each call dials
-//! shell-con once, judges it by `SO_PEERCRED` before a byte crosses, writes
-//! one request line, sends at most one cancel line, and reads one answer
-//! line, which crosses as the exchange's content, as sent. shell-con is told
-//! the number an answer must fit and fits it, so one past its room is out of
-//! shape ([`fit`]). Where shell-con is lost, nothing is answered until the
-//! shell-con's whole cgroup reads empty.
+//! `run_python` and `write_file`, and executes neither itself. It also has the
+//! agent's files laid at the raise and saved on the coordinator loop's word.
+//! Each of the three dials shell-con once, judges it by `SO_PEERCRED` before a
+//! byte crosses, writes one request line and reads one answer line. A call
+//! may send one cancel line between them, and its answer crosses as the
+//! exchange's content, as sent. shell-con is told the number an answer must
+//! fit and fits it, so one past its room is out of shape ([`fit`]). Where
+//! shell-con is lost, nothing is answered until shell-con's whole cgroup reads
+//! empty, and the gate then ends: the files it held are gone.
 
 use std::os::fd::{AsFd, AsRawFd};
 use std::os::unix::net::UnixStream;
 use std::sync::OnceLock;
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::value::RawValue;
 use weaver_types::{
-    ExchangeId, KillCause, RUN_PYTHON_TOOL, SHELL_CON_TOOLS, ShellConGrant, ToolExecution,
-    ToolOutcome, WRITE_FILE_TOOL, echoed,
+    ExchangeId, FILES_BOUND_MS, FilesOutcome, FilesWord, KillCause, RUN_PYTHON_TOOL,
+    SHELL_CON_TOOLS, ShellConGrant, ToolExecution, ToolOutcome, WRITE_FILE_TOOL, echoed,
 };
 
 use super::cgroup::{self, Tools};
@@ -34,6 +35,21 @@ pub const ANSWER_WAIT: Duration = Duration::from_secs(20);
 /// section 7), so the call completes by the clock plus the containment bound.
 pub const LOSS_BOUND: Duration = Duration::from_secs(10);
 
+/// The words a lay may be refused with. A save's are [`FilesWord`]'s.
+const LAY_WORDS: [&str; 6] = [
+    "store_full",
+    "store_failed",
+    "list_missing",
+    "list_damaged",
+    "folder_full",
+    "time_out",
+];
+
+/// **The gate's last line on standard error where shell-con is lost**, which
+/// the worker reads as the gate's last word: it tells this death from any
+/// other.
+pub const LOST_LINE: &str = r#"{"fault":"shell_con_lost"}"#;
+
 /// The answer line's room beyond the grant's `answer_bytes` (contract
 /// section 4): the envelope's members.
 const ANSWER_ENVELOPE: u64 = 1_024;
@@ -46,9 +62,6 @@ const SLICE: Duration = Duration::from_millis(10);
 struct Granted {
     grant: ShellConGrant,
     cgroup: &'static Tools,
-    /// Latched at a loss: every later call of the load answers
-    /// `shell_con_unreachable`, and shell-con is not dialled again.
-    lost: AtomicBool,
 }
 
 static GRANTED: OnceLock<Granted> = OnceLock::new();
@@ -92,7 +105,6 @@ pub fn install(prepared: Prepared) {
     let _ = GRANTED.set(Granted {
         grant: prepared.grant,
         cgroup: prepared.cgroup,
-        lost: AtomicBool::new(false),
     });
 }
 
@@ -122,28 +134,103 @@ pub(super) fn execute(
             execution.name.0
         )));
     };
-    Dial {
-        grant: &granted.grant,
-        cgroup: granted.cgroup,
-        lost: &granted.lost,
-        answer_wait: ANSWER_WAIT,
-        loss_bound: LOSS_BOUND,
-    }
-    .call(
+    Dial::of(&granted.grant, granted.cgroup).call(
         execution,
         Supervision::with_answered(channel, exchange, Some(answered_tools)),
         exchange,
     )
 }
 
-/// One dial's facts: the grant, shell-con's cgroup, the load's latch, and the
-/// two waits, which the suite shortens.
+/// What a save of the agent's files came to, and whether it lost shell-con,
+/// which ends the gate once the answer is sent.
+#[derive(Debug)]
+pub struct Saved {
+    pub outcome: FilesOutcome,
+    pub ends_gate: bool,
+}
+
+/// Why the files were not laid, which refuses the raise, and whether
+/// shell-con is lost with it.
+#[derive(Debug)]
+pub struct LayRefused {
+    pub word: String,
+    pub detail: String,
+    pub ends_gate: bool,
+}
+
+/// **The save of the agent's files** (section 8.2): one `save` to shell-con
+/// and its one answer. `None` where no shell-con is granted.
+pub fn save(
+    channel: &crate::channel::Channel,
+    exchange: &ExchangeId,
+) -> Option<Result<Saved, Unanswered>> {
+    let granted = GRANTED.get()?;
+    Some(Dial::of(&granted.grant, granted.cgroup).save(channel, exchange))
+}
+
+/// **The lay of the agent's files**, before the gate binds its socket: the
+/// list named, or an empty folder where none is.
+pub fn lay(
+    prepared: &Prepared,
+    files: Option<&str>,
+    channel: &crate::channel::Channel,
+    exchange: &ExchangeId,
+) -> Result<Result<(), LayRefused>, Unanswered> {
+    Dial::of(&prepared.grant, prepared.cgroup).lay(files, channel, exchange)
+}
+
+/// What a wait on shell-con hears from the channel meanwhile: a cause that
+/// ends a call, or the channel's own end.
+type Heed<'a> = dyn FnMut(Duration) -> Result<Option<KillCause>, crate::channel::ChannelFault> + 'a;
+
+/// **The wait of a save and of a lay reads the channel for its closing
+/// alone**: neither is cancelled, and whatever else is queued stays for the
+/// serve loop.
+fn closing(
+    channel: &crate::channel::Channel,
+    slice: Duration,
+) -> Result<Option<KillCause>, crate::channel::ChannelFault> {
+    use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
+    let mut fds = [PollFd::new(channel.as_fd(), PollFlags::empty())];
+    let timeout = PollTimeout::try_from(slice).expect("the slice fits poll");
+    let _ = poll(&mut fds, timeout);
+    let gone = PollFlags::POLLHUP | PollFlags::POLLERR | PollFlags::POLLNVAL;
+    if fds[0]
+        .revents()
+        .is_some_and(|events| events.intersects(gone))
+    {
+        return Err(crate::channel::ChannelFault::Closed);
+    }
+    Ok(None)
+}
+
+/// How an answer line is read, given the word of the cancel line sent.
+type ReadLine<'a, T> = dyn Fn(&[u8], Option<&'static str>) -> Result<T, String> + 'a;
+
+/// How a save's or a lay's answer line is read.
+type ReadFiles<'a, T> = dyn Fn(&[u8]) -> Result<FilesEnd<T>, String> + 'a;
+
+/// How a save's or a lay's exchange ended.
+enum FilesEnd<T> {
+    Done(T),
+    /// shell-con's `errored`, a word the request may meet.
+    Errored {
+        word: String,
+        detail: String,
+    },
+    /// shell-con is lost, contained.
+    Lost(String),
+}
+
+/// One dial's facts: the grant, shell-con's cgroup, and the waits, which the
+/// suite shortens.
 pub(super) struct Dial<'a> {
     pub(super) grant: &'a ShellConGrant,
     pub(super) cgroup: &'a Tools,
-    pub(super) lost: &'a AtomicBool,
     pub(super) answer_wait: Duration,
     pub(super) loss_bound: Duration,
+    /// The time a save or a lay has, as the clock is a call's.
+    pub(super) files_bound: Duration,
 }
 
 /// How a call's exchange with shell-con ended without an answer to carry.
@@ -156,15 +243,27 @@ enum Ended {
 
 /// Why the connect did not stand.
 enum Unconnected {
-    /// No shell-con accepted: `shell_con_unreachable`, nothing sent.
+    /// No shell-con accepted, nothing sent: a loss.
     Unreachable(String),
+    /// The peer is not shell-con's uid, nothing sent.
+    Untrusted,
     /// A cancel or an interrupt was heard first.
     Ended(KillCause),
     /// The channel to the harness failed.
     Channel(crate::channel::ChannelFault),
 }
 
-impl Dial<'_> {
+impl<'a> Dial<'a> {
+    fn of(grant: &'a ShellConGrant, cgroup: &'a Tools) -> Self {
+        Self {
+            grant,
+            cgroup,
+            answer_wait: ANSWER_WAIT,
+            loss_bound: LOSS_BOUND,
+            files_bound: Duration::from_millis(FILES_BOUND_MS),
+        }
+    }
+
     pub(super) fn call(
         &self,
         execution: &ToolExecution,
@@ -198,20 +297,24 @@ impl Dial<'_> {
             Ok(ExecutionAnswer {
                 outcome,
                 containment_deadline: Some(deadline),
+                ends_gate: false,
             })
         };
-        if self.lost.load(Ordering::SeqCst) {
-            return answered(gate_errored(
-                &id,
-                "shell_con_unreachable",
-                "shell-con was lost earlier in this load and is not stood again within it",
-            ));
-        }
         let mut supervision = supervision;
-        let stream = match self.connect(clock_end + self.answer_wait, &mut supervision) {
+        let reached = self.reach(clock_end + self.answer_wait, &mut |slice| {
+            supervision.wait(slice)
+        });
+        let stream = match reached {
             Ok(stream) => stream,
             Err(Unconnected::Unreachable(why)) => {
-                return answered(gate_errored(&id, "shell_con_unreachable", &why));
+                return self.contain_loss(&id, &why, supervision, deadline);
+            }
+            Err(Unconnected::Untrusted) => {
+                return answered(gate_errored(
+                    &id,
+                    "shell_con_untrusted",
+                    "the peer at shell-con's socket is not shell-con's uid, and nothing was sent",
+                ));
             }
             Err(Unconnected::Channel(fault)) => return Err(Unanswered::Channel(fault)),
             // **A cause heard before the connect ends the call**, nothing
@@ -222,26 +325,15 @@ impl Dial<'_> {
                 return settled(outcome, supervision, Some(by), deadline);
             }
         };
-        // **The peer is judged before a byte crosses** (contract section 1):
-        // the uid captured at shell-con's `listen`, against the grant's.
-        let peer =
-            nix::sys::socket::getsockopt(&stream, nix::sys::socket::sockopt::PeerCredentials);
-        if !peer.is_ok_and(|credentials| credentials.uid() == self.grant.uid) {
-            drop(stream);
-            return answered(gate_errored(
-                &id,
-                "shell_con_untrusted",
-                "the peer at shell-con's socket is not shell-con's uid, and nothing was sent",
-            ));
-        }
         let mut cause = None;
         let ending = self.exchange_lines(
             &stream,
             &request,
             &id,
             clock_end,
-            &mut supervision,
+            &mut |slice| supervision.wait(slice),
             &mut cause,
+            &|line, sent| carried(line, &id, sent, Rooms::of(self.grant.answer_bytes)),
         );
         drop(stream);
         let outcome = match ending {
@@ -259,17 +351,120 @@ impl Dial<'_> {
         settled(outcome, supervision, cause, deadline)
     }
 
+    /// The save (section 8.2): its answer, or the loss.
+    pub(super) fn save(
+        &self,
+        channel: &crate::channel::Channel,
+        exchange: &ExchangeId,
+    ) -> Result<Saved, Unanswered> {
+        let id = format!("{:016x}", exchange.ordinal);
+        let request = save_line(&id);
+        let end = self.files_exchange(channel, &request, &|line| saved(line, &id))?;
+        let failed = |word, detail| FilesOutcome::Failed { word, detail };
+        Ok(match end {
+            FilesEnd::Done(outcome) => Saved {
+                outcome,
+                ends_gate: false,
+            },
+            FilesEnd::Errored { word, detail } => Saved {
+                // [`saved`] passes these three words alone.
+                outcome: failed(save_word(&word).expect("a save's word"), detail),
+                ends_gate: false,
+            },
+            FilesEnd::Lost(why) => Saved {
+                outcome: failed(FilesWord::ShellConLost, why),
+                ends_gate: true,
+            },
+        })
+    }
+
+    /// The lay (section 8.2): done, or the raise's refusal.
+    pub(super) fn lay(
+        &self,
+        files: Option<&str>,
+        channel: &crate::channel::Channel,
+        exchange: &ExchangeId,
+    ) -> Result<Result<(), LayRefused>, Unanswered> {
+        let id = format!("{:016x}", exchange.ordinal);
+        let request = lay_line(&id, files);
+        let end = self.files_exchange(channel, &request, &|line| laid(line, &id))?;
+        Ok(match end {
+            FilesEnd::Done(()) => Ok(()),
+            FilesEnd::Errored { word, detail } => Err(LayRefused {
+                word,
+                detail,
+                ends_gate: false,
+            }),
+            FilesEnd::Lost(why) => Err(LayRefused {
+                word: "shell_con_lost".to_string(),
+                detail: why,
+                ends_gate: true,
+            }),
+        })
+    }
+
+    /// **One exchange of a save or a lay**: the dial, the peer's judgment, the
+    /// line out and the line in, and the loss, as a call has them. A peer that
+    /// is not shell-con's uid is a loss here, shell-con not being at its
+    /// socket to hold the files.
+    fn files_exchange<T>(
+        &self,
+        channel: &crate::channel::Channel,
+        request: &[u8],
+        read: &ReadFiles<'_, T>,
+    ) -> Result<FilesEnd<T>, Unanswered> {
+        let end = Instant::now() + self.files_bound;
+        let mut heed = |slice| closing(channel, slice);
+        let ending = match self.reach(end + self.answer_wait, &mut heed) {
+            Ok(stream) => self.exchange_lines(
+                &stream,
+                request,
+                "",
+                end,
+                &mut heed,
+                &mut None,
+                &|line, _| read(line),
+            ),
+            Err(Unconnected::Unreachable(why)) => Err(Ended::Lost(why)),
+            Err(Unconnected::Untrusted) => Err(Ended::Lost(
+                "the peer at shell-con's socket is not shell-con's uid, and nothing was sent"
+                    .to_string(),
+            )),
+            Err(Unconnected::Channel(fault)) => Err(Ended::Channel(fault)),
+            Err(Unconnected::Ended(_)) => unreachable!("nothing ends a save or a lay"),
+        };
+        match ending {
+            Ok(end) => Ok(end),
+            Err(Ended::Channel(fault)) => Err(Unanswered::Channel(fault)),
+            Err(Ended::Lost(why)) => {
+                if self.kill_lost(&why, std::thread::sleep) {
+                    Ok(FilesEnd::Lost(why))
+                } else {
+                    Err(Unanswered::ShellConUncontained)
+                }
+            }
+        }
+    }
+
+    /// The connect and the peer's judgment, **before a byte crosses**
+    /// (contract section 1): the uid captured at shell-con's `listen`, against
+    /// the grant's.
+    fn reach(&self, until: Instant, heed: &mut Heed<'_>) -> Result<UnixStream, Unconnected> {
+        let stream = self.connect(until, heed)?;
+        let peer =
+            nix::sys::socket::getsockopt(&stream, nix::sys::socket::sockopt::PeerCredentials);
+        if !peer.is_ok_and(|credentials| credentials.uid() == self.grant.uid) {
+            return Err(Unconnected::Untrusted);
+        }
+        Ok(stream)
+    }
+
     /// **The connect, bounded** (section 8.2): non-blocking, retried while
     /// shell-con's backlog is full, until the clock plus the answer's wait, so a
     /// shell-con that never accepts is unreachable rather than a hung call.
-    /// Nothing has been sent, so its refusal is no loss. **Each retry waits on
-    /// the channel**, so a cancel or an interrupt heard meanwhile ends the
-    /// call at once rather than after the wait.
-    fn connect(
-        &self,
-        until: Instant,
-        supervision: &mut Supervision<'_>,
-    ) -> Result<UnixStream, Unconnected> {
+    /// **Each retry waits on the channel**, so a cancel or an interrupt heard
+    /// meanwhile ends the call at once rather than after the wait.
+    fn connect(&self, until: Instant, heed: &mut Heed<'_>) -> Result<UnixStream, Unconnected> {
         use nix::errno::Errno;
         use nix::sys::socket::{AddressFamily, SockFlag, SockType, UnixAddr, connect, socket};
         let fd = socket(
@@ -291,7 +486,7 @@ impl Dial<'_> {
                 Ok(()) => return Ok(UnixStream::from(fd)),
                 Err(Errno::EAGAIN | Errno::EINTR) if Instant::now() < until => {
                     let slice = until.saturating_duration_since(Instant::now()).min(SLICE);
-                    match supervision.wait(slice) {
+                    match heed(slice) {
                         Ok(Some(by)) => return Err(Unconnected::Ended(by)),
                         Ok(None) => {}
                         Err(fault) => return Err(Unconnected::Channel(fault)),
@@ -315,15 +510,16 @@ impl Dial<'_> {
     /// The request out, at most one cancel out, and one answer in, read
     /// against the answer bound and the wait.
     #[allow(clippy::too_many_arguments)]
-    fn exchange_lines(
+    fn exchange_lines<T>(
         &self,
         stream: &UnixStream,
         request: &[u8],
         id: &str,
         clock_end: Instant,
-        supervision: &mut Supervision<'_>,
+        heed: &mut Heed<'_>,
         cause: &mut Option<KillCause>,
-    ) -> Result<ToolOutcome, Ended> {
+        read: &ReadLine<'_, T>,
+    ) -> Result<T, Ended> {
         use nix::errno::Errno;
         use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
         use nix::sys::socket::{MsgFlags, recv, send};
@@ -373,8 +569,7 @@ impl Dial<'_> {
                                 "shell-con's answer passed the answer bound of {bound} bytes"
                             )));
                         }
-                        let rooms = Rooms::of(self.grant.answer_bytes);
-                        return carried(&line[..at], id, sent, rooms).map_err(Ended::Lost);
+                        return read(&line[..at], sent).map_err(Ended::Lost);
                     }
                     if line.len() as u64 > bound {
                         return Err(Ended::Lost(format!(
@@ -410,7 +605,7 @@ impl Dial<'_> {
                 let timeout = PollTimeout::try_from(slice).expect("the slice fits poll");
                 let _ = poll(&mut fds, timeout);
             }
-            match supervision.wait(Duration::ZERO) {
+            match heed(Duration::ZERO) {
                 Ok(Some(by)) => {
                     if cause.is_none() {
                         *cause = Some(by);
@@ -432,9 +627,23 @@ impl Dial<'_> {
     }
 
     /// **The loss** (contract section 7): shell-con's whole cgroup killed and
-    /// read empty within the bound before `shell_con_lost` is answered, the latch
-    /// set for the load, and one line to the worker's log. Where it cannot be
-    /// contained the call is left unanswered and the gate exits.
+    /// read empty within the bound, and one line to the worker's log. `false`
+    /// where it cannot be contained: nothing is then answered.
+    fn kill_lost(&self, why: &str, progress: impl FnMut(Duration)) -> bool {
+        let bound = Instant::now() + self.loss_bound;
+        let contained =
+            self.cgroup.kill().is_ok() && self.cgroup.wait_empty_until_with(bound, progress);
+        let lost = if contained {
+            "lost"
+        } else {
+            "lost_uncontained"
+        };
+        eprintln!("{}", serde_json::json!({"shell_con": lost, "detail": why}));
+        contained
+    }
+
+    /// The loss met by a call: `shell_con_lost` once contained, the controls
+    /// heard through the wait, and the gate ends after the answer.
     fn contain_loss(
         &self,
         id: &str,
@@ -442,28 +651,15 @@ impl Dial<'_> {
         supervision: Supervision<'_>,
         deadline: Instant,
     ) -> Result<ExecutionAnswer, Unanswered> {
-        let bound = Instant::now() + self.loss_bound;
         let mut supervisor = ContainmentSupervisor::new(supervision, Ok(None), deadline);
-        let contained = self.cgroup.kill().is_ok()
-            && self
-                .cgroup
-                .wait_empty_until_with(bound, |slice| supervisor.wait(slice));
-        if !contained {
-            eprintln!(
-                "{}",
-                serde_json::json!({"shell_con": "lost_uncontained", "detail": why})
-            );
-            return Err(Unanswered::Uncontained);
+        if !self.kill_lost(why, |slice| supervisor.wait(slice)) {
+            return Err(Unanswered::ShellConUncontained);
         }
-        self.lost.store(true, Ordering::SeqCst);
-        eprintln!(
-            "{}",
-            serde_json::json!({"shell_con": "lost", "detail": why, "after": "every later call of this load answers shell_con_unreachable"})
-        );
         match supervisor.finish() {
             Ok(_) => Ok(ExecutionAnswer {
                 outcome: gate_errored(id, "shell_con_lost", why),
                 containment_deadline: Some(deadline),
+                ends_gate: true,
             }),
             Err(ShellEnd::Channel(fault)) => Err(Unanswered::Channel(fault)),
             Err(ShellEnd::DeliveryBound { exchange, answer }) => {
@@ -488,6 +684,7 @@ fn refused(reason: String) -> ExecutionAnswer {
             reason: fit::prose(reason),
         },
         containment_deadline: None,
+        ends_gate: false,
     }
 }
 
@@ -607,21 +804,105 @@ impl Members {
     }
 }
 
-/// **shell-con's answer, carried** (section 8.2): one member naming its kind,
-/// whose object repeats the call's `id` (a `refused` may carry `null`), with
-/// no key repeated in either object, crossing as that object's own text where
-/// it fits its room of `rooms`, from the grant's `answer_bytes`. `sent` is the
-/// word of the cancel line this crate sent, if any. The line's shape is read,
-/// never its content, and nothing of it is rebuilt or shortened. Anything
-/// else is a loss.
-pub(super) fn carried(
+/// The `save` request (`weaver-gate-shell-con-contract` section 2).
+pub(super) fn save_line(id: &str) -> Vec<u8> {
+    let id = serde_json::Value::from(id);
+    format!("{{\"save\":{{\"id\":{id},\"timeout_ms\":{FILES_BOUND_MS}}}}}\n").into_bytes()
+}
+
+/// The `lay` request, `list` `null` for an empty folder.
+pub(super) fn lay_line(id: &str, list: Option<&str>) -> Vec<u8> {
+    let id = serde_json::Value::from(id);
+    let list = list.map_or(serde_json::Value::Null, serde_json::Value::from);
+    format!("{{\"lay\":{{\"id\":{id},\"list\":{list},\"timeout_ms\":{FILES_BOUND_MS}}}}}\n")
+        .into_bytes()
+}
+
+/// A save's word as the channel carries it. `shell_con_lost` is this crate's
+/// own, never shell-con's.
+fn save_word(word: &str) -> Option<FilesWord> {
+    match serde_json::from_value(serde_json::Value::from(word)) {
+        Ok(FilesWord::ShellConLost) | Err(_) => None,
+        Ok(word) => Some(word),
+    }
+}
+
+/// **A save's or a lay's answer read** as `done` or `errored`, the object
+/// repeating the request's `id`. Anything else is a loss, a word the request
+/// cannot meet among them.
+fn files_answer<T>(
     line: &[u8],
     id: &str,
-    sent: Option<&str>,
-    rooms: Rooms,
-) -> Result<ToolOutcome, String> {
-    let out_of_shape =
-        |what: &str| format!("shell-con's answer is out of the contract's shape: {what}");
+    done: &str,
+    known: impl Fn(&str) -> bool,
+    of: impl FnOnce(&Members) -> Option<T>,
+) -> Result<FilesEnd<T>, String> {
+    let (kind, fields, _) = answered(line)?;
+    let text = |name: &str| match fields.value(name) {
+        Some(serde_json::Value::String(text)) => Some(text),
+        _ => None,
+    };
+    if text("id").as_deref() != Some(id) {
+        return Err(out_of_shape("its id is not the request's"));
+    }
+    if kind == done {
+        return of(&fields)
+            .map(FilesEnd::Done)
+            .ok_or_else(|| out_of_shape("a member is absent or out of kind"));
+    }
+    match (kind.as_str(), text("word"), text("detail")) {
+        ("errored", Some(word), Some(detail)) if known(&word) => {
+            Ok(FilesEnd::Errored { word, detail })
+        }
+        _ => Err(out_of_shape(
+            "not the request's answer nor an error it may meet",
+        )),
+    }
+}
+
+/// `saved`: the list, a sha256, and its three counts.
+fn saved(line: &[u8], id: &str) -> Result<FilesEnd<FilesOutcome>, String> {
+    files_answer(
+        line,
+        id,
+        "saved",
+        |word| save_word(word).is_some(),
+        |fields| {
+            let count = |name: &str| fields.value(name)?.as_u64();
+            let list = fields.value("list")?.as_str()?.to_string();
+            Some(FilesOutcome::Saved {
+                list: weaver_types::is_sha256_hex(&list).then_some(list)?,
+                files: count("files")?,
+                bytes: count("bytes")?,
+                skipped: count("skipped")?,
+            })
+        },
+    )
+}
+
+/// `laid`: its two counts, which this crate only reads for their shape.
+fn laid(line: &[u8], id: &str) -> Result<FilesEnd<()>, String> {
+    files_answer(
+        line,
+        id,
+        "laid",
+        |word| LAY_WORDS.contains(&word),
+        |fields| {
+            fields.value("files")?.as_u64()?;
+            fields.value("bytes")?.as_u64()?;
+            Some(())
+        },
+    )
+}
+
+fn out_of_shape(what: &str) -> String {
+    format!("shell-con's answer is out of the contract's shape: {what}")
+}
+
+/// **One answer line's shape**: UTF-8, one member naming its kind, whose
+/// value is an object, with no key repeated in either. Answers the kind, the
+/// object's members and its own text.
+fn answered(line: &[u8]) -> Result<(String, Members, Box<RawValue>), String> {
     let text = std::str::from_utf8(line).map_err(|_| out_of_shape("not UTF-8"))?;
     let outer: Members =
         serde_json::from_str(text).map_err(|_| out_of_shape("not one JSON object"))?;
@@ -639,6 +920,23 @@ pub(super) fn carried(
             echoed(key)
         )));
     }
+    Ok((kind, fields, inner))
+}
+
+/// **shell-con's answer, carried** (section 8.2): one member naming its kind,
+/// whose object repeats the call's `id` (a `refused` may carry `null`), with
+/// no key repeated in either object, crossing as that object's own text where
+/// it fits its room of `rooms`, from the grant's `answer_bytes`. `sent` is the
+/// word of the cancel line this crate sent, if any. The line's shape is read,
+/// never its content, and nothing of it is rebuilt or shortened. Anything
+/// else is a loss.
+pub(super) fn carried(
+    line: &[u8],
+    id: &str,
+    sent: Option<&str>,
+    rooms: Rooms,
+) -> Result<ToolOutcome, String> {
+    let (kind, fields, inner) = answered(line)?;
     // **A `refused` may carry `id` `null`** (contract section 3): shell-con
     // refuses a line it could not read an id from, and its `busy`,
     // `stopping`, `request_too_large` and `request_late` carry none. Each call
@@ -710,6 +1008,7 @@ fn settled(
         Ok(by) => Ok(ExecutionAnswer {
             outcome: upgrade(outcome, by),
             containment_deadline: Some(deadline),
+            ends_gate: false,
         }),
         Err(ShellEnd::Channel(fault)) => Err(Unanswered::Channel(fault)),
         Err(ShellEnd::DeliveryBound { exchange, answer }) => {

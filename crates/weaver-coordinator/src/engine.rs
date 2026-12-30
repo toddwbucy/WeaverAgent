@@ -161,6 +161,10 @@ pub(crate) struct GatePort<'a> {
     /// crosses to the gate, on that tool's clock or what is left of the
     /// turn's tool time.
     pub(crate) granted: crate::tools::GrantedTools,
+    /// Set where a call of one of shell-con's tools is sent: the agent's
+    /// files may differ from what was last laid or saved, so the next save
+    /// point has them saved (`weaver-coordinator-Spec` section 6).
+    pub(crate) called: Option<&'a mut bool>,
     /// The monotonic clock a turn's tool time is read from, lent so a test
     /// drives it.
     pub(crate) now: &'a dyn Fn() -> std::time::Instant,
@@ -232,6 +236,18 @@ impl GatePort<'_> {
             _ => Ok(Judged { opening, clock }),
         }
     }
+}
+
+/// How long a gate that answered `shell_con_lost` is waited on to hang up.
+const GATE_EXIT_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+
+/// Whether an answer is an error in the word `shell_con_lost`.
+fn says_shell_con_lost(outcome: &weaver_types::ToolOutcome) -> bool {
+    let weaver_types::ToolOutcome::Errored { detail } = outcome else {
+        return false;
+    };
+    serde_json::from_str::<serde_json::Value>(detail)
+        .is_ok_and(|detail| detail["word"] == "shell_con_lost")
 }
 
 /// The wind-down turn's user message (`weaver-admin-Spec` 3.0, graceful step
@@ -2878,6 +2894,12 @@ impl<'a> Ports<'a> {
             }
             return Err(TurnError::ChannelLost);
         }
+        // A sent call counts whatever it answers.
+        if weaver_types::SHELL_CON_TOOLS.contains(&call.name.as_str())
+            && let Some(called) = gate.called.as_mut()
+        {
+            **called = true;
+        }
 
         // Whether this call has recorded a line dropped past the shelf's bound.
         let mut dropped = false;
@@ -3071,6 +3093,20 @@ impl<'a> Ports<'a> {
                 Some(completed),
             )
             .map_err(|_| TurnError::ChannelLost)?;
+
+        // **A gate that lost shell-con ends with the call**, so the turn ends
+        // here and not at the model's next step. The word alone does not say
+        // it, shell-con's own answers crossing as sent: the gate's hang-up
+        // does.
+        if says_shell_con_lost(&outcome)
+            && let Some(gate) = self.gate.as_ref()
+        {
+            use std::os::fd::AsFd;
+            let by = std::time::Instant::now() + GATE_EXIT_WAIT;
+            if crate::lifecycle::hangs_up_by(gate.channel.as_fd(), by) {
+                return Err(TurnError::ChannelLost);
+            }
+        }
 
         Ok(crate::tools::ToolResult::granted(&outcome, clock))
     }
