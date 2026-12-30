@@ -962,7 +962,11 @@ async fn a_version_2_service_is_opened_at_2_and_grants_the_ten_lines() {
     assert_eq!(invoker.version(), Some(2));
     assert_eq!(
         fake.with(|s| s.asked.clone()),
-        vec![super::admin_service::VERSION, 2]
+        vec![
+            super::admin_service::VERSION,
+            2,
+            super::admin_service::VERSION
+        ]
     );
     assert!(invoker.speaks_loop() && !invoker.speaks_gate() && !invoker.speaks_prompt());
     let fault = tokio::time::timeout(SOON, invoker.gate_request(AGENT, &person()))
@@ -1013,7 +1017,11 @@ async fn a_version_3_service_is_opened_at_3_and_grants_the_twelve_lines() {
     assert_eq!(invoker.version(), Some(3));
     assert_eq!(
         fake.with(|s| s.asked.clone()),
-        vec![super::admin_service::VERSION, 3]
+        vec![
+            super::admin_service::VERSION,
+            3,
+            super::admin_service::VERSION
+        ]
     );
     assert!(invoker.speaks_loop() && invoker.speaks_gate() && !invoker.speaks_prompt());
     assert!(kinds(&entries).is_empty(), "{:?}", kinds(&entries));
@@ -1057,7 +1065,11 @@ async fn a_version_4_service_is_opened_at_4_and_grants_the_fifteen_lines() {
     assert_eq!(invoker.version(), Some(4));
     assert_eq!(
         fake.with(|s| s.asked.clone()),
-        vec![super::admin_service::VERSION, 4]
+        vec![
+            super::admin_service::VERSION,
+            4,
+            super::admin_service::VERSION
+        ]
     );
     assert!(invoker.speaks_loop() && invoker.speaks_gate() && invoker.speaks_prompt());
     assert!(!invoker.speaks_check());
@@ -1111,7 +1123,12 @@ async fn a_service_that_restarts_speaking_less_is_stepped_down_to_again() {
     assert_eq!(run(&invoker, "show").await.unwrap().exit_code, Some(0));
     assert_eq!(
         fake.with(|s| s.asked.clone()),
-        vec![super::admin_service::VERSION, 8, 8]
+        vec![
+            super::admin_service::VERSION,
+            8,
+            super::admin_service::VERSION,
+            8
+        ]
     );
     fake.with(|s| s.speaks = 7);
     fake.restart();
@@ -1120,9 +1137,103 @@ async fn a_service_that_restarts_speaking_less_is_stepped_down_to_again() {
     assert_eq!(done.exit_code, Some(0), "{done:?}");
     assert_eq!(
         fake.with(|s| s.asked.clone()),
-        vec![8, super::admin_service::VERSION, 7]
+        vec![
+            8,
+            super::admin_service::VERSION,
+            7,
+            super::admin_service::VERSION
+        ]
     );
     assert!(kinds(&entries).is_empty(), "{:?}", kinds(&entries));
+}
+
+/// **A service replaced between the refusal and the opening below it is not
+/// held below its version** (Spec section 5, rule 8): the refusal of
+/// `VERSION` names no instance, so it is asked again once the lower version
+/// has opened. Replaced before that opening or just after it, the newer
+/// service is opened at `VERSION` at once, and stays there.
+///
+/// Perturbation (measured 2026-12-30): keep the lower version on the first
+/// refusal alone, with no second ask, and it stays at 8.
+#[tokio::test]
+async fn a_service_replaced_during_the_step_down_is_opened_at_the_higher_version() {
+    const VERSION: u64 = super::admin_service::VERSION;
+    // The openings that pass before the one the service is replaced at.
+    for passed in [1, 2] {
+        let fake = FakeService::start(&TEN[..8], "idle");
+        fake.with(|s| {
+            s.speaks = 8;
+            for _ in 0..passed {
+                s.before_openings.push_back(Box::new(|_| {}));
+            }
+            s.before_openings.push_back(Box::new(|s| {
+                s.speaks = VERSION;
+                s.instance = "fedcba9876543210".to_owned();
+            }));
+        });
+        let (invoker, _) = invoker(&fake, SOON);
+        invoker.grants().await.unwrap();
+        assert_eq!(invoker.version(), Some(VERSION), "after {passed}");
+        invoker.grants().await.unwrap();
+        assert_eq!(invoker.version(), Some(VERSION), "after {passed}");
+        assert_eq!(
+            fake.with(|s| s.asked.clone()),
+            vec![VERSION, 8, VERSION, VERSION],
+            "after {passed}"
+        );
+    }
+}
+
+/// **A steady older service is dialled once more, and only once** (Spec
+/// section 5, rule 8): the second ask of `VERSION` goes with the step down,
+/// and every later opening is at the lower version alone.
+///
+/// Perturbation (measured 2026-12-30): keep nothing on the second refusal,
+/// and every opening walks down again.
+#[tokio::test]
+async fn a_steady_older_service_is_asked_the_higher_version_once_more_and_no_more() {
+    const VERSION: u64 = super::admin_service::VERSION;
+    let fake = FakeService::start(&TEN[..8], "idle");
+    fake.with(|s| s.speaks = 8);
+    let (invoker, entries) = invoker(&fake, SOON);
+    for _ in 0..3 {
+        invoker.grants().await.unwrap();
+        assert_eq!(invoker.version(), Some(8));
+    }
+    assert_eq!(
+        fake.with(|s| s.asked.clone()),
+        vec![VERSION, 8, VERSION, 8, 8]
+    );
+    assert!(kinds(&entries).is_empty(), "{:?}", kinds(&entries));
+}
+
+/// **A second ask that says nothing of `VERSION` keeps nothing** (Spec
+/// section 5, rule 8): refused `full`, the connection already open serves,
+/// and the next opening steps down again.
+///
+/// Perturbation (measured 2026-12-30): keep the lower version on any second
+/// answer, and the next opening is at 8 alone.
+#[tokio::test]
+async fn a_second_ask_refused_for_another_reason_keeps_no_lower_version() {
+    const VERSION: u64 = super::admin_service::VERSION;
+    let fake = FakeService::start(&TEN[..8], "idle");
+    fake.with(|s| {
+        s.speaks = 8;
+        s.before_openings.push_back(Box::new(|_| {}));
+        // Set as the lower version opens, so the ask after it meets it.
+        s.before_openings.push_back(Box::new(|s| {
+            s.refuse = Some((None, super::admin_service::Refused::new(word::FULL, "full")));
+        }));
+    });
+    let (invoker, _) = invoker(&fake, SOON);
+    invoker.grants().await.unwrap();
+    assert_eq!(invoker.version(), Some(8));
+    fake.with(|s| s.refuse = None);
+    invoker.grants().await.unwrap();
+    assert_eq!(
+        fake.with(|s| s.asked.clone()),
+        vec![VERSION, 8, VERSION, 8, VERSION]
+    );
 }
 
 /// **A version 1 service is served at version 1** (Spec 7.4): it refuses
@@ -1145,12 +1256,21 @@ async fn a_version_1_service_is_served_at_version_1() {
     assert_eq!(invoker.version(), Some(1));
     assert_eq!(
         fake.with(|s| s.asked.clone()),
-        vec![super::admin_service::VERSION, 1]
+        vec![
+            super::admin_service::VERSION,
+            1,
+            super::admin_service::VERSION
+        ]
     );
     assert_eq!(run(&invoker, "show").await.unwrap().exit_code, Some(0));
     assert_eq!(
         fake.with(|s| s.asked.clone()),
-        vec![super::admin_service::VERSION, 1, 1],
+        vec![
+            super::admin_service::VERSION,
+            1,
+            super::admin_service::VERSION,
+            1
+        ],
         "the service's start is known to speak 1 alone"
     );
     let (bytes, sha) = wire("loop = 1\n");
@@ -1172,7 +1292,12 @@ async fn a_version_1_service_is_served_at_version_1() {
     assert_eq!(invoker.version(), Some(2));
     assert_eq!(
         fake.with(|s| s.asked.clone()),
-        vec![1, super::admin_service::VERSION, 2]
+        vec![
+            1,
+            super::admin_service::VERSION,
+            2,
+            super::admin_service::VERSION
+        ]
     );
 }
 

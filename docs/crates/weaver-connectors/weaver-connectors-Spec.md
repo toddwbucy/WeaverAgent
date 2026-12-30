@@ -160,7 +160,7 @@ library of the lock file fetched, since one of them reads the whole graph offlin
 
 ## 5. What changed since the packages came
 
-These seven rules go beyond `weaver-web-Spec`, or say what it left open (#989). None changes
+These eight rules go beyond `weaver-web-Spec`, or say what it left open (#989). None changes
 a word that a connector and the server speak.
 
 1. **A dial that is not admitted reads the config and the key again before the next one**,
@@ -186,3 +186,9 @@ a word that a connector and the server speak.
    nothing, so its outcome is known. A lost connection and a line cut short are still
    `unknown`, and so is every such line on a verb's connection, since the verb may have
    run.
+8. **A step down is kept only where `version_unknown` comes again after it.** The first
+   refusal names no instance, so a service replaced before the lower opening would be
+   held below its own version until one side restarted. Once the lower version opens,
+   the connector's own is asked once more. An `open` there is used. A `version_unknown`
+   keeps the lower version for the instance that opened at it. Any other end keeps
+   nothing, and the next opening asks again. That is one more dial for each step down.
