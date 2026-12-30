@@ -8,20 +8,19 @@
 //! in it is opened beneath its descriptor with no link followed.
 
 use std::collections::{BTreeMap, BTreeSet};
-use std::ffi::{CStr, CString, OsStr};
+use std::ffi::{CString, OsStr};
 use std::fs::File;
-use std::os::fd::{AsRawFd, OwnedFd};
+use std::os::fd::OwnedFd;
 use std::os::unix::ffi::OsStrExt;
 use std::os::unix::fs::FileExt;
 use std::time::Instant;
 
-use nix::dir::Dir;
 use nix::errno::Errno;
-use nix::fcntl::{AtFlags, OFlag, OpenHow, ResolveFlag, openat, openat2, readlinkat, renameat};
+use nix::fcntl::{AtFlags, OFlag, openat, readlinkat, renameat};
 use nix::libc;
 use nix::sys::stat::{
-    FchmodatFlags, FileStat, Mode, SFlag, UtimensatFlags, fchmod, fchmodat, fstat, fstatat,
-    futimens, mkdirat, utimensat,
+    FchmodatFlags, Mode, SFlag, UtimensatFlags, fchmod, fchmodat, fstatat, futimens, mkdirat,
+    utimensat,
 };
 use nix::sys::statvfs::fstatvfs;
 use nix::sys::time::TimeSpec;
@@ -29,19 +28,18 @@ use nix::unistd::{UnlinkatFlags, fsync, symlinkat, syncfs, unlinkat};
 use sha2::{Digest, Sha256};
 
 use crate::list::{self, Entry, Sha};
+use crate::walk::{self, Met, beneath, names, open_file, reading};
 
 /// What the store leaves free of its drive, so that the state member's own save
 /// point always finds room.
 pub const DRIVE_LEFT: u64 = 2 << 30;
 /// The longest list, which bounds what a save and a lay hold in memory.
 const LIST_MOST: u64 = 256 << 20;
-/// The longest path beneath the folder that one call opens.
-const PATH_MOST: usize = 4095;
 /// A block of this size that is all zero is left as a hole.
 const BLOCK: usize = 4096;
 /// The largest piece one read takes, the clock read before each. A multiple of
 /// `BLOCK`, so that each block of a file is judged whole.
-const PIECE: usize = 32 * BLOCK;
+pub(crate) const PIECE: usize = 32 * BLOCK;
 const DETAIL_MOST: usize = 300;
 
 /// The word of a failure.
@@ -104,6 +102,8 @@ pub struct Saved {
 pub struct Laid {
     pub files: u64,
     pub bytes: u64,
+    /// The list's own entries, which is all that stands in the folder now.
+    pub entries: Vec<Entry>,
 }
 
 /// What is told of the store, in bytes. `room` is what one more save may add.
@@ -130,21 +130,94 @@ struct Pending {
     list: Option<String>,
 }
 
-/// What the walk has read, and what it has still to do.
+/// What a save has read of the folder.
 struct Found {
     entries: Vec<Entry>,
     skipped: u64,
     /// The length of the list's text so far.
     text: u64,
-    work: Vec<Work>,
 }
 
-/// One step of the walk. The stack stands in place of recursion, since a
-/// program can make folders deeper than the program's stack.
-enum Work {
-    Visit(Vec<u8>, u32),
-    /// Give a folder its own mode back, once all beneath it has been read.
-    Restore(Vec<u8>, u32),
+/// The save's walk: each name's entry, its content copied where it is new.
+struct Saving<'a> {
+    store: &'a mut Store,
+    folder: &'a OwnedFd,
+    deadline: Instant,
+    pending: &'a mut Pending,
+    found: Found,
+}
+
+impl walk::Visitor for Saving<'_> {
+    type Error = Failure;
+
+    fn fault(&self, what: &'static str, errno: Errno) -> Failure {
+        store(what)(errno)
+    }
+
+    fn before(&mut self) -> Result<(), Failure> {
+        clock(self.deadline)
+    }
+
+    fn too_long(&mut self, path: &[u8]) -> Result<(), Failure> {
+        Err(Failure::new(
+            Word::StoreFailed,
+            format!("a path is too long: {}", list::escape(&path[..80])),
+        ))
+    }
+
+    /// The entry of one name. A FIFO, a socket and a device are counted and
+    /// left out.
+    fn met(&mut self, met: Met<'_>) -> Result<(), Failure> {
+        let Met {
+            dir,
+            name,
+            path,
+            stat,
+        } = met;
+        let time = i128::from(stat.st_mtime) * 1_000_000_000 + i128::from(stat.st_mtime_nsec);
+        let mode = stat.st_mode & 0o7777;
+        let entry = match walk::kind(&stat) {
+            SFlag::S_IFDIR => Entry::Folder {
+                path,
+                mode: mode & 0o777,
+                time,
+            },
+            SFlag::S_IFLNK => {
+                let target = readlinkat(dir, name).map_err(store("a link"))?;
+                Entry::Link {
+                    path,
+                    target: target.into_encoded_bytes(),
+                    time,
+                }
+            }
+            SFlag::S_IFREG => {
+                let file = open_file(self.folder, &path, mode).map_err(store("a file"))?;
+                let (sha, bytes) =
+                    self.store
+                        .content(&file, stat.st_size as u64, self.deadline, self.pending)?;
+                Entry::File {
+                    path,
+                    sha,
+                    mode: mode & 0o777,
+                    bytes,
+                    time,
+                }
+            }
+            _ => {
+                self.found.skipped += 1;
+                return Ok(());
+            }
+        };
+        self.found.text += list::line(&entry).len() as u64;
+        if self.found.text > self.store.list_most {
+            return Err(Failure::new(
+                Word::StoreFull,
+                "the folder holds too many names",
+            ));
+        }
+        self.found.entries.push(entry);
+        Ok(())
+    }
 }
 
 /// The open store folder, held for shell-con's life.
@@ -378,128 +451,19 @@ impl Store {
         deadline: Instant,
         pending: &mut Pending,
     ) -> Result<Found, Failure> {
-        let mode = fstat(folder).map_err(store("the folder"))?.st_mode & 0o7777;
-        let mut found = Found {
-            entries: Vec::new(),
-            skipped: 0,
-            text: list::HEAD.len() as u64,
-            work: vec![Work::Visit(Vec::new(), mode)],
+        let mut saving = Saving {
+            store: self,
+            folder,
+            deadline,
+            pending,
+            found: Found {
+                entries: Vec::new(),
+                skipped: 0,
+                text: list::HEAD.len() as u64,
+            },
         };
-        let mut outcome = Ok(());
-        while let Some(next) = found.work.pop() {
-            match next {
-                Work::Restore(path, mode) => {
-                    let restored = set_mode(folder, &path, mode).map_err(store("a folder's mode"));
-                    outcome = outcome.and(restored);
-                }
-                // After a failure only the modes are left to do.
-                Work::Visit(..) if outcome.is_err() => {}
-                Work::Visit(path, mode) => {
-                    outcome = self.visit(folder, &path, mode, deadline, pending, &mut found);
-                }
-            }
-        }
-        outcome.map(|()| found)
-    }
-
-    /// Read one folder's names, and leave each folder among them on the stack.
-    fn visit(
-        &mut self,
-        folder: &OwnedFd,
-        path: &[u8],
-        mode: u32,
-        deadline: Instant,
-        pending: &mut Pending,
-        found: &mut Found,
-    ) -> Result<(), Failure> {
-        // Listing takes read, and opening what is in it takes search. The mode
-        // comes back once all beneath has been read.
-        if mode & 0o500 != 0o500 {
-            set_mode(folder, path, mode | 0o500).map_err(store("a folder's mode"))?;
-            found.work.push(Work::Restore(path.to_vec(), mode));
-        }
-        let dir = if path.is_empty() {
-            reading(folder, ".")
-        } else {
-            beneath(folder, path, OFlag::O_RDONLY | OFlag::O_DIRECTORY)
-        }
-        .map_err(store("a folder"))?;
-        for name in names(&dir).map_err(store("a folder's listing"))? {
-            clock(deadline)?;
-            let mut child = path.to_vec();
-            if !child.is_empty() {
-                child.push(b'/');
-            }
-            child.extend_from_slice(name.to_bytes());
-            if child.len() > PATH_MOST {
-                return Err(Failure::new(
-                    Word::StoreFailed,
-                    format!("a path is too long: {}", list::escape(&child[..80])),
-                ));
-            }
-            self.entry(folder, &dir, &name, child, deadline, pending, found)?;
-        }
-        Ok(())
-    }
-
-    /// The entry of one name. A FIFO, a socket and a device are counted and
-    /// left out.
-    #[allow(clippy::too_many_arguments)]
-    fn entry(
-        &mut self,
-        folder: &OwnedFd,
-        dir: &OwnedFd,
-        name: &CStr,
-        path: Vec<u8>,
-        deadline: Instant,
-        pending: &mut Pending,
-        found: &mut Found,
-    ) -> Result<(), Failure> {
-        let stat = fstatat(dir, name, AtFlags::AT_SYMLINK_NOFOLLOW).map_err(store("a name"))?;
-        let time = i128::from(stat.st_mtime) * 1_000_000_000 + i128::from(stat.st_mtime_nsec);
-        let mode = stat.st_mode & 0o7777;
-        let entry = match kind(&stat) {
-            SFlag::S_IFDIR => {
-                found.work.push(Work::Visit(path.clone(), mode));
-                Entry::Folder {
-                    path,
-                    mode: mode & 0o777,
-                    time,
-                }
-            }
-            SFlag::S_IFLNK => {
-                let target = readlinkat(dir, name).map_err(store("a link"))?;
-                Entry::Link {
-                    path,
-                    target: target.into_encoded_bytes(),
-                    time,
-                }
-            }
-            SFlag::S_IFREG => {
-                let file = open_file(folder, &path, mode).map_err(store("a file"))?;
-                let (sha, bytes) = self.content(&file, stat.st_size as u64, deadline, pending)?;
-                Entry::File {
-                    path,
-                    sha,
-                    mode: mode & 0o777,
-                    bytes,
-                    time,
-                }
-            }
-            _ => {
-                found.skipped += 1;
-                return Ok(());
-            }
-        };
-        found.text += list::line(&entry).len() as u64;
-        if found.text > self.list_most {
-            return Err(Failure::new(
-                Word::StoreFull,
-                "the folder holds too many names",
-            ));
-        }
-        found.entries.push(entry);
-        Ok(())
+        walk::walk(folder, &mut saving)?;
+        Ok(saving.found)
     }
 
     /// One file's SHA and length, with its copy made where the store does not
@@ -514,14 +478,17 @@ impl Store {
         // Only a content of a size that is held can be held, so any other is
         // read once, into its copy.
         if self.sizes.contains(&size) || pending.sizes.contains(&size) {
-            let (sha, length) = pieces(file, deadline, store("a file"), |_, _| Ok(()))?;
+            let mut buffer = vec![0; PIECE];
+            let (sha, length) =
+                pieces(file, &mut buffer, deadline, store("a file"), |_, _| Ok(()))?;
             if pending.copies.contains_key(&sha) || self.holds(sha, length)? {
                 return Ok((sha, length));
             }
         }
         let name = self.copy_name();
         let copy = create(&self.files, name.as_str()).map_err(store("a copy"))?;
-        let copied = pieces(file, deadline, store("a file"), |piece, at| {
+        let mut buffer = vec![0; PIECE];
+        let copied = pieces(file, &mut buffer, deadline, store("a file"), |piece, at| {
             let end = at + piece.len() as u64;
             self.count(pending.bytes, end, written(piece))?;
             write_sparse(&copy, piece, at).map_err(store("a copy"))
@@ -580,7 +547,11 @@ impl Store {
     /// had made.
     pub fn lay(&mut self, folder: &OwnedFd, sha: Sha, deadline: Instant) -> Result<Laid, Failure> {
         let entries = self.read_list(sha)?;
-        let mut laid = Laid { files: 0, bytes: 0 };
+        let mut laid = Laid {
+            files: 0,
+            bytes: 0,
+            entries: Vec::new(),
+        };
         let mut parent: Option<(Vec<u8>, OwnedFd)> = None;
         for entry in &entries {
             clock(deadline)?;
@@ -616,7 +587,8 @@ impl Store {
                         .map_err(|_| damaged("its content does not open"))?;
                     let file = create(dir, name).map_err(&fault)?;
                     let read = |_| damaged("its content does not read");
-                    let found = pieces(&content, deadline, read, |piece, at| {
+                    let mut buffer = vec![0; PIECE];
+                    let found = pieces(&content, &mut buffer, deadline, read, |piece, at| {
                         write_sparse(&file, piece, at).map_err(&fault)
                     })?;
                     if found != (*sha, *bytes) {
@@ -658,6 +630,7 @@ impl Store {
         }
         self.last = Some(sha);
         self.used.insert(sha);
+        laid.entries = entries;
         Ok(laid)
     }
 
@@ -785,20 +758,6 @@ fn clock(deadline: Instant) -> Result<(), Failure> {
     Ok(())
 }
 
-fn kind(stat: &FileStat) -> SFlag {
-    SFlag::from_bits_truncate(stat.st_mode) & SFlag::S_IFMT
-}
-
-/// A folder of the store's own, or the one in hand, open for reading.
-fn reading(dir: &OwnedFd, name: &str) -> Result<OwnedFd, Errno> {
-    openat(
-        dir,
-        name,
-        OFlag::O_RDONLY | OFlag::O_DIRECTORY | OFlag::O_NOFOLLOW | OFlag::O_CLOEXEC,
-        Mode::empty(),
-    )
-}
-
 fn reading_file(dir: &OwnedFd, name: &str) -> Result<File, Errno> {
     openat(
         dir,
@@ -821,16 +780,6 @@ fn create<P: ?Sized + nix::NixPath>(dir: &OwnedFd, name: &P) -> Result<File, Err
     Ok(File::from(file))
 }
 
-/// Open the whole path beneath the folder, with no link followed.
-fn beneath(folder: &OwnedFd, path: &[u8], flags: OFlag) -> Result<OwnedFd, Errno> {
-    let how = OpenHow::new().flags(flags | OFlag::O_CLOEXEC).resolve(
-        ResolveFlag::RESOLVE_BENEATH
-            | ResolveFlag::RESOLVE_NO_SYMLINKS
-            | ResolveFlag::RESOLVE_NO_MAGICLINKS,
-    );
-    openat2(folder, OsStr::from_bytes(path), how)
-}
-
 /// The parent of `path` beneath the folder, and its last name. The last parent
 /// opened is kept, since a list's neighbours mostly share one.
 fn parent_of<'a, 'p>(
@@ -850,62 +799,6 @@ fn parent_of<'a, 'p>(
     Ok((fd, OsStr::from_bytes(name)))
 }
 
-/// Set the mode of what stands at `path` beneath the folder, the folder itself
-/// for the empty path. The mode goes through a descriptor, so it reaches a
-/// folder that its owner can neither read nor search.
-fn set_mode(folder: &OwnedFd, path: &[u8], mode: u32) -> Result<(), Errno> {
-    let opened;
-    let fd = if path.is_empty() {
-        folder
-    } else {
-        opened = beneath(folder, path, OFlag::O_PATH | OFlag::O_NOFOLLOW)?;
-        &opened
-    };
-    // SAFETY: the descriptor is open and the path is an empty C string.
-    let set = unsafe {
-        libc::syscall(
-            libc::SYS_fchmodat2,
-            fd.as_raw_fd(),
-            c"".as_ptr(),
-            mode as libc::mode_t,
-            libc::AT_EMPTY_PATH,
-        )
-    };
-    Errno::result(set).map(drop)
-}
-
-/// A file of the folder open for reading, its owner's read bit given for the
-/// open alone where the mode lacks it.
-fn open_file(folder: &OwnedFd, path: &[u8], mode: u32) -> Result<File, Errno> {
-    let closed = mode & 0o400 == 0;
-    if closed {
-        set_mode(folder, path, mode | 0o400)?;
-    }
-    let opened = beneath(
-        folder,
-        path,
-        OFlag::O_RDONLY | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK,
-    );
-    if closed {
-        set_mode(folder, path, mode)?;
-    }
-    opened.map(File::from)
-}
-
-/// Every name in a folder but `.` and `..`, read whole before any is used.
-fn names(dir: &OwnedFd) -> Result<Vec<CString>, Errno> {
-    let mut listing = Dir::from_fd(reading(dir, ".")?)?;
-    let mut names = Vec::new();
-    for entry in listing.iter() {
-        let entry = entry?;
-        let name = entry.file_name();
-        if name != c"." && name != c".." {
-            names.push(name.to_owned());
-        }
-    }
-    Ok(names)
-}
-
 /// The size of a name in one of the store's folders, `None` where nothing
 /// stands there.
 fn size_of<P: ?Sized + nix::NixPath>(dir: &OwnedFd, name: &P) -> Result<Option<u64>, Errno> {
@@ -916,22 +809,23 @@ fn size_of<P: ?Sized + nix::NixPath>(dir: &OwnedFd, name: &P) -> Result<Option<u
     }
 }
 
-/// Read a file from its start in pieces, the clock read before each, handing
-/// each to `piece` with its place, and answer with the SHA and the length.
-fn pieces(
+/// Read a file from its start in pieces of `buffer`'s size, the clock read
+/// before each, handing each to `piece` with its place, and answer with the
+/// SHA and the length.
+pub(crate) fn pieces(
     file: &File,
+    buffer: &mut [u8],
     deadline: Instant,
     fault: impl Fn(Errno) -> Failure,
     mut piece: impl FnMut(&[u8], u64) -> Result<(), Failure>,
 ) -> Result<(Sha, u64), Failure> {
-    let mut buffer = vec![0; PIECE];
     let mut sha = Sha256::new();
     let mut at = 0;
     loop {
         clock(deadline)?;
         // Filled whole, so that each piece begins on a block's edge.
         let mut have = 0;
-        while have < PIECE {
+        while have < buffer.len() {
             match file.read_at(&mut buffer[have..], at + have as u64) {
                 Ok(0) => break,
                 Ok(read) => have += read,

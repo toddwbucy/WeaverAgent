@@ -13,6 +13,7 @@ use nix::sys::stat::{Mode, SFlag, fchmod, fstat};
 use nix::unistd::{UnlinkatFlags, unlinkat};
 
 use crate::list::Sha;
+use crate::picture::{Changes, Clocks, Picture};
 use crate::start::log_line;
 use crate::store::{Failure, Laid, Saved, Store, Word};
 
@@ -33,6 +34,8 @@ pub struct Files {
     laid: bool,
     /// What the folder held at the lay or at the last save.
     folder: u64,
+    /// What the folder held at the lay or after the last call.
+    picture: Picture,
 }
 
 impl Files {
@@ -45,6 +48,7 @@ impl Files {
             keep: read_keep(serve)?,
             laid: false,
             folder: 0,
+            picture: Picture::default(),
         })
     }
 
@@ -62,11 +66,27 @@ impl Files {
     ) -> Result<Laid, Failure> {
         let laid = match list {
             Some(list) => self.store.lay(folder, list, deadline)?,
-            None => Laid { files: 0, bytes: 0 },
+            None => Laid {
+                files: 0,
+                bytes: 0,
+                entries: Vec::new(),
+            },
         };
         self.laid = true;
         self.folder = laid.bytes;
+        self.picture = Picture::of_list(&laid.entries);
         Ok(laid)
+    }
+
+    /// What a program's call changed in `folder`, in the comparison's own
+    /// time.
+    pub fn compare(&mut self, folder: &OwnedFd, between: &mut dyn FnMut()) -> Changes {
+        self.picture.compare(folder, Clocks::from_now(), between)
+    }
+
+    /// What a write of `path` changed in `folder`.
+    pub fn compare_path(&mut self, folder: &OwnedFd, path: &str) -> Changes {
+        self.picture.compare_path(folder, path, Clocks::from_now())
     }
 
     /// Save `folder`. **A full store is answered only after the lists not kept
