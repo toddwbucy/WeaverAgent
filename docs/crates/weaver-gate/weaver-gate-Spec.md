@@ -1443,6 +1443,10 @@ operator's ruling of 2026-10-16 on #29), renaming the earlier `bash`: the progra
 call reaches is busybox's POSIX `sh` (ash), never bash, so the name says what the
 model gets.
 
+**Specified, not yet built:** on the operator's approval of 2026-12-29 the shell leaves
+this crate. Its tool is then `bash`, and shell-con runs it (`weaver-shell-con-amendment`
+SHC-8 and SHC-9). This section and section 8.1 hold until that part lands.
+
 **The invocation forks the shell into the agent's `tools/` cgroup and
 supervises it to the caller's clock** (#111, `weaver-admin-Spec` section 6.1
 stating the mechanism). **The shell's child moves itself into `tools/` before its

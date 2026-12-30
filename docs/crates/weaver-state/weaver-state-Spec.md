@@ -1067,6 +1067,9 @@ The instruments are the tests of `changes.rs`, `changes/keeping.rs` and
 `tests/changes.rs` in this crate, each perturbation named beside its test. The contents
 of the agent's files are a later act's.
 
+**Specified, not yet built:** for an agent with tools that write files, state and files
+go back together (`weaver-shell-con-amendment` SHC-5 and SHC-10).
+
 ## 4. The ingest and the serve
 
 The seam's traffic is the contract's `election` opener, its `distillate`

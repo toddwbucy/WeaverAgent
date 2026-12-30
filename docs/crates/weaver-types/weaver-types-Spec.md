@@ -1021,6 +1021,10 @@ control nothing reads, and a derived one could disagree with what it derives fro
 nothing true. A key the table does not name refuses as an unknown field, by the derive
 below.
 
+**Specified, not yet built:** `[runner]` becomes `[shell-con]`, with a table for each of
+its programs, and `bash` joins the registered names while `sh` leaves them
+(`weaver-shell-con-amendment` SHC-1, SHC-3 and SHC-8).
+
 **`SpuInstruction` and `GateInstruction` are defined here and are the same types the
 wire carries, and the feature gate never reaches them.** The `config` feature gates the
 parser and the `parse` surface alone, and never a type: the two are wire types the loop

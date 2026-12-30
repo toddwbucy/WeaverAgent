@@ -2698,6 +2698,11 @@ chartered at section 3.2 of the charter and is the floor's:
 Both carry `exchange` beside these where the call was sent (above, `exchange`), once a
 build writes it.
 
+**Specified, not yet built:** `tool.files`, the list of the files that a call changed,
+stands before `tool.call.completed` with the same `exchange`. `by` gains `memory`, and
+`load` and `save_point` gain `files`, the list that the agent's files were laid from or
+saved as (`weaver-shell-con-amendment` SHC-5 to SHC-7).
+
 The harness renders both. A typed variant in this one's place would change no byte of the
 record, and section 12 holds it.
 

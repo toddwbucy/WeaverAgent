@@ -23,6 +23,11 @@ neither. A member of this crate is a capability that could stand as an external
 script but is wanted inside, because a control loop needs its answer at a latency
 and a determinism the shell round trip cannot give.
 
+**Specified, not yet built:** the operator's approval of 2026-12-29 replaces two things
+that the ruling of 2026-08-18 says of the shell, that it is the gate's own verb and that
+its programs run under the agent's uid. It moves to shell-con, under an account of its
+own (`weaver-shell-con-amendment` SHC-9). What the ruling says of this crate stands.
+
 The framework ships the space and its first member. What else occupies it is the
 operator's business, which is the boundary this charter exists to draw: **membership
 is an operator decision, made against latency and risk the operator has accepted,
