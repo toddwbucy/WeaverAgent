@@ -385,6 +385,11 @@ deploy/bootstrap-stack.sh              # preflight, tests, release build, plan
 deploy/bootstrap-stack.sh --install    # then install under sudo
 ```
 
+`bootstrap-stack.sh`, `install-carry.sh`, `update-stack.sh`, `build-busybox.sh` and
+`verify-lifecycle.sh` take an option with a value once, as `create-agent.sh` does. A second
+one is refused before anything is read or made, the same value included, and both values
+are named.
+
 Where the box's models lie elsewhere than the model mount `/mnt/weaver/models` and
 `<prefix>/models`, add `--models-root <path>` to both runs: the stack record then names it
 as `models-root`, and every agent `create-agent.sh` makes reads its artifact beneath it at

@@ -24908,6 +24908,105 @@ class BusyboxBuildTests(unittest.TestCase):
             self.assertFalse((Path(out) / "busybox").exists())
 
 
+class InstallScriptOptionTests(unittest.TestCase):
+    """**An option of an install script that takes a value is given once**, as
+    create-agent.sh holds it. The box is PlanTests' own."""
+
+    setUp = PlanTests.setUp
+    install_libraries = PlanTests.install_libraries
+    install_stack = PlanTests.install_stack
+    run_script = PlanTests.run_script
+    script_env = PlanTests.script_env
+    calls = PlanTests.calls
+    bootstrap = PlanTests.bootstrap
+
+    def value_options(self, script):
+        """The options whose arm in SCRIPT's option loop reads a value."""
+        text = (DEPLOY / script).read_text()
+        loop = text[text.index("\nwhile [ $# -gt 0 ]; do\n"):]
+        loop = loop[:loop.index("\ndone\n")]
+        found = set()
+        for arm in re.split(r";;[ \t]*\n", loop):
+            label = re.search(r"^    (--[a-z0-9-]+)\)", arm, re.M)
+            if label and re.search(r"\$\{?2", arm[label.end():]):
+                found.add(label.group(1))
+        return found
+
+    def assert_given_once(self, script, table, run, switches=()):
+        """RUN gives SCRIPT its arguments. TABLE names each option that takes
+        a value, with two values its own arm accepts."""
+        self.assertEqual(self.value_options(script), set(table))
+        for option, (one, other) in table.items():
+            for first, second in ((one, other), (one, one)):
+                with self.subTest(option=option, first=first, second=second):
+                    self.log.unlink(missing_ok=True)
+                    result = run(option, first, option, second)
+                    self.assertNotEqual(result.returncode, 0, result.stdout)
+                    self.assertIn(f"{option} is given twice, '{first}' and then '{second}', and neither is taken",
+                                  result.stderr)
+                    # Who runs it is asked before the loop, and nothing else is.
+                    self.assertEqual([c for c in self.calls() if c != ["id", "-u"]], [])
+            with self.subTest(option=option, second="printed escaped"):
+                result = run(option, one, option, "a\nREFUSED: \x1b[2J")
+                self.assertIn(f"and then $'a\\nREFUSED: \\E[2J', and neither is taken", result.stderr)
+                self.assertNotIn("\x1b", result.stderr)
+            with self.subTest(option=option, second="no value"):
+                result = run(option, one, option)
+                self.assertNotEqual(result.returncode, 0, result.stdout)
+                self.assertNotIn("is given twice", result.stderr)
+                self.assertIn(f"{option} takes " if script != "verify-lifecycle.sh" else f"{option} needs ",
+                              result.stderr)
+        for switch in switches:
+            with self.subTest(switch=switch):
+                result = run(switch, switch, "--stop-here")
+                self.assertNotIn("is given twice", result.stderr)
+                self.assertRegex(result.stderr, r"unknown argument:? (\S+: )?--stop-here")
+
+    def test_bootstrap_stack_takes_a_value_once(self):
+        """Perturbations: drop the check, and the run goes on to the last
+        value; name `--carry` among the switches, and its cases run on."""
+        self.assert_given_once(
+            "bootstrap-stack.sh",
+            {"--models-root": ("/m/a", "/m/b"), "--carry": ("/c/a", "/c/b")},
+            self.bootstrap, switches=("--install",))
+
+    def test_install_carry_takes_a_value_once(self):
+        """Perturbation: drop the check, and the run goes on to read the set."""
+        self.assert_given_once(
+            "install-carry.sh", {"--models-root": ("/m/a", "/m/b")},
+            lambda *args: self.run_script("install-carry.sh", "set", "0" * 64, *args), switches=("--install",))
+
+    def test_update_stack_takes_a_value_once(self):
+        """Perturbation: drop the check, and the run plans with the last
+        value."""
+        self.assert_given_once(
+            "update-stack.sh", {"--unload-timeout": ("30", "600")},
+            lambda *args: self.run_script("update-stack.sh", *args), switches=("--install",))
+
+    def test_build_busybox_takes_its_tarball_once(self):
+        """The real script, which setUp stands in for in the fixture's tree.
+        Perturbation: drop the check, and the run goes on to read the last
+        tarball."""
+        out = self.root / "out"
+        out.mkdir()
+        self.assert_given_once(
+            "build-busybox.sh", {"--tarball": ("/t/a.tar.bz2", "/t/b.tar.bz2")},
+            lambda *args: subprocess.run(["bash", str(DEPLOY / "build-busybox.sh"), str(out), *args],
+                                         env=self.env, text=True, capture_output=True, timeout=60))
+        self.assertEqual(list(out.iterdir()), [])
+
+    def test_verify_lifecycle_takes_a_value_once(self):
+        """Perturbation: drop the check, and the run goes on with the last
+        value."""
+        self.install_stack()
+        table = {"--agent": ("m1", "m2"), "--artifact": ("/m/a.gguf", "/m/b.gguf"), "--sha256": ("a" * 64, "b" * 64),
+                 "--file-type": ("bf16", "f16"), "--archive": ("/a/one", "/a/two"), "--checkout": ("/c/a", "/c/b"),
+                 "--admin-base": ("/e/a", "/e/b"), "--stack-record": ("/s/a", "/s/b"), "--prefix": ("/p/a", "/p/b")}
+        self.assert_given_once(
+            "verify-lifecycle.sh", table, lambda *args: self.run_script("verify-lifecycle.sh", *args),
+            switches=("--cleanup", "--keep", "--root-operator", "--apply"))
+
+
 def _agent_tuple():
     import importlib.util
     spec = importlib.util.spec_from_file_location("agent_tuple_under_test", DEPLOY / "agent_tuple.py")

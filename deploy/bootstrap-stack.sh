@@ -8,6 +8,9 @@
 #                                          as models-root (default /mnt/weaver/models)
 #   deploy/bootstrap-stack.sh --carry DIR  preflight, test, build; write a carry set to DIR, no sudo
 #
+# An option that takes a value is given once: a second one is refused before
+# anything is read or made, naming both values. `--install` may repeat.
+#
 # **A carry set is the stack built here to install on another box**
 # (weaver-admin-PRD section 7.2): `--carry DIR` tests and builds as the plan
 # does, then writes into DIR, which must not stand yet, the members, the
@@ -107,7 +110,20 @@ MODELS_ROOT=""
 MODELS_ROOT_GIVEN=0
 CARRY=""
 CARRY_GIVEN=0
+# **An option that takes a value is given once**, judged here for every option
+# but the switches, which may repeat, so a new option needs no line of its own.
+# The last of two would be taken with no word.
+declare -A GIVEN=()
 while [ $# -gt 0 ]; do
+  case "$1" in
+    --install) ;;
+    --*)
+      if [ $# -ge 2 ]; then
+        [ -z "${GIVEN[$1]+given}" ] \
+          || die "$1 is given twice, ${GIVEN[$1]@Q} and then ${2@Q}, and neither is taken: give it once (a list is one value, comma-separated)"
+        GIVEN[$1]=$2
+      fi ;;
+  esac
   case $1 in
     --install) INSTALL=1; shift ;;
     --models-root) [ $# -ge 2 ] || die "--models-root takes the path of the models root"; MODELS_ROOT=$2; MODELS_ROOT_GIVEN=1; shift 2 ;;
