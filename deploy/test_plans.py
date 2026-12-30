@@ -17770,12 +17770,13 @@ class SelinuxModuleTests(unittest.TestCase):
         `Domain::<child>` that a program's source names, from the domain that
         program runs in, is one `weaver_start`, every `weaver_start` is a start
         that the code names, and no rule beside them lets a program change its
-        domain. **The shell alone is entered another way** (#997): its child
-        changes its own domain, so the gate alone may do that, into that
-        domain alone, and no exec of the gate's changes one. Perturbations:
-        drop shell-con's `weaver_start`, or add one that no program names;
-        give the gate's `weaver_start` of the shell back; let the gate, or
-        another program, change itself into a second domain."""
+        domain. **The shell's domain alone is entered another way** (#997):
+        the child of the gate, or of shell-con, changes its own domain, so
+        those two alone may do that, into that domain alone, and no exec of
+        theirs changes one. Perturbations: drop shell-con's `weaver_start`,
+        or add one that no program names; give the gate's `weaver_start` of
+        the shell back; let either, or another program, change itself into a
+        second domain; name another domain in shell-con's source."""
         crates = DEPLOY.parent / "crates"
         kinds = dict(re.findall(r'Domain::(\w+) => "(\w+)"', (crates / "weaver-types/src/domain.rs").read_text()))
         named, changed = set(), set()
@@ -17790,14 +17791,18 @@ class SelinuxModuleTests(unittest.TestCase):
                 own = set(re.findall(r"\bchange_to\([\w:]*\bDomain::([A-Z]\w+)\)", text))
                 changed |= {(parent, kinds[k]) for k in own}
                 named |= {(parent, kinds[k]) for k in set(re.findall(r"\bDomain::([A-Z]\w+)", text)) - own}
+        # shell-con links no crate of ours, so it names the type itself.
+        own = (crates / "weaver-shell-con/src/selinux.rs").read_text()
+        changed |= {("weaver_shellcon_t", kind) for kind in re.findall(r'"(weaver_\w+_t)"', own)}
         rules = [line for line in self.te().splitlines() if not line.startswith("#")]
         started = {(m[1], m[2]) for r in rules if (m := re.match(r"weaver_start\((\w+), \w+, (\w+)\)$", r))}
         self.assertEqual([r for r in rules if r.startswith("allow") and "transition" in r], [])
         self.assertEqual(started, named)
         self.assertGreaterEqual(len(named), 7, named)
-        self.assertEqual(changed, {("weaver_gate_t", "weaver_shell_t")})
+        self.assertEqual(changed, {(parent, "weaver_shell_t") for parent in ("weaver_gate_t", "weaver_shellcon_t")})
         self.assertEqual([r for r in rules if "dyntrans" in r or "setcurrent" in r],
-                         ["domain_dyntrans_type(weaver_gate_t)", "dyntrans_pattern(weaver_gate_t, weaver_shell_t)"])
+                         [f"{rule}(weaver_{parent}_t{child})" for parent in ("gate", "shellcon")
+                          for rule, child in (("domain_dyntrans_type", ""), ("dyntrans_pattern", ", weaver_shell_t"))])
 
     def test_gate_con_may_not_change_a_files_owner(self):
         """**The program that opens the network has no such right**
