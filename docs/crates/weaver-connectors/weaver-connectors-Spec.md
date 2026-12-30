@@ -21,8 +21,28 @@ the move of 2026-12-29. The sections that the code's comments cite (7.2, 7.4, 8,
 not of a document here. A later act of the move says where that text stands. Until then
 this repository changes nothing in the package.
 
-**Specified, not yet built:** the deploy scripts build and install the two programs.
-Until that act no carry set holds them and no script places them.
+**The deploy scripts build and lay the two programs**, with their three units
+(`deploy/connectors.sh`): from the commit the stack is built from, by a cargo command of
+their own, in `/opt/weaver-web/bin`. A carry set holds them. The three unit templates
+came from Weaver Web byte for byte as the package did, and stay so for as long.
+
+**One rule for a file that stands already.** The stack record's `connectors` holds the
+sha256 and the path of each of the five files that an install laid.
+
+| What stands at one of the five names | An install or an update | A take-down |
+| --- | --- | --- |
+| nothing | lays the file | nothing to do |
+| the file the record names, with its digest | replaces it where the new one differs | removes it |
+| the very file the run would lay, root's, in no record | leaves it, records it, and says that it is the stack's from now on | removes it, since it is recorded |
+| one of the two programs alone, in no record | refuses before any change | leaves it |
+| anything else | refuses before any change | leaves it |
+
+**The two folders are judged first**: one that a principal other than root could write
+in refuses before any change.
+
+An update restarts the connectors that run where one of the five files changed, and its
+plan names them, since a running agent's chat is cut for a moment. It fails where one of
+them does not stay up, and an update that fails puts back what stood.
 
 ## 2. The copies it carries
 

@@ -20,9 +20,6 @@
 #   --unload-timeout <s>                how long the install waits on each
 #                                       agent's graceful unload (default 300)
 #                                       before force-unload joins it
-#   --gate-con <path>                   Weaver Web's installed gate-con, written
-#                                       to the stack record as gate-con-binary;
-#                                       without it the key is left as it stands
 #
 # Plan mode writes git refs and build artifacts. On main it also fast-forwards
 # HEAD and rewrites the working tree. It invokes no sudo.
@@ -51,20 +48,11 @@ set -euo pipefail
 
 ORIGINAL_ARGS=("$@")
 INSTALL=0
-# **--gate-con PATH** writes the stack record's `gate-con-binary` (weaver-admin-
-# Spec section 4), restored to what it named if the run rolls back. Without
-# it the record's key is left as it stands.
-GATE_CON=""
-# Given, even empty: an empty value is refused, never read as no option.
-GATE_CON_GIVEN=0
 UNLOAD_TIMEOUT=300
 SUDO_REFRESH=60
 while [ $# -gt 0 ]; do
   case $1 in
     --install) INSTALL=1; shift ;;
-    --gate-con)
-      [ $# -ge 2 ] || { printf 'update-stack.sh: --gate-con takes the path of an installed gate-con\n' >&2; exit 2; }
-      GATE_CON=$2; GATE_CON_GIVEN=1; shift 2 ;;
     --unload-timeout)
       [[ ${2:-} =~ ^[1-9][0-9]*$ ]] \
         || { printf 'update-stack.sh: --unload-timeout takes whole seconds above zero\n' >&2; exit 2; }
@@ -86,11 +74,8 @@ source "$REPO/deploy/engine-libraries.sh"
 source "$REPO/deploy/install-tuple.sh"
 source "$REPO/deploy/loop-grant.sh"
 source "$REPO/deploy/admin-service.sh"
+source "$REPO/deploy/connectors.sh"
 source "$REPO/deploy/selinux.sh"
-if [ "$GATE_CON_GIVEN" = 1 ]; then
-  refusal=$(gate_con_refusal "$GATE_CON")
-  [ -z "$refusal" ] || die "$refusal"
-fi
 # **Every drop to an agent's account is the operator's sudo** (#590): this
 # script has no root mode, and nothing of the operator's environment reaches
 # the account (account-drop.sh). Its one drop, member_said, follows the
@@ -850,8 +835,8 @@ printf '  will build    %s\n' "$FEATURES"
 # **The line names all three things the plan lists and the install moves**:
 # the members, the shell's two files and the engine libraries, as
 # deploy/REDEPLOY.md says. It named the members and the libraries alone.
-printf '  will install  %s, the shell (%s), the loop runner (%s grant, in %s, and its pycache folder), the weaver-admin service'"'"'s units (%s, in %s), and the engine libraries (%s) built by %s\n' \
-  "$MEMBERS" "$SHELL_FILES" "$LOOP_FILES" "$LOOP_DIR" "$ADMIN_UNITS" "$ADMIN_UNIT_DIR" "$LIB_GLOBS" "$ENGINE_CRATE"
+printf '  will install  %s, the shell (%s), the loop runner (%s grant, in %s, and its pycache folder), the weaver-admin service'"'"'s units (%s, in %s), the connectors (%s, in %s, and their units), and the engine libraries (%s) built by %s\n' \
+  "$MEMBERS" "$SHELL_FILES" "$LOOP_FILES" "$LOOP_DIR" "$ADMIN_UNITS" "$ADMIN_UNIT_DIR" "$CONNECTOR_PROGRAMS" "$CONNECTOR_BIN" "$LIB_GLOBS" "$ENGINE_CRATE"
 # **One line, because the query answers once per device.** Three cards gave
 # three lines into one `%s`, so two of them printed with no label and no
 # indent. The driver is the box's, not the card's, so the first answer is the
@@ -1099,6 +1084,8 @@ CMAKE_CUDA_ARCHITECTURES="86-real;89-real;120a-real;121a-real" \
   cargo build --release --locked --workspace --exclude weaver-link --exclude weaver-connectors \
     --message-format=json-render-diagnostics \
     --features "$FEATURES" >"$BUILD_MESSAGES" || rc=$?
+# **Then the connectors, by a command of their own**, into the same folder.
+[ "$rc" -ne 0 ] || cargo build --release --locked -p weaver-connectors || rc=$?
 if [ "$rc" -ne 0 ]; then
   rm -f -- "$BUILD_MESSAGES"
   printf '\nREFUSED: the build failed (cargo exited %s); its diagnostics are above\n' "$rc" >&2
@@ -1132,11 +1119,6 @@ printf '  ok\n'
 
 # --------------------------------------------------------------------- 5. plan
 say "plan"
-if [ -n "$GATE_CON" ]; then
-  printf '  gate-con-binary = %s  (--gate-con)\n' "$GATE_CON"
-elif [ -f "$STACK/gate-con-binary" ]; then
-  printf '  gate-con-binary left as the stack record names it: %s\n' "$(cat -- "$STACK/gate-con-binary")"
-fi
 CHANGED=()
 for b in $MEMBERS $SHELL_FILES; do
   [ -f "$BUILT/$b" ] \
@@ -1326,6 +1308,16 @@ for unit in $ADMIN_UNITS; do
   printf '  %-22s %s\n' "$unit" "$state"
   [ "$state" = unchanged ] || UNITS_CHANGED+=("$unit")
 done
+# **The connectors and their units** (deploy/connectors.sh): a file that this
+# stack laid is replaced where it changed, and one that another install laid
+# refuses the update before anything is moved.
+CONNECTOR_FILES=$(connector_files "$BUILT" "$REPO/deploy/units") || die "the connectors or their units could not be read"
+connector_judge "$CONNECTOR_FILES" "$(read_key "$CONNECTOR_RECORD")" || die "$CONNECTOR_WHY"
+for p in "${CONNECTOR_KEPT[@]}"; do printf '  %-22s unchanged\n' "${p##*/}"; done
+for p in "${CONNECTOR_LAY[@]}"; do
+  if [ -e "$p" ]; then state=CHANGED; else state=NEW; fi
+  printf '  %-22s %s\n' "${p##*/}" "$state"
+done
 # **What --install does to the agents, said before it does it** (#99 area 2
 # review, R2): every agent's connector rule is held out of sudo's reading and
 # every agent unloaded before any binary is replaced, and the rules come back
@@ -1340,6 +1332,12 @@ else
       "$agent" "$agent" "$agent" "$agent" "$agent"
   done
 fi
+# A connector that runs is restarted where any of its files changed.
+if [ ${#CONNECTOR_LAY[@]} -gt 0 ] && admin_systemd; then
+  mapfile -t CONNECTORS_RUN < <(connectors_running)
+  [ ${#CONNECTORS_RUN[@]} -eq 0 ] \
+    || printf '  --install restarts the connectors that run, so the chat of a running agent is cut for a moment: %s\n' "${CONNECTORS_RUN[*]}"
+fi
 printf '  --install ends, once verified, by writing the install tuple to %s\n' "$STACK/install-tuple"
 [ -z "$AGENTS" ] || printf '  --install moves each agent'"'"'s retired loop/wires.py, where it stands beside no loop/default.py, to loop/default.py beside a cap of 8 before its validate\n'
 [ "$INSTALL" -eq 1 ] || printf '  plan only: no rule is moved and no agent unloaded\n'
@@ -1351,8 +1349,8 @@ printf '  --install ends, once verified, by writing the install tuple to %s\n' "
 # on this.
 if [ ${#CHANGED[@]} -eq 0 ] && [ ${#RETIRED[@]} -eq 0 ] && [ ${#LIB_CHANGED[@]} -eq 0 ] && [ ${#LIB_LINKS[@]} -eq 0 ] && [ ${#LIB_STALE[@]} -eq 0 ] \
   && [ "$LDSO_WRITE" -eq 0 ] && [ ${#LOOP_CHANGED[@]} -eq 0 ] && [ "$LOOP_PYCACHE_NEW" -eq 0 ] \
-  && [ ${#UNITS_CHANGED[@]} -eq 0 ]; then
-  printf '  every deployed binary, engine library, loop runner file and unit already matches the build\n'
+  && [ ${#UNITS_CHANGED[@]} -eq 0 ] && [ ${#CONNECTOR_LAY[@]} -eq 0 ]; then
+  printf '  every deployed binary, engine library, loop runner file, connector and unit already matches the build\n'
   printf '  the SELinux module is not compared: --install loads it again\n'
   if [ "$INSTALL" -eq 0 ]; then
     say "the box is current at $AFTER"
@@ -1397,8 +1395,11 @@ LOADED_AGENT=""
 COMPLETED=0
 SHELL_KEY_WRITTEN=0
 RUNNER_KEYS_WRITTEN=()
-GATE_KEY_WRITTEN=0
-GATE_KEY_PRIOR=""
+# The two keys of the connectors, each kept as it stood before its write.
+CONNECTOR_KEYS_WRITTEN=()
+declare -A CONNECTOR_KEY_PRIOR=()
+CONNECTORS_TOUCHED=0
+CONNECTORS_RESTARTED=0
 RESTORED=0
 INSTALL_DONE=0
 BACKUP=""
@@ -1612,6 +1613,20 @@ restore() {
     [ "$LOOP_PYCACHE_NEW" -eq 0 ] || sudo rmdir -- "$LOOP_PYCACHE" \
       || { printf '  FAILED to remove %s\n' "$LOOP_PYCACHE" >&2; failed=1; }
   fi
+  # **The connectors go back as the binaries do**, and their units with them.
+  if [ "$CONNECTORS_TOUCHED" -eq 1 ]; then
+    for p in "${CONNECTOR_LAY[@]}"; do
+      sudo rm -f -- "${p%/*}/.${p##*/}.new" \
+        || { printf '  FAILED to remove %s\n' "${p%/*}/.${p##*/}.new" >&2; failed=1; }
+      if sudo test -f "$BACKUP/connectors/${p##*/}"; then
+        sudo cp -a --remove-destination -- "$BACKUP/connectors/${p##*/}" "$p" \
+          || { printf '  FAILED to restore %s\n' "$p" >&2; failed=1; }
+      else
+        printf '  removing %s, which the box did not hold before this run\n' "$p" >&2
+        sudo rm -f -- "$p" || { printf '  FAILED to remove %s\n' "$p" >&2; failed=1; }
+      fi
+    done
+  fi
   # What was put back or left standing takes its label again, before the
   # service starts on it.
   if [ "$INSTALL_DONE" -eq 1 ]; then
@@ -1643,7 +1658,7 @@ restore() {
       fi
     done
   fi
-  if admin_systemd && { [ "$UNITS_TOUCHED" -eq 1 ] || [ "$SERVICE_RESTARTED" -eq 1 ]; }; then
+  if admin_systemd && { [ "$UNITS_TOUCHED" -eq 1 ] || [ "$SERVICE_RESTARTED" -eq 1 ] || [ "$CONNECTORS_TOUCHED" -eq 1 ]; }; then
     sudo systemctl daemon-reload \
       || { printf '  FAILED: systemctl daemon-reload\n' >&2; failed=1; }
     # **The units come back to what ran before the step, on what was put
@@ -1720,6 +1735,10 @@ restore() {
       fi
     fi
   fi
+  # A connector this run restarted runs the program put back.
+  if [ "$CONNECTORS_RESTARTED" -eq 1 ]; then
+    restart_connectors || { printf '  FAILED to restart the connectors on what was put back\n' >&2; failed=1; }
+  fi
   # The loader's entry this run wrote goes, and the cache is rebuilt over
   # what now stands, whenever this run touched either.
   if [ "$LDSO_WRITTEN" -eq 1 ]; then
@@ -1744,18 +1763,19 @@ restore() {
     sudo rm -f "$STACK/$runner_key" \
       || { printf '  FAILED to remove %s\n' "$STACK/$runner_key" >&2; failed=1; }
   done
-  # The gate-con key this run wrote goes back to what it named, or goes.
-  if [ "$GATE_KEY_WRITTEN" -eq 1 ]; then
-    if [ -n "$GATE_KEY_PRIOR" ]; then
-      printf '  putting back the stack record'"'"'s gate-con-binary, %s\n' "$GATE_KEY_PRIOR" >&2
-      { printf '%s\n' "$GATE_KEY_PRIOR" | sudo tee "$STACK/gate-con-binary" >/dev/null; } \
-        || { printf '  FAILED to put back %s\n' "$STACK/gate-con-binary" >&2; failed=1; }
+  # The connectors' keys this run wrote go back to what they held, or go.
+  local key
+  for key in "${CONNECTOR_KEYS_WRITTEN[@]}"; do
+    if [ -n "${CONNECTOR_KEY_PRIOR[$key]}" ]; then
+      printf '  putting back the stack record'"'"'s %s\n' "$key" >&2
+      { printf '%s\n' "${CONNECTOR_KEY_PRIOR[$key]}" | sudo tee "$STACK/$key" >/dev/null; } \
+        || { printf '  FAILED to put back %s\n' "$STACK/$key" >&2; failed=1; }
     else
-      printf '  removing the stack record'"'"'s gate-con-binary, which this run wrote\n' >&2
-      sudo rm -f "$STACK/gate-con-binary" \
-        || { printf '  FAILED to remove %s\n' "$STACK/gate-con-binary" >&2; failed=1; }
+      printf '  removing the stack record'"'"'s %s, which this run wrote\n' "$key" >&2
+      sudo rm -f "$STACK/$key" \
+        || { printf '  FAILED to remove %s\n' "$STACK/$key" >&2; failed=1; }
     fi
-  fi
+  done
   # **Each retired loop this run moved goes back** for the restored admin.
   for agent in "${LOOPS_MOVED[@]}"; do
     printf '  putting back %s loop/wires.py, which this run moved to loop/default.py\n' "$agent" >&2
@@ -1822,7 +1842,7 @@ conclude() {
   # a repair-only run installs nothing and may still write it, and restore's
   # binary branch stays guarded by INSTALL_DONE, so such a restore removes
   # the key and touches no binary.
-  if [ "$COMPLETED" -eq 0 ] && { [ "$INSTALL_DONE" -eq 1 ] || [ "$SHELL_KEY_WRITTEN" -eq 1 ] || [ ${#RUNNER_KEYS_WRITTEN[@]} -gt 0 ] || [ "$GATE_KEY_WRITTEN" -eq 1 ] || [ ${#LOOPS_MOVED[@]} -gt 0 ]; }; then
+  if [ "$COMPLETED" -eq 0 ] && { [ "$INSTALL_DONE" -eq 1 ] || [ "$SHELL_KEY_WRITTEN" -eq 1 ] || [ ${#RUNNER_KEYS_WRITTEN[@]} -gt 0 ] || [ ${#CONNECTOR_KEYS_WRITTEN[@]} -gt 0 ] || [ ${#LOOPS_MOVED[@]} -gt 0 ]; }; then
     printf '\n  the run did not complete (exit %d)\n' "$rc" >&2
     restore
   fi
@@ -1907,7 +1927,7 @@ done
 
 if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ] || [ ${#LIB_LINKS[@]} -gt 0 ] || [ ${#LIB_STALE[@]} -gt 0 ] \
   || [ "$LDSO_WRITE" -eq 1 ] || [ ${#LOOP_CHANGED[@]} -gt 0 ] || [ "$LOOP_PYCACHE_NEW" -eq 1 ] \
-  || [ ${#UNITS_CHANGED[@]} -gt 0 ]; then
+  || [ ${#UNITS_CHANGED[@]} -gt 0 ] || [ ${#CONNECTOR_LAY[@]} -gt 0 ]; then
   say "install"
   # **Exclusive, not merely named.** A seconds-resolution name with
   # `mkdir -p` lets two runs in one second share a directory, and the
@@ -2009,6 +2029,19 @@ if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} 
       lay_admin_unit "$REPO/deploy/units" "$BIN_DIR" "$unit" || rollback "$ADMIN_UNIT_DIR/$unit could not be laid"
       printf '  laid %s\n' "$ADMIN_UNIT_DIR/$unit"
     done
+  fi
+  # **The connectors and their units, under the same window and the same
+  # backup**, every copy before any laying. They are neither enabled nor
+  # started here. One that runs is restarted below.
+  if [ ${#CONNECTOR_LAY[@]} -gt 0 ]; then
+    sudo install -d -o root -g root -m 0700 "$BACKUP/connectors"
+    for p in "${CONNECTOR_LAY[@]}"; do
+      [ ! -f "$p" ] || sudo cp -a -- "$p" "$BACKUP/connectors/${p##*/}"
+    done
+    CONNECTORS_TOUCHED=1
+    lay_connectors "$BUILT" "$REPO/deploy/units" "${CONNECTOR_LAY[@]}" || rollback "a connector or a unit of them could not be laid"
+    connectors_stand "$CONNECTOR_FILES" || rollback "a connector or a unit of them is not the one this run built, named above"
+    printf '  laid %s\n' "${CONNECTOR_LAY[@]}"
   fi
   # **The SELinux module and the labels** (deploy/selinux.sh), once all this
   # run places stands: a program placed anew takes its folder's label until it
@@ -2150,17 +2183,23 @@ for runner_key in runner-binary runner-interpreter; do
   sudo chmod 0644 "$STACK/$runner_key"
   printf '  the stack record gains %s = %s\n' "$runner_key" "$runner_value"
 done
-# **--gate-con writes the stack record's gate-con-binary**, judged before
-# the build; a run that rolls back puts back what it named.
-if [ -n "$GATE_CON" ]; then
-  [ ! -f "$STACK/gate-con-binary" ] || GATE_KEY_PRIOR=$(cat -- "$STACK/gate-con-binary")
-  if [ "$GATE_KEY_PRIOR" != "$GATE_CON" ]; then
-    GATE_KEY_WRITTEN=1
-    printf '%s\n' "$GATE_CON" | sudo tee "$STACK/gate-con-binary" >/dev/null
-    sudo chmod 0644 "$STACK/gate-con-binary"
-    printf '  the stack record'"'"'s gate-con-binary = %s\n' "$GATE_CON"
-  fi
-fi
+# **The connectors' two keys**: gate-con's path, which create-agent.sh copies
+# into each new agent's root, and the digests of what this run laid. A run that
+# rolls back puts back what each held.
+connector_key() { # connector_key KEY VALUE
+  local prior
+  prior=$(read_key "$1")
+  [ "$prior" != "$2" ] || return 0
+  CONNECTOR_KEY_PRIOR[$1]=$prior
+  # Named before the write, so a run that ends part way puts it back.
+  CONNECTOR_KEYS_WRITTEN+=("$1")
+  printf '%s\n' "$2" | sudo tee "$STACK/$1" >/dev/null
+  sudo chmod 0644 "$STACK/$1"
+  printf '  the stack record'"'"'s %s is written\n' "$1"
+}
+connector_key gate-con-binary "$CONNECTOR_BIN/gate-con"
+connector_key "$CONNECTOR_RECORD" "$CONNECTOR_FILES"
+connectors_adopted_said
 
 say "reconcile declarations"
 [ -n "$AGENTS" ] || printf '  no agents to reconcile\n'
@@ -2298,6 +2337,13 @@ if admin_systemd; then
   [ ${#RESTARTS[@]} -eq 0 ] || SERVICE_RESTARTED=1
   enable_admin_service "${RESTARTS[@]}" \
     || rollback "systemctl refused a step for the weaver-admin service, or a unit of it is not active, named above"
+  # **A connector that runs, runs what is installed.** One that does not run is
+  # left as it is.
+  if [ ${#CONNECTOR_LAY[@]} -gt 0 ]; then
+    CONNECTORS_RESTARTED=1
+    restart_connectors || rollback "systemctl refused to restart the connectors that run, or one of them does not stay up, named above"
+    printf '  restarted the connectors where they ran\n'
+  fi
 else
   printf '  systemd does not manage this box: nothing enabled or restarted\n'
 fi
@@ -2382,9 +2428,7 @@ restore_rules || die "the install stands verified, but a connector rule named ab
 # digest; no driver and no card. It replaces the previous run's record whole,
 # an earlier form's included.
 say "tuple"
-GATE_CON_RECORDED=""
-[ ! -f "$STACK/gate-con-binary" ] || GATE_CON_RECORDED=$(cat -- "$STACK/gate-con-binary")
-TUPLE=$(install_tuple "$REPO" "$COMMIT" "$BIN_DIR" "$LIB_DIR" "$FEATURES" "$MEMBERS $SHELL_FILES" "${LIB_NAMES[*]}" "$LOOP_DIR" "$GATE_CON_RECORDED")
+TUPLE=$(install_tuple "$REPO" "$COMMIT" "$BIN_DIR" "$LIB_DIR" "$FEATURES" "$MEMBERS $SHELL_FILES" "${LIB_NAMES[*]}" "$LOOP_DIR" "$CONNECTOR_BIN")
 printf '%s\n' "$TUPLE" | sed 's/^/  /'
 printf '%s\n' "$TUPLE" | sudo tee "$STACK/install-tuple" >/dev/null
 sudo chmod 0644 "$STACK/install-tuple"

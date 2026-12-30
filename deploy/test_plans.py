@@ -41,6 +41,9 @@ DEPLOY = Path(__file__).resolve().parent
 BASE_DIGEST = "c" * 64
 BASE_FLAGS = ("--sha256", BASE_DIGEST, "--file-type", "bf16")
 ADMIN_UNITS = ("weaver-admin.socket", "weaver-admin.service")
+# The connectors and their units, in deploy/connectors.sh's order.
+CONNECTORS = ("gate-con", "admin-con")
+CONNECTOR_UNITS = ("weaver-web-admin-con@.service", "weaver-web-gate-con@.service", "weaver-web-gate-con@.path")
 # The text create-agent.sh's `allows` hands `sh -c` for a look as an account
 # (#577), and the call it makes.
 ACCESS_LOOK = 'if [ "$1" "$2" ]; then printf yes; else printf no; fi'
@@ -1234,6 +1237,13 @@ elif name == 'cargo':
         if os.environ.get('BUILD_FAIL'):
             print('fixture build refusal', file=sys.stderr)
             sys.exit(42)
+        # The connectors' own command, after the agent's.
+        if args[-2:] == ['-p', 'weaver-connectors']:
+            for program in ('gate-con', 'admin-con'):
+                made = target.joinpath('release', program)
+                made.write_text(f"fixture connector {program} {os.environ.get('CONNECTOR_BUILD', 'a')}")
+                if os.environ.get('CARGO_EXECUTABLE'): made.chmod(0o755)
+            sys.exit(0)
         target.joinpath('release').mkdir(parents=True)
         if os.environ.get('MOVE_TREE'): (root / 'tree-moved').touch()
         if os.environ.get('TREE_UNTRACKED'): (root / 'tree-untracked').touch()
@@ -1569,9 +1579,11 @@ elif name == 'sudo':
                 elif t.exists() or t.is_symlink(): t.unlink()
         privileged(targets, remove)
     elif op == 'rm':
-        target = pathlib.Path(mapped(rest[-1]))
-        assert target.is_relative_to(root), target
-        privileged([target], lambda: target.unlink(missing_ok=True))
+        # Every name after `--`, as rm takes them, or the last word alone.
+        names = rest[rest.index('--') + 1:] if '--' in rest else rest[-1:]
+        targets = [pathlib.Path(mapped(a)) for a in names]
+        assert targets and all(t.is_relative_to(root) for t in targets), targets
+        privileged(targets, lambda: [t.unlink(missing_ok=True) for t in targets] and None)
     elif op == 'python3' and len(rest) > 1 and rest[0] == '-I' and (rest[1] == '-c' or rest[1].endswith('/carry_set.py')):
         # Root's digest check and root's copy of the set's check
         # (install-carry.sh), on files under the fixture; the checker root
@@ -1888,6 +1900,8 @@ class PlanTests(unittest.TestCase):
                     # folder that stands (deploy/admin-service.sh), both the
                     # fixture's, so no case reads the host's.
                     "WEAVER_UNIT_DIR": str(self.root / "systemd-units"),
+                    # The connectors' folder, the fixture's (deploy/connectors.sh).
+                    "WEAVER_CONNECTOR_BIN": str(self.root / "web" / "bin"),
                     "WEAVER_SYSTEMD_RUN": str(self.root / "run-systemd"),
                     # The settle before the units' is-active check, none here.
                     "WEAVER_ADMIN_SETTLE": "0"}
@@ -1963,6 +1977,35 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         for unit in ADMIN_UNITS:
             text = (self.repo / "deploy" / "units" / f"{unit}.in").read_text()
             (units / unit).write_text(text.replace("@BIN_DIR@", str(bin_dir)))
+
+    def connectors(self, build="a"):
+        """The five files of the connectors as this fixture's stack lays them
+        (deploy/connectors.sh), path to bytes, the programs of the cargo
+        double's build BUILD."""
+        folder, units = Path(self.env["WEAVER_CONNECTOR_BIN"]), Path(self.env["WEAVER_UNIT_DIR"])
+        made = {folder / name: f"fixture connector {name} {build}".encode() for name in CONNECTORS}
+        for unit in CONNECTOR_UNITS:
+            text = (self.repo / "deploy" / "units" / f"{unit}.in").read_text()
+            account = "weaver-admincon" if "admin-con@" in unit else "weaver-gatecon"
+            for name, value in (("ACCOUNT", account), ("GROUP", account), ("BINARIES", folder),
+                                ("ADMIN_PATH", "/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin"),
+                                ("CONFIG_ROOT", "/etc/weaver-web"), ("AGENTS_ROOT", self.config.parent)):
+                text = text.replace(f"@{name}@", str(value))
+            made[units / unit] = text.encode()
+        return made
+
+    def connector_record(self, build="a"):
+        """The stack record's `connectors` for that build."""
+        return "".join(f"{hashlib.sha256(body).hexdigest()} {path}\n" for path, body in self.connectors(build).items())
+
+    def install_connectors(self, build="a"):
+        """Lay them and the record's two keys as an install leaves them."""
+        for path, body in self.connectors(build).items():
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_bytes(body)
+            path.chmod(0o644 if path.suffix else 0o755)
+        (self.stack / "connectors").write_text(self.connector_record(build))
+        (self.stack / "gate-con-binary").write_text(self.env["WEAVER_CONNECTOR_BIN"] + "/gate-con\n")
 
     def install_libraries(self, build):
         """Lay the library directory out as an install of the cargo double's
@@ -3752,7 +3795,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
 
     def install_gate_con(self, template=True):
         """The stack record naming gate-con's binary, as bootstrap-stack.sh
-        writes it from --gate-con, and Weaver Web's `.path` template laid in
+        writes it, and the connector's `.path` template laid in
         the units folder where TEMPLATE. Answers the binary's path."""
         # A root-owned file written by no group or other, as the gate lines
         # and gate_con_refusal take it; the fixture never runs it.
@@ -3814,7 +3857,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def test_a_gate_con_binary_out_of_the_gate_lines_shape_is_refused(self):
         # The stack record's gate-con-binary is judged again at the plan
         # (deploy/admin-service.sh's gate_con_refusal), since the file may
-        # have changed since --gate-con: one the suite's own uid owns is
+        # have changed since the install: one the suite's own uid owns is
         # refused before anything is made. Perturbation: drop the judgment,
         # and the plan runs.
         self.install_gate_con()
@@ -6484,6 +6527,7 @@ esac
         # The service's unit is the one with the bin folder put in, so it
         # reads unchanged only where the plan renders the template.
         self.install_units(installed)
+        self.install_connectors()
         shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
         result = self.run_script("update-stack.sh")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
@@ -6624,10 +6668,13 @@ esac
                                              "weaver-admincon": "weaver-admincon:x:991:991::/:/usr/sbin/nologin"})
         units = Path(self.env["WEAVER_UNIT_DIR"])
         self.install_units(self.root / "installed")
+        self.install_connectors()
         result = self.run_script("update-stack.sh", "--install")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         calls = self.calls()
         self.assertIn(["sudo", "systemctl", "try-restart", "weaver-admin.service"], calls)
+        # Connectors that did not change are not restarted either.
+        self.assertFalse([c for c in calls if c[:3] == ["sudo", "systemctl", "try-restart"] and any("weaver-web" in a for a in c)], calls)
         self.assertFalse([c for c in calls if c[:3] == ["sudo", "systemctl", "try-restart"] and "weaver-admin.socket" in c], calls)
         self.assertFalse([c for c in calls if c[:2] == ["sudo", "mv"] and str(units) in " ".join(c)], calls)
 
@@ -7074,10 +7121,14 @@ esac
         self.assertEqual([build[i + 1] for i, word in enumerate(build) if word == "--exclude"],
                          ["weaver-link", "weaver-connectors"])
         self.assertIn("weaver-spu/cuda", build[-1])
+        # They are built by a command of their own, which names no other.
+        own = [c for c in self.calls() if c[:2] == ["cargo", "build"]][1]
+        self.assertEqual(own, ["cargo", "build", "--release", "--locked", "-p", "weaver-connectors"])
         # The eight members, the runner among them, the shell's busybox and
         # applet list (#29), the loop runner's two files, the grant and its
-        # pycache folder, and the admin service's two units.
-        self.assertEqual(result.stdout.count("NEW"), 16)
+        # pycache folder, the admin service's two units, and the connectors'
+        # two programs and three units.
+        self.assertEqual(result.stdout.count("NEW"), 21)
         for shell_file in ("busybox ", "busybox.applets "):
             self.assertIn("  " + shell_file, result.stdout)
         self.assertIn("plan only. rerun with --install", result.stdout)
@@ -7085,7 +7136,7 @@ esac
         # The lock's id of the engine's package, for the build's messages
         # (the library step).
         cargo_actions = [c[1] for c in self.calls() if c[0] == "cargo"]
-        self.assertEqual(cargo_actions, ["metadata", "test", "build", "pkgid"])
+        self.assertEqual(cargo_actions, ["metadata", "test", "build", "build", "pkgid"])
 
     def test_stack_test_step_selects_no_package_that_left(self):
         # #33: weaver-analysis left the workspace and cargo refuses a package
@@ -7200,6 +7251,7 @@ esac
         # has no unit of the old layout and the plan goes on. Perturbation: drop
         # the sd_booted mark's check, and the failed look refuses the run.
         (self.root / "run" / "systemd" / "system").rmdir()
+        self.env["WEAVER_SYSTEMD_RUN"] = str(self.root / "run" / "systemd" / "system")
         self.env["UNITS_FAIL"] = "1"
         result = self.run_script("update-stack.sh")
         self.assertEqual(result.returncode, 0, result.stderr)
@@ -7501,6 +7553,8 @@ esac
             elif name in ADMIN_UNITS:
                 self.assertIn("the weaver-admin service's units", line)
                 self.assertIn(name, line)
+            elif name in CONNECTOR_UNITS:
+                self.assertRegex(line, r"the connectors \([^)]*, and their units\)")
             elif name.startswith("weaver-loop/") or name == "weaver-loop-pycache":
                 self.assertIn("the loop runner", line)
                 self.assertIn("pycache" if name == "weaver-loop-pycache" else name.removeprefix("weaver-loop/"), line)
@@ -7508,7 +7562,7 @@ esac
                 self.assertIn(name, named)
         bootstrap = (self.repo / "deploy" / "bootstrap-stack.sh").read_text()
         planned, = [l for l in bootstrap.splitlines() if l.lstrip().startswith('plan "will install')]
-        for variable in ("$MEMBERS", "$SHELL_FILES", "$LOOP_FILES", "$ADMIN_UNITS", "$LIB_GLOBS"):
+        for variable in ("$MEMBERS", "$SHELL_FILES", "$LOOP_FILES", "$ADMIN_UNITS", "$LIB_GLOBS", "$CONNECTOR_PROGRAMS"):
             self.assertIn(variable, planned)
         self.assertIn('SHELL_FILES="busybox busybox.applets"', bootstrap)
         redeploy = re.sub(r"\s+", " ", (DEPLOY / "REDEPLOY.md").read_text())
@@ -7625,14 +7679,14 @@ esac
                     self.assertIn("  admin: weaver-admin: the cause", ran.stderr)
 
     def test_gate_con_refusal_judges_the_binary_as_the_gate_lines_do(self):
-        """**--gate-con names a file root's alone** (weaver-admin-Spec
+        """**The stack record's gate-con is a file root's alone** (weaver-admin-Spec
         section 4, deploy/admin-service.sh's gate_con_refusal): a relative
         path, a link, a path naming no regular file, and a file the suite's
         own uid owns are refused, each by its reason; a root-owned file
         written by no group or other is taken, and so is a path outside
         printable ASCII or ending in a space, which the tuple's reader or the
-        trimming readers would read as another (#705's review). Both stack
-        scripts refuse with it before anything else. Perturbation: drop any
+        trimming readers would read as another (#705's review).
+        create-agent.sh refuses with it. Perturbation: drop any
         check, and its case is taken."""
         root_owned = next(p for p in ("/usr/bin/env", "/bin/sh") if os.stat(p).st_uid == 0
                           and os.stat(p).st_mode & 0o022 == 0 and not os.path.islink(p))
@@ -7690,36 +7744,66 @@ esac
                     self.assertEqual(ran.stdout, "")
                 else:
                     self.assertIn(f"{parent} above {root_owned} is not root's alone", ran.stdout)
-        for script in ("bootstrap-stack.sh", "update-stack.sh"):
-            text = (DEPLOY / script).read_text()
-            self.assertIn('refusal=$(gate_con_refusal "$GATE_CON")', text, script)
-            self.assertLess(text.index('refusal=$(gate_con_refusal "$GATE_CON")'), text.index('say "plan"'), script)
-        result = self.bootstrap("--gate-con", "relative/gate-con")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("--gate-con takes an absolute path", result.stderr)
-        # **An empty --gate-con is refused, never read as no option**
-        # (#705's review): each script tracks that the option was given.
-        # Perturbation: guard the refusal on the value again, and the empty
-        # one passes.
-        result = self.bootstrap("--gate-con", "")
-        self.assertNotEqual(result.returncode, 0)
-        self.assertIn("--gate-con takes an absolute path of one line: ''", result.stderr)
-        for script in ("bootstrap-stack.sh", "update-stack.sh"):
-            text = (DEPLOY / script).read_text()
-            self.assertIn('if [ "$GATE_CON_GIVEN" = 1 ]; then\n  refusal=$(gate_con_refusal "$GATE_CON")', text, script)
-            self.assertIn("GATE_CON=$2; GATE_CON_GIVEN=1; shift 2 ;;", text, script)
 
-    def test_bootstrap_writes_gate_cons_key_and_hands_it_to_the_tuple(self):
-        """**bootstrap-stack.sh writes gate-con-binary from --gate-con** and
-        hands the record's value to the install tuple, after the stack's
-        other keys (weaver-admin-Spec section 4). Perturbation: drop the
-        write or the tuple's argument, and the order fails."""
+    def test_no_script_takes_a_connector_from_elsewhere(self):
+        """**The two connectors have one origin**, the commit the stack is
+        built from, and no script takes an option that names another copy (the
+        planning seat's answer of 2026-12-29). Perturbation: keep `--gate-con`
+        in any of the three, and it is taken."""
+        for script, args in (("bootstrap-stack.sh", ()), ("update-stack.sh", ()), ("install-carry.sh", ("set", "0" * 64))):
+            with self.subTest(script=script):
+                result = self.run_script(script, *args, "--gate-con", "/usr/bin/env")
+                self.assertNotEqual(result.returncode, 0)
+                self.assertIn("unknown argument", result.stderr)
+                self.assertNotIn("--gate-con", (DEPLOY / script).read_text())
+
+    def test_bootstrap_lays_the_connectors_and_records_them(self):
+        """**bootstrap-stack.sh judges what stands at the plan**, before its
+        first sudo, writes the record's two keys, then lays the programs, so a
+        run that ends part way leaves no file that decommission.sh does not
+        know, and lays the units last. Perturbation: judge after the
+        credential, drop a key, or lay before the record, and the order
+        fails."""
         text = (DEPLOY / "bootstrap-stack.sh").read_text()
-        write = '[ -z "$GATE_CON" ] || w gate-con-binary "$GATE_CON"'
-        self.assertIn(write, text)
-        self.assertLess(text.index("w agent-directory"), text.index(write))
-        self.assertLess(text.index(write), text.index('GATE_CON_RECORDED=$(cat -- "$STACK/gate-con-binary")'))
-        self.assertIn('"$LOOP_DIR" "$GATE_CON_RECORDED")', text)
+        at = [text.index(s) for s in (
+            'connector_judge "$CONNECTOR_FILES" "" || die "$CONNECTOR_WHY"', "sudo -n true 2>/dev/null",
+            "w agent-directory", 'w gate-con-binary "$CONNECTOR_BIN/gate-con"',
+            'sudo tee "$STACK/$CONNECTOR_RECORD"', 'lay_connectors "$BUILT" "$REPO/deploy/units" "$p" || die',
+            'connectors_stand "$CONNECTOR_FILES" "$CONNECTOR_BIN"',
+            "# The connectors' units, laid and neither enabled nor started", "enable_admin_service $ADMIN_UNITS",
+            '"$LOOP_DIR" "$CONNECTOR_BIN")')]
+        self.assertEqual(at, sorted(at))
+
+    def test_the_connectors_units_came_byte_for_byte_and_are_filled_in(self):
+        """**The three templates are Weaver Web's files** at the commit the
+        connectors came from, by git's own name for their bytes, and the
+        rendered ones hold no parameter. Perturbation: change a byte of a
+        template, or fill one parameter less, and this fails."""
+        blobs = {"weaver-web-admin-con@.service": "5a239aefafab775df9b77013543ff34ec2ce6405",
+                 "weaver-web-gate-con@.service": "f7c94c66522ef1a04eaf52eebead691a5debafe8",
+                 "weaver-web-gate-con@.path": "e997a59eed4419417933014897242a1e359ed662"}
+        self.assertEqual(sorted(blobs), sorted(CONNECTOR_UNITS))
+        wanted = self.connectors()
+        for unit, blob in blobs.items():
+            with self.subTest(unit=unit):
+                body = (DEPLOY / "units" / f"{unit}.in").read_bytes()
+                self.assertEqual(hashlib.sha1(b"blob %d\0" % len(body) + body).hexdigest(), blob)
+                ran = subprocess.run(["bash", "-c", 'source "$1/admin-service.sh"; source "$1/connectors.sh"; '
+                                      'render_connector_unit "$1/units" "$2"', "x", str(DEPLOY), unit],
+                                     env={k: v for k, v in self.env.items() if k != "BASH_ENV"},
+                                     capture_output=True, timeout=60)
+                self.assertEqual(ran.returncode, 0, ran.stderr)
+                self.assertEqual(ran.stdout, wanted[Path(self.env["WEAVER_UNIT_DIR"]) / unit])
+                live = [l for l in ran.stdout.decode().splitlines() if not l.startswith("#")]
+                self.assertEqual([l for l in live if re.search("@[A-Z_]+@", l)], [])
+        odd = self.root / "odd-units"
+        odd.mkdir()
+        (odd / "weaver-web-gate-con@.path.in").write_text("# @OF_A_COMMENT@\n[Path]\nPathExists=@NEW_ONE@/x\n")
+        ran = subprocess.run(["bash", "-c", 'source "$1/admin-service.sh"; source "$1/connectors.sh"; '
+                              'render_connector_unit "$2" weaver-web-gate-con@.path', "x", str(DEPLOY), str(odd)],
+                             text=True, capture_output=True, timeout=60)
+        self.assertEqual((ran.returncode, ran.stdout), (1, ""), ran.stderr)
+        self.assertIn("holds a parameter that deploy/connectors.sh does not fill", ran.stderr)
 
     def test_bootstrap_writes_the_models_root_from_its_option(self):
         """**bootstrap-stack.sh writes models-root from --models-root**,
@@ -7779,7 +7863,8 @@ esac
         lines = text.splitlines()
         step = "\n".join(lines[lines.index('say "stack record"'):
                                 lines.index('sudo install -d -o root -g root -m 0755 "$ADMIN_BASE"')])
-        stand_in = ('set -euo pipefail\nsay() { :; }\nplan() { :; }\n'
+        # The step lays the connectors too, which has tests of its own: none here.
+        stand_in = ('set -euo pipefail\nsay() { :; }\nplan() { :; }\nCONNECTOR_LAY=()\nconnectors_stand() { :; }\nconnectors_adopted_said() { :; }\n'
                     'sudo() { if [ "$1" = install ]; then shift; local a=(); while [ $# -gt 0 ]; do '
                     'case $1 in -o|-g) shift 2 ;; *) a+=("$1"); shift ;; esac; done; install "${a[@]}"; '
                     'else "$@"; fi; }\n')
@@ -7788,11 +7873,16 @@ esac
                 stack = self.root / f"stack-step-{bool(models_root)}"
                 ran = subprocess.run(["bash", "-c", stand_in + step],
                                      env={**self.env, "STACK": str(stack), "PREFIX": "/opt/weaver",
-                                          "AGENT_DIR": "/var/lib/weaver-agent", "GATE_CON": "",
+                                          "AGENT_DIR": "/var/lib/weaver-agent",
+                                          "CONNECTOR_BIN": "/opt/weaver-web/bin", "CONNECTOR_RECORD": "connectors",
+                                          "ADMIN_UNIT_DIR": "/etc/systemd/system", "CONNECTOR_FILES": "aa /x\nbb /y",
                                           "MODELS_ROOT": models_root},
                                      text=True, capture_output=True, timeout=60)
                 self.assertEqual(ran.returncode, 0, ran.stderr)
                 self.assertEqual((stack / "agent-directory").read_text(), "/var/lib/weaver-agent\n")
+                self.assertEqual((stack / "gate-con-binary").read_text(), "/opt/weaver-web/bin/gate-con\n")
+                self.assertEqual((stack / "connectors").read_text(), "aa /x\nbb /y\n")
+                self.assertEqual((stack / "connectors").stat().st_mode & 0o777, 0o644)
                 # The runner's two keys (weaver-admin-Spec section 9), each of
                 # the shape admin's inventory compares, under the prefix.
                 self.assertEqual((stack / "runner-binary").read_text(), "/opt/weaver/bin/weaver-runner\n")
@@ -7806,7 +7896,7 @@ esac
                 else:
                     self.assertFalse((stack / "models-root").exists())
 
-    def test_a_rollback_puts_back_the_gate_con_key_its_run_wrote(self):
+    def test_a_rollback_puts_back_the_connectors_keys_its_run_wrote(self):
         """**A rolled-back run leaves the stack record's gate-con-binary as
         it found it**: restore() writes back the value it replaced, removes
         one it added, and leaves a key it did not write. Perturbation: drop
@@ -7826,12 +7916,13 @@ esac
                                       (0, "", "/new/gate-con\n")):
             with self.subTest(written=written, prior=prior):
                 (stack / "gate-con-binary").write_text("/new/gate-con\n")
-                ran = subprocess.run(["bash", "-c", f"GATE_KEY_WRITTEN={written}\nGATE_KEY_PRIOR={shlex.quote(prior)}\n"
+                ran = subprocess.run(["bash", "-c", "declare -A CONNECTOR_KEY_PRIOR=([gate-con-binary]=" + shlex.quote(prior) + ")\n"
+                                      + "CONNECTOR_KEYS_WRITTEN=(" + "gate-con-binary" * written + ")\n"
                                       + program], env=env, text=True, capture_output=True, timeout=60)
                 key = stack / "gate-con-binary"
                 self.assertEqual(key.read_text() if key.exists() else None, after, ran.stderr)
         # A run that wrote only the key still restores (the exit trap's guard).
-        self.assertIn('|| [ "$GATE_KEY_WRITTEN" -eq 1 ] || [ ${#LOOPS_MOVED[@]} -gt 0 ]; }; then', text)
+        self.assertIn('|| [ ${#CONNECTOR_KEYS_WRITTEN[@]} -gt 0 ] || [ ${#LOOPS_MOVED[@]} -gt 0 ]; }; then', text)
 
     def test_a_rollback_removes_the_shell_key_its_run_wrote(self):
         """**A rolled-back run leaves no stack record naming a busybox the
@@ -8606,13 +8697,14 @@ esac
         installed.joinpath("busybox.applets").write_text("ls\ncat\n")
         self.install_loop(installed)
         self.install_units(installed)
+        self.install_connectors()
         shutil.rmtree(self.root / 'target with "quotes"')
         self.env["ENGINE_BUILD"] = "a"
         result = self.run_script("update-stack.sh")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(f"  {'libllama.so.0.0.1':<22} unchanged\n", result.stdout)
         self.assertNotIn("(library links)", result.stdout)
-        self.assertIn("every deployed binary, engine library, loop runner file and unit already matches the build", result.stdout)
+        self.assertIn("every deployed binary, engine library, loop runner file, connector and unit already matches the build", result.stdout)
         self.assertIn("the box is current at", result.stdout)
 
     def test_a_build_path_holding_a_backslash_plans_by_the_bare_digest(self):
@@ -8639,12 +8731,13 @@ esac
         (self.stack / "library-path").write_text(str(odd) + "\n")
         self.install_loop(installed)
         self.install_units(installed)
+        self.install_connectors()
         self.env.update(ENGINE_BUILD="a", CARGO_TARGET_DIR=str(self.root / "target with \\ backslash"))
         result = self.run_script("update-stack.sh")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
         self.assertIn(f"  {'worker':<22} unchanged\n", result.stdout)
         self.assertIn(f"  {'libllama.so.0.0.1':<22} unchanged\n", result.stdout)
-        self.assertIn("every deployed binary, engine library, loop runner file and unit already matches the build", result.stdout)
+        self.assertIn("every deployed binary, engine library, loop runner file, connector and unit already matches the build", result.stdout)
 
     def test_the_plan_refuses_where_the_library_step_cannot_be_named(self):
         """**What cannot be named refuses before anything is planned**: a
@@ -8928,8 +9021,9 @@ esac
                 result = self.run_script("update-stack.sh")
                 self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
                 self.assertIn(f"ccbin         {judged}\n", result.stdout)
-                build = [c for c in self.calls() if c[:2] == ["cargo", "build"]]
-                self.assertEqual(len(build), 1, self.calls())
+                # The agent's build, then the connectors' own.
+                builds = [c for c in self.calls() if c[:2] == ["cargo", "build"]]
+                self.assertEqual([c[4] for c in builds], ["--workspace", "-p"], self.calls())
 
     def test_an_unset_cuda_directory_is_the_toolkits_own_or_the_plan_refuses(self):
         """**An unset CUDA_LIB_DIR is the library directory of the toolkit the
@@ -9105,8 +9199,13 @@ esac
         # The service's unit templates, in their own directory, as the
         # repository holds them.
         self.assertEqual(sorted(p.name for p in (carried / "units").iterdir()),
-                         sorted(f"{unit}.in" for unit in ADMIN_UNITS))
-        for unit in ADMIN_UNITS:
+                         sorted(f"{unit}.in" for unit in ADMIN_UNITS + CONNECTOR_UNITS))
+        # The connectors, programs, in their own directory.
+        self.assertEqual(sorted(p.name for p in (carried / "connectors").iterdir()), sorted(CONNECTORS))
+        for name in CONNECTORS:
+            self.assertEqual((carried / "connectors" / name).read_text(), f"fixture connector {name} a")
+            self.assertEqual(next(r[2] for r in rows if r[3] == f"connectors/{name}"), "0755")
+        for unit in ADMIN_UNITS + CONNECTOR_UNITS:
             self.assertEqual((carried / "units" / f"{unit}.in").read_bytes(),
                              (self.repo / "deploy" / "units" / f"{unit}.in").read_bytes())
             self.assertEqual(next(r[2] for r in rows if r[3] == f"units/{unit}.in"), "0644")
@@ -9121,9 +9220,9 @@ esac
             self.assertEqual(next(r[2] for r in rows if r[3] == f"loop/{name}"), "0644")
         tuple_lines = (carried / "build-tuple").read_text().splitlines()
         keys = [line.split(" = ", 1)[0] for line in tuple_lines]
-        # No gate-con line: gate-con is Weaver Web's, installed on the run
-        # box and never carried, so the build's half names none.
-        expected = [k for k in self.TUPLE_KEYS if not k.startswith("runtime.") and k not in ("loop.grant", "gate-con")]
+        # No line of the connectors: each names where the program stands,
+        # which the run box's install writes.
+        expected = [k for k in self.TUPLE_KEYS if not k.startswith("runtime.") and k not in ("loop.grant", *CONNECTORS)]
         expected.insert(expected.index("ccbin") + 1, "build-os")
         at = expected.index("cccl")
         expected[at:at] = ["build-runtime.cudart", "build-runtime.cublas", "build-runtime.cublaslt",
@@ -9615,7 +9714,7 @@ esac
         self.assertIn(f"installed carry set {sha[:12]} at {self.CARRY_COMMIT}", result.stdout)
         for row in (carried / "MANIFEST").read_text().splitlines()[2:]:
             kind, value, mode, path = row.split("\t")
-            if path == "build-tuple" or path.startswith(("units/", "selinux/")):
+            if path == "build-tuple" or path.startswith(("units/", "selinux/", "connectors/")):
                 continue
             placed = self.run_prefix / ("lib/weaver-" + path if path.startswith("loop/") else path)
             if kind == "link":
@@ -9641,10 +9740,12 @@ esac
         cudart = (self.run_prefix / "lib" / "libcudart.so.99.1.2")
         self.assertEqual(tail, [
             f"loop.grant = {hashlib.sha256((folder / 'grant').read_bytes()).hexdigest()}",
+            *[f"{at.name} = {hashlib.sha256(body).hexdigest()} {at}"
+              for at, body in self.connectors().items() if at.name in CONNECTORS],
             f"runtime.cudart = {hashlib.sha256(cudart.read_bytes()).hexdigest()} {cudart}",
             *[line for line in tail if line.startswith(("runtime.cublas ", "runtime.cublaslt ", "runtime.curand "))],
             f"carry = {sha}"])
-        self.assertEqual(len(tail), 6, tail)
+        self.assertEqual(len(tail), 8, tail)
         install = _agent_tuple().read_install_tuple(self.run_stack / "install-tuple")
         self.assertEqual(install["facts"]["carry"], sha)
         self.assertEqual(sorted(install["loop"]), sorted(["runner.py", "weaver_board.py", "grant"]))
@@ -9686,90 +9787,91 @@ esac
         self.assertIn(f"write {self.run_stack}/models-root = /srv/weaver-models  (--models-root)", result.stdout)
         self.assertEqual((self.run_stack / "models-root").read_text(), "/srv/weaver-models\n")
 
-    def test_install_carry_names_gate_con_as_bootstrap_does(self):
-        """**A carried box gets gate-con where --gate-con names it** (weaver-
-        admin-Spec section 4): install-carry.sh judges the path by
-        bootstrap-stack.sh's one check, gate_con_refusal, before anything
-        else, refusing an empty or relative one with no sudo and nothing
-        placed; the plan names the key; the install writes `gate-con-binary`
-        into the record with the other keys and the run box's tuple a
-        `gate-con` line after `loop.grant`, which the tuple's reader takes.
-        The carried build half names none. **Without the option the record
-        is the same, byte for byte**, less the key and the line.
-        **The line is the path as given**, a backslash and a `\\t` in it
-        included, never read as escapes. Perturbations: drop the check, the
-        key, the line, write the line without the option, or hand awk the
-        line by `-v`, and a case fails."""
+    def test_install_carry_lays_the_connectors_and_writes_them_down(self):
+        """**A carried box gets the set's two connectors and their units**
+        (deploy/connectors.sh): the plan names each and lays none, and the
+        install lays all five, the programs 0755 and the units 0644, enables
+        none, names gate-con in the record for create-agent.sh and all five by
+        digest. Perturbations: place `connectors/` under the prefix, skip the
+        units, or leave the record's file out, and a line fails."""
         carried, sha = self.carried()
-        self.assertNotIn("gate-con", (carried / "build-tuple").read_text())
-        root_owned = self.a_gate_con_the_guard_takes()
-        for value, said in (("", "--gate-con takes an absolute path of one line: ''"),
-                            ("relative/gate-con", "--gate-con takes an absolute path")):
-            with self.subTest(gate_con=value):
-                self.log.unlink(missing_ok=True)
-                result = self.install_carry(carried, sha, "--install", "--gate-con", value)
-                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-                self.assertIn(said, result.stderr)
-                self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
-                self.assertFalse(self.run_prefix.exists())
-        result = self.install_carry(carried, sha, "--gate-con", root_owned)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn(f"write {self.run_stack}/gate-con-binary = {root_owned}  (--gate-con)", result.stdout)
+        self.log.unlink(missing_ok=True)
         result = self.install_carry(carried, sha)
-        self.assertIn("no gate-con-binary written: no --gate-con", result.stdout)
-
-        def record():
-            return {p.name: p.read_bytes() for p in self.run_stack.iterdir()}
-
-        def take_down():
-            for made in ("run-prefix", "run-stack", "run-admin", "run-agents"):
-                shutil.rmtree(self.root / made, ignore_errors=True)
-
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        for path, body in self.connectors().items():
+            self.assertIn(f"lay {path} (root:root)  {hashlib.sha256(body).hexdigest()[:12]}\n", result.stdout)
+            self.assertFalse(path.exists(), path)
         result = self.install_carry(carried, sha, "--install")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        without = record()
-        self.assertNotIn("gate-con-binary", without)
-        self.assertNotIn(b"gate-con", without["install-tuple"])
-        take_down()
-        result = self.install_carry(carried, sha, "--install", "--gate-con", root_owned)
-        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        named = record()
-        self.assertEqual(named.pop("gate-con-binary"), f"{root_owned}\n".encode())
-        with open(root_owned, "rb") as handle:
-            line = f"gate-con = {hashlib.sha256(handle.read()).hexdigest()} {root_owned}\n".encode()
-        grant = [l for l in named["install-tuple"].splitlines(keepends=True) if l.startswith(b"loop.grant = ")]
-        self.assertEqual(len(grant), 1)
-        self.assertEqual(named["install-tuple"], without["install-tuple"].replace(grant[0], grant[0] + line))
-        named["install-tuple"] = without["install-tuple"]
-        self.assertEqual(named, without, "the record is the same but for the key and the line")
-        install = _agent_tuple().read_install_tuple(self.run_stack / "install-tuple")
-        self.assertEqual(install["facts"]["gate-con"], line.decode().split(" = ", 1)[1].rstrip("\n"))
-        take_down()
-        # The line's step alone, as the script runs it, for a path holding a
-        # backslash and `\t`, which the guard's printable ASCII admits.
-        text = (carried / "deploy" / "install-carry.sh").read_text()
-        start = text.index('if [ -n "$GATE_CON" ]; then\n  n=$(sha256sum')
-        step = text[start:text.index("\nfi\n", start) + 4]
-        odd = self.root / "web\\eb" / "g\\tc"
-        odd.parent.mkdir()
-        odd.write_bytes(b"fixture gate-con")
-        program = ('set -euo pipefail\ndie() { printf "REFUSED: %s\\n" "$*" >&2; exit 1; }\n'
-                   'TUPLE=$(printf "a = 1\\nloop.grant = 2\\nb = 3")\n' + step + 'printf "%s\\n" "$TUPLE"\n')
-        ran = subprocess.run(["bash", "-c", program], env={**self.env, "GATE_CON": str(odd)},
-                             text=True, capture_output=True, timeout=60)
-        self.assertEqual(ran.returncode, 0, ran.stderr)
-        self.assertEqual(ran.stdout, f"a = 1\nloop.grant = 2\ngate-con = {hashlib.sha256(b'fixture gate-con').hexdigest()} "
-                                     f"{odd}\nb = 3\n")
+        for path, body in self.connectors().items():
+            self.assertEqual(path.read_bytes(), body, path)
+            self.assertEqual(path.stat().st_mode & 0o7777, 0o755 if path.name in CONNECTORS else 0o644, path)
+        self.assertFalse((self.run_prefix / "connectors").exists())
+        self.assertEqual((self.run_stack / "gate-con-binary").read_text(),
+                         self.env["WEAVER_CONNECTOR_BIN"] + "/gate-con\n")
+        self.assertEqual((self.run_stack / "connectors").read_text(), self.connector_record())
+        self.assertEqual([c for c in self.calls() if "enable" in c and any("weaver-web" in a for a in c)], [])
 
-    def a_gate_con_the_guard_takes(self):
-        """A root-owned file gate_con_refusal takes, as the guard itself
-        judges it, or the test is skipped saying none stands."""
-        for path in ("/usr/bin/env", "/bin/sh", "/usr/bin/true"):
-            ran = subprocess.run(["bash", "-c", f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}; "
-                                  f"gate_con_refusal {shlex.quote(path)}"], text=True, capture_output=True, timeout=60)
-            if ran.returncode == 0 and ran.stdout == "":
-                return path
-        self.skipTest("no root-owned file here that gate_con_refusal takes")
+    def test_install_carry_refuses_another_installs_connectors(self):
+        """**A connector or a unit that another install laid refuses before
+        anything is changed**, naming each and what to do, in the plan and
+        with --install, and with no sudo. The very same two programs are left
+        as they are, and one of them alone is refused, since it is half of
+        another's (the planning seat's answer of 2026-12-29). Perturbations:
+        drop the judgment and the other file is replaced; take one alone and
+        its case installs."""
+        carried, sha = self.carried()
+        paths = {p.name: p for p in self.connectors()}
+        folder = Path(self.env["WEAVER_CONNECTOR_BIN"])
+
+        def refused(*named, why):
+            for args in ((), ("--install",)):
+                self.log.unlink(missing_ok=True)
+                before = {p: p.read_bytes() for p in paths.values() if p.exists()}
+                result = self.install_carry(carried, sha, *args)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                listed = " ".join(str(paths[n]) for n in named)
+                self.assertIn(f"another install laid {listed}, which this stack brings itself, and {why}. "
+                              "Nothing was changed.", result.stderr)
+                self.assertIn(f"remove it with: sudo rm -- {listed}, and run this again", result.stderr)
+                self.assertFalse([c for c in self.calls() if c[0] == "sudo"], self.calls())
+                self.assertFalse(self.run_prefix.exists())
+                self.assertEqual({p: p.read_bytes() for p in paths.values() if p.exists()}, before)
+
+        folder.mkdir(parents=True)
+        paths["gate-con"].write_text("another")
+        paths["admin-con"].write_text("another")
+        refused("gate-con", "admin-con", why="it is not the same")
+        paths["gate-con"].write_bytes(self.connectors()[paths["gate-con"]])
+        paths["gate-con"].chmod(0o755)
+        refused("admin-con", why="it is not the same")
+        paths["admin-con"].unlink()
+        refused("gate-con", why="the other of the two programs does not stand beside it")
+        paths["admin-con"].symlink_to(paths["gate-con"])
+        refused("admin-con", why="it is not the same")
+        paths["admin-con"].unlink()
+        paths["admin-con"].write_bytes(self.connectors()[paths["admin-con"]])
+        for mode in (0o775, 0o700):
+            paths["admin-con"].chmod(mode)
+            refused("admin-con", why="it is not the same")
+        paths["admin-con"].chmod(0o755)
+        unit = paths["weaver-web-gate-con@.path"]
+        unit.parent.mkdir(exist_ok=True)
+        unit.write_text("[Path]\n")
+        refused("weaver-web-gate-con@.path", why="it is not the same")
+        unit.unlink()
+        stood = {n: paths[n].stat().st_ino for n in CONNECTORS}
+        result = self.install_carry(carried, sha, "--install")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"{paths['gate-con']} stands already and is the same: left as it is", result.stdout)
+        # Said once, where the record is written, so no one learns it at the
+        # take-down. Perturbation: drop the line from the install.
+        line = ("these stood already, and are the stack's from now on, so a take-down removes them: "
+                f"{paths['gate-con']} {paths['admin-con']}\n")
+        self.assertEqual(result.stdout.count(line), 1, result.stdout)
+        self.assertLess(result.stdout.index("== stack record"), result.stdout.index(line))
+        self.assertEqual({n: paths[n].stat().st_ino for n in CONNECTORS}, stood)
+        self.assertEqual((self.run_stack / "connectors").read_text(), self.connector_record())
 
     def test_install_carry_lays_the_admin_units_from_roots_copy_once_the_record_stands(self):
         """**A carried box gets the weaver-admin service's units**
@@ -9992,18 +10094,28 @@ esac
         the record fails (here the install tuple's, after the keys), the
         record being filled, the placed stack, root's copy and each
         directory the run made are removed, so a rerun is a first install
-        again, `gate-con-binary` with the rest. Perturbations: write the
-        record in place and its keys stay behind; leave the made directories
-        and the prefix stays."""
+        again, the connectors among them, and two that stood already stay.
+        Perturbations: write the record in place and its keys stay behind;
+        leave the made directories and the prefix stays; leave the connectors
+        out of the undo, or take one that stood, and its line fails."""
         carried, sha = self.carried()
-        root_owned = self.a_gate_con_the_guard_takes()
-        result = self.install_carry(carried, sha, "--install", "--gate-con", root_owned, TEE_FAIL="install-tuple")
+        folder = Path(self.env["WEAVER_CONNECTOR_BIN"])
+        result = self.install_carry(carried, sha, "--install", TEE_FAIL="install-tuple")
         self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
         self.assertIn("worker-binary = ", result.stdout)
-        self.assertIn(f"gate-con-binary = {root_owned}", result.stdout)
+        self.assertIn(f"gate-con-binary = {folder / 'gate-con'}", result.stdout)
+        self.assertFalse(folder.parent.exists())
         self.assertFalse(self.run_stack.exists())
         self.assertEqual([p.name for p in self.root.iterdir() if p.name.startswith(".stack-")], [])
         self.assertFalse(self.run_prefix.exists())
+        folder.mkdir(parents=True)
+        for path, body in self.connectors().items():
+            if path.name in CONNECTORS:
+                path.write_bytes(body)
+                path.chmod(0o755)
+        result = self.install_carry(carried, sha, "--install", TEE_FAIL="install-tuple")
+        self.assertEqual(result.returncode, 1, result.stdout + result.stderr)
+        self.assertEqual(sorted(p.name for p in folder.iterdir()), sorted(CONNECTORS))
         result = self.install_carry(carried, sha, "--install")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
 
@@ -10180,32 +10292,164 @@ esac
         self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_ADMIN=str(admin), ENGINE_BUILD="b", **env)
         return self.run_script("update-stack.sh", "--install", *args)
 
-    def test_an_update_refuses_an_empty_gate_con(self):
-        """**update-stack.sh refuses an empty --gate-con** (#705's review)
-        before it asks anything, and leaves the stack record's key as it
-        stands. Perturbation: guard the refusal on the value, and the run
-        goes on."""
-        result = self.library_install("--gate-con", "")
+    def test_an_update_lays_the_connectors_and_replaces_its_own(self):
+        """**update-stack.sh lays the connectors where the box holds none,
+        and replaces the ones an install of ours laid**, by the record's
+        digests, keeps the old ones in the backup, restarts the connectors that
+        run, and writes the record and the tuple anew. Perturbations: judge
+        without the record and the second update refuses; drop the restart or a
+        key, and its line fails."""
+        result = self.library_install()
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("are the stack's from now on", result.stdout)
+        # None runs, so no chat is said to be cut.
+        self.assertNotIn("is cut for a moment", result.stdout)
+        for path, body in self.connectors().items():
+            self.assertEqual(path.read_bytes(), body, path)
+        self.assertEqual((self.stack / "connectors").read_text(), self.connector_record())
+        # A record that does not name them, on a box that holds the same files:
+        # they are left, and said to be the stack's from now on.
+        (self.stack / "connectors").unlink()
+        shutil.rmtree(self.root / 'target with "quotes"')
+        result = self.run_script("update-stack.sh", "--install")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertEqual(result.stdout.count("are the stack's from now on"), 1, result.stdout)
+        self.assertEqual((self.stack / "connectors").read_text(), self.connector_record())
+        shutil.rmtree(self.root / 'target with "quotes"')
+        self.log.unlink()
+        self.env["CONNECTOR_BUILD"] = "b"
+        result = self.run_script("update-stack.sh", "--install")
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertIn(f"  {'gate-con':<22} CHANGED\n", result.stdout)
+        self.assertIn(f"  {'weaver-web-gate-con@.path':<22} unchanged\n", result.stdout)
+        for path, body in self.connectors("b").items():
+            self.assertEqual(path.read_bytes(), body, path)
+        self.assertEqual((self.stack / "connectors").read_text(), self.connector_record("b"))
+        self.assertEqual((self.stack / "gate-con-binary").read_text(), self.env["WEAVER_CONNECTOR_BIN"] + "/gate-con\n")
+        kept = [p.read_text() for p in self.root.glob("backup-*/connectors/*")]
+        self.assertEqual(sorted(kept), ["fixture connector admin-con a", "fixture connector gate-con a"])
+        self.assertIn(["sudo", "systemctl", "try-restart", "weaver-web-gate-con@*.service",
+                       "weaver-web-admin-con@*.service"], self.calls())
+        facts = dict(line.split(" = ", 1) for line in (self.stack / "install-tuple").read_text().splitlines())
+        for path, body in self.connectors("b").items():
+            if path.name in CONNECTORS:
+                self.assertEqual(facts[path.name], f"{hashlib.sha256(body).hexdigest()} {path}")
+
+    def test_an_update_refuses_a_connector_that_was_changed_since(self):
+        """**A connector that no longer has the record's digest is another's**:
+        the update refuses at its plan, before any sudo, and leaves it.
+        Perturbation: take every file at the name for ours, and it is
+        replaced."""
+        self.install_connectors()
+        path = Path(self.env["WEAVER_CONNECTOR_BIN"]) / "admin-con"
+        path.write_text("another")
+        result = self.library_install()
         self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertIn("--gate-con takes an absolute path of one line: ''", result.stderr)
-        self.assertFalse((self.stack / "gate-con-binary").exists())
+        self.assertIn(f"another install laid {path}, which this stack brings itself, and it is not the same", result.stderr)
+        self.assertEqual(path.read_text(), "another")
         self.assertFalse([c for c in self.calls() if c[:1] == ["sudo"]], self.calls())
 
-    def test_an_update_writes_gate_cons_key_and_the_tuple_records_it(self):
-        """**update-stack.sh --gate-con writes gate-con-binary** and the
-        install tuple records the file it names by digest and path (weaver-
-        admin-Spec section 4); a later run without it leaves the key as it
-        stands. Perturbation: drop the write, and the key is absent."""
-        root_owned = next(p for p in ("/usr/bin/env", "/bin/sh") if os.stat(p).st_uid == 0
-                          and os.stat(p).st_mode & 0o022 == 0 and not os.path.islink(p))
-        result = self.library_install("--gate-con", root_owned)
+    def test_an_update_refuses_a_connectors_folder_another_could_write(self):
+        """**The connectors' folder and the units' are judged at the plan**
+        (connector_judge), as admin judges what root trusts: one that a group
+        or others can write is refused before any sudo, sticky or not, and so
+        is an open folder above a connectors' folder that does not stand yet.
+        Perturbation: judge the files alone, and each case installs."""
+        folder, units = Path(self.env["WEAVER_CONNECTOR_BIN"]), Path(self.env["WEAVER_UNIT_DIR"])
+        units.mkdir(parents=True, exist_ok=True)
+        folder.mkdir(parents=True)
+        for place, mode, named in ((folder, 0o775, folder), (folder, 0o1777, folder), (units, 0o1777, units),
+                                   (folder.parent, 0o777, folder), (folder.parent, 0o1777, folder)):
+            with self.subTest(place=place, mode=oct(mode)):
+                # An open folder above, first with the folder standing closed in
+                # it, then with none.
+                if place == folder.parent and mode == 0o1777:
+                    folder.rmdir()
+                self.log.unlink(missing_ok=True)
+                place.chmod(mode)
+                result = self.run_script("update-stack.sh", "--install")
+                place.chmod(0o755)
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn(f"the connectors go in {named}, and ", result.stderr)
+                self.assertFalse([c for c in self.calls() if c[:1] == ["sudo"]], self.calls())
+                shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+
+    def test_an_update_rolls_back_where_a_connector_does_not_stay_up(self):
+        """**A connector that ran must run after its restart** (admin_settled):
+        one that exits at once, or that systemd restarts in the settle, rolls
+        the update back, naming it, and the old files stand again.
+        Perturbation: take try-restart's own answer alone, and the update
+        reports success."""
+        unit = "weaver-web-gate-con@a.service"
+        self.install_connectors()
+        result = self.library_install(CONNECTOR_BUILD="b", UNITS=f"{unit} loaded active running x\n")
         self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
-        self.assertEqual((self.stack / "gate-con-binary").read_text(), root_owned + "\n")
-        self.assertIn(f"  gate-con-binary = {root_owned}  (--gate-con)", result.stdout)
-        facts = dict(line.split(" = ", 1) for line in (self.stack / "install-tuple").read_text().splitlines())
-        with open(root_owned, "rb") as handle:
-            digest = hashlib.sha256(handle.read()).hexdigest()
-        self.assertEqual(facts["gate-con"], f"{digest} {root_owned}")
+        # Said at the plan, before anything moves.
+        line = f"--install restarts the connectors that run, so the chat of a running agent is cut for a moment: {unit}\n"
+        self.assertEqual(result.stdout.count(line), 1, result.stdout)
+        self.assertLess(result.stdout.index(line), result.stdout.index("== install\n"))
+        self.assertNotIn("are the stack's from now on", result.stdout)
+        for how in ({"UNIT_STATE": f"{unit}=failed"}, {"RESTARTS_GROW": unit}):
+            with self.subTest(how=how):
+                shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+                self.install_connectors()
+                self.env = {k: v for k, v in self.env.items() if k not in ("UNIT_STATE", "RESTARTS_GROW")} | how
+                result = self.run_script("update-stack.sh", "--install")
+                self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+                self.assertIn("one of them does not stay up", result.stderr)
+                self.assertIn(unit, result.stderr)
+                for path, body in self.connectors().items():
+                    self.assertEqual(path.read_bytes(), body, path)
+
+    def test_an_update_that_fails_puts_the_connectors_back(self):
+        """**A rolled-back update leaves the connectors as they stood**: those
+        the box held are put back, those it did not hold go, and so do the
+        record's keys. Perturbation: drop either branch of the restore, and its
+        case fails."""
+        result = self.library_install(TEE_FAIL="connectors")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        self.assertNotIn("RESTORE INCOMPLETE", result.stderr)
+        self.assertEqual([p for p in self.connectors() if p.exists()], [])
+        self.assertFalse((self.stack / "gate-con-binary").exists())
+        self.install_connectors()
+        shutil.rmtree(self.root / 'target with "quotes"')
+        self.env.update(CONNECTOR_BUILD="b", TEE_FAIL="connectors")
+        result = self.run_script("update-stack.sh", "--install")
+        self.assertNotEqual(result.returncode, 0, result.stdout + result.stderr)
+        for path, body in self.connectors().items():
+            self.assertEqual(path.read_bytes(), body, path)
+        self.assertEqual((self.stack / "connectors").read_text(), self.connector_record())
+
+    def test_the_take_down_names_only_the_connectors_this_stack_laid(self):
+        """**A take-down removes a connector's file only where it still has the
+        digest the stack record holds**, and only one of the five names
+        (deploy/connectors.sh's connectors_recorded, which decommission.sh
+        plans, archives and purges by). Perturbations: take every path the
+        record names, or one whose file changed, and it is listed."""
+        self.install_connectors()
+        other = self.root / "other"
+        other.write_text("x")
+        program = 'source "$1/admin-service.sh"; source "$1/connectors.sh"; connectors_recorded "$2"'
+
+        def listed(record):
+            ran = subprocess.run(["bash", "-c", program, "x", str(DEPLOY), record],
+                                 env={k: v for k, v in self.env.items() if k != "BASH_ENV"},
+                                 text=True, capture_output=True, timeout=60)
+            self.assertEqual(ran.returncode, 0, ran.stderr)
+            return ran.stdout.splitlines()
+
+        record = self.connector_record() + f"{hashlib.sha256(b'x').hexdigest()} {other}\n"
+        paths = [str(p) for p in self.connectors()]
+        self.assertEqual(listed(record), paths)
+        Path(paths[1]).write_text("another")
+        self.assertEqual(listed(record), [paths[0], *paths[2:]])
+        self.assertEqual(listed(""), [])
+        text = (DEPLOY / "decommission.sh").read_text()
+        for use in ('mapfile -t CONNECTOR_PATHS < <(connectors_recorded "$CONNECTOR_RECORDED")',
+                    'archive_path connectors "${CONNECTOR_PATHS[@]}"',
+                    '"${ADMIN_UNITS_TAKEN[@]}" "${CONNECTOR_PATHS[@]}"; do candidate "$p"; done',
+                    "weaver-web-gate-con@* | weaver-web-admin-con@*)"):
+            self.assertIn(use, text)
 
     def test_the_engines_common_library_is_not_installed_and_a_carried_one_goes(self):
         """**The stack carries no libllama-common** (deploy/engine-libraries.sh,
@@ -10681,7 +10925,7 @@ esac
                   "member.weaver-runner",
                   "member.busybox", "member.busybox.applets",
                   "library.libggml.so.0.9.1", "library.libllama.so.0.0.1",
-                  "loop.runner.py", "loop.weaver_board.py", "loop.grant", "gate-con",
+                  "loop.runner.py", "loop.weaver_board.py", "loop.grant", "gate-con", "admin-con",
                   "runtime.cudart", "runtime.cublas", "runtime.cublaslt", "runtime.curand", "cccl", "selinux-policy"]
 
     def test_a_verified_install_prints_and_records_the_install_tuple(self):
@@ -10740,7 +10984,9 @@ esac
         # pacman answers another; pacman is never asked.
         self.assertEqual(facts["cccl"], "3.3.4")
         self.assertFalse([c for c in self.calls() if c[0] == "pacman"], self.calls())
-        self.assertEqual(facts["gate-con"], "unknown", "no gate-con is installed beside the members")
+        for path, body in self.connectors().items():
+            if path.name in CONNECTORS:
+                self.assertEqual(facts[path.name], f"{hashlib.sha256(body).hexdigest()} {path}")
         self.assertFalse([key for key in facts if key in ("driver", "gpus") or key.startswith(("gpu.", "runtime.libcuda"))],
                          "the hardware half is read at each load, never stored")
         # The record reads as the helper takes it, a tuple of this form.
@@ -10791,10 +11037,10 @@ esac
         facts = dict(line.split(" = ", 1) for line in ran.stdout.splitlines())
         self.assertEqual(list(facts), ["commit", "toolchain", "features", "engine", "engine-source", "engine-vendored",
                                        "nvcc", "ccbin", "member.worker", "library.libllama.so.0.0.1", "loop.runner.py",
-                                       "loop.weaver_board.py", "loop.grant", "gate-con",
+                                       "loop.weaver_board.py", "loop.grant", "gate-con", "admin-con",
                                        "runtime.cudart", "runtime.cublas", "runtime.cublaslt", "runtime.curand", "cccl", "selinux-policy"])
         for key in ("ccbin", "toolchain", "engine-source", "engine-vendored", "member.worker", "library.libllama.so.0.0.1",
-                    "loop.runner.py", "loop.weaver_board.py", "loop.grant", "gate-con",
+                    "loop.runner.py", "loop.weaver_board.py", "loop.grant", "gate-con", "admin-con",
                     "runtime.cudart", "runtime.cublas", "runtime.cublaslt", "runtime.curand"):
             self.assertEqual(facts[key], "unknown", key)
         self.assertEqual(facts["engine"], "llama-cpp-sys-2 unknown")
@@ -10808,25 +11054,23 @@ esac
                                      text=True, capture_output=True, timeout=60)
                 self.assertEqual(ran.returncode, 0, ran.stderr)
                 self.assertIn("ccbin = unknown\n", ran.stdout)
-        # **Gate-con, where the stack record names it, by its sha256 and
-        # path** (weaver-admin-Spec section 4): Weaver Web's binary, never
-        # built here, handed as the ninth argument; a path that does not hash
-        # reads unknown, and so does one outside printable ASCII, which the
+        # **Each connector by its sha256 and path** (deploy/install-tuple.sh),
+        # read in the folder the ninth argument names. One that does not hash
+        # reads unknown, and so does a path outside printable ASCII, which the
         # tuple's reader refuses (#705's review). Perturbations: digest
         # another file, and the value differs; drop the ASCII check, and the
         # accented path is recorded.
-        gate_con = self.root / "gate-bin" / "gate-con"
-        gate_con.parent.mkdir()
-        gate_con.write_bytes(b"fixture gate-con")
-        accented_gate_con = self.root / "gate-bin" / "gate-con-\u00e9"
-        accented_gate_con.write_bytes(b"fixture gate-con")
-        for path, want in ((gate_con, f"{hashlib.sha256(b'fixture gate-con').hexdigest()} {gate_con}"),
-                           (self.root / "gate-bin" / "absent", "unknown"), (accented_gate_con, "unknown")):
-            ran = subprocess.run(["bash", "-c", f"{script} '' {shlex.quote(str(path))}"], env=env, text=True,
+        plain, accented_folder = self.root / "web-bin", self.root / "web-bin-\u00e9"
+        for folder in (plain, accented_folder):
+            folder.mkdir()
+            (folder / "gate-con").write_bytes(b"fixture gate-con")
+        digest = hashlib.sha256(b"fixture gate-con").hexdigest()
+        for folder, want in ((plain, f"{digest} {plain / 'gate-con'}"), (accented_folder, "unknown")):
+            ran = subprocess.run(["bash", "-c", f"{script} '' {shlex.quote(str(folder))}"], env=env, text=True,
                                  capture_output=True, timeout=60)
             self.assertEqual(ran.returncode, 0, ran.stderr)
             facts = dict(line.split(" = ", 1) for line in ran.stdout.splitlines())
-            self.assertEqual(facts["gate-con"], want)
+            self.assertEqual((facts["gate-con"], facts["admin-con"]), (want, "unknown"))
 
     def toolkits(self):
         """Lay out two CUDA toolkits as NVIDIA's repository installs them, each
@@ -11323,6 +11567,7 @@ esac
         installed.joinpath("busybox.applets").write_text("ls\ncat\n")
         self.install_loop(prefix)
         self.install_units(installed)
+        self.install_connectors()
         key = self.stack / "shell-binary"
         self.assertFalse(key.exists())
         run = subprocess.run(["bash", str(self.repo / "deploy" / "update-stack.sh"), "--install"],
@@ -11367,6 +11612,7 @@ esac
         installed.joinpath("busybox.applets").write_text("ls\ncat\n")
         self.install_loop(prefix)
         self.install_units(installed)
+        self.install_connectors()
         shell = self.stack / "shell-binary"
         shell.write_text(str(installed / "busybox") + "\n")
         run = subprocess.run(["bash", str(self.repo / "deploy" / "update-stack.sh"), "--install"],
@@ -14364,6 +14610,7 @@ class ProgramCheckTests(unittest.TestCase):
                "account-drop.sh": [f"as_account nobody {h}"],
                "retired-python.sh": [f"root {h}"],
                "admin-service.sh": [],
+               "connectors.sh": [],
                "install-carry.sh": [],
                "selinux.sh": [f"admin_root {h}"],
                "loop-grant.sh": [f"loop_grant {h} /dev/null"]}
@@ -17351,8 +17598,11 @@ class CarrySetTests(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory(prefix="weaver-carry-test-")
         self.addCleanup(self.tmp.cleanup)
         self.set = Path(self.tmp.name) / "set"
-        for d in ("bin", "lib", "deploy", "units", "loop", "selinux"):
+        for d in ("bin", "lib", "deploy", "units", "loop", "selinux", "connectors"):
             (self.set / d).mkdir(parents=True)
+        for name in CONNECTORS:
+            (self.set / "connectors" / name).write_text(f"{name}\n")
+            (self.set / "connectors" / name).chmod(0o755)
         (self.set / "selinux" / "weaver.pp").write_text("module\n")
         (self.set / "selinux" / "weaver.pp").chmod(0o644)
         for name in self.LOOP_FILES:
@@ -17409,6 +17659,8 @@ class CarrySetTests(unittest.TestCase):
             f"file\t{digest('bin/Zed')}\t0644\tbin/Zed",
             f"file\t{digest('bin/worker')}\t0755\tbin/worker",
             f"file\t{digest('build-tuple')}\t0644\tbuild-tuple",
+            f"file\t{digest('connectors/admin-con')}\t0755\tconnectors/admin-con",
+            f"file\t{digest('connectors/gate-con')}\t0755\tconnectors/gate-con",
             f"file\t{digest('deploy/turn.py')}\t0755\tdeploy/turn.py",
             "link\tlibllama.so.0.0.1\t-\tlib/libllama.so.0",
             f"file\t{digest('lib/libllama.so.0.0.1')}\t0755\tlib/libllama.so.0.0.1",
@@ -17436,6 +17688,11 @@ class CarrySetTests(unittest.TestCase):
             ("extra is not build-tuple", lambda: (self.set / "extra").write_text("x")),
             ("lib/sub is neither a file nor a link", lambda: (self.set / "lib" / "sub").mkdir()),
             ("is not a name of printable ASCII", lambda: (self.set / "deploy" / "a b").write_text("x")),
+            ("the set holds no connectors/gate-con", lambda: (self.set / "connectors" / "gate-con").unlink()),
+            ("the set holds no connectors/admin-con", lambda: (self.set / "connectors" / "admin-con").unlink()),
+            ("connectors/other is not one of the connectors",
+             lambda: ((self.set / "connectors" / "other").write_text("x"), (self.set / "connectors" / "other").chmod(0o755))),
+            ("connectors/gate-con is not a file of mode 0755", lambda: (self.set / "connectors" / "gate-con").chmod(0o644)),
             ("the set holds no build-tuple", lambda: (self.set / "build-tuple").unlink()),
             ("the set holds no deploy directory", lambda: shutil.rmtree(self.set / "deploy")),
             ("the set holds no units directory", lambda: shutil.rmtree(self.set / "units")),
@@ -17605,7 +17862,7 @@ class CarrySetTests(unittest.TestCase):
             ("build-tuple names no loop.runner.py",
              build.replace(f"loop.runner.py = {digest(self.set / 'loop' / 'runner.py')}\n", "")),
             ("build-tuple carries a key the install writes", build + "loop.grant = " + "0" * 64 + "\n"),
-            ("build-tuple carries a key the install writes, runtime., loop.grant, gate-con or carry",
+            ("build-tuple carries a key the install writes, runtime., loop.grant, gate-con, admin-con or carry",
              build + "gate-con = unknown\n"),
             ("build-tuple names build-runtime cudart, not each of cudart, cublas, cublaslt, curand once",
              "".join(line + "\n" for line in build.splitlines()
@@ -19153,7 +19410,7 @@ class DecommissionTests(unittest.TestCase):
                     self.assertEqual(got, [str(units / f"weaver-admin.{k}") for k in taken])
         self.assertIn('  [ ${#ADMIN_UNITS_TAKEN[@]} -gt 0 ] && archive_path systemd-weaver-admin "${ADMIN_UNITS_TAKEN[@]}"\n',
                       self.script)
-        self.assertIn('  for p in "${SUDO_RULES[@]}" "${LDSO_CONFS[@]}" "${ADMIN_UNITS_TAKEN[@]}"; do candidate "$p"; done\n',
+        self.assertIn('  for p in "${SUDO_RULES[@]}" "${LDSO_CONFS[@]}" "${ADMIN_UNITS_TAKEN[@]}" "${CONNECTOR_PATHS[@]}"; do candidate "$p"; done\n',
                       self.script)
 
     def test_the_archive_reads_cccl_from_the_stack_record(self):
@@ -20997,6 +21254,7 @@ class PurgeRecordTests(unittest.TestCase):
                    # whether systemd manages the box (#687), as the script
                    # sources them.
                    + f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}\n"
+                   + f"source {shlex.quote(str(DEPLOY / 'connectors.sh'))}\n"
                    # What the region asks of the SELinux module (deploy/
                    # selinux.sh), off here by the guard's selinuxenabled.
                    + f"source {shlex.quote(str(DEPLOY / 'selinux.sh'))}\n"
@@ -23579,7 +23837,10 @@ class CargoStepTests(unittest.TestCase):
     a run of no tests passes; drop the build's status and a failed build
     goes on."""
 
+    # The settings are the agent's build's: the connectors' own build, which
+    # follows it, is no build of the card engine and is not noted.
     STAND_IN = """#!/bin/sh
+case " $* " in *" -p weaver-connectors "*) CARGO_SEEN= ;; esac
 [ -z "$CARGO_SEEN" ] || printf 'NVCC_CCBIN=%s\\nNVCC_APPEND_FLAGS=%s\\nCMAKE_CUDA_ARCHITECTURES=%s\\n' \\
     "${NVCC_CCBIN-unset}" "${NVCC_APPEND_FLAGS-unset}" "${CMAKE_CUDA_ARCHITECTURES-unset}" > "$CARGO_SEEN"
 printf '%s' "$CARGO_STDOUT"
@@ -23899,12 +24160,13 @@ exit "${CARGO_EXIT:-0}"
         """**The agent's programs are never built or tested in one command
         with the connectors** (`weaver-connectors-Spec` section 3), whose
         features cargo would join to theirs: each `--workspace` command of a
-        deploy script, of the runbook and of CI names both packages. No
-        script builds the two, so no carry set can hold them, and CI tests
-        them in a step of their own. Perturbation: drop an `--exclude` from
-        any one command."""
+        deploy script, of the runbook and of CI names both packages. The
+        scripts build the two by one command, after the agent's and alone in
+        it, and CI tests them in a step of their own. Perturbations: drop an
+        `--exclude` from any one command, or add a package to the connectors'
+        own."""
         root = DEPLOY.parent
-        places = {}
+        places, own = {}, {}
         for path in (*sorted(DEPLOY.glob("*.sh")), DEPLOY / "REDEPLOY.md", root / ".github" / "workflows" / "ci.yml"):
             text = "\n".join(l for l in path.read_text().splitlines() if not l.lstrip().startswith("#"))
             for said in re.findall(r"\bcargo (?:build|test|run|rustc)\b(?:[^\n`|;&]|(?<=\\)\n|\n(?=   \S))*", text):
@@ -23912,11 +24174,15 @@ exit "${CARGO_EXIT:-0}"
                     places.setdefault(path.name, []).append(said)
                     for package in ("weaver-link", "weaver-connectors"):
                         self.assertIn(f"--exclude {package}", " ".join(said.replace("\\", " ").split()), path.name)
-                elif path.name != "ci.yml":
-                    self.assertNotIn("weaver-link", said, path.name)
-                    self.assertNotIn("weaver-connectors", said, path.name)
+                elif path.name != "ci.yml" and ("weaver-link" in said or "weaver-connectors" in said):
+                    own.setdefault(path.name, []).append(" ".join(said.replace("\\", " ").split()))
         self.assertEqual({name: len(found) for name, found in places.items()},
                          {"bootstrap-stack.sh": 1, "update-stack.sh": 1, "REDEPLOY.md": 1, "ci.yml": 2})
+        self.assertEqual(sorted(own), ["REDEPLOY.md", "bootstrap-stack.sh", "update-stack.sh"])
+        for name, found in own.items():
+            self.assertEqual(len(found), 1, (name, found))
+            self.assertTrue(found[0].startswith("cargo build --release --locked -p weaver-connectors"), found)
+            self.assertEqual(re.findall(r"-p (\S+)", found[0]), ["weaver-connectors"], name)
         self.assertIn("cargo test -p weaver-link -p weaver-connectors --locked",
                       (root / ".github" / "workflows" / "ci.yml").read_text())
         members = re.search(r'^MEMBERS="([^"]*)"', (DEPLOY / "bootstrap-stack.sh").read_text(), re.M).group(1).split()
@@ -25162,11 +25428,11 @@ class AgentTupleInstallTests(unittest.TestCase):
                              capture_output=True, timeout=60)
         self.assertEqual(ran.returncode, 0, ran.stderr)
         install = self.tuple.read_install_tuple(self.write([ran.stdout.rstrip("\n")]))
-        # ccbin and gate-con, the facts past the required scalars, the policy,
-        # which an older record lacks, and gate-con
-        # (weaver-admin-Spec section 4) read `unknown` where the stack names none.
-        self.assertEqual(set(install["facts"]), set(self.tuple.INSTALL_SCALARS) | {"ccbin", "gate-con", "selinux-policy"})
-        self.assertEqual(install["facts"]["gate-con"], "unknown")
+        # ccbin, the two connectors and the policy, the facts past the required
+        # scalars, which an older record may lack. A connector reads `unknown`
+        # where it does not stand.
+        self.assertEqual(set(install["facts"]), set(self.tuple.INSTALL_SCALARS) | {"ccbin", *CONNECTORS, "selinux-policy"})
+        self.assertEqual([install["facts"][name] for name in CONNECTORS], ["unknown", "unknown"])
         self.assertEqual(install["members"], {"worker": "unknown", "weaver-spu": "unknown",
                                               "busybox.applets": "unknown"})
         self.assertEqual(install["libraries"], {"libllama.so.0.0.8783": "unknown"})

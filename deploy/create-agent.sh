@@ -611,14 +611,14 @@ ETC_FOLDER="$(dirname -- "$ADMIN_BASE")/$NAME"
 # reads through one access entry of its own, `r-x` (77 (e)). The root program's
 # `gate-request` writes the key there and `gate-adopt` lays the config, each
 # named to it by the agent's root's `gate-con-config` and `gate-con-key`, the
-# names Weaver Web's unit reads. **Laid only where the stack record names
+# names gate-con's unit reads. **Laid only where the stack record names
 # `gate-con-binary`**, which bootstrap-stack.sh, update-stack.sh and, on a
-# carried box, install-carry.sh write from `--gate-con`: without it the agent
-# has no part, and both lines refuse
-# `ConfigInvalid` naming `gate-con-binary`.
+# carried box, install-carry.sh write (deploy/connectors.sh). Without it, on a
+# stack from before they laid the connectors, the agent has no part, and both
+# lines refuse `ConfigInvalid` naming `gate-con-binary`.
 GATE_PART="$ETC_FOLDER/gate"
-# **Gate-con's start, Weaver Web's units** (the brief's decision 2): the
-# agent's instance of Weaver Web's `.path` template waits for the config and
+# **Gate-con's start** (the brief's decision 2): the agent's instance of the
+# `.path` template that the stack laid waits for the config and
 # starts the service when `gate-adopt` lays it. This script enables that
 # instance alone, where the template stands; admin starts no unit.
 GATE_PATH_TEMPLATE=weaver-web-gate-con@.path
@@ -745,11 +745,10 @@ refuse_python_binary "$WORKER_BINARY" "the stack's worker-binary"
 refuse_python_binary "$SPU_BINARY" "this agent's spu-binary"
 GATE_CON_BINARY=$(stack_key gate-con-binary optional) || exit 1
 if [ -n "$GATE_CON_BINARY" ]; then
-  # **Judged as the stack scripts judged it at --gate-con** (admin-service.sh's
-  # gate_con_refusal, the gate lines' own shape), since the file may have
-  # changed since: a part laid for a binary the lines refuse is never used.
+  # **Judged by admin-service.sh's gate_con_refusal**, the gate lines' own
+  # shape, since the file may have changed since the install: a part laid for a binary the lines refuse is never used.
   refusal=$(gate_con_refusal "$GATE_CON_BINARY")
-  [ -z "$refusal" ] || die "the stack record's gate-con-binary: ${refusal#--gate-con }"
+  [ -z "$refusal" ] || die "the stack record's gate-con-binary: $refusal"
   # **setfacl by the path found here**, since sudo's secure_path may not
   # list the operator's PATH: the call below runs this file, not a lookup.
   SETFACL=$(command -v setfacl) || die "setfacl is needed to lay weaver-admin's one access entry on gate-con's part $GATE_PART, and none is on PATH"
@@ -1348,7 +1347,7 @@ else
   plan "gate-con part   none: the stack record names no gate-con-binary, so gate-request and gate-adopt refuse ConfigInvalid naming it"
 fi
 # **The template stands where systemd lists it**, in whichever of its unit
-# folders Weaver Web's install laid it, read without privilege. The instance
+# folders the install laid it, read without privilege. The instance
 # is named by the agent alone and its template watches the served base's
 # folder, so an agent under another base gets no instance, as it gets no
 # service step.
@@ -1363,7 +1362,7 @@ gate_path_step_applies() {
 if gate_path_step_applies; then
   plan "gate-con start  systemctl enable --now $GATE_PATH_UNIT, which waits for $GATE_CONFIG; the service starts when gate-adopt lays it"
 elif [ -n "$GATE_CON_BINARY" ]; then
-  plan "gate-con start  none: systemd lists no $GATE_PATH_TEMPLATE, does not manage this box, or $ADMIN_BASE is not the base the service serves; enable $GATE_PATH_UNIT once Weaver Web's install lays the template"
+  plan "gate-con start  none: systemd lists no $GATE_PATH_TEMPLATE, does not manage this box, or $ADMIN_BASE is not the base the service serves; enable $GATE_PATH_UNIT once the stack's install has laid the template (deploy/update-stack.sh)"
 fi
 plan "spu-binary      $SPU_BINARY$( [ -n "$SPU_OVERRIDE" ] && printf '  (--spu, in place of the stack record'"'"'s)' )"
 plan "operator key    $OPERATOR_UID ($OPERATOR)"
@@ -2129,7 +2128,7 @@ elif service_step_applies; then
   printf '   enabled and started weaver-admin.socket and weaver-admin.service, whose accounts stand, the service restarted where it ran so it holds the groups of %s, both active after %s seconds and the service restarted by systemd no time\n' "$NAME" "$ADMIN_SETTLE"
 fi
 # **The agent's gate-con instance waits for its config** (the brief's
-# decision 2): enabled and started where Weaver Web's template stands, the
+# decision 2): enabled and started where the unit's template stands, the
 # `.path` unit alone, so nothing runs until gate-adopt lays the config. A
 # refusal stops the run saying the agent stands made, as the service's does.
 if gate_path_step_applies; then
