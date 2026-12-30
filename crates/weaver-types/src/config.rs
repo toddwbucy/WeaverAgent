@@ -703,14 +703,24 @@ pub const TURN_TOOL_SECONDS: (u64, u64, u64) = (180, 1, 3_600);
 /// key's name as the operator spells it, its default and its range, both ends
 /// inclusive (`weaver-gate-shell-con-contract` section 4). The one source the
 /// parse's range check and [`ShellConBounds::resolve`] read.
-pub const SHELL_CON_BOUNDS: [(&str, u64, u64, u64); 6] = [
+pub const SHELL_CON_BOUNDS: [(&str, u64, u64, u64); 7] = [
     ("clock-max-seconds", 240, 1, 3_600),
     ("tmp-bytes", 1_073_741_824, 67_108_864, 34_359_738_368),
     ("shm-bytes", 1_073_741_824, 67_108_864, 34_359_738_368),
     ("folder-bytes", 4_294_967_296, 67_108_864, 68_719_476_736),
     ("folder-files", 100_000, 1_000, 1_000_000),
     ("store-bytes", 17_179_869_184, 67_108_864, 1_099_511_627_776),
+    (
+        "memory-bytes",
+        8_589_934_592,
+        1_073_741_824,
+        137_438_953_472,
+    ),
 ];
+
+/// **What `memory-bytes` holds beside the folder and the two temporaries**, 1
+/// GiB: the room of the programs themselves and of shell-con.
+pub const SHELL_CON_MEMORY_ROOM: u64 = 1_073_741_824;
 
 /// **The `[shell-con.python]` table's keys**, `run_python`'s own limits, as
 /// [`SHELL_CON_BOUNDS`] holds shell-con's. They stood in `[shell-con]` until
@@ -775,6 +785,11 @@ pub struct ShellConBounds {
     /// `folder-bytes`.
     #[serde(default)]
     pub store_bytes: Option<u64>,
+    /// The most memory shell-con and its programs may hold together, at least
+    /// `folder-bytes`, `tmp-bytes`, `shm-bytes` and
+    /// [`SHELL_CON_MEMORY_ROOM`] together.
+    #[serde(default)]
+    pub memory_bytes: Option<u64>,
     /// The `[shell-con.python]` table, which stands only where `tool-set`
     /// elects `run_python`.
     #[serde(default)]
@@ -806,6 +821,7 @@ pub struct ResolvedShellConBounds {
     pub folder_bytes: u64,
     pub folder_files: u64,
     pub store_bytes: u64,
+    pub memory_bytes: u64,
 }
 
 /// **`run_python`'s limits in force**, as [`ResolvedShellConBounds`].
@@ -834,6 +850,7 @@ impl ShellConBounds {
             folder_bytes: or_default(declared.folder_bytes, "folder-bytes"),
             folder_files: or_default(declared.folder_files, "folder-files"),
             store_bytes: or_default(declared.store_bytes, "store-bytes"),
+            memory_bytes: or_default(declared.memory_bytes, "memory-bytes"),
         }
     }
 
@@ -1357,6 +1374,21 @@ fn check_shell_con_bounds(source: &str) -> Result<(), ConfigError> {
     if held("store-bytes") < held("folder-bytes") {
         return Err(ConfigError {
             field: Some(FieldName("shell-con.store-bytes".to_string())),
+            kind: ConfigErrorKind::BadValue,
+        });
+    }
+    // **The pages of the folder and of the two temporaries count against the
+    // limit, and stay counted after a program has ended**, so the limit holds
+    // all three full and leaves room to run in. Each is within its range by
+    // here, and the sum saturates whatever the ranges become.
+    let needed = ["folder-bytes", "tmp-bytes", "shm-bytes"]
+        .into_iter()
+        .fold(SHELL_CON_MEMORY_ROOM, |sum, key| {
+            sum.saturating_add(held(key))
+        });
+    if held("memory-bytes") < needed {
+        return Err(ConfigError {
+            field: Some(FieldName("shell-con.memory-bytes".to_string())),
             kind: ConfigErrorKind::BadValue,
         });
     }
