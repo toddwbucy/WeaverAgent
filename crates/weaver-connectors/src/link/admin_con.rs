@@ -3077,11 +3077,42 @@ async fn relay<I: Invoker>(
                     // **The stop waits for the verb in flight within its
                     // grace** (Spec 8), its answer still going out in order;
                     // the process it started is waited for until reaped by
-                    // the orderly stop after the link closes.
+                    // the orderly stop after the link closes. **The link is
+                    // read meanwhile**, and what the server stored goes to
+                    // the service as before: under `hold` with a full buffer
+                    // an `unload` in flight ends only once it is freed.
                     let finished = tokio::time::timeout(opts.stop_grace, async {
-                        while let Some((id, verb, outcome, bound)) = in_flight.next().await {
-                            if conn.send(answer(id, &verb, outcome, bound)).await.is_err() {
-                                return;
+                        loop {
+                            for frame in queue.feed.drain(..) {
+                                take_feed_word(feed.as_mut(), frame, &opts.agent);
+                            }
+                            if let Some(feed) = &mut feed
+                                && feed.taken_due()
+                            {
+                                let frames = feed.settle_taken().await;
+                                if send_frames(conn, frames).await.is_err() {
+                                    return;
+                                }
+                            }
+                            tokio::select! {
+                                ended = in_flight.next() => {
+                                    let Some((id, verb, outcome, bound)) = ended else {
+                                        return;
+                                    };
+                                    if conn.send(answer(id, &verb, outcome, bound)).await.is_err() {
+                                        return;
+                                    }
+                                }
+                                incoming = conn.recv() => {
+                                    if handle(incoming, conn, &mut queue, &ceiling, &opts.agent, &opts.transfers)
+                                        .await
+                                        .is_some()
+                                    {
+                                        return;
+                                    }
+                                    // An ask that comes now is not begun.
+                                    decline_waiting(conn, &mut queue).await;
+                                }
                             }
                         }
                     })

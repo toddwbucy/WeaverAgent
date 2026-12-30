@@ -1407,7 +1407,14 @@ pub async fn run<S, F, H, HF>(
             }
             Connect::Refused(reason) => Ended::Refused(reason),
             Connect::Untrusted(why) => Ended::Untrusted(why),
-            Connect::Failed(why) => Ended::Lost(why),
+            Connect::Failed(why) => {
+                // **A dial that was not admitted re-reads the config too**:
+                // a server that refuses this connector's certificate in the
+                // handshake, an expired one for example, says so in no frame,
+                // and the dial reads as lost like any other.
+                reload_due = true;
+                Ended::Lost(why)
+            }
         };
         if down.is_none() && !matches!(ended, Ended::Shutdown) {
             down = Some((tokio::time::Instant::now(), why_ended(&ended)));

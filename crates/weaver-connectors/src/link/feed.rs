@@ -158,8 +158,20 @@ impl Feed {
         line.push(b'\n');
         debug_assert!(line.len() <= ASK_BOUND);
         let stream = self.reader.get_mut();
-        stream.write_all(&line).await?;
-        stream.flush().await
+        // **Bounded**: a service that stops reading must not hold up the
+        // drain or a stop. A write cut short ends the connection, as a failed
+        // one does.
+        let written = async {
+            stream.write_all(&line).await?;
+            stream.flush().await
+        };
+        match tokio::time::timeout(ANSWER_WAIT, written).await {
+            Ok(written) => written,
+            Err(_) => Err(std::io::Error::new(
+                std::io::ErrorKind::TimedOut,
+                format!("the service took no line within {ANSWER_WAIT:?}"),
+            )),
+        }
     }
 
     /// **The next thing the feed carries.** Cancel-safe: the only await is
