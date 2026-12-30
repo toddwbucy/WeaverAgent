@@ -177,7 +177,8 @@ a word that a connector and the server speak.
    trace connection ends, and the next one asks again.
 5. **A stop that waits for a verb still reads the link**, so what the server stored goes to
    the service as a `taken`. Under `hold` with a full buffer an `unload` ends only then. An
-   ask that comes in the wait is answered `not_started`, a `trace_full` among them. A
+   ask that comes in the wait is answered `not_started`, a `trace_full` among them, but a
+   verb outside the ceiling is answered `outside_ceiling`, as at any other time. A
    transfer asked in the wait ends `failed` and is not begun.
 6. **An election may name every kind that the tee sends**: the trace's kinds less
    `save_point` and `admin.act`. A test reads them from the agent's source. A trace
