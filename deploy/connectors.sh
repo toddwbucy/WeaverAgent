@@ -66,6 +66,35 @@ connector_files() {
   done
 }
 
+# **connector_way PATH**: 0 where no other principal can change what a name on
+# the way to PATH means. `held_closed` resolves PATH first, so it never sees the
+# folder that a link stands in, and whoever can write there could point the link
+# elsewhere after the look. So each name is taken as it is written, a link
+# followed one step at a time: root's, and written by no group or other, or a
+# sticky folder, where another cannot rename what root owns. Ends at the first
+# name that does not stand. Prints the first that is not so.
+connector_way() {
+  local rest=${1#/}/ at="" part to links=0 owner mode
+  while [ -n "$rest" ]; do
+    part=${rest%%/*} rest=${rest#*/}
+    case $part in '' | .) continue ;; ..) at=${at%/*}; continue ;; esac
+    [ -e "$at/$part" ] || [ -L "$at/$part" ] || return 0
+    read -r owner mode < <(stat -c '%u %a' -- "$at/$part" 2>/dev/null) || { printf '%s' "$at/$part"; return 1; }
+    [ "$owner" = 0 ] || { printf '%s' "$at/$part"; return 1; }
+    if [ -L "$at/$part" ]; then
+      links=$((links + 1))
+      to=$(readlink -- "$at/$part") && [ "$links" -le 40 ] || { printf '%s' "$at/$part"; return 1; }
+      case $to in /*) at="" ;; esac
+      rest=${to#/}/$rest
+      continue
+    fi
+    at=$at/$part
+    if (( 8#$mode & 8#022 )) && ! { [ -d "$at" ] && (( 8#$mode & 8#1000 )); }; then
+      printf '%s' "$at"; return 1
+    fi
+  done
+}
+
 # **connector_judge FILES RECORD**: what stands at the five names, against FILES
 # (connector_files' answer) and RECORD, the text of the stack record's
 # `connectors`, empty at a first install. Sets CONNECTOR_LAY, the paths this run
@@ -74,10 +103,11 @@ connector_files() {
 # where a file is another's, with CONNECTOR_WHY saying which and what to do.
 # **The two programs go together**: one alone, laid by no install of ours, is
 # refused even where it is the right one, since it is half of another's.
-# **The two folders are judged first**, each at the nearest directory that
-# stands: held closed by root, by the caller's `held_closed`, and written by no
-# group or other, since another principal that can write there could swap a
-# program that a unit starts, or claim its name.
+# **The two folders are judged first**, each by every name on the way to it
+# (connector_way) and at the nearest thing that stands, which must be a folder:
+# held closed by root, by the caller's `held_closed`, and written by no group
+# or other, since another principal that can write there could swap a program
+# that a unit starts, or claim its name.
 connector_judge() {
   local want path have said ours mode at bad what="it is not the same"
   local -a strange=() alone=()
@@ -85,7 +115,8 @@ connector_judge() {
   for path in "$CONNECTOR_BIN" "$ADMIN_UNIT_DIR"; do
     at=$path
     while [ ! -e "$at" ] && [ ! -L "$at" ]; do at=$(dirname -- "$at"); done
-    bad=$(held_closed "$at") || { CONNECTOR_WHY="the connectors go in $path, and $bad is not held closed by root. Nothing was changed"; return 1; }
+    bad=$(connector_way "$path" && held_closed "$at") || { CONNECTOR_WHY="the connectors go in $path, and $bad is not held closed by root. Nothing was changed"; return 1; }
+    [ -d "$at" ] || { CONNECTOR_WHY="the connectors go in $path, and $at is no folder. Nothing was changed"; return 1; }
     mode=$(stat -L -c '%a' -- "$at" 2>/dev/null) || mode=777
     if (( 8#$mode & 8#022 )); then
       CONNECTOR_WHY="the connectors go in $path, and another principal can make names in $at. Nothing was changed"
@@ -175,12 +206,30 @@ lay_connectors() {
 # systemd has read the units again. systemctl takes the pattern itself and names
 # only units it holds, so a box where none runs is left as it is. **Each that ran
 # must still run after a settle** (admin_settled, deploy/admin-service.sh): a
-# program that exits at once is a refused step.
+# program that exits at once is a refused step. **CONNECTORS_RAN keeps the
+# names**, for return_connectors.
+CONNECTORS_RAN=()
 restart_connectors() {
-  local -a ran=()
-  mapfile -t ran < <(connectors_running)
+  mapfile -t CONNECTORS_RAN < <(connectors_running)
   sudo systemctl try-restart 'weaver-web-gate-con@*.service' 'weaver-web-admin-con@*.service' || return 1
-  [ ${#ran[@]} -eq 0 ] || admin_settled "${ran[@]}"
+  [ ${#CONNECTORS_RAN[@]} -eq 0 ] || admin_settled "${CONNECTORS_RAN[@]}"
+}
+
+# **return_connectors**: the way back from restart_connectors, once the old files
+# stand again. **Each connector that ran before it is started again**, by a
+# restart and not a try-restart, which starts nothing that the first restart left
+# stopped. One that started since is restarted too, since it runs the program that
+# is gone. Any other stays stopped. Each must run after a settle.
+return_connectors() {
+  local unit
+  local -a again=("${CONNECTORS_RAN[@]}")
+  while read -r unit; do
+    [ -n "$unit" ] || continue
+    case " ${again[*]} " in *" $unit "*) ;; *) again+=("$unit") ;; esac
+  done < <(connectors_running)
+  [ ${#again[@]} -gt 0 ] || return 0
+  sudo systemctl restart "${again[@]}" || return 1
+  admin_settled "${again[@]}"
 }
 
 # **connectors_stand FILES [FOLDER]**: 0 where each file of FILES, or of FILES in
