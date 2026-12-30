@@ -1,4 +1,4 @@
-Read from toddwbucy/WeaverAgent at b7f8bc495f002bc431fe04a1b0fa5707c4beedc2, docs/crates/weaver-types/weaver-types-Spec.md, section 2.1, byte for byte from its heading to the next section's.
+Read from toddwbucy/WeaverAgent at d0d77a6e16f912aba434b6bfe5c2393e8674e209, docs/crates/weaver-types/weaver-types-Spec.md, section 2.1, byte for byte from its heading to the next section's.
 
 ### 2.1 The schema file
 
@@ -541,11 +541,11 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `recall`, `message.restored`, `score`, `save_point`, `model.unrecovered_call`,
   `loop.ask`, `state.write`, `admin.act`, `turn.path`, `match`, `state.clear`,
   `state.append`, `conversation.set`, `state.filtered`, `state.change`,
-  `state.remove`, `reply.ended`, `replay.fed`, `replay.changed` and `tool.files`. Weaver
-  Web checks a rule against this list before it lays one. The floor links no trace crate,
-  so a test in
-  `weaver-coordinator`, which links both, pins the list to the trace's kinds, and the
-  coordinator loop judges each rule's kind again at the enter (`weaver-coordinator-Spec`
+  `state.remove`, `reply.ended`, `replay.fed`, `replay.changed` and
+  `tool.files`. Weaver Web checks a rule against this list before it lays one. The floor
+  links no trace crate, so a test in `weaver-coordinator`, which links both, pins the
+  list to the trace's kinds, and the coordinator loop judges each rule's kind again at
+  the enter (`weaver-coordinator-Spec`
   section 6.1).
 - `match` holds at most 8 conditions (`RULE_MATCH_BOUND`), naming `rule.<n>.match`.
   Each `path` is the election's dotted path grammar (section 2), not empty and with no
