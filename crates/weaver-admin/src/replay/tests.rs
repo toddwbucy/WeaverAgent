@@ -135,6 +135,12 @@ fn each_broken_rule_answers_its_own_cause() {
     *turned.last_mut().unwrap() = b' ';
     assert_eq!(cause(&turned), Digest);
     assert_eq!(cause(&with("sha256", "0".repeat(64).into())), Digest);
+    // One frame's line names another digest, and the whole still agrees.
+    let named = text.find("\"frame\":2").unwrap() - 66;
+    let mut misnamed = whole.clone();
+    misnamed[named..named + 4].copy_from_slice(b"zero".map(|_| b'0').as_ref());
+    assert_ne!(misnamed, whole);
+    assert_eq!(cause(&misnamed), Digest);
     // What the frames spell.
     let not_text = [0xffu8, b'\n'];
     assert_eq!(cause(&input(&first(&not_text, 1), &not_text, 1)), Encoding);
