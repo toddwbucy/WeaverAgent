@@ -1,0 +1,14 @@
+{
+ "system_user": [
+  {"role": "system", "content": "Use STE."},
+  {"role": "user", "content": "Read the file."}
+ ],
+ "longer_talk": [
+  {"role": "system", "content": "Use STE."},
+  {"role": "user", "content": "Read the file."},
+  {"role": "assistant", "content": "It has\n\nthree lines."},
+  {"role": "user", "content": "Read it again."},
+  {"role": "assistant", "content": "It has four."},
+  {"role": "user", "content": "Thank you."}
+ ]
+}
