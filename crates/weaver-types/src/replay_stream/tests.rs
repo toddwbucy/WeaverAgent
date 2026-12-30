@@ -279,3 +279,33 @@ fn a_standing_replay_spells_its_own_session_beside_its_source() {
         })
     );
 }
+
+/// **A stream weaver-analysis wrote reads whole.** The file is what its
+/// `preload --diagnostic` printed at its commit `a5fd919c` for the first turn
+/// of the second run of its own recording `two-loads.ndjson`. It elects more
+/// than a replay reads, and a line's pairs keep the spelling they came in.
+///
+/// Perturbation: name one more member in `REPLAY_ELECTION`, and the reader
+/// refuses the stream.
+#[test]
+fn the_analysis_programs_own_stream_reads() {
+    let bytes = include_bytes!("../../tests/fixtures/replay-stream.ndjson");
+    let source = ReplaySource {
+        session: "s-1".into(),
+        run: "2026-11-18T21:23:50.100Z-a1-6fce877b6b0deae6".into(),
+        through: 1,
+    };
+    let read = read_replay_stream(bytes, "s-again", &source).expect("reads");
+    assert_eq!((read.events.len(), read.turns), (8, 1));
+    assert_eq!(Vec::from_iter(read.models), ["/models/model.gguf"]);
+    assert_eq!(Vec::from_iter(read.capacities), [32768]);
+    let request = &read.events[4];
+    assert_eq!(request.kind, "model.request");
+    assert!(
+        request
+            .pair("sampling")
+            .unwrap()
+            .contains(r#""generation_seed":14458752852352082704"#),
+        "the seed keeps every digit"
+    );
+}
