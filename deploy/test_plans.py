@@ -17834,7 +17834,7 @@ class SelinuxModuleTests(unittest.TestCase):
                 self.assertEqual(label(f"{at}/{name}"), "weaver_log_t", name)
             for name in ("state", "state/changes"):
                 self.assertEqual(label(f"{at}/{name}"), "weaver_room_t", name)
-        made = re.findall(r'^filetrans_pattern\(weaver_admin_t, (\w+), (\w+), (\w+), "([\w.]+)"\)', self.te(), re.M)
+        made = re.findall(r'^filetrans_pattern\(weaver_admin_t, (\w+), (\w+), (\w+), "([\w.-]+)"\)', self.te(), re.M)
         self.assertEqual(sorted(made), sorted(
             [("weaver_territory_t", "weaver_log_t", "file", f"{n}.log") for n in ("admin", "worker", "shell-con")]
             + [("weaver_territory_t", "weaver_room_t", "dir", "state"), ("weaver_room_t", "weaver_log_t", "file", "state.log")]))
