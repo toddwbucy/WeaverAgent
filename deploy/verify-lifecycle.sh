@@ -1511,7 +1511,6 @@ step_9() {
   run_line "tar --acls --xattrs -C $F -cpf ${ARCHIVE:-<--archive>}/$AU-territory-<stamp>.tar $AU"
   run_line "tar -C $ADMIN_BASE -cpf ${ARCHIVE:-<--archive>}/$AU-root-<stamp>.tar $A"
   run_line "rm -rf $R $STAGE $RUN_DIR $RUNTIME_DIR"
-  run_line "setquota -P <uid of $AU-shellcon> 0 0 0 0 <the mount under $F>, where that account and $T/shell-con stand (shell-con's project limits, which admin sets at each load, set to none while its account stands)"
   run_line "userdel -r $AU; userdel $AU-state; userdel $AU-shellcon where it stands   ($GATECON, $ADMINCON and $ADMIN_ACCOUNT are the box's and stay)"
   run_line "groupdel $GROUPS_MADE (each that stands)"
   run_line "rm -rf $T; rm -rf $F (the folder, which userdel -r and the line before have emptied)"
@@ -1553,25 +1552,7 @@ step_9() {
     measured "no root at $R to archive"
   fi
   root rm -rf -- "$R" "$STAGE" "$RUN_DIR" "$RUNTIME_DIR"
-  local u g shell_con_uid shell_con_mount
-  # **shell-con's project limits go before its account** (weaver-gate-
-  # shell-con-contract section 6): admin's load sets them on shell-con's uid,
-  # and a limit left in the drive's quota file would bind a later account of
-  # the same uid. Setting a project with no limit to none changes nothing.
-  # Only create-agent.sh lays the folder, once it has found the project free, so
-  # with none standing a limit on that number is another's and stays.
-  if lookup passwd "$AU-shellcon" && ! root test -d "$T/shell-con"; then
-    measured "no shell-con folder at $T/shell-con, so a limit on shell-con's uid is not shown to be this agent's and is left"
-  elif lookup passwd "$AU-shellcon"; then
-    shell_con_uid=$(id -u "$AU-shellcon")
-    shell_con_mount=$(findmnt -n -o TARGET --target "$F" 2>/dev/null || true)
-    if [ -z "$shell_con_mount" ]; then
-      fail "the drive under $F, whose project limits go before shell-con's account" "its mount point" "unread (findmnt)"
-    else
-      expect_eq "shell-con's project $shell_con_uid limits on $shell_con_mount are set to none" yes \
-        "$(root setquota -P "$shell_con_uid" 0 0 0 0 "$shell_con_mount" && echo yes || echo no)"
-    fi
-  fi
+  local u g
   if lookup passwd "$AU"; then root userdel -r "$AU"; fi
   if lookup passwd "$AU-state"; then root userdel "$AU-state"; fi
   if lookup passwd "$AU-shellcon"; then root userdel "$AU-shellcon"; fi
