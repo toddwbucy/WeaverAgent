@@ -7143,6 +7143,12 @@ agent under another agent directory, keeps Fedora's types there. That blocks not
 while the domains are permissive. The act that enforces a domain says what such a folder
 needs.
 
+**A card's device gets its label as it is made.** Fedora's policy names the devices that
+it labels so. The card's driver makes three more, `nvidia-uvm-tools`, `nvidia-cap1` and
+`nvidia-cap2`, and without a rule they keep the label of every unknown device. The module
+names them, with the label that Fedora's own table gives their paths, and grants nobody a
+right by it. No domain of ours has a rule for a device with no label of its own.
+
 **Where SELinux is off nothing is loaded and nothing labelled**, and the plan says so.
 Where it is on and `semodule` or `restorecon` is missing, an install, an update and
 `create-agent.sh` refuse before they change anything and name the package to install.

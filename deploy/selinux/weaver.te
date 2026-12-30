@@ -10,6 +10,10 @@ gen_require(`
 	type sudo_exec_t;
 	type unconfined_t;
 	type unconfined_service_t;
+	type kernel_t;
+	type device_t;
+	type xserver_misc_device_t;
+	attribute named_filetrans_domain;
 	role system_r;
 	role unconfined_r;
 ')
@@ -181,6 +185,12 @@ filetrans_pattern(weaver_admin_t, weaver_territory_t, weaver_log_t, file, "runne
 filetrans_pattern(weaver_admin_t, weaver_territory_t, weaver_room_t, dir, "state")
 filetrans_pattern(weaver_admin_t, weaver_room_t, weaver_log_t, file, "state.log")
 filetrans_pattern(weaver_state_t, weaver_room_t, weaver_run_t, sock_file)
+
+# A card's devices whose names Fedora's own rules of this kind lack. Who may make
+# a device is Fedora's: these name the label and grant nothing.
+type_transition { named_filetrans_domain kernel_t } device_t:chr_file xserver_misc_device_t "nvidia-uvm-tools";
+type_transition { named_filetrans_domain kernel_t } device_t:chr_file xserver_misc_device_t "nvidia-cap1";
+type_transition { named_filetrans_domain kernel_t } device_t:chr_file xserver_misc_device_t "nvidia-cap2";
 
 ########################################
 # What an enforced part of Fedora's needs toward ours, which no permissive

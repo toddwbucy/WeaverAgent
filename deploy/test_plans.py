@@ -17188,6 +17188,18 @@ class SelinuxModuleTests(unittest.TestCase):
                           "role unconfined_r types { weaver_gatecon_t weaver_pairing_t };",
                           "weaver_start(weaver_admin_t, weaver_gatecon_exec_t, weaver_gatecon_t)"])
 
+    def test_a_cards_devices_are_labelled_and_never_allowed_without_one(self):
+        """**The three names that Fedora's rules lack get the label of a card's
+        device, and no rule of ours reaches a device with none**
+        (`weaver-admin-Spec` section 12.4). Perturbations: drop one name;
+        allow the model's program device_t."""
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        named = [m[1] for r in rules if (m := re.match(
+            r"type_transition \{ named_filetrans_domain kernel_t \} device_t:chr_file "
+            r'xserver_misc_device_t "([\w-]+)";$', r))]
+        self.assertEqual(named, ["nvidia-uvm-tools", "nvidia-cap1", "nvidia-cap2"])
+        self.assertEqual([r for r in rules if "device_t" in r and not r.startswith(("type_transition", "\ttype"))], [])
+
     def test_admin_may_read_every_process_of_the_agents_scope(self):
         """**Admin may read the open files of each domain that stands in the
         agent's scope** (`weaver-admin-Spec` section 12.3): what admin and the
