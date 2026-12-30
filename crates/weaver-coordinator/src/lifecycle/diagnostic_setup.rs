@@ -810,7 +810,7 @@ impl Drop for Children {
     }
 }
 
-impl Harness {
+impl Coordinator {
     pub(super) fn enter_diagnostic_managed(
         &mut self,
         connection: &OrganChannel,

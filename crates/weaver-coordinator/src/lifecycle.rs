@@ -1286,7 +1286,7 @@ fn offered_schemas(run: &Run) -> Vec<String> {
 
 /// The hub. Adopts the coordination end the unit's declared open delivered,
 /// performs the worker's hygiene as sets and not checks, and serves loop 0.
-pub struct Harness {
+pub struct Coordinator {
     coordination: CoordinationListener,
     organs: OrganBinaries,
     parameters: OrganParameters,
@@ -1297,9 +1297,9 @@ pub struct Harness {
     composer: Option<weaver_trace::LoopIdentity>,
 }
 
-impl Harness {
+impl Coordinator {
     /// The crate's one constructor. There is no second path: the fields are
-    /// private and no other function returns a `Harness`.
+    /// private and no other function returns a `Coordinator`.
     ///
     /// The hygiene is two sets, not two checks: a check that finds the flag
     /// wrong and reports leaves the descriptor inheritable and the process
@@ -1312,7 +1312,7 @@ impl Harness {
         parameters: OrganParameters,
     ) -> Result<Self, AdoptionFault> {
         clear_dumpable()?;
-        Ok(Harness {
+        Ok(Coordinator {
             coordination,
             organs,
             parameters,

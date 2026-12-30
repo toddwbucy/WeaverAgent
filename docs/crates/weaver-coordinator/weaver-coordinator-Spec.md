@@ -817,7 +817,7 @@ inside the agent's runtime directory, and listens, before any directive can
 arrive. It runs before the serving loop because an admin invocation dials
 immediately after starting the worker and a name not yet bound is the race the
 ordering exists to prevent, admin's bounded retry covering what remains.
-`Harness::adopt` becomes `Harness::listen`, taking the bound listener rather
+`Coordinator::adopt` becomes `Coordinator::listen`, taking the bound listener rather
 than a handed end, and the earlier declared-open route retires with the party
 that placed it.
 
@@ -1327,14 +1327,14 @@ The harness type, the run state, and the fan-out of loop 0, per
 `weaver-admin-coordinator-contract` section 3.
 
 ```rust
-pub struct Harness { /* private */ }
+pub struct Coordinator { /* private */ }
 
 pub struct OrganBinaries {
     pub spu: PathBuf,
     pub gate: PathBuf,
 }
 
-impl Harness {
+impl Coordinator {
     /// The crate's one constructor. Takes the coordination listener this
     /// crate bound and performs the hygiene of section 2.3.
     pub fn listen(coordination: OwnedFd, organs: OrganBinaries)
@@ -1380,7 +1380,7 @@ forbids in data as firmly as in an interface.
 **Construction fails only when a set fails, and a failed set refuses
 construction.** A hygiene call that errors leaves the worker attachable or the
 end inheritable, so `listen` returns the fault naming the set rather than
-proceeding unset, and a `Harness` in hand means the hygiene held. The fault's
+proceeding unset, and a `Coordinator` in hand means the hygiene held. The fault's
 shape is a satellite of section 9. **The one constructor is the compile-fail
 doctest of section 8 and the refusal is review's by election,** an absence being
 what a runtime test structurally cannot demonstrate, and a test failing a hygiene
@@ -4650,7 +4650,7 @@ paths, not one per row.
 
 **Enforced by compile-fail tests, because the property is an absence.**
 
-- One constructor: code constructing a `Harness` other than through `adopt`
+- One constructor: code constructing a `Coordinator` other than through `adopt`
   fails to compile, the fields being private and no second path existing.
 - No path-taking surface: doctests handing `channel.rs` a `&str`, a `String`,
   and a `PathBuf` where it takes owned descriptors each fail to compile,

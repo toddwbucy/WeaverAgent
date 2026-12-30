@@ -54,7 +54,7 @@ fn answered_within(gate: &OrganChannel, ms: u16) -> bool {
 /// 5 seconds: the flag already set, or the wake readable. A poll takes no
 /// byte, so the next frame's look still applies the line. It replaces a
 /// fixed sleep, which a starved reader could outlast (CodeRabbit on #844).
-fn flow_ready(harness: &Harness) -> bool {
+fn flow_ready(harness: &Coordinator) -> bool {
     let ChannelState::Entered(run) = &harness.state else {
         return false;
     };
@@ -140,7 +140,7 @@ fn the_services_hold_is_read_at_a_turns_start() {
         !answered_within(&gate_peer, 300),
         "no turn begins while the service holds the agent"
     );
-    let shelved = |harness: &Harness| match &harness.state {
+    let shelved = |harness: &Coordinator| match &harness.state {
         ChannelState::Entered(run) => run.held_frames.len(),
         _ => usize::MAX,
     };

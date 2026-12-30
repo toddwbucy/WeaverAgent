@@ -18,7 +18,9 @@
 
 use std::process::ExitCode;
 
-use weaver_coordinator::{Harness, LoopLaunch, OrganBinaries, OrganParameters, bind_coordination};
+use weaver_coordinator::{
+    Coordinator, LoopLaunch, OrganBinaries, OrganParameters, bind_coordination,
+};
 
 fn main() -> ExitCode {
     // **The first act, before any thread or fork**, per `weaver-coordinator-Spec`
@@ -123,7 +125,7 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let harness = match Harness::listen(
+    let harness = match Coordinator::listen(
         listener,
         OrganBinaries {
             loop_launch,
