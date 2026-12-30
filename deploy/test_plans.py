@@ -14567,7 +14567,7 @@ class SuiteGuardTests(unittest.TestCase):
             "class Planted(unittest.TestCase):\n"
             "    def test_omitted(self):\n"
             "        with tempfile.TemporaryDirectory() as stand_ins:\n"
-            "            copied = line + '\\nprintf answered\\nelse printf refused\\nfi'\n"
+            "            copied = 'set -- \"weaver-worker@*\"\\n' + line + '\\nprintf answered\\nelse printf refused\\nfi'\n"
             "            box = stand_ins + os.pathsep + '/usr/bin' + os.pathsep + '/bin'\n"
             "            inherited = stand_ins + os.pathsep + os.environ['PATH']\n"
             "            self.assertEqual(t.drawn_from(['bash', '-c', copied]), {'decommission.sh'})\n"
@@ -21877,7 +21877,7 @@ class PurgeRecordTests(unittest.TestCase):
                    + "AGENT_ROOTS=(); for r in /etc/weaver/admin*/*/; do [ -d \"$r\" ] && AGENT_ROOTS+=(\"${r%/}\"); done\n"
                    # The rules and the legacy units discovery finds, as it finds them.
                    + f"mapfile -t SUDO_RULES < <(sudo_rules {shlex.quote(str(box / 'etc/sudoers.d'))})\n"
-                   + (cut('say "units"\n', "# **Each agent's gate-con instances**") if discover
+                   + (cut('say "units"\n', "# **The connectors' files that this stack laid**") if discover
                       else "UNITS=(" + " ".join(shlex.quote(u) for u in units) + ")\n")
                    + "SLICE=weaver.slice\n"
                    + ("" if quota_folder is None else
@@ -22360,11 +22360,13 @@ class PurgeRecordTests(unittest.TestCase):
             '#!/bin/sh\necho "systemctl $*" >> "$MODEL/calls"\n[ "$1" = disable ] && exit 1\nexit 0\n')
         ran = self.run_purge(refusing, units=gate)
         self.assertNotEqual(ran.returncode, 0, ran.stdout + ran.stderr)
-        self.assertIn("weaver-web-gate-con@a.path: not disabled", ran.stdout)
+        self.assertIn("systemctl did not disable and stop weaver-web-gate-con@a.path", ran.stderr)
+        self.assertTrue((refusing / "etc/weaver/admin/a").is_dir(), "nothing went")
+        self.assertTrue(self.record(refusing).exists())
         text = self.script
         discovery = text[text.index('say "units"'):text.index('say "runs"')]
         self.assertLess(discovery.index("ACTIVE_UNITS+="), discovery.index('UNITS+=("${GATE_UNITS[@]}")'))
-        self.assertIn("list-units 'weaver-web-gate-con@*'", discovery)
+        self.assertIn("units_listed 'weaver-web-gate-con@*'", discovery)
 
     ADMIN_UNITS = ("weaver-admin.socket", "weaver-admin.service")
 
@@ -22580,19 +22582,22 @@ class PurgeRecordTests(unittest.TestCase):
     def unit_box(self, listed="weaver-worker@a.service loaded inactive dead x\n"):
         """The model box whose systemctl lists LISTED as its legacy units and
         reads each inactive. It answers nothing while `no-manager` stands in
-        the model, and no state while `no-state` does."""
+        the model, no state while `no-state` does, and no list of a
+        connector's units while `no-gate-con` or `no-admin-con` does."""
         box = self.box()
         (box / "model/units").write_text(listed)
         (box / "model/systemctl").write_text(
             '#!/bin/sh\necho "systemctl $*" >> "$MODEL/calls"\n'
             '[ -e "$MODEL/no-manager" ] && { echo "Failed to connect to bus" >&2; exit 1; }\n'
             'case $1 in\n'
-            '  list-units) case $2 in "weaver-worker@*") cat "$MODEL/units" ;; esac ;;\n'
+            '  list-units) case $2 in "weaver-worker@*") cat "$MODEL/units" ;;\n'
+            '    "weaver-web-gate-con@*") [ ! -e "$MODEL/no-gate-con" ] || exit 1 ;;\n'
+            '    "weaver-web-admin-con@*") [ ! -e "$MODEL/no-admin-con" ] || exit 1 ;; esac ;;\n'
             '  is-active) [ -e "$MODEL/no-state" ] && exit 1; echo inactive ;;\n'
             'esac\nexit 0\n')
         return box
 
-    UNREAD = "the weaver-worker@ units could not be read from systemd"
+    UNREAD = "could not be read from systemd"
 
     def test_units_systemd_does_not_answer_for_stop_the_purge(self):
         """**No answer is not no units**: where systemd manages the box and
@@ -22602,14 +22607,17 @@ class PurgeRecordTests(unittest.TestCase):
         systemd does not manage the box, no unit can run and the purge goes
         on. Perturbations: read a failed list as no units, take no state read
         as stopped, or drop the purge's refusal."""
-        for flag in ("no-manager", "no-state"):
+        for flag in ("no-manager", "no-state", "no-gate-con", "no-admin-con"):
             with self.subTest(flag=flag, run="first"):
                 box = self.unit_box()
                 (box / "model" / flag).write_text("")
                 ran = self.run_purge(box, discover=True)
                 self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
                 self.assertIn(f"{self.UNREAD}, so the archive and the purge refuse", ran.stdout)
-                self.assertIn(f"{self.UNREAD} (above), so nothing is purged", ran.stderr)
+                self.assertIn(f"units {self.UNREAD} (above), so nothing is purged", ran.stderr)
+                for connector in ("gate-con", "admin-con"):
+                    if flag in ("no-manager", f"no-{connector}"):
+                        self.assertIn(f"the weaver-web-{connector}@* units {self.UNREAD}", ran.stdout)
                 self.assertNotIn("no weaver-worker@ units", ran.stdout)
                 self.assertTrue((box / "etc/weaver/admin/a").is_dir(), "the config root stands")
                 self.assertIn("weaver-a:x:2001:", (box / "model/passwd").read_text())
@@ -22638,18 +22646,52 @@ class PurgeRecordTests(unittest.TestCase):
             self.assertIn("no weaver-worker@ units", ran.stdout)
             self.assert_purged(box)
 
+    def test_a_unit_that_is_not_stopped_stops_the_purge(self):
+        """**A refused stop is said as refused**: where systemctl refuses a
+        legacy unit's stop or a connector's disable, and reads the unit
+        active, or in no state, or still enabled, nothing is removed and the
+        record is kept, and a rerun finishes once it stops. A unit it reads
+        down is passed, as a rerun meets one whose file is gone.
+        Perturbations: pass over the refusal, or read no state as down."""
+        units = {"weaver-worker@a.service": "stop", "weaver-web-gate-con@a.path": "disable",
+                 "weaver-web-admin-con@a.service": "disable"}
+        for unit, act in units.items():
+            for state, enabled in (("active", "disabled"), ("", "disabled"), ("inactive", "enabled"),
+                                   ("inactive", "disabled"), ("failed", "")):
+                with self.subTest(unit=unit, state=state, enabled=enabled):
+                    box = self.box()
+                    (box / "model/systemctl").write_text(
+                        '#!/bin/sh\necho "systemctl $*" >> "$MODEL/calls"\n'
+                        '[ -e "$MODEL/mended" ] && exit 0\n'
+                        f'case $1 in {act}) exit 1 ;; is-active) echo "{state}" ;; is-enabled) echo "{enabled}" ;; esac\nexit 0\n')
+                    ran = self.run_purge(box, units=[unit])
+                    self.assertNotIn(f"stopped {unit}", ran.stdout)
+                    if state in ("inactive", "failed") and enabled != "enabled":
+                        self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                        self.assert_purged(box)
+                        continue
+                    self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
+                    self.assertRegex(ran.stderr, rf"systemctl did not (disable and )?stop {re.escape(unit)} \(above\)")
+                    self.assertTrue((box / "etc/weaver/admin/a").is_dir(), "the config root stands")
+                    self.assertIn("weaver-a:x:2001:", (box / "model/passwd").read_text())
+                    self.assertTrue(self.record(box).exists(), "root's record is kept")
+                    (box / "model/mended").write_text("")
+                    ran = self.run_purge(box, units=[unit])
+                    self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
+                    self.assert_purged(box)
+
     def test_units_systemd_does_not_answer_for_stop_the_archive(self):
         """The script's own look and the head of its archive mode, run alone.
         Perturbation: drop the archive's refusal."""
         text = self.script
-        look = text[text.index('say "units"\n'):text.index("# **Each agent's gate-con instances**")]
+        look = text[text.index('say "units"\n'):text.index("# **The connectors' files that this stack laid**")]
         head = text.index('if [ "$MODE" = archive ]; then\n  [ ')
         refusals = text[head:text.index("  ! op_has -e", head)] + "fi\n"
         program = ("set -euo pipefail\nsay() { :; }\nplan() { printf '%s\\n' \"$*\"; }\n"
                    "die() { printf 'REFUSED: %s\\n' \"$*\" >&2; exit 1; }\n"
                    f"source {shlex.quote(str(DEPLOY / 'admin-service.sh'))}\n"
-                   "MODE=archive RUNNING=()\n" + look + refusals + "echo ARCHIVING\n")
-        for flag in (None, "no-manager", "no-state"):
+                   "MODE=archive RUNNING=()\ndeclare -A AGENTS=()\n" + look + refusals + "echo ARCHIVING\n")
+        for flag in (None, "no-manager", "no-state", "no-gate-con", "no-admin-con"):
             with self.subTest(flag=flag):
                 box = self.unit_box()
                 if flag:
@@ -22660,7 +22702,7 @@ class PurgeRecordTests(unittest.TestCase):
                 ran = subprocess.run(["bash", "-c", program], env=env, text=True, capture_output=True, timeout=60)
                 if flag:
                     self.assertEqual(ran.returncode, 1, ran.stdout + ran.stderr)
-                    self.assertIn(f"{self.UNREAD} (above), so nothing is archived", ran.stderr)
+                    self.assertIn(f"units {self.UNREAD} (above), so nothing is archived", ran.stderr)
                     self.assertNotIn("ARCHIVING", ran.stdout)
                 else:
                     self.assertEqual(ran.returncode, 0, ran.stdout + ran.stderr)
@@ -22676,7 +22718,8 @@ class PurgeRecordTests(unittest.TestCase):
         enabled look, or record the listed unit alone, and a case fails."""
         text = self.script
         region = text[text.index("# **Each agent's gate-con instances**"):text.index('UNITS+=("${GATE_UNITS[@]}")')]
-        program = ("plan() { :; }\n"
+        lister = shell_function(text, "units_listed")
+        program = ("plan() { :; }\nadmin_systemd() { :; }\nUNITS_UNREAD=0\n" + lister +
                    "systemctl() { case $1 in\n"
                    "  list-units) printf 'weaver-web-gate-con@b.path loaded active waiting x\\n' ;;\n"
                    "  is-enabled) [ \"$2\" = weaver-web-gate-con@a.path ] && echo enabled || { echo disabled; return 1; } ;;\n"
