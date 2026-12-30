@@ -2722,6 +2722,10 @@ binding, and `Leave`, and `read-prompt` and `list-save-points` reach no worker.
   text: the name and the header's value or `dtype`s, or the two digests, or the digest
   count and the file count where the digest's shape is not the artifact's. A GGUF with
   no `general.file_type` is found `absent`. `path` is the file judged.
+- **`ChatFormUntested`** refuses a load, and `check-model`, where the model's chat form
+  is not one this agent was tested with (section 4.7). `architecture` is the kind as the
+  file spells it. `form` is the lowercase hexadecimal SHA-256 of the form's text, or
+  `absent` where the file carries none, or `conflict` where it carries two that differ.
 - **`ModelUnread`** refuses `check-model` where a file of the artifact could not be read
   as root: the artifact path is relative or off both models roots (`off-mount`), the
   path to the root is not root's, a file has more than one hard link or the agent's own
@@ -2948,6 +2952,7 @@ pub enum LifecycleRefusal {
     RestoreUnnamed,
     ModelMismatch { check: ModelCheck, declared: String, found: String, path: String },
     ModelUnread { path: String, reason: String },
+    ChatFormUntested { architecture: String, form: String },
     SchemaRefused { cause: SchemaInput, field: Option<FieldName> },
     TablesRefused {
         cause: TablesInput,
@@ -4540,6 +4545,17 @@ three copies of one rule.
 The instruments are the module's own tests, over a folder that stands for the kernel's.
 One of them holds every name equal to a domain of `deploy/selinux/weaver.te` that some
 parent may start.
+
+### 4.7 The chat forms
+
+`weaver_types::chat_forms` holds the list of the chat forms this agent was tested with
+(`weaver-spu-Spec` section 5) and the fold that compares two spellings of one
+architecture. The SPU reads it at the load and admin at `check-model`, and neither links
+the other. A new form is one line of `CHAT_FORMS`.
+
+- `served_form(kind, sha256)` answers the served line of that kind and sum, or none.
+- `Tested::serves` is the one place that says which words of the list are served.
+- The build stops on a sum that is no SHA-256 and on a sum listed twice under one kind.
 
 ## 5. What is enforced, and by which instrument
 

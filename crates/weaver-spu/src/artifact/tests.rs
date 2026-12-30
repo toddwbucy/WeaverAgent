@@ -561,7 +561,10 @@ fn a_snapshot_of_links_reads_its_sidecars_beside_the_name() {
     assert_eq!(header.family, FamilyName("granite".into()));
     assert_eq!(header.hidden_size, Some(64));
     assert_eq!(header.layer_count, Some(2));
-    assert_eq!(header.chat_template.as_deref(), Some("the template"));
+    assert_eq!(
+        header.chat_templates.reading(),
+        TemplateReading::One("the template")
+    );
 }
 
 /// A split held as links reads its sidecars beside the first shard's name,

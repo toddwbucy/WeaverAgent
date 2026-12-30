@@ -136,12 +136,14 @@
 //!         LifecycleRefusal::GateNotRequested => "gate_not_requested",
 //!         LifecycleRefusal::GateRefused { .. } => "gate_refused",
 //!         LifecycleRefusal::ModelMismatch { .. } => "model_mismatch",
+//!         LifecycleRefusal::ChatFormUntested { .. } => "chat_form_untested",
 //!         LifecycleRefusal::ModelUnread { .. } => "model_unread",
 //!     }
 //! }
 //! ```
 
 pub mod admin_act;
+pub mod chat_forms;
 mod config;
 pub mod conversation;
 pub mod domain;
@@ -192,19 +194,19 @@ pub use wire::absent_or_null;
 pub use wire::{
     AgentName, AgentState, Branch, CallGrammar, Candidate, Composer, ContextOpened, ConversationAt,
     ConversationInput, DECODE_MESSAGE_BOUND, DIAGNOSTIC_CANCEL_BOUND_MS, DeliveryReport,
-    DifferenceText, ECHO_BOUND, EnterBinding, EnterPayload, EnterSchema, ExchangeId, FaultCase,
-    FaultReport, Finish, GateCause, Generation, HandedActs, HeldPrompt, HoldAnswer, HoldInput,
-    InputRefusal, InvalidUtf8, KillCause, LEAVE_BOUND_MS, LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS,
-    LOOP_STOP_BOUND_MS, LOWER_BOUND_MS, LOWER_SETTLE_MARGIN_MS, LabelAnswer, LabelDirective,
-    LabelRefusal, LifecycleAnswer, LifecycleAsk, LifecycleDirective, LifecycleRefusal, Lineage,
-    LoadFacts, Loadable, LoopInput, MAX_ENVELOPE_BYTES, ModelCheck, NotReadyPart, Opened, Opener,
-    OrganEnvelope, PROMPT_ESCAPED_BOUND, Payload, Position, PromptInput, RefusalRecord,
-    RefusingOrgan, ReplayInput, Reset, ResetReason, RunId, SAMPLING_COUNT_CEILING, Sampling,
-    SamplingMember, SavePointHow, SavePointLeg, SavePointLine, SavePointReport, ScaleStage,
-    SchemaInput, ScoredLabel, SeedEntries, SeededEntry, SegmentPreamble, SessionId,
-    TOOL_ANSWER_LEAD, TablesInput, TokenAnswer, TokenAsk, TokenDirective, TokenRefusal,
-    ToolExecution, ToolOutcome, TurnFrame, TurnKey, TurnRequest, UnrecoveredCall,
-    UnrecoveredReason, WiresElection, WorldLine, WorldRefusal, echoed, field_below_cutoff,
-    is_sha256_hex, normalized_scale, prompt_admits, prompt_escaped_length, scale_admitted,
-    scale_key, scale_member,
+    DifferenceText, ECHO_BOUND, EnterBinding, EnterPayload, EnterSchema, ExchangeId, FORM_ABSENT,
+    FORM_CONFLICT, FaultCase, FaultReport, Finish, GateCause, Generation, HandedActs, HeldPrompt,
+    HoldAnswer, HoldInput, InputRefusal, InvalidUtf8, KillCause, LEAVE_BOUND_MS, LOOP_PASS_ASKS,
+    LOOP_PASS_BOUND_MS, LOOP_STOP_BOUND_MS, LOWER_BOUND_MS, LOWER_SETTLE_MARGIN_MS, LabelAnswer,
+    LabelDirective, LabelRefusal, LifecycleAnswer, LifecycleAsk, LifecycleDirective,
+    LifecycleRefusal, Lineage, LoadFacts, Loadable, LoopInput, MAX_ENVELOPE_BYTES, ModelCheck,
+    NotReadyPart, Opened, Opener, OrganEnvelope, PROMPT_ESCAPED_BOUND, Payload, Position,
+    PromptInput, RefusalRecord, RefusingOrgan, ReplayInput, Reset, ResetReason, RunId,
+    SAMPLING_COUNT_CEILING, Sampling, SamplingMember, SavePointHow, SavePointLeg, SavePointLine,
+    SavePointReport, ScaleStage, SchemaInput, ScoredLabel, SeedEntries, SeededEntry,
+    SegmentPreamble, SessionId, TOOL_ANSWER_LEAD, TablesInput, TokenAnswer, TokenAsk,
+    TokenDirective, TokenRefusal, ToolExecution, ToolOutcome, TurnFrame, TurnKey, TurnRequest,
+    UnrecoveredCall, UnrecoveredReason, WiresElection, WorldLine, WorldRefusal, echoed,
+    field_below_cutoff, is_sha256_hex, normalized_scale, prompt_admits, prompt_escaped_length,
+    scale_admitted, scale_key, scale_member,
 };

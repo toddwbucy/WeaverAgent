@@ -144,18 +144,15 @@ fn release_without_residency_refuses() {
     assert_eq!(residency.release(), Err(LifecycleRefusal::NoResidency));
 }
 
-/// A minimal GGUF whose header carries exactly the two keys the free steps
-/// need, the architecture the family lookup reads and the block count the
-/// layer division reads (device pair amendment PAIR-3 and PAIR-4), and
-/// resolves to exactly one registry entry, so an admit against it walks past
-/// steps one and two.
-///
-/// **It declares an uncontested architecture on purpose.** The fixture
-/// carries a header and no chat template, and a contested architecture
-/// needs the template to reach an entry, so declaring one here would make
-/// this fixture refuse at selection and every test using it would read
-/// that refusal instead of the condition it means to exercise. `qwen2` is
-/// carried by one entry and needs no template to resolve.
+/// The chat form the fixture carries, one the list serves.
+const QWEN2_FORM: &str = include_str!(
+    "../../tests/fixtures/chat_forms/d5495a1e5db0611132a97e46a65dbb64a642a499421228b9c8b93229097fa9a4.jinja"
+);
+
+/// A minimal GGUF whose header carries exactly what the free steps need, the
+/// architecture and the chat form that select the entry and the block count
+/// the layer division reads (device pair amendment PAIR-3 and PAIR-4), so an
+/// admit against it walks past steps one and two.
 ///
 /// **It answers a guard rather than a path**, which removes the scratch
 /// directory when the test ends, pass or fail, as issue #704's guards do
@@ -170,7 +167,7 @@ fn resolvable_gguf() -> Fixture {
     file.extend_from_slice(b"GGUF");
     file.extend_from_slice(&3u32.to_le_bytes());
     file.extend_from_slice(&0u64.to_le_bytes());
-    file.extend_from_slice(&4u64.to_le_bytes());
+    file.extend_from_slice(&5u64.to_le_bytes());
     let key = b"general.architecture";
     file.extend_from_slice(&(key.len() as u64).to_le_bytes());
     file.extend_from_slice(key);
@@ -178,6 +175,12 @@ fn resolvable_gguf() -> Fixture {
     let value = b"qwen2";
     file.extend_from_slice(&(value.len() as u64).to_le_bytes());
     file.extend_from_slice(value);
+    let key = b"tokenizer.chat_template";
+    file.extend_from_slice(&(key.len() as u64).to_le_bytes());
+    file.extend_from_slice(key);
+    file.extend_from_slice(&8u32.to_le_bytes());
+    file.extend_from_slice(&(QWEN2_FORM.len() as u64).to_le_bytes());
+    file.extend_from_slice(QWEN2_FORM.as_bytes());
     // The block count and the attention shape PAIR-4's room reads: a header
     // with no head count leaves the layer kind unidentified and refuses.
     for (key, value) in [
@@ -269,6 +272,7 @@ fn dense_pair_artifact(tag: &str) -> Fixture {
     use crate::room::tests::{Meta, gguf};
     let meta = [
         ("general.architecture", Meta::Text("qwen2")),
+        ("tokenizer.chat_template", Meta::Text(QWEN2_FORM)),
         ("qwen2.block_count", Meta::U32(2)),
         ("qwen2.embedding_length", Meta::U32(64)),
         ("qwen2.attention.head_count", Meta::U32(2)),

@@ -579,7 +579,8 @@ sudo WEAVER_ADMIN_CONFIG=/etc/weaver/admin /opt/weaver/bin/weaver-admin check-mo
 
 It answers `{"kind":"model_checked","file_type":"bf16","files":1,...}`, or
 `model_mismatch` naming the check, the declared and the found value and the path, or
-`model_unread` naming the path and the reason (the operator contract section 8.13). It
+`model_unread` naming the path and the reason, or `chat_form_untested` naming the kind
+of model and its chat form (the operator contract section 8.13). It
 reads the whole base, about 58.6 GB for a 30B model at 16 bits, and loads nothing.
 
 ```sh

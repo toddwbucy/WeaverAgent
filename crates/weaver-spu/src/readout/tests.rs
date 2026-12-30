@@ -38,6 +38,7 @@ use crate::decoder::backend::FlushMechanism;
 
 const TAPPABLE: Declaration = Declaration {
     family: "tappable",
+    row: "",
     shard_widths: &[1],
     template: "{message}",
     generation_opener: "",
@@ -53,6 +54,7 @@ const TAPPABLE: Declaration = Declaration {
 
 const UNTAPPABLE: Declaration = Declaration {
     family: "untappable",
+    row: "",
     shard_widths: &[1],
     template: "{message}",
     generation_opener: "",

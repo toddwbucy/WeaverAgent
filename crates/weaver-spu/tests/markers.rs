@@ -438,11 +438,7 @@ fn a_truncating_family_is_not_served_by_an_engine_that_cannot_roll_back() {
         // judges is the row a load would get.
         //
         // **A probe entry for a family the registry does not carry yet is not
-        // a failure**, the ordinary mid-act state of probe-before-entry. A
-        // contested architecture whose resolution refuses is also unverified
-        // rather than failed, because admission would refuse that artifact
-        // before any flush ran, and it is named with the refusal so a
-        // detector gap reads as what it is.
+        // a failure**, the ordinary mid-act state of probe-before-entry.
         let header = {
             let mut pinned = weaver_spu::artifact::pin(&path).expect("a probed artifact pins");
             weaver_spu::artifact::read_header(&mut pinned).expect("a probed header reads")
@@ -455,25 +451,21 @@ fn a_truncating_family_is_not_served_by_an_engine_that_cannot_roll_back() {
             probe.family,
             header.family.0,
         );
-        let declaration =
-            match weaver_spu::family::select(&header.family, header.chat_template.as_deref()) {
-                Ok(declaration) => declaration,
-                Err(weaver_spu::family::FamilyRefusal::UnknownFamily(_)) => {
-                    absent.push(format!("{} (probed, not carried yet)", probe.family));
-                    continue;
-                }
-                Err(refusal) => {
-                    absent.push(format!(
-                        "{} (carried, unresolvable here: {refusal:?})",
-                        probe.family
-                    ));
-                    continue;
-                }
-            };
+        // **Every row of the architecture is judged**: how a state rolls back
+        // is the tensor layout's, and a vocabulary carries no chat form to
+        // name one row by.
+        let rows: Vec<_> = weaver_spu::family::REGISTRY
+            .iter()
+            .filter(|row| weaver_spu::family::same_key(row.family, &header.family.0))
+            .collect();
+        if rows.is_empty() {
+            absent.push(format!("{} (probed, not carried yet)", probe.family));
+            continue;
+        }
 
         verified += 1;
         let cannot_roll_back = model.is_hybrid() || model.is_recurrent();
-        if declaration.permits_truncation() && cannot_roll_back {
+        if rows.iter().any(|row| row.permits_truncation()) && cannot_roll_back {
             failures.push(format!(
                 "{}: declares a truncating flush, but this artifact is {} and its \
                  engine refuses a partial erase, so the flush would report an \
