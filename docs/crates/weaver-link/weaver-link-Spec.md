@@ -46,9 +46,9 @@ The package's own unit tests hold its behaviour. One test, `colour_probe`, is ma
 
 ## 5. A replay from a page
 
-**This section is written ahead of its code.** It is new text and replaces no section of
-`weaver-web-Spec`. It says how Weaver Web asks admin-con for a replay, over the link.
-What a replay is, what each member may hold and what admin answers are section 8.21 of
+This section is new text and replaces no section of `weaver-web-Spec`. It says how
+Weaver Web asks admin-con for a replay, over the link. What a replay is, what each
+member may hold and what admin answers are section 8.21 of
 `weaver-admin-operator-contract`, the **contract** below, and are not said again here.
 **The server** is Weaver Web's end of the link. The **stream** is the contract's.
 
@@ -181,7 +181,7 @@ makes the stream anew under another name.
 
 ### 5.7 What the tests hold
 
-The act that builds this proves each: the capability stated at version 13 and not below;
+The tests prove each: the capability stated at version 13 and not below;
 an ask refused before any part, for the ceiling, for a member out of its range and for a
 second replay; a stream of one part and one of three, handed to the service byte for
 byte in the contract's frames; a part out of order, one of the wrong size, one that is

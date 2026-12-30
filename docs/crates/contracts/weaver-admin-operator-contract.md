@@ -131,8 +131,7 @@ and `release-turn`'s and `refuse-turn`'s, which carry the held turn's run and tu
 section 8.17's line, `install-tables`'s, which carries the nine tables in section 8.18's
 frame, `set-conversation`'s, which carries the channel and its conversation in section
 8.19's line, `remove-loop`'s, which carries the loop's name in section 8.9's line,
-`replay`'s, ahead of its code, which carries a finished run's turns in section 8.21's
-frames, and
+`replay`'s, which carries a finished run's turns in section 8.21's frames, and
 no claim of who asked. **The cause the record carries is the uid sudo
 reports**, and which person asked is WeaverWeb's record and never the agent's. **The
 rule opens no login session for these lines**, on the operator's confirmation of
@@ -838,14 +837,14 @@ log connection `log_behind` and `ask_malformed` close it.
 | --- | --- | --- |
 | `opening_malformed` | opening | the line is past 4096 bytes, ends without a newline (the connection ends before one arrives, with bytes before it or none), does not parse, lacks a member, names a version that is not a positive integer, or, for `intake` at version 12 or later, names a `series` that is not exactly `bytes` and `entries`, each an integer in section 8.20's range |
 | `opening_late` | opening | no complete line within 10 seconds of the connect |
-| `version_unknown` | opening | the version is above the service's own. The answer names `versions`, every version it speaks |
+| `version_unknown` | opening | the version is above the service's own, or is 12, which is written ahead of its code (section 8.20). The answer names `versions`, every version it speaks |
 | `purpose_unknown` | opening | the purpose is not on the peer's own list at the version named: the connector's is `control`, `trace` and `log` at every version, and root's is `intake` at version 11 or later and empty below it. The answer names `purposes`, that list |
 | `name_refused` | opening | the name fails the root program's rule |
 | `log_unread` | opening | the purpose is `log`, and the agent's `admin.log` cannot be opened or judged, or the bytes just before its length cannot be read (section 8.6) |
 | `relay_unreachable` | opening | the purpose is `trace` at a version from 1 to 10, whose relay is retired (section 8.5) |
 | `full` | opening | the connection is past a bound of section 8.1. Past the 1024 in all, sent before the opening line is read. Past the 8 control connections of an agent, sent in answer to the opening line that names the agent |
 | `ask_unknown` | control | the ask's member is not an ask of the version opened. The connection stands, so a newer connector reads it as "not here yet" |
-| `ask_malformed` | control, trace, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11, 8.12, 8.14, 8.16 and 8.18), a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape (section 8.17), a `set_conversation` whose `channel` or `conversation` is of another shape (section 8.19), a `held_turn`, an `install_tables` or a `set_conversation` (version 9 or later), or an `install_loop`, a `loop`, a `loops` or a `remove_loop` (version 10 or later), whose line names a member twice in any object, a principal of another shape, any byte sent on a log connection, a `trace_full` with a member other than `on_full` and `buffer`, or an `on_full` other than `hold` or `mark_gap` (section 8.5.4), no `from` within 10 seconds of a trace connection's `open`, or a line on a trace connection that is not a `from` or a `taken` of section 8.5.3's shapes, a `from` above the next line's number, or a `taken` above the highest line sent, an `install_series` (version 12 or later) whose `frames`, `bytes` or `entries` is of another shape or out of its range or whose line names a member twice, or, while its series is open, a line that is not its next frame's, a frame whose bytes do not all arrive within 10 seconds of its line, no frame's line within 10 seconds of `started` or of the last `fed`, or a series whose last byte has not arrived within 120 seconds of `started` (section 8.20) |
+| `ask_malformed` | control, trace, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11, 8.12, 8.14, 8.16 and 8.18), a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape (section 8.17), a `set_conversation` whose `channel` or `conversation` is of another shape (section 8.19), an ask of any version whose line names a member twice in any object (#833), a principal of another shape, any byte sent on a log connection, a `trace_full` with a member other than `on_full` and `buffer`, or an `on_full` other than `hold` or `mark_gap` (section 8.5.4), no `from` within 10 seconds of a trace connection's `open`, or a line on a trace connection that is not a `from` or a `taken` of section 8.5.3's shapes, a `from` above the next line's number, or a `taken` above the highest line sent, an `install_series` (version 12 or later) whose `frames`, `bytes` or `entries` is of another shape or out of its range or whose line names a member twice, or, while its series is open, a line that is not its next frame's, a frame whose bytes do not all arrive within 10 seconds of its line, no frame's line within 10 seconds of `started` or of the last `fed`, or a series whose last byte has not arrived within 120 seconds of `started` (section 8.20) |
 | `ask_outstanding` | control | a line sent while an ask is outstanding |
 | `grants_unread` | control | the grants of the version opened are not all read within 10 seconds (section 8.3) |
 | `verb_unknown` | control | the verb is not one of the eight. The connection stands |
@@ -1561,7 +1560,7 @@ the M events.
 | K2 | C: `run` | K6 |
 | K2 | C: `trace_full` on a connection of version 11 or later, of its shape (section 8.5.4) | K2, `trace_full` answered at once, or `refused` `agent_unknown`, `buffer_refused` or `buffer_full`. No run of the agent's makes it wait. It is `refused` `busy` in one case, a change of `on_full` from the intake of a series' run to that run's `end` |
 | K2 | C: an unknown ask | K2, `refused` `ask_unknown` |
-| K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape, a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape, a `set_conversation` whose `channel` or `conversation` is of another shape, an `install_series` of version 12 or later whose `frames`, `bytes` or `entries` is of another shape or out of its range, an `install_loop`, a `loop` or a `remove_loop` of version 10 or later whose `name` or `max_decodes` is of another shape, an ask of version 9 or later that section 8.2 names whose line names a member twice, a principal of another shape, or a `trace_full` with a member other than `on_full` and `buffer` or an `on_full` other than `hold` or `mark_gap` (section 8.5.4) | K9, `refused` `ask_malformed` |
+| K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape, a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape, a `set_conversation` whose `channel` or `conversation` is of another shape, an `install_series` of version 12 or later whose `frames`, `bytes` or `entries` is of another shape or out of its range, an `install_loop`, a `loop` or a `remove_loop` of version 10 or later whose `name` or `max_decodes` is of another shape, an ask at any version whose line names a member twice, a principal of another shape, or a `trace_full` with a member other than `on_full` and `buffer` or an `on_full` other than `hold` or `mark_gap` (section 8.5.4) | K9, `refused` `ask_malformed` |
 | K2 | C: close | K9 |
 | K3 | V: the grants of the version opened read | K2, `grants` naming the granted lines |
 | K3 | V: a read fails, or 10 seconds pass | K2, `refused` `grants_unread` |
@@ -1661,6 +1660,10 @@ connector names a save point with version 4's `restore_named`.
 (section 8.5.4), since the setting is the agent's and not the connection's. A connector
 of version 11 meets it only beside a series run at a root shell, or one asked on another
 connector's connection.
+
+**A fourth exception, a member named twice.** An ask whose line names a member twice in
+any object is `ask_malformed` at every version (#833). Before, an ask of version 8 or
+below was read with one of the two values, and nothing said which.
 
 **The invariants.**
 
@@ -1889,9 +1892,8 @@ name, and each declares its own decode cap. Version 10 changes nothing else, and
   the one asked are each a `fault`. The root program's `LoopLaid` header is exactly
   `{"kind":"loop_laid","sha256","bytes","laid","name","max_decodes"}`, a member past
   these a `fault`, and the service writes its `bytes` as the frame's `length`.
-- **A line naming a member twice is `ask_malformed`** for `install_loop`, `loop`,
-  `loops` and `remove_loop` at version 10, as for section 8.17 to 8.19's asks (section
-  8.2), so `{"name":"evil","name":"triage"}` never reads `triage`.
+- **A line naming a member twice is `ask_malformed`**, as every ask's is at every version
+  (section 8.2), so `{"name":"evil","name":"triage"}` never reads `triage`.
 - **On a connection below version 10, `install_loop` and `loop` are the loop
   `default`'s**, on the planning seat's answer of 2026-12-17: the service writes
   `"name":"default"` and no cap, and the frame it sends carries neither `name` nor
@@ -1957,7 +1959,8 @@ of the connector account's, and can:
 - on a log connection, send scripted lines with their flag, markers, and `log_behind`,
   let the newest log connection replace the older when it opens, and close.
 - speak version 1 alone, refusing a later opening `version_unknown`, or version 2, 3, 4,
-  5, 6, 7, 8, 9, 10, 11 or 12, refusing an opening above the version it is set to. At
+  5, 6, 7, 8, 9, 10, 11, 12 or 13, refusing an opening above the version it is set to, and
+  at 13 also one of 12 where the service it stands for speaks no 12 (section 8.21). At
   version 2 it answers the ten grants, and at version 2 or later an `install_loop` with
   `started` and a configured object, recording the bytes it took. It answers a `loop`
   with a configured frame, `none`, a refusal or a `fault`. It refuses either
@@ -2026,6 +2029,12 @@ of the connector account's, and can:
   late, `ask_malformed` and closes, and where the test asks ends a series before its
   last frame with `fault` and a close. On a connection below version 12 it answers the
   ask `ask_unknown` (section 8.20).
+- at version 13, answer the twenty-four grants. It answers a `replay` with `started`, a
+  `fed` for each frame it takes, recording the ask, each frame's line and its bytes, and
+  a configured `Replaying` or refusal as the final line. Where the test asks it answers
+  after a frame that is not the last, as a root program that refuses early does, or
+  ends the connection there. On a connection below version 13 it answers the ask
+  `ask_unknown` (section 8.21).
 
 It reaches no agent and no privileged program.
 
@@ -3266,7 +3275,7 @@ records and the answers above.
 
 ### 8.20 The install in a series (version 12)
 
-**Version 12 is written here ahead of its code.** The service speaks versions 1 to 11 and
+**Version 12 is written here ahead of its code.** The service speaks versions 1 to 11 and 13, and
 refuses a version 12 opening `version_unknown`, and `install-state` reads the one-frame
 forms alone. Every other section's word on version 12 or on `install_series` is ahead of
 the code with this one.
@@ -3756,7 +3765,7 @@ its intake by a `ran` carrying `DescriptorsUnusable`, a `trace_full` that change
 `on_full` refused `busy` between a series' intake and its run's `end`, a series whose
 second frame's line names `n` 3, refused `ask_malformed` and closed, and an
 `install_series` on a version 11 connection refused `ask_unknown`. The opening refused
-`version_unknown` moves from version 12 to version 13.
+`version_unknown` stays at version 12 until that act, and then moves to version 14.
 
 **Not opened by version 12:** an install past 67108864 bytes; a series resumed where
 it was cut; an install of one table alone that keeps the rest of state, a library's
@@ -3766,10 +3775,8 @@ the entries; and an install of a running agent.
 
 ### 8.21 A replay, and playing on (version 13)
 
-**Version 13 is written here ahead of its code.** Every other section's word on version
-13, on `replay` or on the root line of that name is ahead of the code with this one. The
-first code builds the replay alone. **Playing on is written here so that its members
-have their place, and is refused until its own code lands.**
+**The code builds the replay alone. Playing on is written here so that its members have
+their place, and is refused until its own code lands.**
 
 **Version 13 adds one control ask, `replay`**, on the operator's rulings of 2026-10-04
 (WeaverAgent issue 84) and 2026-12-30: a finished run, or its first turns, is generated
