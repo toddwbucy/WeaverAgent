@@ -42,12 +42,14 @@ sha256 and the path of each of the five files that an install laid.
 | one of the two programs alone, in no record | refuses before any change | leaves it |
 | anything else | refuses before any change | leaves it |
 
-**The two folders are judged first**: one that a principal other than root could write
-in refuses before any change.
+**The two folders are judged first**, by every name on the way to them as it is written:
+one that a principal other than root could write in refuses before any change, and so
+does a link that such a principal could turn, or a file where a folder should be.
 
 An update restarts the connectors that run where one of the five files changed, and its
 plan names them, since a running agent's chat is cut for a moment. It fails where one of
-them does not stay up, and an update that fails puts back what stood.
+them does not stay up, and an update that fails puts back what stood and starts again
+each connector that ran before it.
 
 ### 1.1 The three units
 
