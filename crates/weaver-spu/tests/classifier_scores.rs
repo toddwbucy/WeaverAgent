@@ -68,7 +68,7 @@ fn the_classifier_answers_what_the_engines_head_says() {
         let even = 1.0 / count as f32;
         assert!(answer.iter().any(|s| (s - even).abs() > 0.02), "{answer:?}");
 
-        let classifier = Classifier::admit(&dir, Device::Cpu).unwrap();
+        let classifier = Classifier::admit(&dir, Device::Cpu, 32).unwrap();
         let scores = classifier.classify("good day there").unwrap();
         std::fs::remove_dir_all(&dir).unwrap();
         assert_eq!(scores.len(), count);
