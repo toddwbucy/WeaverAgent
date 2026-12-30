@@ -120,7 +120,10 @@ and the last word's pipe at 2 (`spawn.rs`:118-127). The launcher then, with one 
   Measured: a child that armed `PR_SET_PDEATHSIG` to `SIGKILL`, then executed one
   program that executed a second, died with its parent, and so did a child after one
   exec. Each stood as the last program before its parent died. Child 5 names the test:
-  "the runner dies with the worker, through the launcher".
+  "the runner dies with the worker, through the launcher". **This holds only where no
+  exec changes the SELinux domain.** Measured on 2026-12-30: the kernel clears the signal
+  at an exec that does. So the launcher, which is started in the loop's own domain, arms
+  the signal itself (`weaver-coordinator-Spec` section 2.2).
 
 **How descriptor 3 reaches it.**
 

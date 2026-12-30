@@ -1144,12 +1144,12 @@ world() {
     echo /opt/weaver/bin/weaver-gate >"$w/root/etc/weaver/stack/gate-binary"; echo /run >"$w/root/etc/weaver/stack/coordination-root"
     # The deploy copy under the stack's prefix, as install-carry.sh lays it, with a
     # stand-in create-agent.sh, the real admin-service.sh, whose judgment of a models place
-    # the walk asks, stand-ins for the other two files it sources, and the install's default
+    # the walk asks, stand-ins for the other three files it sources, and the install's default
     # agent-directory, which the walk moves to the state disk's place.
     echo /opt/weaver >"$w/root/etc/weaver/stack/prefix"; echo /var/lib/weaver-agent >"$w/root/etc/weaver/stack/agent-directory"
     mkdir -p "$w/root/opt/weaver/deploy"; cp "$S/create-agent" "$w/root/opt/weaver/deploy/create-agent.sh"
     cp "$DEPLOY/admin-service.sh" "$w/root/opt/weaver/deploy/admin-service.sh"
-    for f in retired-python.sh account-drop.sh; do printf '# %s, as the deploy copy carries it\n' "$f" >"$w/root/opt/weaver/deploy/$f"; done
+    for f in retired-python.sh selinux.sh account-drop.sh; do printf '# %s, as the deploy copy carries it\n' "$f" >"$w/root/opt/weaver/deploy/$f"; done
     mkdir -p "$w/root/etc/weaver-appliance"; echo "appliance.version = 1.0" >"$w/root/etc/weaver-appliance/stamp"
     mkdir -p "$w/root/usr/lib64"; echo "a library" >"$w/root/usr/lib64/libweaver-model.so.1"
     echo "/opt/weaver/bin/weaver-spu /usr/lib64/libweaver-model.so.1" >"$w/libs"
@@ -2917,6 +2917,21 @@ n1=$(grep -n '^admin-con setup describe ' "$S/w/ag3/calls" | tail -n 1 | cut -d:
 [ -n "$n1" ] && [ -n "$n2" ] && [ "$n1" -lt "$n2" ] && ok "  and create-agent.sh runs only after the answer that holds the choices" || bad "The agent: create-agent.sh ran before Confirm stood: $n1 $n2"
 [ "$(cat "$S/w/ag3/create-stdin" 2>&1)" = /dev/null ] && ok "The agent: create-agent.sh reads /dev/null, never the console" || bad "The agent: create-agent.sh's standard input: $(cat "$S/w/ag3/create-stdin" 2>&1)"
 grep -qx 'weaver-admin as=root validate first stdin=/dev/null WEAVER_ADMIN_CONFIG=unset' "$S/w/ag3/calls" && ok "  and weaver-admin reads /dev/null too" || bad "The agent: weaver-admin's standard input: $(grep '^weaver-admin ' "$S/w/ag3/calls")"
+# The store that cannot be read is waited on as busy is, 20 answers in a row at most, and an
+# answer between two of them starts the count anew.
+D_STORE='4 {"event":"refused","reason":"store_unavailable"}'
+agent_world ag-store; { for i in $(seq 19); do printf '%s\n' "$D_STORE"; done; printf '%s\n' "$D_NONE" "$D_STORE" "$D_OK"; } >"$S/w/ag-store/web/describe"
+rc=$(rc_of walk root ag-store agent-store "Weaver Web's store cannot be read at 19 asks, then at one more after another answer, then the choices come." < <(for i in $(seq 21); do printf '\n'; done))
+want "The agent: a store that cannot be read is asked again" agent-store 0 "$rc" \
+    '^Weaver Web cannot read its own records at this moment\. Setup asks again every 15 seconds, or at once when you press Enter\.$' '^The agent first is set up\.$'
+[ "$(calls ag-store 'admin-con setup describe ')" = 22 ] && [ "$(grep -c '^Weaver Web cannot read its own records' "$T/agent-store.txt")" = 2 ] \
+    && ok "  and it is said once for each run of them" || bad "The agent: the asks over a store that cannot be read: $(calls ag-store 'admin-con setup describe ')"
+agent_world ag-never; for i in $(seq 25); do printf '%s\n' "$D_STORE"; done >"$S/w/ag-never/web/describe"
+rc=$(rc_of walk root ag-never agent-store-ends "Weaver Web's store cannot be read at any ask." < <(for i in $(seq 25); do printf '\n'; done))
+want "The agent: a store that is never read stops the walk" agent-store-ends 1 "$rc" '^Weaver Web could not read its own records, 20 times in a row\.$' \
+    '^Setup changed nothing at this step\. Its reason is in /var/lib/weaver-setup/describe\.log\. Wait a few minutes, then type weaver-setup to ask again\.$'
+[ "$(asked ag-never)" = "20 0 0 0" ] && [ ! -e "$S/w/ag-never/root$V/making" ] && [ ! -e "$S/w/ag-never/root/etc/weaver/admin" ] \
+    && ok "  and it is asked 20 times, and nothing is made, started or recorded" || bad "The agent: a store never read: $(asked ag-never)"
 agent_world ag4; printf '%s\n' "$D_NONE" >"$S/w/ag4/web/describe"
 rc=$(rc_of walk root ag4 agent-wait-ends "No Confirm, and the console's input ends." </dev/null)
 want "The agent: a wait whose input ends stops, and says how to wait again" agent-wait-ends 1 "$rc" '^Setup stopped waiting for the agent.s model\.$' '^Type weaver-setup to wait again\.$'

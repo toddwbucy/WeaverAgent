@@ -45,6 +45,50 @@ fn hex(bytes: &[u8]) -> String {
     out
 }
 
+/// An emission as the record's `model.output` carries it, and what the
+/// measurement says of it.
+#[derive(Debug, Clone, PartialEq)]
+pub struct Emission {
+    /// The replaced decode, per [`replaced`].
+    pub text: String,
+    /// Its marks.
+    pub invalid_utf8: Vec<InvalidUtf8>,
+    /// **The bytes of `text` that each token wrote**, per [`token_bytes`].
+    pub token_bytes: Option<Vec<u64>>,
+}
+
+/// **How many bytes of the emission's text each token wrote**, per
+/// `weaver-spu-Spec` section 6, on the operator's approval of 2026-12-29: one
+/// number for each token, whose sum is the length of [`replaced`]'s text for
+/// `bytes`. `pieces` are the tokens rendered one by one. A character split
+/// across tokens counts its bytes at each, a token that writes nothing counts
+/// 0, and a U+FFFD counts at the token that holds the first byte it replaced.
+///
+/// **`None` where the pieces are not the emission**, as a tokenizer's are that
+/// renders a token alone otherwise than among others: nothing is guessed. And
+/// `None` where no token was drawn, the measurement holding no empty vector.
+pub fn token_bytes(bytes: &[u8], pieces: &[Vec<u8>]) -> Option<Vec<u64>> {
+    if pieces.is_empty() || pieces.concat() != bytes {
+        return None;
+    }
+    let mut counts = vec![0; pieces.len()];
+    let mut writer = pieces
+        .iter()
+        .enumerate()
+        .flat_map(|(token, piece)| std::iter::repeat_n(token, piece.len()));
+    for chunk in bytes.utf8_chunks() {
+        for token in writer.by_ref().take(chunk.valid().len()) {
+            counts[token] += 1;
+        }
+        let mut replaced = writer.by_ref().take(chunk.invalid().len());
+        if let Some(token) = replaced.next() {
+            counts[token] += char::REPLACEMENT_CHARACTER.len_utf8() as u64;
+        }
+        replaced.for_each(drop);
+    }
+    Some(counts)
+}
+
 /// The stream's pending buffer, per the decode contract's section 2: each
 /// drawn token's piece is appended as bytes, and the longest decided prefix
 /// crosses. A complete character crosses as itself, a sequence no later byte

@@ -3018,11 +3018,14 @@ standard input. In order:
 2. **A request no adopt took is removed.** Where the key, or the kept request beside it
    at `<gate-con-key>.request`, stands with no config, each is removed, so the new
    request replaces it.
-3. **The command runs as root**: `gate-con request --key-file <gate-con-key> --group
-   weaver-gatecon`. Weaver Web's command makes the key into a new file of gate-con's
-   group at mode 0640, before the first key byte is written, and prints one `request`
-   line. Any other end refuses `GateRefused` `request`, naming its exit and its reason,
-   and a key it left is removed.
+3. **The command runs as root, and gains no privilege by an exec** (`no_new_privs`):
+   `gate-con request --key-file <gate-con-key> --group weaver-gatecon`. It must be root
+   today, for one reason: the key is root's file in a folder that root alone writes, and
+   gate-con's account, which reads it by its group, must not be able to replace it.
+   Weaver Web's command makes the key into a new file of gate-con's group at mode 0640,
+   before the first key byte is written, and prints one `request` line. Any other end
+   refuses `GateRefused` `request`, naming its exit and its reason, and a key it left is
+   removed.
 4. **The request is kept beside the key**, at `<gate-con-key>.request`, the line as
    printed: `root:weaver-gatecon 0640`, written to a temporary file made with `O_EXCL`,
    synced and renamed over its name, and the key's folder synced, carrying no access
@@ -4897,7 +4900,11 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
   until the move, and the gate's spawn returns only once the child has exec'd, so no
   instant exists in which a tool's instruction runs outside `tools/`, or in which the
   gate or the worker could kill `tools/` and read it empty with the child still outside.
-  A gate that dies first takes the child with it, by the parent-death signal.
+  A gate that dies before the child's exec takes the child with it, by the parent-death
+  signal. The kernel clears that signal at the exec, which changes the SELinux domain, so
+  a gate that dies later leaves the shell to the worker, which kills `tools/` whole when
+  it reads the gate's death. Where the worker dies with the gate, the shell stands in
+  `tools/` until an `unload`, and no load begins beside it.
 
 **Who does what, and when.**
 
@@ -6982,8 +6989,8 @@ The domains are these and no more.
 | --- | --- |
 | `weaver_service_t` | the admin service |
 | `weaver_admin_t` | admin, run as root |
-| `weaver_agent_t` | the worker and the loop's launcher |
-| `weaver_loop_t` | the operator's loop, in Python |
+| `weaver_agent_t` | the worker |
+| `weaver_loop_t` | the loop's launcher, and the operator's loop, in Python, that it becomes |
 | `weaver_spu_t` | the model's program and the classifier |
 | `weaver_state_t` | the state member |
 | `weaver_gate_t` | the gate |
@@ -7013,23 +7020,31 @@ The types are these.
 
 ### 12.3 The starts
 
-**Specified, not yet built:** each start below names the domain it wants: the child
-writes it before it starts the program. Our programs set `no_new_privs`, and SELinux
-otherwise starts the child in its parent's domain, silently, once domains are enforced.
-With the name given, a missing rule refuses the start, and the refusal says in plain
-words which program and which rule. Where SELinux is off, nothing is written. The policy
-rule each start needs is `allow <parent> <child>:process2 nnp_transition`.
+**Each start below names the domain it wants**, so that a missing rule is refused. Our
+programs set `no_new_privs`, and SELinux otherwise starts the child in its parent's
+domain, silently, once domains are enforced. The parent writes the name for its next
+exec, starts the child, which takes the name with the credentials it is forked with, and
+clears it. One function of the floor does the three (`weaver_types::domain`). A refusal
+says in plain words which program, from which domain into which, and which rules the
+start needs: `allow <parent> <child>:process transition` and `allow <parent>
+<child>:process2 nnp_transition`.
 
-Two starts stay in their parent's domain, the worker's of the loop's launcher and the
-runner's of its Python. They name it all the same and need no such rule. **A child that
-closes itself in with Landlock writes the name first**, since its own rules would refuse
-the write.
+**A parent that runs in no domain of ours names nothing**, and its child starts as
+before: SELinux is off, the module is not loaded, or the program lies in a folder that
+takes no label of ours. The act that enforces a domain says what a start in no domain of
+ours is then.
+
+**The loop's launcher runs in the loop's domain from its start**, so its exec of Python
+changes no domain and names nothing. The kernel clears a parent-death signal at an exec
+that changes the domain, and Python could not arm it again, so the launcher arms it
+(`weaver-coordinator-Spec` section 2.2). The runner's Python stays in the runner's domain
+too, and the runner names nothing: its own walls reach no such file, and no other domain
+is wanted.
 
 | Parent | Children |
 | --- | --- |
 | admin, run as root | the worker, the state member at a load and at an install, the runner, the gate-con command |
 | the worker | the model's program, the classifier, the gate, the loop's launcher |
-| the loop's launcher | Python |
 | the gate | the shell |
 | the runner | Python |
 
@@ -7046,7 +7061,8 @@ The labels follow these rules.
 - Each log gets the log type where admin opens it: `state.log` in state's room, the other
   three in the territory. The room gets its own type as a load makes it.
 - An install runs `restorecon` on its folders once all of it stands, since a move keeps
-  the old label. The making of an agent runs it on the agent's folder.
+  the old label. The making of an agent runs it on the agent's folder, and
+  on the folder that one stands in, alone: a new disk's top folder holds no label.
 - A state drive from another VM gets `restorecon` once at its adoption.
 - **Specified, not yet built:** the models drive takes one label as a mount option, and
   so does a tmpfs, whose new files take its label.
@@ -7094,7 +7110,8 @@ module that does not load names both versions.
 `/opt/weaver/lib`. An install puts it right, since a file placed from a temporary folder
 keeps that folder's label.
 
-**The labels stand on the default folders.** An install under another prefix, or an
+**The labels stand on the default folders**, and on `/mnt/weaver/state` and
+`/srv/weaver-state`, where the appliance's setup keeps the agents. An install under another prefix, or an
 agent under another agent directory, keeps Fedora's types there. That blocks nothing
 while the domains are permissive. The act that enforces a domain says what such a folder
 needs.

@@ -641,12 +641,23 @@ impl Resident {
     /// piece whole. On the Native container the bytes are the tokenizer's
     /// already-replaced text, so the marks are empty there: the model's bytes
     /// were never seen.
-    pub fn emission(
-        &self,
-        tokens: &[TokenId],
-    ) -> Result<(String, Vec<weaver_types::InvalidUtf8>), DecodeFault> {
-        self.emission_bytes(tokens)
-            .map(|bytes| crate::emission::replaced(&bytes))
+    ///
+    /// Beside it stands how many bytes of the text each token wrote. A token
+    /// that cannot be rendered alone leaves that out and faults nothing.
+    pub fn emission(&self, tokens: &[TokenId]) -> Result<crate::emission::Emission, DecodeFault> {
+        let bytes = self.emission_bytes(tokens)?;
+        let pieces: Result<Vec<_>, _> = tokens
+            .iter()
+            .map(|token| self.emission_bytes(std::slice::from_ref(token)))
+            .collect();
+        let (text, invalid_utf8) = crate::emission::replaced(&bytes);
+        Ok(crate::emission::Emission {
+            text,
+            invalid_utf8,
+            token_bytes: pieces
+                .ok()
+                .and_then(|pieces| crate::emission::token_bytes(&bytes, &pieces)),
+        })
     }
 
     /// The sampled tokens back as text under the strict conversion, so bytes
