@@ -1355,3 +1355,52 @@ fn a_gate_word_that_cannot_fit_is_still_answered() {
 
 mod changed;
 mod files;
+
+/// **`bash` goes the way `run_python` goes** (`weaver-gate-Spec` section
+/// 8.2): its `arguments` cross as they came, on the clock it was sent with,
+/// the declared maximum and ceiling included, and shell-con's answer is judged
+/// by the same code, so one object is carried or refused alike for both, its
+/// members untouched. Without the grant it refuses by name with nothing
+/// dialled.
+///
+/// Perturbations: leave `bash` out of `SHELL_CON_TOOLS`, and the bench is
+/// refused; hold its clock under the shell's 60 s, and the request refuses;
+/// judge its answer apart, and the two outcomes differ.
+#[test]
+fn a_bash_call_goes_the_way_a_run_python_call_does() {
+    let result = format!(
+        "{{\"result\":{{\"id\":\"{ID}\",\"exit\":0,\"stdout\":\"2\\n\",\"stderr\":\"\",\
+         \"stdout_dropped\":0,\"stderr_dropped\":0,\"wall_ms\":41}}}}"
+    );
+    let arguments = "{\"command\":\"echo 2\"}";
+    let carried = |tool: &str| {
+        let bench = Bench::all();
+        let seen = stand_in(bench.listen(), false, Some(result.clone()));
+        let outcome = bench.call(&ToolExecution {
+            name: ToolName(tool.to_string()),
+            arguments: arguments.to_string(),
+            clock_ms: 3_600_000,
+        });
+        let lines = seen.recv().expect("the stand-in reports");
+        let request: serde_json::Value = serde_json::from_str(&lines[0]).expect("one JSON line");
+        assert_eq!(
+            request,
+            serde_json::json!({"call": {
+                "id": ID,
+                "tool": tool,
+                "arguments": arguments,
+                "timeout_ms": 3_600_000,
+            }})
+        );
+        outcome
+    };
+    let bash = carried(BASH_TOOL);
+    assert!(matches!(&bash, ToolOutcome::Result { content } if content.contains("\"wall_ms\":41")));
+    assert_eq!(bash, carried(RUN_PYTHON_TOOL));
+
+    let without = Bench::new(&[RUN_PYTHON_TOOL, WRITE_FILE_TOOL], false);
+    let listener = without.listen();
+    let outcome = without.call(&execution(BASH_TOOL, code("1"), 1000));
+    assert_refused(&outcome, "tool-set leaves it out");
+    no_dial(&listener);
+}

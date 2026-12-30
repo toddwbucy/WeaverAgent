@@ -1786,6 +1786,38 @@ fn an_elected_shell_con_tool_crosses_with_no_shell_granted() {
     );
 }
 
+/// **A turn's call of `bash` crosses as `run_python`'s does**
+/// (`weaver-coordinator-Spec` section 6): elected by shell-con's grant, sent
+/// with its arguments as the parse recovered them on the declared maximum,
+/// answered by the gate, and refused here where the grant leaves it out.
+///
+/// Perturbations: leave `bash` out of the floor's `GrantedTools`, and the call
+/// closes `Refused`; clock it at the shell's 30 s, and the clock reads short.
+#[test]
+fn a_bash_call_crosses_on_the_declared_maximum() {
+    let arguments = r#"{"command":"echo 2"}"#;
+    for (maximum, clock_ms) in [(240, 240_000), (10, 10_000), (3_600, 3_600_000)] {
+        let grant = shell_con_grant(&["bash"], maximum);
+        let judged = a_judged_call(
+            crate::tools::GrantedTools::of(false, Some(&grant)),
+            "bash",
+            arguments,
+        );
+        let sent = judged.sent.as_ref().expect("the execution opens");
+        assert_eq!(sent.name.0, "bash");
+        assert_eq!(sent.arguments, arguments);
+        assert_eq!(sent.clock_ms, clock_ms, "under a maximum of {maximum} s");
+        assert_eq!(judged.result, "the gate's answer");
+    }
+    let grant = shell_con_grant(&["run_python", "write_file"], 240);
+    let judged = a_judged_call(
+        crate::tools::GrantedTools::of(false, Some(&grant)),
+        "bash",
+        arguments,
+    );
+    judged.refused_in_the_harness(&["bash is not a tool", "(it elects run_python, write_file)"]);
+}
+
 /// The least number a declaration may give `tool-answer-bytes`.
 const LEAST_ANSWER: usize = weaver_types::TOOL_ANSWER_BYTES.1 as usize;
 

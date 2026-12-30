@@ -8365,8 +8365,22 @@ fn the_seat_offers_the_elected_schemas_alone() {
             .collect();
         grant
     };
-    let cases: [(Option<crate::tools::GrantedTools>, &[&str]); 9] = [
+    let cases: [(Option<crate::tools::GrantedTools>, &[&str]); 11] = [
         (None, &[]),
+        (
+            Some(crate::tools::GrantedTools::of(
+                false,
+                Some(&shell_con(&["bash"])),
+            )),
+            &["bash"],
+        ),
+        (
+            Some(crate::tools::GrantedTools::of(
+                false,
+                Some(&shell_con(&["write_file", "run_python", "bash"])),
+            )),
+            &["bash", "run_python", "write_file"],
+        ),
         (Some(crate::tools::GrantedTools::default()), &[]),
         (Some(crate::tools::GrantedTools::of(true, None)), &["sh"]),
         (
@@ -8461,6 +8475,7 @@ fn the_seat_offers_the_elected_schemas_alone() {
                     );
                     &["command"]
                 }
+                "bash" => &["command"],
                 "run_python" => &["code"],
                 _ => &["path", "content"],
             };
