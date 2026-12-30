@@ -72,13 +72,16 @@ pub fn fits(text: &str, room: usize) -> bool {
     text.len() <= room && rendered(text) <= room
 }
 
-/// The four kinds of answer (contract section 3).
+/// The kinds of answer (contract section 3): a call's four, and the two that
+/// say a lay or a save was done.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Kind {
     Result,
     Refused,
     Errored,
     Killed,
+    Laid,
+    Saved,
 }
 
 impl Kind {
@@ -89,18 +92,20 @@ impl Kind {
             Kind::Refused => "refused",
             Kind::Errored => "errored",
             Kind::Killed => "killed",
+            Kind::Laid => "laid",
+            Kind::Saved => "saved",
         }
     }
 
     /// **The most bytes this kind's object may take as the message renders
-    /// it**: the bound less the string's two quotes, and for every kind but a
-    /// result less the coordinator loop's own words.
+    /// it**: the bound less the string's two quotes, and for a `refused`, an
+    /// `errored` and a `killed` less the coordinator loop's own words.
     pub fn room(self, answer_bytes: u64) -> usize {
         let result = usize::try_from(answer_bytes)
             .unwrap_or(usize::MAX)
             .saturating_sub(2);
         match self {
-            Kind::Result => result,
+            Kind::Result | Kind::Laid | Kind::Saved => result,
             _ => result.saturating_sub(ANSWER_LEAD),
         }
     }

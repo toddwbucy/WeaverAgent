@@ -135,7 +135,7 @@ fn a_log_line_is_ascii_and_bounded() {
     assert_eq!(log.last(), Some(&b'\n'));
 }
 
-/// **Steps 6 to 10 refuse with their words**, each fact broken in a scratch
+/// **Steps 6 to 11 refuse with their words**, each fact broken in a scratch
 /// shell-con beneath the delegated scope (a cgroup instrument: run under
 /// `systemd-run --user --scope -p Delegate=yes`). Perturbation: drop any
 /// check and the start stands, or the next step's word answers.
@@ -179,6 +179,21 @@ fn the_later_steps_refuse_with_their_words() {
     let mut device = Scratch::delegated();
     device.layout.urandom = std::path::PathBuf::from("/dev/zero");
     assert_eq!(word(&device), "folder");
+
+    // The store that does not open, and each way `keep` does not.
+    let store = Scratch::delegated();
+    std::fs::remove_dir(&store.layout.store).unwrap();
+    assert_eq!(word(&store), "store");
+    std::fs::write(&store.layout.store, b"").unwrap();
+    assert_eq!(word(&store), "store");
+    let keep = Scratch::delegated();
+    std::fs::remove_file(keep.keep()).unwrap();
+    assert_eq!(word(&keep), "store");
+    std::fs::create_dir(keep.keep()).unwrap();
+    assert_eq!(word(&keep), "store");
+    let taken = Scratch::delegated();
+    std::fs::write(taken.layout.store.join("files"), b"").unwrap();
+    assert_eq!(word(&taken), "store");
 
     let bind = Scratch::delegated();
     std::fs::write(bind.layout.socket(), b"not a socket").unwrap();

@@ -32,6 +32,15 @@ impl Folder {
     }
 }
 
+impl Folder {
+    /// The descriptor of a folder another value removes.
+    pub(crate) fn fd_and_forget(self) -> OwnedFd {
+        let fd = self.fd();
+        std::mem::forget(self);
+        fd
+    }
+}
+
 impl Drop for Folder {
     fn drop(&mut self) {
         // A test that failed part way may leave a folder it closed.
@@ -279,8 +288,8 @@ impl Drop for ScratchCgroup {
 
 // ------------------------------------------------------------ a scratch shell-con
 
-/// **A scratch shell-con's every place** (section 9): four folders for
-/// `/run/work`, `/run/serve`, `/tmp` and `/dev/shm`, a stood-in file for each
+/// **A scratch shell-con's every place** (section 9): five folders for
+/// `/run/work`, `/run/store`, `/run/serve`, `/tmp` and `/dev/shm`, a stood-in file for each
 /// `/proc` fact, the scratch prefix, and the scratch cgroup where the test is
 /// an instrument.
 pub(crate) struct Scratch {
@@ -316,9 +325,11 @@ impl Scratch {
     fn laid(cgroup: Option<ScratchCgroup>, prefix: Prefix) -> Scratch {
         let places = Folder::new("places");
         let at = |name: &str| places.0.join(name);
-        for folder in ["work", "serve", "tmp", "shm", "cgroup-root"] {
+        for folder in ["work", "store", "serve", "tmp", "shm", "cgroup-root"] {
             std::fs::create_dir(at(folder)).unwrap();
         }
+        // Admin lays the lists to keep before shell-con starts.
+        std::fs::write(at("serve").join("keep"), b"").unwrap();
         let zero = "0000000000000000";
         std::fs::write(
             at("status"),
@@ -346,6 +357,7 @@ impl Scratch {
         std::fs::write(at("own-cgroup"), own).unwrap();
         let layout = crate::layout::Layout {
             work: at("work"),
+            store: at("store"),
             serve: at("serve"),
             tmp: at("tmp"),
             shm: at("shm"),
@@ -365,6 +377,7 @@ impl Scratch {
         let args = [
             ("--clock-max-seconds", "240"),
             ("--answer-bytes", "16384"),
+            ("--store-bytes", "17179869184"),
             ("--tools", "run_python,write_file"),
             ("--python-address-space-bytes", "4294967296"),
             ("--python-processes", "4096"),
@@ -383,6 +396,11 @@ impl Scratch {
             layout,
             args,
         }
+    }
+
+    /// The lists to keep, as admin lays them.
+    pub(crate) fn keep(&self) -> PathBuf {
+        self.layout.serve.join("keep")
     }
 
     /// The vector with `flag` set to `value`.
@@ -410,7 +428,7 @@ impl Scratch {
             .collect()
     }
 
-    /// Steps 1 to 10 alone, on the calling thread: the domain restricts it,
+    /// Steps 1 to 11 alone, on the calling thread: the domain restricts it,
     /// so a caller runs this in a thread of its own.
     pub(crate) fn start_in_thread(&self) -> Result<(), (crate::start::Word, String)> {
         let args = self.argv();

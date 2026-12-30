@@ -159,12 +159,13 @@ fn the_floor_is_nine_and_a_failed_query_is_below_it() {
 fn only_the_configs_files_may_be_started() {
     let program = crate::scratch::python_program();
     let null = || OwnedFd::from(std::fs::File::open("/dev/null").unwrap());
-    let held: [OwnedFd; 9] = std::array::from_fn(|_| null());
+    let held: [OwnedFd; 10] = std::array::from_fn(|_| null());
     let [
         work,
         tmp,
         shm,
         serve,
+        store,
         dev_null,
         urandom,
         procs,
@@ -177,6 +178,7 @@ fn only_the_configs_files_may_be_started() {
         tmp,
         shm,
         serve,
+        store,
         null: dev_null,
         urandom,
         config,
@@ -210,4 +212,66 @@ fn only_the_configs_files_may_be_started() {
         granted,
         [work, tmp, shm, dev_null, urandom].map(|fd| fd.as_raw_fd())
     );
+}
+
+/// **The real domains over real folders**: shell-con's own opens and lists the
+/// store and reads beneath the socket's folder what it made, and a request's,
+/// stacked beneath it, does neither in either. Landlock judges no `stat`.
+///
+/// Perturbation: grant the store or the socket's folder in `shared_rules`, and
+/// the request opens it.
+#[test]
+fn a_requests_domain_grants_nothing_beneath_the_store_or_the_sockets_folder() {
+    use std::io::ErrorKind::PermissionDenied;
+    let scratch = crate::scratch::Folder::new("domain");
+    let root = scratch.0.clone();
+    for folder in ["work", "tmp", "shm", "serve", "store"] {
+        std::fs::create_dir(root.join(folder)).unwrap();
+    }
+    for file in ["store/content", "serve/keep", "procs", "kill", "events"] {
+        std::fs::write(root.join(file), b"x").unwrap();
+    }
+    std::thread::spawn(move || {
+        let open =
+            |name: &str| open_judged(&root.join(name), |_| None).expect("a scratch place opens");
+        let [work, tmp, shm, serve, store, procs, kill, events] = [
+            "work", "tmp", "shm", "serve", "store", "procs", "kill", "events",
+        ]
+        .map(open);
+        let device = |path: &str| open_judged(Path::new(path), |_| None).unwrap();
+        let (null, urandom) = (device("/dev/null"), device("/dev/urandom"));
+        let places = Places {
+            work: &work,
+            tmp: &tmp,
+            shm: &shm,
+            serve: &serve,
+            store: &store,
+            null: &null,
+            urandom: &urandom,
+            config: None,
+            request_procs: &procs,
+            request_kill: &kill,
+            request_events: &events,
+            extra_read: &[],
+        };
+        let own = ruleset(Domain::ShellCon, &places).unwrap();
+        let request = ruleset(Domain::Request, &places).unwrap();
+        restrict_self(&own).unwrap();
+        std::fs::read_dir(root.join("store")).unwrap();
+        std::fs::read(root.join("store/content")).unwrap();
+        restrict_self(&request).unwrap();
+        std::fs::write(root.join("work/f"), b"x").unwrap();
+        for folder in ["store", "serve"] {
+            let listed = std::fs::read_dir(root.join(folder)).map(drop);
+            assert_eq!(listed.unwrap_err().kind(), PermissionDenied, "{folder}");
+            let made = std::fs::write(root.join(folder).join("new"), b"x");
+            assert_eq!(made.unwrap_err().kind(), PermissionDenied, "{folder}");
+        }
+        for file in ["store/content", "serve/keep"] {
+            let read = std::fs::read(root.join(file));
+            assert_eq!(read.unwrap_err().kind(), PermissionDenied, "{file}");
+        }
+    })
+    .join()
+    .unwrap();
 }

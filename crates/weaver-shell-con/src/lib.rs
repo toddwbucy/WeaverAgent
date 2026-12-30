@@ -8,6 +8,7 @@ pub mod cgroup;
 pub mod config;
 pub mod confine;
 pub mod empty;
+pub mod files;
 pub mod fit;
 pub mod layout;
 pub mod lines;

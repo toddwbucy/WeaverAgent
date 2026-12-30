@@ -8,6 +8,7 @@ use std::collections::{HashSet, VecDeque};
 use serde_json::Value;
 
 use crate::fit::{self, Kept, Kind, Line};
+use crate::list::Sha;
 use crate::start::Program;
 use crate::write::WRITE_FILE;
 
@@ -24,8 +25,12 @@ pub const COMPONENT_MAX_BYTES: usize = 255;
 /// `detail`'s bound: at most 1024 bytes of ASCII, shell-con's own text.
 pub const DETAIL_MAX_BYTES: usize = 1_024;
 
-/// One request, judged within its bounds: a program with its config, or a
-/// write, which has none.
+/// The most a lay's or a save's `timeout_ms` may name. A copy of
+/// `weaver-types`' `FILES_BOUND_MS`.
+pub const FILES_BOUND_MS: u64 = 120_000;
+
+/// One request, judged within its bounds: a call, which is a program with its
+/// config or a write, which has none; or a lay or a save of the folder.
 #[derive(Debug, Clone)]
 pub enum Request<'a> {
     Program {
@@ -40,12 +45,25 @@ pub enum Request<'a> {
         bytes: Vec<u8>,
         timeout_ms: u64,
     },
+    /// `list` is `None` for an empty folder.
+    Lay {
+        id: String,
+        list: Option<Sha>,
+        timeout_ms: u64,
+    },
+    Save {
+        id: String,
+        timeout_ms: u64,
+    },
 }
 
 impl Request<'_> {
     pub fn id(&self) -> &str {
         match self {
-            Request::Program { id, .. } | Request::WriteFile { id, .. } => id,
+            Request::Program { id, .. }
+            | Request::WriteFile { id, .. }
+            | Request::Lay { id, .. }
+            | Request::Save { id, .. } => id,
         }
     }
 }
@@ -63,6 +81,8 @@ pub enum Refusal {
     FolderFull,
     Busy,
     Stopping,
+    NotLaid,
+    AlreadyLaid,
 }
 
 impl Refusal {
@@ -78,17 +98,21 @@ impl Refusal {
             Refusal::FolderFull => "folder_full",
             Refusal::Busy => "busy",
             Refusal::Stopping => "stopping",
+            Refusal::NotLaid => "not_laid",
+            Refusal::AlreadyLaid => "already_laid",
         }
     }
 }
 
-/// `errored`'s words, shell-con's own (contract section 3).
+/// `errored`'s words, shell-con's own (contract section 3): a call's, and the
+/// store's, which a lay and a save answer.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fault {
     CgroupFailed,
     LayerFailed,
     StartFailed,
     WriteFailed,
+    Files(crate::store::Word),
 }
 
 impl Fault {
@@ -98,6 +122,7 @@ impl Fault {
             Fault::LayerFailed => "layer_failed",
             Fault::StartFailed => "start_failed",
             Fault::WriteFailed => "write_failed",
+            Fault::Files(word) => word.as_str(),
         }
     }
 }
@@ -173,7 +198,7 @@ pub enum Ended {
     Signal(i32),
 }
 
-/// One answer, of one of the four kinds.
+/// One answer to one request.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Answer {
     Ran {
@@ -205,6 +230,18 @@ pub enum Answer {
         stdout: Head,
         stderr: Tail,
         wall_ms: u64,
+    },
+    Laid {
+        id: String,
+        files: u64,
+        bytes: u64,
+    },
+    Saved {
+        id: String,
+        list: Sha,
+        files: u64,
+        bytes: u64,
+        skipped: u64,
     },
 }
 
@@ -284,6 +321,28 @@ impl Answer {
                 &string(id),
                 word.word(),
                 detail,
+                answer_bytes,
+            ),
+            Answer::Laid { id, files, bytes } => Line::judged(
+                Kind::Laid,
+                &format!(
+                    "{{\"id\":{},\"files\":{files},\"bytes\":{bytes}}}",
+                    string(id)
+                ),
+                answer_bytes,
+            ),
+            Answer::Saved {
+                id,
+                list,
+                files,
+                bytes,
+                skipped,
+            } => Line::judged(
+                Kind::Saved,
+                &format!(
+                    "{{\"id\":{},\"list\":\"{list}\",\"files\":{files},\"bytes\":{bytes},\"skipped\":{skipped}}}",
+                    string(id)
+                ),
                 answer_bytes,
             ),
         }
@@ -556,12 +615,15 @@ pub fn path_in_grammar(path: &str) -> bool {
 }
 
 /// **Parse and judge one request line** (section 8), its newline excluded,
-/// in this order: the line's shape, one object with the one member `call`
-/// holding `id`, `tool`, `arguments` and `timeout_ms`, each once
-/// (`request_malformed`, with the `id` where it reads); then `tool_unknown`,
+/// in this order: the line's shape, one object with the one member `call`,
+/// `lay` or `save`, holding that request's members, each once
+/// (`request_malformed`, with the `id` where it reads). A call's members are
+/// `id`, `tool`, `arguments` and `timeout_ms`; then `tool_unknown`,
 /// `timeout_refused`, the arguments by the tool's own members
-/// (`arguments_refused`), and for a write `path_refused`. The line's bound is
-/// judged at the read, before this (`request_too_large`).
+/// (`arguments_refused`), and for a write `path_refused`. A lay's are `id`,
+/// `list` and `timeout_ms`, a save's `id` and `timeout_ms`, and each then
+/// `timeout_refused`. The line's bound is judged at the read, before this
+/// (`request_too_large`).
 pub fn parse_request<'a>(
     line: &[u8],
     clock_max_ms: u64,
@@ -580,14 +642,20 @@ pub fn parse_request<'a>(
     {
         return Err(malformed(None, "the line names a key twice"));
     }
-    let Value::Object(mut outer) = value else {
+    let Value::Object(outer) = value else {
         return Err(malformed(None, "the line is not an object"));
     };
-    let (1, Some(inner)) = (outer.len(), outer.remove("call")) else {
-        return Err(malformed(None, "the line's one member is not call"));
+    let (1, Some((kind, inner))) = (outer.len(), outer.into_iter().next()) else {
+        return Err(malformed(None, "the line's one member is not a request"));
+    };
+    let members: &[&str] = match kind.as_str() {
+        "call" => &["id", "tool", "arguments", "timeout_ms"],
+        "lay" => &["id", "list", "timeout_ms"],
+        "save" => &["id", "timeout_ms"],
+        _ => return Err(malformed(None, "the line's one member is not a request")),
     };
     let Value::Object(inner) = inner else {
-        return Err(malformed(None, "the call is not an object"));
+        return Err(malformed(None, "the request is not an object"));
     };
     let id = match inner.get("id") {
         Some(Value::String(id)) if id_shaped(id) => Some(id.clone()),
@@ -597,14 +665,42 @@ pub fn parse_request<'a>(
     if duplicate.is_some() {
         return Err(refuse("the line names a key twice"));
     }
-    let members = ["id", "tool", "arguments", "timeout_ms"];
     if inner.len() != members.len() || !members.iter().all(|m| inner.contains_key(*m)) {
-        return Err(refuse("the call lacks a member or carries one not named"));
+        return Err(refuse(
+            "the request lacks a member or carries one not named",
+        ));
     }
     let Some(id) = id.clone() else {
         return Err(refuse("the id is not 16 lowercase hexadecimal characters"));
     };
     let refused = |word: Refusal, detail: String| Answer::refused(Some(&id), word, detail);
+    let clock = |most: u64| match inner["timeout_ms"].as_u64() {
+        Some(ms) if (1..=most).contains(&ms) => Ok(ms),
+        _ => Err(refused(
+            Refusal::TimeoutRefused,
+            format!("timeout_ms is not an integer from 1 to {most}"),
+        )),
+    };
+    if kind == "save" {
+        let timeout_ms = clock(FILES_BOUND_MS)?;
+        return Ok(Request::Save { id, timeout_ms });
+    }
+    if kind == "lay" {
+        let list = match &inner["list"] {
+            Value::Null => None,
+            Value::String(text) => Some(
+                Sha::parse(text.as_bytes())
+                    .ok_or_else(|| refuse("the list is not a sha256 nor null"))?,
+            ),
+            _ => return Err(refuse("the list is not a sha256 nor null")),
+        };
+        let timeout_ms = clock(FILES_BOUND_MS)?;
+        return Ok(Request::Lay {
+            id,
+            list,
+            timeout_ms,
+        });
+    }
     let text = |name: &str| match &inner[name] {
         Value::String(text) => Ok(text.as_str()),
         _ => Err(malformed(Some(&id), &format!("{name} is not a string"))),
@@ -617,15 +713,7 @@ pub fn parse_request<'a>(
             "shell-con was not started with a tool of that name".to_owned(),
         ));
     }
-    let timeout_ms = match inner["timeout_ms"].as_u64() {
-        Some(ms) if (1..=clock_max_ms).contains(&ms) => ms,
-        _ => {
-            return Err(refused(
-                Refusal::TimeoutRefused,
-                format!("timeout_ms is not an integer from 1 to {clock_max_ms}"),
-            ));
-        }
-    };
+    let timeout_ms = clock(clock_max_ms)?;
     let text = text("arguments")?;
     let of_arguments = |why| refused(Refusal::ArgumentsRefused, why);
     if let Some(program) = program {

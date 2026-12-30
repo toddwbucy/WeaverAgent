@@ -18,6 +18,35 @@ use crate::scratch::{Prefix, SHELL_CON_UID, Scratch};
 
 const ID: &str = "0123456789abcdef";
 
+const SAVE: &str = r#"{"save":{"id":"0123456789abcdef","timeout_ms":120000}}"#;
+
+/// shell-con on a thread of its own, returned once it has said `ready`.
+fn stand(scratch: &Scratch) -> JoinHandle<(u8, String)> {
+    let (read, write) = nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC).unwrap();
+    let (args, exe, layout) = (scratch.argv(), scratch.prefix.exe(), scratch.layout.clone());
+    let thread = std::thread::spawn(move || {
+        let mut log = Vec::new();
+        let code = crate::start::run_as(
+            &args,
+            Some(&exe),
+            SHELL_CON_UID,
+            layout,
+            Box::new(std::fs::File::from(write)),
+            &mut log,
+        );
+        (code, String::from_utf8(log).unwrap())
+    });
+    let mut ready = String::new();
+    std::fs::File::from(read)
+        .read_to_string(&mut ready)
+        .unwrap();
+    if ready != "ready\n" {
+        let (code, log) = thread.join().unwrap();
+        panic!("shell-con did not stand: {ready:?}, exit {code}, log {log}");
+    }
+    thread
+}
+
 /// A scratch shell-con standing on a thread of its own.
 struct Served {
     scratch: Scratch,
@@ -25,34 +54,57 @@ struct Served {
 }
 
 impl Served {
+    /// A shell-con that stands with its folder laid empty, as after a raise.
     fn new(scratch: Scratch) -> Served {
-        let (read, write) = nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC).unwrap();
-        let (args, exe, layout) = (scratch.argv(), scratch.prefix.exe(), scratch.layout.clone());
-        let thread = std::thread::spawn(move || {
-            let mut log = Vec::new();
-            let code = crate::start::run_as(
-                &args,
-                Some(&exe),
-                SHELL_CON_UID,
-                layout,
-                Box::new(std::fs::File::from(write)),
-                &mut log,
-            );
-            (code, String::from_utf8(log).unwrap())
-        });
-        let mut ready = String::new();
-        std::fs::File::from(read)
-            .read_to_string(&mut ready)
-            .unwrap();
-        let mut served = Served {
-            scratch,
-            thread: Some(thread),
-        };
-        if ready != "ready\n" {
-            let (code, log) = served.thread.take().unwrap().join().unwrap();
-            panic!("shell-con did not stand: {ready:?}, exit {code}, log {log}");
-        }
+        let served = Served::unlaid(scratch);
+        let laid = served.lay(None);
+        assert_eq!(laid["laid"]["files"], 0, "{laid}");
         served
+    }
+
+    fn unlaid(scratch: Scratch) -> Served {
+        let thread = Some(stand(&scratch));
+        Served { scratch, thread }
+    }
+
+    /// End this shell-con and stand another over the same store, with a folder
+    /// as a new mount gives it: empty. The log of the one ended.
+    fn restart(&mut self) -> String {
+        let (code, log) = self.term();
+        assert_eq!(code, 0, "{log}");
+        let work = crate::scratch::Folder(self.scratch.layout.work.clone()).fd_and_forget();
+        crate::empty::empty(&work, Instant::now() + Duration::from_secs(10)).unwrap();
+        self.thread = Some(stand(&self.scratch));
+        log
+    }
+
+    fn lay(&self, list: Option<&str>) -> Value {
+        let list = list.map_or(Value::Null, Value::from);
+        self.ask(&format!(
+            r#"{{"lay":{{"id":"{ID}","list":{list},"timeout_ms":120000}}}}"#
+        ))
+    }
+
+    fn save(&self) -> Value {
+        self.ask(SAVE)
+    }
+
+    /// Save, and answer the list's sha.
+    fn saved(&self) -> String {
+        let saved = self.save();
+        saved["saved"]["list"]
+            .as_str()
+            .unwrap_or_else(|| panic!("{saved}"))
+            .to_string()
+    }
+
+    fn facts(&self) -> Value {
+        let line = std::fs::read_to_string(self.scratch.layout.serve.join("files")).unwrap();
+        serde_json::from_str(&line).unwrap()
+    }
+
+    fn stored(&self, folder: &str, sha: &str) -> std::path::PathBuf {
+        self.scratch.layout.store.join(folder).join(sha)
     }
 
     fn stood() -> Served {
@@ -444,7 +496,7 @@ fn another_uid_is_closed_with_nothing_sent() {
     let mut scratch = Scratch::delegated();
     let other = (nix::unistd::getuid().as_raw() + 1).to_string();
     scratch.set("--agent-uid", &other);
-    let served = Served::new(scratch);
+    let served = Served::unlaid(scratch);
     let mut stream = served.connect();
     let _ = writeln!(stream, "{}", run_line("print(1)", 1_000));
     let mut got = Vec::new();
@@ -531,6 +583,9 @@ fn the_request_is_walled() {
     let name = format!("weaver-shell-con-wall-{}", std::process::id());
     let address = std::os::unix::net::SocketAddr::from_abstract_name(name.as_bytes()).unwrap();
     let _abstract_listener = std::os::unix::net::UnixListener::bind_addr(&address).unwrap();
+    // A list that stands, for the program to reach for by its name.
+    let list = served.saved();
+    assert!(served.stored("lists", &list).exists());
     let code = format!(
         r##"import json, os, socket, subprocess, sys
 r = {{}}
@@ -574,6 +629,12 @@ t("unshare", lambda: os.unshare(os.CLONE_NEWUSER))
 t("proc", lambda: open("/proc/self/status").read())
 t("passwd", lambda: open("/etc/passwd").read())
 t("serve", lambda: os.listdir({serve:?}))
+t("keep", lambda: open({serve:?} + "/keep").read())
+t("facts", lambda: open({serve:?} + "/files").read())
+t("store", lambda: os.listdir({store:?}))
+t("store_lists", lambda: os.listdir({store:?} + "/lists"))
+t("store_list", lambda: open({store:?} + "/lists/" + {list:?}).read())
+t("store_write", lambda: open({store:?} + "/x", "w").write("x"))
 t("cgroup", lambda: os.listdir("/sys/fs/cgroup"))
 t("procs", lambda: open({procs:?}, "w").write("0"))
 t("events", lambda: open({events:?}).read())
@@ -600,6 +661,8 @@ print(json.dumps(r, sort_keys=True))
         shm = served.scratch.layout.shm.display().to_string(),
         by_path = by_path.display().to_string(),
         serve = served.scratch.layout.serve.display().to_string(),
+        store = served.scratch.layout.store.display().to_string(),
+        list = list,
         procs = served
             .scratch
             .cgroup
@@ -633,6 +696,12 @@ print(json.dumps(r, sort_keys=True))
         "proc": "PermissionError",
         "passwd": "PermissionError",
         "serve": "PermissionError",
+        "keep": "PermissionError",
+        "facts": "PermissionError",
+        "store": "PermissionError",
+        "store_lists": "PermissionError",
+        "store_list": "PermissionError",
+        "store_write": "PermissionError",
         "cgroup": "PermissionError",
         "procs": "PermissionError",
         "events": "PermissionError",
@@ -776,4 +845,249 @@ fn without_the_config_shell_con_stands_with_no_tree_and_starts_nothing() {
     assert_eq!(refused["refused"]["word"], "tool_unknown", "{refused}");
     assert!(served.folder_is_empty(&served.scratch.layout.tmp));
     assert!(served.request_events().contains("populated 0"));
+}
+
+/// Every entry beneath a folder: its path, its mode, and a file's bytes or a
+/// link's target.
+fn entries(root: &std::path::Path) -> Vec<(String, u32, Vec<u8>)> {
+    use std::os::unix::fs::MetadataExt;
+    let mut found = Vec::new();
+    let mut left = vec![root.to_path_buf()];
+    while let Some(folder) = left.pop() {
+        for entry in std::fs::read_dir(&folder).unwrap() {
+            let path = entry.unwrap().path();
+            let meta = std::fs::symlink_metadata(&path).unwrap();
+            let held = if meta.is_dir() {
+                left.push(path.clone());
+                Vec::new()
+            } else if meta.is_symlink() {
+                std::fs::read_link(&path)
+                    .unwrap()
+                    .into_os_string()
+                    .into_encoded_bytes()
+            } else {
+                std::fs::read(&path).unwrap()
+            };
+            let name = path.strip_prefix(root).unwrap().display().to_string();
+            found.push((name, meta.mode(), held));
+        }
+    }
+    found.sort();
+    found
+}
+
+/// **Lay, call, save, and a new shell-con over the same store lays every entry
+/// as it was** (section 5). One list has one text, so a save straight after the
+/// lay that names the same list says that no path, mode, time, size or content
+/// differs.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_new_shell_con_lays_the_saved_list_as_it_was() {
+    let mut served = Served::stood();
+    let code = "import os\n\
+        os.makedirs('a/empty')\n\
+        open('a/f', 'w').write('one')\n\
+        os.chmod('a/f', 0o700)\n\
+        os.symlink('f', 'a/link')\n";
+    let ran = served.ask(&run_line(code, 30_000));
+    assert_eq!(ran["result"]["exit"], 0, "{ran}");
+    let wrote = served.ask(&write_line("b.txt", "two\n"));
+    assert!(wrote.get("result").is_some(), "{wrote}");
+    let work = served.scratch.layout.work.clone();
+    let before = entries(&work);
+    let saved = served.save();
+    assert_eq!(saved["saved"]["id"], ID, "{saved}");
+    assert_eq!(saved["saved"]["files"], 2);
+    assert_eq!(saved["saved"]["bytes"], 7);
+    assert_eq!(saved["saved"]["skipped"], 0);
+    let list = saved["saved"]["list"].as_str().unwrap().to_string();
+    assert_eq!(served.facts()["list"], list.as_str());
+    assert_eq!(served.facts()["folder"], 7);
+
+    served.restart();
+    assert!(entries(&work).is_empty());
+    let laid = served.lay(Some(&list));
+    assert_eq!(
+        laid,
+        serde_json::json!({"laid": {"id": ID, "files": 2, "bytes": 7}})
+    );
+    assert_eq!(served.facts()["list"], list.as_str());
+    assert_eq!(served.facts()["folder"], 7);
+    assert_eq!(entries(&work), before);
+    assert_eq!(served.saved(), list);
+    let read = served.ask(&run_line("print(open('a/link').read())", 30_000));
+    assert_eq!(read["result"]["stdout"], "one\n", "{read}");
+}
+
+/// **A list that `keep` names outlives the tidying of a shell-con that did not
+/// lay it**, as an agent whose tool was taken away for a while needs, and one
+/// `keep` does not name goes with the contents no other list names. The write
+/// after each lay is answered once the tidying is done.
+///
+/// Perturbations: tidy by nothing, and the second lay misses its list; tidy
+/// never, and the list `keep` dropped stands.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn keep_says_which_lists_outlive_the_tidying_after_a_lay() {
+    let mut served = Served::stood();
+    let write = |served: &Served, path: &str, content: &str| {
+        let wrote = served.ask_past_busy(&write_line(path, content));
+        assert!(wrote.get("result").is_some(), "{wrote}");
+    };
+    write(&served, "both", "shared");
+    write(&served, "f", "one");
+    let first = served.saved();
+    write(&served, "f", "two");
+    let second = served.saved();
+    let content = |text: &str| crate::list::Sha::of(text.as_bytes()).to_string();
+    let (shared, one) = (content("shared"), content("one"));
+
+    std::fs::write(served.scratch.keep(), format!("{first}\n{second}\n")).unwrap();
+    served.restart();
+    assert!(served.lay(Some(&second))["laid"].is_object());
+    write(&served, "done", "");
+    assert!(served.stored("lists", &first).exists());
+
+    served.restart();
+    let laid = served.lay(Some(&first));
+    assert_eq!(laid["laid"]["files"], 2, "{laid}");
+    write(&served, "done", "");
+
+    std::fs::write(served.scratch.keep(), format!("{second}\n")).unwrap();
+    served.restart();
+    assert!(served.lay(Some(&second))["laid"].is_object());
+    write(&served, "done", "");
+    assert!(!served.stored("lists", &first).exists());
+    assert!(!served.stored("files", &one).exists());
+    assert!(served.stored("files", &shared).exists());
+
+    std::fs::write(served.scratch.keep(), b"").unwrap();
+    served.restart();
+    assert!(served.lay(None)["laid"].is_object());
+    write(&served, "done", "");
+    assert!(!served.stored("lists", &second).exists());
+    assert!(!served.stored("files", &shared).exists());
+}
+
+/// **A call and a save before the lay are refused `not_laid`, and a second lay
+/// `already_laid`.** A refused call ran nothing.
+///
+/// Perturbation: drop either judgment, and its request is served.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn nothing_is_served_before_the_lay_and_one_lay_alone() {
+    let served = Served::unlaid(Scratch::delegated());
+    for line in [
+        run_line("open('ran', 'w')", 30_000),
+        write_line("a", "x"),
+        SAVE.to_string(),
+    ] {
+        let refused = served.ask(&line);
+        assert_eq!(refused["refused"]["word"], "not_laid", "{refused}");
+        assert_eq!(refused["refused"]["id"], ID);
+    }
+    assert!(served.folder_is_empty(&served.scratch.layout.work));
+    assert!(served.lay(None)["laid"].is_object());
+    assert_eq!(served.lay(None)["refused"]["word"], "already_laid");
+    assert!(served.ask(&write_line("a", "x")).get("result").is_some());
+}
+
+/// **A lay that fails leaves shell-con not laid**: a list that is not there,
+/// and a content with a flipped byte. The gate ends such a shell-con.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_lay_that_fails_says_its_word_and_leaves_the_folder_not_laid() {
+    let mut served = Served::stood();
+    assert!(
+        served
+            .ask(&write_line("f", "bytes"))
+            .get("result")
+            .is_some()
+    );
+    let list = served.saved();
+    let content = served.stored("files", &crate::list::Sha::of(b"bytes").to_string());
+    std::fs::write(&content, b"bytez").unwrap();
+    std::fs::write(served.scratch.keep(), format!("{list}\n")).unwrap();
+    served.restart();
+    for (asked, word) in [("0".repeat(64), "list_missing"), (list, "list_damaged")] {
+        let failed = served.lay(Some(&asked));
+        assert_eq!(failed["errored"]["word"], word, "{failed}");
+        assert_eq!(failed["errored"]["id"], ID);
+        assert_eq!(served.save()["refused"]["word"], "not_laid");
+    }
+}
+
+/// **No program runs while the folder is saved** (W-I3): a call's child that
+/// writes for ever is gone when the call is answered, so the save after it
+/// meets a still folder.
+///
+/// Perturbation: drop the request's kill and wait, and the child writes on.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_save_that_follows_a_call_finds_no_process_of_it() {
+    let served = Served::stood();
+    let code = "import os\n\
+        if os.fork() == 0:\n    \
+            os.setsid()\n    \
+            os.close(1)\n    \
+            os.close(2)\n    \
+            while True:\n        \
+                open('grows', 'a').write('x')\n\
+        while not os.path.exists('grows'):\n    \
+            pass\n";
+    let ran = served.ask(&run_line(code, 30_000));
+    assert_eq!(ran["result"]["exit"], 0, "{ran}");
+    let first = served.saved();
+    assert!(served.request_events().contains("populated 0"));
+    std::thread::sleep(Duration::from_millis(200));
+    assert_eq!(served.saved(), first);
+}
+
+/// A save is carried through though its client has gone, and shell-con serves
+/// the next request.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_client_that_hangs_up_does_not_stop_a_save() {
+    let served = Served::stood();
+    assert!(served.ask(&write_line("f", "x")).get("result").is_some());
+    let mut stream = served.connect();
+    writeln!(stream, "{SAVE}").unwrap();
+    drop(stream);
+    assert!(
+        served
+            .ask_past_busy(&write_line("g", "y"))
+            .get("result")
+            .is_some()
+    );
+    let list = served.facts()["list"].as_str().unwrap().to_string();
+    assert!(served.stored("lists", &list).exists());
+    assert_eq!(served.facts()["folder"], 1);
+}
+
+/// **A facts file that cannot be written is a line in the log and no failure
+/// of the save.** A folder stands at its name.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_facts_file_that_cannot_be_written_fails_no_save() {
+    let mut served = Served::stood();
+    let facts = served.scratch.layout.serve.join("files");
+    std::fs::remove_file(&facts).unwrap();
+    std::fs::create_dir(&facts).unwrap();
+    assert!(served.save()["saved"].is_object());
+    let (_, log) = served.term();
+    assert!(log.contains("weaver-shell-con: the facts file: "), "{log}");
+}
+
+/// A save past `--store-bytes` answers `store_full`, and shell-con serves on.
+#[test]
+#[ignore = "a cgroup instrument: run under a delegated scope"]
+fn a_save_past_the_stores_limit_is_store_full() {
+    let mut scratch = Scratch::delegated();
+    scratch.set("--store-bytes", "67108864");
+    let served = Served::new(scratch);
+    let file = std::fs::File::create(served.scratch.layout.work.join("big")).unwrap();
+    file.set_len(70 << 20).unwrap();
+    let full = served.save();
+    assert_eq!(full["errored"]["word"], "store_full", "{full}");
+    assert!(served.ask(&write_line("f", "x")).get("result").is_some());
 }

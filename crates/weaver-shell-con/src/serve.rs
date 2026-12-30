@@ -14,11 +14,13 @@ use nix::sys::signal::{SigSet, Signal};
 use nix::sys::signalfd::{SfdFlags, SignalFd};
 use nix::sys::socket::{SockFlag, accept4, getsockopt, sockopt::PeerCredentials};
 
+use crate::files::Files;
 use crate::fit::Line;
 use crate::lines::{
-    Answer, By, Capture, Ended, Head, REQUEST_BOUND, Refusal, Request, Tail, parse_cancel,
+    Answer, By, Capture, Ended, Fault, Head, REQUEST_BOUND, Refusal, Request, Tail, parse_cancel,
     parse_request,
 };
+use crate::list::Sha;
 use crate::start::{Program, Standing, log_line};
 
 /// R1's wait for the request line, from the accept (contract section 5).
@@ -115,6 +117,7 @@ impl CancelLine {
 struct Server<'a> {
     standing: &'a Standing,
     signals: SignalFd,
+    files: Files,
     log: &'a mut dyn Write,
 }
 
@@ -214,7 +217,7 @@ impl Server<'_> {
     }
 
     /// **R1**: at most one request line within 10 seconds of the accept, then
-    /// its judgment, and a `write_file` carried out here.
+    /// its judgment, and a `write_file`, a lay or a save carried out here.
     fn connection(&mut self, conn: OwnedFd) -> Next {
         let deadline = Instant::now() + LATE;
         let bound = REQUEST_BOUND;
@@ -282,6 +285,17 @@ impl Server<'_> {
         let (program, writes) = (standing.program.as_ref(), standing.vector.writes);
         match parse_request(&line, clock_max_ms, program, writes) {
             Err(answer) => self.send(conn, &answer),
+            Ok(Request::Lay {
+                id,
+                list,
+                timeout_ms,
+            }) => self.lay(conn, &id, list, timeout_ms),
+            Ok(request) if !self.files.laid() => {
+                let detail = "the folder has not been laid";
+                let answer = Answer::refused(Some(request.id()), Refusal::NotLaid, detail);
+                self.send(conn, &answer);
+            }
+            Ok(Request::Save { id, timeout_ms }) => self.save(conn, &id, timeout_ms),
             Ok(Request::WriteFile {
                 id,
                 path,
@@ -306,6 +320,58 @@ impl Server<'_> {
             }) => return self.run(conn, program, &id, &code, timeout_ms, rest),
         }
         Next::Serve
+    }
+
+    /// **The lay** (section 5): no program has run, since a call before it is
+    /// refused. The store is tidied once the answer has gone.
+    fn lay(&mut self, conn: OwnedFd, id: &str, list: Option<Sha>, timeout_ms: u64) {
+        if self.files.laid() {
+            let detail = "the folder was laid before";
+            let answer = Answer::refused(Some(id), Refusal::AlreadyLaid, detail);
+            return self.send(conn, &answer);
+        }
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+        let folders = &self.standing.folders;
+        match self.files.lay(&folders.work, list, deadline) {
+            Ok(laid) => {
+                self.files.tell(&folders.serve, self.log);
+                let answer = Answer::Laid {
+                    id: id.to_string(),
+                    files: laid.files,
+                    bytes: laid.bytes,
+                };
+                self.send(conn, &answer);
+                self.files.tidy(self.log);
+            }
+            Err(failure) => {
+                let answer = Answer::errored(id, Fault::Files(failure.word), failure.detail);
+                self.send(conn, &answer);
+            }
+        }
+    }
+
+    /// **The save** (section 5). **No program runs while it reads the folder**:
+    /// this is the one thread that starts one, and [`Server::contain`] has seen
+    /// `request/` empty, or ended shell-con, before [`Server::run`] returns. A
+    /// client that goes away meanwhile is met at the send, and a `SIGTERM`
+    /// by the loop after it.
+    fn save(&mut self, conn: OwnedFd, id: &str, timeout_ms: u64) {
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+        let folders = &self.standing.folders;
+        let answer = match self.files.save(&folders.work, deadline, self.log) {
+            Ok(saved) => {
+                self.files.tell(&folders.serve, self.log);
+                Answer::Saved {
+                    id: id.to_string(),
+                    list: saved.list,
+                    files: saved.files,
+                    bytes: saved.bytes,
+                    skipped: saved.skipped,
+                }
+            }
+            Err(failure) => Answer::errored(id, Fault::Files(failure.word), failure.detail),
+        };
+        self.send(conn, &answer);
     }
 
     /// **R2 to R4 for one program's request.**
@@ -524,7 +590,7 @@ pub fn signals() -> SigSet {
 
 /// **The loop, R0**, after `ready`, `SIGTERM` already blocked. Answers the
 /// exit status.
-pub fn serve(standing: Standing, log: &mut dyn Write) -> u8 {
+pub fn serve(standing: Standing, files: Files, log: &mut dyn Write) -> u8 {
     let signals = SignalFd::with_flags(&signals(), SfdFlags::SFD_NONBLOCK | SfdFlags::SFD_CLOEXEC);
     let signals = match signals {
         Ok(signals) => signals,
@@ -536,6 +602,7 @@ pub fn serve(standing: Standing, log: &mut dyn Write) -> u8 {
     let mut server = Server {
         standing: &standing,
         signals,
+        files,
         log,
     };
     loop {

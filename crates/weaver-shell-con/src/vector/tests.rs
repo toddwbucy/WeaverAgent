@@ -10,6 +10,7 @@ fn defaults() -> Vec<String> {
     for (flag, value) in [
         ("--clock-max-seconds", "240"),
         ("--answer-bytes", "16384"),
+        ("--store-bytes", "17179869184"),
         ("--tools", "run_python,write_file"),
         ("--python-address-space-bytes", "4294967296"),
         ("--python-processes", "1024"),
@@ -42,6 +43,7 @@ fn parse(args: &[String]) -> Result<Vector, String> {
 fn the_defaults_parse() {
     let vector = parse(&defaults()).unwrap();
     assert_eq!(vector.answer_bytes, 16_384);
+    assert_eq!(vector.store_bytes, 17_179_869_184);
     assert_eq!(vector.agent_uid, 1000);
     assert_eq!(vector.prefix, Path::new("/opt/weaver"));
     assert_eq!(
