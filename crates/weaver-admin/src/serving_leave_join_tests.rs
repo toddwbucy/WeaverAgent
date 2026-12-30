@@ -259,6 +259,7 @@ fn scenario(mode: &str, verb: &str) {
     fs::write(f.config.territory.join("agent.toml"), "invalid fresh draft").unwrap();
     fs::write(f.config.root.join("restore-artifact"), "invalid selector").unwrap();
     let run_lock = start::take_run_lock(&directory).unwrap().unwrap();
+    let card_cache = crate::card_cache::make(&directory).unwrap();
     let dir = agent_cgroup::open_run_directory(&directory).unwrap();
     let made =
         agent_cgroup::make_beneath_own_cgroup(dir.as_fd(), &f.config.agent, RUN, (0, 0)).unwrap();
@@ -288,6 +289,7 @@ fn scenario(mode: &str, verb: &str) {
         library_path: None,
         log: &log,
         run_lock: &run_lock,
+        card_cache: &card_cache,
         placement: made.run_procs().as_raw_fd(),
     })
     .unwrap();

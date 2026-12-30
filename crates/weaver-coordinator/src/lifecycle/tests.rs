@@ -1149,6 +1149,201 @@ fn a_refused_starts_line_is_written_best_effort() {
     }
 }
 
+/// The turnless faults of the record at `sink`, each `(case, account)`.
+fn turnless_faults(run: Run, sink: &std::path::Path) -> Vec<(String, serde_json::Value)> {
+    drop(run);
+    let read = std::fs::read_to_string(sink).expect("the sink reads back");
+    read.lines()
+        .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("an event"))
+        .filter(|event| event["kind"] == "fault")
+        .map(|event| {
+            assert!(event["turn"].is_null(), "{event}");
+            let payload = &event["payload"];
+            (
+                payload["case"].as_str().expect("a case").to_string(),
+                payload["account"].clone(),
+            )
+        })
+        .collect()
+}
+
+/// **A loop that does not start at a load says why on the record** (#995):
+/// one turnless `loop_not_started`, as a fresh copy's in a standing run, for
+/// each refusal that can be reached here: a `hello` on another digest, a
+/// launcher that is not there and a grant path not in UTF-8. One that starts
+/// writes none. Perturbations: author no fault in one arm, and its row fails;
+/// author one for a loop that stands, and the first row fails.
+#[test]
+fn a_loop_that_does_not_start_at_a_load_says_why_on_the_record() {
+    let wires = concat!(
+        env!("CARGO_MANIFEST_DIR"),
+        "/tests/fixtures/loop-wires-cross.py"
+    );
+    let (arm, dir) = unwalled_arm();
+    arm.stop(None);
+    let right: String = {
+        use sha2::Digest as _;
+        sha2::Sha256::digest(std::fs::read(wires).expect("the wires"))
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect()
+    };
+    let grant = dir.join("grant");
+    let not_utf8 = std::path::PathBuf::from(
+        <std::ffi::OsStr as std::os::unix::ffi::OsStrExt>::from_bytes(b"/grant-\xff"),
+    );
+    for (row, launcher, grant, digest, wanted) in [
+        (
+            "a loop that stands",
+            "launch",
+            grant.clone(),
+            right.clone(),
+            0,
+        ),
+        (
+            "another digest",
+            "launch",
+            grant.clone(),
+            "ab".repeat(32),
+            1,
+        ),
+        ("no launcher", "absent", grant, right.clone(), 1),
+        ("a grant not in UTF-8", "launch", not_utf8, right, 1),
+    ] {
+        let (mut run, _spare, sink) = entered_run(None);
+        let launch = crate::loop_arm::LoopLaunch {
+            launcher: dir.join(launcher),
+            grant,
+        };
+        let election = weaver_types::WiresElection {
+            file: wires.into(),
+            sha256: digest,
+        };
+        let mut said = Vec::new();
+        // SAFETY: on this test's thread, which outlives any child.
+        let started = unsafe { start_loop_saying(&mut run, &launch, &election, &mut said) };
+        assert_eq!(started.is_ok(), wanted == 0, "{row}: {started:?}");
+        if let Some(arm) = run.loop_arm.take() {
+            arm.stop(None);
+        }
+        let faults = turnless_faults(run, &sink.0);
+        assert_eq!(faults.len(), wanted, "{row}: {faults:?}");
+        for (case, account) in faults {
+            assert_eq!(case, "loop_not_started", "{row}");
+            // What the worker's log says and what the record says are one.
+            let line: serde_json::Value = serde_json::from_slice(&said).expect("one line");
+            assert!(line["reason"].is_string(), "{row}: {line}");
+            assert_eq!(account["reason"], line["reason"], "{row}");
+            assert_eq!(account["last_word"], line["last_word"], "{row}");
+        }
+    }
+}
+
+/// **A classifier that does not stand names itself on the record** (#995):
+/// one turnless `organ_death_observed` naming `classify`, how it failed and
+/// its last word, for each way it can fail, the child killed and reaped. One
+/// that answers `Ready` stands, and writes none. Each child is a shell that
+/// speaks on the seam's descriptor. Perturbations: author no fault, and the
+/// four rows fail; take the last word before the child is reaped with no
+/// wait, or drop it, and the row that speaks fails; leave the child running,
+/// and the kill's reading fails.
+#[test]
+fn a_classifier_that_does_not_stand_names_itself_on_the_record() {
+    let refused = serde_json::to_string(&weaver_types::LabelRefusal::NotAdmitted {
+        reason: "no such artifact".into(),
+    })
+    .expect("renders");
+    let ready = serde_json::to_string(&weaver_types::LabelAnswer::Ready).expect("renders");
+    let word = r#"echo '{"died":"no weights"}' >&2"#;
+    for (row, script, bound_ms, death) in [
+        (
+            "ready",
+            format!("printf '%s' '{ready}' >&3; read x <&3"),
+            20_000,
+            None,
+        ),
+        (
+            "refuses",
+            format!("{word}; printf '%s' '{refused}' >&3; read x <&3"),
+            20_000,
+            Some("refused its start: no such artifact"),
+        ),
+        (
+            "ends",
+            format!("{word}; exit 3"),
+            20_000,
+            Some("channel closed before it was ready"),
+        ),
+        (
+            "hangs",
+            format!("{word}; exec sleep 60"),
+            300,
+            Some("not ready in its time"),
+        ),
+        (
+            "says something else",
+            format!("{word}; printf nothing >&3; read x <&3"),
+            20_000,
+            Some("sent a frame that is no answer of its seam"),
+        ),
+    ] {
+        let (mut run, _spare, sink) = entered_run(None);
+        let (channel, child) = crate::channel::ClassifyChannel::pair().expect("a pair");
+        let (last_word, stderr) = crate::spawn::LastWord::stand().expect("a pipe");
+        // SAFETY: on this test's thread, which outlives the child.
+        let pid = unsafe {
+            crate::spawn::fork_organ(
+                weaver_types::domain::Domain::Spu,
+                std::path::Path::new("/bin/sh"),
+                &[child.as_fd()],
+                &["-c".to_string(), script],
+                &[],
+                Some(std::os::fd::AsRawFd::as_raw_fd(&stderr)),
+            )
+        }
+        .expect("the fork");
+        drop(child);
+        drop(stderr);
+        let arm = ClassifyArm {
+            channel,
+            pid,
+            last_word,
+        };
+        let stands = classifier_stands(
+            &mut run,
+            arm,
+            None,
+            std::time::Duration::from_millis(bound_ms),
+        );
+        assert_eq!(stands, death.is_none(), "{row}");
+        assert_eq!(run.classify.is_some(), stands, "{row}");
+        if let Some(arm) = run.classify.take() {
+            drop(arm.channel);
+            reap(arm.pid);
+        }
+        assert_eq!(
+            nix::sys::wait::waitpid(pid, Some(nix::sys::wait::WaitPidFlag::WNOHANG)),
+            Err(nix::errno::Errno::ECHILD),
+            "{row}: the child is reaped"
+        );
+        let wanted = death.map(|death| {
+            (
+                "organ_death_observed".to_string(),
+                serde_json::json!({
+                    "organ": "classify",
+                    "death": death,
+                    "last_word": {"died": "no weights"},
+                }),
+            )
+        });
+        assert_eq!(
+            turnless_faults(run, &sink.0),
+            Vec::from_iter(wanted),
+            "{row}"
+        );
+    }
+}
+
 /// **A fork that fails takes the same best-effort write** (review of #655,
 /// finding 2): the start's `Fork` refusal, reached in a child process of this
 /// test binary, since a limit on descriptors is the whole process's. There
@@ -1190,7 +1385,7 @@ fn a_failed_forks_line_is_written_best_effort() {
         grant: "/no-grant-here".into(),
     };
     let (mut recorded, _spare, _sink) = entered_run(None);
-    let (mut failing, _spare_too, _sink_too) = entered_run(None);
+    let (mut failing, _spare_too, sink_too) = entered_run(None);
     let mut said = Vec::new();
     let mut limit = nix::libc::rlimit {
         rlim_cur: 0,
@@ -1242,6 +1437,18 @@ fn a_failed_forks_line_is_written_best_effort() {
         "a write that fails"
     );
     assert!(recorded.loop_arm.is_none() && failing.loop_arm.is_none());
+    // The record has the reason, whatever the writer did (#995).
+    let faults = turnless_faults(failing, &sink_too.0);
+    let [(case, account)] = &faults[..] else {
+        panic!("one fault, not {faults:?}")
+    };
+    assert_eq!(case, "loop_not_started");
+    assert!(
+        account["reason"]
+            .as_str()
+            .is_some_and(|reason| reason.starts_with("the loop's pair: ")),
+        "{account}"
+    );
 }
 
 /// **A line to a run holding no loop is refused before the seat**, per

@@ -214,18 +214,39 @@ impl Tools {
     }
 }
 
-/// **The shell's child moves itself into `tools/` before its exec**
-/// (`weaver-gate-Spec` section 8), run in `pre_exec`: the parent-death
-/// signal set to `SIGKILL`, the gate confirmed still its parent, then `0`
-/// written to `cgroup.procs` opened by `openat` beneath the handle. Every
-/// call is `nix`'s and async-signal-safe, the path a `CStr` built before the
-/// fork, so the child allocates nothing. A failure fails the spawn, and the
-/// gate answers `Errored` with nothing run.
-pub fn move_self(tools: RawFd, gate: nix::unistd::Pid) -> std::io::Result<()> {
+/// **The shell's child binds itself to the gate before its exec**
+/// (`weaver-gate-Spec` section 8), run in `pre_exec` before the walls, in
+/// this order:
+///
+/// 1. it moves into `tools/`, by `0` written to `cgroup.procs` opened by
+///    `openat` beneath the handle. First, since that is the gate's right and
+///    not the shell's
+/// 2. it changes its own SELinux domain, where one was built (#997), so that
+///    its exec changes none and the signal stays armed
+/// 3. it sets the parent-death signal to `SIGKILL`
+/// 4. it confirms the gate still its parent: one that died before the arming
+///    sent no signal
+///
+/// Every call is async-signal-safe and every value was built before the fork,
+/// so the child allocates nothing. A failure fails the spawn, and the gate
+/// answers `Errored` with nothing run.
+pub fn bind_self(
+    tools: RawFd,
+    gate: nix::unistd::Pid,
+    domain: Option<&weaver_types::domain::Change>,
+) -> std::io::Result<()> {
+    move_self(tools)?;
+    if let Some(change) = domain {
+        change.take()?;
+    }
     nix::sys::prctl::set_pdeathsig(Some(nix::sys::signal::Signal::SIGKILL))?;
     if nix::unistd::getppid() != gate {
         return Err(std::io::Error::from(nix::Error::ESRCH));
     }
+    Ok(())
+}
+
+fn move_self(tools: RawFd) -> std::io::Result<()> {
     // SAFETY: the handle outlives the spawn, which returns only once the
     // child has exec'd or failed.
     let tools = unsafe { BorrowedFd::borrow_raw(tools) };

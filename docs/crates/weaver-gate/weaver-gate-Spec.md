@@ -1447,22 +1447,31 @@ model gets.
 supervises it to the caller's clock** (#111, `weaver-admin-Spec` section 6.1
 stating the mechanism). **The shell's child moves itself into `tools/` before its
 exec**: it is spawned as before (the standard library's `Command`, its own process
-group, its environment cleared), and in its `pre_exec`, before the exec, it sets its
-parent-death signal to `SIGKILL` and checks its parent still stands, then opens
-`cgroup.procs` by `openat` beneath the handle on `tools/` at descriptor 4 (received beside
-its channel end, `weaver-coordinator-Spec` section 2.2) and writes `0`. These are `nix`'s
-calls, the path built as a `CStr` before the fork, so each is async-signal-safe and
-allocates nothing, and none needs raw `libc`. So the child runs only
+group, its environment cleared), and in its `pre_exec`, before the walls and the exec, it
+does four things in this order:
+
+1. It opens `cgroup.procs` by `openat` beneath the handle on `tools/` at descriptor 4
+   (received beside its channel end, `weaver-coordinator-Spec` section 2.2) and writes
+   `0`. This comes first, since the write is the gate's right and not the shell's.
+2. It changes its own SELinux domain into the shell's, where the gate runs in ours
+   (`weaver-admin-Spec` section 12.3).
+3. It sets its parent-death signal to `SIGKILL`.
+4. It checks that the gate is still its parent. One that died before the arming sent no
+   signal.
+
+Each call is async-signal-safe and allocates nothing: the path and the domain's name are
+built before the fork, and none needs raw `libc`. So the child runs only
 this crate's own code until the move succeeds, and the command and everything it forks
 start in `tools/`, a new session or a double fork included. **No instant leaves a
 command outside while the gate may already have killed `tools/`**: the spawn returns
 only once the child has exec'd, the standard library reporting an exec or `pre_exec`
 failure through its own close-on-exec pipe, so the gate's supervision, and every kill
-it makes, begins after the move. A gate that dies before then takes the child with it,
-by the parent-death signal. The kernel clears that signal at the exec where the shell
-has an SELinux domain of its own, and the worker, which reads the gate's death, kills
-`tools/` whole (`weaver-admin-Spec` section 6.1). **A child whose move fails ends before its exec**, the spawn
-answering that failure, and the gate answers `Errored` with nothing run, never a
+it makes, begins after the move. **A gate that dies takes the shell with it at any
+moment**, by the parent-death signal (#997). The exec of busybox changes no domain, so
+the kernel leaves the signal armed. `a_shell_dies_with_its_gate` holds this. What the
+shell started itself has no such signal: the worker, which reads the gate's death, kills
+`tools/` whole (`weaver-admin-Spec` section 6.1). **A child whose move or whose change
+fails ends before its exec**, the spawn answering that failure, and the gate answers `Errored` with nothing run, never a
 containment failure: nothing reached `tools/`. The move needs write on
 `tools/cgroup.procs` and on the common ancestor's, `worker/cgroup.procs`, both among the
 three files the agent's account holds (`weaver-admin-Spec` section 6.1). The caller's timeout crossed the exchange,

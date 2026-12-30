@@ -68,10 +68,10 @@ impl PopulatedHold {
             .stdin(std::process::Stdio::null())
             .stdout(std::process::Stdio::null())
             .stderr(std::process::Stdio::null());
-        // SAFETY: move_self uses the same async-signal-safe move as the
+        // SAFETY: bind_self uses the same async-signal-safe move as the
         // shell. The borrowed tools descriptor remains alive through spawn.
         unsafe {
-            command.pre_exec(move || cgroup::move_self(descriptor, parent));
+            command.pre_exec(move || cgroup::bind_self(descriptor, parent, None));
         }
         Self {
             child: command.spawn().expect("the populated hold starts"),
