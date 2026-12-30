@@ -12,8 +12,9 @@ This replacement applies at the [foundation cutover][cutover]. Until then, the p
 serving contract remains applicable.
 
 Amend the tool interrupt exchange and its enforcement in gate Spec sections 3, 4, 5 and
-6, with harness-gate contract 2/3/5/7 and gate-world 2/3/5. The gate still transports
-input without classifying it. The harness owns the input-shape check and the turnless
+6, with coordinator-gate contract 2/3/5/7 and gate-world 2/3/5. The gate still
+transports input without classifying it. The coordinator loop owns the input-shape check and
+the turnless
 refused response. No input is checked or refused for STE100 conformance: a loop puts
 gate input into STE where it asks a `translate` (`state-management-spec-15` sections 1
 and 5). The live role-system seeding route is retired by this unit. [GATE-1,
@@ -28,9 +29,9 @@ serving contract remains applicable.
 Unload or FlowFailure to tools.rs's containment path. Reject other causes as a protocol
 error. Every former unit-variant sender now supplies Unload explicitly. A flow halt
 supplies FlowFailure. The gate emits Killed {by: FlowFailure} only when containment has
-completed, using its existing clock and deadline. No new harness execution timeout is
-added. Reason: a component halt must not look like rerunnable operator unload. [FLOW-5,
-PAIR-2]
+completed, using its existing clock and deadline. No new coordinator loop execution
+timeout is added. Reason: a component halt must not look like rerunnable operator unload.
+[FLOW-5, PAIR-2]
 
 | State | Event | Action |
 | --- | --- | --- |
@@ -41,15 +42,16 @@ PAIR-2]
 | Idle | Interrupt | Existing no-live-call refusal, never fabricate a tool result |
 | Any | Invalid interrupt cause | Protocol failure under existing seam rules |
 
-KillCause::Fault remains the harness's report of gate death with an unanswered call. The
-gate never sends it as proof of successful containment. If containment fails, the gate
-exits under its existing contract and the harness follows that gate-death path. No flow
+KillCause::Fault remains the coordinator loop's report of gate death with an unanswered
+call. The gate never sends it as proof of successful containment. If containment fails, the
+gate exits under its existing contract and the coordinator loop follows that gate-death
+path. No flow
 interrupt changes an already reported unload outcome. [FLOW-5, PAIR-2]
 
-**GATE-RELAY.** Relay the harness's refused response intact through the existing Frame
-path. It has no turn when no turn opened. The invalid-input-shape judgment remains the
-harness's. Keep kernel-derived peer identity and the operator UID distinction
-even though #76's seeding privilege is removed. [GATE-1, TAP-1]
+**GATE-RELAY.** Relay the coordinator loop's refused response intact through the
+existing Frame path. It has no turn when no turn opened. The invalid-input-shape judgment
+remains the coordinator loop's. Keep kernel-derived peer identity and the operator UID
+distinction even though #76's seeding privilege is removed. [GATE-1, TAP-1]
 
 ## 2. Enforcement, destination section 6
 

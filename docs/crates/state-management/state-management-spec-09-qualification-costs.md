@@ -182,10 +182,10 @@ and model.measurement remains turn-bound. [FLOW-2, FLOW-3, SEAM-4, SCOPE-1]
 
 | Fact | Existing or proposed producer and carrier | Reader obligation |
 | --- | --- | --- |
-| Declaration, starting A/B and stack executable digests | Admin inventory and verified start through EnterBinding, harness TRACE-LOAD | Read the exact load, do not infer a declaration from a later config root |
+| Declaration, starting A/B and stack executable digests | Admin inventory and verified start through EnterBinding, coordinator loop TRACE-LOAD | Read the exact load, do not infer a declaration from a later config root |
 | Scheme, templates, limits and serving criteria | Verified serving declaration and template inventory in TRACE-LOAD | Compare exact identities and bytes before aggregating runs |
 | Actual decoder artifact and effective rendering/sampling | SPU render_measurement weights_hash and model.request, carried by the existing Generation path | Check every evaluated generation, no inference from an unused declaration path |
-| Clock origin and store instrument/process identity | Harness TRACE-LOAD and member opened response | Join raw clocks and the verified PID/start identity |
+| Clock origin and store instrument/process identity | Coordinator loop TRACE-LOAD and member opened response | Join raw clocks and the verified PID/start identity |
 | Source revisions and build inputs | External build records bound to load binary digests | Verify RunEvidence.builds, never use the evaluator's current HEAD |
 | Hardware, process memory controls and driver versions | External qualification collector and RunEvidence.environment | Verify raw artifacts and coverage, unknown is inconclusive |
 | Workload, driver and evaluation protocol | External task manifest and RunEvidence.driver/protocol_sha256 | Keep task instances out of the qualification tuple |
@@ -211,10 +211,10 @@ while the protocol's seed schedule stays fixed for the comparison. [CLASS-7, COS
 FALS-1]
 
 **CLOCK.** Use Linux CLOCK_MONOTONIC nanoseconds for cross-process observations. The
-harness captures origin_ns once at run start and records it with clock_source in load.
-Envelope monotonic_ns remains nanoseconds since that origin, preserving its merged
-meaning. Member samples carry raw clock readings and the harness subtracts the same
-origin when presenting them. A Rust Instant never crosses a seam. wall_ms remains the
+coordinator loop captures origin_ns once at run start and records it with clock_source
+in load. Envelope monotonic_ns remains nanoseconds since that origin, preserving its merged
+meaning. Member samples carry raw clock readings and the coordinator loop subtracts the
+same origin when presenting them. A Rust Instant never crosses a seam. wall_ms remains the
 independent civil timestamp. Deadline enforcement and measurements use the same
 monotonic source. [COST-4, CLASS-8]
 
@@ -227,10 +227,10 @@ ticks_per_second are both present DecimalU64 or both null. They come from its ow
 unavailable_reason is null for present values or the closed ObservationUnavailable
 reason for nulls. No caller supplies these values. [COST-2, COST-5, FALS-3]
 
-The harness validates the shape and instrument version, then records that exact identity
-in load.state_member_observation before releasing the held open sample. The external
-observer verifies the live process start identity before attributing counters to this
-run. Missing start facts make that attribution inconclusive, not a serving failure or
+The coordinator loop validates the shape and instrument version, then records that exact
+identity in load.state_member_observation before releasing the held open sample. The
+external observer verifies the live process start identity before attributing counters to
+this run. Missing start facts make that attribution inconclusive, not a serving failure or
 permission to use a different process. A changed instrument definition requires a new
 version in both endpoints and the analysis reader. Reason: raw counters need a named
 producer and measurement definition. [FLOW-3, COST-5, FALS-3]
@@ -279,8 +279,8 @@ request_id but have distinct operation_id values. Reason: measurement must cover
 refusals and waiting as operation metadata. The store files that category beside its
 operation under STATE-OBSERVE, never through the classifier or into a content unit.
 Retention does not elect presentation. Only an explicit observations query returns it as
-query data. Response metadata is harness-bound, not model-bound. [COST-2, COST-5,
-SEAM-2, SEAM-3, R20-19]
+query data. Response metadata is bound to the coordinator loop, not to the model.
+[COST-2, COST-5, SEAM-2, SEAM-3, R20-19]
 
 StateOperationObservation has exactly {operation_id, parent_id, request_id, operation,
 began_ns, ended_ns, phases, resource, disk}. IDs, counts and times are DecimalU64.
@@ -306,9 +306,9 @@ that timestamp when the operation is identified. Resource sampling never moves i
 ended_ns follows encoding of the answer's operation payload, before the observation and
 final wrapper are encoded. The encode phase is that payload encoding, including
 construction of an explicit refusal when necessary. It does not claim to measure its own
-metadata encoding or the subsequent socket send. The harness interval below includes
-that remaining work. No transport phase is invented inside an answer whose send has not
-happened yet. [COST-2, COST-4]
+metadata encoding or the subsequent socket send. The coordinator loop interval below
+includes that remaining work. No transport phase is invented inside an answer whose send has
+not happened yet. [COST-2, COST-4]
 
 resource is {cpu_ns, copied_bytes, held_bytes, unavailable}. The first three are
 nullable DecimalU64. unavailable is a unique list of {field, reason}, sorted in that
@@ -345,9 +345,9 @@ observation behavior. A failed optional counter read never turns a valid capture
 refusal into component failure. [COST-2, COST-5, FLOW-4]
 
 Counter collection is inside the operation wall interval and therefore the enclosing
-harness interval. It is outside the capture and filesystem phase intervals. Sequential
-CPU and disk reads may include sampler overhead in their deltas. Do not subtract an
-estimated overhead or equate those deltas with either phase's wall duration. The sample
+coordinator loop interval. It is outside the capture and filesystem phase intervals.
+Sequential CPU and disk reads may include sampler overhead in their deltas. Do not subtract
+an estimated overhead or equate those deltas with either phase's wall duration. The sample
 characterizes lifecycle capture, not per-turn disk wait. [COST-1, COST-2, COST-4,
 STORE-1]
 
@@ -410,7 +410,7 @@ accounting. ReadPage content belongs only to the query, and no ordinary result g
 stored metadata. No counter operation writes a content table. STATE-OBSERVATION-SCHEMA
 and STATE-OBSERVE own its separate RAM record. [SEAM-2, STORE-1, COST-2]
 
-The harness validates the response and observation together before granting its
+The coordinator loop validates the response and observation together before granting its
 completion. It checks the request/operation match, next operation_id, phase and counter
 rules, and raw clock order. filed still proves a transaction committed, not that the
 socket accepted a write. A filed payload with a malformed observation is a malformed
@@ -424,8 +424,8 @@ harness_sent_ns, harness_received_ns}. request_source is the filing's SourceBloc
 file/file_pair and null for controls/open. Queue time starts when the owner accepts the
 operation for sequencing. sent is just before the first request byte, and received is
 when its complete answer is available. Require queued <= sent <= observation.began_ns <=
-observation.ended_ns <= received. All are raw values from CLOCK. The harness authors
-state.store.measurement, channel measurement, origin runtime, before releasing the
+observation.ended_ns <= received. All are raw values from CLOCK. The coordinator loop
+authors state.store.measurement, channel measurement, origin runtime, before releasing the
 completion. It follows the source event's turn for a filing and the current turn, if
 any, for a control. [COST-2, COST-4, FLOW-3]
 
