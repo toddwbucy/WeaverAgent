@@ -64,6 +64,9 @@ pub enum Request {
     /// serving worker, per `weaver-admin-Spec` section 4, a channel's
     /// conversation.
     SetConversation(AgentName),
+    /// Replay a finished run from the stream on standard input, per
+    /// `weaver-admin-Spec` section 4.2.
+    Replay(AgentName),
     /// Lay the agent's schema file from the frame on standard input and
     /// write the declaration's `[state-schema]`, per `weaver-admin-Spec`
     /// section 4, the schema, laid.
@@ -109,6 +112,7 @@ impl Request {
             Request::ReleaseTurn(_) => "release-turn",
             Request::RefuseTurn(_) => "refuse-turn",
             Request::SetConversation(_) => "set-conversation",
+            Request::Replay(_) => "replay",
             Request::LaySchema(_) => "lay-schema",
             Request::ReadPrompt(_) => "read-prompt",
             Request::ListSavePoints(_) => "list-save-points",
@@ -137,6 +141,7 @@ impl Request {
             | Request::ReleaseTurn(agent)
             | Request::RefuseTurn(agent)
             | Request::SetConversation(agent)
+            | Request::Replay(agent)
             | Request::LaySchema(agent)
             | Request::ReadLoop(agent)
             | Request::RemoveLoop(agent)
@@ -211,6 +216,7 @@ where
         "release-turn" => Ok(Request::ReleaseTurn(named(rest)?)),
         "refuse-turn" => Ok(Request::RefuseTurn(named(rest)?)),
         "set-conversation" => Ok(Request::SetConversation(named(rest)?)),
+        "replay" => Ok(Request::Replay(named(rest)?)),
         "lay-schema" => Ok(Request::LaySchema(named(rest)?)),
         "read-prompt" => Ok(Request::ReadPrompt(named(rest)?)),
         "list-save-points" => Ok(Request::ListSavePoints(named(rest)?)),

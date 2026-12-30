@@ -811,9 +811,22 @@ struct Run {
     /// death and its graceful leave stays graceful; it runs no wind-down, as a
     /// diagnostic run does not.
     seeding: bool,
+    /// The feeding of a run that plays on, and what became of it.
+    play_on: Option<feed::PlayOn>,
 }
 
 impl Run {
+    /// **Whether a leave finds this run without an organ it had**
+    /// (`weaver-admin-Spec` 3.0, ruling (A)): its SPU, or a serving run's gate
+    /// that no leave lowered. A `Seeding` run stands neither by its binding,
+    /// and one that plays on has no gate until its feeding is certified.
+    fn lost_an_organ(&self) -> bool {
+        let gate_owed = self.diagnostic.is_none()
+            && !self.gate_lowered
+            && self.play_on.as_ref().is_none_or(feed::PlayOn::serves);
+        !self.seeding && (self.spu.is_none() || (gate_owed && self.gate.is_none()))
+    }
+
     /// **The run's position among 3.0's states, derived and never stored**
     /// (`weaver-admin-Spec` 3.0), so the lifecycle table's input cannot drift
     /// from the run: from the turn, the pending leave's progress, whether a
@@ -861,10 +874,20 @@ impl Run {
 /// run itself is the work. Partial Enter custody does not grant replay: the
 /// aggregate must succeed, and the resulting seat can run only once.
 struct DiagnosticSeat {
+    /// The stream the enter carried, taken whole by the one replay.
+    held: Option<HeldReplay>,
     reader_elected: bool,
     artifact: String,
     admitted: bool,
     replayed: bool,
+}
+
+/// A replay's stream as the enter named and carried it.
+struct HeldReplay {
+    named: weaver_types::replay_stream::EnterReplay,
+    events: Vec<crate::state::Recalled>,
+    /// The state at the cut, where the run plays on.
+    state: Option<crate::state::HandedLines>,
 }
 
 /// The SPU's arm is a pair of channels rather than one, and they are one field
@@ -1005,6 +1028,82 @@ fn judge_entries_memfd(
     Ok(entries)
 }
 
+/// **A replay's memfd, judged before anything is authored**
+/// (`weaver-coordinator-Spec` section 6.1): its four seals stand, it holds the
+/// bytes the enter names and digests to its `sha256`, and the stream in it
+/// judges as admin judged it, under the enter's session, with the enter's
+/// count of turns. **Where the run plays on, the state's stream follows it**
+/// and is judged as admin judged it too, against what the enter says of it,
+/// and the first stream stands under a session of its own, the enter's being
+/// the source's.
+fn judge_replay_memfd(
+    memfd: &OwnedFd,
+    named: &weaver_types::replay_stream::EnterReplay,
+    session: &str,
+) -> Result<HeldReplay, String> {
+    use sha2::{Digest, Sha256};
+    use weaver_types::replay_stream::{
+        REPLAY_STREAM_BOUND, StreamFault, read_replay_stream, read_state_stream, stream_session,
+    };
+    let judged = |fault: StreamFault| match fault {
+        StreamFault::Encoding => "the replay's bytes are not UTF-8".to_string(),
+        StreamFault::Stream(why) => why,
+    };
+    if !named.source.in_range() {
+        return Err("the replay's source is out of its range".into());
+    }
+    let bytes = read_sealed_memfd(memfd, REPLAY_STREAM_BOUND as usize, "replay's")?;
+    if bytes.len() as u64 != named.handed_bytes() {
+        return Err("the replay's memfd is not of the size the enter names".into());
+    }
+    let (bytes, of_state) = bytes.split_at(named.bytes as usize);
+    if format!("{:x}", Sha256::digest(bytes)) != named.sha256 {
+        return Err("the replay's bytes do not digest to the enter's sha256".into());
+    }
+    let (session, state) = match &named.go_on {
+        None => (session.to_owned(), None),
+        Some(go_on) => {
+            if session != named.source.session {
+                return Err("a run that plays on enters under another session".into());
+            }
+            if read_state_stream(of_state, &named.source).map_err(judged)? != go_on.state {
+                return Err("the state's stream is not the one the enter names".into());
+            }
+            let fed = stream_session(bytes).map_err(judged)?;
+            if fed == named.source.session {
+                return Err("the replay's stream stands under the source's own session".into());
+            }
+            (
+                fed,
+                Some(crate::state::HandedLines::of(of_state, go_on.state.lines)),
+            )
+        }
+    };
+    let read = read_replay_stream(bytes, &session, &named.source).map_err(judged)?;
+    if read.turns != named.turns {
+        return Err(format!(
+            "the replay's stream holds {} turns, the enter names {}",
+            read.turns, named.turns
+        ));
+    }
+    let events = read
+        .events
+        .into_iter()
+        .map(|event| crate::state::Recalled {
+            kind: event.kind,
+            run: event.run,
+            turn: event.turn,
+            sequence: event.sequence,
+            pairs: event.pairs,
+        })
+        .collect();
+    Ok(HeldReplay {
+        named: named.clone(),
+        events,
+        state,
+    })
+}
+
 /// **A sealed memfd's bytes, read whole** after its four seals and its size
 /// are judged: `what` names it in the refusal, in its possessive (`acts'`,
 /// `laid schema's`), and `bound` is the most bytes it may hold, judged by
@@ -1109,6 +1208,8 @@ pub(crate) struct Handed {
     pub(crate) entries: Option<OwnedFd>,
     pub(crate) schema: Option<OwnedFd>,
     pub(crate) acts: Option<OwnedFd>,
+    /// A replay's stream (`weaver-admin-operator-contract` section 8.21).
+    pub(crate) replay: Option<OwnedFd>,
 }
 
 /// **Which received descriptor is which** (`weaver-admin-coordinator-contract`
@@ -1116,13 +1217,15 @@ pub(crate) struct Handed {
 /// state-form install's entries, the laid schema's and the act records', each
 /// closing up where an earlier one was not sent. So where the enter names
 /// `acts` the last one present after the sink is theirs, where it names
-/// `schema` the last one left is the schema's, and the state channel's end
+/// `schema` the last one left is the schema's. **A run that plays on names its
+/// streams' memfd, which stands after every other.** The state channel's end
 /// and the entries take what stands before them in that order. A descriptor
 /// no enter names stays in its slot and is closed unread where nothing reads
 /// it.
 fn take_named_memfds(
     names_schema: bool,
     names_acts: bool,
+    names_replay: bool,
     state_end: Option<OwnedFd>,
     entries: Option<OwnedFd>,
     later: [Option<OwnedFd>; 2],
@@ -1132,6 +1235,7 @@ fn take_named_memfds(
         .chain(later)
         .flatten()
         .collect();
+    let replay = if names_replay { present.pop() } else { None };
     let acts = if names_acts { present.pop() } else { None };
     let schema = if names_schema { present.pop() } else { None };
     let mut rest = present.into_iter();
@@ -1140,6 +1244,34 @@ fn take_named_memfds(
         entries: rest.next(),
         schema,
         acts,
+        replay,
+    }
+}
+
+/// **Which received descriptor is which under a diagnostic enter**
+/// (`weaver-admin-coordinator-contract` section 3): a stream it names is the
+/// last one present past the sink, and the run stands no state member, so
+/// whatever came before it is closed unread. An enter naming none takes the
+/// state channel's end alone.
+fn take_diagnostic_descriptors(
+    names_replay: bool,
+    state_end: Option<OwnedFd>,
+    entries: Option<OwnedFd>,
+    later: [Option<OwnedFd>; 2],
+) -> Handed {
+    if !names_replay {
+        return Handed {
+            state_end,
+            ..Handed::default()
+        };
+    }
+    Handed {
+        replay: [state_end, entries]
+            .into_iter()
+            .chain(later)
+            .flatten()
+            .last(),
+        ..Handed::default()
     }
 }
 
@@ -1360,6 +1492,15 @@ impl Harness {
             if let Err(fault) = self.record_holds() {
                 self.unwind_if_entered(weaver_types::FaultCase::StreamWriteFailed, &fault);
                 return Err(fault);
+            }
+            // **A run that plays on is fed before anything is waited on**, its
+            // `Ready` answered. A leave that it heard is carried out here.
+            if let Err(fault) = self.feed(&mut pending) {
+                self.unwind_if_entered(weaver_types::FaultCase::OrganDeathObserved, &fault);
+                return Err(fault);
+            }
+            if matches!(self.state, ChannelState::Left) {
+                return Ok(Outcome::Left);
             }
             match self.wait(pending.as_ref()) {
                 Ok(Wake::Listener) => match self.coordination.accept_root() {
@@ -1785,6 +1926,7 @@ impl Harness {
                 ports.hold_leave(&mut run.leave, run.drain_bound);
                 ports.line_came_by(crate::authorship::crossing(&exchange));
                 ports.line_names(request.conversation, request.person);
+                ports.line_changes(run.play_on.as_ref().and_then(feed::PlayOn::change));
                 // **The line's mark**: the operator's own where the gate read
                 // the operator's uid at the dialer, the world's for any other
                 // (`state-management-spec-15` VB-ORIGIN).
@@ -2259,7 +2401,9 @@ impl Harness {
         };
         // **Once, before the lower**: a leave retried from S9, its gate
         // lowered by the leave that stopped, wound down then.
-        if run.diagnostic.is_some() || run.gate_lowered {
+        // **A run that plays on winds nothing down**: the turn writes where the
+        // work stands into state, and this run leaves none.
+        if run.diagnostic.is_some() || run.gate_lowered || run.play_on.is_some() {
             return Ok(());
         }
         let Some(spu) = run.spu.as_ref() else {
@@ -2370,13 +2514,11 @@ impl Harness {
         // turn meets the run as the turn left it, its gate or SPU perhaps
         // gone since the leave arrived; a serving run with no gate a leave
         // lowered, or no SPU, carries it out forced.
-        if let ChannelState::Entered(run) = &self.state {
-            let serving = run.diagnostic.is_none();
-            let dead = !run.seeding
-                && (run.spu.is_none() || (serving && run.gate.is_none() && !run.gate_lowered));
-            if dead && let Some(leave) = held.as_mut() {
-                leave.progress.leave = Leave::Forced;
-            }
+        if let ChannelState::Entered(run) = &self.state
+            && run.lost_an_organ()
+            && let Some(leave) = held.as_mut()
+        {
+            leave.progress.leave = Leave::Forced;
         }
         let forced_now = |held: &Option<PendingLeave>| {
             held.as_ref()
@@ -2467,7 +2609,10 @@ impl Harness {
         // forced: a leave that stayed graceful stops in S9, refused naming
         // the leg; a forced one records the miss as a refusal of the leave
         // and comes down with no save point.
-        let save_point = if rollback {
+        // **A run that plays on takes none either** (`weaver-admin-operator-contract`
+        // section 8.21.1): the agent's line of save points goes on from where
+        // it was.
+        let save_point = if rollback || run.play_on.is_some() {
             None
         } else {
             held.as_mut().expect("the leave").progress.step = LeaveStep::Saving;
@@ -2526,7 +2671,8 @@ impl Harness {
         // **No state to keep**: a diagnostic binding, or a serving run
         // with no member seam (`weaver-types-Spec` section 4.2,
         // `Left.no_state`).
-        let no_state = run.recorder.serving().is_none() || run.state.is_none();
+        let no_state =
+            run.recorder.serving().is_none() || run.state.is_none() || run.play_on.is_some();
         let mut run = match std::mem::replace(&mut self.state, ChannelState::Left) {
             ChannelState::Entered(run) => *run,
             // Unreachable: the match arm above proved the position.
@@ -2678,12 +2824,19 @@ impl Harness {
                 // anything** (`weaver-coordinator-Spec` section 6.1), inside the
                 // enter, and its descriptors past the sink are closed unread.
                 if matches!(payload.binding, weaver_types::EnterBinding::Diagnostic) {
+                    let handed = take_diagnostic_descriptors(
+                        payload.replay.is_some(),
+                        state_end,
+                        entries,
+                        later,
+                    );
                     return self
-                        .enter_diagnostic_managed(connection, exchange, *payload, sink, state_end);
+                        .enter_diagnostic_managed(connection, exchange, *payload, sink, handed);
                 }
                 let handed = take_named_memfds(
                     payload.schema.is_some(),
                     payload.acts.is_some(),
+                    payload.replay.is_some(),
                     state_end,
                     entries,
                     later,
@@ -2740,10 +2893,7 @@ impl Harness {
                 // without a leave having lowered it, starts forced from where
                 // it stands, the graceful caller's cause kept.
                 use crate::lifecycle_table::{Leave, LeaveProgress, LeaveStep, leave_on_arrival};
-                let serving = run.diagnostic.is_none();
-                // A `Seeding` run stands neither by its binding, and is not dead.
-                let dead = !run.seeding
-                    && (run.spu.is_none() || (serving && run.gate.is_none() && !run.gate_lowered));
+                let dead = run.lost_an_organ();
                 let directed = if forced {
                     Leave::Forced
                 } else {
@@ -2782,6 +2932,7 @@ impl Harness {
                         state: weaver_types::AgentState::Unloaded,
                         load: None,
                         constituents: Vec::new(),
+                        replay: None,
                     },
                 )?;
                 Ok(None)
@@ -2793,6 +2944,7 @@ impl Harness {
                     weaver_types::AgentState::Idle
                 };
                 let load = run.load.clone();
+                let replay = run.play_on.as_ref().map(feed::PlayOn::standing);
                 self.answer(
                     connection,
                     &exchange,
@@ -2801,6 +2953,7 @@ impl Harness {
                         state,
                         load: Some(Box::new(load)),
                         constituents: Vec::new(),
+                        replay,
                     },
                 )?;
                 Ok(None)
@@ -2812,6 +2965,10 @@ impl Harness {
             (ChannelState::Entered(run), LifecycleDirective::SavePoint { cause }) => {
                 if run.turn_in_flight.is_some() {
                     self.refuse(connection, &exchange, LifecycleRefusal::ActivityNotAtRest)?;
+                    return Ok(None);
+                }
+                if run.play_on.is_some() {
+                    self.refuse(connection, &exchange, LifecycleRefusal::OutOfOrder)?;
                     return Ok(None);
                 }
                 match take_save_point(run, Some(cause)) {
@@ -2943,6 +3100,7 @@ impl Harness {
             entries: entries_memfd,
             schema: schema_memfd,
             acts: acts_memfd,
+            replay: replay_memfd,
         } = handed;
         let state_member = state_end.is_some();
         // **The SPU instruction agrees with the binding**, per
@@ -2951,6 +3109,37 @@ impl Harness {
         if !payload.well_formed() {
             return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
         }
+        // **A replay's stream is judged before anything is authored**
+        // (`weaver-coordinator-Spec` section 6.1), by admin's own judgment of
+        // it again over the bytes that arrived. One that fails refuses the
+        // enter, and a memfd no enter names is closed unread.
+        let held_replay = match &payload.replay {
+            None => None,
+            Some(named) => {
+                let judged = replay_memfd
+                    .as_ref()
+                    .ok_or_else(|| "the enter names a replay and carries no memfd".to_string())
+                    .and_then(|memfd| judge_replay_memfd(memfd, named, &payload.session.0));
+                match judged {
+                    Ok(held) => Some(held),
+                    Err(why) => {
+                        eprintln!(
+                            "{}",
+                            serde_json::json!({"organ": "harness", "refusal": "replay-stream", "why": why})
+                        );
+                        return Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed));
+                    }
+                }
+            }
+        };
+        drop(replay_memfd);
+        // **A run that plays on is a serving run** whose stream is fed after
+        // `Ready` and before its gate stands (`weaver-coordinator-Spec` section
+        // 6.1); a replay alone is the diagnostic seat's.
+        let (held_replay, played) = match held_replay {
+            Some(held) if held.named.go_on.is_some() => (None, Some(held)),
+            other => (other, None),
+        };
         // **Admin's queued act records are judged before anything is
         // authored** (`weaver-coordinator-Spec` section 6.1): a diagnostic enter
         // naming `acts` is refused, and where a serving or `Seeding` enter
@@ -3329,13 +3518,15 @@ impl Harness {
                     // **What to do with the changes file rides it too**
                     // (`weaver-state-Spec` section 3.1): admin says whether
                     // to land one, and a serving run alone keeps one, since
-                    // a `Seeding` run ends in a save point of its own.
+                    // a `Seeding` run ends in a save point of its own. **A
+                    // run that plays on leaves no state behind**, so it asks
+                    // for neither.
                     if let Ok(tee) = weaver_trace::Tee::open_over(
                         channel,
                         session.0.clone(),
                         election,
                         laid_schema.clone(),
-                        Some(weaver_trace::Changes {
+                        played.is_none().then_some(weaver_trace::Changes {
                             land: payload.land_changes,
                             keep: serving,
                         }),
@@ -3547,7 +3738,15 @@ impl Harness {
                         LifecycleRefusal::DescriptorsUnusable,
                     ));
                 }
-                (_, Some(seam)) => Some(seam.ask_restored()),
+                (_, Some(seam)) => {
+                    // **The state at the cut stands before it is asked for**:
+                    // over the save point come the lines that the source
+                    // landed up to the cut.
+                    if let Some(lines) = played.as_ref().and_then(|held| held.state.as_ref()) {
+                        seam.hand(lines);
+                    }
+                    Some(seam.ask_restored())
+                }
             };
             if let Some(answered) = answered
                 && let Err(why) = restored_agrees(answered.as_ref(), payload.restore.as_ref())
@@ -3567,15 +3766,29 @@ impl Harness {
             // **The load names what landed** (`weaver-trace-Spec` section 3),
             // so no change comes back without the record saying so. Changes
             // landed where none were asked for refuse as a save point nobody
-            // named does.
+            // named does. **A run that plays on names what its member landed
+            // of the source's lines**, and the member must say the source's
+            // run and the last line handed. It may count fewer than were
+            // handed, since a line that the schema refuses lands nowhere.
             elections.changes = state_seam.as_mut().and_then(|seam| seam.landed.take());
-            if elections.changes.is_some() && !payload.land_changes {
+            let landed = elections.changes.as_ref();
+            let as_asked = match played.as_ref() {
+                None => landed.is_none() || payload.land_changes,
+                Some(held) => landed.is_some_and(|landed| {
+                    let state = held.named.go_on.as_ref().map(|go_on| &go_on.state);
+                    landed.run == held.named.source.run
+                        && state.is_some_and(|state| {
+                            landed.sequence == state.sequence && landed.count <= state.lines
+                        })
+                }),
+            };
+            if !as_asked {
                 eprintln!(
                     "{}",
                     serde_json::json!({
                         "organ": "harness",
                         "refusal": "restored-disagrees",
-                        "why": "the member landed changes the enter did not ask for",
+                        "why": "the member did not land the changes the enter asked for",
                     })
                 );
                 return Err(EnterFailure::BeforeLoad(
@@ -3745,7 +3958,14 @@ impl Harness {
             // `weaver-coordinator-Spec` section 6.1 on the operator's ruling of
             // 2026-10-02 on #59: a restore is a new branch and so a new run,
             // and the lineage's last turn numbers nothing.
-            turn_ordinal: initial_turn_ordinal(payload.restore.as_ref()),
+            // **One that plays on numbers them on from the cut**, since the
+            // draw hangs on the turn's name and the source's turns are fed.
+            turn_ordinal: played.as_ref().map_or_else(
+                || initial_turn_ordinal(payload.restore.as_ref()),
+                |held| held.named.source.through,
+            ),
+            play_on: played
+                .map(|held| feed::PlayOn::of(held, &payload.binding, payload.wires.as_ref())),
             gate_lowered: false,
             lower_refusal: None,
             drain_bound: payload.drain_bound,
@@ -3764,6 +3984,7 @@ impl Harness {
             seeding: seeding_run,
             diagnostic: payload.spu_instruction.as_ref().filter(|_| diagnostic).map(
                 |instruction| DiagnosticSeat {
+                    held: held_replay,
                     reader_elected: instruction.decoder.residual_readout_election,
                     artifact: instruction.decoder.model_binding.artifact.0.clone(),
                     replayed: false,
@@ -3988,7 +4209,20 @@ impl Harness {
         if diagnostic && state_member {
             eprintln!("{}", parked_ask_notice(ask_bound));
         }
+        // **A replay's stream carries its own prompt**: no member stands to be
+        // asked, and the same rule reads it from the events the enter handed.
+        let handed_prompt = run
+            .diagnostic
+            .as_ref()
+            .and_then(|seat| seat.held.as_ref())
+            .map(|held| {
+                crate::state::identity_material(&crate::replay::seated_prefix(&held.events))
+            });
         let identity = match run.state.as_mut() {
+            _ if handed_prompt.is_some() => match handed_prompt.flatten() {
+                Some(material) => material,
+                None => after_load!(run, LifecycleRefusal::Malformed),
+            },
             // The end arrived and the seam did not stand, the clone or the
             // opener's write having failed: the ask the enter owes cannot be
             // made, which is the miss and not the first load.
@@ -4042,6 +4276,14 @@ impl Harness {
         // start marker the family's renderer puts in the prefix.
         run.seated = !identity.is_empty();
         run.held_prompt = crate::state::seated_digests(&identity);
+        // **What is fed must follow the prompt that it followed**: the prompt
+        // in the state and the one in the stream are of one source, and two
+        // that differ refuse the enter before a model stands.
+        if let Some(play_on) = run.play_on.as_ref()
+            && !play_on.seats(&run.held_prompt)
+        {
+            after_load!(run, LifecycleRefusal::Malformed);
+        }
         let opening = identity.clone();
         if let Some(setup) = setup.as_deref_mut()
             && setup.checkpoint().is_err()
@@ -4271,15 +4513,34 @@ impl Harness {
             }
         }
 
+        // **A run that plays on stands no gate yet** (`weaver-coordinator-Spec`
+        // section 6.1): `Ready` is answered first, the source's turns are fed,
+        // and only a feeding that is certified opens the doors.
+        if run.play_on.is_some() {
+            return Ok(run);
+        }
+        match self.stand_doors(&mut run, &payload.binding, payload.wires.as_ref()) {
+            Ok(()) => Ok(run),
+            Err(refusal) => after_load!(run, refusal),
+        }
+    }
+
+    /// **The enter's last arm, the gate and then the loop**, by which a run is
+    /// reached. A run that plays on comes to it once its feeding is certified.
+    fn stand_doors(
+        &self,
+        run: &mut Run,
+        binding: &weaver_types::EnterBinding,
+        wires: Option<&weaver_types::WiresElection>,
+    ) -> Result<(), LifecycleRefusal> {
         // The fan-out's extent follows the kind, per `weaver-coordinator-Spec`
         // section 3: the serving case runs the gate step and the diagnostic
         // case ends the fan-out at the SPU's confirmation - no pair created,
         // no binary forked, no raise opened. The run state's gate arm stays
         // empty for the whole residency, so the leave and the unwind lower
         // what stands, reading the same option they always read.
-        let Some((raise, granted)) = gate_raise(&payload.binding, self.coordination.gate_socket())
-        else {
-            return Ok(run);
+        let Some((raise, granted)) = gate_raise(binding, self.coordination.gate_socket()) else {
+            return Ok(());
         };
 
         // **A worker that cannot open or judge `tools/`, or `runner/` where
@@ -4288,21 +4549,18 @@ impl Harness {
         // arm refuses `BoundaryUnverified`, wrapped `OrganRefused` as any
         // refusal of the gate's arm is, and the load rolls back. Opened once,
         // here, and never resolved by path again.
-        let (tools, runner) = match open_gate_handles(&payload.binding) {
-            Ok(handles) => handles,
-            Err(refusal) => after_load!(run, refusal),
-        };
+        let (tools, runner) = open_gate_handles(binding)?;
         // The gate pair is created only after the SPU's answer confirms
         // residency: one organ's readiness gates another organ's
         // construction, which neither organ can see from inside its domain.
         let (gate, gate_child) = match OrganChannel::pair() {
             Ok(pair) => pair,
-            Err(_) => after_load!(run, LifecycleRefusal::DescriptorsUnusable),
+            Err(_) => return Err(LifecycleRefusal::DescriptorsUnusable),
         };
         // SAFETY: as above.
         let (gate_word, gate_stderr) = match crate::spawn::LastWord::stand() {
             Ok(pair) => pair,
-            Err(_) => after_load!(run, LifecycleRefusal::DescriptorsUnusable),
+            Err(_) => return Err(LifecycleRefusal::DescriptorsUnusable),
         };
         let gate_pid = match unsafe {
             fork_gate(
@@ -4314,7 +4572,7 @@ impl Harness {
             )
         } {
             Ok(pid) => pid,
-            Err(_) => after_load!(run, LifecycleRefusal::BindFailed),
+            Err(_) => return Err(LifecycleRefusal::BindFailed),
         };
         drop(gate_child);
         drop(gate_stderr);
@@ -4346,7 +4604,7 @@ impl Harness {
                 // A gate whose raise refused grants no tool.
                 granted: crate::tools::GrantedTools::default(),
             });
-            after_load!(run, refusal);
+            return Err(refusal);
         }
         run.gate = Some(GateChannel {
             channel: gate,
@@ -4363,20 +4621,18 @@ impl Harness {
         // rolls back through the rollback that lowers the gate and the SPU,
         // the launcher's or the runner's last line in the worker's standard
         // error naming why.
-        if let Some(wires) = payload.wires.as_ref() {
+        if let Some(wires) = wires {
             let launch =
                 self.organs.loop_launch.as_ref().expect(
                     "an enter carrying a loop to a worker handed no launcher refused above",
                 );
             // SAFETY: the enter runs on the serving thread, whose lifetime is
             // the worker's, as every organ's fork does.
-            if let Err(refusal) = unsafe { start_loop(&mut run, launch, wires) } {
-                after_load!(run, refusal);
-            }
+            unsafe { start_loop(run, launch, wires) }?;
             run.loop_wires = Some(wires.clone());
         }
 
-        Ok(run)
+        Ok(())
     }
 
     /// The extension seam, crossed at loaded-and-idle: loop 0 hands a standing
@@ -6699,6 +6955,8 @@ mod tests;
 
 #[path = "lifecycle/diagnostic_admission.rs"]
 pub(crate) mod diagnostic_admission;
+#[path = "lifecycle/feed.rs"]
+mod feed;
 
 #[path = "lifecycle/diagnostic_setup.rs"]
 mod diagnostic_setup;

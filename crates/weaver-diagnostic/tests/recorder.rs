@@ -249,6 +249,7 @@ fn licensed_payload(kind: Kind) -> Option<Payload> {
             model: weaver_diagnostic::ModelId("m".into()),
             weights_hash: weaver_diagnostic::WeightsHash("h".into()),
             template: weaver_diagnostic::TemplateId("t".into()),
+            fed: None,
         })),
         Kind::ReplayClosed => Some(Payload::ReplayClosed(weaver_diagnostic::ReplayClosed {
             outcome: weaver_diagnostic::ReplayOutcome::Certified,

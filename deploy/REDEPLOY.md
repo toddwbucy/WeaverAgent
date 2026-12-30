@@ -393,6 +393,20 @@ spelled one way and not `/`, and is over no system tree, the admin base or the a
 directory (below); it need not stand yet. Leaving the option out writes no key,
 and each new agent's root names `/mnt/weaver/models`.
 
+**An agent's sudo rule is written once, by `create-agent.sh`, and no update writes it
+anew.** So an agent made before a verb came has no grant for it, and the service refuses
+an ask of that verb `not_granted`. The operator adds the verb by hand, for `replay`:
+
+```bash
+sudo visudo -f /etc/sudoers.d/weaver-<name>
+#   at the end of the line that begins with weaver-admin, add
+#   , /opt/weaver/bin/weaver-admin replay <name>
+sudo -n -l -U weaver-admin | grep -c 'weaver-admin replay <name>'    # 1
+```
+
+`visudo` checks the file before it replaces it. An agent that is taken down and made
+again needs none of this.
+
 **An agent made before the models root was configurable** has no `models-root` key and now
 reads `/mnt/weaver/models`, where its `check-model` read the fixed mount
 `/mnt/weaver/model` before. An agent whose artifact lies under `<prefix>/models` is

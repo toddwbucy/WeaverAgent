@@ -276,6 +276,181 @@ fn a_serving_enter_records_its_acts_directly_after_load() {
     let _ = std::fs::remove_dir_all(&dir);
 }
 
+/// A replay's stream of one turn under the enter's session, and the enter's
+/// naming of it.
+fn stream_of_one_turn() -> (String, weaver_types::replay_stream::EnterReplay) {
+    use weaver_types::replay_stream::{EnterReplay, REPLAY_ELECTION, ReplaySource};
+    let session = loop_enter(weaver_types::EnterBinding::Diagnostic, None)
+        .session
+        .0;
+    let keys: Vec<serde_json::Value> = REPLAY_ELECTION
+        .iter()
+        .map(|(kind, paths)| serde_json::json!({"kind": kind, "paths": paths}))
+        .collect();
+    let event = |run: &str, turn: Option<&str>, kind: &str, pairs: serde_json::Value| {
+        let mut envelope =
+            serde_json::json!({"session": session, "run": run, "kind": kind, "sequence": "3"});
+        if let Some(turn) = turn {
+            envelope["turn"] = turn.into();
+        }
+        serde_json::json!({"envelope": envelope, "pairs": pairs})
+    };
+    let prompt = |run: &str, text: &str| {
+        event(
+            run,
+            None,
+            "message.system",
+            serde_json::json!({"role": "system", "content": [{"type": "text", "text": text}]}),
+        )
+    };
+    let stream = [
+        serde_json::json!({"session": session, "election": {"all_kinds": false, "keys": keys}}),
+        prompt("r-old", "An older prompt."),
+        prompt("r-seed", "You are Ada."),
+        event(
+            "r-1",
+            Some("t-1"),
+            "message.user",
+            serde_json::json!({"role": "user"}),
+        ),
+        serde_json::json!({}),
+    ]
+    .map(|line| format!("{line}\n"))
+    .concat();
+    let named = EnterReplay {
+        source: ReplaySource {
+            session: "s-1".into(),
+            run: "r-1".into(),
+            through: 1,
+        },
+        turns: 1,
+        bytes: stream.len() as u64,
+        sha256: digest(stream.as_bytes()),
+        go_on: None,
+    };
+    (stream, named)
+}
+
+pub(super) fn digest(bytes: &[u8]) -> String {
+    use sha2::{Digest, Sha256};
+    format!("{:x}", Sha256::digest(bytes))
+}
+
+/// **A replay's stream is judged before anything is recorded**
+/// (`weaver-coordinator-Spec` section 6.1): each fault of the memfd or of the
+/// stream refuses the enter and leaves the sink empty. A stream that judges
+/// goes on, with no state member, and the open seats the prompt of the newest
+/// run in it.
+///
+/// Perturbations: drop any one check of `judge_replay_memfd` and its case goes
+/// on; seat every prompt line, and two digests stand for one.
+#[test]
+fn a_replays_stream_is_judged_before_anything_is_recorded() {
+    type Change = fn(&mut weaver_types::replay_stream::EnterReplay, &mut String);
+    let cases: [(&str, bool, Option<Change>); 9] = [
+        ("good", true, None),
+        ("unsealed", false, None),
+        ("none handed", true, None),
+        ("bytes", true, Some(|named, _| named.bytes += 1)),
+        (
+            "digest",
+            true,
+            Some(|named, _| named.sha256 = digest(b"other")),
+        ),
+        ("turns", true, Some(|named, _| named.turns = 2)),
+        (
+            "range",
+            true,
+            Some(|named, _| named.source.run = "a\nb".into()),
+        ),
+        (
+            "run",
+            true,
+            Some(|named, _| named.source.run = "r-2".into()),
+        ),
+        (
+            "session",
+            true,
+            Some(|named, stream| {
+                let end = stream.find('\n').unwrap();
+                let opener = stream[..end].replacen("\"session\":\"", "\"session\":\"x", 1);
+                stream.replace_range(..end, &opener);
+                named.bytes = stream.len() as u64;
+                named.sha256 = digest(stream.as_bytes());
+            }),
+        ),
+    ];
+    for (name, sealed, change) in cases {
+        let dir = crate::scratch::dir(format!(
+            "weaver-replay-stream-{}-{}",
+            std::process::id(),
+            name.replace(' ', "-")
+        ));
+        let sink_path = dir.join("trace.ndjson");
+        let sink = crate::scratch::mirrored_sink(&sink_path);
+        let mut harness = loop_harness(&dir, None);
+        let mut payload = loop_enter(weaver_types::EnterBinding::Diagnostic, None);
+        let (mut stream, mut named) = stream_of_one_turn();
+        if let Some(change) = change {
+            change(&mut named, &mut stream);
+        }
+        payload.replay = Some(named);
+        assert!(payload.well_formed());
+        let seals = if sealed {
+            every_seal()
+        } else {
+            nix::fcntl::SealFlag::F_SEAL_WRITE
+        };
+        let handed = Handed {
+            replay: (name != "none handed").then(|| memfd_holding(stream.as_bytes(), seals)),
+            ..Handed::default()
+        };
+        match (name, harness.enter_handed(payload, Some(sink), handed)) {
+            // No engine stands here, so a stream that judges ends at its fork.
+            ("good", Err(EnterFailure::AfterLoad(run, _))) => {
+                assert!(run.state.is_none(), "no state member stands");
+                assert_eq!(run.held_prompt, [digest(b"You are Ada.")]);
+                let held = run.diagnostic.as_ref().and_then(|seat| seat.held.as_ref());
+                assert_eq!(held.map(|held| held.events.len()), Some(3));
+            }
+            ("good", _) => panic!("a stream that judges goes on to the engine"),
+            (_, Err(EnterFailure::BeforeLoad(LifecycleRefusal::Malformed))) => {
+                let held = crate::scratch::read_sink(&sink_path).expect("reads");
+                assert!(held.is_empty(), "{name} recorded: {held}");
+            }
+            _ => panic!("{name} is refused before anything is recorded"),
+        }
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+}
+
+/// **A replay's stream is the last descriptor present, and no state channel is
+/// taken beside it** (`weaver-admin-coordinator-contract` section 3).
+///
+/// Perturbation: keep the state end under a named stream.
+#[test]
+fn a_replays_stream_is_the_last_descriptor_present() {
+    use std::os::fd::AsRawFd as _;
+    let fd = || OwnedFd::from(File::open("/dev/null").expect("a descriptor"));
+    let raw = |slot: &Option<OwnedFd>| slot.as_ref().map(|fd| fd.as_raw_fd());
+    let (first, second) = (fd(), fd());
+    let two = second.as_raw_fd();
+    let handed = take_diagnostic_descriptors(true, Some(first), Some(second), [None, None]);
+    assert_eq!(raw(&handed.replay), Some(two));
+    assert!(handed.state_end.is_none() && handed.entries.is_none());
+    let only = fd();
+    let one_alone = only.as_raw_fd();
+    let handed = take_diagnostic_descriptors(true, Some(only), None, [None, None]);
+    assert_eq!(raw(&handed.replay), Some(one_alone));
+    let state = fd();
+    let end = state.as_raw_fd();
+    let handed = take_diagnostic_descriptors(false, Some(state), None, [None, None]);
+    assert_eq!(
+        (raw(&handed.state_end), raw(&handed.replay)),
+        (Some(end), None)
+    );
+}
+
 /// **The act records' memfd is the last descriptor present, and the laid
 /// schema's the one before it** (`weaver-admin-coordinator-contract` section 3):
 /// with no member the acts sit in the state end's slot, under a serving load
@@ -300,33 +475,39 @@ fn the_acts_memfd_is_the_last_descriptor_present() {
     };
     let (a, b, c) = (fd(), fd(), fd());
     let (ra, rb, rc) = (a.as_raw_fd(), b.as_raw_fd(), c.as_raw_fd());
-    let handed = take_named_memfds(false, true, Some(a), None, [None, None]);
+    let handed = take_named_memfds(false, true, false, Some(a), None, [None, None]);
     assert_eq!(taken(&handed), (None, None, None, Some(ra)));
-    let handed = take_named_memfds(false, true, Some(b), Some(c), [None, None]);
+    let handed = take_named_memfds(false, true, false, Some(b), Some(c), [None, None]);
     assert_eq!(taken(&handed), (Some(rb), None, None, Some(rc)));
     let (d, e, f) = (fd(), fd(), fd());
     let (rd, re, rf) = (d.as_raw_fd(), e.as_raw_fd(), f.as_raw_fd());
-    let handed = take_named_memfds(false, true, Some(d), Some(e), [Some(f), None]);
+    let handed = take_named_memfds(false, true, false, Some(d), Some(e), [Some(f), None]);
     assert_eq!(taken(&handed), (Some(rd), Some(re), None, Some(rf)));
     let (g, h) = (fd(), fd());
     let (rg, rh) = (g.as_raw_fd(), h.as_raw_fd());
-    let handed = take_named_memfds(false, false, Some(g), Some(h), [Some(fd()), None]);
+    let handed = take_named_memfds(false, false, false, Some(g), Some(h), [Some(fd()), None]);
     assert_eq!(taken(&handed), (Some(rg), Some(rh), None, None));
     // A serving load: the state end, the schema, the acts.
     let (i, j, k) = (fd(), fd(), fd());
     let (ri, rj, rk) = (i.as_raw_fd(), j.as_raw_fd(), k.as_raw_fd());
-    let handed = take_named_memfds(true, true, Some(i), Some(j), [Some(k), None]);
+    let handed = take_named_memfds(true, true, false, Some(i), Some(j), [Some(k), None]);
     assert_eq!(taken(&handed), (Some(ri), None, Some(rj), Some(rk)));
     // A state-form install: all five.
     let (l, m, n, o) = (fd(), fd(), fd(), fd());
     let (rl, rm, rn, ro) = (l.as_raw_fd(), m.as_raw_fd(), n.as_raw_fd(), o.as_raw_fd());
-    let handed = take_named_memfds(true, true, Some(l), Some(m), [Some(n), Some(o)]);
+    let handed = take_named_memfds(true, true, false, Some(l), Some(m), [Some(n), Some(o)]);
     assert_eq!(taken(&handed), (Some(rl), Some(rm), Some(rn), Some(ro)));
     // A schema with no acts: the last descriptor is the schema's.
     let (q, r) = (fd(), fd());
     let (rq, rr) = (q.as_raw_fd(), r.as_raw_fd());
-    let handed = take_named_memfds(true, false, Some(q), Some(r), [None, None]);
+    let handed = take_named_memfds(true, false, false, Some(q), Some(r), [None, None]);
     assert_eq!(taken(&handed), (Some(rq), None, Some(rr), None));
+    // A run that plays on: its streams' stand after the schema and the acts.
+    let (s, t, u, v) = (fd(), fd(), fd(), fd());
+    let (rs, rt, ru, rv) = (s.as_raw_fd(), t.as_raw_fd(), u.as_raw_fd(), v.as_raw_fd());
+    let handed = take_named_memfds(true, true, true, Some(s), Some(t), [Some(u), Some(v)]);
+    assert_eq!(taken(&handed), (Some(rs), None, Some(rt), Some(ru)));
+    assert_eq!(raw(&handed.replay), Some(rv));
 }
 
 /// **A sink that does not take the records refuses after `load`, before

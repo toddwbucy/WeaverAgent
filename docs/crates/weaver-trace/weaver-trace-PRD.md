@@ -335,8 +335,10 @@ its closure.
 | `state.change` | one row of a declared table a loop changed: the new values with their origin, and the whole old row |
 | `state.remove` | one row of a declared table a loop removed: its key, and the whole old row |
 | `reply.ended` | what became of a reply that went to the gate: `delivered`, on the world's own report, or `failed`, where the send failed |
+| `replay.fed` | the turns of an earlier run that the model was fed again before a run that plays on: how many, and whether every token came out again |
+| `replay.changed` | what a run that plays on changed at its first turn, by the digest of the message before and after |
 
-Thirty-nine kinds. Adding one is an edit to this charter and to every contract whose
+Forty-one kinds. Adding one is an edit to this charter and to every contract whose
 vocabulary clause names the set, because consumers key on the closure.
 **`model.field` is the nineteenth**, added 2026-08-21 on `weaver-spu-PRD`
 section 13.11's election. It is the first kind recorded per decode position
@@ -391,7 +393,10 @@ and thirty-eighth**, on the operator's approval of 2026-12-28 that a running age
 changes and removes rows of its own tables, each recorded first with the old value.
 **`reply.ended` is the thirty-ninth**, on the operator's approval of 2026-12-29 of the
 gate table: the close of a turn says that a reply went out, and nothing said that it
-arrived. Each was named in `weaver-trace-Spec` section 3 with its emitter before this
+arrived. **`replay.fed` and `replay.changed` are the fortieth and forty-first**, on the
+operator's word of 2026-12-30 that a conversation can be played on from an earlier point
+(`weaver-admin-operator-contract` section 8.21.1): a reader of the new run must see that
+it began in the middle, on what, and what was changed. Each was named in `weaver-trace-Spec` section 3 with its emitter before this
 table caught up with it, the gap this edit closes. `weaver-trace-Spec` section 3 argues
 each shape.
 
@@ -641,7 +646,7 @@ alone could not. **The `load` event names its lineage and its stack as of 2026-0
 the lineage reshaped on the operator's rulings of 2026-10-02 on #58, which retire the
 record restore of issue #432. Where the load restores a save point it names the save
 point by digest, the run, sequence and last turn it covers, whether it was named
-at a restore, where the offline builder made it from a record that record's session and
+at a restore, where the load plays on from a replay the source's session and
 the run and turn of its cut, and, apart from the lineage and whether or not a save point
 stands, where the agent's last run did not end in a clean unload, or was forced to end
 and its leave save point could not be taken, that run and the reason, so a resume and a branch each say what they came from,
@@ -687,11 +692,13 @@ opening beside the other three rather than in the deployment's memory.
 
 **The record carries the rule and not the outcome.** Which events a rule took
 is derivable from it, and this charter has already weighed one member per event
-against one event per run and taken the second. **The day that stops being
-enough is named rather than left**: if the tee's back-pressure election lands on
-shedding, per `weaver-coordinator-Spec` section 9, then elected stops meaning
-arrived and only a per-event mark of what crossed is truthful. That act carries
-this one with it.
+against one event per run and taken the second. **It is enough because
+the tee to state never sheds single events**: where the member does not keep up, the
+tee detaches whole (`weaver-trace-Spec`, "The tee never blocks the turn path"), and
+`tee_lost_at` names the first event it did not carry. So up to that event, elected means
+handed over. It does not mean taken in: what state had not read when it ended is not
+marked, and whether that needs a mark is not settled here. An act that let the tee shed
+would owe a mark on each event that crossed.
 
 The bracket is defined here beside the run field deliberately. A run label that
 could be stamped without the events existing to verify it against would be an

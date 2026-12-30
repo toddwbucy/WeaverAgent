@@ -348,6 +348,7 @@ fn the_record_round_trips_and_refuses_a_foreign_path() {
         dev: 42,
         ino: 7,
         run: "run-1".into(),
+        unmarked: false,
     };
     write_record(fd.as_fd(), &record).unwrap();
     assert!(
@@ -841,6 +842,7 @@ fn containment_the_record_tells_its_cgroup_by_identity() {
         dev,
         ino,
         run: "run-1".into(),
+        unmarked: false,
     };
     assert_eq!(recorded_at(&record), RecordedAt::Same);
     drop(agent);

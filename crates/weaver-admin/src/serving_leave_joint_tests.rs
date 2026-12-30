@@ -271,6 +271,7 @@ fn forced_leave_joint_actual_admin() {
         dev: metadata.dev(),
         ino: metadata.ino(),
         run: payload.run.0.clone(),
+        unmarked: false,
     };
     let run_dir = agent_cgroup::open_run_directory(&directory).unwrap();
     crate::containment::write_record(run_dir.as_fd(), &record).unwrap();
