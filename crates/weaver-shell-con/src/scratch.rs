@@ -337,8 +337,6 @@ impl Scratch {
         let own = nix::unistd::getuid().as_raw().to_string();
         let interpreter = prefix.interpreter().display().to_string();
         let args = [
-            ("--code-bytes", "1048576"),
-            ("--file-bytes", "8388608"),
             ("--clock-max-seconds", "240"),
             ("--address-space-bytes", "4294967296"),
             ("--processes", "4096"),

@@ -16,11 +16,9 @@ pub const INTERPRETER: &str = "lib/weaver-shell-con-python/bin/python3.10";
 /// The binary's place beneath the prefix: `/proc/self/exe` must end so.
 pub const BINARY: &str = "/bin/weaver-shell-con";
 
-/// The eight bounded flags, each with its range, both ends inclusive
+/// The six bounded flags, each with its range, both ends inclusive
 /// (`weaver-types-Spec` section 2's ranges).
-pub const BOUNDS: [(&str, u64, u64); 8] = [
-    ("--code-bytes", 1_024, 4_194_304),
-    ("--file-bytes", 1_024, 12_582_912),
+pub const BOUNDS: [(&str, u64, u64); 6] = [
     ("--clock-max-seconds", 1, 3_600),
     ("--address-space-bytes", 268_435_456, 68_719_476_736),
     ("--processes", 16, 4_096),
@@ -32,8 +30,6 @@ pub const BOUNDS: [(&str, u64, u64); 8] = [
 /// The vector as parsed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Vector {
-    pub code_bytes: u64,
-    pub file_bytes: u64,
     pub clock_max_seconds: u64,
     pub address_space_bytes: u64,
     pub processes: u64,
@@ -80,7 +76,7 @@ impl Vector {
                 .map(|(_, value)| *value)
                 .ok_or_else(|| format!("{flag} is missing"))
         };
-        let mut bounded = [0u64; 8];
+        let mut bounded = [0u64; 6];
         for (slot, (flag, low, high)) in bounded.iter_mut().zip(BOUNDS) {
             let value = decimal(get(flag)?).ok_or_else(|| format!("{flag} is not decimal"))?;
             if !(low..=high).contains(&value) {
@@ -107,8 +103,6 @@ impl Vector {
             ));
         }
         let [
-            code_bytes,
-            file_bytes,
             clock_max_seconds,
             address_space_bytes,
             processes,
@@ -117,8 +111,6 @@ impl Vector {
             answer_bytes,
         ] = bounded;
         Ok(Vector {
-            code_bytes,
-            file_bytes,
             clock_max_seconds,
             address_space_bytes,
             processes,
@@ -129,13 +121,6 @@ impl Vector {
             prefix,
             agent_uid,
         })
-    }
-
-    /// **The request line's bound**, derived, never passed (contract section
-    /// 4): six times the code bound or four thirds of the file bound,
-    /// whichever is larger, and 64 KiB, the newline excluded.
-    pub fn request_bound(&self) -> u64 {
-        (self.code_bytes * 6).max(self.file_bytes.div_ceil(3) * 4) + 65_536
     }
 
     /// The clock's maximum in milliseconds, `timeout_ms`'s largest value.

@@ -16,7 +16,8 @@ use nix::sys::socket::{SockFlag, accept4, getsockopt, sockopt::PeerCredentials};
 
 use crate::fit::Line;
 use crate::lines::{
-    Answer, By, Capture, Ended, Head, Refusal, Request, Tail, parse_cancel, parse_request,
+    Answer, By, Capture, Ended, Head, REQUEST_BOUND, Refusal, Request, Tail, parse_cancel,
+    parse_request,
 };
 use crate::start::{Standing, log_line};
 
@@ -216,7 +217,7 @@ impl Server<'_> {
     /// its judgment, and a `write_file` carried out here.
     fn connection(&mut self, conn: OwnedFd) -> Next {
         let deadline = Instant::now() + LATE;
-        let bound = usize::try_from(self.standing.vector.request_bound()).unwrap_or(usize::MAX);
+        let bound = REQUEST_BOUND;
         let mut buffer: Vec<u8> = Vec::new();
         let mut chunk = vec![0u8; CHUNK];
         let (line, rest) = loop {

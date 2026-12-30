@@ -7,8 +7,6 @@ const ID: &str = "0123456789abcdef";
 fn vector() -> Vector {
     let mut args = Vec::new();
     for (flag, value) in [
-        ("--code-bytes", "1024"),
-        ("--file-bytes", "1024"),
         ("--clock-max-seconds", "240"),
         ("--address-space-bytes", "4294967296"),
         ("--processes", "1024"),
@@ -34,10 +32,22 @@ fn refusal(line: &str) -> (Option<String>, &'static str) {
     }
 }
 
+/// A call's line: `arguments` is the model's own string.
+fn call(tool: &str, arguments: &str, timeout: &str) -> String {
+    format!(
+        r#"{{"call":{{"id":"{ID}","tool":{},"arguments":{},"timeout_ms":{timeout}}}}}"#,
+        Value::String(tool.into()),
+        Value::String(arguments.into())
+    )
+}
+
+fn code_of(code: &str) -> String {
+    serde_json::json!({ "code": code }).to_string()
+}
+
 #[test]
-fn the_contracts_two_requests_parse() {
-    let run =
-        r#"{"run_python":{"id":"0123456789abcdef","code":"print(1 + 1)\n","timeout_ms":30000}}"#;
+fn the_contracts_one_request_parses_for_both_tools() {
+    let run = r#"{"call":{"id":"0123456789abcdef","tool":"run_python","arguments":"{\"code\":\"print(1 + 1)\\n\"}","timeout_ms":30000}}"#;
     assert_eq!(
         parse_request(run.as_bytes(), &vector()).unwrap(),
         Request::RunPython {
@@ -46,101 +56,148 @@ fn the_contracts_two_requests_parse() {
             timeout_ms: 30_000
         }
     );
-    let write = r#"{"write_file":{"id":"0123456789abcdef","path":"src/solution.py","base64":"cHJpbnQoMSkK","timeout_ms":5000}}"#;
+    let write = call(
+        "write_file",
+        r#"{ "content" : "h\u00e9llo\n", "path": "src/solution.py" }"#,
+        "5000",
+    );
     assert_eq!(
         parse_request(write.as_bytes(), &vector()).unwrap(),
         Request::WriteFile {
             id: ID.into(),
             path: "src/solution.py".into(),
-            bytes: b"print(1)\n".to_vec(),
+            bytes: "h\u{e9}llo\n".into(),
             timeout_ms: 5_000
         }
     );
 }
 
-/// Perturbation: read the last of two keys, as `serde_json` does, and the
-/// duplicate `code` parses.
+/// **The arguments are read as the string they came in**: quotes, an escaped
+/// NUL and 65,000 bytes reach the program as the model wrote them. A lone
+/// surrogate's escape is in the string and is no text, so the arguments are
+/// refused and the line is not.
+///
+/// Perturbation: take less of the string than all of it, and the long code is
+/// short.
 #[test]
-fn every_shape_fault_is_request_malformed_with_the_id_where_it_reads() {
+fn the_arguments_are_read_from_the_string_as_it_came() {
+    let long = "x".repeat(65_000 - 11);
+    for code in ["print(\"a\\\"b\")\n", "a\u{0}b", long.as_str()] {
+        let line = call("run_python", &code_of(code), "1");
+        let Ok(Request::RunPython { code: read, .. }) = parse_request(line.as_bytes(), &vector())
+        else {
+            panic!("{}", &line[..100]);
+        };
+        assert_eq!(read, code);
+    }
+    let surrogate = call("run_python", r#"{"code":"\ud800"}"#, "1");
+    assert_eq!(refusal(&surrogate), (Some(ID.into()), "arguments_refused"));
+}
+
+/// Perturbations: take the last of two keys, as `serde_json` does, and each
+/// repeat parses; drop the member count, and a stray member of the line's
+/// does.
+#[test]
+fn every_fault_of_the_lines_shape_is_request_malformed_with_the_id_where_it_reads() {
+    let good = r#""id":"0123456789abcdef","tool":"run_python","arguments":"{\"code\":\"x\"}","timeout_ms":1"#;
     let none = [
-        "",
-        "not json",
-        "[]",
-        "{}",
-        r#"{"run_python":{"id":"0123456789abcdef","code":"x","timeout_ms":1},"write_file":{}}"#,
-        r#"{"read_file":{"id":"0123456789abcdef"}}"#,
-        r#"{"run_python":"x"}"#,
-        r#"{"run_python":{"id":"0123456789ABCDEF","code":"x","timeout_ms":1}}"#,
-        r#"{"run_python":{"id":"0123456789abcde","code":"x","timeout_ms":1}}"#,
-        r#"{"run_python":{"id":7,"code":"x","timeout_ms":1}}"#,
-        r#"{"run_python":{"id":"0123456789abcdef","code":"x","timeout_ms":1}}{}"#,
+        String::new(),
+        "not json".into(),
+        "[]".into(),
+        "{}".into(),
+        format!(r#"{{"call":{{{good}}},"cancel":{{}}}}"#),
+        format!(r#"{{"run_python":{{{good}}}}}"#),
+        r#"{"call":"x"}"#.into(),
+        format!(r#"{{"call":{{{good}}}}}{{}}"#),
+        format!(r#"{{"call":{{{good}}}}}"#).replace("abcdef", "ABCDEF"),
+        format!(r#"{{"call":{{{good}}}}}"#).replace("abcdef", "abcde"),
+        format!(r#"{{"call":{{{good}}}}}"#).replace("\"0123456789abcdef\"", "7"),
+        // The outer object, and `id`, named twice.
+        format!(r#"{{"call":{{{good}}},"call":{{{good}}}}}"#),
+        format!(r#"{{"call":{{"id":"fedcba9876543210",{good}}}}}"#),
     ];
     for line in none {
-        assert_eq!(refusal(line), (None, "request_malformed"), "{line}");
+        assert_eq!(refusal(&line), (None, "request_malformed"), "{line}");
     }
     let with_id = [
-        r#"{"run_python":{"id":"0123456789abcdef","code":"x"}}"#,
-        r#"{"run_python":{"id":"0123456789abcdef","code":"x","timeout_ms":1,"cwd":"/"}}"#,
-        r#"{"run_python":{"id":"0123456789abcdef","code":7,"timeout_ms":1}}"#,
-        r#"{"run_python":{"id":"0123456789abcdef","code":"x","code":"y","timeout_ms":1}}"#,
-        r#"{"write_file":{"id":"0123456789abcdef","path":"a","base64":"QQ=","timeout_ms":1}}"#,
-        r#"{"write_file":{"id":"0123456789abcdef","path":["a"],"base64":"","timeout_ms":1}}"#,
+        format!(r#"{{"call":{{{good},"cwd":"/"}}}}"#),
+        format!(r#"{{"call":{{{good},"tool":"write_file"}}}}"#),
+        format!(r#"{{"call":{{{good},"t\u006fol":"run_python"}}}}"#),
+        format!(r#"{{"call":{{{good},"x":{{"a":1,"a":2}}}}}}"#),
+        format!(r#"{{"call":{{{good}}}}}"#).replace(",\"timeout_ms\":1", ""),
+        format!(r#"{{"call":{{{good}}}}}"#).replace("\"run_python\"", "7"),
+        format!(r#"{{"call":{{{good}}}}}"#).replace(r#""{\"code\":\"x\"}""#, r#"{"code":"x"}"#),
     ];
     for line in with_id {
         assert_eq!(
-            refusal(line),
+            refusal(&line),
             (Some(ID.into()), "request_malformed"),
             "{line}"
         );
     }
-    let outer_twice = r#"{"run_python":{"id":"0123456789abcdef","code":"x","timeout_ms":1},"run_python":{"id":"0123456789abcdef","code":"x","timeout_ms":1}}"#;
-    assert_eq!(refusal(outer_twice), (None, "request_malformed"));
-    let id_twice = r#"{"run_python":{"id":"0123456789abcdef","id":"fedcba9876543210","code":"x","timeout_ms":1}}"#;
-    assert_eq!(refusal(id_twice), (None, "request_malformed"));
-    let nested_twice =
-        r#"{"run_python":{"id":"0123456789abcdef","code":"x","timeout_ms":1,"x":{"a":1,"a":2}}}"#;
-    assert_eq!(
-        refusal(nested_twice),
-        (Some(ID.into()), "request_malformed")
-    );
-    let escaped_twice =
-        r#"{"run_python":{"id":"0123456789abcdef","code":"x","c\u006fde":"y","timeout_ms":1}}"#;
-    assert_eq!(
-        refusal(escaped_twice),
-        (Some(ID.into()), "request_malformed")
-    );
 }
 
+/// **The judgments after the shape, in their order**: the tool, the clock,
+/// the arguments by the tool's own members, then the path.
+///
+/// Perturbations: take any name, and `tool_unknown` is gone; judge the
+/// arguments before the clock, and the order row fails; keep the last of a
+/// repeated argument, and it parses.
 #[test]
-fn the_judgments_follow_the_shape_in_order() {
-    let run = |code: &str, timeout: &str| {
-        format!(
-            r#"{{"run_python":{{"id":"{ID}","code":{},"timeout_ms":{timeout}}}}}"#,
-            Value::String(code.into())
-        )
+fn each_refusal_has_its_word_and_they_come_in_order() {
+    let word = |tool: &str, arguments: &str, timeout: &str| {
+        let (id, word) = refusal(&call(tool, arguments, timeout));
+        assert_eq!(id.as_deref(), Some(ID));
+        word
     };
+    // Every later fault is present at each step, and the earlier one answers.
+    assert_eq!(word("bash", "not json", "0"), "tool_unknown");
+    assert_eq!(word("Run_python", "not json", "0"), "tool_unknown");
     for timeout in ["0", "240001", "1.5", "-1", "\"30\"", "null", "1e3"] {
         assert_eq!(
-            refusal(&run("x", timeout)).1,
+            word("run_python", "not json", timeout),
             "timeout_refused",
             "{timeout}"
         );
     }
-    assert!(parse_request(run("x", "240000").as_bytes(), &vector()).is_ok());
-    // The code bound counts decoded UTF-8 bytes: 512 two-byte characters fit
-    // 1024, and one more does not.
-    assert!(parse_request(run(&"\u{e9}".repeat(512), "1").as_bytes(), &vector()).is_ok());
-    assert_eq!(
-        refusal(&run(&"\u{e9}".repeat(513), "1")).1,
-        "code_too_large"
+    assert!(
+        parse_request(
+            call("run_python", &code_of("x"), "240000").as_bytes(),
+            &vector()
+        )
+        .is_ok()
     );
-    // A late judgment never runs before an earlier one.
-    assert_eq!(refusal(&run(&"x".repeat(2000), "0")).1, "timeout_refused");
-    let write = |path: &str, bytes: &[u8]| {
-        format!(
-            r#"{{"write_file":{{"id":"{ID}","path":{},"base64":"{}","timeout_ms":1}}}}"#,
-            Value::String(path.into()),
-            crate::base64::encode(bytes)
+    for (tool, arguments) in [
+        ("run_python", "not json"),
+        ("run_python", ""),
+        ("run_python", r#"["code"]"#),
+        ("run_python", "{}"),
+        ("run_python", r#"{"code":1}"#),
+        ("run_python", r#"{"code":"1","timeout_ms":5}"#),
+        ("run_python", r#"{"code":"1","code":"2"}"#),
+        ("run_python", r#"{"code":"1","c\u006fde":"2"}"#),
+        ("write_file", r#"{"path":"a"}"#),
+        ("write_file", r#"{"content":"x"}"#),
+        ("write_file", r#"{"path":3,"content":"x"}"#),
+        ("write_file", r#"{"path":"a","content":["x"]}"#),
+        (
+            "write_file",
+            r#"{"path":"a","content":"x","base64":"eA=="}"#,
+        ),
+        ("write_file", r#"{"path":"a","path":"/b","content":"x"}"#),
+        ("write_file", r#"{"path":"/a","content":"x","content":"y"}"#),
+    ] {
+        assert_eq!(
+            word(tool, arguments, "1"),
+            "arguments_refused",
+            "{arguments}"
+        );
+    }
+    let write = |path: &str| {
+        call(
+            "write_file",
+            &serde_json::json!({"path": path, "content": "x"}).to_string(),
+            "1",
         )
     };
     for path in [
@@ -153,18 +210,48 @@ fn the_judgments_follow_the_shape_in_order() {
         "a/../b",
         "a b",
         "a\\b",
+        "a\u{0}",
         "\u{e9}",
         &"a".repeat(256),
         &["a"; 17].join("/"),
     ] {
-        assert_eq!(refusal(&write(path, b"x")).1, "path_refused", "{path:?}");
+        assert_eq!(refusal(&write(path)).1, "path_refused", "{path:?}");
     }
-    assert!(parse_request(write(&"a".repeat(255), b"x").as_bytes(), &vector()).is_ok());
-    assert!(parse_request(write(&["a"; 16].join("/"), b"x").as_bytes(), &vector()).is_ok());
-    assert!(parse_request(write(".hidden/x-1_2.py", b"x").as_bytes(), &vector()).is_ok());
-    assert!(parse_request(write("a", &[0; 1024]).as_bytes(), &vector()).is_ok());
-    assert_eq!(refusal(&write("a", &[0; 1025])).1, "file_too_large");
-    assert_eq!(refusal(&write("a", &[0; 4000])).1, "file_too_large");
+    for path in [&"a".repeat(255), &["a"; 16].join("/"), ".hidden/x-1_2.py"] {
+        assert!(parse_request(write(path).as_bytes(), &vector()).is_ok());
+    }
+}
+
+/// **A refusal quotes none of the arguments' values**, and a stray member's
+/// name only in its first 64 characters, in printable ASCII.
+///
+/// Perturbations: quote the arguments, and the value shows; quote the name
+/// whole, or as it came, and the bound or the characters fail.
+#[test]
+fn a_refusal_quotes_no_value_and_a_short_printable_name() {
+    let detail = |arguments: &str| match parse_request(
+        call("run_python", arguments, "1").as_bytes(),
+        &vector(),
+    ) {
+        Err(Answer::Refused { detail, .. }) => detail,
+        other => panic!("{other:?}"),
+    };
+    let name = format!("\u{1}\u{e9} {}", "n".repeat(200));
+    let arguments = serde_json::json!({"code": "SECRET", name.as_str(): "SECRET"}).to_string();
+    assert_eq!(
+        detail(&arguments),
+        format!(
+            "the arguments carry a member run_python does not take: ???{}",
+            "n".repeat(61)
+        )
+    );
+    for arguments in [
+        r#"{"code":["SECRET"]}"#,
+        "SECRET",
+        r#"{"code":"SECRET","code":""}"#,
+    ] {
+        assert!(!detail(arguments).contains("SECRET"), "{arguments}");
+    }
 }
 
 #[test]

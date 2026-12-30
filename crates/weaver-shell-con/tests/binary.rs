@@ -20,7 +20,7 @@ fn run(args: &[&str]) -> (Option<i32>, String, String) {
 
 #[test]
 fn a_vector_out_of_its_grammar_writes_vector_and_exits_two() {
-    let (code, stdout, stderr) = run(&["--code-bytes"]);
+    let (code, stdout, stderr) = run(&["--processes"]);
     assert_eq!(code, Some(2));
     assert_eq!(stdout, "vector\n");
     assert!(
@@ -35,10 +35,6 @@ fn a_vector_out_of_its_grammar_writes_vector_and_exits_two() {
 #[test]
 fn a_binary_outside_a_prefix_refuses_a_whole_vector() {
     let flags = [
-        "--code-bytes",
-        "1048576",
-        "--file-bytes",
-        "8388608",
         "--clock-max-seconds",
         "240",
         "--address-space-bytes",

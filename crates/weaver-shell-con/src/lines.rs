@@ -10,6 +10,15 @@ use serde_json::Value;
 use crate::fit::{self, Kept, Kind, Line};
 use crate::vector::Vector;
 
+/// **The request line's bound**, its newline excluded (contract section 4):
+/// one message of the gate's channel, 65,536 bytes, in which the whole call
+/// reaches the gate, and 1 KiB for this seam's own members.
+pub const REQUEST_BOUND: usize = 66_560;
+/// The two tools shell-con has a config of, by the names the model calls.
+const RUN_PYTHON: &str = "run_python";
+const WRITE_FILE: &str = "write_file";
+/// The most characters of a stray argument's name a refusal quotes.
+const QUOTED_NAME: usize = 64;
 /// The path grammar's bounds (contract section 2.2).
 pub const PATH_MAX_BYTES: usize = 1_024;
 pub const PATH_MAX_COMPONENTS: usize = 16;
@@ -48,9 +57,9 @@ pub enum Refusal {
     RequestLate,
     RequestTooLarge,
     TimeoutRefused,
-    CodeTooLarge,
+    ToolUnknown,
+    ArgumentsRefused,
     PathRefused,
-    FileTooLarge,
     FolderFull,
     Busy,
     Stopping,
@@ -63,9 +72,9 @@ impl Refusal {
             Refusal::RequestLate => "request_late",
             Refusal::RequestTooLarge => "request_too_large",
             Refusal::TimeoutRefused => "timeout_refused",
-            Refusal::CodeTooLarge => "code_too_large",
+            Refusal::ToolUnknown => "tool_unknown",
+            Refusal::ArgumentsRefused => "arguments_refused",
             Refusal::PathRefused => "path_refused",
-            Refusal::FileTooLarge => "file_too_large",
             Refusal::FolderFull => "folder_full",
             Refusal::Busy => "busy",
             Refusal::Stopping => "stopping",
@@ -547,10 +556,12 @@ pub fn path_in_grammar(path: &str) -> bool {
 }
 
 /// **Parse and judge one request line** (section 8), its newline excluded,
-/// in this order: the shape (`request_malformed`, with the `id` where it
-/// reads), then `timeout_refused`, `code_too_large`, and for a write
-/// `path_refused` and `file_too_large`. The line's bound is judged at the
-/// read, before this (`request_too_large`).
+/// in this order: the line's shape, one object with the one member `call`
+/// holding `id`, `tool`, `arguments` and `timeout_ms`, each once
+/// (`request_malformed`, with the `id` where it reads); then `tool_unknown`,
+/// `timeout_refused`, the arguments by the tool's own members
+/// (`arguments_refused`), and for a write `path_refused`. The line's bound is
+/// judged at the read, before this (`request_too_large`).
 pub fn parse_request(line: &[u8], vector: &Vector) -> Result<Request, Answer> {
     let malformed =
         |id: Option<&str>, detail: &str| Answer::refused(id, Refusal::RequestMalformed, detail);
@@ -564,25 +575,14 @@ pub fn parse_request(line: &[u8], vector: &Vector) -> Result<Request, Answer> {
     {
         return Err(malformed(None, "the line names a key twice"));
     }
-    let Value::Object(outer) = value else {
+    let Value::Object(mut outer) = value else {
         return Err(malformed(None, "the line is not an object"));
     };
-    if outer.len() != 1 {
-        return Err(malformed(None, "the line names no request or two"));
-    }
-    let (kind, inner) = outer.into_iter().next().expect("one member");
-    let members: &[&str] = match kind.as_str() {
-        "run_python" => &["id", "code", "timeout_ms"],
-        "write_file" => &["id", "path", "base64", "timeout_ms"],
-        _ => {
-            return Err(malformed(
-                None,
-                "the line names no request of this contract",
-            ));
-        }
+    let (1, Some(inner)) = (outer.len(), outer.remove("call")) else {
+        return Err(malformed(None, "the line's one member is not call"));
     };
     let Value::Object(inner) = inner else {
-        return Err(malformed(None, "the request is not an object"));
+        return Err(malformed(None, "the call is not an object"));
     };
     let id = match inner.get("id") {
         Some(Value::String(id)) if id_shaped(id) => Some(id.clone()),
@@ -592,38 +592,29 @@ pub fn parse_request(line: &[u8], vector: &Vector) -> Result<Request, Answer> {
     if duplicate.is_some() {
         return Err(refuse("the line names a key twice"));
     }
+    let members = ["id", "tool", "arguments", "timeout_ms"];
     if inner.len() != members.len() || !members.iter().all(|m| inner.contains_key(*m)) {
-        return Err(refuse(
-            "the request lacks a member or carries one not named",
-        ));
+        return Err(refuse("the call lacks a member or carries one not named"));
     }
     let Some(id) = id.clone() else {
         return Err(refuse("the id is not 16 lowercase hexadecimal characters"));
     };
+    let refused = |word: Refusal, detail: String| Answer::refused(Some(&id), word, detail);
     let text = |name: &str| match &inner[name] {
-        Value::String(text) => Ok(text.clone()),
+        Value::String(text) => Ok(text.as_str()),
         _ => Err(malformed(Some(&id), &format!("{name} is not a string"))),
     };
-    let code = if kind == "run_python" {
-        Some(text("code")?)
-    } else {
-        None
-    };
-    let path = if kind == "write_file" {
-        Some(text("path")?)
-    } else {
-        None
-    };
-    let base64 = if kind == "write_file" {
-        Some(text("base64")?)
-    } else {
-        None
-    };
+    let tool = text("tool")?;
+    if tool != RUN_PYTHON && tool != WRITE_FILE {
+        return Err(refused(
+            Refusal::ToolUnknown,
+            "shell-con has no config of that name".to_owned(),
+        ));
+    }
     let timeout_ms = match inner["timeout_ms"].as_u64() {
         Some(ms) if (1..=vector.clock_max_ms()).contains(&ms) => ms,
         _ => {
-            return Err(Answer::refused(
-                Some(&id),
+            return Err(refused(
                 Refusal::TimeoutRefused,
                 format!(
                     "timeout_ms is not an integer from 1 to {}",
@@ -632,54 +623,64 @@ pub fn parse_request(line: &[u8], vector: &Vector) -> Result<Request, Answer> {
             ));
         }
     };
-    if let Some(code) = code {
-        if code.len() as u64 > vector.code_bytes {
-            return Err(Answer::refused(
-                Some(&id),
-                Refusal::CodeTooLarge,
-                format!("code passes the code bound of {} bytes", vector.code_bytes),
-            ));
-        }
+    let text = text("arguments")?;
+    let of_arguments = |why| refused(Refusal::ArgumentsRefused, why);
+    if tool == RUN_PYTHON {
+        let [code] = arguments(text, tool, ["code"]).map_err(of_arguments)?;
         return Ok(Request::RunPython {
             id,
             code,
             timeout_ms,
         });
     }
-    let (path, base64) = (path.expect("a write"), base64.expect("a write"));
+    let [path, content] = arguments(text, tool, ["path", "content"]).map_err(of_arguments)?;
     if !path_in_grammar(&path) {
-        return Err(Answer::refused(
-            Some(&id),
+        return Err(refused(
             Refusal::PathRefused,
-            "the path is out of its grammar",
+            "the path is out of its grammar".to_owned(),
         ));
-    }
-    let too_large = || {
-        Answer::refused(
-            Some(&id),
-            Refusal::FileTooLarge,
-            format!(
-                "the bytes pass the file bound of {} bytes",
-                vector.file_bytes
-            ),
-        )
-    };
-    // The decoded length is judged on the text's length before a byte is
-    // decoded, then exactly on the octets.
-    if crate::base64::decoded_at_most(base64.len()) as u64 > vector.file_bytes + 2 {
-        return Err(too_large());
-    }
-    let bytes = crate::base64::decode(&base64)
-        .ok_or_else(|| malformed(Some(&id), "base64 is not standard base64 with padding"))?;
-    if bytes.len() as u64 > vector.file_bytes {
-        return Err(too_large());
     }
     Ok(Request::WriteFile {
         id,
         path,
-        bytes,
+        bytes: content.into_bytes(),
         timeout_ms,
     })
+}
+
+/// **The model's arguments by `tool`'s own members**: one JSON object holding
+/// each of `named` once, a string, and no other. The reason quotes no value,
+/// and a stray member's name only within a short bound and in printable
+/// ASCII, since both are the model's own text.
+fn arguments<const N: usize>(
+    text: &str,
+    tool: &str,
+    named: [&str; N],
+) -> Result<[String; N], String> {
+    let Ok(Value::Object(mut members)) = serde_json::from_str(text) else {
+        return Err("the arguments are not one JSON object of text".to_owned());
+    };
+    if duplicate_key(text.as_bytes()).is_some() {
+        return Err("the arguments name a member twice".to_owned());
+    }
+    if let Some(stray) = members.keys().find(|key| !named.contains(&key.as_str())) {
+        let quoted: String = stray
+            .chars()
+            .take(QUOTED_NAME)
+            .map(|c| if c.is_ascii_graphic() { c } else { '?' })
+            .collect();
+        return Err(format!(
+            "the arguments carry a member {tool} does not take: {quoted}"
+        ));
+    }
+    let mut out = [const { String::new() }; N];
+    for (slot, name) in out.iter_mut().zip(named) {
+        let Some(Value::String(value)) = members.remove(name) else {
+            return Err(format!("the arguments carry no {name} string"));
+        };
+        *slot = value;
+    }
+    Ok(out)
 }
 
 /// **A cancel line** (contract section 5): `{"cancel":{"id":...,"by":...}}`

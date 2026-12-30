@@ -6,8 +6,6 @@ const OWN: u32 = 4242;
 fn defaults() -> Vec<String> {
     let mut args = Vec::new();
     for (flag, value) in [
-        ("--code-bytes", "1048576"),
-        ("--file-bytes", "8388608"),
         ("--clock-max-seconds", "240"),
         ("--address-space-bytes", "4294967296"),
         ("--processes", "1024"),
@@ -38,9 +36,9 @@ fn parse(args: &[String]) -> Result<Vector, String> {
 }
 
 #[test]
-fn the_defaults_parse_and_derive_the_request_bound() {
+fn the_defaults_parse() {
     let vector = parse(&defaults()).unwrap();
-    assert_eq!(vector.code_bytes, 1_048_576);
+    assert_eq!(vector.answer_bytes, 16_384);
     assert_eq!(vector.agent_uid, 1000);
     assert_eq!(vector.prefix, Path::new("/opt/weaver"));
     assert_eq!(
@@ -48,11 +46,6 @@ fn the_defaults_parse_and_derive_the_request_bound() {
         Path::new("/opt/weaver/lib/weaver-shell-con-python")
     );
     assert_eq!(vector.clock_max_ms(), 240_000);
-    // 10.73 MiB at the defaults (contract section 4): four thirds of 8 MiB
-    // and 64 KiB.
-    assert_eq!(vector.request_bound(), 11_184_812 + 65_536);
-    let code = parse(&with("--code-bytes", "4194304")).unwrap();
-    assert_eq!(code.request_bound(), 4_194_304 * 6 + 65_536);
 }
 
 /// Perturbation: drop a range check and its edge past the range parses.
@@ -85,7 +78,7 @@ fn a_value_out_of_the_decimal_grammar_is_a_fault() {
         "0x400",
         "99999999999999999999",
     ] {
-        assert!(parse(&with("--code-bytes", bad)).is_err(), "{bad:?}");
+        assert!(parse(&with("--processes", bad)).is_err(), "{bad:?}");
     }
 }
 
@@ -96,7 +89,7 @@ fn a_missing_repeated_unknown_or_stray_argument_is_a_fault() {
     assert!(
         parse(&missing)
             .unwrap_err()
-            .contains("--code-bytes is missing")
+            .contains("--clock-max-seconds is missing")
     );
     let mut repeated = defaults();
     repeated.extend(["--processes".to_string(), "1024".to_string()]);
