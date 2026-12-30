@@ -343,7 +343,7 @@ fn the_live_check_reads_a_save_point_this_crate_wrote() {
     let schema = held.store.schema().expect("the schema");
     let position = held.store.position().expect("reads").expect("a position");
     let image = held.store.image().expect("the image");
-    let point = SavePoint::take(position, &schema, &digest, image);
+    let point = SavePoint::take(position, &schema, &digest, None, image);
     let room = std::env::temp_dir().join(format!("wa-lines-point-{}", std::process::id()));
     std::fs::create_dir(&room).expect("a room of its own");
     let name = Room::open(&room).and_then(|open| open.write(&point));

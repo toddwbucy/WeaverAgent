@@ -4139,7 +4139,7 @@ fn unload_within(
     let _invocation = if forced {
         match take_or_join(config, bounds)? {
             Taken::Sole(lock) => lock,
-            Taken::Joined(answer) => return Ok(answer),
+            Taken::Joined(answer) => return Ok(*answer),
         }
     } else {
         start::take_invocation_lock(&run_directory, verb_table::HolderVerb::Unload)?
@@ -4254,7 +4254,7 @@ fn leave_window(
 /// force, or an `unload`'s leave joined and ended.
 enum Taken {
     Sole(start::InvocationLock),
-    Joined(LifecycleAnswer),
+    Joined(Box<LifecycleAnswer>),
 }
 
 /// How often a join refused `OutOfOrder` is sent again, per Spec section 3.
@@ -4314,7 +4314,7 @@ fn take_or_join_reading(
                 // lock, where the conclusion or the escalation writes.
                 let run = open_run(config).ok();
                 if let Some(answer) = join_within(config, bounds, &run)? {
-                    return Ok(Taken::Joined(answer));
+                    return Ok(Taken::Joined(Box::new(answer)));
                 }
             }
             _ => return Err(LifecycleRefusal::InvocationInFlight),

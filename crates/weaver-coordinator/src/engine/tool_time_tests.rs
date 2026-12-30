@@ -356,6 +356,7 @@ fn loaded_record() -> crate::record::Record {
                 runner: None,
                 shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");

@@ -729,12 +729,13 @@ finished name is given only once the write is whole, so a torn write leaves no f
 under a finished name. **The layout, the name, the check and the digest are the
 save-point act's elections of 2026-10-05**, closing section 6's cell. A save point is
 three parts in one file: a stamp line, a check line, and the engine's image. The stamp
-line is one JSON object carrying exactly eight members, the format's version, the run,
+line is one JSON object carrying exactly nine members, the format's version, the run,
 sequence and turn, the digest of the schema text the image stands under, `schema-file`,
 the sha256 of the laid schema file the image was taken under, the sha256 of no bytes
 where the member stands under no schema, a diagnostic member's and the preload door's
 alike, since an empty schema file declares what no schema stands, which joins the stamp at
-the format's version 2 on the operator's rulings of 2026-12-11, the image's length, and
+the format's version 2 on the operator's rulings of 2026-12-11, `files`, which joins at
+version 3, the image's length, and
 `taken`, which carries exactly three, the writing process, that process's
 own count of save points taken, which it never repeats, and the wall clock, a string of
 decimal digits that fit an unsigned 64-bit count of nanoseconds since the epoch, which
@@ -746,8 +747,14 @@ bounded**, on the operator's ruling of 2026-10-08 on #1: the run is at most 128 
 each printable ASCII, and the schema digest and `schema-file` are each exactly 64
 lowercase hex, so no reader
 holds a string of the stamp the size of the file, and a stamp outside either is refused
-as one of another type is; the workspace's save-point corpus carries a case of each. The check line names sha256 over the stamp line, its newline and the
-image, so a stamp altered, an image flipped or a file torn short all read as corrupt.
+as one of another type is; the workspace's save-point corpus carries a case of each.
+**`files` names the agent's files that go with the state**: it is the SHA-256 of a list of
+them, whose format is `weaver-shell-con-amendment` section 4, as 64 lowercase hex, or
+`null`, and it is what the `snapshot` ask named. The member writes version 3 alone. **A
+save point of version 2 is still read**: it carries the other eight members exactly, names
+no files, and keeps the digest of its bytes. The check line names sha256 over the stamp
+line, its newline and the image, so a stamp altered, an image flipped or a file torn
+short all read as corrupt.
 The digest is sha256 over the whole file and the name is the digest with the suffix
 `.save-point`, so two save points with different bytes never share a name and two
 `snapshot` asks on unchanged holdings, differing in `taken`, give two files by

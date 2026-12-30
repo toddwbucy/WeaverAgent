@@ -589,6 +589,7 @@ pub struct Elections {
     pub loops: Vec<LaidLoopIdentity>,
     pub tee: Option<Election>,
     pub lineage: Option<Lineage>,
+    pub files: Option<String>,
     pub changes: Option<LandedChanges>,
     pub reset: Option<Reset>,
     pub stack: BTreeMap<String, String>,
@@ -1395,8 +1396,8 @@ reshaped on the operator's rulings of 2026-10-02 on #58, per the charter's secti
 `lineage` is present where the load restores a save point and absent otherwise, never
 null: `save_point` is the save point's digest, `run` and `sequence` the position it
 covers, `turn` the last turn that run holds in it, `named_at_restore` whether the
-operator named it through admin's `restore` verb rather than the inventory selecting
-the latest published, on the operator's ruling of 2026-10-06 on #1 that there is no
+operator named it through admin's `restore` verb rather than the inventory selecting the
+latest published, on the operator's ruling of 2026-10-06 on #1 that there is no
 operator-supplied save point (`operator_supplied` retired with A3.2), and `built_from`,
 present only where the offline builder made it from a record, carries that record's
 session as `parent`, the run the cut falls in as `run`, and the turn the holdings stop
@@ -1404,15 +1405,19 @@ at as `through`. `reset` stands beside `lineage` and apart from it, present only
 the agent's last run did not end in a clean unload, whether or not a save point stands,
 and carries that run as `prior_run` and the reason as admin resolved it,
 `no-clean-unload` or, as of A3.2, `forced-unload` where the operator's `force-unload`
-closed that run and its leave save point could not be taken. Both are copied from the enter per `weaver-types-Spec`
-section 4 and never the save point's path, which the
-coordinator loop does not hold. `stack` is the digests of the organ binaries admin
-started and of the agent's SPU and the gate it hands the worker to fork, keyed by the
-binary's name, sha256 hex, copied from the enter, so a record is sufficient for its own
-conditions without a deposit beside it. Both ride the `Elections` payload on the drift
-reason above, and a record older than this act lacks the members, which reads as those
-facts being unrecoverable and never as a default. Neither is read from the deployment:
-the coordinator loop authors what the enter carried, as it authors the store's identity.
+closed that run and its leave save point could not be taken. Both are copied from the
+enter per `weaver-types-Spec` section 4 and never the save point's path, which the
+coordinator loop does not hold. **`files` stands beside `lineage`**: the SHA-256 of the
+list of the agent's files that the load lays, its format in `weaver-shell-con-amendment`
+section 4, as the state member answered it at `restored`. It is there only where the
+load restored a save point that names a list, and is never null. `stack` is the digests
+of the organ binaries admin started and of the agent's SPU and the gate it hands the
+worker to fork, keyed by the binary's name, sha256 hex, copied from the enter, so a
+record is sufficient for its own conditions without a deposit beside it. Both ride the
+`Elections` payload on the drift reason above, and a record older than this act lacks
+the members, which reads as those facts being unrecoverable and never as a default.
+Neither is read from the deployment: the coordinator loop authors what the enter
+carried, as it authors the store's identity.
 
 **The `load` event names what it landed that no save point held**, on the operator's
 approval of 2026-12-29 (`weaver-state-Spec` section 3.1): `changes`,
@@ -2381,7 +2386,7 @@ loop authors it from the state seam's `finished` answer, the fourth leg of the
 `snapshot` exchange, so the record names only a file that has its finished name, at
 every serving leave before `unload` and on the operator's demand through admin's
 `save-point` verb, as of A3.2 on the operator's rulings of 2026-10-06 on #1, per
-`weaver-coordinator-Spec` section 6. **The payload is `SavePointTaken`**, with six
+`weaver-coordinator-Spec` section 6. **The payload is `SavePointTaken`**, with seven
 members. `save_point` is the digest of the save point's bytes, which is its identity in
 the territory's `save-points/` and the `save_point` a later load's lineage names. `run`
 and `sequence` are the trace position of the last distillate it holds. `turn` is the
@@ -2390,7 +2395,9 @@ member wrote it under in its own room, so the operator can find the file the dig
 names, never its path. `cause` is the uid admin's directive carried, the leave's cause
 at a leave and the `save-point` verb's on demand, as `unload` carries its own, so a save
 point is attributed to the account that asked for it, absent only where no directive
-asked. **The kind forbids a turn**, the save point being taken at the leave or between
+asked. `files` is the SHA-256 of the list of the agent's files that the save point names,
+its format in `weaver-shell-con-amendment` section 4, absent where it names none.
+**The kind forbids a turn**, the save point being taken at the leave or between
 turns, outside any bracket. **It never crosses the tee into state, whatever the
 election**, per the charter's section 3: it is provenance about the holdings, authored
 after the holdings it names were taken, so a save point could never hold its own event
@@ -2711,9 +2718,10 @@ Both carry `exchange` beside these where the call was sent (above, `exchange`), 
 build writes it.
 
 **Specified, not yet built:** `tool.files`, the list of the files that a call changed,
-stands before `tool.call.completed` with the same `exchange`. `by` gains `memory`, and
-`load` and `save_point` gain `files`, the list that the agent's files were laid from or
-saved as (`weaver-shell-con-amendment` SHC-5 to SHC-7).
+stands before `tool.call.completed` with the same `exchange`. `by` gains `memory`
+(`weaver-shell-con-amendment` SHC-5 to SHC-7). `load` and `save_point` carry `files`
+already (above, `load` and `save_point`), and `load` carries it as null, for an agent
+that elects a tool of shell-con's and restores no list, once something makes one.
 
 The coordinator loop renders both. A typed variant in this one's place would change no
 byte of the record, and section 12 holds it.
