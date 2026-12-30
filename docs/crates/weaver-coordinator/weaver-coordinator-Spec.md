@@ -567,9 +567,11 @@ the fork and clears it after, so the child's calls stay the ones above. A name t
 kernel does not take forks nothing, and the worker's log says why. **Where the exec is
 refused, the child writes one finished line to its error stream before it exits**, as its
 last word. The worker's log takes every such line. Where the organ's death is recorded,
-its account carries the line too. A start refused in a load records the load's refusal
-and no death. The line names the program, the two domains and the rules that the start
-needs. It is built before the fork, and only where a domain was named.
+its account carries the line too. A start refused in a load records the load's refusal.
+The classifier's and the loop's put the line on the record as well (sections 2.5 and 6),
+in the fault that says why the load was refused. The line names the program, the two
+domains and the rules that the start needs. It is built before the fork, and only where
+a domain was named.
 
 **The organs die with the worker, so an orphaned SPU never holds the device**, on the
 operator's ruling of 2026-10-03 on #50 that the agent leaves systemd, whose cgroup ended
@@ -1060,7 +1062,11 @@ the launcher's path and the grant file's as `--loop-launcher` and `--loop-grant`
   one line, `{"organ": "harness", "loop": "refused", ...}` for `ConfigInvalid` and
   `"loop": "not-started"` for `BindFailed`, with the reason, the launcher's and the
   grant file's paths, and, where one was said, the launcher's or the runner's last line,
-  so a launcher or a grant that does not stand is named. Two tests read the line
+  so a launcher or a grant that does not stand is named. **The record carries the same
+  reason and last line** in a turnless `fault` of the case `loop_not_started`, before the
+  rollback, so that a reader of the record alone can say why the load was refused
+  (#995, found by WeaverWeb). `a_loop_that_does_not_start_at_a_load_says_why_on_the_record`
+  holds it, a loop that stands writing none. Two tests read the line
   (`a_refused_starts_line_is_written_best_effort` for `ConfigInvalid`,
   `a_failed_forks_line_is_written_best_effort` for `BindFailed`, through a failed pair).
   Where the writer takes it, they pin its `organ` and its `loop`, and for the pair its
@@ -1138,7 +1144,7 @@ load D4b serves (`weaver-admin-coordinator-contract` section 3).
 | Idle | its `hello` judged, or its pass closed | Passing, when a turn whose route names it opens and no runner is Passing; Broken, where the harness meets its pair's or its last word's end of file | it is sent nothing |
 | Passing | the harness sends `pass` with `carried` | Idle, at `end` or `refuse`, or a halt, and the turn's close; Broken, at a break or the runner's death | the pass's asks are answered one at a time; a held ask waits outside the pass's 10 seconds |
 | Broken | a break, an expired bound or a death, met as above | the turn in flight, if it was this runner's, closes after a `fault` of the case `loop_broken`; the runner is killed and reaped and a fresh copy is Starting, except under a held leave, whose wind-down runs without the loop (`weaver-coordinator-loop-contract` section 3.3, invariant 10) | no further pass is sent to it |
-| Failed | a start that fails | at the load, the load refuses and every runner started is killed and reaped; in a standing run, Starting again at the next message, after a `fault` of the case `loop_not_started` | no turn is served by it |
+| Failed | a start that fails | at the load, the load refuses and every runner started is killed and reaped; in a standing run, Starting again at the next message; in both, after a `fault` of the case `loop_not_started` | no turn is served by it |
 | Stopped | the leave takes the arm | none | the runner has read its end of file or been killed at the deadline |
 
 Invariants: at most one runner is Passing, which is the guard on Idle to Passing; a
@@ -2784,6 +2790,16 @@ guarantees and changed in which kind carries it: it was the output's own
 refused case until 2026-08-22, when the refusal class took every seam's
 typed refusal into one kind and `classify.output` became the scored labels
 alone.
+**A classifier that does not stand at a load names itself on the record** (#995, found
+by WeaverWeb), since the load's refusal, `NoResidency`, reads the same as a model's. The
+harness kills and reaps it, and then authors one turnless `fault` of the case
+`organ_death_observed`, before the rollback. Its account is `{"organ":"classify",
+"death":"<how>","last_word":<its last line, where it spoke one>}`. The death is one of
+five: it refused its start, with its reason; it answered another thing than its
+readiness; it sent a frame that is no answer of its seam; it was not ready in its time;
+its channel closed before it was ready. A diagnostic setup writes the same before its
+rollback ends the child, and writes none where a leave or a lost peer ended the wait.
+`a_classifier_that_does_not_stand_names_itself_on_the_record` holds it.
 **The ask waits thirty seconds for its answer, and an arm that misses the bound once is
 retired.** The harness holds a classify answer to 30,000 milliseconds, generous against
 a forward of tens of milliseconds and the turn thread's protection. A bound that

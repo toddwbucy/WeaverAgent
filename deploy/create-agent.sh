@@ -132,13 +132,13 @@
 # **The box's three accounts** (weaver-admin-Spec section 2,
 # weaver-gate-world-contract section 1 and weaver-admin-operator-contract
 # section 8, the operator's rulings of 2026-11-10 and 2026-11-26):
-# - `weaver-gatecon`, which runs WeaverWeb's gate-con and is the one uid the
+# - `weaver-gatecon`, which runs gate-con and is the one uid the
 #   access rule names, joins the agent's gate group, through which the gate's
 #   door admits it, and never the agent's own group.
 # - `weaver-admin`, the weaver-admin account, which runs the service
 #   `weaver-admin-service`, joins the state and access groups, and is the one
 #   user the sudo rule names.
-# - `weaver-admincon`, which runs WeaverWeb's admin-con, holds its own group
+# - `weaver-admincon`, which runs admin-con, holds its own group
 #   alone: no rule, no group of an agent's and no reader role. It asks the
 #   service on its socket, whose group is its own.
 # Each is laid where it is absent and, where an account of the name stands,

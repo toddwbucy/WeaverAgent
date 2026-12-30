@@ -1,12 +1,13 @@
-# admin-con for one agent, the instance being the agent's name (Spec 8.1).
-# weaver-web-stage renders this file: each @NAME@ is a parameter with no
-# default, kept outside this repository. The group is the one the
+# admin-con for one agent, the instance being the agent's name (Spec 8.1,
+# weaver-web-Spec's, as below). deploy/connectors.sh fills this file in: each
+# @NAME@ is a parameter that it knows, and it refuses one that it does not. The group is the one the
 # connector's config and key are read through (Spec 8.1).
 #
 # A stop signals admin-con alone (KillMode=mixed), which waits within its
 # grace for a verb in flight; the stop timeout is the grace plus 60 seconds,
-# 1080 + 60 here, and weaver-web-stage writes a drop-in per agent from the
-# grace it stages. PATH is fixed, since the invoker finds the program it runs
+# 1080 + 60 here. No tool writes another one: who sets an agent's
+# stop_grace_secs above 1080 lays a drop-in by hand (weaver-connectors-Spec
+# section 1). PATH is fixed, since the invoker finds the program it runs
 # by it. This unit restricts nothing weaver-admin-operator-contract section 2
 # requires left open: Spec 8.1 lists the directives it never sets.
 [Unit]

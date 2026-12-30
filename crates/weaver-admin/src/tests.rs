@@ -5670,6 +5670,7 @@ fn the_worker_spawn_lands_its_identity_and_allowlist_as_root() {
     let run_directory = base.join("run");
     std::fs::create_dir_all(&run_directory).unwrap();
     let run_lock = start::take_run_lock(&run_directory).unwrap().unwrap();
+    let card_cache = crate::card_cache::make(&run_directory).unwrap();
     let (leaky_read, _leaky_write) = nix::unistd::pipe2(nix::fcntl::OFlag::O_CLOEXEC).unwrap();
     let log = start::open_log(&base.join("worker.log"), None).unwrap();
     // **A descriptor the caller left inheritable**, as a root shell may:
@@ -5699,6 +5700,7 @@ fn the_worker_spawn_lands_its_identity_and_allowlist_as_root() {
         library_path: Some(std::path::Path::new("/opt/weaver/lib")),
         log: &log,
         run_lock: &run_lock,
+        card_cache: &card_cache,
         placement: std::os::fd::AsRawFd::as_raw_fd(&placement),
     })
     .expect("the worker spawns");
@@ -5783,6 +5785,8 @@ fn the_worker_spawn_lands_its_identity_and_allowlist_as_root() {
     assert_eq!(
         environment,
         vec![
+            format!("CUDA_CACHE_MAXSIZE={}", 192 * 1024 * 1024),
+            format!("CUDA_CACHE_PATH={}", card_cache.display()),
             "HOME=/nonexistent/home/alpha".to_string(),
             "LANG=C.UTF-8".to_string(),
             "LD_LIBRARY_PATH=/opt/weaver/lib".to_string(),
@@ -5790,8 +5794,45 @@ fn the_worker_spawn_lands_its_identity_and_allowlist_as_root() {
         ],
         "the fixed environment and nothing else"
     );
+    // **The card's cache is in memory, the agent's and closed, bounded, and
+    // in the worker's view of the mounts alone** (Spec section 6).
+    {
+        use std::os::unix::fs::MetadataExt;
+        let inside = proc
+            .join("root")
+            .join(card_cache.strip_prefix("/").unwrap());
+        let seen = std::fs::metadata(&inside).unwrap();
+        assert_eq!((seen.uid(), seen.gid()), (4242, 4243), "the agent's");
+        assert_eq!(seen.mode() & 0o7777, 0o700, "closed to every other account");
+        let held = nix::sys::statvfs::statvfs(&inside).unwrap();
+        assert_eq!(held.blocks() * held.fragment_size(), 256 * 1024 * 1024);
+        assert!(held.files() <= 4096, "{}", held.files());
+        use nix::sys::statvfs::FsFlags;
+        let shut = FsFlags::ST_NOEXEC | FsFlags::ST_NOSUID | FsFlags::ST_NODEV;
+        assert!(held.flags().contains(shut), "{:?}", held.flags());
+        // What the machine unmounts later goes from the worker's view too, so
+        // a drive that was mounted at the load is not held by it.
+        let root = |pid: &str| {
+            let all = std::fs::read_to_string(format!("/proc/{pid}/mountinfo")).unwrap();
+            let line = all.lines().find(|l| l.split(' ').nth(4) == Some("/"));
+            line.unwrap().to_string()
+        };
+        if root("self").contains(" shared:") {
+            let worker = root(&pid.to_string());
+            assert!(worker.contains(" master:") && !worker.contains(" shared:"));
+        }
+        std::fs::write(inside.join("made"), b"for the card").unwrap();
+    }
+    let empty = || std::fs::read_dir(&card_cache).unwrap().next().is_none();
+    assert!(empty(), "nothing of it reaches the machine's own view");
     let _ = child.kill();
     let _ = child.wait();
+    assert!(
+        empty() && !proc.join("root/proc").exists(),
+        "gone with the worker"
+    );
+    crate::card_cache::remove(&run_directory).unwrap();
+    assert!(!card_cache.exists());
     drop(leaky_read);
     let _ = std::fs::remove_dir_all(&base);
 }
@@ -6174,6 +6215,7 @@ fn a_constituent_that_cannot_move_itself_never_execs() {
     let run_directory = base.join("run");
     std::fs::create_dir_all(&run_directory).unwrap();
     let run_lock = start::take_run_lock(&run_directory).unwrap().unwrap();
+    let card_cache = crate::card_cache::make(&run_directory).unwrap();
     let log = start::open_log(&base.join("worker.log"), None).unwrap();
     // Opened read-only: the child's write of `0` fails.
     let unwritable = std::fs::File::open("/dev/null").unwrap();
@@ -6187,6 +6229,7 @@ fn a_constituent_that_cannot_move_itself_never_execs() {
         library_path: None,
         log: &log,
         run_lock: &run_lock,
+        card_cache: &card_cache,
         placement,
     });
     assert_eq!(
@@ -6623,7 +6666,10 @@ fn the_run_end_removes_the_runners_socket_folder() {
     let folder = config.run_directory().join(runner::SOCKET_FOLDER);
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join(runner::SOCKET), b"bound").unwrap();
+    let cache = card_cache::make(&config.run_directory()).unwrap();
+    assert_eq!(card_cache::make(&config.run_directory()).unwrap(), cache);
     remove_commands(&config, "unload");
+    assert!(!cache.exists(), "the empty folder of the card's cache too");
     assert!(
         std::fs::symlink_metadata(&folder).is_err(),
         "the socket folder is removed"

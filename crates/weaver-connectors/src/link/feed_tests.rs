@@ -82,6 +82,43 @@ async fn every_recorded_feed_reads_through_the_client_as_it_was_sent() {
     assert!(read > 2000, "the rows carried {read} lines");
 }
 
+/// **A `taken` that the service does not read ends within its bound**
+/// (#989), and not with the service. The clock is the test's own, so the wait
+/// costs none. Perturbation: write it unbounded.
+#[tokio::test]
+async fn a_line_the_service_does_not_take_ends_at_its_bound() {
+    use tokio::io::{AsyncBufReadExt, AsyncWriteExt};
+    let dir = crate::test_dir::tempdir().unwrap();
+    let socket = dir.path().join("s");
+    let listener = tokio::net::UnixListener::bind(&socket).unwrap();
+    let service = tokio::spawn(async move {
+        let (stream, _) = listener.accept().await.unwrap();
+        let mut stream = tokio::io::BufReader::new(stream);
+        stream.read_until(b'\n', &mut Vec::new()).await.unwrap();
+        let opened = served(vec![big_line(1, 200)]);
+        stream.write_all(&opened.open).await.unwrap();
+        stream.write_all(&opened.lines[0]).await.unwrap();
+        stream
+    });
+    let Dial::Open(mut client) = feed::dial(&socket, "karl").await else {
+        panic!("not opened");
+    };
+    assert!(matches!(client.next().await, Got::Line { n: 1, .. }));
+    let _unread = service.await.unwrap();
+    tokio::time::pause();
+    let mut sent = 0;
+    let why = loop {
+        let end = tokio::time::timeout(SOON * 60, client.taken(1)).await;
+        match end.expect("a line that nobody takes has no end") {
+            Ok(()) => sent += 1,
+            Err(feed::Untaken::Failed(why)) => break why,
+            Err(other) => panic!("{other:?}"),
+        }
+        assert!(sent < 1_000_000, "the socket takes no end of lines");
+    };
+    assert!(why.contains("took no line within"), "{why}");
+}
+
 /// **A line at the feed's bound is read whole**, and one past it ends the
 /// connection, which a line the service sent could never do.
 #[tokio::test]

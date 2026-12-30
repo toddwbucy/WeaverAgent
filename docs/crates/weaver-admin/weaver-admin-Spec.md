@@ -165,7 +165,8 @@ dependency, and each descriptor a raw call opens wrapped at once as an owned one
   `main.rs`'s member end), `chdir` and `umask` again in the
   seeding spawn (`seed/process.rs`), `prctl` again in the member's drop (`main.rs`),
   and `setgroups`, `setresgid` and `setresuid`, the
-  drop to an account (`inventory.rs`); and in the runner's child (`runner/spawn.rs`),
+  drop to an account (`inventory.rs`); in the worker's child (`card_cache.rs`), `unshare`,
+  `mount` and `write`, for the card's cache in memory; and in the runner's child (`runner/spawn.rs`),
   `unshare`, `mount`, `mkdir`, `lstat`, `close` and `write` for its namespace and its
   failed step's name, `prctl`'s `PR_CAPBSET_DROP`, `PR_CAP_AMBIENT`, `PR_SET_SECUREBITS`
   and `PR_SET_NO_NEW_PRIVS`, `capget` and `capset` for the inheritable set, and the
@@ -339,7 +340,7 @@ refuses, watched to fail when the check is removed.
 rule, and the rule is strict**, on the operator's rulings of 2026-10-03 on #50, which
 revise the ruling of 2026-10-02 that WeaverWeb carries no sudo. The operator is assumed
 to hold sudo and starts the agent as root so that its permissions can be established:
-its user, its runtime directory, its sink. Where WeaverWeb's admin-con asks the
+its user, its runtime directory, its sink. Where admin-con asks the
 lifecycle for the operator, the service runs it through a rule the operator installs as
 the box's own boundary, which names the weaver-admin account, names the exact
 `weaver-admin <verb> <agent>` command lines for this agent, and allows no caller-chosen
@@ -2934,9 +2935,9 @@ only" and gate-con "is not started, enrolled or tested at pairing. It is created
 install, with its config.", two root lines enroll the box's gate-con for the agent. The
 console asks them through the service after a loop lands
 (`weaver-admin-operator-contract` section 8.11).
-- **They run Weaver Web's box commands**, `gate-con request` and `gate-con adopt` (Weaver
-  Web's Spec section 8.2), and this crate makes no key of its own (the planning seat's
-  decision of 2026-11-30).
+- **They run gate-con's own commands**, `gate-con request` and `gate-con adopt`
+  (`weaver-connectors-PRD` section 2), and this crate makes no key of its own (the
+  planning seat's decision of 2026-11-30).
 - **They read three keys of the agent's root** (section 9): `gate-con-binary`,
   `gate-con-config` and `gate-con-key`. The first is the command's binary, judged as the
   organ binaries are, root-owned and written by root alone, every folder above it
@@ -3019,11 +3020,13 @@ standard input. In order:
    at `<gate-con-key>.request`, stands with no config, each is removed, so the new
    request replaces it.
 3. **The command runs as root, and gains no privilege by an exec** (`no_new_privs`):
-   `gate-con request --key-file <gate-con-key> --group weaver-gatecon`. It must be root
+   `gate-con request --key-file <gate-con-key> --group root`. It must be root
    today, for one reason: the key is root's file in a folder that root alone writes, and
    gate-con's account, which reads it by its group, must not be able to replace it.
-   Weaver Web's command makes the key into a new file of gate-con's group at mode 0640,
-   before the first key byte is written, and prints one `request` line. Any other end
+   gate-con's command makes the key into a new file of root's group at mode 0640, before
+   the first key byte is written, and prints one `request` line. **Admin then gives the key
+   to gate-con's group**, so the program that also opens the network needs no right to
+   change a file's owner. A key that cannot be given refuses as below. Any other end
    refuses `GateRefused` `request`, naming its exit and its reason, and a key it left is
    removed.
 4. **The request is kept beside the key**, at `<gate-con-key>.request`, the line as
@@ -4000,7 +4003,8 @@ environment with a fixed one, `PATH=/usr/bin:/bin`, `HOME` the agent's home,
 `LANG=C.UTF-8`, and `LD_LIBRARY_PATH` where the root's optional `library-path` names the
 directory of the engine libraries, and of the CUDA runtime files the SPU resolves where
 the stack carries them (`weaver-admin-PRD` section 7.2), the value `unit-properties`
-carried before it retired, and nothing else, so no variable of the caller's or of sudo's
+carried before it retired, `CUDA_CACHE_PATH` and `CUDA_CACHE_MAXSIZE`, below, and
+nothing else, so no variable of the caller's or of sudo's
 reaches the worker or the organs that inherit its environment. **`library-path` is
 judged and recorded**: the directory it names is held to the root's own judgment,
 root-owned and writable by no group or other, its ancestors closed as the root's are,
@@ -4016,7 +4020,8 @@ to the invoking terminal's process group: a caller's hangup or interrupt reachin
 group then reaches only the invocation, which ignores both, and never a child whose
 dispositions are already back at their defaults. **It moves to `/` and sets its
 file-creation mask to `027`**, since the caller's working directory and umask are not
-the agent's. **It marks every descriptor above its standard streams but its gifts
+the agent's. **It gets a folder in memory for the card's cache**, next paragraph. **It
+marks every descriptor above its standard streams but its gifts
 close-on-exec**, so whatever the caller left open, a root shell's descriptors among
 them, never crosses the exec, per section 10's allowlist. It sets `PR_SET_NO_NEW_PRIVS`.
 It narrows its supplementary groups to `weaver-<agent>`, then its gid, then its uid, in
@@ -4031,6 +4036,25 @@ The worker binds its own coordination socket in the runtime directory, per
 `weaver-coordinator-Spec` section 2.3, and this crate dials it per section 7 as before. The
 worker kills its organs when it dies, per `weaver-coordinator-Spec` section 2, so an
 orphaned SPU never holds the device.
+
+**The card's cache is in memory and goes with the run** (the operator's ruling of
+2026-12-30). The driver of a card keeps what it made of a program for that card, by
+default in `.nv/ComputeCache` under the home folder. That is no state, and the home
+folder is on the state drive. So the start step makes `card-cache/` in the run directory,
+root's and `0700`, and refuses `BoundaryUnverified` where it cannot. The worker's child,
+still root, takes a view of the mounts of its own (`unshare`, with the machine's later
+mounts and unmounts still reaching it) and puts a tmpfs over that folder there:
+
+- the agent's account and group, mode `0700`, `nosuid`, `nodev` and `noexec`,
+- at most 256 MiB and 4096 files, charged to the agent's cgroup as its other memory is.
+
+`CUDA_CACHE_PATH` names the folder, and `CUDA_CACHE_MAXSIZE` tells the driver to keep at
+most 192 MiB, so it drops an old entry before a write fails. The model's program and the
+classifier inherit both. **The kernel drops the folder with the last process of the
+worker's**, after a forced end and a crash too, so every load makes the cache new and
+nothing cleans up. A mount that fails ends the child before its exec, and the load
+refuses. An agent made before this may still hold an old `.nv` in its home folder. Nothing
+reads it any more, and the operator may remove it while the agent is unloaded.
 
 **Specified, not yet built:** on the operator's approval of 2026-12-29, each of admin's
 starts of the worker, the state member, the runner and the gate-con command
@@ -4892,7 +4916,7 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
   runs an instruction of its own outside the agent's cgroup, and every fork after
   inherits its parent's cgroup.
 - **Each shell's child moves itself into `tools/` before its exec** (`weaver-gate-Spec`
-  section 8): in its `pre_exec`, with its parent-death signal set, it writes `0` to
+  section 8): in its `pre_exec`, before anything else, it writes `0` to
   `tools/cgroup.procs`, opened by `openat` beneath a descriptor of `tools/` the worker
   opens once at the enter and hands the gate at its fork, at descriptor 4
   (`weaver-coordinator-Spec` section 2.2), never re-resolved by path. A worker that cannot
@@ -4900,11 +4924,11 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
   until the move, and the gate's spawn returns only once the child has exec'd, so no
   instant exists in which a tool's instruction runs outside `tools/`, or in which the
   gate or the worker could kill `tools/` and read it empty with the child still outside.
-  A gate that dies before the child's exec takes the child with it, by the parent-death
-  signal. The kernel clears that signal at the exec, which changes the SELinux domain, so
-  a gate that dies later leaves the shell to the worker, which kills `tools/` whole when
-  it reads the gate's death. Where the worker dies with the gate, the shell stands in
-  `tools/` until an `unload`, and no load begins beside it.
+  A gate that dies takes the shell with it, by the parent-death signal, which the shell's
+  child arms once it runs in the shell's SELinux domain (section 12.3). What the shell
+  started itself has no such signal, and the worker kills `tools/` whole when it reads
+  the gate's death. Where the worker dies with the gate, what the shell started may stand
+  in `tools/` until an `unload`, and no load begins beside it.
 
 **Who does what, and when.**
 
@@ -5021,8 +5045,8 @@ folder in the run directory (section 6), this cgroup, and the folder in the terr
     waits for it to empty. It then removes `run/`, `tools/`, `worker/`, `constituents/`,
     the runner cgroup's `request/`, `serve/` and `runner/` where they stand, and
     `weaver-<agent>/`, deepest first, an `ENOENT` read as removed, then the record,
-    then the run directory's `commands/` and `runner/` where they stand (#29, section
-    6), and only then publishes, writes the marker and prints.
+    then the run directory's `commands/`, `runner/` and `card-cache/` where they stand
+    (#29, section 6), and only then publishes, writes the marker and prints.
   - **The record:** a kill that found processes still standing is said in `admin.log`
     with their pids, the one record that something of the run outlived its leave.
   - **Its failures.** A write of `cgroup.kill` that fails falls back, as root, to the
@@ -6988,6 +7012,7 @@ The domains are these and no more.
 | Domain | Program |
 | --- | --- |
 | `weaver_service_t` | the admin service |
+| `weaver_sudo_t` | sudo, as the admin service starts it |
 | `weaver_admin_t` | admin, run as root |
 | `weaver_agent_t` | the worker |
 | `weaver_loop_t` | the loop's launcher, and the operator's loop, in Python, that it becomes |
@@ -7000,8 +7025,7 @@ The domains are these and no more.
 | `weaver_gatecon_t` | gate-con |
 | `weaver_pairing_t` | the pairing |
 
-The last three are the connectors' and the pairing's, which are Weaver Web's programs
-today.
+The last three are the connectors' and the pairing's (`weaver-connectors-PRD`).
 
 ### 12.2 The types
 
@@ -7017,6 +7041,7 @@ The types are these.
 | `weaver_log_t` | the logs |
 | `weaver_run_t` | the sockets and run folders |
 | `weaver_model_t` | the models drive |
+| `weaver_cardcache_t` | what a card's driver keeps in memory |
 
 ### 12.3 The starts
 
@@ -7045,11 +7070,45 @@ is wanted.
 | --- | --- |
 | admin, run as root | the worker, the state member at a load and at an install, the runner, the gate-con command |
 | the worker | the model's program, the classifier, the gate, the loop's launcher |
-| the gate | the shell |
+| the gate | the shell, whose child enters the domain by itself (below) |
 | the runner | Python |
 
-systemd's start of the admin service and sudo's start of admin are not in the table:
-neither sets `no_new_privs`.
+**The shell's child enters its domain before its exec** (#997). A parent-death signal
+does not live through an exec that changes the domain, and busybox cannot arm it again,
+so a shell outlived a worker that was killed hard. The gate builds the name before the
+fork. The child writes it into its own `/proc/thread-self/attr/current`, then arms the
+signal, asks whether the gate still stands, lays its walls, and executes busybox, which
+changes no domain. One function of the floor builds the change, and it is there for any
+later parent whose program cannot arm the signal. A change that the kernel refuses ends
+the child before its exec, and the refusal names the two rules: `allow weaver_gate_t
+self:process setcurrent` and `allow weaver_gate_t weaver_shell_t:process dyntransition`.
+The gate alone holds them, for that domain alone.
+
+**What this gives up:** SELinux no longer proves that only busybox enters the shell's
+domain, since the gate's own code may enter it. By the policy, the shell's domain may do
+four things that the gate's may not: execute busybox, use the descriptors and the pipes
+that the gate hands it, search and link the gate's keyring, and tell the gate that it
+ended. So a gate that is broken wins nothing by entering it.
+
+Three starts are not in the table, since none sets `no_new_privs`: systemd's of the
+admin service, the service's of sudo, and sudo's of admin. The policy alone changes
+their domain.
+
+**The admin service starts sudo, and sudo alone starts admin for it** (the operator's
+approval of 2026-12-30). The service listens to the connector, so what sudo needs is not
+the service's: to become root, to write the audit record, and to have an account judged.
+For the last, sudo starts Fedora's `unix_chkpwd`, which runs in Fedora's domain for it.
+No domain of ours reads `shadow`. The service itself reads `/etc/passwd`, to look
+the connector's account up by name as it starts. A person's own sudo is not touched.
+
+**gate-con's domain has no right to change a file's owner.** The program opens the
+network, and root runs it once to make the key. Admin gives that key to its group
+(section 4).
+
+**Admin may read the open files of every process in the agent's scope**, those of the
+seven domains that stand there, since it finds the holder of the run lock so (section 3).
+That takes the capability `sys_ptrace`, by which admin only reads. Refused, a forced end
+would answer `LockHolderUnknown` and end nothing.
 
 ### 12.4 The labels
 
@@ -7064,8 +7123,14 @@ The labels follow these rules.
   the old label. The making of an agent runs it on the agent's folder, and
   on the folder that one stands in, alone: a new disk's top folder holds no label.
 - A state drive from another VM gets `restorecon` once at its adoption.
-- **Specified, not yet built:** the models drive takes one label as a mount option, and
-  so does a tmpfs, whose new files take its label.
+- The appliance's setup runs it on the models drive as it hands that drive to
+  admin-con's account, and what is written into a folder takes the folder's label. A
+  mount option would do the same for a drive, but a folder bound at the place takes
+  none, and a drive whose option names a type the loaded policy lacks does not mount.
+- What a card's driver writes into its folder in memory (section 6) takes
+  `weaver_cardcache_t` as it is made, by a rule of the module.
+- **Specified, not yet built:** any other tmpfs takes its label as a mount option, and
+  its new files take it.
 
 ### 12.5 People and domains
 
@@ -7077,7 +7142,7 @@ are Weaver Web's, and not those of the sudo rules in section 2.
 | Role | Connector | Account | Domain |
 | --- | --- | --- | --- |
 | admin (setup and connections) | admin-con | `weaver-admincon` | `weaver_admincon_t` |
-| operator, to load and stop | admin-con, then the admin service | `weaver-admin` | `weaver_service_t` for the service, `weaver_admin_t` for admin as root |
+| operator, to load and stop | admin-con, then the admin service | `weaver-admin` | `weaver_service_t` for the service, `weaver_sudo_t` for its sudo, `weaver_admin_t` for admin as root |
 | operator, to talk | gate-con | `weaver-gatecon` | `weaver_gatecon_t` |
 | observer, to read | admin-con | `weaver-admincon` | `weaver_admincon_t` |
 | nobody (the agent itself) | none | `weaver-<agent>` | `weaver_agent_t` |
@@ -7116,6 +7181,12 @@ agent under another agent directory, keeps Fedora's types there. That blocks not
 while the domains are permissive. The act that enforces a domain says what such a folder
 needs.
 
+**A card's device gets its label as it is made.** Fedora's policy names the devices that
+it labels so. The card's driver makes three more, `nvidia-uvm-tools`, `nvidia-cap1` and
+`nvidia-cap2`, and without a rule they keep the label of every unknown device. The module
+names them, with the label that Fedora's own table gives their paths, and grants nobody a
+right by it. No domain of ours has a rule for a device with no label of its own.
+
 **Where SELinux is off nothing is loaded and nothing labelled**, and the plan says so.
 Where it is on and `semodule` or `restorecon` is missing, an install, an update and
 `create-agent.sh` refuse before they change anything and name the package to install.
@@ -7124,3 +7195,37 @@ Where it is on and `semodule` or `restorecon` is missing, an install, an update 
 program of ours that still ran, a connector among them, would be left with no valid
 domain, and Fedora's enforced policy then blocks it. The next install loads its own
 module over the one that stands.
+
+### 12.7 What a machine is asked
+
+**`deploy/selinux-record.py` asks a machine two questions**, as root, for a trial and
+never in normal use. No install lays it and no program of ours runs it: a person copies it
+to the machine, with `selinux.sh` beside it.
+
+| Asked | Answered by |
+| --- | --- |
+| Does each program run in its own domain, and does each name have its label? | `check`, which changes nothing |
+| What would our domains refuse? | `start`, then a use of the agent, then `stop` |
+
+`check` reads each process that runs a program of ours or belongs to an agent's account.
+A start that fell back into its parent's domain is seen there. It then asks `restorecon`,
+which changes nothing here, for each name with a label other than the module's. An agent
+named to it must be loaded, and a machine where no process of ours runs gets no answer,
+so that an empty look is no pass.
+
+**The record.** A permissive domain records each kind of refusal once, and Fedora keeps
+some out of the record altogether. `start` turns those rules of Fedora's off, which loads
+the policy anew and lets each kind be recorded again. `stop` turns them on again, where
+no record is open or our module is gone too. Only a folder that it cannot make keeps the
+record open, for another try. It writes the records and a list with one line for each kind that
+touches a type of ours.
+
+**A list that is not whole says so.** `start` and `stop` each write a mark into the audit
+log. `start` refuses where the mark does not arrive, since the log is then stopped or
+full. `stop` marks its list where either mark is missing, where auditd was stopped or
+started between them, or where the kernel counts lost records. **It does not see a policy
+that someone else rebuilds meanwhile** (`semodule -B`), so nobody does that in a trial.
+
+**An audit log must go on where its disk is full.** Fedora's auditd suspends itself then
+and does not wake up. An image sets `admin_space_left_action` and `disk_full_action` in
+`/etc/audit/auditd.conf` to `rotate`, so that the oldest file goes.

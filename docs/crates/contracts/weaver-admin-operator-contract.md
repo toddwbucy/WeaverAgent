@@ -75,7 +75,8 @@ through a sudo rule the operator installs as the box's own boundary, which names
 weaver-admin account and the exact command lines for this agent and allows no
 caller-chosen argument, per `weaver-admin-Spec` section 2. An executed program is no
 seam by the Working Process test, and what this contract fixes is which lines exist and
-what each prints. **The wire between WeaverWeb and its connector is WeaverWeb's**:
+what each prints. **The wire between WeaverWeb and admin-con is no seam of the agent**
+(`weaver-link-PRD`):
 WeaverWeb sends admin-con an abstract verb, admin-con asks the service for it on the
 service's socket (section 8), the service runs the one fixed command line it names, and
 no command crosses a network. **The trace's way out** is a real crossing, on the
@@ -2039,10 +2040,10 @@ fixed root lines under sudo, `weaver-admin gate-request <agent>` and
 config are root's, grouped to gate-con's account, and the weaver-admin account holds
 neither.
 
-**The commands are Weaver Web's.** The root program runs the box commands `gate-con
-request` and `gate-con adopt` of Weaver Web's Spec section 8.2 and makes no key of its
-own (the planning seat's decision of 2026-11-30). Where they stand on the box, and where
-the config and the key go, are the appliance's, named by three keys of the agent's root
+**The commands are gate-con's.** The root program runs `gate-con request` and `gate-con
+adopt` (`weaver-connectors-PRD` section 2) and makes no key of its own (the planning
+seat's decision of 2026-11-30). Where they stand on the box, and where the config and
+the key go, are the appliance's, named by three keys of the agent's root
 (`weaver-admin-Spec` section 9). This contract names no path.
 
 **When the console asks them is the console's.** The planning seat's reading of
@@ -2098,7 +2099,8 @@ under admin.
   - `sha256` is the digest of the bytes, as there.
   - A line that frames nothing is refused `ask_malformed` and closes the connection.
 - **The bytes are the console's answer exactly as sent**: the gate plane's answer, in the
-  grammar `gate-con adopt` reads (Weaver Web's Spec section 8.2), carrying gate-con's
+  grammar `gate-con adopt` reads (`weaver-web-Spec` section 8.2 in
+  `toddwbucy/WeaverWeb`, as `weaver-link-PRD` section 1 names it), carrying gate-con's
   certificate and the authority, and no admin-con certificate (the planning seat's
   decision of 2026-12-01).
   - Neither the service nor the root program judges its members.

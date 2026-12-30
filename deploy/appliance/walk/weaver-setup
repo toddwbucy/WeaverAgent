@@ -126,7 +126,7 @@ PAGE_AGENT="The agent's Pair page"
 # are left to W3, which has its own sentences for them: without nvidia-smi the driver does
 # not answer, and mokutil only chooses between two sentences for a driver that is not
 # loaded. realpath and dirname find the walk's own folder, before any check can run.
-PROGRAMS="awk basename blkid cat chmod chown cut date df find findmnt flock getent grep head id ip journalctl ldd lsblk mkdir mkfs.ext4 mktemp mount mv nmcli python3 rm sed setpriv setsid sleep stat systemctl systemd-escape tail timeout touch tr tty umount wc wipefs"
+PROGRAMS="awk basename blkid cat chmod chown cut date df find findmnt flock getent grep head id ip journalctl ldd lsblk mkdir mkfs.ext4 mktemp mount mv nmcli python3 restorecon rm sed setpriv setsid sleep stat systemctl tail timeout touch tr tty umount wc wipefs"
 # admin-con's unit, laid when the appliance is made (the appliance's part I6), and how long
 # the walk waits, in seconds, for Weaver Web to admit the link it starts. admin-con dials
 # at once and again after about 1, 2, 4 and 8 seconds (WeaverWeb src/link/client.rs,
@@ -1475,6 +1475,16 @@ place_disk() {
     # 2026-11-29), and every account, the agent's among them, reads it. Its unit runs as
     # weaver-admincon with no sandboxing, so the folder's owner and mode alone let it write.
     if [ "$role" = models ]; then
+        # Its label comes first (weaver-admin-Spec section 12.4): a disk made new holds none,
+        # and what is written into a folder takes the folder's. The place is root's until it
+        # is labelled, so one whose label failed is not handed over, and the next run labels
+        # it again.
+        if [ -e "$R/sys/fs/selinux/enforce" ]; then
+            chown root:root -- "$R$p" \
+                || refuse "Setup cannot hand the models disk at $p to the management link's account." "Type $START to try again."
+            restorecon -R -- "$R$p" 2>>"$LOGS/places.log" \
+                || refuse "Setup cannot label the models disk at $p for SELinux." "Its reason is in /var/lib/weaver-setup/places.log. Type $START to try again."
+        fi
         chown weaver-admincon:weaver-admincon -- "$R$p" && chmod 0755 -- "$R$p" \
             || refuse "Setup cannot hand the models disk at $p to the management link's account." "Type $START to try again."
     fi
@@ -2133,9 +2143,9 @@ admin_service() {
     fi
     say "The weaver-admin service is running. The management link asks it on $ADMIN_SOCKET."
 }
-# link_unit AGENT: admin-con's instance for AGENT, the name escaped for systemd, which the
-# unit unescapes (%I) into the config's path
-link_unit() { systemd-escape --template="$LINK_TEMPLATE" -- "$1"; }
+# link_unit AGENT: admin-con's instance for AGENT, the name as written, as create-agent.sh
+# names gate-con's: the unit puts it (%i) into the config's path as it stands
+link_unit() { printf '%s' "${LINK_TEMPLATE/@/@$1}"; }
 # enable_link UNIT: the instance enabled, so it starts at every boot
 enable_link() {
     timeout 30 systemctl enable --quiet -- "$1" 2>>"$LOGS/link.log" \

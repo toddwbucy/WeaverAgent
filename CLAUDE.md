@@ -5,9 +5,9 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## What this repository is
 
 `WeaverAgent` is one agent of the WeaverTools suite, singular by the operator's ruling of
-2026-10-02 (it was `WeaverAgents`): an eleven-crate Rust workspace that builds the
-deployable proto-stateful agent, plus the documents that authorize its code and the
-deploy scripts that install it on a box. It was
+2026-10-02 (it was `WeaverAgents`): a Rust workspace of thirteen packages, eleven of them
+the agent's, that builds the deployable proto-stateful agent, plus the documents that
+authorize its code and the deploy scripts that install it on a box. It was
 split out of the monorepo `toddwbucy/WeaverTools-old2` on 2026-09-30 (root commit
 `a9d9827`, no history on `main`; the local `seed-history` branch holds the monorepo's
 history and is never pushed).
@@ -21,8 +21,10 @@ process or a network boundary, never linked:
 - `toddwbucy/WeaverWeb`, the fleet: it connects to many agents and manages them,
   orchestrating the primitives this repository exposes. Its connectors (gate-con and
   admin-con) run beside the agents as their own service users, one of each per box (the
-  operator's rulings of 2026-11-26). They are WeaverWeb's and never this repository's,
-  and they start under the operator's provisioning, never under admin. Gate-con reaches
+  operator's rulings of 2026-11-26). Their code stands here since the operator's
+  approval of 2026-12-29, the one exception to the rule below, and they are no part of
+  the agent: they still run as their own service users, start under the operator's
+  provisioning, and are never started by admin. Gate-con reaches
   each agent's gate socket. Admin-con asks the `weaver-admin` service on its socket and
   reads the trace on the service's feed; the service, under the box's `weaver-admin`
   account, runs admin's fixed command lines through each agent's strict sudo rule. The

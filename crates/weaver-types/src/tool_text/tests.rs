@@ -362,7 +362,7 @@ fn the_schemas_say_what_the_tools_take() {
         serde_json::json!({
             "name": "sh",
             "description": "Run one POSIX sh command line (busybox ash: no bash arrays, no \
-                [[ ]]) in this agent's home, over the commands its build lists. The answer is \
+                [[ ]], no $(( )) arithmetic, no sleep) in this agent's home, over the commands its build lists. The answer is \
                 the command's standard output and error, with a nonzero exit status appended, \
                 in at most 16384 bytes: a longer one keeps the start of standard output and the \
                 end of standard error, and says on a line of its own what was cut. The call is \
@@ -526,7 +526,7 @@ fn the_shells_text_is_these_bytes() {
             .as_deref(),
         Some(concat!(
             r#"{"description":"Run one POSIX sh command line (busybox ash: no bash arrays, "#,
-            r#"no [[ ]]) in this agent's home, over the commands its build lists. The answer "#,
+            r#"no [[ ]], no $(( )) arithmetic, no sleep) in this agent's home, over the commands its build lists. The answer "#,
             r#"is the command's standard output and error, with a nonzero exit status "#,
             r#"appended, in at most 16384 bytes: a longer one keeps the start of standard "#,
             r#"output and the end of standard error, and says on a line of its own what was "#,
@@ -537,6 +537,26 @@ fn the_shells_text_is_these_bytes() {
             r#"as sh -c","type":"string"}},"required":["command"],"type":"object"}}"#
         ))
     );
+}
+
+/// **What the shell's text says is missing is missing from the build**: the
+/// shell's own arithmetic and `sleep`. Perturbation: build one of them in.
+#[test]
+fn the_shells_text_names_what_its_build_leaves_out() {
+    let config = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let config = std::fs::read_to_string(config.join("../../deploy/busybox.config")).unwrap();
+    let text = GrantedTools::of(true, None)
+        .in_turns_of(180)
+        .text()
+        .unwrap();
+    for (said, option) in [
+        ("no $(( )) arithmetic", "FEATURE_SH_MATH"),
+        ("no sleep", "SLEEP"),
+    ] {
+        assert!(text.contains(said), "{said}");
+        let left_out = format!("# CONFIG_{option} is not set");
+        assert!(config.lines().any(|line| line == left_out), "{option}");
+    }
 }
 
 /// **A binding's tools are its two grants', and a binding with no gate has

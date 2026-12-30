@@ -3,7 +3,7 @@
 use super::*;
 
 /// The passage as read, from its heading on.
-const COPY: &str = include_str!("schema-file-60c253e3.md");
+const COPY: &str = include_str!("schema-file-c820ed3f.md");
 
 /// The passage's text with its line breaks as spaces, so a phrase the copy
 /// wraps is found whole.

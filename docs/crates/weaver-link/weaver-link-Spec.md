@@ -2,10 +2,8 @@
 
 **Status:** MERGED. In `main` and the source of truth.
 
-**Date filed:** 2026-12-29
-**Document ID:** `weaver-link-Spec`
-**Implements:** `weaver-link-PRD`
-**Editorial:** Per the Working Rules.
+**Date filed:** 2026-12-29 **Document ID:** `weaver-link-Spec` **Implements:**
+`weaver-link-PRD` **Editorial:** Per the Working Rules.
 
 ---
 
@@ -15,23 +13,25 @@
 left there. It names its own edition and license, and inherits nothing from the
 workspace.
 
-**Weaver Web's Spec is still the authority on behaviour**, on the operator's approval of
-the move of 2026-12-29. The sections that the code's comments cite (7.2, 7.4, 8, 8.1,
-8.2 and 8.3 most of all) are sections of `weaver-web-Spec` in `toddwbucy/WeaverWeb`, and
-not of a document here. A later act of the move says where that text stands. Until then
-this repository changes nothing in the package.
+**What crosses the link is said in `weaver-web-Spec`** in `toddwbucy/WeaverWeb`,
+sections 7.2, 7.4, 8.2 and 8.3 most of all. A section number in a comment of this
+package ("Spec 7.2") is a section of that document as it stood at
+d9da2c64c7970c68499cab904e8e555aad4f96a8, the commit the package came from. **An act
+that changes the language writes the new text here** and names the section it replaces,
+which Weaver Web then takes out. A change of it takes two pull requests, one here and
+then one in Weaver Web, which uses this package at an exact commit.
 
 ## 2. The copies it carries
 
-Some of its fixtures also stand in this repository. **They stay copies in the move**, so
-that every byte can be compared with Weaver Web's:
+Some of its fixtures also stand in this repository. They came as copies, so that every
+byte could be compared with Weaver Web's:
 
 - The four schema and query fixtures under `tests/fixtures/` are the same bytes as those
   of `crates/weaver-types/tests/fixtures/`.
 - `tests/fixtures/weaver_board.py` is an older `loop-runner/weaver_board.py`, pinned by
   its digest.
-- `src/schema_file/schema-file-60c253e3.md` is an older copy of section 2.1 of
-  `weaver-types-Spec`.
+- `src/schema_file/schema-file-c820ed3f.md` is a copy of section 2.1 of
+  `weaver-types-Spec`, read at the commit that its first line names.
 
 ## 3. The lock file
 

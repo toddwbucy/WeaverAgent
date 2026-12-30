@@ -6,7 +6,7 @@
 #
 # The programs are this repository's own (crates/weaver-connectors), built from
 # the commit the stack is built from, so a box has one origin for both. The
-# units' templates came from Weaver Web byte for byte and are filled in here.
+# units' templates came from Weaver Web, and are filled in here.
 #
 # **What the install laid is written down** in the stack record's `connectors`:
 # one `<sha256> <path>` line for each of the five files. An update replaces, and

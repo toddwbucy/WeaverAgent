@@ -14,6 +14,8 @@ import errno
 import fcntl
 import fnmatch
 import hashlib
+import importlib.util
+import io
 import json
 import os
 from pathlib import Path
@@ -31,6 +33,7 @@ import tempfile
 import termios
 import threading
 import time
+import types
 import unittest
 import unittest.mock
 
@@ -44,6 +47,25 @@ ADMIN_UNITS = ("weaver-admin.socket", "weaver-admin.service")
 # The connectors and their units, in deploy/connectors.sh's order.
 CONNECTORS = ("gate-con", "admin-con")
 CONNECTOR_UNITS = ("weaver-web-admin-con@.service", "weaver-web-gate-con@.service", "weaver-web-gate-con@.path")
+# What a connector's unit never sets, by what each would close
+# (weaver-admin-operator-contract section 2). Any `Limit...=` counts beside them.
+CONNECTOR_UNIT_CLOSERS = {
+    "new privileges": "NoNewPrivileges SystemCallFilter SystemCallArchitectures RestrictAddressFamilies "
+                      "RestrictNamespaces PrivateDevices ProtectKernelTunables ProtectKernelModules ProtectKernelLogs "
+                      "ProtectClock MemoryDenyWriteExecute RestrictRealtime RestrictSUIDSGID DynamicUser LockPersonality",
+    "root's capabilities": "CapabilityBoundingSet SecureBits PrivateUsers",
+    "system calls": "SystemCallLog",
+    "the view of the files": "ProtectSystem ProtectHome ProtectControlGroups ProtectProc ProcSubset ReadOnlyPaths "
+                             "InaccessiblePaths TemporaryFileSystem BindReadOnlyPaths RootDirectory RootImage",
+}
+
+
+def connector_unit_closes(text):
+    """The directives in a unit's TEXT that close what the contract leaves
+    open, in their order. A comment is no directive."""
+    closers = {key for keys in CONNECTOR_UNIT_CLOSERS.values() for key in keys.split()}
+    keys = [l.split("=", 1)[0].strip() for l in text.splitlines() if "=" in l and l.lstrip()[:1] not in "#;"]
+    return [key for key in keys if key in closers or key.startswith("Limit")]
 # The text create-agent.sh's `allows` hands `sh -c` for a look as an account
 # (#577), and the call it makes.
 ACCESS_LOOK = 'if [ "$1" "$2" ]; then printf yes; else printf no; fi'
@@ -7783,27 +7805,26 @@ esac
             '"$LOOP_DIR" "$CONNECTOR_BIN")')]
         self.assertEqual(at, sorted(at))
 
-    def test_the_connectors_units_came_byte_for_byte_and_are_filled_in(self):
-        """**The three templates are Weaver Web's files** at the commit the
-        connectors came from, by git's own name for their bytes, and the
-        rendered ones hold no parameter. Perturbation: change a byte of a
+    def test_the_connectors_units_keep_weaver_webs_lines_and_are_filled_in(self):
+        """**Every line that systemd reads in the three templates is Weaver
+        Web's**, at the commit the connectors came from, by the digest of the
+        lines that are no comment. The comments are this repository's. The
+        rendered ones hold no parameter. Perturbation: change a directive of a
         template, or fill one parameter less, and this fails."""
-        blobs = {"weaver-web-admin-con@.service": "5a239aefafab775df9b77013543ff34ec2ce6405",
-                 "weaver-web-gate-con@.service": "f7c94c66522ef1a04eaf52eebead691a5debafe8",
-                 "weaver-web-gate-con@.path": "e997a59eed4419417933014897242a1e359ed662"}
-        self.assertEqual(sorted(blobs), sorted(CONNECTOR_UNITS))
+        digests = {"weaver-web-admin-con@.service": "7279a902817a7ab673e42dc16503d5e5e8a16f50d9b31a1d53c975a86491be67",
+                   "weaver-web-gate-con@.service": "b96ff98969932ac93c4aa114cc51bacad3c7c692e2493a564fe89d9fce9270a6",
+                   "weaver-web-gate-con@.path": "afc5570f4639bb6b9cd03d5dd6b50e1c06da2f811189ee282b4efc8474eae0a3"}
+        self.assertEqual(sorted(digests), sorted(CONNECTOR_UNITS))
         wanted = self.connectors()
-        for unit, blob in blobs.items():
+        for unit, digest in digests.items():
             with self.subTest(unit=unit):
-                body = (DEPLOY / "units" / f"{unit}.in").read_bytes()
-                self.assertEqual(hashlib.sha1(b"blob %d\0" % len(body) + body).hexdigest(), blob)
-                ran = subprocess.run(["bash", "-c", 'source "$1/admin-service.sh"; source "$1/connectors.sh"; '
-                                      'render_connector_unit "$1/units" "$2"', "x", str(DEPLOY), unit],
-                                     env={k: v for k, v in self.env.items() if k != "BASH_ENV"},
-                                     capture_output=True, timeout=60)
-                self.assertEqual(ran.returncode, 0, ran.stderr)
-                self.assertEqual(ran.stdout, wanted[Path(self.env["WEAVER_UNIT_DIR"]) / unit])
-                live = [l for l in ran.stdout.decode().splitlines() if not l.startswith("#")]
+                body = (DEPLOY / "units" / f"{unit}.in").read_text()
+                self.assertNotIn("weaver-web-stage", body)
+                read = "".join(l for l in body.splitlines(True) if not l.startswith("#"))
+                self.assertEqual(hashlib.sha256(read.encode()).hexdigest(), digest)
+                rendered = self.rendered_connector_unit(unit)
+                self.assertEqual(rendered.encode(), wanted[Path(self.env["WEAVER_UNIT_DIR"]) / unit])
+                live = [l for l in rendered.splitlines() if not l.startswith("#")]
                 self.assertEqual([l for l in live if re.search("@[A-Z_]+@", l)], [])
         odd = self.root / "odd-units"
         odd.mkdir()
@@ -7813,6 +7834,71 @@ esac
                              text=True, capture_output=True, timeout=60)
         self.assertEqual((ran.returncode, ran.stdout), (1, ""), ran.stderr)
         self.assertIn("holds a parameter that deploy/connectors.sh does not fill", ran.stderr)
+
+    def rendered_connector_unit(self, unit):
+        """UNIT as deploy/connectors.sh fills it in."""
+        ran = subprocess.run(["bash", "-c", 'source "$1/admin-service.sh"; source "$1/connectors.sh"; '
+                              'render_connector_unit "$1/units" "$2"', "x", str(DEPLOY), unit],
+                             env={k: v for k, v in self.env.items() if k != "BASH_ENV"},
+                             text=True, capture_output=True, timeout=60)
+        self.assertEqual(ran.returncode, 0, ran.stderr)
+        return ran.stdout
+
+    def test_the_connectors_units_close_nothing_the_operator_contract_leaves_open(self):
+        """**What `weaver-admin-operator-contract` section 2 says the invoker
+        leaves open stays open**: new privileges, root's capabilities, system
+        calls, the view of the files, and the resource limits. sudo gains no
+        root under a unit that closes the first, and a limit passes through
+        to the agent. The list came with the units from Weaver Web. Each group
+        is planted once, so the reader is seen to find it, and a commented
+        line is no directive. Perturbation: add `ProtectSystem=strict` or
+        `LimitNOFILE=1024` to a template, and this fails."""
+        for unit in CONNECTOR_UNITS:
+            text = self.rendered_connector_unit(unit)
+            self.assertEqual(connector_unit_closes(text), [], unit)
+            if not unit.endswith(".service"):
+                continue
+            for plant in ("NoNewPrivileges=yes", "RestrictAddressFamilies=AF_INET", "CapabilityBoundingSet=CAP_NET_RAW",
+                          "SystemCallLog=@privileged", "ProtectSystem=strict", "LimitNOFILE=1024", "LimitCORE = 0"):
+                with self.subTest(unit=unit, plant=plant):
+                    key = re.match(r"\w+", plant).group(0)
+                    put = lambda line: text.replace("[Service]\n", f"[Service]\n{line}\n")
+                    self.assertEqual(connector_unit_closes(put(plant)), [key])
+                    self.assertEqual(connector_unit_closes(put("# " + plant)), [])
+
+    def test_the_connectors_units_read_a_dashed_agents_name_as_written(self):
+        """**A unit is enabled by the agent's name as written**, and `%i` gives
+        that name. `%I` turns a dash into a slash, so `my-agent` would read
+        the folder `my/agent`. The four paths that name the agent are the ones
+        its files stand at. Perturbation: read one of them through `%I`, and
+        this fails."""
+        gate = f"{self.config.parent}/my-agent/gate/gate-con.toml"
+        read = []
+        for unit in CONNECTOR_UNITS:
+            text = self.rendered_connector_unit(unit)
+            self.assertNotIn("%I", text, unit)
+            live = [l for l in text.splitlines() if not l.startswith("#")]
+            read += [w.replace("%i", "my-agent") for l in live for w in re.split("[ =]", l) if w.startswith("/") and "%i" in w]
+        self.assertEqual(sorted(read), sorted(["/etc/weaver-web/connectors/my-agent/admin/admin-con.toml"] + [gate] * 3))
+
+    def test_gate_cons_path_unit_starts_its_service_when_its_config_appears(self):
+        """**gate-con starts when the loop's install lays its config, and not
+        before**: the path unit's `PathExists=`, the service's
+        `ConditionPathExists=` and its `--config` read one and the same path,
+        so the file that starts the service is the one it reads, and a start
+        with no config is skipped and not failed. Perturbation: point one of
+        the three at another file, drop the condition, or name another unit
+        in `Unit=`, and this fails."""
+        path = self.rendered_connector_unit("weaver-web-gate-con@.path").splitlines()
+        service = self.rendered_connector_unit("weaver-web-gate-con@.service").splitlines()
+        config = f"{self.config.parent}/%i/gate/gate-con.toml"
+        only = lambda lines, key: [l for l in lines if l.startswith(key + "=")]
+        self.assertEqual(only(path, "PathExists"), [f"PathExists={config}"])
+        self.assertEqual(only(service, "ConditionPathExists"), [f"ConditionPathExists={config}"])
+        self.assertEqual(only(service, "ExecStart"),
+                         [f"ExecStart={self.env['WEAVER_CONNECTOR_BIN']}/gate-con --config {config}"])
+        self.assertEqual(only(path, "Unit"), ["Unit=weaver-web-gate-con@%i.service"])
+        self.assertEqual(only(path, "WantedBy"), ["WantedBy=multi-user.target"])
 
     def test_bootstrap_writes_the_models_root_from_its_option(self):
         """**bootstrap-stack.sh writes models-root from --models-root**,
@@ -17142,6 +17228,238 @@ class RunnerTreeTests(unittest.TestCase):
         self.assertIn("runner_tree.py install PREFIX TAR TAR_SHA256 MANIFEST MANIFEST_SHA256", ran.stderr)
 
 
+class SelinuxRecordTests(unittest.TestCase):
+    """**deploy/selinux-record.py** (`weaver-admin-Spec` section 12.7), against
+    stand-ins for every tool it calls: an audit log in a file, which
+    `auditctl -m` writes to and `ausearch` prints. The records are a real
+    machine's, of 2026-12-29."""
+
+    AVC = ('type=AVC msg=audit(1798586753.294:2060): avc:  denied  { write } for  pid=2909 comm="weaver-admin" '
+           'name="run" dev="tmpfs" ino=56 scontext=system_u:system_r:weaver_admin_t:s0 '
+           "tcontext=system_u:object_r:var_run_t:s0 tclass=dir permissive=1")
+    REFUSED = ('type=AVC msg=audit(1798586902.842:6375): avc:  denied  { nnp_transition } for  pid=8423 '
+               'comm="weaver-admin" scontext=system_u:system_r:weaver_admin_t:s0 '
+               "tcontext=system_u:system_r:weaver_state_t:s0 tclass=process2 permissive=0")
+    ERR = ("type=SELINUX_ERR msg=audit(1798586902.842:6376): op=security_bounded_transition seresult=denied "
+           "oldcontext=system_u:system_r:weaver_admin_t:s0 newcontext=system_u:system_r:weaver_state_t:s0")
+    OTHERS = ('type=AVC msg=audit(1798586753.300:2061): avc:  denied  { read } for  pid=1 comm="systemd" '
+              "scontext=system_u:system_r:init_t:s0 tcontext=system_u:object_r:etc_t:s0 tclass=file permissive=0")
+
+    def setUp(self):
+        made = tempfile.TemporaryDirectory(prefix="weaver-selinux-record-test-")
+        self.addCleanup(made.cleanup)
+        self.at = Path(made.name)
+        spec = importlib.util.spec_from_file_location("weaver_selinux_record", DEPLOY / "selinux-record.py")
+        self.record = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(self.record)
+        self.log, self.calls = self.at / "audit.log", self.at / "calls"
+        (self.at / "lost").write_text("0")
+        self.log.write_text(self.OTHERS + "\n")
+        self.calls.write_text("")
+        tools = {
+            "semodule": 'case $1 in -l) /bin/cat "$AT/modules" ;; -DB) [ -e "$AT/state.json" ] && echo "state stands" >> "$AT/calls"; [ ! -e "$AT/no-db" ] || { echo "no policy" >&2; exit 1; } ;; esac',
+            "auditctl": 'case $1 in -s) echo "enabled 1"; echo "lost $(/bin/cat "$AT/lost")" ;; '
+                        '-m) [ -e "$AT/no-log" ] || echo "type=USER msg=audit(1.1:1): pid=1 uid=0 msg=\'text=$2 exe=x\'" >> "$AT/audit.log" ;; esac',
+            "ausearch": '/bin/cat "$AT/audit.log"',
+            "restorecon": '/bin/cat "$AT/wrong-labels" 2>/dev/null || true',
+            "rpm": "echo selinux-policy-45.24-1.fc45.noarch",
+        }
+        bin_dir = self.at / "bin"
+        bin_dir.mkdir()
+        for name, body in tools.items():
+            (bin_dir / name).write_text(f'#!/bin/sh\necho "{name} $*" >> "$AT/calls"\n{body}\n')
+            (bin_dir / name).chmod(0o755)
+        (bin_dir / "bash").symlink_to(shutil.which("bash", path=BOX_PATH))
+        (self.at / "modules").write_text("abrt\nweaver\n")
+        (self.at / "enforce").write_text("1")
+        self.state = self.at / "state.json"
+        r = self.record
+        for patch in (unittest.mock.patch.dict(os.environ, {"PATH": str(bin_dir), "AT": str(self.at)}),
+                      unittest.mock.patch.object(r.os, "geteuid", lambda: 0),
+                      unittest.mock.patch.multiple(r, SELINUX=self.at / "enforce", STATE=self.state, MARK_WAIT_S=0.3,
+                                          PROC=self.at / "proc", CONFIG_ROOTS=self.at / "roots")):
+            patch.start()
+            self.addCleanup(patch.stop)
+
+    def ask(self, *argv):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            code = self.record.main(list(argv))
+        return code, out.getvalue() + err.getvalue()
+
+    def write(self, *lines):
+        with open(self.log, "a") as f:
+            f.write("".join(line + "\n" for line in lines))
+
+    def rules(self):
+        return [c for c in self.calls.read_text().splitlines() if c in ("semodule -DB", "semodule -B")]
+
+    def test_a_record_holds_what_lies_between_its_marks(self):
+        """**One line for each kind that touches a type of ours, and the real
+        refusals counted.** What came before `start` and what touches no type
+        of ours stays out of the list. Perturbations: read from the log's
+        beginning, or count no refusal as real."""
+        self.write(self.AVC.replace("{ write }", "{ unlink }"))
+        self.assertEqual(self.ask("start")[0], 0)
+        # auditd's own names after a \x1d, and an event's other lines where
+        # system calls are audited.
+        named = self.OTHERS + "\x1dAUID=\"unset\""
+        call = "type=SYSCALL msg=audit(1798586902.842:6375): arch=c000003e subj=system_u:system_r:weaver_admin_t:s0"
+        self.write(self.AVC, self.AVC.replace("{ write }", "{ write add_name }"), named, self.REFUSED, call, self.ERR)
+        code, said = self.ask("stop", str(self.at / "run-1"))
+        self.assertEqual(code, 0, said)
+        self.assertIn("5 records, 3 kinds of ours, 1 of ours really refused", said)
+        self.assertEqual((self.at / "run-1" / "records.raw").read_text().removesuffix("\n").split("\n"),
+                         [self.AVC, self.AVC.replace("{ write }", "{ write add_name }"), named, self.REFUSED, call,
+                          self.ERR])
+        listed = [l for l in (self.at / "run-1" / "list.txt").read_text().splitlines() if not l.startswith("#")]
+        self.assertEqual([l.split() for l in listed[:2]],
+                         [["weaver_admin_t", "var_run_t", "dir", "add_name:1", "write:2", "[weaver-admin]"],
+                          ["weaver_admin_t", "weaver_state_t", "process2", "nnp_transition:1", "[weaver-admin]"]])
+        self.assertEqual(listed[2:], [f"other: {self.ERR}"])
+        self.assertEqual(self.rules(), ["semodule -DB", "semodule -B"])
+        # A start that is cut there is one that stop knows of.
+        self.assertIn("state stands", self.calls.read_text())
+        self.assertFalse(self.state.exists())
+
+    def test_a_record_that_is_not_whole_says_so(self):
+        """**A first mark that is gone, records the kernel lost, and an auditd
+        that was started again between the marks each make the list say that it is not whole**, and the machine gets its rules
+        back. Perturbations: drop either look."""
+        for case, words in (("turned", "the first mark is no longer in the audit log"), ("lost", "the kernel lost 7 records"),
+                            ("restarted", "auditd was stopped or started between the marks")):
+            with self.subTest(case):
+                self.assertEqual(self.ask("start")[0], 0)
+                if case == "turned":
+                    self.log.write_text(self.AVC + "\n")
+                elif case == "lost":
+                    (self.at / "lost").write_text("7")
+                else:
+                    self.write("type=DAEMON_START msg=audit(1798586903.1:9): op=start ver=4.1 res=success")
+                code, said = self.ask("stop", str(self.at / f"run-{case}"))
+                self.assertEqual(code, 1, said)
+                self.assertIn(f"NOT WHOLE: {words}", said)
+                self.assertIn(f"# NOT WHOLE: {words}", (self.at / f"run-{case}" / "list.txt").read_text())
+                self.assertEqual(self.rules()[-1], "semodule -B")
+                self.assertFalse(self.state.exists())
+
+    def test_a_start_that_cannot_record_changes_nothing(self):
+        """**A stopped audit log, a missing module, SELinux off, an account
+        other than root and an open record each refuse before the policy is
+        touched**, and a policy that does not load is put back. Perturbation:
+        start without looking for the mark."""
+        def refuses(words):
+            code, said = self.ask("start")
+            self.assertEqual((code, self.rules()), (2, []), said)
+            self.assertIn(words, said)
+
+        (self.at / "no-log").touch()
+        refuses("a mark written into the audit log is not found there")
+        self.assertFalse(self.state.exists())
+        (self.at / "no-log").unlink()
+        (self.at / "modules").write_text("weaverbird\n")
+        refuses("the SELinux module weaver is not loaded here")
+        (self.at / "modules").write_text("weaver\n")
+        with unittest.mock.patch.object(self.record, "SELINUX", self.at / "none"):
+            refuses("SELinux is off here")
+        with unittest.mock.patch.object(self.record.os, "geteuid", lambda: 1000):
+            refuses("runs as root")
+        self.state.write_text("{}")
+        refuses("a record is open already")
+        self.state.unlink()
+        (self.at / "no-db").touch()
+        code, said = self.ask("start")
+        self.assertEqual((code, self.rules()), (2, ["semodule -DB", "semodule -B"]), said)
+        self.assertIn("no policy", said)
+        self.assertFalse(self.state.exists())
+
+    def test_a_stop_always_gives_the_machine_its_rules_back(self):
+        """**With no open record, as after a reboot, and with our module gone,
+        `stop` still turns the policy's rules on again.** A folder that stands
+        is never written into, and the record stays open. Perturbation: refuse
+        before `semodule -B`."""
+        code, said = self.ask("stop", str(self.at / "a"))
+        self.assertEqual((code, self.rules()), (2, ["semodule -B"]), said)
+        self.assertIn("no record is open", said)
+        self.assertFalse((self.at / "a").exists())
+        self.assertEqual(self.ask("start")[0], 0)
+        (self.at / "b").mkdir()
+        code, said = self.ask("stop", str(self.at / "b"))
+        self.assertEqual((code, self.rules()[-1], list((self.at / "b").iterdir())), (2, "semodule -DB", []), said)
+        self.assertTrue(self.state.exists())
+        (self.at / "modules").write_text("abrt\n")
+        (self.at / "no-log").touch()
+        code, said = self.ask("stop", str(self.at / "c"))
+        self.assertEqual((code, self.rules()[-1]), (1, "semodule -B"), said)
+        self.assertIn("NOT WHOLE: a mark written into the audit log is not found there", said)
+
+    def process(self, pid, program, uid, domain):
+        at = self.at / "proc" / str(pid)
+        (at / "attr").mkdir(parents=True)
+        (at / "exe").symlink_to(program)
+        (at / "status").write_text(f"Name:\tx\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n")
+        (at / "attr" / "current").write_text(f"system_u:system_r:{domain}:s0\0")
+
+    def test_a_process_in_its_parents_domain_is_found(self):
+        """**Every process of ours is in its own domain, and an empty look is no
+        pass.** The model's program in the worker's domain is what a start
+        falls back to; the loop is the machine's own Python under the agent's
+        account. Perturbations: take any domain of ours for a program, or
+        leave an agent's other programs out."""
+        (self.at / "roots" / "a").mkdir(parents=True)
+        accounts = [types.SimpleNamespace(pw_name=n, pw_uid=u) for n, u in
+                    (("weaver-a", 901), ("weaver-a-state", 902), ("weaver-ab", 903), ("root", 0), ("weaver-admin", 904))]
+        good = [(10, "/opt/weaver/bin/worker", 901, "weaver_agent_t"), (11, "/opt/weaver/bin/weaver-spu", 901, "weaver_spu_t"),
+                (12, "/opt/weaver/bin/weaver-state (deleted)", 902, "weaver_state_t"),
+                (13, "/usr/bin/python3.15", 901, "weaver_loop_t"), (14, "/usr/bin/bash", 0, "unconfined_t"),
+                (15, "/opt/weaver/bin/weaver-admin-service", 904, "weaver_service_t"),
+                (16, "/opt/weaver-web/bin/admin-con", 905, "weaver_pairing_t"), (17, "/usr/bin/x", 903, "unconfined_t")]
+        with unittest.mock.patch.object(self.record.pwd, "getpwall", lambda: accounts):
+            (self.at / "proc").mkdir()
+            code, said = self.ask("check")
+            self.assertEqual(code, 2, said)
+            self.assertIn("no process of ours runs here", said)
+            code, said = self.ask("check", "a")
+            self.assertEqual(code, 2, said)
+            self.assertIn("the agent a is not loaded here", said)
+            for row in good:
+                self.process(*row)
+            code, said = self.ask("check", "a")
+            self.assertEqual(code, 0, said)
+            self.assertIn("6 processes looked at, 0 in the wrong domain. 0 names", said)
+            self.process(20, "/opt/weaver/bin/weaver-spu", 901, "weaver_agent_t")
+            self.process(21, "/usr/bin/python3.15", 901, "weaver_agent_t")
+            self.process(22, "/usr/bin/sudo", 0, "weaver_service_t")
+            code, said = self.ask("check")
+            self.assertEqual(code, 1, said)
+            wrong = [l.split()[1] for l in said.splitlines() if l.startswith("WRONG")]
+            self.assertEqual(wrong, ["20", "21", "22"], said)
+        self.assertEqual(self.rules(), [])
+
+    def test_a_wrong_label_is_found_and_not_changed(self):
+        """**`check` asks restorecon and lets it change nothing.**
+        Perturbation: drop `-n`, or the count of its lines."""
+        (self.at / "proc").mkdir()
+        self.process(10, "/opt/weaver/bin/weaver-admin-service", 904, "weaver_service_t")
+        (self.at / "wrong-labels").write_text("Would relabel /opt/weaver/bin/worker from a to b\n")
+        with unittest.mock.patch.object(self.record, "labelled_paths", lambda: ["/opt/weaver/bin"]):
+            code, said = self.ask("check")
+        self.assertEqual(code, 1, said)
+        self.assertIn("1 names in our folders with a wrong label", said)
+        self.assertIn("restorecon -R -n -v -- /opt/weaver/bin", self.calls.read_text())
+
+    def test_the_programs_are_those_the_module_labels(self):
+        """**The table of programs is weaver.fc's**, which a machine does not
+        carry, and every domain in it is the module's. Perturbation: drop a
+        program from the table."""
+        labelled = {p: t.removesuffix("_exec_t") + "_t" for p, t in SelinuxModuleTests.fc() if t.endswith("_exec_t")}
+        self.assertEqual({p: d[0] for p, d in self.record.PROGRAMS.items()}, labelled)
+        used = {d for ds in self.record.PROGRAMS.values() for d in ds} | set(self.record.BENEATH)
+        declared = set(re.findall(r"^permissive (\w+);", SelinuxModuleTests.te(), re.M))
+        self.assertEqual(declared - used, {"weaver_sudo_t"})
+        self.assertLessEqual(used, declared)
+
+
 class SelinuxModuleTests(unittest.TestCase):
     """**The agent's SELinux module** (`weaver-admin-Spec` section 12):
     deploy/selinux/, deploy/selinux.sh and the scripts that call it. No case
@@ -17199,27 +17517,56 @@ class SelinuxModuleTests(unittest.TestCase):
         first = lambda text: set(re.findall(r"^\| `(weaver_\w+_t)` \|", text, re.M))
         domains = first(section("### 12.1 The domains", "### 12.2 The types"))
         types = first(section("### 12.2 The types", "### 12.3 The starts"))
-        self.assertEqual((len(domains), len(types)), (12, 7), (domains, types))
+        self.assertEqual((len(domains), len(types)), (13, 8), (domains, types))
         te = self.te()
         declared = re.findall(r"^type (weaver_\w+);", te, re.M)
         self.assertEqual(len(declared), len(set(declared)))
         labelled = {t for _, t in self.fc()}
         programs = {t for t in labelled if t.endswith("_exec_t")}
         self.assertEqual(set(declared), domains | types | programs)
-        self.assertEqual(labelled - programs, types)
+        # What a card's driver writes is labelled as it is made, and has no path.
+        self.assertEqual(labelled - programs, types - {"weaver_cardcache_t"})
         self.assertEqual(sorted(re.findall(r"^permissive (\w+);", te, re.M)), sorted(domains))
         members = re.search(r'^MEMBERS="([^"]*)"', (DEPLOY / "bootstrap-stack.sh").read_text(), re.M).group(1)
         paths = [p for p, _ in self.fc()]
         for name in members.split() + ["busybox"]:
             self.assertIn(f"/opt/weaver/bin/{name}", paths)
 
+    def test_every_domain_has_systemds_role(self):
+        """**A domain with no role is refused at its start, permissive or not**:
+        each of ours is in `system_r`, by the macro for what systemd starts or
+        by a line of its own. Perturbation: drop sudo's `role` line."""
+        te = self.te()
+        held = set(re.findall(r"^init_daemon_domain\((\w+),", te, re.M))
+        for listed in re.findall(r"^role system_r types ([^;]+);", te, re.M):
+            held |= set(listed.strip("{ }").split())
+        self.assertEqual(held, set(re.findall(r"^permissive (\w+);", te, re.M)))
+
+    def test_the_service_reaches_admin_through_sudo_alone(self):
+        """**The service starts sudo in sudo's domain, and has no start of admin
+        nor of the account check** (`weaver-admin-Spec` section 12.3): it
+        listens to the connector, and what sudo needs is sudo's alone.
+        Perturbations: put the service among those that start admin, or give
+        the account check to the service."""
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        self.assertIn("domtrans_pattern(weaver_service_t, sudo_exec_t, weaver_sudo_t)", rules)
+        starts = [r for r in rules if "weaver_admin_exec_t, weaver_admin_t)" in r and "domtrans" in r]
+        self.assertEqual(starts, ["domtrans_pattern({ unconfined_t unconfined_service_t weaver_sudo_t }, "
+                                  "weaver_admin_exec_t, weaver_admin_t)"])
+        self.assertEqual([r for r in rules if "chk_passwd" in r or "chkpwd" in r or "shadow" in r],
+                         ["auth_domtrans_chk_passwd(weaver_sudo_t)"])
+        # What else names the service: its declaration, that start, and the read of an account's name.
+        self.assertEqual([r for r in rules if "weaver_service_t" in r],
+                         ["type weaver_service_t;", "init_daemon_domain(weaver_service_t, weaver_service_exec_t)",
+                          "init_nnp_daemon_domain(weaver_service_t)", "permissive weaver_service_t;",
+                          "domtrans_pattern(weaver_service_t, sudo_exec_t, weaver_sudo_t)",
+                          "auth_read_passwd_file(weaver_service_t)"])
+
     def test_the_labelled_paths_are_the_folders_the_module_names(self):
         """**What `restorecon` is run over is what weaver.fc labels**
         (`weaver-admin-Spec` section 12): every pattern lies under a path of
         SELINUX_PATHS, and every such path is matched by a pattern, but for
-        the models mount /mnt/weaver/models, labelled by its mount option
-        later, and the general `/run/weaver-.*`, which names no folder to
-        walk. The engine's libraries are listed though Fedora's own policy
+        the general `/run/weaver-.*`, which names no folder to walk. The engine's libraries are listed though Fedora's own policy
         labels them: on 2026-12-29 an install left them with the label of a
         temporary folder. Perturbations: drop /srv/weaver-state, or
         /opt/weaver/lib, from SELINUX_PATHS."""
@@ -17227,18 +17574,106 @@ class SelinuxModuleTests(unittest.TestCase):
         self.assertIn("/opt/weaver/lib", listed)
         listed.remove("/opt/weaver/lib")
         patterns = [p for p, _ in self.fc()]
-        apart = ("/mnt/weaver/models(/.*)?", "/run/weaver-.*")
-        for pattern in apart:
-            self.assertIn(pattern, patterns)
+        apart = "/run/weaver-.*"
+        self.assertIn(apart, patterns)
         for pattern in patterns:
-            if pattern in apart: continue
+            if pattern == apart: continue
             leading = pattern.replace("\\.", ".")
             self.assertTrue(any(leading == p or leading.startswith((p + "/", p + "(")) for p in listed),
                             f"weaver.fc's {pattern} is under no path of SELINUX_PATHS")
         for path in listed:
             self.assertTrue(any(re.fullmatch(p, path) or re.fullmatch(p, path + "/x")
-                                or p.replace("\\.", ".").startswith(path + "/") for p in patterns if p != apart[0]),
+                                or p.replace("\\.", ".").startswith(path + "/") for p in patterns),
                             f"{path} is labelled by no line of weaver.fc")
+
+    def test_every_start_that_the_code_names_has_its_rule(self):
+        """**Each start of `weaver-admin-Spec` section 12.3 has its rule in the
+        module, and the module lets nothing else start so**: every
+        `Domain::<child>` that a program's source names, from the domain that
+        program runs in, is one `weaver_start`, every `weaver_start` is a start
+        that the code names, and no rule beside them lets a program change its
+        domain. **The shell alone is entered another way** (#997): its child
+        changes its own domain, so the gate alone may do that, into that
+        domain alone, and no exec of the gate's changes one. Perturbations:
+        drop the runner's `weaver_start`, or add one that no program names;
+        give the gate's `weaver_start` of the shell back; let the gate, or
+        another program, change itself into a second domain."""
+        crates = DEPLOY.parent / "crates"
+        kinds = dict(re.findall(r'Domain::(\w+) => "(\w+)"', (crates / "weaver-types/src/domain.rs").read_text()))
+        named, changed = set(), set()
+        for crate, parent in (("weaver-admin", "weaver_admin_t"), ("weaver-coordinator", "weaver_agent_t"),
+                              ("weaver-gate", "weaver_gate_t"), ("weaver-runner", "weaver_runner_t"),
+                              ("weaver-state", "weaver_state_t"), ("weaver-spu", "weaver_spu_t")):
+            for source in (crates / crate / "src").rglob("*.rs"):
+                text = source.read_text()
+                # The runner has a `Domain` of its own, which is Landlock's.
+                if "tests" in source.name or "tests" in source.parts or "weaver_types::domain" not in text:
+                    continue
+                own = set(re.findall(r"\bchange_to\([\w:]*\bDomain::([A-Z]\w+)\)", text))
+                changed |= {(parent, kinds[k]) for k in own}
+                named |= {(parent, kinds[k]) for k in set(re.findall(r"\bDomain::([A-Z]\w+)", text)) - own}
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        started = {(m[1], m[2]) for r in rules if (m := re.match(r"weaver_start\((\w+), \w+, (\w+)\)$", r))}
+        self.assertEqual([r for r in rules if r.startswith("allow") and "transition" in r], [])
+        self.assertEqual(started, named)
+        self.assertGreaterEqual(len(named), 7, named)
+        self.assertEqual(changed, {("weaver_gate_t", "weaver_shell_t")})
+        self.assertEqual([r for r in rules if "dyntrans" in r or "setcurrent" in r],
+                         ["domain_dyntrans_type(weaver_gate_t)", "dyntrans_pattern(weaver_gate_t, weaver_shell_t)"])
+
+    def test_gate_con_may_not_change_a_files_owner(self):
+        """**The program that opens the network has no such right**
+        (`weaver-admin-Spec` section 12.3): admin gives the key to its group.
+        Perturbation: allow weaver_gatecon_t the capability chown."""
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        self.assertEqual([r for r in rules if "weaver_gatecon_t" in r],
+                         ["type weaver_gatecon_t;", "init_daemon_domain(weaver_gatecon_t, weaver_gatecon_exec_t)",
+                          "init_nnp_daemon_domain(weaver_gatecon_t)", "permissive weaver_gatecon_t;",
+                          "role system_r types { weaver_gatecon_t weaver_pairing_t };",
+                          "role unconfined_r types { weaver_gatecon_t weaver_pairing_t };",
+                          "weaver_start(weaver_admin_t, weaver_gatecon_exec_t, weaver_gatecon_t)"])
+
+    def test_a_cards_devices_are_labelled_and_never_allowed_without_one(self):
+        """**The three names that Fedora's rules lack get the label of a card's
+        device, and no rule of ours reaches a device with none**
+        (`weaver-admin-Spec` section 12.4). Perturbations: drop one name;
+        allow the model's program device_t."""
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        named = [m[1] for r in rules if (m := re.match(
+            r"type_transition \{ named_filetrans_domain kernel_t \} device_t:chr_file "
+            r'xserver_misc_device_t "([\w-]+)";$', r))]
+        self.assertEqual(named, ["nvidia-uvm-tools", "nvidia-cap1", "nvidia-cap2"])
+        self.assertEqual([r for r in rules if "device_t" in r and not r.startswith(("type_transition", "\ttype"))], [])
+
+    def test_the_models_program_has_no_right_on_the_home_folder(self):
+        """**A card's driver keeps its files in memory, under a type of their
+        own** (`weaver-admin-Spec` sections 6 and 12.2), so the model's
+        program needs the home folder for nothing. Perturbations: allow it
+        weaver_home_t; drop the rule that labels what it makes."""
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        self.assertEqual([r for r in rules if "weaver_home_t" in r],
+                         ["type weaver_home_t;", "files_type(weaver_home_t)"])
+        self.assertIn("fs_tmpfs_filetrans(weaver_spu_t, weaver_cardcache_t, { dir file })", rules)
+
+    def test_admin_may_read_every_process_of_the_agents_scope(self):
+        """**Admin may read the open files of each domain that stands in the
+        agent's scope** (`weaver-admin-Spec` section 12.3): what admin and the
+        worker start, and what those start, and nothing beside them, so it
+        finds the holder of the run lock once the domains block. Gate-con's
+        command ends before a run. Perturbation: drop `sys_ptrace`, or one
+        domain of the two lines."""
+        rules = [line for line in self.te().splitlines() if not line.startswith("#")]
+        self.assertIn("allow weaver_admin_t self:capability sys_ptrace;", rules)
+        read = [t for r in rules if (m := re.match(r"ps_process_pattern\(weaver_admin_t, \{ (.+) \}\)$", r))
+                for t in m[1].split()]
+        starts = {(m[1], m[2]) for r in rules if (m := re.match(r"weaver_start\((\w+), \w+, (\w+)\)$", r))}
+        # The gate's child enters the shell's domain by itself, before its exec.
+        starts |= {(m[1], m[2]) for r in rules if (m := re.match(r"dyntrans_pattern\((\w+), (\w+)\)$", r))}
+        stands, fresh = set(), {"weaver_admin_t"}
+        while fresh:
+            fresh = {child for parent, child in starts if parent in fresh} - stands
+            stands |= fresh
+        self.assertEqual(sorted(read), sorted(stands - {"weaver_gatecon_t"}))
 
     def test_a_load_runs_nothing_where_selinux_is_off_and_labels_what_stands_where_on(self):
         """**Off means no semodule and no restorecon; on means the module

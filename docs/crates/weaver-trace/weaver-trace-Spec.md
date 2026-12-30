@@ -1657,7 +1657,8 @@ started, with no second `load` and no `unload`. Under a held leave none is start
 the leave's own events follow. The same case stands turnless where the
 loop is found broken between two turns, and a fresh copy that did not start is the
 turnless `loop_not_started`, after which the run stands without a loop until a later
-message starts one. **`StopReason` gains `Held`**,
+message starts one. A loop that does not start at a load is the same fault, before the
+load's `refusal`. **`StopReason` gains `Held`**,
 on the loop contract's version 7 (`weaver-coordinator-loop-contract` section 2.5): a pass a
 hold ended without a release closes `Stopped { reason: held }`, and the `turn.path`
 `refused` before it names the cause. **Specified, not yet built:** no build closes a

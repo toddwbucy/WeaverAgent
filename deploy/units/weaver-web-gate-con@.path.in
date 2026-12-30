@@ -1,6 +1,6 @@
 # gate-con's start for one agent, the instance being the agent's name (Spec
-# 8.1 and 8.2). weaver-web-stage renders this file: each @NAME@ is a
-# parameter with no default, kept outside this repository.
+# 8.1 and 8.2, weaver-web-Spec's). deploy/connectors.sh fills this file in:
+# each @NAME@ is a parameter that it knows, and it refuses one that it does not.
 #
 # Admin starts no connector. gate-con's config is laid in the agent's own
 # folder of settings, its gate part, at the loop's install, by the root step

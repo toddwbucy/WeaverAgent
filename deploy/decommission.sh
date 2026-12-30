@@ -255,7 +255,7 @@ declare -A AGENTS=()
 for a in $ALLOWED; do AGENTS["$a"]=1; done
 # **The box's three accounts are not agents** (weaver-admin-Spec sections 2
 # and 4, the operator's rulings of 2026-11-10 and 2026-11-26): `weaver-gatecon`
-# runs WeaverWeb's gate-con and `weaver-admincon` its admin-con, one of each per
+# runs gate-con and `weaver-admincon` runs admin-con, one of each per
 # box, laid by create-agent.sh, and `weaver-admin` is the account the
 # administrative service runs as. They are listed apart, never read as agents,
 # and removed after every agent's accounts. `weaver-admin` would otherwise strip
@@ -265,8 +265,8 @@ is_box_account() {
 }
 box_account_role() {
   case "$1" in
-    weaver-gatecon) printf "the box's gate-con account, which WeaverWeb's gate-con runs under" ;;
-    weaver-admincon) printf "the box's admin-con account, which WeaverWeb's admin-con runs under" ;;
+    weaver-gatecon) printf "the box's gate-con account, which gate-con runs under" ;;
+    weaver-admincon) printf "the box's admin-con account, which admin-con runs under" ;;
     weaver-admin) printf "the box's weaver-admin account, which the administrative service runs under" ;;
   esac
 }
@@ -558,7 +558,7 @@ query_runs() {
   # **A process under any agent's account is a run**, whatever its root says:
   # a run whose root was removed or lost is found by its accounts, every
   # constituent running as one of them (Codex on #79). **A process under a box
-  # account is WeaverWeb's connector and not an agent's run**: it is said, and
+  # account is a connector and not an agent's run**: it is said, and
   # the purge removes that account last, where it fails while the connector
   # still runs.
   local u
@@ -2201,7 +2201,7 @@ getent passwd | awk -F: '$1 ~ /^weaver-/ {print "   account still present: "$1}'
 # shellcheck disable=SC2086
 systemctl list-units 'weaver-worker@*' 'weaver-web-gate-con@*' 'weaver-web-admin-con@*' $ADMIN_UNITS --all --no-legend 2>/dev/null | sed 's/^/   unit still present: /' || true
 # **The SELinux module stays loaded** (deploy/selinux.sh): a program of ours
-# that still runs, a connector of Weaver Web's among them, would be left with
+# that still runs, a connector among them, would be left with
 # no valid domain, which Fedora's own enforced policy then blocks. It blocks
 # nothing itself, and the next install loads its own over it.
 if selinux_module_stands; then

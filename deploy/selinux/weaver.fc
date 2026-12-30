@@ -14,7 +14,7 @@
 /opt/weaver/bin/busybox	--	gen_context(system_u:object_r:weaver_shell_exec_t,s0)
 /opt/weaver/bin/weaver-runner	--	gen_context(system_u:object_r:weaver_runner_exec_t,s0)
 
-# Weaver Web's two connectors.
+# The two connectors, gate-con and admin-con.
 /opt/weaver-web/bin/gate-con	--	gen_context(system_u:object_r:weaver_gatecon_exec_t,s0)
 /opt/weaver-web/bin/admin-con	--	gen_context(system_u:object_r:weaver_admincon_exec_t,s0)
 

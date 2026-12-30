@@ -164,6 +164,8 @@ case ,$opts, in *,prjquota,*)
     [ -e "${f%/uuid}/project" ] || exit 32 ;;
 esac
 printf '%s\t%s\t%s\n' "$dir" "$u" "$opts" >>"$WALK_WORLD/mounts"
+# A world's disk-owners are the owners that its disks' own top folders bring with the mount.
+[ ! -f "$WALK_WORLD/disk-owners" ] || grep -- "^$dir " "$WALK_WORLD/disk-owners" >>"$WALK_WORLD/owners"
 # A world's net-after-mount stands for a card whose address changes while the disks are set up.
 [ ! -f "$WALK_WORLD/net-after-mount" ] || mv -f "$WALK_WORLD/net-after-mount" "$WALK_WORLD/net"
 EOF
@@ -419,7 +421,7 @@ cat >"$B/systemctl" <<'SCEOF'
 # it, with colour escapes (tracing-subscriber 0.3.23). The world chooses, in its folder
 # link: outcome (admitted, the default; silent; late N, the admission written at the Nth
 # read of the run's lines), enable-refuses and start-refuses. A start reads what the unit
-# would: the template laid, and admin-con's config at the path %I names.
+# would: the template laid, and admin-con's config at the path %i names, the instance as written.
 import hashlib, os, sys
 w = os.environ["WALK_WORLD"]; r = os.environ.get("WALK_ROOT", "")
 args = sys.argv[1:]
@@ -471,15 +473,6 @@ if unit in ("weaver-admin.socket", "weaver-admin.service"):
 if not (unit.startswith("weaver-web-admin-con@") and unit.endswith(".service")) or unit == TEMPLATE:
     print("the stand-in systemctl knows only admin-con's instances, not %s" % unit, file=sys.stderr); sys.exit(2)
 inst = unit[len("weaver-web-admin-con@"):-len(".service")]
-def unescape(s):
-    # systemd's unescaping, as %I gives it: \xNN is that byte, and a - is a /
-    out, i = "", 0
-    while i < len(s):
-        if s.startswith("\\x", i):
-            out += chr(int(s[i + 2:i + 4], 16)); i += 4
-        else:
-            out += "/" if s[i] == "-" else s[i]; i += 1
-    return out
 def f(n):
     return os.path.join(units, unit + "." + n)
 def runs():
@@ -517,7 +510,7 @@ if verb in ("start", "restart"):
         sys.exit(0)
     inv = hashlib.sha256(("%s %d" % (unit, len(runs()) + 1)).encode()).hexdigest()[:32]
     open(f("runs"), "a").write(inv + "\n"); open(f("active"), "w").close()
-    cfg = "/etc/weaver-web/connectors/%s/admin/admin-con.toml" % unescape(inst)
+    cfg = "/etc/weaver-web/connectors/%s/admin/admin-con.toml" % inst
     lines = []
     # The config read as admin-con's AdminConConfig::load_unkeyed reads it (WeaverWeb
     # src/link/admin_con.rs and client.rs at e63ef31c): TOML that does not parse, a retired
@@ -553,7 +546,7 @@ if verb in ("start", "restart"):
     elif why is not None:
         lines.append(HEAD % ("31", "ERROR", "admin_con") + "Error: " + why)
     else:
-        agent = str(table.get("agent", unescape(inst)))
+        agent = str(table.get("agent", inst))
         sock = [str(table["admin_socket"])] if "admin_socket" in table else []
         if sock:
             lines.append(HEAD % ("32", "INFO", "admin_con") + "admin-con for %s, server weaver-web.example:7443: asking the service at %s" % (agent, sock[0]))
@@ -722,6 +715,13 @@ if [ -e "$WALK_WORLD/chown-fails-once" ]; then rm -f "$WALK_WORLD/chown-fails-on
 p=${@: -1}; [ ! -L "$p" ] || p=$(readlink -- "$p")
 printf '%s %s\n' "$p" "${1%%:*}" >>"$WALK_WORLD/owners"
 CHOWNEOF
+cat >"$B/restorecon" <<'LABELEOF'
+#!/bin/bash
+# stand-in restorecon -R -- PATH: logged. The world's restorecon-fails-once makes the next
+# call fail with the real one's words, and goes.
+echo "restorecon $*" >>"$WALK_WORLD/calls"
+if [ -e "$WALK_WORLD/restorecon-fails-once" ]; then rm -f "$WALK_WORLD/restorecon-fails-once"; echo "restorecon: Could not set context for ${@: -1}:  Operation not supported" >&2; exit 255; fi
+LABELEOF
 cat >"$B/ldd" <<'LDDEOF'
 #!/bin/bash
 # stand-in ldd FILE: the libraries the world's libs file names for FILE, one line
@@ -2236,6 +2236,34 @@ want "W5: the next run finishes the hand-over at the place mounted before" resum
 grep -qx "$S/w/w5r/root/mnt/weaver/models weaver-admincon" "$S/w/w5r/owners" && grep -qx 'models=/mnt/weaver/models' "$S/w/w5r/root/var/lib/weaver-setup/directories" \
     && [ "$(grep -c "^mount -- UUID=.* $S/w/w5r/root/mnt/weaver/models\$" "$S/w/w5r/calls")" = 1 ] \
     && ok "  and the disk is handed over and recorded, mounted once" || bad "the resumed hand-over: $(grep -c '^mount -- ' "$S/w/w5r/calls") mounts"
+# SELinux on: the models disk is labelled with its hand-over, and a label refused stops the
+# step, which the next run finishes. Every other world has SELinux off, and labels nothing.
+! grep -q '^restorecon' "$S/w/w5r/calls" && ok "  and with SELinux off nothing is labelled" || bad "W5: a label with SELinux off"
+world w5l; mkdir -p "$S/w/w5l/root/sys/fs/selinux"; echo 1 >"$S/w/w5l/root/sys/fs/selinux/enforce"; touch "$S/w/w5l/restorecon-fails-once"
+rc=$(rc_of walk root w5l refused-label-fails "SELinux is on, and the models disk cannot be labelled." < <(printf %s "${lay}"$'\n\n'))
+want "W5: a models disk that takes no label is refused" refused-label-fails 1 "$rc" \
+    '^Setup cannot label the models disk at /mnt/weaver/models for SELinux\.$' '^Its reason is in /var/lib/weaver-setup/places\.log\. Type weaver-setup to try again\.$'
+grep -q 'Operation not supported' "$S/w/w5l/root/var/lib/weaver-setup/places.log" && ok "  and places.log holds restorecon's own words" || bad "W5: places.log does not say why the label failed"
+rc=$(rc_of walk root w5l resumed-label "The walk run again: the models disk is labelled, and its step finished." < <(printf %s "$NETY"))
+want "W5: the next run labels it and goes on" resumed-label 1 "$rc" '^The models disk is mounted at /mnt/weaver/models\.$' "Type its address on the management network"
+[ "$(grep -c "^restorecon -R -- $S/w/w5l/root/mnt/weaver/models\$" "$S/w/w5l/calls")" = 2 ] && ! grep -q '^restorecon.*state' "$S/w/w5l/calls" \
+    && ok "  and the models disk alone is labelled, whole" || bad "W5: labelled: $(grep '^restorecon' "$S/w/w5l/calls" | tr '\n' '|')"
+# The same at a place that is recorded and handed over already, its disk unmounted since: the
+# folder under it is root's, and the disk brings its owner back with its mount. Setup makes it
+# root's until its label holds, so the next run does not take it as done with no label.
+echo "$S/w/w5l/root/mnt/weaver/models weaver-admincon" >"$S/w/w5l/disk-owners"
+grep -v "^$S/w/w5l/root/mnt/weaver/models " "$S/w/w5l/owners" >"$S/w/w5l/owners.new"; mv "$S/w/w5l/owners.new" "$S/w/w5l/owners"
+grep -v "^$S/w/w5l/root/mnt/weaver/models	" "$S/w/w5l/mounts" >"$S/w/w5l/mounts.new"; mv "$S/w/w5l/mounts.new" "$S/w/w5l/mounts"
+touch "$S/w/w5l/restorecon-fails-once"
+rc=$(rc_of walk root w5l refused-relabel-fails "The walk again: the recorded models disk is mounted again, and cannot be labelled." < <(printf %s "$NETY"$'\n'))
+want "W5: a recorded models place that takes no label is refused" refused-relabel-fails 1 "$rc" \
+    '^Setup cannot label the models disk at /mnt/weaver/models for SELinux\.$'
+rc=$(rc_of walk root w5l resumed-relabel "The walk run again: the recorded models place is labelled, and its step finished." < <(printf %s "$NETY"))
+want "W5: the next run labels the recorded place too" resumed-relabel 1 "$rc" '^The models disk is mounted at /mnt/weaver/models\.$' "Type its address on the management network"
+lacks "  and the disks are not said to be set up before" resumed-relabel 'The disks were set up before'
+[ "$(grep -c "^restorecon -R -- $S/w/w5l/root/mnt/weaver/models\$" "$S/w/w5l/calls")" = 4 ] \
+    && [ "$(tail -n 1 <<<"$(grep "^$S/w/w5l/root/mnt/weaver/models " "$S/w/w5l/owners")")" = "$S/w/w5l/root/mnt/weaver/models weaver-admincon" ] \
+    && ok "  and it is labelled again and handed over" || bad "W5: the recorded place's label: $(grep -c '^restorecon' "$S/w/w5l/calls") calls"
 # A models folder bound at a place recorded before, and the walk stopped before its
 # hand-over: the next run does not take the place as done, and finishes the hand-over there.
 world w5s; rm -rf "$S/w/w5s/disks/sdc"
@@ -2597,8 +2625,8 @@ want "W7: a config is not laid with no models disk's place on record" config-no-
 [ ! -e "$S/w/p13/root/etc/weaver-web/connectors/first/admin/admin-con.toml" ] && ok "  and no config is laid" || bad "a config laid with no models place"
 
 # ---------------------------------------------------------------- W7: the management link
-# admin-con's unit (the appliance's part I6) is WeaverWeb's, rendered from its template and
-# tested there. The walk's side: the config it lays where the unit's %I reads it.
+# admin-con's unit (the appliance's part I6) is rendered from deploy/units and tested in
+# deploy/test_plans.py. The walk's side: the config it lays where the unit reads it.
 grep -qxF 'CONNECTORS=$WEB/connectors' "$ROOT/walk/weaver-setup" && grep -qxF 'WEB=$R/etc/weaver-web' "$ROOT/walk/weaver-setup" \
     && ok "I6: the walk lays admin-con's config under /etc/weaver-web/connectors, where the unit reads it" \
     || bad "I6: the walk's config place for admin-con's unit"
@@ -2624,15 +2652,15 @@ grep -qx "journalctl -a -o cat --no-pager -n 200 _SYSTEMD_INVOCATION_ID=$inv" "$
 n1=$(grep -n "^The management link to Weaver Web is up" "$T/clean-pass.txt" | head -n 1 | cut -d: -f1); n2=$(grep -n '^The survey of this machine, /etc/weaver/survey.json, reached' "$T/clean-pass.txt" | cut -d: -f1)
 [ -n "$n1" ] && [ -n "$n2" ] && [ "$n1" -lt "$n2" ] && ok "  and the link is said up before the survey's line and the end" || bad "the order of the link's line"
 world lk1; echo my-agent >"$S/w/lk1/web/agent"
-rc=$(rc_of walk root lk1 link-escaped "The agent's name holds a -: its instance is named by systemd-escape." < <(printf %s "$DISKS$PAIR"))
+rc=$(rc_of walk root lk1 link-dashed "The agent's name holds a -: its instance is the name as written." < <(printf %s "$DISKS$PAIR"))
 # The pairing and the link take the name. The walk refuses it before the model step:
 # create-agent.sh takes no - in a name, so the walk ends there with 1.
-want "W7: an agent name with a - names its instance escaped, and the unit reads the config at the agent's folder" link-escaped 1 "$rc" \
+want "W7: an agent name with a - names its instance as written, and the unit reads the config at the agent's folder" link-dashed 1 "$rc" \
     '^The management link to Weaver Web is up: Weaver Web admitted it\.$' 'as the agent my-agent' \
     '^This machine is paired as the agent my-agent, a name create-agent\.sh does not take, so setup cannot set the agent up\.$'
-grep -qx 'systemctl enable --quiet -- weaver-web-admin-con@my\\x2dagent.service' "$S/w/lk1/calls" \
-    && grep -qx 'systemctl restart -- weaver-web-admin-con@my\\x2dagent.service' "$S/w/lk1/calls" && [ -f "$S/w/lk1/root/etc/weaver-web/connectors/my-agent/admin/admin-con.toml" ] \
-    && ok "  and the instance is weaver-web-admin-con@my\\x2dagent.service" || bad "the escaped instance: $(grep '^systemctl' "$S/w/lk1/calls")"
+grep -qx 'systemctl enable --quiet -- weaver-web-admin-con@my-agent.service' "$S/w/lk1/calls" \
+    && grep -qx 'systemctl restart -- weaver-web-admin-con@my-agent.service' "$S/w/lk1/calls" && [ -f "$S/w/lk1/root/etc/weaver-web/connectors/my-agent/admin/admin-con.toml" ] \
+    && ok "  and the instance is weaver-web-admin-con@my-agent.service" || bad "the instance: $(grep '^systemctl' "$S/w/lk1/calls")"
 world lk2; mkdir -p "$S/w/lk2/link"; echo "late 3" >"$S/w/lk2/link/outcome"
 rc=$(rc_of walk root lk2 link-late "Weaver Web admits the link at the third look." < <(printf %s "$DISKS$PAIR"))
 want "W7: an admission that comes later in the bound is waited for" link-late 0 "$rc" '^The management link to Weaver Web is up: Weaver Web admitted it\.$' '== Done =='

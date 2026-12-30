@@ -73,7 +73,7 @@ nothing else.
 | Retired Python SPU, where an older install left it | `<prefix>/python-spu/` | archive and purge only, Python retirement below |
 | The stack's own deploy copy, on a box installed from a carry set | `<prefix>/deploy/` (root 0755, files 0755 or 0644) | install-carry |
 | Accounts: the agent's `weaver-<name>` (home `<agent-directory>/<name>/home`, 2750, in the agent's folder, #578), the member's `weaver-<name>-state`, the runner's `weaver-<name>-runner` for an agent made with `--runner`, and the groups `weaver-<name>-admin` and `weaver-<name>-gate`; an agent laid by an earlier create-agent also has its own connector `weaver-<name>-admincon`, and one laid before the trace streamed to Weaver Web the relay's `weaver-<name>-relay` and the trace group `weaver-<name>-trace` | passwd | create-agent |
-| The box's three accounts, one per box: `weaver-gatecon` (WeaverWeb's gate-con, in each agent's gate group `weaver-<name>-gate`), `weaver-admin` (`weaver-admin-service`'s, in each agent's state and access groups, the rule's user, and the custodian of every agent's trace) and `weaver-admincon` (WeaverWeb's admin-con, in its own group alone), no home, nologin | passwd | create-agent, at the first run that finds each absent; decommission removes them after every agent's accounts |
+| The box's three accounts, one per box: `weaver-gatecon` (gate-con's, in each agent's gate group `weaver-<name>-gate`), `weaver-admin` (`weaver-admin-service`'s, in each agent's state and access groups, the rule's user, and the custodian of every agent's trace) and `weaver-admincon` (admin-con's, in its own group alone), no home, nologin | passwd | create-agent, at the first run that finds each absent; decommission removes them after every agent's accounts |
 | Territory `weaver-<name>/` (root:weaver-<name>-state 0710, passage for the state group alone) with `agent.toml` and `system-prompt.md` (root:weaver-<name>-admin 0640), `admin.log` and `worker.log` once admin has run a verb (root:weaver-<name>-admin 0640), `save-points/` (root:weaver-<name>-admin 0750, the published save points 0640 and the manifest root 0644), `state/` (member 0700), and, with `--runner`, `runner/` (the runner's 0700, its project the runner's uid with the inherit flag, on a drive that enforces project quotas); the whole agent but its trace, which streams to the weaver-admin service (`weaver-admin-operator-contract` section 8.5), on the operator's ruling of 2026-10-07 on #1 | the agent's folder `<agent-directory>/<name>/` (root:root 0755, beside the home, #578), the base the stack record's `agent-directory`, default `/var/lib/weaver-agent` | create-agent, admin for the logs and the save points |
 | Run directory: `run.lock` and `admin.lock` | `<coordination-root>/weaver.run/<name>/` (root 0755, on tmpfs under `/run`) | admin, at its first verb |
 
@@ -879,6 +879,43 @@ took, and the deployment tuple `verify-load.sh` printed: its live rows (the driv
 `libcuda`) and row 7 (the cards) are the hardware half, which the install tuple does not
 hold and nothing else records. Anything the scripts refused and what was done about it, since a refusal is the
 thing the next box will hit first.
+
+### A look at SELinux, for a trial
+
+`deploy/selinux-record.py` says whether each program runs in its own SELinux domain and
+what those domains would refuse (`weaver-admin-Spec` section 12.7). No install lays it.
+Copy it and `deploy/selinux.sh` into one folder on the machine.
+
+**First set auditd so that it survives a full disk.** Fedora's own setting suspends it
+for good. In `/etc/audit/auditd.conf`, with the spaces, since auditd does not start on a
+line without them:
+
+```text
+admin_space_left_action = rotate
+disk_full_action = rotate
+```
+
+auditd reads the file at its start or when it is told to. Tell it, and see that it took the
+file, which is a `DAEMON_CONFIG` record of this moment that ends in `res=success`:
+
+```bash
+sudo auditctl --signal reload
+sudo ausearch --input-logs -m DAEMON_CONFIG -ts recent
+```
+
+Then run the script there as root:
+
+```bash
+sudo python3 -I selinux-record.py check <agent>    # with the agent loaded
+sudo python3 -I selinux-record.py start
+# load, use and unload each agent, and run every verb once
+sudo python3 -I selinux-record.py stop <new folder>
+```
+
+`start` changes the machine: Fedora's rules that keep some refusals out of the record are
+off until `stop`, and a reboot does not turn them on again. After a reboot run `stop` all
+the same. A list that says `NOT WHOLE` is not used: the trial runs again. Nobody runs
+`semodule -B` meanwhile, which turns those rules on unseen.
 
 ## 6. The hypervisor, where it differs
 

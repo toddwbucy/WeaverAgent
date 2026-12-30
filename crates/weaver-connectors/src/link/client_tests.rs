@@ -5,7 +5,7 @@
 
 use super::client::{Backoff, Connect, Incoming, Link};
 pub(super) use super::fake_server::FakeServer;
-use super::frames::{FromClient, Plane, ToClient};
+use super::frames::{FromClient, Line, LineReader, Plane, ToClient};
 use super::gate_con::{self, GateConConfig};
 pub use super::gate_con_rig::*;
 use super::tests::SOON;
@@ -413,6 +413,130 @@ async fn a_server_of_another_authority_is_retried_at_the_cap() {
         _ = watched => {}
     }
     con.stop().await;
+}
+
+/// **A certificate that the server refuses in the handshake is replaced with
+/// no restart** (#989): the refusal comes in no frame, so the dial reads as
+/// lost, and the config at its path is read again before the next one.
+/// Perturbation: re-read after a refusal's frame alone.
+#[tokio::test]
+async fn a_certificate_refused_in_the_handshake_is_re_read() {
+    let server = FakeServer::start().await;
+    let good = server.link(Plane::Gate);
+    let mut stale = server.link(Plane::Gate);
+    let stray =
+        super::fake_server::FakeAuthority::new("weaver-web").mint_client("karl", Plane::Gate);
+    (stale.certificate, stale.key) = (stray.certificate_pem, stray.key_pem);
+    let (stop, shutdown) = tokio::sync::watch::channel(false);
+    let (status, _seen) = tokio::sync::watch::channel(super::client::LinkStatus::default());
+    let running = tokio::spawn(async move {
+        super::client::run(
+            Link::new(stale).unwrap(),
+            |config: &super::client::LinkConfig| {
+                let hello = FromClient::Hello {
+                    agent: config.agent.clone(),
+                    plane: Plane::Gate,
+                    tail: None,
+                    ceiling: None,
+                    door: None,
+                    no_transfer: None,
+                    uid: None,
+                    capabilities: None,
+                };
+                async move { Ok(hello) }
+            },
+            move || Some(good.clone()),
+            FAST,
+            shutdown,
+            &status,
+            None,
+            |conn| async move {
+                conn.close().await;
+                super::client::Ended::Shutdown
+            },
+        )
+        .await;
+    });
+    let acceptor = tokio_rustls::TlsAcceptor::from(server.tls.clone());
+    let (tcp, _) = server.listener.accept().await.unwrap();
+    assert!(acceptor.accept(tcp).await.is_err(), "the stray is refused");
+    let admitted = tokio::time::timeout(SOON, async {
+        loop {
+            let (tcp, _) = server.listener.accept().await.unwrap();
+            if acceptor.accept(tcp).await.is_ok() {
+                return;
+            }
+        }
+    });
+    admitted
+        .await
+        .expect("the config at its path was read again");
+    stop.send(true).unwrap();
+    tokio::time::timeout(SOON, running).await.unwrap().unwrap();
+}
+
+/// **A dial that the server refused in a frame reads the config again too,
+/// whatever the word** (`weaver-connectors-Spec` section 5, rule 1): after
+/// `malformed`, one of the words that ask for no re-install, the next dial
+/// says the config that stands at the path by then. Perturbation: read again
+/// after a lost dial alone.
+#[tokio::test]
+async fn a_dial_refused_in_a_frame_is_re_read() {
+    let server = FakeServer::start().await;
+    let held = server.link(Plane::Gate);
+    let mut fresh = held.clone();
+    fresh.agent = "karl-again".to_owned();
+    let (stop, shutdown) = tokio::sync::watch::channel(false);
+    let (status, _seen) = tokio::sync::watch::channel(super::client::LinkStatus::default());
+    let running = tokio::spawn(async move {
+        super::client::run(
+            Link::new(held).unwrap(),
+            |config: &super::client::LinkConfig| {
+                let hello = FromClient::Hello {
+                    agent: config.agent.clone(),
+                    plane: Plane::Gate,
+                    tail: None,
+                    ceiling: None,
+                    door: None,
+                    no_transfer: None,
+                    uid: None,
+                    capabilities: None,
+                };
+                async move { Ok(hello) }
+            },
+            move || Some(fresh.clone()),
+            FAST,
+            shutdown,
+            &status,
+            None,
+            |conn| async move {
+                conn.close().await;
+                super::client::Ended::Shutdown
+            },
+        )
+        .await;
+    });
+    let acceptor = tokio_rustls::TlsAcceptor::from(server.tls.clone());
+    let (tcp, _) = server.listener.accept().await.unwrap();
+    let (read, mut write) = tokio::io::split(acceptor.accept(tcp).await.unwrap());
+    let mut reader = LineReader::new(read);
+    assert!(matches!(reader.next().await, Line::Frame(_)), "the hello");
+    let mut refusal = serde_json::to_vec(&ToClient::Refusal {
+        reason: super::frames::Refusal::Malformed,
+    })
+    .unwrap();
+    refusal.push(b'\n');
+    write.write_all(&refusal).await.unwrap();
+    write.flush().await.unwrap();
+    let (hello, _reader, _write) = tokio::time::timeout(SOON, server.admit_hello(15))
+        .await
+        .expect("a second dial");
+    assert!(
+        matches!(&hello, FromClient::Hello { agent, .. } if agent == "karl-again"),
+        "{hello:?}"
+    );
+    stop.send(true).unwrap();
+    tokio::time::timeout(SOON, running).await.unwrap().unwrap();
 }
 
 /// **A stop finishes within the grace even when the server stopped taking

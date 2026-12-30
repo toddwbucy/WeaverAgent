@@ -1050,6 +1050,115 @@ fn the_clock_ends_a_command_that_left_its_session() {
     );
 }
 
+/// **A shell dies with its gate** (`weaver-gate-Spec` section 8, #997): a
+/// process of this suite's own stands for the gate, runs a command that does
+/// not end, and is killed hard. The shell is gone at once, with nobody left
+/// to kill `tools/`. What SELinux does to the signal at an exec is not in
+/// this test, which runs in no domain of ours. Perturbation: arm no signal in
+/// the child, and the shell still stands.
+#[test]
+#[ignore = "runs a shell: needs a delegated cgroup scope"]
+fn a_shell_dies_with_its_gate() {
+    const CASE: &str = "WEAVER_GATE_KILLED_WITH_A_SHELL";
+    let scratch = ScratchTools::new();
+    if std::env::var_os(CASE).is_some() {
+        let _ = execute_in_scratch(&scratch, r#"{"command":"while :; do :; done"}"#, 60_000);
+        return;
+    }
+    drop(scratch);
+    let mut gate = std::process::Command::new(std::env::current_exe().unwrap())
+        .args(["--exact", "tools::tests::a_shell_dies_with_its_gate"])
+        .args(["--ignored", "--test-threads=1"])
+        .env(CASE, "1")
+        .stdin(std::process::Stdio::null())
+        .stdout(std::process::Stdio::null())
+        .spawn()
+        .unwrap();
+    let children = format!("/proc/{0}/task", gate.id());
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(20);
+    // The one child of the process, once it is the shell and no fork of ours.
+    let shell = loop {
+        assert!(std::time::Instant::now() < until, "no shell was started");
+        let found = std::fs::read_dir(&children)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|task| std::fs::read_to_string(task.path().join("children")).ok())
+            .flat_map(|pids| {
+                pids.split_whitespace()
+                    .map(str::to_string)
+                    .collect::<Vec<_>>()
+            })
+            .find(|pid| {
+                std::fs::read_to_string(format!("/proc/{pid}/comm"))
+                    .is_ok_and(|name| name.trim() == "bash")
+            });
+        if let Some(pid) = found {
+            break pid;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    };
+    let stands = || {
+        std::fs::read_to_string(format!("/proc/{shell}/stat"))
+            .is_ok_and(|stat| !stat.rsplit(") ").next().unwrap_or("Z").starts_with('Z'))
+    };
+    let inside = std::fs::read_to_string(format!("/proc/{shell}/cgroup")).unwrap_or_default();
+    assert!(stands(), "the shell runs");
+    gate.kill().unwrap();
+    gate.wait().unwrap();
+    let until = std::time::Instant::now() + std::time::Duration::from_secs(2);
+    while stands() && std::time::Instant::now() < until {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+    }
+    let outlived = stands();
+    // The killed process left its scratch tools/ behind.
+    if let Some(left) = inside.trim().strip_prefix("0::") {
+        let left = std::path::PathBuf::from(format!("/sys/fs/cgroup{left}"));
+        assert!(left.file_name().is_some_and(|name| {
+            name.to_string_lossy()
+                .starts_with(&format!("weaver-gate-test-{}-", gate.id()))
+        }));
+        let _ = std::fs::write(left.join("cgroup.kill"), "1");
+        while std::fs::remove_dir(&left).is_err() && std::time::Instant::now() < until {
+            std::thread::sleep(std::time::Duration::from_millis(5));
+        }
+    }
+    assert!(!outlived, "the shell outlived its gate");
+}
+
+/// **A change of domain that is refused runs nothing** (#997): the child
+/// ends before its exec, once it has moved into `tools/`, and the group is
+/// empty again. Perturbation: go on after a change that failed.
+#[test]
+#[ignore = "runs a shell: needs a delegated cgroup scope"]
+fn a_change_of_domain_that_is_refused_runs_nothing() {
+    use std::os::unix::process::CommandExt as _;
+    let scratch = ScratchTools::new();
+    let folder = std::env::temp_dir().join(format!("weaver-gate-domain-{}", std::process::id()));
+    std::fs::create_dir_all(&folder).unwrap();
+    let ran = folder.join("ran");
+    for (own, starts) in [(true, true), (false, false)] {
+        std::fs::write(folder.join("current"), "u:r:weaver_gate_t:s0").unwrap();
+        let change = weaver_types::domain::change_in(&folder, weaver_types::domain::Domain::Shell);
+        if !own {
+            std::fs::remove_file(folder.join("current")).unwrap();
+        }
+        let _ = std::fs::remove_file(&ran);
+        let (tools, gate) = (scratch.tools.raw(), nix::unistd::getpid());
+        let mut command = std::process::Command::new("touch");
+        command.arg(&ran);
+        // SAFETY: as the production start.
+        unsafe {
+            command.pre_exec(move || super::cgroup::bind_self(tools, gate, change.as_ref()));
+        }
+        let ended = command.spawn().map(|mut child| child.wait());
+        assert_eq!(ended.is_ok(), starts, "{ended:?}");
+        assert_eq!(ran.exists(), starts);
+    }
+    assert!(scratch.tools.wait_empty(std::time::Duration::from_secs(2)));
+    std::fs::remove_dir_all(&folder).unwrap();
+}
+
 /// **The shell runs inside `tools/`** (`weaver-gate-Spec` section 8; 6.1,
 /// C4): the shell's own `/proc/self/cgroup` names the `tools/` it was
 /// handed. Perturbation: drop the move from `pre_exec`, and the shell names

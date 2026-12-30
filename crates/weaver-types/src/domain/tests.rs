@@ -104,6 +104,48 @@ fn a_refused_start_names_its_program_and_its_rule() {
     assert!(!ran);
 }
 
+/// **A child's own change writes the whole name into its own `current`**, with
+/// the parent's user, role and level, and names nothing for an exec. A parent
+/// in no domain of ours builds none. A change that is not taken says which two
+/// rules it needs. Perturbations: write the name for the exec; build one from
+/// any domain; name the rules of a start.
+#[test]
+fn a_childs_own_change_is_written_as_its_current_domain() {
+    let gate = "system_u:system_r:weaver_gate_t:s0-s0:c0.c1023\0";
+    let at = Attributes::of("change", Some(gate));
+    let change = change_in(&at.0, Domain::Shell).expect("a gate of ours");
+    std::fs::write(at.0.join("current"), "").unwrap();
+    change.take().unwrap();
+    assert_eq!(
+        std::fs::read_to_string(at.0.join("current")).unwrap(),
+        "system_u:system_r:weaver_shell_t:s0-s0:c0.c1023"
+    );
+    assert_eq!(at.named(), "");
+    std::fs::remove_file(at.0.join("current")).unwrap();
+    let error = change.take().unwrap_err();
+    assert_eq!(error.raw_os_error(), Some(2));
+    let error = io::Error::from_raw_os_error(13);
+    let said = change.refused(Path::new("/p/busybox"), error).to_string();
+    for part in [
+        "/p/busybox",
+        "allow weaver_gate_t self:process setcurrent",
+        "allow weaver_gate_t weaver_shell_t:process dyntransition",
+    ] {
+        assert!(said.contains(part), "{said}");
+    }
+    for (name, context) in [
+        ("change-off", None),
+        ("change-other", Some("unconfined\n")),
+        (
+            "change-user",
+            Some("unconfined_u:unconfined_r:unconfined_t:s0\0"),
+        ),
+    ] {
+        let at = Attributes::of(name, context);
+        assert!(change_in(&at.0, Domain::Shell).is_none(), "{name}");
+    }
+}
+
 /// **Every type named here is a domain of the module**, and the module lets a
 /// parent start it so. Perturbation: spell one type otherwise.
 #[test]
@@ -130,6 +172,7 @@ fn every_named_domain_is_the_modules() {
             module.lines().any(|line| {
                 line.starts_with("weaver_start(") && line.ends_with(&format!(" {name})"))
                     || line.starts_with("allow ") && line.contains(&format!(" {name}:process2 "))
+                    || line.starts_with("dyntrans_pattern(") && line.ends_with(&format!(" {name})"))
             }),
             "{name}"
         );
