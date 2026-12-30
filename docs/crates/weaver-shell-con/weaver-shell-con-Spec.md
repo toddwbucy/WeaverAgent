@@ -125,7 +125,7 @@ and its sha256 is the tree's identity, as a carry set's manifest is the set's
 entry of the tree, tab-separated, sorted by path in C order:
 
 ```text
-# weaver runner interpreter 1
+# weaver shell-con interpreter 1
 # python 3.10.22
 # lock <sha256 of the baseline's lock file, 64 lowercase hex>
 dir<TAB>-<TAB>0755<TAB><path>
@@ -232,7 +232,7 @@ outside the tree that the interpreter and the tree's extension modules load, one
 each, tab-separated, sorted by path:
 
 ```text
-# weaver runner closure 1
+# weaver shell-con closure 1
 exec<TAB><absolute path>
 read<TAB><absolute path>
 ```

@@ -3,7 +3,7 @@ use std::os::unix::fs::PermissionsExt;
 use super::*;
 use crate::scratch::Prefix;
 
-const HEAD: &str = "# weaver runner interpreter 1\n# python 3.10.22\n# lock 0000000000000000000000000000000000000000000000000000000000000000\n";
+const HEAD: &str = "# weaver shell-con interpreter 1\n# python 3.10.22\n# lock 0000000000000000000000000000000000000000000000000000000000000000\n";
 
 fn own() -> u32 {
     nix::unistd::getuid().as_raw()
@@ -53,7 +53,7 @@ fn a_manifest_parses_in_its_grammar() {
             "{rows:?}"
         );
     }
-    assert!(parse_manifest("# weaver runner interpreter 2\n").is_err());
+    assert!(parse_manifest("# weaver shell-con interpreter 2\n").is_err());
     assert!(parse_manifest(&HEAD.replace("3.10.22", "3.10.21")).is_err());
     assert!(parse_manifest(&HEAD.replace("# lock 0", "# lock ")).is_err());
     assert!(
@@ -65,17 +65,17 @@ fn a_manifest_parses_in_its_grammar() {
 #[test]
 fn a_closure_names_one_loader_and_its_libraries() {
     let text =
-        "# weaver runner closure 1\nexec\t/lib64/ld-linux-x86-64.so.2\nread\t/lib64/libc.so.6\n";
+        "# weaver shell-con closure 1\nexec\t/lib64/ld-linux-x86-64.so.2\nread\t/lib64/libc.so.6\n";
     let (loader, libraries) = parse_closure(text).unwrap();
     assert_eq!(loader, Path::new("/lib64/ld-linux-x86-64.so.2"));
     assert_eq!(libraries, [PathBuf::from("/lib64/libc.so.6")]);
     for bad in [
-        "# weaver runner closure 1\nread\t/lib64/libc.so.6\n",
-        "# weaver runner closure 1\nexec\t/a\nexec\t/b\n",
-        "# weaver runner closure 1\nexec\tlib/ld.so\n",
-        "# weaver runner closure 1\nexec\t/b\nread\t/a\n",
-        "# weaver runner closure 1\nload\t/a\n",
-        "# weaver runner closure 2\nexec\t/a\n",
+        "# weaver shell-con closure 1\nread\t/lib64/libc.so.6\n",
+        "# weaver shell-con closure 1\nexec\t/a\nexec\t/b\n",
+        "# weaver shell-con closure 1\nexec\tlib/ld.so\n",
+        "# weaver shell-con closure 1\nexec\t/b\nread\t/a\n",
+        "# weaver shell-con closure 1\nload\t/a\n",
+        "# weaver shell-con closure 2\nexec\t/a\n",
     ] {
         assert!(parse_closure(bad).is_err(), "{bad:?}");
     }
@@ -133,7 +133,7 @@ fn a_tree_out_of_its_shape_refuses() {
     let fresh = Prefix::new();
     fresh.write_lib(
         "weaver-shell-con-python.closure",
-        "# weaver runner closure 1\nexec\t/nonexistent-loader\n",
+        "# weaver shell-con closure 1\nexec\t/nonexistent-loader\n",
         0o644,
     );
     assert!(
@@ -144,7 +144,7 @@ fn a_tree_out_of_its_shape_refuses() {
     );
     fresh.write_lib(
         "weaver-shell-con-python.closure",
-        &format!("# weaver runner closure 1\nexec\t{}\n", lib.display()),
+        &format!("# weaver shell-con closure 1\nexec\t{}\n", lib.display()),
         0o644,
     );
     assert!(

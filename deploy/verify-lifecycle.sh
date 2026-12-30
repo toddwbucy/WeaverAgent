@@ -603,7 +603,7 @@ box_groups_outside() {
     esac
     if [ -n "$n" ] && [[ "$n" =~ ^[A-Za-z0-9_-]+$ ]]; then
       case "$n" in
-        *-state|*-trace|*-relay|*-admin|*-admincon|*-gate|gatecon|admincon|admin*|stack) ;;
+        *-state|*-trace|*-relay|*-admin|*-admincon|*-gate|*-shellcon|gatecon|admincon|admin*|stack) ;;
         *) continue ;;
       esac
     fi

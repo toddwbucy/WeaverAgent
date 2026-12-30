@@ -15686,7 +15686,7 @@ class ShellConTreeTests(unittest.TestCase):
                 rows.append(f"file\t{hashlib.sha256(value).hexdigest()}\t{mode:04o}\t{path}")
             else:
                 rows.append(f"link\t{value}\t-\t{path}")
-        text = "# weaver runner interpreter 1\n# python 3.10.22\n# lock " + self.LOCK + "\n"
+        text = "# weaver shell-con interpreter 1\n# python 3.10.22\n# lock " + self.LOCK + "\n"
         return (text + "".join(r + "\n" for r in rows)).encode()
 
     def tar(self, entries, extra=(), name="tree.tar"):
@@ -15817,7 +15817,7 @@ class ShellConTreeTests(unittest.TestCase):
         closure = (lib / "weaver-shell-con-python.closure").read_text()
         self.assertEqual(closure, self.rt.compute_closure(str(tree), str(tree)))
         self.assertIn(f"exec\t{os.path.realpath(self.interp)}\n", closure)
-        self.assertTrue(closure.startswith("# weaver runner closure 1\n"))
+        self.assertTrue(closure.startswith("# weaver shell-con closure 1\n"))
         self.assertEqual([line.split()[1] for line in self.said], ["1:", "2:", "3:", "4:", "5:", "6:", "7:"])
         # A second install of a changed tree swaps in.
         changed = self.entries(module=b"print('two')\n")

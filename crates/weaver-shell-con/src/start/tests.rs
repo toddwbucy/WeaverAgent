@@ -167,7 +167,7 @@ fn the_later_steps_refuse_with_their_words() {
     let closure = Scratch::delegated();
     closure.prefix.write_lib(
         "weaver-shell-con-python.manifest",
-        "# weaver runner interpreter 1\n",
+        "# weaver shell-con interpreter 1\n",
         0o644,
     );
     assert_eq!(word(&closure), "closure");

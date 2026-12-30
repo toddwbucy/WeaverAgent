@@ -81,9 +81,9 @@ import tempfile
 TREE = "weaver-shell-con-python"
 MANIFEST = "weaver-shell-con-python.manifest"
 CLOSURE = "weaver-shell-con-python.closure"
-HEAD = ("# weaver runner interpreter 1", "# python 3.10.22")
+HEAD = ("# weaver shell-con interpreter 1", "# python 3.10.22")
 LOCK = "# lock "
-CLOSURE_HEAD = "# weaver runner closure 1"
+CLOSURE_HEAD = "# weaver shell-con closure 1"
 INTERPRETER = "bin/python3.10"
 CACHE = "/etc/ld.so.cache"
 # The loader's default folders, after its cache, in its own order: the 64-bit

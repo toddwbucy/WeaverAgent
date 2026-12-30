@@ -27,14 +27,14 @@
 #  7. The territory.
 #  8. The agent's /tmp entries, chosen by owner among its accounts, never by name alone.
 #  9. The home's quota limit, where the drive keeps project quotas and the agent's
-#     folder carries the agent's uid as its project, and the runner's project limits,
-#     which admin's load sets on the runner account's uid, where the drive keeps
+#     folder carries the agent's uid as its project, and shell-con's project limits,
+#     which admin's load sets on its account's uid, where the drive keeps
 #     project quotas and that account stands.
-# 10. The accounts: weaver-NAME with its home, weaver-NAME-state, and weaver-NAME-runner
-#     and weaver-NAME-relay where each stands (the runner's only by create-agent.sh's
-#     --runner, the operator's approval of 2026-12-22).
+# 10. The accounts: weaver-NAME with its home, weaver-NAME-state, and weaver-NAME-shellcon
+#     and weaver-NAME-relay where each stands (shell-con's only by create-agent.sh's
+#     --shell-con, the operator's approval of 2026-12-22).
 # 11. The groups: weaver-NAME, -state, -admin and -gate, which the gate connector joins
-#     as a supplementary member, so groupdel takes it, and -runner and -trace where each
+#     as a supplementary member, so groupdel takes it, and -shellcon and -trace where each
 #     stands.
 #     The relay account and the trace group stand only for an agent laid before the
 #     trace streamed to Weaver Web; each is removed by name where it stands and skipped
@@ -76,8 +76,8 @@ STACK=${WEAVER_STACK_RECORD:-/etc/weaver/stack}
 OWN=/etc/weaver/$NAME
 SUDO_RULE=/etc/sudoers.d/weaver-$NAME
 # The -relay account and the -trace group are an earlier agent's, removed where they stand.
-ACCOUNTS=("weaver-$NAME" "weaver-$NAME-state" "weaver-$NAME-runner" "weaver-$NAME-relay")
-GROUPS_OF=("weaver-$NAME" "weaver-$NAME-state" "weaver-$NAME-runner" "weaver-$NAME-trace" "weaver-$NAME-admin" "weaver-$NAME-gate")
+ACCOUNTS=("weaver-$NAME" "weaver-$NAME-state" "weaver-$NAME-shellcon" "weaver-$NAME-relay")
+GROUPS_OF=("weaver-$NAME" "weaver-$NAME-state" "weaver-$NAME-shellcon" "weaver-$NAME-trace" "weaver-$NAME-admin" "weaver-$NAME-gate")
 
 STEP=0
 step() { STEP=$((STEP + 1)); printf '\n== step %d: %s\n' "$STEP" "$*"; }
@@ -150,30 +150,30 @@ if home=$(getent passwd "weaver-$NAME" 2>/dev/null | cut -d: -f6) && [ -n "$home
     [ "$home" = "$HOME_DIR" ] \
         || die "weaver-$NAME's home is $home, not the agent's own $HOME_DIR: userdel -r would remove it, so take this agent down by hand"
 fi
-# **weaver-NAME-runner goes only where it is this agent's runner** (review of #882): an
-# older agent named NAME-runner, laid before the name rule refused the suffix, owns an
-# account of the same name. A runner's account is laid with a no-login shell, its own
+# **weaver-NAME-shellcon goes only where it is this agent's shell-con** (review of #882): an
+# older agent named NAME-shellcon, laid before the name rule refused the suffix, owns an
+# account of the same name. shell-con's account is laid with a no-login shell, its own
 # group as its primary group and no home; an agent's has the same shell and group and
-# its home in its folder under the agent directory. So a runner account whose shell
+# its home in its folder under the agent directory. So shell-con's account whose shell
 # admits a login, whose primary group is not its own, or whose home lies under the
 # agent directory refuses before anything is touched, and so does an admin root named
-# NAME-runner.
-if runner_line=$(getent passwd "weaver-$NAME-runner" 2>/dev/null) && [ -n "$runner_line" ]; then
-    IFS=: read -r _ _ _ runner_gid _ runner_home runner_shell <<<"$runner_line"
-    runner_group=$(getent group "weaver-$NAME-runner" 2>/dev/null | cut -d: -f3)
-    case $runner_shell in
+# NAME-shellcon.
+if shell_con_line=$(getent passwd "weaver-$NAME-shellcon" 2>/dev/null) && [ -n "$shell_con_line" ]; then
+    IFS=: read -r _ _ _ shell_con_gid _ shell_con_home shell_con_shell <<<"$shell_con_line"
+    shell_con_group=$(getent group "weaver-$NAME-shellcon" 2>/dev/null | cut -d: -f3)
+    case $shell_con_shell in
         /usr/sbin/nologin|/sbin/nologin|/usr/bin/false|/bin/false) ;;
-        *) die "weaver-$NAME-runner has the login shell $runner_shell, not a runner's: it may be another agent's account, so take it down by hand" ;;
+        *) die "weaver-$NAME-shellcon has the login shell $shell_con_shell, not shell-con's: it may be another agent's account, so take it down by hand" ;;
     esac
-    [ -n "$runner_group" ] && [ "$runner_gid" = "$runner_group" ] \
-        || die "weaver-$NAME-runner's primary group (gid $runner_gid) is not its own group weaver-$NAME-runner, not a runner's: take it down by hand"
+    [ -n "$shell_con_group" ] && [ "$shell_con_gid" = "$shell_con_group" ] \
+        || die "weaver-$NAME-shellcon's primary group (gid $shell_con_gid) is not its own group weaver-$NAME-shellcon, not shell-con's: take it down by hand"
     case $AGENT_DIR in
-        /*) case $runner_home in
-                "$AGENT_DIR"/*) die "weaver-$NAME-runner's home $runner_home lies under the agent directory, the shape of an agent's account (an agent named $NAME-runner), not a runner's: take it down by hand" ;;
+        /*) case $shell_con_home in
+                "$AGENT_DIR"/*) die "weaver-$NAME-shellcon's home $shell_con_home lies under the agent directory, the shape of an agent's account (an agent named $NAME-shellcon), not shell-con's: take it down by hand" ;;
             esac ;;
     esac
-    [ ! -e "$BASE/$NAME-runner" ] \
-        || die "the admin root $BASE/$NAME-runner stands, so weaver-$NAME-runner is the account of an agent named $NAME-runner, not $NAME's runner: take that agent down first"
+    [ ! -e "$BASE/$NAME-shellcon" ] \
+        || die "the admin root $BASE/$NAME-shellcon stands, so weaver-$NAME-shellcon is the account of an agent named $NAME-shellcon, not $NAME's shell-con: take that agent down first"
 fi
 # **No other agent's territory lies inside a folder this take-down removes**, as
 # decommission.sh refuses a target that spans a base: every other root under the admin
@@ -286,16 +286,16 @@ if [ "$APPLY" = 1 ] && [ -d "$FOLDER" ]; then
         printf '   no project quota on %s, or no account: no cap stands\n' "$mount_point"
     fi
 fi
-# The runner's project is its account's uid, on the agent folder's drive, which admin's
-# load set limits on; both are root's facts, so nothing is read off the runner's folder.
-printf '   where the drive keeps prjquota and weaver-%s-runner stands: setquota -P <its uid> 0 0 0 0 <mount point>\n' "$NAME"
+# shell-con's project is its account's uid, on the agent folder's drive, which admin's
+# load set limits on; both are root's facts, so nothing is read off shell-con's folder.
+printf '   where the drive keeps prjquota and weaver-%s-shellcon stands: setquota -P <its uid> 0 0 0 0 <mount point>\n' "$NAME"
 if [ "$APPLY" = 1 ] && [ -d "$FOLDER" ]; then
-    runner_uid=$(getent passwd "weaver-$NAME-runner" | cut -d: -f3)
-    if [ -n "$runner_uid" ] && [[ ",$options," == *,prjquota,* ]]; then
-        shown setquota -P "$runner_uid" 0 0 0 0 "$mount_point"
-        setquota -P "$runner_uid" 0 0 0 0 "$mount_point" || stop "setquota"
+    shell_con_uid=$(getent passwd "weaver-$NAME-shellcon" | cut -d: -f3)
+    if [ -n "$shell_con_uid" ] && [[ ",$options," == *,prjquota,* ]]; then
+        shown setquota -P "$shell_con_uid" 0 0 0 0 "$mount_point"
+        setquota -P "$shell_con_uid" 0 0 0 0 "$mount_point" || stop "setquota"
     else
-        printf '   no project quota on %s, or no runner account: no runner limit stands\n' "$mount_point"
+        printf '   no project quota on %s, or no shell-con account: no shell-con limit stands\n' "$mount_point"
     fi
 fi
 

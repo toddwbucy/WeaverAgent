@@ -15,9 +15,9 @@ use sha2::{Digest, Sha256};
 use crate::confine::open_judged;
 
 /// The manifest's three header lines, the third's value aside.
-const MANIFEST_HEAD: [&str; 2] = ["# weaver runner interpreter 1", "# python 3.10.22"];
+const MANIFEST_HEAD: [&str; 2] = ["# weaver shell-con interpreter 1", "# python 3.10.22"];
 const LOCK_PREFIX: &str = "# lock ";
-const CLOSURE_HEAD: &str = "# weaver runner closure 1";
+const CLOSURE_HEAD: &str = "# weaver shell-con closure 1";
 /// A bound on what a start reads of either file: the baseline's tree is
 /// 42,865 entries, under 8 MiB of rows.
 const READ_BOUND: u64 = 64 << 20;

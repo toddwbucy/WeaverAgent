@@ -138,7 +138,7 @@ impl Prefix {
         }
         let digest = sha256_hex(&std::fs::read(&interpreter).unwrap());
         let manifest = format!(
-            "# weaver runner interpreter 1\n# python 3.10.22\n# lock {}\ndir\t-\t0755\tbin\nfile\t{digest}\t{mode:04o}\tbin/python3.10\n",
+            "# weaver shell-con interpreter 1\n# python 3.10.22\n# lock {}\ndir\t-\t0755\tbin\nfile\t{digest}\t{mode:04o}\tbin/python3.10\n",
             "0".repeat(64)
         );
         let prefix = Prefix { folder };
@@ -177,7 +177,7 @@ pub(crate) fn closure_text() -> String {
         .collect();
     rows.push((machine.loader.display().to_string(), "exec"));
     rows.sort();
-    let mut text = String::from("# weaver runner closure 1\n");
+    let mut text = String::from("# weaver shell-con closure 1\n");
     for (path, kind) in rows {
         text.push_str(&format!("{kind}\t{path}\n"));
     }
