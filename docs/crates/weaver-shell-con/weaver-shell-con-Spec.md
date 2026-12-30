@@ -1,11 +1,11 @@
-# weaver-runner - Spec
+# weaver-shell-con - Spec
 
 **Status:** MERGED. In `main` and the source of truth.
 
 **Date filed:** 2026-12-19
-**Document ID:** `weaver-runner-Spec`
-**Parent:** `weaver-runner-PRD`
-**Seam:** `weaver-gate-runner-contract`
+**Document ID:** `weaver-shell-con-Spec`
+**Parent:** `weaver-shell-con-PRD`
+**Seam:** `weaver-gate-shell-con-contract`
 **Editorial:** Per the Working Rules.
 **Landing PR:** #858
 
@@ -13,12 +13,12 @@
 
 ## 0. What this document is
 
-The representation and enforcement decisions for `weaver-runner`, read beside its
-charter and `weaver-gate-runner-contract`. **The contract is the authority on every
+The representation and enforcement decisions for `weaver-shell-con`, read beside its
+charter and `weaver-gate-shell-con-contract`. **The contract is the authority on every
 fact of the seam**: the channel, the requests and answers, the bounds, the folder, the
 failures, the account, the layers and the state table. This document cites it by
 section, and says what the contract leaves to the crate: the crate's shape, the
-argument vector's parse, the interpreter's tree and how the runner finds it, the start
+argument vector's parse, the interpreter's tree and how shell-con finds it, the start
 checks and their words, the serve loop, how each request is carried out, and the
 instruments. Where the two seem to differ, the contract holds and this document is
 wrong.
@@ -28,14 +28,14 @@ its requests, its folder and its programs, part by part.
 
 ## 1. The crate
 
-**One library and one binary, `weaver-runner`.** The library holds every module and
+**One library and one binary, `weaver-shell-con`.** The library holds every module and
 the binary's `main` only parses the vector and calls it, so the integration tests drive
 the same code the binary runs. Tests live in `src/<module>/tests.rs` and under
 `tests/`, never inline. **The instruments live in `src/<module>/tests.rs`**: the
 `cfg(test)` `Layout` constructor of section 9 is reachable from the crate's own unit
 tests alone, so `tests/` holds only what drives the built binary or reads the manifest.
 
-**No `weaver-*` dependency** (`weaver-runner-PRD` section 3). The normal dependencies
+**No `weaver-*` dependency** (`weaver-shell-con-PRD` section 3). The normal dependencies
 are exactly three, each already in the workspace's lock:
 
 - `serde_json`, for the request and answer lines;
@@ -60,18 +60,18 @@ made by number. `openat2`, for `write_file`'s resolution beneath the folder (sec
 **The confinement mechanism is a copy** of the gate's (`crates/weaver-gate/src/tools/
 confine.rs`): the Landlock structures and the three calls, the ABI query, `allow`,
 `open_judged` and `add_rule`, copied as written, as the loop launcher's copy is. The
-filter and the rules are the runner's own. The three copies are #865, accepted on
+filter and the rules are shell-con's own. The three copies are #865, accepted on
 2026-12-19 until the repository's layout is rethought; a fix to the mechanism in one
 copy is checked against the other two in the same act.
 
 **The architecture is x86-64's alone.** The filter names x86-64's architecture word and
 refuses every other (contract section 8.3), so a build for another architecture fails
-at compile time rather than offering a runner whose every call its filter ends.
+at compile time rather than offering a shell-con whose every call its filter ends.
 
 ## 2. The argument vector
 
 Admin's start step renders the vector from the validated declaration and the root's
-installed values (`weaver-admin-Spec` section 6, item 3). The runner parses it whole
+installed values (`weaver-admin-Spec` section 6, item 3). shell-con parses it whole
 before anything else, and any fault writes the word `vector` in place of `ready` and
 exits 2 (section 4):
 
@@ -85,8 +85,8 @@ exits 2 (section 4):
 | `--open-files` | `RLIMIT_NOFILE` | 64 to 65536 |
 | `--file-size-bytes` | `RLIMIT_FSIZE` | 1048576 to 17179869184 |
 | `--capture-bytes` | the capture bound | 65536 to 16777216 |
-| `--interpreter` | the pinned interpreter's file | exactly `<prefix>/lib/weaver-runner-python/bin/python3.10` (section 3) |
-| `--agent-uid` | the uid the runner admits | a decimal uid other than 0 and the runner's own |
+| `--interpreter` | the pinned interpreter's file | exactly `<prefix>/lib/weaver-shell-con-python/bin/python3.10` (section 3) |
+| `--agent-uid` | the uid shell-con admits | a decimal uid other than 0 and shell-con's own |
 
 Each flag appears exactly once, as `--flag value` in two arguments. Every value but
 `--interpreter`'s, which is the one path the table names, is decimal ASCII with no sign,
@@ -98,16 +98,16 @@ thirds of the file bound, whichever is larger, and 64 KiB (contract section 4).
 
 ## 3. The interpreter's tree
 
-**The tree is `<prefix>/lib/weaver-runner-python/`**,
-`/opt/weaver/lib/weaver-runner-python/` under the stack's default prefix, and the
-interpreter is its `bin/python3.10`, the root's `runner-interpreter`
+**The tree is `<prefix>/lib/weaver-shell-con-python/`**,
+`/opt/weaver/lib/weaver-shell-con-python/` under the stack's default prefix, and the
+interpreter is its `bin/python3.10`, the root's `python-interpreter`
 (`weaver-admin-Spec` section 9). **The tree's path is fixed, never derived from the
-key.** `<prefix>` is the runner's own: its binary is `<prefix>/bin/weaver-runner`, read
+key.** `<prefix>` is shell-con's own: its binary is `<prefix>/bin/weaver-shell-con`, read
 from `/proc/self/exe` at step 1 of section 4. An `--interpreter` other than
-`<prefix>/lib/weaver-runner-python/bin/python3.10` exactly refuses `vector`, so a
+`<prefix>/lib/weaver-shell-con-python/bin/python3.10` exactly refuses `vector`, so a
 misset key such as `/usr/bin/python3.10` never makes a library root the tree. A binary
 replaced after its exec reads as its path with ` (deleted)` appended, which fails the
-`/bin/weaver-runner` suffix and refuses `vector` too. `/proc/self/exe` is the kernel's
+`/bin/weaver-shell-con` suffix and refuses `vector` too. `/proc/self/exe` is the kernel's
 canonical path, so admin compares the two keys' canonical paths, not their spellings
 (`weaver-admin-Spec` section 9). The tree
 is root's, every directory `0755`, every file `0755` or `0644`, nothing group- or
@@ -116,10 +116,10 @@ other-writable.
 **It is built once, off the run box, and carried** (the planning seat's answer of
 2026-12-19): WeaverTrain builds CPython 3.10.22 with the baseline's lock and its five
 source packages (contract section 9) for the tree's path, and hands it as a tar file
-and a manifest. Nothing is downloaded or built on the run box. The runner act's R3.8
+and a manifest. Nothing is downloaded or built on the run box. The shell-con act's R3.8
 is the install that lays a carried tree and judges it against its manifest.
 
-**The manifest** is `<prefix>/lib/weaver-runner-python.manifest`, beside the tree,
+**The manifest** is `<prefix>/lib/weaver-shell-con-python.manifest`, beside the tree,
 and its sha256 is the tree's identity, as a carry set's manifest is the set's
 (`deploy/carry_set.py`). It is ASCII text, three header lines and then one row per
 entry of the tree, tab-separated, sorted by path in C order:
@@ -146,7 +146,7 @@ the tar file before it extracts a byte**, since a carried tar file could write o
 the tree, or change a file outside it through a hard link. **The tar file is read once,
 from one copy, by one parser**, so a file changed between the check and the extraction,
 or two tools reading a long name two ways, cannot split what is checked from what is
-laid. The install is `deploy/runner_tree.py install PREFIX TAR TAR_SHA256 MANIFEST
+laid. The install is `deploy/shell_con_tree.py install PREFIX TAR TAR_SHA256 MANIFEST
 MANIFEST_SHA256`, which refuses unless it runs as root. `TAR_SHA256` and
 `MANIFEST_SHA256` are the two sha256s the carry names for the tar file and the
 manifest, and the second is the tree's identity. Each refusal exits 1 with one
@@ -183,7 +183,7 @@ order, as root:
    computed from the staged tree.
 6. **The staged tree reaches the drive, and is put in place.** `syncfs` on the
    staging folder's filesystem comes first, so a power cut after the renames never
-   leaves a placed tree of lost or empty files, which the runner, judging the tree's
+   leaves a placed tree of lost or empty files, which shell-con, judging the tree's
    shape alone, would start. With no tree standing, `renameat` moves it to the tree's
    path. With one standing, `renameat2` with `RENAME_EXCHANGE` swaps the two in one
    step, since a rename onto a standing folder fails, and the old tree is then in the
@@ -207,7 +207,7 @@ order, as root:
    refuses, naming it.
 
 The install runs in the stack's install window, with every agent unloaded, so no
-runner starts between steps 6 and 7. No stack script calls it yet: the call lands
+shell-con starts between steps 6 and 7. No stack script calls it yet: the call lands
 with the carry set that holds the tree, and until then the operator runs it from a
 root shell in that window. A refusal at any step removes the staging folder, which is
 made new under a name of its own, and the temporaries, and leaves any standing tree,
@@ -218,15 +218,15 @@ manifest and closure, with the kept copy of each that was replaced. A staging fo
 or temporary the clean-up cannot remove is named after the outcome, never in its
 place.
 
-**The runner checks the tree's shape at each start, not its bytes** (section 4, step 7):
+**shell-con checks the tree's shape at each start, not its bytes** (section 4, step 7):
 it reads the manifest whole and takes its sha256, checks the tree's root, which has no
 row, as a directory, root's, `0755`, and checks `bin` and `bin/python3.10` against their
 rows, each by type, owner root and mode. The sha256 of every file is the install's to
-check, not each start's. The manifest's sha256 is written in `runner.log`'s start line,
+check, not each start's. The manifest's sha256 is written in `shell-con.log`'s start line,
 and the grant carries it with the raise (`weaver-types-Spec` section 2), so the record
 names the tree every call of the run ran on.
 
-**The closure file** is `<prefix>/lib/weaver-runner-python.closure`, written by the
+**The closure file** is `<prefix>/lib/weaver-shell-con-python.closure`, written by the
 install on the run box, since it names the run box's own files. It lists every file
 outside the tree that the interpreter and the tree's extension modules load, one row
 each, tab-separated, sorted by path:
@@ -334,7 +334,7 @@ read<TAB><absolute path>
 - Exactly one `exec` row, the ELF loader the interpreter names (`PT_INTERP`).
 - One `read` row per shared library outside the tree, each a regular file named by its
   canonical path, never a directory and never a library root (contract section 8.3).
-- Root's, `0644`. The runner reads it before its domain (section 4) and grants each row
+- Root's, `0644`. shell-con reads it before its domain (section 4) and grants each row
   file by file, and the acceptance test of contract section 9 is the proof the closure
   is whole: a library left out fails its import.
 - **A library loaded later by `dlopen`**, named by no `DT_NEEDED`, is not in the
@@ -345,7 +345,7 @@ read<TAB><absolute path>
 ## 4. The start
 
 In this order, each before the next, and none after the first `ready`. A failure writes
-its word in place of `ready` on standard output, one line, a line to `runner.log`
+its word in place of `ready` on standard output, one line, a line to `shell-con.log`
 naming the step and the system's error, and exits 2. Admin reads the word and refuses
 the load (`weaver-admin-Spec` section 6, item 4).
 
@@ -355,41 +355,41 @@ the load (`weaver-admin-Spec` section 6, item 4).
 | 2 | the Landlock ABI, by `landlock_create_ruleset` with the version flag, is 9 or later | `landlock_abi` |
 | 3 | `/proc/self/status`: `CapInh`, `CapPrm`, `CapEff`, `CapBnd` and `CapAmb` are each zero | `capabilities` |
 | 4 | `PR_GET_SECUREBITS` reads `SECBIT_NOROOT`, `SECBIT_NO_CAP_AMBIENT_RAISE` and the three locks set, and `SECBIT_KEEP_CAPS` clear | `secure_bits` |
-| 5 | `/proc/self/cgroup`'s unified line names a path ending `/runner/serve`; the parent `runner/` and its `request/` open `O_DIRECTORY` beneath `/sys/fs/cgroup`, each judged `cgroup2` by `fstatfs`; `request/cgroup.events` reads `populated 0` | `cgroup` |
+| 5 | `/proc/self/cgroup`'s unified line names a path ending `/shell-con/serve`; the parent `shell-con/` and its `request/` open `O_DIRECTORY` beneath `/sys/fs/cgroup`, each judged `cgroup2` by `fstatfs`; `request/cgroup.events` reads `populated 0` | `cgroup` |
 | 6 | `/proc/self/oom_score_adj` takes `1000` | `oom_score` |
 | 7 | the manifest reads whole; the tree's root is a directory, root's, `0755`, and `bin` and `bin/python3.10` match their rows (section 3); the closure file and every row of it open with no link followed at the last component, each judged as section 3 says | `closure` |
 | 8 | `/run/work`, `/tmp`, `/dev/shm`, `/run/serve`, `/dev/null` and `/dev/urandom` open, each the kind it must be | `folder` |
-| 9 | the runner's own domain (contract section 8.2), its rules built from the descriptors steps 5, 7 and 8 opened, restricts the runner | `domain` |
-| 10 | a `runner.sock` that stands as a socket from an earlier load is removed, and one that stands as another kind of file refuses; `/run/serve/runner.sock` binds, is made `0660` by `fchmodat` beneath the folder's descriptor, and takes the agent's group by the directory's set-group-id bit; then `listen`. A connect before the `listen` is refused, so nothing meets the socket at the bind's mode, and the umask, which is the whole process's, is not changed | `bind` |
+| 9 | shell-con's own domain (contract section 8.2), its rules built from the descriptors steps 5, 7 and 8 opened, restricts shell-con | `domain` |
+| 10 | a `shell-con.sock` that stands as a socket from an earlier load is removed, and one that stands as another kind of file refuses; `/run/serve/shell-con.sock` binds, is made `0660` by `fchmodat` beneath the folder's descriptor, and takes the agent's group by the directory's set-group-id bit; then `listen`. A connect before the `listen` is refused, so nothing meets the socket at the bind's mode, and the umask, which is the whole process's, is not changed | `bind` |
 | 11 | `ready` and a newline on standard output, which then closes | - |
 
 Steps 3 to 6 read and write beneath `/proc`, which the domain of step 9 then denies, so
 nothing after reaches `/proc`. The descriptors of steps 5, 7 and 8 are held for the
-runner's life, close-on-exec, and every later open is `openat` beneath one of them.
+shell-con's life, close-on-exec, and every later open is `openat` beneath one of them.
 
 **Every word refuses the load `BoundaryUnverified`, naming the word**
-(`weaver-admin-Spec` section 6, item 4). The runner is part of the boundary the load
+(`weaver-admin-Spec` section 6, item 4). shell-con is part of the boundary the load
 stands, so no word is a new refusal case. Admin knows the ten words; any other line is
 a line out of shape:
 
 | Word | What it means | Admin's refusal | What `admin.log` names |
 | --- | --- | --- | --- |
-| `vector` | the vector admin rendered, or the interpreter's path, is not what this runner reads | `BoundaryUnverified` | the runner's vector |
+| `vector` | the vector admin rendered, or the interpreter's path, is not what this shell-con reads | `BoundaryUnverified` | shell-con's vector |
 | `landlock_abi` | the kernel's Landlock is below ABI 9 | `BoundaryUnverified` | the Landlock check, with the ABI read |
 | `capabilities` | a capability set is not empty | `BoundaryUnverified` | the capability check |
 | `secure_bits` | the secure bits are not those of contract section 8.1 | `BoundaryUnverified` | the secure-bits check |
-| `cgroup` | the runner is not in `serve/`, or `request/` is not empty | `BoundaryUnverified` | the cgroup check |
+| `cgroup` | shell-con is not in `serve/`, or `request/` is not empty | `BoundaryUnverified` | the cgroup check |
 | `oom_score` | `oom_score_adj` would not take 1000 | `BoundaryUnverified` | the shortage standing |
 | `closure` | the interpreter's tree, manifest or closure is out of shape | `BoundaryUnverified` | the interpreter's install |
-| `folder` | a folder of the namespace is missing or of the wrong kind | `BoundaryUnverified` | the runner's namespace |
-| `domain` | the runner's own Landlock domain could not be made | `BoundaryUnverified` | the runner's domain |
-| `bind` | the socket could not be bound or listened on | `BoundaryUnverified` | the runner's socket |
+| `folder` | a folder of the namespace is missing or of the wrong kind | `BoundaryUnverified` | shell-con's namespace |
+| `domain` | shell-con's own Landlock domain could not be made | `BoundaryUnverified` | shell-con's domain |
+| `bind` | the socket could not be bound or listened on | `BoundaryUnverified` | shell-con's socket |
 
-**`runner.log`**, the runner's standard error (`weaver-admin-Spec` section 8), takes
-one line at the start, `weaver-runner: start abi=<n> pid=<pid> tree=<manifest sha256>`
+**`shell-con.log`**, shell-con's standard error (`weaver-admin-Spec` section 8), takes
+one line at the start, `weaver-shell-con: start abi=<n> pid=<pid> tree=<manifest sha256>`
 after step 11 or
-`weaver-runner: refused <word>: <reason>` at a failure, and one at the end,
-`weaver-runner: end <reason>`, where the reason is `stopping`, `containment` or a
+`weaver-shell-con: refused <word>: <reason>` at a failure, and one at the end,
+`weaver-shell-con: end <reason>`, where the reason is `stopping`, `containment` or a
 system error. Each line is ASCII and at most 4096 bytes. Nothing is written per
 request, so no request grows it.
 
@@ -424,14 +424,14 @@ how each event is met.
 
 **`SIGTERM`** (contract section 11, the unload): a `run_python` in R2 is ended as a
 cancel `by` `unload` would end it and answered `killed` `unload`; a connection in R1
-is answered `refused` `stopping`; the runner writes its end line, closes its listener
+is answered `refused` `stopping`; shell-con writes its end line, closes its listener
 and exits 0. A `write_file` under way finishes or meets its clock first, since a write
 is not cut part way (contract section 5).
 
 **The exit statuses**: 0 after `SIGTERM`, 1 where a request cannot be contained (R3: the
 kill not written, or the cgroup and the two mounts not empty within 15 seconds), 2 at a
-start check. The
-runner never exits with an answer owed that it could have given.
+start check.
+shell-con never exits with an answer owed that it could have given.
 
 ## 6. `run_python`
 
@@ -448,7 +448,7 @@ runner never exits with an answer owed that it could have given.
    nothing. The Landlock ruleset and the seccomp program are built in the parent before
    the fork, so the child only restricts and loads.
    - **Step 3 leaves no signal blocked**: the child empties its own mask, and the
-     runner's thread keeps `SIGTERM` blocked (section 5).
+     shell-con's thread keeps `SIGTERM` blocked (section 5).
    - **Step 6 closes nothing**: `close_range(3, ~0, CLOSE_RANGE_CLOEXEC)` marks every
      descriptor above standard error close-on-exec, so the exec closes them. The
      Landlock ruleset step 8 restricts with, the status pipe, and the standard
@@ -456,19 +456,19 @@ runner never exits with an answer owed that it could have given.
      until the exec. Standard input, output and error are already `/dev/null` and the
      two pipes, set by the standard library before `pre_exec` runs.
    - A step that fails writes one byte to the status pipe, `c` for step 2 (the cgroup)
-     and `l` for steps 1 and 3 to 9, and the spawn fails; the runner answers `errored`
+     and `l` for steps 1 and 3 to 9, and the spawn fails; shell-con answers `errored`
      `cgroup_failed` or `layer_failed`, after killing `request/` as at every end. A
      spawn that fails with no byte written is the exec's, and answers `errored`
      `start_failed`.
    - **Step 1 writes no byte where the parent has gone.** `PR_SET_PDEATHSIG` cannot
      fail with a valid signal, and were it to, it writes `l`. A parent that is no longer
-     the runner (`getppid` against the pid the runner took before the fork) has no
+     shell-con (`getppid` against the pid shell-con took before the fork) has no
      reader of the status pipe, so the child exits 1 with nothing written.
 4. **While it runs**, both pipes are read without blocking, each kept up to the
    capture bound and the rest counted as dropped (contract section 3). The clock is the
    request's `timeout_ms` from the spawn.
 5. **Every end kills `request/` whole before the answer** (contract section 3): the
-   leader's exit, the clock, a cancel, the gate's close and `SIGTERM` alike. The runner
+   leader's exit, the clock, a cancel, the gate's close and `SIGTERM` alike. shell-con
    writes `request/cgroup.kill`, waits for `cgroup.events` to read `populated 0`, reaps
    the leader, reads both pipes to their end, and removes every entry beneath `/tmp` and
    `/dev/shm`, and only then answers.
@@ -480,7 +480,7 @@ runner never exits with an answer owed that it could have given.
      stopping at the mount's root by device and inode, and `unlinkat` beneath the
      descriptor in hand. No process of the request stands to move an entry during it.
    - **Each folder is made `0700` before it is read**, so a folder the request left
-     `0555` or `0000` is emptied, not a cause of the runner's exit. The runner is the
+     `0555` or `0000` is emptied, not a cause of shell-con's exit. shell-con is the
      folder's owner, since the request ran as its uid. `fstatat` with
      `AT_SYMLINK_NOFOLLOW` judges the entry a folder, and `fchmodat` beneath the
      parent's descriptor sets the mode; with no process of the request standing, nothing
@@ -490,7 +490,7 @@ runner never exits with an answer owed that it could have given.
      1 with the request unanswered (I2, I7), and the gate's loss rule takes over
      (contract section 7).
 6. **The answer**: the leader's own exit is `result` with `exit`, or with `signal` where
-   a signal of its own ended it (`WIFSIGNALED` with no kill of the runner's before it);
+   a signal of its own ended it (`WIFSIGNALED` with no kill of shell-con's before it);
    the clock is `killed` `clock`; a cancel is `killed` with its `by`; the gate's close
    gets no answer. `wall_ms` is the spawn to the leader's end, in whole milliseconds.
 
@@ -545,10 +545,10 @@ other character as its own UTF-8 bytes. So a plain stream, whose only control
 characters are tab, line feed and carriage return, crosses in at most twice its kept
 bytes, which the answer bound holds. Escaping each non-ASCII character as `\uXXXX`
 would triple such a stream and pass the bound, and the gate would call a healthy
-runner lost. A captured stream crosses as the plain member where its kept bytes are
+shell-con lost. A captured stream crosses as the plain member where its kept bytes are
 valid UTF-8 with no control character but tab, line feed and carriage return, and as
 the `_base64` member otherwise, never both. `detail` is at most 1024 bytes of ASCII,
-the runner's own text and never a byte of the request's.
+shell-con's own text and never a byte of the request's.
 
 ## 9. What is enforced, and by which instrument
 
@@ -558,10 +558,10 @@ they are `#[ignore]`d and run as
 
 ```text
 systemd-run --user --scope -p Delegate=yes \
-    cargo test -p weaver-runner --locked -- --ignored
+    cargo test -p weaver-shell-con --locked -- --ignored
 ```
 
-as the gate's shell suites are, each in a scratch `runner/` with `serve/` and
+as the gate's shell suites are, each in a scratch `shell-con/` with `serve/` and
 `request/` beneath the scope, and outside a delegated scope they fail naming why, never
 passing by skip. The tests that need no cgroup are plain tests.
 

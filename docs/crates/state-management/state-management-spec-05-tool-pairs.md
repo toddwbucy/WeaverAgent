@@ -20,7 +20,7 @@ ContentBlock. ToolCall contains name and arguments. The gate sees ToolExecution
 {name,arguments,clock_ms}, correlated by the organ channel's ExchangeId, not an
 application call ID. Execution is serial. At the baseline the sole registered external
 tool is sh, with the merged shell grant and confinement from #175 through #177. This
-Spec retains those shapes and that confinement. The runner act registers run_python and
+Spec retains those shapes and that confinement. The shell-con act registers run_python and
 write_file beside it (weaver-types-Spec section 2), each with its own policy under
 TOOL-CLOCK.
 
@@ -229,7 +229,7 @@ deadline. [PAIR-4, CLASS-8, FLOW-4]
 
 **TOOL-CLOCK.** Keep ToolExecution.clock_ms and the gate's existing kill and containment
 completion rules in harness-gate contract section 2. The harness has no independent
-expiry decision. Keep the gate's current maximum of 60000 ms for the shell, a runner
+expiry decision. Keep the gate's current maximum of 60000 ms for the shell, a shell-con
 tool's maximum being the declaration's (below), and check a deployment's chosen clock is
 positive and no greater than its tool's maximum at load. This is an existing tool bound,
 not a newly measured choice in this Spec. Qualify the chosen value and its measurement
@@ -238,8 +238,8 @@ reference under the actual command workload. [PAIR-1, PAIR-2]
 Add `[state-management.tools.sh]` with clock-ms:u64 and measurement-ref:String. Both are
 required when tool-set elects sh. Add `[state-management.tools.run_python]` and
 `[state-management.tools.write_file]` of the same two keys, each required when tool-set
-elects its tool. A runner tool's clock runs from 1 to the declaration's `[runner]`
-clock-max-seconds times 1000 (weaver-gate-runner-contract section 4, which makes it the
+elects its tool. A shell-con tool's clock runs from 1 to the declaration's `[shell-con]`
+clock-max-seconds times 1000 (weaver-gate-shell-con-contract section 4, which makes it the
 request's `timeout_ms` bound); the shell's stays at 60000. The map is closed on the
 three names. Refuse unknown names, a clock for an unelected tool, a missing policy or
 an out-of-range clock as ConfigInvalid naming the key. Retry
@@ -260,7 +260,7 @@ set, output confinement, network denial or the merged tool registry. The complet
 ToolOutcome the gate returns is the pair block, including its existing explicit
 output-bound notice. State performs no further truncation. The gate's bound is the
 declaration's `tool-answer-bytes` (weaver-types-Spec section 2), carried on ShellGrant
-and RunnerGrant as `answer_bytes`. A per-tool `answer-bytes` in the tables above is its
+and ShellConGrant as `answer_bytes`. A per-tool `answer-bytes` in the tables above is its
 longer-lived home and is not specified here. [PAIR-3, PAIR-4]
 
 **RETRY.** retry_of is an optional lineage reference supplied by the caller when opening

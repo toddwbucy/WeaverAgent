@@ -270,7 +270,7 @@ carries, the sink's descriptor beside it, and the loop's path on the worker's ve
 and holds no parser and no path. **The `reads` edge this paragraph declared to
 `agent-config` retired on 2026-09-04, per issue #311**, because it recorded a read the
 crate does not perform and no chartered workflow exercises, which is the reserved slot
-in graph form. The tool set returns as the shell's grant and the runner's on the enter
+in graph form. The tool set returns as the shell's grant and shell-con's on the enter
 (#29), admin reading the declaration, and the permission mode is retired.
 
 **Encoding and decoding both go to `weaver-spu`, and so does everything that

@@ -3,8 +3,8 @@
 **Status:** DRAFT. **Specified, not yet built:** every clause below.
 
 **Version:** 0.1 **Date filed:** 2026-12-30 **Document ID:**
-`weaver-shell-con-amendment` **Parent:** `weaver-runner-PRD` **Seam:**
-`weaver-gate-runner-contract` **Editorial:** Per the Working Rules.
+`weaver-shell-con-amendment` **Parent:** `weaver-shell-con-PRD` **Seam:**
+`weaver-gate-shell-con-contract` **Editorial:** Per the Working Rules.
 
 ## 0. Authority and scope
 
@@ -21,7 +21,7 @@ network, holds no key and shares no code with gate-con or admin-con. No person t
 into it. A session that stays open between two calls is not in this design.
 
 **This amendment names what changes, and nothing else changes.** A fact of
-`weaver-gate-runner-contract`, "the contract" below, holds as it stands unless a clause
+`weaver-gate-shell-con-contract`, "the contract" below, holds as it stands unless a clause
 here replaces it. Each part's code act carries its clauses into the documents of the
 table, so that a document in main always says what main's code does. When the last part
 is in, this file goes.
@@ -30,7 +30,7 @@ is in, this file goes.
 | --- | --- | --- | --- |
 | SHC-1 | 2 | The names | the contract, `weaver-runner-PRD` and `-Spec`, each renamed; `weaver-admin-Spec` 4, 6, 6.1, 8, 9, 12; `weaver-types-Spec` 2; `weaver-trace-Spec` 3; the deploy scripts and runbooks |
 | SHC-2 | 3 | The call goes through as it came, and the cut leaves the gate | the contract 1 to 4, 7; `weaver-gate-Spec` 8.2; `weaver-coordinator-gate-contract` 2; `weaver-types-Spec` 2, 2.2 |
-| SHC-3 | 4 | Python is a config | the contract 8, 9; `weaver-runner-Spec` 2, 4, 6; `weaver-types-Spec` 2; `weaver-admin-Spec` 4, 6, 9 |
+| SHC-3 | 4 | Python is a config | the contract 8, 9; `weaver-shell-con-Spec` 2, 4, 6; `weaver-types-Spec` 2; `weaver-admin-Spec` 4, 6, 9 |
 | SHC-4 | 5 | The folder in memory | the contract 6, 8.1, 10; `weaver-admin-Spec` 3.0, 4, 6, 9 |
 | SHC-5 | 5 | The save and the return | `weaver-coordinator-gate-contract` 2; `weaver-coordinator-Spec` 6; `weaver-coordinator-state-contract` 2; `weaver-state-Spec` 3, 3.1; `weaver-trace-Spec` 3; `weaver-admin-Spec` 3, 4; `weaver-types-Spec` 4.2; `weaver-admin-operator-contract` 3, 8 |
 | SHC-6 | 6 | The list of changed files, `tool.files` | `weaver-trace-Spec` 3; the contract 3, 5; `weaver-coordinator-gate-contract` 2; `weaver-link-Spec` |
@@ -178,7 +178,7 @@ and no declaration names a program to run.
 `write_file` runs no program and has no config.
 
 - **Only an elected config's files must stand.** An agent with bash alone needs no
-  Python tree: the start's check of the tree and its closure (`weaver-runner-Spec`
+  Python tree: the start's check of the tree and its closure (`weaver-shell-con-Spec`
   section 4, step 7) is made where `run_python` is elected, and `--interpreter` is on
   the argument vector only there. An agent with `write_file` alone needs neither.
 - **shell-con's own domain grants what its elected configs need, and a request's domain

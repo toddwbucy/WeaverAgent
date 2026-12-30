@@ -1423,13 +1423,13 @@ store where the event carries no `lineage`: `changes` stands there too. The coor
 loop copies the three from the member's `restored` answer, before the event is authored,
 so no build lands a change and is silent on the record.
 
-**The `load` event names the runner's interpreter and tree**, on the operator's approval
+**The `load` event names shell-con's interpreter and tree**, on the operator's approval
 of 2026-12-21, for `weaver-types-Spec` section 2's claim that the record names the
-interpreter and the tree every runner call of the run ran under. `runner` is present
-only where the enter carries the runner's grant, and absent otherwise, never null: its
+interpreter and the tree every shell-con call of the run ran under. `shell_con` is present
+only where the enter carries shell-con's grant, and absent otherwise, never null: its
 `interpreter` is the pinned interpreter's path and its `tree_sha256` the sha256 hex of
 that interpreter's tree's manifest, both copied from the grant admin authored
-(`weaver-gate-runner-contract` section 9) and read from no deployment, and named in
+(`weaver-gate-shell-con-contract` section 9) and read from no deployment, and named in
 the record's snake_case. A path is not a binary's digest, so neither joins `stack`. It
 rides the `Elections` payload by section 3's growth by addition, and a record older
 than the approval lacks it, which reads as the fact being unrecoverable. Watched to

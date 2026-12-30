@@ -1,12 +1,12 @@
-# weaver-gate / weaver-runner - contract
+# weaver-gate / weaver-shell-con - contract
 
-**Status:** MERGED. In `main` and the source of truth. The runner's account,
-`weaver-<agent>-runner`, is a seventh account for each agent, on the operator's ruling
-of 2026-12-19: `create-agent.sh` makes it, admin stands the runner under it as it
+**Status:** MERGED. In `main` and the source of truth. shell-con's account,
+`weaver-<agent>-shellcon`, is a seventh account for each agent, on the operator's ruling
+of 2026-12-19: `create-agent.sh` makes it, admin stands shell-con under it as it
 stands the state member, and it is in no other account's group and has no sudo.
 
 **Date filed:** 2026-12-19
-**Document ID:** `weaver-gate-runner-contract`
+**Document ID:** `weaver-gate-shell-con-contract`
 **Parent:** `weaver-gate-PRD` section 2, the agent-opened seam
 **Editorial:** Per the Working Rules.
 **Landing PR:** #858
@@ -15,18 +15,18 @@ stands the state member, and it is in no other account's group and has no sudo.
 
 ## 0. What this document is
 
-The agreement over the seam between the gate and the runner: what crosses it, what
-each crossing means, what each party may rely on, how it fails, and what the runner is
+The agreement over the seam between the gate and shell-con: what crosses it, what
+each crossing means, what each party may rely on, how it fails, and what shell-con is
 allowed to reach.
 
-**This is the gate's agent-opened seam, and the runner is its first registered tool.**
+**This is the gate's agent-opened seam, and shell-con is its first registered tool.**
 `weaver-gate-PRD` section 2 gives the gate two outward seams. On the world-opened seam
 the world opens every exchange (`weaver-gate-world-contract`). On this one the agent
 opens every exchange and a registered tool answers. The seam is single-initiator: the
-gate opens, the runner answers, and the runner never opens an exchange.
+gate opens, shell-con answers, and shell-con never opens an exchange.
 
-**The runner is external** (the operator's ruling of 2026-10-15, #172). The gate is the
-agent's boundary, and the runner is on its far side. It runs under its own account,
+**shell-con is external** (the operator's ruling of 2026-10-15, #172). The gate is the
+agent's boundary, and shell-con is on its far side. It runs under its own account,
 which `create-agent.sh` provisions and admin's start step stands, so the gate forks no
 process for it. This is the registered-service arm of the tool-uid cell
 (`weaver-gate-PRD` sections 7 and 10), whose process this act moves from the operator's
@@ -37,57 +37,57 @@ hand to admin's start step (section 14). The shell the gate forks for each call
 
 | Party | Runs as | Does |
 | --- | --- | --- |
-| `weaver-gate` | the agent's uid, `weaver-<agent>` | dials the runner for each request the coordinator loop hands it, judges the runner's uid, carries the answer back on the execution exchange (`weaver-coordinator-gate-contract` section 2), and ends a lost runner whole (section 7) |
-| `weaver-runner` | its own uid, `weaver-<agent>-runner` (the operator's ruling of 2026-12-19) | binds the socket, admits the gate's uid alone, runs each request inside its layers, and answers it |
+| `weaver-gate` | the agent's uid, `weaver-<agent>` | dials shell-con for each request the coordinator loop hands it, judges shell-con's uid, carries the answer back on the execution exchange (`weaver-coordinator-gate-contract` section 2), and ends a lost runner whole (section 7) |
+| `weaver-shell-con` | its own uid, `weaver-<agent>-shellcon` (the operator's ruling of 2026-12-19) | binds the socket, admits the gate's uid alone, runs each request inside its layers, and answers it |
 
 **What crosses:** two requests, `run_python` and `write_file`, their answers, and the
 gate's cancel. Nothing else. A new request arrives only by an amendment of this
 contract. A request to read a file is not here, and comes as its own amendment.
 
-**Specified, not yet built:** the runner becomes shell-con, and bash and Python are
-configs of it, on the operator's approval of 2026-12-29. `weaver-shell-con-amendment`
-names each clause here that changes, and which part changes it.
+**Specified, not yet built:** bash and Python become configs of shell-con, on the
+operator's approval of 2026-12-29. `weaver-shell-con-amendment` names each clause here
+that changes, and which part changes it.
 
 ## 1. The channel
 
-**A Unix stream socket that the runner binds and the gate dials** (the planning seat's
-answer of 2026-12-19). The socket is `runner.sock` in `runner/` in the agent's run
-directory, `<coordination-root>/weaver.run/<agent>/runner/` (`weaver-admin-Spec`
-section 6). In the runner's own mount namespace the same folder is `/run/serve`
+**A Unix stream socket that shell-con binds and the gate dials** (the planning seat's
+answer of 2026-12-19). The socket is `shell-con.sock` in `shell-con/` in the agent's run
+directory, `<coordination-root>/weaver.run/<agent>/shell-con/` (`weaver-admin-Spec`
+section 6). In shell-con's own mount namespace the same folder is `/run/serve`
 (section 8).
 
-- **Admin's start step lays `runner/` empty at every start**, removing whatever a
-  previous run left in it, so no stale socket stands. It is owned by the runner's
-  account and grouped to the agent's own group, mode `2750`, so the socket the runner
+- **Admin's start step lays `shell-con/` empty at every start**, removing whatever a
+  previous run left in it, so no stale socket stands. It is owned by shell-con's
+  account and grouped to the agent's own group, mode `2750`, so the socket shell-con
   binds there takes the agent's group.
-- The runner binds the socket mode `0660`. Only the runner's uid and the agent's group
-  reach the socket file, and only root and the runner's uid can make an entry in
-  `runner/`.
+- shell-con binds the socket mode `0660`. Only shell-con's uid and the agent's group
+  reach the socket file, and only root and shell-con's uid can make an entry in
+  `shell-con/`.
 
 **Each side judges the other by `SO_PEERCRED`, before it reads or writes a byte:**
 
-- The runner admits a peer whose uid is the agent's, `weaver-<agent>`. It closes every
+- shell-con admits a peer whose uid is the agent's, `weaver-<agent>`. It closes every
   other connection with nothing sent.
-- The gate requires the peer's uid to be the runner's, which the raise's grant names
-  (section 9). A socket answered by any other uid is a runner the gate does not trust:
-  the gate closes it and answers the call `errored` `runner_untrusted`, with nothing
+- The gate requires the peer's uid to be shell-con's, which the raise's grant names
+  (section 9). A socket answered by any other uid is a shell-con the gate does not trust:
+  the gate closes it and answers the call `errored` `shell_con_untrusted`, with nothing
   sent.
 
-**How the runner proves itself to the dialer**, the demand of `weaver-gate-PRD`
+**How shell-con proves itself to the dialer**, the demand of `weaver-gate-PRD`
 section 2. A dialer's `SO_PEERCRED` reports the credentials captured when the socket
 was put to `listen`, not those of the process that accepted. Three facts together make
-the gate's check mean that the peer is the runner:
+the gate's check mean that the peer is shell-con:
 
-1. The runner calls `listen` only after admin's start step has dropped it to its own
-   uid, so the captured uid is the runner's.
-2. Only root and the runner's uid can make or remove an entry in `runner/`, and admin
-   lays `runner/` empty at every start.
-3. A request's code runs under the runner's uid too, so the uid alone does not tell the
-   runner from its request. Landlock grants a request nothing beneath `/run/serve`, so
-   it can neither remove `runner.sock` nor bind a socket of its own there (section 8).
+1. The shell-con calls `listen` only after admin's start step has dropped it to its own
+   uid, so the captured uid is shell-con's.
+2. Only root and shell-con's uid can make or remove an entry in `shell-con/`, and admin
+   lays `shell-con/` empty at every start.
+3. A request's code runs under shell-con's uid too, so the uid alone does not tell
+   shell-con from its request. Landlock grants a request nothing beneath `/run/serve`, so
+   it can neither remove `shell-con.sock` nor bind a socket of its own there (section 8).
 
 **One connection for each request.** The gate connects, sends one request line, may
-send one cancel line, and reads one answer line. The runner closes the connection after
+send one cancel line, and reads one answer line. shell-con closes the connection after
 the answer. A connection carries no second request. A connect on a Unix socket costs
 microseconds, and a connection for each request means no exchange can stand on a
 connection after its answer.
@@ -96,7 +96,7 @@ connection after its answer.
 bounded by the request bound of section 4, and the gate's read of an answer line by the
 answer bound. A file's bytes travel in the line as base64.
 
-**The runner serves one request at a time.** An admitted connection that arrives while a
+**shell-con serves one request at a time.** An admitted connection that arrives while a
 request runs is answered `refused` `busy` before its line is read, and closed. A peer
 that is not admitted gets nothing, `busy` included. The gate's executions are serial
 (`weaver-coordinator-gate-contract` section 2), so `busy` means a second dialer of the
@@ -106,7 +106,7 @@ agent's uid, a stale connection or a fault.
 
 Each request carries an `id`, 16 lowercase hexadecimal characters, which the gate makes
 for the call. The answer repeats it. The `id` joins the gate's record of the call to the
-runner's answer, and the runner gives it no other meaning.
+shell-con's answer, and shell-con gives it no other meaning.
 
 Each request carries **`timeout_ms`**, the caller's clock, an integer from 1 to the
 declared maximum (section 4). Every call has a clock (`weaver-coordinator-gate-contract`
@@ -119,9 +119,9 @@ section 2), and 30 s for `write_file`, or the declared maximum where that is low
 **A call reaches the gate as one message of at most 65,536 bytes, so code or content
 past about 60 KB is refused before the gate sees it**, by the coordinator loop, and less
 where it holds many quotes, backslashes or line ends (`weaver-coordinator-gate-contract`
-section 2). The code and file bounds of section 4 are the runner's own judgment of a request
+section 2). The code and file bounds of section 4 are shell-con's own judgment of a request
 line. Their defaults are larger than a call can carry today, and a declaration may set
-either lower, to 1 KiB, where the runner's judgment is the one a call meets. The raise's
+either lower, to 1 KiB, where shell-con's judgment is the one a call meets. The raise's
 grant carries both, and the tools' text states them (`weaver-types-Spec` section 2.2).
 
 ### 2.1 `run_python`
@@ -132,11 +132,11 @@ grant carries both, and the tools' text states them (`weaver-types-Spec` section
 
 - **`code`** is the program, a JSON string whose decoded UTF-8 bytes are at most the
   code bound (section 4).
-- **The runner writes it to a file it names itself**, `/tmp/.weaver-request.py` in the
+- **shell-con writes it to a file it names itself**, `/tmp/.weaver-request.py` in the
   private `/tmp`, opened `O_CREAT|O_EXCL|O_NOFOLLOW`. The private `/tmp` is emptied
   after every request (section 3), so the name is free at every request, and a name that
   stands refuses the request `errored` `start_failed`.
-- The runner runs the pinned interpreter on that file with `-I`, its working folder the
+- shell-con runs the pinned interpreter on that file with `-I`, its working folder the
   agent's folder (section 6). `-I` reads no `PYTHON*` variable and no user site, and
   keeps the interpreter's own site-packages, so the pinned libraries import.
 - At the clock the request is killed (section 3).
@@ -154,16 +154,16 @@ grant carries both, and the tools' text states them (`weaver-types-Spec` section
   `path_refused`, and nothing is written.
 - **`base64`** is the file's bytes, standard base64 with padding. Its decoded length is
   at most the file bound (section 4).
-- **The write replaces the file whole, or leaves it as it stood.** The runner makes any
+- **The write replaces the file whole, or leaves it as it stood.** shell-con makes any
   missing parent folder, writes the bytes to a temporary name in the same folder, sets
   its mode to `0644`, syncs it, and renames it over the path. A path where a folder
   stands, or whose parent is a file, is refused `path_refused`.
-- **It follows no link.** The runner opens every component beneath the folder's
+- **It follows no link.** shell-con opens every component beneath the folder's
   descriptor with `RESOLVE_BENEATH|RESOLVE_NO_SYMLINKS|RESOLVE_NO_MAGICLINKS`, so a
   link the agent's own code made cannot carry a write outside the folder.
 - **The written file's mode is always `0644`.** The rename puts a new file in the old
   one's place, so a mode the agent's code set on the old file is not kept.
-- **At the clock before the rename,** the runner removes the temporary and answers
+- **At the clock before the rename,** shell-con removes the temporary and answers
   `killed` `clock`, and the path stands as it was. A write that reached its rename is
   answered with its `result`. A write is not cancelled part way (section 5).
 
@@ -176,8 +176,8 @@ The speaker of each kind is its meaning:
 | Kind | Speaker | Means |
 | --- | --- | --- |
 | `result` | the program, or the write | it ran to its end, and the account is its own |
-| `refused` | the runner | nothing ran and nothing was written |
-| `errored` | the runner's machinery, or the gate for its own words (section 7) | nothing ran, because a step before the program failed, or nothing was written. **The one exception is the gate's `runner_lost`**: the call's outcome is indeterminate, since the program may have run part way or the write may have landed |
+| `refused` | shell-con | nothing ran and nothing was written |
+| `errored` | shell-con's machinery, or the gate for its own words (section 7) | nothing ran, because a step before the program failed, or nothing was written. **The one exception is the gate's `shell_con_lost`**: the call's outcome is indeterminate, since the program may have run part way or the write may have landed |
 | `killed` | the clock, the cancel or the unload | the program or the write was ended before its own end |
 
 **`result`, for `run_python`:**
@@ -186,7 +186,7 @@ The speaker of each kind is its meaning:
 {"result":{"id":"0123456789abcdef","exit":0,"stdout":"2\n","stderr":"","stdout_dropped":0,"stderr_dropped":0,"wall_ms":41}}
 ```
 
-`exit` is the exit status. A program ended by a signal of its own (not the runner's
+`exit` is the exit status. A program ended by a signal of its own (not shell-con's
 kill) carries `signal` in place of `exit`. A nonzero exit or a signal is a result: the
 program's own answer.
 
@@ -218,10 +218,10 @@ one in four thirds of them, which is what the answer bound of section 4 holds.
 | `file_too_large` | the decoded bytes pass the file bound |
 | `folder_full` | the folder's quota refuses the write, of bytes or of files (section 6) |
 | `busy` | a request already runs (section 1) |
-| `stopping` | the runner is stopping |
+| `stopping` | shell-con is stopping |
 
 **`errored`:** `{"errored":{"id":"...","word":"<word>","detail":"<text>"}}`. The
-runner's machinery failed, and nothing ran or nothing was written. The words:
+shell-con's machinery failed, and nothing ran or nothing was written. The words:
 
 | Word | When |
 | --- | --- |
@@ -243,11 +243,11 @@ writes much into a false kill.
 **The gate may cut each stream further, to fit the declaration's `tool-answer-bytes`**
 (the operator's approvals of 2026-12-24 and 2026-12-25; `weaver-gate-Spec` section 8.2,
 `weaver-coordinator-gate-contract` section 2, which states what the number counts). An
-answer that fits it crosses as the runner wrote it. Where a `result` or a `killed` does
+answer that fits it crosses as shell-con wrote it. Where a `result` or a `killed` does
 not, the gate keeps the start of stdout and the end of the captured stderr, an error's
 last line being the one that matters, and adds the bytes it cuts to that stream's
 `_dropped`, so the member the coordinator loop reads counts every byte of the program's
-output the answer does not carry. **The runner keeps the first bytes of a stream, up to the
+output the answer does not carry. **shell-con keeps the first bytes of a stream, up to the
 capture bound**, so the end of a stderr longer than the bound is already gone, and the
 end the gate keeps is the end of those first bytes. The gate needs a count it can add
 to: where a stream must be cut and its `_dropped` is absent or is not a non-negative
@@ -256,28 +256,28 @@ integer, the answer is out of shape, a loss (section 7).
 **Where the gate cuts stderr, it adds one member, `stderr_dropped_before`**, right
 after `stderr_dropped`: the bytes of the program's output it cut from the start of the
 kept text, a `_base64` stream's counted as decoded. `stderr_dropped` stays the total,
-the runner's count and the gate's together. So a reader of a `result` or a `killed`
+shell-con's count and the gate's together. So a reader of a `result` or a `killed`
 concludes this: with the member absent, the kept stderr starts where the program's
 did, and `stderr_dropped` bytes followed it; with it present, that many bytes went
 before the kept text, and `stderr_dropped` less that many followed it. Stdout needs no
-such member, since the runner's discard and the gate's cut both follow its kept start.
+such member, since shell-con's discard and the gate's cut both follow its kept start.
 
 **An answer that holds no stream has its one long text shortened** where it is past the
 bound. A `write_file`'s `result` keeps the end of its `path`, which holds the file's own
 name, and gains `path_dropped` right after it; a `refused` or an `errored` keeps the
 start of its `detail` and gains `detail_dropped`. Each count is the bytes of the text
-that are gone. Neither text passes 1,024 bytes (section 2.2, `weaver-runner-Spec`
+that are gone. Neither text passes 1,024 bytes (section 2.2, `weaver-shell-con-Spec`
 section 8), so only a declared number near its low end meets this. The file was written
 at the path the call named, whatever is shown of it.
 
 **The three members are the gate's alone**, `stderr_dropped_before`, `path_dropped` and
-`detail_dropped`. The runner never writes one, and an answer of any
-kind whose object carries one from the runner is out of shape, a loss (section 7).
+`detail_dropped`. shell-con never writes one, and an answer of any
+kind whose object carries one from shell-con is out of shape, a loss (section 7).
 
 **Every end of a `run_python` kills the request's cgroup whole before the answer is
 sent**: the program's own exit, the clock, the cancel and the unload alike.
 
-1. The runner writes `cgroup.kill` of the request's cgroup.
+1. shell-con writes `cgroup.kill` of the request's cgroup.
 2. It waits for the cgroup's `cgroup.events` to read `populated 0`.
 3. It empties the private `/tmp` and `/dev/shm`, whose `nr_inodes` bound what there is
    to empty (section 8.1).
@@ -291,10 +291,10 @@ bound (`weaver-admin-Spec` section 6.1, the bound the gate and the worker hold f
 A program's children and their children are in the cgroup and end with it, a new
 session or a double fork included.
 
-**The runner never answers a request it cannot contain.** Where the write of
+**shell-con never answers a request it cannot contain.** Where the write of
 `cgroup.kill` fails, or the cgroup or the two mounts are not empty within those 15
-seconds, the runner exits with the request unanswered. The gate meets the end of the
-connection and ends the runner whole (section 7).
+seconds, shell-con exits with the request unanswered. The gate meets the end of the
+connection and ends shell-con whole (section 7).
 
 ## 4. The bounds
 
@@ -309,21 +309,21 @@ together, 180 by default (`weaver-types-Spec` section 2).
 
 | Bound | Default | Range | Holds | Instrument |
 | --- | --- | --- | --- | --- |
-| Code | 1 MiB | 1 KiB to 4 MiB | `code`'s decoded UTF-8 bytes | the runner's judgment |
-| File | 8 MiB | 1 KiB to 12 MiB | `write_file`'s decoded bytes | the runner's judgment |
-| Request line | derived: six times the code bound or four thirds of the file bound, whichever is larger, and 64 KiB; 10.73 MiB at the defaults | follows the two above | one request line, its newline excluded | the runner's read |
-| Clock | 240 s maximum | 1 s to 3600 s | `timeout_ms`'s largest value | the runner's kill of the request's cgroup |
-| Containment | 30 s | fixed | a call's ending past its clock: the runner's kill to an empty request cgroup and two empty temporary mounts within 15 s, and at a loss the gate's kill to an empty runner cgroup within 10 s, both before the clock plus 30 s (section 5) | `cgroup.events` |
+| Code | 1 MiB | 1 KiB to 4 MiB | `code`'s decoded UTF-8 bytes | shell-con's judgment |
+| File | 8 MiB | 1 KiB to 12 MiB | `write_file`'s decoded bytes | shell-con's judgment |
+| Request line | derived: six times the code bound or four thirds of the file bound, whichever is larger, and 64 KiB; 10.73 MiB at the defaults | follows the two above | one request line, its newline excluded | shell-con's read |
+| Clock | 240 s maximum | 1 s to 3600 s | `timeout_ms`'s largest value | shell-con's kill of the request's cgroup |
+| Containment | 30 s | fixed | a call's ending past its clock: shell-con's kill to an empty request cgroup and two empty temporary mounts within 15 s, and at a loss the gate's kill to an empty shell-con cgroup within 10 s, both before the clock plus 30 s (section 5) | `cgroup.events` |
 | Address space | 4 GiB | 256 MiB to 64 GiB | each process of a request, soft and hard alike | `RLIMIT_AS` |
-| Processes | 1024 | 16 to 4096 | every process and thread of the runner's uid at once | `RLIMIT_NPROC`, soft and hard alike |
+| Processes | 1024 | 16 to 4096 | every process and thread of shell-con's uid at once | `RLIMIT_NPROC`, soft and hard alike |
 | Open files | 1024 | 64 to 65536 | each process's descriptors | `RLIMIT_NOFILE` |
 | A file's size | 1 GiB | 1 MiB to 16 GiB | any one file a request writes | `RLIMIT_FSIZE` |
 | Core files | none | fixed | no core of a request's memory | `RLIMIT_CORE` 0 |
 | Private `/tmp` | 1 GiB | 64 MiB to 32 GiB | the tmpfs's pages | the tmpfs's `size=` |
 | Private `/dev/shm` | 1 GiB | 64 MiB to 32 GiB | the tmpfs's pages | the tmpfs's `size=` |
-| Entries of `/tmp` and of `/dev/shm` | 65536 each | fixed | the files, folders and links of each mount, a hard link counting as one more, and so what the runner empties at every end (section 3) | the tmpfs's `nr_inodes=` |
+| Entries of `/tmp` and of `/dev/shm` | 65536 each | fixed | the files, folders and links of each mount, a hard link counting as one more, and so what shell-con empties at every end (section 3) | the tmpfs's `nr_inodes=` |
 | The folder | 4 GiB and 100000 files | 64 MiB to 1 TiB, and 1000 to 10000000 files | the folder's bytes and files | the filesystem's project quota (section 6) |
-| Capture | 1 MiB each | 64 KiB to 16 MiB | stdout and stderr each, in the answer | the runner's drain |
+| Capture | 1 MiB each | 64 KiB to 16 MiB | stdout and stderr each, in the answer | shell-con's drain |
 | Answer line | derived: four times the capture bound and 64 KiB; 4.06 MiB at the defaults | follows the capture bound | one answer line, as the gate reads it | the gate's read |
 
 **The line bounds follow from the member bounds, so a request within its members'
@@ -332,15 +332,15 @@ character as `\u00XX`), so six times the code bound holds any code. Base64 is fo
 thirds of the bytes it carries. 64 KiB holds the envelope and the path. A stream crosses
 in at most twice its kept bytes (section 3), so four times the capture bound holds two.
 
-**The capture bound is what the runner keeps, and less of it may cross to the
+**The capture bound is what shell-con keeps, and less of it may cross to the
 coordinator loop.** The gate cuts the two streams so that the whole answer fits the
 declaration's `tool-answer-bytes` (section 3), 16,384 bytes by default and 61,440 at most,
 whatever the capture bound, with the rest counted in `_dropped`.
 
 **`RLIMIT_NPROC` bounds the request here, as it cannot bound the shell.** It counts
 every process of a uid. The shell runs as the agent's uid, beside the worker's organs,
-so the gate's Spec does not use it. The runner's uid runs the runner and one request, so
-the count is the request's, plus the runner's own threads. The kernel counts every
+so the gate's Spec does not use it. shell-con's uid runs shell-con and one request, so
+the count is the request's, plus shell-con's own threads. The kernel counts every
 thread as a process here, so a request of many threads meets the bound sooner than its
 process count says.
 
@@ -355,7 +355,7 @@ weaker than it reads:
   30 GiB carry the same effect, so the comparison meets it on both sides.
 - **Below its floor a process can hang rather than fail.** With 4 and with 16 threads
   standing, every cap just under the floor left the interpreter hung for 10 seconds and
-  more, not ended. **The runner's clock is the end of a hung request**: it kills the
+  more, not ended. **shell-con's clock is the end of a hung request**: it kills the
   request's cgroup at the caller's timeout whatever the program is doing.
 - **It is for each process, not for the request.** 1024 processes at 4 GiB each are 4
   TiB of address space. The process bound limits the count, and nothing in this act
@@ -364,39 +364,39 @@ weaker than it reads:
   their `size=` bounds instead), the page cache of the folder's files, or the kernel's
   own memory.
 - A cgroup `memory.max` would bound all of these together. It needs a memory controller
-  delegated to the runner's cgroups, which this act does not elect (the planning seat's
+  delegated to shell-con's cgroups, which this act does not elect (the planning seat's
   answer of 2026-12-19). It is an open question (section 10).
 
 **Where the machine runs out of memory anyway, the request goes first.** The request's
-child inherits the runner's `oom_score_adj` of 1000 (section 8.2), so the kernel's
+child inherits shell-con's `oom_score_adj` of 1000 (section 8.2), so the kernel's
 out-of-memory killer takes a request's process before the state member, the worker or
 any other process of the agent's.
 
 ## 5. Ordering, the cancel and the unload
 
 **On one connection, in this order:** the gate's request line, then at most one cancel
-line from the gate, then the runner's one answer line, then the runner's close.
+line from the gate, then shell-con's one answer line, then shell-con's close.
 
 - **The cancel** is `{"cancel":{"id":"...","by":"cancel"|"unload"}}`. For a
-  `run_python` it brings the clock forward: the runner kills the request's cgroup at
+  `run_python` it brings the clock forward: shell-con kills the request's cgroup at
   once, as at the clock, and answers `killed` with the `by` the cancel named. `unload`
   is the unload's interrupt (`weaver-gate-Spec` section 8, `ToolInterrupt`), so the
   record reads the call as never finished and re-runnable at the reload.
-- **A cancel that crosses the answer is dropped.** The first end wins: an answer the
-  runner sent before the cancel reached it stands, and the call is recorded with that
+- **A cancel that crosses the answer is dropped.** The first end wins: an answer
+  shell-con sent before the cancel reached it stands, and the call is recorded with that
   answer.
 - **A cancel for a `write_file` is dropped.** A write is short, its own clock bounds it
   (section 2.2), and it is not interrupted part way.
-- **The gate's end of the connection before the answer is a cancel `by` `cancel`.** The
-  runner kills the request's cgroup and has no one to answer. A dialer that disappears
+- **The gate's end of the connection before the answer is a cancel `by` `cancel`.**
+  shell-con kills the request's cgroup and has no one to answer. A dialer that disappears
   leaves no program running.
-- **The runner waits for the request line for 10 seconds** from the connect, then
+- **shell-con waits for the request line for 10 seconds** from the connect, then
   answers `request_late`.
 - **The call's deadline is the caller's clock plus the containment bound**, the sum
   `weaver-coordinator-gate-contract` section 2 promises. The gate waits for the answer
   until 20 seconds past the clock, or past the cancel where it sent one first. Past
-  that the runner is lost, and the gate's kill takes at most 10 seconds more (section
-  7). The runner's own ending takes at most 15 of the 20 (section 3). So an answered
+  that shell-con is lost, and the gate's kill takes at most 10 seconds more (section
+  7). shell-con's own ending takes at most 15 of the 20 (section 3). So an answered
   call completes by its deadline, and a gate that cannot contain exits by it, the
   coordinator loop's close then falling within twice the bound, that section's second arm.
 - **The gate runs one call at a time, so the gate's other dialers wait while a request
@@ -407,33 +407,33 @@ line from the gate, then the runner's one answer line, then the runner's close.
   turn page answers 202 after 60 s by default: the consumer's stated behaviour, and no
   guarantee of this repository's (`weaver-coordinator-gate-contract` section 2).
 
-## 6. The runner's folder
+## 6. shell-con's folder
 
 **The folder is the one place a request keeps what it writes.** It is
-`<agent-directory>/<agent>/weaver-<agent>/runner/`: inside the agent's territory, beside
-the state member's room `state/` and never beneath it, owned by `weaver-<agent>-runner`,
+`<agent-directory>/<agent>/weaver-<agent>/shell-con/`: inside the agent's territory, beside
+the state member's room `state/` and never beneath it, owned by `weaver-<agent>-shellcon`,
 mode `0700`, with no access entry. Admin's inventory judges it on its descriptor, opened
 without following a link. A folder out of that shape refuses the load
 `BoundaryUnverified`, naming the folder.
 
-**Its passage is the runner's mount namespace, not the territory's groups.** The
+**Its passage is shell-con's mount namespace, not the territory's groups.** The
 territory is `root:weaver-<agent>-state 0710`: it gives passage to the state group
-alone. The runner is in no group of the territory, so it cannot reach the folder by its
+alone. shell-con is in no group of the territory, so it cannot reach the folder by its
 path. A descriptor handed to it would not serve either: code that names an absolute
 path, as `tempfile`, `pathlib` and test runners do, would meet the territory's search
-bit. Admin's start step therefore attaches the folder at a fixed path in the runner's
-own mount namespace before it drops to the runner's uid (section 8). Inside that
+bit. Admin's start step therefore attaches the folder at a fixed path in shell-con's
+own mount namespace before it drops to shell-con's uid (section 8). Inside that
 namespace the folder is `/run/work`.
 
-**What the runner reaches of the agent's machine, and what it does not:**
+**What shell-con reaches of the agent's machine, and what it does not:**
 
-| Place | The runner's reach | Why |
+| Place | shell-con's reach | Why |
 | --- | --- | --- |
 | `/run/work`, its folder | read and write, never execute | the mount is `noexec`, and Landlock grants every right but execute beneath it |
 | its private `/tmp` and `/dev/shm` | read and write, never execute | tmpfs mounts of its own namespace, `noexec` |
 | the pinned interpreter's tree | read, and execute on the interpreter's one file and the ELF loader | Landlock |
-| the state member's room `state/` | none | the room is `0700` the member's; the runner is in no group of the territory; Landlock grants nothing there |
-| the trace | none | since act S the trace exists only in the weaver-admin service, whose socket admits root and the admin connector; the runner's uid is neither, its namespace's `/run` shows no host socket, and Landlock grants no connect there |
+| the state member's room `state/` | none | the room is `0700` the member's; shell-con is in no group of the territory; Landlock grants nothing there |
+| the trace | none | since act S the trace exists only in the weaver-admin service, whose socket admits root and the admin connector; shell-con's uid is neither, its namespace's `/run` shows no host socket, and Landlock grants no connect there |
 | the agent's home, the territory's other files, the declaration | none | modes and groups, and Landlock |
 | every socket of the machine's | none | `/run` is an empty tmpfs in its namespace and `/dev/log` is covered, so no host socket is visible; `/tmp` is its own; Landlock scopes abstract sockets and grants a pathname connect beneath `/tmp` and `/run/work` alone |
 | the network | none | the seccomp filter refuses every socket family but `AF_UNIX`, and Landlock handles TCP with no port granted |
@@ -441,80 +441,80 @@ namespace the folder is `/run/work`.
 **The folder is kept across requests.** A file one request writes, the next reads.
 Whether the folder is kept across loads or emptied at each load is open (section 10).
 
-**The folder's quota is a project quota, and the runner does not stand without one.**
+**The folder's quota is a project quota, and shell-con does not stand without one.**
 The folder shares its drive with the member's room and the save points, so a request
 that fills it must not fill theirs.
 
 - `create-agent.sh` lays the folder, with the account, only for an agent made with its
-  `--runner` (the operator's approval of 2026-12-22), so a drive with no project quota
+  `--shell-con` (the operator's approval of 2026-12-22), so a drive with no project quota
   still serves an agent that never runs Python. Admin's load refuses a declaration
   that elects `run_python` or `write_file` where the account or the folder is absent.
-- `create-agent.sh` lays the folder with a project of its own, the runner account's
+- `create-agent.sh` lays the folder with a project of its own, the shell-con account's
   uid with the inherit flag, and sets no limit.
-- `create-agent.sh --runner` refuses to make the folder where its drive enforces no
+- `create-agent.sh --shell-con` refuses to make the folder where its drive enforces no
   project quota, naming the drive: only ext4 or XFS mounted `prjquota`, and not XFS
   mounted `pqnoenforce`, which counts project usage and enforces no limit. The script
   judges the drive's filesystem and mount options; admin's load judges enforcement
   itself, from the kernel's quota state, below.
 - At every load admin's start step sets the project's limits of bytes and files from
-  the declaration's folder bound (section 4), as root and before the runner stands,
+  the declaration's folder bound (section 4), as root and before shell-con stands,
   and reads them back (the planning seat's ruling of 2026-12-19). A folder with no
   project id, or a limit that cannot be set, refuses the load `BoundaryUnverified`,
   naming the folder. So a changed bound takes effect at the next load.
-- The runner's seccomp filter refuses every file attribute change, as the shell's does
+- shell-con's seccomp filter refuses every file attribute change, as the shell's does
   (`weaver-gate-Spec` section 8.1), so a request cannot move its writes out of the
   project.
 
 ## 7. Failure
 
-**A lost runner.** The runner is lost when any of these happens:
+**A lost shell-con.** shell-con is lost when any of these happens:
 
 - it closes a connection before the answer;
 - it sends an answer line past the answer bound, or out of this contract's shape;
 - it sends no answer within the gate's wait (section 5).
 
-The request it held may still be running: its processes are in the runner's cgroup,
+The request it held may still be running: its processes are in shell-con's cgroup,
 and only its leader carries a parent-death signal. So **the gate answers nothing until
-everything the runner started is known gone**:
+everything shell-con started is known gone**:
 
-1. The gate writes `cgroup.kill` of the runner's whole cgroup, the runner and the
+1. The gate writes `cgroup.kill` of shell-con's whole cgroup, shell-con and the
    request alike. Admin's start step gives that one file to the agent's group,
-   `weaver-<agent>`, which the gate's account holds and the runner's does not (section
+   `weaver-<agent>`, which the gate's account holds and shell-con's does not (section
    8.1).
-2. It waits for the runner's cgroup to read `populated 0`, within 10 seconds, so the
+2. It waits for shell-con's cgroup to read `populated 0`, within 10 seconds, so the
    call completes by its deadline (section 5).
-3. Then it answers the call `errored` `runner_lost`. Its outcome is indeterminate: the
+3. Then it answers the call `errored` `shell_con_lost`. Its outcome is indeterminate: the
    program may have run part way, or the write may have landed. It is never re-run
    automatically.
-4. Every later call of the load is answered `errored` `runner_unreachable`.
+4. Every later call of the load is answered `errored` `shell_con_unreachable`.
 
 **Where the gate cannot contain the loss**, because its write of `cgroup.kill` fails or
 the cgroup is not empty within the bound, the gate exits with the call unanswered, as it
 does for a shell it cannot contain. The coordinator loop closes the call `Killed { by: fault
-}`, and the worker's kill and wait reach the runner's cgroup as they reach `tools/`
+}`, and the worker's kill and wait reach shell-con's cgroup as they reach `tools/`
 (`weaver-admin-Spec` section 6.1, in R2).
 
 **The other failures:**
 
-| What fails | The gate's answer to the call | The runner's state |
+| What fails | The gate's answer to the call | shell-con's state |
 | --- | --- | --- |
-| No socket stands, or the connect is refused | `errored` `runner_unreachable`; nothing ran | not standing; nothing to clean |
-| The peer is not the runner's uid | `errored` `runner_untrusted`; nothing sent | the gate trusts nothing it said |
-| The runner answers `refused` or `errored` | that answer, carried | standing |
-| The runner is lost | `errored` `runner_lost`, after the kill above | ended whole for the load |
+| No socket stands, or the connect is refused | `errored` `shell_con_unreachable`; nothing ran | not standing; nothing to clean |
+| The peer is not shell-con's uid | `errored` `shell_con_untrusted`; nothing sent | the gate trusts nothing it said |
+| shell-con answers `refused` or `errored` | that answer, carried | standing |
+| shell-con is lost | `errored` `shell_con_lost`, after the kill above | ended whole for the load |
 
 **What the operator sees when the tool is lost for the load.** The lost call's record
-carries `runner_lost`, and every later call's carries `runner_unreachable`, so the
+carries `shell_con_lost`, and every later call's carries `shell_con_unreachable`, so the
 trace shows the tool lost and when. The gate writes one line naming the loss to the
-worker's log. The runner is not stood again within the load: the next load stands it
+worker's log. shell-con is not stood again within the load: the next load stands it
 again.
 
-**The runner never answers what it cannot contain** (section 3), and the gate never
-answers a call as a result unless the runner said `result`.
+**shell-con never answers what it cannot contain** (section 3), and the gate never
+answers a call as a result unless shell-con said `result`.
 
-## 8. The runner's account and layers
+## 8. shell-con's account and layers
 
-**The runner is secured like any untrusted user on a controlled machine**, as the shell
+**shell-con is secured like any untrusted user on a controlled machine**, as the shell
 is (`weaver-gate-Spec` section 8.1, the operator's rulings of 2026-10-15 on #29): every
 primitive an unprivileged process can apply to itself, the mount namespace and the
 credentials admin's start step gives it. **Specified, not yet built:** SELinux adds a
@@ -527,20 +527,20 @@ stays inside every layer below: measured on 2026-12-19, it was refused a socket,
 
 ### 8.1 Admin's start step, as root, before the drop
 
-1. **The cgroup.** Admin makes the runner's cgroup in the agent's scope, a root-owned
-   directory with two leaves: `serve/` for the runner and `request/` for the running
-   request. The runner's account owns the `cgroup.procs` of the three, so it can move a
-   child from `serve/` into `request/`. `request/cgroup.kill` is the runner's account's
-   and the agent's group's, so the runner and the gate can each write it. The runner's
-   own `cgroup.kill` is root's and the agent's group's, so the gate can end the runner
+1. **The cgroup.** Admin makes shell-con's cgroup in the agent's scope, a root-owned
+   directory with two leaves: `serve/` for shell-con and `request/` for the running
+   request. shell-con's account owns the `cgroup.procs` of the three, so it can move a
+   child from `serve/` into `request/`. `request/cgroup.kill` is shell-con's account's
+   and the agent's group's, so shell-con and the gate can each write it. shell-con's
+   own `cgroup.kill` is root's and the agent's group's, so the gate can end shell-con
    whole (section 7). The layout is `weaver-admin-Spec` section 6.1's, in R2.
-2. **The mount namespace.** Admin takes a detached copy of the folder and of `runner/`
+2. **The mount namespace.** Admin takes a detached copy of the folder and of `shell-con/`
    in the run directory by `open_tree`, before anything is mounted over them and before
    the unshare, since `open_tree` clones only a mount of the caller's own namespace;
-   then unshares one for the runner, with propagation private, then:
+   then unshares one for shell-con, with propagation private, then:
    1. holds the two copies, which the namespace's mounts never cover;
    2. mounts an empty tmpfs on `/run`, makes `/run/work` and `/run/serve` in it, and
-      attaches the folder at `/run/work` and `runner/` at `/run/serve`, each
+      attaches the folder at `/run/work` and `shell-con/` at `/run/serve`, each
       `noexec,nosuid,nodev`;
    3. remounts the `/run` tmpfs read-only. No host socket under `/run` is visible in the
       namespace: the system bus, the journal and the name resolver's socket among them;
@@ -552,27 +552,27 @@ stays inside every layer below: measured on 2026-12-19, it was refused a socket,
    by `capset`, the inheritable set.
    It sets the secure bits `SECBIT_NOROOT` and `SECBIT_NO_CAP_AMBIENT_RAISE`, leaves
    `SECBIT_KEEP_CAPS` off, and locks all three. It then drops to
-   `weaver-<agent>-runner`: its own uid, its own group, no supplementary group. The
+   `weaver-<agent>-shellcon`: its own uid, its own group, no supplementary group. The
    drop clears the permitted and effective sets, the inheritable set is already empty,
    and no later `exec` can raise one.
-4. **The start.** Admin starts the runner in `serve/` with `PR_SET_NO_NEW_PRIVS` and
+4. **The start.** Admin starts shell-con in `serve/` with `PR_SET_NO_NEW_PRIVS` and
    holds a pipe on its standard output (section 8.4). Its standard error is
-   `runner.log` in the agent's territory, which admin opens and the runner only
+   `shell-con.log` in the agent's territory, which admin opens and shell-con only
    appends to (`weaver-admin-Spec` section 8). The declared bounds of section 4
    reach it on its argument vector (`weaver-admin-Spec` section 6).
 
-Where any step fails, the runner is not stood, its cgroup is killed, and the load rolls
+Where any step fails, shell-con is not stood, its cgroup is killed, and the load rolls
 back naming the step.
 
-### 8.2 The runner's own checks, at its start
+### 8.2 shell-con's own checks, at its start
 
-Before it binds, the runner checks and refuses to stand where any fails:
+Before it binds, shell-con checks and refuses to stand where any fails:
 
 - **The kernel's Landlock ABI is 9 or later**, so that pathname-socket connects are
   bounded (`LANDLOCK_ACCESS_FS_RESOLVE_UNIX`). Below 9 nothing would bound a request's
   connect to a socket its uid can open, and the trace row and the network row of
   section 6 would not hold. The shell refuses its raise `BoundaryUnverified` below its
-  own floor, and the runner refuses below this one, once at its start, not at each
+  own floor, and shell-con refuses below this one, once at its start, not at each
   request. The appliance's kernel's ABI is measured on the test machine in R3, not
   assumed.
 - Its permitted, effective, inheritable, ambient and bounding capability sets are
@@ -582,11 +582,11 @@ Before it binds, the runner checks and refuses to stand where any fails:
 It sets its own `oom_score_adj` to 1000, before its domain. A raise needs no privilege,
 and each request's child inherits the value, so the child writes nothing beneath
 `/proc`. At a shortage the kernel's killer takes the larger process first, the
-request's, and a runner it takes is a lost runner (section 7).
+request's, and a shell-con it takes is a lost shell-con (section 7).
 
-The runner then puts itself in its own Landlock domain. **Each request's domain stacks
-beneath the runner's, so a request holds only what both grant, and the runner's grants
-every right a request's does**, and beyond them only what the runner itself serves:
+shell-con then puts itself in its own Landlock domain. **Each request's domain stacks
+beneath shell-con's, so a request holds only what both grant, and shell-con's grants
+every right a request's does**, and beyond them only what shell-con itself serves:
 
 - every right but execute beneath `/run/work`, `/tmp` and `/dev/shm`, and a
   pathname-socket connect beneath `/run/work` and `/tmp`;
@@ -596,31 +596,31 @@ every right a request's does**, and beyond them only what the runner itself serv
 - read and write on `/dev/null`, and read on `/dev/urandom`;
 - making and removing its socket beneath `/run/serve`;
 - write on `request/cgroup.procs` and `request/cgroup.kill`, and read on
-  `request/cgroup.events`, which the request's child and the runner use (section 8.3);
+  `request/cgroup.events`, which the request's child and shell-con use (section 8.3);
 - TCP bind and connect handled with no port granted, and signal and abstract-socket
   scoping, as a request's are.
 
 It grants nothing beneath `/proc` and nothing else beneath the cgroup filesystem. A
-right a request's domain grants that the runner's lacked would refuse the request at
+right a request's domain grants that shell-con's lacked would refuse the request at
 its first use, so the two lists move together.
 
 ### 8.3 The request's child, in this order, before the exec
 
 1. **Its parent.** `PR_SET_PDEATHSIG` with `SIGKILL`, then a check that its parent is
-   still the runner. A child whose parent has already gone exits.
+   still shell-con. A child whose parent has already gone exits.
 2. **Its cgroup.** It writes its own pid to `request/cgroup.procs`. Failing, the request
    is answered `errored` `cgroup_failed`.
-3. **Its session and its signals.** `setsid`, then an empty signal mask: the runner
+3. **Its session and its signals.** `setsid`, then an empty signal mask: shell-con
    holds `SIGTERM` blocked, a blocked signal crosses the exec, and a program's own child
    would not end on `terminate()`.
-4. **Its standing at a shortage**, inherited: the runner's `oom_score_adj` of 1000
+4. **Its standing at a shortage**, inherited: shell-con's `oom_score_adj` of 1000
    (section 8.2). Nothing is written beneath `/proc`.
 5. **Its resources.** The rlimits of section 4, soft and hard alike.
 6. **Its descriptors.** Every descriptor above standard error marked close-on-exec
    (`close_range` with `CLOSE_RANGE_CLOEXEC`), so the exec closes them; standard input
    is on `/dev/null`, and standard output and error are the two pipes. None is closed
    here: the Landlock ruleset step 8 restricts with, the status pipe and the pipe that
-   carries an exec's failure back to the runner are still needed, and closing them
+   carries an exec's failure back to shell-con are still needed, and closing them
    would let a failed exec read as a started one.
 7. **Its privilege.** `PR_SET_NO_NEW_PRIVS`.
 8. **The wall.** The Landlock domain of the table below.
@@ -632,21 +632,21 @@ A failure at steps 3 to 9 writes its word to the status pipe, and the request is
 answered `errored` `layer_failed` with nothing run. An exec that fails writes its word
 too, and the request is answered `errored` `start_failed`.
 
-**Only Landlock stops a request moving itself out of `request/`.** The runner's account
-owns the `cgroup.procs` of `serve/` and of the runner's cgroup, and a request runs under
+**Only Landlock stops a request moving itself out of `request/`.** shell-con's account
+owns the `cgroup.procs` of `serve/` and of shell-con's cgroup, and a request runs under
 that account. Landlock grants a request nothing beneath the cgroup filesystem, so it
-cannot write them. Were it to escape `request/` all the same, the runner's kill of
-`request/` would miss it, and only the gate's kill of the runner whole at a loss would
+cannot write them. Were it to escape `request/` all the same, shell-con's kill of
+`request/` would miss it, and only the gate's kill of shell-con whole at a loss would
 reach it.
 
 **The layers, as they stand at the exec:**
 
 | Layer | Primitive | What it holds | Evidence |
 | --- | --- | --- | --- |
-| identity | the runner's own uid, in no other account's group, with no sudo (the operator's ruling of 2026-12-19) | what the account may touch at all | the account's provisioning by `create-agent.sh` (R2) |
-| capabilities | every set empty, the bounding set and the ambient set included; `SECBIT_NOROOT` locked | no capability is held or can be gained by any `exec` | the runner's start check (section 8.2) |
+| identity | shell-con's own uid, in no other account's group, with no sudo (the operator's ruling of 2026-12-19) | what the account may touch at all | the account's provisioning by `create-agent.sh` (R2) |
+| capabilities | every set empty, the bounding set and the ambient set included; `SECBIT_NOROOT` locked | no capability is held or can be gained by any `exec` | shell-con's start check (section 8.2) |
 | privilege | `PR_SET_NO_NEW_PRIVS` | no setuid or file capability raises the program; both filters below need it | the kernel refuses each filter without it |
-| containment | the request's cgroup | every process of the request ends at the request's end | the runner's kill at every end (section 3) |
+| containment | the request's cgroup | every process of the request ends at the request's end | shell-con's kill at every end (section 3) |
 | the wall | Landlock, ABI 9 or later, handling every filesystem right the kernel offers: every right but execute beneath `/run/work`, `/tmp` and `/dev/shm`; read on the interpreter's tree; execute and read on the interpreter's one file and the ELF loader alone; read on each shared library of the interpreter's closure, file by file, never a library root; read and write on `/dev/null`, read on `/dev/urandom`; a pathname-socket connect beneath `/run/work` and `/tmp` alone; nothing beneath `/run/serve`, the cgroup filesystem or `/proc`; TCP bind and connect handled with no port granted; signal and abstract-socket scoping | which files the request reads and writes, which programs start, which sockets it can reach by path, which processes it signals or traces | measured with the machine's interpreter on 2026-12-19: start with execute on two files, a library left out failing its import, writes and reads outside refused. The pathname-socket grant measured in R3 on 2026-12-20, against listeners bound outside the domain: a connect succeeds beneath `/run/work` and `/tmp`, and is refused beneath `/dev/shm` and outside them; a socket the request binds itself beneath `/dev/shm` is reached; a signal to its parent and a connect to an abstract name are refused |
 | sockets | a seccomp filter: the architecture word checked, every x32 call refused, `io_uring_setup` refused, and `socket` and `socketpair` refused for every family but `AF_UNIX`; every refusal answers `EACCES` | no network socket exists at all. `AF_UNIX` stays because the interpreter's event loop makes its wake pipe with `socketpair`, a duplex `multiprocessing.Pipe` is a socket pair, and `multiprocessing`'s manager listens on a pathname socket in `TMPDIR` | measured on 2026-12-19: with every family refused, `asyncio.run`, `Pipe()`, `Pool` and the manager failed; with `AF_UNIX` let through they ran, and `AF_INET` was still refused |
 | namespaces | the same filter: `unshare` and `setns` refused; `clone` refused with any `CLONE_NEW*` flag; `clone3` answers `ENOSYS`, since its flags are in memory the filter cannot read, and the C library falls back to `clone`; the mount calls refused | no user namespace, so no namespace in which the request would hold a capability | the R3 test below |
@@ -661,7 +661,7 @@ from the filter:
   `mount`, `umount`, `pivot_root` and every change of a mount's flags, whatever its
   capabilities.
 - **Inherited mounts are locked.** Were a request to reach a user namespace and a mount
-  namespace of its own, the mounts it inherits from the runner's namespace are locked
+  namespace of its own, the mounts it inherits from shell-con's namespace are locked
   there: their `noexec`, `nosuid` and `nodev` cannot be cleared, and they cannot be
   unmounted to show what is under them.
 
@@ -670,21 +670,21 @@ with execute is refused at each step, and with the filter left out by the test's
 instrument, the remount is still refused.
 
 **Every layer fails closed.** No request runs outside the layers, and none is skipped
-because a kernel lacks it: the runner does not stand on such a kernel (section 8.2).
+because a kernel lacks it: shell-con does not stand on such a kernel (section 8.2).
 
 **`multiprocessing` needs `/dev/shm`.** Its semaphores are POSIX semaphores, files in
 `/dev/shm`. A `Pool` and a `ProcessPoolExecutor` failed with `/dev/shm` not granted and
-ran with it (measured on 2026-12-19). The shared `/dev/shm` is every account's, so the
-runner gets a private one and is granted nothing on the machine's.
+ran with it (measured on 2026-12-19). The shared `/dev/shm` is every account's, so
+shell-con gets a private one and is granted nothing on the machine's.
 
 ### 8.4 Readiness
 
-The runner binds `/run/serve/runner.sock`, calls `listen`, and writes the line `ready`
+shell-con binds `/run/serve/shell-con.sock`, calls `listen`, and writes the line `ready`
 on its standard output. Where a check of section 8.2 fails, it writes the check's word
 in place of `ready`, and exits. Admin's start step waits for the line for 30 seconds.
-`ready` stands the runner, and the load goes on. A word, the runner's exit or the
-bound's end kills the runner's cgroup and refuses the load: `BoundaryUnverified` for a
-check of section 8.2, naming the check, and `BoundaryUnverified` naming the runner
+`ready` stands shell-con, and the load goes on. A word, shell-con's exit or the
+bound's end kills shell-con's cgroup and refuses the load: `BoundaryUnverified` for a
+check of section 8.2, naming the check, and `BoundaryUnverified` naming shell-con
 otherwise, `admin.log` saying which end it met (`weaver-admin-Spec` section 6).
 
 ## 9. The interpreter
@@ -701,15 +701,15 @@ compares with the baseline's (the planning seat's answer of 2026-12-19):
 - 2.8 GB installed, 42,865 files (from the baseline's record).
 
 **The machine must hold every library the tree needs from outside itself**, the `read`
-rows of the closure file (`weaver-runner-Spec` section 3). The tree built on 2026-12-24
+rows of the closure file (`weaver-shell-con-Spec` section 3). The tree built on 2026-12-24
 needs the C library's own, `libgcc_s`, `libstdc++`, `libz`, `libexpat` and `libgomp`,
 GCC's OpenMP runtime, which a clean machine may lack. The tree's install refuses, naming
 the library, where one is missing, and installs none. The appliance's making refuses an
 image without `libgomp` (`deploy/appliance/README.md`, `make/check-parts`).
 
 The raise's grant names the interpreter's path, the sha256 of its tree's manifest and
-the runner's uid, and the gate judges the runner's peer against that uid (section 1).
-The tree's path, its manifest and its install are `weaver-runner-Spec` section 3's.
+shell-con's uid, and the gate judges shell-con's peer against that uid (section 1).
+The tree's path, its manifest and its install are `weaver-shell-con-Spec` section 3's.
 The grant's shape is `weaver-types-Spec`'s, in R2.
 
 **The bounds the benchmark runs under.** The address-space default stays 4 GiB, which
@@ -717,11 +717,11 @@ is HumanEval+'s cap in the baseline. The declaration of the benchmark run (s122)
 30 GiB for BigCodeBench, with the default 1024 processes and a 240 s clock, which needs
 `turn-tool-seconds` at 240 or more, since its default ends a call at 180 s.
 
-**What the comparison must name, where the runner differs from BigCodeBench's own
+**What the comparison must name, where shell-con differs from BigCodeBench's own
 image:** that image takes a floating `python:3.10-slim`, installs numpy 1.24.3 and
 pyarrow 14.0.1 before the pins and `datasets==2.17.0` after them, and adds system
-packages (`g++`, `python3-tk`, `r-base`, `libgdal-dev`, `python3-matplotlib`). The
-runner matches the baseline's lock, not that image.
+packages (`g++`, `python3-tk`, `r-base`, `libgdal-dev`, `python3-matplotlib`).
+shell-con matches the baseline's lock, not that image.
 
 **The confinement differences that can change a score:**
 
@@ -734,14 +734,14 @@ runner matches the baseline's lock, not that image.
 - **No system file outside the interpreter's tree.** The machine's time-zone files and
   `/etc` among them.
 
-**An acceptance test for R3.** The baseline's canonical solutions, run through the
-runner, must pass the same task set they pass in the baseline's own sandbox. Every task
+**An acceptance test for R3.** The baseline's canonical solutions, run through
+shell-con, must pass the same task set they pass in the baseline's own sandbox. Every task
 that differs is named with its reason, and the benchmark run (s122) excludes it on both
 sides.
 
 ## 10. Open questions
 
-- **A memory controller.** A cgroup `memory.max` and `pids.max` on the runner's
+- **A memory controller.** A cgroup `memory.max` and `pids.max` on shell-con's
   cgroups would bound a request's sum, which `RLIMIT_AS` and `RLIMIT_NPROC` do not
   (section 4). Electing it means enabling the controllers on a delegated subtree, which
   meets the shell's own `pids` question (`weaver-gate-Spec` section 8.1).
@@ -753,7 +753,7 @@ sides.
 
 ## 11. State table
 
-**The runner's states, for one connection:**
+**shell-con's states, for one connection:**
 
 | State | Means |
 | --- | --- |
@@ -775,54 +775,54 @@ sides.
 | R1 | a `write_file` within its bounds | gate | the write, then R4 with its `result`, `refused` `folder_full` or `path_refused`, `errored` `write_failed`, or `killed` `clock` before its rename |
 | R1 | a `run_python` within its bounds | gate | R2, or R4 `errored` where a step of section 8.3 fails |
 | R2 | the program exits | the program | R3, then R4 `result` |
-| R2 | the clock | the runner | R3, then R4 `killed` `clock` |
+| R2 | the clock | shell-con | R3, then R4 `killed` `clock` |
 | R2 | a cancel line | gate | R3, then R4 `killed` with its `by` |
 | R2 | the gate's end of the connection | gate | R3, then R0 with no answer |
-| R3 | the cgroup or the two mounts are not empty in 15 s, or the kill cannot be written | the kernel | the runner exits, the request unanswered |
+| R3 | the cgroup or the two mounts are not empty in 15 s, or the kill cannot be written | the kernel | shell-con exits, the request unanswered |
 | R4 | a cancel line | gate | dropped |
-| R4 | the close | runner | R0 |
-| any | `SIGTERM` | admin's unload | a running request killed `by` `unload`; R0 refuses with `stopping`; the runner exits |
-| any | `cgroup.kill` of the runner's cgroup | the gate at a loss, the worker at the gate's death, admin's unload | every process of the runner's ends; nothing is answered |
+| R4 | the close | shell-con | R0 |
+| any | `SIGTERM` | admin's unload | a running request killed `by` `unload`; R0 refuses with `stopping`; shell-con exits |
+| any | `cgroup.kill` of shell-con's cgroup | the gate at a loss, the worker at the gate's death, admin's unload | every process of shell-con's ends; nothing is answered |
 
 **The invariants:**
 
 - **I1.** At most one request runs at a time.
-- **I2.** No answer leaves the runner while a process of the request stands: every
+- **I2.** No answer leaves shell-con while a process of the request stands: every
   answer of a `run_python` follows its cgroup's emptying.
-- **I3.** A `refused` or an `errored` answer from the runner means nothing ran or
+- **I3.** A `refused` or an `errored` answer from shell-con means nothing ran or
   nothing was written.
 - **I4.** A request writes nowhere but `/run/work`, `/tmp` and `/dev/shm`.
 - **I5.** A `killed` answer never carries a result, and a `result` never follows a kill.
-- **I6.** The runner opens no exchange and sends nothing before a request line but
+- **I6.** shell-con opens no exchange and sends nothing before a request line but
   `busy`, and only to an admitted peer. A peer it does not admit gets nothing.
 - **I7.** The gate answers no call while a process the call started may stand: after a
-  loss it answers only once the runner's cgroup reads empty, and where it cannot know
+  loss it answers only once shell-con's cgroup reads empty, and where it cannot know
   that, it exits with the call unanswered.
 
 ## 12. Prohibitions
 
-- The runner opens no network socket and listens on no socket but `runner.sock`.
-- The runner reads no part of the agent's territory but its folder, and no file of the
+- shell-con opens no network socket and listens on no socket but `shell-con.sock`.
+- shell-con reads no part of the agent's territory but its folder, and no file of the
   state member's, the trace's or admin's.
 - The gate passes `code` and `path` uninterpreted. It neither rewrites the program nor
-  maps a path, and a path the gate cannot carry is refused by the runner, never by a
+  maps a path, and a path the gate cannot carry is refused by shell-con, never by a
   nearest match.
-- No request runs outside the layers of section 8, and the runner does not stand where
+- No request runs outside the layers of section 8, and shell-con does not stand where
   a layer cannot be applied.
 
 ## 13. Vocabulary
 
 | Term | Meaning here |
 | --- | --- |
-| the runner | `weaver-runner`, the process under `weaver-<agent>-runner` that answers this seam |
+| shell-con | `weaver-shell-con`, the process under `weaver-<agent>-shellcon` that answers this seam |
 | a request | one `run_python` or one `write_file`, on one connection |
-| the folder | the runner's folder in the territory, `/run/work` in its namespace |
-| the runner's cgroup | the root-owned cgroup admin makes for the runner, with leaves `serve/` and `request/` |
+| the folder | shell-con's folder in the territory, `/run/work` in its namespace |
+| shell-con's cgroup | the root-owned cgroup admin makes for shell-con, with leaves `serve/` and `request/` |
 | the request's cgroup | `request/`, where a `run_python` runs |
 | the clock | the caller's `timeout_ms`, the one kill clock |
 | the containment bound | 30 seconds, `weaver-admin-Spec` section 6.1's; a call's ending past its clock fits within it |
 | the call's deadline | the caller's clock plus the containment bound (section 5) |
-| a lost runner | a runner whose request the gate cannot read to its answer (section 7) |
+| a lost shell-con | a shell-con whose request the gate cannot read to its answer (section 7) |
 | the pinned interpreter | the interpreter of section 9, at its root-owned path |
 
 ## 14. What this document changes elsewhere
@@ -831,39 +831,39 @@ Each is a child of this act (R2), after this contract is graded:
 
 - `weaver-coordinator-gate-contract` section 2: the agent-opened seam is addressed; the
   execution exchange resolves `run_python` and `write_file` beside `sh`; and `Errored`
-  takes the gate's words `runner_unreachable`, `runner_untrusted` and `runner_lost`,
-  where `runner_lost` follows a kill of everything the call started and its outcome is
-  indeterminate, never re-run automatically. The completion rule's sum is unchanged: a
-  runner call's ending fits within it (section 5).
-- `weaver-gate-PRD` section 2: which end binds the agent-opened seam is closed, the
-  runner binding, and the demand on how a registered tool proves itself is answered by
+  takes the gate's words `shell_con_unreachable`, `shell_con_untrusted` and
+  `shell_con_lost`, where `shell_con_lost` follows a kill of everything the call started
+  and its outcome is indeterminate, never re-run automatically. The completion rule's
+  sum is unchanged: a shell-con call's ending fits within it (section 5).
+- `weaver-gate-PRD` section 2: which end binds the agent-opened seam is closed,
+  shell-con binding, and the demand on how a registered tool proves itself is answered by
   section 1's three facts.
 - `weaver-gate-PRD` sections 7 and 10: the registered-service arm's process is stood by
   admin's start step under an account `create-agent.sh` makes, not by the operator's
   hand.
 - `weaver-gate-Spec` section 8: the dial, the peer's uid, the answers carried, the
   answer bound, the cut of an answer to `tool-answer-bytes` (section 3), and the
-  loss of section 7 with its kill of the runner's cgroup.
+  loss of section 7 with its kill of shell-con's cgroup.
 - `weaver-types-Spec` section 2: `tool-set` names `run_python` and `write_file`, and the
   bounds of section 4 are the declaration's keys.
 - `weaver-admin-Spec` section 4: `-runner` joins the reserved suffixes, so an agent
   named `x-runner` refuses. Without it, an agent named `foo-runner` would own
-  `weaver-foo-runner`: agent `foo`'s runner uid, the owner of `foo`'s folder, and the
-  uid `foo`'s gate admits as its runner.
-- `weaver-admin-Spec` sections 6 and 6.1: the runner stood at load (section 8.1), the
+  `weaver-foo-shellcon`: agent `foo`'s shell-con uid, the owner of `foo`'s folder, and the
+  uid `foo`'s gate admits as its shell-con.
+- `weaver-admin-Spec` sections 6 and 6.1: shell-con stood at load (section 8.1), the
   declared bounds carried on its argument vector (section 4), its readiness (section
-  8.4), `runner/` in the run directory, the runner's cgroup and its
-  grants, the worker's kill and wait reaching the runner's cgroup at the gate's death,
-  and the unload's kill of the runner's cgroup.
+  8.4), `shell-con/` in the run directory, shell-con's cgroup and its
+  grants, the worker's kill and wait reaching shell-con's cgroup at the gate's death,
+  and the unload's kill of shell-con's cgroup.
 - `weaver-admin-Spec` section 9: the folder, its inventory, and its quota set from
   the declaration at every load.
-- The runner's own PRD and Spec, under `docs/crates/weaver-runner/`. With them (R3.1):
+- shell-con's own PRD and Spec, under `docs/crates/weaver-shell-con/`. With them (R3.1):
   `weaver-types-Spec` section 2's grant carries `tree_sha256`; `weaver-gate-Spec`
   section 8.2 names it among the grant's facts; `weaver-admin-Spec` section 6 mounts
-  the two tmpfs mounts with `nr_inodes` and refuses each of the runner's ten start
-  words by name; and `weaver-admin-Spec` section 9 fixes `runner-interpreter`'s path
+  the two tmpfs mounts with `nr_inodes` and refuses each of shell-con's ten start
+  words by name; and `weaver-admin-Spec` section 9 fixes `python-interpreter`'s path
   and reads the tree's manifest.
-- `create-agent.sh`: the account, the folder and its project with `--runner`, its
+- `create-agent.sh`: the account, the folder and its project with `--shell-con`, its
   refusal where the drive has none, and `-runner` in its name rule.
 - `decommission.sh`: the account and the folder removed with the agent, where they
   stand, and the folder's project limits set to none before them. Without the folder in

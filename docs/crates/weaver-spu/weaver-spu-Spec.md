@@ -2636,7 +2636,7 @@ function with no parameter recovers with the empty object. **No value is typed, 
 that is a known limit.** The form writes every value as text and the parse sees no
 schema, so a parse that read `5` as a number or `true` as a boolean would be guessing
 at a type only the offered schema states. The shell reads its `command` as a string,
-and a command spelled `true` must reach it as one. The runner's two tools take strings
+and a command spelled `true` must reach it as one. shell-con's two tools take strings
 too. A tool that takes a number receives that number's text. llama.cpp at the pinned
 revision types a tagged value by the offered tool's schema
 (`common/chat-peg-parser.cpp`), which needs the schemas at the parse. This surface
@@ -4588,7 +4588,7 @@ and not by election,** which is the rare case: what the fixtures assert about a
 kernel fires when the kernel drifts, and no suite can watch a comparison that
 was left behind, a test being unable to detect its own absence. Whether the
 comparisons crossed is therefore a fact about the carry that a reader
-establishes and a runner cannot.
+establishes and a shell-con cannot.
 
 **A carried file may be edited afterwards where the edit is recorded** in
 `kernels/PROVENANCE.md`, with its commit, what it changed and the file's hash after it.
