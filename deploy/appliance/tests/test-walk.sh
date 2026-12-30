@@ -3816,6 +3816,22 @@ said=$(PERTURB_ANCHORS_ONLY=1 bash "$S/anchors/tests/perturb-walk.sh" "no such r
 if [ "$rc" = 1 ] && grep -qxF 'STALE    no such row: no row has that name' <<<"$said"; then
     ok "perturb-walk.sh: a row name no row has is refused by name"
 else bad "perturb-walk.sh: a row name no row has: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi
+# A row the cap ends is its own outcome, not judged, apart from the misses, and the run
+# still fails. In a copy whose suite is a stand-in and whose cap is one second, a row whose
+# suite runs past the cap is not judged, and one whose suite ends on its own is missed.
+mkdir -p "$S/cap" && cp -rp "$ROOT"/{walk,tests} "$S/cap/"
+sed -i 's/^CAP=.*/CAP=1/' "$S/cap/tests/perturb-walk.sh"
+echo 'sleep 30' >"$S/cap/tests/test-walk.sh"
+said=$(timeout 120 bash "$S/cap/tests/perturb-walk.sh" "the lock holds nothing" 2>&1); rc=$?
+if [ "$rc" = 1 ] && grep -qE '^NOT JUDGED   the lock holds nothing \(the cap of 1 s ended it; its output kept in ' <<<"$said" \
+    && grep -qxF '== 1 run, 0 missed or not run, 1 not judged' <<<"$said" && ! grep -qE '^(CAUGHT|MISSED) ' <<<"$said"; then
+    ok "perturb-walk.sh: a row the cap ends is not judged, apart from the misses, and the run fails"
+else bad "perturb-walk.sh: a row the cap ends: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi
+: >"$S/cap/tests/test-walk.sh"
+said=$(timeout 120 bash "$S/cap/tests/perturb-walk.sh" "the lock holds nothing" 2>&1); rc=$?
+if [ "$rc" = 1 ] && grep -qE '^MISSED   the lock holds nothing \(exit 0' <<<"$said" && grep -qxF '== 1 run, 1 missed or not run, 0 not judged' <<<"$said"; then
+    ok "perturb-walk.sh: a row whose suite ends on its own without the catch is missed"
+else bad "perturb-walk.sh: a row that is missed: exit $rc"; sed 's/^/      | /' <<<"$said" | head -5; fi
 
 # ---------------------------------------------------------------- no wire tripped
 [ -s "$S/guard.log" ] && { bad "a call slipped past the stand-ins:"; sed 's/^/      | /' "$S/guard.log"; } || ok "no call slipped past the stand-ins"
