@@ -698,7 +698,7 @@ mod tests {
         let folders = [
             (&repo, 0o700, 0o755),
             (&blobs, 0o710, 0o755),
-            (&snapshots, 0o2770, 0o2775),
+            (&snapshots, 0o1770, 0o1775),
             (&commit, 0o700, 0o755),
             (&sub, 0o700, 0o755),
         ];
