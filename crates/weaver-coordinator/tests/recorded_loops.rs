@@ -32,6 +32,7 @@ use std::os::fd::{AsRawFd, BorrowedFd, OwnedFd};
 use std::os::unix::process::CommandExt;
 use std::process::{Child, Command, Stdio};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 use weaver_coordinator::{
     Decoded, Delivered, Generated, Halt, LoopRelay, PassEnd, Recalled, RunShape, Seat,
     SessionShape, StateChanged, StepSampling, TurnError, TurnOutcome, place_child_ends,
@@ -92,8 +93,7 @@ impl Write for Lines {
 
 /// **The runner, reaped when an assertion fails**: the unwind runs this
 /// drop, which kills the runner and waits for it. A runner that ignores the
-/// relay's close is not covered: `ended` reads its standard error to the end
-/// first, and waits with it.
+/// relay's close is covered too: `ended` panics past its bound.
 struct Runner(Child);
 
 impl Drop for Runner {
@@ -148,20 +148,66 @@ fn wired(wires: &str) -> (LoopRelay<Lines>, Lines, Runner) {
     (relay, lines, child)
 }
 
-/// The relay closed, the runner's exit and what it said. Standard error is read to its
-/// end before the wait: a runner that fills the pipe would otherwise never exit.
-fn ended(relay: LoopRelay<Lines>, mut child: Runner) -> (bool, String) {
+/// How long the runner has, once the relay is closed, to close its standard
+/// error and exit.
+const RUNNER_END_BOUND: Duration = Duration::from_secs(10);
+
+/// The relay closed, the runner's exit and what it said.
+fn ended(relay: LoopRelay<Lines>, child: Runner) -> (bool, String) {
     drop(relay);
-    let mut said = String::new();
-    child
-        .0
-        .stderr
-        .take()
-        .expect("piped")
-        .read_to_string(&mut said)
+    ended_within(child, RUNNER_END_BOUND)
+}
+
+/// The runner's exit and what it said, both inside the bound: past it this
+/// panics, and the unwind kills the runner. Standard error is read to its end
+/// before the wait: a runner that fills the pipe would otherwise never exit. A
+/// thread reads it, since the read itself has no deadline.
+fn ended_within(mut child: Runner, bound: Duration) -> (bool, String) {
+    let deadline = Instant::now() + bound;
+    let mut stderr = child.0.stderr.take().expect("piped");
+    let (send, receive) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let mut said = String::new();
+        let read = stderr.read_to_string(&mut said).map(|_| said);
+        let _ = send.send(read);
+    });
+    let said = receive
+        .recv_timeout(bound)
+        .expect("the runner closes its standard error inside the bound")
         .expect("the runner's standard error");
-    let status = child.0.wait().expect("the runner's exit");
-    (status.success(), said)
+    loop {
+        if let Some(status) = child.0.try_wait().expect("the runner's exit") {
+            return (status.success(), said);
+        }
+        assert!(
+            Instant::now() < deadline,
+            "the runner exits inside the bound"
+        );
+        std::thread::sleep(Duration::from_millis(10));
+    }
+}
+
+/// **A runner that ignores the close fails the test and is killed**: the child
+/// holds its standard error open far past the bound.
+#[test]
+fn a_runner_that_outlasts_the_bound_fails_and_is_killed() {
+    let child = Runner(
+        Command::new("sleep")
+            .arg("30")
+            .stderr(Stdio::piped())
+            .spawn()
+            .expect("sleep"),
+    );
+    let pid = nix::unistd::Pid::from_raw(child.0.id().try_into().expect("a pid"));
+    let failed = std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || {
+        ended_within(child, Duration::from_millis(200))
+    }));
+    assert!(failed.is_err(), "the wait went past its bound: {failed:?}");
+    assert_eq!(
+        nix::sys::signal::kill(pid, None),
+        Err(nix::errno::Errno::ESRCH),
+        "the child is killed and reaped"
+    );
 }
 
 /// A pair of numbers, or none.
