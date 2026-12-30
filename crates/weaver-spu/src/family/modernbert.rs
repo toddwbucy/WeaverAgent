@@ -193,11 +193,11 @@ pub mod engine {
                 &self.device,
             )
             .map_err(|e| ClassifyFault::Forward(e.to_string()))?;
-            let logits = self
+            // **The engine's head ends in its softmax**, so its answer is the
+            // scores. A second one here would press them towards each other.
+            let scores = self
                 .model
                 .forward(&input, &mask)
-                .map_err(|e| ClassifyFault::Forward(e.to_string()))?;
-            let scores = candle_nn::ops::softmax(&logits, candle_core::D::Minus1)
                 .and_then(|s| s.squeeze(0))
                 .and_then(|s| s.to_dtype(DType::F64))
                 .and_then(|s| s.to_vec1::<f64>())

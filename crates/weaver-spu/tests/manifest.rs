@@ -72,6 +72,8 @@ const TABLE: &[(&str, &[&str], &[&str])] = &[
             "WEAVER_ARTIFACT_SMOLLM2",
         ],
     ),
+    // The classifier's scores, over a small model that the test writes.
+    ("classifier_scores.rs", &["cuda"], &[]),
     (
         "native_loaded.rs",
         &["cuda"],
