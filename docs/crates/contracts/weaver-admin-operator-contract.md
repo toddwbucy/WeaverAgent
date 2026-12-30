@@ -2099,7 +2099,8 @@ under admin.
   - `sha256` is the digest of the bytes, as there.
   - A line that frames nothing is refused `ask_malformed` and closes the connection.
 - **The bytes are the console's answer exactly as sent**: the gate plane's answer, in the
-  grammar `gate-con adopt` reads (`weaver-link-PRD` section 2), carrying gate-con's
+  grammar `gate-con adopt` reads (`weaver-web-Spec` section 8.2 in
+  `toddwbucy/WeaverWeb`, as `weaver-link-PRD` section 1 names it), carrying gate-con's
   certificate and the authority, and no admin-con certificate (the planning seat's
   decision of 2026-12-01).
   - Neither the service nor the root program judges its members.

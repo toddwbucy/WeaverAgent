@@ -163,10 +163,10 @@ library of the lock file fetched, since one of them reads the whole graph offlin
 These six rules go beyond `weaver-web-Spec`, or say what it left open (#989). None changes
 a word that a connector and the server speak.
 
-1. **A dial that is not admitted reads the config and the key again before the next one**,
-   whatever ended it. A server that refuses the connector's certificate in the handshake
-   says so in no frame, so an expired one was read as a lost link. A new config then needed
-   a restart.
+1. **A dial that is not admitted reads the config and the key again before the next
+   one**, whatever ended it, a refusal's frame of any word among them. A server that
+   refuses the connector's certificate in the handshake says so in no frame, so an
+   expired one was read as a lost link. A new config then needed a restart.
 2. **Each line of a `show` has the bound that a listing's line has.** A service that stops
    answering no longer keeps the one invocation slot.
 3. **A dropped verb is `unknown` where another run has ended since.** The service keeps its
@@ -177,7 +177,8 @@ a word that a connector and the server speak.
    trace connection ends, and the next one asks again.
 5. **A stop that waits for a verb still reads the link**, so what the server stored goes to
    the service as a `taken`. Under `hold` with a full buffer an `unload` ends only then. An
-   ask that comes in the wait is answered `not_started`.
+   ask that comes in the wait is answered `not_started`, a `trace_full` among them. A
+   transfer asked in the wait ends `failed` and is not begun.
 6. **An election may name every kind that the tee sends**: the trace's kinds less
    `save_point` and `admin.act`. A test reads them from the agent's source. A trace
    filter rule may name `reply.ended`, as the agent's own reading of a rule takes it.
