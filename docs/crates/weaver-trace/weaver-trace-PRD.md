@@ -687,11 +687,11 @@ opening beside the other three rather than in the deployment's memory.
 
 **The record carries the rule and not the outcome.** Which events a rule took
 is derivable from it, and this charter has already weighed one member per event
-against one event per run and taken the second. **The day that stops being
-enough is named rather than left**: if the tee's back-pressure election lands on
-shedding, per `weaver-coordinator-Spec` section 9, then elected stops meaning
-arrived and only a per-event mark of what crossed is truthful. That act carries
-this one with it.
+against one event per run and taken the second. **It is enough because
+the tee to state never sheds single events**: where the member does not keep up, the
+tee detaches whole (`weaver-trace-Spec`, "The tee never blocks the turn path"), and
+`tee_lost_at` names the first event it did not carry. So up to that event, elected means
+arrived. An act that let the tee shed would owe a mark on each event that crossed.
 
 The bracket is defined here beside the run field deliberately. A run label that
 could be stamped without the events existing to verify it against would be an

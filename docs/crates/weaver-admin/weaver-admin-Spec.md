@@ -1962,6 +1962,14 @@ one uid `foo`'s gate admits as its runner (`weaver-gate-runner-contract` section
 `deploy/decommission.sh` removes the account and the folder, where they stand, with the
 agent's other accounts and its territory.
 
+**The rule sets no length, and making an agent does** (#769):
+`deploy/create-agent.sh` refuses a name of fewer than 2 or more than 16 characters, and
+whatever else makes an agent holds its name to at most 64. A run's reference is the name
+with 42 bytes about it, and 7 more for a replay, so such a name keeps every reference
+within the run id's 128 bytes (`weaver-state-Spec` section 3). An agent that already
+stands under a longer name still loads and takes every verb but `replay`, which has its
+own bound (section 4.2): refusing the name here would leave the agent with no way down.
+
 **The account `weaver-admin` is the box's third account**, beside the two connectors'.
 The administrative service runs as it, on the operator's ruling of 2026-11-26. No agent
 can take the name `admin`, since it begins `admin`, and `deploy/decommission.sh` lists
