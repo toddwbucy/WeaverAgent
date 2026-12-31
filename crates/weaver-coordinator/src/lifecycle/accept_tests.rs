@@ -51,9 +51,9 @@ fn ready_within(listener: &CoordinationListener, wait: Duration) -> bool {
         > 0
 }
 
-/// A harness that serves `run` at `coordination`.
-fn serving(coordination: CoordinationListener, run: Run) -> Harness {
-    Harness {
+/// A coordinator loop that serves `run` at `coordination`.
+fn serving(coordination: CoordinationListener, run: Run) -> Coordinator {
+    Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,

@@ -91,7 +91,7 @@ impl PlayOn {
     }
 }
 
-impl Harness {
+impl Coordinator {
     /// **Feeds a run that plays on, once, and then opens its doors.** A run of
     /// any other kind, and one whose enter was refused, passes through.
     ///
@@ -171,7 +171,7 @@ impl Harness {
             let _ = run.author.author(
                 &mut run.recorder,
                 Kind::ReplayFed,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 None,
                 Some(Payload::ReplayFed(fed)),
             );

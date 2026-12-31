@@ -47,7 +47,7 @@ fn a_refused_classify_authors_a_refusal_and_no_output() {
         .author(
             &mut recorder,
             Kind::Refusal,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Refusal(payload)),
         )
@@ -124,7 +124,7 @@ fn pressure_reports_once_per_crossing() {
     };
     let account = |queued: usize| {
         format!(
-            "{{\"organ\":\"harness\",\"queued\":{queued},\"mark\":{}}}",
+            "{{\"organ\":\"coordinator\",\"queued\":{queued},\"mark\":{}}}",
             weaver_trace::HIGH_WATER_MARK
         )
     };
@@ -142,7 +142,7 @@ fn pressure_reports_once_per_crossing() {
         reported = true;
         let _ = author.author_fault(
             recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::RecorderCommitPressure,
@@ -307,7 +307,7 @@ fn a_refused_turn_closes_once_and_names_the_refusal() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -485,7 +485,7 @@ fn a_refused_ask_reaches_the_record() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -632,7 +632,7 @@ fn the_elision_event_carries_the_span_the_loop_named() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -810,7 +810,7 @@ fn a_turn_authors_the_whole_bracket() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -1067,7 +1067,7 @@ fn a_fault_emission_lands_inside_the_bracket_before_the_close() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -1353,7 +1353,7 @@ fn tool_rounds(scale: Option<f32>) {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -1488,7 +1488,7 @@ fn tool_rounds(scale: Option<f32>) {
             .line
             .to_string()
     };
-    assert!(line_of(Kind::ToolCallStarted).contains("\"subsystem\":\"harness\""));
+    assert!(line_of(Kind::ToolCallStarted).contains("\"subsystem\":\"coordinator\""));
     assert!(line_of(Kind::ToolCallCompleted).contains("\"subsystem\":\"gate\""));
     assert!(
         line_of(Kind::MessageToolResult).contains("1591"),
@@ -1532,7 +1532,7 @@ fn a_call_names_its_exchange_only_where_it_was_sent() {
     let judged = a_judged_call(granted, "sh", r#"{"command":"ls"}"#);
     let crossed =
         serde_json::to_value(judged.crossed.as_ref().expect("the call crossed")).expect("renders");
-    assert_eq!(crossed["opener"], "harness");
+    assert_eq!(crossed["opener"], "coordinator");
     assert_eq!(
         payload_of(&judged.started),
         serde_json::json!({
@@ -1565,8 +1565,11 @@ fn a_call_whose_send_fails_is_completed_errored() {
     );
     let completed = payload_of(&judged.completed);
     assert_eq!(completed["outcome"], "errored", "{completed}");
-    assert!(judged.completed.contains("\"subsystem\":\"harness\""));
-    assert_eq!(completed["exchange"]["opener"], "harness", "{completed}");
+    assert!(judged.completed.contains("\"subsystem\":\"coordinator\""));
+    assert_eq!(
+        completed["exchange"]["opener"], "coordinator",
+        "{completed}"
+    );
     assert_eq!(
         completed["exchange"],
         payload_of(&judged.started)["exchange"]
@@ -1617,7 +1620,7 @@ fn the_record_spells_an_exchange_as_the_wire_does() {
     use weaver_types::Opener as Wire;
     for (opener, crosses) in [
         (Wire::Gate, true),
-        (Wire::Harness, true),
+        (Wire::Coordinator, true),
         (Wire::Admin, false),
         (Wire::Spu, false),
     ] {
@@ -1814,7 +1817,7 @@ fn each_call_is_sent_on_its_own_tools_clock() {
 fn opening_bytes(name: &str, arguments: &str, clock_ms: u64) -> usize {
     serde_json::to_vec(&weaver_types::OrganEnvelope {
         exchange: weaver_types::ExchangeId {
-            opener: weaver_types::Opener::Harness,
+            opener: weaver_types::Opener::Coordinator,
             ordinal: 1,
         },
         position: weaver_types::Position::Open,
@@ -1933,9 +1936,9 @@ impl JudgedCall {
             "no execution opens at the gate: {:?}",
             self.sent
         );
-        assert!(self.started.contains("\"subsystem\":\"harness\""));
+        assert!(self.started.contains("\"subsystem\":\"coordinator\""));
         assert!(
-            self.completed.contains("\"subsystem\":\"harness\""),
+            self.completed.contains("\"subsystem\":\"coordinator\""),
             "{}",
             self.completed
         );
@@ -2156,7 +2159,7 @@ fn a_judged_call_by(
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -2363,7 +2366,7 @@ fn each_field_intermediate_authors_its_event() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -2717,7 +2720,7 @@ fn dial_mid_stream_ending(
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -3257,7 +3260,7 @@ fn leave_during_case(case: LeaveCase) -> LeaveDuringTurn {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -4140,7 +4143,11 @@ fn a_crossed_result_is_delivered_and_its_turn_closes_clean() {
 fn a_call_asked_after_the_leave_is_never_sent() {
     let run = leave_during_turn(false, false, true, true);
     assert_eq!(run.executions, 0, "never sent");
-    assert_eq!(run.completed["subsystem"], "harness", "{}", run.completed);
+    assert_eq!(
+        run.completed["subsystem"], "coordinator",
+        "{}",
+        run.completed
+    );
     assert_eq!(
         run.completed["payload"]["by"], "unload",
         "{}",
@@ -4159,7 +4166,11 @@ fn a_call_asked_after_the_leave_is_never_sent() {
 fn an_ungranted_call_after_the_leave_reads_refused() {
     let run = leave_during_turn(false, false, true, false);
     assert_eq!(run.executions, 0, "never sent");
-    assert_eq!(run.completed["subsystem"], "harness", "{}", run.completed);
+    assert_eq!(
+        run.completed["subsystem"], "coordinator",
+        "{}",
+        run.completed
+    );
     assert!(
         run.completed["payload"]["reason"]
             .as_str()
@@ -4194,7 +4205,11 @@ fn an_oversize_call_after_the_leave_reads_refused() {
         oversize: true,
     });
     assert_eq!(run.executions, 0, "never sent");
-    assert_eq!(run.completed["subsystem"], "harness", "{}", run.completed);
+    assert_eq!(
+        run.completed["subsystem"], "coordinator",
+        "{}",
+        run.completed
+    );
     assert!(
         run.completed["payload"]["reason"]
             .as_str()
@@ -4288,7 +4303,7 @@ fn a_call_asked_in_the_wind_down_is_never_sent() {
         .iter()
         .find(|line| line["kind"] == "tool.call.completed")
         .unwrap_or_else(|| panic!("the call completes: {lines:?}"));
-    assert_eq!(completed["subsystem"], "harness", "{completed}");
+    assert_eq!(completed["subsystem"], "coordinator", "{completed}");
     assert_eq!(completed["payload"]["by"], "unload", "{completed}");
     let close = lines
         .iter()
@@ -4827,7 +4842,7 @@ fn stopped_invocation(crossing: bool, call_count: usize) {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -5099,7 +5114,7 @@ fn stop_dialed_mid_stream(latched: bool) {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -5131,7 +5146,7 @@ fn stop_dialed_mid_stream(latched: bool) {
         );
         let refused = foreign.author_fault(
             &mut recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
         );
@@ -5277,7 +5292,7 @@ fn a_stop_is_not_answered_after_a_close_over_a_latched_record() {
         foreign
             .author_fault(
                 &mut recorder,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 None,
                 &crate::authorship::harness_report(
                     weaver_types::FaultCase::OrganDeathObserved,
@@ -5615,7 +5630,7 @@ fn loaded_recorder() -> (crate::record::Record, Author) {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -5789,7 +5804,7 @@ fn the_recall_after_a_flush_is_recorded_before_the_loop_holds_it() {
         "the recall follows the flush with nothing between, where the re-entry comes next"
     );
     assert!(recall.get("turn").is_none(), "a recall belongs to no turn");
-    assert_eq!(recall["subsystem"], "harness");
+    assert_eq!(recall["subsystem"], "coordinator");
     assert!(
         line.contains(concat!(
             r#""payload":{"ask":{"verb":"recall","last_turns":4},"returned":["#,
@@ -6093,7 +6108,7 @@ fn an_unrecovered_call_is_authored_at_the_answer_and_handed_to_the_loop() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -6370,7 +6385,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -6490,7 +6505,7 @@ fn an_unrecovered_call_opens_no_execution_exchange() {
             .line
             .to_string()
     };
-    assert!(line_of(Kind::ToolCallStarted).contains("\"subsystem\":\"harness\""));
+    assert!(line_of(Kind::ToolCallStarted).contains("\"subsystem\":\"coordinator\""));
     assert!(line_of(Kind::ToolCallCompleted).contains("\"subsystem\":\"gate\""));
     assert!(
         line_of(Kind::MessageToolResult).contains("1591"),
@@ -6615,7 +6630,7 @@ fn a_re_fed_unrecovered_call_is_authored_at_the_answer() {
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -7518,7 +7533,7 @@ fn a_recall_inside_a_pass_carries_its_turn() {
         .author(
             &mut recorder,
             Kind::TurnStarted,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             Some(&turn),
             Some(Payload::TurnStarted(weaver_trace::TurnStarted {
                 request: "r".into(),
@@ -7733,7 +7748,7 @@ fn a_call_a_later_decode_asks_after_a_graceful_cut_is_recorded_killed() {
     );
     assert_eq!(run.executions, 1, "the second call is never sent");
     assert_eq!(run.completions.len(), 2, "{:?}", run.completions);
-    assert_eq!(run.completions[1]["subsystem"], "harness");
+    assert_eq!(run.completions[1]["subsystem"], "coordinator");
     assert_eq!(
         run.completions[1]["payload"]["by"], "unload",
         "{}",
@@ -9111,7 +9126,7 @@ fn a_confirmed_flush_moves_the_pair_when_its_event_is_not_authored() {
     let author = Author::new(&SessionId("s-1".into()), &weaver_types::RunId("r-1".into()));
     let _ = author.author_fault(
         &mut failing,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
     );
@@ -9903,7 +9918,7 @@ fn the_widest_change_crosses_the_tee_whole() {
     let line = format!(
         concat!(
             r#"{{"session":"s-1","run":"{}","turn":"t-1","kind":"state.change","#,
-            r#""sequence":"9","subsystem":"harness","wall_ms":1,"monotonic_ns":"1","#,
+            r#""sequence":"9","subsystem":"coordinator","wall_ms":1,"monotonic_ns":"1","#,
             r#""payload":{{"table":"{}","write":"{}","values":{},"before":{},"#,
             r#""origin":"external","derived_from":[{}]}}}}"#
         ),

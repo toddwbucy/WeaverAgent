@@ -241,7 +241,7 @@ fn a_lost_seam_says_the_memory_only_where_the_member_is_gone() {
     let silent = crate::engine::lost_leg(&channel);
     assert_eq!(
         silent,
-        serde_json::json!({"organ": "harness", "leg": "classify"})
+        serde_json::json!({"organ": "coordinator", "leg": "classify"})
     );
     close(far, channel.as_fd());
     let lost = crate::engine::lost_leg(&channel);

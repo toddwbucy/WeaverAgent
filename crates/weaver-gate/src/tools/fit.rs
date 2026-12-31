@@ -18,7 +18,7 @@ use weaver_types::{MAX_ENVELOPE_BYTES, TOOL_ANSWER_BYTES, TOOL_ANSWER_LEAD};
 /// `send_answer` may rewrite `unload` to the flow failure's word after the
 /// text is cut. The text's two quotes are counted here. The suite renders
 /// that envelope and every other and holds this number to the longest.
-pub(super) const ENVELOPE_RESERVE: usize = 180;
+pub(super) const ENVELOPE_RESERVE: usize = 184;
 
 /// **The message's room**: the most bytes an answer's text may take as the
 /// message renders it. A text within it sends whatever exchange and outcome

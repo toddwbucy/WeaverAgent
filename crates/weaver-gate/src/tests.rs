@@ -65,7 +65,7 @@ fn a_cancel_past_the_answer_is_dropped_in_tools() {
     };
     for ordinal in [2, 3, 4, 5] {
         let exchange = weaver_types::ExchangeId {
-            opener: Opener::Harness,
+            opener: Opener::Coordinator,
             ordinal,
         };
         write(&OrganEnvelope {
@@ -122,7 +122,7 @@ fn a_cancel_past_the_answer_is_dropped_in_tools() {
     ] {
         write(&OrganEnvelope {
             exchange: weaver_types::ExchangeId {
-                opener: Opener::Harness,
+                opener: Opener::Coordinator,
                 ordinal: 5,
             },
             position,
@@ -201,7 +201,7 @@ fn the_interrupt_then_the_quiesce_through_the_served_loop_in_tools() {
         serde_json::from_slice::<OrganEnvelope>(&buffer[..n]).unwrap()
     };
     let execution = ExchangeId {
-        opener: Opener::Harness,
+        opener: Opener::Coordinator,
         ordinal: 2,
     };
     write(&OrganEnvelope {
@@ -216,7 +216,7 @@ fn the_interrupt_then_the_quiesce_through_the_served_loop_in_tools() {
     });
     std::thread::sleep(std::time::Duration::from_millis(100));
     let early = ExchangeId {
-        opener: Opener::Harness,
+        opener: Opener::Coordinator,
         ordinal: 3,
     };
     write(&OrganEnvelope {
@@ -265,7 +265,7 @@ fn the_interrupt_then_the_quiesce_through_the_served_loop_in_tools() {
 fn opened(directive: LifecycleDirective) -> OrganEnvelope {
     OrganEnvelope {
         exchange: ExchangeId {
-            opener: Opener::Harness,
+            opener: Opener::Coordinator,
             ordinal: 1,
         },
         position: Position::Open,
@@ -899,7 +899,7 @@ fn the_tools_handle_never_reaches_the_shell_in_tools() {
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));
     let execution = ExchangeId {
-        opener: Opener::Harness,
+        opener: Opener::Coordinator,
         ordinal: 2,
     };
     send(
@@ -958,7 +958,7 @@ fn idle_controls_require_a_known_answer_and_valid_cause() {
     ] {
         let mut envelope = OrganEnvelope {
             exchange: ExchangeId {
-                opener: Opener::Harness,
+                opener: Opener::Coordinator,
                 ordinal: 7,
             },
             position: Position::Continue,
@@ -987,7 +987,7 @@ fn idle_controls_require_a_known_answer_and_valid_cause() {
     ] {
         let envelope = OrganEnvelope {
             exchange: ExchangeId {
-                opener: Opener::Harness,
+                opener: Opener::Coordinator,
                 ordinal: 7,
             },
             position: Position::Continue,

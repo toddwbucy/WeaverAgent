@@ -103,7 +103,7 @@ pub struct ExchangeId {
 #[serde(rename_all = "snake_case")]
 pub enum Opener {
     Admin,
-    Harness,
+    Coordinator,
     Spu,
     Gate,
 }

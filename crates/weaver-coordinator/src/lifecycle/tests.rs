@@ -307,7 +307,7 @@ fn entered_run_on(
         .author(
             &mut recorder,
             Kind::Load,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::Elections(Box::new(weaver_trace::Elections {
                 loops: Vec::new(),
@@ -338,7 +338,7 @@ fn entered_run_on(
             .author(
                 &mut recorder,
                 Kind::TurnStarted,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(&key),
                 Some(Payload::TurnStarted(weaver_trace::TurnStarted {
                     request: "the request".into(),
@@ -570,7 +570,7 @@ fn the_declared_election_reaches_the_tee() {
 
     let sink_path = dir.join("trace.ndjson");
     let sink = crate::scratch::mirrored_sink(&sink_path);
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination: listener,
         organs: OrganBinaries {
             loop_launch: some_launch(),
@@ -772,8 +772,8 @@ fn election() -> weaver_types::WiresElection {
 fn loop_harness(
     dir: &std::path::Path,
     loop_launch: Option<crate::loop_arm::LoopLaunch>,
-) -> Harness {
-    Harness {
+) -> Coordinator {
+    Coordinator {
         coordination: crate::channel::bind_coordination(&dir.join("coordination.sock"))
             .expect("bind"),
         organs: OrganBinaries {
@@ -1158,7 +1158,7 @@ fn a_refused_starts_line_is_written_best_effort() {
         assert_eq!(started, Err(loop_refused.clone()), "{row}");
         let line: serde_json::Value = serde_json::from_slice(&said)
             .unwrap_or_else(|_| panic!("{row}: one JSON line said, not {said:?}"));
-        assert_eq!(line["organ"], "harness", "{row}");
+        assert_eq!(line["organ"], "coordinator", "{row}");
         assert_eq!(line["loop"], "refused", "{row}");
         let (mut run, _spare, _sink) = entered_run(None);
         // SAFETY: as above.
@@ -1456,7 +1456,7 @@ fn a_failed_forks_line_is_written_best_effort() {
     assert_eq!(started, Err(LifecycleRefusal::BindFailed));
     let line: serde_json::Value = serde_json::from_slice(&said)
         .unwrap_or_else(|_| panic!("one JSON line said, not {said:?}"));
-    assert_eq!(line["organ"], "harness");
+    assert_eq!(line["organ"], "coordinator");
     assert_eq!(line["loop"], "not-started");
     assert!(
         line["reason"]
@@ -1762,7 +1762,7 @@ fn a_refused_enter_leaves_its_reason_in_the_record() {
     ));
     let listener = crate::channel::bind_coordination(&dir.join("coordination.sock")).expect("bind");
     let sink = crate::scratch::mirrored_sink(&dir.join("trace.ndjson"));
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination: listener,
         organs: OrganBinaries {
             loop_launch: some_launch(),
@@ -1940,7 +1940,7 @@ fn the_load_names_the_member_it_was_handed_and_the_composer_serve_set() {
         let listener = crate::channel::bind_coordination(&socket).expect("bind");
         let sink_path = dir.join("trace.ndjson");
         let sink = crate::scratch::mirrored_sink(&sink_path);
-        let mut harness = Harness {
+        let mut harness = Coordinator {
             coordination: listener,
             organs: OrganBinaries {
                 loop_launch: some_launch(),
@@ -2108,7 +2108,7 @@ fn an_enter_naming_a_lineage_with_no_member_refuses_before_the_load() {
     let listener = crate::channel::bind_coordination(&socket).expect("bind");
     let sink_path = dir.join("trace.ndjson");
     let sink = crate::scratch::mirrored_sink(&sink_path);
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination: listener,
         organs: OrganBinaries {
             loop_launch: some_launch(),
@@ -2290,7 +2290,7 @@ fn the_sampling_defaults_are_judged_whole_before_the_load() {
         assert_eq!(
             line,
             serde_json::json!({
-                "organ": "harness",
+                "organ": "coordinator",
                 "refusal": "field_depth_below_cutoff",
                 "depth": depth,
                 "top_k": top_k as u32,
@@ -2358,7 +2358,7 @@ fn a_serving_enter_lacking_a_sampling_default_refuses_before_the_load() {
     let listener = crate::channel::bind_coordination(&socket).expect("bind");
     let sink_path = dir.join("trace.ndjson");
     let sink = crate::scratch::mirrored_sink(&sink_path);
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination: listener,
         organs: OrganBinaries {
             loop_launch: some_launch(),
@@ -2642,7 +2642,7 @@ fn enter_against_a_member_filtering(
     let listener = crate::channel::bind_coordination(&dir.join("coordination.sock")).expect("bind");
     let sink_path = dir.join("trace.ndjson");
     let sink = crate::scratch::mirrored_sink(&sink_path);
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination: listener,
         organs: OrganBinaries {
             loop_launch: some_launch(),
@@ -3025,7 +3025,7 @@ fn enter_against_a_member_filtering(
                             .author(
                                 &mut run.recorder,
                                 Kind::TurnStarted,
-                                Subsystem::Harness,
+                                Subsystem::Coordinator,
                                 Some(&TurnKey("t-9".into())),
                                 Some(Payload::TurnStarted(weaver_trace::TurnStarted {
                                     request: "the request".into(),
@@ -3825,7 +3825,7 @@ fn a_save_point_after_the_tee_was_lost_is_refused() {
             .author(
                 &mut run.recorder,
                 Kind::TurnStarted,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 Some(&key),
                 Some(Payload::TurnStarted(weaver_trace::TurnStarted {
                     request: "the request".into(),
@@ -4288,7 +4288,7 @@ fn an_enter_with_no_member_seats_no_prefix() {
     let listener = crate::channel::bind_coordination(&dir.join("coordination.sock")).expect("bind");
     let sink_path = dir.join("trace.ndjson");
     let sink = crate::scratch::mirrored_sink(&sink_path);
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination: listener,
         organs: OrganBinaries {
             loop_launch: some_launch(),
@@ -4406,7 +4406,7 @@ fn the_declared_elections_reach_the_load_record() {
             crate::channel::bind_coordination(&dir.join("coordination.sock")).expect("bind");
         let sink_path = dir.join("trace.ndjson");
         let sink = crate::scratch::mirrored_sink(&sink_path);
-        let mut harness = Harness {
+        let mut harness = Coordinator {
             coordination: listener,
             organs: OrganBinaries {
                 loop_launch: some_launch(),
@@ -4610,7 +4610,7 @@ fn the_diagnostic_enter_forks_no_gate() {
     let sink = crate::scratch::mirrored_sink(&sink_path);
 
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -4760,7 +4760,7 @@ fn the_turn_rehearses_on_the_device() {
     // the text alone.
     let (launch, election) = unwalled_launch(&scratch);
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: Some(launch),
@@ -4961,9 +4961,9 @@ fn the_reset_reason_is_written_as_the_wire_spells_it() {
 
 /// A harness at `state`, its coordination listener in a scratch
 /// directory and no organ to fork.
-fn harness_at(state: ChannelState) -> (Harness, crate::scratch::Scratch) {
+fn harness_at(state: ChannelState) -> (Coordinator, crate::scratch::Scratch) {
     let (coordination, dir) = test_listener();
-    let harness = Harness {
+    let harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -4987,7 +4987,7 @@ fn harness_at(state: ChannelState) -> (Harness, crate::scratch::Scratch) {
 /// count below moves.
 #[test]
 fn observe_answers_from_any_position_and_authors_nothing() {
-    fn observed(harness: &mut Harness) -> LifecycleAnswer {
+    fn observed(harness: &mut Coordinator) -> LifecycleAnswer {
         let (harness_end, peer_end) = OrganChannel::pair().expect("pair");
         harness
             .dispatch_on(
@@ -5187,7 +5187,7 @@ fn stop_records_the_close_and_answers_turn_aborted() {
     let (run, _spare, _sink_path) = entered_run(Some("t-1"));
     let (harness_end, peer_end) = OrganChannel::pair().expect("pair");
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -5251,7 +5251,7 @@ fn stop_records_the_close_and_answers_turn_aborted() {
 fn a_held_turn_finds_no_hold_and_a_conversation_is_not_taken() {
     let (run, _spare, _sink_path) = entered_run(None);
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -5263,7 +5263,7 @@ fn a_held_turn_finds_no_hold_and_a_conversation_is_not_taken() {
         state: ChannelState::Entered(Box::new(run)),
         composer: Some(weaver_trace::LoopIdentity::compiled("test")),
     };
-    let records = |harness: &Harness| match &harness.state {
+    let records = |harness: &Coordinator| match &harness.state {
         ChannelState::Entered(run) => {
             run.recorder
                 .structure()
@@ -6043,7 +6043,7 @@ fn stalled_writer(run: &mut Run, events: usize, octets: usize) -> std::io::PipeR
     for _ in 0..events {
         let _ = run.author.author_fault(
             &mut run.recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::StreamWriteFailed,
@@ -6105,7 +6105,7 @@ fn the_leave_writes_the_queue_peak_line() {
         .find_map(|value| value["child_peak"].as_u64())
         .expect("the child names the run's final peak");
     assert!(final_peak > 1, "records queued behind the stuck sink");
-    assert_eq!(line["organ"], "harness", "{line}");
+    assert_eq!(line["organ"], "coordinator", "{line}");
     assert_eq!(
         line["peak"], final_peak,
         "written after the leave's last enqueue"
@@ -6298,7 +6298,7 @@ fn a_full_queue_past_the_deadline_answers_no_left() {
     {
         let _ = run.author.author_fault(
             &mut run.recorder,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             &crate::authorship::harness_report(
                 weaver_types::FaultCase::StreamWriteFailed,
@@ -7931,7 +7931,7 @@ fn the_lower_reads_past_a_stale_answer_to_its_own_gate_stopped() {
     gate_peer
         .send(&OrganEnvelope {
             exchange: ExchangeId {
-                opener: Opener::Harness,
+                opener: Opener::Coordinator,
                 ordinal: 1,
             },
             position: Position::Close,
@@ -8023,7 +8023,7 @@ fn answer_appends(far: crate::channel::ChildEnd, mark: impl Fn() + Send + 'stati
 }
 
 /// A harness standing entered on `run`, for the organ-death cases.
-fn harness_entered(run: Run) -> (Harness, crate::scratch::Scratch) {
+fn harness_entered(run: Run) -> (Coordinator, crate::scratch::Scratch) {
     harness_at(ChannelState::Entered(Box::new(run)))
 }
 
@@ -8245,7 +8245,7 @@ fn a_request_to_a_run_whose_enter_was_refused_is_refused() {
 fn closure_from_entered_unwinds_the_run() {
     let (run, _spare, sink_path) = entered_run(None);
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -8318,7 +8318,7 @@ fn the_death_account_carries_the_last_word() {
         .last_word
         .speak(r#"{"decode_fault":"device lost mid-forward"}"#);
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -8356,7 +8356,7 @@ fn the_death_account_carries_the_last_word() {
 fn no_seat_is_granted_while_a_turn_is_in_flight() {
     let (run, _spare, _path) = entered_run(Some("t-1"));
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -8377,7 +8377,7 @@ fn no_seat_is_granted_while_a_turn_is_in_flight() {
     // position.
     let (idle, _spare, _path) = entered_run(None);
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -8575,7 +8575,7 @@ fn the_seat_offers_the_elected_schemas_alone() {
             granted,
         });
         let (coordination, _coordination_dir) = test_listener();
-        let mut harness = Harness {
+        let mut harness = Coordinator {
             coordination,
             organs: OrganBinaries {
                 loop_launch: None,
@@ -8688,7 +8688,7 @@ fn a_diagnostic_run_grants_no_frame_seat() {
         .expect("the recorder receives"),
     );
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -8714,7 +8714,7 @@ fn stop_at_rest_answers_at_rest() {
     let (run, _spare, _sink_path) = entered_run(None);
     let (harness_end, peer_end) = OrganChannel::pair().expect("pair");
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -8796,7 +8796,7 @@ fn an_idle_gate_report_authors_without_a_turn_or_answer() {
         });
         let gate_peer = gate_peer.into_channel();
         let (coordination, _coordination_dir) = test_listener();
-        let mut harness = Harness {
+        let mut harness = Coordinator {
             coordination,
             organs: OrganBinaries {
                 loop_launch: None,
@@ -9545,7 +9545,7 @@ fn an_organ_death_met_with_the_record_broken_ends_service() {
     );
     let _ = run.author.author_fault(
         &mut recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
     );
@@ -9621,7 +9621,7 @@ fn a_gate_dying_at_rest_with_the_record_broken_ends_service() {
     );
     let _ = run.author.author_fault(
         &mut recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
     );
@@ -9714,7 +9714,7 @@ fn a_frame_grants_the_seat_and_is_answered() {
     // The run's loop: the echo wires turn the frame's text unchanged.
     let (echo, _echo_dir) = echo_arm();
     run.loop_arm = Some(echo);
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -9837,7 +9837,7 @@ fn an_unparseable_line_refuses_and_the_channel_stands() {
     });
     let gate_peer = gate_peer.into_channel();
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -9983,7 +9983,7 @@ fn a_system_line_from_every_dialer_refuses_and_the_channel_stands() {
     });
     let gate_peer = gate_peer.into_channel();
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -10162,7 +10162,7 @@ fn the_turn_key_stands_while_a_turn_runs() {
     // The run's loop: the echo wires turn the frame's text unchanged.
     let (echo, _echo_dir) = echo_arm();
     run.loop_arm = Some(echo);
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -10279,7 +10279,7 @@ fn break_record(run: &mut Run) {
     );
     let _ = run.author.author_fault(
         &mut recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
     );
@@ -10297,7 +10297,7 @@ fn latch_by_refusal(run: &mut Run) {
     );
     let refused = foreign.author_fault(
         &mut run.recorder,
-        Subsystem::Harness,
+        Subsystem::Coordinator,
         None,
         &crate::authorship::harness_report(weaver_types::FaultCase::OrganDeathObserved, "{}"),
     );
@@ -10330,7 +10330,7 @@ fn arrives(channel: &OrganChannel) -> bool {
 /// unanswered** (#116, site `dispatch_on`'s stop): the close's authoring
 /// fails and is latched, and the answer reads the latch before
 /// `TurnAborted` is announced. Perturbation: drop the latch read from
-/// `Harness::answer`, and `TurnAborted` is answered over the missing close.
+/// `Coordinator::answer`, and `TurnAborted` is answered over the missing close.
 #[test]
 fn a_stop_mid_turn_with_the_record_broken_ends_service_unanswered() {
     let (mut run, _spare, _sink) = entered_run(Some("t-1"));
@@ -10354,10 +10354,10 @@ fn a_stop_mid_turn_with_the_record_broken_ends_service_unanswered() {
 }
 
 /// **A refusal to admin is not announced over a latched record** (#116,
-/// `Harness::refuse`, the road `author_refusal_on`'s enter refusal and
+/// `Coordinator::refuse`, the road `author_refusal_on`'s enter refusal and
 /// every other refusal take): with the record latched by a submission
 /// refused on its own, an out-of-order directive ends service rather than
-/// being refused. Perturbation: drop the latch read from `Harness::refuse`,
+/// being refused. Perturbation: drop the latch read from `Coordinator::refuse`,
 /// and `OutOfOrder` is answered.
 #[test]
 fn a_refusal_is_not_announced_over_a_latched_record() {
@@ -10527,7 +10527,7 @@ fn an_entered_runs_management_read_reads_nothing_over_a_latched_record() {
                     .author(
                         &mut run.recorder,
                         Kind::Load,
-                        Subsystem::Harness,
+                        Subsystem::Coordinator,
                         None,
                         None,
                     )
@@ -11895,7 +11895,7 @@ fn an_answer_cut_at_capacity_says_so_at_the_close() {
     let (coordination, _coordination_dir) = test_listener();
     let (echo, _echo_dir) = echo_arm();
     run.loop_arm = Some(echo);
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -12049,7 +12049,7 @@ fn each_end_a_loop_chooses_reaches_the_dialer() {
         .expect("the loop starts"),
     );
     let (coordination, _coordination_dir) = test_listener();
-    let mut harness = Harness {
+    let mut harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,
@@ -12511,7 +12511,7 @@ fn report_of(run: &str, ordinal: u64) -> Vec<u8> {
 
 /// Sends one line at the gate's peer, serves it, and answers the close.
 fn say_line(
-    harness: &mut Harness,
+    harness: &mut Coordinator,
     gate_peer: &OrganChannel,
     ordinal: u64,
     line: &[u8],
@@ -12521,7 +12521,7 @@ fn say_line(
 
 /// [`say_line`] from the account `dialer`.
 fn say_as(
-    harness: &mut Harness,
+    harness: &mut Coordinator,
     gate_peer: &OrganChannel,
     ordinal: u64,
     dialer: Option<u32>,
@@ -13069,7 +13069,7 @@ fn a_report_of_no_reply_of_the_callers_is_refused_with_one_reason() {
     assert_eq!(first["kind"], "noted", "{first}");
     let of_the_loops = String::from_utf8(report_of("r-1", 4))
         .unwrap()
-        .replace("\"gate\"", "\"harness\"");
+        .replace("\"gate\"", "\"coordinator\"");
     let cases: [(&str, Vec<u8>, &str); 6] = [
         ("reported before", report_of("r-1", 1), "report_unknown"),
         ("another account's", report_of("r-1", 2), "report_unknown"),
@@ -13185,7 +13185,7 @@ fn a_report_that_waits_at_a_graceful_unload_is_noted() {
 
 /// An entered run with a gate and the echo loop, in a harness.
 fn harness_with_the_echo_loop() -> (
-    Harness,
+    Coordinator,
     OrganChannel,
     OrganChannel,
     [crate::scratch::Scratch; 3],
@@ -13194,7 +13194,7 @@ fn harness_with_the_echo_loop() -> (
     let (echo, echo_dir) = echo_arm();
     run.loop_arm = Some(echo);
     let (coordination, coordination_dir) = test_listener();
-    let harness = Harness {
+    let harness = Coordinator {
         coordination,
         organs: OrganBinaries {
             loop_launch: None,

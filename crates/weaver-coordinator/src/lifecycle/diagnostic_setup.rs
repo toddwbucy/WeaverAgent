@@ -500,7 +500,7 @@ impl<'a> Setup<'a> {
         instruction: weaver_types::SpuInstruction,
     ) -> Result<(), LifecycleRefusal> {
         let exchange = ExchangeId {
-            opener: Opener::Harness,
+            opener: Opener::Coordinator,
             ordinal,
         };
         channel
@@ -591,7 +591,7 @@ impl<'a> Setup<'a> {
 
     fn release(&mut self, channel: &OrganChannel, ordinal: u64) -> Result<(), ChannelFault> {
         let exchange = ExchangeId {
-            opener: Opener::Harness,
+            opener: Opener::Coordinator,
             ordinal,
         };
         channel.send_managed(
@@ -660,7 +660,7 @@ impl<'a> Setup<'a> {
             // a death after ReplayOpened, and must record before Left.
             self.idle_report(
                 run,
-                Subsystem::Harness,
+                Subsystem::Coordinator,
                 &crate::authorship::harness_report(
                     weaver_types::FaultCase::OrganDeathObserved,
                     &account.to_string(),
@@ -825,7 +825,7 @@ impl Drop for Children {
     }
 }
 
-impl Harness {
+impl Coordinator {
     pub(super) fn enter_diagnostic_managed(
         &mut self,
         connection: &OrganChannel,

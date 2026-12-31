@@ -110,9 +110,9 @@ to: axiom-floor-is-vocabulary-behavior-is-socket
 ```
 
 **The feature gate is thinness applied where the floor is widest.** Every crate in the
-program links this one, and only admin and the harness parse the config file, per
-charter section 2.1. Without the gate the gate crate and the SPU carry a config parser
-they never call, into processes whose whole argument is that they hold little.
+program links this one, and only admin and the coordinator loop parse the config file,
+per charter section 2.1. Without the gate the gate crate and the SPU carry a config
+parser they never call, into processes whose whole argument is that they hold little.
 `weaver-traits-PRD` section 5 states the doctrine this follows: thin is the point, and a
 floor that accumulates stops meaning anything. The wire types and the identity pair are
 unconditional, because more than one crate draws each.
@@ -126,8 +126,8 @@ on a file an operator hand-edits under load.
 ## 2. The agent config
 
 The declarative document that defines an agent, per charter section 2.1: written
-by the operator, validated by admin before a process exists, read by the harness
-for the elections it carries.
+by the operator, validated by admin before a process exists, read by the coordinator
+loop for the elections it carries.
 
 **The format is TOML, on the operator's ruling of 2026-09-28, which reverses the YAML
 election that stood here on a ground that election did not weigh.** `weaver-types-PRD`
@@ -151,7 +151,7 @@ others refuse. Admin's parser is the authority on what a declaration says, and s
 only 1.1 has, a multiline inline table or a `\e` escape among it, is outside what the
 program guarantees. **A path in a declaration carries no control character**, on the
 operator's ruling of 2026-09-28: a path is refused by name where one does, because
-admin's parser, the deploy script and the harness must agree on what a path is.
+admin's parser, the deploy script and the coordinator loop must agree on what a path is.
 `loop-file` is retired on the operator's ruling of 2026-10-20 (#180), and a
 configuration carrying it refuses as an unknown field, naming the key. JSON stays
 rejected on the criterion's comments clause: it has none, and a trailing-comma error at
@@ -390,10 +390,10 @@ parameter at its composition root whether a value is compiled in or supplied,
 and this map is where a supplied one arrives, the route
 `Disposition::OperatorTunable` names. The six sampling defaults, `temperature`,
 `top-k`, `top-p`, `repetition-penalty`, `repetition-window` and `seed`, are the
-harness loop's. The loop sends them with every generation, beside a default
+coordinator loop's. The loop sends them with every generation, beside a default
 bound that is the session's ceiling as Open states it (`weaver-spu-Spec` section
-8, on the operator's ruling of 2026-11-11). The harness takes the six out of the
-map before it forwards the instruction to the SPU. The grammar did not move with
+8, on the operator's ruling of 2026-11-11). The coordinator loop takes the six out of
+the map before it forwards the instruction to the SPU. The grammar did not move with
 the readers: the keys, the map and this section's checks are as they were.
 
 **It is a map rather than a field per parameter, and the reason is which side
@@ -405,10 +405,10 @@ than an error. The map is present always and may be empty, the no-defaulting
 rule reaching the field and not its contents: an empty map is a declaration that
 supplies nothing, and a binary with a tunable parameter and nothing supplied for
 it refuses the load naming the parameter. **A serving declaration names all six
-sampling defaults**, or the harness's reader refuses the load naming the one it
+sampling defaults**, or the coordinator loop's reader refuses the load naming the one it
 lacks (`weaver-coordinator-Spec` section 6.1). A diagnostic declaration needs none
 of the six, because its replay carries each recorded generation's values, and
-the harness takes out any it names and uses none of them.
+the coordinator loop takes out any it names and uses none of them.
 
 **A value is judged against what the parameter is before the session opens.**
 The map carries `f64` because a configuration's numbers are, and most of what it
@@ -417,7 +417,7 @@ the per-turn ceiling are counts. So a value bound for a count must be integral,
 non-negative, and inside the range its type can hold, and a value bound for a
 real must be finite. A `NaN` reaching a sampler is a temperature that compares
 false against every bound and an infinity is one no filter clamps. The SPU
-judges the session parameters at resolve. The harness's reader judges the
+judges the session parameters at resolve. The coordinator loop's reader judges the
 sampling defaults at load, by the same rules and against the ranges of
 `weaver-spu-Spec` section 8.
 
@@ -449,33 +449,33 @@ side set it. That is what keeps a deployment's lock a lock rather than a default
 **The SPU's fields arrive as one section, and the gate's already did.** Charter section
 2.1 rules that an organ's fields are named together and cross together, and
 `spu-instruction` is that rule's first application: one declaration admin validates, the
-harness carries uninterpreted but for the six sampling defaults its loop takes, and the
-SPU consumes. **`decoder` names a role rather than a slot, and `classify` is the second
-role, arriving 2026-08-19 with the act that builds it.** The organ's chartered domain is
-every semantic operation in the text modality, per `weaver-spu-PRD` section 8, and the
-decode role is the one whose seam stood first, `weaver-coordinator-spu-decode-contract`,
-so each key names something built, with a reader today. The `classify` subsection
-carries the model binding at the smaller size and is optional by presence, per
-`weaver-spu-PRD` section 15.3: its absence is the operator declaring the agent runs no
-classifier, a declaration rather than a default, so the no-defaulting rule below is
-untouched by it. **`max-tokens` in that subsection is the longest text the classifier
-takes, in the model's own tokens** (the operator's approval of 2026-12-30): the
-classifier's room on its card is judged by it (`weaver-spu-Spec` section 11), and
-absent, the model's own limit counts. A 0, a negative or a fractional number refuses
-`BadValue`. Whether the model reaches so far is judged at the load, which reads the
-model. An embedder key arrives in the act that builds an embedder, named here as absent
-rather than carried empty, which is the near side of apex section 9. The no-defaulting
-argument below survives the nesting untouched: every field of a present section is
-required but those that the shape marks optional, absence of a required field refuses
-the load, and the depth at which a field sits changes nothing about what its absence
-means.
+coordinator loop carries uninterpreted but for the six sampling defaults its loop takes,
+and the SPU consumes. **`decoder` names a role rather than a slot, and `classify` is the
+second role, arriving 2026-08-19 with the act that builds it.** The organ's chartered
+domain is every semantic operation in the text modality, per `weaver-spu-PRD` section 8,
+and the decode role is the one whose seam stood first,
+`weaver-coordinator-spu-decode-contract`, so each key names something built, with a
+reader today. The `classify` subsection carries the model binding at the smaller size
+and is optional by presence, per `weaver-spu-PRD` section 15.3: its absence is the
+operator declaring the agent runs no classifier, a declaration rather than a default, so
+the no-defaulting rule below is untouched by it. **`max-tokens` in that subsection is
+the longest text the classifier takes, in the model's own tokens** (the operator's
+approval of 2026-12-30): the classifier's room on its card is judged by it
+(`weaver-spu-Spec` section 11), and absent, the model's own limit counts. A 0, a
+negative or a fractional number refuses `BadValue`. Whether the model reaches so far is
+judged at the load, which reads the model. An embedder key arrives in the act that
+builds an embedder, named here as absent rather than carried empty, which is the near
+side of apex section 9. The no-defaulting argument below survives the nesting untouched:
+every field of a present section is required but those that the shape marks optional,
+absence of a required field refuses the load, and the depth at which a field sits
+changes nothing about what its absence means.
 
 **The identity is state, and no declaration carries it**, on the operator's rulings of
 2026-10-06 (#1) and 2026-12-02. The operator enters the prompt through admin's
-`install-state` verb, the state member holds it, the harness seats what the member
-answers at every load and carries it uninterpreted, and the SPU consumes it at the
-session's open. An agent not yet seeded opens with no prefix and is a legitimate agent.
-The messages are `weaver-traits`' `Message`, drawn rather than restated.
+`install-state` verb, the state member holds it, the coordinator loop seats what the
+member answers at every load and carries it uninterpreted, and the SPU consumes it at
+the session's open. An agent not yet seeded opens with no prefix and is a legitimate
+agent. The messages are `weaver-traits`' `Message`, drawn rather than restated.
 
 **An identity message holds to four rules**: its role is `system`, each of its blocks is
 one `weaver-traits-Spec` section 3 licenses for that role, it carries at least one block,
@@ -483,13 +483,13 @@ and no text block of it is empty. A prefix that broke one would stand in the dec
 context where the record cannot show it, the condition `weaver-coordinator-PRD` section 5's
 fifth case exists to report, filed from the field as issue #369.
 
-**The harness's identity door judges them where the prompt is written**, in the `Seeding`
-run, and writes `message.system` or refuses (`weaver-coordinator-Spec` section 6,
-`harness-identity-door-writes-system-only`). A load writes no identity message and judges
-none again: it seats what the member answers, and the member answers what that door wrote.
-The parse judges nothing of it, since no declaration reaches it. This crate keeps the
-same four rules as `check_identity_roles`, which names the message and the block at
-fault. Its tests alone call it.
+**The coordinator loop's identity door judges them where the prompt is written**, in the
+`Seeding` run, and writes `message.system` or refuses (`weaver-coordinator-Spec` section
+6, `harness-identity-door-writes-system-only`). A load writes no identity message and
+judges none again: it seats what the member answers, and the member answers what that
+door wrote. The parse judges nothing of it, since no declaration reaches it. This crate
+keeps the same four rules as `check_identity_roles`, which names the message and the
+block at fault. Its tests alone call it.
 
 ```graph
 node: types-identity-role-is-system
@@ -620,19 +620,19 @@ may take from the leave's arrival, the quiesce's wait and the turn's finish toge
 and `wind-down-bound`, the seconds the wind-down turn may take, each a whole number of
 seconds above zero, refusing `BadValue` naming `lifecycle.drain-bound` or
 `lifecycle.wind-down-bound` otherwise, an unknown key refusing as every table's does.
-Past a declared bound the harness turns the leave forced, with no `forced_by`, the
-leave's `cause` staying the graceful caller's. Admin's wait for `Left` follows: with
+Past a declared bound the coordinator loop turns the leave forced, with no `forced_by`,
+the leave's `cause` staying the graceful caller's. Admin's wait for `Left` follows: with
 both declared it is their sum and 150 seconds, and with either absent it has no
 deadline, the phase it would cover being unbounded, per `weaver-admin-Spec` section 3's
-bounds. **The bounds cross to the harness on the enter**: admin alone parses the
-declaration, and the harness, which times the drain and the wind-down, holds no
-declaration, so `EnterPayload` carries the two as admin resolved them, `drain_bound` and
-`wind_down_bound`, each absent where the declaration is silent and absence meaning
-unbounded, not a default for an older writer. The harness reads them from the enter, its
-only source, and answers them back on `Observe` (`LoadFacts`, section 4.2), from which
-admin's unload reads its own deadline, so the two sides agree by construction. The table
-changes no elected behaviour beyond the two bounds and joins no other member; the
-parser's change and the enter's two members are the code act's.
+bounds. **The bounds cross to the coordinator loop on the enter**: admin alone parses
+the declaration, and the coordinator loop, which times the drain and the wind-down,
+holds no declaration, so `EnterPayload` carries the two as admin resolved them,
+`drain_bound` and `wind_down_bound`, each absent where the declaration is silent and
+absence meaning unbounded, not a default for an older writer. The coordinator loop reads
+them from the enter, its only source, and answers them back on `Observe` (`LoadFacts`,
+section 4.2), from which admin's unload reads its own deadline, so the two sides agree
+by construction. The table changes no elected behaviour beyond the two bounds and joins
+no other member; the parser's change and the enter's two members are the code act's.
 
 **`turn-context` retires**, on the operator's ruling of 2026-12-02: "That's context
 management. And context within the rules of context management is KV cache management.
@@ -643,9 +643,9 @@ so a declaration carrying it refuses `UnknownField` naming `turn-context`, as
 `[restore]` does. Until that act it still parses, `continuous` or `independent`, a value
 outside the two or one that is not a string refusing `BadValue` naming `turn-context`;
 admin still resolves it onto the enter, `continuous` where the declaration is silent,
-and the `load` event still names it (`weaver-trace-Spec` section 3). One harness
-behaviour still follows from it: where it reads `independent`, every context is cut
-before the wind-down's turn (`weaver-coordinator-Spec` section 6).
+and the `load` event still names it (`weaver-trace-Spec` section 3). One behaviour
+of the coordinator loop still follows from it: where it reads `independent`, every
+context is cut before the wind-down's turn (`weaver-coordinator-Spec` section 6).
 
 ```graph
 node: types-required-field-refuses
@@ -823,11 +823,12 @@ visible on the wire.
 
 **From the loop seam's version 7 the declaration carries no access rule**, on the
 operator's ruling of 2026-12-16 at about 17:25 UTC that every source is declared to a
-loop: the harness derives the rule from the `routes` table at load and the raise
-carries it (`weaver-coordinator-gate-contract` section 2, `state-management-spec-15`
-VB-ROUTE). The code act that derives it retires the declaration's rule, and from then a
-declaration that still names it refuses `ConfigInvalid` naming the member, as a retired
-`[restore]` does. Until that act the paragraph below holds.
+loop: the coordinator loop derives the rule from the `routes` table at load and the
+raise carries it (`weaver-coordinator-gate-contract` section 2,
+`state-management-spec-15` VB-ROUTE). The code act that derives it retires the
+declaration's rule, and from then a declaration that still names it refuses
+`ConfigInvalid` naming the member, as a retired `[restore]` does. Until that act the
+paragraph below holds.
 
 **`GateInstruction` carries the access rule and not the socket, ruled
 2026-08-15.** Where a socket sits is the program's and only who may pass it is
@@ -885,7 +886,8 @@ it counts.
 - **The top** keeps an answer at the bound a value a loop may write to state whole
   (`STATE_WRITE_VALUE_BOUND`, `weaver-trace-Spec` section 3), and inside one message of
   the gate seam.
-- **The unit is bytes** because neither the gate nor the harness holds a tokenizer.
+- **The unit is bytes** because neither the gate nor the coordinator loop holds a
+  tokenizer.
 - **Its longer-lived home** is the per-tool table `[state-management.tools.<tool>]` of
   `state-management-spec-05`'s TOOL-CLOCK, into which a per-tool `answer-bytes` would
   retire this key.
@@ -896,8 +898,8 @@ integer of seconds, optional, its default 180 and its range 1 to 3600, both ends
 inclusive. A value outside the range, or one that is not an integer, refuses `BadValue`
 naming the key, and so does the key where `tool-set` elects no tool. One constant,
 `TURN_TOOL_SECONDS`, holds the default and the range, and the parse, the resolution
-admin reads and the enter's parse read it. The harness holds each turn to the number
-(`weaver-coordinator-Spec` section 6, which states what it counts).
+admin reads and the enter's parse read it. The coordinator loop holds each turn to the
+number (`weaver-coordinator-Spec` section 6, which states what it counts).
 
 - **The name** says whose time it is, the turn's, then what is counted, and carries its
   unit as `clock-max-seconds` does. A name that began with `tool` would read as one
@@ -906,8 +908,8 @@ admin reads and the enter's parse read it. The harness holds each turn to the nu
   seconds (`weaver-coordinator-gate-contract` section 2), and leaves 60 of them for the
   model's own generations.
 - **The top** is `clock-max-seconds`'s, so a turn can always hold the longest single
-  call a declaration may allow. **The bottom** is the least clock the harness sends a
-  call with, so every number a declaration may name lets a call run.
+  call a declaration may allow. **The bottom** is the least clock the coordinator loop
+  sends a call with, so every number a declaration may name lets a call run.
 - **It may be below a call's own clock, and nothing warns.** A call is sent on the
   lesser of its own clock and what is left of the turn's time. At the defaults it is
   below: `run_python`'s clock is 240 seconds, so no call reaches it. **An operator who
@@ -935,11 +937,11 @@ busybox the gate grants execute on, and the run directory's `commands/` the star
 builds, which the gate sets `PATH` to (`weaver-admin-Spec` sections 4, 6 and 9,
 `weaver-gate-Spec` section 8.1). The gate reads no admin root, so the paths reach it
 here or nowhere. **`answer_bytes` is `tool-answer-bytes` as admin resolves it**, the
-declared value or the default. The gate cuts the shell's answer to it and the harness
-states it in the shell's schema. It is required, and a value outside the key's range
-does not parse, as the runner's grant's numbers do not (below). **A diagnostic binding
-with `tool-set` electing `sh` refuses at the parse**, `BadValue` naming `tool-set`: a
-diagnostic binding raises no gate, so a shell
+declared value or the default. The gate cuts the shell's answer to it and the
+coordinator loop states it in the shell's schema. It is required, and a value outside
+the key's range does not parse, as the runner's grant's numbers do not (below). **A
+diagnostic binding with `tool-set` electing `sh` refuses at the parse**, `BadValue`
+naming `tool-set`: a diagnostic binding raises no gate, so a shell
 elected there would be a declaration that says nothing true.
 
 **The runner's grant crosses beside the shell's**, `runner: Option<RunnerGrant>` in the
@@ -974,11 +976,11 @@ lowercase hex sha256 of the interpreter's tree's manifest (`weaver-runner-Spec` 
 3), the capture bound below, from which the gate derives the answer line's bound, three
 more bounds of the table below as the declaration resolves them, `clock_max_seconds`,
 `code_bytes` and `file_bytes`, and `answer_bytes`, the shell's grant's number (above),
-which the gate cuts to and the tools' text states. **The harness clocks the runner's
-calls by `clock_max_seconds`, and the tools' text states `code_bytes` and
+which the gate cuts to and the tools' text states. **The coordinator loop clocks the
+runner's calls by `clock_max_seconds`, and the tools' text states `code_bytes` and
 `file_bytes`** (section 2.2, the operator's approval and the review of 2026-12-24,
-`weaver-coordinator-Spec` sections 5 and 6): the harness reads no declaration, and the grant
-is what it is handed.
+`weaver-coordinator-Spec` sections 5 and 6): the coordinator loop reads no declaration,
+and the grant is what it is handed.
 The gate uses none of `clock_max_seconds`, `code_bytes` and `file_bytes`. **Every member
 is required**: the type denies an unknown member and defaults none, so a grant without
 `clock-max-seconds` refuses at the parse, and admin, the worker and the gate change
@@ -992,11 +994,11 @@ its envelope undecodable, as a missing member does, so the enter or the raise ca
 it is never acted on, and no reader of a parsed grant meets a number no declaration
 could carry. **The gate uses neither `interpreter` nor `tree_sha256`**: they are the
 record's, so a score names the interpreter and the tree it ran on. The gate authors no
-trace event (`weaver-coordinator-gate-contract` section 6), so the harness, which carries
-the grant to the raise, records it with the raise, and the record names the interpreter
-and the tree every runner call of the run ran under. Contract section 9 places them in
-the grant. **A diagnostic binding with `tool-set` electing either refuses at the
-parse**, `BadValue` naming `tool-set`, as `sh` does.
+trace event (`weaver-coordinator-gate-contract` section 6), so the coordinator loop,
+which carries the grant to the raise, records it with the raise, and the record names
+the interpreter and the tree every runner call of the run ran under. Contract section 9
+places them in the grant. **A diagnostic binding with `tool-set` electing either refuses
+at the parse**, `BadValue` naming `tool-set`, as `sh` does.
 
 **The runner's bounds are the declaration's `[runner]` table**
 (`weaver-gate-runner-contract` section 4). Each key is optional, its default the
@@ -1028,7 +1030,7 @@ below.
 **`SpuInstruction` and `GateInstruction` are defined here and are the same types the
 wire carries, and the feature gate never reaches them.** The `config` feature gates the
 parser and the `parse` surface alone, and never a type: the two are wire types the loop
-0 directives carry, so they compile with the feature off, which the harness's
+0 directives carry, so they compile with the feature off, which the coordinator loop's
 featureless link constructs directives against, per `weaver-coordinator-Spec` section 1. A
 build with the feature off holds every type of this crate and no config-format
 dependency, which is section 1's unconditional-wire sentence stated as the gate's
@@ -1397,9 +1399,9 @@ directly either. The word is one of four, any other value refusing `BadValue` na
 - `open`: rows are added, changed, removed and read.
 - `adds`: rows are added and read.
 - `read`: rows are read.
-- `hidden`: no query reads the table or its search index, and nothing writes it. The harness may read
-  it to apply the operator's rules, and then what it records of such a row names it by
-  its key and never by its text.
+- `hidden`: no query reads the table or its search index, and nothing writes it. The
+  coordinator loop may read it to apply the operator's rules, and then what it records
+  of such a row names it by its key and never by its text.
 
 **A table that states none is `read`**, and `adds` where the same file lays an append or
 a rule for it, so a file laid before the member reads as it did. A prepared write
@@ -1410,8 +1412,8 @@ table's rows whatever its `access`. The file is judged whole: an append on a tab
 takes no row refuses `BadValue` naming `append.<n>.table`, a rule `rule.<n>.table`, and
 a write its table's `access` does not take `write.<n>.table`. **The state member holds
 it**, at the proof and in every run (`weaver-state-Spec` section 3), so no loop and no
-harness is trusted with it. An older parse refuses a file that carries the member,
-`UnknownField` naming it, so an agent takes the binaries before the schema.
+coordinator loop is trusted with it. An older parse refuses a file that carries the
+member, `UnknownField` naming it, so an agent takes the binaries before the schema.
 
 **A table may carry one search index, its `search` member**, on the operator's approval
 of 2026-12-24 that state holds a full-text table: `[table.search]`, a `name`, its
@@ -1536,12 +1538,12 @@ statement, and the member builds the one `INSERT` from the bindings
   tools, settings or routes.
 - `binding` lists, for each column the append fills, the input it binds. **A loop's
   `change_state` hands over the columns bound to `received` or `noun`, by their column
-  names**, and the harness fills the others. For an action, the inputs are: `received`,
-  the action's received text; `noun`, the matched noun; `turn`, the turn's identity,
-  spelled `<run>/<turn>`;
-  `time`, the UTC time of the append; and `origin`, the origin the harness computes
-  (`state-management-spec-15` VB-ORIGIN). Each input is a string, so each bound column
-  is a `text` column, and a column of another type refuses `BadValue` naming
+  names**, and the coordinator loop fills the others. For an action, the inputs are:
+  `received`, the action's received text; `noun`, the matched noun; `turn`, the turn's
+  identity, spelled `<run>/<turn>`;
+  `time`, the UTC time of the append; and `origin`, the origin the coordinator loop
+  computes (`state-management-spec-15` VB-ORIGIN). Each input is a string, so each bound
+  column is a `text` column, and a column of another type refuses `BadValue` naming
   `append.<n>.binding.<m>.column`. A column bound twice, or naming no column of the
   table, refuses the same way. An input may be bound to more than one column.
 - **The table carries a required `text` column named `origin`, and the append binds
@@ -1570,7 +1572,7 @@ behaviour row's `append` names an append alone. Each refusal is `BadValue` unles
 - `table` names a declared table of the file, none of the nine below nor `queries`, with
   no search index, whose `access` takes the write: `open` for each of the three, `adds`
   for an add alone. It carries three required `text` columns outside its key, `turn`,
-  `at` and `origin`, which the harness fills in an add and a change: the turn's
+  `at` and `origin`, which the coordinator loop fills in an add and a change: the turn's
   identity, the UTC time and the origin it computes. Each failure names
   `write.<n>.table`.
 - `takes` lists the columns the caller hands over, each a `text` or `integer` column of
@@ -1624,8 +1626,8 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `state.remove`, `reply.ended`, `replay.fed` and `replay.changed`. Weaver Web checks a
   rule against this list before it lays one. The floor links no trace crate, so a test in
   `weaver-coordinator`, which links both, pins the list to the trace's kinds, and the
-  harness judges each rule's kind again at the enter (`weaver-coordinator-Spec` section
-  6.1).
+  coordinator loop judges each rule's kind again at the enter (`weaver-coordinator-Spec`
+  section 6.1).
 - `match` holds at most 8 conditions (`RULE_MATCH_BOUND`), naming `rule.<n>.match`.
   Each `path` is the election's dotted path grammar (section 2), not empty and with no
   empty segment, naming `rule.<n>.match.<m>.path`, and `equals` a string, an integer or
@@ -1668,7 +1670,7 @@ A named query that reads a rule's table selects its `origin` column under the sa
 and admin reading as one that reads an append's table, above.
 
 **The nine tables have one shape in every agent**, on the operator's rulings of
-2026-12-16 that they are ordinary declared tables the harness reads at load
+2026-12-16 that they are ordinary declared tables the coordinator loop reads at load
 (`state-management-spec-15` VB-TABLES): `vocabulary`, `gate_input`, `state_output`,
 `model_output`, `supervisory`, `risky_words`, `tools` and `settings`, the eight
 vocabulary tables, and `routes`. The parse holds each one a file declares to exactly
@@ -1704,26 +1706,26 @@ that differs:
   `SchemaFile::declares_routes`.
 - **The values in their rows are the laying's checks**, not the parse's
   (`state-management-spec-15` sections 1, 2, 3, 4 and 7). The floor holds those checks
-  as one pure module, so admin at the laying and the harness at load run the same ones
-  and no organ links another. `check_tables` takes the laid schema, the nine tables'
-  rows by table name, the agent's uid and the groups that uid holds, and the occasion,
-  the laying or a load naming the laid loops. It answers the first refusal, judging
-  sections 1 and 2, then the `tools` rows of section 7, which the behaviour checks read,
-  then sections 3 and 4, then `settings`: the table, the row by its place in the table's
-  rows (none for an empty `routes` at load), and the check (`TablesCheck`). A check
-  reaches an operator by its name, `TablesCheck::wire_name`, the variant's in snake
-  case (`route_own_principal`, `spelling`), and a check of one column names it by
-  `TablesCheck::column`: `spelling`, `approval` and `pair_word` theirs, and `origin`
-  its own. `origin` is admin's check beside the nine, of a row a named append's table
-  carries (`weaver-admin-Spec` section 4), which the floor names so that one list
-  holds every check an operator meets.
+  as one pure module, so admin at the laying and the coordinator loop at load run the
+  same ones and no organ links another. `check_tables` takes the laid schema, the nine
+  tables' rows by table name, the agent's uid and the groups that uid holds, and the
+  occasion, the laying or a load naming the laid loops. It answers the first refusal,
+  judging sections 1 and 2, then the `tools` rows of section 7, which the behaviour
+  checks read, then sections 3 and 4, then `settings`: the table, the row by its place
+  in the table's rows (none for an empty `routes` at load), and the check
+  (`TablesCheck`). A check reaches an operator by its name, `TablesCheck::wire_name`,
+  the variant's in snake case (`route_own_principal`, `spelling`), and a check of one
+  column names it by `TablesCheck::column`: `spelling`, `approval` and `pair_word`
+  theirs, and `origin` its own. `origin` is admin's check beside the nine, of a row a
+  named append's table carries (`weaver-admin-Spec` section 4), which the floor names so
+  that one list holds every check an operator meets.
   `GROUP_ROUTES_BOUND`, 16, is the floor's, which the routes check counts `group` rows
   against and the gate's line bound is derived from (`GroupRoutes`, naming the
   seventeenth `group` row). **The
   `tools` digest is the caller's**, on the planning seat's acceptance of 2026-12-16: the
   caller hands its SHA-256 of a script's bytes, as lowercase hexadecimal, and the floor
   compares it with the row's `sha256`, so the floor's dependency set stays the four
-  crates of section 1. Admin and the harness link `sha2` already.
+  crates of section 1. Admin and the coordinator loop link `sha2` already.
 - **An approval's two values have one form** in `routes`, `supervisory` and `tools`
   alike, on the planning seat's acceptance of 2026-12-16: `approved_at` is RFC 3339 in
   UTC with `Z` and whole seconds, `YYYY-MM-DDTHH:MM:SSZ`, exactly 20 bytes and a real
@@ -1869,14 +1871,15 @@ tell a model of them are made from it.** It is built from the enter's two grants
 (section 2): the shell where its grant is present, and each runner tool the runner's
 grant names. For each it holds the clock its calls are sent with, the most text a call
 may carry and the most of an answer the model is given. Beside them it holds the
-binding's `turn_tool_seconds`, which the harness holds a turn to.
+binding's `turn_tool_seconds`, which the coordinator loop holds a turn to.
 
 **It is in the floor because two parties draw it and neither links the other** (charter
-section 2's demand rule, the operator's ruling of 2026-12-25). The harness reads each
-call's election and clock from it, and assembles its schemas. Admin prints its text,
-which an operator or Weaver Web seats in the system prompt. Text made in either crate
-would drift from the other's. The rule that sets each clock is `weaver-coordinator-Spec`
-section 6's, and the shell's number is the floor's `SHELL_CLOCK_MS`.
+section 2's demand rule, the operator's ruling of 2026-12-25). The coordinator loop
+reads each call's election and clock from it, and assembles its schemas. Admin prints
+its text, which an operator or Weaver Web seats in the system prompt. Text made in
+either crate would drift from the other's. The rule that sets each clock is
+`weaver-coordinator-Spec` section 6's, and the shell's number is the floor's
+`SHELL_CLOCK_MS`.
 
 **`schemas()` answers one schema for each granted tool**, in the registered order `sh`,
 `run_python`, `write_file`, whatever order the declaration names them in. Each is one
@@ -1940,7 +1943,7 @@ does so here only where the prompt's writer writes those words around this text
 The identity type, the rule it is judged against, and the one policy function, per
 charter section 2.2, drawn by the two seams that judge a peer by credential: the
 gate's client socket, governed by `weaver-gate-world-contract`, and the
-coordination socket the harness binds, governed by
+coordination socket the coordinator loop binds, governed by
 `weaver-admin-coordinator-contract`. The second was the operator surface until the
 recut of 2026-08-05 retired it, and the coordination seam took its place when the
 inversion gave that seam a name and a credential to check.
@@ -1984,11 +1987,11 @@ so it is never empty. `authorized` admits a peer where `allowed_gids` holds any 
 `dialer_groups` is drawn from the same `groups` (below), so a daemon that drops its
 supplementary groups and runs under the primary group G is admitted on G and matches
 a `group` route of G. `TurnFrame` carries them as `dialer_groups` (section 2, the
-frame below), on every inbound frame and never on a response; the harness reads the
-member from the loop seam's version 7, and a harness below it ignores the member. A
-peer the coordination seam judges carries its groups too, and its rule names no gid, so
-nothing there changes. **The declaration's rule names at most 16 gids**, on the
-operator's ruling of 2026-12-17 that a frame's `dialer_groups` holds at most 16
+frame below), on every inbound frame and never on a response; the coordinator loop reads
+the member from the loop seam's version 7, and a coordinator loop below it ignores the
+member. A peer the coordination seam judges carries its groups too, and its rule names
+no gid, so nothing there changes. **The declaration's rule names at most 16 gids**, on
+the operator's ruling of 2026-12-17 that a frame's `dialer_groups` holds at most 16
 (`GROUP_ROUTES_BOUND`) whatever the rule's source: `allowed-gids` past it refuses
 `BadValue` naming `gate-instruction.access-rule.allowed-gids` at the parse, the
 declaration's and the serving draft's alike, since the seed's preparation and the
@@ -2064,7 +2067,7 @@ perturbation test under apex section 11 becomes a scenario rather than an
 assertion. The adversary is a
 process on the host that is not a front-end principal and dials one of the two
 named sockets: an elected tool running as the agent uid reaching for the agent's
-own mouth, or the same tool reaching the coordination socket its harness binds.
+own mouth, or the same tool reaching the coordination socket its coordinator loop binds.
 The mechanism is
 that both sockets are named and therefore dialable by anything that can resolve
 the path, so admission cannot rest on reachability and must rest on identity. The
@@ -2078,7 +2081,7 @@ this crate, over values: `authorized` returns false for a peer whose uid is the
 agent's against a rule whose allow sets include the agent's group, confirmed by
 watching it return true when denial stops preceding permission. In the gate's
 crate, over behavior: a connection from the agent uid is refused at accept, before
-any content is read, confirmed by watching content reach the harness when the
+any content is read, confirmed by watching content reach the coordinator loop when the
 predicate is weakened. The second is named here because the rule is defined here
 and owed by `weaver-gate-Spec`, which is the G7 shape read forward rather than a
 test this crate can pretend to run.
@@ -2113,7 +2116,7 @@ on the operator's ruling of 2026-10-03 on #50: admin reads it from sudo's own
 caller, neither an argument it chose nor its standard input, so the rule's command lines
 stay fixed. Which person asked is WeaverWeb's record and never the agent's. It rides the
 enter payload as `cause`, and the `Leave` and `Stop` directives as theirs, per section
-4.2, and the harness records it on the `load`, `unload` or stop event, per
+4.2, and the coordinator loop records it on the `load`, `unload` or stop event, per
 `weaver-trace-Spec` section 3, admin never writing the trace.
 
 ## 4. The organ wire vocabulary
@@ -2156,7 +2159,8 @@ pub struct ExchangeId {
 
 pub enum Opener {
     Admin,
-    Harness,
+    /// A record written before 2026-12-30 spells it `harness`, and a reader takes both.
+    Coordinator,
     Spu,
     Gate,
 }
@@ -2242,34 +2246,34 @@ charter. **`dialer` is the peer uid the gate read at accept**, as of the operato
 ruling of 2026-10-06 (#1): present on every frame the gate carries inward, absent on a
 response, and absent from a line written without it so a frame of before the member
 still parses, per `weaver-coordinator-gate-contract` section 2. **`TurnRequest` is the
-request line as the harness parses it**, per `weaver-gate-world-contract` section 2:
-`text`, a string, and at most `role` beside it, each member once, decoded typed rather
-than read as a value because a value's map collapses a repeated member to its last
-spelling and would read `{"text":"x","role":"user","role":"system"}` as a `system` line;
-a repeated member, an unknown member and a missing `text` refuse by name, and `role`
-crosses as whatever the line wrote, `null` included, for the harness to refuse every
-value, naming it, the string `system` included: every `system` line is refused, from
-every dialer, on the operator's ruling of 2026-12-02, the system prompt entering state
-through admin's `install-state` verb (`weaver-admin-Spec`). **`conversation` and
-`person` are the request's two optional members** (`weaver-gate-world-contract` section
-2), on the operator's approval of 2026-12-29: each 1 to 64 bytes of ASCII letters,
-digits, `.`, `_` and `-`, the rule of `set_conversation`'s name, and any other value,
-`null` included, refuses the line by the member's name. **`run` is the run that the
-line is meant for**, optional too: a string of 1 to 128 bytes, and any other value
-refuses by the member's name. The coordinator loop compares it and keeps it nowhere.
-**`WorldLine` is the line in
-either form**: an object with a `delivered` member and no other is the report, which
-carries `run` and `exchange` and nothing else, and every other object is read as a
-request, so a line that mixes the two refuses. The parse is `TurnRequest::parse`, which
-refuses a line that does not open an object before the typed decode, since serde reads a
-struct from an array by position and `["x","system"]` would otherwise read as a `system`
-line. Its refusal quotes serde's error text, which names an unknown member whole,
-through `echoed`: text carrying client content is quoted whole up to `ECHO_BOUND`, 256
-octets, and past it cut on a character boundary with a marker naming the quoted text's
-full length (serde's whole message here, whose tail of column and expected members a
-long name pushes past the cut), so a refusal's close always fits the envelope it returns
-in (#504). Beside it the floor holds `TOOL_ANSWER_LEAD`, 100 bytes, the most the harness
-sets before a tool's answer, which the gate leaves out of `tool-answer-bytes`
+request line as the coordinator loop parses it**, per `weaver-gate-world-contract`
+section 2: `text`, a string, and at most `role` beside it, each member once, decoded
+typed rather than read as a value because a value's map collapses a repeated member to
+its last spelling and would read `{"text":"x","role":"user","role":"system"}` as a
+`system` line; a repeated member, an unknown member and a missing `text` refuse by name,
+and `role` crosses as whatever the line wrote, `null` included, for the coordinator loop
+to refuse every value, naming it, the string `system` included: every `system` line is
+refused, from every dialer, on the operator's ruling of 2026-12-02, the system prompt
+entering state through admin's `install-state` verb (`weaver-admin-Spec`).
+**`conversation` and `person` are the request's two optional members**
+(`weaver-gate-world-contract` section 2), on the operator's approval of 2026-12-29: each
+1 to 64 bytes of ASCII letters, digits, `.`, `_` and `-`, the rule of
+`set_conversation`'s name, and any other value, `null` included, refuses the line by the
+member's name. **`run` is the run that the line is meant for**, optional too: a string
+of 1 to 128 bytes, and any other value refuses by the member's name. The coordinator
+loop compares it and keeps it nowhere. **`WorldLine` is the line in either form**: an object with a `delivered`
+member and no other is the report, which carries `run` and `exchange` and nothing else,
+and every other object is read as a request, so a line that mixes the two refuses. The
+parse is `TurnRequest::parse`, which refuses a line that does not open an object before
+the typed decode, since serde reads a struct from an array by position and
+`["x","system"]` would otherwise read as a `system` line. Its refusal quotes serde's
+error text, which names an unknown member whole, through `echoed`: text carrying client
+content is quoted whole up to `ECHO_BOUND`, 256 octets, and past it cut on a character
+boundary with a marker naming the quoted text's full length (serde's whole message here,
+whose tail of column and expected members a long name pushes past the cut), so a
+refusal's close always fits the envelope it returns in (#504). Beside it the floor holds
+`TOOL_ANSWER_LEAD`, 100 bytes, the most the coordinator loop sets before a tool's
+answer, which the gate leaves out of `tool-answer-bytes`
 (`weaver-coordinator-gate-contract` section 2). The encoding is RFC 4648 section 4's
 standard alphabet, padded, with no line breaks and no interior whitespace, and the
 decode refuses input the encode would not produce, so one octet sequence has exactly one
@@ -2280,20 +2284,20 @@ the line as it stands or an encoding that survives arbitrary octets, and held th
 measurement over real client traffic. The constraint set decides without one. The gate
 reads no frame, per its opacity rule and the `gate-client-content-unread` assertion, so
 no party validates a line before it crosses: the world contract names UTF-8 NDJSON as
-the client's format and names the harness as the party that refuses a line that does not
-parse, which admits arbitrary octets onto the seam by construction. A splice therefore
-fails exactly when a client misbehaves, and it fails at the wrong layer: an unparseable
-member makes the envelope undecodable, and an undecodable envelope is a channel fault
-that ends service, so a hostile line would convert a refused turn into a dead channel.
-The encoding that survives arbitrary octets is the only answer left, and base64 is its
-boring form: ASCII inside the JSON envelope, about a third larger than the line rather
-than the tripling a numeric array costs, on a channel that carries one frame per turn
-rather than the decode seam's per-token stream, so the hot-path concern the deferral
-carried does not reach it. Encoding is carriage rather than reading, a byte-blind
-transform parsing nothing, so the gate's opacity holds. The harness decodes the member
-back to octets before the parse question the gate's turn half owns, and what an
-undecodable member means behaviorally is that act's to state, the representation alone
-being this document's.
+the client's format and names the coordinator loop as the party that refuses a line that
+does not parse, which admits arbitrary octets onto the seam by construction. A splice
+therefore fails exactly when a client misbehaves, and it fails at the wrong layer: an
+unparseable member makes the envelope undecodable, and an undecodable envelope is a
+channel fault that ends service, so a hostile line would convert a refused turn into a
+dead channel. The encoding that survives arbitrary octets is the only answer left, and
+base64 is its boring form: ASCII inside the JSON envelope, about a third larger than the
+line rather than the tripling a numeric array costs, on a channel that carries one frame
+per turn rather than the decode seam's per-token stream, so the hot-path concern the
+deferral carried does not reach it. Encoding is carriage rather than reading, a
+byte-blind transform parsing nothing, so the gate's opacity holds. The coordinator loop
+decodes the member back to octets before the parse question the gate's turn half owns,
+and what an undecodable member means behaviorally is that act's to state, the
+representation alone being this document's.
 
 ```graph
 node: types-frame-survives-arbitrary-octets
@@ -2307,7 +2311,7 @@ to: types-frame-survives-arbitrary-octets
 
 **`Fault` enters on different grounds and the difference is worth stating.**
 It is not a loop's vocabulary, so the rule below does not reach it: a fault
-report is what any organ hands the harness across whatever channel it holds,
+report is what any organ hands the coordinator loop across whatever channel it holds,
 and it enters this enum because the gate's channel is an organ channel and
 the gate has no second socket to carry it. The decode socket carries the same
 floor definition inside its own trio rather than inside this envelope, which
@@ -2330,12 +2334,16 @@ the trio's directive and answer already take. `ToolCancel` joined them on
 execution at the continue position, a unit case because it carries nothing
 beyond its kind, and the first traffic in this program to take that position.
 `ToolInterrupt` joined them with the lifecycle act (2026-10-09), on the operator's
-ruling of that date recorded on #1: the harness sends it as it sends the cancel, inside
-an open execution at the continue position, when the agent's unload interrupts a tool
-call, and the gate ends the execution and answers `Killed { by: unload }`
-(`weaver-admin-Spec` section 3, S4 x tool return). A unit case, for the cancel's reason,
-and a case apart from the cancel because what it owes differs: an interrupted call is
-re-runnable after the reload, and a cancelled one owes nothing. **The first outcome wins**: a result the gate sent before the interrupt reached it stands, recorded completed with its result, delivered to the turn as in S3 and never re-runnable, the interrupt crossing it dropped as a cancel is; only a call the interrupt actually ended is `Killed { by: unload }` and re-runnable.
+ruling of that date recorded on #1: the coordinator loop sends it as it sends the
+cancel, inside an open execution at the continue position, when the agent's unload
+interrupts a tool call, and the gate ends the execution and answers
+`Killed { by: unload }` (`weaver-admin-Spec` section 3, S4 x tool return). A unit case,
+for the cancel's reason, and a case apart from the cancel because what it owes differs:
+an interrupted call is re-runnable after the reload, and a cancelled one owes nothing.
+**The first outcome wins**: a result the gate sent before the interrupt reached it
+stands, recorded completed with its result, delivered to the turn as in S3 and never
+re-runnable, the interrupt crossing it dropped as a cancel is; only a call the interrupt
+actually ended is `Killed { by: unload }` and re-runnable.
 
 ```rust
 pub struct ToolExecution {
@@ -2359,7 +2367,7 @@ pub enum KillCause {
 }
 ```
 
-**The ask carries what the family parse recovered and the harness interprets
+**The ask carries what the family parse recovered and the coordinator loop interprets
 none of it**, per that contract's section 2: the tool's name as the model
 spoke it, the arguments as the emission held them, and the caller's clock.
 `ToolName` is the definition the parse mints, drawn by that contract's
@@ -2370,28 +2378,29 @@ fixing the rule that one clock governs and not the unit it is read in.
 **The answer's four contents are the contract's and no case is this
 document's**, told apart by tag alone, the rule beneath the four being who
 speaks in the return: a result is the tool's own words, a refusal is the
-gate's voice with nothing run (or the harness's, for a call naming a tool the enter did
-not grant, which never reaches the gate, #29), an error is the machinery's, and a kill carries
-no tool voice by construction, the output drained before the kill riding as an
-attachment rather than as a result. Every one of them is content rather than a
-channel fault, because each is a fact the model must learn. Since 2026-09-22 a
+gate's voice with nothing run (or the coordinator loop's, for a call naming a tool the
+enter did not grant, which never reaches the gate, #29), an error is the machinery's,
+and a kill carries no tool voice by construction, the output drained before the kill
+riding as an attachment rather than as a result. Every one of them is content rather
+than a channel fault, because each is a fact the model must learn. Since 2026-09-22 a
 kill names what ended it, the clock or the caller's cancel, in a field rather
 than a fifth case, because the rule beneath the four is who speaks and nobody
 speaks in either kill: one content with two causes, so the record can tell a
 tool that ran out of time from one the operator stopped. **`Unload` joined them with the
 lifecycle act (2026-10-09)**, `by: unload`: a call the agent's unload interrupted, its
 return blocked during the graceful unload's drain, which the gate answers to
-`ToolInterrupt`, or the call never sent from the wind-down, which the harness completes
-in its own word, which the record names as the unload's so the call reads as never finished
-and re-runnable after the reload (`weaver-admin-Spec` section 3, S4 x tool return and
-S5 x tool return), and not as the caller's cancel, which owes no re-run. A result
-that crossed the interrupt stands and is never re-runnable (the first outcome wins,
-`weaver-coordinator-gate-contract` section 2). **`Fault` joined them with the same act** (Codex on #109, round 38), `by: fault`: a
-call the gate's death left unanswered, which the harness closes in its own word, its
-outcome indeterminate and never re-run automatically, the shell possibly still running
-or done, unlike an unload's interrupted call, which is re-runnable (`weaver-admin-Spec` section 3, the organ-death
-table; `weaver-coordinator-gate-contract` section 5). A new variant an older record cannot
-hold, it needs no optional-at-read rule.
+`ToolInterrupt`, or the call never sent from the wind-down, which the coordinator loop
+completes in its own word, which the record names as the unload's so the call reads as
+never finished and re-runnable after the reload (`weaver-admin-Spec` section 3, S4 x
+tool return and S5 x tool return), and not as the caller's cancel, which owes no re-run.
+A result that crossed the interrupt stands and is never re-runnable (the first outcome
+wins, `weaver-coordinator-gate-contract` section 2). **`Fault` joined them with the same
+act** (Codex on #109, round 38), `by: fault`: a call the gate's death left unanswered,
+which the coordinator loop closes in its own word, its outcome indeterminate and never
+re-run automatically, the shell possibly still running or done, unlike an unload's
+interrupted call, which is re-runnable (`weaver-admin-Spec` section 3, the organ-death
+table; `weaver-coordinator-gate-contract` section 5). A new variant an older record
+cannot hold, it needs no optional-at-read rule.
 
 **The two definitions are owed to the charter and no act has carried them.**
 `weaver-types-PRD` section 2.3 admits a wire definition when a contract draws
@@ -2548,18 +2557,18 @@ pub enum HeldPrompt {
 `Left` names the leave's save point**, as of A3.2 on the operator's rulings of
 2026-10-06 on #1. `rollback` is true only on a load's rollback (`weaver-admin-Spec`
 section 3, S1 x `Leave`; Codex on #109, round 28), and always comes with `forced` true:
-the harness takes no save point and runs no wind-down for it in any position, `Entered`
-included, so a rollback is told by the directive, never by the harness's position. Like
-`forced`, it is required on the wire with no default, a `Leave` without it refusing at
-the parse.
-`SavePointReport` is what the harness reports of a finished save point, its digest, the
-finished name the member gave it, the position it covers (`run`, `sequence`, `turn`) and
-the trace position of the `save_point` event, its own run and sequence (`event_run`,
-`position`), so admin's manifest records the event's position without reading the
-record; `Left` carries none where a forced leave's save point could not be taken, the
-binding is diagnostic, or the leave is a load's rollback, which takes none (`weaver-admin-Spec`
-section 3, S1 x Leave), a forced leave otherwise taking its save point as any leave does
-(the forced unload).
+the coordinator loop takes no save point and runs no wind-down for it in any position,
+`Entered` included, so a rollback is told by the directive, never by the coordinator
+loop's position. Like `forced`, it is required on the wire with no default, a `Leave`
+without it refusing at the parse.
+`SavePointReport` is what the coordinator loop reports of a finished save point, its
+digest, the finished name the member gave it, the position it covers (`run`, `sequence`,
+`turn`) and the trace position of the `save_point` event, its own run and sequence
+(`event_run`, `position`), so admin's manifest records the event's position without
+reading the record; `Left` carries none where a forced leave's save point could not be
+taken, the binding is diagnostic, or the leave is a load's rollback, which takes none
+(`weaver-admin-Spec` section 3, S1 x Leave), a forced leave otherwise taking its save
+point as any leave does (the forced unload).
 
 **The lifecycle act (2026-10-09) adds six cases and three members**, `Left.forced`, `Left.no_state` and `Leave.rollback`, on the lifecycle
 state table approved by the operator on 2026-10-09, recorded on #1, which
@@ -2578,31 +2587,34 @@ outcomes; Codex on #109, round 34). It is required on the wire with no default, 
 `forced` is. The wire is not
 durable, a frame being read by the process it was sent to and never stored, so the record's rule that an added payload member
 is optional at the read (`weaver-trace-Spec` section 3) does not apply to it. **`JoinLeave`** is a `force-unload` that does not hold the invocation lock,
-carrying the forcing caller's cause, which the harness records as the `unload` event's
-`forced_by` where it is the first force to turn the still-graceful leave forced (not a
-later join, nor one into a leave a declared bound already turned forced): it joins a pending leave and is answered with
-that leave's `Left`, a later join receiving the same `Left` and named nowhere, or is
-refused `OutOfOrder` where none is pending (the forced unload, joining; I1).
-**`NoResidency`**, standing as the SPU seam's refusal where no model is resident, is also the refusal a request meets after the agent's SPU has died, the run standing until its unload (`weaver-admin-Spec` section 3, ruling (B) of 2026-10-09); it adds no case. **`Unloading`** is the refusal a request meets during the graceful unload's drain, "the
-agent is unloading": the harness answers each frame the gate flushes to it with it
-through the gate, the connection standing, and records it as a refusal of the leave
-(`weaver-admin-Spec` section 3, S4 and S5 x dialer request, and I5). One fact, the
-agent leaving, and no claim about the request.
+carrying the forcing caller's cause, which the coordinator loop records as the `unload`
+event's `forced_by` where it is the first force to turn the still-graceful leave forced
+(not a later join, nor one into a leave a declared bound already turned forced): it
+joins a pending leave and is answered with that leave's `Left`, a later join receiving
+the same `Left` and named nowhere, or is refused `OutOfOrder` where none is pending (the
+forced unload, joining; I1). **`NoResidency`**, standing as the SPU seam's refusal where
+no model is resident, is also the refusal a request meets after the agent's SPU has
+died, the run standing until its unload (`weaver-admin-Spec` section 3, ruling (B) of
+2026-10-09); it adds no case. **`Unloading`** is the refusal a request meets during the
+graceful unload's drain, "the agent is unloading": the coordinator loop answers each
+frame the gate flushes to it with it through the gate, the connection standing, and
+records it as a refusal of the leave (`weaver-admin-Spec` section 3, S4 and S5 x dialer
+request, and I5). One fact, the agent leaving, and no claim about the request.
 
 **Diagnostic setup rollback also uses NoResidency for the original Enter**
-(harness Spec 6.1.1 DIAGNOSTIC-SETUP-ROLLBACK). In that one aggregate outcome it
-means rollback withdrew admission before Ready. It does not assert that a device
-was already emptied; the rollback's successful Left remains the cleanup outcome.
+(the coordinator loop's Spec 6.1.1 DIAGNOSTIC-SETUP-ROLLBACK). In that one aggregate
+outcome it means rollback withdrew admission before Ready. It does not assert that a
+device was already emptied; the rollback's successful Left remains the cleanup outcome.
 An already established Enter refusal retains its exact code. This adds no enum
 case or wire member and does not change NoResidency on an SPU request.
 
-**`Quiesce`** is the harness's to the gate, the graceful unload's first act at the gate
-but for a `ToolInterrupt` that precedes it where a tool call is out,
+**`Quiesce`** is the coordinator loop's to the gate, the graceful unload's first act at
+the gate but for a `ToolInterrupt` that precedes it where a tool call is out,
 and **`GateQuiesced`** the gate's answer once it has closed its listener, stopped
-reading and flushed every frame it admitted to the harness (the graceful unload, step 2;
-I5). The verbs need no new case: `unload` and `force-unload` mirror the command line as
-before, and what each prints in each state is `weaver-admin-operator-contract` section
-4.1's.
+reading and flushed every frame it admitted to the coordinator loop (the graceful
+unload, step 2; I5). The verbs need no new case: `unload` and `force-unload` mirror the
+command line as before, and what each prints in each state is
+`weaver-admin-operator-contract` section 4.1's.
 `RestoreNamed` is the `restore` verb's answer, the save point it judged and entered in
 the manifest. The three verbs mirror the command line as `SavePointVerb`, `Restore` and
 `ForceUnload`, the first named apart from the directive the worker receives.
@@ -2690,10 +2702,10 @@ binding, and `Leave`, and `read-prompt` and `list-save-points` reach no worker.
   2026-12-24 (`weaver-admin-Spec` section 4.1): the prompt's `sha256` and byte count,
   the save point its run published, `save_point_sha256`, the sha256 of the published
   file's bytes, which `SavePoints` answers as that line's `sha256`, and `entries`, the
-  `SeedEntries` the harness reported at the leave, the sha256 of the entries' canonical
-  form and their `count`, at most 8192. It names no entry one by one, since a series'
-  entries pass what the 64 KiB hold, and it is the digest and the count the manifest
-  line carries. Its `kind` is `state_installed`.
+  `SeedEntries` the coordinator loop reported at the leave, the sha256 of the entries'
+  canonical form and their `count`, at most 8192. It names no entry one by one, since a
+  series' entries pass what the 64 KiB hold, and it is the digest and the count the
+  manifest line carries. Its `kind` is `state_installed`.
 - **`PromptHeld`** answers `read-prompt` where the manifest's latest line holds a prompt
   whose copy is kept. It names the `sha256`, the byte count and the save point, and is
   followed on standard output by exactly `bytes` raw bytes after its line, as
@@ -2782,33 +2794,34 @@ binding, and `Leave`, and `read-prompt` and `list-save-points` reach no worker.
   that hands none keeps its earlier bytes.
 - **`AdminActRecord` is the shape of one act's record**, on the operator's word of
   2026-12-11 that every admin act on an agent writes a timed record to that agent's
-  trace. Admin renders it and the harness judges it, both through this type, and the
-  trace carries it spliced as `admin.act`'s payload (`weaver-trace-Spec` section 3, which
-  holds what each member means). `inputs` is absent on the wire where empty and each
-  `Option` where `None`. **The judgment refuses** a record carrying a member the type
-  does not name, a record whose `act` is not 16
+  trace. Admin renders it and the coordinator loop judges it, both through this type,
+  and the trace carries it spliced as `admin.act`'s payload (`weaver-trace-Spec` section
+  3, which holds what each member means). `inputs` is absent on the wire where empty and
+  each `Option` where `None`. **The judgment refuses** a record carrying a member the
+  type does not name, a record whose `act` is not 16
   lowercase hexadecimal characters, whose `answer` and `refused` are not exactly one
   present, whose `started_monotonic_ns` or `ended_monotonic_ns` is not a decimal string
   of a `u64` or whose monotonic end is before its start (the wall clock may step, so
   its two are never compared), whose `boot` is not the
   kernel's 36-character identifier, whose `verb` is not one of admin's verbs, or whose
-  compact spelling passes 4096 bytes. **The harness splices the type's own rendering of
-  the parsed record**, its members in declaration order, never the memfd's bytes, so a
-  record admin spelled another way lands on the trace in the canonical form, while the
-  enter's digest stays over the bytes admin handed.
+  compact spelling passes 4096 bytes. **The coordinator loop splices the type's own
+  rendering of the parsed record**, its members in declaration order, never the memfd's
+  bytes, so a record admin spelled another way lands on the trace in the canonical form,
+  while the enter's digest stays over the bytes admin handed.
 - **The loop's write grammar is the floor's** (`write_grammar`, on the planning seat's
   word of 2026-12-11 in the widened seed's code act): the strict reading of a JSON value
   that refuses a member named twice and a lone surrogate, a key's rule, a written value's
   judgment and compact spelling (`weaver-coordinator-loop-contract` section 2.2), and a
   state-form install's entries judged and spelled in their canonical form
   (`weaver-admin-Spec` section 4). They are pure functions over bytes and values, and
-  take no digest. The harness's relay judges a loop's `write` with them, admin judges an
-  install's entries with them, and the harness reads the install's memfd back with them,
-  so every digest over a spelling is taken over one implementation's bytes.
-  Beside the written value's bound it holds the length past which the tee adds nothing
-  to a frame, `CARRYING_ELECTED_BOUND` (`weaver-trace-Spec` section 11), which the state
-  member reads. The trace crate links no floor crate, so the harness, which links both,
-  holds each of the two equal to the trace crate's at compile time.
+  take no digest. The coordinator loop's relay judges a loop's `write` with them, admin
+  judges an install's entries with them, and the coordinator loop reads the install's
+  memfd back with them, so every digest over a spelling is taken over one
+  implementation's bytes. Beside the written value's bound it holds the length past
+  which the tee adds nothing to a frame, `CARRYING_ELECTED_BOUND` (`weaver-trace-Spec`
+  section 11), which the state member reads. The trace crate links no floor crate, so
+  the coordinator loop, which links both, holds each of the two equal to the trace
+  crate's at compile time.
 
 **The schema act (2026-12-11) adds one answer and one refusal**, for the schema file
 laid in the agent's territory (`weaver-admin-Spec` section 4, the schema, laid, and
@@ -3216,16 +3229,18 @@ pub enum FaultCase {
 }
 ```
 
-**`StateLost` is the fault the harness authors where the agent's state stops**, on the
-operator's approval of 2026-12-28. The run serves on and takes no later save point, and
-the harness says it once a run (`weaver-coordinator-Spec` section 4). The payload is
+**`StateLost` is the fault the coordinator loop authors where the agent's state stops**,
+on the operator's approval of 2026-12-28. The run serves on and takes no later save
+point, and the coordinator loop says it once a run (`weaver-coordinator-Spec` section
+4). The payload is
 `{"case":"state_lost","account":{"organ":"state","lost":"tee","first_missing":"41"}}`:
 `first_missing` is the sequence of the first event that did not cross to state, spelled
 as an envelope's `sequence` is, and no event from it on is in state. Where the member
-died, events just before it may not have landed either, and the harness cannot tell.
-Where the tee stands and the state seam died, `lost` is `"seam"` and `first_missing` is
-`null`: what landed is not known. The line is turnless and stands only between two turns
-or in the leave, so turns before it may be short in state already.
+died, events just before it may not have landed either, and the coordinator loop cannot
+tell. Where the tee stands and the state seam died, `lost` is `"seam"` and
+`first_missing` is `null`: what landed is not known. The line is turnless and stands
+only between two turns or in the leave, so turns before it may be short in state
+already.
 
 **`LoopBroken` is the fault the relay authors where a pass breaks**, on the operator's
 ruling of 2026-12-02: its account is the break's reason line of
@@ -3243,7 +3258,7 @@ section 3.3, invariant 10), or the loop of a load, which is then refused
 **`state_store` rides the enter resolved, beside the election, as of
 2026-09-04.** The config holds it as an option whose absence means the
 embedded engine, per section 2, and the payload holds it as admin resolved it
-at inventory, so the harness never re-derives an absence and the load event it
+at inventory, so the coordinator loop never re-derives an absence and the load event it
 authors names the engine, per `weaver-trace-PRD` section 3.1, and the member's own
 vector carries no engine word, per `weaver-admin-Spec` section 6, one engine standing.
 
@@ -3262,39 +3277,40 @@ admin resolves it from its own clean-unload marker, per `weaver-admin-Spec` sect
 naming the prior run and the reason, `NoCleanUnload` where the marker says the run never
 unloaded cleanly, `ForcedUnload` where admin's `force-unload` ended it and its leave
 save point could not be taken (A3.2, and `weaver-admin-Spec` section 3, I4),
-`UnitFailed` having retired with the unit it read on 2026-10-03 (#50), and the harness
-authors the reset event from it. It never carries the save point's path, which admin
-read under its own custody and the harness has no business holding, on the same
-discipline as the sink. The harness names the save point on the load event, its last
-turn a recorded fact that numbers nothing, a restoring run's turns starting at one per
-`weaver-coordinator-Spec` section 6.1, without opening anything, the save point having
-reached the member by descriptor at the spawn per `weaver-admin-Spec` section 6. `stack`
-is the digests of the organ binaries admin started and of the agent's SPU and the gate
-it hands the worker to fork, keyed by the binary's name, so the load event names the
-stack that ran it and a record is sufficient for its own conditions without a deposit
-beside it, per `weaver-trace-PRD` section 3.1. Both are admin's facts and the harness
-authors them as it authors the store's. **`declaration` rides beside them as of
-2026-09-04**, the digest of the declaration file as admin read it at the inventory, so
-the harness names it on the load event and answers it to an observation without holding
-the file, per issue #435. **`cause` rides beside them as of 2026-10-03**, on the
-operator's rulings on #50: `cause` is section 3.1's `Cause`, which the harness records
-on the load event, as the `Leave` and `Stop` directives' own causes are recorded on the
-unload and stop events. **No prompt rides a load's enter, in bytes or by digest**, on
-the operator's ruling of 2026-10-06 (#1): the system prompt is state, entered through
-admin's `install-state` verb on the operator's ruling of 2026-12-02
-(`weaver-admin-Spec`) and held by the member, so a load's enter names no file and admin
-reads none at a load, and the record of which prompt was in force is the
-`message.system` event the `Seeding` run authors, per `weaver-trace-Spec` section 3.
-**`operator` rides the enter as of 2026-10-06**, the uid the root's `operator` key
-names, per `weaver-admin-Spec` section 9; it is admin's fact, copied from the root and
-read from no deployment by the harness, which marks a turn's line `operator` where its
-`dialer` is this uid (`state-management-spec-15` VB-ORIGIN). **`turn_context` rides the
-enter as of 2026-11-10** (#423), the declaration's election resolved by admin,
-`continuous` where the declaration is silent, and required on the wire, per section 2's
-`turn-context`. **`wires` rides the enter as of 2026-11-26**, the loop admin found
-standing in the agent's own folder (`weaver-admin-Spec` section 4): the wire file's path
-as admin read it, and `sha256`, the lowercase hex sha256 of the bytes it read, which the
-relay compares with the runner's `hello` (`weaver-coordinator-loop-contract`). It is absent
+`UnitFailed` having retired with the unit it read on 2026-10-03 (#50), and the
+coordinator loop authors the reset event from it. It never carries the save point's
+path, which admin read under its own custody and the coordinator loop has no business
+holding, on the same discipline as the sink. The coordinator loop names the save point
+on the load event, its last turn a recorded fact that numbers nothing, a restoring run's
+turns starting at one per `weaver-coordinator-Spec` section 6.1, without opening
+anything, the save point having reached the member by descriptor at the spawn per
+`weaver-admin-Spec` section 6. `stack` is the digests of the organ binaries admin
+started and of the agent's SPU and the gate it hands the worker to fork, keyed by the
+binary's name, so the load event names the stack that ran it and a record is sufficient
+for its own conditions without a deposit beside it, per `weaver-trace-PRD` section 3.1.
+Both are admin's facts and the coordinator loop authors them as it authors the store's.
+**`declaration` rides beside them as of 2026-09-04**, the digest of the declaration file
+as admin read it at the inventory, so the coordinator loop names it on the load event
+and answers it to an observation without holding the file, per issue #435. **`cause`
+rides beside them as of 2026-10-03**, on the operator's rulings on #50: `cause` is
+section 3.1's `Cause`, which the coordinator loop records on the load event, as the
+`Leave` and `Stop` directives' own causes are recorded on the unload and stop events.
+**No prompt rides a load's enter, in bytes or by digest**, on the operator's ruling of
+2026-10-06 (#1): the system prompt is state, entered through admin's `install-state`
+verb on the operator's ruling of 2026-12-02 (`weaver-admin-Spec`) and held by the
+member, so a load's enter names no file and admin reads none at a load, and the record
+of which prompt was in force is the `message.system` event the `Seeding` run authors,
+per `weaver-trace-Spec` section 3. **`operator` rides the enter as of 2026-10-06**, the
+uid the root's `operator` key names, per `weaver-admin-Spec` section 9; it is admin's
+fact, copied from the root and read from no deployment by the coordinator loop, which
+marks a turn's line `operator` where its `dialer` is this uid
+(`state-management-spec-15` VB-ORIGIN). **`turn_context` rides the enter as of
+2026-11-10** (#423), the declaration's election resolved by admin, `continuous` where
+the declaration is silent, and required on the wire, per section 2's `turn-context`.
+**`wires` rides the enter as of 2026-11-26**, the loop admin found standing in the
+agent's own folder (`weaver-admin-Spec` section 4): the wire file's path as admin read
+it, and `sha256`, the lowercase hex sha256 of the bytes it read, which the relay
+compares with the runner's `hello` (`weaver-coordinator-loop-contract`). It is absent
 under a diagnostic binding alone, never null: a serving binding with no loop folder is
 refused before the enter. An unknown member of it refuses. The interpreter and the grant
 are not in it: the launcher reads them from the grant file the stack laid
@@ -3307,15 +3323,15 @@ contract's version 10** (`weaver-admin-Spec` section 4, several loops, by name),
 `max_decodes` from 1 to 63, no name twice. `wires` names the one the run composes with,
 the loop `default` where it is laid and the first by name otherwise. It is empty and
 absent on the wire under a `Seeding` or diagnostic binding, and an unknown member of a
-loop refuses. **The harness judges it at the enter** (`EnterPayload::well_formed`, by
-`laid_loop::loops_admitted`): more than 8, out of name order or a name twice, a name,
-cap or digest out of its shape, an empty `file`, or any loop under a `Seeding` or
-diagnostic binding refuses the enter `Malformed` before anything is taken. That a
-serving enter carries a loop at all is admin's to judge, as it judges `wires`. The route
-grammar's loop name (`config::loop_name_admitted`) and its bound are this module's own,
-so a route never names a loop no install can lay. **From the loop seam's version 7,
-`loops` replaces `wires`** (`weaver-coordinator-Spec` section 2.5), one launcher per laid
-loop.
+loop refuses. **The coordinator loop judges it at the enter**
+(`EnterPayload::well_formed`, by `laid_loop::loops_admitted`): more than 8, out of name
+order or a name twice, a name, cap or digest out of its shape, an empty `file`, or any
+loop under a `Seeding` or diagnostic binding refuses the enter `Malformed` before
+anything is taken. That a serving enter carries a loop at all is admin's to judge, as it
+judges `wires`. The route grammar's loop name (`config::loop_name_admitted`) and its
+bound are this module's own, so a route never names a loop no install can lay. **From
+the loop seam's version 7, `loops` replaces `wires`** (`weaver-coordinator-Spec` section
+2.5), one launcher per laid loop.
 
 **`replay` of a replay alone rides a diagnostic enter**, and is absent on the wire where
 there is none: `{"source":{"session","run","through"},"turns","bytes","sha256"}`, what
@@ -3339,22 +3355,22 @@ answers the stream's size, the count of its lines and the last one's number.
 run that plays on, which enters under the source's, judges the first stream.
 
 **The module `replay_stream` holds the one judgment of that stream**
-(`read_replay_stream`), which admin makes before it takes a lock and the harness makes
-again over the bytes that reached it. It is a function of the bytes, the new session and
-the source, and it opens nothing: no value in the stream becomes a path, an account or
-an argument. It refuses bytes that are not UTF-8, and names the line of the first other
-fault, with the column and the kind of it where the line did not read, and **no value of
-the stream**, since its reason reaches logs and a page while the stream holds what a
-person wrote: a stream that is not an opener, events and one seal, each a line of its
-own, a key spelled twice, or a member no line has; an opener whose election does not
-name every member of `REPLAY_ELECTION`; a line under another session; an event of
-another run but a `message.system` of no turn; a turn not spelled `t-N`; a turn past the
-cut; a `model.measurement` with no `model` or a `model.output` with no `capacity`; and a
-stream without a `model.request` in the cut's own turn. It answers the events, each
-value as the raw JSON that crossed, the number of turns that hold a `model.request`, and
-the models and sizes of the context the lines name, which admin holds to the
-declaration. **It does not judge whether the record can be replayed**, which is
-`diagnostic-replay-loop`'s input identity.
+(`read_replay_stream`), which admin makes before it takes a lock and the coordinator
+loop makes again over the bytes that reached it. It is a function of the bytes, the new
+session and the source, and it opens nothing: no value in the stream becomes a path, an
+account or an argument. It refuses bytes that are not UTF-8, and names the line of the
+first other fault, with the column and the kind of it where the line did not read, and
+**no value of the stream**, since its reason reaches logs and a page while the stream
+holds what a person wrote: a stream that is not an opener, events and one seal, each a
+line of its own, a key spelled twice, or a member no line has; an opener whose election
+does not name every member of `REPLAY_ELECTION`; a line under another session; an event
+of another run but a `message.system` of no turn; a turn not spelled `t-N`; a turn past
+the cut; a `model.measurement` with no `model` or a `model.output` with no `capacity`;
+and a stream without a `model.request` in the cut's own turn. It answers the events,
+each value as the raw JSON that crossed, the number of turns that hold a
+`model.request`, and the models and sizes of the context the lines name, which admin
+holds to the declaration. **It does not judge whether the record can be replayed**,
+which is `diagnostic-replay-loop`'s input identity.
 
 **`schema` rides the enter as of 2026-12-11**, on the operator's rulings of that day that
 the agent owns its schema and nothing on the agent's side changes it: the laid schema
@@ -3392,10 +3408,10 @@ category Cc) but tab, line feed and carriage return, and at most 32768 bytes in 
 escaped length, the bytes of its JSON string form with the quotes excluded
 (`weaver-admin-operator-contract` section 8.12, #743). This crate holds the rule once,
 as `prompt_admits`, `prompt_escaped_length` and `PROMPT_ESCAPED_BOUND`, for admin and
-the harness alike. The bound keeps the enter that carries the prompt within one
-envelope, `MAX_ENVELOPE_BYTES`, beside the enter's other members. The harness refuses an enter
-whose text is empty, holds a refused character, or is past that bound before it authors
-anything.
+the coordinator loop alike. The bound keeps the enter that carries the prompt within one
+envelope, `MAX_ENVELOPE_BYTES`, beside the enter's other members. The coordinator loop
+refuses an enter whose text is empty, holds a refused character, or is past that bound
+before it authors anything.
 
 ```graph
 node: types-enter-binding-disagreement-unrepresentable
@@ -3425,34 +3441,34 @@ variant of their own, since the caller's recourse is the same `unload`.
 toddwbucy/WeaverWeb#15: every pid holding the run lock's description, the worker and the
 state member, which `show` adds from the holder scan the escalation already runs, so a
 caller can check each sits in its own containment. It is admin's fact and never the
-harness's, absent from the observation the harness answers and wherever no run holds the
-lock, and empty is absent on the wire.
+coordinator loop's, absent from the observation the coordinator loop answers and
+wherever no run holds the lock, and empty is absent on the wire.
 
 **`State` carries `replay` while a replay from a page stands**
 (`weaver-admin-operator-contract` section 8.21): the source, the turns to feed, the
-turns fed whole, and the outcome, `null` until there is one. It is the harness's fact,
-there from before `Ready` on, and absent from every other observation.
+turns fed whole, and the outcome, `null` until there is one. It is the coordinator
+loop's fact, there from before `Ready` on, and absent from every other observation.
 
 **`State` carries `changes` where the state member said how far behind the drive is**
 (`weaver-admin-coordinator-contract` section 3): `ChangesWaiting` of `bytes`, `count`,
-and the optional `oldest_ms` and `stopped`. It is the harness's fact, asked between
-turns alone, and each absent member is absent on the wire.
+and the optional `oldest_ms` and `stopped`. It is the coordinator loop's fact, asked
+between turns alone, and each absent member is absent on the wire.
 
 **`InTransition` is an answer, not a state**, on the same ruling: `show` answers it
 where another invocation holds the agent's invocation lock, a load or an unload in
-flight, the harness answers it to `Observe` while a leave is pending, so `show`
+flight, the coordinator loop answers it to `Observe` while a leave is pending, so `show`
 prints it too where the leave's caller was killed, and `show` prints it where the run
 lock is held and no worker answers, or where the lock is free and the agent's cgroup still
 holds an ended run's processes, `Unloaded` meaning nothing resident and printed only once
 the run lock is free and that cgroup holds nothing, per `weaver-admin-Spec` sections 3
 and 6.1. It claims no `AgentState`, apex section 6's
-four states being the harness's to know and the harness being busy with that very
-invocation, so the caller polls again. The harness also answers `InTransition` to
-`Observe` during pending Diagnostic setup or while a refused partial Diagnostic run
-is retained for rollback (harness Spec 6.1.1 DIAGNOSTIC-SETUP-ROLLBACK). A before-load
-refusal retaining no run still answers `State` with `Unloaded`. These are uses of the
-existing answer, with no new state, enum case or wire member.
-**It may name the run's constituents** (on the
+four states being the coordinator loop's to know and the coordinator loop being busy
+with that very invocation, so the caller polls again. The coordinator loop also answers
+`InTransition` to `Observe` during pending Diagnostic setup or while a refused partial
+Diagnostic run is retained for rollback (the coordinator loop's Spec 6.1.1
+DIAGNOSTIC-SETUP-ROLLBACK). A before-load refusal retaining no run still answers `State`
+with `Unloaded`. These are uses of the existing answer, with no new state, enum case or
+wire member. **It may name the run's constituents** (on the
 Planner's ruling of 2026-10-12, B3): `InTransition { constituents }`, the field optional
 and left off the wire where empty, so the empty answer is the unit answer's bytes. Admin
 fills it from the run lock's holders where `show` prints it on its rungs (i) and (iii), a
@@ -3461,8 +3477,8 @@ run never entered or one ending (`weaver-admin-Spec` section 3, the ladder). **S
 above, absent wherever no run holds the lock: `InTransition.constituents` also names the
 processes of an ended run that still stand in the agent's cgroup, filled where `show` prints it on rung (iv) with the run lock free
 (`weaver-admin-Spec` section 6.1, A3). It names pids the caller ends with `unload`, as
-before, and its shape is unchanged, so no new variant is needed. The harness sends it
-empty, as does `show`'s rung (0), the holder there being another invocation.
+before, and its shape is unchanged, so no new variant is needed. The coordinator loop
+sends it empty, as does `show`'s rung (0), the holder there being another invocation.
 
 **Four more cases join it on the same ruling, each one fact.** `InvocationInFlight` says
 another invocation holds this agent's invocation lock, so this one touched nothing, per
@@ -3478,9 +3494,9 @@ invocation lock released. None claims more than its fact, and each tells the cal
 read the agent's state with the next `show`.
 
 **`FaultReport` is two members, and the custody rule of apex section 5.2 is
-the whole argument for the split.** The `case` is what the harness itself
+the whole argument for the split.** The `case` is what the coordinator loop itself
 consumes: the judgment of what a fault means for the turn and the residency is
-the harness's to make, so the fact it judges is typed, exhaustive, and closed.
+the coordinator loop's to make, so the fact it judges is typed, exhaustive, and closed.
 The `account` is the reporting organ's own rendering of what happened, opaque
 here by construction: a raw value crosses verbatim and splices verbatim, so
 the floor carries no organ's descriptive vocabulary and a later organ's richer
@@ -3494,20 +3510,20 @@ document's.** Three from `weaver-spu-PRD` section 13.10, three from
 which closed the corpus-wide set across all three organs for the seams that
 exist. A twelfth case is a charter act before it is a code change, and the
 charter has widened twice under that rule rather than the enum widening
-first: the code act that typed these found the harness one short of its own
+first: the code act that typed these found the coordinator loop one short of its own
 crate's standing practice, the assembly fault, and the act answering
 issue #369 found it one short again, the seated prefix the record cannot account
 for, which is the further-case rule exercised in the acts that stated it
 rather than a rule waiting for its first test. And the
-harness's own five ride the same shape although they cross no socket, because
+coordinator loop's own five ride the same shape although they cross no socket, because
 the same shape serves the wire and the `fault` event's payload and electing it
 twice would be two shapes for one fact.
 
-**The reporting organ names its own case, and the harness classifies
+**The reporting organ names its own case, and the coordinator loop classifies
 nothing.** The report arrives whole, per the contracts' wording that an
 emission carries a `fault-report` naming a case of its charter's enumeration,
 so a case exists before any `fault` event is authored and no raw account ever
-reaches the record wrapped without one. A report the harness would have to
+reaches the record wrapped without one. A report the coordinator loop would have to
 diagnose before it could file it would put the judgment on the wrong side of
 the seam, the organ being the party that knows.
 
@@ -3593,12 +3609,12 @@ refusing arms rather than a wildcard.
 
 **`OrganRefused` boxes an inner refusal because the aggregate carries it
 unchanged.** `weaver-admin-coordinator-contract` section 6 requires a refusing organ's
-reason to reach admin without translation, so the harness wraps rather than
+reason to reach admin without translation, so the coordinator loop wraps rather than
 re-encodes, and the box is what keeps the enum's size from being set by its
 deepest case. **It names a `RefusingOrgan` rather than an `Opener`**, because
 only the SPU and the gate refuse inside a fan-out: admin does not refuse to
-itself and the harness returns the aggregate rather than appearing inside it, so
-reusing the four-case `Opener` would let a well-typed aggregate claim that admin
+itself and the coordinator loop returns the aggregate rather than appearing inside it,
+so reusing the four-case `Opener` would let a well-typed aggregate claim that admin
 refused as an organ.
 
 **The refusal cases are drawn from the merged contracts and the set is closed at
@@ -3608,16 +3624,16 @@ extension: they are loop 0 refusals because they refuse loop 0's directives.
 
 **`StateNotObservable` joined the set on 2026-08-06 and left it on 2026-09-04.** It
 refused a question rather than an act, because the party that knows an agent's lifecycle
-state is the harness and no exchange asked it, and it was minted as a marker with a
-scheduled death, leaving exactly one thing to delete when the observation exchange
-landed. The exchange landed with issue #435: `weaver-admin-coordinator-contract` section 3
-charters `Observe`, the harness answers `State` from whichever position it holds with
-`LoadFacts` beside it where a run stands, or `InTransition` while a leave or Diagnostic
-setup is pending or a refused partial Diagnostic run is retained for rollback
-(harness Spec 6.1.1). A before-load refusal retaining no run keeps `State` with
-`Unloaded`. `show` answers rather than refuses. The case is deleted rather than kept,
-per the apex's rule that a case nothing
-produces is a reserved slot.
+state is the coordinator loop and no exchange asked it, and it was minted as a marker
+with a scheduled death, leaving exactly one thing to delete when the observation
+exchange landed. The exchange landed with issue #435:
+`weaver-admin-coordinator-contract` section 3 charters `Observe`, the coordinator loop
+answers `State` from whichever position it holds with `LoadFacts` beside it where a run
+stands, or `InTransition` while a leave or Diagnostic setup is pending or a refused
+partial Diagnostic run is retained for rollback (the coordinator loop's Spec 6.1.1). A
+before-load refusal retaining no run keeps `State` with `Unloaded`. `show` answers
+rather than refuses. The case is deleted rather than kept, per the apex's rule that a
+case nothing produces is a reserved slot.
 
 **`LoadFacts` is what the observation carries beside the state, and it overlaps what the
 `load` event names without being its shape**: the session and run, which the event
@@ -4080,7 +4096,7 @@ it absent elsewhere.
 **The three arms before it are the seams that produce typed refusals**, per the
 inventory of 2026-08-22: the decode seam, the lifecycle seams which share
 one vocabulary, and the classify seam. The gate's `RaiseRefusal` is absent
-because it crosses no seam, reaching the harness as
+because it crosses no seam, reaching the coordinator loop as
 `LifecycleRefusal::BindFailed`, which the lifecycle arm already carries.
 
 **`Elide` names a half-open span and `Flush` names a length, which is the
@@ -4094,7 +4110,7 @@ region refuses, because a smaller true version of the first exists and of
 the second does not.
 
 **`Elided` carries the same pair `Flushed` carries** and for the same
-reason: the SPU is the one authority on either count and the harness
+reason: the SPU is the one authority on either count and the coordinator loop
 authors the record's event from exactly them. Two answers of one shape are
 two facts rather than one, so they take two cases rather than a shared case
 with a discriminant, on this Spec's standing rule that a name earns its own
@@ -4110,16 +4126,16 @@ on the operator's ruling of 2026-11-11: `sampling` and `max_tokens` on
 its key**, on the operator's ruling of 2026-12-09 that the seed is keyed to the loop's
 ask: `draw` on `AppendAndGenerate` carries the decode ask's `tag`, `null` for loop 0's
 wind-down, and the generation's `round` within that decode, zero-based, which the
-harness sets from the ask it serves and the tool rounds it drives. `draw` on `ReFeed`
-is the recorded block's `tag` and `round` where the block names `seed_rule` 2, and
-absent where it names none, so the SPU derives that generation under the first rule
+coordinator loop sets from the ask it serves and the tool rounds it drives. `draw` on
+`ReFeed` is the recorded block's `tag` and `round` where the block names `seed_rule` 2,
+and absent where it names none, so the SPU derives that generation under the first rule
 (`weaver-spu-Spec` section 8.5). An `AppendAndGenerate` with no `draw`, or a `draw`
 missing a member, `tag` included, does not decode, as any directive missing a required
 member does not. They arrive typed, so the declaration's `f64` is converted once, in
-the harness's reader at load, under section 2's checks. A value outside its range is
-`SamplingOutOfRange` naming the member, a `top_k` an elected field cannot report past
-is `FieldBelowCutoff` with both numbers, and a delta this seam cannot serve is
-`MalformedDelta` as before. An earlier act moved an untyped tunable map off this
+the coordinator loop's reader at load, under section 2's checks. A value outside its
+range is `SamplingOutOfRange` naming the member, a `top_k` an elected field cannot
+report past is `FieldBelowCutoff` with both numbers, and a delta this seam cannot serve
+is `MalformedDelta` as before. An earlier act moved an untyped tunable map off this
 directive to the declaration, because the engine built its sampler once at session
 open. Both engines build it per generation now.
 
@@ -4142,25 +4158,25 @@ it reads as `null`.
 **Every answer names the scale it ran at.** `Generation`, `Flushed`, `Elided` and
 `DeltaMeasured` carry `scale`, the resolved number, or `null` for a base-only load. The
 four scale refusals carry the scale they refused. Any other refusal carries none of its
-own: its record's `TokenAsk` echo holds the directive's scale, which the harness
-resolves to the declared number where it is `null`. The harness authors the `flush` and
-`elision` events from the answer's number, not from the loop's argument
+own: its record's `TokenAsk` echo holds the directive's scale, which the coordinator
+loop resolves to the declared number where it is `null`. The coordinator loop authors
+the `flush` and `elision` events from the answer's number, not from the loop's argument
 (`weaver-trace-Spec` section 3). **A new context's opening crosses as `Context`**, an
 intermediate the SPU sends before the generation's stream, so it precedes that
 generation's answer or its refusal and closes nothing. Its body, `ContextOpened`, holds
 `scale`, `prefix`, the identity prefix's token identifiers, and `placement`, the capture
 window's records. `OpenScale` answers `ScaleOpened` with the same body, and
-`CloseScale` answers `ScaleClosed` naming the scale. The harness adds the adapter's
-identity from the Open answer when it writes `model.context`.
+`CloseScale` answers `ScaleClosed` naming the scale. The coordinator loop adds the
+adapter's identity from the Open answer when it writes `model.context`.
 **Scales compare as f32 values**: two numbers that narrow to the same f32 name one
 scale, `0.0` and `-0.0` compare equal, and every writer writes the scale `0` as `0`.
 
 **A scale the SPU refuses is typed.** A number below 0, or one that is not finite on the
 SPU's read, is `SamplingOutOfRange` naming `Scale`, so the record names the value
 refused. JSON spells no infinity and no NaN, and `serde_json` writes a non-finite f32
-as `null`, which here means the declared scale, so every writer, the relay, the harness
-and the replay, refuses a non-finite scale before it serializes one and never sends it
-as `null`. The four new refusals are the decode contract's section 5:
+as `null`, which here means the declared scale, so every writer, the relay, the
+coordinator loop and the replay, refuses a non-finite scale before it serializes one and
+never sends it as `null`. The four new refusals are the decode contract's section 5:
 `ScaleWithoutAdapter`, a number with no adapter resident, `0` included.
 `ScaleCacheBound`, a scale that needs a context beyond the bound. `ScaleCacheFailed`, a
 context the engine could not make, attach, fill with the identity prefix or re-fill,
@@ -4175,8 +4191,8 @@ one as its floor-link. An earlier wording of this subsection named a
 of the contract's prose invites: the contract describes the messages as
 canonical and does not rename the type.
 
-**`Generation` shapes what the harness reads and splices what it forwards.** The
-decode contract's section 2 determines the answer as the generation and its
+**`Generation` shapes what the coordinator loop reads and splices what it forwards.**
+The decode contract's section 2 determines the answer as the generation and its
 measurement, the measurement being the token identifiers, the per-token signals,
 the timings, the block partition, and the residual reductions where the
 residency was admitted with readout elected. The template identity is the
@@ -4244,23 +4260,23 @@ pub enum Finish {
 }
 ```
 
-**The split is between what the harness consumes and what it carries through, and
-`weaver-trace` states the rule it follows:** what is shaped in a crate is what no
+**The split is between what the coordinator loop consumes and what it carries through,
+and `weaver-trace` states the rule it follows:** what is shaped in a crate is what no
 other crate defines. The emission, the content, the unrecovered calls, and the
 finish are consumed here: the emission is the verbatim the record holds, the
 content is the canonical parse the working structure takes as the assistant's
-message and the harness dispatches from, the unrecovered calls are what the
-harness's turn call authors the record's event from and hands its loop, and the
+message and the coordinator loop dispatches from, the unrecovered calls are what the
+coordinator loop's turn call authors the record's event from and hands its loop, and the
 finish closes the turn, so all four are shaped. `invalid_utf8`, the emission's
 mark per `weaver-spu-Spec` section 6 (#493), is shaped beside the counts on their
-ground: a plain list the harness holds typed and carries into the output event
+ground: a plain list the coordinator loop holds typed and carries into the output event
 unread, so shaping it forces no transform. The measurement and the rendered prompt
 are consumed by nothing on the way past and are two members rather than one: each
 is forwarded whole into its own box, the measurement into the measurement
 event and the rendered prompt into the request event's `rendered`, because one
 spliced member per box is what keeps the splice a move and never a transform.
 A rendered prompt inside the measurement would reach a box whose accepting
-shape carries no such member, and the harness would have to open the splice to
+shape carries no such member, and the coordinator loop would have to open the splice to
 remove it, which is the transform the splice exists to refuse. **Seven of its
 satellites are `weaver-trace`'s** and one is `weaver-spu`'s, against a crate that
 links one internal dependency, so shaping it here would restate seven types that
@@ -4271,10 +4287,10 @@ G5 files as a defect rather than resolves by picking.
 emission**, from the tool workflow's opening act. It is the family module's
 bridge from what the model spoke to the conversation's blocks, text as text and
 every recovered call as a `ToolCall` block, in emission order. The decode
-contract's section 4 has the harness author both the verbatim emission and the
+contract's section 4 has the coordinator loop author both the verbatim emission and the
 canonical parse into the record, so both are members here rather than the
-harness re-parsing what the family module already read, and family knowledge
-stays in that module, which is what lets the harness dispatch a call it never
+coordinator loop re-parsing what the family module already read, and family knowledge
+stays in that module, which is what lets the coordinator loop dispatch a call it never
 parsed for. **The element type is `weaver-traits`' `ContentBlock` and is drawn
 rather than restated**, on the rule the `Message` clause above states and
 against the one internal dependency this crate already links, so it is not a
@@ -4308,19 +4324,19 @@ which grammar refused the fragment without a reader re-deriving it from the
 artifact. `UnrecoveredReason` passes the shared test's second case, `Unclosed`
 fieldless and `Unparsed` struct-shaped, so it is internally tagged on `case`, as
 `TurnClose` is on `close`, and renders `{"case":"unclosed"}` and
-`{"case":"unparsed","detail":...}`. The harness consumes the list, handing it to
-its loop with the outcome, per `weaver-coordinator-Spec` section 6.1, and renders each
-entry into the event's spliced payload, the `refusal` event's
-precedent: this crate shapes it because the harness consumes it, and `weaver-trace`
-splices it because that crate links no floor type, per `weaver-trace-Spec`
-section 3.
+`{"case":"unparsed","detail":...}`. The coordinator loop consumes the list, handing it
+to its loop with the outcome, per `weaver-coordinator-Spec` section 6.1, and renders
+each entry into the event's spliced payload, the `refusal` event's
+precedent: this crate shapes it because the coordinator loop consumes it, and
+`weaver-trace` splices it because that crate links no floor type, per
+`weaver-trace-Spec` section 3.
 
 **`request` is the model.request content whole, not the rendered prompt alone.**
 The custody act of 2026-08-11 makes `model.request` a spliced payload the SPU
 renders, so this member carries what that event carries, the turn's delta as
 rendered with its template identity and the turn's effective sampling values,
 per the ruling of 2026-08-12, rendered by the SPU because the template and the
-sampler are the SPU's and assembling them in the harness would be the transform
+sampler are the SPU's and assembling them in the coordinator loop would be the transform
 the splice refuses. It was named `rendered` for one act, when only the prompt
 crossed, and the name narrows to the truth the custody act settled.
 
@@ -4333,16 +4349,16 @@ avoids it, so that refusal is satisfied here rather than worked around.
 payloads being spliced because a tag would wrap the bytes in an object of that
 crate's making.
 
-**The SPU renders and the harness authors, which is a ruling this restates rather
-than a position this invents.** The fault-carrier ruling already has the SPU
-handing over a `fault-report` and the harness authoring it as the `fault` event,
-per the decode contract's section 2. The measurement travels that path to the
+**The SPU renders and the coordinator loop authors, which is a ruling this restates
+rather than a position this invents.** The fault-carrier ruling already has the SPU
+handing over a `fault-report` and the coordinator loop authoring it as the `fault`
+event, per the decode contract's section 2. The measurement travels that path to the
 model events, so no crate holds a second copy of a shape `weaver-trace` owns and
 the sole-writer rule is untouched: what the SPU produces is data, and the event
-is still the harness's to author.
+is still the coordinator loop's to author.
 
 **The flush confirmation carries both resident counts**, because the SPU
-is the one authority on either number and the harness authors the
+is the one authority on either number and the coordinator loop authors the
 record's `flush` event from exactly them: the count before the truncate
 and the count after, the kept length as it held under the cut's bounds.
 A confirmation without the counts would leave the event's payload to a
@@ -4372,17 +4388,17 @@ cap had exited as `Completed`, so a reader of the record could not
 distinguish a finished answer from a cut one, which is an ambiguity in
 the one artifact whose reason for existing is that it never lies.
 
-**`Finish` is shaped here and `weaver-trace` shapes its own, with the harness
+**`Finish` is shaped here and `weaver-trace` shapes its own, with the coordinator loop
 converting.** That is the arrangement `SessionId` and `SessionRef` already take,
 per `weaver-trace-Spec` section 1, that crate linking no internal crate on purpose
-and the harness converting at one call site. Two names for one fact with a named
-conversion point is the corpus's existing answer for a floor type the trace needs,
+and the coordinator loop converting at one call site. Two names for one fact with a
+named conversion point is the corpus's existing answer for a floor type the trace needs,
 and a different answer here would be a second one.
 
-**What the harness must check, because the type cannot.** A spliced member is
+**What the coordinator loop must check, because the type cannot.** A spliced member is
 opaque to the compiler, so the measurement's conformance to what the trace's model
-events accept is the harness's to enforce at the submit call, in the same place the
-kind-to-payload pairing is already enforced by admission rather than by serde. The
+events accept is the coordinator loop's to enforce at the submit call, in the same place
+the kind-to-payload pairing is already enforced by admission rather than by serde. The
 election buys thinness in the floor and pays for it there, and naming where it is
 paid is what keeps the payment from going missing.
 
@@ -4390,7 +4406,7 @@ paid is what keeps the payment from going missing.
 none.** The session is not open or residency is not confirmed for the ask. The
 directive is out of order for the seam's state, a second generation or a
 mid-flight flush above all. The session cannot take the next delta, and the
-overflow carries the session's own account of itself because the harness decides
+overflow carries the session's own account of itself because the operator's loop decides
 what a full context means and cannot decide it without the numbers. The delta is
 malformed for the family. The elision's span describes no removable region, and
 the refusal carries the span beside the bounds it was judged against so the
@@ -4406,16 +4422,16 @@ became resident, excluding the rendered input and terminator. It is less than th
 nonempty supplied path length, and can be zero. resident includes the rendered input,
 the appended prefix and the terminator. Checked consumed + 1 must not exceed resident,
 and resident must not exceed capacity. The echoed turn must name the outstanding
-ReFeed. The harness accepts this answer only after it has
+ReFeed. The coordinator loop accepts this answer only after it has
 requested that turn's cancellation, retains it until the following AtRest, and never
 converts it to a completed-path measurement or certification. A completed ReFed followed
 by AtRest is the other valid completion/cancel race. The floor carries no partial
 emission or fabricated measurement in RefeedInterrupted.
 
-DIAGNOSTIC_CANCEL_BOUND_MS is 60_000 milliseconds. The harness owns its original
-absolute interval as specified in weaver-coordinator-Spec section 6.2. This is an internal
-diagnostic cancellation bound, not an added Enter member or a change to admin's Stop
-exchange deadline.
+DIAGNOSTIC_CANCEL_BOUND_MS is 60_000 milliseconds. The coordinator loop owns its
+original absolute interval as specified in weaver-coordinator-Spec section 6.2. This is
+an internal diagnostic cancellation bound, not an added Enter member or a change to
+admin's Stop exchange deadline.
 
 `CONTAINMENT_BOUND_MS` is `weaver-admin-Spec` section 6.1's containment bound in
 milliseconds, defined in this crate once, so admin, the coordinator and the gate
@@ -4430,8 +4446,8 @@ carried to close it as an exchange left with the receipt, a case nothing
 constructs being the reserved slot apex section 7 forbids in data. The
 report's own wire case arrived with `FaultReport`'s shape, the election
 section 6 records as closed, and it is a case of the answer per the streaming
-ruling's own logic, the SPU-to-harness traffic being one enum, with the prose
-fact the type cannot carry stated here: the case closes no exchange and
+ruling's own logic, the traffic from the SPU to the coordinator loop being one enum,
+with the prose fact the type cannot carry stated here: the case closes no exchange and
 answers nothing, the trace entry being the acknowledgment, per the contract.
 
 **The stream is a case of the answer and never a fourth type**, per the
@@ -4772,9 +4788,9 @@ already discharged.
       `identity.<n>.content.<m>.text`, confirmed by watching it pass when
       that arm is removed
 
-  The harness's identity door judges the same four rules where a prefix is written, and
-  its own tests hold it there (section 5). An empty `identity` list stays lawful, that
-  being an agent with no prefix.
+  The coordinator loop's identity door judges the same four rules where a prefix is
+  written, and its own tests hold it there (section 5). An empty `identity` list stays
+  lawful, that being an agent with no prefix.
 - In this crate: the declaration carries no identity, per section 2 on the ruling of
   2026-10-06, and both earlier forms refuse `UnknownField` by name, the
   `[[spu-instruction.decoder.identity]]` table and the `identity-file` key, each
@@ -4821,7 +4837,7 @@ the claim divides are both open and section 6 carries them together.
 ## 6. Open elections
 
 - **`Generation`'s shape settled at section 4.4 and this bullet retires with it.**
-  What the harness consumes is shaped in the floor, per that section, and the
+  What the coordinator loop consumes is shaped in the floor, per that section, and the
   measurement splices because nothing
   consumes it on the way to the trace's model events. The seven satellites stay
   `weaver-trace`'s, neither restated nor drawn, and the floor's dependency set is
@@ -4848,27 +4864,27 @@ the claim divides are both open and section 6 carries them together.
   A family's template may put its tools between marks, spell their JSON with other
   spacing and state how a call is written, and those words are the prompt writer's
   today. Whether admin prints them too is open: the family's words are the SPU's
-  (`weaver-spu-Spec` section 5), which admin does not link, and a load whose harness
-  sends the schemas would retire the question. What settles it is a live run's calls
-  under a prompt with the frame written by hand.
+  (`weaver-spu-Spec` section 5), which admin does not link, and a load whose coordinator
+  loop sends the schemas would retire the question. What settles it is a live run's
+  calls under a prompt with the frame written by hand.
 - **`DeviceOrdinal` and `ArtifactRef`.** Satellites of section 2 with no
   cross-crate consequence beyond being well-formed: the first is an unsigned
   device number, so a negative one is a parse error rather than a check, and
   the second is what an operator writes to name an artifact, whose resolution
   is admin's and whose readability is the SPU's.
 - **`FaultReport`'s shape is closed, 2026-08-17, and its case set widened by
-  one the same day**, the code act finding the harness charter one case short
+  one the same day**, the code act finding the coordinator loop's charter one case short
   of its crate's standing practice. Elected at section 4.2
   against the closed case set of `weaver-spu-PRD` section 13.10,
   `weaver-gate-PRD` section 13.4, and `weaver-coordinator-PRD` section 5: a typed
-  `case` the harness consumes and an organ-rendered `account` it splices,
+  `case` the coordinator loop consumes and an organ-rendered `account` it splices,
   which is apex section 5.2's custody rule deciding the shape, the fault path
   thereby corrected from the standing exception that section named. One shape
   serves the wire and the `fault` event's payload, as this entry always
   required. **The same judgment decides the run bracket's payload question and
   is recorded here so it is not re-argued**: the load line's reconstruction
   fields are admin's account of a load it caused, so when they land they land
-  as organ-rendered content the harness splices, no floor type growing for
+  as organ-rendered content the coordinator loop splices, no floor type growing for
   them. That act, and not this one, takes the two reopenings it needs by name,
   `weaver-trace-Spec`'s rule that a bracket kind carries no payload member and
   `weaver-trace-PRD` section 3.2's settlement, because a reopening lands only

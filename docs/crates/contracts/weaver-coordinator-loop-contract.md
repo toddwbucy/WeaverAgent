@@ -8,8 +8,9 @@ adapter's scale, the operator's approval of 2026-12-15
 operator's rulings of 2026-12-11, and, for the change of a row, the operator's approval
 of 2026-12-28 (section 0). Version 7, the loops by source and the vocabulary's asks, is
 drafted here ahead of its code on the operator's rulings of 2026-12-16 (section 2.5). It
-governs the loop seam: how the operator's wires ask the harness, one socket, one closed
-list of asks, and who ends a turn. Merged on the operator's call like every document.
+governs the loop seam: how the operator's wires ask the coordinator loop, one socket,
+one closed list of asks, and who ends a turn. Merged on the operator's call like every
+document.
 
 **Date filed:** 2026-11-25
 **Document ID:** `weaver-coordinator-loop-contract`
@@ -21,30 +22,31 @@ list of asks, and who ends a turn. Merged on the operator's call like every docu
 ## 0. What this document is
 
 The agreement over the loop seam: how a loop outside the worker hears a turn, how it
-asks the harness, how it ends the turn, what each party may rely on, and how the seam
-fails. It is read alongside `weaver-coordinator-Spec` section 6 (the ports) and the
-operator's rulings of 2026-11-11 (relay through the harness, a wire is one ask and one
-return).
+asks the coordinator loop, how it ends the turn, what each party may rely on, and how
+the seam fails. It is read alongside `weaver-coordinator-Spec` section 6 (the ports) and
+the operator's rulings of 2026-11-11 (relay through the harness, a wire is one ask and
+one return).
 
-**The harness is named first because it opens every pass.** The loop opens every ask
-inside a pass, and nothing reaches the loop that the harness did not send.
+**The coordinator loop is named first because it opens every pass.** The loop opens
+every ask inside a pass, and nothing reaches the loop that the coordinator loop did not
+send.
 
 **The loop owns the end of the turn**, on the operator's ruling of 2026-12-02:
 "WeaverAgent declares the taxonomy of a turn: the kinds of thing a turn can contain. It
 does not declare when a turn ends. The operator declares that in the loop, and any
 condition in any loop can end a turn with nothing else happening." One pass is one turn.
-The harness opens the turn's bracket when it opens the pass, the loop decodes as often
-as it chooses and ends the pass with or without a reply, and the harness closes the
-bracket however the pass ended: "the harness closes every opened turn on the trace and
-records why, if the loop fails or never ends it."
+The coordinator loop opens the turn's bracket when it opens the pass, the loop decodes
+as often as it chooses and ends the pass with or without a reply, and the coordinator
+loop closes the bracket however the pass ended: "the harness closes every opened turn on
+the trace and records why, if the loop fails or never ends it."
 
 **The relay is the worker's one loop**, and from version 7 each laid loop has its own
-(section 2.5). Loops are Python, on the operator's ruling of
-2026-11-29, and no loop is compiled into the worker (`weaver-coordinator-Spec` section 1).
-The worker hands the harness one function, called once per turn with the granted `Ports`
-and the turn's text. The relay is that function: it opens the pass, and for each ask the
-loop makes it calls the `Ports` method this document names. **The harness authors every
-event.** The loop authors nothing and reaches nothing but this socket.
+(section 2.5). Loops are Python, on the operator's ruling of 2026-11-29, and no loop is
+compiled into the worker (`weaver-coordinator-Spec` section 1). The worker hands the
+coordinator loop one function, called once per turn with the granted `Ports` and the
+turn's text. The relay is that function: it opens the pass, and for each ask the loop
+makes it calls the `Ports` method this document names. **The coordinator loop authors
+every event.** The loop authors nothing and reaches nothing but this socket.
 
 **This document does not draw `weaver-organ-channel`.** The loop is not an organ. It
 holds no exchange of its own with admin or with any organ, and the organ envelope does
@@ -115,17 +117,17 @@ decodes to a lone surrogate is a break.
 
 | Kind | Direction | Members | When |
 | --- | --- | --- | --- |
-| `hello` | loop to harness | `version`, `wires_sha256` | once, the loop's first frame, read when the relay is made |
-| `pass` | harness to loop | `pass`, `text` | a turn begins |
-| `ask` | loop to harness | `pass`, `tag`, `ask`, and the ask's arguments (2.2) | inside a pass |
-| `return` | harness to loop | `pass`, `tag`, `value` | answers one ask |
-| `refuse` | loop to harness | `pass` | ends a pass, its turn closing stopped by the loop |
+| `hello` | loop to coordinator loop | `version`, `wires_sha256` | once, the loop's first frame, read when the relay is made |
+| `pass` | coordinator loop to loop | `pass`, `text` | a turn begins |
+| `ask` | loop to coordinator loop | `pass`, `tag`, `ask`, and the ask's arguments (2.2) | inside a pass |
+| `return` | coordinator loop to loop | `pass`, `tag`, `value` | answers one ask |
+| `refuse` | loop to coordinator loop | `pass` | ends a pass, its turn closing stopped by the loop |
 
 - **`hello`:** `version` is `"weaver-loop/6"`. `wires_sha256` is the lowercase hex
   sha256 of the bytes the runner read and compiled, 64 characters. The relay compares it
   with the digest admin handed the worker for the laid wire file.
 - **`pass`:** `pass` is an integer, counting up from 1 within one load. `text` is the
-  turn's text as the harness received it.
+  turn's text as the coordinator loop received it.
 - **`ask`:** `tag` is an integer, 0 to 2^64 - 1, chosen by the loop and unique within
   its pass.
 - **`return`:** `value` is the port's answer in the form of 2.2. A return carries no
@@ -152,8 +154,8 @@ by nothing. Version 7's rows 14 to 18 are answered by a `return` as well (sectio
 | 8 | `write` | `key`: a string; `value`: a written value (below) | `write(key, value)` | `true` or `false` | `state.write`, then `loop.ask` |
 | 9 | `read` | `key`: a string | `read(key)` | `null`, `{"found": false}` or `{"found": true, "value": v}` | `loop.ask` |
 | 10 | `query` | `name`: a string; `params`: an object (below); both present always | `query(name, params)` | `null`, `{"refused": r}` or `{"columns": [s, ...], "rows": [[v, ...], ...], "more": b}`, with `"frame": s` last where the query is a row that holds one | `loop.ask` |
-| 11 | `end` | `reply`: `null`, `{"text": s}` or `{"decode": n}`, present either way | none, the harness closes the turn | no return, it ends the pass | `turn.closed` |
-| 12 | the frame `refuse`, not an ask | none | none, the harness closes the turn | no return, it ends the pass | `turn.closed`, stopped by the loop |
+| 11 | `end` | `reply`: `null`, `{"text": s}` or `{"decode": n}`, present either way | none, the coordinator loop closes the turn | no return, it ends the pass | `turn.closed` |
+| 12 | the frame `refuse`, not an ask | none | none, the coordinator loop closes the turn | no return, it ends the pass | `turn.closed`, stopped by the loop |
 | 13 | `change_state` | `name`: a string; `values`: an object (below); both present always | `change_state(name, values)` | `null`, `{"landed": true}` or `{"refused": r}` | `state.append`, `state.change` or `state.remove` where the member would run it, then `loop.ask` |
 
 - **Every ask that is answered is recorded**, on the operator's ruling of 2026-12-02
@@ -180,14 +182,14 @@ by nothing. Version 7's rows 14 to 18 are answered by a `return` as well (sectio
   refused, and in the `loop.ask`'s arguments either way.
 - **Context management is the loop's**, on the operator's ruling of 2026-12-02: "That's
   context management. And context within the rules of context management is KV cache
-  management. That is a loops concern." The harness flushes only when a pass asks
-  `flush`, records each flush, and performs or enforces no cut of its own. No ask reads
-  a turn-context election, the declaration's `turn-context` retiring
+  management. That is a loops concern." The coordinator loop flushes only when a pass
+  asks `flush`, records each flush, and performs or enforces no cut of its own. No ask
+  reads a turn-context election, the declaration's `turn-context` retiring
   (`weaver-types-Spec` section 2), and a loop that never flushes carries every turn's
-  context into the next until the context fills. A loop that wants a turn to start
-  clean sends `flush` with `keep` 0 once for each scale it used (the adapter scale
-  amendment, SCL-3). **What the loop reads to choose a scale is its own**: this
-  contract says nothing of it, since context management is the loop's (SCL-1).
+  context into the next until the context fills. A loop that wants a turn to start clean
+  sends `flush` with `keep` 0 once for each scale it used (the adapter scale amendment,
+  SCL-3). **What the loop reads to choose a scale is its own**: this contract says
+  nothing of it, since context management is the loop's (SCL-1).
 
 **A delta, checked by hand.** `Message`'s derive (`weaver-traits` `message.rs`) refuses
 no unknown member and takes roles, blocks and empty lists this seam does not, so the
@@ -266,8 +268,8 @@ scale, with section 2's breaks. A `flush` naming a number where the load declare
 adapter, or naming a scale that has no context, is the SPU's refusal, recorded as any
 refused flush is and answered `null`. `fullness` answers `null` for a number where the
 load declares no adapter, and for a scale with no context or none of its generations
-yet, as it answers before any generation. The harness keys each context by its resolved
-scale, so `null` and the declared number written out name one context.
+yet, as it answers before any generation. The coordinator loop keys each context by its
+resolved scale, so `null` and the declared number written out name one context.
 
 **`prefix` is the tokens of that context's identity prefix**, as the SPU told them when
 the context opened: with nothing seated, the start marker of the model's family or 0
@@ -336,30 +338,30 @@ already closed in the record (`weaver-gate-world-contract` section 3), so a repl
 before the close, and a second reply, have no form here. Streaming stays deferred.
 
 **A state write** puts a value into state for a later pass to read back, on the planning
-seat's acceptance of 2026-12-03 of act 4's plan. The harness authors one `state.write`
-event carrying the key and the value, inside the pass's turn and before the write's
-`loop.ask` (`weaver-trace-Spec` section 3), and the state tee carries that event whole
-under every election (`weaver-trace-Spec` section 11), so the value reaches the state
-member whatever the operator elected, and no other ask's value does. Nothing enters
-state except off the tee: the write sends the member nothing of its own, and the harness
-is owed nothing back, as for every distillate (`weaver-coordinator-state-contract` section
-2). **The value returned** is `true` only where a tee stands and the feed of this very
-`state.write` took it whole, and `false` otherwise: where the load stood no tee, where
-the tee was lost before the write, or where this write's own feed lost it. In each
-`false` case the write stands on the record and not in state. **`true` reports the tee's
-taking, not the member's landing.** A loop's write lands in the neutral substrate and
-never in a table the agent's laid schema declares, a cut the
-operator approved on 2026-12-11, so a declared table's constraint refuses an Install
-state row and never a loop's landing (`weaver-state-Spec` section 4). A landing the
-store fails rolls back whole as any distillate's does (`weaver-state-Spec` section 3):
-the write stands on the record and not in state, and a later read finds the value
-before it, or none. The recorder
-feeds the tee inside the submit, on the harness's own thread, before the line is queued
-for the disk, and keeps whether it has lost a tee (`weaver-trace` `writer.rs`,
-`tee_lost`). That alone reads `false` on a load that never stood one, so the code act
-adds the recorder's reading of whether a tee stands now, and the port reads it after the
-submit returns: a tee standing then took this write whole. A `state.write` the record
-refuses is the row of section 3.2 for a record that cannot be authored.
+seat's acceptance of 2026-12-03 of act 4's plan. The coordinator loop authors one
+`state.write` event carrying the key and the value, inside the pass's turn and before
+the write's `loop.ask` (`weaver-trace-Spec` section 3), and the state tee carries that
+event whole under every election (`weaver-trace-Spec` section 11), so the value reaches
+the state member whatever the operator elected, and no other ask's value does. Nothing
+enters state except off the tee: the write sends the member nothing of its own, and the
+coordinator loop is owed nothing back, as for every distillate
+(`weaver-coordinator-state-contract` section 2). **The value returned** is `true` only
+where a tee stands and the feed of this very `state.write` took it whole, and `false`
+otherwise: where the load stood no tee, where the tee was lost before the write, or
+where this write's own feed lost it. In each `false` case the write stands on the record
+and not in state. **`true` reports the tee's taking, not the member's landing.** A
+loop's write lands in the neutral substrate and never in a table the agent's laid schema
+declares, a cut the operator approved on 2026-12-11, so a declared table's constraint
+refuses an Install state row and never a loop's landing (`weaver-state-Spec` section 4).
+A landing the store fails rolls back whole as any distillate's does (`weaver-state-Spec`
+section 3): the write stands on the record and not in state, and a later read finds the
+value before it, or none. The recorder feeds the tee inside the submit, on the
+coordinator loop's own thread, before the line is queued for the disk, and keeps whether
+it has lost a tee (`weaver-trace` `writer.rs`, `tee_lost`). That alone reads `false` on
+a load that never stood one, so the code act adds the recorder's reading of whether a
+tee stands now, and the port reads it after the submit returns: a tee standing then took
+this write whole. A `state.write` the record refuses is the row of section 3.2 for a
+record that cannot be authored.
 
 - **`key`** is a string of 1 to 255 bytes. An empty key, or a longer one, is a break.
 - **A written value** is a JSON value built of objects, arrays, strings, integers,
@@ -367,9 +369,9 @@ refuses is the row of section 3.2 for a record that cannot be authored.
   as the whole value, so a read can tell a member that did not answer from a value
   written. An integer is section 2's form with one leading minus allowed, from -2^63 to
   2^64 - 1, and `-0` is a break. **A number with a fraction or an exponent is a break**:
-  a written value carries no double, so the loop and the harness spell every value it
-  holds alike. Arrays and objects nest at most 64 levels deep. A member named twice and a
-  lone surrogate are breaks, as everywhere in section 2.
+  a written value carries no double, so the loop and the coordinator loop spell every
+  value it holds alike. Arrays and objects nest at most 64 levels deep. A member named
+  twice and a lone surrogate are breaks, as everywhere in section 2.
 - **Its spelling** is the value written compactly: no whitespace outside strings, an
   object's members in the order the loop sent them, and each string escaping only `"`,
   `\` and the characters below U+0020, the five with short forms as `\b`, `\f`, `\n`,
@@ -382,11 +384,11 @@ refuses is the row of section 3.2 for a record that cannot be authored.
   (`weaver-trace-Spec` section 3). A value past it is a break.
 
 **A read** asks the state member for the newest value written under a key, by the `read`
-ask of `weaver-coordinator-state-contract` section 2. `key` is a string of 1 to 255 bytes,
-as the write's. **The value returned** is `null` where the member did not answer (its
-leg down, its answer malformed or late, as `recall` and `shape` answer `null`),
-`{"found": false}` where it holds no write under the key, the name of a table an
-install filled among such keys (`weaver-state-Spec` section 4), and `{"found": true, "value":
+ask of `weaver-coordinator-state-contract` section 2. `key` is a string of 1 to 255
+bytes, as the write's. **The value returned** is `null` where the member did not answer
+(its leg down, its answer malformed or late, as `recall` and `shape` answer `null`),
+`{"found": false}` where it holds no write under the key, the name of a table an install
+filled among such keys (`weaver-state-Spec` section 4), and `{"found": true, "value":
 v}` otherwise, `v` the written value in the spelling the record holds, so the loop reads
 back the value it wrote. **The record names the write a read answered**, on the
 operator's ruling of 2026-12-09 that state clerks the order it admits writes in: the
@@ -399,21 +401,21 @@ return does not change. **The newest write wins**, keyed, on the operator's ruli
 write the member landed in its rows, and the rule chooses only what a read answers. A
 write the pass recorded before the read, whose feed the tee took and whose landing the
 member held, is in its view, since the tee's feed and the state ask both run on the
-harness's serving thread (`weaver-coordinator-Spec` section 6). A write that returned
-`false` stands on the record and not in state. Where no tee stood at the load, a read
-finds the value before it, or none. **Once the tee is lost, a read answers `null`
+coordinator loop's serving thread (`weaver-coordinator-Spec` section 6). A write that
+returned `false` stands on the record and not in state. Where no tee stood at the load,
+a read finds the value before it, or none. **Once the tee is lost, a read answers `null`
 without asking** (the planning seat's decision of 2026-12-04), as a `recall` does on the
-operator's approval of 2026-12-28 and a `shape` with it, and cannot answer the
-value before it: part of the losing write's feed may stand on the socket the state leg
-shares, where an ask would be glued to it. The member's leg is then the dead member's,
-by the operator's ruling of 2026-10-08 on #99 (R1), as the save point reads it. The one
-window in which a cut frame leaves the tee standing is #730. A read
-answers within the declared session, so a value written in an earlier load of the
-session reads back in a later one, carried by a save point the member took. A session
-landed through the preload door holds a write only where its election carries both of
-the write's pairs, `key` and `value`, since that door's contract draws the
-turnless-system exception alone (`weaver-analysis-state-contract` section 3). It authors
-no event of its own: its `loop.ask` carries the answer whole.
+operator's approval of 2026-12-28 and a `shape` with it, and cannot answer the value
+before it: part of the losing write's feed may stand on the socket the state leg shares,
+where an ask would be glued to it. The member's leg is then the dead member's, by the
+operator's ruling of 2026-10-08 on #99 (R1), as the save point reads it. The one window
+in which a cut frame leaves the tee standing is #730. A read answers within the declared
+session, so a value written in an earlier load of the session reads back in a later one,
+carried by a save point the member took. A session landed through the preload door holds
+a write only where its election carries both of the write's pairs, `key` and `value`,
+since that door's contract draws the turnless-system exception alone
+(`weaver-analysis-state-contract` section 3). It authors no event of its own: its
+`loop.ask` carries the answer whole.
 
 **A query** runs a named query of the agent's laid schema, by the `query` ask of
 `weaver-coordinator-state-contract` section 2, on the operator's rulings of 2026-12-11 that
@@ -528,19 +530,20 @@ SQL (`weaver-types-Spec` section 2.1).
   (`state-management-spec-15` VB-APPEND). A query over a table
   that takes appends selects its `origin` column, or the laying is refused and the
   member refuses it at open, so the reader sees whose rows the answer holds. The
-  harness never reads an origin out of the columns: the answer's mark is the member's
-  (`weaver-state-Spec` section 4).
+  coordinator loop never reads an origin out of the columns: the answer's mark is the
+  member's (`weaver-state-Spec` section 4).
 - **The record**: the query's `loop.ask` carries `name` and `params` as its arguments and
   the value returned whole (`weaver-trace-Spec` section 3), the two bounds keeping the
   line far inside its own (the table below), so a replay answers the query from the
   record. The query authors no other event.
 
 **A change** adds, changes or removes one row of a declared table, by the `prepare` and
-`append` asks of `weaver-coordinator-state-contract` section 2, on the operator's approval
-of 2026-12-28. The loop names an append or a prepared write of the laid schema
+`append` asks of `weaver-coordinator-state-contract` section 2, on the operator's
+approval of 2026-12-28. The loop names an append or a prepared write of the laid schema
 (`weaver-types-Spec` section 2.1) and hands it values. It names no table, supplies no
 SQL and states no origin. The order is fixed: the member says what the change would do,
-the harness records it, the member runs the record, and the harness reads the outcome.
+the coordinator loop records it, the member runs the record, and the coordinator loop
+reads the outcome.
 
 - **`name`** is the name of an `[[append]]` or a `[[write]]` the laid schema declares.
   **`values`** is an object of column to value. Both are present always.
@@ -549,11 +552,11 @@ the harness records it, the member runs the record, and the harness reads the ou
   `false` or `null`, its spelling, the spelling of a written value above, at most 61,440
   bytes. A shape outside that is a break (section 4). Whether the name is declared and
   the values are its own is the member's to judge, and reaches the loop as a refusal.
-- **`values` names the columns the change takes**, those the harness fills left out. A
-  change and a remove name every one of them, `null` where the column may be empty and
-  is no part of the key, so nothing is emptied by being left out. An add may leave out a
-  column the table does not require. To keep a value, a loop reads the row and sends the
-  value back.
+- **`values` names the columns the change takes**, those the coordinator loop fills left
+  out. A change and a remove name every one of them, `null` where the column may be
+  empty and is no part of the key, so nothing is emptied by being left out. An add may
+  leave out a column the table does not require. To keep a value, a loop reads the row
+  and sends the value back.
 - **The value returned** is one of three. `{"landed": true}` says the row stands, or is
   gone, as asked. `{"refused": r}` says nothing was changed. `null` says it is not
   known: the change may have landed, and a query reads whether it did.
@@ -561,7 +564,7 @@ the harness records it, the member runs the record, and the harness reads the ou
   | `r` | When | What the record holds |
   | --- | --- | --- |
   | `unknown-write` | the schema declares no append and no write of that name | the `loop.ask` alone |
-  | `values` | the values are not the change's columns, by name, type and presence, or they, with what the harness fills, or the old row, pass 61,440 bytes of spelling | the `loop.ask` alone |
+  | `values` | the values are not the change's columns, by name, type and presence, or they, with what the coordinator loop fills, or the old row, pass 61,440 bytes of spelling | the `loop.ask` alone |
   | `no-row` | a change or a remove names a row that is not there | the `loop.ask` alone |
   | `row-stands` | an add names a key that is there | the `loop.ask` alone |
   | `landing-refused` | the change was recorded and the member did not run it: the table refused it, the row was no longer the recorded one, or the member holds no outcome for it | the change's record, then the `loop.ask` |
@@ -576,9 +579,9 @@ the harness records it, the member runs the record, and the harness reads the ou
   record** as `written`, its `run` and `sequence`, wherever one stands, and carries no
   `written` where none does, so a reader tells a refused add from a landed one. The
   `return` the loop reads never carries it.
-- **The harness fills the columns the schema gives it**, and a value for one is refused
-  `values`. In a prepared write these are `turn`, `at` and `origin`, and in an append
-  the ones bound to those inputs: the turn, spelled `<run>/<turn>`; the UTC time,
+- **The coordinator loop fills the columns the schema gives it**, and a value for one is
+  refused `values`. In a prepared write these are `turn`, `at` and `origin`, and in an
+  append the ones bound to those inputs: the turn, spelled `<run>/<turn>`; the UTC time,
   `YYYY-MM-DDTHH:MM:SSZ`; and the origin, which it computes from the turn's line, the
   old row and what the pass was handed (`state-management-spec-15` VB-ORIGIN).
 - **A number the store gave a row is not given again** (`weaver-state-Spec` section 4).
@@ -610,7 +613,7 @@ characters, a name of 64 `U+0001` characters where the shape alone is judged, an
 | the `state.write` line | the recorder's refusal past the bound | 62,989 bytes of payload, with the envelope beside it | the value stands as its spelling |
 | the write's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 63,058 bytes of payload, its value `false` | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 985,518 bytes |
 | the `write` ask on this seam | one message, 64 KiB, section 2.4 | 63,071 bytes | it needs no series |
-| the state member's answer to a `read` | 1 MiB, the state seam's answer line | 61,567 bytes with its newline, and the run reference's length, so at most 61,823 at a run id's bound | the member splices the `value` pair as it crossed, and the answer carries no envelope, so the line is fixed but for `written`. `written` adds 83 bytes, its members' names and punctuation with two integers of at most 20 digits, and the run reference as JSON spells it. A minted run reference is a timestamp, the agent name and 16 hexadecimal characters joined by hyphens (`weaver-admin-Spec` section 7), every character one JSON leaves unescaped, so its spelling is its length. A run is bounded as a run id is, at most 128 printable ASCII bytes, and the harness refuses an answer past it (`weaver-coordinator-state-contract` section 2), so its spelling inside its quotes is at most 256 bytes, each `"` and `\` escaped in two |
+| the state member's answer to a `read` | 1 MiB, the state seam's answer line | 61,567 bytes with its newline, and the run reference's length, so at most 61,823 at a run id's bound | the member splices the `value` pair as it crossed, and the answer carries no envelope, so the line is fixed but for `written`. `written` adds 83 bytes, its members' names and punctuation with two integers of at most 20 digits, and the run reference as JSON spells it. A minted run reference is a timestamp, the agent name and 16 hexadecimal characters joined by hyphens (`weaver-admin-Spec` section 7), every character one JSON leaves unescaped, so its spelling is its length. A run is bounded as a run id is, at most 128 printable ASCII bytes, and the coordinator loop refuses an answer past it (`weaver-coordinator-state-contract` section 2), so its spelling inside its quotes is at most 256 bytes, each `"` and `\` escaped in two |
 | the read's `loop.ask` | 1 MiB with its newline, `LOOP_ASK_LINE_BOUND` | 63,149 bytes of payload, and the run reference's length, `written` included, at most 256 bytes more at a run id's bound | both of its forms stay whole while the rest of the line, the envelope and the newline, takes less than 985,427 bytes less the run reference's length, at least 985,171 at that bound |
 | the `read` return on this seam | one message, 64 KiB, section 2.4 | 61,544 bytes | it needs no series |
 | the `query` ask on this seam | one message, 64 KiB, section 2.4 | 4,583 bytes, the name at 64 `U+0001` characters | it needs no series |
@@ -649,7 +652,7 @@ break:
   section 6.1, `weaver-admin-Spec`).
 - `elide` and `replay`.
 - `classify` and `score`, which the seat does not offer (backlog B9).
-- The stop directive, which the harness hears and which halts the pass.
+- The stop directive, which the coordinator loop hears and which halts the pass.
 - The tool rounds, which run inside each decode and are never shown to the loop: each
   round generates, recovers the calls, executes them through the gate and feeds the
   results back. Their number and the time their calls take are bounded per turn, so a
@@ -657,8 +660,8 @@ break:
   are not run, and with no time left they are refused to the model
   (`weaver-coordinator-Spec` section 6). Showing a round to the
   loop is the tool-round debt of 2026-11-11, still later.
-- The wind-down turn of a graceful unload, which is the harness's own and never reaches
-  the loop.
+- The wind-down turn of a graceful unload, which is the coordinator loop's own and never
+  reaches the loop.
 
 ### 2.4 Frames past the envelope: the segment series
 
@@ -688,10 +691,10 @@ largest length the line bound takes) gives `pass` frames of 48,933 to 48,936 byt
 the pass number at 2^64 - 1. The relay still sends any frame over 64 KiB as a series, so
 the rule has no exception.
 
-**The harness's side.** The series' writer is the segmenting function over bytes that
-takes the send as a closure, which `send_decode` (`channel.rs`) calls, and the
-reassembler is `reassemble_if_series`, over bytes. The relay supplies its own send and
-receive, which wait under the pass's deadline.
+**The coordinator loop's side.** The series' writer is the segmenting function over
+bytes that takes the send as a closure, which `send_decode` (`channel.rs`) calls, and
+the reassembler is `reassemble_if_series`, over bytes. The relay supplies its own send
+and receive, which wait under the pass's deadline.
 
 ### 2.5 Version 7: loops by source, and the vocabulary's asks
 
@@ -721,18 +724,17 @@ and a sentence elsewhere in this document that it changes is named here.
   (`weaver-coordinator-gate-contract` section 2). The gate admits only a peer some route
   matches, so every turn has a loop. A loop a route names and that is not laid refuses
   the load, naming the route.
-- **Turns still serialize at the harness**, one at a time across every loop. Only one
-  pass is open in the agent at any time.
+- **Turns still serialize at the coordinator loop**, one at a time across every loop.
+  Only one pass is open in the agent at any time.
 
-**The decode cap counts `translate` too.** The cap of section 2.2 counts the `decode` and
-`translate` asks of one pass, and a `translate` past it returns `{"capped": n}` as a
-`decode` does. A translation the `lookup`
-ask runs on an external tool's return is bounded by `turn_actions`
-(`state-management-spec-15` VB-TOOLS), not by this cap. **Every pass ends whatever the
-loop does**: it holds at most 64 asks (`LOOP_PASS_ASKS`), it has 10 seconds of the
-loop's own time (section 5), each ask below is bounded, and the harness closes a turn
-the loop never ends (section 0). So no laying has to prove that a loop ends. The
-settings of `state-management-spec-15` VB-SETTINGS stay six.
+**The decode cap counts `translate` too.** The cap of section 2.2 counts the `decode`
+and `translate` asks of one pass, and a `translate` past it returns `{"capped": n}` as a
+`decode` does. A translation the `lookup` ask runs on an external tool's return is
+bounded by `turn_actions` (`state-management-spec-15` VB-TOOLS), not by this cap.
+**Every pass ends whatever the loop does**: it holds at most 64 asks (`LOOP_PASS_ASKS`),
+it has 10 seconds of the loop's own time (section 5), each ask below is bounded, and the
+coordinator loop closes a turn the loop never ends (section 0). So no laying has to
+prove that a loop ends. The settings of `state-management-spec-15` VB-SETTINGS stay six.
 
 **The `pass` frame** gains `carried`, a list, empty where nothing is carried. It holds
 the answers an earlier pass carried into this one (`end`'s `carry`, below) and the
@@ -740,9 +742,9 @@ answers of the supervisory pass that ran at the earlier pass's end
 (`state-management-spec-15` section 4). Each answer is `{"match": m, "answer": s}`, `m`
 being the sequence of the `acted` match that gave it. **`end` gains `carry`**, present
 either way: a list of match sequences, each the sequence of an answer a `lookup` of this
-pass returned. An entry naming any other match is a break. The harness holds what is
-carried in memory until the next pass opens, in whatever loop. An unload drops it, and
-the trace records the drop (`weaver-trace-Spec` section 3, `answer_dropped`).
+pass returned. An entry naming any other match is a break. The coordinator loop holds
+what is carried in memory until the next pass opens, in whatever loop. An unload drops
+it, and the trace records the drop (`weaver-trace-Spec` section 3, `answer_dropped`).
 
 **Five asks join the closed list**, answered by a `return`, as rows 14 to 18:
 
@@ -754,14 +756,14 @@ the trace records the drop (`weaver-trace-Spec` section 3, `answer_dropped`).
 | 17 | `lookup` | `side`: `"gate_input"` or `"model_output"`; `text`: a string | `{"answers": [{"match": m, "answer": s, "origin": o}, ...], "withheld": b}` | the `match` records of the pass and its chains, each action's own records, then `loop.ask` |
 | 18 | `script` | `tool`: a string; `input`: a string | `{"output": s}` or `{"failed": c}` | `loop.ask` carrying `script_ns` |
 
-- **`translate`** is one pass of the STE adapter at scale 1, under the harness's own
-  instruction and the token bound the code act sets (`state-management-spec-15`
-  VB-TOOLS). The loop chooses the text: the pass's `text`, a decode's answer, or any
-  text it holds. The STE is marked `model` (`state-management-spec-15`
-  VB-ORIGIN). An answer the adapter cannot put into STE, or one that reaches
-  the token bound, is `{"untranslated": true}`. The adapter decode authors no message
-  event of its own. Its text stands in the `loop.ask`, and the record of the decode's
-  time is `translate_ns`.
+- **`translate`** is one pass of the STE adapter at scale 1, under the coordinator
+  loop's own instruction and the token bound the code act sets
+  (`state-management-spec-15` VB-TOOLS). The loop chooses the text: the pass's `text`, a
+  decode's answer, or any text it holds. The STE is marked `model`
+  (`state-management-spec-15` VB-ORIGIN). An answer the adapter cannot put into STE, or
+  one that reaches the token bound, is `{"untranslated": true}`. The adapter decode
+  authors no message event of its own. Its text stands in the `loop.ask`, and the record
+  of the decode's time is `translate_ns`.
 - **`lookup` matches STE pairs.** It reads `text` on its side for the verb and noun
   pairs of `state-management-spec-15` section 5, and a text that yields no pair finds
   NoMatch, which the trace records. The loop chooses the text: in the default loop, the
@@ -826,13 +828,14 @@ counts the asks of the open pass, and the 65th is a break.
 | `Idle` | between passes, no turn open |
 | `Open(N, a, d)` | pass N is open, its turn's bracket open, it has asked `a` times and decoded `d` times, and nothing has halted it |
 | `Halted(N, a, d, r)` | pass N is open and halted for the reason `r` of 2.2: no generation runs in it again, and its close is `r`'s |
-| `Broken` | the seam broke, terminal for this copy of the loop: the harness kills and reaps it and, except under a held leave, starts a fresh copy, whose relay begins `Unannounced` (invariant 10) |
+| `Broken` | the seam broke, terminal for this copy of the loop: the coordinator loop kills and reaps it and, except under a held leave, starts a fresh copy, whose relay begins `Unannounced` (invariant 10) |
 
 **The `hello` is read when the relay is made, before any pass.** Making the relay reads
 the `hello` under its own bound of section 5, and gives either a relay that is `Idle` or
-an error. The harness is never handed a relay that is `Unannounced`. **A failed `hello`
-refuses the load**, as a loop folder that fails its check does: the worker kills and
-reaps the loop at once and the load rolls back (`weaver-coordinator-Spec` section 2.5).
+an error. The coordinator loop is never handed a relay that is `Unannounced`. **A failed
+`hello` refuses the load**, as a loop folder that fails its check does: the worker kills
+and reaps the loop at once and the load rolls back (`weaver-coordinator-Spec` section
+2.5).
 
 ### 3.2 Events, by state
 
@@ -845,9 +848,9 @@ names both.
 | --- | --- | --- | --- | --- |
 | `Unannounced` | a `hello` with the version and the digest it was given | loop | `Idle` | the making succeeds |
 | `Unannounced` | any other frame, end of file, a failed read, or no frame within the bound | loop | none | the making fails, naming the reason |
-| `Idle` | the harness calls the entry, and a look at the socket without waiting finds nothing | harness | `Open(N+1, 0, 0)` | opens the turn, sends `pass` |
-| `Idle` | the harness calls the entry, and the look finds a frame or end of file | loop | `Broken` | opens the turn, sends nothing, and closes it as a break |
-| `Idle` | the harness looks before it calls the entry, and finds a frame or end of file | loop | `Broken` | opens no turn; the harness authors a turnless `loop_broken`, and a fresh copy takes the pass, or the message is refused where none starts (invariant 10) |
+| `Idle` | the coordinator loop calls the entry, and a look at the socket without waiting finds nothing | coordinator loop | `Open(N+1, 0, 0)` | opens the turn, sends `pass` |
+| `Idle` | the coordinator loop calls the entry, and the look finds a frame or end of file | loop | `Broken` | opens the turn, sends nothing, and closes it as a break |
+| `Idle` | the coordinator loop looks before it calls the entry, and finds a frame or end of file | loop | `Broken` | opens no turn; the coordinator loop authors a turnless `loop_broken`, and a fresh copy takes the pass, or the message is refused where none starts (invariant 10) |
 | `Open` or `Halted` | an `ask` of rows 1 to 3, 5, 6, 8 or 9 for pass N, a tag unused in it, `a` < 64 | loop | the same state, `a+1` | calls the row's `Ports` method, authors `loop.ask`, sends `return` |
 | `Open(N, a, d)` | an `ask` of row 4 (`flush`), as above | loop | `Open(N, a+1, d)` | calls `flush(keep)`, authors `loop.ask`, sends `return` |
 | `Halted(N, a, d, r)` | an `ask` of row 4, as above | loop | `Halted(N, a+1, d, r)` | asks the seat nothing, authors `loop.ask` with `null`, sends `return` `null` |
@@ -857,21 +860,21 @@ names both.
 | `Halted(N, a, d, r)` | an `ask` of row 13, as above | loop | `Halted(N, a+1, d, r)` | asks the member nothing and records no change, authors `loop.ask` with `null`, sends `return` `null` |
 | `Open(N, a, d)`, `d` below the loop's cap | an `ask` of row 7 (`decode`), as above, and the seat completes it | loop | `Open(N, a+1, d+1)` | calls `decode`, authors `loop.ask`, sends the generation |
 | `Open(N, a, d)`, `d` at the loop's cap | an `ask` of row 7, as above | loop | `Open(N, a+1, d)` | calls no port, authors `loop.ask`, sends `{"capped": n}` (2.2) |
-| `Open(N, a, d)`, `d` below the loop's cap | an `ask` of row 7, as above, and the seat does not complete it | loop, harness or an organ | `Halted(N, a+1, d+1, r)` | authors `loop.ask`, sends the halt |
+| `Open(N, a, d)`, `d` below the loop's cap | an `ask` of row 7, as above, and the seat does not complete it | loop, coordinator loop or an organ | `Halted(N, a+1, d+1, r)` | authors `loop.ask`, sends the halt |
 | `Halted(N, a, d, r)` | an `ask` of row 7, as above | loop | `Halted(N, a+1, d+1, r)` | runs no generation, authors `loop.ask`, sends the halt `r` |
-| `Open(N, a, d)` | the operator's stop directive, or a forced unload, heard while the relay waits on the loop | harness | `Halted(N, a, d, r)`, `r` the directive or the unload | nothing to the loop; the next decode returns the halt, and after the operator's stop the loop has 250 ms left at most (section 5) |
-| `Halted(N, a, d, r)` | the operator's stop directive, heard as above | harness | the same state | nothing to the loop, and `r` stands; the loop has 250 ms left at most. Where `r` is `"lost"` no stop is heard (section 5) |
+| `Open(N, a, d)` | the operator's stop directive, or a forced unload, heard while the relay waits on the loop | coordinator loop | `Halted(N, a, d, r)`, `r` the directive or the unload | nothing to the loop; the next decode returns the halt, and after the operator's stop the loop has 250 ms left at most (section 5) |
+| `Halted(N, a, d, r)` | the operator's stop directive, heard as above | coordinator loop | the same state | nothing to the loop, and `r` stands; the loop has 250 ms left at most. Where `r` is `"lost"` no stop is heard (section 5) |
 | `Open(N, a, d)` | an `end` for pass N with a reply of 2.2's form, `a` < 64 | loop | `Idle` | closes the turn `Clean` with the reply; the dialer receives the reply, or `ended` where it is `null`. Where it is `null` and a decode of the pass was capped (2.2), closes it `Stopped { reason: capped }` |
 | `Halted(N, a, d, r)` | an `end` for pass N, as above | loop | `Idle` | closes the turn with `r`'s close; the reply is not delivered |
 | `Open(N, a, d)` | a `refuse` for pass N | loop | `Idle` | closes the turn `Stopped { reason: loop }`, or `Stopped { reason: capped }` where a decode of the pass was capped (2.2); the dialer receives the stopped close |
 | `Halted(N, a, d, r)` | a `refuse` for pass N | loop | `Idle` | closes the turn with `r`'s close |
 | `Open` or `Halted` | any frame section 4 names a break | loop | `Broken` | authors the break's `fault`, closes the turn (below), answers `Err(LoopBroken)`, or as `r` does where the pass had halted (invariant 11) |
 | `Open` or `Halted` | the pass's bound expires, in a read or in a send, or what a stop left of it does | loop | `Broken` | as a break |
-| `Open` or `Halted` | the `loop.ask` of an answered ask, the `state.write` of a `write`, or the record of a `change_state`, cannot be authored | harness | `Broken` | sends the loop nothing more, closes the turn with the pass's halt (authoring nothing over a latched record), answers `Err(ChannelLost)`; no `fault`, the loop having broken nothing |
+| `Open` or `Halted` | the `loop.ask` of an answered ask, the `state.write` of a `write`, or the record of a `change_state`, cannot be authored | coordinator loop | `Broken` | sends the loop nothing more, closes the turn with the pass's halt (authoring nothing over a latched record), answers `Err(ChannelLost)`; no `fault`, the loop having broken nothing |
 | `Open` or `Halted` | end of file, a failed read, or a failed or unfinished send | loop | `Broken` | as a break |
-| `Broken` | the harness calls the entry | harness | `Broken` | opens no turn, sends nothing, answers `Err(LoopBroken)` naming no turn, at once |
+| `Broken` | the coordinator loop calls the entry | coordinator loop | `Broken` | opens no turn, sends nothing, answers `Err(LoopBroken)` naming no turn, at once |
 
-**A broken pass's close.** The harness authors a `fault` event of the case
+**A broken pass's close.** The coordinator loop authors a `fault` event of the case
 `loop_broken`, carrying the reason line of section 4, then closes the turn `Stopped {
 reason: loop }`, or with `r`'s close where the pass had halted. So a refused turn and a
 broken one share their close's reason and are told apart by the fault before it. A
@@ -922,21 +925,22 @@ cannot be authored, and the pass breaks by the row above.
 8. The relay calls no `Ports` method outside section 2.2, and calls each listed method
    with the arguments the ask carried, `decode` with the ask's `tag` beside them, which
    keys its generations' seeds (`weaver-spu-Spec` section 8.5).
-9. Every event in the record is the harness's. Each answered ask authors exactly one
-   `loop.ask` beside what its `Ports` call authors, a `write` its one `state.write`
-   before it and a `change_state` at most one record of its change, and the close
-   records `end` and `refuse`.
-10. **The harness replaces a broken loop**, on the operator's approval of 2026-12-28. It
-    kills and reaps the copy that broke before the dialer is answered, and after the
-    answer it starts a fresh copy by the enter's steps (`weaver-coordinator-Spec` section
-    2.5): the same launcher, the same path and the same digest expected. A message that
-    finds no loop standing starts one before its pass. So a copy starts only for a
-    message that came, at most one before its pass and one after it, and never by
-    itself. Under a held leave none starts, since the wind-down runs without the loop. A
-    copy that does not start is a turnless `fault` of the case `loop_not_started`, the
-    agent stays loaded, and a message whose own start fails is answered `refused`. **A
-    loop file changed since the enter is such a copy**: its digest refuses it, and the
-    agent stands without a loop until the first text is back or it is loaded again.
+9. Every event in the record is the coordinator loop's. Each answered ask authors
+   exactly one `loop.ask` beside what its `Ports` call authors, a `write` its one
+   `state.write` before it and a `change_state` at most one record of its change, and
+   the close records `end` and `refuse`.
+10. **The coordinator loop replaces a broken loop**, on the operator's approval of
+    2026-12-28. It kills and reaps the copy that broke before the dialer is answered,
+    and after the answer it starts a fresh copy by the enter's steps
+    (`weaver-coordinator-Spec` section 2.5): the same launcher, the same path and the
+    same digest expected. A message that finds no loop standing starts one before its
+    pass. So a copy starts only for a message that came, at most one before its pass and
+    one after it, and never by itself. Under a held leave none starts, since the
+    wind-down runs without the loop. A copy that does not start is a turnless `fault` of
+    the case `loop_not_started`, the agent stays loaded, and a message whose own start
+    fails is answered `refused`. **A loop file changed since the enter is such a copy**:
+    its digest refuses it, and the agent stands without a loop until the first text is
+    back or it is loaded again.
 11. **The entry's result keeps service except where the seam is lost.** A pass closed
     `Clean`, or stopped by the loop, its cap, the directive or the unload, answers the
     turn's outcome. A pass halted `"refused"`, `"faulted"` or `"unlicensed"` answers that error
@@ -955,13 +959,13 @@ relay is `Idle`, and the next turn opens the next pass, on the operator's answer
 2026-12-02 to the survey's first choice.
 
 **A loop that breaks this contract, dies, or stays silent past the bound keeps service
-too**, on the operator's approval of 2026-12-28. Its turn closes as section 3.2 says, the
-dialer receives the stopped close naming the operator's stop where one halted the pass
-and the failed loop where none did (`weaver-gate-world-contract` section 3), and the
-harness replaces the loop (invariant 10). Its own memory is lost with it, which no loop
-may keep between passes. What it wrote stays in state, and what its decodes left stays in
-the context. **What still ends service** is a record that takes no more and a channel lost
-where no organ hung up.
+too**, on the operator's approval of 2026-12-28. Its turn closes as section 3.2 says,
+the dialer receives the stopped close naming the operator's stop where one halted the
+pass and the failed loop where none did (`weaver-gate-world-contract` section 3), and
+the coordinator loop replaces the loop (invariant 10). Its own memory is lost with it,
+which no loop may keep between passes. What it wrote stays in state, and what its
+decodes left stays in the context. **What still ends service** is a record that takes no
+more and a channel lost where no organ hung up.
 
 The breaks the relay observes, each named in one line on the worker's standard error as
 the relay meets it, and the same line in the `loop_broken` fault's reason:
@@ -993,16 +997,16 @@ the relay meets it, and the same line in the `loop_broken` fault's reason:
 
 **A pass gives the loop 10 seconds of its own time.** The relay's waits on the socket in
 one pass, reads and sends together, the slices of a series included, are summed, and the
-pass breaks when the sum passes 10 seconds. The harness's time inside a `Ports` call, a
-decode's generations and tool rounds among them, is not the loop's and is not counted,
-except a query's and a change's: the relay adds the time its `query` or `change_state`
-call took, from the call to its return, whatever the call returned, a late or malformed
-answer's wait included, so the queries and changes of one pass share its 10 seconds, and
-a pass whose calls took the sum past them breaks at its next read or send, as a slow
-loop does. The member's time bound holds each query far inside them (section 2.2), and a
-change waits at most two seconds on each of its two asks. A loop that stops reading in
-the middle of a segmented `return`, or a slice that never comes, meets the bound like
-silence does.
+pass breaks when the sum passes 10 seconds. The coordinator loop's time inside a `Ports`
+call, a decode's generations and tool rounds among them, is not the loop's and is not
+counted, except a query's and a change's: the relay adds the time its `query` or
+`change_state` call took, from the call to its return, whatever the call returned, a
+late or malformed answer's wait included, so the queries and changes of one pass share
+its 10 seconds, and a pass whose calls took the sum past them breaks at its next read or
+send, as a slow loop does. The member's time bound holds each query far inside them
+(section 2.2), and a change waits at most two seconds on each of its two asks. A loop
+that stops reading in the middle of a segmented `return`, or a slice that never comes,
+meets the bound like silence does.
 
 **The `hello` has its own 10 seconds**, from the moment the relay's making begins.
 
@@ -1010,20 +1014,19 @@ silence does.
 the loop it also waits on the verb connection, as a decode's streaming wait does, so a
 stop directive or a forced unload halts the pass when it arrives. After an unload the
 loop has what remains of its 10 seconds to end the pass. **After the operator's stop it
-has 250 ms of its own time at most**, `LOOP_STOP_BOUND_MS`, on the operator's approval of
-2026-12-28, whether the stop was heard in a wait or inside a decode, and whatever had
-halted the pass before it: a healthy loop ends
-its pass or records why inside it, and past it the pass breaks, so a stop ends a loop that
-does not answer. Either way the close is the halt's. **A pass halted `"lost"` reads no
-stop**, the harness having lost a channel of its own: it waits on the loop's end alone,
-for what remains of the 10 seconds, and then the loss is answered. A stop heard before
-the loss keeps its 250 ms. **The one wait that hears neither**
-is for a fresh copy's `hello` (invariant 10), which holds the serving thread as the
-enter's does: a stop or an unload sent meanwhile is heard at its end, 10 seconds at most.
-The pass's 10 seconds is
-the Planner's ruling of 2026-11-25, to be measured against the slowest node a January
-loop holds. The constants are `LOOP_PASS_BOUND_MS`, 10,000, `LOOP_STOP_BOUND_MS`, 250,
-and `LOOP_PASS_ASKS`, 64, beside `LOWER_BOUND_MS` in `weaver-types` `wire.rs`.
+has 250 ms of its own time at most**, `LOOP_STOP_BOUND_MS`, on the operator's approval
+of 2026-12-28, whether the stop was heard in a wait or inside a decode, and whatever had
+halted the pass before it: a healthy loop ends its pass or records why inside it, and
+past it the pass breaks, so a stop ends a loop that does not answer. Either way the
+close is the halt's. **A pass halted `"lost"` reads no stop**, the coordinator loop
+having lost a channel of its own: it waits on the loop's end alone, for what remains of
+the 10 seconds, and then the loss is answered. A stop heard before the loss keeps its
+250 ms. **The one wait that hears neither** is for a fresh copy's `hello` (invariant
+10), which holds the serving thread as the enter's does: a stop or an unload sent
+meanwhile is heard at its end, 10 seconds at most. The pass's 10 seconds is the
+Planner's ruling of 2026-11-25, to be measured against the slowest node a January loop
+holds. The constants are `LOOP_PASS_BOUND_MS`, 10,000, `LOOP_STOP_BOUND_MS`, 250, and
+`LOOP_PASS_ASKS`, 64, beside `LOWER_BOUND_MS` in `weaver-types` `wire.rs`.
 
 ## 6. Identity
 
@@ -1062,17 +1065,17 @@ exactly these three steps and no others, and under the digest rule that follows 
    timings are elapsed times as the clocks are, taken by the SPU (`weaver-spu`
    `decoder/session.rs`) and rendered into every measurement (`main.rs`); the six of
    `match` and `turn.path`, and the two of `loop.ask`, are clock readings and elapsed
-   times the harness takes. These twelve and no others: a timing added to the record
-   later fails the comparison until this step names it. **Every `admin.act` event is set
-   aside whole**, envelope and payload: the records admin queued before each arm's load
-   are acts around the run, never the run's conduct, and their times, uids and inputs
-   differ between any two arms as the clocks do (`weaver-trace-Spec` section 3). Every
-   other event keeps its sequence, and every sequence a payload names (a found read's
-   `written`, a recall's `returned`) is compared as written. **Both arms' runs must hold
-   the same number of `admin.act` events after each `load`**, since each one takes a
-   sequence ahead of the run's conduct. The instrument drives both arms through the same
-   acts, and a pair whose counts differ fails the comparison naming the run and the two
-   counts, rather than being renumbered.
+   times the coordinator loop takes. These twelve and no others: a timing added to the
+   record later fails the comparison until this step names it. **Every `admin.act` event
+   is set aside whole**, envelope and payload: the records admin queued before each
+   arm's load are acts around the run, never the run's conduct, and their times, uids
+   and inputs differ between any two arms as the clocks do (`weaver-trace-Spec` section
+   3). Every other event keeps its sequence, and every sequence a payload names (a found
+   read's `written`, a recall's `returned`) is compared as written. **Both arms' runs
+   must hold the same number of `admin.act` events after each `load`**, since each one
+   takes a sequence ahead of the run's conduct. The instrument drives both arms through
+   the same acts, and a pair whose counts differ fails the comparison naming the run and
+   the two counts, rather than being renumbered.
 2. Each arm's load events' `composer` is checked to hold the wires' form with the laid
    wire file's digest, then set aside.
 3. In each arm, every identifier the arm minted is replaced by a name wherever it
@@ -1154,10 +1157,11 @@ never a field to add after the fact. Adding a step or a field is a change of thi
 
 ## 7. What each party supplies and guarantees
 
-- **The harness** answers every listed ask by the listed `Ports` call, authors what that
-  call authors and the ask's `loop.ask`, opens and closes each pass's turn, delivers at
-  most one reply at the close, keeps the bounds, and refuses every break it observes. It
-  holds no opinion of the loop's content and decides nothing of when a turn ends.
+- **The coordinator loop** answers every listed ask by the listed `Ports` call, authors
+  what that call authors and the ask's `loop.ask`, opens and closes each pass's turn,
+  delivers at most one reply at the close, keeps the bounds, and refuses every break it
+  observes. It holds no opinion of the loop's content and decides nothing of when a turn
+  ends.
 - **The loop** holds nothing between passes, and asks for what it needs. A node is a
   pure function of what crossed the socket in its pass: no clock, no randomness, no
   file, no network, no state kept between passes (the rulings of 2026-11-11, section
@@ -1205,12 +1209,13 @@ never a field to add after the fact. Adding a step or a field is a change of thi
   of its), the runner reads the returns of any asks outstanding and refuses that pass.
   Where `on_turn` raises after its `end` or `refuse` is sent, the pass stands as it
   ended, and nothing more is sent. The runner and the relay stand ready for the next
-  pass, which the harness opens with the next turn, a refused pass keeping service. The
-  harness's breach is told by what the board met (a frame the harness sent that breaks
-  the contract, its end closed inside a segment series, or the end gone inside a pass),
-  and never by what `on_turn` raised. Then the runner exits 1, whatever the wires did
-  after. At the harness's end of file between passes it exits 0. A leave gives it 2
-  seconds for that, and then kills it (`weaver-coordinator-Spec` section 2.5).
+  pass, which the coordinator loop opens with the next turn, a refused pass keeping
+  service. The coordinator loop's breach is told by what the board met (a frame the
+  coordinator loop sent that breaks the contract, its end closed inside a segment
+  series, or the end gone inside a pass), and never by what `on_turn` raised. Then the
+  runner exits 1, whatever the wires did after. At the coordinator loop's end of file
+  between passes it exits 0. A leave gives it 2 seconds for that, and then kills it
+  (`weaver-coordinator-Spec` section 2.5).
 - **A limit of the interpreter's** (`RecursionError`, `MemoryError`) met while the board
   parses a return loses no frame. The board keeps the frame's bytes before it parses
   them. A limit met in a wire file's wait is raised to the wires as it is, and the
@@ -1231,16 +1236,16 @@ file's own exception text, and the worker holds and logs every line. The words:
   - a file `compile` refuses after the parse took it (a `break` outside a loop), naming
     the line
   - descriptor 3 not the loop's end of a socket pair (closed, or not a socket)
-  - the hello that cannot be sent, the harness's end gone
+  - the hello that cannot be sent, the coordinator loop's end gone
   - a file nested past the interpreter's limits: "the wire file nests past the
     interpreter's limits".
 - `refused`: a pass the runner refused, with what `on_turn` raised.
 - `raised`: `on_turn` raised after its pass ended.
 - `unrefused`: a pass the runner could not refuse, exit 1.
-- `broken`: the harness broke the contract, exit 1.
-- `end`: the harness's end of file, exit 0, carrying `passes`, `ended` and `refused`:
-  the passes served, those ended by `end`, and those ended by `refuse`, the wires' own
-  refusals among them.
+- `broken`: the coordinator loop broke the contract, exit 1.
+- `end`: the coordinator loop's end of file, exit 0, carrying `passes`, `ended` and
+  `refused`: the passes served, those ended by `end`, and those ended by `refuse`, the
+  wires' own refusals among them.
 
 A line that cannot be written is let go: the pass is refused whether or not its line
 was written. The launcher's refusal takes the same form with the word `launch`
@@ -1450,8 +1455,8 @@ the bytes serde wrote.
 ## 9. Vocabulary
 
 - **Pass:** one call of the entry, one turn, from `pass` to `end`, `refuse` or a break.
-- **Wire:** one `ask` and its `return`, under one tag. The harness sees wires and
-  nothing else.
+- **Wire:** one `ask` and its `return`, under one tag. The coordinator loop sees wires
+  and nothing else.
 - **Decode:** one ask of row 7: the model's answer to a delta, its tool rounds inside
   it, returned to the loop and delivered to no one until the loop names it in a reply.
 - **Reply:** what the dialer receives at the pass's close, named by `end`.
@@ -1468,7 +1473,7 @@ the bytes serde wrote.
 - **Node:** a Python function in the wire file that makes asks. `on_turn(board, text)`
   is the root node, called once per pass.
 - **Board:** the loop's handle on its end of the pair, through which every wire runs.
-- **Relay:** the harness's function that answers the entry by the loop.
+- **Relay:** the coordinator loop's function that answers the entry by the loop.
 
 ## 10. What this document changes elsewhere
 

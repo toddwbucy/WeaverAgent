@@ -93,7 +93,7 @@ fn replacement_enter_closes_retired_mixed_unknown_and_incomplete_shapes() {
                     .remove("position");
             }
             "array" => value = json!([]),
-            "wrong-opener" => value["exchange"]["opener"] = json!("harness"),
+            "wrong-opener" => value["exchange"]["opener"] = json!("coordinator"),
             "wrong-position" => value["position"] = json!("close"),
             _ => unreachable!(),
         }

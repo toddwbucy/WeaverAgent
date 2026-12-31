@@ -20,12 +20,13 @@ The agreement over the client socket: how the world reaches a loaded agent and h
 the agent's responses return. It governs the boundary `weaver-gate-PRD` section 2
 names, and it is read alongside that charter and `weaver-coordinator-gate-contract`.
 
-Three parties act at this boundary and only two sign. The client speaks, the gate
-admits and relays, and the harness interprets. The gate stays opaque per its charter,
-so the framing of section 2 is an agreement between the client and the harness that
-the gate carries without reading, delimiter and octets, never fields. The harness is
-bound to this page through `weaver-coordinator-gate-contract` when the token workflow
-charters the turn exchanges, and this document does not restate that seam.
+Three parties act at this boundary and only two sign. The client speaks, the gate admits
+and relays, and the coordinator loop interprets. The gate stays opaque per its charter,
+so the framing of section 2 is an agreement between the client and the coordinator loop
+that the gate carries without reading, delimiter and octets, never fields. The
+coordinator loop is bound to this page through `weaver-coordinator-gate-contract` when
+the token workflow charters the turn exchanges, and this document does not restate that
+seam.
 
 **The filename carries the `-contract` suffix like every contract,** per
 `weaver-admin-operator-contract` section 0, whose naming correction of 2026-08-01
@@ -76,14 +77,14 @@ construction and no document owes a placement clause to put it there.
 ## 1. The channel
 
 The named endpoint the raise directive carries, named by admin's start step, supplied by
-the harness and bound by the gate, per `weaver-gate-PRD` section 2. **What kind of
-endpoint it is and where it lives are the Spec's**, and a consumer needs neither: it is
-given the name and finds a listener there. The access rule beside it is the operator's,
-so what the world meets is a door the program placed and a predicate the operator wrote.
-**From the loop seam's version 7 the operator writes it as routes** (below). It exists
-from the raise until an unload closes it, at the quiesce of a graceful unload or the
-lower of a forced one, and at no other time: a dial before ready or after that close
-finds no listener, which is the boundary the lifecycle protects.
+the coordinator loop and bound by the gate, per `weaver-gate-PRD` section 2. **What kind
+of endpoint it is and where it lives are the Spec's**, and a consumer needs neither: it
+is given the name and finds a listener there. The access rule beside it is the
+operator's, so what the world meets is a door the program placed and a predicate the
+operator wrote. **From the loop seam's version 7 the operator writes it as routes**
+(below). It exists from the raise until an unload closes it, at the quiesce of a
+graceful unload or the lower of a forced one, and at no other time: a dial before ready
+or after that close finds no listener, which is the boundary the lifecycle protects.
 
 **Admission is by verified peer identity.** Every connection carries a principal
 identity **the channel authenticates rather than the caller asserts**, and that
@@ -119,10 +120,11 @@ any input not labeled for processing is rejected at the gate."
   turns run. The operator writes the routes in Weaver Web, and they are rows of the
   agent's state. The first route that matches a caller wins, so a caller gets exactly
   one loop.
-- **The access rule is the routes' callers**, derived by the harness at load from the
-  routes it reads, and handed to the gate (`weaver-coordinator-gate-contract` section 2).
-  A peer no route names fails the predicate and is refused before any byte of its ask
-  is read, as every refused peer is. There is no default route and no fallback.
+- **The access rule is the routes' callers**, derived by the coordinator loop at load
+  from the routes it reads, and handed to the gate (`weaver-coordinator-gate-contract`
+  section 2). A peer no route names fails the predicate and is refused before any byte
+  of its ask is read, as every refused peer is. There is no default route and no
+  fallback.
 - **The match is on the verified peer alone**: its uid and its groups as the channel
   authenticates them, never the content of a line.
 - **Routes per application wait on more than one caller per box** (#70). While gate-con
@@ -142,10 +144,10 @@ per line.** The field list of a request is the Spec's, and so is the line's
 bound. The framing is this document's,
 because a client is built against this page and nothing else.
 
-The gate does not parse the line. Delimiting and meaning are the harness's question,
-and the gate relays octets in order, per its charter's opacity rule. A line that does
-not parse as one JSON value is a refused turn, and the refusal returns by the path
-the line took.
+The gate does not parse the line. Delimiting and meaning are the coordinator loop's
+question, and the gate relays octets in order, per its charter's opacity rule. A line
+that does not parse as one JSON value is a refused turn, and the refusal returns by the
+path the line took.
 
 **No line enters the system prompt.** The system prompt is state, on the operator's
 ruling of 2026-10-06 (#1), and it enters state through admin, never through this
@@ -310,7 +312,7 @@ client needs them, as extensions to this page rather than replacements of it.
 - One turn is in flight per agent, per the basic loop, and a second request
   waits rather than being refused. The token workflow's gate act of 2026-08-02
   settled it: clients may speak at once, the gate relays each as its own
-  exchange, and the harness serves them one at a time in arrival order, per
+  exchange, and the coordinator loop serves them one at a time in arrival order, per
   `weaver-coordinator-gate-contract` sections 2 and 3. A client is owed order on
   its own connection and is promised nothing across clients. From an unload's
   start a waiting request is refused rather than served, per section 5.
@@ -378,7 +380,7 @@ client needs them, as extensions to this page rather than replacements of it.
   was refused because nothing was ever a line. The bound is inclusive, a
   line of exactly the bound followed by its delimiter being legal.
 - A gate death mid-turn is the loss of the delivery and not of the turn: the record
-  holds the close, and what the harness does with the death is the coordination
+  holds the close, and what the coordinator loop does with the death is the coordination
   seam's, per `weaver-coordinator-gate-contract` section 5.
 
 ## 6. Prohibitions
@@ -404,11 +406,11 @@ crossings above are the whole of what either learns.
 because `weaver-types-PRD` section 5 asks for it even when it is empty.
 
 **Drawn from `weaver-trace`:** nothing, and the close's two identifiers do not
-change that. They are the floor's, minted by admin and the harness and carried
+change that. They are the floor's, minted by admin and the coordinator loop and carried
 in `weaver-types` shapes, and the record uses them rather than owning them, so
 what crosses is the program's own label and not an envelope field. No event
 kind, envelope field, or payload shape crosses this boundary, and what the
-record holds about a turn is authored inside, by the harness, on the other side
+record holds about a turn is authored inside, by the coordinator loop, on the other side
 of the gate.
 
 **They add no draw either**, because neither is a vocabulary definition. The
