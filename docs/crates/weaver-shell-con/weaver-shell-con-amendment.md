@@ -39,10 +39,10 @@ close it for every later load. Admin hands it over as descriptor 3
 | Clause | Part | What | Destination |
 | --- | --- | --- | --- |
 | SHC-3 | 8 | What is left: what `bash` adds | the contract 8 |
-| SHC-8 | 8 | bash | the contract 2, 8; `weaver-types-Spec` 2, 2.2; `weaver-admin-Spec` 4, 9; the build scripts |
-| SHC-9 | 9 | The shell leaves the gate | `weaver-gate-PRD` 2, 7, 10; `weaver-gate-Spec` 2, 8, 8.1; `weaver-coordinator-Spec` 2.2; `weaver-admin-Spec` 6.1, 12; `weaver-internal-Spec` 2 |
-| SHC-10 | 10 | The files are written behind | `weaver-state-Spec` 3.1; `weaver-coordinator-state-contract` 2; the contract |
-| SHC-11 | 11 | The folders the operator lists | `weaver-types-Spec` 2; `weaver-admin-Spec` 4, 6; the contract 6, 8 |
+| SHC-8 | 8 | bash | the contract 2 and 8, `weaver-types-Spec` 2 and 2.2, `weaver-admin-Spec` 4 and 9, the build scripts |
+| SHC-9 | 9 | The shell leaves the gate | `weaver-gate-PRD` 2, 7 and 10, `weaver-gate-Spec` 2, 8 and 8.1, `weaver-coordinator-Spec` 2.2, `weaver-admin-Spec` 6.1 and 12, `weaver-internal-Spec` 2 |
+| SHC-10 | 10 | The files are written behind | `weaver-state-Spec` 3.1, `weaver-coordinator-state-contract` 2, the contract |
+| SHC-11 | 11 | The folders the operator lists | `weaver-types-Spec` 2, `weaver-admin-Spec` 4 and 6, the contract 6 and 8 |
 
 Parts 2 to 7 are one stack. Parts 8 and 9 are the second, with a live trial between
 them. **Part 10 follows part 9 at once, before part 11, and no agent that a person
@@ -156,8 +156,10 @@ which goes into the one change that is made before the release.
 
 - **The writer** is one thread in shell-con. After a call's list is made it copies each
   changed file into the store, under its SHA, syncs, and then writes one line for the
-  call into the file `calls`, synced: the run, the call's `id`, and the path and SHA of
-  each change since the line before. Nothing waits for it. It holds names and no
+  call into the file `calls`, synced: the run, the call's `id`, and of
+  each change since the line before the path, what was done to it, the kind, the mode
+  and the SHA, so a line alone puts back a file whose mode changed and nothing else.
+  Nothing waits for it. It holds names and no
   contents, since the contents lie in the folder.
 - **`calls` names the list it follows**, and a save begins it anew.
 - **A file that changes again before it was copied** gives another SHA. That copy is
@@ -165,6 +167,8 @@ which goes into the one change that is made before the release.
   changes.
 - **So a line is a point the folder can go back to**, and between two points there is
   none.
+- **The state member keeps its changes file again.** Until this part a run that has
+  files keeps none, since no load may land it (`weaver-state-Spec` section 3.1).
 - **What runs is not written.** The list is made when a program has ended, so a call
   that still runs has nothing on the drive, however long it takes.
 - **A drive that is full or gone stops the writer for that run**, and it says so. The

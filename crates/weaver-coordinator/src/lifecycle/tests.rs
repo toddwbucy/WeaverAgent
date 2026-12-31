@@ -1371,14 +1371,15 @@ fn a_classifier_that_does_not_stand_names_itself_on_the_record() {
             "{row}: the child is reaped"
         );
         let wanted = death.map(|death| {
-            (
-                "organ_death_observed".to_string(),
-                serde_json::json!({
-                    "organ": "classify",
-                    "death": death,
-                    "last_word": {"died": "no weights"},
-                }),
-            )
+            let mut account = serde_json::json!({
+                "organ": "classify",
+                "death": death,
+                "last_word": {"died": "no weights"},
+            });
+            if row == "ends" {
+                account["exit_status"] = 3.into();
+            }
+            ("organ_death_observed".to_string(), account)
         });
         assert_eq!(
             turnless_faults(run, &sink.0),
@@ -12636,6 +12637,15 @@ fn the_shell_con_identity_is_the_grants_path_unchanged() {
     let mut alone = parsed.clone();
     alone.python = None;
     assert_eq!(shell_con_identity(&binding(&alone)), None);
+    // **A run that has files keeps no changes file** (`weaver-state-Spec`
+    // section 3.1). Perturbation: keep one for every serving run, and turns
+    // land beside files that are gone.
+    let mut without = binding(&parsed);
+    assert!(!keeps_changes(&without));
+    if let weaver_types::EnterBinding::Serving { shell_con, .. } = &mut without {
+        *shell_con = None;
+    }
+    assert!(keeps_changes(&without));
 }
 
 /// The text of a line that asks for a turn.

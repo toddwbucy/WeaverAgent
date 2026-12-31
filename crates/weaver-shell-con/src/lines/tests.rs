@@ -105,6 +105,9 @@ fn every_fault_of_the_lines_shape_is_request_malformed_with_the_id_where_it_read
         // The outer object, and `id`, named twice.
         format!(r#"{{"call":{{{good}}},"call":{{{good}}}}}"#),
         format!(r#"{{"call":{{"id":"fedcba9876543210",{good}}}}}"#),
+        // Another key twice before them.
+        r#"{"save":{"timeout_ms":1,"timeout_ms":2,"id":"0123456789abcdef","id":"fedcba9876543210"}}"#.into(),
+        r#"{"save":{"timeout_ms":1,"timeout_ms":2,"id":"0123456789abcdef"},"save":{}}"#.into(),
     ];
     for line in none {
         assert_eq!(refusal(&line), (None, "request_malformed"), "{line}");
@@ -117,6 +120,10 @@ fn every_fault_of_the_lines_shape_is_request_malformed_with_the_id_where_it_read
         format!(r#"{{"call":{{{good}}}}}"#).replace(",\"timeout_ms\":1", ""),
         format!(r#"{{"call":{{{good}}}}}"#).replace("\"run_python\"", "7"),
         format!(r#"{{"call":{{{good}}}}}"#).replace(r#""{\"code\":\"x\"}""#, r#"{"code":"x"}"#),
+        // A shape's fault is said before the clock's.
+        format!(r#"{{"call":{{{good}}}}}"#)
+            .replace(r#""{\"code\":\"x\"}""#, "7")
+            .replace("\"timeout_ms\":1", "\"timeout_ms\":0"),
     ];
     for line in with_id {
         assert_eq!(

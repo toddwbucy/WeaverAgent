@@ -1586,17 +1586,21 @@ unmove_retired_loop() {
 
 # **latest_save_point AGENT: the save point its next load restores**, as
 # `NAME VERSION`, the version its stamp carries, and nothing where the agent
-# has none. Answers 1 where the manifest's last line or that file does not
-# read, which the agent's load refuses by itself.
+# has none. The manifest is read as admin reads it: an unended last line is no
+# line, an empty one is passed over, and the highest ordinal is the latest.
+# Answers 1 where a line or that file does not read, which the agent's load
+# refuses by itself.
 latest_save_point() {
-  local dir line name stamp
+  local dir name stamp
   dir=$(territory_of "$1")/save-points || return 1
   sudo test -f "$dir/save-points.manifest" || return 0
-  line=$(sudo tail -n 1 -- "$dir/save-points.manifest") || return 1
-  [ -n "$line" ] || return 0
-  name=$(printf '%s' "$line" | python3 -Ic 'import json, re, sys
-name = json.load(sys.stdin)["name"]
-sys.exit(1) if not re.fullmatch(r"[0-9A-Za-z-]+\.save-point", name) else print(name)' 2>/dev/null) || return 1
+  name=$(sudo cat -- "$dir/save-points.manifest" | python3 -Ic 'import json, re, sys
+text = sys.stdin.buffer.read().decode()
+lines = [json.loads(line) for line in text[:text.rfind("\n") + 1].split("\n") if line.strip()]
+if lines:
+    name = max(lines, key=lambda line: line["ordinal"])["name"]
+    sys.exit(1) if not re.fullmatch(r"[0-9A-Za-z-]+\.save-point", name) else print(name)' 2>/dev/null) || return 1
+  [ -n "$name" ] || return 0
   stamp=$(sudo head -n 1 -- "$dir/$name") || return 1
   printf '%s' "$stamp" | python3 -Ic 'import json, sys
 version = json.load(sys.stdin)["weaver-save-point"]

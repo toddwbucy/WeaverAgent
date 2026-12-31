@@ -67,7 +67,7 @@ fn beginning() -> CaptureBeginning {
         },
         tail_window: Some(SaveWindow {
             began_ns: 100.into(),
-            deadline_ns: (100 + LEAVE_NS).into(),
+            deadline_ns: (100 + LEAVE_NS[0]).into(),
         }),
     }
 }
@@ -76,7 +76,7 @@ fn beginning() -> CaptureBeginning {
 fn leave_capture_windows_keep_all_three_original_deadlines() {
     // Keep the outer window later, so dropping the shared tail cannot be
     // hidden by two identical deadlines after capture completion.
-    let mut windows = CaptureWindows::at(90, 100 + LEAVE_NS * 2, 100).unwrap();
+    let mut windows = CaptureWindows::at(90, 100 + LEAVE_NS[0] * 2, 100).unwrap();
     let value = beginning();
     windows.accept_at(&value, 115).unwrap();
     assert_eq!(windows.remaining_at(120).unwrap(), Some(90));
@@ -87,11 +87,11 @@ fn leave_capture_windows_keep_all_three_original_deadlines() {
     windows.complete_at(7.into(), 123).unwrap();
     assert_eq!(
         windows.remaining_at(210).unwrap(),
-        Some(100 + LEAVE_NS - 210)
+        Some(100 + LEAVE_NS[0] - 210)
     );
     assert_eq!(windows.capture(), Some(&value));
     assert_eq!(
-        windows.remaining_at(100 + LEAVE_NS),
+        windows.remaining_at(100 + LEAVE_NS[0]),
         Err(ChannelFault::Unanswered)
     );
     assert!(windows.complete_at(7.into(), 124).is_err());
@@ -137,7 +137,7 @@ fn leave_capture_window_rejects_forged_anchors_budgets_and_late_completion() {
             "tail-anchor" => {
                 value.tail_window = Some(SaveWindow {
                     began_ns: 111.into(),
-                    deadline_ns: (111 + LEAVE_NS).into(),
+                    deadline_ns: (111 + LEAVE_NS[0]).into(),
                 });
                 115
             }
@@ -158,7 +158,7 @@ fn leave_capture_window_rejects_forged_anchors_budgets_and_late_completion() {
             "{case} installed unaccepted windows"
         );
     }
-    let mut windows = CaptureWindows::at(90, 100 + LEAVE_NS, 100).unwrap();
+    let mut windows = CaptureWindows::at(90, 100 + LEAVE_NS[0], 100).unwrap();
     windows.accept_at(&valid, 115).unwrap();
     assert_eq!(
         windows.complete_at(7.into(), 210),
@@ -171,12 +171,12 @@ fn leave_capture_window_rejects_forged_anchors_budgets_and_late_completion() {
 fn leave_capture_window_applies_the_earliest_tail_outer_or_capture_limit() {
     for (outer, save_wait, expected) in [
         (160, 100, 160),
-        (u64::MAX, LEAVE_NS * 2, 100 + LEAVE_NS),
+        (u64::MAX, LEAVE_NS[0] * 2, 100 + LEAVE_NS[0]),
         (u64::MAX, 100, 210),
     ] {
         let mut windows = CaptureWindows::at(90, outer, save_wait).unwrap();
         let mut value = beginning();
-        value.window.deadline_ns = (110 + save_wait).min(100 + LEAVE_NS).into();
+        value.window.deadline_ns = (110 + save_wait).min(100 + LEAVE_NS[0]).into();
         windows.accept_at(&value, 115).unwrap();
         assert_eq!(windows.remaining_at(116).unwrap(), Some(expected - 116));
         assert_eq!(
@@ -198,12 +198,17 @@ fn graceful_leave_uses_loaded_bounds_without_starting_capture_early() {
         (None, None, None),
         (Some(2), None, None),
         (None, Some(3), None),
-        (Some(2), Some(3), Some(90 + LEAVE_NS + 5_000_000_000)),
+        (Some(2), Some(3), Some(90 + LEAVE_NS[0] + 5_000_000_000)),
         (Some(u64::MAX), Some(3), None),
     ] {
-        let mut windows =
-            CaptureWindows::graceful_at(90, Duration::from_nanos(LEAVE_NS), drain, wind_down, 100)
-                .unwrap();
+        let mut windows = CaptureWindows::graceful_at(
+            90,
+            Duration::from_nanos(LEAVE_NS[0]),
+            drain,
+            wind_down,
+            100,
+        )
+        .unwrap();
         assert!(windows.matches_leave(false));
         assert!(!windows.matches_leave(true));
         assert!(!windows.is_join());
@@ -217,13 +222,13 @@ fn graceful_leave_uses_loaded_bounds_without_starting_capture_early() {
             },
             tail_window: Some(SaveWindow {
                 began_ns: 990.into(),
-                deadline_ns: (990 + LEAVE_NS).into(),
+                deadline_ns: (990 + LEAVE_NS[0]).into(),
             }),
         };
         windows.accept_at(&value, 1_010).unwrap();
         assert_eq!(windows.remaining_at(1_020), Ok(Some(80)));
         windows.complete_at(7.into(), 1_030).unwrap();
-        let end = limit.map_or(990 + LEAVE_NS, |outer| outer.min(990 + LEAVE_NS));
+        let end = limit.map_or(990 + LEAVE_NS[0], |outer| outer.min(990 + LEAVE_NS[0]));
         assert_eq!(windows.remaining_at(1_200), Ok(Some(end - 1_200)));
         assert_eq!(windows.remaining_at(end), Err(ChannelFault::Unanswered));
     }
@@ -249,9 +254,9 @@ fn graceful_leave_finite_deadline_is_original_and_unbounded_still_checks_the_clo
 fn refused_capture_keeps_the_original_tail_after_capture_expiry_without_success_authority() {
     for forced in [false, true] {
         let mut windows = if forced {
-            CaptureWindows::at(90, 100 + LEAVE_NS * 2, 100).unwrap()
+            CaptureWindows::at(90, 100 + LEAVE_NS[0] * 2, 100).unwrap()
         } else {
-            CaptureWindows::graceful_at(90, Duration::from_nanos(LEAVE_NS), None, None, 100)
+            CaptureWindows::graceful_at(90, Duration::from_nanos(LEAVE_NS[0]), None, None, 100)
                 .unwrap()
         };
         let value = beginning();
@@ -260,16 +265,16 @@ fn refused_capture_keeps_the_original_tail_after_capture_expiry_without_success_
         assert!(windows.capture_expired_at(210).unwrap());
         assert_eq!(windows.remaining_at(210), Err(ChannelFault::Unanswered));
         windows.begin_refusal_at(210).unwrap();
-        assert_eq!(windows.remaining_at(211), Ok(Some(100 + LEAVE_NS - 211)));
+        assert_eq!(windows.remaining_at(211), Ok(Some(100 + LEAVE_NS[0] - 211)));
         assert_eq!(
             windows.complete_at(7.into(), 212),
             Err(ChannelFault::Undecodable)
         );
         windows.refused_at(7.into(), 213).unwrap();
         assert_eq!(windows.capture(), Some(&value));
-        assert_eq!(windows.remaining_at(100 + LEAVE_NS - 1), Ok(Some(1)));
+        assert_eq!(windows.remaining_at(100 + LEAVE_NS[0] - 1), Ok(Some(1)));
         assert_eq!(
-            windows.remaining_at(100 + LEAVE_NS),
+            windows.remaining_at(100 + LEAVE_NS[0]),
             Err(ChannelFault::Unanswered)
         );
     }
@@ -277,12 +282,12 @@ fn refused_capture_keeps_the_original_tail_after_capture_expiry_without_success_
 
 #[test]
 fn refused_capture_uses_the_earlier_original_outer_or_tail_at_equality() {
-    for outer in [220, 100 + LEAVE_NS * 2] {
+    for outer in [220, 100 + LEAVE_NS[0] * 2] {
         let mut windows = CaptureWindows::at(90, outer, 100).unwrap();
         let value = beginning();
         windows.accept_at(&value, 115).unwrap();
         windows.begin_refusal_at(210).unwrap();
-        let end = outer.min(100 + LEAVE_NS);
+        let end = outer.min(100 + LEAVE_NS[0]);
         assert_eq!(windows.remaining_at(end - 1), Ok(Some(1)));
         assert_eq!(
             windows.refused_at(7.into(), end),
@@ -313,7 +318,7 @@ fn refusal_only_window_requires_begun_leave_and_preserves_clock_and_capture_iden
         Err(ChannelFault::Undecodable)
     );
     assert_eq!(unbegun.capture_expired_at(210), Ok(false));
-    let mut windows = CaptureWindows::at(90, 100 + LEAVE_NS, 100).unwrap();
+    let mut windows = CaptureWindows::at(90, 100 + LEAVE_NS[0], 100).unwrap();
     windows.accept_at(&beginning(), 115).unwrap();
     assert_eq!(
         windows.refused_at(8.into(), 210),
@@ -328,4 +333,26 @@ fn refusal_only_window_requires_begun_leave_and_preserves_clock_and_capture_iden
         windows.refused_at(7.into(), 213),
         Err(ChannelFault::Undecodable)
     );
+}
+
+/// **A tail window is one of the leave's two bounds**: 270 seconds with a
+/// shell-con and 150 without, and nothing between or beside them.
+/// Perturbation: hold every tail to the shorter one, and an agent with files
+/// has no save point.
+#[test]
+fn a_tail_window_is_one_of_the_leaves_two_bounds() {
+    let [without, with] = LEAVE_NS;
+    assert!(without < with);
+    for (length, sound) in [
+        (without, true),
+        (with, true),
+        (without - 1, false),
+        (without + 1, false),
+        (with + 1, false),
+    ] {
+        let mut value = beginning();
+        value.tail_window.as_mut().unwrap().deadline_ns = (100 + length).into();
+        let mut windows = CaptureWindows::at(90, u64::MAX, 100).unwrap();
+        assert_eq!(windows.accept_at(&value, 115).is_ok(), sound, "{length}");
+    }
 }
