@@ -517,7 +517,10 @@ fn a_cancel_or_an_interrupt_sends_one_cancel_line_for_every_call() {
         else {
             panic!("killed expected, got {outcome:?}");
         };
-        assert_eq!(answered, by, "the coordinator loop's own cause names the kill");
+        assert_eq!(
+            answered, by,
+            "the coordinator loop's own cause names the kill"
+        );
         assert!(partial.is_some_and(|text| text.contains("\"wall_ms\":60")));
     }
 }

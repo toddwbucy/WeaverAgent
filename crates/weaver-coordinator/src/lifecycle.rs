@@ -7351,6 +7351,7 @@ fn lowered_gate_died(run: &mut Run) {
     let contained = contain_at_gate_death(run, crate::tools_cgroup::Context::Leave);
     author_gate_death(
         run,
+        gate.pid,
         gate.last_word.take(),
         "its channel was lost at the save",
         contained,
