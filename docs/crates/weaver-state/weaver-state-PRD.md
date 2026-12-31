@@ -216,8 +216,8 @@ the tee fed. **The door is also where the trace reaches a rebuild**, the member 
 reading the record itself: the builder lands the whole record's distillates through
 this door, per section 4, honouring every reset the record names, and writes a save
 point a load restores. No tail
-replays on top of a save point by default. A tail landing on a stamped position is a
-door the contract does not yet say, and section 5 names that contract as owed.
+replays on top of a save point by default. No tail lands
+on a stamped position by this door (section 5).
 
 Membership of `weaver-coordinator`'s domain carries nothing else, per apex
 section 5.4: membership is never process topology, and this member
