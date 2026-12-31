@@ -42,6 +42,7 @@ fn causes() -> Vec<KillCause> {
         KillCause::Unload,
         KillCause::FlowFailure,
         KillCause::Fault,
+        KillCause::Memory,
     ];
     for cause in &all {
         match cause {
@@ -49,7 +50,8 @@ fn causes() -> Vec<KillCause> {
             | KillCause::Cancel
             | KillCause::Unload
             | KillCause::FlowFailure
-            | KillCause::Fault => {}
+            | KillCause::Fault
+            | KillCause::Memory => {}
         }
     }
     all

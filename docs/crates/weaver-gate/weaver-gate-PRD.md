@@ -137,13 +137,13 @@ this crate binds and accepts, per `weaver-gate-world-contract`. On the agent-ope
 the transport, which credential a registered tool presents and how it maps to its
 registration, and who binds each path with what ownership and mode are the tool-seam
 contract's own, because a path nothing owns exclusively is a path another process can
-bind first, and which end owns it decides that. **`weaver-gate-shell-con-contract` section
-1 closes them for shell-con**, the first registered tool: shell-con binds its socket
-in `shell-con/`, a directory only root and shell-con's account can write, laid empty at
-every start, and this crate dials it once for each call. **What this charter fixes is
-that the seam exists, that it is this crate's, and that it is single-initiator with the
-agent opening.** A later registered tool arrives with a contract of its own, per apex
-section 3 step 7.
+bind first, and which end owns it decides that. **`weaver-gate-shell-con-contract`
+section 1 closes them for shell-con**, the first registered tool: shell-con binds its
+socket in `shell-con/`, a directory only root and shell-con's account can write, laid
+empty at every start, and this crate dials it once for each call. **What this charter
+fixes is that the seam exists, that it is this crate's, and that it is single-initiator
+with the agent opening.** A later registered tool arrives with a contract of its own,
+per apex section 3 step 7.
 
 **Whichever end binds, the peer is authenticated, and the two transports do not
 authenticate equally.** Where this crate accepts, `SO_PEERCRED` reports the connecting
@@ -216,16 +216,16 @@ the merged rule, unchanged by the egress ruling.
 **On the agent-opened socket it admits registered tools only**, the principals the
 operator provisioned for that door and no others, per apex section 3 step 7. Which
 credential a registered tool presents and how that maps to its registration is the
-tool-seam contract's to state, and this charter records the demand rather than
-inventing the answer. **A credential names a uid and not a tool**, so a clause that
-does not close the mapping authenticates a user and admits an application it never
-checked. **For shell-con the demand is answered by three facts**
-(`weaver-gate-shell-con-contract` section 1): a dialer's `SO_PEERCRED` reports the
-credentials captured when the socket was put to `listen`, and shell-con listens only
-after admin's start step has dropped it to its own uid; only root and that uid can make
-an entry in `shell-con/`; and a request's code, which runs under the same uid, is granted
-nothing beneath it by Landlock, so it can neither remove the socket nor bind its own.
-So shell-con's uid at the peer, which the raise's grant names, is shell-con.
+tool-seam contract's to state, and this charter records the demand rather than inventing
+the answer. **A credential names a uid and not a tool**, so a clause that does not close
+the mapping authenticates a user and admits an application it never checked. **For
+shell-con the demand is answered by three facts** (`weaver-gate-shell-con-contract`
+section 1): a dialer's `SO_PEERCRED` reports the credentials captured when the socket
+was put to `listen`, and shell-con listens only after admin's start step has dropped it
+to its own uid; only root and that uid can make an entry in `shell-con/`; and a
+request's code, which runs under the same uid, is granted nothing beneath it by
+Landlock, so it can neither remove the socket nor bind its own. So shell-con's uid at
+the peer, which the raise's grant names, is shell-con.
 
 **Both predicates exclude the agent uid**, and the ground differs on each. On
 the world-opened socket an elected tool that could dial the agent's own mouth would let
@@ -502,9 +502,9 @@ section keeps them as the record of what the earlier pass could already see.
 architecture seat's ratification of the candidate, or the tool workflow chartering
 **Narrowed by the port ruling of 2026-08-07** to the forked shell, a registered
 service's process being provisioned rather than forked by this crate (shell-con's by
-admin's start step under its own account, `weaver-gate-shell-con-contract` section 8) and
-loop code holding no separate process. The shell is external too (#172), and the cell
-turns on who forks it. Section 7 carries the reasoning. Until settled, admin's
+admin's start step under its own account, `weaver-gate-shell-con-contract` section 8)
+and loop code holding no separate process. The shell is external too (#172), and the
+cell turns on who forks it. Section 7 carries the reasoning. Until settled, admin's
 assumption stands and nothing builds against the separate-uid arm.
 
 **Specified, not yet built:** the operator approved on 2026-12-29 that this crate starts

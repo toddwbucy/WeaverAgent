@@ -1,4 +1,4 @@
-Read from toddwbucy/WeaverAgent at d8b59a99852c5c69c6a41ab938f98f608243a817, docs/crates/weaver-types/weaver-types-Spec.md, section 2.1, byte for byte from its heading to the next section's.
+Read from toddwbucy/WeaverAgent at d0d77a6e16f912aba434b6bfe5c2393e8674e209, docs/crates/weaver-types/weaver-types-Spec.md, section 2.1, byte for byte from its heading to the next section's.
 
 ### 2.1 The schema file
 
@@ -316,9 +316,9 @@ directly either. The word is one of four, any other value refusing `BadValue` na
 - `open`: rows are added, changed, removed and read.
 - `adds`: rows are added and read.
 - `read`: rows are read.
-- `hidden`: no query reads the table or its search index, and nothing writes it. The harness may read
-  it to apply the operator's rules, and then what it records of such a row names it by
-  its key and never by its text.
+- `hidden`: no query reads the table or its search index, and nothing writes it. The
+  coordinator loop may read it to apply the operator's rules, and then what it records
+  of such a row names it by its key and never by its text.
 
 **A table that states none is `read`**, and `adds` where the same file lays an append or
 a rule for it, so a file laid before the member reads as it did. A prepared write
@@ -329,8 +329,8 @@ table's rows whatever its `access`. The file is judged whole: an append on a tab
 takes no row refuses `BadValue` naming `append.<n>.table`, a rule `rule.<n>.table`, and
 a write its table's `access` does not take `write.<n>.table`. **The state member holds
 it**, at the proof and in every run (`weaver-state-Spec` section 3), so no loop and no
-harness is trusted with it. An older parse refuses a file that carries the member,
-`UnknownField` naming it, so an agent takes the binaries before the schema.
+coordinator loop is trusted with it. An older parse refuses a file that carries the
+member, `UnknownField` naming it, so an agent takes the binaries before the schema.
 
 **A table may carry one search index, its `search` member**, on the operator's approval
 of 2026-12-24 that state holds a full-text table: `[table.search]`, a `name`, its
@@ -455,12 +455,12 @@ statement, and the member builds the one `INSERT` from the bindings
   tools, settings or routes.
 - `binding` lists, for each column the append fills, the input it binds. **A loop's
   `change_state` hands over the columns bound to `received` or `noun`, by their column
-  names**, and the harness fills the others. For an action, the inputs are: `received`,
-  the action's received text; `noun`, the matched noun; `turn`, the turn's identity,
-  spelled `<run>/<turn>`;
-  `time`, the UTC time of the append; and `origin`, the origin the harness computes
-  (`state-management-spec-15` VB-ORIGIN). Each input is a string, so each bound column
-  is a `text` column, and a column of another type refuses `BadValue` naming
+  names**, and the coordinator loop fills the others. For an action, the inputs are:
+  `received`, the action's received text; `noun`, the matched noun; `turn`, the turn's
+  identity, spelled `<run>/<turn>`;
+  `time`, the UTC time of the append; and `origin`, the origin the coordinator loop
+  computes (`state-management-spec-15` VB-ORIGIN). Each input is a string, so each bound
+  column is a `text` column, and a column of another type refuses `BadValue` naming
   `append.<n>.binding.<m>.column`. A column bound twice, or naming no column of the
   table, refuses the same way. An input may be bound to more than one column.
 - **The table carries a required `text` column named `origin`, and the append binds
@@ -489,7 +489,7 @@ behaviour row's `append` names an append alone. Each refusal is `BadValue` unles
 - `table` names a declared table of the file, none of the nine below nor `queries`, with
   no search index, whose `access` takes the write: `open` for each of the three, `adds`
   for an add alone. It carries three required `text` columns outside its key, `turn`,
-  `at` and `origin`, which the harness fills in an add and a change: the turn's
+  `at` and `origin`, which the coordinator loop fills in an add and a change: the turn's
   identity, the UTC time and the origin it computes. Each failure names
   `write.<n>.table`.
 - `takes` lists the columns the caller hands over, each a `text` or `integer` column of
@@ -527,11 +527,12 @@ state member runs every rule as it lands each line, so the loop never runs one
 (`weaver-state-Spec` section 4). It is no free SQL: the member builds the one `INSERT`
 from the copies, as it does an append's. The parse judges, each refusal `BadValue`:
 
-- `kind` is one of `TRACE_KINDS` and none of `save_point`, `admin.act`, `state.write`,
-  `state.append`, `state.change`, `state.remove`, `state.clear` and `state.filtered`,
+- `kind` is one of `TRACE_KINDS` and none of `save_point`, `admin.act`, `tool.files`,
+  `state.write`, `state.append`, `state.change`, `state.remove`, `state.clear` and
+  `state.filtered`,
   naming `rule.<n>.kind`
   (`state-management-spec-16` TF-RULE and TF-WRITE). **`TRACE_KINDS` is the trace's
-  vocabulary as the floor holds it**, the forty-one spellings of `weaver-trace-Spec`
+  vocabulary as the floor holds it**, the forty-two spellings of `weaver-trace-Spec`
   section 3: `load`, `unload`, `session.closed`, `turn.started`, `turn.closed`,
   `flush`, `elision`, `refusal`, `message.system`, `message.user`,
   `message.assistant`, `message.tool_result`, `tool.call.started`,
@@ -540,11 +541,12 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `recall`, `message.restored`, `score`, `save_point`, `model.unrecovered_call`,
   `loop.ask`, `state.write`, `admin.act`, `turn.path`, `match`, `state.clear`,
   `state.append`, `conversation.set`, `state.filtered`, `state.change`,
-  `state.remove`, `reply.ended`, `replay.fed` and `replay.changed`. Weaver Web checks a
-  rule against this list before it lays one. The floor links no trace crate, so a test in
-  `weaver-coordinator`, which links both, pins the list to the trace's kinds, and the
-  harness judges each rule's kind again at the enter (`weaver-coordinator-Spec` section
-  6.1).
+  `state.remove`, `reply.ended`, `replay.fed`, `replay.changed` and
+  `tool.files`. Weaver Web checks a rule against this list before it lays one. The floor
+  links no trace crate, so a test in `weaver-coordinator`, which links both, pins the
+  list to the trace's kinds, and the coordinator loop judges each rule's kind again at
+  the enter (`weaver-coordinator-Spec`
+  section 6.1).
 - `match` holds at most 8 conditions (`RULE_MATCH_BOUND`), naming `rule.<n>.match`.
   Each `path` is the election's dotted path grammar (section 2), not empty and with no
   empty segment, naming `rule.<n>.match.<m>.path`, and `equals` a string, an integer or
@@ -587,7 +589,7 @@ A named query that reads a rule's table selects its `origin` column under the sa
 and admin reading as one that reads an append's table, above.
 
 **The nine tables have one shape in every agent**, on the operator's rulings of
-2026-12-16 that they are ordinary declared tables the harness reads at load
+2026-12-16 that they are ordinary declared tables the coordinator loop reads at load
 (`state-management-spec-15` VB-TABLES): `vocabulary`, `gate_input`, `state_output`,
 `model_output`, `supervisory`, `risky_words`, `tools` and `settings`, the eight
 vocabulary tables, and `routes`. The parse holds each one a file declares to exactly
@@ -623,26 +625,26 @@ that differs:
   `SchemaFile::declares_routes`.
 - **The values in their rows are the laying's checks**, not the parse's
   (`state-management-spec-15` sections 1, 2, 3, 4 and 7). The floor holds those checks
-  as one pure module, so admin at the laying and the harness at load run the same ones
-  and no organ links another. `check_tables` takes the laid schema, the nine tables'
-  rows by table name, the agent's uid and the groups that uid holds, and the occasion,
-  the laying or a load naming the laid loops. It answers the first refusal, judging
-  sections 1 and 2, then the `tools` rows of section 7, which the behaviour checks read,
-  then sections 3 and 4, then `settings`: the table, the row by its place in the table's
-  rows (none for an empty `routes` at load), and the check (`TablesCheck`). A check
-  reaches an operator by its name, `TablesCheck::wire_name`, the variant's in snake
-  case (`route_own_principal`, `spelling`), and a check of one column names it by
-  `TablesCheck::column`: `spelling`, `approval` and `pair_word` theirs, and `origin`
-  its own. `origin` is admin's check beside the nine, of a row a named append's table
-  carries (`weaver-admin-Spec` section 4), which the floor names so that one list
-  holds every check an operator meets.
+  as one pure module, so admin at the laying and the coordinator loop at load run the
+  same ones and no organ links another. `check_tables` takes the laid schema, the nine
+  tables' rows by table name, the agent's uid and the groups that uid holds, and the
+  occasion, the laying or a load naming the laid loops. It answers the first refusal,
+  judging sections 1 and 2, then the `tools` rows of section 7, which the behaviour
+  checks read, then sections 3 and 4, then `settings`: the table, the row by its place
+  in the table's rows (none for an empty `routes` at load), and the check
+  (`TablesCheck`). A check reaches an operator by its name, `TablesCheck::wire_name`,
+  the variant's in snake case (`route_own_principal`, `spelling`), and a check of one
+  column names it by `TablesCheck::column`: `spelling`, `approval` and `pair_word`
+  theirs, and `origin` its own. `origin` is admin's check beside the nine, of a row a
+  named append's table carries (`weaver-admin-Spec` section 4), which the floor names so
+  that one list holds every check an operator meets.
   `GROUP_ROUTES_BOUND`, 16, is the floor's, which the routes check counts `group` rows
   against and the gate's line bound is derived from (`GroupRoutes`, naming the
   seventeenth `group` row). **The
   `tools` digest is the caller's**, on the planning seat's acceptance of 2026-12-16: the
   caller hands its SHA-256 of a script's bytes, as lowercase hexadecimal, and the floor
   compares it with the row's `sha256`, so the floor's dependency set stays the four
-  crates of section 1. Admin and the harness link `sha2` already.
+  crates of section 1. Admin and the coordinator loop link `sha2` already.
 - **An approval's two values have one form** in `routes`, `supervisory` and `tools`
   alike, on the planning seat's acceptance of 2026-12-16: `approved_at` is RFC 3339 in
   UTC with `Z` and whole seconds, `YYYY-MM-DDTHH:MM:SSZ`, exactly 20 bytes and a real

@@ -6,40 +6,35 @@
 
 use std::path::{Path, PathBuf};
 
-/// The tree's place beneath shell-con's prefix, and the interpreter in it
-/// (section 3). The prefix is read from shell-con's own binary, never from
-/// the key.
-pub const TREE: &str = "lib/weaver-shell-con-python";
-pub const INTERPRETER: &str = "lib/weaver-shell-con-python/bin/python3.10";
+use crate::config;
+use crate::fit::{ANSWER_LEAST, ANSWER_MOST};
+use crate::write::WRITE_FILE;
+
 /// The binary's place beneath the prefix: `/proc/self/exe` must end so.
 pub const BINARY: &str = "/bin/weaver-shell-con";
 
-/// The eight bounded flags, each with its range, both ends inclusive
-/// (`weaver-types-Spec` section 2's ranges).
-pub const BOUNDS: [(&str, u64, u64); 8] = [
-    ("--code-bytes", 1_024, 4_194_304),
-    ("--file-bytes", 1_024, 12_582_912),
+/// shell-con's own three bounded flags, each with its range, both ends
+/// inclusive (`weaver-types-Spec` section 2's ranges). A config's limits are
+/// its own ([`config::LIMITS`], [`config::BASH_LIMITS`]).
+pub const BOUNDS: [(&str, u64, u64); 3] = [
     ("--clock-max-seconds", 1, 3_600),
-    ("--address-space-bytes", 268_435_456, 68_719_476_736),
-    ("--processes", 16, 4_096),
-    ("--open-files", 64, 65_536),
-    ("--file-size-bytes", 1_048_576, 17_179_869_184),
-    ("--capture-bytes", 65_536, 16_777_216),
+    ("--answer-bytes", ANSWER_LEAST, ANSWER_MOST),
+    ("--store-bytes", 64 << 20, 1 << 40),
 ];
 
 /// The vector as parsed.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Vector {
-    pub code_bytes: u64,
-    pub file_bytes: u64,
     pub clock_max_seconds: u64,
-    pub address_space_bytes: u64,
-    pub processes: u64,
-    pub open_files: u64,
-    pub file_size_bytes: u64,
-    pub capture_bytes: u64,
-    /// The pinned interpreter's file, the fixed path under the prefix.
-    pub interpreter: PathBuf,
+    /// The declaration's `tool-answer-bytes`, which every answer fits.
+    pub answer_bytes: u64,
+    /// The most the store may hold.
+    pub store_bytes: u64,
+    /// The values of the config of each tool that runs a program, of those
+    /// the vector's tools elect.
+    pub programs: Vec<config::Values>,
+    /// Whether the vector's tools hold `write_file`.
+    pub writes: bool,
     /// shell-con's prefix, read from its own binary.
     pub prefix: PathBuf,
     /// The uid shell-con admits, the agent's.
@@ -47,18 +42,21 @@ pub struct Vector {
 }
 
 impl Vector {
-    /// **Parse the vector** (section 2): each flag exactly once as `--flag
-    /// value`, each value decimal ASCII with no sign, no leading zero and no
-    /// space, within its range; `--interpreter` exactly the fixed path under
-    /// `exe`'s prefix (section 3); `--agent-uid` neither 0 nor `own_uid`. A
-    /// missing, repeated or unknown flag, a stray argument or a value out of
-    /// its grammar or range is a fault, and the fault names which.
+    /// **Parse the vector** (section 2): each flag at most once as `--flag
+    /// value`, each number decimal ASCII with no sign, no leading zero and no
+    /// space, within its range; `--tools` the shell-con tools `tool-set`
+    /// elects, comma-separated, each once; each config's options all where
+    /// its tool is among them and none where it is not; `--agent-uid` neither 0
+    /// nor `own_uid`. A missing, repeated or unknown flag, a stray argument or
+    /// a value out of its grammar or range is a fault, and the fault names
+    /// which.
     pub fn parse(args: &[String], exe: &Path, own_uid: u32) -> Result<Vector, String> {
         let mut seen: Vec<(&str, &str)> = Vec::new();
         let mut rest = args.iter();
         while let Some(flag) = rest.next() {
             let known = BOUNDS.iter().any(|(name, ..)| name == flag)
-                || flag == "--interpreter"
+                || config::is_flag(flag)
+                || flag == "--tools"
                 || flag == "--agent-uid";
             if !known {
                 return Err(format!("an unknown flag or a stray argument: {flag:?}"));
@@ -71,13 +69,13 @@ impl Vector {
             };
             seen.push((flag.as_str(), value.as_str()));
         }
-        let get = |flag: &str| -> Result<&str, String> {
+        let given = |flag: &str| {
             seen.iter()
                 .find(|(name, _)| *name == flag)
                 .map(|(_, value)| *value)
-                .ok_or_else(|| format!("{flag} is missing"))
         };
-        let mut bounded = [0u64; 8];
+        let get = |flag: &str| given(flag).ok_or_else(|| format!("{flag} is missing"));
+        let mut bounded = [0u64; 3];
         for (slot, (flag, low, high)) in bounded.iter_mut().zip(BOUNDS) {
             let value = decimal(get(flag)?).ok_or_else(|| format!("{flag} is not decimal"))?;
             if !(low..=high).contains(&value) {
@@ -85,16 +83,14 @@ impl Vector {
             }
             *slot = value;
         }
-        let prefix = prefix_of(exe)?;
-        let interpreter = PathBuf::from(get("--interpreter")?);
-        let fixed = prefix.join(INTERPRETER);
-        if interpreter != fixed {
-            return Err(format!(
-                "--interpreter {} is not {}",
-                interpreter.display(),
-                fixed.display()
-            ));
+        let tools: Vec<&str> = get("--tools")?.split(',').collect();
+        for (at, tool) in tools.iter().enumerate() {
+            if !(config::is_tool(tool) || *tool == WRITE_FILE) || tools[..at].contains(tool) {
+                return Err(format!("--tools names {tool:?}, unknown or twice"));
+            }
         }
+        let prefix = prefix_of(exe)?;
+        let programs = config::Values::parse(given, &tools, &prefix, decimal)?;
         let agent_uid = decimal(get("--agent-uid")?)
             .and_then(|uid| u32::try_from(uid).ok())
             .ok_or_else(|| "--agent-uid is not a decimal uid".to_string())?;
@@ -103,46 +99,21 @@ impl Vector {
                 "--agent-uid {agent_uid} is root or shell-con's own"
             ));
         }
-        let [
-            code_bytes,
-            file_bytes,
-            clock_max_seconds,
-            address_space_bytes,
-            processes,
-            open_files,
-            file_size_bytes,
-            capture_bytes,
-        ] = bounded;
+        let [clock_max_seconds, answer_bytes, store_bytes] = bounded;
         Ok(Vector {
-            code_bytes,
-            file_bytes,
             clock_max_seconds,
-            address_space_bytes,
-            processes,
-            open_files,
-            file_size_bytes,
-            capture_bytes,
-            interpreter,
+            answer_bytes,
+            store_bytes,
+            programs,
+            writes: tools.contains(&WRITE_FILE),
             prefix,
             agent_uid,
         })
     }
 
-    /// **The request line's bound**, derived, never passed (contract section
-    /// 4): six times the code bound or four thirds of the file bound,
-    /// whichever is larger, and 64 KiB, the newline excluded.
-    pub fn request_bound(&self) -> u64 {
-        (self.code_bytes * 6).max(self.file_bytes.div_ceil(3) * 4) + 65_536
-    }
-
     /// The clock's maximum in milliseconds, `timeout_ms`'s largest value.
     pub fn clock_max_ms(&self) -> u64 {
         self.clock_max_seconds * 1_000
-    }
-
-    /// The interpreter's tree, `<prefix>/lib/weaver-shell-con-python`.
-    pub fn tree(&self) -> PathBuf {
-        self.prefix.join(TREE)
     }
 }
 

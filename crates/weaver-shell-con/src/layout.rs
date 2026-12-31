@@ -14,6 +14,9 @@ pub struct Layout {
     pub work: PathBuf,
     /// The socket's folder, `/run/serve`.
     pub serve: PathBuf,
+    /// The folder of command names, `/run/bin`, opened only where the shell
+    /// is elected.
+    pub names: PathBuf,
     /// The private `/tmp` and `/dev/shm`.
     pub tmp: PathBuf,
     pub shm: PathBuf,
@@ -23,8 +26,11 @@ pub struct Layout {
     pub status: PathBuf,
     /// `/proc/self/cgroup`, read for shell-con's own cgroup (step 5).
     pub own_cgroup: PathBuf,
-    /// `/proc/self/oom_score_adj`, written `1000` (step 6).
+    /// `/proc/self/oom_score_adj`, held open and written (step 6).
     pub oom_score_adj: PathBuf,
+    /// `/proc/self/attr/current`, read for the SELinux domain a program's own
+    /// is built from.
+    pub own_domain: PathBuf,
     /// The cgroup filesystem's root, `/sys/fs/cgroup`.
     pub cgroup_root: PathBuf,
     /// The uid every entry of the tree, its manifest and its closure is
@@ -47,6 +53,7 @@ impl Layout {
         Layout {
             work: PathBuf::from("/run/work"),
             serve: PathBuf::from("/run/serve"),
+            names: PathBuf::from("/run/bin"),
             tmp: PathBuf::from("/tmp"),
             shm: PathBuf::from("/dev/shm"),
             null: PathBuf::from("/dev/null"),
@@ -54,6 +61,7 @@ impl Layout {
             status: PathBuf::from("/proc/self/status"),
             own_cgroup: PathBuf::from("/proc/self/cgroup"),
             oom_score_adj: PathBuf::from("/proc/self/oom_score_adj"),
+            own_domain: PathBuf::from("/proc/self/attr/current"),
             cgroup_root: PathBuf::from("/sys/fs/cgroup"),
             owner: 0,
             #[cfg(test)]

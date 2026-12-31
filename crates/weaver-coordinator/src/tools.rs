@@ -234,6 +234,9 @@ pub(crate) fn outcome_content(outcome: &ToolOutcome, clock: ClockOf) -> String {
                 weaver_types::KillCause::Fault => {
                     "the gate failed with the command open, and its outcome is unknown"
                 }
+                weaver_types::KillCause::Memory => {
+                    "the command ran out of memory and was killed; use less memory"
+                }
             };
             match partial {
                 Some(partial) => {

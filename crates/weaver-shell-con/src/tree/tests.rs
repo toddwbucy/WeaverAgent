@@ -103,7 +103,7 @@ fn a_tree_out_of_its_shape_refuses() {
     assert!(refused.contains("owned by uid"), "{refused}");
 
     let lib = prefix.path().join("lib");
-    let tree = prefix.path().join(crate::vector::TREE);
+    let tree = prefix.path().join(crate::config::TREE);
     std::fs::set_permissions(&tree, std::fs::Permissions::from_mode(0o775)).unwrap();
     assert!(
         judge_tree(prefix.path(), own())
@@ -164,4 +164,56 @@ fn a_tree_out_of_its_shape_refuses() {
             .unwrap()
             .contains("mode 0664")
     );
+}
+
+/// **Each of the shell's files is judged as the interpreter is**: no link at
+/// its last component, a regular file, its owner's, not writable by group or
+/// others, and executable; and its SHA-256 is that of what it holds.
+///
+/// Perturbations: drop any one judgment and its case opens; follow the link;
+/// hash anything else.
+#[test]
+fn a_static_programs_file_is_judged_on_each_fact() {
+    use std::os::unix::fs::PermissionsExt;
+    let folder = crate::scratch::Folder::new("static");
+    let path = folder.0.join("bash");
+    let own = nix::unistd::getuid().as_raw();
+    let mode = |mode| {
+        std::fs::set_permissions(&path, std::fs::Permissions::from_mode(mode)).unwrap();
+    };
+    let fault = |path: &std::path::Path, owner| judge_file(path, owner).expect_err("refused");
+    assert!(fault(&path, own).contains("does not open: ENOENT"));
+    std::fs::write(&path, b"abc").unwrap();
+    for good in [0o755, 0o555, 0o511 | 0o044] {
+        mode(good);
+        let (_, sha256) = judge_file(&path, own).unwrap();
+        assert_eq!(
+            sha256, "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad",
+            "{good:o}"
+        );
+    }
+    mode(0o755);
+    let other = fault(&path, own + 1);
+    assert!(other.contains("is owned by uid"), "{other}");
+    for writable in [0o775, 0o757] {
+        mode(writable);
+        let why = fault(&path, own);
+        assert!(why.contains("group- or other-writable"), "{why}");
+    }
+    for closed in [0o644, 0o744, 0o754] {
+        mode(closed);
+        let why = fault(&path, own);
+        assert!(why.contains("not executable by every account"), "{why}");
+    }
+    mode(0o755);
+    let link = folder.0.join("link");
+    std::os::unix::fs::symlink(&path, &link).unwrap();
+    let why = fault(&link, own);
+    assert!(why.contains("does not open: ELOOP"), "{why}");
+    let sub = folder.0.join("sub");
+    std::fs::create_dir(&sub).unwrap();
+    assert!(fault(&sub, own).contains("is not a regular file"));
+    let fifo = folder.0.join("fifo");
+    nix::unistd::mkfifo(&fifo, nix::sys::stat::Mode::from_bits_truncate(0o755)).unwrap();
+    assert!(fault(&fifo, own).contains("is not a regular file"));
 }

@@ -139,3 +139,19 @@ fn a_standing_temporary_is_a_failed_write_and_is_kept() {
     );
     assert!(!work.0.join("f").exists());
 }
+
+/// Perturbation: take `ENOSPC` out of the pair, and a full folder in memory is
+/// a failed write.
+#[test]
+fn a_full_folder_in_memory_and_a_met_quota_are_folder_full() {
+    for errno in [Errno::ENOSPC, Errno::EDQUOT] {
+        assert!(
+            matches!(
+                Short::of("write", errno),
+                Short::Refused(Refusal::FolderFull, _)
+            ),
+            "{errno}"
+        );
+    }
+    assert!(matches!(Short::of("write", Errno::EIO), Short::Failed(_)));
+}

@@ -158,6 +158,7 @@ fn the_quiesce_answers_every_admitted_request_and_lowers_after_the_writes() {
             socket: path.to_path_buf(),
             shell: None,
             shell_con: None,
+            files: None,
         },
     );
     assert_eq!(
@@ -256,6 +257,7 @@ fn a_client_that_hung_up_does_not_hold_the_lower() {
             socket: path.to_path_buf(),
             shell: None,
             shell_con: None,
+            files: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));
@@ -320,6 +322,7 @@ fn a_request_never_answered_closes_at_the_lower_at_once() {
             socket: path.to_path_buf(),
             shell: None,
             shell_con: None,
+            files: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));
@@ -381,6 +384,7 @@ fn a_lower_from_a_raised_gate_drops_the_request_in_flight() {
             socket: path.to_path_buf(),
             shell: None,
             shell_con: None,
+            files: None,
         },
     );
     assert_eq!(ready.payload, Payload::Answer(LifecycleAnswer::GateReady));

@@ -728,29 +728,34 @@ and its finished name is given only once the write is whole, so a torn write lea
 file under a finished name. **The layout, the name, the check and the digest are the
 save-point act's elections of 2026-10-05**, closing section 6's cell. A save point is
 three parts in one file: a stamp line, a check line, and the engine's image. The stamp
-line is one JSON object carrying exactly eight members, the format's version, the run,
+line is one JSON object carrying exactly nine members, the format's version, the run,
 sequence and turn, the digest of the schema text the image stands under, `schema-file`,
 the sha256 of the laid schema file the image was taken under, the sha256 of no bytes
 where the member stands under no schema, a diagnostic member's and the preload door's
 alike, since an empty schema file declares what no schema stands, which joins the stamp
-at the format's version 2 on the operator's rulings of 2026-12-11, the image's length,
-and `taken`, which carries exactly three, the writing process, that process's own count
-of save points taken, which it never repeats, and the wall clock, a string of decimal
-digits that fit an unsigned 64-bit count of nanoseconds since the epoch, which together
-tell two save points of one position apart whatever the clock does; a stamp line with a
-member absent, extra or of another type is not this format and is refused before any
-digest or name is computed from it, and so is a wall clock past what a clock can be, the
-rule every reader of this format holds alike. **The run and the schema are bounded**, on
-the operator's ruling of 2026-10-08 on #1: the run is at most 128 bytes, each printable
-ASCII, and the schema digest and `schema-file` are each exactly 64 lowercase hex, so no
-reader holds a string of the stamp the size of the file, and a stamp outside either is
-refused as one of another type is; the workspace's save-point corpus carries a case of
-each. The check line names sha256 over the stamp line, its newline and the image, so a
-stamp altered, an image flipped or a file torn short all read as corrupt. The digest is
-sha256 over the whole file and the name is the digest with the suffix `.save-point`, so
-two save points with different bytes never share a name and two `snapshot` asks on
-unchanged holdings, differing in `taken`, give two files by construction; **the
-published name admin gives it is computable from the same bytes**,
+at the format's version 2 on the operator's rulings of 2026-12-11, `files`, which joins
+at version 3, the image's length, and `taken`, which carries exactly three, the writing
+process, that process's own count of save points taken, which it never repeats, and the
+wall clock, a string of decimal digits that fit an unsigned 64-bit count of nanoseconds
+since the epoch, which together tell two save points of one position apart whatever the
+clock does; a stamp line with a member absent, extra or of another type is not this
+format and is refused before any digest or name is computed from it, and so is a wall
+clock past what a clock can be, the rule every reader of this format holds alike. **The
+run and the schema are bounded**, on the operator's ruling of 2026-10-08 on #1: the run
+is at most 128 bytes, each printable ASCII, and the schema digest and `schema-file` are
+each exactly 64 lowercase hex, so no reader holds a string of the stamp the size of the
+file, and a stamp outside either is refused as one of another type is; the workspace's
+save-point corpus carries a case of each. **`files` names the agent's files that go with
+the state**: it is the SHA-256 of a list of them, whose format is
+`weaver-shell-con-Spec` section 11, as 64 lowercase hex, or `null`, and it is what the
+`snapshot` ask named. The member writes version 3 alone. **A save point of version 2 is
+still read**: it carries the other eight members exactly, names no files, and keeps the
+digest of its bytes. The check line names sha256 over the stamp line, its newline and
+the image, so a stamp altered, an image flipped or a file torn short all read as
+corrupt. The digest is sha256 over the whole file and the name is the digest with the
+suffix `.save-point`, so two save points with different bytes never share a name and two
+`snapshot` asks on unchanged holdings, differing in `taken`, give two files by
+construction; **the published name admin gives it is computable from the same bytes**,
 `<YYYYMMDDTHHMMSSZ>-<digest>.save-point`, the stamp's `taken.wall_ns` rendered in UTC to
 the second before the digest, per `weaver-admin-Spec` section 6 on the operator's ruling
 of 2026-10-06 on #1, so either name is checked against the file and never trusted. **A
@@ -987,6 +992,10 @@ not landed, so the model is never handed half a turn. The half turn stays on the
 crash lands no half turn either. What the operator's rules and the appends answered in
 the ended run is on its record, so none of it is held for the new one.
 
+**An agent that elects a tool of shell-con's, or whose save point names a list of files,
+has no changes landed**, at any load: admin asks for none, since its files go back to
+the save point and its state goes with them (`weaver-admin-Spec` section 4).
+
 **A turn answered within some milliseconds of the crash can be lost, and it is lost
 whole**, since no answer waits for the drive. Measured on 2026-12-29 on a virtual
 machine's virtual disk, every process of the agent killed at once: 10 ms after the answer
@@ -1072,8 +1081,8 @@ The instruments are the tests of `changes.rs`, `changes/keeping.rs` and
 `tests/changes.rs` in this crate, each perturbation named beside its test. The contents
 of the agent's files are a later act's.
 
-**Specified, not yet built:** for an agent with tools that write files, state and files
-go back together (`weaver-shell-con-amendment` SHC-5 and SHC-10).
+**Specified, not yet built:** the files of an agent with tools that write files are
+written behind each turn, as its state is (`weaver-shell-con-amendment` SHC-10).
 
 ### 3.2 An earlier run's lines, from the coordinator
 

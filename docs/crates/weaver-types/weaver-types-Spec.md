@@ -622,7 +622,8 @@ seconds above zero, refusing `BadValue` naming `lifecycle.drain-bound` or
 `lifecycle.wind-down-bound` otherwise, an unknown key refusing as every table's does.
 Past a declared bound the coordinator loop turns the leave forced, with no `forced_by`,
 the leave's `cause` staying the graceful caller's. Admin's wait for `Left` follows: with
-both declared it is their sum and 150 seconds, and with either absent it has no
+both declared it is their sum and the leave's bound (section 4, `leave_bound_ms`), and
+with either absent it has no
 deadline, the phase it would cover being unbounded, per `weaver-admin-Spec` section 3's
 bounds. **The bounds cross to the coordinator loop on the enter**: admin alone parses
 the declaration, and the coordinator loop, which times the drain and the wind-down,
@@ -842,21 +843,21 @@ field the gate workflow adds later has somewhere to land.
 
 **`tool-set` elects registered tools, and `sh`, `run_python` and `write_file` are the
 registered names** (#29, the operator's rulings of 2026-10-15;
-`weaver-gate-shell-con-contract` section 2 for the two shell-con tools). The parse refuses a
-name it does not register, and a name elected twice,
-`BadValue` naming the field, so a typo or a tool this build holds none of refuses at
-`validate` rather than offering the model nothing silently. **Absent or empty is no
-tool**: nothing is offered to the model and nothing runs, the default being `[]`.
-Electing `sh` offers the shell of `weaver-gate-Spec` section 8, confined by its
-section 8.1. **The shell has no network and the declaration elects none** (#29): no
-compiled applet reaches the network and ash opens no socket, so a port election would be
-a capability declared and consumed by nothing. A later act may elect TCP together with a
-TCP-capable applet, at the bar `weaver-gate-Spec` section 8.1 names. **`permission-mode` is retired** (#29): the elected tool set and, for the
-shell, its compiled command list (`weaver-gate-Spec` section 8.1) are the permission,
-and a mode that read as a control where the kernel is the control was the thing
-`weaver-coordinator-PRD` section 2 warned against. A declaration still carrying it refuses
-as an unknown field, by the derive below, the operator's ruling of 2026-10-08 on #1
-carrying no old layout forward.
+`weaver-gate-shell-con-contract` section 2 for the two shell-con tools). The parse
+refuses a name it does not register, and a name elected twice, `BadValue` naming the
+field, so a typo or a tool this build holds none of refuses at `validate` rather than
+offering the model nothing silently. **Absent or empty is no tool**: nothing is offered
+to the model and nothing runs, the default being `[]`. Electing `sh` offers the shell of
+`weaver-gate-Spec` section 8, confined by its section 8.1. **The shell has no network
+and the declaration elects none** (#29): no compiled applet reaches the network and ash
+opens no socket, so a port election would be a capability declared and consumed by
+nothing. A later act may elect TCP together with a TCP-capable applet, at the bar
+`weaver-gate-Spec` section 8.1 names. **`permission-mode` is retired** (#29): the
+elected tool set and, for the shell, its compiled command list (`weaver-gate-Spec`
+section 8.1) are the permission, and a mode that read as a control where the kernel is
+the control was the thing `weaver-coordinator-PRD` section 2 warned against. A
+declaration still carrying it refuses as an unknown field, by the derive below, the
+operator's ruling of 2026-10-08 on #1 carrying no old layout forward.
 
 **A changed tool set makes a new agent, as a changed schema does** (section 2.1), on the
 operator's approval of 2026-12-24. The tools are chosen when the agent is made:
@@ -876,9 +877,9 @@ its range 1024 to 61440, both ends inclusive. A value outside the range, or one 
 not an integer, refuses `BadValue` naming the key. **So does the key where `tool-set`
 elects no tool**, since it would bound an answer nothing can give. One constant,
 `TOOL_ANSWER_BYTES`, holds the default and the range, and the parse, the resolution
-admin reads and both grants' parses read it. The gate cuts to the number
-(`weaver-gate-Spec` section 8), and `weaver-coordinator-gate-contract` section 2 states what
-it counts.
+admin reads and both grants' parses read it. The gate cuts the shell's answer to the
+number and shell-con builds its own to it (`weaver-gate-Spec` sections 8 and 8.2), and
+`weaver-coordinator-gate-contract` section 2 states what it counts.
 
 - **The default** is 4,000 to 5,000 tokens at three to four bytes a token, about 7
   percent of a context of 70,000 tokens, so a turn can hold ten full answers beside its
@@ -944,8 +945,8 @@ diagnostic binding with `tool-set` electing `sh` refuses at the parse**, `BadVal
 naming `tool-set`: a diagnostic binding raises no gate, so a shell
 elected there would be a declaration that says nothing true.
 
-**shell-con's grant crosses beside the shell's**, `shell_con: Option<ShellConGrant>` in the
-enter's serving binding and the gate's raise (section 4.2), present exactly where
+**shell-con's grant crosses beside the shell's**, `shell_con: Option<ShellConGrant>` in
+the enter's serving binding and the gate's raise (section 4.2), present exactly where
 `tool-set` elects `run_python` or `write_file` (`weaver-gate-shell-con-contract` section
 9, `weaver-gate-Spec` section 8.2):
 
@@ -954,13 +955,18 @@ pub struct ShellConGrant {
     pub tools: Vec<ToolName>,
     pub socket: PathBuf,
     pub uid: u32,
+    pub python: Option<PythonGrant>,
+    pub clock_max_seconds: u64,
+    pub answer_bytes: u64,
+}
+
+pub struct PythonGrant {
     pub interpreter: PathBuf,
     pub tree_sha256: String,
-    pub capture_bytes: u64,
-    pub clock_max_seconds: u64,
-    pub code_bytes: u64,
-    pub file_bytes: u64,
-    pub answer_bytes: u64,
+    pub address_space_bytes: u64,
+    pub processes: u64,
+    pub open_files: u64,
+    pub file_size_bytes: u64,
 }
 ```
 
@@ -968,69 +974,87 @@ The grant's presence is the operator's election, `tool-set`, and **its `tools` n
 which of the two `tool-set` elects** (the operator's approval of 2026-12-21):
 one or two of `run_python` and `write_file`, each once, so the gate refuses a name the
 grant leaves out by its own knowledge (`weaver-gate-Spec` section 8.2). `grants` and
-`tools_in_shape` are the floor's two readings of it. The other nine members are
+`tools_in_shape` are the floor's two readings of it. The other members are
 facts admin authors at inventory and the start step: shell-con's socket in
 the run directory's `shell-con/` (`weaver-gate-shell-con-contract` section 1), the uid
-of the account `weaver-<agent>-shellcon`, the pinned interpreter's path, `tree_sha256`,
-the lowercase hex sha256 of the interpreter's tree's manifest (`weaver-shell-con-Spec`
-section 3), the capture bound below, from which the gate derives the answer line's
-bound, three more bounds of the table below as the declaration resolves them,
-`clock_max_seconds`, `code_bytes` and `file_bytes`, and `answer_bytes`, the shell's
-grant's number (above), which the gate cuts to and the tools' text states. **The
-coordinator loop clocks the shell-con's calls by `clock_max_seconds`, and the tools'
-text states `code_bytes` and `file_bytes`** (section 2.2, the operator's approval and
-the review of 2026-12-24, `weaver-coordinator-Spec` sections 5 and 6): the coordinator
-loop reads no declaration, and the grant is what it is handed.
-The gate uses none of `clock_max_seconds`, `code_bytes` and `file_bytes`. **Every member
-is required**: the type denies an unknown member and defaults none, so a grant without
-`clock-max-seconds` refuses at the parse, and admin, the worker and the gate change
-together. **Every number of the grant is judged at the parse, wherever the grant is
-read**: each of the four bounds refuses outside its key's range in the table below,
-`clock-max-seconds` outside 1 to 3600, both ends inclusive, `answer-bytes` outside
-`tool-answer-bytes`'s, and `uid` refuses 0, which is root's and never shell-con's
-account's (`weaver-admin-Spec` section 9). The declaration's own check and this one read
-the same ranges, `SHELL_CON_BOUNDS` and `TOOL_ANSWER_BYTES`. A grant that refuses leaves
-its envelope undecodable, as a missing member does, so the enter or the raise carrying
-it is never acted on, and no reader of a parsed grant meets a number no declaration
-could carry. **The gate uses neither `interpreter` nor `tree_sha256`**: they are the
-record's, so a score names the interpreter and the tree it ran on. The gate authors no
-trace event (`weaver-coordinator-gate-contract` section 6), so the coordinator loop,
-which carries the grant to the raise, records it with the raise, and the record names
-the interpreter and the tree every shell-con call of the run ran under. Contract section 9
-places them in the grant. **A diagnostic binding with `tool-set` electing either refuses
-at the parse**, `BadValue` naming `tool-set`, as `sh` does.
+of the account `weaver-<agent>-shellcon`, `python`, `clock_max_seconds` as the
+declaration resolves it, and `answer_bytes`, the shell's grant's number (above), which
+shell-con builds its answers to, the gate judges them by and the tools' text states.
+**`python` is there exactly where `tool-set` elects `run_python`**, absent rather than
+null otherwise, and holds what that config adds: the pinned interpreter's path,
+`tree_sha256`, the lowercase hex sha256 of the interpreter's tree's manifest
+(`weaver-shell-con-Spec` section 3), and the four limits of `[shell-con.python]` as the
+declaration resolves them. **The coordinator loop clocks the shell-con's calls by
+`clock_max_seconds`** (the operator's approval of 2026-12-24, `weaver-coordinator-Spec`
+sections 5 and 6): the coordinator loop reads no declaration, and the grant is what it
+is handed. The gate does not use it. **Every member but `python` is required, and every
+member of `python`**: both types deny an unknown member and default none, so a grant
+without `clock-max-seconds` refuses at the parse, and admin, the worker and the gate
+change together. **Every number of the grant is judged at the parse, wherever the grant
+is read**: `clock-max-seconds` refuses outside 1 to 3600, both ends inclusive,
+`answer-bytes` outside `tool-answer-bytes`'s, and `uid` refuses 0, which is root's and
+never shell-con's account's (`weaver-admin-Spec` section 9). Each of `python`'s four
+limits refuses outside its key's range. The declaration's own check and this one read
+the same ranges, `SHELL_CON_BOUNDS`, `SHELL_CON_PYTHON_BOUNDS` and `TOOL_ANSWER_BYTES`.
+A grant that refuses leaves its envelope undecodable, as a missing member does, so the
+enter or the raise carrying it is never acted on, and no reader of a parsed grant meets
+a number no declaration could carry. **The gate reads nothing of `python`**: its
+interpreter and tree are the record's, so a score names the programs it ran on, and a
+config added later adds nothing to the gate. The gate authors no trace event
+(`weaver-coordinator-gate-contract` section 6), so the coordinator loop, which carries
+the grant to the raise, records it with the raise, and the record names the interpreter
+and the tree every `run_python` call of the run ran under. Contract section 9 places
+them in the grant. **A diagnostic binding with `tool-set` electing either refuses at the
+parse**, `BadValue` naming `tool-set`, as `sh` does.
 
-**shell-con's bounds are the declaration's `[shell-con]` table**
-(`weaver-gate-shell-con-contract` section 4). Each key is optional, its default the
-contract's, and a value outside its range refuses `BadValue` naming the key:
+**shell-con's bounds are the declaration's `[shell-con]` table and, for each config, a
+table of its own** (`weaver-gate-shell-con-contract` sections 4 and 8). Each key is
+optional, its default the contract's, and a value outside its range refuses `BadValue`
+naming the key:
 
-| Key | Default | Range |
+| Key of `[shell-con]` | Default | Range |
 | --- | --- | --- |
-| `code-bytes` | 1048576 (1 MiB) | 1024 to 4194304 |
-| `file-bytes` | 8388608 (8 MiB) | 1024 to 12582912 |
 | `clock-max-seconds` | 240 | 1 to 3600 |
+| `tmp-bytes` | 1073741824 (1 GiB) | 67108864 to 34359738368 |
+| `shm-bytes` | 1073741824 (1 GiB) | 67108864 to 34359738368 |
+| `folder-bytes` | 4294967296 (4 GiB) | 67108864 to 68719476736 |
+| `folder-files` | 100000 | 1000 to 1000000 |
+| `store-bytes` | 17179869184 (16 GiB) | 67108864 to 1099511627776 |
+| `memory-bytes` | 8589934592 (8 GiB) | 1073741824 to 137438953472 |
+
+| Key of `[shell-con.python]` | Default | Range |
+| --- | --- | --- |
 | `address-space-bytes` | 4294967296 (4 GiB) | 268435456 to 68719476736 |
 | `processes` | 1024 | 16 to 4096 |
 | `open-files` | 1024 | 64 to 65536 |
 | `file-size-bytes` | 1073741824 (1 GiB) | 1048576 to 17179869184 |
-| `tmp-bytes` | 1073741824 (1 GiB) | 67108864 to 34359738368 |
-| `shm-bytes` | 1073741824 (1 GiB) | 67108864 to 34359738368 |
-| `folder-bytes` | 4294967296 (4 GiB) | 67108864 to 1099511627776 |
-| `folder-files` | 100000 | 1000 to 10000000 |
-| `capture-bytes` | 1048576 (1 MiB) | 65536 to 16777216 |
 
-The contract's fixed bounds (the containment bound, no core) and its derived bounds
-(the request line, the answer line) are not keys: a key for a fixed bound would be a
-control nothing reads, and a derived one could disagree with what it derives from.
-**A `[shell-con]` table where `tool-set` elects neither tool refuses**, `BadValue` naming
+**`store-bytes` is at least `folder-bytes`**, each as resolved: a declaration whose
+store is smaller than its folder refuses `BadValue` naming `shell-con.store-bytes`.
+**`memory-bytes` is at least `folder-bytes`, `tmp-bytes`, `shm-bytes` and 1 GiB
+together**, each as resolved, since the pages of the three count against it and stay
+counted after a program has ended: a smaller one refuses `BadValue` naming
+`shell-con.memory-bytes`. So the low end of its range parses at no value of the other
+three.
+
+A value of the second table refuses naming `shell-con.python.<key>`. **Each of its four
+keys in `[shell-con]` refuses as an unknown field**, `UnknownField` naming
+`shell-con.<key>`, in a text that says it stands in `[shell-con.python]` now. **A
+`[shell-con.python]` table where `tool-set` does not elect `run_python` refuses**,
+`BadValue` naming `shell-con.python`.
+
+The contract's fixed bounds (the containment bound, no core, the request line) and its
+derived bound (the answer line) are not keys: a key for a fixed bound would be a control
+nothing reads, and a derived one could disagree with what it derives from. **A
+`[shell-con]` table where `tool-set` elects neither tool refuses**, `BadValue` naming
 `shell-con`, a bound declared for a tool nothing offers being a declaration that says
 nothing true. A key the table does not name refuses as an unknown field, by the derive
-below. A `[runner]` table, shell-con's under its earlier name, refuses
-`UnknownField` naming `runner`, in a text that says `[shell-con]`.
+below. A `[runner]` table, shell-con's under its earlier name, refuses `UnknownField`
+naming `runner`, in a text that says `[shell-con]`.
 
-**Specified, not yet built:** `[shell-con]` gets a table for each of
-its programs, and `bash` joins the registered names while `sh` leaves them
-(`weaver-shell-con-amendment` SHC-1, SHC-3 and SHC-8).
+**Specified, not yet built:** `bash` joins the registered names while `sh` leaves them,
+with a `[shell-con.bash]` table of its own (`weaver-shell-con-amendment` SHC-1 and
+SHC-8).
 
 **`SpuInstruction` and `GateInstruction` are defined here and are the same types the
 wire carries, and the feature gate never reaches them.** The `config` feature gates the
@@ -1615,11 +1639,12 @@ state member runs every rule as it lands each line, so the loop never runs one
 (`weaver-state-Spec` section 4). It is no free SQL: the member builds the one `INSERT`
 from the copies, as it does an append's. The parse judges, each refusal `BadValue`:
 
-- `kind` is one of `TRACE_KINDS` and none of `save_point`, `admin.act`, `state.write`,
-  `state.append`, `state.change`, `state.remove`, `state.clear` and `state.filtered`,
+- `kind` is one of `TRACE_KINDS` and none of `save_point`, `admin.act`, `tool.files`,
+  `state.write`, `state.append`, `state.change`, `state.remove`, `state.clear` and
+  `state.filtered`,
   naming `rule.<n>.kind`
   (`state-management-spec-16` TF-RULE and TF-WRITE). **`TRACE_KINDS` is the trace's
-  vocabulary as the floor holds it**, the forty-one spellings of `weaver-trace-Spec`
+  vocabulary as the floor holds it**, the forty-two spellings of `weaver-trace-Spec`
   section 3: `load`, `unload`, `session.closed`, `turn.started`, `turn.closed`,
   `flush`, `elision`, `refusal`, `message.system`, `message.user`,
   `message.assistant`, `message.tool_result`, `tool.call.started`,
@@ -1628,10 +1653,11 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `recall`, `message.restored`, `score`, `save_point`, `model.unrecovered_call`,
   `loop.ask`, `state.write`, `admin.act`, `turn.path`, `match`, `state.clear`,
   `state.append`, `conversation.set`, `state.filtered`, `state.change`,
-  `state.remove`, `reply.ended`, `replay.fed` and `replay.changed`. Weaver Web checks a
-  rule against this list before it lays one. The floor links no trace crate, so a test in
-  `weaver-coordinator`, which links both, pins the list to the trace's kinds, and the
-  coordinator loop judges each rule's kind again at the enter (`weaver-coordinator-Spec`
+  `state.remove`, `reply.ended`, `replay.fed`, `replay.changed` and
+  `tool.files`. Weaver Web checks a rule against this list before it lays one. The floor
+  links no trace crate, so a test in `weaver-coordinator`, which links both, pins the
+  list to the trace's kinds, and the coordinator loop judges each rule's kind again at
+  the enter (`weaver-coordinator-Spec`
   section 6.1).
 - `match` holds at most 8 conditions (`RULE_MATCH_BOUND`), naming `rule.<n>.match`.
   Each `path` is the election's dotted path grammar (section 2), not empty and with no
@@ -1908,19 +1934,18 @@ not be elected:
 - **`write_file`** takes `path` and `content`. It describes one UTF-8 text file written
   whole in the working folder, where the agent's Python programs start; the relative
   path's grammar, with shell-con's three limits on it, 1 to 16 names, each of 1 to 255
-  bytes, and 1024 bytes in all (`weaver-gate-shell-con-contract` section 2.2); and the most
-  the content may hold.
+  bytes, and 1024 bytes in all (`weaver-gate-shell-con-contract` section 2.2); and the
+  most the content may hold.
 
 The arguments are `weaver-gate-Spec` section 8.2's: every one a string, every one
-required, no other named. **The most the code or the content may hold is the smaller of
-two numbers** (the review of 2026-12-24): the declared bound shell-con's grant carries,
-`code_bytes` or `file_bytes`, past which shell-con refuses; and 60,000 bytes, which one
-message carries beside its envelope and the longest path when the text needs no
-escaping. Escaped text costs more, so both schemas also state that the whole call must
-fit one message of 65,536 bytes (`weaver-coordinator-Spec` section 6), and what a tab, a
-line end, a double quote and a backslash cost there. **A schema is rendered from the
-grants and the turn's tool time alone**, so the same ones render the same bytes, in
-every crate that links this one, admin built alone included.
+required, no other named. **The most the code or the content may hold is 60,000 bytes**
+(the review of 2026-12-24), which one message carries beside its envelope and the
+longest path when the text needs no escaping. Escaped text costs more, so both schemas
+also state that the whole call must fit one message of 65,536 bytes
+(`weaver-coordinator-Spec` section 6), and what a tab, a line end, a double quote and a
+backslash cost there. **A schema is rendered from the grants and the turn's tool time
+alone**, so the same ones render the same bytes, in every crate that links this one,
+admin built alone included.
 
 **`text()` answers the bytes to seat**: the schemas joined by one line feed, with no
 line feed after the last, and none where no tool is granted. So it holds one line for
@@ -2186,6 +2211,20 @@ pub enum Payload {
     ToolAnswer(ToolOutcome),
     ToolCancel,
     ToolInterrupt,
+    FilesSave,
+    FilesSaved(FilesOutcome),
+}
+
+pub enum FilesOutcome {
+    Saved { list: String, files: u64, bytes: u64, skipped: u64 },
+    Failed { word: FilesWord, detail: String },
+}
+
+pub enum FilesWord {
+    StoreFull,
+    StoreFailed,
+    TimeOut,
+    ShellConLost,
 }
 
 pub enum RefusingOrgan {
@@ -2193,6 +2232,17 @@ pub enum RefusingOrgan {
     Gate,
 }
 ```
+
+**The agent's files cross in four places** (`weaver-shell-con-Spec` section 12.1).
+`Raise` carries `files`, the SHA-256 of the list to lay, and omits the member where
+there is none, so a raise without it is byte for byte what it was. `FilesSave` is the
+coordinator loop's ask of the gate, `{"kind":"files_save"}`. `FilesSaved` is its answer,
+`{"kind":"files_saved","body":{...}}`, the body tagged `outcome`, `saved` or `failed`,
+with the words in `snake_case`. `SavePointLeg::Files` names the leg and the word,
+`{"files":{"word":"store_full"}}`, the four other legs unchanged. **`FILES_BOUND_MS`,
+120,000, bounds a lay and a save**, and `leave_bound_ms(files)` is the leave's bound,
+150,000 milliseconds and `FILES_BOUND_MS` more where `files`, the run being granted
+shell-con: one function that the coordinator loop and admin both call.
 
 **`Position` is three, per `weaver-organ-channel` section 1**, which defines a
 message's position in its exchange as open or continue or close. A two-variant
@@ -2365,7 +2415,9 @@ pub enum KillCause {
     Clock,
     Cancel,
     Unload,
+    FlowFailure,
     Fault,
+    Memory,
 }
 ```
 
@@ -2402,7 +2454,10 @@ which the coordinator loop closes in its own word, its outcome indeterminate and
 re-run automatically, the shell possibly still running or done, unlike an unload's
 interrupted call, which is re-runnable (`weaver-admin-Spec` section 3, the organ-death
 table; `weaver-coordinator-gate-contract` section 5). A new variant an older record
-cannot hold, it needs no optional-at-read rule.
+cannot hold, it needs no optional-at-read rule. **`Memory` joined them with
+shell-con's limit on memory**, `by: memory`: a process of the program was killed for
+passing it. shell-con's answer alone says it, and no cancel or interrupt names it
+(`weaver-gate-shell-con-contract` section 3).
 
 **The two definitions are owed to the charter and no act has carried them.**
 `weaver-types-PRD` section 2.3 admits a wire definition when a contract draws
@@ -2433,6 +2488,7 @@ pub enum LifecycleDirective {
         socket: PathBuf,
         shell: Option<ShellGrant>,
         shell_con: Option<ShellConGrant>,
+        files: Option<String>,
     },
     Quiesce,
     Lower,
@@ -2534,6 +2590,7 @@ pub struct SavePointReport {
     pub turn: u64,
     pub event_run: RunId,
     pub position: u64,
+    pub files: Option<String>,
     pub prompt: HeldPrompt,
     pub entries: Option<SeedEntries>,
 }
@@ -2557,15 +2614,17 @@ section 3, S1 x `Leave`; Codex on #109, round 28), and always comes with `forced
 the coordinator loop takes no save point and runs no wind-down for it in any position,
 `Entered` included, so a rollback is told by the directive, never by the coordinator
 loop's position. Like `forced`, it is required on the wire with no default, a `Leave`
-without it refusing at the parse.
-`SavePointReport` is what the coordinator loop reports of a finished save point, its
-digest, the finished name the member gave it, the position it covers (`run`, `sequence`,
-`turn`) and the trace position of the `save_point` event, its own run and sequence
-(`event_run`, `position`), so admin's manifest records the event's position without
-reading the record; `Left` carries none where a forced leave's save point could not be
-taken, the binding is diagnostic, or the leave is a load's rollback, which takes none
-(`weaver-admin-Spec` section 3, S1 x Leave), a forced leave otherwise taking its save
-point as any leave does (the forced unload).
+without it refusing at the parse. `SavePointReport` is what the coordinator loop reports
+of a finished save point, its digest, the finished name the member gave it, the position
+it covers (`run`, `sequence`, `turn`) and the trace position of the `save_point` event,
+its own run and sequence (`event_run`, `position`), so admin's manifest records the
+event's position without reading the record; `Left` carries none where a forced leave's
+save point could not be taken, the binding is diagnostic, or the leave is a load's
+rollback, which takes none (`weaver-admin-Spec` section 3, S1 x Leave), a forced leave
+otherwise taking its save point as any leave does (the forced unload). `files` is the
+SHA-256 of the list of the agent's files that the save point names, its format in
+`weaver-shell-con-Spec` section 11, and the member is absent where it names none. Admin
+writes its manifest's from the file it reads and never from the report.
 
 **The lifecycle act (2026-10-09) adds six cases and three members**, `Left.forced`, `Left.no_state` and `Leave.rollback`, on the lifecycle
 state table approved by the operator on 2026-10-09, recorded on #1, which
@@ -3078,6 +3137,7 @@ pub enum SavePointLeg {
     Finished,
     MemberDead,
     Published,
+    Files { word: FilesWord },
 }
 
 pub struct EnterPayload {

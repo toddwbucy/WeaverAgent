@@ -32,6 +32,15 @@ impl Folder {
     }
 }
 
+impl Folder {
+    /// The descriptor of a folder another value removes.
+    pub(crate) fn fd_and_forget(self) -> OwnedFd {
+        let fd = self.fd();
+        std::mem::forget(self);
+        fd
+    }
+}
+
 impl Drop for Folder {
     fn drop(&mut self) {
         // A test that failed part way may leave a folder it closed.
@@ -123,7 +132,7 @@ impl Prefix {
     pub(crate) fn with_mode(mode: u32) -> Prefix {
         use std::os::unix::fs::PermissionsExt;
         let folder = Folder::new("prefix");
-        let tree = folder.0.join(crate::vector::TREE);
+        let tree = folder.0.join(crate::config::TREE);
         std::fs::create_dir_all(tree.join("bin")).unwrap();
         std::fs::create_dir_all(folder.0.join("bin")).unwrap();
         let interpreter = tree.join("bin/python3.10");
@@ -159,7 +168,15 @@ impl Prefix {
     }
 
     pub(crate) fn interpreter(&self) -> PathBuf {
-        self.folder.0.join(crate::vector::INTERPRETER)
+        self.folder.0.join(crate::config::INTERPRETER)
+    }
+
+    pub(crate) fn bash(&self) -> PathBuf {
+        self.folder.0.join(crate::config::BASH)
+    }
+
+    pub(crate) fn busybox(&self) -> PathBuf {
+        self.folder.0.join(crate::config::BUSYBOX)
     }
 
     pub(crate) fn exe(&self) -> PathBuf {
@@ -184,6 +201,64 @@ pub(crate) fn closure_text() -> String {
     text
 }
 
+/// A program with `bash`'s config over no file, as [`python_program`].
+pub(crate) fn bash_program() -> crate::start::Program {
+    let null = || OwnedFd::from(std::fs::File::open("/dev/null").unwrap());
+    let limits = python_program().config.limits;
+    let path = PathBuf::from("/opt/weaver").join(crate::config::BASH);
+    let file = || (null(), "0".repeat(64));
+    let layout = crate::layout::Layout::fixed();
+    crate::start::Program {
+        config: crate::config::bash(&path, limits, file(), file(), &layout),
+        domain: null(),
+        selinux: None,
+    }
+}
+
+/// **A static program that stands in for bash and for busybox**, built at
+/// `path` from the suite's own source. Built by the compiler there, so this
+/// process never holds it open for writing.
+fn stand_in(path: &std::path::Path) {
+    let source = concat!(env!("CARGO_MANIFEST_DIR"), "/src/scratch/stand_in.c");
+    let built = std::process::Command::new("gcc")
+        .args(["-static", "-O1", "-Wall", "-Werror", "-o"])
+        .arg(path)
+        .arg(source)
+        .output()
+        .expect("the shell's instruments build their stand-in with gcc");
+    assert!(
+        built.status.success(),
+        "the stand-in needs gcc and a static C library: {}",
+        String::from_utf8_lossy(&built.stderr)
+    );
+}
+
+/// A program with `run_python`'s config over no tree, for the judgments that
+/// open nothing: every descriptor is `/dev/null`'s.
+pub(crate) fn python_program() -> crate::start::Program {
+    let null = || OwnedFd::from(std::fs::File::open("/dev/null").unwrap());
+    let limits = crate::config::Limits {
+        address_space_bytes: 4_294_967_296,
+        processes: 1_024,
+        open_files: 1_024,
+        file_size_bytes: 1_073_741_824,
+    };
+    let tree = crate::tree::Tree {
+        manifest_sha256: "0".repeat(64),
+        root: null(),
+        interpreter: null(),
+        loader: null(),
+        libraries: vec![null()],
+    };
+    let interpreter = PathBuf::from("/opt/weaver").join(crate::config::INTERPRETER);
+    let layout = crate::layout::Layout::fixed();
+    crate::start::Program {
+        config: crate::config::run_python(&interpreter, limits, tree, &layout),
+        domain: null(),
+        selinux: None,
+    }
+}
+
 // ------------------------------------------------------------ a scratch cgroup
 
 /// **A scratch `shell-con/` with `serve/` and `request/`**, beneath the
@@ -199,10 +274,18 @@ pub(crate) struct ScratchCgroup {
 pub(crate) const DELEGATED: &str = "shell-con's instruments need a delegated scope this account owns: run them as \
      `systemd-run --user --scope -p Delegate=yes cargo test -p weaver-shell-con --locked -- --ignored`";
 
-impl ScratchCgroup {
-    pub(crate) fn new() -> ScratchCgroup {
-        use std::os::unix::fs::MetadataExt;
-        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+/// The leaf of the suite's scope its processes stand in, so the scope can
+/// enable a controller for the scratch cgroups beside it.
+const SUITE_LEAF: &str = "weaver-suite";
+
+/// **The suite's scope with the memory controller enabled for its children**,
+/// as admin enables it on an agent's: the kernel does so only where the scope
+/// holds no process, so every process of the suite's moves into a leaf first,
+/// once. Answers the scope's path as `/proc/self/cgroup` names it.
+fn offering_scope() -> &'static str {
+    use std::os::unix::fs::MetadataExt;
+    static SCOPE: std::sync::OnceLock<String> = std::sync::OnceLock::new();
+    SCOPE.get_or_init(|| {
         let own = std::fs::read_to_string("/proc/self/cgroup")
             .ok()
             .and_then(|text| {
@@ -211,18 +294,56 @@ impl ScratchCgroup {
                     .map(|own| own.trim().trim_end_matches('/').to_string())
             })
             .expect("/proc/self/cgroup names a unified cgroup");
-        let parent = PathBuf::from(format!("/sys/fs/cgroup{own}"));
+        let own = own
+            .strip_suffix(&format!("/{SUITE_LEAF}"))
+            .unwrap_or(&own)
+            .to_string();
+        let scope = PathBuf::from(format!("/sys/fs/cgroup{own}"));
         assert!(
-            std::fs::metadata(&parent)
+            std::fs::metadata(&scope)
                 .is_ok_and(|meta| meta.uid() == nix::unistd::getuid().as_raw())
-                && parent.join("cgroup.procs").exists(),
+                && scope.join("cgroup.procs").exists(),
             "{DELEGATED}; {own} is not one"
         );
+        // A scope a harness made for the suite, as the mapped-root lane does,
+        // is offered no memory until the cgroup above it offers it.
+        if let Some(above) = scope.parent() {
+            let _ = std::fs::write(above.join("cgroup.subtree_control"), "+memory");
+        }
+        let leaf = scope.join(SUITE_LEAF);
+        let _ = std::fs::create_dir(&leaf);
+        let mut enabled = Ok(());
+        // A process forked while the others move is moved on the next pass.
+        for _ in 0..20 {
+            let procs = std::fs::read_to_string(scope.join("cgroup.procs")).unwrap_or_default();
+            for pid in procs.lines() {
+                let _ = std::fs::write(leaf.join("cgroup.procs"), pid);
+            }
+            enabled = std::fs::write(scope.join("cgroup.subtree_control"), "+memory");
+            if enabled.is_ok() {
+                break;
+            }
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        enabled.expect("memory is enabled on the suite's scope");
+        own
+    })
+}
+
+impl ScratchCgroup {
+    pub(crate) fn new() -> ScratchCgroup {
+        static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
+        let own = offering_scope();
+        let parent = PathBuf::from(format!("/sys/fs/cgroup{own}"));
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let name = format!("weaver-shell-con-test-{}-{n}", std::process::id());
         let top = parent.join(&name);
         for leaf in ["", "shell-con", "shell-con/serve", "shell-con/request"] {
             std::fs::create_dir(top.join(leaf)).expect("a scratch cgroup is made");
+        }
+        for enabled in ["", "shell-con"] {
+            std::fs::write(top.join(enabled).join("cgroup.subtree_control"), "+memory")
+                .expect("memory is enabled in the scratch cgroup");
         }
         ScratchCgroup {
             top,
@@ -254,8 +375,8 @@ impl Drop for ScratchCgroup {
 
 // ------------------------------------------------------------ a scratch shell-con
 
-/// **A scratch shell-con's every place** (section 9): four folders for
-/// `/run/work`, `/run/serve`, `/tmp` and `/dev/shm`, a stood-in file for each
+/// **A scratch shell-con's every place** (section 9): five folders for
+/// `/run/work`, the store, `/run/serve`, `/tmp` and `/dev/shm`, a stood-in file for each
 /// `/proc` fact, the scratch prefix, and the scratch cgroup where the test is
 /// an instrument.
 pub(crate) struct Scratch {
@@ -291,9 +412,11 @@ impl Scratch {
     fn laid(cgroup: Option<ScratchCgroup>, prefix: Prefix) -> Scratch {
         let places = Folder::new("places");
         let at = |name: &str| places.0.join(name);
-        for folder in ["work", "serve", "tmp", "shm", "cgroup-root"] {
+        for folder in ["work", "store", "serve", "bin", "tmp", "shm", "cgroup-root"] {
             std::fs::create_dir(at(folder)).unwrap();
         }
+        // Admin lays the lists to keep before shell-con starts.
+        std::fs::write(at("serve").join("keep"), b"").unwrap();
         let zero = "0000000000000000";
         std::fs::write(
             at("status"),
@@ -322,12 +445,14 @@ impl Scratch {
         let layout = crate::layout::Layout {
             work: at("work"),
             serve: at("serve"),
+            names: at("bin"),
             tmp: at("tmp"),
             shm: at("shm"),
             null: PathBuf::from("/dev/null"),
             urandom: PathBuf::from("/dev/urandom"),
             status: at("status"),
             own_cgroup: at("own-cgroup"),
+            own_domain: at("own-domain"),
             oom_score_adj: at("oom_score_adj"),
             cgroup_root: root,
             owner: nix::unistd::getuid().as_raw(),
@@ -337,14 +462,14 @@ impl Scratch {
         let own = nix::unistd::getuid().as_raw().to_string();
         let interpreter = prefix.interpreter().display().to_string();
         let args = [
-            ("--code-bytes", "1048576"),
-            ("--file-bytes", "8388608"),
             ("--clock-max-seconds", "240"),
-            ("--address-space-bytes", "4294967296"),
-            ("--processes", "4096"),
-            ("--open-files", "1024"),
-            ("--file-size-bytes", "1073741824"),
-            ("--capture-bytes", "65536"),
+            ("--answer-bytes", "16384"),
+            ("--store-bytes", "17179869184"),
+            ("--tools", "run_python,write_file"),
+            ("--python-address-space-bytes", "4294967296"),
+            ("--python-processes", "4096"),
+            ("--python-open-files", "1024"),
+            ("--python-file-size-bytes", "1073741824"),
             ("--interpreter", interpreter.as_str()),
             ("--agent-uid", own.as_str()),
         ]
@@ -360,6 +485,26 @@ impl Scratch {
         }
     }
 
+    /// Where the store stands, beside the folder.
+    pub(crate) fn store(&self) -> PathBuf {
+        self.layout.work.with_file_name("store")
+    }
+
+    /// The store as admin hands it over, or `None` where it is not there.
+    pub(crate) fn store_fd(&self) -> Option<OwnedFd> {
+        nix::fcntl::open(
+            &self.store(),
+            OFlag::O_PATH | OFlag::O_CLOEXEC,
+            Mode::empty(),
+        )
+        .ok()
+    }
+
+    /// The lists to keep, as admin lays them.
+    pub(crate) fn keep(&self) -> PathBuf {
+        self.layout.serve.join("keep")
+    }
+
     /// The vector with `flag` set to `value`.
     pub(crate) fn set(&mut self, flag: &str, value: &str) {
         let slot = self
@@ -370,6 +515,57 @@ impl Scratch {
         slot.1 = value.to_string();
     }
 
+    /// **`bash` elected**, `tools` the vector's: the two files the stand-in,
+    /// the folder of names holding `bash` and `sh`, and the vector's six
+    /// options.
+    pub(crate) fn elect_bash(&mut self, tools: &str) {
+        use std::os::unix::fs::PermissionsExt;
+        let (bash, busybox) = (self.prefix.bash(), self.prefix.busybox());
+        std::fs::create_dir_all(bash.parent().unwrap()).unwrap();
+        stand_in(&bash);
+        stand_in(&busybox);
+        for file in [&bash, &busybox] {
+            std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o755)).unwrap();
+        }
+        for name in ["bash", "sh"] {
+            std::os::unix::fs::symlink(&bash, self.layout.names.join(name)).unwrap();
+        }
+        self.set("--tools", tools);
+        let paths = [bash, busybox].map(|path| path.display().to_string());
+        for (flag, value) in [
+            ("--bash", paths[0].as_str()),
+            ("--busybox", paths[1].as_str()),
+            ("--bash-address-space-bytes", "2147483648"),
+            ("--bash-processes", "2048"),
+            ("--bash-open-files", "512"),
+            ("--bash-file-size-bytes", "536870912"),
+        ] {
+            self.args.push((flag.to_string(), value.to_string()));
+        }
+    }
+
+    /// The options of `run_python`'s config gone, and its tree with them.
+    pub(crate) fn drop_python(&mut self) {
+        let python = |flag: &str| {
+            flag == crate::config::PATH_FLAG
+                || crate::config::LIMITS.iter().any(|(name, ..)| *name == flag)
+        };
+        self.args.retain(|(flag, _)| !python(flag));
+        std::fs::remove_dir_all(self.prefix.path().join(crate::config::TREE)).unwrap();
+        for file in ["manifest", "closure"] {
+            let name = format!("lib/weaver-shell-con-python.{file}");
+            std::fs::remove_file(self.prefix.path().join(name)).unwrap();
+        }
+    }
+
+    /// **An agent with `write_file` alone**: each config's options gone from
+    /// the vector, and no tree, manifest or closure beneath the prefix.
+    pub(crate) fn without_python(&mut self) {
+        self.args.retain(|(flag, _)| !crate::config::is_flag(flag));
+        self.set("--tools", "write_file");
+        std::fs::remove_dir_all(self.prefix.path().join("lib")).unwrap();
+    }
+
     pub(crate) fn argv(&self) -> Vec<String> {
         self.args
             .iter()
@@ -377,14 +573,14 @@ impl Scratch {
             .collect()
     }
 
-    /// Steps 1 to 10 alone, on the calling thread: the domain restricts it,
+    /// Steps 1 to 11 alone, on the calling thread: the domain restricts it,
     /// so a caller runs this in a thread of its own.
     pub(crate) fn start_in_thread(&self) -> Result<(), (crate::start::Word, String)> {
         let args = self.argv();
         let exe = self.prefix.exe();
-        let layout = self.layout.clone();
+        let (layout, store) = (self.layout.clone(), self.store_fd());
         std::thread::spawn(move || {
-            crate::start::start(&args, Some(&exe), SHELL_CON_UID, layout).map(|_| ())
+            crate::start::start(&args, Some(&exe), SHELL_CON_UID, layout, store).map(|_| ())
         })
         .join()
         .expect("the start's thread")

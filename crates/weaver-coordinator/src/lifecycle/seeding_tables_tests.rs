@@ -63,6 +63,10 @@ fn install(payload: weaver_types::EnterPayload, form: &str, read_back: ReadBack)
 /// the clear names `routes` alone; where a table crosses as parts (`tools`
 /// and `tools.2`), the parts name their table and the clear names the nine.
 ///
+/// The run has no gate, and its save point names the list of the agent's
+/// files that the restored one named (`weaver-shell-con-Spec` section
+/// 12.2).
+///
 /// Perturbations: author no clear, and the kinds differ; admit the run's
 /// writes under `Admitted`, and the clear is refused after `load`; leave
 /// `held_prompt` empty, and the report's prompt is `null`; judge the keys
@@ -102,6 +106,18 @@ fn a_tables_form_run_restores_clears_writes_and_keeps_the_prompt() {
         .filter(|line| line.starts_with(r#"{"ask":{"restored""#))
         .count();
     assert_eq!(restored, 1, "restored is asked once");
+    let named: Vec<serde_json::Value> = seeded
+        .member
+        .iter()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|line| line["ask"]["snapshot"].is_object())
+        .map(|line| line["ask"]["snapshot"]["files"].clone())
+        .collect();
+    assert_eq!(
+        named,
+        [serde_json::json!("5".repeat(64))],
+        "an install keeps the list"
+    );
     match seeded.left {
         Some(weaver_types::Payload::Answer(weaver_types::LifecycleAnswer::Left {
             save_point: Some(report),

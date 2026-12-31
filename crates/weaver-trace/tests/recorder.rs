@@ -142,6 +142,7 @@ fn elections() -> Payload {
         runner: None,
         shell_con: None,
         changes: None,
+        files: None,
     }))
 }
 
@@ -1525,6 +1526,7 @@ fn the_load_carries_the_tee_election() {
             runner: None,
             shell_con: None,
             changes: None,
+            files: None,
         }))),
     ))
     .unwrap();
@@ -1583,6 +1585,7 @@ fn a_declined_surprisal_election_is_written_down() {
             runner: None,
             shell_con: None,
             changes: None,
+            files: None,
         }))),
     ))
     .unwrap();
@@ -1891,6 +1894,7 @@ fn a_save_point_is_turnless_and_carries_its_own_payload() {
             turn: 1,
             name: "ab.save-point".into(),
             cause: None,
+            files: None,
         }))
     };
     r.submit(event(Kind::SavePoint, None, taken()))
@@ -2094,6 +2098,7 @@ fn the_load_names_its_loop_and_its_member() {
         runner: None,
         shell_con: None,
         changes: None,
+        files: None,
     })
     .expect("renders");
     assert_eq!(rendered["state_member"], serde_json::json!(true));
@@ -2143,6 +2148,7 @@ fn the_load_names_its_loop_and_its_member() {
         runner: None,
         shell_con: None,
         changes: None,
+        files: None,
     })
     .expect("renders");
     assert_eq!(
@@ -2212,6 +2218,7 @@ fn the_load_names_the_shell_con_where_granted() {
         runner: None,
         shell_con,
         changes: None,
+        files: None,
     };
     let granted = serde_json::to_value(elections(Some(weaver_trace::ShellConIdentity {
         interpreter: "/nonexistent/python3".into(),
@@ -2322,6 +2329,7 @@ fn the_load_names_every_laid_loop() {
         runner: None,
         shell_con: None,
         changes: None,
+        files: None,
     })
     .expect("renders");
     let loops = format!(

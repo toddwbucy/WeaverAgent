@@ -1,8 +1,8 @@
-//! **Standard base64 with padding, encode and a strict decode**
-//! (`weaver-shell-con-Spec` section 1), copied from `weaver-types`' private pair
-//! (`src/wire.rs`) and taking no edge to it: shell-con links no `weaver-*`
-//! crate. `write_file`'s `base64` is decoded here, and a captured stream that
-//! is not plain text crosses as `_base64` (contract section 3).
+//! **Standard base64 with padding** (`weaver-shell-con-Spec` section 1),
+//! copied from `weaver-types`' private pair (`src/wire.rs`) and taking no edge
+//! to it: shell-con links no `weaver-*` crate. A captured stream that is not
+//! plain text crosses as `_base64` (contract section 3). The strict decode is
+//! the suite's, which reads what the answers carry.
 
 const ALPHABET: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
 
@@ -30,6 +30,7 @@ pub fn encode(octets: &[u8]) -> String {
     out
 }
 
+#[cfg(test)]
 fn value(byte: u8) -> Option<u32> {
     match byte {
         b'A'..=b'Z' => Some(u32::from(byte - b'A')),
@@ -44,7 +45,8 @@ fn value(byte: u8) -> Option<u32> {
 /// The octets of a strict standard base64 text: whole groups of four, padding
 /// only at the last group's tail, no character outside the alphabet, and no
 /// bit set that no octet fills, so each octet string has one spelling.
-pub fn decode(text: &str) -> Option<Vec<u8>> {
+#[cfg(test)]
+pub(crate) fn decode(text: &str) -> Option<Vec<u8>> {
     let bytes = text.as_bytes();
     if bytes.is_empty() {
         return Some(Vec::new());
@@ -89,12 +91,6 @@ pub fn decode(text: &str) -> Option<Vec<u8>> {
         }
     }
     Some(out)
-}
-
-/// The decoded length of a base64 text of `len` characters at most: the
-/// file bound is judged on it before a byte is decoded.
-pub fn decoded_at_most(len: usize) -> usize {
-    len / 4 * 3
 }
 
 #[cfg(test)]

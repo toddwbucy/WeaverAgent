@@ -75,6 +75,7 @@
 //!         Kind::ReplyEnded => "reply.ended",
 //!         Kind::ReplayFed => "replay.fed",
 //!         Kind::ReplayChanged => "replay.changed",
+//!         Kind::ToolFiles => "tool.files",
 //!     }
 //! }
 //! ```

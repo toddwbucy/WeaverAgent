@@ -20,6 +20,9 @@ pub struct Cgroup {
     /// `request/cgroup.events`, open for reading, its change raising
     /// `POLLPRI`.
     events: std::fs::File,
+    /// `request/memory.events`, open for reading: admin wrote the limits, and
+    /// shell-con reads what they did.
+    memory: std::fs::File,
     /// The three files shell-con's domain grants, opened `O_PATH`.
     pub procs_rule: OwnedFd,
     pub kill_rule: OwnedFd,
@@ -55,11 +58,20 @@ pub fn populated_of(text: &str) -> Option<bool> {
         })
 }
 
+/// `request/memory.events`' `oom_kill` line, the processes killed there for
+/// memory since the cgroup was made, `None` where it does not read.
+pub fn oom_kills_of(text: &str) -> Option<u64> {
+    text.lines()
+        .find_map(|line| line.strip_prefix("oom_kill "))
+        .and_then(|value| value.trim().parse().ok())
+}
+
 impl Cgroup {
     /// **Start step 5**: shell-con's cgroup read from `own_cgroup`, opened
     /// `O_DIRECTORY` beneath `root` with no link followed, and its `request/`
     /// beneath it, each judged `cgroup2` by `fstatfs`; `request/` must read
-    /// `populated 0`.
+    /// `populated 0`, and its `memory.events` must read, which it does only
+    /// where the memory controller, and so the limit, stands.
     pub fn open(own_cgroup: &Path, root: &Path) -> Result<Cgroup, String> {
         let text = std::fs::read_to_string(own_cgroup)
             .map_err(|error| format!("{}: {error}", own_cgroup.display()))?;
@@ -95,13 +107,20 @@ impl Cgroup {
             .map_err(|errno| format!("{shell_con_path}/request/{name}: {errno}"))
         };
         let events = at("cgroup.events", OFlag::O_RDONLY)?;
+        let memory = at("memory.events", OFlag::O_RDONLY)?;
         let cgroup = Cgroup {
+            memory: std::fs::File::from(memory),
             procs_rule: at("cgroup.procs", OFlag::O_PATH)?,
             kill_rule: at("cgroup.kill", OFlag::O_PATH)?,
             events_rule: at("cgroup.events", OFlag::O_PATH)?,
             request,
             events: std::fs::File::from(events),
         };
+        if cgroup.oom_kills().is_none() {
+            return Err(format!(
+                "{shell_con_path}/request/memory.events does not read"
+            ));
+        }
         match cgroup.populated() {
             Some(false) => Ok(cgroup),
             Some(true) => Err(format!("{shell_con_path}/request is not empty")),
@@ -144,10 +163,19 @@ impl Cgroup {
         let read = std::os::unix::fs::FileExt::read_at(&self.events, &mut buffer, 0).ok()?;
         populated_of(std::str::from_utf8(&buffer[..read]).ok()?)
     }
+
+    /// `request/`'s count of kills for memory, read again through the held
+    /// descriptor. `None` where it does not read, which is never a count of
+    /// none.
+    pub fn oom_kills(&self) -> Option<u64> {
+        let mut buffer = [0u8; 256];
+        let read = std::os::unix::fs::FileExt::read_at(&self.memory, &mut buffer, 0).ok()?;
+        oom_kills_of(std::str::from_utf8(&buffer[..read]).ok()?)
+    }
 }
 
 /// **A request's child moves itself into `request/` before its exec**
-/// (contract section 8.3, step 2): `0` written to `cgroup.procs` opened by
+/// (contract section 8.3, step 1): `0` written to `cgroup.procs` opened by
 /// `openat` beneath the handle. `nix`'s calls alone, async-signal-safe, on a
 /// path built before the fork.
 pub fn move_self(request: RawFd) -> std::io::Result<()> {

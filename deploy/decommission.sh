@@ -958,69 +958,11 @@ plan_home_quotas() {
     fi
   done
 }
-# **shell_con_projects FOLDER...: "<project> <mount point>" for each agent
-# whose shell-con account stands, on its folder's drive where that drive keeps
-# project quotas**. The project is the shell-con account's uid, read from passwd,
-# the number create-agent.sh gives `<territory>/shell-con` and the one admin's
-# start step sets limits on at every load (weaver-gate-shell-con-contract
-# section 6), and the mount is read off the root-owned agent's folder. **Both
-# are root's facts, and nothing is read off shell-con's folder**, which
-# shell-con's uid owns: a mark it could change would decide which limit goes, so
-# a re-marked folder would leave shell-con's limit for a later account of the
-# same uid. A shell-con never loaded has no limit, and setting one to none
-# changes nothing. **That the limit is ours is shown by the folder standing in
-# the root-owned territory**: create-agent.sh lays it only once it has found
-# the project free of any usage and any limit, and none but root can lay or
-# rename an entry there. With no such folder, as where that check refused after
-# the account was made, a limit on the number is another's, and the line is
-# "! <project> <mount point>", which is never set to none. A folder
-# whose mount cannot be read is printed as "? mount <folder>", as
-# home_projects prints one.
-shell_con_projects() {
-  local f project options mount_point territory ours
-  for f in "$@"; do
-    [ -d "$f" ] && [ ! -L "$f" ] || continue
-    project=$(getent passwd "weaver-${f##*/}-shellcon" | cut -d: -f3) || continue
-    [[ "$project" =~ ^[1-9][0-9]*$ ]] || continue
-    { options=$(findmnt -n -o OPTIONS --target "$f" 2>/dev/null) \
-        && mount_point=$(findmnt -n -o TARGET --target "$f" 2>/dev/null); } \
-      || { printf '? mount %s\n' "$f"; continue; }
-    [[ ",$options," == *,prjquota,* ]] || continue
-    territory="$f/weaver-${f##*/}" ours="! "
-    if [ -d "$territory" ] && [ ! -L "$territory" ] && [ "$(stat -c %u -- "$territory")" = 0 ] \
-      && [ -d "$territory/shell-con" ] && [ ! -L "$territory/shell-con" ]; then
-      ours=""
-    fi
-    printf '%s%s %s\n' "$ours" "$project" "$mount_point"
-  done
-}
-# **plan_shell_con_quotas "<project> <mount point>"...: one plan line each, and
-# HOME_QUOTAS and HOME_QUOTA_UNREAD extended**, after plan_home_quotas fills
-# them, so shell-con's limits are archived, purged and rerun as the homes'
-# are, and a folder that cannot be read refuses the archive and the purge. A
-# project not shown to be ours ("!") is said and left.
-plan_shell_con_quotas() {
-  local q project mount_point
-  for q in "$@"; do
-    read -r project mount_point <<< "$q"
-    if [ "$project" = "?" ]; then
-      plan "shell-con quota of ${mount_point#mount }: its drive's mount cannot be read (findmnt), so whether a limit stands there is unknown, and the archive and the purge refuse until it reads"
-      HOME_QUOTA_UNREAD+=("the mount of ${mount_point#mount } (findmnt)")
-      continue
-    fi
-    if [ "$project" = "!" ]; then
-      plan "shell-con quota of project ${mount_point%% *}, the shell-con account's uid, on ${mount_point#* }: no shell-con folder stands in a root-owned territory, so a limit there is not shown to be this agent's, and it is left as it is"
-      continue
-    fi
-    HOME_QUOTAS+=("$project $mount_point")
-    plan "shell-con quota of project $project, the shell-con account's uid, on $mount_point: its limits are set to none at the purge, before the folder"
-  done
-}
 # **remove_home_quotas "<project> <mount point>"...: each project's limit set
-# to none**, a home's or a shell-con folder's, one plan line each, returning 1
+# to none**, one plan line each, returning 1
 # where any limit stands after it. Setting a project with no limit to none
-# changes nothing, so an agent made without --home-quota on the same drive,
-# or a shell-con never loaded, is no failure.
+# changes nothing, so an agent made without --home-quota on the same drive is
+# no failure.
 remove_home_quotas() {
   local q project mount_point failed=0
   for q in "$@"; do
@@ -1058,10 +1000,6 @@ HOME_PROJECTS=()
 HOME_PROJECTS_LISTED=$(home_projects "${AGENT_FOLDERS[@]}")
 [ -z "$HOME_PROJECTS_LISTED" ] || mapfile -t HOME_PROJECTS <<< "$HOME_PROJECTS_LISTED"
 plan_home_quotas "${HOME_PROJECTS[@]}"
-SHELL_CON_PROJECTS=()
-SHELL_CON_PROJECTS_LISTED=$(shell_con_projects "${AGENT_FOLDERS[@]}")
-[ -z "$SHELL_CON_PROJECTS_LISTED" ] || mapfile -t SHELL_CON_PROJECTS <<< "$SHELL_CON_PROJECTS_LISTED"
-plan_shell_con_quotas "${SHELL_CON_PROJECTS[@]}"
 # **territories_outside FOLDER... -- ROOT...: each root's own territory that no
 # agent's folder covers**, read from the root's `territory` key (the operator's ruling of
 # 2026-10-07 on #1), one per line. Under the new layout a territory is the
@@ -1298,7 +1236,7 @@ fi
 # (deploy/HowToDeployANewAgent.md section 7) and reruns.
 if [ ${#HOME_QUOTA_UNREAD[@]} -gt 0 ]; then
   unread=$(printf '%s; ' "${HOME_QUOTA_UNREAD[@]}")
-  die "${unread%; } cannot be read, so whether that home or shell-con folder carries a project's limit is unknown, and nothing is archived or purged: a purge would take the folder and the account that name the limit and leave the limit standing. Read or clear the mark by hand by deploy/HowToDeployANewAgent.md section 7, then rerun"
+  die "${unread%; } cannot be read, so whether that home carries a project's limit is unknown, and nothing is archived or purged: a purge would take the folder and the account that name the limit and leave the limit standing. Read or clear the mark by hand by deploy/HowToDeployANewAgent.md section 7, then rerun"
 fi
 
 # **free_name NAME: a name no archive in DEST holds yet**, NAME itself or the
@@ -2135,8 +2073,7 @@ if grep -qxF 'path /etc/weaver' -- "$PURGE_ACTED" && { [ -e /etc/weaver ] || [ -
 fi
 
 say "project quotas"
-# **Each capped home's limit, and each shell-con folder's, goes before its
-# folder and its account** (#585, weaver-gate-shell-con-contract section 6),
+# **Each capped home's limit goes before its folder and its account** (#585),
 # so no stale limit stands in the drive's quota file for a later account of
 # the same uid. Only the limits this archive's PURGE-LIST names and the
 # derivation holds are removed, as with every other line, and they are on

@@ -1,6 +1,5 @@
-//! shell-con's deployment (`weaver-admin-Spec` sections 4, 6 and 9). No
-//! drive a test writes offers a project quota, so the folder's two kernel
-//! readings are stood in; everything else runs plain, as the suite's uid.
+//! shell-con's deployment (`weaver-admin-Spec` sections 4, 6 and 9), run
+//! plain, as the suite's uid.
 
 use super::*;
 use std::os::unix::fs::PermissionsExt;
@@ -90,7 +89,8 @@ fn the_keys_of_the_one_shape_pass() {
     let binary = prefix.join("bin/weaver-shell-con");
     let interpreter = prefix.join(INTERPRETER_BENEATH);
     let (judged_binary, judged_interpreter) =
-        judge_keys(Some(&binary), Some(&interpreter), own_uid()).expect("in shape");
+        judge_keys(Some(&binary), Some(&interpreter), true, own_uid()).expect("in shape");
+    let judged_interpreter = judged_interpreter.expect("judged where run_python is elected");
     assert_eq!(judged_binary, std::fs::canonicalize(&binary).unwrap());
     assert_eq!(
         judged_interpreter,
@@ -114,7 +114,7 @@ fn an_absent_key_refuses_with_no_field() {
         (Some(binary.as_path()), None),
     ] {
         assert_eq!(
-            judge_keys(binary, interpreter, own_uid()),
+            judge_keys(binary, interpreter, true, own_uid()),
             Err(LifecycleRefusal::ConfigInvalid { field: None })
         );
     }
@@ -138,6 +138,7 @@ fn keys_out_of_the_shape_refuse_naming_the_interpreter() {
         judge_keys(
             Some(&prefix.join("bin/weaver-shell-con")),
             Some(&elsewhere),
+            true,
             own_uid()
         ),
         named
@@ -148,6 +149,7 @@ fn keys_out_of_the_shape_refuse_naming_the_interpreter() {
         judge_keys(
             Some(&renamed),
             Some(&prefix.join(INTERPRETER_BENEATH)),
+            true,
             own_uid()
         ),
         named
@@ -158,9 +160,37 @@ fn keys_out_of_the_shape_refuse_naming_the_interpreter() {
         judge_keys(
             Some(&unbinned),
             Some(&prefix.join(INTERPRETER_BENEATH)),
+            true,
             own_uid()
         ),
         named
+    );
+}
+
+/// **Without `run_python` the binary alone is judged** (Spec section 9):
+/// `python-interpreter` is not asked for, and one that names nothing, or a
+/// file open to its group, is not looked at.
+///
+/// Perturbation: judge the interpreter whatever is elected, and each case
+/// refuses.
+#[test]
+fn without_run_python_the_interpreter_is_not_judged() {
+    let root = scratch("no-python");
+    let prefix = laid_prefix(&root);
+    let binary = prefix.join("bin/weaver-shell-con");
+    let canonical = std::fs::canonicalize(&binary).unwrap();
+    std::fs::remove_dir_all(prefix.join("lib")).unwrap();
+    let missing = prefix.join(INTERPRETER_BENEATH);
+    for interpreter in [None, Some(missing.as_path())] {
+        assert_eq!(
+            judge_keys(Some(&binary), interpreter, false, own_uid()),
+            Ok((canonical.clone(), None))
+        );
+    }
+    assert_eq!(
+        judge_keys(None, None, false, own_uid()),
+        Err(LifecycleRefusal::ConfigInvalid { field: None }),
+        "the binary is still required"
     );
 }
 
@@ -178,13 +208,13 @@ fn a_key_file_out_of_shape_refuses_unverified() {
     let interpreter = prefix.join(INTERPRETER_BENEATH);
     std::fs::set_permissions(&interpreter, std::fs::Permissions::from_mode(0o775)).unwrap();
     assert_eq!(
-        judge_keys(Some(&binary), Some(&interpreter), own_uid()),
+        judge_keys(Some(&binary), Some(&interpreter), true, own_uid()),
         Err(LifecycleRefusal::BoundaryUnverified),
         "group-writable"
     );
     std::fs::set_permissions(&interpreter, std::fs::Permissions::from_mode(0o755)).unwrap();
     assert_eq!(
-        judge_keys(Some(&binary), Some(&interpreter), own_uid() + 1),
+        judge_keys(Some(&binary), Some(&interpreter), true, own_uid() + 1),
         Err(LifecycleRefusal::BoundaryUnverified),
         "another owner"
     );
@@ -192,7 +222,7 @@ fn a_key_file_out_of_shape_refuses_unverified() {
     std::fs::rename(&binary, &real).unwrap();
     std::os::unix::fs::symlink(&real, &binary).unwrap();
     assert_eq!(
-        judge_keys(Some(&binary), Some(&interpreter), own_uid()),
+        judge_keys(Some(&binary), Some(&interpreter), true, own_uid()),
         Err(LifecycleRefusal::BoundaryUnverified),
         "a link"
     );
@@ -322,186 +352,6 @@ fn the_shell_con_shares_no_id_with_the_agent_or_the_member() {
     }
 }
 
-/// The folder's drive, stood in.
-pub(crate) struct Stood {
-    pub(crate) project: Result<u32, std::io::ErrorKind>,
-    pub(crate) xflags: u32,
-    pub(crate) enforced: Result<bool, std::io::ErrorKind>,
-}
-
-/// **The project a folder laid in shape carries**: [`Stood`] answers the
-/// folder's owner's uid for it, as a folder laid by `chattr -p <shell-con uid>`
-/// reads (Spec section 9). Never a project id the kernel hands out.
-pub(crate) const FOLDER_OWNER: u32 = u32::MAX;
-
-impl ProjectQuota for Stood {
-    fn attributes(&self, folder: BorrowedFd<'_>) -> std::io::Result<Attributes> {
-        let owner = nix::sys::stat::fstat(folder)?.st_uid;
-        self.project
-            .map(|project| Attributes {
-                xflags: self.xflags,
-                project: if project == FOLDER_OWNER {
-                    owner
-                } else {
-                    project
-                },
-            })
-            .map_err(std::io::Error::from)
-    }
-
-    fn enforced(&self, _: BorrowedFd<'_>) -> std::io::Result<bool> {
-        self.enforced.map_err(std::io::Error::from)
-    }
-
-    fn set_limits(&self, _: BorrowedFd<'_>, _: u32, _: stand::Limits) -> std::io::Result<()> {
-        Ok(())
-    }
-
-    fn limits(&self, _: BorrowedFd<'_>, _: u32) -> std::io::Result<stand::Limits> {
-        Err(std::io::ErrorKind::Unsupported.into())
-    }
-
-    fn block_size(&self, _: BorrowedFd<'_>) -> std::io::Result<u64> {
-        Ok(4096)
-    }
-}
-
-/// A drive that keeps the limits set, for the quota's set and read-back,
-/// rounding the bytes' limit up to its block as XFS does: `block` is its
-/// block size (4096 where `None`), `refuses` fails the set, and `skew` adds
-/// to the files read back.
-#[derive(Default)]
-pub(crate) struct Drive {
-    pub(crate) set: std::cell::Cell<Option<(u32, stand::Limits)>>,
-    pub(crate) block: Option<u64>,
-    pub(crate) refuses: bool,
-    pub(crate) skew: u64,
-}
-
-impl ProjectQuota for Drive {
-    fn attributes(&self, _: BorrowedFd<'_>) -> std::io::Result<Attributes> {
-        unreachable!("the quota's set reads no attributes")
-    }
-
-    fn enforced(&self, _: BorrowedFd<'_>) -> std::io::Result<bool> {
-        unreachable!("the quota's set reads no enforcement")
-    }
-
-    fn set_limits(
-        &self,
-        _: BorrowedFd<'_>,
-        project: u32,
-        limits: stand::Limits,
-    ) -> std::io::Result<()> {
-        if self.refuses {
-            return Err(std::io::Error::from_raw_os_error(nix::libc::EPERM));
-        }
-        let per_block = self.block.unwrap_or(4096) / stand::QUOTA_BLOCK;
-        let kept = stand::Limits {
-            blocks: limits.blocks.div_ceil(per_block) * per_block,
-            ..limits
-        };
-        self.set.set(Some((project, kept)));
-        Ok(())
-    }
-
-    fn limits(&self, _: BorrowedFd<'_>, project: u32) -> std::io::Result<stand::Limits> {
-        match self.set.get() {
-            Some((set, limits)) if set == project => Ok(stand::Limits {
-                files: limits.files + self.skew,
-                ..limits
-            }),
-            _ => Err(std::io::Error::from_raw_os_error(nix::libc::ESRCH)),
-        }
-    }
-
-    fn block_size(&self, _: BorrowedFd<'_>) -> std::io::Result<u64> {
-        Ok(self.block.unwrap_or(4096))
-    }
-}
-
-/// **The folder's quota is set and read back** (Spec section 9): the
-/// project's two hard limits are set as the declaration's, the bytes'
-/// rounded down to the drive's granule, and read back equal on a drive that
-/// rounds up to its block as XFS does, whatever its block size; a set that
-/// fails, a read-back that differs, a block size out of shape, or a limit
-/// that rounds to 0, which the kernel reads as none, refuses naming the
-/// folder.
-///
-/// Perturbation: set the bytes in 512-byte blocks whatever the drive's
-/// block, and the drives' read-back is larger than the limit set; skip the
-/// read-back's comparison, and the skewed drive passes; set a zero limit,
-/// and the bound of fewer bytes than a block is set.
-#[test]
-fn the_folder_quota_is_set_and_read_back() {
-    let root = scratch("quota-set");
-    let folder = territory(&root);
-    let mut bounds = weaver_types::ShellConBounds::resolve(None);
-    bounds.folder_bytes = 67_108_864 + 65_535;
-    bounds.folder_files = 100_000;
-    for block in [512, 4096, 65_536] {
-        let drive = Drive {
-            block: Some(block),
-            ..Drive::default()
-        };
-        assert_eq!(
-            set_folder_quota(&drive, folder.as_fd(), 4242, &bounds),
-            Ok(()),
-            "a drive of {block}-byte blocks"
-        );
-        let (project, kept) = drive.set.get().expect("the limits are kept");
-        assert_eq!(project, 4242);
-        assert!(
-            kept.blocks * stand::QUOTA_BLOCK <= bounds.folder_bytes,
-            "{block}"
-        );
-        assert_eq!(
-            kept.blocks * stand::QUOTA_BLOCK % block.max(1024),
-            0,
-            "{block}"
-        );
-        assert_eq!(kept.files, 100_000);
-    }
-    let odd = Drive {
-        block: Some(1000),
-        ..Drive::default()
-    };
-    let why = set_folder_quota(&odd, folder.as_fd(), 4242, &bounds).unwrap_err();
-    assert!(why.contains("block size of 1000"), "{why}");
-    assert_eq!(
-        odd.set.get(),
-        None,
-        "nothing is set on a drive out of shape"
-    );
-    let refused = Drive {
-        refuses: true,
-        ..Drive::default()
-    };
-    let why = set_folder_quota(&refused, folder.as_fd(), 4242, &bounds).unwrap_err();
-    assert!(why.contains("does not set"), "{why}");
-    let skewed = Drive {
-        skew: 1,
-        ..Drive::default()
-    };
-    let why = set_folder_quota(&skewed, folder.as_fd(), 4242, &bounds).unwrap_err();
-    assert!(why.contains("reads back"), "{why}");
-    for (bytes, files) in [(4095, 100_000), (67_108_864, 0)] {
-        let mut zero = bounds;
-        zero.folder_bytes = bytes;
-        zero.folder_files = files;
-        let drive = Drive::default();
-        let why = set_folder_quota(&drive, folder.as_fd(), 4242, &zero).unwrap_err();
-        assert!(why.contains("0 as no limit"), "{bytes} {files}: {why}");
-        assert_eq!(drive.set.get(), None, "{bytes} {files}: nothing is set");
-    }
-}
-
-pub(crate) const QUOTA: Stood = Stood {
-    project: Ok(FOLDER_OWNER),
-    xflags: FS_XFLAG_PROJINHERIT,
-    enforced: Ok(true),
-};
-
 fn territory(root: &Path) -> OwnedFd {
     nix::fcntl::open(
         root,
@@ -518,191 +368,122 @@ fn own_account() -> Account {
     }
 }
 
-/// **A folder in shape answers its descriptor and project id** (Spec
-/// section 9): a directory at `shell-con/` beneath the territory, shell-con's
-/// own, `0700`, with no access entry, on a project of its own.
-///
-/// Perturbation: answer the project as 0, and the folder refuses.
-#[test]
-fn a_folder_in_shape_answers_its_project() {
-    let root = scratch("folder");
-    std::fs::create_dir(root.join(FOLDER)).unwrap();
-    std::fs::set_permissions(root.join(FOLDER), std::fs::Permissions::from_mode(0o700)).unwrap();
-    let (folder, project) =
-        judge_folder(territory(&root).as_fd(), own_account(), &QUOTA).expect("in shape");
-    assert_eq!(project, own_uid(), "shell-con's uid");
-    let stat = nix::sys::stat::fstat(folder.as_fd()).unwrap();
-    let path = nix::sys::stat::stat(&root.join(FOLDER)).unwrap();
-    assert_eq!((stat.st_dev, stat.st_ino), (path.st_dev, path.st_ino));
+/// A store laid as `create-agent.sh` lays it, beneath a scratch territory.
+fn laid_store(tag: &str) -> (crate::scratch::Scratch, PathBuf) {
+    let root = scratch(tag);
+    let at = root.join(FOLDER);
+    std::fs::create_dir(&at).unwrap();
+    std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o700)).unwrap();
+    (root, at)
 }
 
-/// **A folder out of shape refuses, naming why** (Spec section 9): absent,
-/// a link, a file, open to its group, another account's, on project 0, on a
-/// project other than shell-con's uid, passing no project to what is made in it, on a drive that counts project
-/// usage and enforces no limit, on one offering no project quota, or one
-/// whose project does not read.
+/// **A store in shape answers its descriptor** (Spec section 9): a
+/// directory at `shell-con/` beneath the territory, shell-con's own, `0700`,
+/// with no access entry, empty as it is made and then with the two folders
+/// shell-con makes in it.
 ///
-/// Perturbation: drop the mode's judgment, and the `0750` case passes;
-/// drop the inherit flag's, and the flagless case passes; drop the
-/// project's equality with shell-con's uid, and the other project's case
-/// passes; take the quota's
-/// presence for its enforcement, and the counted-only case passes.
+/// Perturbation: take `files` or `lists` out of the names a store may hold,
+/// and the second judgment refuses.
 #[test]
-fn a_folder_out_of_shape_refuses() {
-    let root = scratch("unfolded");
+fn a_store_in_shape_answers_its_descriptor() {
+    let (root, at) = laid_store("store");
+    let judge = || judge_store(territory(&root).as_fd(), own_account());
+    let store = judge().expect("in shape, empty");
+    let stat = nix::sys::stat::fstat(store.as_fd()).unwrap();
+    let path = nix::sys::stat::stat(&at).unwrap();
+    assert_eq!((stat.st_dev, stat.st_ino), (path.st_dev, path.st_ino));
+    for name in ["files", "lists"] {
+        std::fs::create_dir(at.join(name)).unwrap();
+    }
+    judge().expect("in shape, in use");
+}
+
+/// **A store that holds anything beside `files/` and `lists/` refuses,
+/// naming it, and nothing is removed** (Spec section 9): an earlier build
+/// kept the folder itself there, and no old layout is carried on.
+///
+/// Perturbation: drop the listing's judgment, and every case is judged in
+/// shape.
+#[test]
+fn a_store_holding_anything_else_refuses_naming_it() {
+    for (tag, name, folder) in [
+        ("store-file", "notes.txt", false),
+        ("store-hidden", ".profile", false),
+        ("store-folder", "project", true),
+    ] {
+        let (root, at) = laid_store(tag);
+        for held in ["files", "lists"] {
+            std::fs::create_dir(at.join(held)).unwrap();
+        }
+        let other = at.join(name);
+        match folder {
+            true => std::fs::create_dir(&other).unwrap(),
+            false => std::fs::write(&other, b"an earlier build's").unwrap(),
+        }
+        let why = judge_store(territory(&root).as_fd(), own_account()).expect_err(name);
+        assert!(why.starts_with(&format!("holds {name}, ")), "{why}");
+        assert!(why.contains("no old layout is carried on"), "{why}");
+        assert!(other.exists(), "nothing is removed");
+    }
+}
+
+/// **A store out of shape refuses, naming why** (Spec section 9): absent, a
+/// link, a file, open to its group, or another account's.
+///
+/// Perturbation: drop the mode's judgment, and the `0750` case passes.
+#[test]
+fn a_store_out_of_shape_refuses() {
+    let root = scratch("unstored");
     let at = root.join(FOLDER);
-    let judged = |account: Account, quota: &Stood| {
-        judge_folder(territory(&root).as_fd(), account, quota).map(|(_, project)| project)
-    };
-    assert!(judged(own_account(), &QUOTA).is_err(), "absent");
+    let judged =
+        |account: Account| judge_store(territory(&root).as_fd(), account).map(|_descriptor| ());
+    assert!(judged(own_account()).is_err(), "absent");
     let elsewhere = root.join("elsewhere");
     std::fs::create_dir(&elsewhere).unwrap();
     std::fs::set_permissions(&elsewhere, std::fs::Permissions::from_mode(0o700)).unwrap();
     std::os::unix::fs::symlink(&elsewhere, &at).unwrap();
-    assert!(judged(own_account(), &QUOTA).is_err(), "a link");
+    assert!(judged(own_account()).is_err(), "a link");
     std::fs::remove_file(&at).unwrap();
     std::fs::write(&at, b"x").unwrap();
-    assert!(judged(own_account(), &QUOTA).is_err(), "a file");
+    assert!(judged(own_account()).is_err(), "a file");
     std::fs::remove_file(&at).unwrap();
     std::fs::create_dir(&at).unwrap();
     std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o750)).unwrap();
-    assert!(judged(own_account(), &QUOTA).is_err(), "0750");
+    assert!(judged(own_account()).is_err(), "0750");
     std::fs::set_permissions(&at, std::fs::Permissions::from_mode(0o700)).unwrap();
     let other = Account {
         uid: own_uid() + 1,
         gid: own_gid(),
     };
-    assert!(judged(other, &QUOTA).is_err(), "another account's");
-    for (case, quota, said) in [
-        (
-            "project 0",
-            Stood {
-                project: Ok(0),
-                ..QUOTA
-            },
-            "project id 0",
-        ),
-        (
-            "another project",
-            Stood {
-                project: Ok(own_uid() + 1),
-                ..QUOTA
-            },
-            "not shell-con's uid",
-        ),
-        (
-            "no inherit flag",
-            Stood { xflags: 0, ..QUOTA },
-            "FS_XFLAG_PROJINHERIT",
-        ),
-        (
-            "counted, not enforced",
-            Stood {
-                enforced: Ok(false),
-                ..QUOTA
-            },
-            "enforces no project limit",
-        ),
-        (
-            "no project quota",
-            Stood {
-                enforced: Err(std::io::ErrorKind::NotFound),
-                ..QUOTA
-            },
-            "offers no project quota",
-        ),
-        (
-            "project unread",
-            Stood {
-                project: Err(std::io::ErrorKind::Unsupported),
-                ..QUOTA
-            },
-            "does not read",
-        ),
-    ] {
-        let why = judge_folder(territory(&root).as_fd(), own_account(), &quota)
-            .map(|(_, project)| project)
-            .expect_err(case);
-        assert!(why.contains(said), "{case}: {why}");
-    }
-    assert_eq!(
-        judged(own_account(), &QUOTA),
-        Ok(own_uid()),
-        "in shape at last"
-    );
+    assert!(judged(other).is_err(), "another account's");
+    assert_eq!(judged(own_account()), Ok(()), "in shape at last");
 }
 
-/// **A folder carrying an access entry refuses** (Spec section 9), even one
+/// **A store carrying an access entry refuses** (Spec section 9), even one
 /// granting nothing: a named entry with no permission and an empty mask, so
 /// the mode still reads `0700` and only the entry is out of shape.
 ///
-/// Perturbation: drop the access entry's judgment, and the folder passes.
+/// Perturbation: drop the access entry's judgment, and the store passes.
 #[test]
-fn a_folder_carrying_an_access_entry_refuses() {
-    let root = scratch("acl");
-    std::fs::create_dir(root.join(FOLDER)).unwrap();
-    std::fs::set_permissions(root.join(FOLDER), std::fs::Permissions::from_mode(0o700)).unwrap();
-    let folder = territory(&root.join(FOLDER));
-    crate::lay_one_reader_fd(folder.as_fd(), 0o700, own_uid() + 1, 0)
+fn a_store_carrying_an_access_entry_refuses() {
+    let (root, at) = laid_store("acl");
+    let store = territory(&at);
+    crate::lay_one_reader_fd(store.as_fd(), 0o700, own_uid() + 1, 0)
         .expect("the scratch drive keeps access lists");
     assert_eq!(
-        nix::sys::stat::fstat(folder.as_fd()).unwrap().st_mode & 0o7777,
+        nix::sys::stat::fstat(store.as_fd()).unwrap().st_mode & 0o7777,
         0o700,
         "only the entry is out of shape"
     );
-    let why = judge_folder(territory(&root).as_fd(), own_account(), &QUOTA)
-        .map(|(_, project)| project)
-        .expect_err("refuses");
+    let why = judge_store(territory(&root).as_fd(), own_account()).expect_err("refuses");
     assert!(why.contains("access-control entry"), "{why}");
-}
-
-/// **The two kernel structures are laid out as the kernel's headers lay
-/// them**: `struct fsxattr` 28 bytes with the flags at 0 and the project id
-/// at 12, and `struct fs_quota_statv` 160 bytes with its version at 0 and
-/// its flags at 2; and an answer enforces limits by `FS_QUOTA_PDQ_ENFD`
-/// alone, never by the accounting flag `FS_QUOTA_PDQ_ACCT` (`1 << 4`).
-///
-/// Perturbation: drop a padding member, and its size assertion fails.
-#[test]
-fn the_kernel_structures_are_laid_as_the_headers() {
-    assert_eq!(std::mem::size_of::<Fsxattr>(), 28);
-    assert_eq!(std::mem::offset_of!(Fsxattr, xflags), 0);
-    assert_eq!(std::mem::offset_of!(Fsxattr, projid), 12);
-    assert_eq!(std::mem::size_of::<QuotaStatV>(), 160);
-    assert_eq!(std::mem::offset_of!(QuotaStatV, version), 0);
-    assert_eq!(std::mem::offset_of!(QuotaStatV, flags), 2);
-    assert!(limits_enforced(FS_QUOTA_PDQ_ENFD));
-    assert!(
-        !limits_enforced(1 << 4),
-        "accounting alone enforces nothing"
-    );
-    assert_eq!(qcmd(Q_XGETQSTATV, PRJQUOTA), 0x0058_0802);
-    assert_eq!(qcmd(Q_XGETQUOTA, PRJQUOTA), 0x0058_0302);
-    assert_eq!(qcmd(Q_XSETQLIM, PRJQUOTA), 0x0058_0402);
-    assert_eq!(std::mem::size_of::<FsDiskQuota>(), 112);
-    assert_eq!(std::mem::offset_of!(FsDiskQuota, id), 4);
-    assert_eq!(std::mem::offset_of!(FsDiskQuota, blk_hardlimit), 8);
-    assert_eq!(std::mem::offset_of!(FsDiskQuota, ino_hardlimit), 24);
-    let record = hard_limits(
-        7,
-        stand::Limits {
-            blocks: 3,
-            files: 5,
-        },
-    );
-    assert_eq!(
-        (record.version, record.flags, record.fieldmask, record.id),
-        (1, 2, FS_DQ_BHARD | FS_DQ_IHARD, 7)
-    );
-    assert_eq!((record.blk_hardlimit, record.ino_hardlimit), (3, 5));
 }
 
 /// **The grant carries what the inventory judged** (`weaver-types-Spec`
 /// section 2): the tools, the socket in the run directory's `shell-con/`, the
-/// account's uid, the interpreter, the digest, and the capture bound, the
-/// clock maximum, the code bound and the file bound of the resolved bounds,
-/// each from its own key, the answer bound beside them, and it stands in the shape the gate's raise
-/// requires.
+/// account's uid, the interpreter, the digest, and the clock maximum of the
+/// resolved bounds, the answer bound beside it, and it stands in the shape the
+/// gate's raise requires.
 ///
 /// Perturbations: name the socket beside the folder, and the socket
 /// assertion fails; fill any bound from another's, and its assertion fails.
@@ -711,22 +492,23 @@ fn the_grant_carries_what_was_judged() {
     let root = scratch("grant");
     let judged = Judged {
         binary: PathBuf::from("/nonexistent/bin/weaver-shell-con"),
-        interpreter: PathBuf::from("/nonexistent/lib/weaver-shell-con-python/bin/python3.10"),
-        tree_sha256: "ab".repeat(32),
+        python: Some(JudgedPython {
+            interpreter: PathBuf::from("/nonexistent/lib/weaver-shell-con-python/bin/python3.10"),
+            tree_sha256: "ab".repeat(32),
+        }),
         account: Account { uid: 990, gid: 990 },
-        folder: Arc::new(territory(&root)),
-        project: 4242,
+        store: Arc::new(territory(&root)),
     };
     let mut bounds = weaver_types::ShellConBounds::resolve(None);
-    bounds.capture_bytes = 1 << 20;
     bounds.clock_max_seconds = 77;
-    bounds.code_bytes = 2_048;
-    bounds.file_bytes = 4_096;
+    let mut limits = weaver_types::ShellConBounds::resolve_python(None);
+    limits.processes = 17;
     let grant = grant(
         names(&["run_python"]),
         Path::new("/nonexistent/run/weaver.run/a"),
         &judged,
         &bounds,
+        &limits,
         1_024,
     );
     assert_eq!(grant.tools, names(&["run_python"]));
@@ -735,13 +517,22 @@ fn the_grant_carries_what_was_judged() {
         PathBuf::from("/nonexistent/run/weaver.run/a/shell-con/shell-con.sock")
     );
     assert_eq!(grant.uid, 990);
-    assert_eq!(grant.interpreter, judged.interpreter);
-    assert_eq!(grant.tree_sha256, "ab".repeat(32));
-    assert_eq!(grant.capture_bytes, 1 << 20);
+    let python = grant.python.as_ref().expect("run_python is elected");
+    assert_eq!(
+        python.interpreter,
+        judged.python.as_ref().unwrap().interpreter
+    );
+    assert_eq!(python.tree_sha256, "ab".repeat(32));
+    assert_eq!(
+        (python.address_space_bytes, python.processes),
+        (limits.address_space_bytes, 17)
+    );
+    assert_eq!(
+        (python.open_files, python.file_size_bytes),
+        (limits.open_files, limits.file_size_bytes)
+    );
     assert_eq!(grant.clock_max_seconds, 77);
-    assert_eq!(grant.code_bytes, 2_048);
     assert_eq!(grant.answer_bytes, 1_024);
-    assert_eq!(grant.file_bytes, 4_096);
     assert!(grant.tools_in_shape() && grant.grants("run_python") && !grant.grants("write_file"));
 }
 

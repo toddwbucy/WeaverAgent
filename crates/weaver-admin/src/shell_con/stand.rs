@@ -1,45 +1,45 @@
 //! **Standing shell-con** (`weaver-admin-Spec` section 6, shell-con's four
 //! parts; `weaver-gate-shell-con-contract` section 8.1): what the start step
 //! renders and judges around shell-con's exec. This file holds the parts
-//! that read no kernel: the argument vector, the namespace's tmpfs data, the
-//! folder's quota limits in the kernel's units, and the readiness line's
-//! judgment.
+//! that read no kernel: the argument vector, the namespace's tmpfs data and
+//! the readiness line's judgment.
 
 use std::ffi::OsString;
-use std::path::Path;
-use weaver_types::ResolvedShellConBounds;
+use weaver_types::ShellConGrant;
 
 /// **The argument vector** (Spec section 6, item 3; `weaver-shell-con-Spec`
-/// section 2): each value of the validated declaration's `[shell-con]` table
-/// shell-con applies, its default where the key is absent, as a decimal
-/// integer behind its own flag, then `--interpreter`, the root's
-/// `python-interpreter`, and `--agent-uid`. The four bounds shell-con does
-/// not apply itself, `tmp-bytes`, `shm-bytes`, `folder-bytes` and
-/// `folder-files`, are applied by the start step and never rendered. The
-/// first element is not the program: the spawn names `shell-con-binary`.
-pub(crate) fn vector(
-    bounds: &ResolvedShellConBounds,
-    interpreter: &Path,
-    agent_uid: u32,
-) -> Vec<OsString> {
+/// section 2), rendered from the grant the inventory built: the clock's
+/// maximum, `--answer-bytes`, `--store-bytes`, the most the store may hold,
+/// `--tools`, the shell-con tools the grant names;
+/// where the grant holds `python`, its four limits, each behind its own flag,
+/// and `--interpreter`; and `--agent-uid`. Each number is a decimal integer.
+/// `tmp-bytes`, `shm-bytes`, `folder-bytes`, `folder-files` and `memory-bytes`
+/// are applied by the start step and never rendered. The first element is not the program:
+/// the spawn names `shell-con-binary`.
+pub(crate) fn vector(grant: &ShellConGrant, agent_uid: u32, store_bytes: u64) -> Vec<OsString> {
     let mut vector = Vec::with_capacity(20);
-    for (flag, value) in [
-        ("--code-bytes", bounds.code_bytes),
-        ("--file-bytes", bounds.file_bytes),
-        ("--clock-max-seconds", bounds.clock_max_seconds),
-        ("--address-space-bytes", bounds.address_space_bytes),
-        ("--processes", bounds.processes),
-        ("--open-files", bounds.open_files),
-        ("--file-size-bytes", bounds.file_size_bytes),
-        ("--capture-bytes", bounds.capture_bytes),
-    ] {
+    let mut push = |flag: &str, value: OsString| {
         vector.push(OsString::from(flag));
-        vector.push(OsString::from(value.to_string()));
+        vector.push(value);
+    };
+    let number = |value: u64| OsString::from(value.to_string());
+    push("--clock-max-seconds", number(grant.clock_max_seconds));
+    push("--answer-bytes", number(grant.answer_bytes));
+    push("--store-bytes", number(store_bytes));
+    let tools: Vec<&str> = grant.tools.iter().map(|tool| tool.0.as_str()).collect();
+    push("--tools", OsString::from(tools.join(",")));
+    if let Some(python) = &grant.python {
+        for (flag, value) in [
+            ("--python-address-space-bytes", python.address_space_bytes),
+            ("--python-processes", python.processes),
+            ("--python-open-files", python.open_files),
+            ("--python-file-size-bytes", python.file_size_bytes),
+        ] {
+            push(flag, number(value));
+        }
+        push("--interpreter", python.interpreter.as_os_str().to_owned());
     }
-    vector.push(OsString::from("--interpreter"));
-    vector.push(interpreter.as_os_str().to_owned());
-    vector.push(OsString::from("--agent-uid"));
-    vector.push(OsString::from(agent_uid.to_string()));
+    push("--agent-uid", number(agent_uid.into()));
     vector
 }
 
@@ -54,49 +54,20 @@ pub(crate) fn tmpfs_data(size_bytes: u64) -> String {
     format!("size={size_bytes},nr_inodes={TMPFS_INODES},mode=1777")
 }
 
-/// The kernel's quota block, 512 bytes (`linux/dqblk_xfs.h`, a "basic
-/// block").
-pub(crate) const QUOTA_BLOCK: u64 = 512;
-
-/// **The folder's hard limits in the kernel's units** (Spec section 9): the
-/// declaration's `folder-bytes` rounded down to a multiple of the drive's
-/// [`granule`], so the limit set is never above the one declared and the
-/// drive keeps it as set, then counted in 512-byte blocks; and
-/// `folder-files` as it stands. The read-back compares these.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Limits {
-    pub(crate) blocks: u64,
-    pub(crate) files: u64,
+/// **The data of the folder's tmpfs** (Spec section 6): `folder-bytes`,
+/// `folder-files` and one inode for the folder itself, the account's alone,
+/// and `noswap`, so that no page of it is written to a swap drive.
+pub(crate) fn work_data(size_bytes: u64, files: u64, uid: u32, gid: u32) -> String {
+    format!(
+        "size={size_bytes},nr_inodes={},mode=0700,uid={uid},gid={gid},noswap",
+        files + 1
+    )
 }
 
-pub(crate) fn limits(bounds: &ResolvedShellConBounds, granule: u64) -> Limits {
-    Limits {
-        blocks: bounds.folder_bytes / granule * (granule / QUOTA_BLOCK),
-        files: bounds.folder_files,
-    }
-}
-
-/// **The unit a drive keeps a byte limit in** (Spec section 9): a drive
-/// rounds the limit set up to its own unit, XFS to its filesystem block and
-/// ext4's quota file to 1024 bytes, so a limit that is not a multiple of
-/// that unit reads back larger than it was set. The granule is the drive's
-/// block size as `fstatfs` reads it on the folder, and at least 1024 bytes;
-/// a block size that is not a power of two of at least 512 bytes is out of
-/// shape.
-pub(crate) fn granule(block_size: u64) -> Result<u64, String> {
-    if block_size < QUOTA_BLOCK || !block_size.is_power_of_two() {
-        return Err(format!(
-            "the folder's drive answers a block size of {block_size} bytes, not a power of two \
-             of at least {QUOTA_BLOCK}"
-        ));
-    }
-    Ok(block_size.max(1024))
-}
-
-/// **The ten words of a shell-con that does not stand** (`weaver-shell-con-Spec`
+/// **The eleven words of a shell-con that does not stand** (`weaver-shell-con-Spec`
 /// section 4), each refusing the load `BoundaryUnverified` naming the word,
 /// with what `admin.log` names for it.
-pub(crate) const WORDS: [(&str, &str); 10] = [
+pub(crate) const WORDS: [(&str, &str); 11] = [
     ("vector", "shell-con's vector"),
     ("landlock_abi", "the Landlock check"),
     ("capabilities", "the capability check"),
@@ -105,6 +76,7 @@ pub(crate) const WORDS: [(&str, &str); 10] = [
     ("oom_score", "the shortage standing"),
     ("closure", "the interpreter's install"),
     ("folder", "shell-con's namespace"),
+    ("store", "shell-con's store"),
     ("domain", "shell-con's domain"),
     ("bind", "shell-con's socket"),
 ];
@@ -118,7 +90,7 @@ pub(crate) const READINESS: std::time::Duration = std::time::Duration::from_secs
 pub(crate) enum Readiness {
     /// `ready`: shell-con stands.
     Ready,
-    /// One of the ten words: the check that failed, and what `admin.log`
+    /// One of the eleven words: the check that failed, and what `admin.log`
     /// names for it.
     Word(&'static str, &'static str),
     /// A line that is neither `ready` nor a word.

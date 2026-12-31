@@ -419,6 +419,7 @@ fn forced_leave_joint_actual_admin() {
         &AgentName(config.agent.clone()),
         Cause { uid: 74 },
         UnloadBounds {
+            files: std::time::Duration::ZERO,
             leave: Duration::from_secs(20),
             after_left: Duration::from_secs(5),
             term: Duration::from_secs(1),
@@ -520,6 +521,7 @@ fn forced_leave_joint_actual_admin() {
             &AgentName(config.agent.clone()),
             Cause { uid: 74 },
             UnloadBounds {
+                files: std::time::Duration::ZERO,
                 leave: Duration::from_secs(20),
                 after_left: Duration::from_secs(5),
                 term: Duration::from_secs(1),

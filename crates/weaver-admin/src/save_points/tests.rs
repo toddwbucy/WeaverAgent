@@ -117,6 +117,7 @@ fn a_manifest_whose_creation_fails_is_unmade_and_the_next_append_succeeds() {
             sequence: 1,
             turn: 0,
             schema: String::new(),
+            files: None,
             wall_ns: 0,
         },
         position: None,
@@ -177,6 +178,7 @@ fn a_new_manifest_takes_its_owner_and_group_explicitly() {
             sequence: 1,
             turn: 0,
             schema: String::new(),
+            files: None,
             wall_ns: 0,
         },
         position: None,
@@ -572,6 +574,7 @@ fn several_room_entries_publish_in_the_stamps_order() {
         event_run: weaver_types::RunId("r-2".into()),
         position: 9,
         entries: None,
+        files: None,
     };
     let lines = publish(
         open_directory(&room).unwrap().as_fd(),
@@ -628,6 +631,7 @@ fn several_room_entries_publish_in_the_stamps_order() {
         event_run: weaver_types::RunId("r-1".into()),
         position: 4,
         entries: None,
+        files: None,
     };
     let lines = publish(
         open_directory(&room).unwrap().as_fd(),
@@ -686,6 +690,7 @@ fn several_room_entries_publish_in_the_stamps_order() {
         event_run: weaver_types::RunId("r-1".into()),
         position: 4,
         entries: None,
+        files: None,
     };
     let lines = publish(
         open_directory(&room).unwrap().as_fd(),
@@ -1174,6 +1179,7 @@ fn recovered_save_points_order_by_the_members_count_and_two_processes_refuse() {
         event_run: weaver_types::RunId("r-1".into()),
         position: 6,
         entries: None,
+        files: None,
     };
     assert_eq!(
         publish(
@@ -1258,10 +1264,10 @@ fn the_scan_ignores_no_finished_name_and_refuses_what_may_be_newer() {
     // A format this admin does not read: refuses.
     let newer = String::from_utf8(bytes.clone()).unwrap().replacen(
         "\"weaver-save-point\":2",
-        "\"weaver-save-point\":3",
+        "\"weaver-save-point\":4",
         1,
     );
-    assert!(newer.contains("\"weaver-save-point\":3"));
+    assert!(newer.contains("\"weaver-save-point\":4"));
     let (room, dir) = room_with("newer-format", &lower, newer.as_bytes());
     assert_eq!(
         publish_as(&room, &dir, me).err(),
@@ -1378,6 +1384,7 @@ fn the_room_is_copied_from_bytes_judged_in_the_same_read() {
         event_run: weaver_types::RunId("r-1".into()),
         position: 7,
         entries: None,
+        files: None,
     };
     let (lines, deferred) = publish_with(
         open_directory(&room).unwrap().as_fd(),
@@ -1560,7 +1567,12 @@ fn the_corpus_holds_the_judgment_equal_to_the_members_parse() {
         let bytes = std::fs::read(corpus.join(name)).expect(name);
         let judged = judge(&bytes);
         match verdict {
-            "sound" => assert!(judged.is_ok(), "{name} judges sound: {judged:?}"),
+            "sound" => assert_eq!(
+                judged.as_ref().map(|judged| judged.stamp.files.clone()),
+                // What the corpus's one case with a list names.
+                Ok((name == "sound-three.save-point").then(|| "5".repeat(64))),
+                "{name} judges sound: {judged:?}"
+            ),
             "refuses" => assert!(judged.is_err(), "{name} refuses"),
             other => panic!("{name}: verdict {other} is not sound or refuses"),
         }
@@ -2326,6 +2338,7 @@ fn a_fifo_at_the_manifest_is_refused_without_blocking() {
             sequence: 1,
             turn: 0,
             schema: String::new(),
+            files: None,
             wall_ns: 0,
         },
         position: None,
@@ -2429,6 +2442,7 @@ fn a_published_copy_that_does_not_read_back_gets_no_line() {
         event_run: weaver_types::RunId("r-1".into()),
         position: 3,
         entries: None,
+        files: None,
     };
     let dir_fd = open_directory(&dir).unwrap();
     let mut corrupted = None;
@@ -2709,6 +2723,7 @@ fn a_manifest_lines_prompt_reads_back_in_three_states() {
                 sequence: 1,
                 turn: 0,
                 schema: String::new(),
+                files: None,
                 wall_ns: 0,
             },
             position: None,
@@ -2776,6 +2791,7 @@ fn a_manifest_lines_entries_read_back_or_refuse() {
             sequence: 1,
             turn: 0,
             schema: String::new(),
+            files: None,
             wall_ns: 0,
         },
         position: None,
@@ -2873,6 +2889,7 @@ fn a_published_line_carries_the_reported_prompt_and_a_restore_keeps_it() {
             position: 10 + at,
             prompt: held,
             entries: None,
+            files: None,
         };
         published.extend(
             publish(
@@ -2993,6 +3010,7 @@ fn a_seeds_line_carries_its_entries_and_no_other_line_does() {
         position: 10,
         prompt: weaver_types::HeldPrompt::One("d".repeat(64)),
         entries: Some(named.clone()),
+        files: None,
     };
     let mut published = publish(
         open_directory(&room).unwrap().as_fd(),
@@ -3111,6 +3129,7 @@ fn list_save_points_names_every_line_and_judges_each() {
             position: 10 + at,
             prompt: held,
             entries: None,
+            files: None,
         };
         publish(
             open_directory(&room).unwrap().as_fd(),
@@ -3193,6 +3212,7 @@ fn a_listing_past_the_bound_cuts_the_oldest() {
                 sequence: ordinal,
                 turn: 0,
                 schema: String::new(),
+                files: None,
                 wall_ns: 0,
             },
             position: None,
@@ -3287,4 +3307,156 @@ fn a_listing_refuses_a_manifest_absent_beside_published_files() {
         Err(LifecycleRefusal::BoundaryUnverified),
         "a published file and no manifest"
     );
+}
+
+/// **An empty manifest beside a published file is a first load**, the state
+/// `deploy/update-stack.sh` leaves an agent in that had no save point before
+/// an update it rolls back. Perturbation: ask whether the manifest names
+/// anything in place of whether it stands, and the load refuses.
+#[test]
+fn an_empty_manifest_beside_a_published_file_is_a_first_load() {
+    let scratch = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-emptied-{}", std::process::id())),
+    );
+    let dir = scratch.0.clone();
+    std::fs::create_dir_all(&dir).unwrap();
+    let bytes = save_point("r-1", 1, 0, 1_000_000_000, b"set aside");
+    std::fs::write(dir.join(published_name(&judge(&bytes).unwrap())), &bytes).unwrap();
+    std::fs::write(dir.join(MANIFEST), b"").unwrap();
+    std::fs::write(dir.join(format!("{MANIFEST}.set-aside-x")), b"{}\n").unwrap();
+    std::fs::set_permissions(
+        dir.join(MANIFEST),
+        std::os::unix::fs::PermissionsExt::from_mode(0o644),
+    )
+    .unwrap();
+    let mine = Owner {
+        uid: nix::unistd::getuid().as_raw(),
+        gid: nix::unistd::getgid().as_raw(),
+    };
+    let dir_fd = open_directory(&dir).unwrap();
+    let selected = select(dir_fd.as_fd(), (mine.uid, mine.gid), mine);
+    assert!(matches!(selected, Ok(None)));
+}
+
+/// [`save_point`] as version 3, naming `files`.
+pub(crate) fn save_point_naming(files: &str, ordinal: u64) -> Vec<u8> {
+    let image = b"image";
+    let header = serde_json::json!({
+        "weaver-save-point": 3,
+        "run": "r-1",
+        "sequence": 1,
+        "turn": 1,
+        "schema": "0".repeat(64),
+        "schema-file": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855",
+        "files": files,
+        "image": image.len(),
+        "taken": {"pid": 1, "ordinal": ordinal, "wall_ns": "1759788000000000000"},
+    })
+    .to_string();
+    let mut hasher = sha2::Sha256::new();
+    hasher.update(header.as_bytes());
+    hasher.update(b"\n");
+    hasher.update(image);
+    let check = serde_json::json!({"check": hex(&hasher.finalize())}).to_string();
+    [
+        header.as_bytes(),
+        b"\n",
+        check.as_bytes(),
+        b"\n",
+        image.as_slice(),
+    ]
+    .concat()
+}
+
+/// **The manifest's line names the list from the stamp this crate read**
+/// (`weaver-admin-Spec` section 6): a publication whose report names another
+/// list refuses with nothing published, one whose report agrees writes the
+/// stamp's, a recovered file's line carries it too, and a line without the
+/// member reads as before while one of another shape does not read.
+///
+/// Perturbations: drop the comparison in `publish_with`; leave `files` out of
+/// `render_line` or `parse_line`; accept any string in `parse_line`.
+#[test]
+fn the_manifest_names_the_list_the_stamp_names() {
+    let scratch = crate::scratch::Scratch(
+        std::env::temp_dir().join(format!("weaver-admin-files-{}", std::process::id())),
+    );
+    let me = nix::unistd::getuid().as_raw();
+    let mine = Owner {
+        uid: me,
+        gid: nix::unistd::getgid().as_raw(),
+    };
+    let room_with = |tag: &str, name: &str, bytes: &[u8]| {
+        let room = scratch.0.join(format!("room-{tag}"));
+        let dir = scratch.0.join(format!("published-{tag}"));
+        std::fs::create_dir_all(&room).unwrap();
+        std::fs::create_dir_all(&dir).unwrap();
+        std::fs::write(room.join(name), bytes).unwrap();
+        (room, dir)
+    };
+    let list = "5".repeat(64);
+    let bytes = save_point_naming(&list, 1);
+    let digest = judge(&bytes).expect("sound").digest;
+    let name = format!("{digest}{SUFFIX}");
+    let report = |files: Option<String>| weaver_types::SavePointReport {
+        prompt: weaver_types::HeldPrompt::None,
+        save_point: digest.clone(),
+        name: name.clone(),
+        run: weaver_types::RunId("r-1".into()),
+        sequence: 1,
+        turn: 1,
+        event_run: weaver_types::RunId("r-1".into()),
+        position: 9,
+        files,
+        entries: None,
+    };
+    let (room, dir) = room_with("files-reported", &name, &bytes);
+    let publish_reported = |files: Option<String>| {
+        publish(
+            open_directory(&room).unwrap().as_fd(),
+            me,
+            open_directory(&dir).unwrap().as_fd(),
+            (mine.uid, mine.gid),
+            mine,
+            &[(report(files), Arrival::Demand)],
+        )
+    };
+    for other in [None, Some("6".repeat(64))] {
+        assert_eq!(
+            publish_reported(other.clone()).err(),
+            Some(LifecycleRefusal::BoundaryUnverified),
+            "{other:?}"
+        );
+        assert!(room.join(&name).exists(), "the file stays in the room");
+        let held = open_directory(&dir).unwrap();
+        assert!(read_manifest(held.as_fd(), mine).unwrap().is_empty());
+    }
+    let lines = publish_reported(Some(list.clone())).expect("an agreeing report");
+    assert_eq!(lines[0].stamp.files.as_deref(), Some(list.as_str()));
+    let held = open_directory(&dir).unwrap();
+    let read = read_manifest(held.as_fd(), mine).unwrap();
+    assert_eq!(read[0].stamp.files.as_deref(), Some(list.as_str()));
+    let text = render_line(&read[0]);
+    let member = format!("\"files\":\"{list}\",");
+    assert!(text.contains(&member), "{text}");
+    let earlier = text.replace(&member, "");
+    assert_eq!(parse_line(&earlier).expect("an old line").stamp.files, None);
+    for other in ["\"files\":\"ab\",", "\"files\":null,", "\"files\":7,"] {
+        assert!(
+            parse_line(&text.replace(&member, other)).is_none(),
+            "{other}"
+        );
+    }
+
+    let (room, dir) = room_with("files-recovered", &name, &bytes);
+    let (lines, _) = publish_noting_deferral(
+        open_directory(&room).unwrap().as_fd(),
+        me,
+        open_directory(&dir).unwrap().as_fd(),
+        (mine.uid, mine.gid),
+        mine,
+        &[],
+    )
+    .unwrap();
+    assert_eq!(lines[0].stamp.files.as_deref(), Some(list.as_str()));
 }

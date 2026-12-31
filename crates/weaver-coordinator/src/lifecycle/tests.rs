@@ -196,6 +196,7 @@ fn the_restored_answer_agrees_in_four_members() {
             run: run.into(),
             sequence,
             turn,
+            files: None,
         })
     };
     let named = lineage("ab", "r-a", 41, 7);
@@ -243,7 +244,7 @@ use weaver_trace::Kind;
 /// **The directory lives as long as the test holds the guard**, because
 /// the listener keeps its path and an enter names the gate's socket
 /// beside it, so it is not removed at the bind.
-fn test_listener() -> (CoordinationListener, crate::scratch::Scratch) {
+pub(super) fn test_listener() -> (CoordinationListener, crate::scratch::Scratch) {
     static NEXT: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(0);
     let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
     // A directory left by an earlier run would hold a stale socket, and
@@ -264,7 +265,7 @@ fn test_exchange() -> ExchangeId {
     }
 }
 
-fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratch) {
+pub(super) fn entered_run(turn: Option<&str>) -> (Run, OrganChannel, crate::scratch::Scratch) {
     entered_run_on(turn, false)
 }
 
@@ -330,6 +331,7 @@ fn entered_run_on(
                 runner: None,
                 shell_con: None,
                 changes: None,
+                files: None,
             }))),
         )
         .expect("load");
@@ -367,6 +369,7 @@ fn entered_run_on(
             session,
             seated: false,
             held_prompt: Vec::new(),
+            files: None,
             seeded_entries: None,
             run: weaver_types::RunId("r-1".into()),
             spu: Some(SpuChannels {
@@ -419,6 +422,10 @@ fn entered_run_on(
             service_held: false,
             turn_ordinal: 0,
             gate_lowered: false,
+            files_granted: false,
+            files_dirty: false,
+            shell_con_lost: false,
+            lowered_gate: None,
             lower_refusal: None,
             drain_bound: None,
             wind_down_bound: None,
@@ -2756,17 +2763,20 @@ fn enter_against_a_member_filtering(
                 restored_answer
             } else if line.starts_with(r#"{"ask":{"snapshot""#) {
                 // The answer echoes the ask's ordinal (Codex on #94,
-                // round 10).
-                let ordinal = serde_json::from_str::<serde_json::Value>(&line)
+                // round 10) and gives its list back.
+                let asked = serde_json::from_str::<serde_json::Value>(&line)
                     .ok()
-                    .and_then(|v| v["ask"]["snapshot"]["ask"].as_u64())
-                    .expect("the snapshot ask carries its ordinal");
+                    .map(|v| v["ask"]["snapshot"].clone())
+                    .expect("the snapshot ask reads");
                 echoed = format!(
                     concat!(
                         r#"{{"answer":{{"snapshot":{{"ask":{},"save-point":"ab.save-point","run":"r-0","#,
-                        r#""sequence":5,"turn":1,"digest":"ab"}}}}}}"#
+                        r#""sequence":5,"turn":1,"digest":"ab","files":{}}}}}}}"#
                     ),
-                    ordinal
+                    asked["ask"]
+                        .as_u64()
+                        .expect("the snapshot ask carries its ordinal"),
+                    asked["files"]
                 );
                 echoed.as_str()
             } else if line.starts_with(r#"{"acknowledge":{"snapshot""#) {
@@ -3373,11 +3383,11 @@ fn a_restored_disagreement_refuses_before_the_load() {
         ),
         (EMPTY_RESTORED, "an empty answer under a lineage"),
         (
-            r#"{"answer":{"restored":{"lineage":{"digest":"zz","run":"r-0","sequence":5,"turn":1}}}}"#,
+            r#"{"answer":{"restored":{"lineage":{"digest":"zz","run":"r-0","sequence":5,"turn":1,"files":null}}}}"#,
             "another digest",
         ),
         (
-            r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":6,"turn":1}}}}"#,
+            r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":6,"turn":1,"files":null}}}}"#,
             "another sequence",
         ),
         (
@@ -3398,7 +3408,7 @@ fn a_restored_disagreement_refuses_before_the_load() {
     let (events, refusal, _) = enter_against_a_member_answering(
         Some(lineage("ab", "r-0", 5, 1)),
         false,
-        r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1}}}}"#,
+        r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1,"files":null}}}}"#,
     );
     assert!(refusal.is_none(), "an agreeing stamp admits: {refusal:?}");
     assert_eq!(events[0]["kind"], "load");
@@ -3414,7 +3424,7 @@ fn a_restored_disagreement_refuses_before_the_load() {
     let (_, refusal, _) = enter_against_a_member_answering(
         None,
         false,
-        r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1}}}}"#,
+        r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1,"files":null}}}}"#,
     );
     assert!(
         matches!(refusal, Some(LifecycleRefusal::DescriptorsUnusable)),
@@ -3496,7 +3506,7 @@ fn a_load_names_what_it_landed_and_lands_nothing_unasked() {
     let (events, refusal, _) = enter_against_a_member_answering(
         Some(lineage("ab", "r-0", 5, 1)),
         false,
-        r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1},"changes":{"run":"r-0","count":12,"sequence":90}}}}"#,
+        r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1,"files":null},"changes":{"run":"r-0","count":12,"sequence":90}}}}"#,
     );
     assert!(refusal.is_none(), "{refusal:?}");
     assert_eq!(events[0]["payload"]["changes"], changes);
@@ -3625,6 +3635,7 @@ fn the_leave_takes_the_save_point_before_unload_and_records_it() {
                 // The digest of `You are Karl.`, the one message seated.
                 prompt: weaver_types::HeldPrompt::One(KARL_PROMPT_SHA256.into()),
                 entries: None,
+                files: None,
             }),
             forced: false,
             no_state: false,
@@ -3844,6 +3855,7 @@ fn a_save_point_on_demand_is_taken_at_rest_recorded_and_reported() {
                     // The digest of `You are Karl.`, the one message seated.
                     prompt: weaver_types::HeldPrompt::One(KARL_PROMPT_SHA256.into()),
                     entries: None,
+                    files: None,
                 },
             }
         ))
@@ -3891,6 +3903,78 @@ fn a_save_points_prompt_follows_the_count_seated() {
     );
     assert_eq!(held(TWO), weaver_types::HeldPrompt::Several);
     assert_eq!(held(NONE), weaver_types::HeldPrompt::None);
+}
+
+/// The list of the agent's files that a restored save point names here.
+const LIST: &str = "5555555555555555555555555555555555555555555555555555555555555555";
+
+/// A `restored` answer for the lineage `ab`, `r-0`, 5, 1 whose save point
+/// names [`LIST`].
+const LISTED_RESTORED: &str = concat!(
+    r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1,"#,
+    r#""files":"5555555555555555555555555555555555555555555555555555555555555555"}}}}"#
+);
+
+/// The `files` of each `snapshot` ask the member read.
+fn asked_files(read: &[String]) -> Vec<serde_json::Value> {
+    read.iter()
+        .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+        .filter(|line| line["ask"]["snapshot"].is_object())
+        .map(|line| line["ask"]["snapshot"]["files"].clone())
+        .collect()
+}
+
+/// **Every save point of a run names the list its load brought**
+/// (`weaver-shell-con-Spec` section 12.2), on demand and at the leave,
+/// and so do the `load` and `save_point` events and the report; a run whose
+/// member stood empty names none, and writes no member.
+///
+/// Perturbations: leave `files` unset at the enter, send `null` in the ask,
+/// or leave `files` off the load, the event or the report.
+#[test]
+fn each_save_point_of_a_run_names_the_list_its_load_brought() {
+    for mode in [
+        LeaveMode::SavePoint,
+        LeaveMode::Directive {
+            forced: false,
+            finished: true,
+        },
+    ] {
+        let named = Some(lineage("ab", "r-0", 5, 1));
+        let (events, refusal, read, answer, _) =
+            enter_against_a_member_leaving(named, false, LISTED_RESTORED, mode);
+        assert!(refusal.is_none(), "{refusal:?}");
+        assert_eq!(asked_files(&read), [serde_json::json!(LIST)], "{read:?}");
+        for kind in ["load", "save_point"] {
+            assert_eq!(payload(&events, kind)["files"], LIST, "{kind}");
+        }
+        assert_eq!(reported(answer).files.as_deref(), Some(LIST));
+    }
+    let (events, _, read, answer, _) =
+        enter_against_a_member_leaving(None, false, EMPTY_RESTORED, LeaveMode::SavePoint);
+    assert_eq!(asked_files(&read), [serde_json::Value::Null], "{read:?}");
+    for kind in ["load", "save_point"] {
+        assert!(payload(&events, kind).get("files").is_none(), "{kind}");
+    }
+    assert_eq!(reported(answer).files, None);
+}
+
+/// The payload of the first event of `kind`.
+fn payload<'a>(events: &'a [serde_json::Value], kind: &str) -> &'a serde_json::Value {
+    let event = events.iter().find(|event| event["kind"] == kind);
+    &event.unwrap_or_else(|| panic!("no {kind}: {events:?}"))["payload"]
+}
+
+/// The save point's report in the answer, on demand or at the leave.
+fn reported(answer: Option<weaver_types::Payload>) -> weaver_types::SavePointReport {
+    match answer {
+        Some(weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken { report }))
+        | Some(weaver_types::Payload::Answer(LifecycleAnswer::Left {
+            save_point: Some(report),
+            ..
+        })) => report,
+        other => panic!("no save point reported: {other:?}"),
+    }
 }
 
 /// **A leave whose `finished` answer never comes does not complete**, per
@@ -7074,9 +7158,9 @@ fn saving_member(run: &mut Run) {
                 format!(
                     concat!(
                         r#"{{"answer":{{"snapshot":{{"ask":{},"save-point":"ab.save-point","run":"r-0","#,
-                        r#""sequence":5,"turn":1,"digest":"ab"}}}}}}"#
+                        r#""sequence":5,"turn":1,"digest":"ab","files":{}}}}}}}"#
                     ),
-                    ordinal
+                    ordinal, value["ask"]["snapshot"]["files"]
                 )
             } else if let Some(ordinal) = value["acknowledge"]["snapshot"]["ask"].as_u64() {
                 format!(
@@ -8296,12 +8380,15 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
             .collect(),
         socket: "/run/weaver.run/a/shell-con/shell-con.sock".into(),
         uid: 61234,
-        interpreter: "/opt/weaver/python/bin/python3".into(),
-        tree_sha256: "a".repeat(64),
-        capture_bytes: 1_048_576,
+        python: Some(weaver_types::PythonGrant {
+            interpreter: "/opt/weaver/python/bin/python3".into(),
+            tree_sha256: "a".repeat(64),
+            address_space_bytes: 4_294_967_296,
+            processes: 1_024,
+            open_files: 1_024,
+            file_size_bytes: 1_073_741_824,
+        }),
         clock_max_seconds: 240,
-        code_bytes: 1_048_576,
-        file_bytes: 8_388_608,
         answer_bytes: 16_384,
     };
     let socket = PathBuf::from("/run/weaver.run/a/gate.sock");
@@ -8335,7 +8422,8 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
             shell_con: shell_con.clone(),
             turn_tool_seconds: 90,
         };
-        let (raise, granted) = gate_raise(&binding, socket.clone()).expect("serving raises");
+        let (raise, granted) =
+            gate_raise(&binding, socket.clone(), Some(LIST)).expect("serving raises");
         assert_eq!(
             raise,
             LifecycleDirective::Raise {
@@ -8343,6 +8431,8 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
                 socket: socket.clone(),
                 shell: shell.clone(),
                 shell_con: shell_con.clone(),
+                // The list goes to a granted shell-con and nowhere else.
+                files: shell_con.as_ref().map(|_| LIST.to_string()),
             },
             "the grants cross as the enter carried them"
         );
@@ -8362,12 +8452,19 @@ fn the_enters_grants_reach_the_raise_and_elect_the_runs_tools() {
             "the floor's reading of the binding, which admin prints from"
         );
     }
-    assert!(gate_raise(&weaver_types::EnterBinding::Diagnostic, socket.clone()).is_none());
+    assert!(
+        gate_raise(
+            &weaver_types::EnterBinding::Diagnostic,
+            socket.clone(),
+            None
+        )
+        .is_none()
+    );
     let seeding = weaver_types::EnterBinding::Seeding {
         prompt: Some("a prompt".into()),
         entries: None,
     };
-    assert!(gate_raise(&seeding, socket).is_none());
+    assert!(gate_raise(&seeding, socket, None).is_none());
 }
 
 /// **The seat's prompt offers the elected schemas alone** (#29,
@@ -12030,12 +12127,15 @@ fn shell_con_grant() -> weaver_types::ShellConGrant {
         tools: vec![weaver_types::ToolName("run_python".into())],
         socket: "/nonexistent/shell-con.sock".into(),
         uid: 1234,
-        interpreter: "/nonexistent/python3".into(),
-        tree_sha256: "ab".repeat(32),
-        capture_bytes: 65536,
+        python: Some(weaver_types::PythonGrant {
+            interpreter: "/nonexistent/python3".into(),
+            tree_sha256: "ab".repeat(32),
+            address_space_bytes: 4_294_967_296,
+            processes: 1_024,
+            open_files: 1_024,
+            file_size_bytes: 1_073_741_824,
+        }),
         clock_max_seconds: 240,
-        code_bytes: 1_048_576,
-        file_bytes: 8_388_608,
         answer_bytes: 16_384,
     }
 }
@@ -12342,14 +12442,15 @@ fn containment_a_death_taking_the_interrupts_kill_still_reaches_shell_con() {
 fn the_shell_con_identity_is_the_grants_path_unchanged() {
     use std::os::unix::ffi::OsStrExt;
     let mut grant = shell_con_grant();
-    grant.interpreter = std::ffi::OsStr::from_bytes(b"/nonexistent/py\xffthon3").into();
+    grant.python.as_mut().unwrap().interpreter =
+        std::ffi::OsStr::from_bytes(b"/nonexistent/py\xffthon3").into();
     assert!(
         serde_json::to_string(&grant).is_err(),
         "a path that is not UTF-8 never reaches the enter"
     );
     let parsed: weaver_types::ShellConGrant =
         serde_json::from_str(&serde_json::to_string(&shell_con_grant()).unwrap()).unwrap();
-    let binding = weaver_types::EnterBinding::Serving {
+    let binding = |grant: &weaver_types::ShellConGrant| weaver_types::EnterBinding::Serving {
         gate_instruction: weaver_types::GateInstruction {
             access_rule: weaver_types::AccessRule {
                 allowed_uids: Default::default(),
@@ -12358,13 +12459,18 @@ fn the_shell_con_identity_is_the_grants_path_unchanged() {
             },
         },
         shell: None,
-        shell_con: Some(parsed.clone()),
+        shell_con: Some(grant.clone()),
         turn_tool_seconds: 180,
     };
+    let python = parsed.python.as_ref().expect("run_python's member");
     assert_eq!(
-        shell_con_identity(&binding).map(|identity| identity.interpreter),
-        parsed.interpreter.to_str().map(str::to_string),
+        shell_con_identity(&binding(&parsed)).map(|identity| identity.interpreter),
+        python.interpreter.to_str().map(str::to_string),
     );
+    // With `write_file` alone the grant holds no tree, and the load names none.
+    let mut alone = parsed.clone();
+    alone.python = None;
+    assert_eq!(shell_con_identity(&binding(&alone)), None);
 }
 
 /// The text of a line that asks for a turn.

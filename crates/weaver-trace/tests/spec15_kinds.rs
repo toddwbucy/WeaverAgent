@@ -85,6 +85,7 @@ fn elections() -> Payload {
         runner: None,
         shell_con: None,
         changes: None,
+        files: None,
     }))
 }
 

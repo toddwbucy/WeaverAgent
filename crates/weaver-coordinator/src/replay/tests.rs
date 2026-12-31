@@ -1885,3 +1885,21 @@ fn the_interim_replay_sends_null_on_every_refeed_and_cut() {
         );
     }
 }
+
+/// **Holdings that carry a call's list of changed files replay as they did
+/// without it** (`weaver-gate-shell-con-contract` section 3): a `tool.files`
+/// event of the turn is passed by. Perturbation: refuse a kind the walk does
+/// not read, and the pass abandons.
+#[test]
+fn a_calls_file_list_in_the_holdings_is_passed_by() {
+    let list = concat!(
+        r#"{"envelope":{"kind":"tool.files","run":"r-1","turn":"t-1","sequence":"5"},"pairs":{}},"#,
+        r#"{"envelope":{"kind":"model.measurement""#
+    );
+    let held = sealed_answer().replace(r#"{"envelope":{"kind":"model.measurement""#, list);
+    assert_ne!(held, sealed_answer());
+    let (outcome, lines) = run_drive(Some(held), answers_refed);
+    assert!(outcome.is_ok());
+    let close = lines.last().expect("the close stands");
+    assert_eq!(close["payload"]["outcome"]["kind"], "certified", "{close}");
+}

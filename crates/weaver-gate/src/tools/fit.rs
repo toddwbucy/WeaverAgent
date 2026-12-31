@@ -5,9 +5,10 @@
 //! and a JSON string escapes what it holds, so the text's size is measured
 //! here as the message renders it, never as raw bytes. No character renders
 //! shorter than itself, so a text within the bound so measured is within it
-//! as the model reads it too. The shell's answer and shell-con's are both
-//! cut against the rooms this module states. Nothing here knows either
-//! tool's shape.
+//! as the model reads it too. The shell's answer is cut against the rooms
+//! this module states. shell-con fits its own answers, by a copy of the
+//! measure it shares no code with, and the gate judges them against the same
+//! rooms. Nothing here knows either tool's shape.
 
 use weaver_types::{MAX_ENVELOPE_BYTES, TOOL_ANSWER_BYTES, TOOL_ANSWER_LEAD};
 
@@ -127,8 +128,7 @@ pub(super) fn prose(text: String) -> String {
 
 /// **A text judged to fit its room.** [`Fitted::judged`] is its one
 /// constructor, so a function that answers this type cannot hand on a text
-/// it did not judge: shell-con's rebuilt object, whose cut no room makes
-/// pass, has its judgment held here by the compiler.
+/// it did not judge: shell-con's object, which crosses whole or not at all.
 #[derive(Debug)]
 pub(super) struct Fitted(String);
 

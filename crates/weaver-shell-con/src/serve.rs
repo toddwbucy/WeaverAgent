@@ -14,8 +14,16 @@ use nix::sys::signal::{SigSet, Signal};
 use nix::sys::signalfd::{SfdFlags, SignalFd};
 use nix::sys::socket::{SockFlag, accept4, getsockopt, sockopt::PeerCredentials};
 
-use crate::lines::{Answer, By, Capture, Ended, Refusal, Request, parse_cancel, parse_request};
-use crate::start::{Standing, log_line};
+use crate::files::Files;
+use crate::fit::Line;
+use crate::lines::{
+    Answer, By, Capture, Ended, Fault, Head, REQUEST_BOUND, Refusal, Request, Tail, parse_cancel,
+    parse_request,
+};
+use crate::list::Sha;
+use crate::picture::{COMPARE, COMPARE_AT_UNLOAD, Changes};
+use crate::report::{self, Tally};
+use crate::start::{Program, Standing, log_line};
 
 /// R1's wait for the request line, from the accept (contract section 5).
 pub const LATE: Duration = Duration::from_secs(10);
@@ -25,9 +33,9 @@ pub const CONTAIN: Duration = Duration::from_secs(15);
 /// wait that does not block, at least this often, as no descriptor of the
 /// loop's marks it.
 pub const SLICE: Duration = Duration::from_millis(10);
-/// The bound on sending one answer: the gate reads until 20 seconds past the
-/// clock (contract section 5), so a gate that reads nothing for this long has
-/// gone.
+/// The bound on sending one answer, its `files` line with it: the gate reads
+/// until 30 seconds past the clock (contract section 5), so a gate that reads
+/// nothing for this long has gone.
 const SEND: Duration = Duration::from_secs(10);
 /// What one read takes.
 const CHUNK: usize = 64 << 10;
@@ -40,7 +48,7 @@ enum Next {
     Exit(u8),
 }
 
-/// How a `run_python` ended.
+/// How a program's request ended.
 enum End {
     Leader(ExitStatus, Instant),
     Clock,
@@ -73,7 +81,7 @@ fn read_some(fd: &OwnedFd, buffer: &mut [u8]) -> Result<Option<usize>, Errno> {
 /// wake, never until empty**: a request whose writers keep the pipe full would
 /// otherwise hold the loop in the read, past its clock, its cancel, the
 /// leader's end and the unload's `SIGTERM`, which are judged between wakes.
-fn drain_some(pipe: &OwnedFd, capture: &mut Capture, bound: u64, buffer: &mut [u8]) -> bool {
+fn drain_some(pipe: &OwnedFd, capture: &mut dyn Capture, bound: u64, buffer: &mut [u8]) -> bool {
     match read_some(pipe, buffer) {
         Ok(Some(0)) | Err(_) => false,
         Ok(Some(n)) => {
@@ -108,9 +116,59 @@ impl CancelLine {
     }
 }
 
+/// **One connection accepted and judged by `SO_PEERCRED` before a byte is
+/// read or written** (I6): a uid other than the agent's is closed with
+/// nothing sent. `None` where nothing waits or it was not admitted.
+fn admit(standing: &Standing) -> Option<OwnedFd> {
+    let fd = accept4(
+        std::os::fd::AsRawFd::as_raw_fd(&standing.listener),
+        SockFlag::SOCK_CLOEXEC | SockFlag::SOCK_NONBLOCK,
+    )
+    .ok()?;
+    // SAFETY: a fresh descriptor accept4 returned, owned from here.
+    let fd = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd) };
+    let peer = getsockopt(&fd, PeerCredentials).ok()?;
+    (peer.uid() == standing.vector.agent_uid).then_some(fd)
+}
+
+/// **`busy` to every admitted connection while one is served** (R1 to R3),
+/// the state unchanged.
+fn turn_away(standing: &Standing) {
+    let mut tries = 0;
+    while tries < 64 {
+        tries += 1;
+        let Some(conn) = admit(standing) else {
+            // A peer not admitted is closed; one more may wait behind it.
+            if nix::poll::poll(
+                &mut [PollFd::new(standing.listener.as_fd(), PollFlags::POLLIN)],
+                PollTimeout::ZERO,
+            )
+            .unwrap_or(0)
+                == 0
+            {
+                return;
+            }
+            continue;
+        };
+        let busy = Answer::refused(None, Refusal::Busy, "a request is being served");
+        if let Some(line) = busy.line(standing.vector.answer_bytes) {
+            let _ = nix::unistd::write(&conn, line.bytes());
+        }
+    }
+}
+
+/// The comparison's time after a call that ended so.
+fn compare_time(answer: &Answer) -> Duration {
+    match answer {
+        Answer::Killed { by: By::Unload, .. } => COMPARE_AT_UNLOAD,
+        _ => COMPARE,
+    }
+}
+
 struct Server<'a> {
     standing: &'a Standing,
     signals: SignalFd,
+    files: Files,
     log: &'a mut dyn Write,
 }
 
@@ -124,52 +182,43 @@ impl Server<'_> {
         term
     }
 
-    /// **One connection accepted and judged by `SO_PEERCRED` before a byte is
-    /// read or written** (I6): a uid other than the agent's is closed with
-    /// nothing sent. `None` where nothing waits or it was not admitted.
-    fn admit(&self) -> Option<OwnedFd> {
-        let fd = accept4(
-            std::os::fd::AsRawFd::as_raw_fd(&self.standing.listener),
-            SockFlag::SOCK_CLOEXEC | SockFlag::SOCK_NONBLOCK,
-        )
-        .ok()?;
-        // SAFETY: a fresh descriptor accept4 returned, owned from here.
-        let fd = unsafe { <OwnedFd as std::os::fd::FromRawFd>::from_raw_fd(fd) };
-        let peer = getsockopt(&fd, PeerCredentials).ok()?;
-        (peer.uid() == self.standing.vector.agent_uid).then_some(fd)
+    /// [`turn_away`], with nothing of the loop's but the standing.
+    fn turn_away(&self) {
+        turn_away(self.standing);
     }
 
-    /// **`busy` to every admitted connection while one is served** (R1 to R3),
-    /// the state unchanged.
-    fn turn_away(&self) {
-        let mut tries = 0;
-        while tries < 64 {
-            tries += 1;
-            let Some(conn) = self.admit() else {
-                // A peer not admitted is closed; one more may wait behind it.
-                if nix::poll::poll(
-                    &mut [PollFd::new(
-                        self.standing.listener.as_fd(),
-                        PollFlags::POLLIN,
-                    )],
-                    PollTimeout::ZERO,
-                )
-                .unwrap_or(0)
-                    == 0
-                {
-                    return;
-                }
-                continue;
-            };
-            let line = Answer::refused(None, Refusal::Busy, "a request is being served").line();
-            let _ = nix::unistd::write(&conn, &line);
+    /// The answer's line, judged to the room of the bound shell-con was told.
+    fn judged(&self, answer: &Answer) -> Option<Line> {
+        answer.line(self.standing.vector.answer_bytes)
+    }
+
+    /// **R4**: the one answer line, then the close. An answer no cut fits is
+    /// not sent, and the gate takes the close as a loss.
+    fn send(&self, conn: OwnedFd, answer: &Answer) {
+        if let Some(line) = self.judged(answer) {
+            self.write(conn, line.bytes());
         }
     }
 
-    /// **R4**: the one answer line, then the close.
-    fn send(&self, conn: OwnedFd, answer: &Answer) {
-        let line = answer.line();
-        let mut rest = &line[..];
+    /// **R4 of a call that ran**: the `files` line, then the answer line, which
+    /// carries its counts. Where either does not fit, neither is sent.
+    fn send_ran(&mut self, conn: OwnedFd, id: &str, answer: &Answer, changes: &Changes) {
+        if let Some(why) = &changes.cut {
+            log_line(
+                self.log,
+                &format!("weaver-shell-con: the comparison stopped: {why}"),
+            );
+        }
+        let bound = self.standing.vector.answer_bytes;
+        let files = report::line(id, changes);
+        let line = answer.line_counted(bound, Some(Tally::of(changes)));
+        if let (Some(files), Some(line)) = (files, line) {
+            self.write(conn, &[files.bytes(), line.bytes()].concat());
+        }
+    }
+
+    /// Write `rest` whole within [`SEND`], then close.
+    fn write(&self, conn: OwnedFd, mut rest: &[u8]) {
         let deadline = Instant::now() + SEND;
         while !rest.is_empty() {
             match nix::unistd::write(&conn, rest) {
@@ -200,10 +249,10 @@ impl Server<'_> {
     }
 
     /// **R1**: at most one request line within 10 seconds of the accept, then
-    /// its judgment, and a `write_file` carried out here.
+    /// its judgment, and a `write_file`, a lay or a save carried out here.
     fn connection(&mut self, conn: OwnedFd) -> Next {
         let deadline = Instant::now() + LATE;
-        let bound = usize::try_from(self.standing.vector.request_bound()).unwrap_or(usize::MAX);
+        let bound = REQUEST_BOUND;
         let mut buffer: Vec<u8> = Vec::new();
         let mut chunk = vec![0u8; CHUNK];
         let (line, rest) = loop {
@@ -263,8 +312,22 @@ impl Server<'_> {
             );
             return Next::Serve;
         }
-        match parse_request(&line, &self.standing.vector) {
+        let standing = self.standing;
+        let clock_max_ms = standing.vector.clock_max_ms();
+        let (programs, writes) = (&standing.programs, standing.vector.writes);
+        match parse_request(&line, clock_max_ms, programs, writes) {
             Err(answer) => self.send(conn, &answer),
+            Ok(Request::Lay {
+                id,
+                list,
+                timeout_ms,
+            }) => self.lay(conn, &id, list, timeout_ms),
+            Ok(request) if !self.files.laid() => {
+                let detail = "the folder has not been laid";
+                let answer = Answer::refused(Some(request.id()), Refusal::NotLaid, detail);
+                self.send(conn, &answer);
+            }
+            Ok(Request::Save { id, timeout_ms }) => self.save(conn, &id, timeout_ms),
             Ok(Request::WriteFile {
                 id,
                 path,
@@ -279,25 +342,104 @@ impl Server<'_> {
                     &bytes,
                     deadline,
                 );
-                self.send(conn, &answer);
+                // **A write that ran has its list**, one of its own path
+                // alone; a refusal and an error changed nothing and have
+                // none.
+                if matches!(answer, Answer::Wrote { .. } | Answer::Killed { .. }) {
+                    let work = &self.standing.folders.work;
+                    let changes = self.files.compare_path(work, &path);
+                    self.send_ran(conn, &id, &answer, &changes);
+                } else {
+                    self.send(conn, &answer);
+                }
             }
-            Ok(Request::RunPython {
+            Ok(Request::Program {
                 id,
+                program,
                 code,
                 timeout_ms,
-            }) => return self.run(conn, &id, &code, timeout_ms, rest),
+            }) => return self.run(conn, program, &id, &code, timeout_ms, rest),
         }
         Next::Serve
     }
 
-    /// **R2 to R4 for one `run_python`.**
-    fn run(&mut self, conn: OwnedFd, id: &str, code: &str, timeout_ms: u64, rest: Vec<u8>) -> Next {
-        let capture_bound = self.standing.vector.capture_bytes;
-        let mut running = match crate::run::spawn(self.standing, code) {
+    /// **The lay** (section 5): no program has run, since a call before it is
+    /// refused. **The store is tidied before the answer**, within the lay's own
+    /// time: a call that waited for it could pass the gate's wait, and that
+    /// ends the run. A tidying that did not finish fails no lay.
+    fn lay(&mut self, conn: OwnedFd, id: &str, list: Option<Sha>, timeout_ms: u64) {
+        if self.files.laid() {
+            let detail = "the folder was laid before";
+            let answer = Answer::refused(Some(id), Refusal::AlreadyLaid, detail);
+            return self.send(conn, &answer);
+        }
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+        let folders = &self.standing.folders;
+        match self.files.lay(&folders.work, list, deadline) {
+            Ok(laid) => {
+                self.files.tidy(false, deadline, self.log);
+                self.files.tell(&folders.serve, self.log);
+                let answer = Answer::Laid {
+                    id: id.to_string(),
+                    files: laid.files,
+                    bytes: laid.bytes,
+                };
+                self.send(conn, &answer);
+            }
+            Err(failure) => {
+                let answer = Answer::errored(id, Fault::Files(failure.word), failure.detail);
+                self.send(conn, &answer);
+            }
+        }
+    }
+
+    /// **The save** (section 5). **No program runs while it reads the folder**:
+    /// this is the one thread that starts one, and [`Server::contain`] has seen
+    /// `request/` empty, or ended shell-con, before [`Server::run`] returns. A
+    /// client that goes away meanwhile is met at the send, and a `SIGTERM`
+    /// by the loop after it.
+    fn save(&mut self, conn: OwnedFd, id: &str, timeout_ms: u64) {
+        let deadline = Instant::now() + Duration::from_millis(timeout_ms);
+        let folders = &self.standing.folders;
+        let answer = match self.files.save(&folders.work, deadline, self.log) {
+            Ok(saved) => {
+                self.files.tell(&folders.serve, self.log);
+                Answer::Saved {
+                    id: id.to_string(),
+                    list: saved.list,
+                    files: saved.files,
+                    bytes: saved.bytes,
+                    skipped: saved.skipped,
+                }
+            }
+            Err(failure) => Answer::errored(id, Fault::Files(failure.word), failure.detail),
+        };
+        self.send(conn, &answer);
+    }
+
+    /// **R2 to R4 for one program's request.**
+    fn run(
+        &mut self,
+        conn: OwnedFd,
+        program: &Program,
+        id: &str,
+        code: &str,
+        timeout_ms: u64,
+        rest: Vec<u8>,
+    ) -> Next {
+        let capture_bound = self.standing.vector.answer_bytes;
+        // The kills for memory before the program, which the count after it
+        // is read against. With no count nothing runs: a kill would go unsaid.
+        let Some(kills) = self.standing.cgroup.oom_kills() else {
+            let detail = "request/memory.events does not read".to_string();
+            self.send(conn, &Answer::errored(id, Fault::CgroupFailed, detail));
+            return Next::Serve;
+        };
+        let mut running = match crate::run::spawn(self.standing, program, code) {
             Ok(running) => running,
             Err((fault, detail)) => {
                 if self
-                    .contain(None, &mut Capture::default(), &mut Capture::default())
+                    .contain(None, &mut Head::default(), &mut Tail::default())
                     .is_none()
                 {
                     return Next::Exit(self.end(1, "containment"));
@@ -307,7 +449,7 @@ impl Server<'_> {
             }
         };
         let clock = running.started + Duration::from_millis(timeout_ms);
-        let (mut stdout, mut stderr) = (Capture::default(), Capture::default());
+        let (mut stdout, mut stderr) = (Head::default(), Tail::default());
         let (mut stdout_open, mut stderr_open) = (true, true);
         let mut cancel = CancelLine {
             buffer: Vec::new(),
@@ -377,13 +519,17 @@ impl Server<'_> {
             return Next::Exit(self.end(1, "containment"));
         };
         let wall = |at: Instant| at.saturating_duration_since(running.started).as_millis() as u64;
-        let killed = |by: By, stdout: Capture, stderr: Capture| Answer::Killed {
+        let killed = |by: By, stdout: Head, stderr: Tail| Answer::Killed {
             id: id.to_string(),
             by,
             stdout,
             stderr,
             wall_ms: wall(emptied),
         };
+        // **A word shell-con acted on stands.** The count is read once
+        // `request/` is empty, and `memory` stands over the leader's own exit
+        // or signal alone: a kill the clock, a cancel or the unload came
+        // before is theirs.
         let answer = match end {
             End::Leader(status, at) => {
                 use std::os::unix::process::ExitStatusExt;
@@ -392,21 +538,40 @@ impl Server<'_> {
                     (None, Some(signal)) => Ended::Signal(signal),
                     (None, None) => Ended::Exit(-1),
                 };
-                Some(Answer::Ran {
-                    id: id.to_string(),
-                    ended,
-                    stdout,
-                    stderr,
-                    wall_ms: wall(at),
-                })
+                let Some(now) = self.standing.cgroup.oom_kills() else {
+                    log_line(
+                        self.log,
+                        "weaver-shell-con: request/memory.events did not read",
+                    );
+                    return Next::Exit(self.end(1, "containment"));
+                };
+                if now > kills {
+                    Some(killed(By::Memory, stdout, stderr))
+                } else {
+                    Some(Answer::Ran {
+                        id: id.to_string(),
+                        ended,
+                        stdout,
+                        stderr,
+                        wall_ms: wall(at),
+                    })
+                }
             }
             End::Clock => Some(killed(By::Clock, stdout, stderr)),
             End::Cancel(by) => Some(killed(by, stdout, stderr)),
             End::Unload => Some(killed(By::Unload, stdout, stderr)),
             End::Gone => None,
         };
+        // **The folder is read again where there is an answer to carry what
+        // changed.** With none, the changes stand for the next call's list.
         if let Some(answer) = answer {
-            self.send(conn, &answer);
+            let standing = self.standing;
+            let changes =
+                self.files
+                    .compare(&standing.folders.work, compare_time(&answer), &mut || {
+                        turn_away(standing)
+                    });
+            self.send_ran(conn, id, &answer, &changes);
         }
         if stopping {
             return Next::Exit(self.end(0, "stopping"));
@@ -423,8 +588,8 @@ impl Server<'_> {
     fn contain(
         &mut self,
         running: Option<&mut crate::run::Running>,
-        stdout: &mut Capture,
-        stderr: &mut Capture,
+        stdout: &mut Head,
+        stderr: &mut Tail,
     ) -> Option<Instant> {
         let deadline = Instant::now() + CONTAIN;
         let cgroup = &self.standing.cgroup;
@@ -458,12 +623,11 @@ impl Server<'_> {
         };
         if let Some(running) = running {
             let _ = running.child.wait();
-            let bound = self.standing.vector.capture_bytes;
+            let bound = self.standing.vector.answer_bytes;
             let mut buffer = vec![0u8; CHUNK];
-            for (pipe, capture) in [
-                (&running.stdout, &mut *stdout),
-                (&running.stderr, &mut *stderr),
-            ] {
+            let pipes: [(&OwnedFd, &mut dyn Capture); 2] =
+                [(&running.stdout, stdout), (&running.stderr, stderr)];
+            for (pipe, capture) in pipes {
                 while drain_some(pipe, capture, bound, &mut buffer) {
                     let left = deadline.saturating_duration_since(Instant::now());
                     if left.is_zero() {
@@ -499,7 +663,7 @@ pub fn signals() -> SigSet {
 
 /// **The loop, R0**, after `ready`, `SIGTERM` already blocked. Answers the
 /// exit status.
-pub fn serve(standing: Standing, log: &mut dyn Write) -> u8 {
+pub fn serve(standing: Standing, files: Files, log: &mut dyn Write) -> u8 {
     let signals = SignalFd::with_flags(&signals(), SfdFlags::SFD_NONBLOCK | SfdFlags::SFD_CLOEXEC);
     let signals = match signals {
         Ok(signals) => signals,
@@ -511,6 +675,7 @@ pub fn serve(standing: Standing, log: &mut dyn Write) -> u8 {
     let mut server = Server {
         standing: &standing,
         signals,
+        files,
         log,
     };
     loop {
@@ -530,7 +695,7 @@ pub fn serve(standing: Standing, log: &mut dyn Write) -> u8 {
         if signal_ready && server.term() {
             return server.end(0, "stopping");
         }
-        if listener_ready && let Some(conn) = server.admit() {
+        if listener_ready && let Some(conn) = admit(server.standing) {
             match server.connection(conn) {
                 Next::Serve => {}
                 Next::Exit(code) => return code,

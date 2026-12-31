@@ -145,9 +145,9 @@ ConfigInvalid. Retry policy is not loaded here. [PAIR-2, R20-12]
 
 **A tool needs no classifier, and STE stays the operator's own choice** (the operator's
 ruling of 2026-12-20, after the ruling of 2026-12-12 that the framework never depends on
-STE). StateManagementConfig's validation refuses no elected tool, the shell or a shell-con
-tool, for want of a `[state-management.ste100]` election. Where one is elected, its
-instruction is validated as before.
+STE). StateManagementConfig's validation refuses no elected tool, the shell or a
+shell-con tool, for want of a `[state-management.ste100]` election. Where one is
+elected, its instruction is validated as before.
 
 PersistenceConfig is {save_wait:MeasuredWait,snapshot_wait:MeasuredWait}. Both
 declaration fields are required. Provisioning initially writes snapshot-wait.elapsed-ns

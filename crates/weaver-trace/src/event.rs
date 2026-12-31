@@ -114,12 +114,12 @@ pub enum Subsystem {
     Tool,
 }
 
-/// The forty-one event kinds, exhaustive, matching the charter's section 3.1
+/// The forty-two event kinds, exhaustive, matching the charter's section 3.1
 /// exactly. Every kind carries an explicit rename because no scheme produces
 /// the charter's dotted names, and the enum is exhaustive because the set is
 /// closed by ruling: an attribute that let a consumer absorb a further kind
 /// into a wildcard would defeat the closure the corpus keys on. **The count
-/// is pinned in `tests/kinds.rs`**, an array of forty-one checked against an
+/// is pinned in `tests/kinds.rs`**, an array of forty-two checked against an
 /// exhaustive match over this enum, so a kind added here and answered in the
 /// crate's own matches stops at that file's match. An act that writes the new
 /// arm there too and leaves the array alone still passes, which is issue
@@ -301,6 +301,12 @@ pub enum Kind {
     /// `turn.started`.
     #[serde(rename = "replay.changed")]
     ReplayChanged,
+    /// The list of the files that a tool call changed, per section 3's
+    /// forty-second kind (`weaver-gate-shell-con-contract` section 3). Turned: it
+    /// stands before the call's `tool.call.completed` with the same
+    /// `exchange` and opens no pair of its own. No model is given it.
+    #[serde(rename = "tool.files")]
+    ToolFiles,
 }
 
 impl Kind {
@@ -358,7 +364,7 @@ pub(crate) const STATE_WRITE_KEY_BOUND: usize = 255;
 /// back, the working structure holding rendered lines, and the asymmetry is a
 /// compile property pinned at the crate root.
 ///
-/// The kind-to-payload mapping is total, forty-one kinds and thirty-six
+/// The kind-to-payload mapping is total, forty-two kinds and thirty-six
 /// dispositions, the payload-free case counting as one of them.
 /// **`pairing_licensed` in `writer.rs` enforces the mapping and is the
 /// authority on it**, this comment naming only which variant of this enum
@@ -378,7 +384,10 @@ pub(crate) const STATE_WRITE_KEY_BOUND: usize = 255;
 /// `model.context` carries `ModelContext`, the five kinds of
 /// `state-management-spec-15` carry `TurnPath`, `Match`, `StateClear`,
 /// `StateAppend` and `ConversationSet`, `state.filtered` carries
-/// `StateFiltered`, and the tool bracket's two carry `Deferred`.
+/// `StateFiltered`, `state.change` and `state.remove` carry `StateChange` and
+/// `StateRemove`, `reply.ended` carries `ReplyEnded`, `model.unrecovered_call`
+/// carries `UnrecoveredCall`, and the tool bracket's two and `tool.files`
+/// carry `Deferred`.
 #[derive(Debug, Clone, Serialize)]
 #[serde(untagged)]
 pub enum Payload {
@@ -1202,6 +1211,11 @@ pub struct SavePointTaken {
     /// leave's cause.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub cause: Option<Cause>,
+    /// The sha256 of the list of the agent's files that the save point
+    /// names (`weaver-shell-con-Spec` section 11). Absent where it names
+    /// none, never null.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub files: Option<String>,
 }
 
 /// The ratio's two terms: what the run measured over what the task supplies,
@@ -1610,6 +1624,12 @@ pub struct Elections {
     /// Absent otherwise, never null.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub lineage: Option<Box<Lineage>>,
+    /// **The list of the agent's files that the load lays**
+    /// (`weaver-shell-con-Spec` section 12.2), as the member's `restored`
+    /// answer named it: there only where the load restored a save point that
+    /// names a list, and absent otherwise, never null.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub files: Option<String>,
     /// **What the load landed that no save point held**, per
     /// `weaver-trace-Spec` section 3 on the operator's approval of
     /// 2026-12-29: over the save point `lineage` names, and over an empty

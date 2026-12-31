@@ -1,93 +1,93 @@
 use super::*;
 use std::path::PathBuf;
+use weaver_types::{PythonGrant, ToolName};
 
-fn bounds() -> ResolvedShellConBounds {
-    weaver_types::ShellConBounds::resolve(None)
-}
-
-/// **The vector is `weaver-shell-con-Spec` section 2's**: the eight bounds the
-/// shell-con applies, each once as `--flag value` in decimal, then the
-/// interpreter and the agent's uid, and none of the four the start step
-/// applies itself.
-///
-/// Perturbation: render `--tmp-bytes`, and the flag list fails; drop
-/// `--agent-uid`, and the length fails.
-#[test]
-fn the_vector_is_the_shell_cons_table() {
-    let interpreter = PathBuf::from("/opt/x/lib/weaver-shell-con-python/bin/python3.10");
-    let rendered = vector(&bounds(), &interpreter, 980);
-    let rendered: Vec<String> = rendered
-        .iter()
-        .map(|arg| arg.to_str().unwrap().to_string())
-        .collect();
-    assert_eq!(rendered.len(), 20);
-    let flags: Vec<&str> = rendered.iter().step_by(2).map(String::as_str).collect();
-    assert_eq!(
-        flags,
-        [
-            "--code-bytes",
-            "--file-bytes",
-            "--clock-max-seconds",
-            "--address-space-bytes",
-            "--processes",
-            "--open-files",
-            "--file-size-bytes",
-            "--capture-bytes",
-            "--interpreter",
-            "--agent-uid",
-        ]
-    );
-    let b = bounds();
-    let values: Vec<&str> = rendered
-        .iter()
-        .skip(1)
-        .step_by(2)
-        .map(String::as_str)
-        .collect();
-    assert_eq!(
-        values,
-        [
-            b.code_bytes.to_string().as_str(),
-            &b.file_bytes.to_string(),
-            &b.clock_max_seconds.to_string(),
-            &b.address_space_bytes.to_string(),
-            &b.processes.to_string(),
-            &b.open_files.to_string(),
-            &b.file_size_bytes.to_string(),
-            &b.capture_bytes.to_string(),
-            interpreter.to_str().unwrap(),
-            "980",
-        ]
-    );
-    for value in &values[..8] {
-        assert!(
-            value.bytes().all(|byte| byte.is_ascii_digit()) && !value.starts_with('0'),
-            "{value}"
-        );
+/// A grant of `tools`, `run_python`'s member as given.
+fn grant(tools: &[&str], python: Option<PythonGrant>) -> ShellConGrant {
+    ShellConGrant {
+        tools: tools
+            .iter()
+            .map(|tool| ToolName(tool.to_string()))
+            .collect(),
+        socket: PathBuf::from("/nonexistent/shell-con.sock"),
+        uid: 990,
+        python,
+        clock_max_seconds: 77,
+        answer_bytes: 20_000,
     }
 }
 
-/// **A declared bound reaches the vector, a default where the key is
-/// absent** (Spec section 6, item 3).
-///
-/// Perturbation: render the defaults whatever is declared, and the declared
-/// clock is lost.
-#[test]
-fn a_declared_bound_reaches_the_vector() {
-    let declared = weaver_types::ShellConBounds {
-        clock_max_seconds: Some(77),
-        ..Default::default()
-    };
-    let rendered = vector(
-        &weaver_types::ShellConBounds::resolve(Some(&declared)),
-        Path::new("/i"),
-        1,
-    );
-    let at = rendered
+fn rendered(grant: &ShellConGrant) -> Vec<String> {
+    vector(grant, 980, 20_000_000_000)
         .iter()
-        .position(|arg| arg == "--clock-max-seconds")
-        .unwrap();
-    assert_eq!(rendered[at + 1], "77");
+        .map(|arg| arg.to_str().unwrap().to_string())
+        .collect()
+}
+
+/// **The vector is `weaver-shell-con-Spec` section 2's**: the grant's clock,
+/// answer bound and tools, the config's four limits and its interpreter, and
+/// the agent's uid, and none of the four the start step applies itself. A
+/// declared limit reaches it.
+///
+/// Perturbations: render `--tmp-bytes`, and the list fails; render a limit
+/// from another's member, and its value does.
+#[test]
+fn the_vector_is_the_shell_cons_table() {
+    let python = PythonGrant {
+        interpreter: PathBuf::from("/opt/x/lib/weaver-shell-con-python/bin/python3.10"),
+        tree_sha256: "ab".repeat(32),
+        address_space_bytes: 536_870_912,
+        processes: 17,
+        open_files: 65,
+        file_size_bytes: 2_097_152,
+    };
+    assert_eq!(
+        rendered(&grant(&["write_file", "run_python"], Some(python))),
+        [
+            "--clock-max-seconds",
+            "77",
+            "--answer-bytes",
+            "20000",
+            "--store-bytes",
+            "20000000000",
+            "--tools",
+            "write_file,run_python",
+            "--python-address-space-bytes",
+            "536870912",
+            "--python-processes",
+            "17",
+            "--python-open-files",
+            "65",
+            "--python-file-size-bytes",
+            "2097152",
+            "--interpreter",
+            "/opt/x/lib/weaver-shell-con-python/bin/python3.10",
+            "--agent-uid",
+            "980",
+        ]
+    );
+}
+
+/// **Without `run_python` the vector holds none of the config's five
+/// options.** Perturbation: render a default limit where the member is
+/// absent, and the list is longer.
+#[test]
+fn a_grant_without_python_renders_no_option_of_it() {
+    assert_eq!(
+        rendered(&grant(&["write_file"], None)),
+        [
+            "--clock-max-seconds",
+            "77",
+            "--answer-bytes",
+            "20000",
+            "--store-bytes",
+            "20000000000",
+            "--tools",
+            "write_file",
+            "--agent-uid",
+            "980",
+        ]
+    );
 }
 
 /// **The namespace's tmpfs data** (contract section 8.1, step 2.5): its
@@ -100,44 +100,23 @@ fn the_tmpfs_data_carries_size_inodes_and_mode() {
     );
 }
 
-/// **The folder's limits are the declaration's in the kernel's units**
-/// (Spec section 9): bytes rounded down to the granule, never above the
-/// bound, counted in 512-byte blocks; files as declared.
+/// **The folder's tmpfs data** (Spec section 6): `folder-bytes` as its
+/// size, `folder-files` and one inode, mode `0700`, the account's two ids
+/// and `noswap`. No instrument here mounts it, since the kernel takes
+/// `noswap` from real root alone, so its bytes are what is tested.
 ///
-/// Perturbation: round up, and the odd bound's limit exceeds it.
+/// Perturbations: drop `noswap`, the added inode or either id, or swap the
+/// ids, and the string differs.
 #[test]
-fn the_folder_limits_round_bytes_down_to_blocks() {
-    let mut b = bounds();
-    b.folder_bytes = 67_108_864 + 4095;
-    b.folder_files = 1000;
-    let set = limits(&b, 4096);
-    assert_eq!(set.blocks, 67_108_864 / 512);
-    assert!(set.blocks * QUOTA_BLOCK <= b.folder_bytes);
-    assert_eq!(set.files, 1000);
-    assert_eq!(limits(&b, 1024).blocks, (67_108_864 + 3072) / 512);
-    assert_eq!(limits(&bounds(), 4096).blocks, bounds().folder_bytes / 512);
-}
-
-/// **The granule is the drive's block, at least 1024 bytes** (Spec section
-/// 9): a drive of 512-byte blocks still has ext4's quota file's 1024; a
-/// block size that is not a power of two of at least 512 refuses.
-///
-/// Perturbation: drop the 1024 floor, and the 512-byte drive's granule is
-/// 512.
-#[test]
-fn the_granule_is_the_drives_block_and_at_least_1024() {
-    assert_eq!(granule(512), Ok(1024));
-    assert_eq!(granule(1024), Ok(1024));
-    assert_eq!(granule(4096), Ok(4096));
-    assert_eq!(granule(65_536), Ok(65_536));
-    for odd in [0, 256, 1000, 3072] {
-        let why = granule(odd).unwrap_err();
-        assert!(why.contains(&format!("block size of {odd} ")), "{why}");
-    }
+fn the_folders_tmpfs_data_is_bounded_owned_and_never_swapped() {
+    assert_eq!(
+        work_data(4_294_967_296, 100_000, 981, 982),
+        "size=4294967296,nr_inodes=100001,mode=0700,uid=981,gid=982,noswap"
+    );
 }
 
 /// **The readiness line is judged whole** (contract section 8.4,
-/// `weaver-shell-con-Spec` section 4): `ready` stands, each of the ten words
+/// `weaver-shell-con-Spec` section 4): `ready` stands, each of the eleven words
 /// names its check, and anything else, a word with a space or `ready`
 /// misspelled, is out of shape.
 ///
@@ -159,7 +138,13 @@ fn the_readiness_line_is_judged_whole() {
     ] {
         assert_eq!(judge_line(line), Readiness::OutOfShape, "{line:?}");
     }
-    assert_eq!(WORDS.len(), 10);
+    assert_eq!(WORDS.len(), 11);
+    assert_eq!(
+        judge_line(b"store"),
+        Readiness::Word("store", "shell-con's store")
+    );
+    let order: Vec<&str> = WORDS.iter().map(|(word, _)| *word).collect();
+    assert_eq!(order[7..10], ["folder", "store", "domain"]);
     assert!(said(&Readiness::Word("bind", "shell-con's socket")).contains("bind"));
     assert!(said(&Readiness::Exited(Some(2))).contains("status 2"));
     assert!(said(&Readiness::Bound).contains("30 seconds"));

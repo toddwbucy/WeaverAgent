@@ -1463,20 +1463,42 @@ fn a_diagnostic_binding_electing_a_shell_con_tool_refuses() {
 /// The `[shell-con]` table's keys, defaults and ranges as `weaver-types-Spec`
 /// section 2 states them, written out here rather than read from
 /// `SHELL_CON_BOUNDS`, so a slip in that table is caught.
-const SHELL_CON_KEYS: [(&str, u64, u64, u64); 12] = [
-    ("code-bytes", 1048576, 1024, 4194304),
-    ("file-bytes", 8388608, 1024, 12582912),
+const SHELL_CON_KEYS: [(&str, u64, u64, u64); 7] = [
     ("clock-max-seconds", 240, 1, 3600),
+    ("tmp-bytes", 1073741824, 67108864, 34359738368),
+    ("shm-bytes", 1073741824, 67108864, 34359738368),
+    ("folder-bytes", 4294967296, 67108864, 68719476736),
+    ("folder-files", 100000, 1000, 1000000),
+    ("store-bytes", 17179869184, 67108864, 1099511627776),
+    ("memory-bytes", 8589934592, 1073741824, 137438953472),
+];
+
+/// The `[shell-con.python]` table's, written out in the same way.
+const PYTHON_KEYS: [(&str, u64, u64, u64); 4] = [
     ("address-space-bytes", 4294967296, 268435456, 68719476736),
     ("processes", 1024, 16, 4096),
     ("open-files", 1024, 64, 65536),
     ("file-size-bytes", 1073741824, 1048576, 17179869184),
-    ("tmp-bytes", 1073741824, 67108864, 34359738368),
-    ("shm-bytes", 1073741824, 67108864, 34359738368),
-    ("folder-bytes", 4294967296, 67108864, 1099511627776),
-    ("folder-files", 100000, 1000, 10000000),
-    ("capture-bytes", 1048576, 65536, 16777216),
 ];
+
+/// A declaration electing `run_python`, with `[shell-con.python]` appended as
+/// given.
+fn python_config(table: &str) -> String {
+    full_config().replace("tool-set = []", "tool-set = [\"run_python\"]")
+        + "\n[shell-con.python]\n"
+        + table
+}
+
+/// The `python` key's value in force, read by its spelling.
+fn resolved_python(bounds: &weaver_types::ResolvedPythonBounds, key: &str) -> u64 {
+    match key {
+        "address-space-bytes" => bounds.address_space_bytes,
+        "processes" => bounds.processes,
+        "open-files" => bounds.open_files,
+        "file-size-bytes" => bounds.file_size_bytes,
+        other => panic!("no key {other}"),
+    }
+}
 
 /// A declaration electing `run_python`, with `[shell-con]` appended as given.
 fn shell_con_config(table: &str) -> String {
@@ -1488,18 +1510,13 @@ fn shell_con_config(table: &str) -> String {
 /// The key's value in force, read by its spelling.
 fn resolved(bounds: &weaver_types::ResolvedShellConBounds, key: &str) -> u64 {
     match key {
-        "code-bytes" => bounds.code_bytes,
-        "file-bytes" => bounds.file_bytes,
         "clock-max-seconds" => bounds.clock_max_seconds,
-        "address-space-bytes" => bounds.address_space_bytes,
-        "processes" => bounds.processes,
-        "open-files" => bounds.open_files,
-        "file-size-bytes" => bounds.file_size_bytes,
         "tmp-bytes" => bounds.tmp_bytes,
         "shm-bytes" => bounds.shm_bytes,
         "folder-bytes" => bounds.folder_bytes,
         "folder-files" => bounds.folder_files,
-        "capture-bytes" => bounds.capture_bytes,
+        "store-bytes" => bounds.store_bytes,
+        "memory-bytes" => bounds.memory_bytes,
         other => panic!("no key {other}"),
     }
 }
@@ -1537,11 +1554,42 @@ fn an_absent_or_empty_shell_con_table_resolves_to_the_defaults() {
 fn each_shell_con_key_parses_at_both_ends_of_its_range() {
     for (key, _, low, high) in SHELL_CON_KEYS {
         for value in [low, high] {
-            let config = parse(&shell_con_config(&format!("{key} = {value}\n")))
+            // The folder and the store are judged together, so the top of
+            // the one and the bottom of the other take the second with them.
+            // The limit on memory holds the folder and both temporaries, so a
+            // large one of those takes it along, and its own low end is under
+            // what the three at their least need: the sum's own test has it.
+            if (key, value) == ("memory-bytes", low) {
+                continue;
+            }
+            let other_key = match (key, value) {
+                ("folder-bytes", v) if v == high => Some(("store-bytes", v)),
+                ("store-bytes", v) if v == low => Some(("folder-bytes", v)),
+                _ => None,
+            };
+            let mut table = format!("{key} = {value}\n");
+            if let Some((other, v)) = other_key {
+                table.push_str(&format!("{other} = {v}\n"));
+            }
+            let held = |name: &str, default: u64| if key == name { value } else { default };
+            let needed = 1073741824
+                + held("folder-bytes", 4294967296)
+                + held("tmp-bytes", 1073741824)
+                + held("shm-bytes", 1073741824);
+            let raised = (key != "memory-bytes" && needed > 8589934592).then_some(needed);
+            if let Some(needed) = raised {
+                table.push_str(&format!("memory-bytes = {needed}\n"));
+            }
+            let config = parse(&shell_con_config(&table))
                 .unwrap_or_else(|err| panic!("{key} = {value} parses: {err:?}"));
             let bounds = weaver_types::ShellConBounds::resolve(config.shell_con.as_ref());
             for (other, default, ..) in SHELL_CON_KEYS {
-                let expected = if other == key { value } else { default };
+                let moved = other == key || other_key.is_some_and(|(k, _)| k == other);
+                let expected = match raised {
+                    Some(needed) if other == "memory-bytes" => needed,
+                    _ if moved => value,
+                    _ => default,
+                };
                 assert_eq!(
                     resolved(&bounds, other),
                     expected,
@@ -1579,6 +1627,174 @@ fn a_shell_con_value_out_of_range_refuses_naming_its_key() {
     }
 }
 
+/// **A `store-bytes` below `folder-bytes` refuses naming `store-bytes`, each
+/// as resolved** (`weaver-types-Spec` section 2), the defaults included.
+///
+/// Perturbation: drop the comparison in `check_shell_con_bounds` and every
+/// refused case parses.
+#[test]
+fn a_store_smaller_than_the_folder_refuses_naming_the_store() {
+    for table in [
+        "folder-bytes = 134217728\nstore-bytes = 134217727\n",
+        "folder-bytes = 17179869185\n",
+        "store-bytes = 4294967295\n",
+    ] {
+        let err = parse(&shell_con_config(table)).expect_err(table);
+        assert_eq!(err.kind, ConfigErrorKind::BadValue, "{table}");
+        assert_eq!(
+            err.field,
+            Some(FieldName("shell-con.store-bytes".into())),
+            "{table}"
+        );
+    }
+    for table in [
+        "folder-bytes = 134217728\nstore-bytes = 134217728\n",
+        "folder-bytes = 17179869184\nmemory-bytes = 20401094656\n",
+        "store-bytes = 4294967296\n",
+    ] {
+        parse(&shell_con_config(table)).expect(table);
+    }
+}
+
+/// **A `memory-bytes` below `folder-bytes`, `tmp-bytes`, `shm-bytes` and 1 GiB
+/// together refuses naming it** (`weaver-types-Spec` section 2), each as
+/// resolved: the defaults pass, the sum itself passes and one byte under it
+/// refuses, at the low end of the key's range too.
+///
+/// Perturbations: drop the comparison in `check_shell_con_bounds`, or leave
+/// the 1 GiB or one of the three out of its sum, and a refused case parses.
+#[test]
+fn a_memory_limit_below_what_it_holds_refuses_naming_it() {
+    parse(&shell_con_config("")).expect("the defaults pass");
+    // The three at their least, and then each at its default in turn.
+    let least = "folder-bytes = 67108864\ntmp-bytes = 67108864\nshm-bytes = 67108864\n";
+    for (table, needed) in [
+        (String::new(), 7_u64 << 30),
+        ("folder-bytes = 8589934592\n".to_string(), 11 << 30),
+        ("tmp-bytes = 4294967296\n".to_string(), 10 << 30),
+        ("shm-bytes = 4294967296\n".to_string(), 10 << 30),
+        (least.to_string(), (1 << 30) + 3 * 67108864),
+    ] {
+        parse(&shell_con_config(&format!(
+            "{table}memory-bytes = {needed}\n"
+        )))
+        .unwrap_or_else(|err| panic!("{table}{needed} parses: {err:?}"));
+        for short in [needed - 1, 1 << 30] {
+            let table = format!("{table}memory-bytes = {short}\n");
+            let err = parse(&shell_con_config(&table)).expect_err(&table);
+            assert_eq!(err.kind, ConfigErrorKind::BadValue, "{table}");
+            assert_eq!(
+                err.field,
+                Some(FieldName("shell-con.memory-bytes".into())),
+                "{table}"
+            );
+        }
+    }
+    // The default is judged too: a folder it cannot hold refuses.
+    let err =
+        parse(&shell_con_config("folder-bytes = 8589934592\n")).expect_err("over the default");
+    assert_eq!(err.field, Some(FieldName("shell-con.memory-bytes".into())));
+}
+
+/// **Each `[shell-con.python]` key resolves to its default where the table is
+/// absent or empty, parses at both ends of its range keeping the others', and
+/// refuses past them naming `shell-con.python.<key>`** (`weaver-types-Spec`
+/// section 2).
+///
+/// Perturbations: map a key to the wrong field in `resolve_python`, drop the
+/// `python` row from `check_shell_con_bounds`, or change a row of
+/// `SHELL_CON_PYTHON_BOUNDS`, and a case fails.
+#[test]
+fn each_python_key_holds_its_default_and_its_range() {
+    let absent = parse(&full_config().replace("tool-set = []", "tool-set = [\"run_python\"]"))
+        .expect("parses");
+    let empty = parse(&python_config("")).expect("an empty table parses");
+    assert!(empty.shell_con.as_ref().unwrap().python.is_some());
+    for config in [&absent, &empty] {
+        let bounds = weaver_types::ShellConBounds::resolve_python(config.shell_con.as_ref());
+        for (key, default, ..) in PYTHON_KEYS {
+            assert_eq!(resolved_python(&bounds, key), default, "{key}");
+        }
+    }
+    for (key, _, low, high) in PYTHON_KEYS {
+        for value in [low, high] {
+            let config = parse(&python_config(&format!("{key} = {value}\n")))
+                .unwrap_or_else(|err| panic!("{key} = {value} parses: {err:?}"));
+            let bounds = weaver_types::ShellConBounds::resolve_python(config.shell_con.as_ref());
+            for (other, default, ..) in PYTHON_KEYS {
+                let expected = if other == key { value } else { default };
+                assert_eq!(resolved_python(&bounds, other), expected, "{key}: {other}");
+            }
+        }
+        for value in [
+            (low - 1).to_string(),
+            (high + 1).to_string(),
+            "-1".to_string(),
+            "1.5".to_string(),
+            "\"1024\"".to_string(),
+        ] {
+            let err = parse(&python_config(&format!("{key} = {value}\n")))
+                .expect_err(&format!("{key} = {value} refuses"));
+            assert_eq!(err.kind, ConfigErrorKind::BadValue, "{key} = {value}");
+            assert_eq!(
+                err.field,
+                Some(FieldName(format!("shell-con.python.{key}")))
+            );
+        }
+    }
+    let err = parse(&python_config("clock-max-seconds = 1\n")).expect_err("refuses");
+    assert_eq!(err.kind, ConfigErrorKind::UnknownField);
+}
+
+/// **A config's limit in `[shell-con]` refuses as an unknown key does, and the
+/// text says where it stands now** (`weaver-types-Spec` section 2), whatever
+/// its value.
+///
+/// Perturbations: drop the moved keys' arm of `check_shell_con_bounds`, and
+/// the field is the bare key with no word of the table; drop the arm of
+/// `Display`, and the text is the unknown key's alone.
+#[test]
+fn a_python_limit_in_the_shell_con_table_says_where_it_stands() {
+    for (key, default, ..) in PYTHON_KEYS {
+        for value in [default.to_string(), "-1".to_string()] {
+            let err = parse(&shell_con_config(&format!("{key} = {value}\n"))).expect_err("refuses");
+            assert_eq!(err.kind, ConfigErrorKind::UnknownField, "{key}");
+            assert_eq!(err.field, Some(FieldName(format!("shell-con.{key}"))));
+            assert_eq!(
+                err.to_string(),
+                format!("unknown field: shell-con.{key}, the key stands in [shell-con.python] now")
+            );
+        }
+    }
+}
+
+/// **`[shell-con.python]` without `run_python` refuses `BadValue` naming the
+/// table** (`weaver-types-Spec` section 2), and `[shell-con]` with `write_file`
+/// alone is right.
+///
+/// Perturbation: drop the arm from `check_tool_set`, and `write_file`'s case
+/// parses.
+#[test]
+fn a_python_table_without_run_python_refuses() {
+    for set in ["[]", "[\"sh\"]", "[\"write_file\"]"] {
+        for table in ["", "processes = 2048\n"] {
+            let source = full_config().replace("tool-set = []", &format!("tool-set = {set}"))
+                + "\n[shell-con.python]\n"
+                + table;
+            let err = parse(&source).expect_err("refuses");
+            assert_eq!(err.kind, ConfigErrorKind::BadValue, "{set}");
+            assert_eq!(
+                err.field,
+                Some(FieldName("shell-con.python".into())),
+                "{set}"
+            );
+        }
+    }
+    let source = full_config().replace("tool-set = []", "tool-set = [\"write_file\"]")
+        + "\n[shell-con]\nclock-max-seconds = 60\n";
+    parse(&source).expect("shell-con's own table stands with write_file alone");
+}
+
 /// **A key the `[shell-con]` table does not name refuses as an unknown field**
 /// (`weaver-types-Spec` section 2), the contract's fixed bounds among them.
 ///
@@ -1586,7 +1802,14 @@ fn a_shell_con_value_out_of_range_refuses_naming_its_key() {
 /// parse.
 #[test]
 fn an_unknown_shell_con_key_refuses() {
-    for key in ["code-byte", "request-bytes", "answer-bytes"] {
+    for key in [
+        "process",
+        "request-bytes",
+        "answer-bytes",
+        "code-bytes",
+        "file-bytes",
+        "capture-bytes",
+    ] {
         let err = parse(&shell_con_config(&format!("{key} = 1024\n"))).expect_err("refuses");
         assert_eq!(err.kind, ConfigErrorKind::UnknownField, "{key}");
         assert_eq!(err.field, Some(FieldName(key.into())), "{key}");
@@ -1603,18 +1826,18 @@ fn an_unknown_shell_con_key_refuses() {
 fn a_shell_con_table_without_a_shell_con_tool_refuses() {
     for set in ["[]", "[\"sh\"]"] {
         let source = full_config().replace("tool-set = []", &format!("tool-set = {set}"))
-            + "\n[shell-con]\ncode-bytes = 2048\n";
+            + "\n[shell-con]\nfolder-files = 2000\n";
         let err = parse(&source).expect_err("refuses");
         assert_eq!(err.kind, ConfigErrorKind::BadValue, "{set}");
         assert_eq!(err.field, Some(FieldName("shell-con".into())), "{set}");
     }
     for tool in ["run_python", "write_file"] {
         let source = full_config().replace("tool-set = []", &format!("tool-set = [\"{tool}\"]"))
-            + "\n[shell-con]\ncode-bytes = 2048\n";
+            + "\n[shell-con]\nfolder-files = 2000\n";
         let config = parse(&source).unwrap_or_else(|err| panic!("{tool}: {err:?}"));
         assert_eq!(
-            config.shell_con.and_then(|table| table.code_bytes),
-            Some(2048)
+            config.shell_con.and_then(|table| table.folder_files),
+            Some(2000)
         );
     }
 }

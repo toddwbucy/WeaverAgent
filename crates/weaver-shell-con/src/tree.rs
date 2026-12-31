@@ -1,5 +1,6 @@
-//! **The interpreter's tree, its manifest and its closure** (`weaver-shell-con-
-//! Spec` section 3), as start step 7 judges them: the manifest read whole and
+//! **What start step 7 judges**: the shell's two files ([`judge_file`]), and
+//! the interpreter's tree, its manifest and its closure (`weaver-shell-con-
+//! Spec` section 3): the manifest read whole and
 //! its sha256 taken, the tree's root, `bin` and `bin/python3.10` checked
 //! against their rows by type, owner and mode, and the closure file and every
 //! row of it opened with no link followed at the last component. The sha256 of
@@ -189,6 +190,49 @@ fn judge(
     }
 }
 
+/// **Start step 7 for a program that is one static file**: opened with no link
+/// followed at its last component, judged on that descriptor a regular file of
+/// `owner`, not group- or other-writable and executable by every account, and
+/// read whole. Answers the descriptor, which the domains grant, and the
+/// SHA-256 of what it holds.
+pub fn judge_file(path: &Path, owner: u32) -> Result<(OwnedFd, String), String> {
+    let fault = |why: String| format!("{} {why}", path.display());
+    // Not blocking, so a FIFO at the path is judged and not waited for.
+    let file = nix::fcntl::open(
+        path,
+        nix::fcntl::OFlag::O_RDONLY
+            | nix::fcntl::OFlag::O_NOFOLLOW
+            | nix::fcntl::OFlag::O_NONBLOCK
+            | nix::fcntl::OFlag::O_CLOEXEC,
+        nix::sys::stat::Mode::empty(),
+    )
+    .map_err(|errno| fault(format!("does not open: {errno}")))?;
+    let stat = nix::sys::stat::fstat(&file).map_err(|errno| fault(format!("fstat: {errno}")))?;
+    if stat.st_mode & libc::S_IFMT != libc::S_IFREG {
+        return Err(fault("is not a regular file".to_string()));
+    }
+    judge(&stat, libc::S_IFREG, owner, None).map_err(fault)?;
+    if stat.st_mode & 0o111 != 0o111 {
+        let bits = stat.st_mode & 0o7777;
+        return Err(fault(format!(
+            "is mode {bits:04o}, not executable by every account"
+        )));
+    }
+    let mut file = std::fs::File::from(file);
+    let mut hash = Sha256::new();
+    let read = std::io::copy(&mut (&mut file).take(READ_BOUND + 1), &mut hash)
+        .map_err(|error| fault(format!("read: {error}")))?;
+    if read > READ_BOUND {
+        return Err(fault(format!("passes {READ_BOUND} bytes")));
+    }
+    let sha256 = hash
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect();
+    Ok((OwnedFd::from(file), sha256))
+}
+
 /// **Start step 7** under `prefix`, every entry of `owner` (root in
 /// production): the manifest, the tree's root, `bin`, `bin/python3.10`, and the
 /// closure with every row of it.
@@ -208,7 +252,7 @@ pub fn judge_tree(prefix: &Path, owner: u32) -> Result<Tree, String> {
             .map(|(_, row)| row.clone())
             .ok_or_else(|| format!("the manifest has no row for {path}"))
     };
-    let tree_path = prefix.join(crate::vector::TREE);
+    let tree_path = prefix.join(crate::config::TREE);
     let root = open_judged(&tree_path, |stat| {
         judge(stat, libc::S_IFDIR, owner, Some(0o755)).err()
     })?;

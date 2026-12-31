@@ -588,54 +588,55 @@ arms it again as it enters: the SPU, the classify arm and the loop's launcher to
 whether the worker's end of their channel is closed, and end where it is. The kernel
 closes a dying process's descriptors before it signals the children, so a worker that
 died before the arming is seen there. The gate waits on its channel at all times and
-reads the same end there. **The signal follows the thread that forked, not the process**, so the
-worker forks its organs from its main thread, which lives for the process, and never
-from a thread that may end while the worker serves. **The worker exits after it answers
-left**, the run being its only purpose, so the run lock admin's `unload` waits on is
-released by its exit together with the member's, per `weaver-admin-Spec` section 3.
-**One descriptor crosses the start step's exec into the worker and is the worker's to
-keep**, at the fixed number of `weaver-admin-Spec` sections 3 and 6: the run lock's open
-file description at descriptor 9, which it holds for its life and never passes on, a
-description lock being released only when the last descriptor of that description
-closes. The trace relay's lifetime pipe at descriptor 8 retired with the relay on the
-operator's approval of 2026-12-17. **The worker marks it close-on-exec as its first act,
-before it starts any thread or forks anything**, so no organ inherits a writable
-descriptor to root's lock file, and no window exists in which one could. The organs
-never hold the run lock, being bound to the worker by their death signal instead. **The
-tool executions are bound by the agent's cgroup, not by a death signal** (#111): the
-worker starts in the agent's `run/` cgroup and every organ inherits it, and the gate
-runs each shell in the `tools/` beside it. **`weaver-admin-Spec` section 6.1 states the
-mechanism, the containment bound and every path, and this section carries only this
-crate's part**: the worker kills `tools/` when it reads the gate's death and again at
-its unwind, before it answers `Left`, waiting and ending service as 6.1 says, a `tools/`
-that will not empty ending service as an organ death the record cannot hold ends it
-(section 4, a latched record). Its own cgroup it cannot kill, being inside it, and
-admin's run end does. **Where shell-con is granted, the gate's death reaches
-`shell-con/` too** (`weaver-admin-Spec` section 6.1): wherever the worker reads that
-death, it writes `shell-con/cgroup.kill` beside `tools/`'s, and while serving it waits for
-each to empty, a full bound from its own kill, before it closes an open call; inside a
-leave it waits on neither. The write is the only kill, with no pinned fallback, since
-shell-con's processes are another account's, and a write that fails is a kill not
-delivered. **Service ends at that death either way**, shell-con not being needed
-again within the load. **The death's account names each cgroup's outcome, `tools/`
-then `shell-con/`**, on the operator's approval of 2026-12-21, in its one `containment`
+reads the same end there. **The signal follows the thread that forked, not the
+process**, so the worker forks its organs from its main thread, which lives for the
+process, and never from a thread that may end while the worker serves. **The worker
+exits after it answers left**, the run being its only purpose, so the run lock admin's
+`unload` waits on is released by its exit together with the member's, per
+`weaver-admin-Spec` section 3. **One descriptor crosses the start step's exec into the
+worker and is the worker's to keep**, at the fixed number of `weaver-admin-Spec`
+sections 3 and 6: the run lock's open file description at descriptor 9, which it holds
+for its life and never passes on, a description lock being released only when the last
+descriptor of that description closes. The trace relay's lifetime pipe at descriptor 8
+retired with the relay on the operator's approval of 2026-12-17. **The worker marks it
+close-on-exec as its first act, before it starts any thread or forks anything**, so no
+organ inherits a writable descriptor to root's lock file, and no window exists in which
+one could. The organs never hold the run lock, being bound to the worker by their death
+signal instead. **The tool executions are bound by the agent's cgroup, not by a death
+signal** (#111): the worker starts in the agent's `run/` cgroup and every organ inherits
+it, and the gate runs each shell in the `tools/` beside it. **`weaver-admin-Spec`
+section 6.1 states the mechanism, the containment bound and every path, and this section
+carries only this crate's part**: the worker kills `tools/` when it reads the gate's
+death and again at its unwind, before it answers `Left`, waiting and ending service as
+6.1 says, a `tools/` that will not empty ending service as an organ death the record
+cannot hold ends it (section 4, a latched record). Its own cgroup it cannot kill, being
+inside it, and admin's run end does. **Where shell-con is granted, the gate's death
+reaches `shell-con/` too** (`weaver-admin-Spec` section 6.1): wherever the worker reads
+that death, it writes `shell-con/cgroup.kill` beside `tools/`'s, and while serving it
+waits for each to empty, a full bound from its own kill, before it closes an open call;
+inside a leave it waits on neither. The write is the only kill, with no pinned fallback,
+since shell-con's processes are another account's, and a write that fails is a kill not
+delivered. **Service ends at that death either way**, shell-con not being needed again
+within the load. **The death's account names each cgroup's outcome, `tools/` then
+`shell-con/`**, on the operator's approval of 2026-12-21, in its one `containment`
 member, the two outcomes joined by `; `, so an account with no shell-con granted reads
 as before. A `shell-con/` that does not empty within its bound, or whose kill is not
-delivered, is named there and changes nothing else. **The unwind's sweep of a gate
-that lowered reaches `tools/` alone**: shell-con is admin's, and the run end ends it
-with the agent's cgroup. A gate that died at the lower is a death like the others.
-**An empty number is skipped and said**: a worker started by hand,
-or by a stack from before the start step, holds nothing at 9 and serves, and it names
-the absence on its standard error, as it names a 9 holding something other than a
-regular file, so a start step that failed to hand the lock across never serves silently.
-**The instruments are perturbation**: an organ stand-in still running after the worker
-is killed with `SIGKILL`, watched to fail when the death signal is not set, and the
-worker binary started with a stand-in lock's description at 9, its descriptor table read
-once it binds, from a user namespace the test owns so the non-dumpable worker's table
-needs no root: the lock is held by the worker alone, 9 carries the close-on-exec flag,
-and the lock is released at its death. It is watched to fail when the worker closes 9,
-and the lock frees, and when the first act is dropped, and the flag is clear. The worker
-cannot open root's `0600` file anyway, so the watch is on the descriptor it inherited.
+delivered, is named there and changes nothing else. **The unwind's sweep of a gate that
+lowered reaches `tools/` alone**: shell-con is admin's, and the run end ends it with the
+agent's cgroup. A gate that died at the lower is a death like the others. **A gate whose
+last word is `{"fault":"shell_con_lost"}` ends service** (section 6, the agent's files).
+**An empty number is skipped and said**: a worker started by hand, or by a stack from
+before the start step, holds nothing at 9 and serves, and it names the absence on its
+standard error, as it names a 9 holding something other than a regular file, so a start
+step that failed to hand the lock across never serves silently. **The instruments are
+perturbation**: an organ stand-in still running after the worker is killed with
+`SIGKILL`, watched to fail when the death signal is not set, and the worker binary
+started with a stand-in lock's description at 9, its descriptor table read once it
+binds, from a user namespace the test owns so the non-dumpable worker's table needs no
+root: the lock is held by the worker alone, 9 carries the close-on-exec flag, and the
+lock is released at its death. It is watched to fail when the worker closes 9, and the
+lock frees, and when the first act is dropped, and the flag is clear. The worker cannot
+open root's `0600` file anyway, so the watch is on the descriptor it inherited.
 
 ```graph
 node: harness-organs-die-with-the-worker
@@ -1603,10 +1604,12 @@ gate instruction uninterpreted **and the socket this crate supplies beside
 it**, the gate last so no work arrives before the interior serves, per apex
 section 6 as amended 2026-08-24. The shell's grant and shell-con's ride the raise
 unaltered where the enter carries them. This crate reads the shell's by its presence and
-its `answer_bytes`, and five members of shell-con's: `tools` and `clock_max_seconds`,
+its `answer_bytes`, and three members of shell-con's: `tools` and `clock_max_seconds`,
 from which it keeps the tools the run elects and each one's clock (section 6), and
-`code_bytes`, `file_bytes` and `answer_bytes`, which the floor's schemas state
-(`weaver-types-Spec` section 2.2).
+`answer_bytes`, which the floor's schemas state (`weaver-types-Spec` section 2.2).
+Where shell-con's grant rides it, the raise carries `files` too, the list the run holds
+for the gate to have laid, absent where it holds none, and absent where no grant stands
+(section 6, the agent's files).
 The enter's `turn_tool_seconds` does not ride the raise: it is this crate's to hold a
 turn to (section 6).
 
@@ -2276,6 +2279,36 @@ the record from the grant rather than by sealing the record. The world mints
 nothing: the turn ingress parses one `text` member and refuses everything else, a `role` member included (section 6.1),
 verified at the parse.
 
+**The agent's files** (`weaver-shell-con-Spec` section 12). Where shell-con is
+granted, the folder's files are saved with the state and laid with it.
+
+- **The lay.** The raise carries the run's `files`, the list the state member named at
+  `restored`, so the gate has the folder laid before anyone is admitted. A run granted
+  no shell-con tool whose save point names a list carries the list on: each of its save
+  points names it, and no save is asked.
+- **The save comes first.** A save point, on demand and at the leave after the lower,
+  runs in this order: `FilesSave` to the gate, then the member's `snapshot` ask naming
+  the list, then the `save_point` event. A saved list replaces the run's at once, before
+  the member is asked. No save is asked where no call of a shell-con tool was sent since
+  the files were laid or last saved, whatever that call answered.
+- **A save that misses** refuses `SavePointNotTaken` with the leg `files` and the word,
+  and the member is not asked. The leg follows section 6's rules for a missed one: a
+  graceful leave stops in S9 and a forced one goes on, taking no save point. This crate
+  waits `FILES_BOUND_MS` and 30 seconds for the answer, and what the gate opens
+  meanwhile, a dialer's frame or a fault, waits on the shelf.
+- **The lowered gate is kept** while its files are still to be saved, its channel held
+  past `GateStopped` until they are or the run is released, so a leave tried again from
+  S9 can save them.
+- **A lost shell-con ends service.** The gate's last word `{"fault":"shell_con_lost"}`,
+  or the death of a kept gate at its save, says the folder is gone. So does a save that
+  finds no gate: one that did not lower is closed, and nothing reaches the files again.
+  The turn in flight
+  closes `Stopped` for the fault, the gate's death is authored with its last word, no
+  save point is taken and service ends, as at a `tools/` that will not empty. A leave
+  under way turns forced. A call answered `shell_con_lost` ends its turn once the gate
+  hangs up, the word alone not ending it, since shell-con's own answers cross as sent.
+  Any other death of the gate is taken as before.
+
 **The grant is `ToolResult`, a type on this crate's surface with three
 negatives, each pinned the way the floor pins `PeerIdentity`:** no
 `Deserialize`, no public constructor, no conversion from `ToolResultBlock`.
@@ -2342,19 +2375,20 @@ never a silent drop. The gate refuses an unelected name too (`weaver-gate-Spec` 
 8), the second wall of the same rule. **A call asked with too little of the turn's tool
 time left is refused the same way** (below, the turn's tool time).
 
-**The gate cuts an answer to the declaration's `tool-answer-bytes`, and this crate cuts
-nothing** (the operator's approval of 2026-12-25, `weaver-types-Spec` section 2). Each
-grant carries the number, the gate fits every answer to it, and
-`weaver-coordinator-gate-contract` section 2 states what it counts. The gate cuts because
-its cut knows an answer's streams and counts what it drops, where this crate carries the
-content uninterpreted. **One cut leaves the record and the model the same answer**: the
-tool-result message is minted from the grant and nothing shortens it, so a second cut
-here would leave the trace holding text the model never saw. What this crate adds is a
-phrase of its own before a refusal, an error and a kill's partial, at most 100 bytes as
-a JSON string spells them (`TOOL_ANSWER_LEAD` in the floor), which the gate leaves room
-for. **Its own refusals and kills, which cross no gate, are at most 1,024 bytes counted
-the same way**, its phrase and the quotes included. That is the least number a
-declaration may name, so the model is given at most the number of any answer.
+**An answer is held to the declaration's `tool-answer-bytes` before it reaches this
+crate, and this crate cuts nothing** (the operator's approval of 2026-12-25,
+`weaver-types-Spec` section 2). Each grant carries the number, the gate cuts the shell's
+answer to it and shell-con builds its own to it, and `weaver-coordinator-gate-contract`
+section 2 states what it counts. The cut is made where an answer's streams are known and
+what is dropped is counted, where this crate carries the content uninterpreted. **One
+cut leaves the record and the model the same answer**: the tool-result message is minted
+from the grant and nothing shortens it, so a second cut here would leave the trace
+holding text the model never saw. What this crate adds is a phrase of its own before a
+refusal, an error and a kill's partial, at most 100 bytes as a JSON string spells them
+(`TOOL_ANSWER_LEAD` in the floor), which the gate leaves room for. **Its own refusals
+and kills, which cross no gate, are at most 1,024 bytes counted the same way**, its
+phrase and the quotes included. That is the least number a declaration may name, so the
+model is given at most the number of any answer.
 
 **Each call is sent on its own tool's clock, by an interim rule** (the operator's
 approval of 2026-12-24). The caller's clock of `weaver-coordinator-gate-contract` section 2
@@ -2418,8 +2452,9 @@ sends each call's clock, and no other party reads it.
   its turn.
 - **The total is passed once at most, by the last call's ending.** That call is killed
   when the number is reached, and its answer comes within the containment bound of
-  `weaver-coordinator-gate-contract` section 2, 30 seconds. A turn's answered calls
-  therefore take at most the number and 30 seconds.
+  `weaver-coordinator-gate-contract` section 2, 30 seconds, and 10 seconds more for a
+  tool of shell-con's, whose folder is compared before it answers. A turn's answered
+  calls therefore take at most the number and 40 seconds.
 - **A leave is judged first.** A call asked after the leave was heard is closed
   `Killed { by: unload }`, never refused for time, since it can run in a later turn.
 
@@ -2433,6 +2468,22 @@ and the send.** Where the send itself fails, this crate writes `tool.call.comple
 with `errored`, the ID and the subsystem `coordinator`, and then treats the gate as
 lost, as before: a call that has a start line has an end on every path but the worker's
 own death.
+
+**The list of the files a call changed is written as it arrives**
+(`weaver-gate-shell-con-contract` section 3). The gate sends it at the continue position
+of the open execution, before the answer (`weaver-coordinator-gate-contract` section 2).
+This crate writes it as `tool.files`, under the subsystem `gate`, in the turn and with
+the execution's `exchange`, so it stands before the call's `tool.call.completed` on
+every path, the gate's death after the list among them. **It is given to no model**: the
+conversation, the tool-result message and the feed to the loop hold none of it. The text
+is judged as a tool's answer that this crate did not write: one object of exactly the
+contract's members, the call's `id`, a digest and each SHA 64 lowercase hexadecimal
+characters, a path non-empty and of printable ASCII with no space, and a `count` that is
+the entries' and `left_out`'s sum (`src/files_list.rs`). A text of another shape is the
+gate's or shell-con's fault and does not reach the trace as if it were a list, and
+neither does a second list of one call. Each writes one line in the worker's log, and
+the call goes on to its answer. A list whose execution has closed is passed by. A replay
+passes the event by.
 
 **No diagnostic or `Seeding` run has a tool time.** Neither raises a gate, so neither
 runs a tool, and their bindings do not carry the number.
@@ -3288,25 +3339,26 @@ than `ANSWER_BOUND_MS`, and `GateStopped` from a draining gate under the lower b
 seconds (`LOWER_BOUND_MS`, the operator's ruling of 2026-10-09 on #1, defined once in
 `weaver-types` and read by this crate and the gate), past which an unread delivery is
 lost per `weaver-gate-PRD` section 13.4; these, the trace's drain, the SPU's `Release`
-and the reaps sum inside admin's 150 seconds: the four two-second legs, the leave's
+and the reaps sum inside admin's 150 seconds, and 120 more where shell-con is granted
+for the save of the agent's files (below): the four two-second legs, the leave's
 `filtered` ask among them (section 4), the loop's 2 seconds to exit (section 2.5), the
 120-second answer leg, which the `finished` leg shares, and the 10-second lower take 140
 seconds, leaving 10 for the trace's drain, the release and the reaps. **Those three
-share one deadline**, the lower's start plus the leave bound, 150 seconds
-(`LEAVE_BOUND_MS`, defined once in `weaver-types` and read by this crate and admin), so
-they get whatever the lower and the legs left (the Planner's ruling of 2026-10-09); past
-it the drain stops waiting and the records still queued are forfeited, a `fault` naming
-them authored before `unload` where the writer's queue has room below `unload`'s
-reserved slot (`weaver-trace-Spec` section 7), `release.spu` reads `Unconfirmed`, and an
-organ not yet reaped is killed (`SIGKILL`), then reaped. **`Left` is answered only where
-`unload` reached the stream** (I2, on the Planner's ruling of 2026-10-10): `unload`
-always takes its reserved slot, and a drain that has not written it by the deadline
-refuses the leave `DescriptorsUnusable`, admin concluding as for no answer
-(`weaver-admin-Spec` section 3). The wait for `GateQuiesced` is the drain's, not one of
-these legs: a declared `drain-bound` covers it and the turn's finish together, and with
-none declared it is unbounded, a force being the recourse (Codex on #109, round 40). A
-force, sole or joining, skips the drain and the wind-down, so its legs sit inside those
-150 seconds, and a coordinator loop that does not answer within them is escalated by
+share one deadline**, the lower's start plus the leave bound, 150 seconds, 270 where
+shell-con is granted (`leave_bound_ms`, one function of `weaver-types` that this crate
+and admin call), so they get whatever the lower and the legs left (the Planner's ruling
+of 2026-10-09); past it the drain stops waiting and the records still queued are
+forfeited, a `fault` naming them authored before `unload` where the writer's queue has
+room below `unload`'s reserved slot (`weaver-trace-Spec` section 7), `release.spu` reads
+`Unconfirmed`, and an organ not yet reaped is killed (`SIGKILL`), then reaped. **`Left`
+is answered only where `unload` reached the stream** (I2, on the Planner's ruling of
+2026-10-10): `unload` always takes its reserved slot, and a drain that has not written
+it by the deadline refuses the leave `DescriptorsUnusable`, admin concluding as for no
+answer (`weaver-admin-Spec` section 3). The wait for `GateQuiesced` is the drain's, not
+one of these legs: a declared `drain-bound` covers it and the turn's finish together,
+and with none declared it is unbounded, a force being the recourse (Codex on #109, round
+40). A force, sole or joining, skips the drain and the wind-down, so its legs sit inside
+that bound, and a coordinator loop that does not answer within them is escalated by
 admin (I3).
 
 This crate sends the leave's `snapshot` ask after the last turn, the wind-down's
@@ -3594,27 +3646,32 @@ and raises no gate.
 
 **An enter naming a lineage with no member's end refuses the same way** (#99): no member
 stands to have restored it and none can be asked, so the enter refuses before `load`
-rather than skip the comparison. **The `restored` answer is waited on for 120 seconds**
-(`RESTORED_ANSWER_BOUND_MS`, the operator's ruling of 2026-10-08 on #99): the member
-judges and seats the save point only after the opener reaches it, up to the save point's
-1 GiB bound, and answers after that, so the two seconds of the small asks would refuse
-every load of a large save point. Admin's load bound (`load-bound-seconds`, 900 by
-default) spends this wait with the rest of the enter. **The reset rides the `load`
-event**: where the enter carries `reset`, beside its lineage and whether or not a save
-point stands, resolved by admin from its clean-unload marker per `weaver-admin-Spec`
-section 4, this crate copies it onto the `load` event beside the lineage, per
-`weaver-trace-Spec` section 3, the prior run and the reason, the save point reset to
-being the lineage's or none where the store stands empty, so a rebuild from the record
-honours it, per `weaver-trace-PRD`. **Each enter ask that returns events reaches the
-record as a `recall` before the open is built from it**, as of 2026-09-26 per
-`weaver-trace-Spec` section 3, a recall the recorder will not take being named in an
-`identity_prefix_unrecorded` fault rather than refusing the enter. **The `restored` ask
-is not one**: it returns a stamp or a refusal and no event, and it is answered before
-`load`, so it is recorded by the `load` event's lineage it confirms and never as a
-`recall`. **Under a diagnostic binding the enter records nothing**, its asks being setup
-the diagnostic record does not carry as it carries no load and no prefix: that record
-opens with `replay.opened`, and the ask that feeds the model is the replay port's. **A
-restoring run numbers its turns from one**, on the operator's ruling of 2026-10-02 on
+rather than skip the comparison. **The run holds the list of the agent's files that the
+answer named**, `files`, the SHA-256 of a list whose format is
+`weaver-shell-con-Spec` section 11, or none where the member stood empty. The `load`
+event names it where there is one, and every `snapshot` ask of the run carries it, at
+the leave and on demand, in a run without a gate too. **The `restored` answer is waited
+on for 120 seconds** (`RESTORED_ANSWER_BOUND_MS`, the operator's ruling of 2026-10-08 on
+#99): the member judges and seats the save point only after the opener reaches it, up to
+the save point's 1 GiB bound, and answers after that, so the two seconds of the small
+asks would refuse every load of a large save point. Admin's load bound
+(`load-bound-seconds`, 900 by default) spends this wait with the rest of the enter.
+**The reset rides the `load` event**: where the enter carries `reset`, beside its
+lineage and whether or not a save point stands, resolved by admin from its clean-unload
+marker per `weaver-admin-Spec` section 4, this crate copies it onto the `load` event
+beside the lineage, per `weaver-trace-Spec` section 3, the prior run and the reason, the
+save point reset to being the lineage's or none where the store stands empty, so a
+rebuild from the record honours it, per `weaver-trace-PRD`. **Each enter ask that
+returns events reaches the record as a `recall` before the open is built from it**, as
+of 2026-09-26 per `weaver-trace-Spec` section 3, a recall the recorder will not take
+being named in an `identity_prefix_unrecorded` fault rather than refusing the enter.
+**The `restored` ask is not one**: it returns a stamp or a refusal and no event, and it
+is answered before `load`, so it is recorded by the `load` event's lineage it confirms
+and never as a `recall`. **Under a diagnostic binding the enter records nothing**, its
+asks being setup the diagnostic record does not carry as it carries no load and no
+prefix: that record opens with `replay.opened`, and the ask that feeds the model is the
+replay port's. **A restoring run numbers its turns from one**, on the operator's ruling
+of 2026-10-02 on
 #59: a restore from a save point is a new branch and so a new run, and a turn key counts
 within its run and restarts with the next, per `weaver-gate-world-contract` section 2.
 The save point's last turn stays on the record as a fact of the lineage and numbers
@@ -4135,7 +4192,8 @@ refusal retains its exact code instead. An Enter reply already committed is not
 replaced; a rollback after Ready follows the existing entered-run rule.
 
 The worker retains the rollback's peer, exchange and cause and starts the
-existing LEAVE_BOUND_MS interval at its acceptance. The interval includes setup
+existing 150-second leave interval at its acceptance, no shell-con standing under a
+Diagnostic binding. The interval includes setup
 settlement, release, reap, record drain and reply delivery; entering another
 phase or receiving traffic never renews it. It changes neither admin's bounds
 nor escalation and run-end duties (admin Spec section 3, S1 rollback).
@@ -4982,10 +5040,11 @@ for the organs whose side is unwritten.
   the grant names it and no shell is granted. Confirmed by watching the first open an
   exchange when every shell-con tool is elected by the grant's presence, and the second
   close `Refused` when the send keeps the shell's condition.
-- Each tool's clock as sent, per section 6: `sh` at 30 s beside a shell-con, `run_python`
-  at the declared maximum, and `write_file` at 30 s or the maximum where lower, on both
-  sides of 30 s. Confirmed by watching a row fail under one clock for every call, under
-  the maximum for every shell-con call, and under 30 s for every `write_file`.
+- Each tool's clock as sent, per section 6: `sh` at 30 s beside a shell-con,
+  `run_python` at the declared maximum, and `write_file` at 30 s or the maximum where
+  lower, on both sides of 30 s. Confirmed by watching a row fail under one clock for
+  every call, under the maximum for every shell-con call, and under 30 s for every
+  `write_file`.
 - The oversize call, per section 6: a call whose opening envelope is 65,536 bytes
   crosses whole, and one of 65,537 closes `Refused` with nothing sent and the turn going
   on, after a leave was heard as well. Confirmed by watching the turn lost when the
@@ -5010,13 +5069,12 @@ for the organs whose side is unwritten.
   a schema's clock, the turn's tool time and answer bound, stand in the floor with the
   text**
   (`weaver-types-Spec` section 5).
-- The bounds a schema states, per `weaver-types-Spec` section 2.2: the declared code and
-  file bounds, each in its own tool's schema, where they are under 60,000 bytes, and
-  60,000 where they are not; 60,000 bytes of plain text crosses beside the longest path,
-  and the costs stated for escaped characters are the encoder's; and the path's limits
-  are shell-con's own constants, read from its source, since no crate links shell-con.
-  Confirmed by watching a row fail when a bound is a constant, when the two bounds are
-  exchanged, and when a limit differs from shell-con's.
+- The bounds a schema states, per `weaver-types-Spec` section 2.2: 60,000 bytes of code
+  in `run_python`'s schema and of content in `write_file`'s; 60,000 bytes of plain text
+  crosses beside the longest path, and the costs stated for escaped characters are the
+  encoder's; and the path's limits are shell-con's own constants, read from its source,
+  since no crate links shell-con. Confirmed by watching a row fail when either schema
+  states another number, and when a limit differs from shell-con's.
 - The answer's bound, per section 6 and `weaver-types-Spec` section 2.2: each schema
   states its own grant's `answer_bytes`, at two numbers and with the two grants apart;
   the words set before an outcome's text take at most the floor's 100 bytes and the

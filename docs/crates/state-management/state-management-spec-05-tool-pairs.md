@@ -20,8 +20,8 @@ ContentBlock. ToolCall contains name and arguments. The gate sees ToolExecution
 {name,arguments,clock_ms}, correlated by the organ channel's ExchangeId, not an
 application call ID. Execution is serial. At the baseline the sole registered external
 tool is sh, with the merged shell grant and confinement from #175 through #177. This
-Spec retains those shapes and that confinement. The shell-con act registers run_python and
-write_file beside it (weaver-types-Spec section 2), each with its own policy under
+Spec retains those shapes and that confinement. The shell-con act registers run_python
+and write_file beside it (weaver-types-Spec section 2), each with its own policy under
 TOOL-CLOCK.
 
 Every replacement below applies at [FOUNDATION-TRANSITION][transition]. Until cutover
@@ -128,17 +128,18 @@ request. [PAIR-1, PAIR-3, STORE-2, October 18 R4]
 | Gate Killed by cancel | failed, cancelled | Whole Killed outcome, existing stop rule decides delivery |
 | Gate Killed by unload | failed, unload | Whole Killed outcome, marked eligible for an explicit later re-ask |
 | Gate Killed by flow_failure | failed, flow_failure | Terminal trace account only after latch, no filing on the broken flow |
+| Gate Killed by memory | failed, memory | Whole Killed outcome with any partial attachment, never a successful return |
 | Coordinator loop closure Killed by fault | failed, gate_fault | Whole indeterminate outcome, never automatically retried |
 | Coordinator loop Refused because no tool grant | failed, not_granted | Whole coordinator loop refusal, no gate exchange, model grant preserved |
 | No dispatch due to pass purpose, plan break, round limit, stop, leave or absent gate | failed, not_dispatched with cause | No fabricated gate return, visible model notice where the turn continues |
 | Open pair found on load | failed, abandoned_at_load | No outcome or model turn, current trace event names loaded_from |
 
 PairFailure is externally tagged timeout:{}, cancelled:{}, unload:{}, flow_failure:{},
-gate_fault:{}, not_granted:{}, not_dispatched:{cause}, or abandoned_at_load:{}. The
-cause is pass_purpose, plan_break, round_limit, stop, unload or no_gate. Those are
-metadata codes, not text passed through the classifier. All non-null outcomes retain
-their exact received content. A partial attachment remains marked partial and never
-satisfies a completed pair. [PAIR-1 through PAIR-4]
+memory:{}, gate_fault:{}, not_granted:{}, not_dispatched:{cause}, or
+abandoned_at_load:{}. The cause is pass_purpose, plan_break, round_limit, stop, unload
+or no_gate. Those are metadata codes, not text passed through the classifier. All
+non-null outcomes retain their exact received content. A partial attachment remains
+marked partial and never satisfies a completed pair. [PAIR-1 through PAIR-4]
 
 For a not-dispatched notice, the coordinator loop uses the same private
 grant-construction pattern as its existing not-granted refusal, and records who spoke.
@@ -239,19 +240,18 @@ Add `[state-management.tools.sh]` with clock-ms:u64 and measurement-ref:String. 
 required when tool-set elects sh. Add `[state-management.tools.run_python]` and
 `[state-management.tools.write_file]` of the same two keys, each required when tool-set
 elects its tool. A shell-con tool's clock runs from 1 to the declaration's `[shell-con]`
-clock-max-seconds times 1000 (weaver-gate-shell-con-contract section 4, which makes it the
-request's `timeout_ms` bound); the shell's stays at 60000. The map is closed on the
-three names. Refuse unknown names, a clock for an unelected tool, a missing policy or
-an out-of-range clock as ConfigInvalid naming the key. Retry
-scheduling and attempt limits belong to the caller. Retire
-weaver-types' SHELL_CLOCK_MS, and with it the interim rule that clocks each tool until
-this lands (weaver-coordinator-Spec section 6: the shell at 30000, run_python at the
-declared maximum, write_file at the lower of the two). The turn's total, the
-declaration's `turn-tool-seconds` (weaver-types-Spec section 2), is no tool's clock and
-stays: a call is still sent on the lesser of its clock and the turn's remainder. The
-offered shell schema is rendered from the loaded clock in place of that rule's, and its
-fixed prose is in the load-certified template inventory where it can enter state.
-[PAIR-2, CLASS-2, FLOW-8, TAP-2]
+clock-max-seconds times 1000 (weaver-gate-shell-con-contract section 4, which makes it
+the request's `timeout_ms` bound); the shell's stays at 60000. The map is closed on the
+three names. Refuse unknown names, a clock for an unelected tool, a missing policy or an
+out-of-range clock as ConfigInvalid naming the key. Retry scheduling and attempt limits
+belong to the caller. Retire weaver-types' SHELL_CLOCK_MS, and with it the interim rule
+that clocks each tool until this lands (weaver-coordinator-Spec section 6: the shell at
+30000, run_python at the declared maximum, write_file at the lower of the two). The
+turn's total, the declaration's `turn-tool-seconds` (weaver-types-Spec section 2), is no
+tool's clock and stays: a call is still sent on the lesser of its clock and the turn's
+remainder. The offered shell schema is rendered from the loaded clock in place of that
+rule's, and its fixed prose is in the load-certified template inventory where it can
+enter state. [PAIR-2, CLASS-2, FLOW-8, TAP-2]
 
 Move the shared shell maximum into the floor's tool vocabulary so admin validation and
 gate refusal consume one constant. The gate retains its refusal for an invalid wire
@@ -260,8 +260,8 @@ set, output confinement, network denial or the merged tool registry. The complet
 ToolOutcome the gate returns is the pair block, including its existing explicit
 output-bound notice. State performs no further truncation. The gate's bound is the
 declaration's `tool-answer-bytes` (weaver-types-Spec section 2), carried on ShellGrant
-and ShellConGrant as `answer_bytes`. A per-tool `answer-bytes` in the tables above is its
-longer-lived home and is not specified here. [PAIR-3, PAIR-4]
+and ShellConGrant as `answer_bytes`. A per-tool `answer-bytes` in the tables above is
+its longer-lived home and is not specified here. [PAIR-3, PAIR-4]
 
 **RETRY.** retry_of is an optional lineage reference supplied by the caller when opening
 a fresh request. It must identify a filed terminal external pair from this run, with the

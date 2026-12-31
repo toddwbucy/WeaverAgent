@@ -1186,9 +1186,8 @@ elif name == 'id':
         named = os.environ.get('FIXTURE_ACCOUNT_FOR', args[1])
         print(os.environ['FIXTURE_ACCOUNT_UID'] if named == args[1] else '54321')
     elif args[:1] == ['-u'] and len(args) > 1 and args[1].endswith('-shellcon'):
-        # A shell-con account's uid, its folder's project: never the operator's,
-        # which root mode makes 0 (weaver-admin-Spec section 9), and never the
-        # agent's, so a case tells shell-con's project from the agent's.
+        # A shell-con account's uid: never the operator's, which root mode
+        # makes 0 (weaver-admin-Spec section 9), and never the agent's.
         print(os.environ.get('FIXTURE_SHELL_CON_UID', '23456'))
     else: print(os.environ.get('FIXTURE_UID', '12345'))
 elif name == 'systemctl':
@@ -1470,13 +1469,19 @@ elif name == 'sudo':
         # **Root's look for a folder of ours** (label_selinux), a path of the
         # box's own: answered by FIXTURE_SELINUX_STANDS, never by the box.
         sys.exit(0 if rest[-1] in os.environ.get('FIXTURE_SELINUX_STANDS', '').split(':') else 1)
-    elif op == 'tail' or (op == 'test' and not identity):
+    elif op in ('head', 'tail') or (op == 'test' and not identity):
         # A look made as root, or the state log read as the member: run on
         # the scratch file.
         file = pathlib.Path(mapped(rest[-1]))
         assert file.is_relative_to(root), file
         args = [a for a in rest[:-1] if a != '--']
         sys.exit(privileged([file], lambda: subprocess.run(['/usr/bin/' + op, *args, str(file)]).returncode))
+    elif op == 'truncate':
+        assert rest[:3] == ['-s', '0', '--'] and len(rest) == 4, rest
+        if os.environ.get('TRUNCATE_FAIL'): sys.exit(1)
+        file = pathlib.Path(mapped(rest[-1]))
+        assert file.is_relative_to(root), file
+        privileged([file], lambda: os.truncate(file, 0))
     elif op == 'tee':
         if os.environ.get('TEE_FAIL') and os.environ['TEE_FAIL'] in rest[-1]: sys.exit(1)
         file = pathlib.Path(mapped(rest[-1]))
@@ -1811,6 +1816,10 @@ class PlanTests(unittest.TestCase):
         self.root = Path(self.scratch.name)
         self.repo = self.root / "repo"
         shutil.copytree(DEPLOY, self.repo / "deploy")
+        # update-stack.sh reads the versions of a save point out of it.
+        points = "crates/weaver-admin/src/save_points.rs"
+        (self.repo / points).parent.mkdir(parents=True)
+        shutil.copy(DEPLOY.parent / points, self.repo / points)
         # The loop runner's files, which the stack's scripts lay
         # (deploy/loop-grant.sh), as the repository holds them.
         (self.repo / "loop-runner").mkdir()
@@ -2474,6 +2483,22 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             listed.append(tools)
         return listed
 
+    def test_the_shell_cons_copied_numbers_are_the_floors(self):
+        """shell-con links no weaver-* crate, so its room's two bounds and the
+        coordinator loop's lead are copies. Each is read from both sources."""
+        import re as _re
+        crates = DEPLOY.parent / "crates"
+        def one(path, pattern):
+            found = _re.findall(pattern, (crates / path).read_text(), _re.M)
+            self.assertEqual(len(found), 1, pattern)
+            return tuple(int(n.replace("_", "")) for n in (found[0] if isinstance(found[0], tuple) else (found[0],)))
+        _default, least, most = one("weaver-types/src/config.rs",
+            r"^pub const TOOL_ANSWER_BYTES: \(u64, u64, u64\) = \(([\d_]+), ([\d_]+), ([\d_]+)\);$")
+        (lead,) = one("weaver-types/src/wire.rs", r"^pub const TOOL_ANSWER_LEAD: usize = ([\d_]+);$")
+        for name, expected in (("LEAST", least), ("MOST", most), ("LEAD", lead)):
+            self.assertEqual(one("weaver-shell-con/src/fit.rs",
+                rf"^pub const ANSWER_{name}: \w+ = ([\d_]+);$"), (expected,), name)
+
     def name_the_tools_keys(self):
         """The stack record's three keys admin requires where the shell or the
         shell-con is elected, as bootstrap-stack.sh writes them, and the files
@@ -2670,14 +2695,14 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
     def test_a_tool_the_stack_record_cannot_serve_refuses(self):
         """**A tool whose stack key the record lacks refuses** (weaver-admin-
         Spec section 9): admin requires `shell-binary` where `sh` is elected
-        and shell-con's two keys where a shell-con tool is, so an agent made
-        without them would refuse every validate. An agent that elects no tool
-        needs none of the three. Perturbation: drop a key from the check, and
-        its case plans on."""
+        shell-con-binary where a shell-con tool is and python-interpreter where
+        run_python is, so an agent made without them would refuse every
+        validate. An agent that elects no tool needs none of the three.
+        Perturbation: drop a key from the check, and its case plans on."""
         self.env["FIXTURE_MOUNT"] = self.QUOTA_MOUNT
         for key, given in (("shell-binary", ("--tools", "sh")),
                            ("shell-con-binary", ("--tools", "run_python", "--shell-con")),
-                           ("python-interpreter", ("--tools", "write_file", "--shell-con"))):
+                           ("python-interpreter", ("--tools", "run_python", "--shell-con"))):
             with self.subTest(key=key):
                 self.name_the_tools_keys()
                 whole = self.create(*given)
@@ -2689,6 +2714,26 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                 plain = self.create("--shell-con")
                 self.assertEqual(plain.returncode, 0, plain.stderr)
         self.assert_unprivileged()
+
+    def test_write_file_alone_needs_no_interpreter_and_no_tree(self):
+        """**The tree is asked for only where the declaration elects
+        run_python** (weaver-admin-Spec section 9): with write_file alone, a
+        record that names no python-interpreter and a prefix that holds no
+        interpreter and no manifest plan and apply. Perturbation: ask for
+        either where any shell-con tool is elected, and this refuses."""
+        self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
+        files = self.name_the_tools_keys()
+        for file in files[3:]:
+            file.unlink()
+        given = ("--tools", "write_file", "--shell-con")
+        for recorded in (True, False):
+            if not recorded:
+                (self.stack / "python-interpreter").unlink()
+            for mode in ((), ("--apply",)):
+                with self.subTest(recorded=recorded, mode=mode):
+                    self.reset_made()
+                    result = self.create(*given, *mode)
+                    self.assertEqual(result.returncode, 0, result.stderr)
 
     def test_the_closing_lines_put_the_tools_text_in_the_prompt(self):
         """**An agent made with a tool is told where its model learns it**
@@ -2996,7 +3041,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         result = self.create("--apply")
         self.assertEqual(result.returncode, 0, result.stderr)
         # Without --home-quota the home takes no project and no limit is set,
-        # and without --shell-con no shell-con's folder takes one.
+        # and no other folder takes one either.
         self.assertFalse([c for c in self.calls() if c[:2] == ["sudo", "setquota"]])
         self.assertFalse([c for c in self.calls() if c[:2] == ["sudo", "chattr"]], self.calls())
         self.assertIn("home quota      none: no --home-quota, so the home is not capped", result.stdout)
@@ -3402,36 +3447,33 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
                     self.assertIn(said, result.stderr)
                     self.assertFalse([c for c in self.calls() if c[0] in ("sudo", "runuser", "as-root")], self.calls())
 
-    def test_an_agent_made_with_shell_con_lays_its_shell_con_account_and_folder(self):
-        """**shell-con's account and folder** (weaver-gate-shell-con-contract
+    def test_an_agent_made_with_shell_con_lays_its_shell_con_account_and_store(self):
+        """**shell-con's account and store** (weaver-gate-shell-con-contract
         sections 6 and 8, weaver-admin-Spec section 9, the operator's approval
         of 2026-12-22): an agent made with --shell-con gets the account
         weaver-<name>-shellcon, laid as the member's is, after the member, and
-        the folder <territory>/shell-con, shell-con's, 0700, laid once the
-        territory stands and given shell-con's uid as its project and the
-        inherit flag, with no limit set. Perturbations: drop the account, the
-        folder, its project or its inherit flag, and its assertion fails."""
+        the store <territory>/shell-con, shell-con's, 0700, laid once the
+        territory stands, with no project and no limit of the drive's.
+        Perturbations: drop the account or the store, or give the store a
+        project or a limit, and its assertion fails."""
         self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
         result = self.create("--apply", "--shell-con")
         self.assertEqual(result.returncode, 0, result.stderr)
         calls = self.calls()
-        folder = str(self.decl / "shell-con")
+        store = str(self.decl / "shell-con")
         member = calls.index(["sudo", "useradd", "--system", "--shell", "/usr/sbin/nologin", "--no-create-home",
                               "--user-group", "weaver-m1-state"])
         shell_con = calls.index(["sudo", "useradd", "--system", "--shell", "/usr/sbin/nologin", "--no-create-home",
                               "--user-group", "weaver-m1-shellcon"])
         self.assertLess(member, shell_con, "shell-con's account after the member's")
         laid = calls.index(["sudo", "install", "-d", "-o", "weaver-m1-shellcon", "-g", "weaver-m1-shellcon",
-                            "-m", "0700", folder])
+                            "-m", "0700", store])
         territory = [i for i, c in enumerate(calls) if c[:2] == ["sudo", "install"] and c[-1] == str(self.decl)]
         self.assertTrue(territory and territory[0] < laid, calls)
-        project = calls.index(["sudo", "chattr", "-p", "23456", folder])
-        inherit = calls.index(["sudo", "chattr", "+P", folder])
-        self.assertLess(laid, project)
-        self.assertLess(project, inherit)
-        self.assertFalse([c for c in calls if c[:2] == ["sudo", "setquota"]], "no limit is set here")
+        self.assertFalse([c for c in calls if c[:2] in (["sudo", "chattr"], ["sudo", "setquota"])], calls)
         self.assertIn("shell-con account  weaver-m1-shellcon    (--shell-con:", result.stdout)
-        self.assertIn(f"shell-con folder   {folder}      weaver-m1-shellcon 0700, project shell-con's uid", result.stdout)
+        self.assertIn(f"shell-con store    {store}      weaver-m1-shellcon 0700, where the folder in memory is saved",
+                      result.stdout)
         self.assertIn("shell-con's uid cannot pass the territory", result.stdout)
         self.assertNotIn("no --shell-con", result.stdout)
 
@@ -3441,9 +3483,9 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         drive with no project quota, with chattr and repquota off the box and
         shell-con's uid able to pass the territory, the plan and the run
         each say the agent was made without shell-con and both succeed: no
-        shell-con account, no folder, no chattr, no repquota, no wall check.
-        Perturbations: lay the account or the folder without the option,
-        judge the drive or the wall regardless, or drop either line saying
+        shell-con account, no store, no chattr, no repquota, no wall check.
+        Perturbations: lay the account or the store without the option,
+        judge the wall regardless, or drop either line saying
         which way, and an assertion fails."""
         self.env.update(ALLOW_APPLY_CHECKS="1", SHELL_CON_WALL_OPEN="1")
         self.env.pop("FIXTURE_MOUNT", None)
@@ -3453,16 +3495,16 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
             self.env["PATH"] = self.path_without("repquota", self.path_without("chattr", box_path))
             plan = self.create()
             self.assertEqual(plan.returncode, 0, plan.stderr)
-            self.assertIn("shell-con          none: no --shell-con, so no shell-con account or folder; a declaration "
+            self.assertIn("shell-con          none: no --shell-con, so no shell-con account or store; a declaration "
                           "that elects run_python or write_file refuses at load", plan.stdout)
             self.assertNotIn("shell-con account  ", plan.stdout)
-            self.assertNotIn("shell-con folder   ", plan.stdout)
+            self.assertNotIn("shell-con store    ", plan.stdout)
             result = self.create("--apply")
         finally:
             self.env["PATH"] = box_path
             for name in ("chattr", "repquota"): (self.root / f"aside-{name}").rename(self.bin / name)
         self.assertEqual(result.returncode, 0, result.stderr)
-        self.assertIn("no shell-con account or folder: made without --shell-con", result.stdout)
+        self.assertIn("no shell-con account or store: made without --shell-con", result.stdout)
         calls = self.calls()
         # The name is looked up, as every reserved name is, and nothing of it
         # is made.
@@ -3472,89 +3514,26 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         self.assertNotIn("shell-con's uid cannot pass the territory", result.stdout)
         self.assertTrue((self.config / "m1").exists(), "admitted")
 
-    def test_a_drive_without_enforced_project_quotas_refuses_the_agent(self):
-        """**shell-con's folder needs a drive that enforces project quotas**
-        (weaver-gate-shell-con-contract section 6): in both modes, before any
-        account or file is made, a drive on another filesystem than ext4 or
-        XFS, one not mounted prjquota, an XFS drive that counts project usage
-        and enforces no limit (pqnoenforce), and a box without chattr,
-        repquota or findmnt refuse, naming the drive or the tool; ext4 and XFS
-        mounted prjquota pass. Each refusal is --shell-con's alone: the same
-        drive and box serve an agent made without it (the operator's approval
-        of 2026-12-22). Perturbations: drop the pqnoenforce check, and its
-        case runs on; drop the drive's check, and every refusing case runs
-        on; judge the drive without --shell-con, and the plain runs refuse."""
-        cases = [((), "xfs|rw,noquota|/state", "--shell-con needs /state to enforce project quotas for shell-con's folder, and it is xfs mounted rw,noquota"),
-                 ((), "xfs|rw,pqnoenforce|/state", "--shell-con needs /state to enforce project quotas for shell-con's folder, and it is xfs mounted rw,pqnoenforce"),
-                 ((), "xfs|rw,prjquota,pqnoenforce|/state", "and it is xfs mounted rw,prjquota,pqnoenforce"),
-                 ((), "ext4|rw,relatime,usrquota,grpquota|/state", "and it is ext4 mounted rw,relatime,usrquota,grpquota"),
-                 ((), "btrfs|rw,relatime|/state", "ext4 or XFS mounted prjquota, and "),
-                 ((), "tmpfs|rw,prjquota|/state", " is on tmpfs (weaver-gate-shell-con-contract section 6)")]
+    def test_shell_con_asks_no_quota_of_the_drive(self):
+        """**shell-con's folder lives in memory, so the drive needs no project
+        quota** (weaver-gate-shell-con-contract section 6): --shell-con serves
+        a drive with none, with chattr and repquota off the box, and reads no
+        quota report. Perturbation: judge the drive for --shell-con again, and
+        both modes refuse."""
+        self.env.update(ALLOW_APPLY_CHECKS="1")
+        self.env.pop("FIXTURE_MOUNT", None)
         box_path = self.env["PATH"]
-        for tool in ("chattr", "repquota", "findmnt"):
-            cases.append(((tool,), self.QUOTA_MOUNT, f"--shell-con lays shell-con's folder under a project quota, which needs {tool} on PATH"))
-        for absent, mount, said in cases:
-            for mode in ((), ("--apply",)):
-                with self.subTest(mount=mount, absent=absent, mode=mode):
-                    self.log.unlink(missing_ok=True)
-                    for name in absent: (self.bin / name).rename(self.root / f"aside-{name}")
-                    try:
-                        self.env["FIXTURE_MOUNT"] = mount
-                        if absent:
-                            self.env["PATH"] = self.path_without(absent[0], box_path)
-                            self.assertIsNone(shutil.which(absent[0], path=self.env["PATH"]))
-                        result = self.create(*mode, "--shell-con")
-                        # The same drive, and the same box, serve an agent
-                        # made without --shell-con, which judges neither.
-                        plain = self.create()
-                    finally:
-                        self.env["PATH"] = box_path
-                        for name in absent: (self.root / f"aside-{name}").rename(self.bin / name)
-                    self.assertEqual(result.returncode, 1, result.stderr)
-                    self.assertIn(said, result.stderr)
-                    self.assertEqual(plain.returncode, 0, plain.stderr)
-                    self.assertFalse([c for c in self.calls() if c[0] in ("sudo", "runuser", "as-root")], self.calls())
-        for mount in (self.QUOTA_MOUNT, "xfs|rw,relatime,attr2,inode64,prjquota|/state"):
-            with self.subTest(passes=mount):
-                self.env["FIXTURE_MOUNT"] = mount
-                result = self.create("--shell-con")
-                self.assertEqual(result.returncode, 0, result.stderr)
-
-    def test_a_shell_con_project_the_drive_carries_refuses(self):
-        """**shell-con's project must be free on the drive**, as the home's
-        is: a project of shell-con's uid the drive already carries with any
-        usage or any limit refuses once the account stands, naming the
-        shell-con's folder, before the folder is laid; a report that cannot be
-        read refuses too. Perturbation: skip shell-con's project check, and
-        the folder is laid on a project in use."""
-        self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
-        for case, env, said in (
-                ("in use", {"FIXTURE_REPQUOTA": "#23456,ok,ok,8,0,0,,1,0,0,"},
-                 "project 23456, weaver-m1-shellcon's uid, is already in use on /state (repquota: #23456,ok,ok,8,0,0,,1,0,0,), so shell-con's folder cannot take it"),
-                ("limited", {"FIXTURE_REPQUOTA": "#23456,ok,ok,0,0,1024,,0,0,0,"},
-                 "so shell-con's folder cannot take it"),
-                ("unread", {"FIXTURE_REPQUOTA_FAILS": "1"},
-                 "the project quotas on /state cannot be read (repquota), so whether project 23456 is free is unknown"),
-                # The agent's own uid in use is not shell-con's project.
-                ("the agent's uid", {"FIXTURE_REPQUOTA": "#12345,ok,ok,8,0,0,,1,0,0,"}, None)):
-            with self.subTest(case=case):
-                self.reset_made()
-                self.env.pop("FIXTURE_REPQUOTA", None)
-                self.env.pop("FIXTURE_REPQUOTA_FAILS", None)
-                self.env.update(env)
-                result = self.create("--apply", "--shell-con")
-                if said is None:
-                    self.assertEqual(result.returncode, 0, result.stderr)
-                    self.assertIn(["sudo", "chattr", "-p", "23456", str(self.decl / "shell-con")], self.calls())
-                    continue
-                self.assertEqual(result.returncode, 1, result.stderr)
-                self.assertIn(said, result.stderr)
-                calls = self.calls()
-                self.assertIn(["sudo", "useradd", "--system", "--shell", "/usr/sbin/nologin", "--no-create-home",
-                               "--user-group", "weaver-m1-shellcon"], calls)
-                self.assertFalse([c for c in calls if c[:2] == ["sudo", "chattr"]], calls)
-        self.env.pop("FIXTURE_REPQUOTA", None)
-        self.env.pop("FIXTURE_REPQUOTA_FAILS", None)
+        for name in ("chattr", "repquota"): (self.bin / name).rename(self.root / f"aside-{name}")
+        try:
+            self.env["PATH"] = self.path_without("repquota", self.path_without("chattr", box_path))
+            plan = self.create("--shell-con")
+            self.assertEqual(plan.returncode, 0, plan.stderr)
+            result = self.create("--apply", "--shell-con")
+        finally:
+            self.env["PATH"] = box_path
+            for name in ("chattr", "repquota"): (self.root / f"aside-{name}").rename(self.bin / name)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertFalse([c for c in self.calls() if c[:2] in (["sudo", "chattr"], ["sudo", "repquota"])], self.calls())
 
     def test_the_shell_con_keys_are_copied_where_the_stack_names_them(self):
         """**shell-con-binary and python-interpreter are stack keys** (weaver-
@@ -3585,7 +3564,7 @@ grep() { fixture_args "$@"; command grep "${fixture_mapped[@]}"; }
         territory, the run refuses naming it, the root staged and not
         admitted. Perturbation: drop the check, and the run admits the
         agent."""
-        self.env.update(ALLOW_APPLY_CHECKS="1", SHELL_CON_WALL_OPEN="1", FIXTURE_MOUNT=self.QUOTA_MOUNT)
+        self.env.update(ALLOW_APPLY_CHECKS="1", SHELL_CON_WALL_OPEN="1")
         result = self.create("--apply", "--shell-con")
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("SHELL-CON'S UID CAN PASS THE TERRITORY", result.stderr)
@@ -7806,6 +7785,34 @@ esac
                     self.assertTrue((old_dir / "agent.toml").exists())
                     self.assertTrue((old_root / "declaration-directory").exists())
 
+    def test_stack_refuses_an_agent_whose_runner_account_stands(self):
+        """**An agent made before the runner became shell-con refuses by name,
+        before anything is built or asked of sudo** (the operator's ruling of
+        2026-10-08 on #1): no script of this build takes its account down. An
+        account database that does not answer refuses too, and the account of
+        an agent named `existing-runner` is that agent's own. Perturbations:
+        drop the look, and the first two plan on; drop the look at the other
+        agent's root, and the last refuses."""
+        self.env["ALLOW_APPLY_CHECKS"] = "1"
+        plain = dict(self.env)
+        for more, said in (({"COLLISION": "weaver-existing-runner"},
+                            "existing: the account weaver-existing-runner stands, of the layout before the runner became shell-con"),
+                           ({"ACCOUNT_FAIL": "1"},
+                            "existing: whether the account weaver-existing-runner stands cannot be read: getent exited 1")):
+            for mode in ((), ("--install",)):
+                with self.subTest(more=more, mode=mode):
+                    self.log.unlink(missing_ok=True)
+                    self.env = plain | more
+                    result = self.run_script("update-stack.sh", *mode)
+                    self.assertEqual(result.returncode, 1, result.stdout)
+                    self.assertIn(said, result.stderr)
+                    self.assertFalse([c for c in self.calls() if c[0] in ("cargo", "sudo")], self.calls())
+        (self.config / "existing-runner").mkdir()
+        self.env = plain | {"COLLISION": "weaver-existing-runner"}
+        result = self.run_script("update-stack.sh")
+        self.assertIn("existing-runner: its root", result.stderr)
+        self.assertNotIn("of the layout before the runner", result.stderr)
+
     def test_an_unload_is_read_from_admins_answer(self):
         """**An unload is verified by its answer** (the #94 survey's S22):
         `unload_verified` answers success only where admin's last line is the
@@ -8709,6 +8716,114 @@ esac
                     self.assertNotEqual(result.returncode, 0, result.stdout)
                     self.assertIn(f"the verify load answered {answer}, not the idle state", result.stderr)
                     self.assertNotIn("the box is at", result.stdout)
+
+    def save_points_fixture(self, *versions, show_fails=False, restores=True):
+        """An agent whose manifest names one save point of each version, and an
+        admin whose unload after a load takes one of version 3."""
+        territory = self.existing_territory.resolve()
+        (territory / "agent.toml").write_text('[state-store]\nengine = "sqlite"\n' + SAMPLING)
+        (self.root / "installed").mkdir(exist_ok=True)
+        points = territory / "save-points"
+        for old in points.iterdir(): old.unlink()
+        names = [f"20261230T00000{at}Z-{format(at, 'x') * 64}.save-point" for at in range(len(versions) + 1)]
+        for name, version in zip(names, (*versions, 3)):
+            (points / name).write_text(json.dumps({"weaver-save-point": version}) + "\n{}\nimage")
+        line = lambda name: json.dumps({"ordinal": 1, "name": name})
+        manifest = points / "save-points.manifest"
+        if versions: manifest.write_text("".join(line(name) + "\n" for name in names[:-1]))
+        loaded, asked = self.root / "admin-loaded", self.root / "restored"
+        for left in (loaded, asked): left.unlink(missing_ok=True)
+        admin = self.root / "fixture-admin"
+        shown = '{"kind":"refused"}' if show_fails else '{"kind":"state","state":"idle","constituents":[4242]}'
+        named = ('{"kind":"restore_named","save_point":"x","name":"y"}' if restores
+                 else '{"kind":"refused","reason":"config_invalid"}')
+        admin.write_text(f"""#!/bin/sh
+case "$1" in
+  validate) echo '{{"kind":"validated"}}' ;;
+  unload) if [ -e '{loaded}' ]; then rm '{loaded}'; echo '{line(names[-1])}' >>'{manifest}'; fi
+          echo '{{"kind":"state","state":"unloaded"}}' ;;
+  load) touch '{loaded}'; echo '{{"kind":"state","state":"idle"}}' ;;
+  show) if [ -e '{loaded}' ]; then echo '{shown}'; else echo '{{"kind":"state","state":"unloaded"}}'; fi ;;
+  restore) cat >>'{asked}'; echo '{named}' ;;
+  *) exit 2 ;;
+esac
+""")
+        admin.chmod(0o755)
+        self.log.unlink(missing_ok=True)
+        shutil.rmtree(self.root / 'target with "quotes"', ignore_errors=True)
+        self.env.update(ALLOW_APPLY_CHECKS="1", FIXTURE_ADMIN=str(admin))
+        return names, asked, self.run_script("update-stack.sh", "--install")
+
+    def test_a_rollback_names_the_save_point_from_before_the_update(self):
+        """**An agent is left with a save point the build put back reads** (the
+        planning seat's word of 2026-12-30): the verify's unload takes one of
+        the new version, and the admin that took it names the earlier one again
+        before any file goes back. Perturbations: drop the naming, and nothing
+        is asked; name it after the files, and the order fails."""
+        names, asked, result = self.save_points_fixture(2, 2, show_fails=True)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertEqual(asked.read_text(), json.dumps({"save_point": names[1]}, separators=(",", ":")) + "\n")
+        said = result.stderr
+        self.assertIn(f"existing goes back to its save point {names[1]}", said)
+        self.assertLess(said.index("goes back to its save point"), said.index("rolling the binaries back"))
+        self.assertNotIn("RESTORE INCOMPLETE", said)
+
+    def test_a_save_point_that_is_not_named_back_is_said(self):
+        """Admin refused the name: the run says so and puts the files back all
+        the same. Perturbation: take any answer for a naming, and the refused
+        one is not said."""
+        names, _, result = self.save_points_fixture(2, show_fails=True, restores=False)
+        self.assertIn("FAILED: the latest save point of existing is one of this run", result.stderr)
+        self.assertIn(f"It had {names[0]}", result.stderr)
+        self.assertIn("rolling the binaries back", result.stderr)
+        self.assertIn("RESTORE INCOMPLETE", result.stderr)
+
+    def test_an_agent_with_no_save_point_before_starts_empty_after_a_rollback(self):
+        """**It had none, so it goes back to none** (the planning seat's word
+        of 2026-12-30): the manifest is kept beside itself and the one that
+        stands is emptied. The save point's file stays. Perturbations: empty it
+        with no copy, or remove it, and what stands differs; take a failed step
+        for done, and nothing is said."""
+        points = self.existing_territory.resolve() / "save-points"
+        names, asked, result = self.save_points_fixture(show_fails=True)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertFalse(asked.exists())
+        self.assertIn("existing had no save point before this run, so its next load starts empty again", result.stderr)
+        self.assertNotIn("RESTORE INCOMPLETE", result.stderr)
+        self.assertEqual((points / "save-points.manifest").read_text(), "")
+        [aside] = points.glob("save-points.manifest.set-aside-*")
+        self.assertEqual(json.loads(aside.read_text())["name"], names[0])
+        self.assertTrue((points / names[0]).exists())
+
+        self.env["TRUNCATE_FAIL"] = "1"
+        _, _, result = self.save_points_fixture(show_fails=True)
+        self.assertIn("FAILED: existing had no save point before this run", result.stderr)
+        self.assertIn("Do not remove it", result.stderr)
+        self.assertIn("rolling the binaries back", result.stderr)
+        self.assertIn("RESTORE INCOMPLETE", result.stderr)
+
+    def test_a_save_point_the_build_put_back_reads_is_left(self):
+        """The version did not change, or the install stood: no save point is
+        named again. Perturbation: compare the names alone, and one is."""
+        for versions, fails in (((2, 3), True), ((2,), False)):
+            with self.subTest(versions=versions, fails=fails):
+                _, asked, result = self.save_points_fixture(*versions, show_fails=fails)
+                self.assertFalse(asked.exists())
+                self.assertEqual(result.returncode == 0, not fails, result.stderr)
+
+    def test_a_save_point_of_a_later_build_stops_the_install_before_any_file(self):
+        """**Going back to an earlier build is refused before anything moves**
+        where an agent's latest save point is of a version this tree does not
+        read. Perturbation: drop the look, and the install goes on."""
+        names, _, result = self.save_points_fixture(2, 4)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn(f"existing: its latest save point {names[1]} is of version 4, and the build this installs reads only 3 2", result.stderr)
+        self.assertNotIn("rolling the binaries back", result.stderr)
+        self.assertNotIn("installed worker", result.stdout)
+        (self.repo / "crates/weaver-admin/src/save_points.rs").unlink()
+        _, _, result = self.save_points_fixture(2)
+        self.assertNotEqual(result.returncode, 0, result.stdout)
+        self.assertIn("the versions of a save point this tree reads are not found", result.stderr)
 
     def test_an_agent_with_tools_reconciles_as_validated(self):
         """**update-stack.sh takes a validate that carries the tools' text**
@@ -12330,13 +12445,11 @@ esac
         section 8, the operator's approval of 2026-12-22): create-agent.sh
         lays weaver-<name>-shellcon only with --shell-con, so the verifier does
         not expect the account at step 1 and serves on any drive, yet step 1
-        refuses the account or its group standing, and step 9 sets the
-        shell-con's project limits to none, from its account's uid and the agent
-        folder's mount, where the account stands, before it removes the
-        account and the group, and then checks both gone. Perturbations: pass
-        --shell-con, expect the account to stand, drop shell-con from step 1's
-        or the final check, or move the limit's removal after the userdel,
-        and a read below fails."""
+        refuses the account or its group standing, and step 9 removes the
+        account and the group where they stand, and then checks both gone.
+        No drive limit is touched for it. Perturbations: pass --shell-con,
+        expect the account to stand, or drop shell-con from step 1's or the
+        final check, and a read below fails."""
         script = (DEPLOY / "verify-lifecycle.sh").read_text()
         self.assertIn('ACCOUNTS="$AU $AU-state"\n', script)
         self.assertIn('GROUPS_MADE="$AU $AU-state $AU-shellcon $AU-admin $AU-gate"', script)
@@ -12345,12 +12458,8 @@ esac
         self.assertIn('for u in $ACCOUNTS "$AU-shellcon"; do expect_eq "the account $u is gone"', script)
         step = script[script.index("step_9() {"):]
         step = step[:step.index("\n}\n")]
-        limit = step.index('root setquota -P "$shell_con_uid" 0 0 0 0 "$shell_con_mount"')
-        self.assertLess(step.index('shell_con_mount=$(findmnt -n -o TARGET --target "$F"'), limit)
-        self.assertLess(step.index('''fail "the drive under $F, whose project limits go before shell-con's account"'''), limit)
-        self.assertLess(step.index('if lookup passwd "$AU-shellcon" && ! root test -d "$T/shell-con"; then'), limit)
-        self.assertLess(limit, step.index('if lookup passwd "$AU-shellcon"; then root userdel "$AU-shellcon"; fi'))
-        self.assertLess(limit, step.index('if lookup passwd "$AU"; then root userdel -r "$AU"; fi'))
+        self.assertIn('if lookup passwd "$AU-shellcon"; then root userdel "$AU-shellcon"; fi', step)
+        self.assertNotIn("setquota", step)
 
     def test_lifecycle_cleanup_takes_down_only_an_agent_it_made(self):
         # --cleanup is step 9 alone, plan by default, and refuses an agent
@@ -17645,7 +17754,7 @@ class SelinuxModuleTests(unittest.TestCase):
         first = lambda text: set(re.findall(r"^\| `(weaver_\w+_t)` \|", text, re.M))
         domains = first(section("### 12.1 The domains", "### 12.2 The types"))
         types = first(section("### 12.2 The types", "### 12.3 The starts"))
-        self.assertEqual((len(domains), len(types)), (13, 8), (domains, types))
+        self.assertEqual((len(domains), len(types)), (13, 9), (domains, types))
         te = self.te()
         declared = re.findall(r"^type (weaver_\w+);", te, re.M)
         self.assertEqual(len(declared), len(set(declared)))
@@ -17720,12 +17829,13 @@ class SelinuxModuleTests(unittest.TestCase):
         `Domain::<child>` that a program's source names, from the domain that
         program runs in, is one `weaver_start`, every `weaver_start` is a start
         that the code names, and no rule beside them lets a program change its
-        domain. **The shell alone is entered another way** (#997): its child
-        changes its own domain, so the gate alone may do that, into that
-        domain alone, and no exec of the gate's changes one. Perturbations:
-        drop shell-con's `weaver_start`, or add one that no program names;
-        give the gate's `weaver_start` of the shell back; let the gate, or
-        another program, change itself into a second domain."""
+        domain. **The shell's domain alone is entered another way** (#997):
+        the child of the gate, or of shell-con, changes its own domain, so
+        those two alone may do that, into that domain alone, and no exec of
+        theirs changes one. Perturbations: drop shell-con's `weaver_start`,
+        or add one that no program names; give the gate's `weaver_start` of
+        the shell back; let either, or another program, change itself into a
+        second domain; name another domain in shell-con's source."""
         crates = DEPLOY.parent / "crates"
         kinds = dict(re.findall(r'Domain::(\w+) => "(\w+)"', (crates / "weaver-types/src/domain.rs").read_text()))
         named, changed = set(), set()
@@ -17740,14 +17850,18 @@ class SelinuxModuleTests(unittest.TestCase):
                 own = set(re.findall(r"\bchange_to\([\w:]*\bDomain::([A-Z]\w+)\)", text))
                 changed |= {(parent, kinds[k]) for k in own}
                 named |= {(parent, kinds[k]) for k in set(re.findall(r"\bDomain::([A-Z]\w+)", text)) - own}
+        # shell-con links no crate of ours, so it names the type itself.
+        own = (crates / "weaver-shell-con/src/selinux.rs").read_text()
+        changed |= {("weaver_shellcon_t", kind) for kind in re.findall(r'"(weaver_\w+_t)"', own)}
         rules = [line for line in self.te().splitlines() if not line.startswith("#")]
         started = {(m[1], m[2]) for r in rules if (m := re.match(r"weaver_start\((\w+), \w+, (\w+)\)$", r))}
         self.assertEqual([r for r in rules if r.startswith("allow") and "transition" in r], [])
         self.assertEqual(started, named)
         self.assertGreaterEqual(len(named), 7, named)
-        self.assertEqual(changed, {("weaver_gate_t", "weaver_shell_t")})
+        self.assertEqual(changed, {(parent, "weaver_shell_t") for parent in ("weaver_gate_t", "weaver_shellcon_t")})
         self.assertEqual([r for r in rules if "dyntrans" in r or "setcurrent" in r],
-                         ["domain_dyntrans_type(weaver_gate_t)", "dyntrans_pattern(weaver_gate_t, weaver_shell_t)"])
+                         [f"{rule}(weaver_{parent}_t{child})" for parent in ("gate", "shellcon")
+                          for rule, child in (("domain_dyntrans_type", ""), ("dyntrans_pattern", ", weaver_shell_t"))])
 
     def test_gate_con_may_not_change_a_files_owner(self):
         """**The program that opens the network has no such right**
@@ -23719,86 +23833,6 @@ class RoundOneOf79Tests(unittest.TestCase):
                 self.assertEqual(run.returncode, 0, run.stderr)
                 self.assertEqual(run.stdout, agent)
         self.assertIn('id "weaver-$a-shellcon" >/dev/null 2>&1 && line="$line shell-con=weaver-$a-shellcon"', script)
-
-    def test_a_shell_con_s_limit_is_found_from_root_s_facts_and_removed_with_the_homes(self):
-        """**shell-con's project limits go at the purge** (weaver-gate-
-        shell-con-contract section 6): admin's start step sets them on the
-        shell-con account's uid at every load, so decommission.sh lists, for
-        each agent's folder whose shell-con account stands on a drive that keeps
-        project quotas, that uid and the drive's mount, read off passwd and
-        the root-owned agent's folder, and adds it to the limits the homes'
-        flow archives, purges and reruns. **Nothing is read off shell-con's
-        folder**, which shell-con's uid owns. A folder whose shell-con account
-        is gone or was never laid (an agent made without create-agent.sh's
-        --shell-con, the operator's approval of 2026-12-22), a linked folder or a
-        drive without project quotas is passed over, with no failure; a mount that cannot be read refuses as a home's does.
-        **A limit is taken as ours only where shell-con's folder stands in
-        a root-owned territory**, which create-agent.sh lays once it has
-        found the project free: with no folder, a linked one or a territory
-        that is not root's, it is said and left.
-        Perturbations: follow a link, skip the prjquota check, read the
-        mount off shell-con's folder, drop the plan's call, or list a
-        project whose folder is missing, linked or beneath another's
-        territory, and a read below fails."""
-        script = (DEPLOY / "decommission.sh").read_text()
-        self.assertNotIn('lsattr -pd -- "$f/weaver-', script)
-        with tempfile.TemporaryDirectory() as scratch:
-            base = Path(scratch).resolve() / "state"
-            names = ("m1", "m2", "m3", "m4", "m5", "m6", "m7", "m8")
-            for name in ("m1", "m2", "m4", "m5", "m6", "m7", "m8"):
-                (base / name / f"weaver-{name}" / "shell-con").mkdir(parents=True)
-            (base / "m3").symlink_to(base / "m1")
-            shutil.rmtree(base / "m6" / "weaver-m6" / "shell-con")
-            shutil.rmtree(base / "m7" / "weaver-m7" / "shell-con")
-            (base / "m7" / "weaver-m7" / "shell-con").symlink_to(base / "m1" / "weaver-m1" / "shell-con")
-            # m1 is laid as create-agent.sh --shell-con lays it; m2 has no shell-con
-            # account, gone or never laid; m3's folder is a link; m4 is on a drive without project
-            # quotas; m5's mount cannot be read; m6's shell-con never had its
-            # folder, as where project_free refused, m7's is a link and m8's
-            # territory is not root's, so their limits stay. findmnt answers only
-            # for an agent's folder itself, so a read off shell-con's folder
-            # fails the case.
-            stubs = ('getent() { case "$2" in weaver-m1-shellcon) echo "weaver-m1-shellcon:x:22001:22001::/:/usr/sbin/nologin" ;; '
-                     'weaver-m3-shellcon) echo "weaver-m3-shellcon:x:22003:22003::/:/usr/sbin/nologin" ;; '
-                     'weaver-m4-shellcon) echo "weaver-m4-shellcon:x:22004:22004::/:/usr/sbin/nologin" ;; '
-                     'weaver-m5-shellcon) echo "weaver-m5-shellcon:x:22005:22005::/:/usr/sbin/nologin" ;; '
-                     'weaver-m6-shellcon) echo "weaver-m6-shellcon:x:22006:22006::/:/usr/sbin/nologin" ;; '
-                     'weaver-m7-shellcon) echo "weaver-m7-shellcon:x:22007:22007::/:/usr/sbin/nologin" ;; '
-                     'weaver-m8-shellcon) echo "weaver-m8-shellcon:x:22008:22008::/:/usr/sbin/nologin" ;; *) return 2 ;; esac; }\n'
-                     'stat() { case "${@: -1}" in */weaver-m8) echo 22008 ;; *) echo 0 ;; esac; }\n'
-                     'lsattr() { echo "lsattr read $*" >&2; return 1; }\n'
-                     'findmnt() { case "${@: -1}" in */m5|*/weaver-*) return 1 ;; esac; '
-                     'case "$3" in OPTIONS) case "${@: -1}" in */m4) echo "rw,relatime" ;; *) echo "rw,relatime,prjquota" ;; esac ;; '
-                     'TARGET) echo "/state drive" ;; esac; }\n')
-            run = subprocess.run(["bash", "-c", "set -euo pipefail\n" + stubs + shell_function(script, "shell_con_projects")
-                                  + 'shell_con_projects "$@"', "x", *(str(base / n) for n in names)],
-                                 text=True, capture_output=True, timeout=60)
-            self.assertEqual(run.returncode, 0, run.stderr)
-            self.assertNotIn("lsattr read", run.stderr)
-            listed = run.stdout.splitlines()
-            m5 = base / "m5"
-            self.assertEqual(listed, ["22001 /state drive", f"? mount {m5}", "! 22006 /state drive",
-                                      "! 22007 /state drive", "! 22008 /state drive"])
-            planned = subprocess.run(["bash", "-c", 'plan() { printf "%s\\n" "$*"; }\n'
-                                      + 'HOME_QUOTAS=("12345 /state drive"); HOME_QUOTA_UNREAD=()\n'
-                                      + shell_function(script, "plan_shell_con_quotas")
-                                      + 'plan_shell_con_quotas "$@"; printf "quota %s\\n" "${HOME_QUOTAS[@]}"; printf "unread %s\\n" "${HOME_QUOTA_UNREAD[@]}"',
-                                      "x", *listed],
-                                     text=True, capture_output=True, timeout=60)
-            self.assertEqual(planned.returncode, 0, planned.stderr)
-            self.assertEqual(planned.stdout.splitlines(), [
-                "shell-con quota of project 22001, the shell-con account's uid, on /state drive: its limits are set to none at the purge, before the folder",
-                f"shell-con quota of {m5}: its drive's mount cannot be read (findmnt), so whether a limit stands there is unknown, and the archive and the purge refuse until it reads",
-                *(f"shell-con quota of project {p}, the shell-con account's uid, on /state drive: no shell-con folder stands in a root-owned territory, so a limit there is not shown to be this agent's, and it is left as it is"
-                  for p in (22006, 22007, 22008)),
-                "quota 12345 /state drive", "quota 22001 /state drive",
-                f"unread the mount of {m5} (findmnt)"])
-        # Planned after the homes, whose plan resets the lists, and before
-        # either mode acts or the unread refusal reads them.
-        self.assertLess(script.index('plan_home_quotas "${HOME_PROJECTS[@]}"'),
-                        script.index('plan_shell_con_quotas "${SHELL_CON_PROJECTS[@]}"'))
-        self.assertLess(script.index('plan_shell_con_quotas "${SHELL_CON_PROJECTS[@]}"'),
-                        script.index('if [ ${#HOME_QUOTA_UNREAD[@]} -gt 0 ]; then'))
 
     def test_a_home_quota_is_a_purge_list_line(self):
         # **#585, the self-check's findings 1 and 4**: each capped home's limit

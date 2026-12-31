@@ -477,6 +477,19 @@ for root in "$ADMIN_BASE"/*/; do
   fi
   [ -f "$root/territory" ] && [ ! -L "$root/territory" ] \
     || die "$agent: its root $root names no territory as a regular file, which admin refuses at every verb. $(recreate "$agent")"
+  # **An agent whose runner's account stands refuses** (the operator's ruling
+  # of 2026-10-08 on #1): the runner is shell-con now, and no script of this
+  # build takes that account down. An agent named `<agent>-runner` owns an
+  # account of the same name, so where its root stands, the account is its own.
+  if [ ! -e "$ADMIN_BASE/$agent-runner" ] && [ ! -L "$ADMIN_BASE/$agent-runner" ]; then
+    rc=0
+    getent passwd "weaver-$agent-runner" >/dev/null || rc=$?
+    case $rc in
+      0) die "$agent: the account weaver-$agent-runner stands, of the layout before the runner became shell-con. The scripts of this build do not take it down. Take $agent down by section 7 of deploy/HowToDeployANewAgent.md as it stands at the commit the agent was made from, with that commit's scripts, recreate it with deploy/create-agent.sh, then rerun." ;;
+      2) ;;
+      *) die "$agent: whether the account weaver-$agent-runner stands cannot be read: getent exited $rc" ;;
+    esac
+  fi
   # Space-separated with no leading space, so the box facts print the list
   # in their column; every other use splits it or tests it for empty.
   AGENTS="${AGENTS:+$AGENTS }$agent"
@@ -1410,6 +1423,8 @@ LOOP_DIR_NEW=0
 # that leaves it running puts the old binaries under a live agent that came up
 # on the new ones.
 LOADED_AGENT=""
+# The save point each agent had before the install, as latest_save_point says it.
+declare -A SAVED_BEFORE=()
 COMPLETED=0
 SHELL_KEY_WRITTEN=0
 SHELL_CON_KEYS_WRITTEN=()
@@ -1542,6 +1557,75 @@ unmove_retired_loop() {
   ' sh "$(dirname -- "$ADMIN_BASE")/$1/loop"
 }
 
+# **latest_save_point AGENT: the save point its next load restores**, as
+# `NAME VERSION`, the version its stamp carries, and nothing where the agent
+# has none. Answers 1 where the manifest's last line or that file does not
+# read, which the agent's load refuses by itself.
+latest_save_point() {
+  local dir line name stamp
+  dir=$(territory_of "$1")/save-points || return 1
+  sudo test -f "$dir/save-points.manifest" || return 0
+  line=$(sudo tail -n 1 -- "$dir/save-points.manifest") || return 1
+  [ -n "$line" ] || return 0
+  name=$(printf '%s' "$line" | python3 -Ic 'import json, re, sys
+name = json.load(sys.stdin)["name"]
+sys.exit(1) if not re.fullmatch(r"[0-9A-Za-z-]+\.save-point", name) else print(name)' 2>/dev/null) || return 1
+  stamp=$(sudo head -n 1 -- "$dir/$name") || return 1
+  printf '%s' "$stamp" | python3 -Ic 'import json, sys
+version = json.load(sys.stdin)["weaver-save-point"]
+sys.exit(1) if type(version) is not int else print(sys.argv[1], version)' "$name" 2>/dev/null || return 1
+}
+# The versions of a save point that the admin of this tree reads.
+save_point_versions() {
+  sed -nE 's/^pub const SAVE_POINT_VERSION[A-Z_]*: u64 = ([0-9]+);$/\1/p' "$REPO/crates/weaver-admin/src/save_points.rs" 2>/dev/null || true
+}
+
+# **Each agent goes back to the save point it had before this run**, before
+# any file goes back (the planning seat's word of 2026-12-30). The verify's
+# unload takes a save point with the installed build, and where that is of
+# another version than the one before it, the build put back does not read it
+# and refuses the agent's every load. The admin that stands now reads both, so
+# it names the earlier one again. The verify's run had no turn, so nothing is
+# lost by it, and its save point's file stays.
+# **An agent that had none before starts empty again**, as it would have: its
+# manifest is copied beside itself, and the one that stands is emptied, which
+# both builds read as a first load. No manifest at all beside a save point is
+# refused by a load. Nothing is deleted.
+return_save_points() {
+  local agent now before said manifest aside bad=0
+  for agent in "${!SAVED_BEFORE[@]}"; do
+    before=${SAVED_BEFORE[$agent]}
+    now=$(latest_save_point "$agent") || now=unread
+    [ "$now" != "$before" ] || continue
+    [ "${now#* }" != "${before#* }" ] || continue
+    if [ -n "$before" ]; then
+      said=$(printf '{"save_point":"%s"}\n' "${before% *}" \
+        | sudo -n WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$BIN_DIR/weaver-admin" restore "$agent" 2>&1) || true
+      case $(printf '%s\n' "$said" | sed -n '$p') in
+        '{"kind":"restore_named",'*)
+          printf '  %s goes back to its save point %s, since the build put back does not read the one this run took\n' "$agent" "${before% *}" >&2
+          continue ;;
+      esac
+      printf '%s\n' "$said" | sed 's/^/  admin: /' >&2
+    elif [ "$now" != unread ]; then
+      manifest=$(territory_of "$agent")/save-points/save-points.manifest
+      aside=$manifest.set-aside-$(date -u +%Y%m%dT%H%M%SZ)
+      if ! sudo test -e "$aside" && sudo cp -a -- "$manifest" "$aside" && sudo truncate -s 0 -- "$manifest"; then
+        printf '  %s had no save point before this run, so its next load starts empty again. The one this run took stays as %s, and its manifest as %s\n' "$agent" "${now% *}" "$aside" >&2
+        continue
+      fi
+      printf '  FAILED: %s had no save point before this run, and the one this run took (%s) may not load with the build put back. To let it start empty as before, copy %s beside itself, then empty it with truncate -s 0. Do not remove it: a load refuses a save point with no manifest.\n' \
+        "$agent" "${now% *}" "$manifest" >&2
+      bad=1
+      continue
+    fi
+    printf '  FAILED: the latest save point of %s is one of this run (%s), which the build put back may not read. It had %s before. Name a save point of the earlier build with weaver-admin restore before the next load.\n' \
+      "$agent" "$now" "${before:-none}" >&2
+    bad=1
+  done
+  return "$bad"
+}
+
 # **A rollback restores only the binaries this run actually replaced.** A
 # death inside the install loop leaves later members never backed up and
 # never touched, so restoring them from a backup that does not hold them
@@ -1567,6 +1651,7 @@ restore() {
       || { printf '  %s WOULD NOT UNLOAD. It is still serving, and the files below go back under it. Unload it by hand before loading anything.\n' "$LOADED_AGENT" >&2; failed=1; }
     LOADED_AGENT=""
   fi
+  return_save_points || failed=1
   if [ "$INSTALL_DONE" -eq 1 ] && [ -n "$BACKUP" ]; then
     printf '  rolling the binaries back from %s\n' "$BACKUP" >&2
     # **What the box never held is removed rather than restored.** Leaving it
@@ -1942,6 +2027,27 @@ for agent in $AGENTS; do
     || rollback "$agent: the unload before the install did not answer unloaded, so it would run on under the binaries this install replaces"
   printf '  %-12s unloaded\n' "$agent"
 done
+# **A save point this build does not read refuses here, before any file moves**
+# (the planning seat's word of 2026-12-30): a later build took it, and this
+# one would refuse the agent's load after the install. Asked after the
+# unloads, which take the last save points of the build that stands.
+READS=" $(save_point_versions | tr '\n' ' ')"
+[ -n "${READS// /}" ] || rollback "the versions of a save point this tree reads are not found in crates/weaver-admin/src/save_points.rs"
+declare -A SAVED_NOW=()
+for agent in $AGENTS; do
+  SAVED_NOW[$agent]=$(latest_save_point "$agent") || {
+    printf '  %-12s its latest save point does not read, which its load will name\n' "$agent"
+    unset "SAVED_NOW[$agent]"
+    continue
+  }
+  [ -n "${SAVED_NOW[$agent]}" ] || continue
+  version=${SAVED_NOW[$agent]#* }
+  case "$READS" in
+    *" $version "*) ;;
+    *) rollback "$agent: its latest save point ${SAVED_NOW[$agent]% *} is of version $version, and the build this installs reads only$READS- a later build took it. Name a save point from before the update with weaver-admin restore $agent (deploy/HowToDeployANewAgent.md section 5), then rerun. What the agent did since then is not in it." ;;
+  esac
+done
+for agent in "${!SAVED_NOW[@]}"; do SAVED_BEFORE[$agent]=${SAVED_NOW[$agent]}; done
 
 if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ] || [ ${#LIB_LINKS[@]} -gt 0 ] || [ ${#LIB_STALE[@]} -gt 0 ] \
   || [ "$LDSO_WRITE" -eq 1 ] || [ ${#LOOP_CHANGED[@]} -gt 0 ] || [ "$LOOP_PYCACHE_NEW" -eq 1 ] \

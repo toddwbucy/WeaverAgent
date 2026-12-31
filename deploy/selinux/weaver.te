@@ -119,6 +119,9 @@ files_type(weaver_territory_t)
 type weaver_room_t;
 files_type(weaver_room_t)
 
+type weaver_store_t;
+files_type(weaver_store_t)
+
 type weaver_home_t;
 files_type(weaver_home_t)
 
@@ -177,6 +180,14 @@ dyntrans_pattern(weaver_gate_t, weaver_shell_t)
 allow weaver_shell_t weaver_gate_t:fd use;
 allow weaver_shell_t weaver_gate_t:fifo_file rw_inherited_fifo_file_perms;
 can_exec(weaver_shell_t, weaver_shell_exec_t)
+
+# A program that shell-con starts for a call enters the same domain in the same
+# way, for the same signal. So the policy can hold it away from shell-con's own
+# socket and files, which stay shell-con's.
+domain_dyntrans_type(weaver_shellcon_t)
+dyntrans_pattern(weaver_shellcon_t, weaver_shell_t)
+allow weaver_shell_t weaver_shellcon_t:fd use;
+allow weaver_shell_t weaver_shellcon_t:fifo_file rw_inherited_fifo_file_perms;
 
 ########################################
 # **Admin finds who holds the agent's run lock** (section 3) by the open files

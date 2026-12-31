@@ -37,12 +37,15 @@ fn shell_con_grant(tools: &[&str], seconds: u64) -> crate::ShellConGrant {
             .collect(),
         socket: "/nonexistent/shell-con.sock".into(),
         uid: 1234,
-        interpreter: "/nonexistent/python3".into(),
-        tree_sha256: "ab".repeat(32),
-        capture_bytes: 65536,
+        python: Some(crate::PythonGrant {
+            interpreter: "/nonexistent/python3".into(),
+            tree_sha256: "ab".repeat(32),
+            address_space_bytes: 4_294_967_296,
+            processes: 1_024,
+            open_files: 1_024,
+            file_size_bytes: 1_073_741_824,
+        }),
         clock_max_seconds: seconds,
-        code_bytes: 1_048_576,
-        file_bytes: 8_388_608,
         answer_bytes: 16_384,
     }
 }
@@ -185,35 +188,20 @@ fn a_schema_states_the_turns_tool_time() {
     }
 }
 
-/// **A schema states the smaller of the declared bound and what a message
-/// carries** (`weaver-types-Spec` section 2.2, the review of 2026-12-24):
-/// `run_python`'s from the grant's code bound and `write_file`'s from its file
-/// bound, each its own and not the other's, on both sides of 60,000 bytes and
-/// at the ends of the declared ranges. The shell's states none.
+/// **A shell-con's schema asks for no more text than one message carries**
+/// (`weaver-types-Spec` section 2.2): 60,000 bytes of code and of content.
+/// The shell's states none.
 ///
-/// Perturbations: state 60,000 always, and the rows under it fail; state the
-/// declared bound always, and the rows past it fail; exchange the two bounds,
-/// and the rows that differ fail.
+/// Perturbation: state another number for either, and its row fails.
 #[test]
-fn a_schema_states_the_declared_bound_or_the_messages() {
-    for (code, file, stated_code, stated_file) in [
-        (1_024, 4_194_304, 1_024, 60_000),
-        (4_194_304, 1_024, 60_000, 1_024),
-        (2_048, 4_096, 2_048, 4_096),
-        (59_999, 60_001, 59_999, 60_000),
-        (60_001, 60_000, 60_000, 60_000),
-        (1_048_576, 8_388_608, 60_000, 60_000),
-    ] {
-        let mut grant = shell_con_grant(&["run_python", "write_file"], 240);
-        grant.code_bytes = code;
-        grant.file_bytes = file;
-        let schemas = GrantedTools::of(true, Some(&grant)).schemas();
-        assert!(!schemas[0].contains("Keep the"), "{}", schemas[0]);
-        let run_python = format!("Keep the code to at most {stated_code} bytes of UTF-8.");
-        assert!(schemas[1].contains(&run_python), "{}", schemas[1]);
-        let write_file = format!("Keep the content to at most {stated_file} bytes of UTF-8.");
-        assert!(schemas[2].contains(&write_file), "{}", schemas[2]);
-    }
+fn a_shell_cons_schema_states_the_messages_text() {
+    let grant = shell_con_grant(&["run_python", "write_file"], 240);
+    let schemas = GrantedTools::of(true, Some(&grant)).schemas();
+    assert!(!schemas[0].contains("Keep the"), "{}", schemas[0]);
+    let run_python = "Keep the code to at most 60000 bytes of UTF-8.";
+    assert!(schemas[1].contains(run_python), "{}", schemas[1]);
+    let write_file = "Keep the content to at most 60000 bytes of UTF-8.";
+    assert!(schemas[2].contains(write_file), "{}", schemas[2]);
 }
 
 /// A call's opening envelope at its longest: the last ordinal and the longest

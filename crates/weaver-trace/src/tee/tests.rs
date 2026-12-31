@@ -57,6 +57,30 @@ fn an_admin_act_never_crosses_the_tee() {
     assert!(distill(LINE, &naming).is_some(), "other kinds still cross");
 }
 
+/// **A `tool.files` line never crosses the tee**, under the default election,
+/// under `all_kinds`, and under an election naming the kind
+/// (`weaver-gate-shell-con-contract` section 3). Perturbation: drop the kind check
+/// from `distill` and the `all_kinds` case distills.
+#[test]
+fn a_calls_file_list_never_crosses_the_tee() {
+    const FILES: &str = concat!(
+        r#"{"session":"alpha-1","run":"r-1","turn":"t-1","kind":"tool.files","sequence":"4","#,
+        r#""subsystem":"gate","wall_ms":1,"monotonic_ns":"2","#,
+        r#""payload":{"id":"0000000000000001","count":0,"exchange":{}}}"#
+    );
+    assert!(distill(FILES, &Election::default()).is_none());
+    let naming = Election {
+        all_kinds: true,
+        keys: vec![ElectedKind {
+            kind: "tool.files".into(),
+            paths: vec!["count".into()],
+        }],
+        carried: Vec::new(),
+    };
+    assert!(distill(FILES, &naming).is_none());
+    assert!(distill(LINE, &naming).is_some(), "other kinds still cross");
+}
+
 /// The default election: the envelope of every kind and nothing more.
 /// The frame carries the five, spelled as the canonical form spelled
 /// them, and an empty pairs object.

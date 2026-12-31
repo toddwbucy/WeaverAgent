@@ -1,4 +1,4 @@
-//! **The start** (`weaver-shell-con-Spec` section 4): eleven steps, each before
+//! **The start** (`weaver-shell-con-Spec` section 4): twelve steps, each before
 //! the next and none after the first `ready`. A failure writes its word in
 //! place of `ready`, one line to `shell-con.log` naming the step and the system's
 //! error, and exits 2.
@@ -15,12 +15,13 @@ use nix::sys::socket::{
 use nix::sys::stat::{Mode, SFlag, fstat};
 
 use crate::cgroup::Cgroup;
+use crate::config::Config;
 use crate::confine::{self, Domain, Places};
+use crate::files::Files;
 use crate::layout::Layout;
-use crate::tree::{Tree, judge_tree};
 use crate::vector::Vector;
 
-/// The ten start words, in their steps' order (section 4's table).
+/// The eleven start words, in their steps' order (section 4's table).
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Word {
     Vector,
@@ -31,6 +32,7 @@ pub enum Word {
     OomScore,
     Closure,
     Folder,
+    Store,
     Domain,
     Bind,
 }
@@ -46,6 +48,7 @@ impl Word {
             Word::OomScore => "oom_score",
             Word::Closure => "closure",
             Word::Folder => "folder",
+            Word::Store => "store",
             Word::Domain => "domain",
             Word::Bind => "bind",
         }
@@ -64,17 +67,28 @@ pub struct Folders {
     pub extra_read: Vec<OwnedFd>,
 }
 
+/// A config, and the domain of its requests, built from the same descriptors
+/// as shell-con's own.
+#[derive(Debug)]
+pub struct Program {
+    pub config: Config,
+    pub domain: OwnedFd,
+    /// The change into the program's SELinux domain, where shell-con runs in
+    /// one of ours.
+    pub selinux: Option<crate::selinux::Change>,
+}
+
 /// What a start that reached `ready` holds for the serve loop.
 pub struct Standing {
     pub vector: Vector,
     pub layout: Layout,
     pub abi: i64,
     pub cgroup: Cgroup,
-    pub tree: Tree,
+    pub shortage: Shortage,
     pub folders: Folders,
-    /// Each request's domain, built from the same descriptors as the
-    /// shell-con's.
-    pub request_ruleset: OwnedFd,
+    /// The elected tools that run a program, of those the vector's tools
+    /// hold.
+    pub programs: Vec<Program>,
     pub listener: OwnedFd,
 }
 
@@ -126,15 +140,53 @@ fn securebits(layout: &Layout) -> Result<i32, String> {
     Ok(bits)
 }
 
-/// **Step 6**: `1000` written, then read back.
-fn raise_oom_score(path: &Path) -> Result<(), String> {
-    std::fs::write(path, b"1000").map_err(|error| format!("{}: {error}", path.display()))?;
-    let read =
-        std::fs::read_to_string(path).map_err(|error| format!("{}: {error}", path.display()))?;
-    if read.trim() != "1000" {
-        return Err(format!("{} reads {:?}", path.display(), read.trim()));
+/// **shell-con's standing at a shortage of memory**: its own `oom_score_adj`,
+/// opened before its domain and held, since the domain grants nothing beneath
+/// `/proc`. A program inherits the value at its fork and has no `/proc` to
+/// write another, so shell-con stands at [`Shortage::PROGRAMS`] for the fork
+/// alone and at [`Shortage::OWN`] otherwise. The kernel's killer takes the
+/// process with the largest memory and standing together, so with one value for
+/// both it takes shell-con before a program of many small processes.
+pub struct Shortage {
+    file: std::fs::File,
+}
+
+impl Shortage {
+    /// A program's: the first to go.
+    pub const PROGRAMS: &str = "1000";
+    /// shell-con's own: before the agent's other processes, after a program.
+    pub const OWN: &str = "500";
+
+    /// **Step 6**: each value written and read back, shell-con's own last.
+    fn open(path: &Path) -> Result<Shortage, String> {
+        let file = std::fs::File::options()
+            .read(true)
+            .write(true)
+            .open(path)
+            .map_err(|error| format!("{}: {error}", path.display()))?;
+        let shortage = Shortage { file };
+        for value in [Self::PROGRAMS, Self::OWN] {
+            shortage
+                .stand_at(value)
+                .map_err(|error| format!("{}: {error}", path.display()))?;
+        }
+        Ok(shortage)
     }
-    Ok(())
+
+    /// `value` written, then read back.
+    pub fn stand_at(&self, value: &str) -> std::io::Result<()> {
+        use std::os::unix::fs::FileExt;
+        self.file.write_all_at(format!("{value}\n").as_bytes(), 0)?;
+        let mut read = [0u8; 16];
+        let length = self.file.read_at(&mut read, 0)?;
+        let read = String::from_utf8_lossy(&read[..length]);
+        if read.lines().next() != Some(value) {
+            return Err(std::io::Error::other(format!(
+                "reads {read:?} after {value}"
+            )));
+        }
+        Ok(())
+    }
 }
 
 /// One place of step 8, opened `O_PATH` with no link followed at its last
@@ -147,7 +199,13 @@ fn place(path: &Path, device: Option<(u64, u64)>) -> Result<OwnedFd, String> {
         Mode::empty(),
     )
     .map_err(|errno| format!("{}: {errno}", path.display()))?;
-    let stat = fstat(&fd).map_err(|errno| format!("{}: fstat: {errno}", path.display()))?;
+    of_kind(&fd, &path.display().to_string(), device)?;
+    Ok(fd)
+}
+
+/// Judge a held descriptor a folder, or the character device of `device`.
+fn of_kind(fd: &OwnedFd, name: &str, device: Option<(u64, u64)>) -> Result<(), String> {
+    let stat = fstat(fd).map_err(|errno| format!("{name}: fstat: {errno}"))?;
     let kind = SFlag::from_bits_truncate(stat.st_mode) & SFlag::S_IFMT;
     let fits = match device {
         None => kind == SFlag::S_IFDIR,
@@ -158,9 +216,9 @@ fn place(path: &Path, device: Option<(u64, u64)>) -> Result<OwnedFd, String> {
         }
     };
     if !fits {
-        return Err(format!("{} is not of its kind", path.display()));
+        return Err(format!("{name} is not of its kind"));
     }
-    Ok(fd)
+    Ok(())
 }
 
 fn folders(layout: &Layout) -> Result<Folders, String> {
@@ -180,7 +238,7 @@ fn folders(layout: &Layout) -> Result<Folders, String> {
     })
 }
 
-/// **Step 10**: a socket that stands from an earlier load is removed, never
+/// **Step 11**: a socket that stands from an earlier load is removed, never
 /// another kind of file; then `shell-con.sock` binds, is made `0660` by
 /// `fchmodat` beneath the folder's descriptor, and listens. A connect before
 /// the `listen` is refused, and the folder is shell-con's alone, so nothing
@@ -226,14 +284,15 @@ fn bind_socket(layout: &Layout, serve: &OwnedFd) -> Result<OwnedFd, String> {
     Ok(listener)
 }
 
-/// **Steps 1 to 10**, each with its word. `exe` is `/proc/self/exe` as read,
+/// **Steps 1 to 11**, each with its word. `exe` is `/proc/self/exe` as read,
 /// or `None` where it did not read.
 pub fn start(
     args: &[String],
     exe: Option<&Path>,
     own_uid: u32,
     layout: Layout,
-) -> Result<Standing, (Word, String)> {
+    store: Option<OwnedFd>,
+) -> Result<(Standing, Files), (Word, String)> {
     let exe = exe.ok_or((Word::Vector, "/proc/self/exe does not read".to_string()))?;
     let vector = Vector::parse(args, exe, own_uid).map_err(|why| (Word::Vector, why))?;
     let abi =
@@ -250,43 +309,82 @@ pub fn start(
         .map_err(|why| (Word::SecureBits, why))?;
     let cgroup =
         Cgroup::open(&layout.own_cgroup, &layout.cgroup_root).map_err(|why| (Word::Cgroup, why))?;
-    raise_oom_score(&layout.oom_score_adj).map_err(|why| (Word::OomScore, why))?;
-    let tree = judge_tree(&vector.prefix, layout.owner).map_err(|why| (Word::Closure, why))?;
+    let shortage = Shortage::open(&layout.oom_score_adj).map_err(|why| (Word::OomScore, why))?;
+    // Step 7 is made for the elected configs alone: with none, no file of a
+    // program is read and no domain grants one.
+    let mut configs = vector
+        .programs
+        .iter()
+        .map(|values| values.judge(&vector.prefix, layout.owner, &layout))
+        .collect::<Result<Vec<Config>, String>>()
+        .map_err(|why| (Word::Closure, why))?;
     let folders = folders(&layout).map_err(|why| (Word::Folder, why))?;
+    // A folder a config lists is opened for that config alone.
+    for config in &mut configs {
+        if let Some(path) = &config.listed {
+            let folder = place(path, None).map_err(|why| (Word::Folder, why))?;
+            config.reads_beneath.push(folder);
+        }
+    }
+    // Step 9. `keep` is read before the restriction, which grants no read
+    // beneath the socket's folder.
+    let store = store.ok_or_else(|| (Word::Store, "no store was handed over".to_string()))?;
+    of_kind(&store, "the store", None).map_err(|why| (Word::Store, why))?;
+    let files = Files::open(&store, &folders.serve, vector.store_bytes)
+        .map_err(|why| (Word::Store, why))?;
     let places = Places {
         work: &folders.work,
         tmp: &folders.tmp,
         shm: &folders.shm,
         serve: &folders.serve,
+        store: &store,
         null: &folders.null,
         urandom: &folders.urandom,
-        tree: &tree.root,
-        interpreter: &tree.interpreter,
-        loader: &tree.loader,
-        libraries: &tree.libraries,
+        configs: &configs,
         request_procs: &cgroup.procs_rule,
         request_kill: &cgroup.kill_rule,
         request_events: &cgroup.events_rule,
         #[cfg(test)]
         extra_read: &folders.extra_read,
     };
-    let request_ruleset =
-        confine::ruleset(Domain::Request, &places).map_err(|why| (Word::Domain, why))?;
+    // One ruleset for each program, from its own config alone.
+    let request_rulesets = configs
+        .iter()
+        .map(|config| {
+            let alone = Places {
+                configs: std::slice::from_ref(config),
+                ..places
+            };
+            confine::ruleset(Domain::Request, &alone)
+        })
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|why| (Word::Domain, why))?;
+    // Read before the restriction, which grants nothing beneath `/proc`.
+    let selinux = crate::selinux::Change::read(&layout.own_domain);
     let shell_con_ruleset =
         confine::ruleset(Domain::ShellCon, &places).map_err(|why| (Word::Domain, why))?;
     confine::restrict_self(&shell_con_ruleset).map_err(|why| (Word::Domain, why))?;
     drop(shell_con_ruleset);
     let listener = bind_socket(&layout, &folders.serve).map_err(|why| (Word::Bind, why))?;
-    Ok(Standing {
+    let standing = Standing {
         vector,
         layout,
         abi,
         cgroup,
-        tree,
+        shortage,
         folders,
-        request_ruleset,
+        programs: configs
+            .into_iter()
+            .zip(request_rulesets)
+            .map(|(config, domain)| Program {
+                config,
+                domain,
+                selinux: selinux.clone(),
+            })
+            .collect(),
         listener,
-    })
+    };
+    Ok((standing, files))
 }
 
 /// A `shell-con.log` line: ASCII alone, at most 4096 bytes with its newline.
@@ -315,6 +413,7 @@ pub fn run(
     args: &[String],
     exe: Option<&Path>,
     layout: Layout,
+    store: Option<OwnedFd>,
     stdout: Box<dyn Write>,
     log: &mut dyn Write,
 ) -> u8 {
@@ -323,6 +422,7 @@ pub fn run(
         exe,
         nix::unistd::getuid().as_raw(),
         layout,
+        store,
         stdout,
         log,
     )
@@ -335,6 +435,7 @@ pub(crate) fn run_as(
     exe: Option<&Path>,
     own_uid: u32,
     layout: Layout,
+    store: Option<OwnedFd>,
     mut stdout: Box<dyn Write>,
     log: &mut dyn Write,
 ) -> u8 {
@@ -342,7 +443,7 @@ pub(crate) fn run_as(
     // `ready` at once meets the serve loop's `signalfd`, never the default
     // action. It cannot fail with this mask.
     let _ = crate::serve::signals().thread_block();
-    match start(args, exe, own_uid, layout) {
+    match start(args, exe, own_uid, layout, store) {
         Err((word, why)) => {
             let _ = writeln!(stdout, "{}", word.word());
             let _ = stdout.flush();
@@ -352,20 +453,25 @@ pub(crate) fn run_as(
             );
             2
         }
-        Ok(standing) => {
+        Ok((standing, files)) => {
             let _ = stdout.write_all(b"ready\n");
             let _ = stdout.flush();
             drop(stdout);
+            let sums: String = standing
+                .programs
+                .iter()
+                .flat_map(|program| &program.config.sums)
+                .map(|(name, sha256)| format!(" {name}={sha256}"))
+                .collect();
             log_line(
                 log,
                 &format!(
-                    "weaver-shell-con: start abi={} pid={} tree={}",
+                    "weaver-shell-con: start abi={} pid={}{sums}",
                     standing.abi,
                     std::process::id(),
-                    standing.tree.manifest_sha256
                 ),
             );
-            crate::serve::serve(standing, log)
+            crate::serve::serve(standing, files, log)
         }
     }
 }
