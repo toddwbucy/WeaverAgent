@@ -252,7 +252,7 @@ save point alone.
 **The `Seeding` binding**, on the operator's ruling of 2026-12-02. A third kind beside
 serving and diagnostic, which admin's `install-state` verb stands, and its tables form
 `install-tables` (below), `seed` renamed on the operator's ruling of 2026-12-11 and kept
-as its alias while the service speaks version 8 to 12 (`weaver-admin-Spec` sections 4
+as its alias while the service speaks version 8 or later (`weaver-admin-Spec` sections 4
 and 6). The binding keeps its name. **A prompt-form or state-form enter** carries the
 prompt's text, the bytes `install-state` judged, the laid schema as every serving enter
 carries it (below), and no gate instruction, no SPU instruction, no loop and no lineage:

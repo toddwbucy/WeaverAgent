@@ -1067,10 +1067,10 @@ could not break the agent's lifetime, the start step leaving any containment, an
 stays because none is needed and the rule does not change. `sudo -n -l -U
 weaver-admin` prints what every agent's rule grants it. One account holds every agent's
 rule, by design (`weaver-admin-Spec` section 2). An agent laid by an earlier
-`create-agent.sh` has no gate group and is made again (section 7). The connectors
-themselves, gate-con and admin-con, their services and their containment, are
-WeaverWeb's packaging, and this repository provisions only their two accounts and
-gate-con's place in each agent's gate group. Admin-con reaches an agent through
+`create-agent.sh` has no gate group and is made again (section 7). The two connectors,
+gate-con and admin-con, are this repository's own (`crates/weaver-connectors`). The
+stack's install builds and lays the programs and their units (`deploy/connectors.sh`),
+and `create-agent.sh` puts gate-con in each agent's gate group. Admin-con reaches an agent through
 `weaver-admin-service`'s socket alone, and the weaver-admin account holds the rule.
 
 Two declarations naming one device serve one loaded agent at a time: the SPU refuses a

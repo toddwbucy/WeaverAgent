@@ -1403,13 +1403,13 @@ query is declared by `Loops/remember-schema.toml`, which an operator lays. No in
 lays the loop. `crates/weaver-coordinator/tests/recorded_loops.rs` holds it to its cases,
 written in the test.
 
-**The library speaks version 6.** The board, `loop-runner/weaver_board.py`, which every
+**The library speaks version 8.** The board, `loop-runner/weaver_board.py`, which every
 loop of the library imports, holds the version the runner's `hello` names, sends `scale`
 on `decode`, `flush` and `fullness`, asks `query` through `board.query` and changes a
 row through `board.change_state` (section 7). The frame fixture it shares with the
-relay, `crates/weaver-coordinator/tests/fixtures/loop-frames.json`, names version 6, carries
+relay, `crates/weaver-coordinator/tests/fixtures/loop-frames.json`, names version 8, carries
 `"scale": null` on each of those three asks and the `query` and `change_state` frames,
-valid and broken, and a `weaver-loop/5` `hello` is refused as any other version is
+valid and broken, and a `weaver-loop/7` `hello` is refused as any other version is
 (section 3.1).
 
 **The library also holds the docs lookup loop, `docs-lookup.py`, and its control,

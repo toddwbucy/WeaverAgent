@@ -648,8 +648,8 @@ answers a call as a result unless shell-con said `result`.
 **shell-con is secured like any untrusted user on a controlled machine**, as the shell
 is (`weaver-gate-Spec` section 8.1, the operator's rulings of 2026-10-15 on #29): every
 primitive an unprivileged process can apply to itself, the mount namespace and the
-credentials admin's start step gives it. **Specified, not yet built:** SELinux adds a
-domain of its own to these (`weaver-admin-Spec` section 12). **The layers are the
+credentials admin's start step gives it. SELinux adds a domain of its own to these,
+which is not enforced yet (`weaver-admin-Spec` section 12). **The layers are the
 wall, not a list of programs.** The shell's wall holds its compiled applet set. Python
 with `os` and `ctypes` reaches anything a native program can, so a program list would
 hold nothing. A native program the agent's code writes and runs through the ELF loader
