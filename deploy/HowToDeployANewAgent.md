@@ -563,7 +563,9 @@ too, and a rollback puts back every move the update may have made. The loop libr
 `loop-runner/library/context-keeping.py` is one wire file to start from, and
 `loop-runner/library/bare.py`, the bare loop (`Loops/bare-loop.md`), another: every turn
 from the identity prefix, or an empty context where nothing is seated, one decode, for a
-baseline. Seeding the prompt (below) needs no loop.
+baseline. A third, `loop-runner/library/docs-lookup.py` (`Loops/docs-lookup-loop.md`),
+asks a second decode where the turn's newest program failed, and needs that document's
+two named queries in the laid schema. Seeding the prompt (below) needs no loop.
 
 **Who owns the models folder.** On an appliance the setup hands the model mount to the
 account of admin-con, `weaver-admincon`, mode 0755, and it stays that account's, since a
