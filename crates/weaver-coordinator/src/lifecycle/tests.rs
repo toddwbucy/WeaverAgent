@@ -11743,6 +11743,9 @@ fn a_parse_refusal_for_any_carried_line_fits_the_return_envelope() {
     }
 }
 
+#[path = "ending_tests.rs"]
+mod ending;
+
 #[path = "seated_tests.rs"]
 mod seated;
 

@@ -901,6 +901,8 @@ pub struct ClassifyChannel {
     /// `Cell` because the seat holds the channel by shared reference on
     /// the one serving thread.
     retired: std::cell::Cell<bool>,
+    /// The classifier's process, whose ending a lost leg's account says.
+    pub(crate) process: std::cell::Cell<Option<nix::unistd::Pid>>,
 }
 
 impl ClassifyChannel {
@@ -919,6 +921,7 @@ impl ClassifyChannel {
             ClassifyChannel {
                 end: near,
                 retired: std::cell::Cell::new(false),
+                process: std::cell::Cell::new(None),
             },
             ChildEnd { end: far },
         ))

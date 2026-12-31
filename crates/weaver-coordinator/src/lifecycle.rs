@@ -1469,6 +1469,7 @@ impl Harness {
         parameters: OrganParameters,
     ) -> Result<Self, AdoptionFault> {
         clear_dumpable()?;
+        crate::ending::begin();
         Ok(Harness {
             coordination,
             organs,
@@ -2342,30 +2343,36 @@ impl Harness {
             OrganDeath::Gate => Event::GateDies,
             OrganDeath::Spu => Event::SpuDies,
         };
-        let author_death =
-            |run: &mut Run, name: &str, last_word: Option<String>, contained: Option<Contained>| {
-                let mut account =
-                    serde_json::json!({"organ": name, "death": "channel closed, the run standing"});
-                if let Some(line) = last_word {
-                    account["last_word"] =
-                        serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
-                }
-                if let Some(words) = containment_words(contained) {
-                    account["containment"] = serde_json::Value::String(words);
-                }
-                let account = account.to_string();
-                run.author
-                    .author_fault(
-                        &mut run.recorder,
-                        Subsystem::Harness,
-                        run.turn_in_flight.clone().as_ref(),
-                        &crate::authorship::harness_report(
-                            weaver_types::FaultCase::OrganDeathObserved,
-                            &account,
-                        ),
-                    )
-                    .is_ok()
-            };
+        let author_death = |run: &mut Run,
+                            name: &str,
+                            pid: Option<nix::unistd::Pid>,
+                            last_word: Option<String>,
+                            contained: Option<Contained>| {
+            let mut account =
+                serde_json::json!({"organ": name, "death": "channel closed, the run standing"});
+            if let Some(pid) = pid {
+                crate::ending::tell(&mut account, pid);
+            }
+            if let Some(line) = last_word {
+                account["last_word"] =
+                    serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
+            }
+            if let Some(words) = containment_words(contained) {
+                account["containment"] = serde_json::Value::String(words);
+            }
+            let account = account.to_string();
+            run.author
+                .author_fault(
+                    &mut run.recorder,
+                    Subsystem::Harness,
+                    run.turn_in_flight.clone().as_ref(),
+                    &crate::authorship::harness_report(
+                        weaver_types::FaultCase::OrganDeathObserved,
+                        &account,
+                    ),
+                )
+                .is_ok()
+        };
         match respond(run.position(None), event) {
             Response::NoCell => {}
             // **The record holds or service ends** (the Planner's ruling of
@@ -2379,7 +2386,8 @@ impl Harness {
             Response::GateFaultServeOn => {
                 let last_word = run.gate.as_ref().and_then(|gate| gate.last_word.take());
                 let contained = contain_at_gate_death(run, death_context(run));
-                if !author_death(run, "gate", last_word, contained) {
+                let pid = run.gate.as_ref().map(|gate| gate.pid);
+                if !author_death(run, "gate", pid, last_word, contained) {
                     return Err(ChannelFault::Closed);
                 }
                 if let Some(gate) = run.gate.take() {
@@ -2392,7 +2400,8 @@ impl Harness {
             }
             Response::SpuFaultServeOnRefuseLater | Response::SpuFaultRetriedReleaseUnconfirmed => {
                 let last_word = run.spu.as_ref().and_then(|spu| spu.last_word.take());
-                if !author_death(run, "spu", last_word, None) {
+                let pid = run.spu.as_ref().map(|spu| spu.pid);
+                if !author_death(run, "spu", pid, last_word, None) {
                     return Err(ChannelFault::Closed);
                 }
                 if let Some(spu) = run.spu.take() {
@@ -2788,6 +2797,18 @@ impl Harness {
             }
             if !words.is_empty() {
                 account["last_word"] = serde_json::Value::Object(words);
+            }
+            // How each organ found gone ended, under its name.
+            let mut ended = serde_json::Map::new();
+            for (name, pid) in gone(&run) {
+                let mut how = serde_json::json!({});
+                crate::ending::tell(&mut how, pid);
+                if how.get("signal").is_some() {
+                    ended.insert(name.to_string(), how);
+                }
+            }
+            if !ended.is_empty() {
+                account["ended"] = serde_json::Value::Object(ended);
             }
             let account = account.to_string();
             // Best-effort: service is already ending here, so a failure has nothing left
@@ -4546,6 +4567,7 @@ impl Harness {
             };
             drop(child);
             drop(classify_stderr);
+            channel.process.set(Some(pid));
             let arm = ClassifyArm {
                 channel,
                 pid,
@@ -4904,16 +4926,39 @@ fn classifier_stands(
         // A wait that a leave or a lost peer ended is no fault of the
         // classifier's.
         if setup.checkpoint().is_ok() {
-            author_classify_fault(run, &why, arm.last_word.take());
+            let mut account = classify_account(&why, &arm);
+            say_last_word(&mut account, arm.last_word.take());
+            author_classify_fault(run, &account);
         }
         run.classify = Some(arm);
         return false;
     }
+    // Asked before the kill below, which is this worker's own.
+    let mut account = classify_account(&why, &arm);
     drop(arm.channel);
     let _ = nix::sys::signal::kill(arm.pid, nix::sys::signal::Signal::SIGKILL);
     reap(arm.pid);
-    author_classify_fault(run, &why, arm.last_word.take());
+    say_last_word(&mut account, arm.last_word.take());
+    author_classify_fault(run, &account);
     false
+}
+
+/// What the record says of a classifier that did not stand: why, and how it
+/// ended where its seam closed.
+fn classify_account(why: &str, arm: &ClassifyArm) -> serde_json::Value {
+    use std::os::fd::AsFd;
+    let mut account = serde_json::json!({ "organ": "classify", "death": why });
+    if hung_up(arm.channel.as_fd()) {
+        crate::ending::tell(&mut account, arm.pid);
+    }
+    account
+}
+
+fn say_last_word(account: &mut serde_json::Value, last_word: Option<String>) {
+    if let Some(line) = last_word {
+        account["last_word"] =
+            serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
+    }
 }
 
 /// Why the classifier did not stand, from what its seam gave in place of
@@ -4943,12 +4988,7 @@ fn classify_not_ready(
 /// `weaver-coordinator-Spec` section 6): turnless, of the case an organ's
 /// death has, naming the organ, why, and its last word where it spoke one.
 /// Best-effort: the load is refused already, so a failure has nothing to end.
-fn author_classify_fault(run: &mut Run, why: &str, last_word: Option<String>) {
-    let mut account = serde_json::json!({ "organ": "classify", "death": why });
-    if let Some(line) = last_word {
-        account["last_word"] =
-            serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
-    }
+fn author_classify_fault(run: &mut Run, account: &serde_json::Value) {
     let _ = run.author.author_fault(
         &mut run.recorder,
         Subsystem::Harness,
@@ -5276,6 +5316,7 @@ fn lower_gate_within(
     if died {
         author_gate_death(
             run,
+            gate.pid,
             gate.last_word.take(),
             "its channel was lost at the lower",
             contained,
@@ -5419,7 +5460,7 @@ fn report_state_lost(run: &mut Run, room: impl Fn(&crate::record::Record) -> boo
         .recorder
         .serving()
         .and_then(weaver_trace::Recorder::tee_lost_at);
-    let account = match first_missing {
+    let mut account = match first_missing {
         Some(first) => serde_json::json!({
             "organ": "state",
             "lost": "tee",
@@ -5434,6 +5475,14 @@ fn report_state_lost(run: &mut Run, room: impl Fn(&crate::record::Record) -> boo
         }
         None => return,
     };
+    // A seam lost to a late answer has its member still, and is no death.
+    if run
+        .state
+        .as_ref()
+        .is_some_and(crate::state::StateSeam::hung_up)
+    {
+        crate::ending::tell_no_child(&mut account);
+    }
     if !room(&run.recorder) {
         return;
     }
@@ -5661,11 +5710,12 @@ fn release_spu(
             use std::os::fd::AsFd;
             // Authored where the queue has room below `unload`'s reserve.
             if serving && has_room(&run.recorder) && hung_up(spu.lifecycle.as_fd()) {
-                let account = serde_json::json!({
+                let mut account = serde_json::json!({
                     "organ": "spu",
                     "death": "its channel was lost in the release",
-                })
-                .to_string();
+                });
+                crate::ending::tell(&mut account, spu.pid);
+                let account = account.to_string();
                 // Latched on a failure (#116), read at the leave's seal, which refuses
                 // `DescriptorsUnusable`.
                 let _ = run.author.author_fault(
@@ -6089,6 +6139,13 @@ fn close_turn_on_death(
             "organ": organ,
             "death": "its channel was lost mid-turn",
         });
+        let pid = match organ {
+            "gate" => run.gate.as_ref().map(|gate| gate.pid),
+            _ => run.spu.as_ref().map(|spu| spu.pid),
+        };
+        if let Some(pid) = pid {
+            crate::ending::tell(&mut account, pid);
+        }
         if organ == "gate"
             && let Some(words) = containment_words(contained)
         {
@@ -6183,6 +6240,7 @@ fn gate_died_in_leave(run: &mut Run, leave: &mut PendingLeave) {
             .or_else(|| contain_at_gate_death(run, crate::tools_cgroup::Context::Leave));
         author_gate_death(
             run,
+            gate.pid,
             gate.last_word.take(),
             "its channel was lost during the leave",
             contained,
@@ -6430,11 +6488,13 @@ fn author_containment_undelivered(run: &mut Run, contained: Option<Contained>) {
 /// spoke one that parses.
 fn author_gate_death(
     run: &mut Run,
+    pid: nix::unistd::Pid,
     last_word: Option<String>,
     death: &str,
     contained: Option<Contained>,
 ) {
     let mut account = serde_json::json!({"organ": "gate", "death": death});
+    crate::ending::tell(&mut account, pid);
     if let Some(line) = last_word {
         account["last_word"] =
             serde_json::from_str(&line).unwrap_or(serde_json::Value::String(line));
@@ -6634,8 +6694,36 @@ fn organ_hung_up(run: &Run) -> bool {
             .is_some_and(|spu| hung_up(spu.decode.as_fd()))
 }
 
+/// The organs whose channel their process left, by name.
+fn gone(run: &Run) -> Vec<(&'static str, nix::unistd::Pid)> {
+    use std::os::fd::AsFd;
+    [
+        (
+            "spu",
+            run.spu
+                .as_ref()
+                .map(|spu| (hung_up(spu.lifecycle.as_fd()), spu.pid)),
+        ),
+        (
+            "gate",
+            run.gate
+                .as_ref()
+                .map(|gate| (hung_up(gate.channel.as_fd()), gate.pid)),
+        ),
+        (
+            "classify",
+            run.classify
+                .as_ref()
+                .map(|arm| (hung_up(arm.channel.as_fd()), arm.pid)),
+        ),
+    ]
+    .into_iter()
+    .filter_map(|(name, organ)| organ.filter(|(gone, _)| *gone).map(|(_, pid)| (name, pid)))
+    .collect()
+}
+
 /// Whether a channel's peer hung up: a zero-timeout poll reading its end.
-fn hung_up(fd: std::os::fd::BorrowedFd<'_>) -> bool {
+pub(crate) fn hung_up(fd: std::os::fd::BorrowedFd<'_>) -> bool {
     use nix::poll::{PollFd, PollFlags, PollTimeout, poll};
     let mut fds = [PollFd::new(fd, PollFlags::POLLIN)];
     matches!(poll(&mut fds, PollTimeout::ZERO), Ok(n) if n > 0)
