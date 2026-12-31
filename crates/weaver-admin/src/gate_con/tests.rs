@@ -104,7 +104,6 @@ pub(crate) fn fixture(tag: &str, request_body: &str, adopt_body: &str) -> Fixtur
         account_gid: nix::unistd::getegid().as_raw(),
         account_groups: vec![nix::unistd::getegid().as_raw()],
         reader_uid: READER_UID,
-        group_name: ACCOUNT.to_string(),
         bound: Duration::from_secs(10),
     };
     Fixture {
@@ -431,10 +430,47 @@ fn a_request_replaces_a_stale_one_and_keeps_its_line() {
     let witnessed = f.witnessed();
     assert!(
         witnessed.contains(&format!(
-            "request --key-file {} --group {ACCOUNT} HOME=unset",
+            "request --key-file {} --group root HOME=unset",
             f.keys.key.display()
         )),
         "{witnessed}"
+    );
+}
+
+/// **Admin gives the key to gate-con's group, and the command does not**
+/// (Spec section 4, step 3): the program that also opens the network then
+/// needs no right to change a file's owner. The key is left in another group
+/// by the command here, one that the suite's account holds. Perturbation:
+/// leave the group as the command made it.
+#[test]
+fn admin_gives_the_key_to_the_connectors_group() {
+    let mut f = ready("request-group");
+    let own = nix::unistd::getegid();
+    let other = nix::unistd::getgroups().unwrap();
+    let other = other.into_iter().find(|group| *group != own);
+    f.who.account_gid = other
+        .expect("the suite's account holds a second group")
+        .as_raw();
+    let answered = request(&f.keys, &f.who);
+    assert!(answered.is_ok(), "{answered:?}");
+    let key = std::fs::metadata(&f.keys.key).unwrap();
+    assert_eq!(key.gid(), f.who.account_gid);
+}
+
+/// **A key that is a link is refused, and what it names keeps its group**.
+/// Perturbation: follow it.
+#[test]
+fn a_key_that_is_a_link_is_given_to_nobody() {
+    let f = ready("request-link");
+    let folder = std::fs::File::open(f.keys.key.parent().unwrap()).unwrap();
+    std::os::unix::fs::symlink(&f.witness, &f.keys.key).unwrap();
+    std::fs::write(&f.witness, "").unwrap();
+    let gid = nix::unistd::getegid().as_raw();
+    let name = Path::new(f.keys.key.file_name().unwrap());
+    let refused = hand_key_to_group(&folder.into(), name, gid).unwrap_err();
+    assert!(
+        refused.contains("cannot be given to gate-con's group"),
+        "{refused}"
     );
 }
 
@@ -753,6 +789,29 @@ fn the_adopts_command_runs_under_no_new_privileges() {
         return;
     }
     assert_eq!(read(true), "1\n", "the account's command runs with it set");
+}
+
+/// **The request's command runs under no new privileges too**, though it runs
+/// as root (`weaver-admin-Spec` section 12.3): the stub writes its own status
+/// line. Perturbation: drop the call in `request`, and it reads 0.
+#[test]
+fn the_requests_command_runs_under_no_new_privileges() {
+    let own = std::fs::read_to_string("/proc/self/status").unwrap();
+    if own.contains("NoNewPrivs:\t1") {
+        eprintln!("SKIP: this test process already holds no_new_privs");
+        return;
+    }
+    let status = "/usr/bin/grep NoNewPrivs /proc/self/status >> '@W@'\nexit 1";
+    let f = fixture("request-nnp", status, "exit 1");
+    assert!(
+        request(&f.keys, &f.who).is_err(),
+        "the stub makes no request"
+    );
+    assert!(
+        f.witnessed().contains("NoNewPrivs:\t1"),
+        "{}",
+        f.witnessed()
+    );
 }
 
 /// **The binary is judged as the organ binaries are, and the folders as the

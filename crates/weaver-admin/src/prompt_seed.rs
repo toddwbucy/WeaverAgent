@@ -22,8 +22,8 @@ use crate::save_points;
 use crate::{ServiceConfig, Standing, inventory};
 
 /// The state seam's answer bound and the identity answer's fixed costs, as
-/// the harness holds them (`weaver-harness-state-contract` section 3;
-/// `weaver-harness` `state.rs`): one megabyte for the frame, 64 octets for the
+/// the harness holds them (`weaver-coordinator-state-contract` section 3;
+/// `weaver-coordinator` `state.rs`): one megabyte for the frame, 64 octets for the
 /// frame's own text and 128 for each entry's envelope. Admin links no harness
 /// crate, so the numbers are written here and a test pins them.
 const ANSWER_BOUND_BYTES: usize = 1024 * 1024;
@@ -170,7 +170,8 @@ fn tables_refused(
 /// value stands in two parts of one table. On the operator's pick of
 /// 2026-12-15 a split table's first part states its count, and the parts are
 /// judged against it: a part missing, a part extra, or a count that is no
-/// split table's refuses. One out of these rules refuses `PromptRefused`
+/// split table's refuses. A key naming a rule's table refuses whatever it
+/// holds. One out of these rules refuses `PromptRefused`
 /// naming `entries`, as step 1's entries refuse, saying why on standard
 /// error.
 pub(crate) fn judge_table_entries(
@@ -222,8 +223,21 @@ pub(crate) fn table_entries(
     let mut met: HashMap<&str, Met> = HashMap::new();
     for entry in &entries.entries {
         let declared = |name: &str| schema.table.iter().any(|table| table.name == name);
+        let ruled = |name: &str| schema.rule.iter().any(|rule| rule.table == name);
         let judged_entry = match weaver_types::table_part(&entry.key, declared) {
             weaver_types::TablePart::None => continue,
+            // **No install fills a rule's table**, in no part and with no
+            // row (`state-management-spec-16` TF-ROW): the rules alone write
+            // it, each row naming the event it came from.
+            weaver_types::TablePart::Malformed { table }
+            | weaver_types::TablePart::Part { table, .. }
+                if ruled(table) =>
+            {
+                Err(format!(
+                    "a rule fills {}, which no install does",
+                    weaver_types::write_grammar::quoted(table)
+                ))
+            }
             weaver_types::TablePart::Malformed { table } => Err(format!(
                 "it is no part of {}: a part's number is 2 or more, in decimal with no leading zero",
                 weaver_types::write_grammar::quoted(table)
@@ -253,7 +267,7 @@ pub(crate) fn table_entries(
             ));
         }
     }
-    // **A row of a table some named append names carries `origin`
+    // **A row of a table some named append or prepared write names carries `origin`
     // `operator`** (`state-management-spec-15` VB-APPEND, the planning
     // seat's answer of 2026-12-17): absent, empty or any other value
     // refuses. The bytes are carried as sent, so admin never writes it in.
@@ -263,6 +277,7 @@ pub(crate) fn table_entries(
             .append
             .iter()
             .any(|append| append.table == table.name)
+            && !schema.write.iter().any(|write| write.table == table.name)
         {
             continue;
         }
@@ -658,9 +673,9 @@ pub(crate) fn seed(
 }
 
 /// **The answer once the leave concluded**: the `Seeding` run's save point
-/// stands in the manifest under the name the member gave it, holding this
-/// prompt and, under the state form, these entries, and `PromptSeeded` or
-/// `StateSeeded` names it. A `Left` with no save point, or one whose prompt
+/// stands in the manifest, found by its digest, holding this prompt and, under
+/// the state form, these entries, and `PromptSeeded` or `StateSeeded` names it
+/// by its published name. A `Left` with no save point, or one whose prompt
 /// or entries are not this seed's, is no seed. `frame` is the copy, the
 /// prompt's text and its own digest. `owner` is the manifest's, root's in
 /// production.
@@ -719,11 +734,10 @@ fn answer_of(
         return Err(LifecycleRefusal::Malformed);
     }
     let lines = save_points::read_manifest(config.save_points_fd()?, owner)?;
-    if !lines.iter().any(|line| {
-        line.name == report.name
-            && line.prompt == save_points::LinePrompt::Digest(frame.sha256.clone())
+    let Some(line) = save_points::line_of(&lines, &report).filter(|line| {
+        line.prompt == save_points::LinePrompt::Digest(frame.sha256.clone())
             && line.entries == named
-    }) {
+    }) else {
         diag!(
             "weaver-admin: {verb}: the save point {} is not on the manifest holding the prompt",
             report.name
@@ -734,17 +748,18 @@ fn answer_of(
             &format!("refused: the save point {} is not published", report.name),
         );
         return Err(not_published);
-    }
+    };
+    let save_point = line.name.clone();
     Ok(match entries {
         None => LifecycleAnswer::PromptSeeded {
             sha256: frame.sha256.clone(),
             bytes: frame.bytes.len() as u64,
-            save_point: report.name,
+            save_point,
         },
         Some(entries) => LifecycleAnswer::StateSeeded {
             sha256: frame.sha256.clone(),
             bytes: frame.bytes.len() as u64,
-            save_point: report.name,
+            save_point,
             entries: entries.seeded(),
         },
     })

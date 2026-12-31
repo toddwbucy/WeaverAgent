@@ -1,7 +1,7 @@
 //! **The loop's write grammar, in the floor** (`weaver-types-Spec` section 4,
 //! the operator's ruling of 2026-12-10 on the widened seed): the strict reading
 //! of a JSON value, a key's rule, a written value's judgment and spelling
-//! (`weaver-harness-loop-contract` section 2.2), and the canonical form of a
+//! (`weaver-coordinator-loop-contract` section 2.2), and the canonical form of a
 //! state-form seed's entries (`weaver-admin-Spec` section 4). The harness's
 //! relay judges a loop's `write` with these, admin judges a seed's entries with
 //! them, and the harness judges the memfd admin hands it with them, so the
@@ -27,6 +27,13 @@ pub const WRITTEN_DEPTH: usize = 64;
 /// links no floor crate, so the number is written here and the harness, which
 /// links both, pins the two equal at compile time.
 pub const WRITTEN_BOUND: usize = 61440;
+
+/// **The longest frame the tee adds a rule's pairs to**, in bytes with its
+/// newline: the tee's `CARRYING_ELECTED_BOUND` (`weaver-trace-Spec` section
+/// 11). A frame past it is the election's own and names no path it left out,
+/// so the state member tells it by its length. The number is written here as
+/// [`WRITTEN_BOUND`] is, and the harness pins the two equal.
+pub const CARRYING_ELECTED_BOUND: usize = 196_608;
 
 /// The most entries one state-form seed carries (`weaver-admin-Spec` section
 /// 4): the answer names each entry's key and digest, and a verb's answer stays
@@ -361,7 +368,7 @@ pub fn canonical_form(entries: &[SeedEntry]) -> String {
     out
 }
 
-/// **Bytes that must be a canonical form, read back** (`weaver-harness-Spec`
+/// **Bytes that must be a canonical form, read back** (`weaver-coordinator-Spec`
 /// section 6.1): they parse strictly, judge as a seed's entries, and spell
 /// back to exactly themselves, so a reader takes no form but the canonical
 /// one. `None` where any of that fails.

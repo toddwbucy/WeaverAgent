@@ -7,9 +7,34 @@ use super::*;
 #[test]
 fn the_numbered_snapshot_frames_parse_whole_or_not_at_all() {
     assert_eq!(
-        parse_ask(r#"{"ask":{"snapshot":{"ask":2}}}"#),
-        Some(Ask::Snapshot { ordinal: 2 })
+        parse_ask(r#"{"ask":{"snapshot":{"ask":2,"files":null}}}"#),
+        Some(Ask::Snapshot {
+            ordinal: 2,
+            files: None
+        })
     );
+    let list = "5".repeat(64);
+    assert_eq!(
+        parse_ask(&format!(
+            r#"{{"ask":{{"snapshot":{{"ask":2,"files":"{list}"}}}}}}"#
+        )),
+        Some(Ask::Snapshot {
+            ordinal: 2,
+            files: Some(list)
+        })
+    );
+    // **`files` is always there, and is a digest or `null`**: the ask
+    // without it, or with another shape, is no ask.
+    for files in [
+        r#"5"#.to_string(),
+        r#""""#.to_string(),
+        format!("\"{}\"", "5".repeat(63)),
+        format!("\"{}\"", "A".repeat(64)),
+    ] {
+        let frame = format!(r#"{{"ask":{{"snapshot":{{"ask":2,"files":{files}}}}}}}"#);
+        assert_eq!(parse_ask(&frame), None, "{frame}");
+    }
+    assert_eq!(parse_ask(r#"{"ask":{"snapshot":{"ask":2}}}"#), None);
     assert_eq!(parse_ask(r#"{"ask":{"snapshot":{}}}"#), None);
     assert_eq!(
         parse_ask(r#"{"acknowledge":{"snapshot":{"ask":2,"digest":"ab"}}}"#),
@@ -150,6 +175,32 @@ fn the_tables_and_append_asks_parse_exactly() {
     }
 }
 
+/// **The `prepare` ask is read as strictly as `query`**: `name` a string and
+/// `values` an object, and nothing else, so no member of another name crosses
+/// as one. Perturbation: read either ask's object under the other's name.
+#[test]
+fn the_prepare_ask_parses_exactly() {
+    use weaver_types::write_grammar::Strict;
+    assert_eq!(
+        parse_ask(r#"{"ask":"prepare","name":"w","values":{"b":-1,"a":null}}"#),
+        Some(Ask::Prepare {
+            name: "w".into(),
+            values: vec![("b".into(), Strict::Neg(-1)), ("a".into(), Strict::Null)],
+        })
+    );
+    for frame in [
+        r#"{"ask":"prepare","name":"w"}"#,
+        r#"{"ask":"prepare","name":"w","params":{}}"#,
+        r#"{"ask":"query","name":"w","values":{}}"#,
+        r#"{"ask":"prepare","name":7,"values":{}}"#,
+        r#"{"ask":"prepare","name":"w","values":[]}"#,
+        r#"{"ask":"prepare","name":"w","values":{},"table":"notes"}"#,
+        r#"{"ask":"prepare","name":"w","values":{"a":1,"a":2}}"#,
+    ] {
+        assert_eq!(parse_ask(frame), None, "{frame}");
+    }
+}
+
 /// **The `query` ask names itself as a string**, with exactly a string `name`
 /// and an object `params`, read strictly so its members keep their order and
 /// their types for the member's judgment; any other member, a member of
@@ -179,5 +230,87 @@ fn the_query_ask_parses_exactly() {
         r#"{"ask":"query","name":"q","name":"r","params":{}}"#,
     ] {
         assert_eq!(parse_ask(frame), None, "{frame}");
+    }
+}
+
+/// **The `filtered` ask names itself as a string and carries its run, its
+/// ordinal and what is acknowledged**, and nothing else
+/// (`weaver-coordinator-state-contract` section 2): a member missing, extra or of
+/// another type is no ask. Perturbation: admit any length, and the frame with
+/// a fifth member is one.
+#[test]
+fn the_filtered_ask_parses_exactly() {
+    assert_eq!(
+        parse_ask(r#"{"ask":"filtered","run":"r-1","ordinal":3,"acknowledged":0}"#),
+        Some(Ask::Filtered {
+            run: "r-1".into(),
+            ordinal: 3,
+            acknowledged: 0
+        })
+    );
+    for frame in [
+        r#"{"ask":"filtered"}"#,
+        r#"{"ask":"filtered","run":"r-1","ordinal":3}"#,
+        r#"{"ask":"filtered","run":"r-1","ordinal":3,"acknowledged":0,"more":1}"#,
+        r#"{"ask":"filtered","run":"r-1","ordinal":3,"acked":0}"#,
+        r#"{"ask":"filtered","run":7,"ordinal":3,"acknowledged":0}"#,
+        r#"{"ask":"filtered","run":"r-1","ordinal":"3","acknowledged":0}"#,
+        r#"{"ask":"filtered","run":"r-1","ordinal":3,"acknowledged":-1}"#,
+        r#"{"ask":{"filtered":{"run":"r-1","ordinal":3,"acknowledged":0}}}"#,
+    ] {
+        assert_eq!(parse_ask(frame), None, "{frame}");
+    }
+}
+
+/// **The `behind` ask carries its number and nothing else**. Perturbation: admit
+/// any length, and the frame with a third member is one.
+#[test]
+fn the_behind_ask_parses_exactly() {
+    assert_eq!(
+        parse_ask(r#"{"ask":"behind","ordinal":3}"#),
+        Some(Ask::Behind { ordinal: 3 })
+    );
+    for frame in [
+        r#"{"ask":"behind"}"#,
+        r#"{"ask":"behind","ordinal":3,"more":1}"#,
+        r#"{"ask":"behind","ordinal":"3"}"#,
+        r#"{"ask":"behind","ordinal":-1}"#,
+        r#"{"ask":{"behind":{"ordinal":3}}}"#,
+    ] {
+        assert_eq!(parse_ask(frame), None, "{frame}");
+    }
+}
+
+/// **A frame's `carried` pairs and `elided` paths are read apart from its
+/// pairs**, the values raw as they crossed, and each absent where the tee sent
+/// none (`weaver-trace-Spec` section 11). One of another shape refuses the
+/// frame whole. Perturbation: read a malformed member as empty and the frames
+/// below parse.
+#[test]
+fn a_frames_carried_pairs_and_elided_paths_are_read_apart() {
+    let frame = |members: &str| {
+        format!(
+            r#"{{"envelope":{{"session":"s","run":"r","kind":"tool.call.completed","sequence":"1"}},"pairs":{{"a":1}}{members}}}"#
+        )
+    };
+    let read = parse_distillate(&frame(
+        r#","carried":{"b.c":{"z":1, "a":2}},"elided":["d"]"#,
+    ))
+    .expect("parses");
+    assert_eq!(read.pairs, [("a".to_string(), "1".to_string())]);
+    assert_eq!(
+        read.carried,
+        [("b.c".to_string(), r#"{"z":1, "a":2}"#.to_string())]
+    );
+    assert_eq!(read.elided, ["d"]);
+    let bare = parse_distillate(&frame("")).expect("parses");
+    assert!(bare.carried.is_empty() && bare.elided.is_empty());
+    for members in [
+        r#","carried":["b"]"#,
+        r#","carried":null"#,
+        r#","elided":"d""#,
+        r#","elided":[1]"#,
+    ] {
+        assert_eq!(parse_distillate(&frame(members)), None, "{members}");
     }
 }

@@ -2,8 +2,8 @@
 //! `weaver-gate-Spec` sections 1, 2 and 8, #111): the handle on `tools/` it
 //! receives at descriptor 4, beneath which each shell's child moves itself in
 //! before its exec, and the kill and the wait at every end of an execution;
-//! and, where the runner is granted, the handle on the runner's cgroup at
-//! descriptor 5, which a lost runner's kill and wait reach (section 8.2).
+//! and, where shell-con is granted, the handle on shell-con's cgroup at
+//! descriptor 5, which a lost shell-con's kill and wait reach (section 8.2).
 //!
 //! The primitives are this crate's own, by the plan of 2026-10-14 (each organ
 //! carries what it calls; no organ links another). Every file is opened by
@@ -18,16 +18,16 @@ use nix::fcntl::{FcntlArg, FdFlag, OFlag, fcntl, openat};
 use nix::sys::stat::{Mode, SFlag, fstat};
 
 /// The inherited number of the handle on `tools/`, beside the channel's end
-/// at 3 (`weaver-harness-Spec` section 2.2).
+/// at 3 (`weaver-coordinator-Spec` section 2.2).
 pub const TOOLS_FD: RawFd = 4;
 
-/// The inherited number of the handle on the runner's cgroup, where the
-/// enter carries the runner's grant (`weaver-harness-Spec` section 2.2).
-pub const RUNNER_FD: RawFd = 5;
+/// The inherited number of the handle on shell-con's cgroup, where the
+/// enter carries shell-con's grant (`weaver-coordinator-Spec` section 2.2).
+pub const SHELL_CON_FD: RawFd = 5;
 
-/// **The containment bound**: 30 seconds for `populated 0` after a
-/// `cgroup.kill`, `weaver-admin-Spec` section 6.1's election, mirrored here.
-pub const CONTAINMENT_BOUND: Duration = Duration::from_secs(30);
+/// **The containment bound**, the floor's `CONTAINMENT_BOUND_MS`: the wait for
+/// `populated 0` after a `cgroup.kill`.
+pub const CONTAINMENT_BOUND: Duration = Duration::from_millis(weaver_types::CONTAINMENT_BOUND_MS);
 
 /// How often the wait reads `cgroup.events`.
 const WAIT_SLICE: Duration = Duration::from_millis(10);
@@ -39,8 +39,8 @@ const PROCS: &CStr = c"cgroup.procs";
 /// The handle adopted at entry, read by every execution.
 static ADOPTED: OnceLock<Tools> = OnceLock::new();
 
-/// The runner's handle as entry found it: `None` where nothing stood at 5.
-static RUNNER_ADOPTED: OnceLock<Option<Tools>> = OnceLock::new();
+/// shell-con's handle as entry found it: `None` where nothing stood at 5.
+static SHELL_CON_ADOPTED: OnceLock<Option<Tools>> = OnceLock::new();
 
 /// The gate's handle on `tools/`.
 #[derive(Debug)]
@@ -53,7 +53,7 @@ pub struct Tools {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum HandleFault {
     /// Descriptor 4 is not open. (Nothing at 5 is no fault at entry: the
-    /// raise refuses a runner's grant without it.)
+    /// raise refuses shell-con's grant without it.)
     Absent,
     /// It is open and not a directory.
     NotADirectory,
@@ -81,20 +81,22 @@ pub fn adopt() -> Result<(), HandleFault> {
 /// **Entry takes descriptor 5 where it stands** (`weaver-gate-Spec` section
 /// 2), judged as 4 is and marked close-on-exec at once, so no shell and
 /// nothing the gate forks inherits it. Nothing at 5 is held as `None`: a
-/// raise without the runner's grant leaves 5 unused, and one with it refuses
+/// raise without shell-con's grant leaves 5 unused, and one with it refuses
 /// `BoundaryUnverified` (section 8.2).
-pub fn adopt_runner() -> Result<(), HandleFault> {
-    if RUNNER_ADOPTED.get().is_some() {
+pub fn adopt_shell_con() -> Result<(), HandleFault> {
+    if SHELL_CON_ADOPTED.get().is_some() {
         return Err(HandleFault::Hygiene);
     }
-    let held = judged(RUNNER_FD)?.map(|dir| Tools { dir });
-    RUNNER_ADOPTED.set(held).map_err(|_| HandleFault::Hygiene)
+    let held = judged(SHELL_CON_FD)?.map(|dir| Tools { dir });
+    SHELL_CON_ADOPTED
+        .set(held)
+        .map_err(|_| HandleFault::Hygiene)
 }
 
-/// The runner's handle entry adopted, `None` before entry or where nothing
+/// shell-con's handle entry adopted, `None` before entry or where nothing
 /// stood at 5.
-pub fn runner_adopted() -> Option<&'static Tools> {
-    RUNNER_ADOPTED.get().and_then(Option::as_ref)
+pub fn shell_con_adopted() -> Option<&'static Tools> {
+    SHELL_CON_ADOPTED.get().and_then(Option::as_ref)
 }
 
 /// **One judgment for 4 and 5**: open, a directory by `fstat` on the
@@ -214,18 +216,39 @@ impl Tools {
     }
 }
 
-/// **The shell's child moves itself into `tools/` before its exec**
-/// (`weaver-gate-Spec` section 8), run in `pre_exec`: the parent-death
-/// signal set to `SIGKILL`, the gate confirmed still its parent, then `0`
-/// written to `cgroup.procs` opened by `openat` beneath the handle. Every
-/// call is `nix`'s and async-signal-safe, the path a `CStr` built before the
-/// fork, so the child allocates nothing. A failure fails the spawn, and the
-/// gate answers `Errored` with nothing run.
-pub fn move_self(tools: RawFd, gate: nix::unistd::Pid) -> std::io::Result<()> {
+/// **The shell's child binds itself to the gate before its exec**
+/// (`weaver-gate-Spec` section 8), run in `pre_exec` before the walls, in
+/// this order:
+///
+/// 1. it moves into `tools/`, by `0` written to `cgroup.procs` opened by
+///    `openat` beneath the handle. First, since that is the gate's right and
+///    not the shell's
+/// 2. it changes its own SELinux domain, where one was built (#997), so that
+///    its exec changes none and the signal stays armed
+/// 3. it sets the parent-death signal to `SIGKILL`
+/// 4. it confirms the gate still its parent: one that died before the arming
+///    sent no signal
+///
+/// Every call is async-signal-safe and every value was built before the fork,
+/// so the child allocates nothing. A failure fails the spawn, and the gate
+/// answers `Errored` with nothing run.
+pub fn bind_self(
+    tools: RawFd,
+    gate: nix::unistd::Pid,
+    domain: Option<&weaver_types::domain::Change>,
+) -> std::io::Result<()> {
+    move_self(tools)?;
+    if let Some(change) = domain {
+        change.take()?;
+    }
     nix::sys::prctl::set_pdeathsig(Some(nix::sys::signal::Signal::SIGKILL))?;
     if nix::unistd::getppid() != gate {
         return Err(std::io::Error::from(nix::Error::ESRCH));
     }
+    Ok(())
+}
+
+fn move_self(tools: RawFd) -> std::io::Result<()> {
     // SAFETY: the handle outlives the spawn, which returns only once the
     // child has exec'd or failed.
     let tools = unsafe { BorrowedFd::borrow_raw(tools) };

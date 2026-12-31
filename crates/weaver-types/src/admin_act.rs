@@ -18,7 +18,7 @@ use crate::write_grammar;
 /// which links both, pins the two equal at compile time.
 pub const ADMIN_ACT_BOUND: usize = 4096;
 
-/// The most act records one enter hands (`weaver-admin-harness-contract`
+/// The most act records one enter hands (`weaver-admin-coordinator-contract`
 /// section 3).
 pub const HANDED_ACTS_MAX: u64 = 256;
 
@@ -29,7 +29,7 @@ pub const HANDED_ACTS_BYTES: u64 = HANDED_ACTS_MAX * (ADMIN_ACT_BOUND as u64 + 1
 /// **Admin's verbs**, as its command line names them (`weaver-admin-Spec`
 /// section 2). A record naming another verb is refused, so a record carries
 /// only an act admin can run.
-pub const ADMIN_VERBS: [&str; 24] = [
+pub const ADMIN_VERBS: [&str; 26] = [
     "load",
     "unload",
     "validate",
@@ -54,6 +54,8 @@ pub const ADMIN_VERBS: [&str; 24] = [
     "release-turn",
     "refuse-turn",
     "set-conversation",
+    "replay",
+    "keep-save-points",
 ];
 
 /// **The four reads**, which write no act record (`weaver-admin-Spec` section

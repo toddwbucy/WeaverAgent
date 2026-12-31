@@ -1,10 +1,45 @@
 /// **The answer bound is the contract's one number**, per
-/// `weaver-harness-state-contract` section 3: one mebibyte, which the
+/// `weaver-coordinator-state-contract` section 3: one mebibyte, which the
 /// harness's `ANSWER_BOUND_BYTES` holds as the same number under its own
 /// watch, the two crates seeing neither's constant.
 #[test]
 fn the_answer_bound_is_the_contracts_mebibyte() {
     assert_eq!(super::ANSWER_BOUND, 1024 * 1024);
+    // The replay answer's own, the harness's `REPLAY_ANSWER_BOUND_BYTES`.
+    assert_eq!(super::REPLAY_ANSWER_BOUND, 16 * 1024 * 1024);
+}
+
+/// **Each answer crosses to its own bound**, per
+/// `weaver-coordinator-state-contract` section 3: a replay answer at sixteen
+/// mebibytes crosses whole, one byte more crosses as its size and the bound,
+/// and every other answer past one mebibyte is silence, as is a fault, the
+/// replay's among them.
+///
+/// Perturbation: hold the replay to `ANSWER_BOUND` and the first fails; answer
+/// nothing past its bound and the second does; let the replay's arm take every
+/// ask and the recall crosses.
+#[test]
+fn a_replay_answer_past_its_bound_names_its_size() {
+    use super::{ANSWER_BOUND, REPLAY_ANSWER_BOUND, sendable};
+    use weaver_state::Ask;
+    let whole = "x".repeat(REPLAY_ANSWER_BOUND);
+    assert_eq!(
+        sendable(&Ask::Replay, Ok(whole.clone())).map(|frame| frame.len()),
+        Some(REPLAY_ANSWER_BOUND)
+    );
+    assert_eq!(
+        sendable(&Ask::Replay, Ok(whole + "x")).as_deref(),
+        Some(
+            "{\"answer\":{\"replay\":{\"past-bound\":{\"bytes\":16777217,\"bound\":16777216}}}}\n"
+        )
+    );
+    let recall = Ask::Recall { last_turns: None };
+    assert!(sendable(&recall, Ok("x".repeat(ANSWER_BOUND))).is_some());
+    for ask in [recall, Ask::Identity, Ask::Shape] {
+        assert_eq!(sendable(&ask, Ok("x".repeat(ANSWER_BOUND + 1))), None);
+    }
+    let fault = || weaver_state::CustodyFault::SavePoint("a fault".into());
+    assert_eq!(sendable(&Ask::Replay, Err(fault())), None);
 }
 
 /// A path under the temp directory, removed when the test ends, pass or
@@ -121,7 +156,7 @@ fn the_preload_door_denies_every_uid_but_its_owner() {
 }
 
 /// **A replay ask parks at an open preload until the seal**, per
-/// `weaver-harness-state-contract` section 2 and
+/// `weaver-coordinator-state-contract` section 2 and
 /// `state-replay-answers-at-the-seal`: where the door stands and no
 /// seal has landed the ask parks, a second replaces the first with one
 /// answer still owed, the seal readies exactly one answer, and a
@@ -306,6 +341,10 @@ fn an_acknowledgement_finishes_only_on_its_number_and_digest() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
+        landing: 0,
     };
     let finished = |dir: &std::path::Path| {
         std::fs::read_dir(dir)
@@ -314,7 +353,14 @@ fn an_acknowledgement_finishes_only_on_its_number_and_digest() {
             .filter(|entry| !entry.file_name().to_string_lossy().starts_with('.'))
             .count()
     };
-    answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody).expect("answers");
+    answer_frame(
+        &Ask::Snapshot {
+            ordinal: 1,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect("answers");
     let digest = custody.pending.as_ref().expect("pending").digest.clone();
     let misnumbered = answer_frame(
         &Ask::Acknowledge {
@@ -328,7 +374,14 @@ fn an_acknowledgement_finishes_only_on_its_number_and_digest() {
         "another ask's number finishes nothing"
     );
     assert_eq!(finished(&scratch.0), 0, "no finished name was given");
-    answer_frame(&Ask::Snapshot { ordinal: 3 }, &mut custody).expect("answers");
+    answer_frame(
+        &Ask::Snapshot {
+            ordinal: 3,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect("answers");
     let digest = custody.pending.as_ref().expect("pending").digest.clone();
     answer_frame(&Ask::Acknowledge { ordinal: 3, digest }, &mut custody)
         .expect("its own number and digest finish it");
@@ -359,7 +412,10 @@ impl weaver_state::Store for RefusingLand {
     fn index_election(&mut self, e: &Election) -> Result<(), weaver_state::CustodyFault> {
         self.0.index_election(e)
     }
-    fn land(&mut self, _: &weaver_state::Distillate) -> Result<(), weaver_state::CustodyFault> {
+    fn land(
+        &mut self,
+        _: &weaver_state::Distillate,
+    ) -> Result<Vec<weaver_state::RuleLanding>, weaver_state::CustodyFault> {
         Err((self.1)())
     }
     fn is_table_part(&self, d: &weaver_state::Distillate) -> bool {
@@ -368,8 +424,18 @@ impl weaver_state::Store for RefusingLand {
     fn append_named(&self, d: &weaver_state::Distillate) -> Option<bool> {
         self.0.append_named(d)
     }
+    fn prepare(
+        &self,
+        name: &str,
+        values: &[(String, weaver_types::write_grammar::Strict)],
+    ) -> Result<weaver_state::PrepareAnswer, weaver_state::CustodyFault> {
+        self.0.prepare(name, values)
+    }
     fn tables(&self) -> Result<Option<String>, weaver_state::CustodyFault> {
         self.0.tables()
+    }
+    fn row_queries(&self) -> weaver_state::RowQueries {
+        self.0.row_queries()
     }
     fn mark(&self, query: &str) -> Option<&'static str> {
         self.0.mark(query)
@@ -478,6 +544,10 @@ fn a_landing_the_schema_refuses_poisons_nothing() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
+        landing: 0,
     };
     let (mut ours, _theirs) = std::os::unix::net::UnixStream::pair().expect("pair");
     let mut reader = LineReader::new(&mut ours);
@@ -493,7 +563,14 @@ fn a_landing_the_schema_refuses_poisons_nothing() {
         custody.unlanded.is_none(),
         "the schema's refusal is no fault"
     );
-    answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody).expect("the snapshot still answers");
+    answer_frame(
+        &Ask::Snapshot {
+            ordinal: 1,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect("the snapshot still answers");
 }
 
 /// **A landing that does not land is never silent, and no save point is
@@ -530,9 +607,19 @@ fn a_landing_that_fails_refuses_every_later_snapshot() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
+        landing: 0,
     };
-    answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
-        .expect("before any failed landing the snapshot answers");
+    answer_frame(
+        &Ask::Snapshot {
+            ordinal: 1,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect("before any failed landing the snapshot answers");
     // The landing arrives as the harness sends it, through the drain.
     let (mut ours, _theirs) = std::os::unix::net::UnixStream::pair().expect("pair");
     let mut reader = LineReader::new(&mut ours);
@@ -545,8 +632,14 @@ fn a_landing_that_fails_refuses_every_later_snapshot() {
     let mut parking = ReplayParking::new(false);
     drain_harness_lines(&mut reader, &mut custody, &mut parking);
     assert!(custody.unlanded.is_some(), "the failed landing is held");
-    let refused = answer_frame(&Ask::Snapshot { ordinal: 2 }, &mut custody)
-        .expect_err("no snapshot over a failed landing");
+    let refused = answer_frame(
+        &Ask::Snapshot {
+            ordinal: 2,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect_err("no snapshot over a failed landing");
     assert!(
         format!("{refused:?}").contains("failed to land"),
         "{refused:?}"
@@ -584,12 +677,13 @@ fn a_part_refused_at_landing_refuses_every_later_snapshot() {
     let naming_nothing = weaver_trace::Election {
         all_kinds: false,
         keys: Vec::new(),
+        carried: Vec::new(),
     };
     let installed = |sequence: u32, key: &str, value: &str| {
         let line = format!(
             concat!(
                 r#"{{"session":"s-1","run":"r-1","kind":"state.write","#,
-                r#""sequence":"{}","subsystem":"harness","wall_ms":1,"monotonic_ns":"1","#,
+                r#""sequence":"{}","subsystem":"coordinator","wall_ms":1,"monotonic_ns":"1","#,
                 r#""payload":{{"key":"{}","value":{}}}}}"#
             ),
             sequence, key, value
@@ -608,6 +702,10 @@ fn a_part_refused_at_landing_refuses_every_later_snapshot() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
+        landing: 0,
     };
     land_or_note(
         &mut custody,
@@ -630,8 +728,14 @@ fn a_part_refused_at_landing_refuses_every_later_snapshot() {
         "the refused part is held: {:?}",
         custody.unlanded
     );
-    let refused = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
-        .expect_err("no snapshot over a table installed in part");
+    let refused = answer_frame(
+        &Ask::Snapshot {
+            ordinal: 1,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect_err("no snapshot over a table installed in part");
     assert!(
         format!("{refused:?}").contains("part was refused"),
         "{refused:?}"
@@ -674,14 +778,30 @@ fn a_snapshot_past_the_bound_answers_nothing_and_leaves_no_part() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
+        landing: 0,
     };
-    let answered = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
-        .expect("at the standing bound the snapshot answers");
+    let answered = answer_frame(
+        &Ask::Snapshot {
+            ordinal: 1,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect("at the standing bound the snapshot answers");
     assert!(answered.contains("\"ask\":1"), "{answered}");
     assert!(custody.pending.is_some(), "a part is pending");
     custody.save_point_bound = 16;
-    let refused = answer_frame(&Ask::Snapshot { ordinal: 2 }, &mut custody)
-        .expect_err("past the bound the snapshot answers nothing");
+    let refused = answer_frame(
+        &Ask::Snapshot {
+            ordinal: 2,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect_err("past the bound the snapshot answers nothing");
     assert!(
         format!("{refused:?}").contains("past the bound of 16"),
         "{refused:?}"
@@ -722,9 +842,19 @@ fn a_snapshot_under_a_refused_schema_answers_nothing() {
         unlanded: None,
         schema_refused: Some("query-refused: wipe".into()),
         append: None,
+        filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
+        landing: 0,
     };
-    let refused = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
-        .expect_err("under a refused schema the snapshot answers nothing");
+    let refused = answer_frame(
+        &Ask::Snapshot {
+            ordinal: 1,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect_err("under a refused schema the snapshot answers nothing");
     assert!(
         format!("{refused:?}").contains("the laid schema did not stand (query-refused: wipe)"),
         "{refused:?}"
@@ -772,6 +902,9 @@ fn a_save_point_under_another_search_index_is_refused() {
                         r#"[{"id":1,"title":"os.path","body":"Join path components."}]"#.into(),
                     ),
                 ],
+                carried: Vec::new(),
+                elided: Vec::new(),
+                past_carrying: false,
             })
             .expect("the row lands");
         store
@@ -781,7 +914,7 @@ fn a_save_point_under_another_search_index_is_refused() {
     let judged = |taken: &dyn Store, schema: &str, file: &str| {
         let position = taken.position().expect("reads").expect("a landing");
         let image = taken.image().expect("serializes");
-        let save_point = SavePoint::take(position, schema, file, image);
+        let save_point = SavePoint::take(position, schema, file, None, image);
         judge_save_point(&standing, "s-1", &schema_file, &save_point).map(|_| ())
     };
     let title_alone = EXAMPLE
@@ -811,6 +944,63 @@ fn a_save_point_under_another_search_index_is_refused() {
     assert_eq!(judged(&stood(EXAMPLE), &catalog, &schema_file), Ok(()));
 }
 
+/// **A save point whose image holds an altered index entry is refused**
+/// (`weaver-state-Spec` section 3), its stamp true and its catalog the
+/// standing one, with the word every image the engine's check refuses
+/// answers. The same image unaltered is judged and passes. Perturbation:
+/// judge by `quick_check`, which counts the entries alone, and it passes.
+#[cfg(feature = "sqlite")]
+#[test]
+fn a_save_point_whose_index_disagrees_is_refused() {
+    use weaver_state::Store;
+    let schema_file = "a".repeat(64);
+    let mut store = weaver_state::engine::sqlite::Sqlite::stand().expect("stands");
+    store
+        .land(&weaver_state::Distillate {
+            session: "s-1".into(),
+            run: "r-1".into(),
+            turn: None,
+            kind: "state.write".into(),
+            sequence: 1,
+            pairs: vec![("key".into(), r#""docs""#.into())],
+            carried: Vec::new(),
+            elided: Vec::new(),
+            past_carrying: false,
+        })
+        .expect("lands");
+    let image = store.image().expect("serializes");
+    let mut altered = rusqlite::Connection::open_in_memory().expect("opens");
+    altered
+        .deserialize_read_exact(rusqlite::MAIN_DB, &image[..], image.len(), false)
+        .expect("deserializes");
+    altered
+        .execute_batch(
+            "PRAGMA writable_schema = ON;
+             INSERT INTO sqlite_master (type, name, tbl_name, rootpage, sql)
+                 SELECT 'table', 'entries', 'entries', rootpage,
+                     'CREATE TABLE entries (a, b, r, PRIMARY KEY (a, b, r)) WITHOUT ROWID'
+                 FROM sqlite_master WHERE name = 'event_kind_sequence';
+             PRAGMA writable_schema = RESET;
+             UPDATE entries SET a = 'state.wrote';
+             PRAGMA writable_schema = ON;
+             DELETE FROM sqlite_master WHERE name = 'entries';
+             PRAGMA writable_schema = RESET;",
+        )
+        .expect("the index's one entry is altered");
+    let altered = altered
+        .serialize(rusqlite::MAIN_DB)
+        .expect("serializes")
+        .to_vec();
+    let judged = |image: Vec<u8>| {
+        let position = store.position().expect("reads").expect("a landing");
+        let catalog = store.schema().expect("reads");
+        let save_point = SavePoint::take(position, &catalog, &schema_file, None, image);
+        judge_save_point(&store, "s-1", &schema_file, &save_point).map(|_| ())
+    };
+    assert_eq!(judged(altered), Err("image refused by the engine"));
+    assert_eq!(judged(image), Ok(()));
+}
+
 /// **A snapshot over a stamp the readers would refuse answers nothing
 /// and leaves no part** (#99, K7): holdings whose last landing names a
 /// run of 129 bytes stamp a save point no reader admits, so the
@@ -830,6 +1020,9 @@ fn a_snapshot_over_a_run_past_the_bound_answers_nothing() {
     let mut store = weaver_state::engine::sqlite::Sqlite::stand().expect("stands");
     store
         .land(&weaver_state::Distillate {
+            carried: Vec::new(),
+            elided: Vec::new(),
+            past_carrying: false,
             session: "s-1".into(),
             run: "r".repeat(129),
             turn: None,
@@ -849,9 +1042,19 @@ fn a_snapshot_over_a_run_past_the_bound_answers_nothing() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
+        landing: 0,
     };
-    let refused = answer_frame(&Ask::Snapshot { ordinal: 1 }, &mut custody)
-        .expect_err("a run past 128 bytes answers nothing");
+    let refused = answer_frame(
+        &Ask::Snapshot {
+            ordinal: 1,
+            files: None,
+        },
+        &mut custody,
+    )
+    .expect_err("a run past 128 bytes answers nothing");
     assert!(
         format!("{refused:?}").contains("128 printable"),
         "{refused:?}"
@@ -921,6 +1124,7 @@ fn the_opener_round_trips_across_the_seam() {
             kind: "turn.closed".into(),
             paths: vec!["close".into(), "request.sampling".into()],
         }],
+        carried: Vec::new(),
     };
     let opener = weaver_trace::opener("s-1", &sent, None);
     let received = parse_election(opener.trim_end()).expect("the opener parses");
@@ -1015,7 +1219,7 @@ fn explicit_empty_keys_and_paths_remain_elections() {
 fn a_distillate_crosses_from_tee_to_row() {
     let line = concat!(
         r#"{"session":"alpha-1","run":"r-1","turn":"t-1","kind":"turn.closed","#,
-        r#""sequence":"7","subsystem":"harness","wall_ms":1,"monotonic_ns":"2","#,
+        r#""sequence":"7","subsystem":"coordinator","wall_ms":1,"monotonic_ns":"2","#,
         r#""payload":{"close":"clean"}}"#
     );
     let election = weaver_trace::Election {
@@ -1024,6 +1228,7 @@ fn a_distillate_crosses_from_tee_to_row() {
             kind: "turn.closed".into(),
             paths: vec!["close".into()],
         }],
+        carried: Vec::new(),
     };
     let frame = weaver_trace::distill(line, &election).expect("distills");
     let distillate = parse_distillate(frame.trim_end()).expect("parses");
@@ -1039,7 +1244,7 @@ fn a_distillate_crosses_from_tee_to_row() {
 }
 
 /// **A loop's write crosses the tee, lands, and reads back byte for byte**,
-/// per `weaver-harness-state-contract` section 2's eighth ask: a
+/// per `weaver-coordinator-state-contract` section 2's eighth ask: a
 /// `state.write` line distilled under an election that names no kind (the
 /// tee's floor), parsed and landed as any distillate, is answered by the
 /// member's `read` with its value spliced as the loop spelled it, an
@@ -1064,12 +1269,13 @@ fn a_written_value_reads_back_through_the_member_byte_for_byte() {
     let naming_nothing = weaver_trace::Election {
         all_kinds: false,
         keys: Vec::new(),
+        carried: Vec::new(),
     };
     let written = |sequence: u32, value: &str| {
         let line = format!(
             concat!(
                 r#"{{"session":"s-1","run":"r-1","turn":"t-1","kind":"state.write","#,
-                r#""sequence":"{}","subsystem":"harness","wall_ms":1,"monotonic_ns":"1","#,
+                r#""sequence":"{}","subsystem":"coordinator","wall_ms":1,"monotonic_ns":"1","#,
                 r#""payload":{{"key":"plan","value":{}}}}}"#
             ),
             sequence, value
@@ -1091,6 +1297,10 @@ fn a_written_value_reads_back_through_the_member_byte_for_byte() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
+        landing: 0,
     };
     let read = |custody: &mut Custody<'_>, key: &str| {
         answer_frame(&Ask::Read { key: key.into() }, custody).expect("answers")
@@ -1199,8 +1409,15 @@ fn an_appends_outcome_is_held_for_its_ask_and_read_once() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
+        landing: 0,
     };
     let append = |sequence: i64, name: &str, values: &str| weaver_state::Distillate {
+        carried: Vec::new(),
+        elided: Vec::new(),
+        past_carrying: false,
         session: "s-1".into(),
         run: "r-1".into(),
         turn: Some("t-1".into()),
@@ -1266,9 +1483,116 @@ fn an_appends_outcome_is_held_for_its_ask_and_read_once() {
     );
 }
 
+/// **The queries held as rows are answered beside `restored`, and no save
+/// point is taken over a row that does not prove** (`weaver-state-Spec`
+/// sections 3 and 4): a good row is named with its digest, a bad one by name
+/// alone, as the rows stand at the ask, and a schema without the table
+/// answers as it did. Perturbations: leave the refused name out of the
+/// answer; take the save point whatever the rows are.
+#[cfg(feature = "sqlite")]
+#[test]
+fn the_restored_answer_names_the_queries_and_no_bad_row_is_saved() {
+    use weaver_state::Store;
+    let scratch = Scratch(std::env::temp_dir().join(format!(
+        "weaver-state-row-queries-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&scratch.0).expect("room");
+    let room = Room::open(&scratch.0).expect("opens");
+    let nine = include_str!("../../weaver-types/tests/fixtures/schema-nine-tables.toml");
+    let queries = include_str!("../../weaver-types/tests/fixtures/schema-queries.toml");
+    let answers = |source: &str, sql: Option<&str>, frame: Option<&str>| {
+        let mut store = weaver_state::engine::sqlite::Sqlite::stand().expect("stands");
+        let schema = weaver_types::parse_schema(source.as_bytes()).expect("parses");
+        store.stand_schema(&schema).expect("stands");
+        let write = |key: &str, value: String| weaver_state::Distillate {
+            carried: Vec::new(),
+            elided: Vec::new(),
+            past_carrying: false,
+            session: "s-1".into(),
+            run: "r-1".into(),
+            turn: None,
+            kind: "state.write".into(),
+            sequence: 1,
+            pairs: vec![
+                ("key".into(), format!("\"{key}\"")),
+                ("value".into(), value),
+            ],
+        };
+        store.land(&write("routes", "[]".into())).expect("lands");
+        if let Some(sql) = sql {
+            let row = serde_json::json!([{
+                "name": "one", "purpose": "p", "words": [], "statement": "SELECT",
+                "parameters": [], "most_rows": 1, "sql": sql, "translate_returns": false,
+                "frame": frame, "approved_by": "pe-1", "approved_at": "2026-12-28T00:00:00Z",
+            }]);
+            let mut landing = write("queries", row.to_string());
+            landing.sequence = 2;
+            store.land(&landing).expect("lands");
+        }
+        let mut custody = Custody {
+            store: &mut store,
+            room: &room,
+            session: "s-1",
+            schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
+            restored: weaver_state::Restored::Empty,
+            pending: None,
+            save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
+            unlanded: None,
+            schema_refused: None,
+            append: None,
+            filter: weaver_state::RuleHolding::default(),
+            keeping: None,
+            landed: None,
+            landing: 0,
+        };
+        let restored = one_line_of(answer_frame(&Ask::Restored, &mut custody).expect("answers"));
+        let saved = answer_frame(
+            &Ask::Snapshot {
+                ordinal: 1,
+                files: None,
+            },
+            &mut custody,
+        );
+        (restored, saved.map(drop).map_err(|e| format!("{e:?}")))
+    };
+    let ten = format!("{nine}\n{queries}");
+    let (restored, saved) = answers(nine, None, None);
+    assert_eq!(restored, r#"{"answer":{"restored":{}}}"#);
+    assert_eq!(saved, Ok(()));
+    let (restored, saved) = answers(&ten, None, None);
+    assert_eq!(restored, r#"{"answer":{"restored":{"queries":[]}}}"#);
+    assert_eq!(saved, Ok(()));
+    let (restored, saved) = answers(&ten, Some("SELECT 1"), None);
+    assert_eq!(
+        restored,
+        concat!(
+            r#"{"answer":{"restored":{"queries":[{"name":"one","sha256":"#,
+            r#""e004ebd5b5532a4b85984a62f8ad48a81aa3460c1ca07701f386135d72cdecf5"}]}}}"#
+        )
+    );
+    assert_eq!(saved, Ok(()));
+    let (framed, _) = answers(&ten, Some("SELECT 1"), Some("SELECT 1"));
+    let digest = "e004ebd5b5532a4b85984a62f8ad48a81aa3460c1ca07701f386135d72cdecf5";
+    let framed: serde_json::Value = serde_json::from_str(&framed).expect("json");
+    assert_eq!(
+        framed["answer"]["restored"]["queries"],
+        serde_json::json!([{"name": "one", "sha256": digest, "frame_sha256": digest}]),
+        "the frame's digest beside the text's"
+    );
+    let (restored, saved) = answers(&ten, Some("DELETE FROM routes"), None);
+    assert_eq!(
+        restored,
+        r#"{"answer":{"restored":{"queries":{"refused":"one"}}}}"#
+    );
+    let refused = saved.expect_err("no save point over a bad row");
+    assert!(refused.contains("one"), "{refused}");
+}
+
 /// **An answer frame is one line**: it ends in its line feed and holds no
 /// other, since the harness reads the seam by lines and a frame without its
-/// line feed is never read (`weaver-harness-state-contract` section 2). The
+/// line feed is never read (`weaver-coordinator-state-contract` section 2). The
 /// frame's text before the line feed is answered for the assertions.
 /// Perturbation: end the `append`, `tables` or `query` arm without its line
 /// feed and the test using it fails here.
@@ -1324,6 +1648,10 @@ fn a_query_answer_carries_its_mark_beside_the_value() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
+        landing: 0,
     };
     let ask = |custody: &mut Custody<'_>, name: &str| {
         one_line_of(
@@ -1352,6 +1680,9 @@ fn a_query_answer_carries_its_mark_beside_the_value() {
     land_or_note(
         &mut custody,
         &weaver_state::Distillate {
+            carried: Vec::new(),
+            elided: Vec::new(),
+            past_carrying: false,
             session: "s-1".into(),
             run: "r-1".into(),
             turn: Some("t-1".into()),
@@ -1417,6 +1748,10 @@ fn an_engine_refusal_answers_on_the_seam_and_a_full_answer_is_one_line() {
         unlanded: None,
         schema_refused: None,
         append: None,
+        filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
+        landing: 0,
     };
     let query = |custody: &mut Custody<'_>, name: &str, params| {
         answer_frame(
@@ -1462,3 +1797,202 @@ fn an_engine_refusal_answers_on_the_seam_and_a_full_answer_is_one_line() {
         &full[full.len() - 60..]
     );
 }
+
+/// A store under one rule `seen`, copying a `tool.call.completed`'s member `v` into an
+/// integer column.
+#[cfg(feature = "sqlite")]
+fn one_rule_store() -> weaver_state::engine::sqlite::Sqlite {
+    let mut store = weaver_state::engine::sqlite::Sqlite::stand().expect("stands");
+    let schema = weaver_types::parse_schema(
+        concat!(
+            "[[table]]\nname = \"seen\"\nkey = \"id\"\n",
+            "[[table.column]]\nname = \"id\"\ntype = \"integer\"\nrequired = true\n",
+            "[[table.column]]\nname = \"event_run\"\ntype = \"text\"\nrequired = true\n",
+            "[[table.column]]\nname = \"event_sequence\"\ntype = \"text\"\nrequired = true\n",
+            "[[table.column]]\nname = \"origin\"\ntype = \"text\"\nrequired = true\n",
+            "[[table.column]]\nname = \"v\"\ntype = \"integer\"\nrequired = true\n",
+            "[[rule]]\nname = \"seen\"\nkind = \"tool.call.completed\"\ntable = \"seen\"\n",
+            "copy = [{ column = \"v\", path = \"v\" }]\n",
+        )
+        .as_bytes(),
+    )
+    .expect("parses");
+    weaver_state::Store::stand_schema(&mut store, &schema).expect("stands");
+    store
+}
+
+/// A distillate's frame as the tee sends it, `v` carried for the rule.
+#[cfg(feature = "sqlite")]
+fn tool_frame(sequence: u64, v: &str) -> String {
+    format!(
+        concat!(
+            r#"{{"envelope":{{"session":"s-1","run":"r-1","kind":"tool.call.completed","sequence":"{}"}},"#,
+            r#""pairs":{{}},"carried":{{"v":{}}}}}"#,
+            "\n"
+        ),
+        sequence, v
+    )
+}
+
+/// **A `filtered` ask is answered against the lines carried before it on the
+/// stream and none after it** (`state-management-spec-16` TF-RECORD), one line
+/// each, through the member's own drain: an ask between two distillates names
+/// the first line's outcome alone, a refusal poisons no save point, the same
+/// acknowledgement repeats what is held, and the one after drops it.
+///
+/// Perturbations: answer the asks before the lines are landed, and the first
+/// answer holds nothing; drop an outcome as it is answered; end the arm
+/// without its line feed.
+#[cfg(feature = "sqlite")]
+#[test]
+fn a_filtered_ask_is_answered_against_the_lines_before_it() {
+    use std::io::Read;
+    let scratch = Scratch(std::env::temp_dir().join(format!(
+        "weaver-state-filtered-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&scratch.0).expect("room");
+    let room = Room::open(&scratch.0).expect("opens");
+    let mut store = one_rule_store();
+    let mut custody = Custody {
+        store: &mut store,
+        room: &room,
+        session: "s-1",
+        schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
+        restored: weaver_state::Restored::Empty,
+        pending: None,
+        save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
+        unlanded: None,
+        schema_refused: None,
+        append: None,
+        filter: weaver_state::RuleHolding::default(),
+        keeping: None,
+        landed: None,
+        landing: 0,
+    };
+    let ask = |ordinal: u64, acknowledged: u64| {
+        format!(
+            "{{\"ask\":\"filtered\",\"run\":\"r-1\",\"ordinal\":{ordinal},\"acknowledged\":{acknowledged}}}\n"
+        )
+    };
+    let (mut ours, mut theirs) = std::os::unix::net::UnixStream::pair().expect("pair");
+    let mut reader = LineReader::new(&mut ours);
+    reader.buffer = [
+        ask(1, 0),
+        tool_frame(4, "7"),
+        ask(2, 0),
+        tool_frame(6, "\"seven\""),
+        ask(3, 0),
+        ask(4, 1),
+    ]
+    .concat()
+    .into_bytes();
+    // A door that stands unsealed parks a replay, and never this ask.
+    let mut parking = ReplayParking::new(true);
+    assert!(drain_harness_lines(&mut reader, &mut custody, &mut parking).is_none());
+    assert!(parking.parked.is_empty());
+    assert!(custody.unlanded.is_none(), "a refused row is no fault");
+    drop(reader);
+    drop(ours);
+    let mut answers = String::new();
+    theirs.read_to_string(&mut answers).expect("reads");
+    let first = r#"{"n":1,"sequence":4,"rule":"seen","row":1}"#;
+    let second = r#"{"n":2,"sequence":6,"rule":"seen","refused":"type-mismatch"}"#;
+    let expected = [
+        r#"{"answer":{"filtered":{"ordinal":1,"outcomes":[]}}}"#.to_string(),
+        format!(r#"{{"answer":{{"filtered":{{"ordinal":2,"through":4,"outcomes":[{first}]}}}}}}"#),
+        format!(
+            r#"{{"answer":{{"filtered":{{"ordinal":3,"through":6,"outcomes":[{first},{second}]}}}}}}"#
+        ),
+        format!(r#"{{"answer":{{"filtered":{{"ordinal":4,"through":6,"outcomes":[{second}]}}}}}}"#),
+    ];
+    assert_eq!(answers.lines().collect::<Vec<_>>(), expected);
+    assert!(answers.ends_with('\n'));
+}
+
+/// **A landing that failed or was refused records no outcome and does not move
+/// `through`** (`state-management-spec-16` TF-RECORD): the line before it stays
+/// the highest the member says it landed.
+///
+/// Perturbation: record the line whatever its landing did, and `through` is 5.
+#[cfg(feature = "sqlite")]
+#[test]
+fn through_does_not_move_past_a_line_not_landed() {
+    let scratch = Scratch(std::env::temp_dir().join(format!(
+        "weaver-state-through-{}-{:?}",
+        std::process::id(),
+        std::thread::current().id()
+    )));
+    std::fs::create_dir_all(&scratch.0).expect("room");
+    let room = Room::open(&scratch.0).expect("opens");
+    let faults: [fn() -> weaver_state::CustodyFault; 2] = [
+        || weaver_state::CustodyFault::LandingFailed("database or disk is full".into()),
+        || weaver_state::CustodyFault::LandingRefused("CHECK constraint failed".into()),
+    ];
+    for fault in faults {
+        let mut filter = weaver_state::RuleHolding::default();
+        filter.landed("r-1", 4, Vec::new());
+        let mut store = RefusingLand(one_rule_store(), fault, None);
+        let mut custody = Custody {
+            store: &mut store,
+            room: &room,
+            session: "s-1",
+            schema_file: weaver_state::save_point::NO_SCHEMA_FILE,
+            restored: weaver_state::Restored::Empty,
+            pending: None,
+            save_point_bound: weaver_state::save_point::SAVE_POINT_BOUND,
+            unlanded: None,
+            schema_refused: None,
+            append: None,
+            filter,
+            keeping: None,
+            landed: None,
+            landing: 0,
+        };
+        let line = weaver_state::parse_distillate(&tool_frame(5, "7")).expect("parses");
+        land_or_note(&mut custody, &line);
+        assert_eq!(
+            custody.filter.answer("r-1", 1, 0),
+            r#"{"answer":{"filtered":{"ordinal":1,"through":4,"outcomes":[]}}}"#
+        );
+    }
+}
+
+/// **Many whole frames waiting are never one frame past the bound.** A peer
+/// that writes faster than the member lands has twice the bound waiting: the
+/// frames are taken read by read, and none is lost. A frame at the bound is
+/// taken, and one byte more ends the channel. Perturbation: read on past the
+/// end of a frame, and the burst ends the channel.
+#[test]
+fn a_burst_of_whole_frames_is_taken_and_one_frame_past_the_bound_ends_the_channel() {
+    use std::io::Write as _;
+
+    let bound = LineReader::FRAME_BOUND;
+    let run = |frame: Vec<u8>, count: usize| {
+        let (mut peer, mut ours) = std::os::unix::net::UnixStream::pair().unwrap();
+        ours.set_nonblocking(true).unwrap();
+        let writer =
+            std::thread::spawn(move || (0..count).try_for_each(|_| peer.write_all(&frame)).is_ok());
+        let (mut buffer, mut taken, mut most) = (Vec::new(), 0, 0);
+        while fill_buffer(&mut ours, &mut buffer) {
+            most = most.max(buffer.len());
+            while take_frame(&mut buffer).is_some() {
+                taken += 1;
+            }
+            std::thread::yield_now();
+        }
+        drop(ours);
+        (taken, writer.join().unwrap(), most)
+    };
+    let frame = |length: usize| [&vec![b'y'; length][..], b"\n"].concat();
+    let (taken, written, most) = run(frame(99_999), 2 * bound / 100_000);
+    assert_eq!((taken, written), (2 * bound / 100_000, true));
+    assert!(most <= 100_000 + 65_536, "the buffer held {most} bytes");
+    assert_eq!(run(frame(bound), 1).0, 1, "a frame at the bound");
+    assert_eq!(run(frame(bound + 1), 1).0, 0, "one byte past it");
+}
+
+#[cfg(feature = "sqlite")]
+#[path = "tests/changes.rs"]
+mod changes;

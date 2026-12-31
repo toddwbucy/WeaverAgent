@@ -14,7 +14,7 @@
 //! never reached as a file, the distillate landing whole or not at all.
 
 /// The custodian's parse of the opener's election, whose meaning is the
-/// `election` term in `weaver-harness-state-contract`'s Vocabulary.
+/// `election` term in `weaver-coordinator-state-contract`'s Vocabulary.
 /// The paths drive index DDL here. Selection belongs to the tee, per
 /// `weaver-trace-Spec` section 11, rather than to this representation.
 #[derive(Debug, Clone, PartialEq)]
@@ -36,8 +36,14 @@ impl Default for Election {
 }
 
 /// Values parsed from one frame and landed whole by the store, per the
-/// `distillate` term in `weaver-harness-state-contract`'s Vocabulary.
+/// `distillate` term in `weaver-coordinator-state-contract`'s Vocabulary.
 /// Pair values remain the frame's raw text; this crate does not select them.
+/// `carried` holds the pairs the tee carries for the operator's rules apart
+/// from the election, and `elided` the paths it left out of them for size
+/// (`weaver-trace-Spec` section 11): the rules read them and neither lands
+/// (`weaver-state-Spec` section 4). `past_carrying` says the frame's own length
+/// passes the bound the tee adds a rule's pairs under, so it added none and
+/// named none.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Distillate {
     pub session: String,
@@ -46,6 +52,23 @@ pub struct Distillate {
     pub kind: String,
     pub sequence: i64,
     pub pairs: Vec<(String, String)>,
+    pub carried: Vec<(String, String)>,
+    pub elided: Vec<String>,
+    pub past_carrying: bool,
+}
+
+impl Distillate {
+    /// **Whether the tee may have left a path out for size**: the frame names
+    /// it in `elided`, or passes the length under which the tee adds and names
+    /// anything and does not hold the path. In such a frame a member the line
+    /// never held reads the same, and is judged as left out. The envelope's
+    /// members cross in every frame, so none of them is ever left out.
+    pub fn left_out(&self, path: &str) -> bool {
+        self.elided.iter().any(|named| named == path)
+            || (self.past_carrying
+                && !path.starts_with("envelope.")
+                && !self.pairs.iter().any(|(held, _)| held == path))
+    }
 }
 
 /// What custody refuses. The set is small because the charter is: a
@@ -73,7 +96,7 @@ pub enum CustodyFault {
 /// parameters by name with their `:` prefix, and, per result column, whether
 /// the column is a declared table's `json` column read as it is, whose values
 /// the `query` ask splices raw (`weaver-state-Spec` section 4), and **the
-/// tables taking appends it reads**, from the authorizer's `SQLITE_READ`
+/// tables taking appends or rules it reads**, from the authorizer's `SQLITE_READ`
 /// actions as it prepared, which name the answer's mark (section 4), and
 /// whether it reads the store's `part`, which marks the answer `external`.
 /// `types` holds each parameter's declared type, in the order of
@@ -87,19 +110,170 @@ pub struct ProvenQuery {
     pub json_columns: Vec<bool>,
     pub reads_appended: Vec<String>,
     pub reads_part: bool,
+    /// The most rows an answer holds, stated by a row of `queries` and by no
+    /// query of the schema.
+    pub most_rows: Option<u64>,
+    /// The sentence that hands the rows to the model, where a row of `queries`
+    /// holds one: an answer carries it as its last member.
+    pub frame: Option<String>,
+}
+
+/// **The queries held as rows, as the store holds them now**
+/// (`weaver-state-Spec` section 3): each one in key order, or the first row
+/// that does not prove.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum RowQueries {
+    /// The laid schema declares no `queries`.
+    Undeclared,
+    Proved(Vec<RowIdentity>),
+    Refused(RowRefused),
+}
+
+/// **A proven row of `queries` by its digests**: its name, the sha256 of its
+/// text, and the sha256 of its `frame` where it holds one, as `restored`
+/// answers them.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RowIdentity {
+    pub name: String,
+    pub sha256: String,
+    pub frame_sha256: Option<String>,
+}
+
+/// **The row of `queries` that does not prove**: its name, or `row.<n>` for
+/// its place in key order from 0 where its name is no identifier, and why.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RowRefused {
+    pub name: String,
+    pub fault: String,
 }
 
 /// **A named append the member proved at open**, per `weaver-state-Spec`
 /// section 3 (`state-management-spec-15` VB-APPEND): its table, the columns
-/// its bindings fill in the file's order, and the one `INSERT` the member
-/// built from them and prepared under an authorizer that allows inserting
-/// into that table alone.
+/// its bindings fill in the file's order, those of them the harness fills, the
+/// key's column, whose number the store assigns, and the one `INSERT` the
+/// member built from them and prepared under an authorizer that allows
+/// inserting into that table alone.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProvenAppend {
     pub name: String,
     pub table: String,
     pub columns: Vec<String>,
+    pub fills: Vec<(String, FillInput)>,
+    pub numbered: String,
     pub sql: String,
+}
+
+/// **A prepared write the member proved at open**, per `weaver-state-Spec`
+/// section 3: what it does, its table, the columns its statement binds, those
+/// of them the harness fills, the key's column where the table's key is one
+/// number the store assigns, and the one statement the member built, prepared under an authorizer that
+/// allows that action on that table alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProvenWrite {
+    pub name: String,
+    pub does: weaver_types::WriteAction,
+    pub table: String,
+    pub columns: Vec<String>,
+    pub fills: Vec<(String, FillInput)>,
+    pub numbered: Option<String>,
+    pub sql: String,
+}
+
+/// **What the harness fills in a change of a declared table's row**, each a
+/// text: the turn's identity, the UTC time and the origin it computes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum FillInput {
+    Turn,
+    Time,
+    Origin,
+}
+
+impl FillInput {
+    fn spelled(self) -> &'static str {
+        match self {
+            FillInput::Turn => "turn",
+            FillInput::Time => "time",
+            FillInput::Origin => "origin",
+        }
+    }
+}
+
+/// **What the `prepare` ask answers** (`weaver-state-Spec` section 4): the
+/// change as the member would run it, or why it would not, one of
+/// `unknown-write`, `values`, `no-row` and `row-stands`.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum PrepareAnswer {
+    Refused(&'static str),
+    Prepared(PreparedChange),
+}
+
+/// **A change the member would run**: what it does, its table, the columns the
+/// harness fills and by what, and the whole row that stands where it changes or
+/// removes one.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct PreparedChange {
+    pub does: weaver_types::WriteAction,
+    pub table: String,
+    pub fills: Vec<(String, FillInput)>,
+    pub before: Option<String>,
+}
+
+impl PrepareAnswer {
+    /// The `prepare` ask's answer value, spelled.
+    pub fn answer(&self) -> String {
+        use weaver_types::WriteAction;
+        use weaver_types::write_grammar::quoted;
+        let prepared = match self {
+            PrepareAnswer::Refused(reason) => return format!("{{\"refused\":{}}}", quoted(reason)),
+            PrepareAnswer::Prepared(prepared) => prepared,
+        };
+        let does = match prepared.does {
+            WriteAction::Add => "add",
+            WriteAction::Change => "change",
+            WriteAction::Remove => "remove",
+        };
+        let fills: Vec<String> = prepared
+            .fills
+            .iter()
+            .map(|(column, input)| format!("{}:{}", quoted(column), quoted(input.spelled())))
+            .collect();
+        let before = prepared
+            .before
+            .as_deref()
+            .map(|row| format!(",\"before\":{row}"))
+            .unwrap_or_default();
+        format!(
+            "{{\"does\":\"{does}\",\"table\":{},\"fills\":{{{}}}{before}}}",
+            quoted(&prepared.table),
+            fills.join(",")
+        )
+    }
+}
+
+/// **A trace filter rule the member proved at open**, per `weaver-state-Spec`
+/// section 3 (`state-management-spec-16` TF-RULE): the kind and the conditions
+/// it matches a line by, its table, its copies in the file's order, and the
+/// one `INSERT` the member built from them and the three columns it fills,
+/// prepared under an authorizer that allows inserting into that table alone.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProvenRule {
+    pub name: String,
+    pub kind: String,
+    pub conditions: Vec<weaver_types::RuleCondition>,
+    pub table: String,
+    pub copies: Vec<ProvenCopy>,
+    pub sql: String,
+}
+
+/// **One column a proven rule fills**, with what judges its value: the
+/// column's type, whether it is required, and the path of the member it
+/// copies.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProvenCopy {
+    pub column: String,
+    pub column_type: weaver_types::ColumnType,
+    pub required: bool,
+    pub path: String,
 }
 
 /// **An append's outcome**, held by its record's `run` and `sequence` until
@@ -126,8 +300,11 @@ impl AppendOutcome {
 
 /// **The origins in their order of trust**, least trusted first, the order
 /// the query answer's mark is read in (`weaver-state-Spec` section 4,
-/// `state-management-spec-15` VB-ORIGIN).
-pub const ORIGINS: [&str; 6] = ["external", "tool", "model", "loop", "runtime", "operator"];
+/// `state-management-spec-15` VB-ORIGIN). `filter` is a rule's row's alone,
+/// next to `external` since a copied row may hold the world's words.
+pub const ORIGINS: [&str; 7] = [
+    "external", "filter", "tool", "model", "loop", "runtime", "operator",
+];
 
 /// **An origin's place in [`ORIGINS`]**, a text no origin spells read as
 /// `external`, the least trusted, so the mark is never more trusted than a
@@ -142,7 +319,7 @@ pub fn origin_rank(origin: &str) -> usize {
 pub const TABLES_ANSWER_BOUND: usize = 262_144;
 
 /// **The `query` answer's bound**, 65280 bytes of its value's spelling
-/// (`weaver-state-Spec` section 4, `weaver-harness-loop-contract` section
+/// (`weaver-state-Spec` section 4, `weaver-coordinator-loop-contract` section
 /// 2.2): a row past it is left to `more`, and column names past it refuse
 /// `bound`.
 pub const QUERY_ANSWER_BOUND: usize = 65_280;
@@ -173,7 +350,7 @@ pub enum QueryAnswer {
 }
 
 /// **Why the laid schema did not stand**: a table the engine refused, or a
-/// named query that did not prove, with the query's name. The member says
+/// named query, a named append or a rule that did not prove, by its name. The member says
 /// the fault on its standard error and answers the `restored` ask with the
 /// refusal, so the load refuses before `load` is authored. A store that
 /// failed while the schema stood, no fault of the schema's, is `Store`: the
@@ -184,12 +361,16 @@ pub enum SchemaRefusal {
     Table { name: String, fault: String },
     Query { name: String, fault: String },
     Append { name: String, fault: String },
+    Write { name: String, fault: String },
+    Rule { name: String, fault: String },
     Store { fault: String },
 }
 
 impl SchemaRefusal {
     /// The reason the `restored` ask answers: `query-refused: <name>` for a
-    /// query, per `weaver-harness-state-contract` section 2, and
+    /// query, per `weaver-coordinator-state-contract` section 2, `append-refused:
+    /// <name>` for an append, `write-refused: <name>` for a prepared write,
+    /// `rule-refused: <name>` for a rule, and
     /// `schema-refused: <name>` for a table the engine would not stand.
     /// A store's failure is no refusal and the member answers none for it, so
     /// its reason names the store and never the schema.
@@ -198,6 +379,8 @@ impl SchemaRefusal {
             SchemaRefusal::Table { name, .. } => format!("schema-refused: {name}"),
             SchemaRefusal::Query { name, .. } => format!("query-refused: {name}"),
             SchemaRefusal::Append { name, .. } => format!("append-refused: {name}"),
+            SchemaRefusal::Write { name, .. } => format!("write-refused: {name}"),
+            SchemaRefusal::Rule { name, .. } => format!("rule-refused: {name}"),
             SchemaRefusal::Store { .. } => "store-failed".into(),
         }
     }
@@ -209,13 +392,19 @@ impl SchemaRefusal {
 /// query language is spelled, each engine in its own dialect.
 pub trait Store {
     /// Stand the agent's laid schema at open, before any distillate and any
-    /// adoption: every named query proved, then every declared table stood,
-    /// whole or not at all.
+    /// adoption: every named query, named append and rule proved, then every
+    /// declared table stood, whole or not at all.
     fn stand_schema(&mut self, schema: &weaver_types::SchemaFile) -> Result<(), SchemaRefusal>;
     /// Build the elected keys' indexes, read from the seam's opener.
     fn index_election(&mut self, election: &Election) -> Result<(), CustodyFault>;
-    /// Land one distillate whole or not at all.
-    fn land(&mut self, distillate: &Distillate) -> Result<(), CustodyFault>;
+    /// Land one distillate whole or not at all, and run the laid rules on it
+    /// inside the same landing (`weaver-state-Spec` section 4). Answers what
+    /// each rule the line matched did, in the file's order, a refused row
+    /// among them; an `Err` landed nothing and answers no outcome.
+    fn land(
+        &mut self,
+        distillate: &Distillate,
+    ) -> Result<Vec<crate::filter::RuleLanding>, CustodyFault>;
     /// **Whether a distillate is a part of a declared table's install**, per
     /// `weaver-state-Spec` sections 3 and 4: a turnless `state.write` whose key
     /// names a declared table or one of its numbered parts. Such a part the
@@ -223,19 +412,32 @@ pub trait Store {
     /// refusal as it holds a failed landing, and no save point is taken over
     /// the parts that landed before it.
     fn is_table_part(&self, distillate: &Distillate) -> bool;
-    /// **Whether a distillate is a `state.append` naming a laid append**:
-    /// `None` for any other kind, `Some(false)` where its `append` names no
-    /// append of the laid schema. The member sorts the append's outcome from
-    /// this and the landing (`weaver-state-Spec` section 4).
+    /// **Whether a distillate is a change of a declared table's row that the
+    /// laid schema holds**: `None` for any kind but `state.append`,
+    /// `state.change` and `state.remove`, `Some(false)` where it names no
+    /// append or write of the laid schema that does what its kind says. The
+    /// member sorts the outcome from this and the landing
+    /// (`weaver-state-Spec` section 4).
     fn append_named(&self, distillate: &Distillate) -> Option<bool>;
+    /// **What an append or a write of the laid schema would do with
+    /// `values`**, judged before any record of it stands and changing nothing
+    /// (`weaver-state-Spec` section 4, the `prepare` ask).
+    fn prepare(
+        &self,
+        name: &str,
+        values: &[(String, weaver_types::write_grammar::Strict)],
+    ) -> Result<PrepareAnswer, CustodyFault>;
     /// **The nine tables' rows**, the `tables` ask's value spelled
     /// (`weaver-state-Spec` section 4): one member for each of the nine the
     /// laid schema declares, each row an object of its columns in the table's
     /// order, a null column left out, the rows in key order. `None` where the
     /// spelling passes [`TABLES_ANSWER_BOUND`].
     fn tables(&self) -> Result<Option<String>, CustodyFault>;
+    /// **The queries held as rows**, proved again after every restore and
+    /// every landing that changed them (`weaver-state-Spec` section 3).
+    fn row_queries(&self) -> RowQueries;
     /// **A proven query's mark**, the least trusted origin any row of the
-    /// tables taking appends that it reads has held since the member opened,
+    /// tables taking appends or rules that it reads has held since the member opened,
     /// `external` for a query that reads the store's `part`, or `None` where
     /// it reads neither or none of those tables has held a row
     /// (`weaver-state-Spec` section 4). Held for the `query` ask.
@@ -279,7 +481,10 @@ pub trait Store {
     /// in the session whose `key` pair is the key's canonical JSON and which
     /// carries a `value` pair, or `None` where the session holds none, with
     /// the row's `run`, `sequence` and `id`, which name the write the answer
-    /// chose (`weaver-harness-state-contract` section 2, `written`).
+    /// chose (`weaver-coordinator-state-contract` section 2, `written`). **A
+    /// declared table's rows are read by a named query and not here**: a
+    /// turnless write of a table's name, or of a part of it, that a save point
+    /// brought is no write this answers, whatever the table's `access`.
     fn read(&self, session: &str, key: &str) -> Result<Option<HeldWrite>, CustodyFault>;
     /// The whole database serialized, the save point's image, per
     /// `weaver-state-Spec` section 3.
@@ -288,8 +493,11 @@ pub trait Store {
     /// schema is, what position its holdings cover, and the prefix they
     /// carry for the session, all read from a scratch copy, so a stamp is
     /// never trusted over the bytes it claims to stamp and an answer can be
-    /// built before anything moves. An image that is no database, fails the
-    /// engine's check or holds no event table is refused here.
+    /// built before anything moves. An image that is no database, is in
+    /// another encoding than UTF-8, fails the engine's `integrity_check`, or
+    /// holds no event table is refused here. That check finds a row missing
+    /// from an index. It does not find an entry too many in a partial index,
+    /// which the adoption's rebuild of those indexes drops.
     fn judge_image(&self, image: &[u8], session: &str) -> Result<ImageFacts, CustodyFault>;
     /// Replace the holdings whole with an image's, the load's restore,
     /// **as a commit step**, per the
@@ -362,8 +570,10 @@ pub enum Ask {
     /// ask of 2026-10-02. Carries `ask`, the harness's ordinal for this
     /// exchange, per residency from 1 (Codex on #94, round 10), which the
     /// answer and the `finished` answer echo, so a late answer is told from
-    /// the retry's by its number.
-    Snapshot { ordinal: u64 },
+    /// the retry's by its number. Carries `files` too, always: the sha256 of
+    /// the list of the agent's files that the save point is to name
+    /// (`weaver-shell-con-Spec` section 11), or `null`.
+    Snapshot { ordinal: u64, files: Option<String> },
     /// What the load restored, per the contract's `restored` ask of 2026-10-02.
     /// Carries no members.
     Restored,
@@ -374,7 +584,7 @@ pub enum Ask {
     /// finished name where both match and answers `finished`.
     Acknowledge { ordinal: u64, digest: String },
     /// **The newest value a loop wrote under a key**, per the contract's
-    /// eighth ask of 2026-12-03 (`weaver-harness-loop-contract` version 3):
+    /// eighth ask of 2026-12-03 (`weaver-coordinator-loop-contract` version 3):
     /// carries `key`, the loop's key, a string of 1 to 255 bytes.
     Read { key: String },
     /// **An append's outcome**, per the contract's `append` ask of
@@ -384,6 +594,20 @@ pub enum Ask {
     /// **The nine tables' rows**, per the contract's `tables` ask of
     /// 2026-12-16: `{"ask":"tables"}`, carrying nothing else.
     Tables,
+    /// **What the operator's rules landed and refused**, per the contract's
+    /// `filtered` ask of 2026-12-17:
+    /// `{"ask":"filtered","run":R,"ordinal":K,"acknowledged":A}`, the
+    /// harness's ordinal for the ask, which the answer echoes, and the highest
+    /// outcome number it has recorded, 0 for none.
+    Filtered {
+        run: String,
+        ordinal: u64,
+        acknowledged: u64,
+    },
+    /// **How far behind the drive is**, per the contract's `behind` ask:
+    /// `{"ask":"behind","ordinal":K}`, the coordinator loop's number of the ask,
+    /// which the answer echoes.
+    Behind { ordinal: u64 },
     /// **A named query's run**, per the contract's ninth ask of 2026-12-12:
     /// `{"ask":"query","name":N,"params":{...}}`, the name a string and
     /// `params` an object, its members kept in order as the strict reading
@@ -391,6 +615,13 @@ pub enum Ask {
     Query {
         name: String,
         params: Vec<(String, weaver_types::write_grammar::Strict)>,
+    },
+    /// **What a change of a row would do**, per the contract's `prepare` ask
+    /// of 2026-12-29: `{"ask":"prepare","name":N,"values":{...}}`, the name an
+    /// append's or a write's of the laid schema, read strictly as `query` is.
+    Prepare {
+        name: String,
+        values: Vec<(String, weaver_types::write_grammar::Strict)>,
     },
 }
 
@@ -421,7 +652,8 @@ pub fn parse_ask(frame: &str) -> Option<Ask> {
         return Some(Ask::Acknowledge { ordinal, digest });
     }
     // **The asks of 2026-12-16 name themselves as a string**, beside their
-    // members: `{"ask":"tables"}` and `{"ask":"append","run":R,"sequence":S}`.
+    // members: `{"ask":"tables"}` and `{"ask":"append","run":R,"sequence":S}`,
+    // and so does `filtered`, of 2026-12-17.
     if let Some(name) = value.get("ask")?.as_str() {
         let frame = value.as_object()?;
         return match name {
@@ -430,10 +662,23 @@ pub fn parse_ask(frame: &str) -> Option<Ask> {
                 run: frame.get("run")?.as_str()?.to_string(),
                 sequence: frame.get("sequence")?.as_u64()?,
             }),
-            // A backstop: `parse_query` reads the frame strictly, so a member
-            // named twice is no frame and only `ask`, `name` and `params`
+            "filtered" if frame.len() == 4 => Some(Ask::Filtered {
+                run: frame.get("run")?.as_str()?.to_string(),
+                ordinal: frame.get("ordinal")?.as_u64()?,
+                acknowledged: frame.get("acknowledged")?.as_u64()?,
+            }),
+            "behind" if frame.len() == 2 => Some(Ask::Behind {
+                ordinal: frame.get("ordinal")?.as_u64()?,
+            }),
+            // A backstop: `parse_named` reads the frame strictly, so a member
+            // named twice is no frame and only `ask`, `name` and the object
             // admit, which makes three; no frame reaches this guard failing.
-            "query" if frame.len() == 3 => parse_query(raw),
+            "query" if frame.len() == 3 => {
+                parse_named(raw, "params").map(|(name, params)| Ask::Query { name, params })
+            }
+            "prepare" if frame.len() == 3 => {
+                parse_named(raw, "values").map(|(name, values)| Ask::Prepare { name, values })
+            }
             _ => None,
         };
     }
@@ -450,11 +695,18 @@ pub fn parse_ask(frame: &str) -> Option<Ask> {
         "grants" => empty().map(|()| Ask::Grants),
         "identity" => empty().map(|()| Ask::Identity),
         "snapshot" => {
-            if body.len() != 1 {
+            if body.len() != 2 {
                 return None;
             }
             let ordinal = body.get("ask")?.as_u64()?;
-            Some(Ask::Snapshot { ordinal })
+            let files = match body.get("files")? {
+                serde_json::Value::Null => None,
+                serde_json::Value::String(files) if crate::save_point::is_digest(files) => {
+                    Some(files.clone())
+                }
+                _ => return None,
+            };
+            Some(Ask::Snapshot { ordinal, files })
         }
         "restored" => empty().map(|()| Ask::Restored),
         "recall" => {
@@ -483,28 +735,29 @@ pub fn parse_ask(frame: &str) -> Option<Ask> {
     }
 }
 
-/// **The `query` ask's frame read strictly**, so `params` keeps its members
-/// as written and a member named twice is no ask, as the relay never sends
-/// one: `name` a string and `params` an object, and nothing else.
-fn parse_query(frame: &str) -> Option<Ask> {
+/// An object's members as the strict reading holds them, in order.
+type Members = Vec<(String, weaver_types::write_grammar::Strict)>;
+
+/// **The `query` or the `prepare` ask's frame read strictly**, so its object
+/// keeps its members as written and a member named twice is no ask, as the
+/// harness never sends one: `name` a string and `object` an object, and nothing
+/// else.
+fn parse_named(frame: &str, object: &str) -> Option<(String, Members)> {
     use weaver_types::write_grammar::{Strict, parse_strict};
     let Strict::Object(members) = parse_strict(frame.as_bytes()).ok()? else {
         return None;
     };
     let mut name = None;
-    let mut params = None;
+    let mut held = None;
     for (member, value) in members {
         match (member.as_str(), value) {
             ("ask", _) => {}
             ("name", Strict::Str(text)) => name = Some(text),
-            ("params", Strict::Object(held)) => params = Some(held),
+            (member, Strict::Object(value)) if member == object => held = Some(value),
             _ => return None,
         }
     }
-    Some(Ask::Query {
-        name: name?,
-        params: params?,
-    })
+    Some((name?, held?))
 }
 
 /// The bound on a `read` ask's key, 255 bytes, per the contract's eighth ask:
@@ -597,12 +850,20 @@ fn rendered_events(events: &[RecalledEvent]) -> String {
 /// Render the replay answer as the contract's frame: every event whole, in
 /// landing order, each as the distillate's own shape. The answer names the
 /// ask it answers, which is what pairs it without a correlation member, per
-/// `weaver-harness-state-contract` section 2.
+/// `weaver-coordinator-state-contract` section 2.
 pub fn render_replay_answer(events: &[RecalledEvent]) -> String {
     format!(
         r#"{{"answer":{{"replay":{{"events":{}}}}}}}"#,
         rendered_events(events)
     ) + "\n"
+}
+
+/// The replay answer that does not fit, per `weaver-coordinator-state-contract`
+/// section 3: the frame's size and the bound, both in octets, in place of the
+/// events.
+pub fn render_replay_past_bound(bytes: usize, bound: usize) -> String {
+    format!(r#"{{"answer":{{"replay":{{"past-bound":{{"bytes":{bytes},"bound":{bound}}}}}}}}}"#)
+        + "\n"
 }
 
 /// A save point's stamp as the `snapshot` answer spells it,
@@ -613,6 +874,8 @@ pub struct SavePointAnswer {
     pub name: String,
     pub stamp: crate::save_point::Stamp,
     pub digest: String,
+    /// The stamp's `files`, as written.
+    pub files: Option<String>,
 }
 
 fn stamp_members(answer: &SavePointAnswer) -> serde_json::Map<String, serde_json::Value> {
@@ -622,11 +885,12 @@ fn stamp_members(answer: &SavePointAnswer) -> serde_json::Map<String, serde_json
     members.insert("sequence".into(), answer.stamp.sequence.into());
     members.insert("turn".into(), answer.stamp.turn.into());
     members.insert("digest".into(), answer.digest.clone().into());
+    members.insert("files".into(), answer.files.clone().into());
     members
 }
 
 /// The snapshot answer, per the contract:
-/// `{"answer":{"snapshot":{"save-point":..,"run":..,"sequence":..,"turn":..,"digest":..}}}`.
+/// `{"answer":{"snapshot":{"save-point":..,"run":..,"sequence":..,"turn":..,"digest":..,"files":..}}}`.
 /// The `finished` answer to the harness's acknowledgement, per the contract as
 /// of A3.2: `{"answer":{"finished":{"save-point":"<name>"}}}`.
 pub fn render_finished_answer(name: &str, ordinal: u64) -> String {
@@ -637,7 +901,7 @@ pub fn render_finished_answer(name: &str, ordinal: u64) -> String {
     frame
 }
 
-/// The snapshot answer echoes the ask's ordinal beside the stamp's five
+/// The snapshot answer echoes the ask's ordinal beside the stamp's six
 /// members (Codex on #94, round 10).
 pub fn render_snapshot_answer(answer: &SavePointAnswer, ordinal: u64) -> String {
     let mut members = stamp_members(answer);
@@ -656,6 +920,8 @@ pub enum Restored {
     Lineage {
         digest: String,
         stamp: crate::save_point::Stamp,
+        /// The save point's `files`.
+        files: Option<String>,
     },
     /// No save point was handed to the member and it stood empty.
     Empty,
@@ -666,17 +932,59 @@ pub enum Restored {
 /// The restored answer: `{"answer":{"restored":{"lineage":{...}}}}`,
 /// `{"answer":{"restored":{}}}`, or
 /// `{"answer":{"restored":{"refused":"schema-mismatch"}}}`.
-pub fn render_restored_answer(restored: &Restored) -> String {
-    let body = match restored {
-        Restored::Lineage { digest, stamp } => serde_json::json!({"lineage": {
+/// **`queries` stands beside what was restored where the schema declares the
+/// table and nothing was refused**: a list of each row's [`RowIdentity`], or
+/// `{"refused":"<name>"}` for the first row that does not prove. The
+/// answer of a schema without the table is as it was.
+pub fn render_restored_answer(
+    restored: &Restored,
+    queries: &RowQueries,
+    landed: Option<&crate::changes::Landed>,
+) -> String {
+    let mut body = match restored {
+        Restored::Lineage {
+            digest,
+            stamp,
+            files,
+        } => serde_json::json!({"lineage": {
             "digest": digest,
             "run": stamp.run,
             "sequence": stamp.sequence,
             "turn": stamp.turn,
+            "files": files,
         }}),
         Restored::Empty => serde_json::json!({}),
         Restored::Refused(reason) => serde_json::json!({"refused": reason}),
     };
+    if !matches!(restored, Restored::Refused(_)) {
+        // What the load landed over it from the changes file, per
+        // `weaver-state-Spec` section 3.1.
+        if let Some(landed) = landed {
+            body["changes"] = serde_json::json!({
+                "run": landed.run,
+                "count": landed.changes,
+                "sequence": landed.sequence,
+            });
+        }
+        match queries {
+            RowQueries::Undeclared => {}
+            RowQueries::Proved(held) => {
+                body["queries"] = held
+                    .iter()
+                    .map(|row| {
+                        let mut named = serde_json::json!({"name": row.name, "sha256": row.sha256});
+                        if let Some(digest) = &row.frame_sha256 {
+                            named["frame_sha256"] = digest.as_str().into();
+                        }
+                        named
+                    })
+                    .collect();
+            }
+            RowQueries::Refused(row) => {
+                body["queries"] = serde_json::json!({"refused": row.name});
+            }
+        }
+    }
     let mut frame = serde_json::json!({"answer": {"restored": body}}).to_string();
     frame.push('\n');
     frame
@@ -749,16 +1057,32 @@ pub fn parse_distillate(frame: &str) -> Option<Distillate> {
     // The pair values land as the raw text that crossed, never re-rendered,
     // because the distillate is a projection of the canonical form and a
     // reshaping here would break that on the last step.
-    let pairs = match top.get("pairs") {
-        Some(raw) => {
-            serde_json::from_str::<std::collections::BTreeMap<String, &RawValue>>(raw.get())
-                .ok()?
+    // What the tee carries for the rules is read the same way.
+    let raw_pairs = |member: &str| -> Option<Vec<(String, String)>> {
+        let Some(raw) = top.get(member) else {
+            return Some(Vec::new());
+        };
+        let pairs: std::collections::BTreeMap<String, &RawValue> =
+            serde_json::from_str(raw.get()).ok()?;
+        Some(
+            pairs
                 .into_iter()
                 .map(|(key, value)| (key, value.get().to_string()))
-                .collect()
-        }
+                .collect(),
+        )
+    };
+    let pairs = raw_pairs("pairs")?;
+    let carried = raw_pairs("carried")?;
+    let elided = match top.get("elided") {
+        Some(raw) => serde_json::from_str(raw.get()).ok()?,
         None => Vec::new(),
     };
+    // Measured as the tee measures it, the frame with its one newline, whether
+    // or not the reader took that off.
+    let length = frame.strip_suffix('\n').unwrap_or(frame).len() + 1;
+    let past_carrying = length > weaver_types::write_grammar::CARRYING_ELECTED_BOUND
+        && !top.contains_key("carried")
+        && !top.contains_key("elided");
     Some(Distillate {
         session: envelope.get("session")?.as_str()?.to_string(),
         run: envelope.get("run")?.as_str()?.to_string(),
@@ -778,6 +1102,9 @@ pub fn parse_distillate(frame: &str) -> Option<Distillate> {
             .ok()
             .filter(|sequence: &i64| *sequence >= 0)?,
         pairs,
+        carried,
+        elided,
+        past_carrying,
     })
 }
 
@@ -798,6 +1125,7 @@ pub(crate) fn branch_record() -> Vec<Distillate> {
                 paths: vec!["role".into(), "content".into()],
             })
             .collect(),
+        carried: Vec::new(),
     };
     let line = |sequence: u32, turn: Option<&str>, kind: &str, role: &str, text: &str| {
         let turn = turn
@@ -806,7 +1134,7 @@ pub(crate) fn branch_record() -> Vec<Distillate> {
         format!(
             concat!(
                 r#"{{"session":"s-branch","run":"r-branch"{turn},"kind":"{kind}","#,
-                r#""sequence":"{sequence}","subsystem":"harness","wall_ms":1,"#,
+                r#""sequence":"{sequence}","subsystem":"coordinator","wall_ms":1,"#,
                 r#""monotonic_ns":"{sequence}","payload":{{"role":"{role}","#,
                 r#""content":[{{"type":"text","text":"{text}"}}]}}}}"#
             ),

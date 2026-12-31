@@ -6,17 +6,16 @@
 **Document ID:** `weaver-analysis-state-contract`
 **Editorial:** Per the Working Rules.
 **Landing PR:** #650
-**Copies:** this copy (WeaverAgent) edited by #58; WeaverAnalysis's copy follows under
-WeaverAnalysis#7.
+**Copies:** this copy (WeaverAgent) is the source, and WeaverAnalysis's copy follows it.
 
 ---
 
 ## Parties
 
 - **`weaver-analysis`, the driver and the only sender.** Parses the finished
-  trace outside the agent, read from Weaver Web's store, where every run's record
-  lands per `weaver-admin-operator-contract` section 8.5, and sends across this
-  seam, as an operator principal, what the parse projects. Decides what to
+  trace outside the agent, from the copy that Weaver Web hands it, where every run's
+  record lands per `weaver-admin-operator-contract` section 8.5, and writes what the
+  parse projects to its standard output. It dials nothing. Decides what to
   send from the record's content and the election it declares, and asks
   nothing. It is also what reads the diagnostic-trace the run produces, per
   `weaver-analysis-PRD` section 1, so one crate stands at both ends of the
@@ -24,9 +23,10 @@ WeaverAnalysis#7.
 - **`weaver-state`, the custodian.** The same member, the same charter, the
   same store, a second door. Receives the preload, holds it organized, and
   speaks at no time on this seam. What it holds here is answered on the other
-  door, to the harness, exactly as if a tee had landed it.
+  door, to the coordinator loop, exactly as if a tee had landed it.
 
-No third party reaches this seam. The agent holds no end of it: the harness never dials
+No third party reaches this seam's content; the relay that carries it is stated below.
+The agent holds no end of it: the coordinator loop never dials
 this door, the model has no path to it, and the door refuses the agent's own credential
 at the accept. The one ruled crossing into the agent that is not the two external
 contracts of 2026-08-01, per `weaver-agent-PRD` section 0 as amended 2026-08-24, and it
@@ -38,14 +38,24 @@ door since the first lost its name to the operator's ruling of 2026-08-26, stood
 diagnostic binding or for the offline save-point builder, per section 1, and
 authenticated by credential per the first invariant's rule for a channel with a name.
 Its name stands in the member's own territory on the operator's side, per
-the same ruling: the driver is an operator principal and traverses, the worker's
+the same ruling: the party at the door is the operator's side and traverses, the worker's
 identity holds nothing there, and the squat an agent-writable directory invited is
 unrepresentable rather than defended. The door's absence under every serving load is
-the charter's cheap refusal made structural: a driver pointed at such an agent finds
-nothing to dial. A serving load restores a save point through a descriptor admin hands
+the charter's cheap refusal made structural: a preload carried to such an agent finds
+no door. A serving load restores a save point through a descriptor admin hands
 the member at spawn and never through this door, on the operator's rulings of
 2026-10-02 on WeaverAgent#58, which retire the serving restore from a record (issue
 #432) and its name on the vector.
+
+**The wire is relayed, as of 2026-12-03.** The driver runs as its own program on the
+Weaver Web host and never touches the appliance. It writes the preload to its standard
+output, and whoever carries it on dials the door. **WeaverAgent owns the door and the
+relay.** The stream of the verb `replay` does not come to this door: it crosses in frames
+to the root program and from there to the worker (`weaver-admin-operator-contract`
+section 8.21), and so does the second stream of playing on (section 8.21.1). What still
+comes to it is the preload of a load whose own declaration is diagnostic, which the
+operator carries there by hand (`tools/replay-carry`). The offline save-point builder is
+not built.
 
 ```graph
 node: weaver-analysis-state-contract
@@ -65,7 +75,7 @@ to: weaver-state
 Every contract names the vocabulary it depends on, grouped by where it is
 defined, and a group is stated even when empty.
 
-**From `weaver-harness-state-contract`.** The `election` and the
+**From `weaver-coordinator-state-contract`.** The `election` and the
 `distillate`, defined there and drawn here rather than restated, one
 authority per gate G5. The preload is the ingest direction of that contract
 re-run with a different author, and a second definition of its nouns would
@@ -132,11 +142,10 @@ bounded to the session that load declared.
 2026-10-02 on WeaverAgent#58: where the record carries a reset event, the state an
 unclean stop reset to a save point, the driver projects what the reset left standing and
 not the distillates the reset discarded, so a rebuild arrives where the live load did.
-**A tail opener is owed and not yet elected**: a preload that lands on top of a restored
-save point, keyed to the (run, sequence) position the save point is stamped with and
-retiring nothing, exists only if a ruling elects a tail over a save point, no tail
-replaying by default; until then every opener on this door retires the declared session
-first.
+**No opener on this door lands on top of a restored save point.** Every one retires the
+declared session first. The lines that a play-on lands over its save point go to a
+serving state member, through its worker and before the gate opens, per
+`weaver-admin-operator-contract` section 8.21.1, and never by this door.
 
 **A selected record has one source session, and one standing carries one election.** The
 driver refuses ambiguous source identity before opening the preload. Ordinary
@@ -170,7 +179,7 @@ with a blank line has not sealed and its close reads as a dying sender's. A
 close without the seal is a dead driver, per section 5, and the
 distinction is the whole of the seal's job: a channel's close looks the same
 from a finished sender and a dying one, and the party waiting on the
-preload, the replay ask of `weaver-harness-state-contract` section 2, must
+preload, the replay ask of `weaver-coordinator-state-contract` section 2, must
 not answer over a prefix that looks whole. One standing of the driver, one
 preload, one seal: the driver owes at most one preload per standing of its
 own against the member.
@@ -200,7 +209,7 @@ from the record and the shape ask rather than by any confirmation crossing
 here. A driver that died mid-preload leaves a prefix, and the prefix is
 custody doing its job on what arrived.
 
-**No asks cross this door, ever.** The ask vocabulary lives on the harness
+**No asks cross this door, ever.** The ask vocabulary lives on the coordinator loop's
 door alone, and the who-else-may-ask cell of `weaver-state-PRD` section 5
 stands untouched: the driver is a sender and never an asker, so the serve
 direction still has exactly the two ends it had.
@@ -209,7 +218,8 @@ direction still has exactly the two ends it had.
 
 - **The parse kept outside.** State never opens a trace file, per its charter
   and the custody rule: what crosses is distillate-shaped already, the
-  driver having read the record from Weaver Web's store, outside the agent.
+  driver having read the copy of the record that Weaver Web hands it, outside the
+  agent.
 - **The envelope always.** Every distillate carries all five envelope fields
   as the canonical form spelled them, in the record's sequence order. An
   unattributable distillate is a defect in the sender, on this door as on
@@ -219,9 +229,10 @@ direction still has exactly the two ends it had.
   drawn from trace Spec section 11. Other unelected kinds do not cross, and the
   declared session is the explicit destination or the source name retained by
   ordinary reconstruction. The receiving load names that same session.
-- **Its own credential.** The driver dials as an operator principal and never
-  as the agent, and a driver that cannot present that credential has no
-  business this contract recognizes.
+- **No credential of its own.** The driver writes to its standard output and dials
+  nothing, so it presents no credential and mints none. The credential at the door is
+  that of whoever carries the stream there: the operator's, as root, until the door goes.
+  The door still refuses the agent's own credential, per section 4.
 
 ## 4. What state owes
 
@@ -281,7 +292,7 @@ merges the parties of both contracts.
 
 The door is testable against the living pair under a diagnostic load: a real
 member stood with the preload name, a real driver landing a real record's
-projection, and the holdings answering the shape ask on the harness door with
+projection, and the holdings answering the shape ask on the coordinator loop's door with
 exactly the replayed session's runs. The wrong-peer refusal and the
 kind-conditioned standing are perturbation-grade and their assertions live in
 `weaver-state-Spec` section 4. How the member learns the preload name at its

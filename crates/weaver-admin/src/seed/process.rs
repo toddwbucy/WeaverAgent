@@ -378,14 +378,14 @@ fn spawn_member(
                 return Err(io::Error::last_os_error());
             }
             nix::libc::umask(0o027);
-            if nix::libc::prctl(nix::libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) == -1 {
-                return Err(io::Error::last_os_error());
-            }
             crate::become_member(member)?;
             crate::arm_member_end(raw_member)
         });
     }
-    let child = command.spawn()?;
+    let child =
+        weaver_types::domain::start_in(weaver_types::domain::Domain::State, binary, || {
+            command.spawn()
+        })?;
     // Neither the original nor lifted copy may keep the peer alive in admin.
     drop(member_end);
     drop(member_gift);

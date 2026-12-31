@@ -1,5 +1,7 @@
 # weaver-spu Spec: template identity amendment
 
+**Status:** MERGED.
+
 **Version:** 0.1
 **Date filed:** 2026-11-08
 **Document ID:** `weaver-spu-template-identity-Spec-amendment`
@@ -16,10 +18,8 @@ degrades, and nothing in the record says why.
 
 Amend SPU Spec sections 3, 5 and 10, as mapped below.
 The grounds are SPU PRD sections 4.1 and 14.
-These clauses authorize code after merge. They do not claim that the mechanic
-exists at the source baseline. Until the TID-2 to TID-5 code lands, admission
-keeps today's behaviour: an uncontested key selects on the architecture alone,
-and a contested key selects by the detector's markers.
+The mechanic is built, and Spec 5 states it. "Today" below is the source
+baseline.
 
 | Clause | Destination | Addition |
 | --- | --- | --- |
@@ -84,21 +84,24 @@ the module it cites, named for the entry. #484 moves each set with its entry.
 
 ## 2. Pinned digests
 
-**TID-2.** Every registry entry carries the set of chat-template digests it
-serves. A digest is the lowercase hexadecimal SHA-256 of the text TID-4 names.
-The set lives in the entry's family module (TID-1), and the registry cites it.
+**TID-2.** Every chat-template digest that this agent knows is one line of one
+list, `weaver_types::chat_forms::CHAT_FORMS`. A digest is the lowercase
+hexadecimal SHA-256 of the text TID-4 names. The line names the architecture
+key, the registry row that serves it, the source, and one word for its evidence
+(Spec 5). The list stands in `weaver-types` and not in the SPU, because admin's
+`check-model` judges the same digest before a load and links no organ.
 
 Each digest is pinned by a code act that records, beside the digest:
 
 | Field | Content |
 | --- | --- |
 | Source | The artifact the chat template came from: repository and revision for a published artifact, or the workshop artifact's name |
-| Evidence | One of the two forms below |
+| Evidence | A golden render, below. A form whose render differs is listed as differing and refuses |
 
-| Evidence form | What it shows | Closes substitution within a detector class |
-| --- | --- | --- |
-| Golden render | The chat template, rendered by its own reference engine over the family's golden conversations, matches the family's renderer byte for byte (the `granite` goldens and `regenerate.py` are the model) | Yes |
-| Detector reading | The detector's class for the chat template at pinning time, and a probe render through the family's renderer | No. The detector collapses every `<\|im_start\|>` template to one ChatML class, and every `[INST]` template to one class, so a thinking variant, another opener or a Llama-2 `[INST]` template reads the same as the entry's own |
+**A golden render** is the chat template, rendered by its own reference engine
+over the golden conversations, matched byte for byte by the row's renderer. The
+detector's reading is no evidence: it collapses every `<|im_start|>` template to
+one ChatML class and every `[INST]` template to one class, and refuses Gemma4's.
 
 A golden render matches on the served path: the conversations that carry a
 system message (a system and user turn, and a history), rendered in the mode
@@ -113,20 +116,12 @@ rows pin the digest, the rows carrying a call and its result among them, and
 their `user_only`, `history_with_thought` and `tools_offered` rows are named
 limits.
 
-A chat template the detector refuses (Gemma4's, at `ecce255`) can only be
-pinned by a golden render.
-
-So a digest makes every admission a reviewed act, and it closes the
-substitution surface outright only where the evidence is a golden render.
-Whether golden renders are mandatory for every pin, or for the ChatML and
-`[INST]` classes, is the operator's ruling (TID-7).
-
 A digest appears in at most one entry of an architecture key. This is a
 compile-time property of the registry, for the reason the marker uniqueness
 is, and the existing `const fn same_text` is the model. The same digest under
 two different keys is allowed, because the key is judged first.
 
-An entry with an empty set admits no artifact. At the baseline this is the
+An entry that no line names admits no artifact. At the baseline this is the
 first `llama` entry (Llama 3), for which the survey found no instruct artifact
 carrying a chat template. It stays registered and refuses until an act pins a
 digest.
@@ -143,11 +138,9 @@ key, contested or not:
 3. The artifact carries no chat template (TID-4): refuse `TemplateAbsent`.
 4. The digest is in exactly one candidate's set: that entry is admitted and
    retained for the session, as today.
-5. The digest is in more than one candidate's set: refuse `TemplateAmbiguous`.
-   The compile-time pin makes this unreachable, and the refusal is what
-   happens if it is ever reached, as `MarkersAmbiguous` is today.
-6. No candidate's set holds the digest: refuse `TemplateUnpinned`, naming the
-   architecture and the digest.
+5. No served line holds the digest: refuse `TemplateUnlisted`, naming the
+   architecture and the digest. The build holds a digest to one line of a key,
+   so none is in two.
 
 The header read carries both safetensors texts where both exist, and the
 disagreement is judged at step 2, after the architecture. So an artifact of an
@@ -170,12 +163,11 @@ refuses `ArtifactUnreadable`, naming the file, where its bytes differ from the
 header's. The pinned-file rule of LORA-2 (hash and load through one pinned
 file) is the model.
 
-**The account line.** Every family refusal crosses the seam as
-`ArtifactUnreadable`, and today the admit account line (Spec 3) names only
-`BackendDoesNotServe`. Under this amendment the account line also names
-`TemplateUnpinned` with its architecture and digest, `TemplateConflict` and
-`TemplateAbsent` with the architecture, and `TemplateAmbiguous`. An operator
-needs the digest to bring the artifact to a pinning act.
+**The refusal.** Steps 2, 3 and 5 cross the seam as `ChatFormUntested`, with the
+architecture and the digest, or `conflict` or `absent` in the digest's place, so
+the operator reads what a new line of the list needs. `check-model` answers the
+same refusal for a GGUF when the agent is made. The other family refusals cross
+as `ArtifactUnreadable`.
 
 The uncontested shortcut (`[only] => Ok(only)` in `family::select`) is removed.
 The detector render (`render_probe`) leaves the production path, and with it
@@ -187,7 +179,7 @@ Effects measured against the baseline:
 
 | Case | Today | Under TID-3 |
 | --- | --- | --- |
-| A Granite 3 chat template under the `granite` key | Admitted and rendered as ChatML (a silent substitution) | `TemplateUnpinned` |
+| A Granite 3 chat template under the `granite` key | Admitted and rendered as ChatML (a silent substitution) | `TemplateUnlisted` |
 | A ChatML variant under a ChatML key (another opener, a thinking variant) | Admitted by the detector's one ChatML class | Admitted only if its own digest is pinned |
 | An `[INST]` variant under `llama` (Llama-2, Mistral v1 or v3) | Admitted by row 2, the v7 renderer | Admitted only if its own digest is pinned |
 | Gemma4, which the detector cannot render | Admitted only because `gemma4` is uncontested | Admitted only if a golden render pins its digest (TID-2) |
@@ -243,10 +235,10 @@ digests. That is expected, and a pinning act pins each text it admits.
 
 | Behaviour | Test | Perturbation that fails it |
 | --- | --- | --- |
-| Every key judges the chat template | A Granite 3 fixture under `granite` refuses `TemplateUnpinned` | Restore the uncontested shortcut |
-| The refusal names the digest | The admit account line carries the architecture and the digest of the presented text | Name only the architecture, or print no line |
+| Every key judges the chat template | A Granite 3 fixture under `granite` refuses `TemplateUnlisted` | Restore the uncontested shortcut |
+| The refusal names the digest | The lifecycle refusal carries the architecture and the digest of the presented text | Name only the architecture |
 | A pinned digest admits | Each entry's pinned fixture admits that entry | Hash a different text than TID-4 names |
-| A near miss refuses | A pinned fixture with one trailing newline added refuses `TemplateUnpinned` | Compare a prefix, or normalize whitespace before hashing |
+| A near miss refuses | A pinned fixture with one trailing newline added refuses `TemplateUnlisted` | Compare a prefix, or normalize whitespace before hashing |
 | An empty set admits nothing | The Llama 3 entry refuses a fixture under `llama` that no entry pins | Treat an empty set as admitting |
 | Digests are unique per key | A duplicate digest within one key stops the build | Pin one digest to both `llama` ChatML and `llama` `[INST]` |
 | The sidecar is read | A safetensors fixture with only `chat_template.jinja` admits | Read only `tokenizer_config.json` |
@@ -277,10 +269,6 @@ is dropped refuses at its next load, so a drop is listed, never silent.
 
 **TID-7.** These are outside this amendment:
 
-- **Mandatory golden renders.** Whether every pin needs a golden render, or
-  only pins in the ChatML and `[INST]` classes, where detector evidence is
-  blind. Until ruled, both evidence forms admit, and the code act reports which
-  form each pin used.
 - **Trace member.** The admitted digest is not recorded in the trace as its
   own member. The record's `weights_hash` covers the chat template's bytes,
   inside a GGUF or as a sidecar in the safetensors directory walk, and TID-4

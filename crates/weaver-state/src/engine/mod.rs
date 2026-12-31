@@ -9,6 +9,16 @@ pub mod sqlite;
 #[cfg(feature = "sqlite")]
 pub mod serving_sqlite;
 
+/// **Whether an image's header names UTF-8**, its text encoding the
+/// big-endian number at bytes 56 to 59, 1 for UTF-8, per `weaver-state-Spec`
+/// section 3. It is read from the bytes and not asked of a connection: a new
+/// connection takes the image's encoding and answers with no fault, and one
+/// that already holds a table refuses any other only once the image is in it.
+#[cfg(feature = "sqlite")]
+pub(crate) fn names_utf8(image: &[u8]) -> bool {
+    image.get(56..60) == Some(&1u32.to_be_bytes())
+}
+
 // Test-only hook kept here (#118): a case every engine's suite runs against its own store.
 #[cfg(all(test, feature = "sqlite"))]
 fn raw_objects_survive_the_engine_and_answers(store: &mut dyn crate::store::Store) {
@@ -21,6 +31,9 @@ fn raw_objects_survive_the_engine_and_answers(store: &mut dyn crate::store::Stor
     const RAW: &str = r#"{"z": 1.00, "a": {"second":2,"first":1}}"#;
     store
         .land(&Distillate {
+            carried: Vec::new(),
+            elided: Vec::new(),
+            past_carrying: false,
             session: "raw-session".into(),
             run: "raw-run".into(),
             turn: None,
@@ -106,6 +119,7 @@ fn recorded_lines_land_typed_and_serve_what_the_record_reads(store: &mut dyn cra
                 &["perplexity", "entropies", "surprisals", "input_tokens"],
             ),
         ],
+        carried: Vec::new(),
     };
     let mut crossed = Vec::new();
     for line in RECORDED.lines() {
@@ -182,6 +196,9 @@ fn a_nul_in_a_message_lands_verbatim_and_serves_whole(store: &mut dyn crate::sto
     use crate::store::Distillate;
     let content = r#"[{"type":"text","text":"before\u0000after"}]"#;
     let sent = Distillate {
+        carried: Vec::new(),
+        elided: Vec::new(),
+        past_carrying: false,
         session: "nul-session".into(),
         run: "nul-run".into(),
         turn: Some("t-1".into()),

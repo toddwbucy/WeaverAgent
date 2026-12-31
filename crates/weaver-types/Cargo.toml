@@ -23,7 +23,7 @@ serde.workspace = true
 # rounded, so the loop's write grammar (`write_grammar`) reads a number at the
 # edge of a double's range alike in every crate that calls it, admin built
 # alone included, and as the loop's wires read it in Python
-# (weaver-harness-loop-contract section 8). Without it the fast parse refuses
+# (weaver-coordinator-loop-contract section 8). Without it the fast parse refuses
 # 1.7976931348623158e308, which rounds to the largest double, as no JSON.
 serde_json = { workspace = true, features = ["raw_value", "float_roundtrip"] }
 toml = { version = "1.1", optional = true, default-features = false, features = ["std", "parse", "serde"] }

@@ -69,6 +69,13 @@
 //!         Kind::StateClear => "state.clear",
 //!         Kind::StateAppend => "state.append",
 //!         Kind::ConversationSet => "conversation.set",
+//!         Kind::StateFiltered => "state.filtered",
+//!         Kind::StateChange => "state.change",
+//!         Kind::StateRemove => "state.remove",
+//!         Kind::ReplyEnded => "reply.ended",
+//!         Kind::ReplayFed => "replay.fed",
+//!         Kind::ReplayChanged => "replay.changed",
+//!         Kind::ToolFiles => "tool.files",
 //!     }
 //! }
 //! ```
@@ -161,21 +168,27 @@ mod writer;
 pub mod serving;
 
 pub use canonical::{MonotonicNs, Sequence};
+pub use event::REPLY_TEXT_BOUND;
 pub use event::{
-    ADMIN_ACT_BOUND, BehaviourSide, BoundHit, Branch, CLEARED_TABLES, Candidate, Cause,
-    ClassifyAsk, ClassifyScored, ContextAdapter, ConversationSet, Elections, ElisionSpan, Envelope,
-    Event, FailedCause, Finish, FlushCounts, GrantSurface, HeldBy, InvalidUtf8, Kind,
-    LOOP_ASK_LINE_BOUND, LaidLoopIdentity, Line, Lineage, LoopAsk, LoopIdentity, Match, MatchEnd,
-    MemberRelease, ModelContext, ModelField, ModelOutput, Origin, Pair, Payload, RecallAccount,
-    RecallAsk, RecallVerb, RecalledIdentity, RefusedCause, Release, ReleaseOutcome, Reply, Reset,
-    RiskyHit, RowRef, RunRef, RunnerIdentity, STATE_WRITE_VALUE_BOUND, SavePointTaken,
-    SchemaIdentity, ScoreRatio, SessionRef, Side, SourceRef, StateAppend, StateClear, StateWrite,
-    StopReason, StoreIdentity, Subsystem, TaskScore, Translation, TurnClose, TurnContext, TurnPath,
-    TurnRef, TurnSource, TurnStarted, UnloadClose, Written, raw_payload,
+    ADMIN_ACT_BOUND, BehaviourSide, BoundHit, Branch, CLEARED_QUERIES, CLEARED_TABLES, Candidate,
+    Cause, ClassifyAsk, ClassifyScored, ContextAdapter, ConversationSet, Elections, ElisionSpan,
+    Envelope, Event, Exchange, FailedCause, Finish, FlushCounts, GrantSurface, HeldBy, InvalidUtf8,
+    Kind, LOOP_ASK_LINE_BOUND, LaidLoopIdentity, LandedChanges, Line, Lineage, LoopAsk,
+    LoopIdentity, Match, MatchEnd, MemberRelease, ModelContext, ModelField, ModelOutput, Opener,
+    Origin, Pair, Payload, QueryIdentity, RecallAccount, RecallAsk, RecallVerb, RecalledIdentity,
+    RefusedCause, Release, ReleaseOutcome, ReplayChanged, ReplayFed, Reply, ReplyEnd, ReplyEnded,
+    Reset, RiskyHit, RowRef, RowWrite, RuleGap, RuleOutcome, RuleRefusal, RuleResult, RunRef,
+    STATE_WRITE_VALUE_BOUND, SavePointTaken, SchemaIdentity, ScoreRatio, SessionRef,
+    ShellConIdentity, Side, SourceRef, StateAppend, StateClear, StateFiltered, StateWrite,
+    StopReason, StoreIdentity, Subsystem, TaskScore, Translation, TurnClose, TurnClosed,
+    TurnContext, TurnPath, TurnRef, TurnSource, TurnStarted, UnloadClose, Written, raw_payload,
 };
 pub use failure::{Failure, FieldName, SubmitRefusal, WriteError};
 pub use structure::{Record, WorkingStructure};
-pub use tee::{ElectedKind, Election, LaidSchema, OPENER_SEND_TIMEOUT, Tee, distill, opener};
+pub use tee::{
+    CARRY_FRAME_BOUND, CARRY_NAMES_BOUND, CARRYING_ELECTED_BOUND, CARRYING_FRAME_BOUND, Changes,
+    ElectedKind, Election, LaidSchema, OPENER_SEND_TIMEOUT, Tee, distill, opener,
+};
 pub use writer::{
     Boundary, Drained, HIGH_WATER_MARK, Pressure, QUEUE_DEPTH, Recorder, TurnlessWrites,
     UNLOAD_RESERVE, payload_pairing_licensed,

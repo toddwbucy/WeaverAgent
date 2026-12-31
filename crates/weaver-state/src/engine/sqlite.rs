@@ -13,11 +13,13 @@ use rusqlite::Connection;
 
 use crate::store::{
     CustodyFault, Distillate, Election, HeldWrite, ImageFacts, ORIGINS, ProvenAppend, ProvenQuery,
-    RecalledEvent, RunShape, SchemaRefusal, Store, origin_rank,
+    ProvenRule, ProvenWrite, RecalledEvent, RowIdentity, RowQueries, RowRefused, RunShape,
+    SchemaRefusal, Store, origin_rank,
 };
 
 mod laid;
 use crate::typed::{MeasurementRow, MessageRow, PartRow, SeriesRow, Typed, served, split};
+use laid::writes::Change;
 
 /// The embedded engine: one sqlite database in memory, per
 /// `weaver-state-Spec` section 3, the store the 2026-08-18 ruling elected and
@@ -31,11 +33,37 @@ pub struct Sqlite {
     /// The laid schema's named queries as proved at open, held for the
     /// `query` ask.
     proven: Vec<ProvenQuery>,
+    /// The laid schema where it declares `queries`, which the rows of that
+    /// table are proved against.
+    queried: Option<weaver_types::SchemaFile>,
+    /// **The queries held as rows**, each with the sha256 of its text, or the
+    /// row that does not prove, which leaves none to ask
+    /// (`weaver-state-Spec` section 3). Proved again wherever the rows change.
+    rows_proven: Result<Vec<(ProvenQuery, String)>, RowRefused>,
     /// The laid schema's named appends as proved at open, which a
     /// `state.append` runs (`weaver-state-Spec` section 4).
     appends: Vec<ProvenAppend>,
-    /// **Each table taking appends' least trusted origin since the member
-    /// opened**, its place in [`ORIGINS`]: read at open from the rows the
+    /// The laid schema's prepared writes as proved at open
+    /// (`weaver-state-Spec` section 3).
+    writes: Vec<ProvenWrite>,
+    /// **Each numbered table's highest removed number** (`weaver-state-Spec`
+    /// section 4), read from the `state.remove` records at open and raised as
+    /// one lands, so no number is given twice.
+    removed_through: std::collections::BTreeMap<String, i64>,
+    /// **The newest event a save point brought**, by its `id`, 0 where none
+    /// did: a turnless write of a declared table up to it is an earlier
+    /// install's, which `read` never answers (`weaver-state-Spec` section 4).
+    restored_through: i64,
+    /// The laid schema's trace filter rules as proved at open, run on every
+    /// line in the file's order (`weaver-state-Spec` section 4).
+    rules: Vec<ProvenRule>,
+    /// **The rules' tables' copied values together**, in bytes of their
+    /// spellings (`weaver-state-Spec` section 3): read at open from the rows
+    /// the restore stood, raised by each row that lands, and held against
+    /// `RULE_TABLES_BOUND`.
+    rule_tables: u64,
+    /// **Each table taking appends or rules' least trusted origin since the
+    /// member opened**, its place in [`ORIGINS`]: read at open from the rows the
     /// restore stood, lowered as a row lands and never raised. A table that
     /// has held no row is absent (`weaver-state-Spec` section 4).
     marks: std::collections::BTreeMap<String, usize>,
@@ -91,7 +119,14 @@ impl Sqlite {
             connection,
             declared: std::collections::BTreeMap::new(),
             proven: Vec::new(),
+            queried: None,
+            rows_proven: Ok(Vec::new()),
             appends: Vec::new(),
+            writes: Vec::new(),
+            removed_through: std::collections::BTreeMap::new(),
+            restored_through: 0,
+            rules: Vec::new(),
+            rule_tables: 0,
             marks: std::collections::BTreeMap::new(),
             readable: laid::Readable::default(),
             search: Vec::new(),
@@ -132,12 +167,43 @@ impl Sqlite {
         &self.appends
     }
 
-    /// The proven append a `state.append` names by its `append` pair, read as
-    /// a JSON string.
-    fn named_append(&self, distillate: &Distillate) -> Option<&ProvenAppend> {
-        let (_, name) = distillate.pairs.iter().find(|(key, _)| key == "append")?;
-        let name: String = serde_json::from_str(name).ok()?;
-        self.appends.iter().find(|append| append.name == name)
+    /// The prepared writes the laid schema declared, as proved at open.
+    pub fn writes(&self) -> &[ProvenWrite] {
+        &self.writes
+    }
+
+    /// The trace filter rules the laid schema declared, as proved at open.
+    pub fn rules(&self) -> &[ProvenRule] {
+        &self.rules
+    }
+
+    /// The append or the prepared write of the laid schema under `name`: no
+    /// name stands for both, which the parse holds.
+    fn named_change(&self, name: &str) -> Option<Change<'_>> {
+        let append = self.appends.iter().find(|append| append.name == name);
+        append.map(Change::Append).or_else(|| {
+            let write = self.writes.iter().find(|write| write.name == name);
+            write.map(Change::Write)
+        })
+    }
+
+    /// **The change a record names**, by its `append` or its `write` pair read
+    /// as a JSON string, where that does what the record's kind says.
+    fn recorded_change(&self, distillate: &Distillate) -> Option<Change<'_>> {
+        let (does, member) = change_kind(&distillate.kind)?;
+        let name: String = serde_json::from_str(pair(distillate, member)?).ok()?;
+        self.named_change(&name)
+            .filter(|change| change.does() == does)
+    }
+
+    /// Each table whose rows' numbers the store assigns and a write may
+    /// remove, with its key's column.
+    fn numbered(&self) -> std::collections::BTreeMap<String, String> {
+        self.writes
+            .iter()
+            .filter(|write| write.does == weaver_types::WriteAction::Remove)
+            .filter_map(|write| Some((write.table.clone(), write.numbered.clone()?)))
+            .collect()
     }
 
     /// **The tables a `state.clear` must name**, in the nine's order: those of
@@ -150,9 +216,48 @@ impl Sqlite {
             .collect()
     }
 
-    /// Read every table taking appends' least trusted origin from its rows.
+    /// **Prove the rows of `queries` as the store holds them now**, on a
+    /// scratch store of their own. A refusal is held and changes nothing else:
+    /// the harness refuses the load that would serve over it, and no save
+    /// point is taken.
+    fn prove_rows(&mut self) {
+        let Some(schema) = &self.queried else {
+            return;
+        };
+        self.rows_proven = match Sqlite::stand() {
+            Ok(scratch) => laid::prove_rows(&self.connection, &scratch.connection, schema),
+            Err(e) => Err(RowRefused {
+                name: weaver_types::QUERIES_TABLE.into(),
+                fault: format!("the proof's scratch store does not stand: {e:?}"),
+            }),
+        };
+        if let Err(row) = &self.rows_proven {
+            eprintln!(
+                "{}",
+                serde_json::json!({"state_fault": format!(
+                    "a row of queries does not prove: {}: {}", row.name, row.fault
+                )})
+            );
+        }
+    }
+
+    /// **A query by its name, the schema's or a row's**: no name stands in
+    /// both places, which the rows' proof holds.
+    fn named_query(&self, name: &str) -> Option<&ProvenQuery> {
+        let rows = self.rows_proven.iter().flatten().map(|(query, _)| query);
+        self.proven
+            .iter()
+            .chain(rows)
+            .find(|each| each.name == name)
+    }
+
+    /// Read the least trusted origin of every table a running agent's rows land
+    /// in, from its rows.
     fn read_marks(&self) -> Result<std::collections::BTreeMap<String, usize>, rusqlite::Error> {
-        let tables = self.appends.iter().map(|a| a.table.clone()).collect();
+        let appended = self.appends.iter().map(|a| a.table.clone());
+        let ruled = self.rules.iter().map(|r| r.table.clone());
+        let written = self.writes.iter().map(|w| w.table.clone());
+        let tables = appended.chain(ruled).chain(written).collect();
         laid::read_marks(&self.connection, &tables)
     }
 }
@@ -166,13 +271,25 @@ fn pair<'a>(distillate: &'a Distillate, key: &str) -> Option<&'a str> {
         .map(|(_, value)| value.as_str())
 }
 
+/// **What a record of a row's change does, and the member that names it**, by
+/// the record's kind.
+fn change_kind(kind: &str) -> Option<(weaver_types::WriteAction, &'static str)> {
+    use weaver_types::WriteAction;
+    match kind {
+        "state.append" => Some((WriteAction::Add, "append")),
+        "state.change" => Some((WriteAction::Change, "write")),
+        "state.remove" => Some((WriteAction::Remove, "write")),
+        _ => None,
+    }
+}
+
 impl Store for Sqlite {
     /// **Stand the laid schema**, per `weaver-state-Spec` section 3: prove
-    /// every named query on a scratch connection first, then stand each
-    /// declared table on the live one in one transaction, so a schema that
-    /// does not stand whole stands nothing. A scratch store that does not
-    /// stand, or a transaction that does not open or commit, is the store's
-    /// fault and never the schema's.
+    /// every named query, append and rule on a scratch connection first, then
+    /// stand each declared table on the live one in one transaction, so a
+    /// schema that does not stand whole stands nothing. A scratch store that
+    /// does not stand, or a transaction that does not open or commit, is the
+    /// store's fault and never the schema's.
     fn stand_schema(&mut self, schema: &weaver_types::SchemaFile) -> Result<(), SchemaRefusal> {
         let scratch = Sqlite::stand().map_err(|e| SchemaRefusal::Store {
             fault: format!("the proof's scratch store does not stand: {e:?}"),
@@ -180,6 +297,8 @@ impl Store for Sqlite {
         laid::nine_tables(schema)?;
         let proven = laid::prove_queries(&scratch.connection, schema)?;
         let appends = laid::prove_appends(&scratch.connection, schema)?;
+        let writes = laid::prove_writes(&scratch.connection, schema)?;
+        let rules = laid::rules::prove_rules(&scratch.connection, schema)?;
         let transaction = self
             .connection
             .transaction()
@@ -197,8 +316,15 @@ impl Store for Sqlite {
             .collect();
         self.proven = proven;
         self.appends = appends;
+        self.writes = writes;
+        self.rules = rules;
         self.readable = laid::Readable::of(schema);
         self.search = laid::search::names(schema);
+        self.queried = self
+            .declared
+            .contains_key(weaver_types::QUERIES_TABLE)
+            .then(|| schema.clone());
+        self.prove_rows();
         Ok(())
     }
 
@@ -212,8 +338,13 @@ impl Store for Sqlite {
     /// Land one distillate, whole or not at all, per the Spec: the event
     /// row and its field rows in one transaction that rolls back entire on
     /// any failure, because a distillate held in part would be an
-    /// attributable envelope over missing pairs.
-    fn land(&mut self, distillate: &Distillate) -> Result<(), CustodyFault> {
+    /// attributable envelope over missing pairs. **The laid rules run last in
+    /// the same transaction**, each row in a save point of its own, so a rule's
+    /// row lands with its event and a refused one costs itself alone.
+    fn land(
+        &mut self,
+        distillate: &Distillate,
+    ) -> Result<Vec<crate::filter::RuleLanding>, CustodyFault> {
         let rows_table = self
             .rows_table(distillate)
             .map(|(table, number)| (table.clone(), number));
@@ -235,28 +366,32 @@ impl Store for Sqlite {
         } else {
             None
         };
-        // **A `state.append` runs its named append** in the same transaction
-        // as its event row (`weaver-state-Spec` section 4): one the laid
-        // schema declares, naming its own table, or nothing of it lands.
-        let append = if distillate.kind == "state.append" {
-            let Some(append) = self.named_append(distillate).cloned() else {
-                return Err(CustodyFault::LandingRefused(
-                    "a state.append naming no append of the laid schema".into(),
-                ));
+        // **A record of a row's change runs its append or its write** in the
+        // same transaction as its event row (`weaver-state-Spec` section 4):
+        // one the laid schema declares, that does what the record's kind says
+        // and names its own table, or nothing of it lands.
+        let changed = if change_kind(&distillate.kind).is_some() {
+            let Some(change) = self.recorded_change(distillate) else {
+                return Err(CustodyFault::LandingRefused(format!(
+                    "a {} naming no such change of the laid schema",
+                    distillate.kind
+                )));
             };
             let table: Option<String> =
                 pair(distillate, "table").and_then(|table| serde_json::from_str(table).ok());
-            if table.as_deref() != Some(append.table.as_str()) {
+            let declared = self.declared.get(change.table());
+            let Some(declared) = declared.filter(|d| table.as_ref() == Some(&d.name)) else {
                 return Err(CustodyFault::LandingRefused(format!(
-                    "a state.append of {} naming another table than {}",
-                    append.name, append.table
+                    "a {} naming another table than {}",
+                    distillate.kind,
+                    change.table()
                 )));
-            }
-            Some(append)
+            };
+            Some((change.owned(), declared.clone()))
         } else {
             None
         };
-        let transaction = self.connection.transaction().map_err(landing_fault)?;
+        let mut transaction = self.connection.transaction().map_err(landing_fault)?;
         // The two inserts ride cached statements: one prepare per schema
         // for the store's life rather than one per event, with the
         // transaction boundary unchanged.
@@ -300,6 +435,7 @@ impl Store for Sqlite {
         // `state.write` whose key names a declared table. A loop's write
         // carries its turn and never lands in one.
         let mut laid_marks = None;
+        let mut rule_tables = self.rule_tables;
         if let Some((table, number)) = rows_table.as_ref() {
             let value = distillate
                 .pairs
@@ -313,10 +449,18 @@ impl Store for Sqlite {
                     laid::RowsFault::Engine(e) => landing_fault(e),
                 },
             )?;
-            // **An install's rows lower the mark of a table taking appends**
-            // as an append's row does (`weaver-state-Spec` section 4), read
-            // inside the transaction, so a read that fails lands nothing.
-            if self.appends.iter().any(|append| append.table == table.name) {
+            // **An install's rows lower the mark of a table taking appends or
+            // rules** as an append's row does (`weaver-state-Spec` section 4),
+            // read inside the transaction, so a read that fails lands nothing.
+            // Admin installs no row of a rule's table; one that reached here
+            // counts in the rules' tables' sum as any row does.
+            let ruled = self.rules.iter().any(|rule| rule.table == table.name);
+            if ruled {
+                rule_tables = laid::rules::tables_size(&transaction, &self.declared, &self.rules)
+                    .map_err(landing_fault)?;
+            }
+            let written = self.writes.iter().any(|write| write.table == table.name);
+            if ruled || written || self.appends.iter().any(|append| append.table == table.name) {
                 let tables = std::collections::BTreeSet::from([table.name.clone()]);
                 laid_marks = Some(laid::read_marks(&transaction, &tables).map_err(landing_fault)?);
             }
@@ -326,21 +470,47 @@ impl Store for Sqlite {
                 .execute(&format!("DELETE FROM \"{table}\""), [])
                 .map_err(landing_fault)?;
         }
-        let mut appended_origin = None;
-        if let Some(append) = &append {
-            let values = pair(distillate, "values").unwrap_or("null");
-            appended_origin =
-                laid::land_append(&transaction, append, values).map_err(|fault| match fault {
-                    laid::RowsFault::Shape(why) => CustodyFault::LandingRefused(why),
-                    laid::RowsFault::Engine(e) => landing_fault(e),
-                })?;
+        let mut landed_origin = None;
+        if let Some((change, table)) = &changed {
+            landed_origin = laid::writes::land_write(
+                &transaction,
+                table,
+                change.borrowed(),
+                pair(distillate, "values").unwrap_or("null"),
+                pair(distillate, "before"),
+                self.removed_through.get(&table.name).copied(),
+            )
+            .map_err(|fault| match fault {
+                laid::RowsFault::Shape(why) => CustodyFault::LandingRefused(why),
+                laid::RowsFault::Engine(e) => landing_fault(e),
+            })?;
         }
+        let landings =
+            laid::rules::run_rules(&mut transaction, &self.rules, distillate, &mut rule_tables)
+                .map_err(landing_fault)?;
         transaction.commit().map_err(landing_fault)?;
+        self.rule_tables = rule_tables;
         // **The mark is lowered as a row lands**, never raised.
         let mut lowered: Vec<(String, usize)> = laid_marks.into_iter().flatten().collect();
-        if let Some(append) = &append {
-            let rank = origin_rank(appended_origin.as_deref().unwrap_or(""));
-            lowered.push((append.table.clone(), rank));
+        for landing in landings.iter().filter(|landing| landing.result.is_ok()) {
+            if let Some(rule) = self.rules.iter().find(|rule| rule.name == landing.rule) {
+                lowered.push((rule.table.clone(), origin_rank(laid::rules::FILTER_ORIGIN)));
+            }
+        }
+        if let Some((change, table)) = &changed {
+            let does = change.borrowed().does();
+            if does == weaver_types::WriteAction::Remove {
+                // **A removed row's number is not given again.**
+                let removed = self.numbered().get(&table.name).and_then(|key| {
+                    laid::writes::number_of(key, pair(distillate, "before").unwrap_or("null"))
+                });
+                if let Some(number) = removed {
+                    laid::writes::raise(&mut self.removed_through, table.name.clone(), number);
+                }
+            } else {
+                let rank = origin_rank(landed_origin.as_deref().unwrap_or(""));
+                lowered.push((table.name.clone(), rank));
+            }
         }
         for (table, rank) in lowered {
             self.marks
@@ -348,11 +518,32 @@ impl Store for Sqlite {
                 .and_modify(|held| *held = (*held).min(rank))
                 .or_insert(rank);
         }
-        Ok(())
+        // **Rows of `queries` that landed or left are proved again.**
+        let queries = weaver_types::QUERIES_TABLE;
+        if rows_table.is_some_and(|(table, _)| table.name == queries)
+            || clear.iter().flatten().any(|table| table == queries)
+        {
+            self.prove_rows();
+        }
+        Ok(landings)
     }
 
     fn append_named(&self, distillate: &Distillate) -> Option<bool> {
-        (distillate.kind == "state.append").then(|| self.named_append(distillate).is_some())
+        change_kind(&distillate.kind).map(|_| self.recorded_change(distillate).is_some())
+    }
+
+    fn prepare(
+        &self,
+        name: &str,
+        values: &[(String, weaver_types::write_grammar::Strict)],
+    ) -> Result<crate::store::PrepareAnswer, CustodyFault> {
+        let change = self.named_change(name);
+        let Some((change, table)) = change.and_then(|c| Some((c, self.declared.get(c.table())?)))
+        else {
+            return Ok(crate::store::PrepareAnswer::Refused("unknown-write"));
+        };
+        laid::writes::prepare(&self.connection, table, change, values)
+            .map_err(|e| CustodyFault::StoreUnavailable(e.to_string()))
     }
 
     fn tables(&self) -> Result<Option<String>, CustodyFault> {
@@ -360,8 +551,24 @@ impl Store for Sqlite {
             .map_err(|e| CustodyFault::StoreUnavailable(e.to_string()))
     }
 
+    fn row_queries(&self) -> RowQueries {
+        match (&self.queried, &self.rows_proven) {
+            (None, _) => RowQueries::Undeclared,
+            (_, Ok(rows)) => RowQueries::Proved(
+                rows.iter()
+                    .map(|(query, sha256)| RowIdentity {
+                        name: query.name.clone(),
+                        sha256: sha256.clone(),
+                        frame_sha256: query.frame.as_deref().map(laid::sha256_hex),
+                    })
+                    .collect(),
+            ),
+            (_, Err(row)) => RowQueries::Refused(row.clone()),
+        }
+    }
+
     fn mark(&self, query: &str) -> Option<&'static str> {
-        let query = self.proven.iter().find(|each| each.name == query)?;
+        let query = self.named_query(query)?;
         // **A query that reads `part` is marked `external`** whatever else it
         // reads, since a `part` row holds a message's text, the world's
         // included, and the store keeps no origin on it (section 4).
@@ -382,7 +589,7 @@ impl Store for Sqlite {
         params: &[(String, weaver_types::write_grammar::Strict)],
         deadline: std::time::Instant,
     ) -> Result<crate::store::QueryAnswer, CustodyFault> {
-        let Some(query) = self.proven.iter().find(|each| each.name == name) else {
+        let Some(query) = self.named_query(name) else {
             return Ok(crate::store::QueryAnswer::Refused("unknown-query"));
         };
         laid::run_query(&self.connection, &self.readable, query, params, deadline)
@@ -440,7 +647,7 @@ impl Store for Sqlite {
         Ok(())
     }
 
-    /// The replay query, per `weaver-harness-state-contract` section 2: every
+    /// The replay query, per `weaver-coordinator-state-contract` section 2: every
     /// held event of the declared session, whole, in landing order. No kind
     /// filter and no bound, which is what separates it from `recall` - a
     /// replay reads the rendered contributions and the recorded measurements
@@ -537,7 +744,9 @@ impl Store for Sqlite {
     /// pairs, ordered by the
     /// `id` column, bounded where asked to the distinct session, run, and
     /// turn triples of the most recent turns by id, the rows outside them
-    /// left unread. The bound keys the whole turn identity because a turn
+    /// left unread. A turn counts only where it holds a row of the kinds
+    /// answered, so an open turn with no message yet takes no place of the
+    /// bound. The bound keys the whole turn identity because a turn
     /// label recurs across runs, and a label alone would recall an older
     /// run's turn beside its namesake.
     fn recall(
@@ -556,6 +765,9 @@ impl Store for Sqlite {
                              SELECT session, run, turn, MAX(id) AS last FROM event
                              WHERE turn IS NOT NULL AND session = ?1
                              GROUP BY session, run, turn
+                             HAVING SUM(kind IN ('message.system', 'message.user',
+                                                 'message.assistant', 'message.tool_result',
+                                                 'message.restored')) > 0
                          ) ORDER BY last DESC LIMIT ?2",
                     )
                     .map_err(fault)?;
@@ -638,12 +850,20 @@ impl Store for Sqlite {
     /// answer uses. A row without its `value` pair, which a preload door's
     /// election can land, is not a write this store holds. The row's `run`,
     /// `sequence` and `id` come back beside the value, `written` naming the
-    /// write chosen.
+    /// write chosen. **A declared table's rows are read by a named query and
+    /// not here**: a turnless write whose key is a declared table's name, or a
+    /// part's, is an install's, and one a save point brought
+    /// ([`Sqlite::restored_through`]) is passed over. The run that lands it
+    /// reads it back, which is how an install proves each write.
     fn read(&self, session: &str, key: &str) -> Result<Option<HeldWrite>, CustodyFault> {
         use rusqlite::OptionalExtension;
         let fault = |e: rusqlite::Error| CustodyFault::StoreUnavailable(e.to_string());
         let spelled = serde_json::to_string(key)
             .map_err(|e| CustodyFault::StoreUnavailable(e.to_string()))?;
+        let installed = match weaver_types::table_part(key, |n| self.declared.contains_key(n)) {
+            weaver_types::TablePart::Part { .. } => self.restored_through,
+            weaver_types::TablePart::None | weaver_types::TablePart::Malformed { .. } => 0,
+        };
         let newest: Option<(i64, String, i64)> = self
             .connection
             .prepare_cached(
@@ -653,10 +873,11 @@ impl Store for Sqlite {
                  JOIN field AS valued ON valued.event_id = event.id
                   AND valued.key = 'value'
                  WHERE event.session = ?1 AND event.kind = 'state.write'
+                  AND NOT (event.turn IS NULL AND event.id <= ?3)
                  ORDER BY event.id DESC LIMIT 1",
             )
             .map_err(fault)?
-            .query_row(rusqlite::params![session, spelled], |row| {
+            .query_row(rusqlite::params![session, spelled, installed], |row| {
                 Ok((row.get(0)?, row.get(1)?, row.get(2)?))
             })
             .optional()
@@ -694,7 +915,11 @@ impl Store for Sqlite {
     /// first use, so the scratch copy must pass the engine's own check and
     /// hold the event table, and then its catalog and its last landing are
     /// read exactly as the live store's are, so the facts a stamp claims
-    /// can be held against the bytes before anything is adopted.
+    /// can be held against the bytes before anything is adopted. **What the
+    /// scratch copy would not show is judged first**: an image in another
+    /// encoding reads there and in no live store ([`super::names_utf8`]).
+    /// **The check is the engine's `integrity_check`**, which looks each row up
+    /// in every index of its table, where `quick_check` counts entries alone.
     fn judge_image(&self, image: &[u8], session: &str) -> Result<ImageFacts, CustodyFault> {
         // Test-only hook kept here (#118): counts judgments for the restore test.
         #[cfg(test)]
@@ -705,11 +930,18 @@ impl Store for Sqlite {
         probe
             .deserialize_read_exact(rusqlite::MAIN_DB, image, image.len(), true)
             .map_err(|e| fault("deserialize", e))?;
+        if !super::names_utf8(image) {
+            return Err(CustodyFault::SavePoint(
+                "the image's header does not name UTF-8".into(),
+            ));
+        }
         let verdict: String = probe
-            .query_row("PRAGMA quick_check", [], |row| row.get(0))
-            .map_err(|e| fault("quick_check", e))?;
+            .query_row("PRAGMA integrity_check", [], |row| row.get(0))
+            .map_err(|e| fault("integrity_check", e))?;
         if verdict != "ok" {
-            return Err(CustodyFault::SavePoint(format!("quick_check: {verdict}")));
+            return Err(CustodyFault::SavePoint(format!(
+                "integrity_check: {verdict}"
+            )));
         }
         probe
             .prepare("SELECT id FROM event LIMIT 0")
@@ -777,10 +1009,26 @@ impl Store for Sqlite {
             .map_err(|e| fault("swap", e))?;
         lift_size_limit(&self.connection)?;
         self.connection.flush_prepared_statement_cache();
+        self.restored_through = self
+            .connection
+            .query_row("SELECT coalesce(max(id), 0) FROM event", [], |row| {
+                row.get(0)
+            })
+            .map_err(|e| fault("the newest event", e))?;
         // **The mark is read again from the rows the restore stood.**
         self.marks = self
             .read_marks()
-            .map_err(|e| fault("the appended tables' origins", e))?;
+            .map_err(|e| fault("the appended and rules' tables' origins", e))?;
+        // **So are the numbers removed rows held** (section 4).
+        self.removed_through = laid::writes::read_removed(&self.connection, &self.numbered())
+            .map_err(|e| fault("the removed rows' numbers", e))?;
+        // **So is the rules' tables' sum** (`weaver-state-Spec` section 3).
+        self.rule_tables = laid::rules::tables_size(&self.connection, &self.declared, &self.rules)
+            .map_err(|e| fault("the rules' tables' sum", e))?;
+        // **The restored rows of `queries` are proved here, each load.** One
+        // that does not prove refuses no adoption: a run that replaces the
+        // rows must be able to stand over them (`weaver-state-Spec` section 3).
+        self.prove_rows();
         Ok(())
     }
 

@@ -39,6 +39,7 @@ macro_rules! diag {
 
 mod acts;
 mod agent_cgroup;
+mod card_cache;
 mod channel;
 mod conclusion;
 mod containment;
@@ -53,10 +54,12 @@ mod name_rule;
 mod prompt_seed;
 mod prompts;
 mod random;
+mod ready;
+mod replay;
 mod restore_input;
-mod runner;
 mod save_points;
 mod scope;
+mod shell_con;
 // Dormant root lifecycle composition; selected only with the qualified worker.
 mod schema_lay;
 #[allow(dead_code)]
@@ -113,11 +116,11 @@ struct ServiceConfig {
     /// **The shell's static busybox**, per section 9 (#29): required where
     /// the declaration elects `sh`, judged at the inventory (section 4).
     shell_binary: Option<PathBuf>,
-    /// **The runner and its pinned interpreter**, per section 9: required
+    /// **shell-con and its pinned interpreter**, per section 9: required
     /// where the declaration elects `run_python` or `write_file`, judged at
     /// the inventory (section 4).
-    runner_binary: Option<PathBuf>,
-    runner_interpreter: Option<PathBuf>,
+    shell_con_binary: Option<PathBuf>,
+    python_interpreter: Option<PathBuf>,
     /// The bound on the enter's answer, per section 2: 900 seconds, or the
     /// root's `load-bound-seconds`.
     load_bound: std::time::Duration,
@@ -127,6 +130,14 @@ struct ServiceConfig {
     /// where `check-model` reads beneath it (section 4), so a file out of
     /// shape refuses that verb and never an unload.
     models_root: Result<Option<String>, String>,
+    /// **The disks the root's `required-at-load` lists**, `None` where no
+    /// such file stands, which only an agent made before the key has.
+    required: Option<ready::Disks>,
+    /// The driver's folder, `/proc/driver/nvidia` unless the root's
+    /// `driver-folder` names another.
+    driver_folder: PathBuf,
+    /// The devices on the machine's bus, always [`ready::BUS`] outside a test.
+    bus: PathBuf,
     /// **The agent's territory**, root-owned, canonical as judged, per
     /// section 9 on the operator's ruling of 2026-10-07 on #1: it holds
     /// `agent.toml`, the prompt draft, `admin.log`, `worker.log`,
@@ -220,9 +231,9 @@ impl ServiceConfig {
         self.territory.join("worker.log")
     }
 
-    /// The runner's standard error, per section 8, beside `worker.log`.
-    fn runner_log(&self) -> PathBuf {
-        self.territory.join("runner.log")
+    /// shell-con's standard error, per section 8, beside `worker.log`.
+    fn shell_con_log(&self) -> PathBuf {
+        self.territory.join("shell-con.log")
     }
 
     /// **The owner of what this crate writes in the territory**: this
@@ -260,6 +271,9 @@ fn main() {
 struct Said {
     answer: LifecycleAnswer,
     after: Vec<u8>,
+    /// Members the answer's object gains beside the floor's, each rendered:
+    /// what `show` says of the agent's files.
+    shown: Vec<(&'static str, String)>,
 }
 
 impl From<LifecycleAnswer> for Said {
@@ -267,6 +281,7 @@ impl From<LifecycleAnswer> for Said {
         Said {
             answer,
             after: Vec::new(),
+            shown: Vec::new(),
         }
     }
 }
@@ -276,7 +291,7 @@ impl From<LifecycleAnswer> for Said {
 /// never takes a cut answer for a whole one.
 fn finish_said(outcome: Result<Said, LifecycleRefusal>) -> ! {
     match outcome {
-        Ok(Said { answer, after }) if !after.is_empty() => {
+        Ok(Said { answer, after, .. }) if !after.is_empty() => {
             match write_said(&mut std::io::stdout().lock(), &answer, &after) {
                 Ok(()) => std::process::exit(0),
                 Err(e) => {
@@ -284,6 +299,10 @@ fn finish_said(outcome: Result<Said, LifecycleRefusal>) -> ! {
                     std::process::exit(surface::EXIT_REFUSED);
                 }
             }
+        }
+        Ok(Said { answer, shown, .. }) if !shown.is_empty() => {
+            say(&render_shown(&answer, &shown));
+            std::process::exit(0);
         }
         Ok(Said { answer, .. }) => finish_command(Ok(answer)),
         Err(refusal) => finish_command(Err(refusal)),
@@ -300,6 +319,18 @@ fn write_said(
     writeln!(out, "{}", surface::render_answer(answer))?;
     out.write_all(after)?;
     out.flush()
+}
+
+/// The answer's object with `shown`'s members after its own.
+fn render_shown(answer: &LifecycleAnswer, shown: &[(&'static str, String)]) -> String {
+    let mut line = surface::render_answer(answer);
+    let end = line.pop();
+    debug_assert_eq!(end, Some('}'), "the floor renders one object");
+    for (name, value) in shown {
+        line.push_str(&format!(",\"{name}\":{value}"));
+    }
+    line.push('}');
+    line
 }
 
 fn finish_command(outcome: Result<LifecycleAnswer, LifecycleRefusal>) -> ! {
@@ -392,29 +423,44 @@ fn run_arguments(arguments: Vec<String>, foundation: bool) -> Result<Said, Lifec
     // **A refusal before the agent's root is admitted has no admin.log to
     // reach**, per Spec section 8: it goes to standard error alone.
     let forced = matches!(request, surface::Request::ForceUnload(_));
-    let config = load_service_config(request.agent(), forced).inspect_err(|refusal| {
-        diag!(
-            "weaver-admin: refused before admission: {}",
-            surface::render_refusal(refusal)
-        );
-    })?;
+    let config = load_service_config(request.agent(), forced, asks_state_disk(&request))
+        .inspect_err(|refusal| {
+            diag!(
+                "weaver-admin: refused before admission: {}",
+                surface::render_refusal(refusal)
+            );
+        })?;
     use std::os::fd::AsFd as _;
     let standard_input = std::io::stdin();
-    dispatch_said(
-        &config,
+    let input = input_of(standard_input.as_fd(), &request);
+    dispatch_said(&config, request, serving_plan::update, input, &start)
+}
+
+/// **Whether a verb waits for the state disk.** Every verb opens the
+/// territory, which lies on it. `show` and `unload`, and the force, stay as
+/// they are, so a run can still be seen and ended.
+fn asks_state_disk(request: &surface::Request) -> bool {
+    !matches!(
         request,
-        serving_plan::update,
-        input_of(standard_input.as_fd()),
-        &start,
+        surface::Request::Show(_) | surface::Request::Unload(_) | surface::Request::ForceUnload(_)
     )
 }
 
 /// **The verb's input, read straight from `fd`**, standard input's
 /// descriptor in the binary, never through `std::io::stdin()`'s own buffer:
 /// so the install takes at most one byte past its frame from the
-/// descriptor, and waits for it at most 30 seconds (Spec section 4).
-fn input_of(fd: std::os::fd::BorrowedFd<'_>) -> impl std::io::Read + '_ {
-    loop_folder::Input::new(fd, loop_folder::INPUT_BOUND)
+/// descriptor, and waits for it at most 30 seconds (Spec section 4), but for
+/// `replay`'s, which has bounds of its own (section 4.2).
+fn input_of<'a>(
+    fd: std::os::fd::BorrowedFd<'a>,
+    request: &surface::Request,
+) -> loop_folder::Input<'a> {
+    match request {
+        surface::Request::Replay(_) => {
+            loop_folder::Input::standing_still(fd, replay::STILL_BOUND, replay::INPUT_BOUND)
+        }
+        _ => loop_folder::Input::new(fd, loop_folder::INPUT_BOUND),
+    }
 }
 
 #[cfg(test)]
@@ -444,8 +490,8 @@ fn dispatch_with_plan(
 /// **One verb, dispatched and recorded**, with `input` the standard input
 /// the lines that read it read (Spec section 2): `install-loop`,
 /// `read-loop`, `remove-loop`, `gate-adopt`, `install-state`, `seed`,
-/// `install-tables`, `lay-schema`, the held turn's two, `set-conversation`
-/// and `restore`.
+/// `install-tables`, `lay-schema`, the held turn's two, `set-conversation`,
+/// `keep-save-points`, `restore` and `replay`.
 fn dispatch_said(
     config: &ServiceConfig,
     request: surface::Request,
@@ -532,9 +578,17 @@ fn dispatch_said(
             "set-conversation",
             conversations::set(config, input).map(Said::from),
         ),
+        surface::Request::KeepSavePoints(_) => (
+            "keep-save-points",
+            save_points::kept::keep(config, save_points::ROOT, input).map(Said::from),
+        ),
         surface::Request::InstallTables(agent) => (
             "install-tables",
             tables_install::install(config, &agent, input, &mut entries_laid).map(Said::from),
+        ),
+        surface::Request::Replay(agent) => (
+            "replay",
+            replay::run(config, &agent, input, &mut laid).map(Said::from),
         ),
         surface::Request::LaySchema(_) => (
             "lay-schema",
@@ -557,6 +611,7 @@ fn dispatch_said(
         surface::Request::Restore(agent) => {
             ("restore", restore(config, &agent, input).map(Said::from))
         }
+        surface::Request::Show(_) => ("show", show_said(config)),
         other => {
             let (verb, outcome) = dispatch_answer(config, other, plan);
             (verb, outcome.map(Said::from))
@@ -650,14 +705,51 @@ fn record_final(
 
 /// **The answer as admin.log records it**: the answer's own rendering, but
 /// for `SavePoints`, whose lines are counted rather than copied, so a caller
-/// that lists often does not grow the log by up to 64 KiB a call.
+/// that lists often does not grow the log by up to 64 KiB a call, **and
+/// `Validated`'s tool text, named by sha256 and byte count and never copied**
+/// (Spec section 8): the verb is asked often and prints the same text each
+/// time.
 fn logged_answer(answer: &LifecycleAnswer) -> String {
     match answer {
-        LifecycleAnswer::SavePoints { lines, cut } => format!(
+        LifecycleAnswer::SavePoints { lines, cut, .. } => format!(
             "{{\"kind\":\"save_points\",\"listed\":{},\"cut\":{}}}",
             lines.len(),
             cut.unwrap_or(0)
         ),
+        LifecycleAnswer::Validated {
+            tool_text: Some(text),
+        } => format!(
+            "{{\"kind\":\"validated\",\"tool_text_sha256\":\"{}\",\"tool_text_bytes\":{}}}",
+            acts::digest(text.as_bytes()),
+            text.len()
+        ),
+        // **How a replay ended is named and what it found is not copied**: a
+        // divergence holds the text of two tokens, which is the trace's.
+        LifecycleAnswer::State {
+            state,
+            load,
+            plan,
+            constituents,
+            replay: Some(standing),
+            changes,
+        } => {
+            let ended = standing
+                .outcome
+                .as_ref()
+                .and_then(|outcome| serde_json::to_value(outcome).ok())
+                .map(|outcome| outcome["kind"].clone());
+            let mut rendered = serde_json::to_value(LifecycleAnswer::State {
+                state: state.clone(),
+                load: load.clone(),
+                plan: plan.clone(),
+                constituents: constituents.clone(),
+                replay: Some(standing.clone()),
+                changes: changes.clone(),
+            })
+            .expect("the floor's wire types render");
+            rendered["replay"]["outcome"] = ended.unwrap_or_default();
+            rendered.to_string()
+        }
         other => surface::render_answer(other),
     }
 }
@@ -685,6 +777,8 @@ fn dispatch_answer(
         | surface::Request::ReleaseTurn(_)
         | surface::Request::RefuseTurn(_)
         | surface::Request::SetConversation(_)
+        | surface::Request::KeepSavePoints(_)
+        | surface::Request::Replay(_)
         | surface::Request::LaySchema(_)
         | surface::Request::Restore(_)
         | surface::Request::ReadLoop(_)
@@ -973,6 +1067,7 @@ fn read_loop(
             match loop_folder::judge_named(&folder, owner, group, name).map_err(refused)? {
                 None => Ok(Said::from(none())),
                 Some(judged) => Ok(Said {
+                    shown: Vec::new(),
                     answer: LifecycleAnswer::LoopLaid {
                         sha256: judged.election.sha256.clone(),
                         bytes: judged.bytes.len() as u64,
@@ -1007,7 +1102,11 @@ fn read_prompt(config: &ServiceConfig) -> Result<Said, LifecycleRefusal> {
         config.file_owner(),
         save_points::ROOT,
     )?;
-    Ok(Said { answer, after })
+    Ok(Said {
+        answer,
+        after,
+        shown: Vec::new(),
+    })
 }
 
 /// **`list-save-points`**, per Spec section 4: no lock and nothing written,
@@ -1017,6 +1116,7 @@ fn list_save_points(config: &ServiceConfig) -> Result<LifecycleAnswer, Lifecycle
         config.save_points_fd()?,
         config.file_owner(),
         save_points::ROOT,
+        &save_points::kept::read(config.territory_fd()?, config.access_gid)?,
     )
 }
 
@@ -1054,15 +1154,35 @@ fn prepare_run_directory(config: &ServiceConfig, owner: u32) -> Result<PathBuf, 
 
 /// **`validate` is the load's front half**, and it stops at the report: it
 /// touches no seam and starts no process, which is what makes `Validated`
-/// mean an outcome rather than a transition.
+/// mean an outcome rather than a transition. **Its answer carries the text of
+/// the tools the inventory grants** (Spec section 3, the operator's ruling of
+/// 2026-12-25), made by the floor from the very grants a load's enter
+/// carries, for the operator or Weaver Web to seat in the system prompt.
 fn validate(
     config: &ServiceConfig,
     agent: &AgentName,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let _invocation =
         start::take_invocation_lock(&config.run_directory(), verb_table::HolderVerb::Validate)?;
-    take_inventory(config, agent)?;
-    Ok(LifecycleAnswer::Validated)
+    let inventory = take_inventory(config, agent)?;
+    // The disk and no card: `validate` starts no model, and answers on a
+    // machine that has none just now.
+    judge_models_disk(config, "validate")?;
+    Ok(LifecycleAnswer::Validated {
+        tool_text: weaver_types::GrantedTools::of_binding(&inventory.binding).text(),
+    })
+}
+
+/// **The models disk**, asked once the declaration is parsed, of a start and
+/// of `validate`. A root with no `required-at-load` has no mount judged, and
+/// each such verb says so once.
+fn judge_models_disk(config: &ServiceConfig, verb: &'static str) -> Result<(), LifecycleRefusal> {
+    if config.required.is_none() {
+        let said = "no mounts were asked for: the agent was made without the list required-at-load";
+        diag!("weaver-admin: {said}");
+        record(config, verb, said);
+    }
+    ready::judge_models_disk(config.required.as_ref())
 }
 
 /// **The name is authorized before it reaches the filesystem**, and every verb
@@ -1084,7 +1204,7 @@ use name_rule::well_formed;
 
 /// The one inventory, called by both `validate` and `load`, so the two cannot
 /// drift.
-/// Stands the state member for this load, per `weaver-harness-state-contract`
+/// Stands the state member for this load, per `weaver-coordinator-state-contract`
 /// as ruled 2026-08-26 and `weaver-state-Spec` section 2: the custodian's
 /// territory sits on the operator's side of the wall the worker's identity
 /// cannot cross, so the party that opens the record's sink is the party that
@@ -1223,7 +1343,14 @@ fn stand_state_member(
             arm_member_end(raw_member_end)
         });
     }
-    let spawned = member.spawn().is_ok();
+    use weaver_types::domain::{Domain, start_in};
+    let spawned = match start_in(Domain::State, &binary, || member.spawn()) {
+        Ok(_) => true,
+        Err(why) => {
+            diag!("weaver-admin: the state member does not start: {why}");
+            false
+        }
+    };
     // This side's copy of the member's end closes either way: the member
     // holds the armed number, and a spawn that failed leaves no holder, the
     // harness end below then reading as the closed pair it is.
@@ -1305,19 +1432,26 @@ fn prepare_territory(
 /// **The privilege drop at the member's spawn**, run in the pre-exec while
 /// the fork still holds this crate's root: the supplementary set becomes the
 /// member's own group alone, then the gids, then the uids, each of the three
-/// values set so no saved id survives for the member to return to.
+/// values set so no saved id survives for the member to return to. **It sets
+/// `PR_SET_NO_NEW_PRIVS` first**, as the worker's start does, so nothing the
+/// member runs gains a privilege by an exec. Both starts of the member pass
+/// here, the load's and the seeding's.
 ///
 /// **The order is not interchangeable.** `setgroups` and `setresgid` both
 /// need the privilege `setresuid` gives away, so a drop that took the uid
 /// first would fail its group call with `EPERM`, and the member would not
 /// spawn. Issue #675 was that failure in the store probe.
 ///
-/// Async-signal-safe throughout, per the pre-exec contract: three syscalls
+/// Async-signal-safe throughout, per the pre-exec contract: four syscalls
 /// and no allocation. A failure returns the error, which fails the spawn, so
 /// a member this crate could not unprivilege does not run at all.
 ///
 /// conforms: admin-member-spawn-drops-to-its-account
 fn become_member(member: inventory::MemberAccount) -> std::io::Result<()> {
+    // SAFETY: a prctl on the calling thread, async-signal-safe.
+    if unsafe { nix::libc::prctl(nix::libc::PR_SET_NO_NEW_PRIVS, 1, 0, 0, 0) } == -1 {
+        return Err(std::io::Error::last_os_error());
+    }
     // The drop lives in `inventory::drop_to` since issue #675, so the order
     // described above is implemented once.
     inventory::drop_to(member.uid, &member_groups(member))
@@ -1339,7 +1473,7 @@ fn member_groups(member: inventory::MemberAccount) -> [nix::libc::gid_t; 1] {
 /// **The arming, the one deliberate gift**, per `weaver-admin-Spec` section
 /// 6: `dup2` onto the member's fixed number, then an unconditional
 /// close-on-exec clear, because `dup2` onto the same number is a no-op that
-/// leaves the flag standing - the corner `weaver-harness-Spec` section 2.2
+/// leaves the flag standing - the corner `weaver-coordinator-Spec` section 2.2
 /// records - and a cleared flag on the armed number alone is what makes the
 /// inheritance an act at one site while the atomic flag stands everywhere
 /// else. Async-signal-safe throughout, per the pre-exec contract.
@@ -1358,9 +1492,10 @@ fn arm_member_end(raw_member_end: std::os::fd::RawFd) -> std::io::Result<()> {
 }
 
 /// **The member's vector, both directions this crate's alone**, per
-/// `weaver-admin-Spec` section 6 as ruled 2026-08-26: the territory, and the
+/// `weaver-admin-Spec` section 6 as ruled 2026-08-26: the member's room,
+/// `<territory>/state`, which the member calls its territory, and the
 /// preload socket path exactly where the resolved kind is diagnostic, derived
-/// as the territory with a fixed leaf so no invocation input composes it. One
+/// as that room with a fixed leaf so no invocation input composes it. One
 /// value on a serving load and two on a diagnostic one, the first door riding
 /// no argument at all, its end inherited at the fixed number the spawn arms.
 fn member_vector(
@@ -1383,7 +1518,7 @@ fn member_vector(
 }
 
 /// The digests of the organ binaries this crate starts and hands the worker,
-/// keyed by the binary's name, per `weaver-admin-harness-contract` section 3:
+/// keyed by the binary's name, per `weaver-admin-coordinator-contract` section 3:
 /// the worker the unit runs, the state member beside it where it stood, and
 /// the agent's own SPU and the gate the worker forks from the paths section 6
 /// hands it, per Spec section 9. Each is sha256 hex, and the empty string where
@@ -1546,6 +1681,47 @@ fn take_inventory_seeding(
     }
     let inventory = room_inventory(config, agent)?;
     judged_inventory(config, agent, inventory, seeding)
+}
+
+/// **A replay's inventory** (Spec section 4.2, step 3): the declaration read
+/// and judged as every load's is, made the replay's, and the record held to
+/// it. Its shell, its shell-con, its loops, its laid schema and its channels'
+/// conversations are not looked at, since the run uses none.
+///
+/// **One that plays on is a serving load's** and judged whole as that is, but
+/// that its tools are elected by the ask before any grant is made.
+fn replay_inventory(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    replay: &replay::Replay,
+) -> Result<inventory::Inventory, LifecycleRefusal> {
+    #[cfg(test)]
+    let queued = TEST_INVENTORIES.with(|queued| {
+        let mut queued = queued.borrow_mut();
+        (!queued.is_empty()).then(|| queued.remove(0))
+    });
+    #[cfg(not(test))]
+    let queued: Option<inventory::Inventory> = None;
+    let mut inventory = match queued {
+        Some(inventory) => inventory,
+        None => {
+            admissible(config, agent)?;
+            let source = read_declaration(config)?;
+            let mut inventory = take_inventory_from(config, agent, &source)?;
+            replay.judge_binding(&inventory)?;
+            if replay.go_on.is_some() {
+                replay.elect_tools(&mut inventory.config);
+                grant_shell(config, &mut inventory)?;
+                grant_shell_con(config, &mut inventory, shell_con::look_up)?;
+                inventory = judged_inventory(config, agent, inventory, None)?;
+            }
+            inventory
+        }
+    };
+    replay.judge_binding(&inventory)?;
+    replay.judge_declared(&inventory.config)?;
+    replay.bind(&mut inventory);
+    Ok(inventory)
 }
 
 /// **What a `Seeding` binding carries into the inventory**: the prompt's
@@ -1712,51 +1888,72 @@ fn grant_shell(
     Ok(())
 }
 
-/// **The runner's grant, built at the inventory where `tool-set` elects
+/// **shell-con's grant, built at the inventory where `tool-set` elects
 /// `run_python` or `write_file`** (Spec sections 4 and 9,
-/// `weaver-gate-runner-contract` sections 6 and 9): the two keys judged and
+/// `weaver-gate-shell-con-contract` sections 6 and 9): the two keys judged and
 /// of their one shape, the tree's manifest digested, the account
-/// `weaver-<agent>-runner` judged, and the folder `runner/` judged on its
+/// `weaver-<agent>-shellcon` judged, and the store `shell-con/` judged on its
 /// descriptor beneath the territory's. Every failure refuses, nothing is
 /// repaired, and the grant goes on a serving binding.
-fn grant_runner(
+fn grant_shell_con(
     config: &ServiceConfig,
     inventory: &mut inventory::Inventory,
-    quota: &impl runner::ProjectQuota,
-    look_up: impl Fn(&str) -> (Option<runner::Found>, Option<u32>),
+    look_up: impl Fn(&str) -> (Option<shell_con::Found>, Option<u32>),
 ) -> Result<(), LifecycleRefusal> {
-    let tools = runner::elected(&inventory.config.tool_set);
+    let tools = shell_con::elected(&inventory.config.tool_set);
     if tools.is_empty() {
         return Ok(());
     }
+    // Before the keys: an agent of the earlier layout holds none under these
+    // names, and its refusal is to name the folder. A territory that was not
+    // opened is refused below, where the folder is judged.
+    if let Some(territory) = &config.territory_fd {
+        shell_con::judge_layout(std::os::fd::AsFd::as_fd(territory)).map_err(|why| {
+            diag!("boundary unverified: {}/{why}", config.territory.display());
+            LifecycleRefusal::BoundaryUnverified
+        })?;
+    }
     let owner = nix::unistd::geteuid().as_raw();
-    let (binary, interpreter) = runner::judge_keys(
-        config.runner_binary.as_deref(),
-        config.runner_interpreter.as_deref(),
+    let run_python = tools
+        .iter()
+        .any(|tool| tool.0 == weaver_types::RUN_PYTHON_TOOL);
+    let (binary, interpreter) = shell_con::judge_keys(
+        config.shell_con_binary.as_deref(),
+        config.python_interpreter.as_deref(),
+        run_python,
         owner,
     )?;
-    let tree_sha256 = runner::manifest_digest(&binary, owner)?;
-    // **The runner's ids are its own** (Spec section 9): none of the
+    let python = match interpreter {
+        Some(interpreter) => Some(shell_con::JudgedPython {
+            interpreter,
+            tree_sha256: shell_con::manifest_digest(&binary, owner)?,
+        }),
+        None => None,
+    };
+    // **shell-con's ids are its own** (Spec section 9): none of the
     // agent's, whose uid is the gate's peer and whose own group holds
-    // `runner/cgroup.kill`, nor the member's, whose uid owns the room.
+    // `shell-con/cgroup.kill`, nor the member's, whose uid owns the room.
     let (agent, agent_group) = look_up(&inventory.identity);
-    let Some(agent) = agent.zip(agent_group).map(|(found, gid)| runner::Account {
-        uid: found.uid,
-        gid,
-    }) else {
+    let Some(agent) = agent
+        .zip(agent_group)
+        .map(|(found, gid)| shell_con::Account {
+            uid: found.uid,
+            gid,
+        })
+    else {
         diag!(
             "boundary unverified: the agent's account {} or its own group does not resolve",
             inventory.identity
         );
         return Err(LifecycleRefusal::BoundaryUnverified);
     };
-    let member = runner::Account {
+    let member = shell_con::Account {
         uid: inventory.member_account.uid,
         gid: inventory.member_account.gid,
     };
-    let name = runner::account_name(&inventory.identity);
+    let name = shell_con::account_name(&inventory.identity);
     let (found, group) = look_up(&name);
-    let account = runner::judge_account(
+    let account = shell_con::judge_account(
         &name,
         found,
         group,
@@ -1766,153 +1963,186 @@ fn grant_runner(
         diag!("boundary unverified: {why}");
         LifecycleRefusal::BoundaryUnverified
     })?;
-    let (folder, project) =
-        runner::judge_folder(config.territory_fd()?, account, quota).map_err(|why| {
-            diag!(
-                "boundary unverified: the runner's folder {}/{} {why}",
-                config.territory.display(),
-                runner::FOLDER
-            );
-            LifecycleRefusal::BoundaryUnverified
-        })?;
-    let judged = runner::Judged {
+    let store = shell_con::judge_store(config.territory_fd()?, account).map_err(|why| {
+        diag!(
+            "boundary unverified: shell-con's store {}/{} {why}",
+            config.territory.display(),
+            shell_con::FOLDER
+        );
+        LifecycleRefusal::BoundaryUnverified
+    })?;
+    let judged = shell_con::Judged {
         binary,
-        interpreter,
-        tree_sha256,
+        python,
         account,
-        folder: std::sync::Arc::new(folder),
-        project,
+        store: std::sync::Arc::new(store),
     };
-    let bounds = weaver_types::RunnerBounds::resolve(inventory.config.runner.as_ref());
-    if let weaver_types::EnterBinding::Serving { runner, .. } = &mut inventory.binding {
-        *runner = Some(runner::grant(
+    let declared = inventory.config.shell_con.as_ref();
+    let bounds = weaver_types::ShellConBounds::resolve(declared);
+    let limits = weaver_types::ShellConBounds::resolve_python(declared);
+    if let weaver_types::EnterBinding::Serving { shell_con, .. } = &mut inventory.binding {
+        *shell_con = Some(shell_con::grant(
             tools,
             &config.run_directory(),
             &judged,
             &bounds,
+            &limits,
             inventory.config.resolved_tool_answer_bytes(),
         ));
     }
-    inventory.runner = Some(judged);
+    inventory.shell_con = Some(judged);
     Ok(())
 }
 
-/// **The runner the start step lays and stands**: the judged runner where
+/// **shell-con the start step lays and stands**: the judged shell-con where
 /// the run raises a gate that holds its grant, a serving load, and `None`
 /// otherwise. A `Seeding` run raises no gate, so nothing would dial the
-/// runner, and it lays none of the runner's parts (Spec section 6).
-fn stood_runner(inventory: &inventory::Inventory) -> Option<&runner::Judged> {
+/// shell-con, and it lays none of shell-con's parts (Spec section 6).
+fn stood_shell_con(
+    inventory: &inventory::Inventory,
+) -> Option<(&shell_con::Judged, &weaver_types::ShellConGrant)> {
     match &inventory.binding {
         weaver_types::EnterBinding::Serving {
-            runner: Some(_), ..
-        } => inventory.runner.as_ref(),
+            shell_con: Some(grant),
+            ..
+        } => inventory.shell_con.as_ref().map(|judged| (judged, grant)),
         _ => None,
     }
 }
 
 /// **Who the agent's cgroup's delegated files go to** (Spec 6.1): the agent's
-/// account, and the runner's where [`stood_runner`] stands one.
+/// account, and shell-con's where [`stood_shell_con`] stands one, with the
+/// limit on its memory.
 fn layout_owners(account: &AgentAccount, inventory: &inventory::Inventory) -> containment::Owners {
     containment::Owners {
         uid: account.uid,
         gid: account.gid,
-        runner: stood_runner(inventory).map(|judged| containment::RunnerOwner {
+        shell_con: stood_shell_con(inventory).map(|(judged, _)| containment::ShellConOwner {
             uid: judged.account.uid,
             gid: judged.account.gid,
+            memory_bytes: weaver_types::ShellConBounds::resolve(
+                inventory.config.shell_con.as_ref(),
+            )
+            .memory_bytes,
         }),
     }
 }
 
-/// **The runner's socket folder, laid empty at a load that stands the
-/// runner** (Spec section 6, step 1), the runner's and the agent's own
+/// **shell-con's socket folder, laid empty at a load that stands the
+/// shell-con** (Spec section 6, step 1), shell-con's and the agent's own
 /// group's; a load that stands none lays none.
-fn lay_runner_socket_folder(
+fn lay_shell_con_socket_folder(
     config: &ServiceConfig,
     inventory: &inventory::Inventory,
     agent_gid: u32,
 ) -> Result<(), LifecycleRefusal> {
-    let Some(judged) = stood_runner(inventory) else {
+    let Some((judged, _)) = stood_shell_con(inventory) else {
         return Ok(());
     };
-    runner::lay_socket_folder(&config.run_directory(), judged.account.uid, agent_gid).map_err(
-        |why| {
-            diag!("weaver-admin: the runner's socket folder: {why}");
-            LifecycleRefusal::BoundaryUnverified
-        },
-    )
+    let refuse = |why: String| {
+        diag!("weaver-admin: shell-con's socket folder: {why}");
+        LifecycleRefusal::BoundaryUnverified
+    };
+    shell_con::lay_socket_folder(&config.run_directory(), judged.account.uid, agent_gid)
+        .map_err(refuse)?;
+    // **Every list a save point names is kept** (Spec section 4), since
+    // `restore` can name any line of the manifest.
+    let lines = manifest_lines(config)?;
+    let lists = lines
+        .iter()
+        .filter_map(|line| line.stamp.files.as_deref())
+        .collect();
+    shell_con::write_keep(&config.run_directory(), &lists, judged.account.gid).map_err(refuse)
 }
 
-/// **The runner stood** (Spec section 6, its four parts; section 9, the
-/// quota), where [`stood_runner`] stands one: the folder's quota set from the
-/// declaration and read back, then the fork into `runner/serve/` with the
+/// The manifest's lines, as the published room left them.
+fn manifest_lines(
+    config: &ServiceConfig,
+) -> Result<Vec<save_points::ManifestLine>, LifecycleRefusal> {
+    // #118: a test-only hook, kept beside the production code it observes:
+    // the manifest's owner a test's publication wrote it as.
+    #[cfg(test)]
+    if let Some((_, owner)) = TEST_PUBLICATION.with(std::cell::Cell::get) {
+        return save_points::read_manifest(config.save_points_fd()?, owner);
+    }
+    save_points::read_manifest(config.save_points_fd()?, save_points::ROOT)
+}
+
+/// **shell-con stood** (Spec section 6, its four parts), where
+/// [`stood_shell_con`] stands one: the fork into `shell-con/serve/` with the
 /// namespace, the credentials and the vector, then the wait for its line.
-/// Answers whether a runner was forked. Every refusal is
+/// Answers whether a shell-con was forked. Every refusal is
 /// `BoundaryUnverified`, said in `admin.log`; one past the fork first kills
-/// the runner's cgroup.
-fn stand_runner(
+/// shell-con's cgroup.
+fn stand_shell_con(
     config: &ServiceConfig,
     verb: &'static str,
     inventory: &inventory::Inventory,
     agent_cgroup: &str,
     account: &AgentAccount,
-    quota: &impl runner::ProjectQuota,
 ) -> Result<bool, LifecycleRefusal> {
     use std::os::fd::{AsFd, AsRawFd};
-    let Some(judged) = stood_runner(inventory) else {
+    let Some((judged, grant)) = stood_shell_con(inventory) else {
         return Ok(false);
     };
     let refuse = |why: String| {
-        diag!("weaver-admin: the runner: {why}");
-        record(config, verb, &format!("refused: the runner: {why}"));
+        diag!("weaver-admin: shell-con: {why}");
+        record(config, verb, &format!("refused: shell-con: {why}"));
         LifecycleRefusal::BoundaryUnverified
     };
-    let bounds = weaver_types::RunnerBounds::resolve(inventory.config.runner.as_ref());
-    runner::set_folder_quota(quota, judged.folder.as_fd(), judged.project, &bounds)
-        .map_err(refuse)?;
-    let runner_cgroup = containment::Cgroup::open(agent_cgroup)
-        .and_then(|agent| agent.child(containment::RUNNER))
+    let bounds = weaver_types::ShellConBounds::resolve(inventory.config.shell_con.as_ref());
+    let shell_con_cgroup = containment::Cgroup::open(agent_cgroup)
+        .and_then(|agent| agent.child(containment::SHELL_CON))
         .map_err(|why| refuse(format!("its cgroup does not open: {why}")))?;
-    let placement = runner_cgroup
-        .child(containment::RUNNER_SERVE)
+    let placement = shell_con_cgroup
+        .child(containment::SHELL_CON_SERVE)
         .and_then(|serve| serve.procs_for_placement())
         .map_err(|why| refuse(format!("its serve/ does not open: {why}")))?;
     let sockets =
-        runner::spawn::open_sockets(&config.run_directory(), judged.account.uid, account.gid)
+        shell_con::spawn::open_sockets(&config.run_directory(), judged.account.uid, account.gid)
             .map_err(|why| refuse(format!("its socket folder {why}")))?;
-    // **A refused `runner.log` leaves the runner standing with standard
+    // **A refused `shell-con.log` leaves shell-con standing with standard
     // error at `/dev/null`**, the refusal named (Spec section 8).
-    let log = match start::open_log(&config.runner_log(), Some(config.file_owner())) {
+    let log = match start::open_log(&config.shell_con_log(), Some(config.file_owner())) {
         Ok(log) => std::process::Stdio::from(log),
         Err(refused) => {
-            diag!("weaver-admin: the runner's runner.log is not opened: {refused}");
+            diag!("weaver-admin: shell-con's shell-con.log is not opened: {refused}");
             std::process::Stdio::null()
         }
     };
-    let mut child = runner::spawn::spawn(runner::spawn::RunnerStart {
+    let store = shell_con::spawn::clone_store(judged.store.as_fd())
+        .map_err(|why| refuse(format!("its store {why}")))?;
+    let mut child = shell_con::spawn::spawn(shell_con::spawn::ShellConStart {
         binary: &judged.binary,
-        vector: runner::stand::vector(&bounds, &judged.interpreter, account.uid),
+        vector: shell_con::stand::vector(grant, account.uid, bounds.store_bytes),
         uid: judged.account.uid,
         gid: judged.account.gid,
         placement: placement.as_raw_fd(),
-        namespace: runner::spawn::Namespace::new(judged.folder.as_fd(), sockets.as_fd(), &bounds),
+        namespace: shell_con::spawn::Namespace::new(
+            sockets.as_fd(),
+            &bounds,
+            judged.account.uid,
+            judged.account.gid,
+        ),
+        store,
         log,
     })
-    .map_err(|why| refuse(format!("does not fork: {why}")))?;
+    .map_err(&refuse)?;
     drop(placement);
     drop(sockets);
-    let readiness = runner::spawn::wait_ready(&mut child, runner::stand::READINESS);
-    if readiness == runner::stand::Readiness::Ready {
+    let readiness = shell_con::spawn::wait_ready(&mut child, shell_con::stand::READINESS);
+    if readiness == shell_con::stand::Readiness::Ready {
         record(
             config,
             verb,
-            &format!("the runner stands, pid {}", child.id()),
+            &format!("shell-con stands, pid {}", child.id()),
         );
         return Ok(true);
     }
-    // **Either way the start step kills the runner's cgroup** (Spec section
+    // **Either way the start step kills shell-con's cgroup** (Spec section
     // 6, item 4), and the load rolls back.
-    let _ = runner_cgroup.kill();
-    Err(refuse(runner::stand::said(&readiness)))
+    let _ = shell_con_cgroup.kill();
+    Err(refuse(shell_con::stand::said(&readiness)))
 }
 
 /// [`grant_shell`]'s judgment, of the values alone: `None` where the shell is
@@ -1963,7 +2193,7 @@ fn room_inventory(
     // the shell with no grant.
     let mut inventory = inventory;
     grant_shell(config, &mut inventory)?;
-    grant_runner(config, &mut inventory, &runner::Kernel, runner::look_up)?;
+    grant_shell_con(config, &mut inventory, shell_con::look_up)?;
     Ok(inventory)
 }
 
@@ -2149,13 +2379,14 @@ mod gid_tests;
 /// `Observe`, after the dial's bound, which covers only the connect.
 const OBSERVE_BOUND: std::time::Duration = std::time::Duration::from_secs(5);
 
-/// The leave's own bound, per Spec section 3: 150 seconds from the
+/// The leave's own bound where the agent saves no files ([`leave_bound`] is
+/// the agent's), per Spec section 3: 150 seconds from the
 /// directive, past the harness's 120 for the save point's answer leg (the
 /// operator's ruling of 2026-10-08 on #1) and its two-second legs, so admin
 /// never gives up on a save point the harness is still waiting for. The
-/// floor's `LEAVE_BOUND_MS`, the one value the harness's shared deadline reads.
+/// floor's `leave_bound_ms`, which the coordinator loop's shared deadline reads.
 const LEAVE_BOUND: std::time::Duration =
-    std::time::Duration::from_millis(weaver_types::LEAVE_BOUND_MS);
+    std::time::Duration::from_millis(weaver_types::leave_bound_ms(false));
 
 /// The stop's bound, per Spec section 3: sixty seconds from the directive.
 const STOP_BOUND: std::time::Duration = std::time::Duration::from_secs(60);
@@ -2163,10 +2394,7 @@ const STOP_BOUND: std::time::Duration = std::time::Duration::from_secs(60);
 /// What an observation of a held run found, per Spec section 3. **Silence is
 /// not evidence**: only `Unloaded` or no listener at all says no run entered.
 enum Observation {
-    State(
-        weaver_types::AgentState,
-        Option<Box<weaver_types::LoadFacts>>,
-    ),
+    State(weaver_types::AgentState, WorkerSaid),
     /// The worker answered `InTransition`: a leave is pending
     /// (`weaver-types-Spec` section 3.1).
     InTransition,
@@ -2241,7 +2469,7 @@ fn worker_uid(config: &ServiceConfig) -> Result<u32, channel::ChannelFault> {
 }
 
 /// **Observes the run through the harness's own word**, per Spec section 3
-/// and `weaver-admin-harness-contract` section 3, within the dial's bound and
+/// and `weaver-admin-coordinator-contract` section 3, within the dial's bound and
 /// the observation's.
 fn observe(config: &ServiceConfig) -> Result<Observation, LifecycleRefusal> {
     let mut coordination = match dial_worker(config) {
@@ -2264,9 +2492,20 @@ fn observe(config: &ServiceConfig) -> Result<Observation, LifecycleRefusal> {
     }
     match coordination.recv_within(OBSERVE_BOUND) {
         Ok(answer) => match answer.payload {
-            weaver_types::Payload::Answer(LifecycleAnswer::State { state, load, .. }) => {
-                Ok(Observation::State(state, load))
-            }
+            weaver_types::Payload::Answer(LifecycleAnswer::State {
+                state,
+                load,
+                replay,
+                changes,
+                ..
+            }) => Ok(Observation::State(
+                state,
+                WorkerSaid {
+                    load,
+                    replay,
+                    changes,
+                },
+            )),
             // The harness's answer while a leave is pending, not a state.
             weaver_types::Payload::Answer(LifecycleAnswer::InTransition { .. }) => {
                 Ok(Observation::InTransition)
@@ -2280,38 +2519,42 @@ fn observe(config: &ServiceConfig) -> Result<Observation, LifecycleRefusal> {
 
 /// **What admin sees with the invocation lock its own** (`weaver-admin-Spec`
 /// 3.0, the verb table; `verb_table`'s `Seen`): the run lock first, then,
-/// where it is held, the worker's word to `Observe`. Answers the load's facts
-/// beside it where the worker named them, for `show`'s rung (i). A worker
+/// where it is held, the worker's word to `Observe`. Answers beside it what
+/// the worker said of its run, for `show`'s rung (i). A worker
 /// that refuses the observation is the caller's to read: `show` answers the
 /// refusal, `unload` reads it as silence.
-fn see_run(
-    config: &ServiceConfig,
-) -> Result<(verb_table::Seen, Option<Box<weaver_types::LoadFacts>>), LifecycleRefusal> {
+fn see_run(config: &ServiceConfig) -> Result<(verb_table::Seen, WorkerSaid), LifecycleRefusal> {
     use verb_table::Seen;
     if !start::run_lock_held(&config.run_directory())? {
-        return Ok((Seen::RunLockFree, None));
+        return Ok((Seen::RunLockFree, WorkerSaid::default()));
     }
-    let (worker, load) = worker_seen(observe(config)?);
-    Ok((Seen::RunLockHeld(worker), load))
+    let (worker, said) = worker_seen(observe(config)?);
+    Ok((Seen::RunLockHeld(worker), said))
 }
 
-/// The worker's word as `verb_table` reads it, with the load's facts where
-/// the worker named them.
-fn worker_seen(
-    observation: Observation,
-) -> (verb_table::WorkerSeen, Option<Box<weaver_types::LoadFacts>>) {
+/// What a worker said of its run beside the agent's state: the load's facts,
+/// where a replay stands, and how far behind the drive is.
+#[derive(Debug, Default)]
+struct WorkerSaid {
+    load: Option<Box<weaver_types::LoadFacts>>,
+    replay: Option<Box<weaver_types::replay_stream::ReplayStanding>>,
+    changes: Option<Box<weaver_types::ChangesWaiting>>,
+}
+
+/// The worker's word as `verb_table` reads it, with what it said of its run.
+fn worker_seen(observation: Observation) -> (verb_table::WorkerSeen, WorkerSaid) {
     use verb_table::WorkerSeen;
     match observation {
-        Observation::State(weaver_types::AgentState::Idle, load) => (WorkerSeen::Idle, load),
-        Observation::State(weaver_types::AgentState::Active, load) => (WorkerSeen::Active, load),
+        Observation::State(weaver_types::AgentState::Idle, said) => (WorkerSeen::Idle, said),
+        Observation::State(weaver_types::AgentState::Active, said) => (WorkerSeen::Active, said),
         // A worker answering that nothing is resident: a run never entered.
         Observation::State(
             weaver_types::AgentState::Unloaded | weaver_types::AgentState::Absent,
             _,
-        ) => (WorkerSeen::Unloaded, None),
-        Observation::InTransition => (WorkerSeen::InTransition, None),
-        Observation::NoListener => (WorkerSeen::NoSocket, None),
-        Observation::Silent => (WorkerSeen::Silent, None),
+        ) => (WorkerSeen::Unloaded, WorkerSaid::default()),
+        Observation::InTransition => (WorkerSeen::InTransition, WorkerSaid::default()),
+        Observation::NoListener => (WorkerSeen::NoSocket, WorkerSaid::default()),
+        Observation::Silent => (WorkerSeen::Silent, WorkerSaid::default()),
     }
 }
 
@@ -2329,6 +2572,8 @@ struct Standing {
     /// The run this load opened the marker for, which the rollback leaves
     /// the marker open on where the entered run did not leave.
     run_reference: Option<String>,
+    /// The run writes no marker, so no rollback leaves one open on it.
+    unmarked: bool,
     /// The run this load made the agent's cgroup for, once made: the
     /// rollback always ends that cgroup, whatever the marker says (6.1).
     cgroup_run: Option<String>,
@@ -2352,6 +2597,8 @@ fn load(config: &ServiceConfig, agent: &AgentName) -> Result<LifecycleAnswer, Li
             state: weaver_types::AgentState::Idle,
             load: None,
             constituents: Vec::new(),
+            replay: None,
+            changes: None,
         }),
         Err(refusal) => {
             let (account, contained) = roll_back(config, &mut standing);
@@ -2384,17 +2631,54 @@ fn run_load(
     seeding: Option<&Seeding<'_>>,
     laid: &mut Option<(String, u64)>,
 ) -> Result<(), LifecycleRefusal> {
+    let stands = seeding.map_or(Stands::Load, Stands::Seeding);
+    run_load_of(config, agent, standing, stands, laid)
+}
+
+/// **What a start step stands**: the declared load, an install's `Seeding`
+/// run, or a replay from a page.
+#[derive(Clone, Copy)]
+enum Stands<'a> {
+    Load,
+    Seeding(&'a Seeding<'a>),
+    /// **A replay leaves the agent as it was** (Spec section 4.2): no save
+    /// point is published, no marker and no `conversations` is written. One
+    /// alone stands no state member, selects no save point and lays no gate
+    /// door. One that plays on does the three as a load does.
+    Replay(&'a replay::Replay),
+}
+
+/// [`run_load`] for each of the three.
+fn run_load_of(
+    config: &ServiceConfig,
+    agent: &AgentName,
+    standing: &mut Standing,
+    stands: Stands<'_>,
+    laid: &mut Option<(String, u64)>,
+) -> Result<(), LifecycleRefusal> {
+    let (seeding, replay) = match stands {
+        Stands::Load => (None, None),
+        Stands::Seeding(seeding) => (Some(seeding), None),
+        Stands::Replay(replay) => (None, Some(replay)),
+    };
     #[cfg(test)]
     if TEST_LOAD_STANDS.with(std::cell::Cell::get) {
         return Ok(());
     }
-    let verb = seeding.map_or("load", |seeding| seeding.word.spelled());
+    let verb = match stands {
+        Stands::Load => "load",
+        Stands::Seeding(seeding) => seeding.word.spelled(),
+        Stands::Replay(_) => "replay",
+    };
     let run_directory = config.run_directory();
     // **The marker is read before anything stands, and a marker that does
     // not read refuses the load** (the custody audit's G8): it is the reset
     // the enter carries, and read as absent it would load a run left open
-    // without its `NoCleanUnload`.
-    let prior_marker = read_marker_or_refuse(config)?;
+    // without its `NoCleanUnload`. A replay records no reset and reads none.
+    let prior_marker = match replay {
+        None => read_marker_or_refuse(config)?,
+        Some(_) => None,
+    };
     let Some(run_lock) = start::take_run_lock(&run_directory)? else {
         // **Any answer, a refusal among them, is a run that stands**: only
         // silence is `Unanswered`, per Spec section 3 and 3.0's verb table.
@@ -2404,8 +2688,8 @@ fn run_load(
         };
         let seen = verb_table::Seen::RunLockHeld(worker);
         // **`seed` refuses `AgentRunning` wherever the run lock is held**
-        // (Spec section 4, step 3).
-        if seeding.is_some() {
+        // (Spec section 4, step 3), and `replay` where `seed` does.
+        if seeding.is_some() || replay.is_some() {
             return Err(LifecycleRefusal::AgentRunning);
         }
         return Err(
@@ -2415,11 +2699,29 @@ fn run_load(
             },
         );
     };
-    let mut inventory = take_inventory_seeding(
-        config,
-        agent,
-        seeding.map(|seeding| (seeding.text, seeding.entries.map(|entries| &entries.named))),
-    )?;
+    let mut inventory = match replay {
+        None => take_inventory_seeding(
+            config,
+            agent,
+            seeding.map(|seeding| (seeding.text, seeding.entries.map(|entries| &entries.named))),
+        )?,
+        Some(replay) => replay_inventory(config, agent, replay)?,
+    };
+    // **A diagnostic run writes no marker**, a replay's and a declared one's
+    // alike: it serves no turn and saves no state, so a dead run's marker, and
+    // the changes that run left, still stand for the next load. Nor does one
+    // that plays on, which keeps nothing either.
+    let unmarked =
+        replay.is_some() || matches!(inventory.binding, weaver_types::EnterBinding::Diagnostic);
+    // The run opens the agent's gate and stands its state member.
+    let serves = replay.is_none_or(|replay| replay.go_on.is_some());
+    standing.unmarked = unmarked;
+    // **What is not there yet refuses before anything starts.** A `Seeding`
+    // run starts no model, so it asks for none of it.
+    if seeding.is_none() {
+        judge_models_disk(config, verb)?;
+        ready::judge_cards(&inventory.config, &config.driver_folder, &config.bus)?;
+    }
     // **The prompt is judged again on the inventory taken under the run
     // lock** (#743, Spec section 4, step 2), before the room is touched or
     // the copy laid: a declaration saved larger since step 2 would carry the
@@ -2447,7 +2749,9 @@ fn run_load(
     // the selection below would refuse too; a room with nothing to publish
     // is no refusal.
     let tables = seeding.is_some_and(|seeding| seeding.text.is_none());
-    let selected = if tables {
+    let selected = if let Some(replay) = replay {
+        replay.select(|digest| select_save_point_of(config, digest))?
+    } else if tables {
         Some(select_for_tables(config, agent, verb, standing)?)
     } else if seeding.is_some() {
         // **A `Seeding` run restores nothing** (Spec section 4, step 5): the
@@ -2489,7 +2793,30 @@ fn run_load(
             ),
         );
     }
+    if seeding.is_none()
+        && let Some(selected) = selected.as_ref()
+    {
+        say_files_not_laid(config, verb, &inventory.config.tool_set, &selected.line);
+    }
     inventory.lineage = selected.as_ref().map(|selected| selected.lineage.clone());
+    // **What the last run did not save lands on what is restored** (Spec
+    // section 4), unless a `restore` gave it up. A text seed's run starts from
+    // nothing, so nothing lands there, nor in a diagnostic run, whose member
+    // reads no changes file.
+    inventory.land_changes = (seeding.is_none() || tables)
+        && !unmarked
+        && lands_changes(
+            config,
+            &inventory.config.tool_set,
+            selected.as_ref().map(|selected| &selected.line),
+        )?;
+    if inventory.land_changes {
+        record(
+            config,
+            verb,
+            "landing the changes the last run did not save",
+        );
+    }
     // **The record's intake is opened before anything forks** (Spec
     // section 5): no run starts without its custodian, the service.
     let sink = sink::open(agent)?;
@@ -2503,8 +2830,9 @@ fn run_load(
     )?;
     // **The gate's door is laid before any fork** (Spec section 6), as root,
     // grouped to the gate group the gate connector holds in place of the
-    // agent's own group. A `Seeding` run raises no gate and lays none.
-    if seeding.is_none() {
+    // agent's own group. A `Seeding` run and a replay alone raise no gate and
+    // lay none.
+    if seeding.is_none() && serves {
         start::prepare_gate_door(&config.run_directory(), &account)?;
     }
     let worker_log = start::open_log(&config.worker_log(), Some(config.file_owner()))
@@ -2525,15 +2853,23 @@ fn run_load(
     // crate's, and a load that cannot read the randomness it rests on refuses
     // rather than carrying a reference that looks like the others and is not
     // guaranteed.
-    let run_reference =
+    let mut run_reference =
         channel::mint_run_reference(&agent.0).ok_or(LifecycleRefusal::BoundaryUnverified)?;
+    // **A replay's run says so in its name** (operator contract section 8.21),
+    // which every line of its trace carries.
+    if let Some(replay) = replay {
+        run_reference.0.push_str(replay.run_suffix());
+    }
     // **The agent's cgroup is made holding both locks, before any
     // constituent forks** (Spec section 3, the order within a load; 6.1).
     let cgroup = make_agent_cgroup(
         config,
         verb,
         agent,
-        &run_reference.0,
+        agent_cgroup::ForRun {
+            run: &run_reference.0,
+            unmarked,
+        },
         layout_owners(&account, &inventory),
     )?;
     standing.cgroup_run = Some(run_reference.0.clone());
@@ -2551,11 +2887,12 @@ fn run_load(
             LifecycleRefusal::BoundaryUnverified
         })?;
     }
-    // **The runner's socket folder is laid empty at every load where the
-    // runner is elected** (Spec section 6, step 1), after the agent's
+    // **shell-con's socket folder is laid at every load where the
+    // shell-con is elected, holding the lists to keep** (Spec section 6,
+    // step 1), after the agent's
     // cgroup so the rollback's run end removes it, and before any
     // constituent forks.
-    lay_runner_socket_folder(config, &inventory, account.gid)?;
+    lay_shell_con_socket_folder(config, &inventory, account.gid)?;
     record(
         config,
         verb,
@@ -2570,37 +2907,35 @@ fn run_load(
     };
 
     // **No relay stands**: the record is the service's, which the worker
-    // writes into (Spec section 6).
-    let state_end = stand_state_member(
-        config,
-        &inventory,
-        &run_lock,
-        selected.map(|selected| selected.descriptor),
-        constituents_procs,
-    );
+    // writes into (Spec section 6). A replay alone stands no state member, so
+    // nothing it does can reach the agent's state.
+    let state_end = serves
+        .then(|| {
+            stand_state_member(
+                config,
+                &inventory,
+                &run_lock,
+                selected.map(|selected| selected.descriptor),
+                constituents_procs,
+            )
+        })
+        .flatten();
     standing.forked |= state_end.is_some();
     // **A member that does not stand refuses the load**: every agent stands
     // one (the operator's ruling of 2026-12-02), and the harness would
     // otherwise enter with no state end. `BindFailed` names it, and the
     // rollback ends what forked.
-    if state_end.is_none() {
+    if state_end.is_none() && serves {
         diag!(
             "weaver-admin: the state member did not stand, so the load does not go on without it"
         );
         return Err(LifecycleRefusal::BindFailed);
     }
-    // **The runner stands after the state member and before the worker**
+    // **shell-con stands after the state member and before the worker**
     // (Spec section 6), so it is ready before the gate serves a call. One
     // that does not stand refuses the load, and the rollback's run end ends
     // what forked.
-    if stand_runner(
-        config,
-        verb,
-        &inventory,
-        &cgroup.record.path,
-        &account,
-        &runner::Kernel,
-    )? {
+    if stand_shell_con(config, verb, &inventory, &cgroup.record.path, &account)? {
         standing.forked = true;
     }
     let classify = config
@@ -2620,6 +2955,10 @@ fn run_load(
         }
     };
     let socket_path = config.coordination_socket();
+    let card_cache = card_cache::make(&config.run_directory()).map_err(|why| {
+        diag!("weaver-admin: the folder for the card's cache cannot be made: {why}");
+        LifecycleRefusal::BoundaryUnverified
+    })?;
     let mut worker = start::spawn_worker(start::WorkerStart {
         binary: &config.worker,
         arguments: start::worker_arguments(
@@ -2643,8 +2982,12 @@ fn run_load(
             use std::os::fd::AsRawFd;
             cgroup.run_procs().as_raw_fd()
         },
+        card_cache: &card_cache,
     })
-    .map_err(|_| LifecycleRefusal::BindFailed)?;
+    .map_err(|why| {
+        diag!("weaver-admin: the worker does not start: {why}");
+        LifecycleRefusal::BindFailed
+    })?;
     standing.forked = true;
     standing.run_lock = Some(run_lock);
 
@@ -2663,9 +3006,14 @@ fn run_load(
     // Held before the enter goes, so a rollback after it names the run
     // whatever the answer was (K1).
     standing.run_reference = Some(run_reference.0.clone());
-    let handing = hand_queue(config, &inventory.binding);
+    // **A replay is handed no act record**, one that plays on neither: they
+    // are the agent's own line's, and wait for its next load.
+    let handing = match replay {
+        None => hand_queue(config, &inventory.binding),
+        Some(_) => None,
+    };
     let acts_named = handing.as_ref().and_then(acts::Handing::named);
-    let envelope = enter_envelope(
+    let mut envelope = enter_envelope(
         config,
         &inventory,
         ordinal,
@@ -2674,6 +3022,18 @@ fn run_load(
         stack,
         acts_named.clone(),
     )?;
+    if let weaver_types::Payload::Directive(LifecycleDirective::Enter { payload }) =
+        &mut envelope.payload
+    {
+        payload.replay = replay.map(replay::Replay::named);
+        // **A run that plays on may feed the recorded turns**, which it does
+        // before its gate stands, and it takes no column.
+        if payload.replay.is_some()
+            && let Some(instruction) = payload.spu_instruction.as_mut()
+        {
+            instruction.decoder.refeed_permission = true;
+        }
+    }
     use std::os::fd::AsFd;
     send_enter(
         &coordination,
@@ -2686,20 +3046,25 @@ fn run_load(
             .as_ref()
             .filter(|_| acts_named.is_some())
             .map(|handing| handing.canonical.as_str()),
+        replay.map(|replay| replay.bytes.as_slice()),
     )?;
     // **Admin's own copy of the intake closes once the worker holds it**
     // (Spec section 5 step 3): the descriptor in flight is the worker's, so
     // the intake ends when the worker's end closes.
     drop(sink);
     standing.entered = true;
-    match coordination.recv_within(config.load_bound) {
+    match coordination.recv_within(enter_bound(config.load_bound, &inventory.binding)) {
         Ok(answer) => match answer.payload {
             weaver_types::Payload::Answer(LifecycleAnswer::Ready) => {
                 // **The marker is written only once the run stands**, per
                 // Spec section 4 on A3.0 item 5: after the enter answers,
                 // its prior state kept for the rollback of any later step,
                 // so a load that never authored `load` never opened a run.
-                let opened = open_marker(&config.root, standing, &run_reference.0);
+                let opened = if unmarked {
+                    Ok(())
+                } else {
+                    open_marker(&config.root, standing, &run_reference.0)
+                };
                 if let Some(handing) = handing.as_ref() {
                     replace_handed(config, handing);
                 }
@@ -2797,7 +3162,10 @@ struct Seeding<'a> {
 /// member stands, under the state form the entries third, the laid schema's
 /// bytes where the inventory judged them, and the handed act records last,
 /// each in a memfd sealed before it is sent and closed here once it has
-/// crossed. A send that fails refuses `DescriptorsUnusable`.
+/// crossed. **A replay's stream is the last descriptor in the act records'
+/// place**: a diagnostic enter hands none of those. A send that fails refuses
+/// `DescriptorsUnusable`.
+#[allow(clippy::too_many_arguments)]
 fn send_enter(
     coordination: &channel::Coordination,
     envelope: &weaver_types::OrganEnvelope,
@@ -2806,13 +3174,14 @@ fn send_enter(
     entries: Option<&prompt_seed::StateEntries>,
     schema: Option<&[u8]>,
     acts: Option<&str>,
+    replay: Option<&[u8]>,
 ) -> Result<(), LifecycleRefusal> {
     use std::os::fd::AsFd;
     let memfd = entries
         .map(|entries| sealed_entries(&entries.canonical))
         .transpose()?;
     // **The laid schema's bytes ride after the entries** and before the act
-    // records (`weaver-admin-harness-contract` section 3), sealed as theirs.
+    // records (`weaver-admin-coordinator-contract` section 3), sealed as theirs.
     let schema = schema
         .map(|bytes| {
             acts::sealed_memfd(c"weaver-laid-schema", bytes).map_err(|why| {
@@ -2821,12 +3190,20 @@ fn send_enter(
             })
         })
         .transpose()?;
-    // **The handed act records ride last** (`weaver-admin-harness-contract`
+    // **The handed act records ride last** (`weaver-admin-coordinator-contract`
     // section 3), in a memfd sealed as the entries' is.
     let acts = acts
         .map(|canonical| {
             acts::sealed_memfd(c"weaver-admin-acts", canonical.as_bytes()).map_err(|why| {
                 diag!("weaver-admin: the act records' memfd: {why}");
+                LifecycleRefusal::DescriptorsUnusable
+            })
+        })
+        .transpose()?;
+    let stream = replay
+        .map(|bytes| {
+            acts::sealed_memfd(c"weaver-replay", bytes).map_err(|why| {
+                diag!("weaver-admin: the replay's memfd: {why}");
                 LifecycleRefusal::DescriptorsUnusable
             })
         })
@@ -2838,7 +3215,7 @@ fn send_enter(
             state_end,
             memfd.as_ref().map(|memfd| memfd.as_fd()),
             schema.as_ref().map(|memfd| memfd.as_fd()),
-            acts.as_ref().map(|memfd| memfd.as_fd()),
+            acts.or(stream).as_ref().map(|memfd| memfd.as_fd()),
         )
         .map_err(|_| LifecycleRefusal::DescriptorsUnusable)
 }
@@ -2916,7 +3293,7 @@ fn seed_leave_within(
                         let published = config.save_points_fd().ok().and_then(|fd| {
                             save_points::read_manifest(fd, save_points::ROOT)
                                 .ok()
-                                .map(|lines| lines.iter().any(|line| line.name == report.name))
+                                .map(|lines| save_points::line_of(&lines, report).is_some())
                         });
                         let (said, logged) = seed_unconcluded(&report.name, published);
                         diag!("weaver-admin: {verb}: {said}");
@@ -3086,6 +3463,25 @@ fn select_save_point(
     )
 }
 
+/// **The save point a playing on names** by its digest (Spec section 4.2),
+/// which changes nothing of what the next load selects.
+fn select_save_point_of(
+    config: &ServiceConfig,
+    digest: &str,
+) -> Result<Option<save_points::Selected>, LifecycleRefusal> {
+    #[cfg(test)]
+    if let Some((_, owner)) = TEST_PUBLICATION.with(std::cell::Cell::get) {
+        let directory = config.save_points_fd()?;
+        return save_points::select_digest(directory, config.file_owner(), owner, digest);
+    }
+    save_points::select_digest(
+        config.save_points_fd()?,
+        config.file_owner(),
+        save_points::ROOT,
+        digest,
+    )
+}
+
 /// **A save point on demand**, the `save-point` verb, per Spec sections 2
 /// and 6: valid while the run stands, one directive and one answer on the
 /// coordination channel, the finished save point published at once with the
@@ -3112,9 +3508,7 @@ fn save_point(
     // section 8), read quietly from the marker as `stop` and the leave read
     // it, so a worker's refusal still names the run. The publication below
     // reads the marker again and refuses there as before.
-    if let Ok(Some(save_points::Marker::Open { run })) = save_points::load_marker(&config.root) {
-        acts::note_run(&run);
-    }
+    note_standing_run(config);
     let mut coordination = dial_worker(config).map_err(|fault| match fault {
         channel::ChannelFault::WrongPeer { .. } => LifecycleRefusal::BoundaryUnverified,
         _ => LifecycleRefusal::Unanswered,
@@ -3128,7 +3522,7 @@ fn save_point(
             },
         )
         .map_err(|_| LifecycleRefusal::Unanswered)?;
-    let report = match coordination.recv_within(LEAVE_BOUND) {
+    let report = match coordination.recv_within(leave_bound(config)) {
         Ok(answer) => match answer.payload {
             weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken { report }) => report,
             weaver_types::Payload::Refusal(refusal) => return Err(refusal),
@@ -3236,8 +3630,13 @@ fn name_recovering(
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let (_, deferred) = publish_from_room_noting(config, agent, &[])?;
     load_may_select_as(config, "restore", deferred)?;
-    let line =
-        save_points::name_at_restore(config.save_points_fd()?, config.file_owner(), named, owner)?;
+    let line = save_points::name_at_restore(
+        config.save_points_fd()?,
+        config.file_owner(),
+        named,
+        owner,
+        save_points::newest_changes(config.territory_fd()?)?,
+    )?;
     // **The channels' conversations are emptied in the naming step** (Spec
     // section 4, a channel's conversation), once the name is the next
     // load's: a restore brings back the save point's routes, and a name
@@ -3254,6 +3653,26 @@ fn name_recovering(
         save_point: line.digest,
         name: line.name,
     })
+}
+
+/// Whether a load on the manifest's latest `line` lands the changes the last
+/// run left in the member's room (`weaver-admin-Spec` section 4). **It lands
+/// none for an agent that elects a tool of shell-con, or whose save point
+/// names files**: its state goes back to the save point, as its files do. The
+/// second holds where the tools were taken away after the run that left the
+/// changes: those turns may have worked on files that are gone.
+fn lands_changes(
+    config: &ServiceConfig,
+    tool_set: &[weaver_types::ToolName],
+    line: Option<&save_points::ManifestLine>,
+) -> Result<bool, LifecycleRefusal> {
+    if !shell_con::elected(tool_set).is_empty()
+        || line.is_some_and(|line| line.stamp.files.is_some())
+    {
+        return Ok(false);
+    }
+    let newest = save_points::newest_changes(config.territory_fd()?)?;
+    Ok(save_points::lands_changes(line, newest))
 }
 
 /// **What a refused conclusion of `seed` says of its save point**, by what
@@ -3373,13 +3792,15 @@ fn enter_envelope(
                 wires: inventory.wires.clone(),
                 loops: inventory.loops.clone(),
                 // **The laid schema rides every enter whose inventory judged
-                // one** (`weaver-admin-harness-contract` section 3): the
+                // one** (`weaver-admin-coordinator-contract` section 3): the
                 // bytes' sha256 and count as read, and the declaration's
                 // version and origin, which the `load` event names. A
                 // diagnostic inventory judges none, so its enter names none.
                 schema: enter_schema(inventory),
                 acts,
                 conversations: inventory.conversations.clone(),
+                land_changes: inventory.land_changes,
+                replay: None,
             }),
         }),
     })
@@ -3519,7 +3940,7 @@ fn roll_back_as(
     // its `unload` says forced.
     let leave = standing
         .entered
-        .then(|| direct_leave_within(config, LEAVE_BOUND, LeaveDirected::Rollback));
+        .then(|| direct_leave_within(config, leave_bound(config), LeaveDirected::Rollback));
     let left = matches!(leave, Some(Ok(_)));
     // **A run whose `load` is on the trace leaves the marker open on it**
     // (the #94 survey's S10, and the operator's ruling of 2026-10-08 on #99,
@@ -3539,7 +3960,7 @@ fn roll_back_as(
     // a rollback's `Leave` is forced and takes no save point, so its row is
     // reached whatever the leave answered.
     let row = conclusion::classify(conclusion::Seen {
-        rollback: Some(load_on_trace),
+        rollback: Some(load_on_trace && !standing.unmarked),
         territory_judged: !config.territory_unjudged,
         forced: true,
         no_state: false,
@@ -3634,7 +4055,7 @@ fn make_agent_cgroup(
     config: &ServiceConfig,
     verb: &'static str,
     agent: &AgentName,
-    run: &str,
+    run: agent_cgroup::ForRun<'_>,
     owners: containment::Owners,
 ) -> Result<agent_cgroup::Made, LifecycleRefusal> {
     use std::os::fd::AsFd;
@@ -3680,7 +4101,7 @@ thread_local! {
 fn start_agent_cgroup(
     run_directory: std::os::fd::BorrowedFd<'_>,
     agent: &str,
-    run: &str,
+    run: agent_cgroup::ForRun<'_>,
     owner: containment::Owners,
 ) -> Result<agent_cgroup::Made, agent_cgroup::StartRefused> {
     #[cfg(test)]
@@ -3696,10 +4117,10 @@ fn start_agent_cgroup(
 /// processes standing, and a record that did not remove, are said in
 /// `admin.log`. Past the bound it refuses `WorkerWouldNotExit`, naming the
 /// pids, and a removal or a record that fails refuses `BoundaryUnverified`.
-/// **It takes the kill alone** (6.1, the runner's signal): `force-unload`'s,
+/// **It takes the kill alone** (6.1, shell-con's signal): `force-unload`'s,
 /// a joined force's, a rollback's, an ended run's (S0d) and a run that
 /// answered no `Left`; [`end_agent_cgroup_after_left`] is the one that
-/// signals the runner first.
+/// signals shell-con first.
 fn end_agent_cgroup(
     config: &ServiceConfig,
     verb: &'static str,
@@ -3708,10 +4129,10 @@ fn end_agent_cgroup(
     end_agent_cgroup_with(config, verb, concluding, None)
 }
 
-/// **The run end of a run that answered `Left`** (6.1, the runner's signal,
+/// **The run end of a run that answered `Left`** (6.1, shell-con's signal,
 /// on the operator's approval of 2026-12-21): at the conclusion of an
-/// `unload` whose leave ended graceful the runner is signalled `SIGTERM` and
-/// given [`agent_cgroup::RUNNER_GRACE`] before the kill; a leave directed or
+/// `unload` whose leave ended graceful shell-con is signalled `SIGTERM` and
+/// given [`agent_cgroup::SHELL_CON_GRACE`] before the kill; a leave directed or
 /// turned forced, a joined force and any other verb take the kill alone.
 fn end_agent_cgroup_after_left(
     config: &ServiceConfig,
@@ -3719,22 +4140,22 @@ fn end_agent_cgroup_after_left(
     directed: LeaveDirected,
     concluding: agent_cgroup::Concluding<'_>,
 ) -> Result<(), LifecycleRefusal> {
-    end_agent_cgroup_with(config, verb, concluding, runner_grace(verb, directed))
+    end_agent_cgroup_with(config, verb, concluding, shell_con_grace(verb, directed))
 }
 
-/// The grace the runner's signal waits: an `unload`'s graceful leave's
+/// The grace shell-con's signal waits: an `unload`'s graceful leave's
 /// alone (6.1). The kind the leave ended in, not the verb `admin.log` names,
 /// decides, since a forced leave's conclusion is logged as `unload`'s.
-fn runner_grace(verb: &str, directed: LeaveDirected) -> Option<std::time::Duration> {
+fn shell_con_grace(verb: &str, directed: LeaveDirected) -> Option<std::time::Duration> {
     (verb == "unload" && matches!(directed, LeaveDirected::Graceful))
-        .then_some(agent_cgroup::RUNNER_GRACE)
+        .then_some(agent_cgroup::SHELL_CON_GRACE)
 }
 
 fn end_agent_cgroup_with(
     config: &ServiceConfig,
     verb: &'static str,
     concluding: agent_cgroup::Concluding<'_>,
-    runner_grace: Option<std::time::Duration>,
+    shell_con_grace: Option<std::time::Duration>,
 ) -> Result<(), LifecycleRefusal> {
     use std::os::fd::AsFd;
     let run_directory = agent_cgroup::open_run_directory(&config.run_directory())
@@ -3743,20 +4164,20 @@ fn end_agent_cgroup_with(
         run_directory.as_fd(),
         &config.agent,
         concluding,
-        runner_grace,
+        shell_con_grace,
         containment::CONTAINMENT_BOUND,
     ) {
         Ok(agent_cgroup::Ended::Removed {
             standing,
             record_removed,
-            runner,
+            shell_con,
         }) => {
-            if let agent_cgroup::RunnerSignal::Outlived { standing } = &runner {
+            if let agent_cgroup::ShellConSignal::Outlived { standing } = &shell_con {
                 record(
                     config,
                     verb,
                     &format!(
-                        "the runner outlived its signal's grace ({}); the kill contains it",
+                        "shell-con outlived its signal's grace ({}); the kill contains it",
                         name_pids(standing)
                     ),
                 );
@@ -3931,7 +4352,14 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
             });
         }
     };
-    let (seen, load) = see_run(config)?;
+    let (
+        seen,
+        WorkerSaid {
+            load,
+            replay,
+            changes,
+        },
+    ) = see_run(config)?;
     // **The constituents are read after the run lock, so an empty read is
     // read against the lock again** (Codex on #126, round 4): the last
     // member or relay can let go during the observation's failed dial, and
@@ -3955,12 +4383,16 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
                     state: weaver_types::AgentState::Idle,
                     load,
                     constituents: constituents(&run_directory),
+                    replay,
+                    changes,
                 },
                 Seen::RunLockHeld(WorkerSeen::Active) => LifecycleAnswer::State {
                     plan: None,
                     state: weaver_types::AgentState::Active,
                     load,
                     constituents: constituents(&run_directory),
+                    replay,
+                    changes,
                 },
                 // A leave pending, the one other word the table answers.
                 _ => in_transition()?,
@@ -3973,6 +4405,80 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
             },
         },
     )
+}
+
+/// `show`'s answer, and beside it what it says of the agent's files.
+fn show_said(config: &ServiceConfig) -> Result<Said, LifecycleRefusal> {
+    let answer = show(config)?;
+    let stands = runs_shell_con(config);
+    let shown = shown_files(config, &answer, stands, || {
+        let identity = inventory::identity_for(&AgentName(config.agent.clone()));
+        let (found, _) = shell_con::look_up(&shell_con::account_name(&identity));
+        found.map(|account| account.uid)
+    });
+    Ok(Said {
+        shown,
+        ..Said::from(answer)
+    })
+}
+
+/// **What `show` says of the agent's files** (Spec section 4): `files`, what
+/// shell-con told of its store, where the agent is loaded with one; and
+/// `files_not_laid`, the list the latest save point names, where the
+/// declaration elects no tool that works with them. Neither refuses `show`.
+fn shown_files(
+    config: &ServiceConfig,
+    answer: &LifecycleAnswer,
+    stands: bool,
+    account: impl FnOnce() -> Option<u32>,
+) -> Vec<(&'static str, String)> {
+    use weaver_types::AgentState;
+    let LifecycleAnswer::State { state, .. } = answer else {
+        return Vec::new();
+    };
+    let mut shown = Vec::new();
+    if stands {
+        if matches!(state, AgentState::Idle | AgentState::Active) {
+            let facts = account()
+                .ok_or_else(|| "has no account to be judged by".to_string())
+                .and_then(|owner| shell_con::read_facts(&config.run_directory(), owner));
+            match facts {
+                Ok(facts) => shown.push(("files", facts)),
+                Err(why) => diag!("weaver-admin: show: shell-con's facts file {why}"),
+            }
+        }
+        return shown;
+    }
+    let declaration = read_declaration_bytes(config).ok();
+    if !declares_shell_con(declaration.as_deref())
+        && let Ok(lines) = manifest_lines(config)
+        && let Some(list) = lines
+            .into_iter()
+            .max_by_key(|line| line.ordinal)
+            .and_then(|line| line.stamp.files)
+    {
+        shown.push(("files_not_laid", format!("\"{list}\"")));
+    }
+    shown
+}
+
+/// **A load says where the agent's files are not laid** (Spec section 4):
+/// the save point it restores names a list, and the declaration elects no
+/// tool that works with them.
+fn say_files_not_laid(
+    config: &ServiceConfig,
+    verb: &'static str,
+    tool_set: &[weaver_types::ToolName],
+    line: &save_points::ManifestLine,
+) {
+    if line.stamp.files.is_some() && shell_con::elected(tool_set).is_empty() {
+        record(
+            config,
+            verb,
+            "the agent has files that are not laid, since its declaration elects no tool that \
+             works with them; its save points keep them",
+        );
+    }
 }
 
 /// The run's constituent pids, every holder of the run lock's description,
@@ -4012,11 +4518,66 @@ fn force_unload(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefu
     unload_within(config, UNLOAD_BOUNDS, true)
 }
 
-/// The unload's four waits, fixed in production by Spec section 3 and
-/// passed in so a test can run the same path at a test's pace.
+/// **What the lay of the agent's files adds to the enter's wait**, where the
+/// enter grants shell-con: the gate lays before it answers the raise
+/// (`weaver-admin-Spec` section 3).
+fn enter_bound(
+    load_bound: std::time::Duration,
+    binding: &weaver_types::EnterBinding,
+) -> std::time::Duration {
+    match binding {
+        weaver_types::EnterBinding::Serving {
+            shell_con: Some(_), ..
+        } => load_bound.saturating_add(std::time::Duration::from_millis(
+            weaver_types::FILES_BOUND_MS,
+        )),
+        _ => load_bound,
+    }
+}
+
+/// **Whether the agent's declaration elects a tool of shell-con**, and so
+/// whether its leave may save files. A declaration that does not read is
+/// taken to: the longer wait is the one that abandons no save.
+fn declares_shell_con(declaration: Option<&[u8]>) -> bool {
+    declaration
+        .and_then(|bytes| std::str::from_utf8(bytes).ok())
+        .and_then(|source| inventory::parse_declaration(source).ok())
+        .is_none_or(|declared| !shell_con::elected(&declared.tool_set).is_empty())
+}
+
+/// **Whether the run that stands was given a shell-con**: its cgroup is made
+/// at the load where one is elected, beneath the one the record names.
+fn runs_shell_con(config: &ServiceConfig) -> bool {
+    use std::os::fd::AsFd;
+    agent_cgroup::open_run_directory(&config.run_directory())
+        .ok()
+        .and_then(|at| containment::read_record(at.as_fd(), &config.agent).ok()?)
+        .and_then(|record| containment::Cgroup::open_if_present(&record.path).ok()?)
+        .is_some_and(|agent| agent.child(containment::SHELL_CON).is_ok())
+}
+
+/// What a forced leave with no save point says of an agent that had files.
+const FILES_GO_BACK: &str = "the unload was forced and took no save point; the next load goes back \
+     to the last save point, the agent's state and its files with it";
+
+/// Whether a leave of this agent may save files. The declaration may have
+/// been edited since the load, so the run that stands is asked beside it.
+fn files_elected(config: &ServiceConfig) -> bool {
+    declares_shell_con(read_declaration_bytes(config).ok().as_deref()) || runs_shell_con(config)
+}
+
+/// The floor's leave bound for this agent (`weaver-types-Spec` section 3).
+fn leave_bound(config: &ServiceConfig) -> std::time::Duration {
+    std::time::Duration::from_millis(weaver_types::leave_bound_ms(files_elected(config)))
+}
+
+/// The unload's waits, fixed in production by Spec section 3 and passed in
+/// so a test can run the same path at a test's pace.
 #[derive(Clone, Copy)]
 struct UnloadBounds {
     leave: std::time::Duration,
+    /// What the leave's bound grows by where the agent's files are saved.
+    files: std::time::Duration,
     after_left: std::time::Duration,
     term: std::time::Duration,
     kill: std::time::Duration,
@@ -4028,10 +4589,13 @@ struct UnloadBounds {
 /// publication: the observation's dial 1 and answer 5, the leave's dial 1,
 /// the leave 150, the escalation 45 (thirty, ten and five) and the run end's
 /// containment bound 30 (6.1); a graceful one those past its declared drain
-/// and wind-down bounds, or without a deadline where either is undeclared. A
-/// number WeaverWeb builds against.
+/// and wind-down bounds, or without a deadline where either is undeclared.
+/// Where the declaration elects a tool of shell-con the leave has 120 more
+/// for the save of the files, so 270 and 352 in all. Numbers WeaverWeb
+/// builds against.
 const UNLOAD_BOUNDS: UnloadBounds = UnloadBounds {
     leave: LEAVE_BOUND,
+    files: std::time::Duration::from_millis(weaver_types::FILES_BOUND_MS),
     after_left: start::AFTER_LEFT,
     term: start::TERM_GRACE,
     kill: start::KILL_GRACE,
@@ -4043,10 +4607,20 @@ fn unload_within(
     forced: bool,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let run_directory = config.run_directory();
+    // **One leave's bound for every wait of this verb**, the join's and the
+    // wait past the seal among them.
+    let bounds = if files_elected(config) {
+        UnloadBounds {
+            leave: bounds.leave.saturating_add(bounds.files),
+            ..bounds
+        }
+    } else {
+        bounds
+    };
     let _invocation = if forced {
         match take_or_join(config, bounds)? {
             Taken::Sole(lock) => lock,
-            Taken::Joined(answer) => return Ok(answer),
+            Taken::Joined(answer) => return Ok(*answer),
         }
     } else {
         start::take_invocation_lock(&run_directory, verb_table::HolderVerb::Unload)?
@@ -4063,10 +4637,10 @@ fn unload_within(
             }
             observed => observed.unwrap_or(Observation::Silent),
         };
-        let (worker, load) = worker_seen(observed);
+        let (worker, said) = worker_seen(observed);
         (
             verb_table::Seen::RunLockHeld(worker),
-            leave_window(bounds, forced, worker, load.as_deref()),
+            leave_window(bounds, forced, worker, said.load.as_deref()),
         )
     } else {
         (verb_table::Seen::RunLockFree, bounds.leave)
@@ -4161,7 +4735,7 @@ fn leave_window(
 /// force, or an `unload`'s leave joined and ended.
 enum Taken {
     Sole(start::InvocationLock),
-    Joined(LifecycleAnswer),
+    Joined(Box<LifecycleAnswer>),
 }
 
 /// How often a join refused `OutOfOrder` is sent again, per Spec section 3.
@@ -4212,16 +4786,17 @@ fn take_or_join_reading(
         };
         match verb_table::act(verb_table::Verb::ForceUnload, verb_table::class_of(seen)) {
             verb_table::VerbAction::Join => {
-                // **The run the force ends is the one the marker stands open
-                // on as it joins**, read holding nothing: the conclusion and
+                // **The run the force ends is the one [`noted_run`] reads as
+                // it joins**, the cgroup record's where it writes no marker,
+                // else the one the marker stands open on, read holding nothing: the conclusion and
                 // the escalation's `Forced` close that run only, a load that
                 // takes the lock between the holder and the force having
                 // opened another (section 4, the marker-write rule (c)).
                 // A marker that does not read here is read again under the
                 // lock, where the conclusion or the escalation writes.
-                let run = open_run(config).ok();
+                let run = noted_run(config).ok();
                 if let Some(answer) = join_within(config, bounds, &run)? {
-                    return Ok(Taken::Joined(answer));
+                    return Ok(Taken::Joined(Box::new(answer)));
                 }
             }
             _ => return Err(LifecycleRefusal::InvocationInFlight),
@@ -4239,7 +4814,7 @@ fn take_or_join_reading(
 fn join_within(
     config: &ServiceConfig,
     bounds: UnloadBounds,
-    run: &Option<Option<String>>,
+    run: &Option<RunNoted>,
 ) -> Result<Option<LifecycleAnswer>, LifecycleRefusal> {
     let run_directory = config.run_directory();
     loop {
@@ -4324,18 +4899,18 @@ fn join_within(
 fn wait_after_left(
     config: &ServiceConfig,
     bounds: UnloadBounds,
-    run: &Option<Option<String>>,
+    run: &Option<RunNoted>,
     left: &Left,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let run_directory = config.run_directory();
     let _behind =
         start::take_invocation_lock_waiting(&run_directory, verb_table::HolderVerb::ForceUnload)?;
     let run = run_noted(config, run)?;
-    if let Some(answer) = behind_another_run(config, bounds, run.as_deref())? {
+    if let Some(answer) = behind_another_run(config, bounds, &run)? {
         return answer;
     }
     end_after_left(&run_directory, bounds)?;
-    conclude_answered(config, LeaveDirected::Forced, run.as_deref(), left)
+    conclude_answered(config, LeaveDirected::Forced, run.run.as_deref(), left)
 }
 
 /// **Behind the lock, another run's marker is left whole** (Spec 3.0, the
@@ -4348,15 +4923,29 @@ fn wait_after_left(
 /// after-left wait and `AgentRunning` where it is still held, a run standing
 /// that is not the force's, never `Unloaded` over it. Answers none where the
 /// marker is this run's, closed or absent, and the force goes on.
+///
+/// **A run that writes no marker is told by the cgroup's record**, whichever
+/// of the two runs it is: the marker beside it is an earlier run's.
 fn behind_another_run(
     config: &ServiceConfig,
     bounds: UnloadBounds,
-    run: Option<&str>,
+    noted: &RunNoted,
 ) -> Result<Option<Result<LifecycleAnswer, LifecycleRefusal>>, LifecycleRefusal> {
-    let another = matches!(
-        read_marker_or_refuse(config)?,
-        Some(save_points::Marker::Open { run: ref open }) if Some(open.as_str()) != run
-    );
+    let run = noted.run.as_deref();
+    let recorded = recorded_run(config);
+    let of_run = |recorded: &str| Some(recorded) == run;
+    let unmarked = noted.unmarked
+        || recorded
+            .as_ref()
+            .is_some_and(|(recorded, unmarked)| *unmarked && of_run(recorded));
+    let by_record =
+        recorded.is_some_and(|(recorded, others)| (others || unmarked) && !of_run(&recorded));
+    let another = by_record
+        || (!unmarked
+            && matches!(
+                read_marker_or_refuse(config)?,
+                Some(save_points::Marker::Open { run: ref open }) if Some(open.as_str()) != run
+            ));
     if !another {
         return Ok(None);
     }
@@ -4376,11 +4965,11 @@ fn behind_another_run(
 /// not read then, the marker read now, under the lock.
 fn run_noted(
     config: &ServiceConfig,
-    noted: &Option<Option<String>>,
-) -> Result<Option<String>, LifecycleRefusal> {
+    noted: &Option<RunNoted>,
+) -> Result<RunNoted, LifecycleRefusal> {
     match noted {
         Some(run) => Ok(run.clone()),
-        None => open_run(config),
+        None => noted_run(config),
     }
 }
 
@@ -4393,7 +4982,7 @@ fn run_noted(
 fn wait_after_seal(
     config: &ServiceConfig,
     bounds: UnloadBounds,
-    run: &Option<Option<String>>,
+    run: &Option<RunNoted>,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let run_directory = config.run_directory();
     if !start::wait_free(&run_directory, bounds.leave) {
@@ -4402,7 +4991,7 @@ fn wait_after_seal(
     let _behind =
         start::take_invocation_lock_waiting(&run_directory, verb_table::HolderVerb::ForceUnload)?;
     let run = run_noted(config, run)?;
-    if let Some(answer) = behind_another_run(config, bounds, run.as_deref())? {
+    if let Some(answer) = behind_another_run(config, bounds, &run)? {
         return answer;
     }
     unloaded_by_ladder(config)
@@ -4417,14 +5006,14 @@ fn wait_after_seal(
 fn escalate_joined(
     config: &ServiceConfig,
     bounds: UnloadBounds,
-    run: &Option<Option<String>>,
+    run: &Option<RunNoted>,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let run_directory = config.run_directory();
     start::escalate_within(&run_directory, bounds.term, bounds.kill)?;
     let _behind =
         start::take_invocation_lock_waiting(&run_directory, verb_table::HolderVerb::ForceUnload)?;
     let run = run_noted(config, run)?;
-    if let Some(answer) = behind_another_run(config, bounds, run.as_deref())? {
+    if let Some(answer) = behind_another_run(config, bounds, &run)? {
         return answer;
     }
     // **The run end before the marker** (6.1; 3.0, every row that prints
@@ -4435,7 +5024,7 @@ fn escalate_joined(
     // killed between its record and its marker leaving the marker on an
     // earlier run. Another load that stands is caught above, by the marker.
     end_agent_cgroup(config, "force-unload", agent_cgroup::Concluding::Recorded)?;
-    write_by_rule(config, run.as_deref(), conclusion::MarkerWrite::Forced)?;
+    write_by_rule(config, run.run.as_deref(), conclusion::MarkerWrite::Forced)?;
     unloaded_by_ladder(config)
 }
 
@@ -4453,13 +5042,10 @@ fn leave_within(
     let run_directory = config.run_directory();
     // **The run the leave is directed at is noted before it goes** (Spec
     // section 8, the act record's `run`), so a refused leave, which leaves the
-    // run open, still names it. It is read from the marker, as every other
-    // unload path and `stop` read it (`open_run`). A marker that does not read
-    // here notes nothing and stops nothing: every conclusion below reads it
+    // run open, still names it. It is read as every other unload path and
+    // `stop` read it (`noted_run`). What does not read here notes nothing and stops nothing: every conclusion below reads it
     // again and refuses as before.
-    if let Ok(Some(save_points::Marker::Open { run })) = save_points::load_marker(&config.root) {
-        acts::note_run(&run);
-    }
+    note_standing_run(config);
     match direct_leave_within(config, window, LeaveDirected::of_unload(forced)) {
         Ok(left) => {
             // **A leave whose lock outlives the after-left wait keeps its
@@ -4527,6 +5113,8 @@ fn unloaded_answer() -> LifecycleAnswer {
         state: weaver_types::AgentState::Unloaded,
         load: None,
         constituents: Vec::new(),
+        replay: None,
+        changes: None,
     }
 }
 
@@ -4567,7 +5155,7 @@ impl LeaveAnswer {
 }
 
 /// **A refusal the harness answers after the unwind**, per Spec 3.0 (the
-/// conclusion: a leave refused in S7) and `weaver-harness-Spec` section 6:
+/// conclusion: a leave refused in S7) and `weaver-coordinator-Spec` section 6:
 /// the unwind runs whole, `unload` included, and its first refusal (the
 /// drain's `DescriptorsUnusable`, the lower's or a release's) is answered to
 /// every dialer at the seal, the worker exiting. The refusals a leave meets
@@ -4631,7 +5219,7 @@ fn end_after_left(
 /// orders it, and the marker written as its row gives. The rollback's row
 /// is the load's (`roll_back`). `directed` is the leave's kind as the
 /// caller directed it, which with the kind its `Left` ended in decides the
-/// runner's signal (6.1).
+/// shell-con's signal (6.1).
 fn conclude_answered(
     config: &ServiceConfig,
     directed: LeaveDirected,
@@ -4651,6 +5239,7 @@ fn conclude_answered_as(
     left: &Left,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let directed = directed.as_ended(left);
+    let held_files = runs_shell_con(config);
     // **A run no marker names concludes the record's** (6.1, ownership),
     // as the escalation's conclusion does, so this path too passes the run
     // end before it prints.
@@ -4686,6 +5275,12 @@ fn conclude_answered_as(
         record(config, verb, "refused: a Left the outcome table lacks");
         return Err(LifecycleRefusal::Malformed);
     };
+    // **The person is told that the files go back** (3.0): the answer is
+    // `Unloaded`, which does not say it.
+    if held_files && kind == conclusion::LeftKind::ForcedNotTaken {
+        diag!("weaver-admin: {FILES_GO_BACK}");
+        record(config, verb, FILES_GO_BACK);
+    }
     let outcome = match conclusion::conclude(kind) {
         conclusion::Conclusion::Settled(outcome) => outcome,
         conclusion::Conclusion::Publish {
@@ -4720,6 +5315,16 @@ fn conclude_answered_as(
         }
     };
     write_by_rule(config, Some(run), outcome.marker)?;
+    // **Save points are removed only here** (Spec section 4, the save points
+    // kept): at a clean unload whose own save point is on the drive, which is
+    // when the marker closes over a save point reported.
+    if verb == "unload"
+        && matches!(directed, LeaveDirected::Graceful)
+        && left.save_point.is_some()
+        && matches!(outcome.marker, conclusion::MarkerWrite::Closed)
+    {
+        remove_past_the_newest(config);
+    }
     match outcome.printed {
         conclusion::Printed::Unloaded => unloaded_by_ladder(config),
         conclusion::Printed::SavePointNotTakenPublished => {
@@ -4738,6 +5343,35 @@ fn conclude_answered_as(
         // The load's own row, never classified here.
         conclusion::Printed::LoadsOwnRefusal => Err(LifecycleRefusal::Malformed),
     }
+}
+
+/// **The save points past the newest ones, removed** (Spec section 4, the
+/// save points kept). The unload is done by then, so nothing here refuses it:
+/// what stopped the removal is one line of `admin.log`.
+fn remove_past_the_newest(config: &ServiceConfig) {
+    let mut said = |what: &str| record(config, "unload", what);
+    let opened = config.territory_fd().and_then(|territory| {
+        Ok((
+            save_points::kept::read(territory, config.access_gid)?,
+            config.save_points_fd()?,
+        ))
+    });
+    let (kept, directory) = match opened {
+        Ok(opened) => opened,
+        Err(refusal) => {
+            return said(&format!(
+                "no save point is removed: {}",
+                surface::render_refusal(&refusal)
+            ));
+        }
+    };
+    let owner = save_points::ROOT;
+    // #118: a test-only hook, kept beside the production code it observes.
+    #[cfg(test)]
+    let owner = TEST_PUBLICATION
+        .with(std::cell::Cell::get)
+        .map_or(owner, |(_, owner)| owner);
+    save_points::kept::remove_past_the_newest(directory, owner, &kept, &mut said);
 }
 
 /// **Section 4's marker-write rule**, for the writes that close a run: under
@@ -4779,18 +5413,90 @@ fn write_by_rule(
     })
 }
 
-/// The run the clean-unload marker stands open on, or none where it stands
-/// otherwise.
-fn open_run(config: &ServiceConfig) -> Result<Option<String>, LifecycleRefusal> {
-    Ok(match read_marker_or_refuse(config)? {
-        Some(save_points::Marker::Open { run }) => {
-            // The run a directed verb touches, the record's `run` (Spec
-            // section 8).
-            acts::note_run(&run);
-            Some(run)
+/// **The run a verb acts on**, and whether it writes no clean-unload marker.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+struct RunNoted {
+    run: Option<String>,
+    unmarked: bool,
+}
+
+impl RunNoted {
+    /// A run whose marker stands or stood, as every serving run's does.
+    fn marked(run: &str) -> RunNoted {
+        RunNoted {
+            run: Some(run.to_string()),
+            unmarked: false,
         }
-        _ => None,
-    })
+    }
+}
+
+/// **The run the agent's cgroup was made for**, by its record in the run
+/// directory, and whether it writes no marker. None where no record stands,
+/// the run directory not made included.
+///
+/// **A record that does not read is none here**, so the marker alone judges
+/// and a force still ends the run by the run lock's holder. The run's end
+/// reads the record for itself, and refuses `BoundaryUnverified` on one that
+/// does not read, before a marker is written.
+fn recorded_run(config: &ServiceConfig) -> Option<(String, bool)> {
+    use std::os::fd::AsFd;
+    let run_directory = config.run_directory();
+    if !run_directory.exists() {
+        return None;
+    }
+    agent_cgroup::open_run_directory(&run_directory)
+        .map_err(|_| ())
+        .and_then(|opened| containment::read_record(opened.as_fd(), &config.agent))
+        .unwrap_or_else(|()| {
+            diag!("weaver-admin: the cgroup record does not read, or names anything but this agent's cgroup; the run is told by the marker alone");
+            None
+        })
+        .map(|record| (record.run, record.unmarked))
+}
+
+/// **The run that stands, or stood last** (section 4, the marker-write rule):
+/// the cgroup record's where it says that its run writes no marker, since the
+/// marker is then an earlier run's and that run is not this verb's to close;
+/// else the run the marker stands open on.
+fn noted_run(config: &ServiceConfig) -> Result<RunNoted, LifecycleRefusal> {
+    let noted = match recorded_run(config) {
+        Some((run, true)) => RunNoted {
+            run: Some(run),
+            unmarked: true,
+        },
+        _ => RunNoted {
+            run: match read_marker_or_refuse(config)? {
+                Some(save_points::Marker::Open { run }) => Some(run),
+                _ => None,
+            },
+            unmarked: false,
+        },
+    };
+    // The run a directed verb touches, the record's `run` (Spec section 8).
+    if let Some(run) = noted.run.as_deref() {
+        acts::note_run(run);
+    }
+    Ok(noted)
+}
+
+/// [`noted_run`]'s run alone.
+fn open_run(config: &ServiceConfig) -> Result<Option<String>, LifecycleRefusal> {
+    Ok(noted_run(config)?.run)
+}
+
+/// **The standing run noted for the act's record, quietly** (Spec section 8):
+/// what does not read notes nothing and refuses nothing here.
+fn note_standing_run(config: &ServiceConfig) {
+    let run = match recorded_run(config) {
+        Some((run, true)) => Some(run),
+        _ => match save_points::load_marker(&config.root) {
+            Ok(Some(save_points::Marker::Open { run })) => Some(run),
+            _ => None,
+        },
+    };
+    if let Some(run) = run {
+        acts::note_run(&run);
+    }
 }
 
 /// **An unload that finds the run already ended publishes the room first**
@@ -5061,7 +5767,7 @@ impl LeaveDirected {
 /// Directs leave, graceful, forced or a rollback, and waits for its answer
 /// `window` from the send, the dial spending nothing of it, `Duration::MAX`
 /// waiting without a deadline. **The answer names
-/// the leave's save point**, per `weaver-admin-harness-contract` section 3, none
+/// the leave's save point**, per `weaver-admin-coordinator-contract` section 3, none
 /// where none was taken (a rollback, a run with no state to keep, or a forced
 /// leave whose save point missed), so the publication that follows carries the
 /// event's position.
@@ -5110,9 +5816,7 @@ fn stop(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
     // **The run a stop is directed at, for its record** (Spec section 8),
     // read quietly: the stop is a conveyance, and the marker refuses it
     // nothing.
-    if let Ok(Some(save_points::Marker::Open { run })) = save_points::load_marker(&config.root) {
-        acts::note_run(&run);
-    }
+    note_standing_run(config);
     let mut coordination = dial_worker(config).map_err(|fault| match fault {
         channel::ChannelFault::WrongPeer { .. } => LifecycleRefusal::BoundaryUnverified,
         _ => LifecycleRefusal::NoResidency,
@@ -5226,7 +5930,11 @@ const DEFAULT_BASE: &str = "/etc/weaver/admin";
 /// judged before the path is built, the root existing is the admission, and
 /// the root must be root's and closed to every other writer before a value is
 /// read from it, since what it names runs under the agent's identity.
-fn load_service_config(agent: &AgentName, forced: bool) -> Result<ServiceConfig, LifecycleRefusal> {
+fn load_service_config(
+    agent: &AgentName,
+    forced: bool,
+    state_disk_asked: bool,
+) -> Result<ServiceConfig, LifecycleRefusal> {
     if !well_formed(&agent.0) {
         return Err(LifecycleRefusal::NoSuchAgent);
     }
@@ -5269,7 +5977,7 @@ fn load_service_config(agent: &AgentName, forced: bool) -> Result<ServiceConfig,
             None
         }
     };
-    load_service_config_judged(&base, &agent.0, 0, groups, forced)
+    load_service_config_judged(&base, &agent.0, 0, groups, forced, state_disk_asked)
 }
 
 /// **The territory's two groups**, on the operator's ruling of 2026-10-08 on
@@ -5335,7 +6043,7 @@ fn load_service_config_with(
     owner: u32,
     groups: TerritoryGroups,
 ) -> Result<ServiceConfig, LifecycleRefusal> {
-    load_service_config_judged(base, agent, owner, Some(groups), false)
+    load_service_config_judged(base, agent, owner, Some(groups), false, true)
 }
 
 /// The judgments, with the territory's judgment required except for a
@@ -5350,6 +6058,7 @@ fn load_service_config_judged(
     owner: u32,
     groups: Option<TerritoryGroups>,
     forced: bool,
+    state_disk_asked: bool,
 ) -> Result<ServiceConfig, LifecycleRefusal> {
     let root = base.join(agent);
     judge_root(&root, owner)?;
@@ -5364,6 +6073,11 @@ fn load_service_config_judged(
         // A value of the root's failing names no field.
         LifecycleRefusal::ConfigInvalid { field: None }
     })?;
+    // **Before the territory is opened or judged**: with its disk away the
+    // territory is not there, which is no broken boundary.
+    if state_disk_asked {
+        ready::judge_state_disk(config.required.as_ref())?;
+    }
     match groups
         .ok_or(LifecycleRefusal::BoundaryUnverified)
         .and_then(|groups| judge_territory(&config.territory, groups))
@@ -5913,9 +6627,9 @@ fn judge_library_path(
 /// Reads the root's values, per Spec section 9. Required: `worker-binary`,
 /// `spu-binary`, `gate-binary`, `coordination-root`, `territory`,
 /// and `operator`. Optional: `headroom-bytes`, `library-path`,
-/// `load-bound-seconds`, `models-root` and `shell-binary`, which the
-/// inventory requires where the declaration elects the shell (#29). A failure
-/// names the value.
+/// `load-bound-seconds`, `models-root`, `required-at-load`, `driver-folder`
+/// and `shell-binary`, which the inventory requires where the declaration
+/// elects the shell (#29). A failure names the value.
 fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<ServiceConfig, String> {
     // **A required value fails whether absent or unreadable**, and the
     // message says which, per Spec section 9.
@@ -5993,6 +6707,12 @@ fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<Servi
             ),
         },
     };
+    let required = optional("required-at-load")?
+        .map(|text| {
+            ready::parse(&text)
+                .map_err(|why| format!("the service configuration's required-at-load {why}"))
+        })
+        .transpose()?;
     Ok(ServiceConfig {
         agent: agent.to_string(),
         coordination_root: path("coordination-root")?,
@@ -6002,10 +6722,14 @@ fn load_service_config_from(root: &std::path::Path, agent: &str) -> Result<Servi
         headroom_bytes: optional("headroom-bytes")?.filter(|v| !v.is_empty()),
         library_path: optional_path("library-path")?,
         shell_binary: optional_path("shell-binary")?,
-        runner_binary: optional_path("runner-binary")?,
-        runner_interpreter: optional_path("runner-interpreter")?,
+        shell_con_binary: optional_path("shell-con-binary")?,
+        python_interpreter: optional_path("python-interpreter")?,
         load_bound,
         models_root: optional("models-root"),
+        required,
+        driver_folder: optional_path("driver-folder")?
+            .unwrap_or_else(|| PathBuf::from(ready::DRIVER_FOLDER)),
+        bus: PathBuf::from(ready::BUS),
         territory: path("territory")?,
         territory_fd: None,
         save_points: None,
@@ -6112,7 +6836,8 @@ fn models_root(
 #[cfg(test)]
 mod tests;
 
-/// **The run directory's `commands/` and `runner/`, removed after the
+/// **The run directory's `commands/`, `shell-con/` and the empty folder of the
+/// card's cache, removed after the
 /// agent's cgroup and its record** (#29, Spec sections 6 and 6.1), a
 /// rollback's run end included. A removal that fails is said in
 /// `admin.log`, and the next load removes the stale one before it lays.
@@ -6126,12 +6851,21 @@ fn remove_commands(config: &ServiceConfig, verb: &'static str) {
             ),
         );
     }
-    if let Err(error) = runner::remove_socket_folder(&config.run_directory()) {
+    if let Err(error) = shell_con::remove_socket_folder(&config.run_directory()) {
         record(
             config,
             verb,
             &format!(
-                "the runner's socket folder did not remove ({error}); the next load removes it"
+                "shell-con's socket folder did not remove ({error}); the next load removes it"
+            ),
+        );
+    }
+    if let Err(error) = card_cache::remove(&config.run_directory()) {
+        record(
+            config,
+            verb,
+            &format!(
+                "the empty folder of the card's cache did not remove ({error}); the next load takes it"
             ),
         );
     }

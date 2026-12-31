@@ -24,6 +24,8 @@ use weaver_types::{LifecycleAnswer, LifecycleRefusal, SavePointReport};
 #[allow(dead_code)]
 pub(crate) mod serving;
 
+pub(crate) mod kept;
+
 /// The manifest's name in the territory's `save-points/`.
 pub const MANIFEST: &str = "save-points.manifest";
 /// The marker's name in the agent's config root.
@@ -35,12 +37,19 @@ pub const SUFFIX: &str = ".save-point";
 /// read into root's memory, since the room is the member's to write.
 pub const SAVE_POINT_BOUND: u64 = 1024 * 1024 * 1024;
 
-/// **The save-point format this crate reads**, version 2 since the operator's
-/// rulings of 2026-12-11 brought `schema-file` into the stamp, per
-/// `weaver-state-Spec` section 3. The member's `SAVE_POINT_VERSION` holds the
-/// same number, the two crates seeing neither's constant, and the corpus holds
-/// the two readers equal.
-pub const SAVE_POINT_VERSION: u64 = 2;
+/// **The save-point format the member writes**, version 3 since `files` came
+/// into the stamp, per `weaver-state-Spec` section 3. The member's
+/// `SAVE_POINT_VERSION` holds the same number, the two crates seeing neither's
+/// constant, and the corpus holds the two readers equal.
+pub const SAVE_POINT_VERSION: u64 = 3;
+
+/// **The earlier version this crate still reads**, which names no files.
+pub const SAVE_POINT_VERSION_WITHOUT_FILES: u64 = 2;
+
+/// Whether `version` is one this crate reads.
+fn version_read(version: u64) -> bool {
+    version == SAVE_POINT_VERSION || version == SAVE_POINT_VERSION_WITHOUT_FILES
+}
 
 /// **Open a directory once, to be held as a descriptor**, per
 /// `weaver-admin-Spec` section 9: the path is used here and nowhere after,
@@ -97,7 +106,7 @@ fn sync_path(directory: &Path) -> std::io::Result<()> {
 }
 
 /// The names the directory holds, read through its descriptor.
-fn list_directory(directory: BorrowedFd<'_>) -> nix::Result<Vec<String>> {
+pub(crate) fn list_directory(directory: BorrowedFd<'_>) -> nix::Result<Vec<String>> {
     let mut seen = 0;
     list_kept(
         directory,
@@ -280,6 +289,9 @@ pub struct Stamp {
     pub sequence: u64,
     pub turn: u64,
     pub schema: String,
+    /// `files`: the sha256 of the list of the agent's files that go with the
+    /// state, none where the stamp names none.
+    pub files: Option<String>,
     pub wall_ns: u64,
 }
 
@@ -310,6 +322,16 @@ pub struct ManifestLine {
     /// from the harness's report, on that run's line alone, and absent on
     /// every other line, a seed's line published as recovered included.
     pub entries: Option<weaver_types::SeedEntries>,
+    /// **The changes a `restore` gave up**, per `weaver-admin-Spec` section 6,
+    /// the manifest line's `changes_given_up`: the number of the newest
+    /// changes file that stood in the member's room when the line was
+    /// written, on a restore's line alone. Zero is none, and no member.
+    pub changes_given_up: u64,
+    /// **The save point this one counts with**, by its sha256
+    /// (`weaver-admin-Spec` section 4, the save points kept), the manifest
+    /// line's `idle_since`: the run was loaded from it, or from one that
+    /// counts with it, and did nothing. Absent on every other line.
+    pub idle_since: Option<String>,
 }
 
 /// **The manifest line's `prompt`**, per `weaver-admin-Spec` section 4: the
@@ -341,7 +363,7 @@ fn hex(bytes: &[u8]) -> String {
 }
 
 /// **Judge a save point's bytes**, per `weaver-state-Spec` section 3: the
-/// stamp line's eight members, the check line, the check over the stamp, its
+/// stamp line's members, the check line, the check over the stamp, its
 /// newline and the image, and the image's length as the stamp states it.
 /// Answers the stamp and the digest, or why the bytes are not a save point.
 pub fn judge(bytes: &[u8]) -> Result<Judged, String> {
@@ -385,23 +407,29 @@ pub fn judge(bytes: &[u8]) -> Result<Judged, String> {
 }
 
 /// **Judge a stamp line alone**, per `weaver-state-Spec` section 3: the
-/// eight members, the version, the run, schema and `schema-file` bounds, the
-/// nonce, and the image length the stamp states. Answers the stamp, that length and the
-/// nonce's process and count; the check and the digest are the whole file's
-/// and `judge`'s.
+/// version's members, the version, the run, schema, `schema-file` and `files`
+/// bounds, the nonce, and the image length the stamp states. Answers the
+/// stamp, that length and the nonce's process and count; the check and the
+/// digest are the whole file's and `judge`'s.
 fn judge_stamp(header: &[u8]) -> Result<(Stamp, u64, Taken), String> {
     let stamp: serde_json::Value = serde_json::from_slice(header)
         .map_err(|e| format!("the stamp line does not parse: {e}"))?;
     let object = stamp.as_object().ok_or("the stamp line is not an object")?;
-    if object.len() != 8 {
+    let version = object
+        .get("weaver-save-point")
+        .and_then(|v| v.as_u64())
+        .filter(|version| version_read(*version))
+        .ok_or("the stamp line is not a version of the format this admin reads")?;
+    // The version says whether `files` is a member.
+    let (members, many, names_files) = if version == SAVE_POINT_VERSION {
+        (9, "nine", true)
+    } else {
+        (8, "eight", false)
+    };
+    if object.len() != members || object.contains_key("files") != names_files {
         return Err(format!(
-            "the stamp line carries {} members and the format has eight",
+            "the stamp line carries {} members, and version {version} has {many}",
             object.len()
-        ));
-    }
-    if object.get("weaver-save-point").and_then(|v| v.as_u64()) != Some(SAVE_POINT_VERSION) {
-        return Err(format!(
-            "the stamp line is not version {SAVE_POINT_VERSION} of the format"
         ));
     }
     let run = object
@@ -444,6 +472,16 @@ fn judge_stamp(header: &[u8]) -> Result<(Stamp, u64, Taken), String> {
     if !schema_sound(schema_file) {
         return Err("the stamp's schema-file is not 64 lowercase hex".into());
     }
+    let files = match object.get("files") {
+        None | Some(serde_json::Value::Null) => None,
+        Some(files) => Some(
+            files
+                .as_str()
+                .filter(|files| schema_sound(files))
+                .ok_or("the stamp's files is not 64 lowercase hex")?
+                .to_string(),
+        ),
+    };
     let length = object
         .get("image")
         .and_then(|v| v.as_u64())
@@ -482,6 +520,7 @@ fn judge_stamp(header: &[u8]) -> Result<(Stamp, u64, Taken), String> {
             sequence,
             turn,
             schema,
+            files,
             wall_ns,
         },
         length,
@@ -506,6 +545,16 @@ struct Taken {
 pub fn published_name(judged: &Judged) -> String {
     let seconds = (judged.stamp.wall_ns / 1_000_000_000) as i64;
     format!("{}-{}{SUFFIX}", utc_stamp(seconds), judged.digest)
+}
+
+/// **The manifest's line for a reported save point, by its digest.** The
+/// report's name is the one the member's room holds, `<digest>.save-point`,
+/// and never the published name, which leads with the stamp's clock.
+pub fn line_of<'a>(
+    lines: &'a [ManifestLine],
+    report: &SavePointReport,
+) -> Option<&'a ManifestLine> {
+    lines.iter().rfind(|line| line.digest == report.save_point)
 }
 
 /// `YYYYMMDDTHHMMSSZ` for a count of seconds since the epoch, the civil
@@ -595,6 +644,9 @@ fn render_line(line: &ManifestLine) -> String {
         "taken": {"wall_ns": line.stamp.wall_ns.to_string()},
         "arrived": line.arrived.word(),
     });
+    if let Some(files) = &line.stamp.files {
+        object["files"] = serde_json::json!(files);
+    }
     if let Some((run, sequence)) = &line.position {
         object["position"] = serde_json::json!({"run": run, "sequence": sequence});
     }
@@ -605,6 +657,12 @@ fn render_line(line: &ManifestLine) -> String {
     }
     if let Some(entries) = &line.entries {
         object["entries"] = serde_json::json!({"count": entries.count, "sha256": entries.sha256});
+    }
+    if line.changes_given_up > 0 {
+        object["changes_given_up"] = serde_json::json!(line.changes_given_up);
+    }
+    if let Some(idle_since) = &line.idle_since {
+        object["idle_since"] = serde_json::json!(idle_since);
     }
     format!("{object}\n")
 }
@@ -621,6 +679,18 @@ fn parse_line(text: &str) -> Option<ManifestLine> {
             sequence: stamp.get("sequence")?.as_u64()?,
             turn: stamp.get("turn")?.as_u64()?,
             schema: stamp.get("schema")?.as_str()?.to_string(),
+            // **A line's `files` is a digest or absent**: anything else is
+            // a line out of shape. A line written before the member existed
+            // carries none.
+            files: match value.get("files") {
+                None => None,
+                Some(files) => Some(
+                    files
+                        .as_str()
+                        .filter(|files| schema_sound(files))?
+                        .to_string(),
+                ),
+            },
             wall_ns: value.get("taken")?.get("wall_ns")?.as_str()?.parse().ok()?,
         },
         position: match value.get("position") {
@@ -660,6 +730,21 @@ fn parse_line(text: &str) -> Option<ManifestLine> {
                 })
             }
         },
+        // Absent on every line but a restore's over a changes file.
+        changes_given_up: match value.get("changes_given_up") {
+            None => 0,
+            Some(number) => number.as_u64()?,
+        },
+        idle_since: match value.get("idle_since") {
+            None => None,
+            Some(digest) => {
+                let digest = digest.as_str()?;
+                if !weaver_types::is_sha256_hex(digest) {
+                    return None;
+                }
+                Some(digest.to_string())
+            }
+        },
     })
 }
 
@@ -696,6 +781,16 @@ pub fn read_manifest(
     directory: BorrowedFd<'_>,
     owner: Owner,
 ) -> Result<Vec<ManifestLine>, LifecycleRefusal> {
+    let lines = read_manifest_as_it_stands(directory, owner)?;
+    Ok(lines.into_iter().map(|(line, _)| line).collect())
+}
+
+/// **Each line with its own text**, for the removal: a later build may have
+/// written members this one does not know, and a line that stays keeps them.
+fn read_manifest_as_it_stands(
+    directory: BorrowedFd<'_>,
+    owner: Owner,
+) -> Result<Vec<(ManifestLine, String)>, LifecycleRefusal> {
     let Some(mut file) = open_manifest(directory, owner)? else {
         return Ok(Vec::new());
     };
@@ -732,7 +827,7 @@ pub fn read_manifest(
             );
             return Err(LifecycleRefusal::BoundaryUnverified);
         };
-        lines.push(parsed);
+        lines.push((parsed, line.to_string()));
     }
     Ok(lines)
 }
@@ -744,7 +839,8 @@ pub fn next_ordinal(lines: &[ManifestLine]) -> u64 {
 }
 
 /// **Append one line**, the manifest root-owned and mode `0644`, opened for
-/// appending alone and never rewritten.
+/// appending alone. Only the removal at a clean unload replaces it whole
+/// ([`kept::remove_past_the_newest`]).
 fn append_line(
     directory: BorrowedFd<'_>,
     owner: Owner,
@@ -999,6 +1095,39 @@ pub fn open_room(territory: BorrowedFd<'_>) -> Result<Option<OwnedFd>, Lifecycle
     }
 }
 
+/// **The number of the newest changes file in the member's room**, per
+/// `weaver-state-Spec` section 3.1: the highest `<n>` of a `changes-<n>`
+/// spelled as the member spells it, zero where none or no room stands. A
+/// room that does not list refuses, so a load never passes over turns it
+/// could not see. Only the names are read; the member judges the file.
+pub fn newest_changes(territory: BorrowedFd<'_>) -> Result<u64, LifecycleRefusal> {
+    let Some(room) = open_room(territory)? else {
+        return Ok(0);
+    };
+    let names = list_directory(std::os::fd::AsFd::as_fd(&room)).map_err(|e| {
+        diag!("weaver-admin: the member's room does not list ({e})");
+        LifecycleRefusal::BoundaryUnverified
+    })?;
+    Ok(names
+        .iter()
+        .filter_map(|name| {
+            let number: u64 = name.strip_prefix("changes-")?.parse().ok()?;
+            (*name == format!("changes-{number}")).then_some(number)
+        })
+        .max()
+        .unwrap_or(0))
+}
+
+/// **Whether a load on the manifest's latest `line` lands the newest changes
+/// file**, per `weaver-admin-Spec` section 4: one stands, and no `restore`
+/// gave it up. A run after the `restore` writes a higher number, so its turns
+/// land although the restore's line is still the latest.
+pub fn lands_changes(line: Option<&ManifestLine>, newest: u64) -> bool {
+    newest > 0
+        && line
+            .is_none_or(|line| line.arrived != Arrival::Restore || newest > line.changes_given_up)
+}
+
 // Whole reads of room files on this thread, for the tests that bound them.
 // #118: a test-only hook, kept beside the production code it observes.
 #[cfg(test)]
@@ -1092,7 +1221,7 @@ fn scan_room_file(
     if let Some(version) = serde_json::from_slice::<serde_json::Value>(&head[..end])
         .ok()
         .and_then(|stamp| stamp.get("weaver-save-point").and_then(|v| v.as_u64()))
-        && version != SAVE_POINT_VERSION
+        && !version_read(version)
     {
         return Err(refuse(format!(
             "is save-point format {version}, which this admin does not read"
@@ -1348,6 +1477,26 @@ fn publish_with(
     let remove_from_room = |name: &str| {
         let _ = nix::unistd::unlinkat(room, name, nix::unistd::UnlinkatFlags::NoRemoveDir);
     };
+    // **A report that names another list than the file does refuses the
+    // publication**, before any line is written: the worker runs as the
+    // agent's uid, so the manifest's `files` is the stamp's own, and a report
+    // that disagrees with the file is not believed about it. The file stands
+    // in the room for the next verb.
+    for entry in &entries {
+        if let Some((report, _)) = reports
+            .iter()
+            .find(|(report, _)| report.save_point == entry.digest)
+            && report.files != entry.stamp.files
+        {
+            diag!(
+                "weaver-admin: the report of save point {} names the files {:?} and its stamp {:?}; nothing is published",
+                entry.digest,
+                report.files,
+                entry.stamp.files
+            );
+            return Err(LifecycleRefusal::BoundaryUnverified);
+        }
+    }
     // **Every entry declined stops the verb, never skips it** (the custody
     // audit's G23 and the #94 survey's S3): entries go oldest first and the
     // reported one last, and the latest a load selects is the highest
@@ -1370,7 +1519,7 @@ fn publish_with(
             );
             break;
         }
-        let (position, arrived, prompt, seeded) = reports
+        let (position, arrived, prompt, seeded, idle_since) = reports
             .iter()
             .find(|(report, _)| report.save_point == entry.digest)
             .map(|(report, arrival)| {
@@ -1382,11 +1531,13 @@ fn publish_with(
                     *arrival,
                     LinePrompt::reported(&report.prompt),
                     report.entries.clone(),
+                    kept::counts_with(&lines, report.idle_since.as_deref()),
                 )
             })
             // **A recovered file carries no `prompt` and no `entries`**: no
-            // report names it, so admin holds no digest of what it holds.
-            .unwrap_or((None, Arrival::Recovered, LinePrompt::Absent, None));
+            // report names it, so admin holds no digest of what it holds. It
+            // counts for itself, since nobody says that its run did nothing.
+            .unwrap_or((None, Arrival::Recovered, LinePrompt::Absent, None, None));
         let name = published_name(&Judged {
             stamp: entry.stamp.clone(),
             digest: entry.digest.clone(),
@@ -1622,6 +1773,8 @@ fn publish_with(
             arrived,
             prompt,
             entries: seeded,
+            changes_given_up: 0,
+            idle_since,
         };
         append_line(directory, owner, &line)?;
         lines.push(line.clone());
@@ -1860,6 +2013,53 @@ fn refuse_unlisted_files(
     Ok(())
 }
 
+/// What an enter names of the save point that a manifest's line stands for.
+fn lineage_of(line: &ManifestLine) -> weaver_types::Lineage {
+    weaver_types::Lineage {
+        save_point: line.digest.clone(),
+        run: weaver_types::RunId(line.stamp.run.clone()),
+        sequence: line.stamp.sequence,
+        turn: line.stamp.turn,
+        named_at_restore: line.arrived == Arrival::Restore,
+        built_from: None,
+    }
+}
+
+/// **The published save point of a digest**, for the run that plays on
+/// (`weaver-admin-Spec` section 4.2), whatever its place among the others:
+/// nothing is named or written, and the latest stays the next load's. None
+/// where the manifest has no such line or its file is gone. A file that is not
+/// what its line says refuses, as at a load.
+pub fn select_digest(
+    directory: BorrowedFd<'_>,
+    file_owner: (u32, u32),
+    owner: Owner,
+    digest: &str,
+) -> Result<Option<Selected>, LifecycleRefusal> {
+    let lines = read_manifest(directory, owner)?;
+    let Some(line) = lines
+        .iter()
+        .filter(|line| line.digest == digest)
+        .max_by_key(|line| line.ordinal)
+    else {
+        return Ok(None);
+    };
+    match open_published(directory, line, file_owner) {
+        Ok(descriptor) => Ok(descriptor.map(|descriptor| Selected {
+            descriptor,
+            lineage: lineage_of(line),
+            line: line.clone(),
+        })),
+        Err(why) => {
+            diag!(
+                "weaver-admin: the save point {} is not the file its line says ({why})",
+                line.name
+            );
+            Err(LifecycleRefusal::BoundaryUnverified)
+        }
+    }
+}
+
 /// `select` with the directory's listing a parameter, so a test can make it
 /// fail.
 fn select_with(
@@ -1870,14 +2070,6 @@ fn select_with(
 ) -> Result<Option<Selected>, LifecycleRefusal> {
     let lines = read_manifest(directory, owner)?;
     refuse_unlisted_files(directory, &lines, list)?;
-    let lineage_of = |line: &ManifestLine| weaver_types::Lineage {
-        save_point: line.digest.clone(),
-        run: weaver_types::RunId(line.stamp.run.clone()),
-        sequence: line.stamp.sequence,
-        turn: line.stamp.turn,
-        named_at_restore: line.arrived == Arrival::Restore,
-        built_from: None,
-    };
     // **The latest is the highest ordinal, never passed over** (the
     // Planner's ruling of 2026-10-08 on #94, beyond the survey's S9): a
     // latest gone, differing or not judged refuses `BoundaryUnverified`,
@@ -1918,11 +2110,17 @@ fn select_with(
 /// 2026-10-08 on #99, N6); otherwise the file is judged as a load judges one
 /// and a line naming it is appended, marked as arrived by restore, with no
 /// position. Either way the named save point is the latest after the verb.
+///
+/// **Naming a save point gives up what the last run did not save**: `newest`
+/// is the member's newest changes file, and the line written carries it. The
+/// latest is therefore named again too where the next load would land that
+/// file on it ([`lands_changes`]).
 pub fn name_at_restore(
     directory: BorrowedFd<'_>,
     file_owner: (u32, u32),
     named: &str,
     owner: Owner,
+    newest: u64,
 ) -> Result<ManifestLine, LifecycleRefusal> {
     let lines = read_manifest(directory, owner)?;
     let refuse_config = || LifecycleRefusal::ConfigInvalid {
@@ -1943,7 +2141,10 @@ pub fn name_at_restore(
             // that a newer line outranks is named again under the next
             // ordinal, marked as named at a restore, so the load that follows
             // continues from it.
-            Ok(Some(_)) if lines.iter().all(|other| other.ordinal <= line.ordinal) => {
+            Ok(Some(_))
+                if lines.iter().all(|other| other.ordinal <= line.ordinal)
+                    && !lands_changes(Some(line), newest) =>
+            {
                 Ok(line.clone())
             }
             Ok(Some(_)) => {
@@ -1955,6 +2156,7 @@ pub fn name_at_restore(
                     // (`weaver-admin-Spec` section 6): a restore's line names
                     // the same file and carries none.
                     entries: None,
+                    changes_given_up: newest,
                     ..line.clone()
                 };
                 append_line(directory, owner, &again)?;
@@ -1981,6 +2183,7 @@ pub fn name_at_restore(
             sequence: 0,
             turn: 0,
             schema: String::new(),
+            files: None,
             wall_ns: 0,
         },
         position: None,
@@ -1990,6 +2193,8 @@ pub fn name_at_restore(
         // know (`weaver-admin-Spec` section 4).
         prompt: LinePrompt::Absent,
         entries: None,
+        changes_given_up: newest,
+        idle_since: None,
     };
     // **A digest names the file that computes to it**: a name of the
     // published form is opened as written, and a bare digest finds the one
@@ -2227,12 +2432,15 @@ pub const ANSWER_BOUND: usize = 65_536;
 
 /// **`list-save-points`**, per `weaver-admin-Spec` section 4: every manifest
 /// line in ordinal order, newest last, each judged `loadable` as the load
-/// judges the latest. Where the answer would pass [`ANSWER_BOUND`], the oldest
-/// lines are left out and `cut` names how many. It takes no lock and writes
+/// judges the latest, and with the owners that marked it. Where the answer
+/// would pass [`ANSWER_BOUND`], the oldest lines are left out and `cut` names
+/// how many; **a marked save point stays in the answer**, by its newest line.
+/// `keep` is how many the agent keeps. It takes no lock and writes
 /// nothing; a manifest that does not read, or a manifest absent beside
 /// published files, refuses `BoundaryUnverified` as the load would.
 ///
-/// **Lines are judged newest first and the judging stops where the answer is
+/// **Lines are judged the newest and the marked ones before the rest, newest
+/// first, and the judging stops where the answer is
 /// full**: judging a line reads and digests its whole file, so a line is
 /// judged only where it would fit at its shortest, `loadable` being `true`.
 /// The one line read and then left out is the first whose reason makes it
@@ -2241,11 +2449,12 @@ pub fn list(
     directory: BorrowedFd<'_>,
     file_owner: (u32, u32),
     owner: Owner,
+    kept: &weaver_types::kept::Kept,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let mut lines = read_manifest(directory, owner)?;
     refuse_unlisted_files(directory, &lines, &mut list_directory)?;
     lines.sort_by_key(|line| line.ordinal);
-    list_within(directory, file_owner, &lines, ANSWER_BOUND)
+    list_within(directory, file_owner, &lines, kept, ANSWER_BOUND)
 }
 
 /// [`list`] over lines already read, within `bound` bytes, so a test can
@@ -2254,6 +2463,7 @@ fn list_within(
     directory: BorrowedFd<'_>,
     file_owner: (u32, u32),
     lines: &[ManifestLine],
+    marks: &weaver_types::kept::Kept,
     bound: usize,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
     let render = |answer: &LifecycleAnswer| serde_json::to_string(answer).map(|text| text.len());
@@ -2264,26 +2474,36 @@ fn list_within(
     // The object with no line and a given cut, whose bytes every line adds to.
     let frame = |cut: usize| {
         render(&LifecycleAnswer::SavePoints {
+            keep: Some(marks.keep),
             lines: Vec::new(),
             cut: (cut > 0).then_some(cut as u64),
         })
     };
     let mut kept: Vec<weaver_types::SavePointLine> = Vec::new();
     let mut kept_bytes = 0usize;
-    for line in lines.iter().rev() {
+    let first = |at: usize| {
+        at + 1 == lines.len()
+            || marks.marked(&lines[at].digest)
+                && lines[at + 1..]
+                    .iter()
+                    .all(|later| later.digest != lines[at].digest)
+    };
+    let (before, rest): (Vec<usize>, Vec<usize>) =
+        (0..lines.len()).rev().partition(|at| first(*at));
+    for line in before.into_iter().chain(rest).map(|at| &lines[at]) {
         let count = kept.len() + 1;
         // The lines, the commas between them, the frame, and the newline.
         let total = |bytes: usize| {
             frame(lines.len() - count).map(|frame| frame + kept_bytes + bytes + (count - 1) + 1)
         };
         // At its shortest, `loadable: true`, before its file is read.
-        let shortest = serde_json::to_string(&unjudged(line))
+        let shortest = serde_json::to_string(&unjudged(line, marks))
             .map_err(refuse)?
             .len();
         if total(shortest).map_err(refuse)? > bound {
             break;
         }
-        let listed = listed(directory, file_owner, line);
+        let listed = listed(directory, file_owner, line, marks);
         let bytes = serde_json::to_string(&listed).map_err(refuse)?.len();
         if total(bytes).map_err(refuse)? > bound {
             break;
@@ -2292,8 +2512,9 @@ fn list_within(
         kept_bytes += bytes;
     }
     let cut = lines.len() - kept.len();
-    kept.reverse();
+    kept.sort_by_key(|line| line.ordinal);
     Ok(LifecycleAnswer::SavePoints {
+        keep: Some(marks.keep),
         lines: kept,
         cut: (cut > 0).then_some(cut as u64),
     })
@@ -2307,6 +2528,7 @@ fn listed(
     directory: BorrowedFd<'_>,
     file_owner: (u32, u32),
     line: &ManifestLine,
+    marks: &weaver_types::kept::Kept,
 ) -> weaver_types::SavePointLine {
     let loadable = match open_published(directory, line, file_owner) {
         Ok(Some(_)) => weaver_types::Loadable::Yes,
@@ -2319,13 +2541,13 @@ fn listed(
     };
     weaver_types::SavePointLine {
         loadable,
-        ..unjudged(line)
+        ..unjudged(line, marks)
     }
 }
 
 /// One manifest line as listed before its file is judged, `loadable: true`,
 /// its shortest rendering.
-fn unjudged(line: &ManifestLine) -> weaver_types::SavePointLine {
+fn unjudged(line: &ManifestLine, marks: &weaver_types::kept::Kept) -> weaver_types::SavePointLine {
     weaver_types::SavePointLine {
         name: line.name.clone(),
         sha256: line.digest.clone(),
@@ -2342,6 +2564,7 @@ fn unjudged(line: &ManifestLine) -> weaver_types::SavePointLine {
             LinePrompt::Null | LinePrompt::Absent => None,
         },
         loadable: weaver_types::Loadable::Yes,
+        marks: marks.owners(&line.digest),
     }
 }
 

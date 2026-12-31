@@ -1,0 +1,44 @@
+# The schema the query-origin probes stand on (query-origin-probes.txt):
+# `ledger`, which a named append names, and `other`, which none names and
+# which carries an `origin` column of its own.
+
+[[table]]
+name = "ledger"
+key = "id"
+
+[[table.column]]
+name = "id"
+type = "integer"
+required = true
+
+[[table.column]]
+name = "origin"
+type = "text"
+required = true
+
+[[table.column]]
+name = "body"
+type = "text"
+required = true
+
+[[table]]
+name = "other"
+key = "k"
+
+[[table.column]]
+name = "k"
+type = "text"
+required = true
+
+[[table.column]]
+name = "origin"
+type = "text"
+required = false
+
+[[append]]
+name = "note_it"
+table = "ledger"
+binding = [
+  { column = "origin", input = "origin" },
+  { column = "body", input = "received" },
+]

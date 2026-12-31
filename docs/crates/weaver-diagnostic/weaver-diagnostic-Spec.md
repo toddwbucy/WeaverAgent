@@ -14,9 +14,9 @@ written against it under the gates of Working Process section 6.
 ## 0. What this document is
 
 The representation of the mechanism `weaver-diagnostic-PRD` charters: the record a
-replay makes, the shape of the events that compose it, and the surface the harness
-authors through. **It is written against that charter and against
-`weaver-harness-diagnostic-contract`**, and it develops no rationale of its own:
+replay makes, the shape of the events that compose it, and the surface the
+coordinator loop authors through. **It is written against that charter and against
+`weaver-coordinator-diagnostic-contract`**, and it develops no rationale of its own:
 where reasoning appears it traces to a clause of one of those two, per G2.
 
 **Three elections the charter left, and this document is where they land.** How much
@@ -32,18 +32,18 @@ and states that the crate paying for its absence is not the crate that can suppl
 it.
 
 **This document declares its crate's assertion records, and five `asserts` edges that
-are `weaver-harness`'s.** The five are the replay claims of sections 3.3 and 4, each
+are `weaver-coordinator`'s.** The five are the replay claims of sections 3.3 and 4, each
 carrying an edge from that crate beside this one's because the instruments stand in
 its suite and none stands here. Section 7 argues it and is the authority, this
 paragraph answering only the question a reader asks here, which is whether this
-document declares anything that is not this crate's. `weaver-harness-Spec` section 0
+document declares anything that is not this crate's. `weaver-coordinator-Spec` section 0
 carries the other half and says it declares those five nowhere.
 
 ## 1. The crate
 
 **Layout.** One module per obligation, re-exported at the root.
 
-    src/lib.rs        re-exports, and nothing else
+    src/lib.rs        module roots, re-exports and the compile-fail set
     src/event.rs      the envelope, the kind set, the payload shapes, section 3
     src/recorder.rs   the receive, the submit, and the write, section 5
     src/failure.rs    the failure vocabulary, section 6
@@ -51,19 +51,21 @@ carries the other half and says it declares those five nowhere.
 **Edition and toolchain.** Edition 2024 on the pinned nightly, no nightly feature
 used.
 
-**The dependency set is two crates and one internal one.** `serde` with `derive`,
-`serde_json` with `raw_value` for splicing the harness's pre-rendered message
-payloads without re-encoding them, and `weaver-traits` for the message model the
-replayed contributions carry, which the contract's vocabulary clause draws.
+**The dependency set is two external crates and no internal one.** `serde` with
+`derive`, and `serde_json` with `raw_value` for splicing the coordinator loop's
+pre-rendered message payloads without re-encoding them. The message model those
+payloads carry is the coordinator loop's to draw, per the contract's vocabulary
+clause, so `weaver-traits` is not linked, and the manifest test refuses any crate of
+the workspace.
 
 **This crate does not link `weaver-trace`, and the negative is an election rather than
 an accident.** It is not the no-internal-dependency claim the floor Specs and
 `weaver-analysis-Spec` section 1 ground in apex section 5.1, and it carries no edge for
-that reason: this crate holds an internal dependency, `weaver-traits` above, so what is
-claimed here is the absence of one particular link and the reason is the counterpart
-relation rather than the socket invariant. The two records share a form and not a type:
-the canonical form of `weaver-trace-Spec` section 2 is this record's by the charter's
-own naming, and following a rule is not linking its author. Linking it would buy nothing
+that reason: what is claimed here is the absence of one particular link, and the reason
+is the counterpart relation rather than the socket invariant. The two records share a
+form and not a type: the canonical form of `weaver-trace-Spec` section 2 is this
+record's by the charter's own naming, and following a rule is not linking its author.
+Linking it would buy nothing
 this crate needs, that crate's `Kind` being exhaustive and closed against the kinds a
 replay authors, and would cost the counterpart relation the charter rests on, a
 mechanism that depended on its twin being a submodule of it in all but name.
@@ -188,8 +190,9 @@ and `residual.column`, and no serving record carries any of them.
 #31: a re-feed's answer carries the parse's report as a generation's does, per
 `weaver-spu-Spec` section 5, so a recorded path whose parse refuses an attempted call is
 a fact this record holds as the serving record does, in the serving kind's spelling and
-shape, per `weaver-trace-Spec` section 3, and authored by the harness at the re-feed's
-answer in the same place the serving harness authors it at a generation's.
+shape, per `weaver-trace-Spec` section 3, and authored by the coordinator loop at the
+re-feed's answer in the same place the serving coordinator loop authors it at a
+generation's.
 
 **Every kind carries a turn rule, and a shared kind keeps its serving one**, as of
 2026-09-26. Keeping the serving meaning includes keeping when the kind belongs to a
@@ -209,9 +212,9 @@ below refuses.
     turn-optional   message.system, refusal, fault
 
 The replay trio belongs to the pass and not to a replayed turn, and `residual.column`
-to the turn whose position it was taken at, which is how the harness authors each.
-**The rule is one exhaustive match in `src/recorder.rs`**, so a kind added to the set
-is not admitted until it is given a rule and a row here.
+to the turn whose position it was taken at, which is how the coordinator loop authors
+each. **The rule is one exhaustive match in `src/recorder.rs`**, so a kind added to
+the set is not admitted until it is given a rule and a row here.
 
 ```graph
 node: diagnostic-turn-rule-per-kind
@@ -225,45 +228,47 @@ to: diagnostic-turn-rule-per-kind
 
 **`flush` is carried because the loop is granted the flush by name.**
 `diagnostic-replay-loop` section 1 enumerates what the seat grants it, the state
-port, the decode surface, and the flush, and `weaver-harness-Spec` section 6 has the
-harness author a `flush` event on the flush's confirmation. A record that could not
-carry it would drop an act its own loop is chartered to perform, which is the
+port, the decode surface, and the flush, and `weaver-coordinator-Spec` section 6 has the
+coordinator loop author a `flush` event on the flush's confirmation. A record that could
+not carry it would drop an act its own loop is chartered to perform, which is the
 accumulation reading broken exactly where the serving record protects it.
 
-**`recall` is carried because the replay's own replay port authors one**, on the
-ruling of 2026-09-26 that made an answered state-seam ask a serving kind, per
-`weaver-trace-Spec` section 3. The loop's replay port asks the member for the
-holdings, and the harness records the answered ask as a `recall` whatever the record's
+**`recall` is carried because the replay's own replay port authors one**, on the ruling
+of 2026-09-26 that made an answered state-seam ask a serving kind, per
+`weaver-trace-Spec` section 3. The loop's replay port asks the member for the holdings,
+and the coordinator loop records the answered ask as a `recall` whatever the record's
 mechanism, so a record that could not carry one would refuse the replay's own walk. It
 lands inside the bracket after `replay.opened` and before `replay.identity`, named by
-the holdings' first and last events and their count. The replay's enter records
-nothing, as it records no load and no prefix, per the same section. It splices the
-serving payload as the other fourteen shared kinds do. The walk reads the source's
+the holdings' first and last events and their count. A replay from a page asks no
+member, so it authors none: `replay.identity` names what it was fed. The replay's enter
+records nothing, as it records no load and no prefix, per the same section. It splices
+the serving payload as the other fourteen shared kinds do. The walk reads the source's
 flush and elision since 2026-09-26, and a source's own `recall` since the same day: a
 post-flush request with no recall of the `recall` verb before it refuses at identity on
-a record carrying the kind, per `diagnostic-replay-loop` section 2.
+a record carrying the kind, unless the record's `loop.ask` events show that the loop
+asked for none, per `diagnostic-replay-loop` section 2.
 
-**Setup failure and pre-Ready rollback record nothing**, under harness Spec
-6.1.1 DIAGNOSTIC-SETUP-ROLLBACK. A partial load is cleanup custody rather than an
-admitted replay. Its refused Enter, failed arm, channel loss or rollback cannot
-author a Fault, Refusal or replay bracket before ReplayOpened. Lifecycle replies
-and operator diagnostics report those failures. Once ReplayOpened is admitted,
-the existing pass and recorder rules hold; this clause elects no new event or
-interrupted-replay outcome.
+**Setup failure and pre-Ready rollback record nothing**, under the coordinator
+loop's Spec 6.1.1 DIAGNOSTIC-SETUP-ROLLBACK. A partial load is cleanup custody
+rather than an admitted replay. Its refused Enter, failed arm, channel loss or
+rollback cannot author a Fault, Refusal or replay bracket before ReplayOpened.
+Lifecycle replies and operator diagnostics report those failures. Once
+ReplayOpened is admitted, the existing pass and recorder rules hold; this clause
+elects no new event or interrupted-replay outcome.
 
 **`elision` is carried because the loop now performs one**, as of 2026-09-26, which
 closes the open election section 8 held. `diagnostic-replay-loop` section 2 reproduces
 a source's elision where it fell, as it reproduces a flush, so the loop's grant names
 the elision port beside the flush's, and a record that could not carry the act would
-drop one its own loop performs, the flush's reason. Until this act the harness's
-authoring of a replay's elision was refused as outside this vocabulary and went
+drop one its own loop performs, the flush's reason. Until this act the coordinator
+loop's authoring of a replay's elision was refused as outside this vocabulary and went
 unrecorded while the pass went on. It splices the serving payload, the span and both
 counts, and belongs to no turn.
 
 **`refusal` is carried because the same section authors every typed refusal, and a
-replay produces two.** `weaver-harness-Spec` section 6's ruling of 2026-08-22 has a
-refusal answering an ask this harness sent become a `refusal` event naming the ask
-and carrying the seam's own case. A replay sends asks that can be refused: **the
+replay produces two.** `weaver-coordinator-Spec` section 6's ruling of 2026-08-22 has a
+refusal answering an ask this coordinator loop sent become a `refusal` event naming the
+ask and carrying the seam's own case. A replay sends asks that can be refused: **the
 flush it was just granted**, whose `keep` that section says nothing else records,
 and **the decode ask mid-replay**, which is `diagnostic-replay-loop` section 4's
 third named failure and which that document requires the record to carry, the
@@ -271,7 +276,7 @@ partial account being the point of authoring one. Routing either to `fault` woul
 collapse a refusal into a death, which is the collapse this section refuses twice
 elsewhere.
 
-**The nine serving kinds this set does not carry are absent by construction rather than
+**Serving kinds this set does not carry are absent by construction rather than
 by omission.** A replay runs no Gate, calls no tool, and asks no classifier, so
 `tool.call.started`, `tool.call.completed`, and the classify pair have nothing to author
 them, and a variant standing for a case nothing produces is the reserved slot apex
@@ -284,6 +289,13 @@ was absent too until 2026-09-26**, on the narrower ground the flush's presence l
 standing, the loop's grant then naming the flush and not the elision. The act that
 granted the loop the elision added the kind with its own argument, above.
 
+**`reply.ended` is absent, and `exchange` stands on no line of this record**, on the
+operator's approval of 2026-12-29 of the gate table. A replay raises no gate, so nothing
+crosses one: its `turn.closed` and its `refusal` leave the member out, as the serving
+shape allows, and a source's own exchange IDs are its record's and are not repeated
+here. **`replay.fed` and `replay.changed` are absent too**: they are a serving run's that
+plays on, and this record has `replay.closed`.
+
 **`residual.column` is carried because the diagnostic binding may ask past the fold**,
 per the operator's ruling of 2026-08-30, `weaver-spu-PRD` section 13.7 as amended, and
 the decode contract's third intermediate. One event per sampled position - each decode
@@ -293,14 +305,15 @@ covered**: the replay calls no tool, per the absent-kinds paragraph above, and t
 recorded `message.tool_result` still re-feeds as its own append, whose prefill final
 samples the continuation's first token - the position after the retrieved fact lands,
 which a bound excluding it would hollow at exactly the point a diagnosis reads. Authored
-by the harness from the intermediate the seam delivered, carrying the position it names,
-the layer count, and the tap's width, the values crossing in the provisional bare JSON
-the floor states and the efficient encoding being section 8's open election beside the
-seam's own at `weaver-spu-Spec` section 12. **Authored only where the ask stood, and
-under a standing ask a sampled position without one is charter 13.10's fault**, owned
-there since this act and cited rather than restated: an elected observation that
-silently stopped observing. This record's `Failure` enum cannot yet express it, and the
-case lands with the code act that builds the seam, named in section 8 as owed. The
+by the coordinator loop from the intermediate the seam delivered, carrying the position
+it names, the layer count, and the tap's width, the values crossing in the provisional
+bare JSON the floor states and the efficient encoding being section 8's open election
+beside the seam's own at `weaver-spu-Spec` section 12. **Authored only where the ask
+stood, and under a standing ask a sampled position without one is charter 13.10's
+fault**, owned there since this act and cited rather than restated: an elected
+observation that silently stopped observing. The SPU faults the session there
+(`weaver-spu-Spec` section 7). This record's `Failure` enum tells why a submission to
+the record failed, and a missing column is not that, so no case is owed. The
 record's identity is its provenance and never a member, per section 4's discriminant and
 the parent charter's 2026-08-24 correction, so nothing here reads the kind's presence as
 identifying anything. **The exhaustiveness grounds in apex section 5.3, and not on the
@@ -308,7 +321,7 @@ serving record's reason.** `weaver-trace-Spec` section 3 argues from a set close
 ruling and matching its charter one to one, and this set is not that one: twenty
 kinds, sixteen of them the serving vocabulary's and four this record's own, so closure
 by charter does not carry across. What carries is the contract's. Section 7 of
-`weaver-harness-diagnostic-contract` makes a change to this kind set a change both
+`weaver-coordinator-diagnostic-contract` makes a change to this kind set a change both
 parties merge in one act, which is a closure the seam states, and a consumer able to
 absorb a further kind into a wildcard would leave that stated closure unenforced on the
 side that reads.
@@ -347,6 +360,13 @@ the shape.
         pub model: ModelId,
         pub weights_hash: WeightsHash,
         pub template: TemplateId,
+        pub fed: Option<ReplayFed>,       // its members stand beside the four
+    }
+
+    pub struct ReplayFed {
+        pub replayed_run: String,
+        pub through: u64,
+        pub fed_sha256: String,
     }
 
     pub struct ReplayClosed {
@@ -364,22 +384,38 @@ the shape.
             position: u64,
             recorded: TokenId,
             recomputed: TokenId,
+            recorded_text: Option<String>,
+            recomputed_text: Option<String>,
         },
         Readout { position: u64, layer: u32 },
     }
 
+**A replay's `model.output` and `message.assistant` are the recorded text, and never a
+second answer.** The model is fed each recorded token whatever it would have chosen, so
+the text is the record's also after a difference. **What it chose instead is in
+`replay.closed`**, for the first difference: `recorded` and `recomputed`, the tokens'
+identifiers, and beside them `recorded_text` and `recomputed_text`, as the SPU spelled
+them (`weaver-spu-Spec` section 4.6), absent where a token's bytes alone are no text or
+where there is no token on that side.
+
 **`ReplayOpened` carries only what the load declared, and the provenance rides its
 own kind.** The pass's bracket opens when the run opens, which is before the replay
-ask has been answered, so what the harness holds at that moment is the pass's own
-election and nothing about the record it is about to read: the declaration does not
-name the replayed record, the driver's invocation does, per `weaver-analysis-PRD`
-section 4's placement of the path. **`replay.identity` carries the input identity
-once step one of `diagnostic-replay-loop` section 3 has established it**, which is
-the first moment the replayed session, the model, its weights hash, and the
-template are known from the answered holdings. **Established means read and
-checked, not merely read**: a step one that read the holdings and refused them has
-established nothing, so the pass authors no identity event and closes
-`Abandoned`, which is the distinction this kind exists to keep.
+ask has been answered, so what the coordinator loop holds at that moment is the
+pass's own election and nothing about the record it is about to read: the
+declaration does not name the replayed record, the driver's invocation does, per
+`weaver-analysis-PRD` section 4's placement of the path. **`replay.identity`
+carries the input identity once step one of `diagnostic-replay-loop` section 3 has
+established it**, which is the first moment the replayed session, the model, its
+weights hash, and the template are known from the answered holdings. **Established
+means read and checked, not merely read**: a step one that read the holdings and
+refused them has established nothing, so the pass authors no identity event and
+closes `Abandoned`, which is the distinction this kind exists to keep.
+
+**A replay from a page names what it was fed** (`weaver-admin-operator-contract` section
+8.21): `replayed_session` is then the source's session and not the pass's own, and
+beside it stand `replayed_run`, `through`, the last turn that is fed, and `fed_sha256`,
+the sha256 of the stream. A pass whose holdings came by the preload door carries none of
+the three.
 
 **Step one refuses a source whose record does not account for its model's input**,
 as of 2026-09-26 under epic #690. A certification says the recorded path reproduces
@@ -388,7 +424,8 @@ from gives it nothing to stand on. Two cases reach step one, per
 `diagnostic-replay-loop` section 2: an open that recorded an
 `identity_prefix_unrecorded` fault, whose opening prefix is missing, and a post-flush
 request with no seat recall before it on a record carrying the `recall` kind, whose
-re-entry's provenance is missing. Each closes `Abandoned` at identity naming what was
+re-entry's provenance is missing. The second is judged by the loop's own asks where the
+record holds them: a loop that asked for no recall there owes none. Each closes `Abandoned` at identity naming what was
 missing, and authors no `replay.identity`, per the paragraph above.
 
 ```graph
@@ -401,13 +438,16 @@ from: weaver-diagnostic
 to: diagnostic-identity-refuses-an-unaccounted-input
 
 edge: asserts
-from: weaver-harness
+from: weaver-coordinator
 to: diagnostic-identity-refuses-an-unaccounted-input
 ```
 
 **What `reader_elected` separates is the null replay from the pass beside it**, per
 that loop's section 3 step 3, each pass running as its own run under its own
-reference, so the flag rather than the reference is what a reader keys on.
+reference, so the flag rather than the reference is what a reader keys on. The null
+replay of the charter's section 4 is what certifies this mechanism's token path. It has
+run, and a live one was certified on 2026-12-28. The pass beside it, with the reader
+elected, is what shows that the read is passive.
 
 ```graph
 node: diagnostic-identity-absent-not-invented
@@ -419,7 +459,7 @@ from: weaver-diagnostic
 to: diagnostic-identity-absent-not-invented
 
 edge: asserts
-from: weaver-harness
+from: weaver-coordinator
 to: diagnostic-identity-absent-not-invented
 ```
 
@@ -434,7 +474,7 @@ pass that never established one**, which is the same absence-means-something
 discipline the outcome below runs on.
 
 **The monotonic clock originates at `replay.opened`.** A serving record originates
-it at `load`, per `weaver-harness-trace-contract` section 3, and this set carries no
+it at `load`, per `weaver-coordinator-trace-contract` section 3, and this set carries no
 `load`, so the pass's own opening event is the origin and every reading in the
 bracket is relative to it.
 
@@ -487,7 +527,7 @@ from: weaver-diagnostic
 to: diagnostic-divergence-position-is-the-resident-length
 
 edge: asserts
-from: weaver-harness
+from: weaver-coordinator
 to: diagnostic-divergence-position-is-the-resident-length
 ```
 
@@ -499,9 +539,9 @@ stopped. **`Abandoned` is for a pass that reached its own end without certifying
 whatever stopped it, the loop's likeliest being a refusal at input identity before
 any forward pass ran. What `AbandonReason` enumerates is section 8's.
 
-DIAGNOSTIC-INTERRUPT in the harness Spec governs replay management. An interrupted
-turn's existing turn.closed carries its Stop or unload reason and cause. A turn that
-finishes normally during graceful drain keeps its clean close. Earlier
+DIAGNOSTIC-INTERRUPT in the coordinator loop's Spec governs replay management. An
+interrupted turn's existing turn.closed carries its Stop or unload reason and cause. A
+turn that finishes normally during graceful drain keeps its clean close. Earlier
 field and column observations stand. RefeedInterrupted is an internal decode answer,
 not a new diagnostic event or a model generation. It produces no partial certification,
 model.request/output/measurement triplet or new replay.closed. An earlier accepted
@@ -520,7 +560,7 @@ from: weaver-diagnostic
 to: diagnostic-outcome-absent-not-manufactured
 
 edge: asserts
-from: weaver-harness
+from: weaver-coordinator
 to: diagnostic-outcome-absent-not-manufactured
 ```
 
@@ -585,7 +625,7 @@ from: weaver-diagnostic
 to: diagnostic-record-identifies-itself-at-the-open
 
 edge: asserts
-from: weaver-harness
+from: weaver-coordinator
 to: diagnostic-record-identifies-itself-at-the-open
 ```
 
@@ -599,8 +639,8 @@ adds only that this record is on the same terms.
 ## 5. The recorder
 
 **The surface mirrors `weaver-trace`'s receive and submit, and shares no type with
-it.** That is the charter's open election settled toward the mirror, and the harness
-Spec's section 9 item settles with it.
+it.** That is the charter's open election settled toward the mirror, and the section
+9 item of the coordinator loop's Spec settles with it.
 
     pub struct Recorder { /* private */ }
 
@@ -626,21 +666,22 @@ a sink, and the service's feed carries this record to Weaver Web's store as it c
 a serving one, per `weaver-admin-operator-contract` section 8.5. The recorder writes
 whole lines to it and reads nothing back.
 
-The managed form serves harness Spec section 6.2's interruption requirement
-without changing admission or acknowledgment. The harness supplies a nonblocking
-sink and services management and its original deadlines at the wait callback
-before each write attempt. The recorder retains one canonical rendering and its
-remaining offset inside the same submission. It never exposes the event or admits
-a second event during that call. A refusal calls no wait, consumes no sequence
-and touches no sink. A wait or write failure latches the existing WriteFailed.
-The sequence returns only after the whole line is written. The ordinary submit
-keeps its existing failure behavior, including a sink that would block.
+The managed form serves the interruption requirement of section 6.2 of the
+coordinator loop's Spec without changing admission or acknowledgment. The
+coordinator loop supplies a nonblocking sink and services management and its
+original deadlines at the wait callback before each write attempt. The recorder
+retains one canonical rendering and its remaining offset inside the same
+submission. It never exposes the event or admits a second event during that call.
+A refusal calls no wait, consumes no sequence and touches no sink. A wait or
+write failure latches the existing WriteFailed. The sequence returns only after
+the whole line is written. The ordinary submit keeps its existing failure
+behavior, including a sink that would block.
 
 **Mirroring is what lets one call site serve both mechanisms**, which is the
-election's whole argument: the harness holds the two recorders under one shape and
-the binding's kind selects the arm, per `weaver-agent-PRD` section 6, so the
-authorship path does not fork per site. A surface of its own would have made every
-authoring site in the harness ask which record it was writing.
+election's whole argument: the coordinator loop holds the two recorders under one
+shape and the binding's kind selects the arm, per `weaver-agent-PRD` section 6, so
+the authorship path does not fork per site. A surface of its own would have made
+every authoring site in the coordinator loop ask which record it was writing.
 
 **Sharing no type is what keeps the mirror from becoming a dependency.** A trait
 would need a home, and neither crate may hold it: `weaver-trace` links nothing at
@@ -660,7 +701,7 @@ to: diagnostic-surface-mirrors-the-recorder
 ```
 
 **No path-taking constructor.** The receive takes a descriptor and this crate holds
-no name at any point, per the contract's section 6 and `weaver-harness-PRD`
+no name at any point, per the contract's section 6 and `weaver-coordinator-PRD`
 section 5's handle discipline. The instrument is the compile-fail set the sibling
 writer already runs: constructing a recorder from a `&str`, a `String`, or a
 `PathBuf` each fails to compile.
@@ -726,14 +767,14 @@ Exhaustive, so a new case reaches every caller.
 **A refusal has no effect on the sink and a write failure is terminal for the record**,
 per the contract's section 5. A write fails where the intake ends, as when the service
 that holds it stops or dies, per `weaver-admin-operator-contract` section 8.5.5. What
-the harness does with either is its own, and this crate reports rather than decides,
-which is the no-policy half of the charter's section 1. **It grounds in apex section
-5.3, where `weaver-trace-Spec` section 9 grounds the same claim, and on this document's
-own arithmetic rather than on that one's.** `Failure` carries two cases here against
-that record's four, so what exhaustiveness buys is that a third reaches every caller in
-the act that adds it. Section 5 of the contract names the two, and an interface that
-named its errors and then let a third arrive silently would have the hole that invariant
-forbids.
+the coordinator loop does with either is its own, and this crate reports rather than
+decides, which is the no-policy half of the charter's section 1. **It grounds in apex
+section 5.3, where `weaver-trace-Spec` section 9 grounds the same claim, and on this
+document's own arithmetic rather than on that one's.** `Failure` carries two cases here
+against that record's four, so what exhaustiveness buys is that a third reaches every
+caller in the act that adds it. Section 5 of the contract names the two, and an
+interface that named its errors and then let a third arrive silently would have the hole
+that invariant forbids.
 
 ```graph
 node: diagnostic-failure-enum-exhaustive
@@ -781,11 +822,21 @@ under gate H2. No async runtime and no socket crate in the resolved tree.
   while a refused reading has everything and must still author nothing.
 - An unaccounted input is refused: a source whose open recorded an
   `identity_prefix_unrecorded` fault, and one whose post-flush request has no seat
-  recall before it on a record carrying the kind, each close abandoned at identity,
+  recall before it on a record carrying the kind, the loop's own asks deciding whether
+  one was owed where the record holds them, each close abandoned at identity,
   watched to fail when either refusal is dropped from step one and when a later flush
   goes untracked once one recall has been seen.
+- The prompt seated is the source's: a source whose identity recall names prompts by
+  digest certifies only over holdings whose newest prompt has those digests, a prompt of
+  the run that seeded it passing beside the source's run and no other event of another
+  run passing, each refusal closing abandoned at identity, watched to fail when the
+  comparison is dropped, when it reads the lengths alone, and when the oldest prompt is
+  read in place of the newest.
 - No outcome is manufactured: a pass ended without its closing event leaves an
   unclosed bracket, watched to fail when a death path authors a `replay.closed`.
+- Holdings past the bound of one replay answer close abandoned at once,
+  `replay_answer_past_bound` with `bytes` and `bound`, authoring no identity, watched to
+  fail when they close as an unanswered ask.
 - Admission precedes the write: a refused submission leaves the sink untouched and
   consumes no sequence, watched to fail when the refusal is moved after the write.
 - Every kind carries its turn rule: a turnless kind refuses a turn, a turn-required
@@ -817,14 +868,14 @@ claims, across sections 1 through 6, rather than gathered here, per Document For
 section 6. Seventeen sit there and none sits here.
 
 **Five of the seventeen take a second `asserts` edge, and it runs from
-`weaver-harness`.** That the record identifies itself at the open, that an absent
+`weaver-coordinator`.** That the record identifies itself at the open, that an absent
 identity is not invented, that an outcome is not manufactured, that a divergence
 position is the resident length at the draw, and that an unaccounted input is refused
 are five claims **this crate holds no instrument that can falsify**: the recorder
-validates shape and never meaning, per `weaver-harness-diagnostic-contract` section 4,
-and `weaver-diagnostic-PRD` section 1 has the harness author while this crate is the
-mechanism it authors through. The instruments for all five sit in
-`crates/weaver-harness/src/replay.rs`, so the second edge is what lets apex section 11's
+validates shape and never meaning, per `weaver-coordinator-diagnostic-contract` section 4,
+and `weaver-diagnostic-PRD` section 1 has the coordinator loop author while this crate
+is the mechanism it authors through. The instruments for all five sit in
+`crates/weaver-coordinator/src/replay.rs`, so the second edge is what lets apex section 11's
 chain close on the crate that holds them.
 **The instrument is the discriminating test and the wording is not.**
 `diagnostic-session-is-the-replays-own` is written the same way and takes no second
@@ -835,21 +886,21 @@ owed to `WeaverTools-Document-Format` under issue #631.** `weaver-types-Spec` se
 0 has one claim be one node with an `asserts` edge per crate bound by it, the node
 living at "the statement both floor Specs share", and that qualifier is the
 load-bearing half: it is what makes the tagging test a case where neither Spec owns
-the node. There is no shared statement here, `weaver-harness-Spec` stating none of the
+the node. There is no shared statement here, `weaver-coordinator-Spec` stating none of the
 five. `weaver-traits-Spec` section 7 runs the other way, moving a record to the crate
 whose suite holds its test because "an assertion belongs where its test lives", which
 is how the licensed combinations and the close-on-exec test came to be declared in
-`weaver-harness-Spec`, at its section 4 and its section 2.3 and discharged at its
+`weaver-coordinator-Spec`, at its section 4 and its section 2.3 and discharged at its
 section 8's sorting. **What moved there was the crate and never the placement.** Each
 of the two landed at the clause arguing it, which is where this rule puts a record
 either way, and the crate moved because the subject moved with it, a claim about the
-harness's own refusal being the harness's to state. The subject of these five is this
-record, which is this crate's, so the clause that argues them is here and only the
-edge crosses. **That is a third case, and the Format does not carry it**, its section
-4 stating no cardinality for `asserts` and no cross-document case, so until it does
-this disposition is argued here and not ruled. `weaver-harness-Spec` section 8 states
-the crossing from the side that holds the instruments, which is the half both rules
-ask for either way.
+coordinator loop's own refusal being the coordinator loop's to state. The subject of
+these five is this record, which is this crate's, so the clause that argues them is here
+and only the edge crosses. **That is a third case, and the Format does not carry it**,
+its section 4 stating no cardinality for `asserts` and no cross-document case, so until
+it does this disposition is argued here and not ruled. `weaver-coordinator-Spec` section
+8 states the crossing from the side that holds the instruments, which is the half both
+rules ask for either way.
 
 **Which invariant each claim serves.** Three carry a `grounds` edge.
 `axiom-floor-is-vocabulary-behavior-is-socket` is why this crate's manifest holds no
@@ -877,17 +928,9 @@ about.
   framing are one question answered twice if settled apart: `weaver-spu-Spec`
   section 12 holds the seam's half, and both land in the act that measures
   the consumer draining them, per the same rule stated there.
-- **The column fault's case.** Charter 13.10 owns the fault of a sampled
-  position without its asked column, and this record's `Failure` enum cannot
-  yet express it. The case lands with the code act that builds the seam,
-  owed rather than seated now, a variant standing for what nothing yet
-  produces being the reserved slot this Spec refuses elsewhere.
-
 - **The satellite types.** `Sequence`, `Subsystem`'s spelling here, `FieldName`,
   `WriteError`, `AbandonReason`'s case set, and `RunRef`, `SessionRef`, and
   `TurnRef` as this crate's own newtypes over owned strings, on the same
   no-dependency ground the sibling writer states. Identifier choices with no
   cross-crate consequence, listed so what this Spec leaves to a builder is complete
   rather than implied.
-- **The null replay** of the charter's section 4 is what certifies this mechanism,
-  and it is owed behind this document rather than asserted in it.

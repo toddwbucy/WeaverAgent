@@ -8,10 +8,13 @@
                                                judge the stack placed under PREFIX and print
                                                its install tuple
 
-A carry set is a directory holding `build-tuple` and the five directories
-`bin/`, `lib/`, `deploy/`, `units/` and `loop/`, each holding files and links
-only. `units/` holds the weaver-admin service's unit templates
-(deploy/units/*.in), which the install renders and lays where systemd reads
+A carry set is a directory holding `build-tuple` and the seven
+directories `bin/`, `lib/`, `deploy/`, `units/`, `loop/`, `selinux/` and
+`connectors/`, each holding files and links only. `connectors/` holds gate-con and
+admin-con, each a file of mode 0755, and nothing else: the install lays them in the
+connectors' own folder, never under the prefix (deploy/connectors.sh). `selinux/` holds the SELinux module, `weaver.pp`, a file
+of mode 0644, and nothing else: the install loads it and never places it. `units/` holds the unit templates of the
+weaver-admin service and of the connectors (deploy/units/*.in), which the install renders and lays where systemd reads
 units, never under the prefix. `loop/` holds the loop runner's two files,
 `runner.py` and `weaver_board.py` (deploy/loop-grant.sh's LOOP_FILES), each a
 file of mode 0644, and nothing else, no loop among them, since none ships with
@@ -27,7 +30,7 @@ in C order, after two header lines.
     link<TAB><target><TAB>-<TAB><path>
 
 A path is relative, printable ASCII with no blank, and lies directly under one
-of the five directories, or is `build-tuple`. A file's mode is 0755 or 0644.
+of the seven directories, or is `build-tuple`. A file's mode is 0755 or 0644.
 A link's target is one name in the same directory, which the set holds. The
 manifest's sha256 is the set's identity. Writing refuses, naming the entry,
 where the set holds anything these rules do not admit, so a manifest is never
@@ -65,10 +68,22 @@ import stat
 import sys
 
 HEADER = "# weaver carry set 1"
-DIRECTORIES = ("bin", "lib", "deploy", "units", "loop")
-# The directories whose entries are rendered and laid elsewhere, never placed
-# under the prefix.
-NOT_PLACED = ("units",)
+DIRECTORIES = ("bin", "lib", "deploy", "units", "loop", "selinux", "connectors")
+# The directories whose entries are rendered and laid elsewhere, or loaded,
+# never placed under the prefix.
+NOT_PLACED = ("units", "selinux", "connectors")
+# The connectors (deploy/connectors.sh, CONNECTOR_PROGRAMS).
+CONNECTORS = ("gate-con", "admin-con")
+# **The unit templates an install renders** (deploy/admin-service.sh's
+# ADMIN_UNITS and deploy/connectors.sh's CONNECTOR_UNITS).
+UNIT_TEMPLATES = (
+    "weaver-admin.socket.in",
+    "weaver-admin.service.in",
+    "weaver-web-admin-con@.service.in",
+    "weaver-web-gate-con@.service.in",
+    "weaver-web-gate-con@.path.in",
+)
+SELINUX_MODULE = "selinux/weaver.pp"
 # **The loop runner's files** (deploy/loop-grant.sh, LOOP_FILES and
 # loop_paths): carried in `loop/`, placed in the runner's folder, where the
 # install adds the grant, beside the pycache folder it leaves empty.
@@ -150,6 +165,9 @@ def rows(root, manifest=False):
     found.sort(key=lambda p: p.encode("ascii"))
     made = [entry_row(root, path) for path in found]
     judge_loop_rows(made)
+    judge_selinux_rows(made)
+    judge_connector_rows(made)
+    judge_unit_rows(made)
     return made
 
 
@@ -165,6 +183,44 @@ def judge_loop_rows(named):
     for name in LOOP_FILES:
         if name not in loop:
             raise Refused(f"the set holds no loop/{name}")
+
+
+def judge_selinux_rows(named):
+    """`selinux/` holds the module, a file of mode 0644, and nothing else."""
+    held = [r.split("\t") for r in named if r.split("\t")[3].startswith("selinux/")]
+    for kind, _, mode, path in held:
+        if path != SELINUX_MODULE:
+            raise Refused(f"{path} is not the SELinux module, {SELINUX_MODULE}")
+        if kind != "file" or mode != "0644":
+            raise Refused(f"{path} is not a file of mode 0644")
+    if not held:
+        raise Refused(f"the set holds no {SELINUX_MODULE}")
+
+
+def judge_connector_rows(named):
+    """`connectors/` holds the two connectors, each a file of mode 0755, and
+    nothing else."""
+    held = {r.split("\t")[3][len("connectors/"):]: r.split("\t") for r in named if r.split("\t")[3].startswith("connectors/")}
+    for name, (kind, _, mode, path) in held.items():
+        if name not in CONNECTORS:
+            raise Refused(f"{path} is not one of the connectors, {', '.join(CONNECTORS)}")
+        if kind != "file" or mode != "0755":
+            raise Refused(f"{path} is not a file of mode 0755")
+    for name in CONNECTORS:
+        if name not in held:
+            raise Refused(f"the set holds no connectors/{name}")
+
+
+def judge_unit_rows(named):
+    """`units/` holds each template that an install renders, a file of mode
+    0644, so a set that cannot be installed is refused before it is used."""
+    held = {r.split("\t")[3]: r.split("\t") for r in named}
+    for name in UNIT_TEMPLATES:
+        row = held.get(f"units/{name}")
+        if row is None:
+            raise Refused(f"the set holds no units/{name}")
+        if row[0] != "file" or row[2] != "0644":
+            raise Refused(f"units/{name} is not a file of mode 0644")
 
 
 def write(root, commit):
@@ -232,6 +288,9 @@ def read_manifest(root, sha):
     if TUPLE not in paths:
         raise Refused(f"the manifest names no {TUPLE}")
     judge_loop_rows(body)
+    judge_selinux_rows(body)
+    judge_connector_rows(body)
+    judge_unit_rows(body)
     return commit, body
 
 
@@ -278,7 +337,7 @@ def placed_at(prefix, path):
 
 def judge_placed(prefix, named):
     """Each placed entry under PREFIX equal to its manifest row: every row
-    but `build-tuple` and those of a directory not placed (`units/`)."""
+    but `build-tuple` and those of a directory not placed (NOT_PLACED)."""
     for row in named:
         kind, value, mode, path = row.split("\t")
         if path == TUPLE or path.split("/", 1)[0] in NOT_PLACED:
@@ -335,9 +394,9 @@ def install_tuple(root, prefix, report, sha):
     text, lines = tuple_lines(raw)
     if not text.endswith("\n"):
         raise Refused(f"{TUPLE} does not end with a newline")
-    # gate-con is the run box's, named at its install and never carried.
-    if any(k.startswith("runtime.") or k in ("carry", "gate-con", f"loop.{LOOP_GRANT}") for k, _ in lines):
-        raise Refused(f"{TUPLE} carries a key the install writes, runtime., loop.{LOOP_GRANT}, gate-con or carry")
+    # The connectors' lines name where they stand, which the install writes.
+    if any(k.startswith("runtime.") or k in ("carry", *CONNECTORS, f"loop.{LOOP_GRANT}") for k, _ in lines):
+        raise Refused(f"{TUPLE} carries a key the install writes, runtime., loop.{LOOP_GRANT}, {', '.join(CONNECTORS)} or carry")
     facts = dict(lines)
     if facts.get("commit") != commit:
         raise Refused(f"{TUPLE}'s commit is not the manifest's {commit}")

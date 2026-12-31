@@ -6,6 +6,9 @@
 # each copy is removed after.
 set -uo pipefail
 ONLY=${1-}
+# The seconds one row's run of the suite may take: about twice a whole run on a machine
+# doing nothing else.
+CAP=1200
 ROOT=$(dirname -- "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")")
 F=walk/weaver-setup
 # Fields: name @@ file @@ text to change @@ its replacement @@ the FAIL text that must appear.
@@ -20,12 +23,14 @@ P=(
  "a kept state disk needs no agent's folder@@$F@@            if [ \"\$role\" = state ] && [ -z \"\$formatted_here\" ] && ! has_agent_folder \"\$i\"; then@@            if false; then@@without an agent's folder is refused"
  "a small state disk is not warned of@@$F@@        if [ \"\$role\" = state ] && [ \"\${D_SIZE[\$i]}\" -lt@@        if false && [ \"\${D_SIZE[\$i]}\" -lt@@W4: a state disk below 10 GiB is a warning"
  "a half-done machine starts over@@$F@@    if ! disk_done \"\$role\"; then choose_disk \"\$role\" \"\$role\"@@    if true; then choose_disk \"\$role\" \"\$role\"@@resumes at the first step whose result is absent"
- "the second run goes on under stop@@$F@@    stop) say \"Setup runs once on a paired machine, so it stops here.\"; exit 0 ;;@@    stop) ;;@@the second run says so and stops"
+ "the second run goes on under stop@@$F@@        say \"Setup runs once on a paired machine, so it stops here.\"; exit 0 ;;@@        ;;@@the second run says so and stops"
  "the lock holds nothing@@$F@@    flock -n 9 ||@@    true ||@@the lock holds a second walk out"
  "an empty setting does not stop the start@@$F@@    if [ \"\${#empty[@]}\" -gt 0 ]; then@@    if false; then@@an empty setting stops the start"
  "the walk runs without a terminal@@$F@@    *) refuse \"Setup asks questions, so it needs a terminal.\"@@    *) : \"Setup asks questions, so it needs a terminal.\"@@the walk refuses without a terminal"
  "an SSH login's terminal is refused@@$F@@/dev/console | /dev/pts/[0-9]*) ;;@@/dev/console) ;;@@the walk runs over SSH"
- "fstab lines lose nofail@@$F@@\$2 auto defaults,nofail 0 2\"@@\$2 auto defaults 0 2\"@@fstab lines (nofail)"
+ "fstab lines lose nofail@@$F@@    else echo defaults,nofail
+@@    else echo defaults
+@@fstab lines (nofail)"
  "root's walk takes an account@@$F@@        if [ \"\$uid\" != 0 ] || { [ -n \"\${SUDO_USER:-}\" ] && [ \"\$SUDO_USER\" != root ]; }; then@@        if false; then@@root's walk refuses an account"
  "a filled disk is not shown before erasing@@$F@@    if [ \"\${D_FS[\$i]}\" != - ] || [ \"\${D_DETAIL[\$i]}\" != - ]; then@@    if false; then@@a disk holding partitions is shown first"
  "the route is not checked@@$F@@        route_ok \"\$h\" || continue@@        :@@an address reached through another card than the management plane's is refused"
@@ -86,7 +91,7 @@ P=(
  "the code is shown in one run@@$F@@    blank; say \"      \${code:0:5} \${code:5:5}\"@@    blank; say \"      \$code\"@@the clean pass runs from start to end"
  "a fingerprint row is printed twice@@$F@@for i in 0 16 32 48; do@@for i in 0 16 16 48; do@@the fingerprint is shown whole"
  "two fingerprint rows are swapped@@$F@@for i in 0 16 32 48; do@@for i in 16 0 32 48; do@@the fingerprint is shown whole"
- "the last line joins two sentences with a semicolon@@$F@@the management link is up through it, so the model moves@@the management link is up through it; so the model moves@@a printed line holds a semicolon"
+ "the last line joins two sentences with a semicolon@@$F@@Setup brings neither, and loads nothing.@@Setup brings neither; and loads nothing.@@a printed line holds a semicolon"
  "the reader is not tried at the start@@$F@@    if [ \"\$out\" != expired ]; then@@    if false; then@@a reader nobody cannot read stops the start"
  "an account of any shape passes@@$F@@        elif [ \"\$a\" != nobody ] && ! shaped \"\$a\"; then@@        elif false; then@@an account with a login shell stops the start"
  "an account above the system range passes@@$F@@[ \"\$uid\" -lt \"\$uid_min\" ] || return 1@@true || return 1@@an account above the system range stops the start"
@@ -96,9 +101,9 @@ P=(
  "a folder on another disk passes@@$F@@[ \"\$(stat -c %d -- \"\$p\" 2>/dev/null)\" != \"\$dev\" ]; then@@false; then@@a pairing folder on another disk stops the start"
  "a missing program passes@@$F@@        command -v \"\$p\" >/dev/null 2>&1 || missing+=(\"the program \$p\")@@        :@@a missing program stops the start"
  "the agent's programs are not looked for@@$F@@    [ -d \"\$STACK_DIR\" ] && [ ! -L \"\$STACK_DIR\" ] || return 1@@    [ -d \"\$STACK_DIR\" ] || return 0@@without the agent's programs the walk does not start"
- "a program the list names is not looked for@@$F@@        case \$k in *-binary) [ -x \"\$R\$v\" ] || return 1 ;; esac@@        :@@a program the list names but lacks stops the start"
+ "a program the list names is not looked for@@$F@@        *-binary) [ -x \"\$R\$v\" ] || return 1 ;;@@        *-binary) : ;;@@a program the list names but lacks stops the start"
  "W0 prompts on a paired machine@@walk/setup-prompt.sh@@    [ -f \"\${WALK_ROOT:-}/var/lib/weaver-setup/paired\" ] && return 0@@    :@@W0: a prompt on a paired machine"
- "root's SSH keys come back@@$F@@    say \"The survey of this machine, \${SURVEY_FILE#\"\$R\"}, reached Weaver Web with the pairing.\"@@    say \"The survey of this machine, \${SURVEY_FILE#\"\$R\"}, reached Weaver Web with the pairing.\"; mkdir -p \"\$R/root/.ssh\"@@root's SSH keys were written or asked for"
+ "root's SSH keys come back@@$F@@    say \"The survey of this machine, \${SURVEY_FILE#\"\$R\"}, reached Weaver Web with the pairing.\"@@    say \"The survey of this machine, \${SURVEY_FILE#\"\$R\"}, reached Weaver Web with the pairing.\"; mkdir -p \"\$R/root/.ssh\"@@root's SSH keys were written"
  "the address lines show an address of any scope@@walk/address-issue@@        if i.get(\"scope\") != \"global\" or any(@@        if any(@@with no address of global scope on a card that is up"
  "the address lines show a tentative or deprecated address@@walk/address-issue@@(\"deprecated\", \"tentative\", \"dadfailed\")@@(\"dadfailed\",)@@Issue: with no address of global scope"
  "the address lines show a card that is down@@walk/address-issue@@    if c.get(\"operstate\") != \"UP\" or c.get@@    if c.get@@Issue: with no address of global scope"
@@ -123,6 +128,7 @@ P=(
  "the survey runs with no planes@@$F@@ --planes \"\$(rec_get \"\$STATE/planes\" layout)\")@@)@@the survey's run"
  "frame_refused takes the last branch@@$F@@            frame_refused) refuse@@            frame_refused_not) refuse@@frame_refused says Weaver Web did not take the call as a pairing"
  "format_refused takes the last branch@@$F@@            format_refused) refuse@@            format_refused_not) refuse@@format_refused says no survey version it reads was found"
+ "a taken name offers the retire again@@$F@@\"Another name for the agent or for this machine is enough. @@\"Retire that agent on Weaver Web's register page. @@box_and_name_live's next step"
  "frame_refused is read as other@@walk/read-lines.py@@\"request_refused\", \"frame_refused\",@@\"request_refused\",@@frame_refused says Weaver Web did not take the call as a pairing"
  "format_refused is read as other@@walk/read-lines.py@@\"report_refused\", \"format_refused\"},@@\"report_refused\"},@@format_refused says no survey version it reads was found"
  "the last branch is gone@@$F@@            *) refuse \"Weaver Web refused the pairing.\"@@            nothing_known) refuse \"Weaver Web refused the pairing.\"@@a word the walk does not know, code_misses among them, takes the last branch"
@@ -173,12 +179,13 @@ P=(
  "free space is compared again@@walk/read-lines.py@@DRIVE_MEMBERS = (\"mounted\", \"label\", \"filesystem\", \"bytes\", \"project_quota\")@@DRIVE_MEMBERS = (\"mounted\", \"label\", \"filesystem\", \"bytes\", \"free_bytes\", \"project_quota\")@@names what differs, never the free space"
  "the list of cards is not checked@@$F@@ \"\$SURVEY\" \"\$CARDS_FILE\" \"\$LIBRARY_PATH\")@@ \"\$SURVEY\" \"\$LIBRARY_PATH\")@@a list of cards that differs is refused"
  "the programs beside the worker are not checked@@$F@@    for p in weaver-admin weaver-state; do stack+=@@    for p in; do stack+=@@a program beside the worker that differs is refused"
- "the list comes before the fingerprint@@$F@@    blank; say \"In Weaver Web, open the page \\\"\$PAGE_FIRST\\\".\"
-    say \"Compare the pane \\\"\$PAGE_FINGERPRINT\\\" with this, four rows of four groups, and tick its box:\"
+ "a button's name is typed in place@@$F@@press \\\"\$PAGE_BUILD\\\" there again@@press \\\"Build it\\\" there again@@a page's name stands elsewhere too, or the list is gone"
+ "the list comes before the fingerprint@@$F@@    blank; say \"In Weaver Web, open the page \\\"\$PAGE_FIRST\\\", at its first step, \\\"\$PAGE_STEP\\\".\"
+    say \"Compare the fingerprint there with this, four rows of four groups, and tick its box:\"
     blank; grouped \"\$fp\"
-    blank; say \"Then, under \\\"\$PAGE_WAITING\\\", pick this machine, \$BOX.\"@@    blank; say \"In Weaver Web, open the page \\\"\$PAGE_FIRST\\\".\"
+    blank; say \"Then, under \\\"\$PAGE_WAITING\\\", pick this machine, \$BOX.\"@@    blank; say \"In Weaver Web, open the page \\\"\$PAGE_FIRST\\\", at its first step, \\\"\$PAGE_STEP\\\".\"
     say \"Then, under \\\"\$PAGE_WAITING\\\", pick this machine, \$BOX.\"
-    say \"Compare the pane \\\"\$PAGE_FINGERPRINT\\\" with this, four rows of four groups, and tick its box:\"
+    say \"Compare the fingerprint there with this, four rows of four groups, and tick its box:\"
     blank; grouped \"\$fp\"@@W7: the code screen's order"
  "the fingerprint's box is not ticked@@$F@@, four rows of four groups, and tick its box:\"@@, four rows of four groups:\"@@the clean pass runs from start to end"
  "a count from the reader is not checked@@$F@@            [[ \${line#hidden } =~ ^[0-9]{1,9}\$ ]] \\@@            true \\@@a count that is not digits is refused before arithmetic"
@@ -204,7 +211,7 @@ P=(
  "a damaged MANIFEST is said as lacking@@$F@@    badmanifest)
 @@    badmanifest_not)
 @@a MANIFEST with no links' marker is damaged"
- "setup_closed sends to a setup's pairing page@@$F@@            setup_closed) refuse \"Weaver Web did not take this pairing.\" \"The page \\\"\$PAGE_FIRST\\\" in Weaver Web says why. Then type \$START.\" ;;@@            setup_closed) refuse \"The setup in Weaver Web is past its pairing step.\" \"Open the pairing page of a setup in Weaver Web again, then type \$START.\" ;;@@setup_closed sends the operator to the page New agent"
+ "setup_closed sends to a setup's pairing page@@$F@@            setup_closed) refuse \"Weaver Web did not take this pairing.\" \"The page \\\"\$PAGE_FIRST\\\" in Weaver Web says why. Then type \$START.\" ;;@@            setup_closed) refuse \"The setup in Weaver Web is past its pairing step.\" \"Open the pairing page of a setup in Weaver Web again, then type \$START.\" ;;@@setup_closed sends the operator to the page Make an agent"
  "the last branch sends to a setup's pairing page@@$F@@            *) refuse \"Weaver Web refused the pairing.\" \"The page \\\"\$PAGE_FIRST\\\" in Weaver Web says why. Then type \$START.\" ;;@@            *) refuse \"Weaver Web refused the pairing.\" \"Check the setup's pairing page in Weaver Web, then type \$START.\" ;;@@a word the walk does not know, code_misses among them, takes the last branch"
  "a program that differs is listed by ldd@@walk/read-lines.py@@                say(\"differs\", name)
                 continue@@                say(\"differs\", name)@@ldd ran on a program that differs"
@@ -311,7 +318,7 @@ check_readers@@check_readers@@the console's kernel messages are quieted at the c
         programs.append@@--check: on a build target a file setup needs that is missing is refused, in setup's words"
  "the link's instance is not enabled@@$F@@    timeout 30 systemctl enable --quiet -- \"\$1\" 2>>\"\$LOGS/link.log\" \\@@    true \\@@W7: the link's calls"
  "the link's instance is started, not started again@@$F@@timeout 30 systemctl restart -- \"\$unit\"@@timeout 30 systemctl start -- \"\$unit\"@@W7: a walk started again after no admission does the step again"
- "the link's instance is named unescaped@@$F@@link_unit() { systemd-escape --template=\"\$LINK_TEMPLATE\" -- \"\$1\"; }@@link_unit() { printf '%s' \"weaver-web-admin-con@\$1.service\"; }@@W7: an agent name with a - names its instance escaped"
+ "the link's instance is named escaped@@$F@@link_unit() { printf '%s' \"\${LINK_TEMPLATE/@/@\$1}\"; }@@link_unit() { systemd-escape --template=\"\$LINK_TEMPLATE\" -- \"\$1\"; }@@W7: an agent name with a - names its instance as written"
  "the admission is read in every run of the unit@@$F@@\"_SYSTEMD_INVOCATION_ID=\$id\"@@-u \"\$unit\"@@W7: an admission in an earlier run of the service is not read as this one's"
  "the journal is read without -a@@$F@@journalctl -a -o cat --no-pager -n 200@@journalctl -o cat --no-pager -n 200@@the clean pass runs from start to end"
  "the admission is looked for once@@$F@@        [ \"\$n\" -lt \"\$LINK_WAIT\" ] || break@@        break@@W7: an admission that comes later in the bound is waited for"
@@ -350,23 +357,25 @@ check_readers@@check_readers@@the console's kernel messages are quieted at the c
 @@the model step's calls"
  "the model step comes before the link@@$F@@do_after_pairing
 model_step
+make_agent \"\$(rec_get \"\$STATE/paired\" agent)\"
 finish@@model_step
 do_after_pairing
+make_agent \"\$(rec_get \"\$STATE/paired\" agent)\"
 finish@@the model step's place"
  "a second run says nothing of the model@@$F@@    [ -z \"\$agent\" ] || { link_again \"\$agent\"; model_step; }@@    [ -z \"\$agent\" ] || link_again \"\$agent\"@@W9: a paired machine's second run says the model moves at Confirm"
- "a walk resumed after the pairing says nothing of the model@@$F@@    do_after_pairing; model_step; finish@@    do_after_pairing; finish@@W7: a machine paired before goes on after the pairing"
- "the model step asks for Enter@@$F@@    say \"In Weaver Web, pick the agent's model and press Confirm.\"
-@@    say \"In Weaver Web, pick the agent's model and press Confirm.\"
+ "a walk resumed after the pairing says nothing of the model@@$F@@    do_after_pairing; model_step; make_agent \"\$(rec_get \"\$STATE/paired\" agent)\"; finish@@    do_after_pairing; make_agent \"\$(rec_get \"\$STATE/paired\" agent)\"; finish@@W7: a machine paired before goes on after the pairing"
+ "the model step asks for Enter@@$F@@    say \"In Weaver Web, pick the agent's model and press \\\"\$PAGE_MODEL\\\". Pick its cards and press \\\"\$PAGE_PLACE\\\". Then press \\\"\$PAGE_BUILD\\\".\"
+@@    say \"In Weaver Web, pick the agent's model and press \\\"\$PAGE_MODEL\\\". Pick its cards and press \\\"\$PAGE_PLACE\\\". Then press \\\"\$PAGE_BUILD\\\".\"
     ask \"Then press Enter here:\"
 @@and asks for no Enter"
- "Confirm again is not said@@$F@@    say \"If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.\"
+ "the button pressed again is not said@@$F@@    say \"If Weaver Web says the move failed or ended, press \\\"\$PAGE_BUILD\\\" there again, and it resumes.\"
 @@@@the model step's place"
  "the models disk is not handed over at its mount@@$F@@chown weaver-admincon:weaver-admincon -- \"\$R\$p\" && chmod 0755 -- \"\$R\$p\"@@true@@W5: the models disk's hand-over"
  "the models disk is handed over closed@@$F@@chown weaver-admincon:weaver-admincon -- \"\$R\$p\" && chmod 0755 -- \"\$R\$p\"@@chown weaver-admincon:weaver-admincon -- \"\$R\$p\" && chmod 0700 -- \"\$R\$p\"@@the place step's hand-over"
  "the models disk is handed to root@@$F@@chown weaver-admincon:weaver-admincon -- \"\$R\$p\" && chmod 0755 -- \"\$R\$p\"@@chown root:root -- \"\$R\$p\" && chmod 0755 -- \"\$R\$p\"@@the place step's hand-over"
  "the state disk is handed over too@@$F@@    if [ \"\$role\" = models ]; then
-        chown weaver-admincon@@    if :; then
-        chown weaver-admincon@@W5: the models disk's hand-over"
+        # Its label@@    if :; then
+        # Its label@@W5: the models disk's hand-over"
  "models_dir is not written@@$F@@facts = {\"local_address\": address, \"admin_socket\": socket, \"models_dir\": models}@@facts = {\"local_address\": address, \"admin_socket\": socket}@@W7: models_dir in admin-con's config"
  "models_dir names the default whatever the record@@$F@@\"\$m\" \"\$ADMIN_SOCKET\" \"\$models\"; rc=\$?@@\"\$m\" \"\$ADMIN_SOCKET\" /mnt/weaver/models; rc=\$?@@the typed place"
  "models_dir is written unquoted@@$F@@% (k, v) for k, v in facts.items())@@% (k, v) for k, v in facts.items()).replace(chr(34), \"\")@@today's admin-con on models_dir"
@@ -386,10 +395,21 @@ if \"models_dir\" not in doc: facts[\"models_dir\"] = models@@W7: a config adopt
  "the paired record is not checked@@$F@@\"since=\$(date -u +%Y-%m-%d)\" || rec_fail@@\"since=\$(date -u +%Y-%m-%d)\"@@W7: a record of the pairing that cannot be written"
  "the stack folder is not normalized@@walk/read-lines.py@@base = os.path.normpath(folder)@@base = folder@@W3: a link to a file outside the stack's folder is refused where the record ends in a slash"
  "an unknown member is a difference though the same@@walk/read-lines.py@@if any((k in old) != (k in new) or differ(old.get(k), new.get(k)) for k in (set(old) | set(new)) - known):@@if (set(old) | set(new)) - known:@@W9: a member no version knows, the same on both sides"
- "the values are compared by Python's ==@@walk/read-lines.py@@        return json.dumps(a, sort_keys=True) != json.dumps(b, sort_keys=True)@@        return a != b@@W9: a member no version knows, 1 in the file and true now"
+ "the values are compared by Python's ==@@walk/read-lines.py@@        if type(a) is not type(b):
+            return True@@        return a != b@@W9: a member no version knows, 1 in the file and true now"
+ "a refused delete at the start keeps the earlier connection aside@@$F@@nm delete id \"\$new\" || stuck=1; fi@@nm delete id \"\$new\" || return 1; fi@@W2: net-new-kept-first: the walk names the connection left"
+ "a refused delete in the rollback keeps the earlier connection aside@@$F@@        nm delete id \"\$new\" || stuck=1
+        [ -z@@        nm delete id \"\$new\" || { unfinished \"\$c\"; return 3; }
+        [ -z@@W2: net-new-kept-rename: the walk names the connection left"
+ "an earlier connection that cannot take its name back is said as put back@@$F@@then nm modify id \"\$old\" connection.id \"\$name\" || stuck=1@@then nm modify id \"\$old\" connection.id \"\$name\" || return 1@@W2: an earlier connection that cannot take its name back is named as left"
+ "a fraction is read as a float@@walk/read-lines.py@@,
+                         parse_float=decimal.Decimal)@@)@@W9: two fractions that differ past a float's precision are a difference"
  "the disk is not read again before the erase@@$F@@[ \"\${D_SERIAL[\$j]}\" != \"\$serial\" ]@@false@@W4: a disk not as it was shown is not erased"
  "a disk whose partitions changed is erased@@$F@@ || [ \"\${D_DETAIL[\$j]}\" != \"\$detail\" ]@@@@W4: a disk whose partitions changed since it was shown is not erased"
  "a stopped hand-over is chosen again@@$F@@    if { [ -n \"\$f\" ] || [ -n \"\$u\" ]; } && [ -n \"\$p\" ] && fstab_has \"\$role\" \"\$p\" && mounted_here \"\$role\" \"\$p\"; then@@    if false; then@@W5: the next run finishes the hand-over"
+ "a models place is handed over with no label@@$F@@            chown root:root -- \"\$R\$p\" \\@@            true \\@@W5: the next run labels the recorded place too"
+ "the models disk is not labelled@@$F@@            restorecon -R -- \"\$R\$p\" 2>>\"\$LOGS/places.log\" \\@@            true \\@@W5: a models disk that takes no label"
+ "the models disk is labelled with SELinux off@@$F@@        if [ -e \"\$R/sys/fs/selinux/enforce\" ]; then@@        if true; then@@W5: a label with SELinux off"
  "a models place not handed over is taken as done@@$F@@        && { [ \"\$role\" != models ] || handed_over \"\$p\"; }@@        && true@@W5: a models place recorded and bound but not handed over"
  "the models place's owner is not read@@$F@@    [ \"\$(stat -c %U -- \"\$at\" 2>/dev/null)\" = weaver-admincon ] && @@    @@W5: a models place recorded and bound but not handed over"
  "the models place's mode is not read@@$F@@ && [ \"\$(stat -c %a -- \"\$at\" 2>/dev/null)\" = 755 ]@@@@W5: a models place handed over closed is handed over again"
@@ -403,17 +423,21 @@ if \"models_dir\" not in doc: facts[\"models_dir\"] = models@@W7: a config adopt
  "stop at the disk question is not read@@$F@@        if [ \"\$REPLY\" = stop ]; then@@        if false; then@@W4: stop at the disk question ends the walk where no disk fits"
  "a command without privilege reads the console@@$F@@as() { as_fed \"\$@\" </dev/null; }@@as() { as_fed \"\$@\"; }@@W7: a command without privilege kept the terminal or read it"
  "a command without privilege shares root's session@@$F@@exec setsid --wait setpriv --reuid=@@exec setpriv --reuid=@@W7: a command without privilege kept the terminal or read it"
+ "a second run's transcripts show the day of the run@@tests/test-walk.sh@@ \"\$S/w/sr/root/var/lib/weaver-setup/made\"
+@@
+@@transcripts show the day of the run"
  "the transcripts' comparison reads every pair as the same@@tests/test-walk.sh@@same_transcripts() { diff -r -- \"\$1\" \"\$2\" >\"\$3\" 2>&1; }@@same_transcripts() { : >\"\$3\"; }@@the transcripts' comparison reads a changed transcript as the same"
  "the anchor check refuses no row@@tests/perturb-walk.sh@@        print(\"STALE@@        bad -= 1; print(\"FINE@@perturb-walk.sh: a row standing twice"
 
  "a connection is named after --@@$F@@connection up id \"\$name\" >/dev/null@@connection up -- \"\$name\" >/dev/null@@W2: two cards with no address, each typed"
- "the new connection stays when the earlier one will not step aside@@$F@@        nm delete id \"\$new\" || { UNSURE=\"\$UNSURE \$c \"; return 3; }@@        :@@net-aside-refused: the card's connections are now"
- "the new connection stays when it cannot take the name@@$F@@        nm delete id \"\$new\" && { [ -z \"\$had\" ] || nm modify id \"\$old\" connection.id \"\$name\"; } \\@@        { [ -z \"\$had\" ] || nm modify id \"\$old\" connection.id \"\$name\"; } \\@@net-rename-refused-first: the card's connections are now"
- "the earlier connection keeps its aside name@@$F@@        nm delete id \"\$new\" && { [ -z \"\$had\" ] || nm modify id \"\$old\" connection.id \"\$name\"; } \\@@        nm delete id \"\$new\" \\@@net-rename-refused-replace: the card's connections are now"
+ "the new connection stays when the earlier one will not step aside@@$F@@        nm delete id \"\$new\" || { unfinished \"\$c\"; return 3; }@@:@@net-aside-refused: the card's connections are now"
+ "the new connection stays when it cannot take the name@@$F@@        nm delete id \"\$new\" || stuck=1
+        [ -z@@        [ -z@@net-rename-refused-first: the card's connections are now"
+ "the earlier connection keeps its aside name@@$F@@        [ -z \"\$had\" ] || nm modify id \"\$old\" connection.id \"\$name\" || stuck=1@@        :@@net-rename-refused-replace: the card's connections are now"
  "a refused delete of the earlier connection is not put back@@$F@@nm modify id \"\$name\" connection.id \"\$new\" && nm modify id \"\$old\" connection.id \"\$name\" && nm delete id \"\$new\"@@true@@net-delete-refused-replace: the card's connections are now"
  "a refusal not put back is said as put back@@$F@@        if [ \"\$r\" = 3 ]; then@@        if false; then@@W2: a refusal NetworkManager will not let setup put back is said as it is"
  "unused says a card not put back is as it was@@$F@@    *\" \$1 \"*) say \"\$1 is left unused. Setup gives it no plane. Its connections@@    *\" never \"*) say \"\$1 is left unused. Setup gives it no plane. Its connections@@W2: a refusal NetworkManager will not let setup put back is said as it is"
- "an earlier connection a stopped walk left aside is deleted@@$F@@        else nm modify id \"\$old\" connection.id \"\$name\" || return 1@@        else nm delete id \"\$old\" || return 1@@the connection left aside"
+ "an earlier connection a stopped walk left aside is deleted@@$F@@then nm modify id \"\$old\" connection.id \"\$name\" || stuck=1@@then nm delete id \"\$old\" || stuck=1@@the connection left aside"
  "a command without privilege holds the walk's lock@@$F@@    } <&0 9>&- &@@    } <&0 &@@W7: commands without privilege hold the walk's lock"
  "the walk's end leaves the sessions it started@@$F@@walk_end() { end_children; restore_kernel; }@@walk_end() { restore_kernel; }@@W7: the call waiting for the code outlived the walk"
  "the walk's end signals sessions alone@@$F@@        if kill -TERM -- \"-\$p\" 2>/dev/null || { ours \"\$p\" && kill -TERM -- \"\$p\" 2>/dev/null; }; then@@        if kill -TERM -- \"-\$p\" 2>/dev/null; then@@W7: end_children and a command outside its own session"
@@ -431,7 +455,14 @@ if \"models_dir\" not in doc: facts[\"models_dir\"] = models@@W7: a config adopt
  "a disk not as it was shown offers no stop@@$F@@as it was shown, so nothing was changed.\" \"Choose the disk again, or type stop.\"@@as it was shown, so nothing was changed.\" \"Choose the disk again.\"@@W4: refused-disk-swapped does not offer stop"
  "a pid recorded in another boot is signalled@@$F@@[ \"\$b\" = \"\$now\" ] && @@true && @@W7: the walk typed after a reboot signalled"
  "the record of a session carries no boot@@$F@@\"\$(started \"\$p\")\" \"\$(boot_id)\"@@\"\$(started \"\$p\")\" \"\"@@the walk typed again left the call an earlier walk left"
- "a session a killed walk left is not ended@@$F@@            kill -KILL -- \"-\$p\" 2>/dev/null && printf@@            false && printf@@the walk typed again left the call an earlier walk left"
+ "a session a killed walk left is not ended@@$F@@    end_children
+    for p in@@    for p in@@the walk typed again left the call an earlier walk left"
+ "the next walk signals the group alone@@$F@@    end_children
+    for p in@@    for p in \"\${left[@]}\"; do kill -KILL -- \"-\$p\" 2>/dev/null; rm -f -- \"\$CHILDREN/\$p\"; done
+    for p in@@W7: a record of a command not yet in its own session"
+ "an earlier walk's record goes while its process stands@@$F@@    end_children
+    for p in@@    end_children; rm -f -- \"\$CHILDREN\"/*
+    for p in@@W7: the record of a process that stands"
  "a config past 64 KiB is read@@$F@@if len(b) > 65536:@@if False:@@W7: a config in the exchange past 64 KiB is not laid"
  "a name is read by its spelling, not its parsed name@@$F@@any(k in doc for k in (\"key\", \"local_address\", \"admin_socket\", \"models_dir\"))@@any(l.split(\"=\")[0].strip() in (\"key\", \"local_address\", \"admin_socket\", \"models_dir\") for l in text.splitlines())@@W7: a config adopt wrote with a quoted key of its own is not laid"
  "the box facts are written after the document@@$F@@        f.write(head + text)@@        f.write(text + head)@@the box facts of a config ending in a table"
@@ -465,6 +496,230 @@ if \"models_dir\" not in doc: facts[\"models_dir\"] = models@@W7: a config adopt
  "any use's folder may be the link's account's@@$F@@{ [ \"\$role\" = models ] && [ \"\$o\" = weaver-admincon ]; }@@{ [ \"\$o\" = weaver-admincon ]; }@@W4: a state folder an account owns is refused"
  "a folder that is a link is taken@@$F@@    if [ -L \"\$R\$f\" ]; then echo \"\$f is a link\"; return; fi@@    :@@W4: a folder's path that is a link is refused"
  "a folder open to every account is taken@@$F@@    if (( 8#\$m & 8#022 )); then echo \"accounts other than root can write in \$f\"; fi@@    :@@W4: a folder open to every account's writing is refused"
+ "a first walk makes no agent@@$F@@model_step
+make_agent \"\$(rec_get \"\$STATE/paired\" agent)\"
+finish@@model_step
+finish@@the clean pass runs from start to end"
+ "a walk resumed after the pairing makes no agent@@$F@@    do_after_pairing; model_step; make_agent \"\$(rec_get \"\$STATE/paired\" agent)\"; finish@@    do_after_pairing; model_step; finish@@W7: a walk resumed after the pairing makes the agent"
+ "the agent's step comes before the pairing's end@@$F@@do_after_pairing
+model_step
+make_agent \"\$(rec_get \"\$STATE/paired\" agent)\"
+finish@@make_agent \"\$(rec_get \"\$STATE/answered\" agent)\"
+do_after_pairing
+model_step
+finish@@a walk that stopped before the machine was paired asked about the agent"
+ "the agent's step comes before the model's@@$F@@do_after_pairing
+model_step
+make_agent \"\$(rec_get \"\$STATE/paired\" agent)\"
+finish@@do_after_pairing
+make_agent \"\$(rec_get \"\$STATE/paired\" agent)\"
+model_step
+finish@@the steps' order"
+ "a second run under stop makes no agent@@$F@@        [ -z \"\$agent\" ] || make_agent \"\$agent\"
+        say \"Setup runs once@@        say \"Setup runs once@@The agent: Confirm standing, the agent is made"
+ "a second run under ask makes no agent@@$F@@        [ -z \"\$agent\" ] || make_agent \"\$agent\"
+        say \"Nothing else changes@@        say \"Nothing else changes@@The agent: under ask, the agent is made after the checks"
+ "under ask the agent's step comes before the checks@@$F@@        say \"Setup checks the network and the card again, and compares this machine with its survey file. It leaves the disks as they are.\"
+@@        [ -z \"\$agent\" ] || make_agent \"\$agent\"
+        say \"Setup checks the network and the card again, and compares this machine with its survey file. It leaves the disks as they are.\"
+@@The agent: under ask, the step's place"
+ "a later run does the agent's step again@@$F@@    if [ -f \"\$STATE/made\" ]; then
+        if [ \"\$(rec_get \"\$STATE/made\" outcome)\" = stopped ]@@    if false; then
+        if [ \"\$(rec_get \"\$STATE/made\" outcome)\" = stopped ]@@The agent: once the agent is set up, a later run says so"
+ "a later run hides that create-agent.sh stopped@@$F@@        if [ \"\$(rec_get \"\$STATE/made\" outcome)\" = stopped ]; then@@        if false; then@@The agent: a later run says that create-agent.sh stopped before its last steps"
+ "Confirm is not waited for@@$F@@        confirmed | unusable) return 0 ;;@@        confirmed | unusable | none) return 0 ;;@@The agent: before Confirm the walk says so and asks again"
+ "the wait is said at every ask@@$F@@            [ \"\$said\" = none ] || say \"The agent's model is not in place yet@@            say \"The agent's model is not in place yet@@The agent: the asks while waiting"
+ "a wait whose input ends is not a stop@@$F@@say \"Type \$START to wait again.\"; exit 1@@say \"Type \$START to wait again.\"; exit 0@@The agent: a wait whose input ends stops"
+ "an ask Weaver Web does not answer stops the walk@@$F@@            said=unreachable ;;@@            said=unreachable; exit 1 ;;@@The agent: an ask Weaver Web does not answer is asked again"
+ "a store that cannot be read stops the walk@@$F@@            store_unavailable)
+@@            store-not)
+@@The agent: a store that cannot be read is asked again"
+ "a store that cannot be read is asked without end@@$F@@                [ \"\$store\" -lt \"\$STORE_ASKS\" ] || refuse@@                true || refuse@@The agent: a store that is never read stops the walk"
+ "another answer keeps the count@@$F@@ && store=\$((store + 1)) || store=0@@ && store=\$((store + 1))@@The agent: a store that cannot be read is asked again"
+ "a busy answer stops the walk@@$F@@            busy)
+@@            busy-not)
+@@The agent: a busy answer is waited on"
+ "a refused ask is asked again@@$F@@            *) refuse \"Weaver Web would not say how to set up the agent: it refused the question (\${CONFIRMED[1]:-other}).\" \"Its reason is in /var/lib/weaver-setup/describe.log. Type \$START to try again.\" ;;@@            *) : ;;@@The agent: a refused ask stops the walk, naming the reason"
+ "an answer setup cannot read is asked again@@$F@@        *) refuse \"Setup cannot read what Weaver Web said about the agent.\" \"Its reason is in /var/lib/weaver-setup/describe.log. Type \$START to try again.\" ;;@@        *) : ;;@@The agent: an answer outside the grammar stops the walk"
+ "an answer for another agent is taken in the walk@@$F@@        other) refuse \"Weaver Web answered for another agent, not \$agent.\"@@        other-not) refuse \"Weaver Web answered for another agent, not \$agent.\"@@The agent: an answer for another agent stops the walk"
+ "an answer for another agent is taken by the reader@@walk/read-lines.py@@        if obj.get(\"agent\") != agent:
+            emit(\"other\")@@        if False:
+            emit(\"other\")@@The agent: an answer for another agent stops the walk"
+ "setup describe is asked as root@@$F@@            as weaver-admincon \"\$WEB_BIN/admin-con\" setup describe --config@@            \"\$WEB_BIN/admin-con\" setup describe --config@@The agent: the describe ask"
+ "choices named twice are read@@walk/read-lines.py@@        if k in out:
+            raise Bad()@@        if False:
+            raise Bad()@@The agent: an answer outside the grammar stops the walk"
+ "unusable choices are not looked for@@$F@@        [ \"\${CONFIRMED[0]}\" = confirmed ] || unusable \"\${CONFIRMED[2]:-}\"
+@@@@The agent: confirmed choices with no file type stop the walk"
+ "unusable choices reach create-agent.sh@@walk/read-lines.py@@            if type(d) is not int or not 0 <= d <= U32_MOST:@@            if type(d) is not int:@@The agent: unusable choices reached create-agent.sh"
+ "a missing file type is not named@@$F@@    file_type) refuse \"The confirmed choices name no file type@@    file_type-not) refuse \"The confirmed choices name no file type@@The agent: confirmed choices with no file type stop the walk"
+ "a path setup does not pass is not named@@$F@@    artifact) refuse \"The confirmed model's path@@    artifact-not) refuse \"The confirmed model's path@@The agent: a model's path that climbs out of its snapshot stops the walk"
+ "a file type outside create-agent.sh's is taken@@walk/read-lines.py@@        if lay.get(\"file_type\") not in FILE_TYPES:
+            raise Unusable()@@        if False:
+            raise Unusable()@@The agent: confirmed choices with no file type stop the walk"
+ "a path that climbs is taken@@walk/read-lines.py@@    if any(c in (\".\", \"..\") for c in value.split(\"/\")):@@    if False:@@The agent: a model's path that climbs out of its snapshot stops the walk"
+ "a negative device is taken@@walk/read-lines.py@@            if type(d) is not int or not 0 <= d <= U32_MOST:@@            if type(d) is not int:@@The agent: a value create-agent.sh does not take stops the walk"
+ "a whole scale has no point@@walk/read-lines.py@@    return text if \".\" in text else text + \".0\"@@    return text@@The agent: the adapter's options"
+ "agent-directory is not written@@$F@@        && mv -T -- \"\$tmp\" \"\$STACK_DIR/\$1\"; } 2>/dev/null@@        && rm -f -- \"\$tmp\"; } 2>/dev/null@@The agent: agent-directory:"
+ "agent-directory is closed to its readers@@$F@@&& chown root:root -- \"\$tmp\" && chmod 0644 -- \"\$tmp\" \\@@&& chown root:root -- \"\$tmp\" && chmod 0600 -- \"\$tmp\" \\@@The agent: agent-directory:"
+ "agent-directory is not given to root@@$F@@&& chown root:root -- \"\$tmp\" && chmod 0644 -- \"\$tmp\" \\@@&& chmod 0644 -- \"\$tmp\" \\@@The agent: agent-directory:"
+ "agent-directory moves under a standing agent@@$F@@    if agent_stands; then@@    if false; then@@The agent: where another agent stands, setup does not move where agents go"
+ "the agent's folder is not said@@$F@@    if [ \"\$now\" = \"\$place\" ]; then say \"The agent's folder goes on the state disk, at \$place.\"; return 0; fi@@    if [ \"\$now\" = \"\$place\" ]; then return 0; fi@@The agent: after a refusal, a rerun asks Weaver Web again and makes the agent"
+ "root's walk leaves out --root-operator@@$F@@\"\$ca\" \"\$@\" --root-operator >\"\$out\"@@\"\$ca\" \"\$@\" >\"\$out\"@@create-agent.sh's call:"
+ "root's settings reach create-agent.sh@@$F@@{ ( unset WEAVER_ADMIN_CONFIG WEAVER_STACK_RECORD; exec \"\$ca\"@@{ ( exec \"\$ca\"@@The agent: create-agent.sh's settings"
+ "sudo's walk runs create-agent.sh as root@@$F@@{ as_person \"\$SUDO_USER\" \"\$ca\" \"\$@\" >\"\$out\"@@{ \"\$ca\" \"\$@\" >\"\$out\"@@create-agent.sh through sudo:"
+ "sudo's walk passes --root-operator@@$F@@{ as_person \"\$SUDO_USER\" \"\$ca\" \"\$@\" >\"\$out\"@@{ as_person \"\$SUDO_USER\" \"\$ca\" \"\$@\" --root-operator >\"\$out\"@@create-agent.sh through sudo:"
+ "the person is not told who runs create-agent.sh@@$F@@        say \"create-agent.sh runs as \$SUDO_USER, and asks for that account's password through sudo where sudo needs it.\"
+@@@@The agent: through sudo, create-agent.sh runs as the person, who is told so"
+ "root's create-agent.sh reads the console@@$F@@--root-operator >\"\$out\" 2>\"\$err\" </dev/null ); }@@--root-operator >\"\$out\" 2>\"\$err\" ); }@@The agent: create-agent.sh's standard input"
+ "the person's create-agent.sh reads the console@@$F@@\"\$ca\" \"\$@\" >\"\$out\" 2>\"\$err\" </dev/null; }@@\"\$ca\" \"\$@\" >\"\$out\" 2>\"\$err\"; }@@create-agent.sh's session and input"
+ "create-agent.sh lets go of the walk's lock@@$F@@{ as_person \"\$SUDO_USER\" \"\$ca\" \"\$@\" >\"\$out\"@@{ as_person \"\$SUDO_USER\" \"\$ca\" \"\$@\" 9>&- >\"\$out\"@@W7: commands without privilege hold the walk's lock"
+ "--no-schema is left out@@$F@@        args+=(--no-schema --connector-role operator --apply)@@        args+=(--connector-role operator --apply)@@The agent: create-agent.sh is not given --no-schema alone"
+ "create-agent.sh is run as a plan@@$F@@        args+=(--no-schema --connector-role operator --apply)@@        args+=(--no-schema --connector-role operator)@@create-agent.sh's call:"
+ "the models disk's place is left off the model@@$F@@--artifact \"\$models/\${CONFIRMED[2]}\"@@--artifact \"\${CONFIRMED[2]}\"@@create-agent.sh's call:"
+ "the adapter is left out@@$F@@        [ \"\${CONFIRMED[8]}\" = - ] || args+=(@@        true || args+=(@@The agent: the adapter's options"
+ "create-agent.log is not kept@@$F@@cat -- \"\$out\"; printf -- '--- its standard error\\n'; cat -- \"\$err\"; } >>\"\$LOGS/create-agent.log\"@@cat -- \"\$out\"; printf -- '--- its standard error\\n'; cat -- \"\$err\"; } >/dev/null@@The agent: create-agent.log"
+ "the shell's notice of a death reaches the console@@$F@@--root-operator >\"\$out\" 2>\"\$err\" </dev/null ); } 2>>\"\$LOGS/create-agent.log\"@@--root-operator >\"\$out\" 2>\"\$err\" </dev/null ); }@@The agent: the signal's record"
+ "the record making is written after create-agent.sh@@$F@@        rec_put \"\$STATE/making\" \"confirmed=\$confirmed\" || rec_fail
+        say \"Setup runs create-agent.sh@@        say \"Setup runs create-agent.sh@@The agent: create-agent.sh ran with no record"
+ "the record making is not there while create-agent.sh runs@@$F@@        rec_put \"\$STATE/making\" \"confirmed=\$confirmed\" || rec_fail
+        say \"Setup runs create-agent.sh@@        : >\"\$STATE/making.not\" || rec_fail
+        say \"Setup runs create-agent.sh@@The agent: the record before create-agent.sh"
+ "create-agent.sh runs over a config root that stood@@$F@@        if [ -e \"\$root\" ] || [ -L \"\$root\" ]; then@@        if false; then@@The agent: a config root that stood is not run over"
+ "a run that stopped while create-agent.sh ran is not said@@$F@@            [ ! -f \"\$STATE/making\" ] || { blank; say \"An earlier run@@            true || { blank; say \"An earlier run@@The agent: a run that stopped while create-agent.sh ran is said"
+ "an earlier run is blamed where setup left no record@@$F@@            [ ! -f \"\$STATE/making\" ] || { blank; say \"An earlier run@@            false || { blank; say \"An earlier run@@and no earlier run is blamed where setup left no record"
+ "the status judges whether the agent was made@@$F@@        if stands \"\$root\"; then
+            if [ \"\$CREATED\" = 0 ]; then outcome=made@@        if [ \"\$CREATED\" = 0 ]; then
+            if [ \"\$CREATED\" = 0 ]; then outcome=made@@The agent: create-agent.sh ending 0 with no config root is refused by the look"
+ "an agent create-agent.sh left early is said set up@@$F@@            else outcome=stopped stream=\$STATE/create-agent.err@@            else outcome=made stream=\$STATE/create-agent.err@@The agent: an agent made before create-agent.sh failed stands"
+ "a refusal leaves the record making@@$F@@            rm -f -- \"\$STATE/making\"
+        fi
+        blank; say \"create-agent.sh ended@@        fi
+        blank; say \"create-agent.sh ended@@The agent: after a refusal"
+ "create-agent.sh's last words are not shown@@$F@@say \"create-agent.sh ended with \$CREATED. Its last words:\"; shown \"\$stream\"@@say \"create-agent.sh ended with \$CREATED. Its last words:\"@@The agent: a refusal by create-agent.sh stops the walk, with its words"
+ "every line create-agent.sh wrote is shown@@$F@@shown() { tail -n 12 -- \"\$1\" |@@shown() { cat -- \"\$1\" |@@The agent: the lines shown of a long output"
+ "create-agent.sh's control bytes reach the console@@$F@@| LC_ALL=C tr -c '\\n -~' '?' | sed 's/^/  /'; }@@| sed 's/^/  /'; }@@The agent: a long output is shown in its last lines"
+ "an agent create-agent.sh left early is not said so@@$F@@        [ \"\$outcome\" = made ] || say \"The agent \$agent stands, and create-agent.sh stopped before its last steps.@@        true || say \"The agent \$agent stands, and create-agent.sh stopped before its last steps.@@The agent: an agent made before create-agent.sh failed stands"
+ "the end says set up after create-agent.sh stopped@@$F@@    if [ \"\$outcome\" = made ]; then say \"The agent \$agent is set up.\"@@    if true; then say \"The agent \$agent is set up.\"@@and is not said to be set up"
+ "the link is started again once the agent stands@@$F@@    link_left \"\$agent\"
+    show_validate@@    start_link \"\$agent\"
+    link_left \"\$agent\"
+    show_validate@@The agent: the step's order"
+ "the weaver-admin service is not looked at once create-agent.sh has ended@@$F@@ has looked at it already, before this step.
+        admin_service
+@@ has looked at it already, before this step.
+@@The agent: the weaver-admin service is looked at once create-agent.sh has ended"
+ "a rerun is not told of the link and the grants@@$F@@    link_left \"\$agent\"
+    show_validate@@    [ -z \"\${CREATED:-}\" ] || link_left \"\$agent\"
+    show_validate@@The agent: a rerun after the agent was made goes on at validate"
+ "a rerun asks Weaver Web again though the agent was made@@$F@@    case \$outcome in made | stopped) stands \"\$root\" || outcome= ;; *) outcome= ;; esac@@    outcome=@@The agent: a rerun after the agent was made goes on at validate"
+ "a recorded outcome the disk denies is trusted@@$F@@    case \$outcome in made | stopped) stands \"\$root\" || outcome= ;; *) outcome= ;; esac@@    case \$outcome in made | stopped) ;; *) outcome= ;; esac@@The agent: a recorded outcome the disk denies is not trusted"
+ "validate is not asked@@$F@@    show_validate \"\$agent\"
+    today=@@    VALIDATED=loop
+    today=@@The agent: the validate ask"
+ "validate is asked on another base@@$F@@    ( unset WEAVER_ADMIN_CONFIG; exec timeout -k 5 60 \"\$R\${worker%/*}/weaver-admin\"@@    ( exec timeout -k 5 60 \"\$R\${worker%/*}/weaver-admin\"@@The agent: the validate ask"
+ "weaver-admin reads the console@@$F@@weaver-admin\" validate \"\$1\" </dev/null@@weaver-admin\" validate \"\$1\"@@The agent: weaver-admin's standard input"
+ "any refusal by validate is shown as a new agent's@@$F@@    refused/config_invalid/loop)@@    refused/*/*)@@The agent: a refusal a new agent does not owe stops the walk"
+ "a refusal naming another field is shown as a new agent's@@$F@@    refused/config_invalid/loop)@@    refused/config_invalid/*)@@The agent: a refusal naming another field stops the walk"
+ "no state schema is a refusal that stops@@$F@@    refused/config_invalid/state-schema)@@    refused/config_invalid/state-schema-not)@@The agent: an agent with a loop and no state schema is shown so"
+ "validated is not an answer@@$F@@    validated//)@@    validated-not//)@@The agent: an agent that validates is shown so"
+ "a refusal's field is not shown@@$F@@        [ \"\$field\" = - ] && field= || field=\", naming \$field\"@@        field=@@The agent: a refusal naming another field stops the walk"
+ "a refusal that exits 0 is read@@walk/read-lines.py@@    elif status == 1:
+        field = obj.get(\"field\")@@    elif status in (0, 1):
+        field = obj.get(\"field\")@@The agent: an answer whose status denies it stops the walk"
+ "weaver-admin's standard error reaches the console@@$F@@run_checked validate.log validate -- admin_validate \"\$agent\")@@run_checked files.log validate -- admin_validate \"\$agent\")@@The agent: validate.log"
+ "the record made does not keep validate's answer@@$F@@        \"validate=\$VALIDATED\" \"since=\$today\" || rec_fail@@        \"since=\$today\" || rec_fail@@The agent: the records"
+ "the record making is kept once the agent is made@@$F@@    rm -f -- \"\$STATE/making\"
+    if [ \"\$outcome\" = made ]@@    if [ \"\$outcome\" = made ]@@The agent: the records"
+ "the record made is written before validate answers@@$F@@    show_validate \"\$agent\"
+    today=@@    rec_put \"\$STATE/made\" \"outcome=\$outcome\" || rec_fail
+    show_validate \"\$agent\"
+    today=@@made was recorded after an answer that stops the walk"
+ "the list's prefix is not looked for@@$F@@    for k in worker-binary spu-binary gate-binary coordination-root prefix; do@@    for k in worker-binary spu-binary gate-binary coordination-root; do@@W1: a list with no prefix stops the start"
+ "create-agent.sh is not looked for as a program@@$F@@&& [ -x \"\$R\$v/deploy/create-agent.sh\" ] || return 1@@&& [ -f \"\$R\$v/deploy/create-agent.sh\" ] || return 1@@W1: a create-agent.sh that cannot be run stops the start"
+ "the files create-agent.sh sources are not looked for@@$F@@            for f in \$CREATE_FILES; do [ -f \"\$R\$v/deploy/\$f\" ] || return 1; done ;;@@            ;;@@W1: a deploy copy without a file create-agent.sh sources stops the start"
+ "create-agent.sh is not compared with the appliance's record@@$F@@    for k in \$CREATE_FILES; do files+=(\"\$R\$p/deploy/\$k\"); done@@    for k in \${CREATE_FILES#* }; do files+=(\"\$R\$p/deploy/\$k\"); done@@W3: a create-agent.sh that differs from the MANIFEST is refused"
+ "the files create-agent.sh sources are not compared@@$F@@    for k in \$CREATE_FILES; do files+=(\"\$R\$p/deploy/\$k\"); done@@    for k in create-agent.sh; do files+=(\"\$R\$p/deploy/\$k\"); done@@W3: a file create-agent.sh sources that differs is refused"
+ "the end leaves out where the agent's folder is@@$F@@    say \"The agent's folder is under \$(head -n 1 -- \"\$STACK_DIR/agent-directory\" 2>/dev/null).\"
+@@@@the clean pass runs from start to end"
+ "the end leaves out what Weaver Web brings@@$F@@    blank; say \"The agent's state and its loop come from Weaver Web's pages. Setup brings neither, and loads nothing.\"
+@@@@the clean pass runs from start to end"
+ "the agent's folder is not said where it is written@@$F@@    say \"The agent's folder goes on the state disk, at \$place.\"
+}@@}@@The agent: Confirm standing, the agent is made"
+ "a place that cannot be recorded does not stop the walk@@$F@@refuse \"Setup cannot record where the agent's folder goes.\" \"Type \$START to try again.\"@@: \"Setup cannot record where the agent's folder goes.\" \"Type \$START to try again.\"@@The agent: a place for agents that cannot be recorded stops the walk"
+ "a place that cannot be recorded leaves a file@@$F@@2>/dev/null || { rm -f -- \"\$tmp\"; return 1; }@@2>/dev/null || { return 1; }@@The agent: a place that cannot be recorded"
+ "the state disk is formatted without project quotas@@$F@@    [ \"\$role\" != state ] || { features=(-O quota,project); quota=(quota=project); }@@    [ \"\$role\" != state ] || { quota=(quota=project); }@@the formatting calls"
+ "the models disk is formatted with project quotas@@$F@@    [ \"\$role\" != state ] || { features=(-O quota,project); quota=(quota=project); }@@    features=(-O quota,project); [ \"\$role\" != state ] || quota=(quota=project)@@the formatting calls"
+ "the state disk's line loses prjquota@@$F@@then echo defaults,nofail,prjquota@@then echo defaults,nofail@@fstab lines (nofail)"
+ "the models disk's line gains prjquota@@$F@@    if [ \"\$1\" = state ] && [ \"\$(rec_get \"\$STATE/disk-state\" quota)\" = project ]; then echo defaults,nofail,prjquota@@    if [ \"\$(rec_get \"\$STATE/disk-state\" quota)\" = project ]; then echo defaults,nofail,prjquota@@fstab lines (nofail)"
+ "the state disk is mounted without project quotas until the next start@@$F@@mount \${opts:+-o \"\$opts\"} -- \"UUID=\$u\" \"\$R\$p\"@@mount -- \"UUID=\$u\" \"\$R\$p\"@@the mount calls"
+ "the survey does not see the state disk's project quotas@@$F@@mount \${opts:+-o \"\$opts\"} -- \"UUID=\$u\" \"\$R\$p\"@@mount -- \"UUID=\$u\" \"\$R\$p\"@@the survey's project_quota"
+ "the state disk's record does not say it has project quotas@@$F@@    record_disk \"\$role\" \"\$i\" \"\$u\" \"\${quota[@]}\"@@    record_disk \"\$role\" \"\$i\" \"\$u\"@@the disks' records of project quotas"
+ "a kept state disk is mounted with project quotas@@$F@@    if [ \"\$1\" = state ] && [ \"\$(rec_get \"\$STATE/disk-state\" quota)\" = project ]; then echo defaults,nofail,prjquota@@    if [ \"\$1\" = state ]; then echo defaults,nofail,prjquota@@W4: a kept state disk with an agent's folder is kept, not formatted"
+ "a state disk an earlier setup formatted is given a new line@@$F@@    if [ \"\$1\" = state ] && [ \"\$(rec_get \"\$STATE/disk-state\" quota)\" = project ]; then echo defaults,nofail,prjquota@@    if [ \"\$1\" = state ] && [ -n \"\$(rec_get \"\$STATE/formatted\" \"\$(rec_get \"\$STATE/disk-state\" uuid)\")\" ]; then echo defaults,nofail,prjquota@@a machine an earlier setup made, its state disk without project quotas, is found set up"
+ "state without project quotas is not told so@@$F@@    [ \"\$(rec_get \"\$STATE/disk-state\" quota)\" != project ] || return 0
+    say \"State here@@    return 0
+    say \"State here@@W4: a kept state disk is told once that it has no project quotas"
+ "a state disk with project quotas is told it has none@@$F@@    [ \"\$(rec_get \"\$STATE/disk-state\" quota)\" != project ] || return 0
+    say \"State here@@    say \"State here@@and the walk says nothing of shell-con's tools where the state disk has project quotas"
+ "the disks set up now are not told of project quotas@@$F@@    state_quota_note
+    if mi=@@    if mi=@@W4: state in a folder on the system's own disk is told once"
+ "the disks set up before are not told of project quotas@@$F@@        state_quota_note
+    else
+        say \"Setup was started@@    else
+        say \"Setup was started@@and says again, after that line, that state has no project quotas"
+ "the walk does not go on after the line on project quotas@@$F@@    say \"So this machine's agents cannot use shell-con's tools. Setup goes on.\"
+}@@    say \"So this machine's agents cannot use shell-con's tools. Setup goes on.\"; exit 1
+}@@W4: a kept state disk with an agent's folder is kept, not formatted"
+ "validate's bound does not end a program that ignores SIGTERM@@$F@@exec timeout -k 5 60 \"\$R\${worker%/*}/weaver-admin\"@@exec timeout 60 \"\$R\${worker%/*}/weaver-admin\"@@The agent: a validate past its bound"
+ "create-agent.sh's files are not compared before it runs@@$F@@        # Before anything is written for the agent, the files this run is about to run.
+        agent_files
+@@        # Before anything is written for the agent, the files this run is about to run.
+@@The agent: a differing file of create-agent.sh's"
+ "the files create-agent.sh sources are left out of the step's comparison@@$F@@    for k in \$CREATE_FILES; do files+=(\"\$R\$prefix/deploy/\$k\"); done
+@@    files+=(\"\$R\$prefix/deploy/create-agent.sh\")
+@@The agent: a file of create-agent.sh's that differs stops a second run before create-agent.sh"
+ "weaver-admin is not compared before validate is asked@@$F@@    local agent=\$1 kind what field
+    agent_files
+@@    local agent=\$1 kind what field
+@@The agent: a weaver-admin that differs stops a run that goes on at validate"
+ "a link that does not run is said to go on@@$F@@    if ! timeout 10 systemctl is-active --quiet -- \"\$unit\"; then
+        say \"The management link's service, \$unit, is not running now@@    if false; then
+        say \"The management link's service, \$unit, is not running now@@The agent: a link that does not run once the agent is made is said"
+ "the agent's files are checked as root@@$F@@| checked \"\${reader[@]}\" 2>>@@| /usr/bin/python3 -I \"\$HERE/read-lines.py\" \"\${reader[@]}\" 2>>@@The agent: the readings of the files as nobody"
+ "weaver-admin's libraries are listed at the agent's step alone@@$F@@    for p in weaver-admin weaver-state; do stack+=@@    for p in weaver-state; do stack+=@@W3: the agent's programs find their libraries through the folder the stack's record names"
+ "a box command of the agent's step runs as root@@$F@@            as weaver-admincon \"\$WEB_BIN/admin-con\" setup describe@@            \"\$WEB_BIN/admin-con\" setup describe@@a box command ran as root"
+ "weaver-admin is left out of the step's comparison@@$F@@\"\${files[@]}\" -- \"\$R\${worker%/*}/weaver-admin\" | checked \"\${reader[@]}\"@@\"\${files[@]}\" -- | checked \"\${reader[@]}\"@@The agent: a weaver-admin that differs stops a run that goes on at validate"
+ "a paired name with capitals reaches create-agent.sh@@$F@@if ! [[ \$agent =~ ^[a-z][a-z0-9]{1,15}\$ ]] ||@@if ! [[ \$agent =~ ^[A-Za-z][A-Za-z0-9]{1,15}\$ ]] ||@@The agent: a paired name create-agent.sh does not take stops the walk before Weaver Web is asked"
+ "a reserved word is taken for an agent's name@@$F@@ || [[ \$agent =~ ^(gatecon|admincon|stack|admin.*)\$ ]]; then@@; then@@The agent: a paired name that is a reserved word stops the walk as well"
+ "that Weaver Web finds the agent by itself is not said@@$F@@    say \"Weaver Web finds the agent by itself, in about a minute, and then checks its model.\"
+@@@@The agent: Confirm standing, the agent is made"
+ "what to press where a part failed is not said@@$F@@    say \"If its page says that a part failed, press the button there again.\"
+@@@@The agent: Confirm standing, the agent is made"
+ "the name is judged after the operator is told to press the button@@$F@@    # Before the operator is told to press the button that starts the model's move.
+    agent_named \"\$(rec_get \"\$STATE/paired\" agent)\"
+@@    # Before the operator is told to press the button that starts the model's move.
+@@and the operator is not told to press the button that would start the model's move"
+ "a damaged record of the files is taken for a fault to try again@@$F@@    nomanifest | badmanifest) refuse \"This appliance's record of its files, \${MANIFEST#\"\$R\"}, is missing or damaged, so setup cannot check the agent's programs.\" \\
+        \"Make this machine again from the appliance file.\" ;;
+@@@@The agent: a record of the files that is damaged stops the step"
+ "the quotas are not in the format's record@@$F@@\"\$role\${quota:+ \$quota}\"@@\"\$role\"@@W4: the format's record:"
+ "a kept disk's quotas are not taken up@@$F@@\"state quota=project\" ] || kept=(quota=project)@@\"state quota=project\" ] || kept=()@@W4: the quotas after a cut:"
+ "quotas are taken from an earlier setup's record@@$F@@[ \"\$role\" != state ] || [ \"\$formatted_here\" != \"state quota=project\" ] || kept=@@[ \"\$role\" != state ] || [ -z \"\$formatted_here\" ] || kept=@@W4: quotas taken from an earlier setup's record"
+ "quotas are taken up for the models@@$F@@[ \"\$role\" != state ] || [ \"\$formatted_here\" != \"state quota=project\" ] || kept=@@[ \"\$formatted_here\" != \"state quota=project\" ] || kept=@@W4: a disk kept for the models was recorded with quotas"
+ "a models place is not judged at the question@@$F@@            if [ -z \"\$why\" ] && [ \"\$role\" = models ]; then@@            if false; then@@W5: a place create-agent.sh does not take for the models is refused at the question"
+ "a models place is judged without the state disk's place@@$F@@    why=\$(models_refusal \"\$place\" \"\$2\")@@    why=\$(models_refusal \"\$place\" /nowhere)@@The agent: a models place inside a typed state place stops the walk"
+ "a models place that cannot be judged is taken@@$F@@                    || refuse \"Setup cannot check a place for the models.\"@@                    || : \"Setup cannot check a place for the models.\"@@W5: a models place that cannot be judged stops the walk"
+ "models-root is not written@@$F@@        point_models \"\$models\" \"\$place\"
+@@@@The agent: models-root:"
+ "models-root moves under a standing agent@@$F@@\"\$place\" ] && agent_stands; then@@\"\$place\" ] && false; then@@The agent: where another agent stands, setup does not move where models are read"
+ "a standing agent with no models-root holds its own place up@@$F@@if [ \"\${now:-\$DEFAULT_MODELS_DIR}\" != \"\$place\" ]@@if [ \"\$now\" != \"\$place\" ]@@The agent: another agent whose models are at the same place holds nothing up"
+ "a models-root that cannot be written is passed over@@$F@@stack_set models-root \"\$place\" || refuse@@stack_set models-root \"\$place\" || :@@The agent: a models place that cannot be recorded stops the walk"
+ "an earlier setup's models place is not judged@@$F@@    [ -z \"\$why\" ] || refuse \"The models are at@@    [ -n \"\" ] && refuse \"The models are at@@The agent: a models place create-agent.sh does not take stops the walk before it runs"
+ "a scale out of range is taken@@walk/read-lines.py@@    if not 0 <= value <= SCALE_MOST:@@    if False:@@the reader and create-agent.sh part on scale"
+ "a scale past f32's largest is taken@@walk/read-lines.py@@    if not 0 <= value <= SCALE_MOST:@@    if not 0 <= value:@@the reader and create-agent.sh part on scale"
+ "a repeated device is taken@@walk/read-lines.py@@        if len(set(devices)) != len(devices):@@        if False:@@the reader and create-agent.sh part on devices"
+ "a capacity below the turn's bound is taken@@walk/read-lines.py@@CAPACITY_LEAST = 4096@@CAPACITY_LEAST = 1@@the reader and create-agent.sh part on context_capacity"
 )
 # **Every row's text to change stands once**, read as the run below reads it, in the file
 # it perturbs, before any row runs: a row that matches nothing, or two places or more, is
@@ -502,7 +757,7 @@ if [ "$anchors_rc" != 0 ] || [ -n "${PERTURB_ANCHORS_ONLY:-}" ]; then
     printf '%s\n' "$anchors_said"
     exit "$anchors_rc"
 fi
-fails=0 runs=0
+fails=0 runs=0 unjudged=0
 for spec in "${P[@]}"; do
     name=${spec%%@@*}; rest=${spec#*@@}; rel=${rest%%@@*}; rest=${rest#*@@}; old=${rest%%@@*}; rest=${rest#*@@}
     new=${rest%%@@*}; want=${rest#*@@}
@@ -523,13 +778,17 @@ if s.count(old) != 1:
 open(p, "w").write(s.replace(old, new))
 PYEOF
     then echo "NOT RUN  $name"; fails=$((fails + 1)); rm -rf -- "$C"; continue; fi
-    timeout 600 bash "$C/tests/test-walk.sh" >"$C.out" 2>&1; rc=$?
+    timeout "$CAP" bash "$C/tests/test-walk.sh" >"$C.out" 2>&1; rc=$?
     out=$(<"$C.out")
     # The match reads all its input: a grep -q that stops early can end the first grep by
     # SIGPIPE, which pipefail counts as no match.
     # Caught is the suite's own verdict: it ran to its summary and exited 1, so a run that
-    # timed out or stopped is not counted as caught.
-    if [ "$rc" = 1 ] && grep -qE '^== [0-9]+ checks, [1-9][0-9]* wrong' <<<"$out" && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
+    # stopped is not counted as caught.
+    # timeout exits 124 where the cap ended the suite. That row was not judged, so it is
+    # neither caught nor missed, whatever the suite had printed by then.
+    if [ "$rc" = 124 ]; then
+        echo "NOT JUDGED   $name (the cap of $CAP s ended it; its output kept in $C.out)"; unjudged=$((unjudged + 1))
+    elif [ "$rc" = 1 ] && grep -qE '^== [0-9]+ checks, [1-9][0-9]* wrong' <<<"$out" && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
         echo "CAUGHT   $name: $(grep -F FAIL <<<"$out" | grep -F -- "$want" | head -n 1 | cut -c1-120)"; rm -f -- "$C.out"
     else
         echo "MISSED   $name (exit $rc; its output kept in $C.out)"; grep -E '^(FAIL|==)' <<<"$out" | sed 's/^/         /'; fails=$((fails + 1))
@@ -537,5 +796,5 @@ PYEOF
     rm -rf -- "$C"
 done
 [ "$runs" -gt 0 ] || { echo "NOT RUN  no row is named $ONLY"; fails=$((fails + 1)); }
-echo "== $runs run, $fails missed or not run"
-[ "$fails" = 0 ]
+echo "== $runs run, $fails missed or not run, $unjudged not judged"
+[ "$fails" = 0 ] && [ "$unjudged" = 0 ]

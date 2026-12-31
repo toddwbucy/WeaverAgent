@@ -1,6 +1,6 @@
 //! A stand-in SPU for live contract tests. It speaks the SPU's two seams,
-//! `weaver-harness-spu-contract` (descriptor 3, the lifecycle channel) and
-//! `weaver-harness-spu-decode-contract` (descriptor 4, the decode socket),
+//! `weaver-coordinator-spu-contract` (descriptor 3, the lifecycle channel) and
+//! `weaver-coordinator-spu-decode-contract` (descriptor 4, the decode socket),
 //! with the floor's own wire types, and reads no model, touches no device and
 //! opens no network socket.
 //!
@@ -13,7 +13,7 @@ use std::os::fd::{AsRawFd, BorrowedFd};
 
 use nix::sys::socket::{MsgFlags, recv, send};
 use serde_json::value::RawValue;
-use weaver_traits::{ContentBlock, Message, Role};
+use weaver_traits::{ContentBlock, Message, Role, ToolCall};
 use weaver_types::{
     DECODE_MESSAGE_BOUND, ExchangeId, Finish, Generation, LifecycleAnswer, LifecycleDirective,
     LifecycleRefusal, MAX_ENVELOPE_BYTES, Opened, Opener, OrganEnvelope, Payload, Position,
@@ -95,6 +95,20 @@ pub fn named_count(text: &str, key: &str) -> Option<u64> {
     None
 }
 
+/// The tool call the delta's last user text asks for: `call:<tool> <arguments>`,
+/// the arguments being the rest of the text, handed on as they stand. `None`
+/// where no `call:` is followed by a name and a space. A tool round's delta
+/// holds no user message, so the turn ends after one call.
+pub fn named_call(delta: &[Message]) -> Option<ToolCall> {
+    let text = last_user_text(delta)?;
+    let (_, rest) = text.split_once("call:")?;
+    let (name, arguments) = rest.split_once(' ')?;
+    (!name.is_empty()).then(|| ToolCall {
+        name: name.to_string(),
+        arguments: arguments.to_string(),
+    })
+}
+
 /// What one generation emits: the emission's length and the request pad's.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Sizes {
@@ -170,7 +184,7 @@ pub fn lifecycle_answer(
     envelope: &OrganEnvelope,
     admitted: &mut Option<Admitted>,
 ) -> Payload {
-    if envelope.position != Position::Open || envelope.exchange.opener != Opener::Harness {
+    if envelope.position != Position::Open || envelope.exchange.opener != Opener::Coordinator {
         return Payload::Refusal(LifecycleRefusal::OutOfOrder);
     }
     let Payload::Directive(directive) = &envelope.payload else {
@@ -349,7 +363,7 @@ impl Decode {
     }
 
     /// The open's evidence, shaped to pass the harness's check
-    /// (`crates/weaver-harness/src/open_evidence.rs`): one prefix token per
+    /// (`crates/weaver-coordinator/src/open_evidence.rs`): one prefix token per
     /// identity message, one terminal token, the request's two members, the
     /// measurement's seven, and the one identity block spanning the rendering.
     fn open(&mut self, session: SessionId, messages: &[Message]) -> Frames {
@@ -434,13 +448,18 @@ fn generated(
             "weights_hash": NAME,
             "input_tokens": input,
             "output_tokens": [OUTPUT_TOKEN],
+            // One token, which carries the whole emission.
+            "output_token_bytes": [sizes.emission],
             "blocks": [{ "label": "turn-delta", "start": 0, "end": rendered.len() }],
             "timings": { "prefill_ns": "0", "decode_ns": "0" },
         });
         let frame = answer(&TokenAnswer::Generated(Generation {
             emission: pattern(sizes.emission),
             finish: Finish::Completed,
-            content: Vec::new(),
+            content: named_call(delta)
+                .map(ContentBlock::ToolCall)
+                .into_iter()
+                .collect(),
             unrecovered: Vec::new(),
             request: raw(&request),
             measurement: raw(&measurement),

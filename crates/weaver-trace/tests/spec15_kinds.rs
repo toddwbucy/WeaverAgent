@@ -54,7 +54,7 @@ fn event(kind: Kind, turn: Option<&str>, payload: Option<Payload>) -> Event {
             turn: turn.map(|t| TurnRef(t.into())),
             sequence: Sequence(0),
             kind,
-            subsystem: Subsystem::Harness,
+            subsystem: Subsystem::Coordinator,
             causal_parent: None,
             wall_ms: 1_754_400_000_000,
             monotonic_ns: MonotonicNs(5),
@@ -83,6 +83,9 @@ fn elections() -> Payload {
         schema: None,
         turn_context: weaver_trace::TurnContext::Continuous,
         runner: None,
+        shell_con: None,
+        changes: None,
+        files: None,
     }))
 }
 
@@ -193,6 +196,8 @@ fn started(source: Option<TurnSource>, conversation: Option<Option<String>>) -> 
         loop_name: source.as_ref().map(|_| "gate".to_string()),
         source,
         conversation,
+        person: None,
+        exchange: None,
     })
 }
 
@@ -390,6 +395,9 @@ fn a_state_clear_stands_once_in_a_tables_run_naming_its_tables() {
     for tables in [
         &NINE[..8],
         &reordered[..],
+        &["queries"][..],
+        &["queries", "routes"][..],
+        &["routes", "queries", "queries"][..],
         &["routes", "vocabulary"][..],
         &[][..],
         &["ledger"][..],
@@ -413,6 +421,13 @@ fn a_state_clear_stands_once_in_a_tables_run_naming_its_tables() {
     routes
         .submit(event(Kind::StateClear, None, Some(clear(&["routes"]))))
         .expect("routes alone");
+    // `queries` follows either, last (`state-management-spec-15` VB-QUERIES).
+    let ten: Vec<&str> = NINE.iter().copied().chain(["queries"]).collect();
+    for tables in [&ten[..], &["routes", "queries"][..]] {
+        let (mut r, _path) = recorder(TurnlessWrites::Tables);
+        r.submit(event(Kind::StateClear, None, Some(clear(tables))))
+            .unwrap_or_else(|e| panic!("{tables:?}: {e:?}"));
+    }
 }
 
 /// **A match's text and its STE hold within 61440 bytes, and a `state_output`
@@ -829,15 +844,34 @@ fn each_payload_renders_as_section_three_spells_it() {
     r.submit(event(
         Kind::TurnClosed,
         Some("t-3"),
-        Some(Payload::TurnClosed(TurnClose::Stopped {
-            reason: StopReason::Held,
-            cause: None,
-        })),
+        Some(Payload::TurnClosed(
+            TurnClose::Stopped {
+                reason: StopReason::Held,
+                cause: None,
+            }
+            .into(),
+        )),
     ))
     .unwrap();
     assert_eq!(
         payload_of(&r, Kind::TurnClosed),
         r#"{"close":"stopped","reason":"held"}"#
+    );
+    r.submit(event(
+        Kind::TurnClosed,
+        Some("t-3"),
+        Some(Payload::TurnClosed(
+            TurnClose::Stopped {
+                reason: StopReason::Capped,
+                cause: None,
+            }
+            .into(),
+        )),
+    ))
+    .unwrap();
+    assert_eq!(
+        payload_of(&r, Kind::TurnClosed),
+        r#"{"close":"stopped","reason":"capped"}"#
     );
     let line = r
         .structure()
@@ -847,4 +881,76 @@ fn each_payload_renders_as_section_three_spells_it() {
         .line
         .to_string();
     assert!(line.contains(r#""kind":"turn.path""#), "{line}");
+}
+
+/// **A `load` whose schema declares no `queries` is spelled as it always was**
+/// (`state-management-spec-15` VB-QUERIES). The line is the member of a load
+/// that a build from before the table recorded. Perturbation: write the absent
+/// member as `null`, and the spelling differs.
+#[test]
+fn a_loads_schema_without_queries_is_spelled_as_recorded() {
+    const RECORDED: &str = concat!(
+        r#"{"sha256":"043356ffdc3956aebcf58d6959804eee0e9e92c4fe1f07fb8ffc301665aa66dd","#,
+        r#""version":3,"origin":"template-1"}"#
+    );
+    let mut schema = weaver_trace::SchemaIdentity {
+        sha256: "043356ffdc3956aebcf58d6959804eee0e9e92c4fe1f07fb8ffc301665aa66dd".into(),
+        version: 3,
+        origin: "template-1".into(),
+        queries: None,
+    };
+    let spelled = |schema: &weaver_trace::SchemaIdentity| serde_json::to_string(schema).unwrap();
+    assert_eq!(spelled(&schema), RECORDED);
+    schema.queries = Some(Vec::new());
+    assert_eq!(
+        spelled(&schema),
+        RECORDED.replace('}', r#","queries":[]}"#),
+        "a table with no row is named as empty"
+    );
+    let named = |frame_sha256: Option<String>| weaver_trace::QueryIdentity {
+        name: "a".into(),
+        sha256: "0f".into(),
+        frame_sha256,
+    };
+    schema.queries = Some(vec![named(None), named(Some("1e".into()))]);
+    assert_eq!(
+        spelled(&schema),
+        RECORDED.replace(
+            '}',
+            concat!(
+                r#","queries":[{"name":"a","sha256":"0f"},"#,
+                r#"{"name":"a","sha256":"0f","frame_sha256":"1e"}]}"#
+            )
+        ),
+        "a frame's digest stands beside the text's, and only where a row holds one"
+    );
+}
+
+/// **`turn.started` carries `person` where the request's line names one**, per
+/// `weaver-trace-Spec` section 3, and leaves the member out where it names
+/// nobody. Perturbations: render an absent person as `null`, or skip the
+/// member always, and a line differs.
+#[test]
+fn a_turn_started_carries_its_person_or_no_member() {
+    let (mut r, _path) = recorder(TurnlessWrites::Refused);
+    for (turn, person, spelled) in [
+        (
+            "t-1",
+            Some("pe-0123456789abcdef"),
+            r#"{"request":"hello","conversation":"garden","person":"pe-0123456789abcdef"}"#,
+        ),
+        (
+            "t-2",
+            None,
+            r#"{"request":"hello","conversation":"garden"}"#,
+        ),
+    ] {
+        let mut payload = started(None, Some(Some("garden".into())));
+        if let Payload::TurnStarted(started) = &mut payload {
+            started.person = person.map(str::to_string);
+        }
+        r.submit(event(Kind::TurnStarted, Some(turn), Some(payload)))
+            .unwrap();
+        assert_eq!(payload_of(&r, Kind::TurnStarted), spelled);
+    }
 }

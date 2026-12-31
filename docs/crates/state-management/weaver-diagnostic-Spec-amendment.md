@@ -11,9 +11,9 @@
 This replacement applies at the [foundation cutover][cutover]. Until then, the previous
 diagnostic contract remains applicable.
 
-Amend harness Spec 4's Record conversion, diagnostic Spec 3.1/3.2's received vocabulary
-and harness-diagnostic contract 3/7. The converter is
-crates/weaver-harness/src/record.rs::convert, not code in weaver-diagnostic. This is the
+Amend the coordinator loop's Spec 4's Record conversion, diagnostic Spec 3.1/3.2's
+received vocabulary and coordinator-diagnostic contract 3/7. The converter is
+crates/weaver-coordinator/src/record.rs::convert, not code in weaver-diagnostic. This is the
 local near side of R8. WeaverAnalysis's serving trace-reader changes remain external
 work. No diagnostic path becomes a serving state feed. [SCOPE-1, FLOW-1, October 18 R8]
 
@@ -27,8 +27,8 @@ vocabulary. Diagnostic native constructors keep their existing envelope. For sha
 legacy author calls, Record's diagnostic arm still receives a trace Event. Its convert
 function explicitly checks the supported kind/payload, copies each legacy member, and
 discards channel/origin by a named mapping rule, since diagnostic owns neither field.
-Tests require those two omissions and every other field's preservation. The harness's
-converter to diagnostic refuses the new kinds in TRACE-REGISTRY and new serving
+Tests require those two omissions and every other field's preservation. The coordinator
+loop's converter to diagnostic refuses the new kinds in TRACE-REGISTRY and new serving
 recall/save payload variants and unloads carrying either TRACE-HALT failure field as
 OutsideDiagnosticVocabulary, rather than dropping fields and claiming member-for-member
 conversion. Legacy fixtures keep their existing canonical spelling. Reason: replay and
@@ -50,7 +50,7 @@ diagnostic contract remains applicable.
 
 | Claim | Instrument | Protective change that must fail |
 | --- | --- | --- |
-| DIAGNOSTIC-CONVERT | Harness record.rs total conversion match and old/new vocabulary corpus | Silently discard a serving field or admit a new kind |
+| DIAGNOSTIC-CONVERT | Coordinator loop record.rs total conversion match and old/new vocabulary corpus | Silently discard a serving field or admit a new kind |
 | DIAGNOSTIC-STATE | Diagnostic/serving launch matrix | Open preload on serving or adopt the wrong catalog |
 
 ## 3. Open elections and dependencies

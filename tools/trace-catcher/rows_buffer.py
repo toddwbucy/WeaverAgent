@@ -211,7 +211,7 @@ class Buffer(live.Row):
         asked = [pump.request_of(item) for item, label in feed if label == "turn.started"]
         self.assertEqual(turned, ["turn.started", "turn.closed"] * len(asked), turned)
         # The driver's turns, each whole, then at most the graceful leave's own
-        # wind-down turn (`weaver-harness-Spec` section 6), which no dialer asked.
+        # wind-down turn (`weaver-coordinator-Spec` section 6), which no dialer asked.
         wound = [request.startswith(pump.WIND_DOWN) for request in asked]
         self.assertIn(wound, ([False] * s.gate.count, [False] * s.gate.count + [True]),
                       asked)

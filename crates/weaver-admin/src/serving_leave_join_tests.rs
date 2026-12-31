@@ -259,6 +259,7 @@ fn scenario(mode: &str, verb: &str) {
     fs::write(f.config.territory.join("agent.toml"), "invalid fresh draft").unwrap();
     fs::write(f.config.root.join("restore-artifact"), "invalid selector").unwrap();
     let run_lock = start::take_run_lock(&directory).unwrap().unwrap();
+    let card_cache = crate::card_cache::make(&directory).unwrap();
     let dir = agent_cgroup::open_run_directory(&directory).unwrap();
     let made =
         agent_cgroup::make_beneath_own_cgroup(dir.as_fd(), &f.config.agent, RUN, (0, 0)).unwrap();
@@ -288,6 +289,7 @@ fn scenario(mode: &str, verb: &str) {
         library_path: None,
         log: &log,
         run_lock: &run_lock,
+        card_cache: &card_cache,
         placement: made.run_procs().as_raw_fd(),
     })
     .unwrap();
@@ -316,6 +318,7 @@ fn scenario(mode: &str, verb: &str) {
         &AgentName(f.config.agent.clone()),
         Cause { uid: 73 },
         UnloadBounds {
+            files: std::time::Duration::ZERO,
             leave: Duration::from_millis(400),
             after_left: Duration::from_millis(60),
             term: Duration::from_millis(100),
@@ -371,7 +374,7 @@ fn scenario(mode: &str, verb: &str) {
             .joined
             .as_ref()
             .expect("joined invocation evidence");
-        assert_eq!(joined.noted_run, Some(Some(RUN.into())));
+        assert_eq!(joined.noted_run, Some(crate::RunNoted::marked(RUN)));
         if !matches!(mode, "sealed" | "silent") {
             assert_eq!(
                 joined.received.as_ref().unwrap().wire,

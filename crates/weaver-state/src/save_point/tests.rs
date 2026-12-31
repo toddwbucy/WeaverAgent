@@ -9,6 +9,7 @@ fn taken(run: &str, sequence: u64, image: &[u8]) -> SavePoint {
         },
         "CREATE TABLE event (id INTEGER PRIMARY KEY)",
         NO_SCHEMA_FILE,
+        None,
         image.to_vec(),
     )
 }
@@ -62,7 +63,13 @@ fn the_corpus_holds_the_parse_equal_to_admins_judgment() {
         let bytes = std::fs::read(corpus.join(name)).expect(name);
         let parsed = SavePoint::parse(&bytes);
         match verdict {
-            "sound" => assert!(parsed.is_ok(), "{name} parses sound: {parsed:?}"),
+            // A sound file renders as it was read, whichever its version, so
+            // its digest stays the file's.
+            "sound" => assert_eq!(
+                parsed.as_ref().map(SavePoint::bytes).as_ref(),
+                Ok(&bytes),
+                "{name} parses sound and renders as read"
+            ),
             "refuses" => assert!(parsed.is_err(), "{name} refuses"),
             other => panic!("{name}: verdict {other} is not sound or refuses"),
         }
@@ -363,4 +370,136 @@ fn the_descriptor_is_probed_before_it_is_adopted() {
         "a directory at the number is refused"
     );
     let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// Each write a save point makes, by where its bytes stood and what they were.
+#[derive(Default)]
+struct Pieces(Vec<(*const u8, Vec<u8>)>);
+
+impl std::io::Write for Pieces {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.push((bytes.as_ptr(), bytes.to_vec()));
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// **The file is written in three pieces, the image from where it stands**,
+/// so no buffer the size of the file is made, and the pieces are the file's
+/// bytes. Perturbation: write `bytes()` whole and there is one piece.
+#[test]
+fn a_save_point_is_written_in_three_pieces() {
+    let save_point = taken("r-1", 41, b"an image\nwith a newline and \0 in it");
+    let mut pieces = Pieces::default();
+    save_point.write_to(&mut pieces).expect("writes");
+    assert_eq!(pieces.0.len(), 3, "stamp line, check line and image");
+    assert_eq!(pieces.0[2].0, save_point.image.as_ptr(), "no copy made");
+    let written: Vec<u8> = pieces.0.into_iter().flat_map(|(_, b)| b).collect();
+    assert_eq!(written, save_point.bytes());
+}
+
+/// An empty folder under the temporary directory, for a room.
+fn empty_room(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("weaver-state-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("room");
+    dir
+}
+
+/// **The file the room holds is `bytes()`, and the digest the save point
+/// carries is the sha256 of that file read back.** Perturbation: leave a
+/// newline out of the digest's pieces and the two differ.
+#[test]
+fn the_written_file_is_the_save_points_bytes_and_digest() {
+    let dir = empty_room("written");
+    let room = Room::open(&dir).expect("opens");
+    let save_point = taken("r-1", 41, b"an image\nwith a newline and \0 in it");
+    let name = room.write(&save_point).expect("writes");
+    let file = std::fs::read(dir.join(&name)).expect("reads back");
+    assert_eq!(file, save_point.bytes());
+    let read_back = hex(&sha2::Sha256::digest(&file));
+    assert_eq!(save_point.digest(), read_back);
+    assert_eq!(name, format!("{read_back}.save-point"));
+    let parsed = SavePoint::parse(&file).expect("parses");
+    assert_eq!(parsed.digest(), read_back);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **A part that will not go is named**, and one that is not there is not.
+/// A directory at the part's name is what an unlink refuses, whoever asks.
+/// Perturbation: drop the unlink's answer and nothing is said.
+#[test]
+fn a_part_that_cannot_be_removed_is_named() {
+    let dir = empty_room("part");
+    let room = Room::open(&dir).expect("opens");
+    let mut said = Vec::new();
+    room.discard_part_saying("never-made", &mut said);
+    assert!(said.is_empty(), "{}", String::from_utf8_lossy(&said));
+    std::fs::create_dir(dir.join(".part-stuck")).unwrap();
+    room.discard_part_saying("stuck", &mut said);
+    let said = String::from_utf8(said).unwrap();
+    assert!(
+        said.contains("could not be removed") && said.contains(".part-stuck"),
+        "{said}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **The stamp names the list of the agent's files** (`weaver-state-Spec`
+/// section 3): a save point is written in version 3 with `files`, `null`
+/// where it names none, and the list reads back; one of version 2 names
+/// none. Perturbation: leave `files` out of the stamp line, or out of what
+/// `parse` keeps.
+#[test]
+fn the_stamp_names_the_list_of_files() {
+    let named = |files: Option<String>| {
+        SavePoint::take(
+            Stamp {
+                run: "r-1".into(),
+                sequence: 41,
+                turn: 2,
+            },
+            "",
+            NO_SCHEMA_FILE,
+            files,
+            b"image".to_vec(),
+        )
+    };
+    let list = "5".repeat(64);
+    let with = named(Some(list.clone()));
+    assert!(with.header.contains("\"weaver-save-point\":3"));
+    assert!(with.header.contains(&format!("\"files\":\"{list}\"")));
+    assert_eq!(SavePoint::parse(&with.bytes()).unwrap().files, Some(list));
+    let without = named(None);
+    assert!(without.header.contains("\"files\":null"));
+    assert_eq!(SavePoint::parse(&without.bytes()).unwrap().files, None);
+    let earlier = std::fs::read(
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../weaver-types/tests/fixtures/save-points/sound.save-point"),
+    )
+    .unwrap();
+    assert_eq!(SavePoint::parse(&earlier).unwrap().files, None);
+}
+
+/// **A list's name the readers would refuse is never written** (#99, K7):
+/// no finished file is one the parse or admin's judgment refuses.
+/// Perturbation: drop `files` from `stamp_bounds`.
+#[test]
+fn a_list_name_past_the_bounds_is_never_written() {
+    let mut save_point = taken("r-1", 41, b"image");
+    save_point.files = Some("not a digest".into());
+    let dir = std::env::temp_dir().join(format!("weaver-state-files-{}", std::process::id()));
+    std::fs::create_dir_all(&dir).unwrap();
+    let room = Room::open(&dir).unwrap();
+    let refused = room.write_part(&save_point);
+    let left = std::fs::read_dir(&dir).unwrap().count();
+    let _ = std::fs::remove_dir_all(&dir);
+    assert!(
+        matches!(&refused, Err(SavePointFault::Malformed(why)) if why.contains("files")),
+        "{refused:?}"
+    );
+    assert_eq!(left, 0, "no part is left");
 }

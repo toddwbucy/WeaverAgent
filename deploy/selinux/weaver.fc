@@ -1,0 +1,55 @@
+# The labels of the agent's files (weaver-admin-Spec section 12.2), at the
+# default folders. A box whose folders the operator set elsewhere gets no
+# label of ours there. The libraries, the loop's code, shell-con's Python and
+# the deploy copy keep the types that Fedora gives such folders beneath /opt.
+
+/opt/weaver/bin/worker	--	gen_context(system_u:object_r:weaver_agent_exec_t,s0)
+/opt/weaver/bin/weaver-loop-launch	--	gen_context(system_u:object_r:weaver_loop_exec_t,s0)
+/opt/weaver/bin/weaver-admin	--	gen_context(system_u:object_r:weaver_admin_exec_t,s0)
+/opt/weaver/bin/weaver-admin-service	--	gen_context(system_u:object_r:weaver_service_exec_t,s0)
+/opt/weaver/bin/weaver-spu	--	gen_context(system_u:object_r:weaver_spu_exec_t,s0)
+/opt/weaver/bin/weaver-spu-classify	--	gen_context(system_u:object_r:weaver_spu_exec_t,s0)
+/opt/weaver/bin/weaver-state	--	gen_context(system_u:object_r:weaver_state_exec_t,s0)
+/opt/weaver/bin/weaver-gate	--	gen_context(system_u:object_r:weaver_gate_exec_t,s0)
+/opt/weaver/bin/busybox	--	gen_context(system_u:object_r:weaver_shell_exec_t,s0)
+/opt/weaver/bin/weaver-shell-con	--	gen_context(system_u:object_r:weaver_shellcon_exec_t,s0)
+
+# The two connectors, gate-con and admin-con.
+/opt/weaver-web/bin/gate-con	--	gen_context(system_u:object_r:weaver_gatecon_exec_t,s0)
+/opt/weaver-web/bin/admin-con	--	gen_context(system_u:object_r:weaver_admincon_exec_t,s0)
+
+/etc/weaver(/.*)?		gen_context(system_u:object_r:weaver_conf_t,s0)
+
+# Each agent's folder: its home, and its territory with state's room, the store of its
+# saved files, and logs.
+/var/lib/weaver-agent(/.*)?		gen_context(system_u:object_r:weaver_territory_t,s0)
+/var/lib/weaver-agent/[^/]+/home(/.*)?		gen_context(system_u:object_r:weaver_home_t,s0)
+/var/lib/weaver-agent/[^/]+/weaver-[^/]+/state(/.*)?		gen_context(system_u:object_r:weaver_room_t,s0)
+/var/lib/weaver-agent/[^/]+/weaver-[^/]+/shell-con(/.*)?		gen_context(system_u:object_r:weaver_store_t,s0)
+/var/lib/weaver-agent/[^/]+/weaver-[^/]+/state/[^/]+\.sock	-s	gen_context(system_u:object_r:weaver_run_t,s0)
+/var/lib/weaver-agent/[^/]+/weaver-[^/]+/state/state\.log	--	gen_context(system_u:object_r:weaver_log_t,s0)
+/var/lib/weaver-agent/[^/]+/weaver-[^/]+/(admin|worker|shell-con)\.log	--	gen_context(system_u:object_r:weaver_log_t,s0)
+
+# The same folders at the place where the appliance's setup mounts the state disk,
+# and where it keeps them on the system's own disk.
+/mnt/weaver/state(/.*)?		gen_context(system_u:object_r:weaver_territory_t,s0)
+/mnt/weaver/state/[^/]+/home(/.*)?		gen_context(system_u:object_r:weaver_home_t,s0)
+/mnt/weaver/state/[^/]+/weaver-[^/]+/state(/.*)?		gen_context(system_u:object_r:weaver_room_t,s0)
+/mnt/weaver/state/[^/]+/weaver-[^/]+/shell-con(/.*)?		gen_context(system_u:object_r:weaver_store_t,s0)
+/mnt/weaver/state/[^/]+/weaver-[^/]+/state/[^/]+\.sock	-s	gen_context(system_u:object_r:weaver_run_t,s0)
+/mnt/weaver/state/[^/]+/weaver-[^/]+/state/state\.log	--	gen_context(system_u:object_r:weaver_log_t,s0)
+/mnt/weaver/state/[^/]+/weaver-[^/]+/(admin|worker|shell-con)\.log	--	gen_context(system_u:object_r:weaver_log_t,s0)
+/srv/weaver-state(/.*)?		gen_context(system_u:object_r:weaver_territory_t,s0)
+/srv/weaver-state/[^/]+/home(/.*)?		gen_context(system_u:object_r:weaver_home_t,s0)
+/srv/weaver-state/[^/]+/weaver-[^/]+/state(/.*)?		gen_context(system_u:object_r:weaver_room_t,s0)
+/srv/weaver-state/[^/]+/weaver-[^/]+/shell-con(/.*)?		gen_context(system_u:object_r:weaver_store_t,s0)
+/srv/weaver-state/[^/]+/weaver-[^/]+/state/[^/]+\.sock	-s	gen_context(system_u:object_r:weaver_run_t,s0)
+/srv/weaver-state/[^/]+/weaver-[^/]+/state/state\.log	--	gen_context(system_u:object_r:weaver_log_t,s0)
+/srv/weaver-state/[^/]+/weaver-[^/]+/(admin|worker|shell-con)\.log	--	gen_context(system_u:object_r:weaver_log_t,s0)
+
+# The service's socket and each agent's folders of sockets and locks.
+/run/weaver\.run(/.*)?		gen_context(system_u:object_r:weaver_run_t,s0)
+/run/weaver-.*		gen_context(system_u:object_r:weaver_run_t,s0)
+
+/mnt/weaver/models(/.*)?		gen_context(system_u:object_r:weaver_model_t,s0)
+/srv/weaver-models(/.*)?		gen_context(system_u:object_r:weaver_model_t,s0)

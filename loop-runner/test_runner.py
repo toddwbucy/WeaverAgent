@@ -1,4 +1,4 @@
-"""test_runner: the runner against weaver-harness-loop-contract section 7, standard library
+"""test_runner: the runner against weaver-coordinator-loop-contract section 7, standard library
 only. Run as python3 -I -B test_runner.py; exits 1 on the first run with a failure."""
 import atexit
 import fcntl
@@ -186,6 +186,10 @@ for name, body, refusal in [
     ("a minus over True", "X = -True", "line 3: the constant X is not a literal"),
     ("a minus over a string", "X = -'a'", "line 3: the constant X is not a literal"),
     ("a second minus in a tuple", "X = (1, --2)", "line 3: the constant X is not a literal"),
+    ("a list deep in a constant", "X = ((1, 2), ((3, [4]),))", "line 3: the constant X is not a literal"),
+    ("a call deep in a constant", "X = ((1, 2), ((3, len('x')),))", "line 3: the constant X is not a literal"),
+    ("a list deep in a default", "def f(x=((1, ([2],)),)):\n    return x", "line 3: a default argument that is not a literal"),
+    ("a call deep in a default", "def f(*, x=((1, (list(),)),)):\n    return x", "line 3: a default argument that is not a literal"),
 ]:
     said = grammar(small(body))
     check("the grammar refuses %s, naming the line (%r)" % (name, said), said == refusal)
@@ -195,6 +199,10 @@ check("a tuple default and an attribute read are taken",
       grammar(small("def f(board, x=(1, 2)):\n    return board.seated()")) == "")
 check("literal defaults are taken: a string, a negative number, None, a tuple of these",
       grammar(small("def f(a='s', b=-1, c=None, *, d=(1, -2.5, 'x')):\n    return a")) == "")
+check("a tuple of tuples is taken as a constant, to depth",
+      grammar(small("X = ((1, 2), (3, 4))\nY = (((-1, 'a'), ()), (((None,),),))")) == "")
+check("a tuple of tuples is taken as a default argument",
+      grammar(small("def f(a=((1, 2),), *, b=(((-2.5,), ()),)):\n    return a")) == "")
 check("a store into a local list is taken", grammar(small('def f():\n    seen = [0]\n    seen[0] = 1\n    return seen')) == "")
 bom = wire("x", "bom.py")
 with open(bom, "wb") as f:
@@ -343,7 +351,7 @@ def two_passes(harness):
 
 
 seen, rc, err = served(on_turn, two_passes)
-check("the hello carries the version and the digest", seen[0] == {"kind": "hello", "version": "weaver-loop/5", "wires_sha256": "d" * 64})
+check("the hello carries the version and the digest", seen[0] == {"kind": "hello", "version": "weaver-loop/6", "wires_sha256": "d" * 64})
 check("pass 1: the wires ask seated, then decode the text, then end naming that decode",
       seen[1] == {"kind": "ask", "pass": 1, "tag": 0, "ask": "seated"}
       and seen[2] == {"kind": "ask", "pass": 1, "tag": 1, "ask": "decode",

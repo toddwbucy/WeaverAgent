@@ -1,0 +1,845 @@
+about = "The Chat template, version 1: a person talks with the agent, and can ask it to search its memory."
+
+# A schema is laid once and never replaced, so every table the agent may come to need
+# stands here from the first day, most of them empty. A query that may change is a row of
+# `queries` (queries.toml), and only two stand here: the value of an entry, and the query
+# that finds a row of `queries` from a verb and a noun.
+#
+# `access` is what the running agent may do to a table, and the store holds it: `open` is
+# add, change, remove and read, `adds` is add and read, `read` is read alone, and `hidden`
+# is nothing. The operator's installs, with the agent down, replace a table all the same.
+
+[[table]]
+name = "entries"
+about = "One value under each key."
+access = "read"
+key = "key"
+
+[[table.column]]
+name = "key"
+type = "text"
+required = true
+about = "The entry's name."
+
+[[table.column]]
+name = "value"
+type = "json"
+required = true
+about = "The entry's value, in its compact spelling."
+
+[[table]]
+name = "routes"
+about = "Which laid loop serves each caller. The rules are read in position order, and the first match wins."
+access = "read"
+key = "position"
+
+[[table.column]]
+name = "position"
+type = "integer"
+required = true
+about = "The rule's place: unique, and read in ascending order."
+
+[[table.column]]
+name = "caller_kind"
+type = "text"
+required = true
+about = "uid or group."
+
+[[table.column]]
+name = "caller"
+type = "integer"
+required = true
+about = "The caller's uid, or the gid of a group it holds."
+
+[[table.column]]
+name = "loop"
+type = "text"
+required = true
+about = "The laid loop that serves the caller."
+
+[[table.column]]
+name = "approved_by"
+type = "text"
+required = true
+about = "The person who approved the rule, by their identity."
+
+[[table.column]]
+name = "approved_at"
+type = "text"
+required = true
+about = "When they approved it, UTC to the second."
+
+[election]
+all-kinds = true
+keys = [
+  { kind = "message.user", paths = ["content"] },
+  { kind = "message.assistant", paths = ["content"] },
+]
+
+[[query]]
+name = "entry"
+about = "The value under one key."
+sql = "SELECT value FROM entries WHERE key = :key"
+parameters = [{ name = "key", type = "text" }]
+
+# The agent's notes: its own, and those a person asks it to keep. The writes below
+# may add, change and remove them. What was said is in the messages, and nothing
+# changes it there.
+[[table]]
+name = "notes"
+about = "What the agent keeps. Empty until an act fills it."
+access = "open"
+key = "id"
+
+[[table.column]]
+name = "id"
+type = "integer"
+required = true
+
+[[table.column]]
+name = "note"
+type = "text"
+required = true
+
+[[table.column]]
+name = "turn"
+type = "text"
+required = true
+about = "The turn the note was made in."
+
+[[table.column]]
+name = "at"
+type = "text"
+required = true
+about = "When it was added, UTC."
+
+[[table.column]]
+name = "origin"
+type = "text"
+required = true
+about = "The origin the coordinator loop computes for the note's text."
+
+[[append]]
+name = "add_note"
+about = "One note of the agent's."
+table = "notes"
+binding = [
+  { column = "note", input = "received" },
+  { column = "turn", input = "turn" },
+  { column = "at", input = "time" },
+  { column = "origin", input = "origin" },
+]
+
+[[write]]
+name = "change_note"
+about = "Another text for one note."
+does = "change"
+table = "notes"
+takes = ["id", "note"]
+
+[[write]]
+name = "remove_note"
+about = "One note taken out."
+does = "remove"
+table = "notes"
+takes = ["id"]
+
+# A text beside its STE form. An append hands a row one received text, so the four facts
+# stand in one JSON text:
+#   {"original": s, "ste": s or null, "passed": true, false or null, "made_by": s}
+[[table]]
+name = "ste_pairs"
+about = "A text beside its STE form. Empty until an act fills it."
+access = "adds"
+key = "id"
+
+[[table.column]]
+name = "id"
+type = "integer"
+required = true
+
+[[table.column]]
+name = "pair"
+type = "text"
+required = true
+about = "One JSON object: original, ste, passed, made_by."
+
+[[table.column]]
+name = "turn"
+type = "text"
+required = true
+about = "The turn the pair was made in."
+
+[[table.column]]
+name = "at"
+type = "text"
+required = true
+about = "When it was added, UTC."
+
+[[table.column]]
+name = "origin"
+type = "text"
+required = true
+about = "The origin the coordinator loop computes for the pair."
+
+[[append]]
+name = "add_ste_pair"
+about = "One text beside its STE form."
+table = "ste_pairs"
+binding = [
+  { column = "pair", input = "received" },
+  { column = "turn", input = "turn" },
+  { column = "at", input = "time" },
+  { column = "origin", input = "origin" },
+]
+
+# Working data, one row for each thing by where it belongs and its name.
+[[table]]
+name = "working"
+about = "What the agent is working with, such as the things a player carries. Empty until an act fills it."
+access = "open"
+key = ["place", "name"]
+
+[[table.column]]
+name = "place"
+type = "text"
+required = true
+about = "What the thing belongs to, such as inventory."
+
+[[table.column]]
+name = "name"
+type = "text"
+required = true
+about = "The thing, such as lamp."
+
+[[table.column]]
+name = "value"
+type = "text"
+required = false
+about = "What is known of it."
+
+[[table.column]]
+name = "amount"
+type = "integer"
+required = false
+about = "How many or how much."
+
+[[table.column]]
+name = "turn"
+type = "text"
+required = true
+about = "The turn the row was last written in."
+
+[[table.column]]
+name = "at"
+type = "text"
+required = true
+about = "When it was last written, UTC."
+
+[[table.column]]
+name = "origin"
+type = "text"
+required = true
+about = "The origin the coordinator loop computes for the row."
+
+[[write]]
+name = "add_working"
+about = "One thing more. A thing that is there already is refused."
+does = "add"
+table = "working"
+takes = ["place", "name", "value", "amount"]
+
+[[write]]
+name = "change_working"
+about = "Another value or amount for one thing."
+does = "change"
+table = "working"
+takes = ["place", "name", "value", "amount"]
+
+[[write]]
+name = "remove_working"
+about = "One thing taken out."
+does = "remove"
+table = "working"
+takes = ["place", "name"]
+
+# What crossed the gate. The coordinator loop puts one ID on every line that tells of the
+# same exchange: a request, its refusal or its reply, and a call and its return. The rules
+# below write one row for each such line, and the question `exchanges` (queries.toml) puts
+# the rows with one ID together. No row is ever changed. A row with no pair says "not
+# known", and nothing sends it again. A line that carries no ID crossed nothing, meets no
+# rule's condition and leaves no row.
+[[table]]
+name = "exchange"
+about = "What crossed the gate: one row for each trace line that carries an exchange ID."
+access = "adds"
+key = "id"
+
+[[table.column]]
+name = "id"
+type = "integer"
+required = true
+
+[[table.column]]
+name = "opener"
+type = "text"
+required = true
+about = "Who opened the exchange: gate for a request, coordinator for a call."
+
+[[table.column]]
+name = "ordinal"
+type = "integer"
+required = true
+about = "Its number. With the opener it is one of a kind within the run."
+
+[[table.column]]
+name = "kind"
+type = "text"
+required = true
+about = "The trace line's kind."
+
+[[table.column]]
+name = "turn"
+type = "text"
+required = false
+about = "The turn. A refused request opened none."
+
+[[table.column]]
+name = "conversation"
+type = "text"
+required = false
+about = "The conversation the message named."
+
+[[table.column]]
+name = "person"
+type = "text"
+required = false
+about = "Who sent the message, as the client named them."
+
+[[table.column]]
+name = "tool"
+type = "text"
+required = false
+about = "The tool that was called."
+
+[[table.column]]
+name = "how"
+type = "text"
+required = false
+about = "How it ended: a reply's clean or stopped, a call's outcome, or delivered or failed."
+
+[[table.column]]
+name = "event_run"
+type = "text"
+required = true
+about = "The run of the trace line."
+
+[[table.column]]
+name = "event_sequence"
+type = "text"
+required = true
+about = "The trace line's number in its run."
+
+[[table.column]]
+name = "origin"
+type = "text"
+required = true
+about = "The mark of a rule's row, always filter."
+
+[[rule]]
+name = "exchange_request"
+about = "A message came in and opened a turn."
+kind = "turn.started"
+table = "exchange"
+match = [{ path = "exchange.opener", equals = "gate" }]
+copy = [
+  { column = "opener", path = "exchange.opener" },
+  { column = "ordinal", path = "exchange.ordinal" },
+  { column = "kind", path = "envelope.kind" },
+  { column = "turn", path = "envelope.turn" },
+  { column = "conversation", path = "conversation" },
+  { column = "person", path = "person" },
+]
+
+[[rule]]
+name = "exchange_refused"
+about = "A line came in and was refused. It opened no turn."
+kind = "refusal"
+table = "exchange"
+match = [{ path = "exchange.opener", equals = "gate" }]
+copy = [
+  { column = "opener", path = "exchange.opener" },
+  { column = "ordinal", path = "exchange.ordinal" },
+  { column = "kind", path = "envelope.kind" },
+]
+
+[[rule]]
+name = "exchange_call"
+about = "A call went out. A call that is never sent carries no exchange ID."
+kind = "tool.call.started"
+table = "exchange"
+match = [{ path = "exchange.opener", equals = "coordinator" }]
+copy = [
+  { column = "opener", path = "exchange.opener" },
+  { column = "ordinal", path = "exchange.ordinal" },
+  { column = "kind", path = "envelope.kind" },
+  { column = "turn", path = "envelope.turn" },
+  { column = "tool", path = "name" },
+]
+
+[[rule]]
+name = "exchange_return"
+about = "A call came back, or was lost."
+kind = "tool.call.completed"
+table = "exchange"
+match = [{ path = "exchange.opener", equals = "coordinator" }]
+copy = [
+  { column = "opener", path = "exchange.opener" },
+  { column = "ordinal", path = "exchange.ordinal" },
+  { column = "kind", path = "envelope.kind" },
+  { column = "turn", path = "envelope.turn" },
+  { column = "how", path = "outcome" },
+]
+
+[[rule]]
+name = "exchange_reply"
+about = "A turn closed, and its reply goes to the gate."
+kind = "turn.closed"
+table = "exchange"
+match = [{ path = "exchange.opener", equals = "gate" }]
+copy = [
+  { column = "opener", path = "exchange.opener" },
+  { column = "ordinal", path = "exchange.ordinal" },
+  { column = "kind", path = "envelope.kind" },
+  { column = "turn", path = "envelope.turn" },
+  { column = "how", path = "close" },
+]
+
+[[rule]]
+name = "exchange_ended"
+about = "What became of a reply: delivered, or failed at the send."
+kind = "reply.ended"
+table = "exchange"
+match = [{ path = "exchange.opener", equals = "gate" }]
+copy = [
+  { column = "opener", path = "exchange.opener" },
+  { column = "ordinal", path = "exchange.ordinal" },
+  { column = "kind", path = "envelope.kind" },
+  { column = "turn", path = "turn" },
+  { column = "how", path = "end" },
+]
+
+# The eight vocabulary tables, whole or not at all. No row stands in them yet, and a turn
+# that finds none goes on as it would without them.
+[[table]]
+name = "vocabulary"
+about = "The words the agent knows, and what each one is."
+access = "read"
+key = ["word", "part"]
+
+[[table.column]]
+name = "word"
+type = "text"
+required = true
+
+[[table.column]]
+name = "part"
+type = "text"
+required = true
+
+[[table.column]]
+name = "forms"
+type = "json"
+required = false
+
+[[table.column]]
+name = "sense"
+type = "text"
+required = false
+
+[[table.column]]
+name = "kind"
+type = "text"
+required = false
+
+[[table.column]]
+name = "rule_id"
+type = "text"
+required = false
+
+[[table.column]]
+name = "disposition"
+type = "text"
+required = false
+
+[[table.column]]
+name = "scheme"
+type = "text"
+required = false
+
+[[table]]
+name = "gate_input"
+about = "What a verb and a noun in a person's line do."
+access = "read"
+key = ["verb", "noun_kind"]
+
+[[table.column]]
+name = "verb"
+type = "text"
+required = true
+
+[[table.column]]
+name = "noun_kind"
+type = "text"
+required = true
+
+[[table.column]]
+name = "action_kind"
+type = "text"
+required = true
+
+[[table.column]]
+name = "action"
+type = "text"
+required = false
+
+[[table.column]]
+name = "receives"
+type = "text"
+required = true
+
+[[table.column]]
+name = "window"
+type = "integer"
+required = false
+
+[[table.column]]
+name = "saves"
+type = "text"
+required = false
+
+[[table.column]]
+name = "side_effects"
+type = "json"
+required = true
+
+[[table.column]]
+name = "chains_to"
+type = "json"
+required = true
+
+[[table]]
+name = "state_output"
+about = "What a verb and a noun in an answer from state do."
+access = "read"
+key = ["verb", "noun_kind"]
+
+[[table.column]]
+name = "verb"
+type = "text"
+required = true
+
+[[table.column]]
+name = "noun_kind"
+type = "text"
+required = true
+
+[[table.column]]
+name = "action_kind"
+type = "text"
+required = true
+
+[[table.column]]
+name = "action"
+type = "text"
+required = false
+
+[[table.column]]
+name = "receives"
+type = "text"
+required = true
+
+[[table.column]]
+name = "window"
+type = "integer"
+required = false
+
+[[table.column]]
+name = "saves"
+type = "text"
+required = false
+
+[[table.column]]
+name = "side_effects"
+type = "json"
+required = true
+
+[[table.column]]
+name = "chains_to"
+type = "json"
+required = true
+
+[[table]]
+name = "model_output"
+about = "What a verb and a noun in the model's text do."
+access = "read"
+key = ["verb", "noun_kind"]
+
+[[table.column]]
+name = "verb"
+type = "text"
+required = true
+
+[[table.column]]
+name = "noun_kind"
+type = "text"
+required = true
+
+[[table.column]]
+name = "action_kind"
+type = "text"
+required = true
+
+[[table.column]]
+name = "action"
+type = "text"
+required = false
+
+[[table.column]]
+name = "receives"
+type = "text"
+required = true
+
+[[table.column]]
+name = "window"
+type = "integer"
+required = false
+
+[[table.column]]
+name = "saves"
+type = "text"
+required = false
+
+[[table.column]]
+name = "side_effects"
+type = "json"
+required = true
+
+[[table.column]]
+name = "chains_to"
+type = "json"
+required = true
+
+[[table]]
+name = "supervisory"
+about = "The operator's rules over the others."
+access = "hidden"
+key = "id"
+
+[[table.column]]
+name = "id"
+type = "text"
+required = true
+
+[[table.column]]
+name = "conditions"
+type = "json"
+required = true
+
+[[table.column]]
+name = "action_kind"
+type = "text"
+required = true
+
+[[table.column]]
+name = "action"
+type = "text"
+required = false
+
+[[table.column]]
+name = "receives"
+type = "text"
+required = true
+
+[[table.column]]
+name = "saves"
+type = "text"
+required = false
+
+[[table.column]]
+name = "side_effects"
+type = "json"
+required = true
+
+[[table.column]]
+name = "approved_by"
+type = "text"
+required = true
+
+[[table.column]]
+name = "approved_at"
+type = "text"
+required = true
+
+[[table]]
+name = "risky_words"
+about = "Words that hold a turn for a person."
+access = "hidden"
+key = ["word", "risky_verb"]
+
+[[table.column]]
+name = "word"
+type = "text"
+required = true
+
+[[table.column]]
+name = "risky_verb"
+type = "text"
+required = true
+
+[[table.column]]
+name = "source"
+type = "text"
+required = true
+
+[[table]]
+name = "tools"
+about = "The scripts a rule may run."
+access = "read"
+key = "name"
+
+[[table.column]]
+name = "name"
+type = "text"
+required = true
+
+[[table.column]]
+name = "script"
+type = "text"
+required = true
+
+[[table.column]]
+name = "sha256"
+type = "text"
+required = true
+
+[[table.column]]
+name = "side_effects"
+type = "json"
+required = true
+
+[[table.column]]
+name = "placement"
+type = "text"
+required = true
+
+[[table.column]]
+name = "translate_returns"
+type = "boolean"
+required = true
+
+[[table.column]]
+name = "timeout_ms"
+type = "integer"
+required = true
+
+[[table.column]]
+name = "approved_by"
+type = "text"
+required = true
+
+[[table.column]]
+name = "approved_at"
+type = "text"
+required = true
+
+[[table]]
+name = "settings"
+about = "Limits of a turn, each with a default."
+access = "read"
+key = "name"
+
+[[table.column]]
+name = "name"
+type = "text"
+required = true
+
+[[table.column]]
+name = "value"
+type = "integer"
+required = true
+
+# The queries held as rows. The operator installs them while the agent is down.
+[[table]]
+name = "queries"
+about = "The queries held as rows, installed by the operator alone."
+access = "read"
+key = "name"
+
+[[table.column]]
+name = "name"
+type = "text"
+required = true
+
+[[table.column]]
+name = "purpose"
+type = "text"
+required = true
+
+[[table.column]]
+name = "words"
+type = "json"
+required = true
+
+[[table.column]]
+name = "statement"
+type = "text"
+required = true
+
+[[table.column]]
+name = "parameters"
+type = "json"
+required = true
+
+[[table.column]]
+name = "most_rows"
+type = "integer"
+required = true
+
+[[table.column]]
+name = "sql"
+type = "text"
+required = true
+
+[[table.column]]
+name = "translate_returns"
+type = "boolean"
+required = true
+
+[[table.column]]
+name = "frame"
+type = "text"
+required = false
+
+[[table.column]]
+name = "approved_by"
+type = "text"
+required = true
+
+[[table.column]]
+name = "approved_at"
+type = "text"
+required = true
+
+[[query]]
+name = "query_for"
+about = "The name of the query a verb and a noun kind ask for, and its parameters."
+sql = """
+SELECT q.name AS name, q.parameters AS parameters
+FROM gate_input AS g JOIN queries AS q ON q.name = g.action
+WHERE g.action_kind = 'named-query' AND g.verb = :verb AND g.noun_kind = :noun_kind
+"""
+parameters = [
+  { name = "verb", type = "text" },
+  { name = "noun_kind", type = "text" },
+]

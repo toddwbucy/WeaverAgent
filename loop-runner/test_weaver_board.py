@@ -1,4 +1,4 @@
-"""test_weaver_board: the board client against weaver-harness-loop-contract sections 2 to
+"""test_weaver_board: the board client against weaver-coordinator-loop-contract sections 2 to
 4, standard library only. Run as python3 -I -B test_weaver_board.py; exits 1 on the first
 run with a failure."""
 import importlib.util
@@ -14,7 +14,7 @@ wb = importlib.util.module_from_spec(spec)
 sys.modules["weaver_board"] = wb
 spec.loader.exec_module(wb)
 
-FRAMES = os.path.join(HERE, "..", "crates", "weaver-harness", "tests", "fixtures", "loop-frames.json")
+FRAMES = os.path.join(HERE, "..", "crates", "weaver-coordinator", "tests", "fixtures", "loop-frames.json")
 DIGEST = "a" * 64
 failed = []
 passed = 0
@@ -428,6 +428,19 @@ board.turn(USER)
 sent = frames(harness)
 check("a turn whose decode halted ends the pass with no reply", board.ended and sent[-1] ==
       {"kind": "ask", "pass": 1, "tag": 1, "ask": "end", "reply": None})
+# Past the loop's decode cap nothing ran, and the pass stays open for an earlier reply.
+board, harness = opened()
+answer(harness, 0, {"capped": 1})
+board.turn(USER)
+check("a turn whose decode was capped ends the pass with no reply", board.ended and frames(harness)[-1] ==
+      {"kind": "ask", "pass": 1, "tag": 1, "ask": "end", "reply": None})
+board, harness = opened()
+answer(harness, 0, GENERATION)
+answer(harness, 1, {"capped": 1})
+board.decode(USER)
+check("a capped decode gives the cap", board.decode(USER) == {"capped": 1})
+check("an end naming a capped decode is a Mistake, and one naming the decode before it is sent",
+      raises(wb.Mistake, board.end, {"decode": 2}) and board.end({"decode": 1}) is None and board.ended)
 board, harness = opened()
 for name, sampling in [("an empty object", {}), ("a member besides the two", {"top_p": 1}),
                        ("a list", [1]), ("a temperature of -0.0", {"temperature": -0.0}),
@@ -567,6 +580,19 @@ recv_all(harness)
 answer(harness, 2, None)
 check("a query the member did not answer gives None", board.query("entry", {"key": "k"}) is None)
 recv_all(harness)
+answer(harness, 3, {"landed": True})
+check("a change gives what came of it",
+      board.change_state("change_working", {"place": "bag", "amount": -(1 << 63), "value": None}) == {"landed": True})
+check("the change was sent with its name and its values alone, compactly",
+      recv_all(harness)[-1] == b'{"kind":"ask","pass":1,"tag":3,"ask":"change_state","name":"change_working","values":{"place":"bag","amount":-9223372036854775808,"value":null}}')
+for name, change, values in [
+        ("an empty name", "", {}), ("a name of 65 bytes", "n" * 65, {}), ("a list for its values", "w", []),
+        ("a value that is a list", "w", {"note": ["a"]}), ("a value with a fraction", "w", {"n": 1.5}),
+        ("an integer past 2^63 - 1", "w", {"n": 1 << 63}),
+        ("values past the bound", "w", {"note": "x" * wb.WRITTEN_BOUND})]:
+    check("a change with %s is a Mistake before the send" % name,
+          raises(wb.Mistake, board.change_state, change, values) and recv_all(harness) == [])
+
 for name, query, params in [
         ("an empty name", "", {}), ("a name of 65 bytes", "n" * 65, {}),
         ("params that are a list", "q", []), ("a null parameter", "q", {"k": None}),

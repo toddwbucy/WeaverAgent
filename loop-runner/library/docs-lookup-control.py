@@ -1,5 +1,5 @@
 """The docs lookup loop's control, an example of the loop library
-(weaver-harness-loop-contract section 8; docs/crates/weaver-harness/Loops/docs-lookup-loop.md):
+(weaver-coordinator-loop-contract section 8; docs/crates/weaver-coordinator/Loops/docs-lookup-loop.md):
 library/docs-lookup.py whole, but this docstring and SHOW_HITS. After a failed program it
 sends the same asks in the same order, the docs' searches among them, and its second
 decode's message holds the request, the reply's code and the end of the error, with no
@@ -25,7 +25,8 @@ NAME_BYTES = 128
 # which may be null.
 COLUMNS = ("name", "package", "version", "signature", "aliases", "body")
 
-# What the harness writes where the clock killed a call, and before what it had printed.
+# What the coordinator loop writes where the clock killed a call, and before what the
+# program had printed.
 CLOCK = "the command ran past the clock and was killed"
 PARTIAL = "Partial output before the kill:\n"
 
@@ -68,7 +69,7 @@ def opening(seated, text):
 
 
 def cut_to_prefix(board, seated):
-    """Flush to the identity prefix: False where the harness does not confirm it, as the
+    """Flush to the identity prefix: False where it is not confirmed, as the
     bare loop judges it."""
     flushed = board.flush(0)
     if flushed is None or flushed["resident_after"] > flushed["resident_before"]:

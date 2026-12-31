@@ -64,17 +64,17 @@ nothing else.
 | Agent root: the agent's admin configuration, one file per key, copied from the stack record, plus `territory` and `operator` | `/etc/weaver/admin/<name>/` (root 0755, files 0644) | create-agent |
 | Sudo rule: the agent's fixed command lines, granted to the box's weaver-admin account | `/etc/sudoers.d/weaver-<name>` (root 0440) | create-agent |
 | The agent's own folder, where the operator's first `weaver-admin install-loop` lays the loop folder `loop/` with up to 8 loops by name, each `<name>.py` beside its cap file `<name>.cap` (`weaver-admin-Spec` section 4); no default loop is laid, so a new agent's folder holds none | `/etc/weaver/<name>/` (root:root 0755) | create-agent, once the agent is admitted |
-| Members: `worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service weaver-runner`, the last named by the record's `runner-binary`, beside `runner-interpreter`, the pinned interpreter's one file under `<prefix>/lib/weaver-runner-python/`, whose tree these scripts do not lay (`weaver-admin-Spec` section 9) | `<prefix>/bin/` | bootstrap, update-stack |
+| Members: `worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service weaver-shell-con`, the last named by the record's `shell-con-binary`, beside `python-interpreter`, the pinned interpreter's one file under `<prefix>/lib/weaver-shell-con-python/`, whose tree these scripts do not lay (`weaver-admin-Spec` section 9) | `<prefix>/bin/` | bootstrap, update-stack |
 | The weaver-admin service's units, `weaver-admin.socket` (the socket `/run/weaver-admin.sock`, `weaver-admin:weaver-admincon 0660`) and `weaver-admin.service` (under the weaver-admin account, `KillMode=process`, `LimitNOFILE=8192:8192`, logging its `RLIMIT_NOFILE` in one journal line at start), rendered from `deploy/units/` with `<prefix>/bin`, enabled and started where both box accounts stand, and otherwise by the first agent's creation (`weaver-admin-operator-contract` section 8) | `/etc/systemd/system/` (root 0644) | bootstrap and update-stack lay them, and install-carry from a carry set's `units/` (section 3a), and each enables and starts them where both box accounts stand. Otherwise create-agent enables and starts them. create-agent restarts a running service. decommission's purge disables, stops and removes them with the box's accounts (section 2) |
-| The loop runner: `runner.py`, `weaver_board.py` and `grant`, no loop among them, since none ships with the stack (an update removes the `default-wires.py` an earlier stack laid), the grant computed on the box from the interpreter that stands (`WEAVER_LOOP_PYTHON`, default `/usr/bin/python3`), and the empty pycache folder beside it (`weaver-harness-Spec` section 2.5) | `<prefix>/lib/weaver-loop/` and `<prefix>/lib/weaver-loop-pycache/` (root:root 0755, files 0644) | bootstrap, update-stack, and install-carry from a carry set's `loop/`, the grant computed on the run box (section 3a) |
+| The loop runner: `runner.py`, `weaver_board.py` and `grant`, no loop among them, since none ships with the stack (an update removes the `default-wires.py` an earlier stack laid), the grant computed on the box from the interpreter that stands (`WEAVER_LOOP_PYTHON`, default `/usr/bin/python3`), and the empty pycache folder beside it (`weaver-coordinator-Spec` section 2.5) | `<prefix>/lib/weaver-loop/` and `<prefix>/lib/weaver-loop-pycache/` (root:root 0755, files 0644) | bootstrap, update-stack, and install-carry from a carry set's `loop/`, the grant computed on the run box (section 3a) |
 | The agent's shell (#29): the static `busybox` and its applet list `busybox.applets` | `<prefix>/bin/` (root 0755 and 0644), named by the record's `shell-binary` | bootstrap, update-stack |
 | Engine libraries `libggml*`, `libllama.so*` (never `libllama-common`, which no member links) | `<prefix>/lib/`, reached by `/etc/ld.so.conf.d/weaver.conf` and named by the record's `library-path`, which admin sets as the worker's `LD_LIBRARY_PATH` | bootstrap, update-stack |
 | Model artifacts, hash-pinned | `<prefix>/models/` | operator, by hand |
 | Retired Python SPU, where an older install left it | `<prefix>/python-spu/` | archive and purge only, Python retirement below |
 | The stack's own deploy copy, on a box installed from a carry set | `<prefix>/deploy/` (root 0755, files 0755 or 0644) | install-carry |
-| Accounts: the agent's `weaver-<name>` (home `<agent-directory>/<name>/home`, 2750, in the agent's folder, #578), the member's `weaver-<name>-state`, the runner's `weaver-<name>-runner` for an agent made with `--runner`, and the groups `weaver-<name>-admin` and `weaver-<name>-gate`; an agent laid by an earlier create-agent also has its own connector `weaver-<name>-admincon`, and one laid before the trace streamed to Weaver Web the relay's `weaver-<name>-relay` and the trace group `weaver-<name>-trace` | passwd | create-agent |
-| The box's three accounts, one per box: `weaver-gatecon` (WeaverWeb's gate-con, in each agent's gate group `weaver-<name>-gate`), `weaver-admin` (`weaver-admin-service`'s, in each agent's state and access groups, the rule's user, and the custodian of every agent's trace) and `weaver-admincon` (WeaverWeb's admin-con, in its own group alone), no home, nologin | passwd | create-agent, at the first run that finds each absent; decommission removes them after every agent's accounts |
-| Territory `weaver-<name>/` (root:weaver-<name>-state 0710, passage for the state group alone) with `agent.toml` and `system-prompt.md` (root:weaver-<name>-admin 0640), `admin.log` and `worker.log` once admin has run a verb (root:weaver-<name>-admin 0640), `save-points/` (root:weaver-<name>-admin 0750, the published save points 0640 and the manifest root 0644), `state/` (member 0700), and, with `--runner`, `runner/` (the runner's 0700, its project the runner's uid with the inherit flag, on a drive that enforces project quotas); the whole agent but its trace, which streams to the weaver-admin service (`weaver-admin-operator-contract` section 8.5), on the operator's ruling of 2026-10-07 on #1 | the agent's folder `<agent-directory>/<name>/` (root:root 0755, beside the home, #578), the base the stack record's `agent-directory`, default `/var/lib/weaver-agent` | create-agent, admin for the logs and the save points |
+| Accounts: the agent's `weaver-<name>` (home `<agent-directory>/<name>/home`, 2750, in the agent's folder, #578), the member's `weaver-<name>-state`, shell-con's `weaver-<name>-shellcon` for an agent made with `--shell-con`, and the groups `weaver-<name>-admin` and `weaver-<name>-gate`; an agent laid by an earlier create-agent also has its own connector `weaver-<name>-admincon`, and one laid before the trace streamed to Weaver Web the relay's `weaver-<name>-relay` and the trace group `weaver-<name>-trace` | passwd | create-agent |
+| The box's three accounts, one per box: `weaver-gatecon` (gate-con's, in each agent's gate group `weaver-<name>-gate`), `weaver-admin` (`weaver-admin-service`'s, in each agent's state and access groups, the rule's user, and the custodian of every agent's trace) and `weaver-admincon` (admin-con's, in its own group alone), no home, nologin | passwd | create-agent, at the first run that finds each absent; decommission removes them after every agent's accounts |
+| Territory `weaver-<name>/` (root:weaver-<name>-state 0710, passage for the state group alone) with `agent.toml` and `system-prompt.md` (root:weaver-<name>-admin 0640), `admin.log` and `worker.log` once admin has run a verb (root:weaver-<name>-admin 0640), `save-points/` (root:weaver-<name>-admin 0750, the published save points 0640 and the manifest root 0644), `state/` (member 0700), and, with `--shell-con`, `shell-con/` (shell-con's 0700, the store the folder in memory is saved to); the whole agent but its trace, which streams to the weaver-admin service (`weaver-admin-operator-contract` section 8.5), on the operator's ruling of 2026-10-07 on #1 | the agent's folder `<agent-directory>/<name>/` (root:root 0755, beside the home, #578), the base the stack record's `agent-directory`, default `/var/lib/weaver-agent` | create-agent, admin for the logs and the save points |
 | Run directory: `run.lock` and `admin.lock` | `<coordination-root>/weaver.run/<name>/` (root 0755, on tmpfs under `/run`) | admin, at its first verb |
 
 No unit stands an agent. The stack's one pair of units is the weaver-admin service's,
@@ -112,7 +112,7 @@ unknown field. The checks recognize the published paths and filenames, not the
 language of an arbitrarily renamed executable. **The loop runner is not a retired
 track**: it runs a wire file root lays in the agent's loop folder, under the launcher's
 walls, and the stack lays it under `<prefix>/lib/weaver-loop/` (the table above,
-`weaver-harness-Spec` section 2.5). The operator inventories any
+`weaver-coordinator-Spec` section 2.5). The operator inventories any
 custom deployment paths as part of the transition.
 
 For a box carrying either Python track, use the decommission, archive, purge and
@@ -237,11 +237,19 @@ sudo deploy/decommission.sh --purge <dir>        # the directory --archive wrote
 ```
 
 Removes the sudo rules first, so no connector can start a run, then asks every agent
-again and refuses if any runs. Disables and stops each agent's gate-con instances and,
+again and refuses if any runs. Disables and stops each agent's gate-con and admin-con instances and,
 where the list names them, the weaver-admin service's units, stops any unit of a box
 from before #50, then removes what the list names in the order below, removes a prefix
 left empty, and prints what remains. After it, `getent passwd | grep weaver-` and
 `ls /opt/weaver` should show nothing but `models`.
+
+Where systemd manages the box and does not answer for the units of the two connectors, or
+for the `weaver-worker@` units of a box from before #50, the plan says they could not be
+read, and `--archive` and `--purge` stop before anything goes, root's record of a purge
+already begun kept. A unit that systemctl refuses to stop, and that may still run, stops
+the purge before the agents' files go. Disable it and stop it by hand (`systemctl
+disable --now <unit>`), then rerun the purge: a unit still enabled counts as one that
+may run.
 
 **The order** (#140):
 
@@ -271,6 +279,9 @@ left empty, and prints what remains. After it, `getent passwd | grep weaver-` an
    already removed with its user, as it removes a private group, is done. Where the list
    named the weaver-admin service's units, `systemctl daemon-reload` runs first, so
    systemd forgets the units before the accounts they name go.
+
+**The SELinux module stays loaded** after a purge, and the plan prints the command that
+removes it (`weaver-admin-Spec` section 12.6).
 
 **The weaver-admin service's units go with the box's accounts** (#687). The socket and
 the service name the `weaver-admin` and `weaver-admincon` accounts, so the archive keeps
@@ -326,11 +337,12 @@ rerun trusting it trusts nothing the operator-writable archive directory holds.
   an account made again under its name are never removed as root by name alone. A path's
   identity is its device, inode, owner uid and birth time, read without following a
   final link. Device and inode alone are reused once a path is gone, and the owner and
-  the birth time tell a replacement from the original. The birth time is in whole
-  seconds and reads 0 on a filesystem that keeps none. What the identity cannot rule out
-  is a replacement on the reused device and inode with the same owner, made in the same
-  second, or at any time on a filesystem without a birth time. Only that owner, or root,
-  can make one. Two more it does not reach. A change deeper than a listed directory's
+  the birth time tell a replacement from the original. The birth time is read to the
+  nanosecond and reads 0 on a filesystem that keeps none. What the identity cannot rule
+  out is a replacement on the reused device and inode with the same owner, on a
+  filesystem without a birth time. Only that owner, or root, can make one. A purge begun
+  with a script from before 2026-12-29 (#961) recorded whole seconds, and its rerun
+  compares whole seconds. Two more it does not reach. A change deeper than a listed directory's
   direct entries (a file added two levels down) goes with the directory, as on a first
   run, the archive holding what stood when it was taken. An account made again by hand
   at its recorded number (as the archive's box facts give it) passes as the account
@@ -381,6 +393,11 @@ deploy/bootstrap-stack.sh              # preflight, tests, release build, plan
 deploy/bootstrap-stack.sh --install    # then install under sudo
 ```
 
+`bootstrap-stack.sh`, `install-carry.sh`, `update-stack.sh`, `build-busybox.sh` and
+`verify-lifecycle.sh` take an option with a value once, as `create-agent.sh` does. A second
+one is refused before anything is read or made, the same value included, and both values
+are named.
+
 Where the box's models lie elsewhere than the model mount `/mnt/weaver/models` and
 `<prefix>/models`, add `--models-root <path>` to both runs: the stack record then names it
 as `models-root`, and every agent `create-agent.sh` makes reads its artifact beneath it at
@@ -388,6 +405,21 @@ as `models-root`, and every agent `create-agent.sh` makes reads its artifact ben
 spelled one way and not `/`, and is over no system tree, the admin base or the agents'
 directory (below); it need not stand yet. Leaving the option out writes no key,
 and each new agent's root names `/mnt/weaver/models`.
+
+**An agent's sudo rule is written once, by `create-agent.sh`, and no update writes it
+anew.** So an agent made before a verb came has no grant for it, and the service refuses
+an ask of that verb `not_granted`. The operator adds the verb by hand, for `replay`:
+
+```bash
+sudo visudo -f /etc/sudoers.d/weaver-<name>
+#   at the end of the line that begins with weaver-admin, add
+#   , /opt/weaver/bin/weaver-admin replay <name>
+sudo -n -l -U weaver-admin | grep -c 'weaver-admin replay <name>'    # 1
+```
+
+`keep-save-points` is added the same way, with its own name in place of `replay`.
+`visudo` checks the file before it replaces it. An agent that is taken down and made
+again needs none of this.
 
 **An agent made before the models root was configurable** has no `models-root` key and now
 reads `/mnt/weaver/models`, where its `check-model` read the fixed mount
@@ -404,19 +436,25 @@ section 9). An empty file is not the default: remove the file for that. A value 
 these rules refuses that agent's `check-model` alone, `ConfigInvalid` with the reason on admin's
 standard error, and every other verb, an unload among them, goes on.
 
-Where Weaver Web's install has laid gate-con, add `--gate-con <path>` to both runs: the
-stack record then names it as `gate-con-binary`, the install tuple records it, and every
-agent `create-agent.sh` makes gets gate-con's part (`weaver-admin-Spec` section 4). The
-path is a regular file, not a link and spelled as it resolves (no link in any folder of
-it), in printable ASCII and ending in no space, root's and written by no group or
-other, as is every folder above it; an empty
-`--gate-con` is refused, and leaving the option out names none. A stack record that
-names gate-con through a linked folder is refused by `create-agent.sh` as well: name the
-resolved path once with `update-stack.sh --install --gate-con <path>`. A gate-con laid later is named with `update-stack.sh --install
---gate-con <path>`, which changes the stack record alone: only agents `create-agent.sh`
-makes afterwards get gate-con's part, and a standing agent gets it by being taken down
-and made again. A carried box names gate-con at `install-carry.sh` instead (section 3a),
-since `update-stack.sh` refuses a carried box.
+**The two connectors come with the stack.** gate-con and admin-con are built from the
+same commit and laid in `/opt/weaver-web/bin`, with their three units beside the
+weaver-admin service's. No option names another copy. The run lays the units and neither
+enables nor starts one: admin-con starts for an agent once it is paired, and gate-con
+once its config is laid. `create-agent.sh` gives each agent gate-con's part
+(`weaver-admin-Spec` section 4). An agent made before the box held gate-con gets it by
+being taken down and made again.
+
+**What the run laid is written down** in the stack record's `connectors`, one
+`<sha256> <path>` line for each of the five files. An update replaces, and a take-down
+removes, only a file that still has the digest written there. Any other file at one of the
+five names is another install's: the plan and the install refuse before any change, name
+the files and say what to do. They leave a file that is the very one they would lay, and
+say in one line that it is the stack's from now on, so a take-down removes it. The two
+programs go together: one alone, laid by no install of ours, is refused as well.
+
+**An update restarts the connectors that run**, where one of their files changed. Its plan
+names them, since the chat of a running agent is cut for a moment, and it rolls back where
+one does not stay up.
 
 What it does, so the log can say which step a failure was at:
 
@@ -427,9 +465,11 @@ What it does, so the log can say which step a failure was at:
    already stands, or if `/etc/weaver/admin` holds anything. It refuses too where the
    shell's build lacks a tool (`build-busybox.sh --preflight`: tar with bzip2, make, a C
    compiler that links statically, python3, and curl unless `BUSYBOX_TARBALL` names
-   the tarball), before the long build rather than after it.
+   the tarball), or the SELinux module's build lacks one (`make`, `m4`, `checkmodule`,
+   `semodule_package`, or Fedora's macros, the package `selinux-policy-devel`), before
+   the long build rather than after it.
 2. Names the tree: the git revision, or `nogit-<lockfile sha>` on a tree without git.
-3. `cargo test --release --locked -p weaver-trace -p weaver-harness -p weaver-state
+3. `cargo test --release --locked -p weaver-trace -p weaver-coordinator -p weaver-state
    --features weaver-state/sqlite`. The selection is the
    crates the stack runs, with the store engine's feature on, so the engine an agent
    elects is tested before it is installed. A
@@ -439,8 +479,11 @@ What it does, so the log can say which step a failure was at:
    block through its `test result:` line and the first `error` and `panicked at` lines
    outside them (the log's last 20 where none stands), and naming the log, which is
    kept (#128). `update-stack.sh`'s test step does the same.
-4. `cargo build --release --locked --workspace --features
-   weaver-spu/cuda,weaver-state/sqlite`. The engine is named, though it is the default,
+4. `cargo build --release --locked --workspace --exclude weaver-link --exclude
+   weaver-connectors --features weaver-spu/cuda,weaver-state/sqlite`. The connectors'
+   two packages are left out, since a build together with them compiles the agent's
+   programs with other features. A second command builds them, `cargo build --release
+   --locked -p weaver-connectors`. The engine is named, though it is the default,
    or the member refuses an agent electing it at load (measured 2026-09-11). The CUDA
    host compiler is `NVCC_CCBIN`, judged in step 1. A build that fails refuses with the
    first lines cargo names as the cause and the log's last 60, naming the log, and never
@@ -473,7 +516,7 @@ What it does, so the log can say which step a failure was at:
    members carry no RUNPATH. Installs `busybox` (root, 0755) and `busybox.applets`
    (root, 0644) beside them.
 6. Writes the stack record `/etc/weaver/stack/`: the three binary paths,
-   `shell-binary`, `runner-binary` and `runner-interpreter`,
+   `shell-binary`, `shell-con-binary` and `python-interpreter`,
    `coordination-root=/run`, `library-path=<prefix>/lib`, and for the scripts alone
    `prefix` and `agent-directory`. Admin never reads it. An operator who wants
    `headroom-bytes` or `load-bound-seconds` on every agent writes
@@ -500,6 +543,7 @@ What it does, so the log can say which step a failure was at:
    loop.runner.py = <64 hex>             (and weaver_board.py, grant: the loop runner's folder as laid)
    runtime.cudart = <64 hex> <file>      (and cublas, cublaslt, curand)
    cccl = <major>.<minor>.<patch>         (CCCL_VERSION in the CCCL header nvcc reads first)
+   selinux-policy = <version>-<release>   (the policy whose macros built the SELinux module)
    ```
 
    Each `runtime.` line is the file the installed SPU's library name leads to, as
@@ -529,9 +573,9 @@ deploy/bootstrap-stack.sh --carry <dir>
 ```
 
 It makes the checks of section 3 step 1 that concern the build (nvcc, the CCCL window,
-`NVCC_CCBIN`, the shell's tools) and none that concern this box's stack, which it
-neither reads nor writes, so a build box that runs an agent writes a set beside it. It
-refuses, before the build:
+`NVCC_CCBIN`, the shell's tools, the SELinux module's) and none that concern this box's
+stack, which it neither reads nor writes, so a build box that runs an agent writes a set
+beside it. It refuses, before the build:
 
 - a tree that is not a clean git checkout, since a set names one commit;
 - a `<dir>` that stands, or whose parent is not a directory the operator owns that no
@@ -567,13 +611,16 @@ directory that came to stand meanwhile, so `<dir>` is a whole set or does not st
   lib/          the engine libraries, and libcudart, libcublas, libcublasLt and
                 libcurand, each versioned file beside its links
   deploy/       every file deploy/deployed-copy.txt names, the list included
-  units/        the weaver-admin service's unit templates, deploy/units/*.in
+  connectors/   gate-con and admin-con
+  units/        the unit templates of the weaver-admin service and the connectors,
+                deploy/units/*.in
+  selinux/      weaver.pp, the SELinux module built from deploy/selinux/
   loop/         the loop runner's runner.py and weaver_board.py
 ```
 
-A set's directories hold files and links and no folder, so the unit templates travel
-in a directory of their own and are never placed under the prefix: the install lays
-them rendered. The loop runner's two files travel in `loop/`, each a file of mode
+A set's directories hold files and links and no folder, so the unit templates and the
+connectors travel in directories of their own and are never placed under the prefix: the
+install lays the units rendered, and the connectors in `/opt/weaver-web/bin`. The loop runner's two files travel in `loop/`, each a file of mode
 0644, and the install places them in `<prefix>/lib/weaver-loop/`. **No set carries the
 grant**: it names the interpreter, the loader and the libraries of the box that runs
 the loop, so the run box's install computes it there.
@@ -600,13 +647,9 @@ On the run box, as the operator, with sudo for the install step, from the set it
 <set>/deploy/install-carry.sh <set> <manifest sha256> --install  # then install under sudo
 ```
 
-Where Weaver Web's install has laid gate-con on the run box, add `--gate-con <path>` to
-both runs, with the meaning and the one check section 3 gives it: the stack record then
-names it as `gate-con-binary`, the install tuple records it after `loop.grant`, and
-every agent `create-agent.sh` makes gets gate-con's part. gate-con is never in a carry
-set, and the build half names none. Without the option the record is as before, with
-neither. Since `update-stack.sh` refuses a carried box, a gate-con laid after the
-install is named by taking the box down and installing again with the option.
+The set brings the two connectors, and the install lays them with the rule section 3
+gives: another install's file at one of the five names refuses in the plan, before any
+change.
 
 **One install at a time on a box** (#708). With `--install`, once sudo answers and
 before step 1, the install takes the install lock and makes the checks above again
@@ -640,6 +683,7 @@ lock, and neither `bootstrap-stack.sh` nor `decommission.sh` takes it.
 | placing | yes | the record renamed into place | published | the record stands; the undo disarmed |
 | placing | yes | the rename refused (a record stands) | undoing | |
 | undoing | yes | the undo finishes, signals ignored | refused | what was placed removed; the lock released at exit |
+| published | yes | the SELinux module does not load, or a folder takes no label | refused | the stack stays installed, no unit laid; the lock released at exit |
 | published | yes | the units laid, enabled and started | installed | the lock released at exit |
 | published | yes | the units' step refused | refused | the stack stays installed; the lock released at exit |
 | any holding state | yes | SIGKILL | gone | the kernel releases the lock; what was placed stays |
@@ -682,7 +726,7 @@ trusts the digest given to it. The install then:
    one named and its copy of `deploy/carry_set.py` is the file that manifest names, and
    then runs that copy;
 2. places `bin/`, `lib/` and `deploy/` under the prefix as root, with the manifest's
-   modes, and never `units/`; lays the loop runner's folder `<prefix>/lib/weaver-loop/`
+   modes, and never `units/`, `selinux/` or `connectors/`; lays the loop runner's folder `<prefix>/lib/weaver-loop/`
    with the files of `loop/` and the grant computed before sudo, and the empty pycache
    folder `<prefix>/lib/weaver-loop-pycache/`, each folder root's 0755 and each file
    root's 0644;
@@ -695,12 +739,13 @@ trusts the digest given to it. The install then:
 4. judges the deploy copy against the programs in `WEAVER_PROGRAM_DIRS` (by default
    `/usr/local/sbin`, `/usr/local/bin`, `/usr/sbin`, `/usr/bin`, `/sbin` and `/bin`);
 5. writes the stack record as section 3 step 6 does, and the install tuple: the build
-   half as carried, `loop.grant` of the placed grant, gate-con's line where
-   `--gate-con` names it, a `runtime.` line for each runtime file as it resolves here,
-   and `carry = <manifest sha256>`, and `gate-con-binary` with the record's keys where
-   the option names it. It fills the record in a directory beside it and renames
+   half as carried, `loop.grant` of the placed grant, the lines `gate-con` and
+   `admin-con`, a `runtime.` line for each runtime file as it resolves here,
+   and `carry = <manifest sha256>`. It fills the record in a directory beside it and renames
    that directory into place last, so the record stands whole or not at all;
-6. once the record stands, lays the weaver-admin service's units as section 3 does,
+6. once the record stands, loads the SELinux module from root's checked copy and labels
+   every folder of ours that stands (`weaver-admin-Spec` section 12.6; nothing where
+   SELinux is off), then lays the weaver-admin service's units as section 3 does,
    each rendered from root's checked copy of `units/` with `<prefix>/bin`, in
    `/etc/systemd/system` (root 0644). systemd reads them again, and they are enabled
    and started where `weaver-admin` and `weaver-admincon` stand, which on a first
@@ -715,7 +760,7 @@ units with the box's accounts (section 2), and installs afresh as below.
 **The grant is the run box's.** It is computed once, at the install, from the
 interpreter that stood then. An interpreter replaced since (a distribution upgrade that
 moves Python or its libraries) leaves the grant stale, and the launcher refuses every
-load against it (`weaver-harness-Spec` section 2.5). A carried box takes no
+load against it (`weaver-coordinator-Spec` section 2.5). A carried box takes no
 `update-stack.sh`, so the way to a fresh grant there is the take-down and a fresh
 install below.
 
@@ -862,6 +907,43 @@ took, and the deployment tuple `verify-load.sh` printed: its live rows (the driv
 `libcuda`) and row 7 (the cards) are the hardware half, which the install tuple does not
 hold and nothing else records. Anything the scripts refused and what was done about it, since a refusal is the
 thing the next box will hit first.
+
+### A look at SELinux, for a trial
+
+`deploy/selinux-record.py` says whether each program runs in its own SELinux domain and
+what those domains would refuse (`weaver-admin-Spec` section 12.7). No install lays it.
+Copy it and `deploy/selinux.sh` into one folder on the machine.
+
+**First set auditd so that it survives a full disk.** Fedora's own setting suspends it
+for good. In `/etc/audit/auditd.conf`, with the spaces, since auditd does not start on a
+line without them:
+
+```text
+admin_space_left_action = rotate
+disk_full_action = rotate
+```
+
+auditd reads the file at its start or when it is told to. Tell it, and see that it took the
+file, which is a `DAEMON_CONFIG` record of this moment that ends in `res=success`:
+
+```bash
+sudo auditctl --signal reload
+sudo ausearch --input-logs -m DAEMON_CONFIG -ts recent
+```
+
+Then run the script there as root:
+
+```bash
+sudo python3 -I selinux-record.py check <agent>    # with the agent loaded
+sudo python3 -I selinux-record.py start
+# load, use and unload each agent, and run every verb once
+sudo python3 -I selinux-record.py stop <new folder>
+```
+
+`start` changes the machine: Fedora's rules that keep some refusals out of the record are
+off until `stop`, and a reboot does not turn them on again. After a reboot run `stop` all
+the same. A list that says `NOT WHOLE` is not used: the trial runs again. Nobody runs
+`semodule -B` meanwhile, which turns those rules on unseen.
 
 ## 6. The hypervisor, where it differs
 

@@ -75,7 +75,8 @@ through a sudo rule the operator installs as the box's own boundary, which names
 weaver-admin account and the exact command lines for this agent and allows no
 caller-chosen argument, per `weaver-admin-Spec` section 2. An executed program is no
 seam by the Working Process test, and what this contract fixes is which lines exist and
-what each prints. **The wire between WeaverWeb and its connector is WeaverWeb's**:
+what each prints. **The wire between WeaverWeb and admin-con is no seam of the agent**
+(`weaver-link-PRD`):
 WeaverWeb sends admin-con an abstract verb, admin-con asks the service for it on the
 service's socket (section 8), the service runs the one fixed command line it names, and
 no command crosses a network. **The trace's way out** is a real crossing, on the
@@ -119,8 +120,12 @@ grants none of the three. Since the held turn's act, on the operator's ruling of
 8.17), `install-tables` (section 8.18) and `set-conversation` (section 8.19), and an
 observer's none of the four. Since the named loops' act, on the operator's approval of
 2026-12-17, an operator's rule also grants `remove-loop` (section 8.9), and an
-observer's does not. Nothing else crosses in: no argument the caller chooses, no
-standard input but `install-loop`'s, which carries the loop's text in section 8.9's
+observer's does not. Since the replay's act, on the operator's rulings of 2026-12-30, an
+operator's rule also grants `replay` (section 8.21), and since the act of the save
+points kept, on the operator's approval of 2026-12-29, `keep-save-points` (section
+8.22), and an observer's neither. Nothing else crosses in: no argument the caller
+chooses, no standard input but `install-loop`'s, which carries the loop's text in
+section 8.9's
 frame, `gate-adopt`'s, which carries the console's answer in section 8.11's,
 `install-state`'s and its alias `seed`'s, which carry the prompt's text or the agent's
 state in the frames of sections 8.12, 8.14 and 8.16 or the series of section 8.20,
@@ -129,7 +134,9 @@ schema file's bytes in section 8.16's, `restore`'s, which carries the save point
 and `release-turn`'s and `refuse-turn`'s, which carry the held turn's run and turn in
 section 8.17's line, `install-tables`'s, which carries the nine tables in section 8.18's
 frame, `set-conversation`'s, which carries the channel and its conversation in section
-8.19's line, `remove-loop`'s, which carries the loop's name in section 8.9's line, and
+8.19's line, `remove-loop`'s, which carries the loop's name in section 8.9's line,
+`replay`'s, which carries a finished run's turns in section 8.21's frames,
+`keep-save-points`', which carries a number or one mark in section 8.22's line, and
 no claim of who asked. **The cause the record carries is the uid sudo
 reports**, and which person asked is WeaverWeb's record and never the agent's. **The
 rule opens no login session for these lines**, on the operator's confirmation of
@@ -152,7 +159,8 @@ service ends every loaded agent's run (section 3). This reverses #166's guarante
 the service's restart ends no agent. Where the scope stands, its slice, and the request
 that makes it are `weaver-admin-Spec` section 6.1's. No work prompt, turn, task, or run
 crosses, per apex section 6. The system prompt is state, and it crosses only as
-`install-state`'s input or its alias `seed`'s.
+`install-state`'s input or its alias `seed`'s. The turns that `replay` carries are a
+finished run's record, generated again and compared, and none of them is work.
 
 **The invoker's execution context reaches admin and the agent it starts**, whatever
 cgroup they run in: a move changes no privilege, capability, namespace, mount, filter
@@ -243,6 +251,69 @@ back before it answers, within the rollback's bound `weaver-admin-Spec` section 
 (a load's rollback), which includes the wait for the agent's processes to end. **An
 invocation finishes even when its caller disappears**, its outcome recorded in the
 agent's `admin.log`, so a caller that gives up reads the outcome from the next `show`.
+
+**`show` also says two things of the agent's files**, each beside the members above and
+absent where it does not apply (`weaver-gate-shell-con-contract` section 6). Of a loaded
+agent with a shell-con, `files` is what shell-con told of its store at the lay or at its
+last save, whichever came later: `{"list":"<64
+hex>"|null,"folder":n,"store":n,"limit":n,"room":n}`, counts in bytes, `limit` being
+`store-bytes` and `room` what one more save may add. It is absent where shell-con's file
+of them does not stand in that form. Where the latest save point names a list and the
+declaration elects no tool of shell-con's, `files_not_laid` is that list's SHA-256 in
+lowercase hex, whether the agent is loaded or not.
+
+**`show` also says how far behind the drive is in writing state's changes**, on the
+operator's approval of 2026-12-29 (`weaver-state-Spec` section 3.1). The answer has the
+member `changes`, on every version of the service, beside the members it has:
+
+```json
+{"kind":"state","state":"idle","load":{...},"constituents":[...],"changes":{"bytes":18204,"count":31,"oldest_ms":420}}
+```
+
+- `bytes` and `count` are what landed in state's memory and is not on the drive yet.
+  Both are 0 where the drive has everything.
+- `oldest_ms` is the age of the oldest change that waits, in milliseconds. It is absent
+  where none waits.
+- `stopped` is there only where the writer has stopped, and says why, for a person to
+  read. **Nothing more of that run reaches the drive before the next save point**, and a
+  crash before it loses what landed since.
+- **`changes` is absent during a turn**, since no turn waits for a figure, and where the
+  state member keeps no changes file or did not answer. Its absence says nothing of the
+  drive.
+
+**`validate`'s answer carries the words that tell the model its tools**, on the
+operator's ruling of 2026-12-25 that the seated system prompt carries them and admin
+prints them. An agent whose declaration elects a tool answers:
+
+```json
+{"kind":"validated","tool_text":"{\"description\":\"...\",\"name\":\"sh\",\"parameters\":{...}}"}
+```
+
+- **`tool_text` is one JSON string, and the text is that string decoded**: a reader
+  parses the object and takes the member's value, never the escaped bytes of the line.
+  The decoded text is what is seated, byte for byte.
+- **It holds one line for each elected tool**, in the order `sh`, `run_python`,
+  `write_file`: one JSON object with `name`, `description` and `parameters`. One line
+  feed stands between two lines, and **none stands after the last**. It is ASCII with no
+  other control character, so a prompt may hold it as it is (section 8.12).
+- **It carries this agent's numbers**, the ones its declaration resolves to: each call's
+  clock, the tool time one turn's calls share, the most text a call may hold and the
+  most of an answer the model is given.
+- **The member is absent where the declaration elects no tool**, so that answer is
+  `{"kind":"validated"}`. A reader takes `kind` and never compares the whole object.
+- **It is admin's answer on every version of section 8**, whose `ran` carries the object
+  untouched (section 8.4): no ask, grant or version is added for it.
+- **Its size** is under 4 KiB for all three tools as the answer spells it, against the
+  64 KiB the object may take. It counts toward the prompt's 32768 as any text does.
+- **It is the tools' schemas and no more**: how a model writes a call, and any marks its
+  family's template puts around its tools, are not in it (`weaver-types-Spec` section
+  2.2).
+- **Whoever writes the prompt puts it in**, and admin puts nothing in and checks
+  nothing: a prompt installed without it is accepted, and the model then is told of no
+  tool. Where the declaration's bounds change, or a new stack is installed, the prompt
+  still says the old words until the text is read and the prompt installed again.
+- `admin.log` names the text by sha256 and byte count and never holds it, its outcome's
+  `kind` `validated` as before.
 
 **The agent's lifetime is its own scope's**, on the operator's ruling of 2026-11-07 on
 #166, which replaced the binding to the containment a load ran in (the rulings of
@@ -344,6 +415,9 @@ it takes the invocation lock and the run lock, refuses `InvocationInFlight` and
 publishes a save point, as `install-state`'s does (section 8.18). From S0d it first
 publishes the save points the ended run left as recovered, as `install-state` does
 there, so none of them outranks the save point it publishes.
+**`keep-save-points` is answered in every state where no invocation holds the lock**, a
+run standing or not: it takes the invocation lock alone, refuses `InvocationInFlight`
+where the table shows one holding it, and changes no state of the table (section 8.22).
 `stop` and `validate` take the invocation lock as every
 line does but `show`, which takes a shared hold, and `read-loop`, `read-prompt`,
 `list-save-points`, `release-turn` and `refuse-turn`, which take none, so each refuses
@@ -375,7 +449,7 @@ lock, read no state and change no state of the table** (section 8.17). Each dial
 worker, and its answer is what the dial meets, in any state. A worker holding the turn
 (S3) answers `TurnReleased` or `TurnRefused`. A worker that holds no such turn answers
 `NotHeld`, and so does a refusal of the dial `OutOfOrder`, as while a leave is pending
-(`weaver-admin-harness-contract` section 2), the leave having refused any hold. Where no
+(`weaver-admin-coordinator-contract` section 2), the leave having refused any hold. Where no
 worker accepts the dial or replies within 10 seconds, the agent down among them, it
 refuses `Unanswered`.
 `show` alone reads the agent's lifecycle beside a holder, and
@@ -393,22 +467,23 @@ processes do not all end within the containment bound, the command refuses
 **`unload` drains, winds down, saves, then goes down** (`weaver-admin-Spec` section 3,
 the graceful unload). It may take the length of the turn in flight and one generation
 more: from its first step the agent takes no new request, each one it had admitted and
-not started refused on its own connection with `Unloading`, "the agent is unloading"
-(S4 x dialer request); the turn in flight finishes what it can
-without further input, and a tool call it has out is interrupted, its return recorded
-interrupted by the unload and re-runnable after the reload, unless its result was
-already on its way, which stands, is delivered and is never re-run (S4 x tool return); the agent
-then writes one wind-down turn summarizing where the work stands, for the reload (S5);
-then the gate closes and the leave's save point is taken. The `unload` holds the
-invocation lock throughout (I1). It prints `Unloaded` with the marker closed, so the
-next load records no reset; or, where the unload stayed graceful to the miss,
-`SavePointNotTaken` naming the leg the save point missed, the run left standing at rest with its gate closed, for a retried `unload`, a
-`save-point` and then an `unload`, or a `force-unload` (S9), while one that turned forced, by
+not started refused on its own connection with `Unloading`, "the agent is unloading" (S4
+x dialer request); the turn in flight finishes what it can without further input, and a
+tool call it has out is interrupted, its return recorded interrupted by the unload and
+re-runnable after the reload, unless its result was already on its way, which stands, is
+delivered and is never re-run (S4 x tool return); the agent then writes one wind-down
+turn summarizing where the work stands, for the reload (S5); then the gate closes and
+the leave's save point is taken. The `unload` holds the invocation lock throughout (I1).
+It prints `Unloaded` with the marker closed, so the next load records no reset; or,
+where the unload stayed graceful to the miss, `SavePointNotTaken` naming the leg the
+save point missed, `files` with its word where the save of the agent's files missed, the
+run left standing at rest with its gate closed, for a retried `unload`, a `save-point`
+and then an `unload`, or a `force-unload` (S9), while one that turned forced, by
 `weaver-admin-Spec` section 3's definition of `forced` (directed forced, joined, a
-declared bound passing, or a dead gate or SPU), comes down without it, prints `Unloaded` with the
-marker `Forced`, and the next load records `ForcedUnload`; or `SavePointNotTaken`
-naming `published`, the run ended and its save point standing unpublished, so the next
-load records `NoCleanUnload` and recovers the file (S0d).
+declared bound passing, or a dead gate or SPU), comes down without it, prints `Unloaded`
+with the marker `Forced`, and the next load records `ForcedUnload`; or
+`SavePointNotTaken` naming `published`, the run ended and its save point standing
+unpublished, so the next load records `NoCleanUnload` and recovers the file (S0d).
 
 **The graceful unload has no time bound unless the agent declares one**, on the
 operator's ruling of 2026-10-09 recorded on #1: the drain and the wind-down are
@@ -419,10 +494,14 @@ turns forced, the record naming no `forced_by` and keeping the `unload`'s caller
 leave's cause, and the `unload` concludes as a forced leave does. With no bound
 declared, or one alone, the `unload` waits for the agent's answer with no deadline, and
 a caller's own timeout must allow for that; with both declared it waits their sum and
-150 seconds, then escalates as `weaver-admin-Spec` section 3 states. The escalation's
-waits, the wait for the agent's processes to end at the run's end (`weaver-admin-Spec`
-section 6.1) and the publication after the answer come on top, their total stated once in
-`weaver-admin-Spec` section 3.
+the leave's bound, 150 seconds or 270 where the agent elects a shell-con tool, then
+escalates as `weaver-admin-Spec` section 3 states. The escalation's waits, the wait for
+the agent's processes to end at the run's end (`weaver-admin-Spec` section 6.1) and the
+publication after the answer come on top, their total stated once in `weaver-admin-Spec`
+section 3. **For an agent that elects a shell-con tool `load`, `save-point` and `unload`
+may each take 120 seconds longer**, and `force-unload` at most 352 seconds in place of
+232, the publication apart (`weaver-shell-con-Spec` section 12.3), so a caller's timeout
+for such an agent allows for it.
 
 **`force-unload` always ends the run, alone or joining an `unload`** (I3).
 - **Alone** (S2, S3, S9): the gate closes at once
@@ -446,8 +525,9 @@ section 6.1) and the publication after the answer come on top, their total state
   concluded and changing nothing (I1); each prints only once the run lock has freed,
   never on the agent's answer alone, so `Unloaded` means no process of the agent still runs. From
   S7 on, the leave's outcome being fixed, the join adds nothing to it and concludes the same way,
-  and once the agent no longer listens it waits for the unload to finish: at most 150
-  seconds and then the escalation while the agent's processes still hold the run, and
+  and once the agent no longer listens it waits for the unload to finish: at most the
+  leave's bound and then the escalation while the agent's processes still hold the run,
+  and
   with no deadline once they are gone and the unload is publishing, a publication taking
   as long as its copy does. It then answers as `show` would, `Unloaded` where nothing
   of the agent stands, nothing being resident: ending the run was its job, and whether the unload's save point
@@ -458,7 +538,8 @@ section 6.1) and the publication after the answer come on top, their total state
   command by the verb the lock's holder records beside the lock**, never by guessing
   from the agent's answers (`weaver-admin-Spec` section 3, the invocation lock). A `show`'s
   brief shared hold is waited out, as by every command.
-- **On a worker that answers nothing** (S11): a join unanswered within 150 seconds ends
+- **On a worker that answers nothing** (S11): a join unanswered within the leave's bound
+  ends
   the run's processes without the lock (I3), and only then writes the marker `Forced`,
   by `weaver-admin-Spec` section 4's marker-write rule. The `unload` holding the lock is answered no `Left`,
   so it concludes nothing and releases the lock, and the marker stands `Forced`, the
@@ -478,7 +559,7 @@ envelope).
 **At the sink, two failures.** A sink that cannot be opened, the service not standing or
 refusing the intake, refuses the load `DescriptorsUnusable` naming the service
 (`weaver-admin-Spec` section 5). A sink that fails mid-run, the service stopping or
-dying, fails the run's next record, and its service ends (`weaver-harness-Spec` section
+dying, fails the run's next record, and its service ends (`weaver-coordinator-Spec` section
 4): a run does not serve on without its record. So a stop or restart of the service ends
 every loaded agent's run (section 3). A Weaver Web that falls behind is neither: the
 agent holds or marks the gap, as Weaver Web set it (section 8.5.2).
@@ -488,33 +569,40 @@ arriving while another invocation holds this agent's invocation lock refuses
 `InvocationInFlight` before touching anything, `force-unload` alone excepted, which
 joins, waits or escalates per section 4, and `show` then answers by the ladder above. A
 second `load` of a running agent answers `AgentRunning` and touches nothing, a load
-never ending an existing run, whether or not that run ever entered. A declaration that
-still names `trace-sink` refuses `ConfigInvalid` naming `trace-sink`. An `unload` that
-cannot pin the run lock's holder refuses `LockHolderUnknown`, and one whose worker still
-holds the run lock after the escalation refuses `WorkerWouldNotExit` and answers no
-state. An `unload` whose leave save point was reported and did not publish refuses
-`SavePointNotTaken` naming `published`, admin's own leg, and leaves the marker open for
-the next load's reset, per `weaver-admin-Spec` section 3: unlike every other leg, the
-run has ended and the save point stands unpublished in the member's room. A `save-point`
-whose publication does not land refuses `SavePointNotTaken` naming `published` too, the
-run still open, and so does one whose report names another run than the one the marker
-stands open on: its file is published as recovered, never as this run's save point, so
-no save point of this run was published (`weaver-admin-Spec` 3.0, the `save-point`
-verb's publication; #140, S17). **`SavePointTaken` is the hash-confirmed write** (#157):
-the verb answers it only once the save point's published copy has been read back through
-the territory's `save-points/` and digests to its manifest line, the digest the answer's
-report carries, and a copy that does not read back refuses `SavePointNotTaken` naming
-`published`, as does an `unload` whose leave save point fails the same read-back; a
-`load` whose publication meets one refuses `BoundaryUnverified`, as on any save point
-left in the room. The read-back proves the published file's bytes, as the kernel serves
-them, digest to the line; durability on the device rests on the syncs
-`weaver-admin-Spec` section 6 makes before it. **A member's room past 4096 finished
-names refuses `BoundaryUnverified`** at every verb that publishes (a `load`, an
-`unload`, a `save-point`), until the operator clears it (`weaver-admin-Spec` section 6;
-#140, S16). **Containment refuses in these ways** (`weaver-admin-Spec` section 6.1,
-#111). A `load` on a box without a containment that admits a child made by root and ends
-all of its processes at once (the floor is `weaver-admin-Spec` section 6.1's), one for
-which admin cannot make the agent's scope and read itself inside it within the bound
+never ending an existing run, whether or not that run ever entered. **A part that the
+agent needs and that is not there yet refuses `NotReady`**, on the operator's approval
+of 2026-12-30: a disk, the card's driver or a card, named in `missing`, with `needed`
+and `found` beside `card` (`weaver-admin-Spec-vm-environment` section 1). Nothing was
+started, and the same ask may go through once the part is there. A reader made before it
+meets a refusal of a kind that it does not know. A declaration that still names
+`trace-sink` refuses `ConfigInvalid` naming `trace-sink`. An `unload` or a
+`force-unload` that finds the run lock held by no process of the agent's scope signals
+nothing and refuses `LockHolderUnknown`, saying on standard error how root finds the
+holder, and one whose worker still holds the run lock after the escalation refuses
+`WorkerWouldNotExit` and answers no state. An `unload` whose leave save point was
+reported and did not publish refuses `SavePointNotTaken` naming `published`, admin's own
+leg, and leaves the marker open for the next load's reset, per `weaver-admin-Spec`
+section 3: unlike every other leg, the run has ended and the save point stands
+unpublished in the member's room. A `save-point` whose publication does not land refuses
+`SavePointNotTaken` naming `published` too, the run still open, and so does one whose
+report names another run than the one the marker stands open on: its file is published
+as recovered, never as this run's save point, so no save point of this run was published
+(`weaver-admin-Spec` 3.0, the `save-point` verb's publication; #140, S17).
+**`SavePointTaken` is the hash-confirmed write** (#157): the verb answers it only once
+the save point's published copy has been read back through the territory's
+`save-points/` and digests to its manifest line, the digest the answer's report carries,
+and a copy that does not read back refuses `SavePointNotTaken` naming `published`, as
+does an `unload` whose leave save point fails the same read-back; a `load` whose
+publication meets one refuses `BoundaryUnverified`, as on any save point left in the
+room. The read-back proves the published file's bytes, as the kernel serves them, digest
+to the line; durability on the device rests on the syncs `weaver-admin-Spec` section 6
+makes before it. **A member's room past 4096 finished names refuses
+`BoundaryUnverified`** at every verb that publishes (a `load`, an `unload`, a
+`save-point`), until the operator clears it (`weaver-admin-Spec` section 6; #140, S16).
+**Containment refuses in these ways** (`weaver-admin-Spec` section 6.1, #111). A `load`
+on a box without a containment that admits a child made by root and ends all of its
+processes at once (the floor is `weaver-admin-Spec` section 6.1's), one for which admin
+cannot make the agent's scope and read itself inside it within the bound
 `weaver-admin-Spec` section 6.1 states, or one whose scope is not delegated, not root's,
 or admits no child, refuses `BoundaryUnverified`, naming what is missing. A `load`
 meeting processes of an ended run still standing, in the agent's scope or its
@@ -549,8 +637,8 @@ request carrying work, and the config's registered-field failure are all still r
 typed as `lifecycle-refusal` and returned by the invocation. The peer predicate is not
 among them anywhere, the service admitting the connector's uid alone and the command
 lines judging nothing of the caller. An organ refusing a field it registered is still
-not on any of these lists: that refusal is the organ's, travels back through the harness
-on its own seam, and reaches the operator inside the aggregate.
+not on any of these lists: that refusal is the organ's, travels back through the
+coordinator loop on its own seam, and reaches the operator inside the aggregate.
 
 ## 6. Prohibitions
 
@@ -677,7 +765,12 @@ twenty-three. **Version 12 adds one control ask, the install in a series** (sect
 8.20), on the operator's approval of 2026-12-24: an install of state crosses as a
 series of frames into the one run `install-state` stands, so a whole library's
 documents table fits. It adds no root line either, so its grants are the same
-twenty-three.
+twenty-three. **Version 13 adds one control ask, `replay`** (section 8.21), on the
+operator's rulings of 2026-12-30: a finished run is generated again and compared,
+through one more root line, `replay`, the twenty-fourth. **Version 14 adds one control
+ask, `keep_save_points`** (section 8.22), on the operator's approval of 2026-12-29: how
+many save points an agent keeps, and which are marked to stay, through one more root
+line, `keep-save-points`, the twenty-fifth.
 
 **Three things carry the name, and this section says which one at each site.** The
 **weaver-admin account** is the system account `weaver-admin`. The **service** is
@@ -791,14 +884,14 @@ log connection `log_behind` and `ask_malformed` close it.
 | --- | --- | --- |
 | `opening_malformed` | opening | the line is past 4096 bytes, ends without a newline (the connection ends before one arrives, with bytes before it or none), does not parse, lacks a member, names a version that is not a positive integer, or, for `intake` at version 12 or later, names a `series` that is not exactly `bytes` and `entries`, each an integer in section 8.20's range |
 | `opening_late` | opening | no complete line within 10 seconds of the connect |
-| `version_unknown` | opening | the version is above the service's own. The answer names `versions`, every version it speaks |
+| `version_unknown` | opening | the version is above the service's own, or is 12, which is written ahead of its code (section 8.20). The answer names `versions`, every version it speaks |
 | `purpose_unknown` | opening | the purpose is not on the peer's own list at the version named: the connector's is `control`, `trace` and `log` at every version, and root's is `intake` at version 11 or later and empty below it. The answer names `purposes`, that list |
 | `name_refused` | opening | the name fails the root program's rule |
 | `log_unread` | opening | the purpose is `log`, and the agent's `admin.log` cannot be opened or judged, or the bytes just before its length cannot be read (section 8.6) |
 | `relay_unreachable` | opening | the purpose is `trace` at a version from 1 to 10, whose relay is retired (section 8.5) |
 | `full` | opening | the connection is past a bound of section 8.1. Past the 1024 in all, sent before the opening line is read. Past the 8 control connections of an agent, sent in answer to the opening line that names the agent |
 | `ask_unknown` | control | the ask's member is not an ask of the version opened. The connection stands, so a newer connector reads it as "not here yet" |
-| `ask_malformed` | control, trace, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11, 8.12, 8.14, 8.16 and 8.18), a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape (section 8.17), a `set_conversation` whose `channel` or `conversation` is of another shape (section 8.19), a `held_turn`, an `install_tables` or a `set_conversation` (version 9 or later), or an `install_loop`, a `loop`, a `loops` or a `remove_loop` (version 10 or later), whose line names a member twice in any object, a principal of another shape, any byte sent on a log connection, a `trace_full` with a member other than `on_full` and `buffer`, or an `on_full` other than `hold` or `mark_gap` (section 8.5.4), no `from` within 10 seconds of a trace connection's `open`, or a line on a trace connection that is not a `from` or a `taken` of section 8.5.3's shapes, a `from` above the next line's number, or a `taken` above the highest line sent, an `install_series` (version 12 or later) whose `frames`, `bytes` or `entries` is of another shape or out of its range or whose line names a member twice, or, while its series is open, a line that is not its next frame's, a frame whose bytes do not all arrive within 10 seconds of its line, no frame's line within 10 seconds of `started` or of the last `fed`, or a series whose last byte has not arrived within 120 seconds of `started` (section 8.20) |
+| `ask_malformed` | control, trace, log | a line past 4096 bytes, one that does not parse, an ask whose body names `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape or whose bytes do not all arrive within 10 seconds of its line (sections 8.9, 8.11, 8.12, 8.14, 8.16 and 8.18), a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape (section 8.17), a `set_conversation` whose `channel` or `conversation` is of another shape (section 8.19), an ask of any version whose line names a member twice in any object (#833), a principal of another shape, any byte sent on a log connection, a `trace_full` with a member other than `on_full` and `buffer`, or an `on_full` other than `hold` or `mark_gap` (section 8.5.4), no `from` within 10 seconds of a trace connection's `open`, or a line on a trace connection that is not a `from` or a `taken` of section 8.5.3's shapes, a `from` above the next line's number, or a `taken` above the highest line sent, an `install_series` (version 12 or later) whose `frames`, `bytes` or `entries` is of another shape or out of its range or whose line names a member twice, or, while its series is open, a line that is not its next frame's, a frame whose bytes do not all arrive within 10 seconds of its line, no frame's line within 10 seconds of `started` or of the last `fed`, or a series whose last byte has not arrived within 120 seconds of `started` (section 8.20), or a `keep_save_points` with none or more than one of its three members, or with a value of another shape or out of its range (section 8.22) |
 | `ask_outstanding` | control | a line sent while an ask is outstanding |
 | `grants_unread` | control | the grants of the version opened are not all read within 10 seconds (section 8.3) |
 | `verb_unknown` | control | the verb is not one of the eight. The connection stands |
@@ -844,7 +937,10 @@ the opening named.
   twenty-three: the twenty-two, then `remove-loop`, the line section 8.9's
   `remove_loop` runs. At version 11 it is the same twenty-three, since section 8.5's
   feed and its `trace_full` ask run no root line, and at version 12 the same again,
-  since section 8.20's ask runs the `install-state` line.
+  since section 8.20's ask runs the `install-state` line. At version 13 it is
+  twenty-four: the twenty-three, then `replay`, the line section 8.21's ask runs. At
+  version 14 it is twenty-five: the twenty-four, then `keep-save-points`, the line
+  section 8.22's ask runs.
 - **A read that does not answer is not a guess.** Where any of the reads does not
   answer (an exit other than 0 or 1, a read that does not start), or they are not all
   read within 10 seconds of the ask, the answer is `refused` `grants_unread`, never a
@@ -935,7 +1031,8 @@ and nothing is kept as `ended` in its place. When it ends, one final line:
   or a `lifecycle-refusal` at 1, so a refusal of the root program's travels inside the
   object at exit 1, never as a `refused` line. `stderr` is its standard error, at most
   the first 16 KiB with any byte that is not UTF-8 replaced, `stderr_cut` true where it
-  was longer. Neither is parsed by the service.
+  was longer. Neither is parsed by the service. A `show`'s `answer` so carries `files`
+  and `files_not_laid` (section 3) as the root program printed them.
 - **`{"fault":{"run":"...","verb":"...","detail":"..."}}`** where it ended any other
   way: another exit, a signal, no object, more than one value, past 64 KiB, or not
   UTF-8. Whether it acted is read with the next `show`.
@@ -1112,7 +1209,7 @@ measured run sets it. The reasoning behind it is:
   Weaver Web sets.
 
 **Hold is the default.** When the bytes held pass the buffer's size less 8 MiB, the
-service sends the worker `hold` on its intake (`weaver-admin-harness-contract` section
+service sends the worker `hold` on its intake (`weaver-admin-coordinator-contract` section
 5), and the worker takes no new turn until it reads `go`. The service sends `go` when
 the bytes held fall to half the buffer's size. The 8 MiB are left for the turn already
 running. **Where even they fill, the service stops reading the worker**, so the worker's
@@ -1127,7 +1224,7 @@ opens is held from its start**: the service sends `hold` at once. So is a run wh
 smaller size the lines still held already pass, and under `mark_gap` that run's lines
 are dropped until room returns. Its load still writes
 admin's act records, and where the sink does not take them within 10 seconds the load is
-refused `DescriptorsUnusable` (`weaver-admin-harness-contract` section 6), as for any
+refused `DescriptorsUnusable` (`weaver-admin-coordinator-contract` section 6), as for any
 sink that does not take them. The minimum of 32 MiB keeps the two marks apart: `hold` at
 24 MiB, `go` at 16 MiB.
 
@@ -1149,7 +1246,7 @@ the size, and an `on_full` line, which has no space of its own, is written only 
 fits the size and the room beside what is held for them. An intake that would not fit is
 refused `buffer_full` (section 8.2), and one that names a series is judged for the
 series' room too (section 8.20), and the load is refused `DescriptorsUnusable`
-(`weaver-admin-harness-contract` section 6). An `on_full` change that would not fit is
+(`weaver-admin-coordinator-contract` section 6). An `on_full` change that would not fit is
 refused `buffer_full` and changes nothing until lines are taken (section 8.5.4). An
 agent's buffer so holds at most 64 KiB more than the largest size among the run standing
 and the runs whose lines are still held.
@@ -1200,12 +1297,17 @@ connection was sent, so a catcher on a new connection sends `from` and receives 
 before its first `taken`. Otherwise a `taken` at or below the agent's last `taken` frees
 nothing and is ignored.
 
-**While nothing is sent for 5 seconds, the service sends `idle`**, naming the number the
-next line will take:
+**When nothing was sent for 250 milliseconds, the service sends `idle`**, naming the
+number the next line will take:
 
 ```json
 {"idle":{"next":18}}
 ```
+
+While still nothing is sent, it sends one more every 5 seconds. A line or a `gone` it
+sends, and a `from` it reads, start the 250 milliseconds again. So a verb that waits for
+the `idle` waits for no longer than it must, and the lines of one act, which come close
+together, bring one `idle` after the last of them and none between.
 
 A connector that reads `idle` with `next` one past the last line it holds is caught up.
 An agent with no feed yet reads `idle` with `next` 1. The service judges the name by
@@ -1286,7 +1388,7 @@ ask runs no root line, and no grant names it.
   agent not yet taken is lost, and so are the lines the worker had written that the
   service had not read. A run standing loses its sink: its next record fails, and its
   service ends, or, where the service held it, its service ends at the sink's end
-  (`weaver-harness-Spec` section 4). The connector reads a new `instance`,
+  (`weaver-coordinator-Spec` section 4). The connector reads a new `instance`,
   whose feeds begin again at 1. Weaver Web knows the old instance's lines after its last
   `taken` are lost. So every loaded agent's run ends unclean at a service stop or
   restart, which reverses #166's guarantee that the service's restart ends no agent
@@ -1300,9 +1402,9 @@ ask runs no root line, and no grant names it.
   line.
 - **An unload under `hold` while Weaver Web is away**: the service has stopped reading
   past its full buffer, so the leave's drain cannot write the run's last records. Past
-  the leave's shared deadline, 150 seconds less what its own legs took, the records
+  the leave's shared deadline, its bound less what its own legs took, the records
   still in the recorder's queue are forfeited, `unload` among them, and the leave is
-  refused `DescriptorsUnusable` (`weaver-harness-Spec` section 6, `weaver-trace-Spec`
+  refused `DescriptorsUnusable` (`weaver-coordinator-Spec` section 6, `weaver-trace-Spec`
   section 6). **The operator sees** the `unload` refused `DescriptorsUnusable`. Admin
   publishes nothing, so the leave's save point is not published, the marker stays
   `Open`, and the run's processes are ended. **The service drops nothing**, on the
@@ -1423,7 +1525,7 @@ service:
 | A connector's line on a trace connection | 4096 bytes with its newline | `refused` `ask_malformed`, closed |
 | A line of the feed (section 8.5.1) | the worker's line at most 16,777,216 bytes without its newline, with the three members around it | a longer line is recorded `malformed`, its bytes not carried |
 | A line the service sends on a trace connection | written whole within 10 seconds of its first byte | the connection closed. The feed keeps every line held |
-| `idle` on a trace connection | after 5 seconds with nothing sent | none |
+| `idle` on a trace connection | after 250 milliseconds with nothing sent, then every 5 seconds while nothing is | none |
 | An agent's buffer of untaken lines | Weaver Web's size for the agent, at least 32 MiB and at most the ceiling, `--trace-buffer`, which is 64 MiB where it is not set, at least 32 MiB and at most 1 GiB; the ceiling where Weaver Web has set none (sections 8.5.2 and 8.5.4) | `hold`: the worker takes no new turn, and past the last 8 MiB the service stops reading it. `mark_gap`: the line dropped, and a `gap` line once room returns |
 | The service's own lines in an agent's buffer | 64 KiB above the size (section 8.5.2) | an intake, or an `on_full` change, that would pass it refused `buffer_full` |
 | A log line carried | 8 KiB | the `oversized` marker |
@@ -1511,9 +1613,10 @@ the M events.
 | K2 | C: `loops` on a connection of version 10 or later, with a principal of its shape | K4. The grant of `read-loop` is read now |
 | K2 | C: `remove_loop` on a connection of version 10 or later, with a `name` and a principal of their shapes | K4. The grant of `remove-loop` is read now |
 | K2 | C: `run` | K6 |
+| K2 | C: `keep_save_points` on a connection of version 14 or later, with one of `keep`, `mark` and `unmark` and a principal of their shapes | K4. The grant of `keep-save-points` is read now |
 | K2 | C: `trace_full` on a connection of version 11 or later, of its shape (section 8.5.4) | K2, `trace_full` answered at once, or `refused` `agent_unknown`, `buffer_refused` or `buffer_full`. No run of the agent's makes it wait. It is `refused` `busy` in one case, a change of `on_full` from the intake of a series' run to that run's `end` |
 | K2 | C: an unknown ask | K2, `refused` `ask_unknown` |
-| K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape, a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape, a `set_conversation` whose `channel` or `conversation` is of another shape, an `install_series` of version 12 or later whose `frames`, `bytes` or `entries` is of another shape or out of its range, an `install_loop`, a `loop` or a `remove_loop` of version 10 or later whose `name` or `max_decodes` is of another shape, an ask of version 9 or later that section 8.2 names whose line names a member twice, a principal of another shape, or a `trace_full` with a member other than `on_full` and `buffer` or an `on_full` other than `hold` or `mark_gap` (section 8.5.4) | K9, `refused` `ask_malformed` |
+| K2 | C: a line that does not parse, past 4096 bytes, naming `length` where section 8.2 refuses it, an `install_loop`, a `gate_adopt`, an `install_prompt`, a `seed_state`, a `lay_schema`, an `install_state` or an `install_tables` whose frame is of another shape, a `restore_named` whose save point is of another shape, a `held_turn` whose `answer`, `run` or `turn` is of another shape, a `set_conversation` whose `channel` or `conversation` is of another shape, an `install_series` of version 12 or later whose `frames`, `bytes` or `entries` is of another shape or out of its range, an `install_loop`, a `loop` or a `remove_loop` of version 10 or later whose `name` or `max_decodes` is of another shape, an ask at any version whose line names a member twice, a principal of another shape, or a `trace_full` with a member other than `on_full` and `buffer` or an `on_full` other than `hold` or `mark_gap` (section 8.5.4) | K9, `refused` `ask_malformed` |
 | K2 | C: close | K9 |
 | K3 | V: the grants of the version opened read | K2, `grants` naming the granted lines |
 | K3 | V: a read fails, or 10 seconds pass | K2, `refused` `grants_unread` |
@@ -1553,7 +1656,7 @@ the M events.
 | K7 | V: 10 seconds pass from `open` with no `from` | K9, `refused` `ask_malformed` |
 | K7, K11 | C: a line that is not a `from` or a `taken` of section 8.5.3's shapes, a `from` above the next line's number, or a `taken` above the highest line sent | K9, `refused` `ask_malformed` |
 | K11 | V: a line of the feed numbered, or held and not yet sent | K11, the line sent whole, in number order |
-| K11 | V: 5 seconds pass with nothing sent | K11, `idle` naming the next number |
+| K11 | V: 250 milliseconds pass with nothing sent, or 5 seconds since the last `idle` | K11, `idle` naming the next number |
 | K11 | C: a `from` naming a number no higher than the next line's | K11. The line being written finishes, then the lines from the number named, `gone` first where it is below the oldest held |
 | K11 | C: a `taken` naming a number no higher than the highest line sent | K11. The lines through its number are freed for the agent, a number below the last `taken` ignored |
 | K7, K11 | V: a newer trace connection of the agent opens | K9, closed once the line being written finishes, within 10 seconds |
@@ -1613,6 +1716,10 @@ connector names a save point with version 4's `restore_named`.
 (section 8.5.4), since the setting is the agent's and not the connection's. A connector
 of version 11 meets it only beside a series run at a root shell, or one asked on another
 connector's connection.
+
+**A fourth exception, a member named twice.** An ask whose line names a member twice in
+any object is `ask_malformed` at every version (#833). Before, an ask of version 8 or
+below was read with one of the two values, and nothing said which.
 
 **The invariants.**
 
@@ -1767,8 +1874,8 @@ operator rules a kind of its own.
 folder, a read of anything in it but the wire file, and any history of loops. Version
 10 opens the list of the laid loops and the removal of one, on its own line.
 
-**Version 10 names the loop**, with the loop seam's version 6
-(`weaver-harness-loop-contract` section 2.5), on the operator's rulings of 2026-12-16
+**Version 10 names the loop**, with the loop seam's version 7
+(`weaver-coordinator-loop-contract` section 2.5), on the operator's rulings of 2026-12-16
 that every source at the gate is declared to a predefined loop
 (`state-management-spec-15` VB-LOOP and VB-ROUTE). An agent lays up to 8 loops by
 name, and each declares its own decode cap. Version 10 changes nothing else, and
@@ -1841,9 +1948,8 @@ name, and each declares its own decode cap. Version 10 changes nothing else, and
   the one asked are each a `fault`. The root program's `LoopLaid` header is exactly
   `{"kind":"loop_laid","sha256","bytes","laid","name","max_decodes"}`, a member past
   these a `fault`, and the service writes its `bytes` as the frame's `length`.
-- **A line naming a member twice is `ask_malformed`** for `install_loop`, `loop`,
-  `loops` and `remove_loop` at version 10, as for section 8.17 to 8.19's asks (section
-  8.2), so `{"name":"evil","name":"triage"}` never reads `triage`.
+- **A line naming a member twice is `ask_malformed`**, as every ask's is at every version
+  (section 8.2), so `{"name":"evil","name":"triage"}` never reads `triage`.
 - **On a connection below version 10, `install_loop` and `loop` are the loop
   `default`'s**, on the planning seat's answer of 2026-12-17: the service writes
   `"name":"default"` and no cap, and the frame it sends carries neither `name` nor
@@ -1873,9 +1979,8 @@ name, and each declares its own decode cap. Version 10 changes nothing else, and
 
 **Not carried:** the pairing, gate-con's own link and the turns it relays, an edit of an
 agent's configuration, and what sections 8.9, 8.11, 8.12, 8.13, 8.14, 8.15, 8.16, 8.17,
-8.18, 8.19 and 8.20 leave unopened. A new verb or a new message arrives only by an
-amendment of
-this contract.
+8.18, 8.19, 8.20, 8.21 and 8.22 leave unopened. A new verb or a new message arrives only
+by an amendment of this contract.
 
 **A fake service can be written from this section alone**, for the connector's tests
 (issue 645, section 7). It listens at a temporary path, admits its test's uid in place
@@ -1909,7 +2014,8 @@ of the connector account's, and can:
 - on a log connection, send scripted lines with their flag, markers, and `log_behind`,
   let the newest log connection replace the older when it opens, and close.
 - speak version 1 alone, refusing a later opening `version_unknown`, or version 2, 3, 4,
-  5, 6, 7, 8, 9, 10, 11 or 12, refusing an opening above the version it is set to. At
+  5, 6, 7, 8, 9, 10, 11, 12 or 13, refusing an opening above the version it is set to, and
+  at 13 also one of 12 where the service it stands for speaks no 12 (section 8.21). At
   version 2 it answers the ten grants, and at version 2 or later an `install_loop` with
   `started` and a configured object, recording the bytes it took. It answers a `loop`
   with a configured frame, `none`, a refusal or a `fault`. It refuses either
@@ -1978,6 +2084,16 @@ of the connector account's, and can:
   late, `ask_malformed` and closes, and where the test asks ends a series before its
   last frame with `fault` and a close. On a connection below version 12 it answers the
   ask `ask_unknown` (section 8.20).
+- at version 13, answer the twenty-four grants. It answers a `replay` with `started`, a
+  `fed` for each frame it takes, recording the ask, each frame's line and its bytes, and
+  a configured `Replaying` or refusal as the final line. Where the test asks it answers
+  after a frame that is not the last, as a root program that refuses early does, or
+  ends the connection there. On a connection below version 13 it answers the ask
+  `ask_unknown` (section 8.21).
+- at version 14, answer the twenty-five grants. It answers a `keep_save_points` with
+  `started` and a configured `SavePointsKept`, `SavePointNotHere` or refusal, recording
+  the ask, and a `save_points` with a configured `keep` and `marks`. On a connection
+  below version 14 it answers the ask `ask_unknown` (section 8.22).
 
 It reaches no agent and no privileged program.
 
@@ -1998,10 +2114,10 @@ fixed root lines under sudo, `weaver-admin gate-request <agent>` and
 config are root's, grouped to gate-con's account, and the weaver-admin account holds
 neither.
 
-**The commands are Weaver Web's.** The root program runs the box commands `gate-con
-request` and `gate-con adopt` of Weaver Web's Spec section 8.2 and makes no key of its
-own (the planning seat's decision of 2026-11-30). Where they stand on the box, and where
-the config and the key go, are the appliance's, named by three keys of the agent's root
+**The commands are gate-con's.** The root program runs `gate-con request` and `gate-con
+adopt` (`weaver-connectors-PRD` section 2) and makes no key of its own (the planning
+seat's decision of 2026-11-30). Where they stand on the box, and where the config and
+the key go, are the appliance's, named by three keys of the agent's root
 (`weaver-admin-Spec` section 9). This contract names no path.
 
 **When the console asks them is the console's.** The planning seat's reading of
@@ -2011,7 +2127,7 @@ is laid with no loop (the operator's ruling of 2026-12-08), so it has no gate-co
 the operator installs its first loop from the console. **That reading is open**, and
 this contract binds the asks alone.
 
-**Admin starts no unit.** Gate-con's units are laid by Weaver Web's install: a `.path`
+**Admin starts no unit.** Gate-con's units are laid by the stack's install: a `.path`
 unit watching the config with `PathExists=` starts gate-con's service when the config
 appears (the planning seat's decision of 2026-11-30, its activation named 2026-12-01, and
 section 9). So the connectors still start under the operator's provisioning and never
@@ -2057,7 +2173,8 @@ under admin.
   - `sha256` is the digest of the bytes, as there.
   - A line that frames nothing is refused `ask_malformed` and closes the connection.
 - **The bytes are the console's answer exactly as sent**: the gate plane's answer, in the
-  grammar `gate-con adopt` reads (Weaver Web's Spec section 8.2), carrying gate-con's
+  grammar `gate-con adopt` reads (`weaver-web-Spec` section 8.2 in
+  `toddwbucy/WeaverWeb`, as `weaver-link-PRD` section 1 names it), carrying gate-con's
   certificate and the authority, and no admin-con certificate (the planning seat's
   decision of 2026-12-01).
   - Neither the service nor the root program judges its members.
@@ -2137,8 +2254,8 @@ territory and its `save-points/` are root's. The root verb `seed` is renamed
 - **The frame** is section 8.9's, with `length` an integer from 1 to 32768 and the
   bytes the prompt's UTF-8 text, carried untouched. A frame of another shape is refused
   `ask_malformed` and closes the connection.
-- **The prompt's bound counts its escaped length** (#743), the form the enter carries
-  it in to the harness, so the enter carrying it fits one coordination envelope of
+- **The prompt's bound counts its escaped length** (#743), the form the enter carries it
+  in to the coordinator loop, so the enter carrying it fits one coordination envelope of
   64 KiB:
   - **The characters.** The text is UTF-8 and holds no control character, the Unicode
     category Cc (U+0000 to U+001F and U+007F to U+009F), but tab (U+0009), line feed
@@ -2156,6 +2273,8 @@ territory and its `save-points/` are root's. The root verb `seed` is renamed
       escaped: the accented letter is its two UTF-8 bytes either way, and the tab
       counts two escaped.
 
+  An agent that elects a tool is told of it by this text alone, so the prompt holds the
+  `tool_text` that `validate` answers (section 3), its escaped length inside the bound.
   A connector checks both before it sends. The service judges neither. The root
   program refuses a control character `PromptRefused` naming `encoding`, and an escaped
   length past 32768 `PromptRefused` naming `frame`.
@@ -2172,7 +2291,7 @@ territory and its `save-points/` are root's. The root verb `seed` is renamed
   the characters, the escaped bound and the enter's size, before it stands anything
   (`weaver-admin-Spec` section 4, steps 1 and 2).
 - **The root program stands one run under the `Seeding` binding** (`weaver-admin-Spec`
-  section 6, `weaver-harness-Spec` section 6.1). The run raises no gate, runs no loop and
+  section 6, `weaver-coordinator-Spec` section 6.1). The run raises no gate, runs no loop and
   makes no generation, so it needs no device and no model resident. It seats nothing
   and enters the new prompt alone, on the operator's answer of 2026-12-02 ("a new
   prompt replaces the old"). The clean leave's save point holds it, and every later load
@@ -2241,8 +2360,11 @@ territory and its `save-points/` are root's. The root verb `seed` is renamed
   `loadable`: `true` where its file stands under its name and digests to its line, as
   the load and `restore` judge it, else the reason it does not. The last line is the one
   the next load restores. The object stays within the root program's 64 KiB (section 3,
-  and section 8.4's `fault` past it), the newest lines kept and `cut` set where older
-  ones are left out.
+  and section 8.4's `fault` past it), the newest lines and the marked ones kept and
+  `cut` set where older ones are left out.
+- **`keep` is how many save points the agent keeps, and a line's `marks` are the owners
+  that marked it**, `[]` where nobody did (section 8.22). An older root program leaves
+  both out.
 
 **`restore_named`**:
 
@@ -2311,10 +2433,12 @@ sections 2 and 4).
   the `file-type` confirmed, the count of files whose digests matched and the artifact,
   no digest among them, so it stays inside the 64 KiB bound whatever the count. At exit
   1 it is a refusal: `NoSuchAgent`, `ConfigInvalid` where the declaration does not parse
-  or lacks a member, or naming `binding-kind` where it is diagnostic, `ModelUnread` naming a file that could not be read as root, or a
-  directory whose containers are ambiguous, and why, `ModelMismatch` naming the check
-  (`file-type` or `base-sha256`), the declared value, the value found and the path,
-  `AgentRunning` or `InvocationInFlight` (`weaver-types-Spec` section 4).
+  or lacks a member, or naming `binding-kind` where it is diagnostic, `ModelUnread`
+  naming a file that could not be read as root, or a directory whose containers are
+  ambiguous, and why, `ModelMismatch` naming the check (`file-type` or `base-sha256`),
+  the declared value, the value found and the path, `ChatFormUntested` naming the kind
+  of model and its chat form, `AgentRunning` or `InvocationInFlight`
+  (`weaver-types-Spec` section 4).
 - **`ModelUnread`'s `reason` is one word of a closed list**, so a console can draw each:
   `off-mount` (the artifact path is relative, holds `.` or `..`, or lies off both models
   roots), `custody` (a directory above the root is not root's or is writable by its
@@ -2337,22 +2461,27 @@ sections 2 and 4).
   `absent` where it carries none, a safetensors artifact's distinct `dtype`s sorted and
   comma-joined, or `absent` where its headers name no tensor, and at a digest of the wrong shape, `declared` and `found` are the count
   of digests and the count of files, in decimal.
+- **`ChatFormUntested`** says that the file is the one declared and that this agent was
+  not tested with its chat form, the way in which the model's conversations are written.
+  `{"kind":"chat_form_untested","architecture":"granite","form":"<64 hex>"}`: the kind
+  as the file spells it, and the SHA-256 of the form, or `absent` or `conflict` in its
+  place. `load` answers the same refusal. No setting admits such a model: a form is
+  added to the agent's own list after it was compared.
 - **Its length is one full read of the base.** A 30B model at 16 bits is about 58.6 GB,
   read whole for its SHA-256. The service bounds no run's length (section 8.7), so a
   connector's own bound on this ask allows that read.
 - **The console asks it at the pairing's confirm**, once the model's pull has landed
   beneath the agent's models root (its root's `models-root`, by default the model mount
   `/mnt/weaver/models`, which a configured root replaces) and the agent's declaration
-  names it, and before the agent's
-  first load, and **changes nothing along any path the check resolves from the end of
-  its pull until that load**: no file, no directory entry and no link on the way, every
-  shard of a split and every link's target included, by writing, renaming, linking or
-  removing, since the check confirms the artifact only as its reads found it. **The
-  pairing goes on only on `ModelChecked` at exit 0.** Every other answer, a
-  `ModelMismatch`, a `ModelUnread`, any other refusal or a `fault`, leaves the model
-  unconfirmed and refuses the pairing, and the console may ask again once the cause is
-  fixed. The pairing itself and the order of its steps stay the console's and are not
-  carried (section 8.10).
+  names it, and before the agent's first load, and **changes nothing along any path the
+  check resolves from the end of its pull until that load**: no file, no directory entry
+  and no link on the way, every shard of a split and every link's target included, by
+  writing, renaming, linking or removing, since the check confirms the artifact only as
+  its reads found it. **The pairing goes on only on `ModelChecked` at exit 0.** Every
+  other answer, a `ModelMismatch`, a `ModelUnread`, a `ChatFormUntested`, any other
+  refusal or a `fault`, leaves the model unconfirmed and refuses the pairing, and the
+  console may ask again once the cause is fixed. The pairing itself and the order of its
+  steps stay the console's and are not carried (section 8.10).
 
 **The limit the ruling keeps.** The root program reads the base as root, so a check
 passed here does not prove that the agent's own account can read the file. That is the
@@ -2419,7 +2548,7 @@ alias of `install_state`, and its removal moves to a later version, not yet name
   bytes escaped. A seed always carries one, since a seed replaces all of state.
 - **The entries** are at most 32, each an object of exactly `key` then `value`: `key` a
   string of 1 to 255 bytes, no key named twice, and `value` a JSON value under the loop's
-  write grammar (`weaver-harness-loop-contract` section 2.2: objects, arrays, strings,
+  write grammar (`weaver-coordinator-loop-contract` section 2.2: objects, arrays, strings,
   integers, `true`, `false` and `null`, `null` only inside an object or an array, no
   fraction or exponent, nesting at most 64 deep), at most 61440 bytes in its compact
   spelling. An entry with no `value`, or `null` as its value, is refused: a key with no
@@ -2440,7 +2569,7 @@ alias of `install_state`, and its removal moves to a later version, not yet name
 - **The root program stands one run under the `Seeding` binding**, as for
   `install_prompt`, and in it writes each entry as a `state.write` event after the
   prompt, reading each back before the next (`weaver-admin-Spec` section 4,
-  `weaver-harness-Spec` section 6.1). The clean leave's save point holds the prompt and
+  `weaver-coordinator-Spec` section 6.1). The clean leave's save point holds the prompt and
   every entry. **A seed replaces all of state**: the run restores no save point, so the
   next load holds this seed's prompt and entries alone, and whatever a loop wrote since
   the last seed is gone from the next load, though it stays in the trace. A loop's `read`
@@ -2616,12 +2745,15 @@ answers `PromptSeeded` and `StateSeeded` keep their names at versions 8 to 12.
   (`weaver-types-Spec` section 2.1). The root program links no engine, so a query is
   proved only by the state member at its open (`weaver-state-Spec` section 3). It reads
   one thing more of a query, its text: a named query that reads a table some named
-  append names, in a `FROM` list or after a `JOIN`, and whose select lists hold no
-  `origin`, `*` or `t.*`, refuses `SchemaRefused` naming `grammar` with `field`
-  `query.<n>`, the query's place (`state-management-spec-15` VB-APPEND,
-  `weaver-admin-Spec` section 4). The reading leans to refusal, and the member's proof
-  at open stays the final judge: a query the reading admits and the proof refuses lays,
-  then refuses the first load, and the admin Spec names the forms only the proof
+  append, some prepared write or some `[[rule]]` names, in a `FROM` list or after a
+  `JOIN`, and whose
+  select lists hold no `origin`, `*` or `t.*`, refuses `SchemaRefused` naming `grammar`
+  with `field` `query.<n>`, the query's place (`state-management-spec-15` VB-APPEND,
+  `weaver-admin-Spec` section 4). **A named query that
+  reads a table whose `access` is `hidden` refuses the same way** (`weaver-types-Spec`
+  section 2.1). The reading leans to refusal, and the member's proof at open stays the
+  final judge: a query the reading admits and the proof refuses lays, then refuses the
+  first load, and the admin Spec names the forms only the proof
   catches. A laid
   file whose query does not prove refuses the first serving `load` or `install_state`
   that stands the member, the member answering `restored` with
@@ -2645,11 +2777,11 @@ answers `PromptSeeded` and `StateSeeded` keep their names at versions 8 to 12.
   naming `state-schema` where its binding stands no declared table, `SchemaRefused`
   naming `frame`, `digest` or `encoding` for the input, the member the schema grammar
   names for bytes it refuses, `query.<n>` beside `grammar` for a query that hides the
-  `origin` of a table taking appends, `routes` where the frame asks for `routes` and
-  the schema declares none, or `laid` where another schema is laid or named,
-  `BoundaryUnverified` where a laid file does not judge or the declaration changed
-  under the lay (above, which the same lay asked again completes), `AgentRunning` or
-  `InvocationInFlight`.
+  `origin` of a table taking appends or rules, `routes` where the frame asks for
+  `routes` and the schema declares none, or `laid` where another schema is laid or
+  named, `BoundaryUnverified` where a laid file does not judge or the declaration
+  changed under the lay (above, which the same lay asked again completes),
+  `AgentRunning` or `InvocationInFlight`.
 
 **`install_state`**, then the bytes:
 
@@ -2713,7 +2845,7 @@ answers `PromptSeeded` and `StateSeeded` keep their names at versions 8 to 12.
   answers from `event` and `field` by the write's key, so a `read` of the table's name,
   or of a part's key, answers that entry's value as written, its rows whole, and a loop
   finds one row by the
-  named query ask (`weaver-harness-loop-contract` section 2.2, row 10). So under the one
+  named query ask (`weaver-coordinator-loop-contract` section 2.2, row 10). So under the one
   entries table of template 1, a table `entries` keyed by `key` with a required `json`
   column `value`, an existing agent recreated under it has its entries installed as
   keyed entries, keys that name no table, which `read` finds, and section 8.14's frame
@@ -2736,37 +2868,42 @@ answers `PromptSeeded` and `StateSeeded` keep their names at versions 8 to 12.
   A connector checks the rows before it sends, and the service judges none of them. The
   root program judges them against the laid schema before any lock and refuses an entry
   out of these rules `PromptRefused` naming `entries`, whichever word runs it, so a
-  `seed_state` meets the same rule. An entry whose key names no table lands as section
+  `seed_state` meets the same rule. **An entry whose key names a table some `[[rule]]`
+  of the laid schema names, or a part of one, is out of these rules**, an empty array
+  included, since only the rules write a rule's table (`state-management-spec-16`
+  TF-ROW). An entry whose key names no table lands as section
   8.14 states.
 - **The rows are then checked, before any lock**, on the planning seat's answer of
   2026-12-17 (`weaver-admin-Spec` section 4). A row of a table some named append names
   holds `origin` `operator`, which the producer writes and admin never writes in, and
   one holding an `origin` empty or of any other value refuses. Then the nine tables'
   rows the install carries pass the checks of `state-management-spec-15` sections 1
-  (VB-ROUTE), 2, 3, 4 and 7 and the `tools` digests, each table's rows across its parts
-  in order. Either refuses `TablesRefused`, flat, naming `check`, the table, the row's
-  place among that table's rows counted from 0 across its parts, where the check is of
-  a row, the check and, for a check of one column, the column:
+  (VB-ROUTE), 2, 3, 4 and 7 and the `tools` digests, and the rows of `queries` pass
+  VB-QUERIES's, each table's rows across its parts in order. Either refuses
+  `TablesRefused`, flat, naming `check`, the table, the row's place among that table's
+  rows counted from 0 across its parts, where the check is of a row, the check and, for
+  a check of one column, the column:
 
   ```json
   {"kind":"tables_refused","cause":"check","table":"routes","row":2,"check":"spelling","column":"caller_kind"}
   ```
 
   The checks are `spelling`, `duplicate_key`, `approval`, `route_own_principal`,
-  `route_loop_not_laid`, `routes_empty`, `group_routes`, `scheme_digests`,
-  `noun_kinds`, `name_kind`, `pair_word`, `saves_without_state_append`, `action_fits`,
+  `route_loop_not_laid`, `routes_empty`, `group_routes`, `scheme_digests`, `noun_kinds`,
+  `name_kind`, `pair_word`, `saves_without_state_append`, `action_fits`,
   `action_resolves`, `script_side_effects`, `internal_reach`, `file_receiver`,
   `save_key_is_table`, `chains_to`, `cycle`, `conditions`, `condition_names_no_row`,
   `supervisory_append`, `gate_input_unsupervised`, `tool_reach`,
-  `tool_translates_internal`, `tool_digest`, `setting_name`, `setting_value` and
-  `origin`, the floor's (`weaver-types-Spec` section 2.1). `spelling`, `approval` and
-  `pair_word` name their column, and `origin` names `origin`. An install that carries
-  none of the nine is not checked by them. **These checks run at every connection
-  version**, on the planning seat's answer of 2026-12-17: any connection whose
-  `install_state` or `seed_state` carries rows of the nine or of an append-named table
-  can be answered `tables_refused`, a connection of version 8 or below included.
-  Gating them on a version would let a lower connection lay rows unchecked, a route
-  naming the agent's own principal among them.
+  `tool_translates_internal`, `tool_digest`, `setting_name`, `setting_value`,
+  `query_name_taken`, `queries_bound` and `origin`, the floor's (`weaver-types-Spec`
+  section 2.1). `spelling`, `approval` and `pair_word` name their column, and `origin`
+  names `origin`. All but `origin` run only where an install carries one of the nine or
+  `queries`. **These checks run at every connection version**, on the planning seat's
+  answer of 2026-12-17: any connection whose `install_state` or `seed_state` carries
+  rows of the nine, of `queries` or of an append-named table can be answered
+  `tables_refused`, a connection of version 8 or below included. Gating them on a
+  version would let a lower connection lay rows unchecked, a route naming the agent's
+  own principal among them.
 - **The rows cross the trace**: the `Seeding` run writes the entry as the turnless
   `state.write` it writes for any entry, and the member lands its rows in that table in
   the same transaction (`weaver-admin-Spec` section 4).
@@ -2856,8 +2993,8 @@ input.
 
 **The root program takes no lock**, as `read-loop` takes none, and changes no state of
 section 4.1's table. It dials the agent's coordination socket with the answer, a
-seventh exchange of `weaver-admin-harness-contract` section 3, and waits at most 10
-seconds for the harness's reply.
+seventh exchange of `weaver-admin-coordinator-contract` section 3, and waits at most 10
+seconds for the coordinator loop's reply.
 
 - **`ran` carries the root program's object.** At exit 0 it is `TurnReleased` or
   `TurnRefused`, naming `run` and `turn`.
@@ -2866,23 +3003,24 @@ seconds for the harness's reply.
     identity. Its hold ended already, by either line, by `hold_ms`, by an unload, by the
     operator's stop or by a fault that closed the turn; it was never held; or its run is
     not the one standing. The root program reads no state, so it answers `NotHeld` to
-    every `OutOfOrder` the harness gives it, as while a leave is pending (section 4.1).
+    every `OutOfOrder` the coordinator loop gives it, as while a leave is pending
+    (section 4.1).
   - `Unanswered`, where no worker accepts the dial or replies within the 10 seconds:
     no run standing, or a worker still starting, gone or wedged (section 4.1).
   - `HoldAnswerRefused`, naming what in the standard input failed, for a line the
     service would not have written. Only a root shell meets it.
   - Any refusal a root line answers before it reaches the agent (a name, an agent).
 
-**The held turn's state table.** The harness holds it, one hold at a time, since the
-agent runs one turn at a time.
+**The held turn's state table.** The coordinator loop holds it, one hold at a time,
+since the agent runs one turn at a time.
 
 | State | Entered when | Event | Next state, and what the trace records |
 | --- | --- | --- | --- |
 | Held | A loop's `tripwire` or `hold` ask holds the turn | A `release` naming its run and turn | Released: `turn.path` `released`, naming the answer's line and the uid sudo reports |
 | Held | | A `refuse` naming its run and turn | Refused: `turn.path` `refused`, naming the answer's line and the uid sudo reports |
-| Held | | `hold_ms` passes on the harness's monotonic clock | Refused: `turn.path` `refused`, naming `hold_ms`; an answer honoured later is `NotHeld` |
-| Held | | A leave the harness receives, graceful or forced | Refused: `turn.path` `refused`, naming the unload, before the leave goes on |
-| Held | | The operator's stop (`weaver-admin-harness-contract` section 3, stop the turn) | Refused: `turn.path` `refused`, naming the stop, written before the turn's close |
+| Held | | `hold_ms` passes on the coordinator loop's monotonic clock | Refused: `turn.path` `refused`, naming `hold_ms`; an answer honoured later is `NotHeld` |
+| Held | | A leave the coordinator loop receives, graceful or forced | Refused: `turn.path` `refused`, naming the unload, before the leave goes on |
+| Held | | The operator's stop (`weaver-admin-coordinator-contract` section 3, stop the turn) | Refused: `turn.path` `refused`, naming the stop, written before the turn's close |
 | Held | | A fault that closes the turn in flight (`weaver-admin-Spec` section 3, S3) | Refused: `turn.path` `refused`, naming the fault, written before the turn's close |
 | Held | | The worker dies, or an escalation ends a worker that does not answer, before any leave reaches it | None: the turn ends with the run, and no record of the hold's end is written |
 | Released | A release | Any answer | `NotHeld`. The held ask returns to the loop, and the turn goes on |
@@ -2890,34 +3028,34 @@ agent runs one turn at a time.
 
 **The invariants:**
 
-- **One end per hold, the deadline first.** The harness measures `hold_ms` from the
-  hold on its monotonic clock, as it measures every deadline
+- **One end per hold, the deadline first.** The coordinator loop measures `hold_ms` from
+  the hold on its monotonic clock, as it measures every deadline
   (`state-management-spec-09` CLOCK). The first of a release, a refusal, a leave the
-  harness receives, the operator's stop, a fault that closes the turn and the deadline
-  ends the hold. The harness checks the deadline when
-  it honours an answer, as it writes the answer's record, and whenever it runs past the
-  deadline it ends the hold as `hold_ms`'s at once, before it reads anything else. So
-  an answer honoured after the deadline is `NotHeld`, and a leave read after it goes on
-  with no hold to refuse. A worker wedged past the deadline ends the hold so when it
-  runs again, or the hold ends with its run.
+  coordinator loop receives, the operator's stop, a fault that closes the turn and the
+  deadline ends the hold. The coordinator loop checks the deadline when it honours an
+  answer, as it writes the answer's record, and whenever it runs past the deadline it
+  ends the hold as `hold_ms`'s at once, before it reads anything else. So an answer
+  honoured after the deadline is `NotHeld`, and a leave read after it goes on with no
+  hold to refuse. A worker wedged past the deadline ends the hold so when it runs again,
+  or the hold ends with its run.
 - **A hold never releases itself.** Only a `release` naming its run and turn releases
   it.
 - **The trace records the hold's end first**, before the turn goes on or the gate
   answers the dialer. The `turn.path` `held` record (`weaver-trace-Spec` section 3)
   names the run, the turn, the risky words, the English and its STE, and the time
-  `hold_ms` ends, twice: `deadline_ns` on the harness's monotonic clock, which the
-  harness keeps, and `deadline_wall_ms`, which a caller shows. So Weaver Web can show
-  the hold from the trace. The trace is the worker's alone to author.
+  `hold_ms` ends, twice: `deadline_ns` on the coordinator loop's monotonic clock, which
+  the coordinator loop keeps, and `deadline_wall_ms`, which a caller shows. So Weaver
+  Web can show the hold from the trace. The trace is the worker's alone to author.
 - **A caller clears a hold** on the trace's `turn.path` `released` or `refused` for it,
   whatever the `refused` names (a person, `hold_ms`, an unload, a stop or a fault), on a
   `NotHeld` answer naming it, on the trace's first record of a later run, or on a `show`
   asked after it read the `held` record that answers `Unloaded`. A worker that dies, or
   one an escalation ends, writes no record of the hold's end, so the last two are how a
   caller learns that its run ended. After `Unanswered` the caller may ask again. The
-  time a caller shows is the `held` record's `deadline_wall_ms`, on the harness's wall
-  clock and approximate: a caller may show the hold as lapsed past it, and keeps the
-  buttons and asks again on `busy` until the hold is cleared, since an answer then finds
-  the hold or `NotHeld`.
+  time a caller shows is the `held` record's `deadline_wall_ms`, on the coordinator
+  loop's wall clock and approximate: a caller may show the hold as lapsed past it, and
+  keeps the buttons and asks again on `busy` until the hold is cleared, since an answer
+  then finds the hold or `NotHeld`.
 - **The gate's next line waits** while a turn is held, the agent running one turn at a
   time (`state-management-spec-15` VB-LOOP).
 - **Every answer is on record twice beside the trace.** The root program appends one
@@ -2961,7 +3099,10 @@ operator's rule grants it, and an observer's does not.
   10 seconds of the ask line. Each entry is a table's rows or a part of them, by section
   8.16's rules for a table's rows and parts. Each table of `state-management-spec-15`
   section 8 the laid schema declares stands in it, an empty array for a table with no
-  row, and an entry keyed by anything else refuses.
+  row, and an entry keyed by anything else refuses. **Where the schema declares
+  `queries`, that table's entry stands in it too**, on the operator's approval of
+  2026-12-28 (`state-management-spec-15` VB-QUERIES), and is cleared, laid and kept as
+  the nine are. A schema without the table takes the frame it always took.
 - **It is a verb ask of section 8.4 by the verb `install-tables`, in everything**, as
   `install_state` is: its grant read in the request, machine A's one run at a time,
   `started`, then `ran` or `fault`, listed in `standing` and kept as `ended`.
@@ -2977,10 +3118,10 @@ operator's rule grants it, and an observer's does not.
    naming `frame`, `digest` or `encoding`; reads the declaration and the laid schema,
    refusing `ConfigInvalid` naming `state-schema` where the schema does not declare
    `routes`; judges the entries and their rows against the schema, refusing
-   `TablesRefused` naming `entries`, and `table` where the entry is one of the nine's,
-   missing or out of the rules, absent where its key names none of them (the planning
-   seat's answer of 2026-12-17); and runs the checks of `state-management-spec-15`
-   sections 1 (VB-ROUTE), 2, 3, 4 and 7 on the rows and digests every `tools` row,
+   `TablesRefused` naming `entries`, and `table` where the entry is one of the nine's or
+   `queries`, missing or out of the rules, absent where its key names none of them (the
+   planning seat's answer of 2026-12-17); and runs the checks of
+   `state-management-spec-15` sections 1 (VB-ROUTE), 2, 3, 4 and 7 on the rows and digests every `tools` row,
    refusing `TablesRefused` naming the table and the row. Nothing is written.
 2. **It takes the invocation lock and the run lock**, refusing `InvocationInFlight` and
    `AgentRunning` wherever `install-state` refuses them. **Under the run lock it judges
@@ -2995,7 +3136,10 @@ operator's rule grants it, and an observer's does not.
    as a `load` from S0d does, the save points published before it standing.
 4. **It refuses `NoSavePoint` where no save point stands**, since the first laying of
    the tables is Install state's.
-5. **It stands one `Seeding` run in the tables form below.** The run restores the save
+5. **It stands one `Seeding` run in the tables form below.** Where the frame lays
+   `queries` and a row's text does not prove, the run refuses `ConfigInvalid` naming
+   `queries.<name>` and nothing is published: admin holds no engine, so step 1 judges
+   that table's columns and never its SQL. The run restores the save
    point the next load would seat. The member then clears the nine tables and lands
    the frame's rows, keeping every other row, entry and event, and the prompt (below).
 6. **It publishes the run's save point**, which the next load seats. Its manifest line
@@ -3011,7 +3155,7 @@ operator's rule grants it, and an observer's does not.
 the save points step 3 published from S0d standing, and one at step 3 leaves what that
 step names. A row the member refuses at step 5 refuses the run's load before any save
 point is taken, so it publishes nothing more. A refusal at the run's leave is the
-`Seeding` binding's (`weaver-admin-harness-contract` section 2): admin publishes nothing
+`Seeding` binding's (`weaver-admin-coordinator-contract` section 2): admin publishes nothing
 at the verb, but a save point the run took stays in the member's room, and the next
 recovery publishes it, so the next load may seat the new tables. Weaver Web reads
 `ran`'s `stderr` for it as for a series (section 8.20), and shows what it says. Where
@@ -3025,7 +3169,7 @@ holds the nine tables' rows already, and a landing whose key the table already h
 rolls back (`weaver-state-Spec` section 4). So the tables-form run authors, after the
 restore and before its first `state.write`, one turnless `state.clear` record naming
 the nine tables. Only a tables-form `Seeding` run authors it. The tee carries it to
-the member as it carries a turnless `state.write` (`weaver-harness-state-contract`
+the member as it carries a turnless `state.write` (`weaver-coordinator-state-contract`
 section 2), whole whatever the election, as the tee's floor carries a turnless
 `state.write` (`weaver-trace-Spec` section 11). The member deletes every row of the
 nine tables, in one transaction with the record's own event row, and then lands each
@@ -3034,12 +3178,13 @@ records the clear, and then every row laid.
 
 **The run confirms each landing as this run's own.** The restored state already holds
 the `state.write` events of the earlier laying, keyed by the same table names, often
-with the same value. So the harness's read-back of a tables-form write accepts only
-this run's own event, by its run and sequence, never a value alone, and a landing the
-member rolled back refuses the run's load. The harness answers `Ready` only after the
-last write is so confirmed, so no save point is ever taken of the state between the
-clear and the last landing. How the read-back names the event is the code act's, in
-`weaver-harness-Spec` section 6.1 and `weaver-harness-state-contract` section 2.
+with the same value. So the coordinator loop's read-back of a tables-form write accepts
+only this run's own event, by its run and sequence, never a value alone, and a landing
+the member rolled back refuses the run's load. The coordinator loop answers `Ready` only
+after the last write is so confirmed, so no save point is ever taken of the state
+between the clear and the last landing. How the read-back names the event is the code
+act's, in `weaver-coordinator-Spec` section 6.1 and `weaver-coordinator-state-contract`
+section 2.
 
 **The run reads and checks no restored row of the nine tables.** The clear replaces
 them, and step 1 checked the rows that replace them, so a restored save point whose
@@ -3050,7 +3195,7 @@ new rows as every load does (`state-management-spec-15` section 8).
 **The tables form of the `Seeding` enter is new, and the code act writes it**, with its
 state table, before any code. The `Seeding` enter `install-state` sends restores no
 save point and carries a prompt, and its `Left` carries the prompt's sha256
-(`weaver-admin-harness-contract` sections 2 and 3). The tables form names the save
+(`weaver-admin-coordinator-contract` sections 2 and 3). The tables form names the save
 point to restore as a serving enter names its lineage. It carries the frame's tables as
 an install's entries memfd carries them, and carries no prompt, so the restored prompt
 stays. Its `Left`'s `prompt` is the restored prompt's, which the run reads by its
@@ -3069,10 +3214,11 @@ and its writes, and keeps what the install keeps (`weaver-state-Spec` section 3)
 
 - any refusal a root line answers before it reaches the agent (a name, an agent);
 - `ConfigInvalid` naming `state-schema`, where the laid schema does not declare
-  `routes`;
+  `routes`, or naming `queries.<name>`, where that row's text does not prove. A `load`
+  of a state that holds such a row refuses with the same words;
 - `TablesRefused` naming `frame`, `digest` or `encoding` for the input, `entries` for
-  an entry out of the rules above, with `table` where it is one of the nine's, or the
-  table and the row a check refuses;
+  an entry out of the rules above, with `table` where it is one of the nine's or
+  `queries`, or the table and the row a check refuses;
 - `NoSavePoint`, where no save point stands to restore;
 - `SavePointNotTaken` naming `published`, where step 3's publish from S0d fails, or
   at step 6 where the run leaves no save point or its line is not on the manifest
@@ -3091,22 +3237,25 @@ lays on the trace, as Install state's does.
 
 **Not opened by section 8.18:** an install of one table alone, a change of a row while
 the
-agent runs, and an install of any table but the nine.
+agent runs, and an install of any table but the nine and `queries`.
 
 ### 8.19 A channel's conversation, set (version 9)
 
 **Version 9 adds a third control ask, `set_conversation`**, on the operator's rulings of
 2026-12-16 at 18:42 and 18:43 UTC: only the operator sets a channel's current
-conversation, from Weaver Web, one conversation at a time per channel, no loop names it
-and the dialer's line carries no key. A turn's conversation is its channel's current one
-when the turn starts. A channel is a route, named by its `position`
-(`state-management-spec-15` VB-ROUTE), so a source's turns share the channel's
-conversation until the operator changes it. It is version 9's for section 8.18's
-reason: version 9 was not yet built when it was ruled, and the code plan of 2026-12-16
-builds this ask in the same act. On a connection below version 9, `set_conversation` is
-`ask_unknown`. The ask goes through one fixed root line under sudo, with no
-caller-chosen argument, `weaver-admin set-conversation <agent>` (`weaver-admin-Spec`
-sections 2 and 4). An operator's rule grants it, and an observer's does not.
+conversation, from Weaver Web, one conversation at a time per channel, and no loop names
+it. **A request's line may name its own conversation, and that name wins for its turn**
+(`weaver-gate-world-contract` section 2), on the operator's approval of 2026-12-29. The
+rest of this section is about a line that names none. A turn's conversation is its
+channel's current one when the turn starts. A channel is a route, named by its
+`position` (`state-management-spec-15` VB-ROUTE), so a source's turns share the
+channel's conversation until the operator changes it. It is version 9's for section
+8.18's reason: version 9 was not yet built when it was ruled, and the code plan of
+2026-12-16 builds this ask in the same act. On a connection below version 9,
+`set_conversation` is `ask_unknown`. The ask goes through one fixed root line under
+sudo, with no caller-chosen argument, `weaver-admin set-conversation <agent>`
+(`weaver-admin-Spec` sections 2 and 4). An operator's rule grants it, and an observer's
+does not.
 
 **`set_conversation`**:
 
@@ -3128,7 +3277,7 @@ sections 2 and 4). An operator's rule grants it, and an observer's does not.
 **The root program keeps the setting, then tells a serving worker.** It takes the
 invocation lock, writes the channel's line to the agent's `conversations`, and where a
 run serves (S2 or S3 of section 4.1) dials the coordination socket with the eighth
-exchange of `weaver-admin-harness-contract` section 3, waiting at most 10 seconds.
+exchange of `weaver-admin-coordinator-contract` section 3, waiting at most 10 seconds.
 
 - **`ran` carries the root program's object.** At exit 0 it is `ConversationKept`,
   naming `channel`, `conversation` and `at`: `next_turn` where the serving worker took
@@ -3145,7 +3294,7 @@ exchange of `weaver-admin-harness-contract` section 3, waiting at most 10 second
 | --- | --- | --- |
 | An invocation holds the lock (S1, S4 to S7, S8a, S10, S11) | refuses `InvocationInFlight`, keeping nothing | none |
 | An install's `Seeding` run not concluded: its admin ended, and its run still holds the run lock or its save point waits in the room | refuses `InvocationInFlight`, keeping nothing | none |
-| Serving (S2 or S3), the worker takes the change | keeps the setting, then the harness records `conversation.set` and answers | `next_turn` |
+| Serving (S2 or S3), the worker takes the change | keeps the setting, then the coordinator loop records `conversation.set` and answers | `next_turn` |
 | Serving (S2 or S3), a leave pending, or no answer in 10 seconds | keeps the setting | `next_load` |
 | Down, or any other state with the lock free | keeps the setting | `next_load` |
 | A listener at the coordination socket that is not the agent's worker | keeps the setting, said on standard error | `next_load` |
@@ -3198,6 +3347,12 @@ records and the answers above.
 
 ### 8.20 The install in a series (version 12)
 
+**Version 12 is written here ahead of its code.** The service speaks versions 1 to 11,
+13 and 14, and refuses a version 12 opening `version_unknown`, and `install-state` reads
+the one-frame
+forms alone. Every other section's word on version 12 or on `install_series` is ahead of
+the code with this one.
+
 **Version 12 adds one control ask, `install_series`**, on the operator's approval of
 2026-12-24 that the state install is widened so a whole library's documents table fits.
 An install of state crosses as a series of frames, and the root program lands them in
@@ -3222,7 +3377,7 @@ states what the sender needs of it and cites the owner.
 - **A frame's bytes arrive within 10 seconds of its line, and the root program reads
   its input whole within 30 seconds** (section 8.7). Both are sized for 262144 bytes.
 - **An entry's bound cannot grow.** A written value is at most 61440 bytes so that it
-  crosses the state tee's socket whole (`weaver-harness-loop-contract` section 2.2).
+  crosses the state tee's socket whole (`weaver-coordinator-loop-contract` section 2.2).
   So 40 MB is at least 652 entries in either shape, and the frame's 32 entries and
   `StateSeeded`'s list of every entry, held to the 64 KiB of a verb's answer (section
   8.4), must give way in either shape.
@@ -3259,20 +3414,20 @@ between entries:
   part N stands only where part N - 1 stands earlier in the series, in the same frame
   or an earlier one. A split table's first part states its count as section 8.16 has
   it, at most 8192, since no series holds more entries.
-- **The nine tables stand in frame 1.** An entry whose key names one of the tables of
-  `state-management-spec-15` section 8, or a part of one, stands in the first frame
-  and never a later one. So those tables are still laid by one frame of at most
-  262144 bytes, which is what keeps a serving load's read of them inside its bound
-  (`weaver-state-Spec` section 4, the `tables` ask). Every other table may stand in
-  any frame.
+- **The nine tables stand in frame 1, and `queries` with them.** An entry whose key
+  names one of the tables of `state-management-spec-15` section 8, or a part of one,
+  stands in the first frame and never a later one. So those tables are still laid by one
+  frame of at most 262144 bytes, which is what keeps a serving load's read of them
+  inside its bound (`weaver-state-Spec` section 4, the `tables` ask). Every other table
+  may stand in any frame.
 
 **A sender packs in order, and the nine tables come first.** Frame 1 holds the prompt,
 then every entry of the nine tables the install carries, `vocabulary`, `gate_input`,
 `state_output`, `model_output`, `supervisory`, `risky_words`, `tools`, `settings` and
-`routes`, each with its parts, and then the other entries. The sender puts entries into
-a frame until the next would take it past 32 entries or 262144 bytes, opens the next
-frame there, and goes on. Where the prompt and the nine do not fit frame 1, the install
-cannot be sent. It refuses, before it sends anything, a row or a table the bounds
+`routes`, then `queries` where the schema declares it, each with its parts, and then the
+other entries. The sender puts entries into a frame until the next would take it past 32
+entries or 262144 bytes, opens the next frame there, and goes on. Where the prompt, the
+nine and `queries` do not fit frame 1, the install cannot be sent. It refuses, before it sends anything, a row or a table the bounds
 below cannot hold, and never truncates a row or leaves rows out.
 
 **Every refresh of a library replaces all of the agent's state**, until an install of
@@ -3288,7 +3443,7 @@ sends, names it on the ask, and reads the same value back in the answer.
 - **The bytes digested are the entries' canonical form**: `[`, then each entry of the
   series in order as `{"key":K,"value":V}`, a `,` between two entries, then `]`. An
   install of no entries digests the two bytes `[]`.
-- **`K` and `V` are spelled compactly** (`weaver-harness-loop-contract` section 2.2,
+- **`K` and `V` are spelled compactly** (`weaver-coordinator-loop-contract` section 2.2,
   the spelling of a written value): no white space outside strings, an object's
   members in the order the entry holds them, an integer in decimal with no leading
   zero and a `-` where it is negative, and every string inside `"` with only `"`, `\`
@@ -3620,10 +3775,10 @@ as it meets any line, and a `Seeding` run has no turn for `hold` to stop:
 - **Under `hold`, the room was judged at the ask and at the intake** (above), so the
   service reads every line of the run whether or not the catcher takes one, and the
   install finishes. A `hold` sent inside the run stops none of its writes, and the
-  harness takes it on a reader of its own while the entries are written. An empty buffer
-  at the default ceiling of 64 MiB has room for any install of at most 56623104 bytes,
-  54 MiB. A larger one may need more, up to 77594624 bytes, and where the room is short
-  it is refused `buffer_short` before it starts.
+  coordinator loop takes it on a reader of its own while the entries are written. An
+  empty buffer at the default ceiling of 64 MiB has room for any install of at most
+  56623104 bytes, 54 MiB. A larger one may need more, up to 77594624 bytes, and where
+  the room is short it is refused `buffer_short` before it starts.
 - **What can still end in the new state and a short record, after a refusal or a
   close**, is a run that took its save point and then lost lines, by a stop or a starved
   machine, and an install in one frame, whose room nothing judges. `weaver-admin-Spec`
@@ -3683,13 +3838,512 @@ its intake by a `ran` carrying `DescriptorsUnusable`, a `trace_full` that change
 `on_full` refused `busy` between a series' intake and its run's `end`, a series whose
 second frame's line names `n` 3, refused `ask_malformed` and closed, and an
 `install_series` on a version 11 connection refused `ask_unknown`. The opening refused
-`version_unknown` moves from version 12 to version 13.
+`version_unknown` stays at version 12 until that act, and then moves to version 15.
 
 **Not opened by version 12:** an install past 67108864 bytes; a series resumed where
 it was cut; an install of one table alone that keeps the rest of state, a library's
 documents table among them, `install_tables` carrying the nine alone (section 8.18);
 a series for `install_tables`; the entries' digest in `save_points`; a read-back of
 the entries; and an install of a running agent.
+
+### 8.21 A replay, and playing on (version 13)
+
+**Version 13 adds one control ask, `replay`**, on the operator's rulings of 2026-10-04
+(WeaverAgent issue 84) and 2026-12-30: a finished run, or its first turns, is generated
+again by the agent that made it, each token compared with the recorded one, and the
+result is a second trace. The first trace is never changed: nothing on the agent's
+machine holds it. The ask runs one new root line, `weaver-admin replay <agent>`, the
+grants' twenty-fourth. **The sending half is built from this section alone**, and the
+stream's lines from `weaver-analysis-state-contract` section 2.
+
+**A service may speak version 13 before it speaks version 12.** It then refuses a
+version 12 opening `version_unknown`, naming the versions it speaks, and answers
+`install_series` on a version 13 connection `ask_unknown`. A sender reads the versions
+named, as section 8.2 has it, and never takes a version to hold every lower one's asks.
+
+**Words.** The **source** is the run that is replayed. The **cut** is the last turn that
+is fed. The **stream** is what `weaver-analysis preload <trace>... - --diagnostic
+--through <run>:<turn> --as <session>` writes: an opener, the source's elected events up
+to the cut, and the seal, one JSON object on each line. A **frame** is section 8.20's: a
+piece of the stream's bytes, cut anywhere, that crosses the socket at once.
+
+**The ask's line:**
+
+```json
+{"replay":{"source":{"session":"s-a1","run":"2026-12-30T04:19:02.113Z-a1-0123456789abcdef","through":1},"session":"s-a1.replay-1","go_on":null,"elect":{"readout":false,"surprisal":false,"field":null},"frames":1,"bytes":334,"sha256":"200ce8d2c204f1b15856a0be04490573de0af46a18b244d67733338c8d04badc","principal":{"kind":"person","person_id":"pe-0123456789abcdef"}}}
+```
+
+| Member | What it may hold | What it is used for |
+| --- | --- | --- |
+| `source.session` | a string of 1 to 512 bytes as JSON spells it, with no control character | written on the trace, as the name of the source's session |
+| `source.run` | a string of 1 to 128 printable ASCII bytes that does not end in `-play-on` (section 8.21.1) | compared with the stream's runs, and written on the trace |
+| `source.through` | an integer from 1 to 9007199254740991, the cut's number, the `N` of `t-N` | compared with the stream's last turn, and written on the trace |
+| `session` | as `source.session`, and another name than it | the name that the stream stands under, compared with the opener's, and the second trace's own session |
+| `go_on` | `null`, or the object of section 8.21.1 | `null` is the replay alone. The object is playing on |
+| `elect.readout` | `true` or `false` | whether the model's inner values are written on the second trace (`weaver-diagnostic-Spec` section 3) |
+| `elect.surprisal` | `true` or `false` | whether each token's surprisal is written there |
+| `elect.field` | `null`, or the depth, in the range that `weaver-types-Spec` section 2 gives the declaration's own | how many candidates of each draw are written there |
+| `frames` | an integer from 1 to 256 | the number of frames |
+| `bytes` | an integer from 1 to 67108864 | the sum of the frames' lengths |
+| `sha256` | 64 lowercase hex digits | the digest of all the frames' bytes in order |
+| `principal` | section 8.4's | a claim for the record |
+
+A line of another shape, with a value out of its range, with any other member, or naming
+a member twice in any object, is refused `ask_malformed`, and the connection is closed.
+The line is at most 4096 bytes, as every line.
+
+**Nothing of the ask becomes a path or an argument.** The root line is fixed, and what
+the caller chose is data on its standard input, as the save point's name is for
+`restore` (section 8.12). The root program judges the three members of `source` and
+`session` as the table says, writes them on the trace and in `admin.log` as JSON strings
+and an integer, and does nothing else with them. No file, folder, socket or account is
+named by them. `elect` sets three switches of this one run. The model, the cards, the
+bounds and every folder come from the agent's own declaration and root. The stream is
+handed to the worker, under the agent's own account, in a sealed memory file, and is
+written to no disk.
+
+**The sender gives the new session's name**, since the stream carries it in its opener
+and in every line, and is made before the ask. The root program refuses a stream that
+stands under another.
+
+**How the ask crosses the link** from Weaver Web to admin-con is `weaver-link-Spec`
+section 5. admin-con holds the whole stream before it asks the service.
+
+**The exchange** is section 8.20's, from its step 2 on, with these differences: the verb
+is `replay`, the frames are cut anywhere and not between entries, a frame's bytes are
+not JSON of their own, and `buffer_short` is not judged, since a replay's trace is not
+bounded by what was sent. Under `hold` a full buffer makes the replay wait, as it makes
+a turn wait (section 8.5.2). Every bound of time and size on a frame, its line and the
+series is section 8.20's.
+
+**What the service writes to the root program** is one line, then each frame's line and
+its bytes, and then the end of input:
+
+```text
+{"form":"replay","source":{"session":"s-a1","run":"<run>","through":1},"session":"s-a1.replay-1","go_on":null,"elect":{"readout":false,"surprisal":false,"field":null},"frames":1,"bytes":334,"sha256":"<64 hex>"}
+{"length":334,"sha256":"<64 hex>","frame":1}
+<334 bytes>
+```
+
+An operator at a root shell replays a run by writing the same bytes to the same line's
+standard input.
+
+**The stream of the example** is these three lines, each with its newline, 334 bytes in
+all, and the ask's `sha256` is theirs. It shows the spelling and is too short to replay:
+
+```json
+{"session":"s-a1.replay-1","election":{"all_kinds":false,"keys":[{"kind":"message.user","paths":["role","content"]}]}}
+{"envelope":{"session":"s-a1.replay-1","run":"2026-12-30T04:19:02.113Z-a1-0123456789abcdef","turn":"t-1","kind":"message.user","sequence":"6"},"pairs":{"content":[{"type":"text","text":"Hello."}],"role":"user"}}
+{}
+```
+
+**`bytes` counts the stream as sent**, each line with its newline and the frames' own
+lines not among them. That is the one bound on a replay's size: once this section is
+built no answer of the state member's stands between, and `ReplayAnswerPastBound` goes.
+
+**What the root program judges before it takes a lock**, in this order, the first fault
+being the answer: the first line's shape, each frame's line, length and digest, the
+whole's count of bytes and digest, that the bytes are UTF-8, that the stream is an
+opener, events and one seal with nothing after it, that every line stands under
+`session`, that every event is of `source.run` but the prompt's (below), that none is
+past the cut, and that the cut's own turn is there with a `model.request`. A turn that
+the loop refused before it asked the model holds none, and no replay ends at it.
+
+**Then it takes the agent's locks and holds the record to the declaration**, which may
+have changed since the source ran: the model's name, which each `model.measurement`
+carries, and the context's size, which each `model.output` carries as `capacity`. Where
+either differs it refuses `ReplayRefused` naming `model` or `context`, and nothing was
+started.
+
+**The weights and the engine are judged a step later, by the worker**, since only the
+process that has read the weights knows their hash, and only the engine that was loaded
+names itself. The first answer of the card's process carries both, and a difference ends
+the replay before a token of it is judged, with an `outcome` that names the two. The
+engine is held by its name, its version and its commit. **An engine built again from the
+same commit is not refused**, though its files have other digests: both traces carry
+those, and a reader that shows a difference between the tokens says beside it whether
+they are the same.
+
+**The stream's election names these beside what `weaver-analysis-Spec` section 3
+lists**, and an opener that names fewer is refused naming `stream`, since a member that
+was never asked for cannot be told from one that the record lacks:
+
+| Kind | Member | What it is for |
+| --- | --- | --- |
+| `model.output` | `capacity` | the context's size |
+| `model.measurement` | `engine.backend`, `engine.build.ggml_version`, `engine.build.ggml_commit` | the engine. A record that names none, an older one, is replayed and its engine not judged |
+| `loop.ask` | `ask` | what a loop did after it cleared the context: a loop that asked for no recall owes none, and its run is replayed as it was |
+
+**One kind of line of another run passes, and no other: the prompt's.** A chat's prompt
+stands in the run that installed it, so the stream carries that run's `message.system`
+lines that belong to no turn, under their own run's name (`diagnostic-replay-loop`
+section 2). Every other line of another run is refused naming `stream`.
+
+**The answer** comes once the model is loaded and the worker holds the stream, under the
+load's bound. `ran` at exit 0 carries:
+
+```json
+{"kind":"replaying","run":"<the new run>","session":"s-a1.replay-1","source":{"session":"s-a1","run":"<run>","through":1},"turns":1}
+```
+
+**It does not say how the replay ends.** The replay runs on after it, and may take as
+long as the source took to generate. Whoever waits reads `show`, or the second trace.
+
+**`show` gains the member `replay`** while a replay's run stands, on every version,
+beside the members it has:
+
+```json
+{"kind":"state","state":"active","replay":{"session":"s-a1.replay-1","source":{"session":"s-a1","run":"<run>","through":1},"turns":40,"done":17,"outcome":null}}
+```
+
+- `session` is the ask's, the second trace's own. A sender whose connection closed
+  before the answer finds its replay by it. A playing on stands under the source's
+  session (section 8.21.1), and is found by `source` here and by `run` of `load`.
+- `turns` is the number of turns to feed, and `done` the number fed whole. A turn before
+  the cut that holds no `model.request` never reached the model: its lines cross, and
+  neither number counts it.
+- `state` is `active` while turns are fed and `idle` after. The run stands until
+  `unload` or `force-unload` ends it.
+- `outcome` is `null` until the replay ends, and then one of these:
+
+| `outcome` | It means |
+| --- | --- |
+| `{"kind":"certified"}` | every recorded token came out again, up to the cut |
+| `{"kind":"diverged","divergence":{...}}` | one did not. `divergence` is `replay.closed`'s, and names the first |
+| `{"kind":"abandoned","reason":{...}}` | it did not start or could not go on. `reason` is `replay.closed`'s. **Weights or an engine that are not the source's are told here** and never as a divergence |
+| `{"kind":"stopped"}` | an `unload`, a `stop` or a fault ended it before its end, and the trace holds no `replay.closed` |
+
+**The second trace** crosses the feed as every run's does (section 8.5), and is a run of
+its own:
+
+- **Its run's name ends in `-replay`**, after the instant, the agent and the random part
+  that every run's name has. Every line of a trace carries the run's name, so a single
+  line cut out of it says what it is. **The whole name is at most 128 characters**, the
+  bound of `source.run` above. Its other parts take 49, so an agent whose name passes 79
+  characters is refused `ConfigInvalid` naming no field. The accounts that
+  `create-agent.sh` makes hold a name far below that.
+- **`replay.identity` names the source**: beside `replayed_session`, which is the
+  source's session, it carries `replayed_run`, `through` and `fed_sha256`, the ask's
+  `sha256`.
+- **Its `model.output` is the recorded text, also after a difference**: the model is fed
+  the recorded token whatever it chose. No reader may take that text for a second
+  answer. What the model chose instead is in `replay.closed`, for the first difference:
+  `recorded` and `recomputed`, the tokens' numbers, and beside each its text,
+  `recorded_text` and `recomputed_text`, absent where the token's bytes are no text
+  alone.
+- `weaver-diagnostic-Spec` states its other kinds.
+
+**What stands after.** A replay leaves the agent as it was. The run takes no save point,
+publishes none, keeps no changes file and lands none, and writes neither the marker nor
+`conversations`. So the next `load` opens the state that it would have opened had there
+been no replay, also where the run before had died and its last changes still wait to be
+landed. **`replay` is answered only while the agent is down** (S0 and S0d of section
+4.1). It refuses `AgentRunning` and `InvocationInFlight` wherever `install-state` does.
+Unlike `install-state`, it publishes nothing that an ended run left. While it stands,
+the state is S2 at rest or S3 feeding, `save-point` is refused `OutOfOrder`, and there
+is no gate.
+
+| When it is cut or refused | What stands |
+| --- | --- |
+| The sender stops, or a frame is late or wrong | the service ends the root program's input. The root program refuses `ReplayRefused` naming `frame` before it takes a lock. Nothing was started |
+| The service stops before the last frame | the same, by the end of the input |
+| The root program refuses the stream | nothing was started, and no trace |
+| The load is refused, by the model, a card or a bound | the load's own refusal, after its rollback. The agent is down, as it was. The feed may hold the refused run |
+| The connection closes after the last `fed` | the run goes on (section 8.4). `show` and `run` tell what became of it |
+| The worker dies, the service stops or the machine loses power while turns are fed | the replay is lost, and its trace has no `replay.closed`. The agent's state was not in it |
+
+**The refusals.** The service's are section 8.20's but `buffer_short`. The root
+program's travel in `ran` at exit 1:
+
+| The sender reads | It means | The sender |
+| --- | --- | --- |
+| `{"kind":"replay_refused","cause":"frame"}` | the input is not the one that its first line named: a frame's line, a frame missing, the count, or an input cut or late | sends the whole again once |
+| the same, `digest` | a frame, or the whole, does not digest to its `sha256` | computes the digests again |
+| the same, `encoding` | bytes that are not UTF-8 | has a defect |
+| the same, `input` | the first line is out of its shape or its ranges | has a defect |
+| the same, `stream` | not an opener, events and one seal, or a line under another session, or an event of another run that is not its prompt, or one past the cut, or no `model.request` in the cut's turn. `stderr` names the line, the column and the kind of the fault, and never a value of the stream | makes the stream again |
+| the same, `model` or `context` | the declaration names another model than the record, or another size of the context. The refusal carries both, `recorded` and `declared` | shows both. The declaration is the operator's to change |
+| the same, `go_on` | `go_on` is out of its shape, does not fit the source, or asks what is not built, such as `tools` `on` (section 8.21.1). `stderr` names the member | shows it. The replay alone is still possible |
+| `AgentRunning` | a run stands | asks the person first, unloads, and asks again |
+| `InvocationInFlight` | another command holds the agent | asks again once it ends |
+| a load's refusal | as section 5 has it | shows it |
+
+**The grant.** Version 13's list is version 11's twenty-three and `replay`. An
+operator's rule grants it, and an observer's does not: it takes the agent's cards, and
+it is answered only once the agent is down.
+
+**The record.** `replay` appends its `admin.log` line, naming the source, the cut, the
+stream's bytes and digest, and the new run. It holds nothing of what was said. The
+service's own log keeps the principal.
+
+**Weaver Web asks the person before it unloads an agent for a replay**, and says that
+the conversation in progress ends. It offers the `load` again after. That is Weaver
+Web's, and the service neither knows nor checks it.
+
+#### 8.21.1 Playing on
+
+On the operator's rulings of 2026-12-30.
+
+**What it is.** The agent is loaded with its state as it was after the cut, the model is
+fed the source's own tokens up to the cut, and the gate then opens. The next message is
+turn `through` + 1 of a run of its own. **It is a serving run**, with the agent's loop,
+its gate and the trace of a serving run, and not the diagnostic mode carried on.
+
+**The member:**
+
+```json
+"go_on":{"tools":"off","change":{"at":2,"what":"message","from_sha256":"<64 hex>"},"state":{"save_point":"<64 hex>","bytes":120331,"sha256":"<64 hex>"}}
+```
+
+- **`tools`** is `off`, on the operator's word of 2026-12-30, which he expects to
+  change. `on` is a word of this contract too, and is refused `ReplayRefused` naming
+  `go_on` until its act. **No rule of this section rests on tools being absent.** The
+  second trace says `off`, since with tools the model might have answered otherwise.
+- **`change`** says what is not the source's: `at` is the turn, `through` + 1, `what` is
+  `message`, and `from_sha256` is the digest of the source's own message of that turn,
+  its text's UTF-8 bytes as typed, without the time given with it. **`change` is always
+  an object**, and `from_sha256` alone is `null`: where the source has no later turn, and
+  where its next turn is Loop 0's own, the one that an unload in order opens, since no
+  person wrote that turn's message. A sender that cannot read the source's message has
+  no digest to give and asks for no playing on, so a `change` without the member is
+  refused as every shape that is not this one is.
+- **`state`** names the save point that the source's run opened on, by the digest in the
+  `lineage` of its `load` event, and a second stream, the state's (below). That stream
+  follows the first one's seal in the same frames. `bytes` and `sha256` here are its
+  own, and the ask's count both.
+
+**The session is the source's own.** The agent's state is found by it, so the lines of
+playing on stand under `source.session`, which is what `Replaying` answers as its
+`session` here. The ask's `session` names the first stream alone.
+
+**A run that itself played on is no source**, for a playing on or for a replay alone, in
+the first version. Its trace holds only the turns after the cut, so the model would be
+fed a conversation without its beginning. Its run's name ends in `-play-on`, and an ask
+that names such a run is out of the table's range: `ask_malformed` on the socket, and
+`ReplayRefused` naming `input` at a root shell. The name is the sure sign: an agent's own
+run ends in sixteen hexadecimal digits, whatever the agent is called.
+
+**The state at the cut is the save point, and over it the lines that the run then
+landed, up to the cut.** The second stream is those lines: an opener under
+`source.session` with the rule for state that the source's `load` recorded, the lines,
+and the seal. They are the lines after that save point's position and not the whole way
+from an empty store, which would land them twice. Where the source's `load` itself
+landed the changes of a run that had died, that run's lines after the save point come
+first, as far as `changes` of that `load` says.
+
+**A line of the trace is enough for a row of a declared table.** After a crash the state
+member lands its changes file, which holds the lines that the recorder's tee brought,
+and the tee's line is the trace's line with members left out and none added or changed.
+So the second stream, made by the same rule, is that file's content again, and the same
+code lands it, in a store that stands on the agent's laid schema: rows that a tool or a
+loop added, changed or removed, and rows that the operator's rules copied. Measured on
+2026-12-30 on the trace of a run that had been killed: the lines gave the same count and
+the same last number as the changes that the agent's next load had landed, and all its
+notes stood as rows. **Three things are needed for it:**
+
+- **The whole rule, `carried` among it.** The rule on a `load` has three members,
+  `all_kinds`, `keys` and `carried`, and a line may have `carried` and `elided` beside
+  its `pairs` (`weaver-trace-Spec` section 11). A sender that leaves `carried` out fills
+  short the tables that the operator's rules fill.
+- **The laid schema that the run had.** The state member refuses a save point of another
+  schema, as at every load, so a playing on after the schema changed is refused. The
+  trace names the schema by its digest and does not hold it.
+- **A run whose state lost nothing.** Where the tee had stopped before the cut, which
+  the trace says, the state held less than the trace, and the source is refused
+  `ReplayRefused` naming `go_on`.
+
+**The state member's own preload door is the wrong way in for this**: a diagnostic state
+member stands on no laid schema and has no declared table. These lines reach a serving
+one, from the worker, before the gate opens.
+
+**`change` has room for more than a message.** To change the model's own output at the
+cut, or a part of what it was fed, `what` gains a word, such as `output` or `context`,
+and the changed text crosses as one more JSON line after the last stream's seal, counted
+in the ask's `bytes` and `sha256` and named in `change` by its own digest. `at` then
+names the turn that is changed, which may be the cut itself. So a change of another kind
+needs no new root line, no new ask and no new grant: a program that does not know the
+word refuses it naming `go_on`. None of these is built with the first.
+
+**The feeding is certified.** Where one recorded token does not come out again, the gate
+does not open, and `show` tells it as a replay's `outcome`. Where all do, `outcome` is
+`certified` and the agent serves. Where all do and the gate or the loop then does not
+stand, the second trace has `replay.fed` with `certified` and the refusal after it, and
+`show` says `stopped`, since nothing serves.
+
+**The turns that were fed are not written as turns of the second trace.** The model did
+no new work in them, and a page shows them from the first trace. One line says that they
+were fed, the kind `replay.fed`: `run`, `through`, the count of `turns` and of `tokens`,
+`sha256` of the first stream, and `outcome`, spelled as `replay.closed` spells it. The
+first turn of the second trace is `through` + 1.
+
+**What its `load` names.** `lineage` is the save point, as in every load, with
+`built_from` in it: `parent`, the source's session, `run` and `through`. `changes` names
+the state that is really held, as after a crash: `run` and `sequence` are the source's
+run and the last line landed at the close of the cut, and `count` the lines landed. A
+reader that follows a `load` back takes `changes` before `lineage`, so turns 1 to
+`through` are in what it rebuilds. **A `load` with `built_from` takes nothing over from
+the run it names**: that run's later turns are neither lost nor continued by it.
+**`built_from` means a play-on and nothing else**, so a reader takes such a `load` as no
+part of the agent's own line of runs.
+
+**What the second trace says was changed.** The run's name ends in `-play-on`, and is at
+most 128 characters, as a replay's is.
+`replay.fed` carries `tools`. The changed message arrives after it, so a line of its own
+follows the first new turn's `turn.started`, the kind `replay.changed`: `at`, `what`,
+`from_sha256`, and `to_sha256`, the digest of what came instead. **Both digests are of
+the line as typed**, without the time that the agent is given with it, since the present
+time alone would else make an unchanged line a changed one. **They are equal where
+nothing was changed.** Where the ask's `from_sha256` was `null` there is no such line. A
+changed message is another run, and nothing claims that its
+answer is the source's.
+
+**The proof is an unchanged message.** The draw hangs on the declared seed, the turn's
+name and the round, and all three are the source's, so the source's own message at
+`through` + 1 gives the source's own answer, token for token. **Where a message carries
+the time that the agent is given with it, the proof feeds the recorded time and not the
+present one.** A changed message carries the present time. **Today no message is given a
+time, so nothing is fed for it.** The model gets the line as typed, which is
+`message.user`'s `content`, and the text that it was really fed is `model.request`'s
+`rendered`. An envelope's `wall_ms` is the time at which a line was written and was never
+fed. The act that gives a message its time writes it as a member of `message.user`, and
+names that member here.
+
+**The save point must still stand.** It is the one save point that a playing on needs,
+and the page can name it before the cut is chosen: the `sha256` that `save_points`
+answers (section 8.12) equals the digest in the `lineage` of the source's `load`. Admin
+keeps the newest few and the marked ones (section 8.22), so Weaver Web offers to mark
+that one while it stands. One that is gone is refused `NoSavePoint`, and the replay
+alone is still possible. A source that opened on no save point is refused
+`ReplayRefused` naming
+`go_on`.
+
+**What does not come back.** Files and the world are as they are now and not as at the
+cut. What a loop held in its own variables between two turns is on no trace. Weaver Web
+says the first on the page.
+
+**It leaves no state behind.** As a replay, it takes no save point and keeps no changes
+file, so the agent's own line of save points goes on from where it was, and the next
+`load` opens there.
+
+**The transcript gains these lines** (section 8.10) in the code act that builds the
+replay: the version 13 control opening and its `open`, a `grants` answer at version 13,
+a granted `replay` of two frames answered `started`, two `fed` lines and a `ran`
+carrying `Replaying`, a `show` at `done` 0 and one at its `outcome`, one refused
+`stream`, one refused `go_on` for `tools` `on`, one refused `AgentRunning`, and a
+`replay` on a version 11 connection refused `ask_unknown`.
+
+**Not opened by version 13:** a replay on another agent or another model than the
+source's; two replays of one agent at once; a replay past 67108864 bytes; tools in a
+playing on; a change other than the next message; and keeping what a playing on did as
+the agent's state.
+
+### 8.22 The save points kept (version 14)
+
+**Version 14 adds one control ask, `keep_save_points`**, on the operator's approval of
+2026-12-29. An agent keeps its newest save points, ten where nobody said another number,
+and beside them every one that is marked. The ask sets the number, marks a save point,
+or lifts a mark. It runs one new root line, `weaver-admin keep-save-points <agent>`, the
+grants' twenty-fifth.
+
+**A person marks one to go back to later. Weaver Web marks one that a pack of old traces
+ends at**, or one that a talk to be played on opened on. Either is restored as any other
+one is (section 8.12).
+
+**The ask's line holds one of three members, and the principal:**
+
+```json
+{"keep_save_points":{"keep":10,"principal":{"kind":"server"}}}
+{"keep_save_points":{"mark":{"save_point":"<sha256>","owner":"person"},"principal":{"kind":"person","person_id":"pe-0123456789abcdef"}}}
+{"keep_save_points":{"unmark":{"save_point":"<sha256>","owner":"tp-0123456789abcdef"},"principal":{"kind":"server"}}}
+```
+
+| Member | What it may hold |
+| --- | --- |
+| `keep` | an integer from 1 to 1000, the number of save points to keep |
+| `mark`, `unmark` | an object of `save_point` and `owner`, and nothing else |
+| `save_point` | 64 lowercase hex digits, the `sha256` that `save_points` answers |
+| `owner` | `person`, or a pack's number, `tp-` and 16 lowercase hex digits |
+
+A line of another shape, with none or more than one of the three, with a value out of
+its range, or naming a member twice, is refused `ask_malformed`, and the connection is
+closed. On a connection below version 14 the ask is `ask_unknown` and the connection
+stands. A caller that meets either `ask_unknown`, `version_unknown` or a grants answer
+without the line reads it as "not here" and never as a fault.
+
+**It is a verb ask by the verb `keep-save-points`**, in everything: grant, machine A,
+`busy`, `started`, `ran` or `fault`. The service writes one line to the root program's
+standard input, the member alone in the form above, then the end of input. **The root
+program answers it whether the agent runs or not**, and refuses `InvocationInFlight`
+where another invocation holds the agent's lock.
+
+**What `ran` carries:**
+
+- `{"kind":"save_points_kept","keep":10,"marks":[{"save_point":"<sha256>","owner":"person"}]}`
+  at exit 0: the number and every mark, as they stand now. The same mark laid twice, or
+  a mark lifted that does not stand, answers the same and changes nothing.
+- `{"kind":"save_point_not_here","save_point":"<sha256>"}` at exit 0: the save point to
+  be marked is not in the agent's list, or its file is gone or is not what the list
+  says. Nothing is written.
+- `{"kind":"keep_refused","cause":"count"}` at exit 1: 100 marks stand already.
+- `{"kind":"keep_refused","cause":"input"}` at exit 1: the root program read another
+  line than the three. The service sends none such.
+- Any other refusal at exit 1, as `agent_running` is for other verbs. One naming
+  `save-points.kept` says that the agent's file of marks does not read: the marks are
+  not known, so nothing is removed until an operator mends it.
+
+**`save_points` names both** (section 8.12): `keep` in the object, and in each line
+`marks`, the owners that marked it. Both are there on every version of the connection,
+and an older root program leaves both out.
+
+**What is removed, and when.** The ask removes nothing. A smaller number, or a lifted
+mark, takes effect at the end of the next clean unload:
+
+| What happens | What is removed |
+| --- | --- |
+| an `unload` that ends with `Unloaded`, its own save point published and read back | the save points past the newest `keep`, the oldest first, each named in one line of `admin.log` |
+| an `unload` that took no save point, a forced one, one that joined a force, or one whose save point was not published | nothing |
+| the unload of a replay, or of a playing on (section 8.21) | nothing: it takes no save point |
+| a `save-point` on demand, an install, a `restore`, a `load`, and this ask | nothing |
+| a crash, then a `load` | nothing |
+| an unload cut short while it removes | the files removed until then. Their lines may stand in the list with `loadable` naming why not, until the next clean unload drops them |
+
+**What is never removed:**
+
+- a marked one, by whoever marked it, until its last mark is lifted;
+- the one that the next `load` restores;
+- one that a run stands on: nothing is removed while a run stands.
+
+**What counts toward the number.** A save point counts where its file stands and no mark
+names it. **A load after which nothing was done costs none of the ten**: the save point
+of its unload counts with the one that it loaded, as one, and all the files of one that
+is counted stay, since a run may name any of them. The worker says so in its report
+(`weaver-admin-coordinator-contract` section 3), and where it says nothing the save
+point counts for itself, so a mistake keeps one too many. Where the one that it loaded
+is marked, it is not counted, as that one is not.
+
+**An old talk can be played on while its save point stands** (section 8.21.1). A replay
+alone, and the reading of an old talk, need none. **An agent that holds more than `keep`
+save points when it first runs this version loses the older ones at the end of its first
+clean unload.**
+
+**The marks and the number, by state:**
+
+| State | `keep` | `mark` | `unmark` | a clean unload ends |
+| --- | --- | --- | --- | --- |
+| no file: ten, and no mark | the file is written with the number | the file is written with the mark, or `save_point_not_here` | answers ten and no mark, and writes nothing | removes past the newest ten |
+| the file stands, fewer than 100 marks | the number is replaced | the mark is added, or `save_point_not_here` | the mark is lifted | removes past the newest `keep`, no marked one |
+| the file stands with 100 marks | the number is replaced | `keep_refused` `count`, but for a mark that stands already | the mark is lifted | as above |
+| the file does not read | refused | refused | refused | removes nothing, and one line of `admin.log` says so |
+
+**The transcript gains these lines** (section 8.10): the ask on a version 13 connection
+refused `ask_unknown`; the version 14 control opening and its `open`; a `grants` answer
+at version 14; the number set, a mark laid, one answered `save_point_not_here`, one
+refused `count` and a mark lifted, each answered `started` and `ran`; a `save_points`
+answer with `keep` and `marks`; and a number out of its range refused `ask_malformed`.
+
+**Not opened by version 14:** a save point removed by its name; a save point's bytes; a
+number of days in place of a number of save points; a bound on the bytes that they take;
+and a second rule for many save points that count as one.
 
 ## 9. What this document changes elsewhere
 
@@ -3718,7 +4372,7 @@ the entries; and an install of a running agent.
   `weaver-admin-systemd-contract` retires. `weaver-admin-PRD` sections 1, 2, 4, 5, 6, 7,
   8 and 10 and `weaver-admin-Spec` sections 2, 3, 6, 8, 9, 10 and 11 move to the start
   step, the run lock, the sudo rule and the trace relay. `weaver-types-Spec` section 3.1
-  carries the trace door's shapes and the cause, and `weaver-harness-Spec` section 2
+  carries the trace door's shapes and the cause, and `weaver-coordinator-Spec` section 2
   the worker's ownership of its organs. WeaverWeb's admin-con maps its verbs to the
   granted lines and reads the trace door, toddwbucy/WeaverWeb#12, and binds its agent's
   lifetime to its own, toddwbucy/WeaverWeb#15.
@@ -3734,7 +4388,7 @@ the entries; and an install of a running agent.
 - The box's two connector accounts, on the operator's rulings of 2026-11-10. Sections 0
   to 2 here, `weaver-gate-world-contract` sections 1, 2 and 8, `weaver-admin-PRD`
   section 7, `weaver-admin-Spec` sections 2, 4 and 9, `weaver-gate-Spec` section 3,
-  `weaver-types-Spec` section 3.1 and `weaver-harness-Spec` section 6.1 replace the
+  `weaver-types-Spec` section 3.1 and `weaver-coordinator-Spec` section 6.1 replace the
   per-agent connector account with `weaver-admincon` and `weaver-gatecon`, one of each
   per box, landing in one act. WeaverWeb's half is filed on toddwbucy/WeaverWeb, one
   issue per interface question, once this act merges.
@@ -3749,7 +4403,7 @@ the entries; and an install of a running agent.
 - The loop in and out, version 2, on the operator's words of 2026-11-29. Section 8.9
   here, with sections 2, 3, 4.1, 8.2, 8.3, 8.7, 8.8 and 8.10, `weaver-admin-Spec`
   sections 2, 3, 4 and 8, `weaver-types-Spec` sections 2 and 4, `weaver-trace-Spec` section 3 and
-  `weaver-harness-Spec` sections 1, 2.5 and 6 land in the Python loop's act, whose code children build them.
+  `weaver-coordinator-Spec` sections 1, 2.5 and 6 land in the Python loop's act, whose code children build them.
   WeaverWeb's half, admin-con's two asks, is the other seat's, against section 8.9.
 - Gate-con's enrollment, version 3, on the operator's rulings of 2026-11-25. Section 8.11
   here, with sections 2, 4.1, 8, 8.2, 8.3, 8.7, 8.8 and 8.10, `weaver-admin-Spec`
@@ -3763,7 +4417,7 @@ the entries; and an install of a running agent.
 - The prompt and a previous state, version 4, on the operator's ruling of 2026-12-02 and
   his answers to the survey's choices. Section 8.12 here, with sections 2, 4.1, 8, 8.2,
   8.3, 8.8 and 8.10, `weaver-admin-Spec` sections 2, 3, 4, 6 and 8,
-  `weaver-admin-harness-contract` section 3 (the `Seeding` binding, the save point's
+  `weaver-admin-coordinator-contract` section 3 (the `Seeding` binding, the save point's
   `prompt`), `weaver-types-Spec` sections 2 and 4, and the B rows of the old prompt rule
   across `docs/crates/` land in the administrative path's act, docs only. The code acts
   that build them follow it. Weaver Web's half, admin-con's four asks, is the other
@@ -3776,7 +4430,7 @@ the entries; and an install of a running agent.
   seat's, against section 8.13.
 - The widened seed, version 6, on the operator's ruling of 2026-12-10 (Prepare state).
   Section 8.14 here, with sections 8.2, 8.8 and 8.10, `weaver-admin-Spec` sections 3 and
-  4, `weaver-admin-harness-contract` section 3, `weaver-harness-Spec` section 6.1,
+  4, `weaver-admin-coordinator-contract` section 3, `weaver-coordinator-Spec` section 6.1,
   `weaver-trace-Spec` section 3, `weaver-state-Spec`'s `read` ask and `weaver-types-Spec`
   section 4 land in the widened seed's act, docs only. The code act that builds them
   follows it. Weaver Web's half, admin-con's ask and the Prepare state page, is the
@@ -3784,16 +4438,16 @@ the entries; and an install of a running agent.
 - The run's time, version 7, on the operator's word of 2026-12-11. Section 8.15 here, with
   sections 8, 8.2, 8.4 and 8.10, `weaver-trace-PRD` section 3.1, `weaver-trace-Spec`
   section 3, `weaver-admin-PRD` sections 2 and 3, `weaver-admin-Spec` sections 8 and 11,
-  `weaver-admin-harness-contract` sections 3 and 5, `weaver-harness-trace-contract`,
-  `weaver-harness-Spec` section 6.1, `weaver-harness-loop-contract` section 6,
+  `weaver-admin-coordinator-contract` sections 3 and 5, `weaver-coordinator-trace-contract`,
+  `weaver-coordinator-Spec` section 6.1, `weaver-coordinator-loop-contract` section 6,
   `weaver-types-Spec` section 4.2 and `weaver-spu-Spec`'s carrier identity land in the admin acts' act, docs only. The code
   acts that build them follow it. Weaver Web's half, showing `elapsed_ms` and reading
   `admin.act` from the trace, is the other seat's, against section 8.15.
 - The declared schema and Install state, version 8, on the operator's rulings of
   2026-12-11. Section 8.16 here, with sections 2, 4.1, 8, 8.2, 8.3, 8.7, 8.8 and 8.10,
   `weaver-admin-Spec` sections 1, 2, 3, 4, 6, 7, 8 and 9,
-  `weaver-admin-harness-contract` sections 3, 5, 6 and 8,
-  `weaver-harness-state-contract` section 2, `weaver-state-Spec` section 3 and
+  `weaver-admin-coordinator-contract` sections 3, 5, 6 and 8,
+  `weaver-coordinator-state-contract` section 2, `weaver-state-Spec` section 3 and
   `weaver-types-Spec` sections 2 and 4 land in the declared schema's act, docs only.
   The code acts that build them follow it. Weaver Web's half, admin-con's two asks, the
   schema file it writes, digests and keeps, and the rename of `seed_state` to
@@ -3804,20 +4458,20 @@ the entries; and an install of a running agent.
   `state-management-spec-15`. Sections 8.17 and 8.18 here, with sections 2, 4.1, 8, 8.2,
   8.3, 8.7, 8.8 and 8.10, land in that Spec's pull request, docs only. So does the move
   of `seed`'s removal from version 9 to version 10, in sections 2, 8, 8.12, 8.14 and
-  8.16 here, `weaver-admin-Spec` sections 2 and 4 and `weaver-admin-harness-contract`
+  8.16 here, `weaver-admin-Spec` sections 2 and 4 and `weaver-admin-coordinator-contract`
   section 2, so version 9 carries the two asks of that Spec and no change to `seed`. The
   code act of that Spec's step 3 carries `weaver-admin-Spec` sections 2 and 4 (the three
   root lines), `weaver-admin-Spec` section 6 (`install-tables` standing a `Seeding`
-  run), `weaver-admin-harness-contract` section 3 (the seventh exchange, the held turn's
+  run), `weaver-admin-coordinator-contract` section 3 (the seventh exchange, the held turn's
   `turn.path` `refused` on the stop exchange's close, and the tables form's `Left`
-  naming the restored prompt), section 2 there and `weaver-harness-Spec` section 6.1
+  naming the restored prompt), section 2 there and `weaver-coordinator-Spec` section 6.1
   (section 8.18's tables form of the `Seeding` enter, with its state table, no longer
   `install-state`'s alone), `weaver-admin-Spec` section 3 (the held turn's `turn.path`
   `refused` in S3's fault cells, and `install-tables` in section 3.0's `Seeding`
   paragraph and table), the code `weaver-trace-Spec` sections 3, 5 and 11 already name
   (the hold's `turn.path` records, and the `state.clear` record a tables-form run alone
   authors, which the tee's floor carries whole whatever the election), and
-  `weaver-harness-state-contract` section 2 and `weaver-state-Spec` section 4
+  `weaver-coordinator-state-contract` section 2 and `weaver-state-Spec` section 4
   (`state.clear` carried by the tee and landed by deleting the nine tables' rows, and
   the read-back that confirms a tables-form landing as the run's own). Weaver Web's half
   is the other seat's, against sections 8.17 and 8.18: it shows a hold from the trace's
@@ -3829,7 +4483,7 @@ the entries; and an install of a running agent.
   the planning seat's answer of 2026-12-17. It lands with its code in the act's child
   that finishes version 9's grants, with sections 2, 4.1, 8.2, 8.3, 8.8 and 8.10 here,
   `weaver-admin-Spec` sections 2 and 4 (the `set-conversation` root line, the
-  `conversations` file and its emptying), `weaver-admin-harness-contract` section 3
+  `conversations` file and its emptying), `weaver-admin-coordinator-contract` section 3
   (the eighth exchange) and `weaver-types-Spec` section 4.2. Weaver Web's half, asking
   `set_conversation` where the grants name the line and showing `at`, is the other
   seat's, against section 8.19.
@@ -3837,8 +4491,8 @@ the entries; and an install of a running agent.
   2026-12-17. Section 8.5 here states the feed, with sections 0 to 7, 8.1, 8.2, 8.6,
   8.7, 8.8 and 8.10. `weaver-admin-Spec` sections 0 to 10 retire the trace file, the
   trace door, the relay, its account, the trace group and `roles.toml`, and section 5
-  states the intake. `weaver-admin-harness-contract` section 5 states the two flow
-  lines, `weaver-harness-Spec` section 4 the hold at a turn's start, `weaver-types-Spec`
+  states the intake. `weaver-admin-coordinator-contract` section 5 states the two flow
+  lines, `weaver-coordinator-Spec` section 4 the hold at a turn's start, `weaver-types-Spec`
   sections 2 and 3.1 retire `trace-sink` and the door's shapes, and the trace's PRD and
   Spec state what is lost. The documents land first, in their own pull request, and the
   code follows in its own act. Weaver Web's half, the catcher, is the other seat's,
@@ -3847,12 +4501,19 @@ the entries; and an install of a running agent.
   8.20 here states the ask, with sections 2, 8, 8.2, 8.3, 8.4, 8.5.2, 8.5.4, 8.7, 8.8,
   8.10, 8.16 and 8.18. `weaver-admin-Spec` section 4.1 states the root program's half,
   the bounds and the planning figures, with its sections 2, 3.0, 4, 5 and 9.
-  `weaver-admin-harness-contract` sections 3 and 6 and `weaver-harness-Spec` section 6.1
-  state the wider entries memfd, `weaver-harness-Spec` section 4 the one pressure
+  `weaver-admin-coordinator-contract` sections 3 and 6 and `weaver-coordinator-Spec` section 6.1
+  state the wider entries memfd, `weaver-coordinator-Spec` section 4 the one pressure
   reading of a `Seeding` run, `weaver-types-Spec` section 4.2 the answer
   `StateInstalled` and the refusal cause `bound`, `weaver-state-Spec` section 4 and
-  `weaver-harness-state-contract` section 2 the nine tables in a series' first frame,
+  `weaver-coordinator-state-contract` section 2 the nine tables in a series' first frame,
   `weaver-trace-Spec` section 3 the series' writes and its act record, and
   `state-management-spec-15` section 8 the nine tables' place in a series. The documents
   land first, in their own pull request, and the code follows in its own act. Weaver
   Web's half, the sender, is the other seat's, against section 8.20.
+- The save points kept, version 14, on the operator's approval of 2026-12-29. Section
+  8.22 here, with sections 2, 4.1, 8, 8.2, 8.3, 8.8, 8.10, 8.12 and 8.21,
+  `weaver-admin-Spec` sections 2, 3, 4, 6, 8, 9 and 10,
+  `weaver-admin-coordinator-contract` section 3 and `weaver-coordinator-Spec` section 6
+  (the report's `idle_since`), `weaver-types-Spec` section 4.2 and `weaver-link-Spec`
+  section 6 land with the code. Weaver Web's half, the number and the marks on its pages
+  and the packs of old traces that mark one, is the other seat's, against section 8.22.

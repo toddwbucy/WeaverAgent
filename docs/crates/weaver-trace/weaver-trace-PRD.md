@@ -10,8 +10,8 @@ conforms to.
 
 **Date filed:** 2026-07-29
 **Document ID:** `weaver-trace-PRD`
-**Parent:** `weaver-harness-PRD`
-**Companion contract:** `weaver-harness-trace-contract`, written with this document
+**Parent:** `weaver-coordinator-PRD`
+**Companion contract:** `weaver-coordinator-trace-contract`, written with this document
 **Editorial:** Per the Working Rules.
 **Landing PR:** #182
 
@@ -23,10 +23,10 @@ conforms to.
 binds no socket, and holds no cognition.
 
 **It is not a floor crate.** The floor is `weaver-traits` and `weaver-types`, which
-every domain draws from and none contains. This crate has one caller. The harness
-authors every event and no other crate submits one, and a reader of a finished record is
-downstream of Weaver Web's store rather than a party to this crate. An earlier reading
-grouped it with the floor, and that grouping is residue from before sole-writer
+every domain draws from and none contains. This crate has one caller. The coordinator
+loop authors every event and no other crate submits one, and a reader of a finished
+record is downstream of Weaver Web's store rather than a party to this crate. An earlier
+reading grouped it with the floor, and that grouping is residue from before sole-writer
 collapsed the five-party trace seam to two. Depending on nothing is what this crate has
 in common with the floor. Being drawn by everything is what it does not. The
 no-dependency claim survives contact with the message kinds only because their payloads
@@ -40,15 +40,15 @@ kind: crate
 
 edge: parent
 from: weaver-trace
-to: weaver-harness
+to: weaver-coordinator
 ```
 
-**It does not produce the trace.** The harness authors. This crate is the mechanism the
-harness authors through, and the distinction is the whole of the charter. `weaver-trace`
-decides nothing about what is worth recording, when a session begins, or what a turn
-is. Every one of those is policy and every one is the harness's. This crate
-guarantees that what it is handed is recorded faithfully, ordered correctly, and
-readable afterward.
+**It does not produce the trace.** The coordinator loop authors. This crate is the
+mechanism the coordinator loop authors through, and the distinction is the whole of the
+charter. `weaver-trace` decides nothing about what is worth recording, when a session
+begins, or what a turn is. Every one of those is policy and every one is the coordinator
+loop's. This crate guarantees that what it is handed is recorded faithfully, ordered
+correctly, and readable afterward.
 
 The previous tree had no document governing production at all. It had a schema
 contract, an access contract, and a draft custody contract, and nothing binding the
@@ -82,13 +82,13 @@ in Weaver Web, and the holdings are rebuildable from it.
 
 ### 2.2 The session has two materializations
 
-The **working structure** is the session in RAM: the run's admitted events in the
-same canonical NDJSON form the stream carries, held in order, per the ruling of
-2026-08-01 that retired the relational projection. It is what the harness reasons
-over, which makes it state rather than a report about state, and the loop's reads
-are sequential by design, the message sequence and the tool events in the order
-they landed. It lives for one run, and it runs ahead of the outbound stream by the
-depth of the writer's queue, per section 4.2.
+The **working structure** is the session in RAM: the run's admitted events in the same
+canonical NDJSON form the stream carries, held in order, per the ruling of 2026-08-01
+that retired the relational projection. It is what the coordinator loop reasons over,
+which makes it state rather than a report about state, and the loop's reads are
+sequential by design, the message sequence and the tool events in the order they landed.
+It lives for one run, and it runs ahead of the outbound stream by the depth of the
+writer's queue, per section 4.2.
 
 **The working structure is append-only by construction.** It offers no update
 surface, no delete surface, and no mechanism a caller could reach to alter an event
@@ -114,7 +114,7 @@ and run both. What changed is custody. The record lives past the sink: the servi
 holds it only until Weaver Web has taken it, and Weaver Web stores it and decides what
 is kept, on the operator's approval of 2026-12-17. The program neither reads it back
 nor vouches for what stands behind the descriptor. The agent has no path to the sink,
-per `weaver-harness-PRD` section 5, so the custody that matters, the agent's exclusion
+per `weaver-coordinator-PRD` section 5, so the custody that matters, the agent's exclusion
 from its own account, does not depend on who persists it.
 
 ```graph
@@ -143,7 +143,7 @@ is the enter cell `weaver-admin-PRD` section 10 holds.
 **The rendering has a name, and two contracts outside this crate draw it.** The
 `canonical-event` is one event in the form this section holds and hands, envelope
 and payload together, and it is the unit a reader of the record meets.
-`weaver-harness-state-contract` draws it for the tee's distillate and
+`weaver-coordinator-state-contract` draws it for the tee's distillate and
 `weaver-analysis-state-contract` draws it for the driver's, each of those being a
 projection of this form and never a reshaping of it, so both clauses name what this
 crate spells rather than spelling it again. It is defined here because the rendering
@@ -158,7 +158,7 @@ declined: each of those seams depends on the event as a unit, its distillate bei
 projection of one canonical event with the envelope whole and the elected payload
 pairs beside it, so drawing the halves would name the parts and leave the unit the
 clause rests on unnamed, and it would overload two nodes
-`weaver-harness-trace-contract` draws for the recorder's own seam. The relation is
+`weaver-coordinator-trace-contract` draws for the recorder's own seam. The relation is
 stated here rather than drawn, the format carrying no edge between a meaning and its
 parts, so a reader meeting any of the three learns from this paragraph which is
 which: section 2.3 owns the whole and section 3 owns the parts.
@@ -200,7 +200,7 @@ and **two timestamps**: a session-scoped wall-clock stamp at
 millisecond resolution for the calendar question, and a run-scoped monotonic reading
 at nanosecond source with a microsecond floor for interval measurement. The two are
 not interchangeable and neither answers the other's question, which is why there is no
-single occurrence time. `weaver-harness-trace-contract` section 3 states which party
+single occurrence time. `weaver-coordinator-trace-contract` section 3 states which party
 stamps them and why the scopes differ. The payload shape is determined by the kind,
 and the kind vocabulary is closed.
 
@@ -208,8 +208,8 @@ and the kind vocabulary is closed.
 `message.user`, `message.assistant`, `message.tool_result`, and `message.restored` carry
 conversation messages in the shape `weaver-traits` defines, and this crate neither
 defines that shape nor decodes it. It records the octets, sequences them, and carries
-them as opaque content. Decoding is the harness's, which links `weaver-traits` and is
-the only party that reads a message as a message.
+them as opaque content. Decoding is the coordinator loop's, which links `weaver-traits`
+and is the only party that reads a message as a message.
 
 This is the demand rule rather than a convenience. Section 6 guarantees canonical
 byte form, a gapless run-scoped sequence, an interrogable committed boundary, whole
@@ -221,10 +221,10 @@ alternative reading, where
 same grounds section 4 refuses everything else it does not demand.
 
 **What refusal on submit means for these three.** The `payload does not decode for
-its kind` case of `weaver-harness-trace-contract` section 5 reaches the envelope
+its kind` case of `weaver-coordinator-trace-contract` section 5 reaches the envelope
 binding and the octet well-formedness, not the message's interior. A malformed
-conversation message is a defect the harness catches before submitting, because the
-harness is where a message is a message.
+conversation message is a defect the coordinator loop catches before submitting, because
+the coordinator loop is where a message is a message.
 
 ```graph
 node: event-envelope
@@ -270,23 +270,23 @@ from: weaver-trace
 to: failure-vocabulary
 ```
 
-These six are what `weaver-harness-trace-contract` draws from this crate, so the
+These six are what `weaver-coordinator-trace-contract` draws from this crate, so the
 union check of G4 runs against this list rather than against a reading. The
 `canonical-event` of section 2.3 is this crate's seventh definition and is not among
 them, the two state contracts drawing it and that contract drawing these.
 
-**One field is recorder-assigned, the rest harness-supplied.** The sequence is
-computed by the recorder on admission, because ordering is a property of the account
-rather than a fact the harness holds. The hashes an earlier version assigned beside
-it left under ruling B and the cut of 2026-08-01. Everything else is a fact only the
-harness holds and the recorder could not derive.
+**One field is recorder-assigned, the rest supplied by the coordinator loop.** The
+sequence is computed by the recorder on admission, because ordering is a property of the
+account rather than a fact the coordinator loop holds. The hashes an earlier version
+assigned beside it left under ruling B and the cut of 2026-08-01. Everything else is a
+fact only the coordinator loop holds and the recorder could not derive.
 
 **The recorder assigns properties of the account. It never authors content.** That
 is the line. A sequence is a fact about where an event sits rather than a statement
-about what happened. An event is content, which is why the harness authors every one
-of them and why section 3.1 refuses a commit-checkpoint kind. Assigning a field to
-an event the harness authored does not make the recorder an author. Emitting an
-event the harness did not author would.
+about what happened. An event is content, which is why the coordinator loop authors
+every one of them and why section 3.1 refuses a commit-checkpoint kind. Assigning a
+field to an event the coordinator loop authored does not make the recorder an author.
+Emitting an event the coordinator loop did not author would.
 
 ### 3.1 The closed kind set
 
@@ -308,10 +308,11 @@ its closure.
 | `message.assistant` | model output as conversation |
 | `message.tool_result` | a tool result entering the conversation |
 | `tool.call.started` / `tool.call.completed` | the tool bracket |
-| `fault` | a fault the worker survived, reported by an organ and authored by the harness |
+| `tool.files` | the files that a call changed in shell-con's folder, inside the tool bracket |
+| `fault` | a fault the worker survived, reported by an organ and authored by the coordinator loop |
 | `model.request` | the decode boundary, request side |
 | `model.output` | the decode boundary, response side, with the session's resident count and capacity as the generation closed |
-| `model.measurement` | input and output token identifiers, entropies, the generation's perplexity, the decode timings, model identity with its weights hash, the resident adapter's identity, the engine and device blocks (the adapter and the two blocks are SPU content the trace does not interpret), the prompt-block partition, and where their elections stand the surprisals and the residual reductions with the two counts that describe their shape |
+| `model.measurement` | input and output token identifiers, the bytes each output token wrote of the recorded text, entropies, the generation's perplexity, the decode timings, model identity with its weights hash, the resident adapter's identity, the engine and device blocks (the adapter and the two blocks are SPU content the trace does not interpret), the prompt-block partition, and where their elections stand the surprisals and the residual reductions with the two counts that describe their shape |
 | `classify.request` | the label seam, request side: the content the loop sent for classification |
 | `classify.output` | the label seam, response side: every label of the artifact's head scored |
 | `model.field` | one decode position's ranked candidates with their probabilities and the rank the draw landed on, when the field election stands |
@@ -322,18 +323,23 @@ its closure.
 | `score` | a task's verdict on its run at the run's close, the predicate answered and whether it held, and the ratio over the task's denominator as its two terms where one exists |
 | `save_point` | a save point taken, by digest, with the trace position it covers, the name the member wrote it under and the cause that asked for it, authored after the holdings it names were taken |
 | `model.unrecovered_call` | a call the emission attempted that the family parse could not recover: the fragment as written, the parse's reason, and the family grammar that judged it, beside the verbatim `model.output` keeps |
-| `loop.ask` | one ask the loop made and the harness answered: its name, its tag, its arguments and the value returned, each named by its digest and length instead where the line would pass the bound, the value first |
+| `loop.ask` | one ask the loop made and the coordinator loop answered: its name, its tag, its arguments and the value returned, each named by its digest and length instead where the line would pass the bound, the value first |
 | `state.write` | one value the loop wrote into state under a key: the key and the value whole, bounded so it is never digested, and carried whole by the tee under every election |
 | `admin.act` | one act admin ran on the agent, as admin composed it and handed it at a later enter: the verb, the command line its grant names, the caller's uid, its inputs by digest, its answer or refusal, the run and save point it touched, and its start and end on both clocks |
 | `model.context` | each context the decode session makes, the load's included: the scale it was attached at and the adapter's identity, or none for a base-only load |
 | `turn.path` | one state of a turn's path through its loop, the tripwire's hold and a hold's end among them |
 | `match` | one match the lookup made, once, at its end: how it ended, its side, its place in the text and the pair it found |
 | `state.clear` | the clearing of the nine tables an install lays, before it writes their rows |
-| `state.append` | one row an action appended to a table taking appends, with its origin |
+| `state.append` | one row an action or a loop appended to a declared table, with its origin |
 | `conversation.set` | a channel's current conversation as the operator set it through admin, at each serving load's opening and at each change |
-| `state.filtered` | what the operator's rules landed in state and what they refused, after each turn and once in a leave |
+| `state.filtered` | what the operator's rules landed in state and what they refused, after each turn and once in a leave, where a rule is laid |
+| `state.change` | one row of a declared table a loop changed: the new values with their origin, and the whole old row |
+| `state.remove` | one row of a declared table a loop removed: its key, and the whole old row |
+| `reply.ended` | what became of a reply that went to the gate: `delivered`, on the world's own report, or `failed`, where the send failed |
+| `replay.fed` | the turns of an earlier run that the model was fed again before a run that plays on: how many, and whether every token came out again |
+| `replay.changed` | what a run that plays on changed at its first turn, by the digest of the message before and after |
 
-Thirty-six kinds. Adding one is an edit to this charter and to every contract whose
+Forty-two kinds. Adding one is an edit to this charter and to every contract whose
 vocabulary clause names the set, because consumers key on the closure.
 **`model.field` is the nineteenth**, added 2026-08-21 on `weaver-spu-PRD`
 section 13.11's election. It is the first kind recorded per decode position
@@ -367,25 +373,41 @@ with the position it covers, and the same section argues the shape.
 on #31: an emission that opened a call the family parse could not recover reached the
 SPU's standard error and no record, so a reader could not tell a parse defect from a
 model defect, and the message kinds held an empty assistant turn where the model had
-written a call. Its emitter is the harness's turn call, named in `weaver-harness-Spec`
-section 6.1 in the same act and built by the code act that answers #31, the window
-between a merged Spec and the code answering it being gate H1's ordinary one, so the
-kind is named with its emitter rather than ahead of it. `weaver-trace-Spec` section 3
-argues the shape.
+written a call. Its emitter is the coordinator loop's turn call, named in
+`weaver-coordinator-Spec` section 6.1 in the same act and built by the code act that
+answers #31, the window between a merged Spec and the code answering it being gate H1's
+ordinary one, so the kind is named with its emitter rather than ahead of it.
+`weaver-trace-Spec` section 3 argues the shape.
 
 **`loop.ask` is the twenty-seventh, `state.write` the twenty-eighth and `admin.act` the
 twenty-ninth**, each with its charter edit in its own act (`weaver-trace-Spec` section
 3). **`model.context` is the thirtieth**, on the operator's approval of 2026-12-15
-(`weaver-spu-adapter-scale-Spec-amendment` SCL-4). **`turn.path`, `match`,
-`state.clear` and `state.append` are the thirty-first to the thirty-fourth**, on the
-operator's approval of 2026-12-15 of `state-management-spec-15` and its rulings of
-2026-12-16. **`conversation.set` is the thirty-fifth**, on the operator's rulings of
-2026-12-16 at 18:42 and 18:43 UTC that only the operator sets a channel's current
-conversation and that it is on the record. **`state.filtered` is the thirty-sixth**, on
-the operator's approval of 2026-12-17 that state fills itself from the trace by rules
-the operator lays (`state-management-spec-16`). Each was named in `weaver-trace-Spec`
-section 3 with its emitter before this table caught up with it, the gap this edit
-closes. `weaver-trace-Spec` section 3 argues each shape.
+(`weaver-spu-adapter-scale-Spec-amendment` SCL-4). **`turn.path`, `match`, `state.clear`
+and `state.append` are the thirty-first to the thirty-fourth**, on the operator's
+approval of 2026-12-15 of `state-management-spec-15` and its rulings of 2026-12-16.
+**`conversation.set` is the thirty-fifth**, on the operator's rulings of 2026-12-16 at
+18:42 and 18:43 UTC that only the operator sets a channel's current conversation and
+that it is on the record. **`state.filtered` is the thirty-sixth**, on the operator's
+approval of 2026-12-17 that state fills itself from the trace by rules the operator lays
+(`state-management-spec-16`). **`state.change` and `state.remove` are the thirty-seventh
+and thirty-eighth**, on the operator's approval of 2026-12-28 that a running agent
+changes and removes rows of its own tables, each recorded first with the old value.
+**`reply.ended` is the thirty-ninth**, on the operator's approval of 2026-12-29 of the
+gate table: the close of a turn says that a reply went out, and nothing said that it
+arrived. **`replay.fed` and `replay.changed` are the fortieth and forty-first**, on the
+operator's word of 2026-12-30 that a conversation can be played on from an earlier point
+(`weaver-admin-operator-contract` section 8.21.1): a reader of the new run must see that
+it began in the middle, on what, and what was changed. **`tool.files` is the
+forty-second**, on the operator's approval of 2026-12-29 of shell-con
+(`weaver-gate-shell-con-contract` section 3): what a program changed in the agent's
+files is on the record, and the model is told the count alone. Each was named in
+`weaver-trace-Spec` section 3 with its emitter before this table caught up with it, the
+gap this edit closes. `weaver-trace-Spec` section 3 argues each shape.
+
+**What crosses the gate is named on the record by its exchange ID**, on the same
+approval. The ID stands on the lines that a crossing already makes and on `reply.ended`,
+so a request and its reply, or a call and its return, are told together by one ID and
+never by their order. `weaver-trace-Spec` section 3 names the lines.
 
 **Every judgment the loop makes is a fact on the record**, on the operator's ruling of
 2026-10-02 on issue #1, and the kinds above are its precedents. The loop is state
@@ -479,8 +501,8 @@ event like every other, recorded whenever it occurs because a fault absent from 
 account would be the silently partial record this charter forbids. Weaver
 Web keys on it from the stream and comes back through the operator
 surface with a verb. Its payload names the raising organ and carries what that
-organ reported, and the case set behind it is deferred to the token workflow with
-the organs' own charters, per `weaver-spu-PRD` section 10.
+organ reported, and the case set behind it closed with the organs' own charters,
+per `weaver-spu-PRD` section 10.
 
 **Apex section 8's deterministic re-feed rests on five inputs, and since the
 trace act of 2026-08-02 they span two kinds of one turn rather than one
@@ -520,24 +542,25 @@ kind would fire at the same moment as that run's `load` and mean the same thing.
 same argument retires the description of `weaver-admin`'s initial contact as a
 distinct first entry: **the `load` event of the session's first run is that
 contact's record.** Admin
-authorizes the transition and hands it across, the harness authors its `load` on
-entering the run, and the monotonic origin is captured at that event. There is no
+authorizes the transition and hands it across, the coordinator loop authors its `load`
+on entering the run, and the monotonic origin is captured at that event. There is no
 room between those for an earlier entry, and the worker spawn and descriptor handoff
-precede the harness existing at all, so they sit outside the trace by construction.
+precede the coordinator loop existing at all, so they sit outside the trace by
+construction.
 
 **There is no commit-checkpoint kind.** The committed boundary is interrogable from
 the recorder's boundary report, per section 4.2, and an event marking it would be
-the recorder authoring into an account the harness is the sole writer of.
+the recorder authoring into an account the coordinator loop is the sole writer of.
 
 **This enumeration appears in the contract as well, deliberately.** A Spec is derived
-from its crate's PRD plus every contract that crate is party to, so the harness Spec
-writer reads the contract and never opens this charter. The contract must therefore
-carry the field set rather than point at it. The two copies are not redundant, because
-this one says what an event **is** and the contract's says what the harness
-**supplies**, but they assert a property of the same thing and can diverge. **If they
-ever disagree, this charter is authoritative** for the envelope, because this crate
-defines the artifact and consumers outside that contract read the record. A divergence
-is a defect to file rather than one a reader resolves by choosing.
+from its crate's PRD plus every contract that crate is party to, so the writer of
+the coordinator loop's Spec reads the contract and never opens this charter. The
+contract must therefore carry the field set rather than point at it. The two copies are
+not redundant, because this one says what an event **is** and the contract's says what
+the coordinator loop **supplies**, but they assert a property of the same thing and can
+diverge. **If they ever disagree, this charter is authoritative** for the envelope,
+because this crate defines the artifact and consumers outside that contract read the
+record. A divergence is a defect to file rather than one a reader resolves by choosing.
 
 **The emission path is typed values, not instrumentation macros.** This is a design
 requirement rather than an implementation preference, and the reason is a defect
@@ -559,9 +582,9 @@ free extension, because consumers key on the closed set.
 
 **`load` and `unload` are event kinds, and they are the run bracket.** Entering a
 run writes its `load` event and leaving it writes its `unload` event, both authored
-by the harness. The minimal run is those two events with nothing between, so **a run
-cannot be empty**, and that is what makes run numbers verifiable by whoever reads
-the account rather than merely declared. The program runs no such check since the
+by the coordinator loop. The minimal run is those two events with nothing between, so
+**a run cannot be empty**, and that is what makes run numbers verifiable by whoever
+reads the account rather than merely declared. The program runs no such check since the
 cut of 2026-08-01, the reading being the consumer's, and the property holds either
 way because it is a property of what is written.
 
@@ -586,56 +609,57 @@ explicitly rather than carrying nothing. Absence means a record older than the m
 and is read as the rule being unrecoverable, never as the default. **Without
 it the record says what the model did and not what the agent's state was built from**,
 which are different because the tee both selects which events cross and projects which
-payload paths ride with them, per `weaver-harness-state-contract` section 2.
+payload paths ride with them, per `weaver-coordinator-state-contract` section 2.
 
 **Which loop composed the run, and whether the state member stood, are two more and were
 left out.** Both decide what a record is a record of and neither is an election about
 what the model reports. The loop is the party that assembles every prompt the model
-sees. The deployed loop is compiled into the Rust worker, per `weaver-harness-Spec`
-section 6. Historical records may instead name a file read by the Python worker, retired
-on 2026-10-20 (#180). Two loops assemble different prompts from one declaration, so two
-records that do not say which loop composed them cannot be compared, and a reissue whose
-loop injects the session's past is not byte-comparable with a source whose loop did not,
-which is the finding of 2026-09-03 on issues #381 and #382. The state member's standing
-is the same shape one leg over: admin elects it from where a binary sits on disk, per
-issue #381, and no record said whether it stood, so a record taken with the member
-standing and one taken without are not comparable either. **From this act the `load`
-event names both**, the loop by the binary that ran it, with the wire file's path and
-digest where a serving run composes with a laid loop (a diagnostic run composes none and
-authors no `load`), and the
-member not by that election but by whether its end arrived on the enter, which is the
-harness's own knowledge whatever admin decided from. **The loop's settings are one more
-such fact**, on the operator's ruling of 2026-10-02 on issue #1: the loop's
-opinions are the operator's to set in the declaration's `[state-management]` table, per
-`weaver-agent-PRD` section 5.5, so two records run under different settings are records
-of different loops. The `load` event carries every setting's value in effect, the
-declared value or the compiled default it fell back to, and the act that lands the table
-shapes the member.
+sees. The deployed loop is the wire file laid in the agent's loop folder, run behind the
+coordinator loop's relay, per `weaver-coordinator-Spec` section 2.5. Historical records
+may instead name a file read by the Python worker, retired on 2026-10-20 (#180). Two
+loops assemble different prompts from one declaration, so two records that do not say
+which loop composed them cannot be compared, and a reissue whose loop injects the
+session's past is not byte-comparable with a source whose loop did not, which is the
+finding of 2026-09-03 on issues #381 and #382. The state member's standing is the same
+shape one leg over: admin elects it from where a binary sits on disk, per issue #381,
+and no record said whether it stood, so a record taken with the member standing and one
+taken without are not comparable either. **From this act the `load` event names both**,
+the loop by the binary that ran it, with the wire file's path and digest where a serving
+run composes with a laid loop (a diagnostic run composes none and authors no `load`),
+and the member not by that election but by whether its end arrived on the enter, which
+is the coordinator loop's own knowledge whatever admin decided from. **The loop's
+settings are one more such fact**, on the operator's ruling of 2026-10-02 on issue #1:
+the loop's opinions are the operator's to set in the declaration's `[state-management]`
+table, per `weaver-agent-PRD` section 5.5, so two records run under different settings
+are records of different loops. The `load` event carries every setting's value in
+effect, the declared value or the compiled default it fell back to, and the act that
+lands the table shapes the member.
 
 **The store the member stands on is a third such fact, as of 2026-09-04.** Per
 `weaver-state-PRD` section 4 the engine is the deployment's election, changing only
 across the load boundary. What a record was built into decides what can be asked of it
 later, so the `load` event names the engine, resolved as the enter carried it. **The
-leave reads the boundary back**: the harness reads the member's grant surface, its
-room's owner and mode, through the member at the enter and again at the leave, and the `unload` event carries the reading as
-unchanged, varied, or unreadable, the envelope the confirm drivers already carry for the
-engine libraries. A grant surface that varied inside a session is a boundary move the
-record carries and never absorbs, and one unreadable at the close is said to be so
-rather than reported unchanged. Absence means a record older than the act and is read as
-those facts being unrecoverable, never as a default. The record then says what the
-agent's prompts were built by and what its state was built into, which the elections
-alone could not. **The `load` event names its lineage and its stack as of 2026-09-04**,
-the lineage reshaped on the operator's rulings of 2026-10-02 on #58, which retire the
-record restore of issue #432. Where the load restores a save point it names the save
-point by digest, the run, sequence and last turn it covers, whether it was named
-at a restore, where the offline builder made it from a record that record's session and
-the run and turn of its cut, and, apart from the lineage and whether or not a save point
-stands, where the agent's last run did not end in a clean unload, or was forced to end
-and its leave save point could not be taken, that run and the reason, so a resume and a branch each say what they came from,
-and every load names the digests of the organ binaries that ran it, keyed by name, so a
-record is sufficient for its own conditions and the experiment deposits stop being where
-the stack is remembered. The record is the canonical form and a save point is a cache of
-what its replay produces, so the load event is where the conditions and the lineage of a
+leave reads the boundary back**: the coordinator loop reads the member's grant surface,
+its room's owner and mode, through the member at the enter and again at the leave, and
+the `unload` event carries the reading as unchanged, varied, or unreadable, the envelope
+the confirm drivers already carry for the engine libraries. A grant surface that varied
+inside a session is a boundary move the record carries and never absorbs, and one
+unreadable at the close is said to be so rather than reported unchanged. Absence means a
+record older than the act and is read as those facts being unrecoverable, never as a
+default. The record then says what the agent's prompts were built by and what its state
+was built into, which the elections alone could not. **The `load` event names its
+lineage and its stack as of 2026-09-04**, the lineage reshaped on the operator's rulings
+of 2026-10-02 on #58, which retire the record restore of issue #432. Where the load
+restores a save point it names the save point by digest, the run, sequence and last turn
+it covers, whether it was named at a restore, where the load plays on from a replay the
+source's session and the run and turn of its cut, and, apart from the lineage and
+whether or not a save point stands, where the agent's last run did not end in a clean
+unload, or was forced to end and its leave save point could not be taken, that run and
+the reason, so a resume and a branch each say what they came from, and every load names
+the digests of the organ binaries that ran it, keyed by name, so a record is sufficient
+for its own conditions and the experiment deposits stop being where the stack is
+remembered. The record is the canonical form and a save point is a cache of what its
+replay produces, so the load event is where the conditions and the lineage of a
 session's state are read.
 
 **The record says who changed the agent**, on the operator's rulings of 2026-10-03 on
@@ -646,9 +670,9 @@ weaver-admin service, which carries it to Weaver Web (`weaver-admin-operator-con
 section 8.5), so the boundary file and the `load` event's digest of it retired on the
 operator's approval of 2026-12-17. A verb that changes the agent, a load, an unload or a
 stop that closes a turn, is recorded with its cause, the uid sudo reports, and which
-person asked is WeaverWeb's record and never this one. The harness writes all of it from
-facts admin hands over, and activity that changes nothing in the agent stays in admin's
-operations log.
+person asked is WeaverWeb's record and never this one. The coordinator loop writes all
+of it from facts admin hands over, and activity that changes nothing in the agent stays
+in admin's operations log.
 `weaver-trace-Spec` section 3 carries the members.
 
 **The prompt is not such a fact, because it is state**, on the operator's ruling of
@@ -656,10 +680,12 @@ operations log.
 was given. The system prompt enters state management through admin's `seed` verb, on
 the operator's ruling of 2026-12-02 (`weaver-admin-Spec`), and is held by the member, so
 the record of which prompt was in force is the turnless `message.system` event the
-harness authors in the seed's run, where the prompt entered, and a save point carries
-it. A load authors no prefix, on the operator's
+coordinator loop authors in the seed's run, where the prompt entered, and a save point
+carries it. A load authors no prefix, on the operator's
 ruling of 2026-10-06 (later, #1) that a session's trace and the state it loaded from are
-not tied together once the agent is unloaded, and records its seating as the `recall` of
+not tied together once the agent is unloaded, but for one tie since his ruling of
+2026-12-29: a pack of old traces names the save point it ends at, and the agent keeps
+that one, and records its seating as the `recall` of
 the identity ask beside the lineage the `load` event names, so a reader of one run
 reaches the prefix through the save point the run started from. The `load` event names
 the declaration by digest and no prompt. Absence means a record older than the act and
@@ -674,11 +700,13 @@ opening beside the other three rather than in the deployment's memory.
 
 **The record carries the rule and not the outcome.** Which events a rule took
 is derivable from it, and this charter has already weighed one member per event
-against one event per run and taken the second. **The day that stops being
-enough is named rather than left**: if the tee's back-pressure election lands on
-shedding, per `weaver-harness-Spec` section 9, then elected stops meaning
-arrived and only a per-event mark of what crossed is truthful. That act carries
-this one with it.
+against one event per run and taken the second. **It is enough because
+the tee to state never sheds single events**: where the member does not keep up, the
+tee detaches whole (`weaver-trace-Spec`, "The tee never blocks the turn path"), and
+`tee_lost_at` names the first event it did not carry. So up to that event, elected means
+handed over. It does not mean taken in: what state had not read when it ended is not
+marked, and whether that needs a mark is not settled here. An act that let the tee shed
+would owe a mark on each event that crossed.
 
 The bracket is defined here beside the run field deliberately. A run label that
 could be stamped without the events existing to verify it against would be an
@@ -691,10 +719,11 @@ envelope's run field is the only place one is recorded. No consumer reconstructs
 run by range analysis.
 
 **A `turn.closed` payload states which kind of close it was.** A clean close carries
-its reply: none, a decode of the pass by index, or the loop's own text by digest. A stopped close carries the stop reason in place of one,
-authored by the harness when the abort of `weaver-admin-harness-contract` section 3's
-stop exchange lands. Every open has a close and the close says which kind it was, so
-a reader never infers an abort from an absence. This adds a field to one payload
+its reply: none, a decode of the pass by index, or the loop's own text, by digest and,
+up to the Spec's bound, whole. A stopped close carries the stop reason in place of one,
+authored by the coordinator loop when the abort of `weaver-admin-coordinator-contract`
+section 3's stop exchange lands. Every open has a close and the close says which kind it
+was, so a reader never infers an abort from an absence. This adds a field to one payload
 shape and no kind to the set, and it edits this charter and the contract in the same
 act, per the rule of this section. **A generation cut at the turn's token
 limit closes clean**, stated with the `Length` finish of 2026-08-19: the
@@ -715,18 +744,23 @@ interrupted completing `by: unload`, so the kinds of ending never share a spelli
 **A turn the loop refused, or whose pass broke, closes `Stopped { reason: loop }`**, on
 the operator's answer of 2026-12-02: the end of a turn is the loop's to declare, so a
 loop's refusal is a stop of its own, keeping service, and a break is that stop preceded
-by a `fault` of the case `loop_broken`, ending service. **A pass that had already halted
+by a `fault` of the case `loop_broken`, keeping service too: the run goes on, with
+no second `load`, under a fresh copy of the loop. Where that copy does not start, a
+`loop_not_started` says so, the run stands without a loop, and the next message tries
+again. Where a leave is held, none is started. The loop of a load that does not start is
+the same fault, and that load is refused. **A pass that had already halted
 keeps its halt's close** when it then breaks, a directive's stop or a fault's, with the
 `loop_broken` fault directly before it, so a broken pass has one required close
 (`weaver-types-Spec` section 4).
 
 **`loop.ask` is the twenty-seventh**, on the operator's ruling of 2026-12-02: "Each ask
 writes an event with its name and what it returned." It is authored inside the pass's
-turn for every ask the harness answers, after the ask's own events, so a reader walks a
-pass ask by ask without the loop's code. `weaver-trace-Spec` section 3 holds its shape.
+turn for every ask the coordinator loop answers, after the ask's own events, so a reader
+walks a pass ask by ask without the loop's code. `weaver-trace-Spec` section 3 holds its
+shape.
 
 **`state.write` is the twenty-eighth**, on the planning seat's acceptance of 2026-12-03
-of act 4's plan, the loop contract's version 3 (`weaver-harness-loop-contract` section
+of act 4's plan, the loop contract's version 3 (`weaver-coordinator-loop-contract` section
 2.2). A loop puts a value into state only through the record, since state is built from
 the tee, and `loop.ask` crosses the tee by the election like any kind: a value riding it
 would reach state only where an operator elected `loop.ask`'s paths, and then every
@@ -738,13 +772,13 @@ every held event.
 
 **`admin.act` is the twenty-ninth**, on the operator's word of 2026-12-11 that every
 admin act on an agent writes a timed record to that agent's trace, so an operator sees
-how long each act took. Admin composes the record and the harness authors it: admin
-queues each act's record in the agent's territory when the act ends, and hands the oldest
-queued records, at most 256, to the worker at each serving or seeding enter, which
-authors one `admin.act` per record directly after
+how long each act took. Admin composes the record and the coordinator loop authors it:
+admin queues each act's record in the agent's territory when the act ends, and hands the
+oldest queued records, at most 256, to the worker at each serving or seeding enter,
+which authors one `admin.act` per record directly after
 `load` (`weaver-trace-Spec` section 3, `weaver-admin-Spec` section 8), and it never
 crosses the tee into state, whatever the election, so the agent's loop never reads
-admin's record of it. The harness stays
+admin's record of it. The coordinator loop stays
 the record's single writer, as it is of the `cause` admin hands it at every load and
 unload, and admin still links no trace crate. `weaver-trace-Spec` section 3 holds its
 shape.
@@ -761,7 +795,7 @@ needs the second.
 
 **`elision` joins the kind set, twentieth, and the record grows where the
 state shrinks.** Per `weaver-spu-PRD` section 13.13 as chartered
-2026-08-22. The harness names a span of the SPU's resident sequence, the
+2026-08-22. The coordinator loop names a span of the SPU's resident sequence, the
 SPU makes it absent, and this record gains one event carrying the span that
 was elided beside the resident counts either side.
 
@@ -834,18 +868,17 @@ here would have broken.
 Six of the fifteen kinds the set held at the time carried no chartered
 shape, and this subsection settles four of them on the token workflow's
 acts of 2026-08-02: `fault` and the three `model.*` kinds. **The fifteen is
-the count of that date and not of this document**, the set standing at
-twenty since the elision joined it. The tool bracket's two are the remaining pair and
-stay deferred with the tool workflow, per section 9. What follows is content
+the count of that date and not of this document**. The tool bracket's two came with
+the tool workflow and are stated at the end of this subsection. What follows is content
 and its obligations, which is this document's level. How any of it is
 represented is the Spec's.
 
 **`fault` carries the floor's report and this crate defines no second shape.**
 `fault-report` is `weaver-types`' definition as of the gate act, one shape for
-every reporting seam because what an organ hands the harness is the same fact
+every reporting seam because what an organ hands the coordinator loop is the same fact
 whichever socket carried it. The case set behind it closed the same day across
 all three organs, `weaver-spu-PRD` section 13.10, `weaver-gate-PRD` section
-13.4, and `weaver-harness-PRD` section 5, so this payload is elected against a
+13.4, and `weaver-coordinator-PRD` section 5, so this payload is elected against a
 closed enumeration rather than a guess. Which subsystem raised it is the
 envelope's field and is not repeated in the payload. A fault the worker does
 not survive is not this kind, per the contracts, because the party that would
@@ -924,7 +957,7 @@ having to re-run a parser the record does not name to learn what was refused and
 written, marked as an unrecovered call, so the message kinds and this kind agree on
 what the model said. What the loop does about it, a regeneration, a stop, or another
 remediation, is a loop operation and never the SPU's, designed under state management
-(#1) on the operator's ruling of 2026-10-13, per `weaver-harness-Spec` section 6.1.
+(#1) on the operator's ruling of 2026-10-13, per `weaver-coordinator-Spec` section 6.1.
 Systems working on the record, WeaverWeb and analysis among them, alert on it.
 
 **It carries the session's two counts beside them: `resident`, the count as
@@ -1010,10 +1043,12 @@ derivation wrong without making it wrong visibly. A reading whose
 decomposition depends on a fact outside the record is a reading this charter
 cannot claim is joinable by position.
 
-**These four shapes close the deferral this charter carried, and the tool
-bracket's two are what remain.** Section 9's staged list keeps them, and
-nothing here shapes them, because a payload shaped against an unchartered
-protocol is the reserved slot apex section 9 forbids.
+**The tool bracket carries the call and its outcome.** `tool.call.started` carries
+`name` and `arguments`, as the family's parse recovered them from the emission.
+`tool.call.completed` carries the outcome under `outcome`, one of four: `result` with the
+tool's `content`, `refused` with the `reason` nothing ran, `errored` with the `detail` of
+the machinery that failed, and `killed` with `by`, what ended the call, and `partial`,
+the output drained before it or `null`.
 
 ## 4. What producing the trace requires
 
@@ -1024,12 +1059,12 @@ step connects to the weaver-admin service's socket under the purpose `intake`, p
 `weaver-admin-Spec` section 5, and the connected socket is passed to a worker that has
 held the agent uid from its first instruction, because admin's start step drops before
 the exec and there is no drop of the worker's to order, per
-`weaver-admin-harness-contract` section 2. The receiving uid confers nothing either
+`weaver-admin-coordinator-contract` section 2. The receiving uid confers nothing either
 way: a descriptor crossing a Unix socket is a capability and the kernel rechecks no
 permission at receipt. `weaver-admin` resolves which session is being loaded. The
-harness never learns a path, and the service sends it nothing on the sink but the two
-flow lines of `weaver-admin-harness-contract` section 5, so the agent cannot read its
-record back.
+coordinator loop never learns a path, and the service sends it nothing on the sink but
+the two flow lines of `weaver-admin-coordinator-contract` section 5, so the agent cannot
+read its record back.
 
 **Every run begins empty.** The working structure starts with nothing, the run's
 first authored event is its `load`, and the stream continues into the intake admin
@@ -1052,8 +1087,8 @@ has no seek to forbid, so no append-only flag is owed.
 **Close-on-exec does not travel.** It rides the descriptor rather than the open file
 description, so it does not cross a Unix socket, and the receiving call is the only
 place it can be supplied. `weaver-admin` cannot confer it on a descriptor it hands
-over. The harness supplies it at the receive, and `weaver-admin-harness-contract`
-section 5 holds that.
+over. The coordinator loop supplies it at the receive, and
+`weaver-admin-coordinator-contract` section 5 holds that.
 
 **What is pinnable at compile time is the shape and not the flag.** A behavior on
 the receive path is not a type property, so no pin reaches the flag. What a pin
@@ -1068,7 +1103,7 @@ One emission per event, and one emission reaches two sinks. The order is fixed a
 is not an implementation detail, because the failure it prevents is a working
 structure holding an event the stream never received:
 
-1. the harness submits an authored event,
+1. the coordinator loop submits an authored event,
 2. this crate admits it or refuses it with a typed failure,
 3. an admitted event is assigned its sequence and rendered to canonical bytes once,
 4. that one rendering fans out, appended to the working structure and handed to
@@ -1123,15 +1158,15 @@ one. A trace is measurement data, and a silently partial account does not produc
 gap a reader can see. It produces a coherent account of a session that did not
 happen.
 
-**The turn path waits on the sink only under the service's `hold` setting.** The harness
-reads the working structure in RAM. The stream write runs off the hot path, and a
-failing sink never slows the interior read. The two are failure-isolated. **A turn waits
-on the record at two points and no others**: before it begins, while the service holds
-the agent (`hold` until `go`), and inside it, at a record's submit, only where the
-service has stopped reading past its full buffer and the recorder's queue has filled
-behind it (`weaver-trace-Spec` section 6; `weaver-harness-Spec` section 4). Both arise
-under the `hold` setting alone: under `mark_gap` the service never holds and never stops
-reading, and no turn waits (`weaver-admin-operator-contract` section 8.5.2).
+**The turn path waits on the sink only under the service's `hold` setting.** The
+coordinator loop reads the working structure in RAM. The stream write runs off the hot
+path, and a failing sink never slows the interior read. The two are failure-isolated.
+**A turn waits on the record at two points and no others**: before it begins, while the
+service holds the agent (`hold` until `go`), and inside it, at a record's submit, only
+where the service has stopped reading past its full buffer and the recorder's queue has
+filled behind it (`weaver-trace-Spec` section 6; `weaver-coordinator-Spec` section 4).
+Both arise under the `hold` setting alone: under `mark_gap` the service never holds and
+never stops reading, and no turn waits (`weaver-admin-operator-contract` section 8.5.2).
 
 **Canonical form is one mechanism, used everywhere.** Integer fields that can exceed
 the double-safe range serialize as decimal strings. Nanosecond values exceed it by
@@ -1143,8 +1178,8 @@ carry the same field under two rules.
 **The reason is resolution, not overflow.** Read as overflow avoidance the rule
 looks like defensive rounding, and the natural response is to store fewer digits.
 That response destroys the measurement. The monotonic clock resolves to nanoseconds
-with a microsecond floor because the harness runs orders of magnitude faster than
-the decoder, which pays network-class millisecond latency, and local latency is the
+with a microsecond floor because the coordinator loop runs orders of magnitude faster
+than the decoder, which pays network-class millisecond latency, and local latency is the
 reason the model was brought next to the services in the first place. A record that
 cannot resolve finer than the fastest thing it measures makes that advantage
 invisible. This is systems-architecture timing, not network timing, and the decimal
@@ -1154,14 +1189,15 @@ string exists to carry the digits rather than to dodge an exception.
 
 A run ends at unload or at process death. At unload the writer's queue is drained,
 so a left answer on the coordination seam means everything admitted reached the
-sink, per `weaver-admin-harness-contract` section 4. At process death the queue's
+sink, per `weaver-admin-coordinator-contract` section 4. At process death the queue's
 tail is forfeited, per section 4.2, and nothing drains it.
 
 That is the whole of maintenance since the cut of 2026-08-01. There is no
 finalization, no checksum, and no manifest, because the program owns no artifact to
 finalize: what shape the account takes at rest, how it is stored, indexed or kept, is
 Weaver Web's business past the sink. `session.closed` is content, authored by the
-harness like every other event, and the stream simply ends where the session did.
+coordinator loop like every other event, and the stream simply ends where the session
+did.
 
 ## 5. Instrumentation
 
@@ -1187,8 +1223,8 @@ every instrumentation election takes: it governs production, and production gove
 the record.
 
 **What this dissolves is an ambiguity rather than only a mechanism.** An earlier
-version of this section had the harness author each run's level into the run's own
-events, because elected brevity and silent loss otherwise looked identical to a
+version of this section had the coordinator loop author each run's level into the run's
+own events, because elected brevity and silent loss otherwise looked identical to a
 consumer. With no level to elect, anything missing from an account is loss, which
 is a stronger property than a reader consulting a recorded level to interpret a
 gap.
@@ -1239,12 +1275,16 @@ recorded contributions from the identity prefix, and before the act of
 the record could not perform the accumulation this charter promises. **The
 remedy is a contribution rather than a new shape.** The prefix is a system
 message and section 3.1 already carries `message.system`, so the prefix is
-written as the kind it is, turnless, through the harness's identity door: on
+written as the kind it is, turnless, through the coordinator loop's identity door: on
 the operator's ruling of 2026-12-02 the prompt enters the agent's state through
 admin's `seed` verb, as the turnless `message.system` of a run under the
 `Seeding` binding, and that event is the prefix's one appearance on the trace.
 **A load records its seating and not the text**,
-on the operator's ruling of 2026-10-06 (later, #1) that a session's trace and the state it loaded from are not tied together once the agent is unloaded: the `load` event's lineage names the save point the
+on the operator's
+ruling of 2026-10-06 (later, #1) that a session's trace and the state it loaded from are
+not tied together once the agent is unloaded, but for one tie since his ruling of
+2026-12-29: a pack of old traces names the save point it ends at, and the agent keeps
+that one: the `load` event's lineage names the save point the
 session started from, the `recall` of the identity ask names the events the
 member handed back, and the text stands in that save point and in its seed's
 run. This retires the rule of 2026-09-04 that each run's record carries its
@@ -1288,7 +1328,7 @@ training out of scope entirely, so no arrangement of section 8 rests on the
 record serving as a training corpus, and `model.output`'s emission is not
 held by the first tier on that ground. What holds it instead is the
 end-to-end requirement of 2026-08-02 already stated in section 3.2, the
-model's own rendering being a different fact from the harness's canonical
+model's own rendering being a different fact from the coordinator loop's canonical
 message even where the two agree byte for byte. **Where they disagree the
 disagreement is the finding**, so neither is dropped in favor of the other
 and a divergence is filed rather than resolved by preferring one.
@@ -1407,13 +1447,13 @@ at `weaver-admin-operator-contract` section 3 places the record with the operato
 
 ## 7. The seam
 
-The production seam is bound by `weaver-harness-trace-contract`: the two exchanges,
+The production seam is bound by `weaver-coordinator-trace-contract`: the two exchanges,
 what each party supplies and guarantees, the ordering rule that admission precedes
 the fan-out, the failure vocabulary, and the prohibitions on both sides. It is read
 alongside this charter and neither is complete without the other.
 
-The seam edge is declared once, by the crate that asks, which is the harness. This
-charter points at the contract and does not restate the edge.
+The seam edge is declared once, by the crate that asks, which is the coordinator loop.
+This charter points at the contract and does not restate the edge.
 
 This section was a list of what the contract had to settle, written before the
 contract existed. It is now a third partial copy of a document that says it better,
@@ -1435,16 +1475,16 @@ of name constants that emitters were free to ignore.
 
 **Post-hoc annotation by consumers.** The previous tree let its analysis crate write
 spans into a finished trace after the run, which meant a reader could not assume
-every span in an artifact came from the producing process. The harness is the sole
-writer, and an analysis artifact is a separate file.
+every span in an artifact came from the producing process. The coordinator loop is the
+sole writer, and an analysis artifact is a separate file.
 
 **Memory, in every form.** No consolidation events, no belief vocabulary, no
 substrate. The event kinds that serve those exist when their emitters do.
 
 **Redaction, at write time.** The recorder never filters, so it never scrubs. The
-harness authors what it authors and the recorder never filters, so a recorder that
-dropped or altered content because it judged the payload would have taken policy
-the harness holds. There is no third
+coordinator loop authors what it authors and the recorder never filters, so a recorder
+that dropped or altered content because it judged the payload would have taken policy
+the coordinator loop holds. There is no third
 place on the write path where redaction could occur, so the record is raw by
 construction rather than by an unmade decision. Scrubbing, if ever wanted, is a
 formatter election on export and downstream of everything here. What an operator
@@ -1520,7 +1560,7 @@ is this crate's own rendering.** The canonical form of section 2 is rendered
 once per event, and the tee is a second reader of that one rendering: the
 recorder hands the same canonical JSON to the outbound stream, to the working
 structure, and now to a selection whose output feeds the state seam under
-`weaver-harness-state-contract`. The harness applies the tee as the sole
+`weaver-coordinator-state-contract`. The coordinator loop applies the tee as the sole
 writer, per the custody rule of apex section 5.2, and this crate holds the
 mechanism the way it holds every other: without policy.
 
@@ -1542,7 +1582,7 @@ never held and a replay that could not rebuild it. The exception is stated here 
 the rule it excepts is stated here, and it stays selection: the prefix's payload crosses
 as the record rendered it, and no election adds to or subtracts from it. Transformation
 of what was selected is `weaver-state`'s work and decision about what it means is the
-harness's loops', and a tee that computed would smuggle the first into this crate.
+operator's loop's, and a tee that computed would smuggle the first into this crate.
 **This charter declares no assertion node.** It argues the claim and Document Format
 section 4 gives the declaration to the Spec, which declares
 `trace-tee-selects-never-computes` at `weaver-trace-Spec` section 11, where the rule it

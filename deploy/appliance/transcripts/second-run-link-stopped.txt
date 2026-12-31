@@ -9,7 +9,8 @@ Setup waits up to 30 seconds for Weaver Web to admit the management link.
 The management link to Weaver Web is up: Weaver Web admitted it.
 
 == The model ==
-In Weaver Web, pick the agent's model and press Confirm.
+In Weaver Web, pick the agent's model and press "Use this model". Pick its cards and press "Use this placement". Then press "Build it".
 The model then moves onto the models disk at /mnt/weaver/models over the management link. Weaver Web shows its progress, and says when it is done.
-If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+If Weaver Web says the move failed or ended, press "Build it" there again, and it resumes.
+The agent first was set up on 2027-01-05.
 Setup runs once on a paired machine, so it stops here.

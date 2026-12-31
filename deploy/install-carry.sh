@@ -5,10 +5,11 @@
 #
 #   <set>/deploy/install-carry.sh <set> <manifest sha256>            plan: checks; installs nothing, no sudo
 #   <set>/deploy/install-carry.sh <set> <manifest sha256> --install  then install under sudo
-#   --gate-con <path>    Weaver Web's installed gate-con, written to the stack
-#                        record as gate-con-binary, as bootstrap-stack.sh does
 #   --models-root <path> the models root, written to the stack record as
 #                        models-root, as bootstrap-stack.sh does
+#
+# An option that takes a value is given once: a second one is refused before
+# anything is read or made, naming both values. `--install` may repeat.
 #
 # **The manifest's sha256 is the set's identity** (weaver-admin-PRD section
 # 7.2), and the operator names it as the build box printed it: a set whose
@@ -47,16 +48,13 @@
 # `carry = <manifest sha256>`, by which update-stack.sh knows a carried box
 # and refuses it. Nothing it writes reads this box's name or address.
 #
-# **--gate-con PATH: Weaver Web's gate-con, placed on this box apart from the
-# set and never carried** (weaver-admin-Spec section 4), with bootstrap-stack.sh's
-# meaning and its one check, `gate_con_refusal` (deploy/admin-service.sh),
-# before anything else. The stack record gains `gate-con-binary`, which
-# create-agent.sh copies into each new agent's root, and the install tuple a
-# `gate-con` line after `loop.grant`, as install_tuple writes it: the file's
-# sha256 and path, or `unknown` where it does not hash. Without the option
-# the record is as it was, with neither. Since update-stack.sh refuses a
-# carried box, a gate-con laid after the install is named by taking the box
-# down and installing again with the option.
+# **The connectors** (deploy/connectors.sh): the set's gate-con and admin-con go
+# in /opt/weaver-web/bin, apart from the prefix, and their three units, filled in
+# from the set's templates, where systemd reads units. A box where another
+# install laid any of the five is refused before anything is changed, unless it
+# is the very same file, which is then left. The stack record names gate-con as
+# `gate-con-binary`, which create-agent.sh copies into each new agent's root, and
+# all five by digest as `connectors`. The install tuple names both programs.
 #
 # **The weaver-admin service's units** (deploy/admin-service.sh) are laid
 # once the record stands, as bootstrap-stack.sh lays them: each rendered from
@@ -67,7 +65,7 @@
 # unit names the bin folder unquoted, so a prefix holding a character outside
 # [A-Za-z0-9/._-] is refused before anything.
 #
-# **The loop runner** (weaver-harness-Spec section 2.5, deploy/loop-grant.sh)
+# **The loop runner** (weaver-coordinator-Spec section 2.5, deploy/loop-grant.sh)
 # is laid as bootstrap-stack.sh lays it: the set's `loop/` files, from root's
 # checked copy, in PREFIX/lib/weaver-loop/ with the grant, root's 0644, and the
 # pycache folder beside it empty, each folder root's 0755. **The grant is
@@ -78,6 +76,11 @@
 # placing holds the folder to the two files and the grant and the pycache
 # folder empty, and the install tuple gains `loop.grant`, the build half
 # carrying the two files' digests.
+#
+# **The SELinux module** (deploy/selinux.sh, weaver-admin-Spec section 12) is
+# loaded from root's checked copy of the set once the record stands, and every
+# folder of ours labelled, before the service starts. Its domains record and
+# block nothing. Where SELinux is off nothing is loaded.
 #
 # **One install at a time on a box** (#708, the state table in
 # deploy/REDEPLOY.md section 3a). With --install, once sudo answers, the run
@@ -124,16 +127,15 @@ die()  { printf '\nREFUSED: %s\n' "$*" >&2; exit 1; }
 HERE=$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")
 source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/retired-python.sh"
 source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/admin-service.sh"
+source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/connectors.sh"
+source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/selinux.sh"
 source "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")/loop-grant.sh"
 
 [ "$(id -u)" -ne 0 ] || die "run as the operator, not under sudo; the install step asks for sudo itself"
 
-USAGE="usage: install-carry.sh <set> <manifest sha256> [--install] [--gate-con <path>] [--models-root <path>]"
+USAGE="usage: install-carry.sh <set> <manifest sha256> [--install] [--models-root <path>]"
 [ $# -ge 2 ] || die "$USAGE"
 INSTALL=0
-GATE_CON=""
-# Given, even empty: an empty value is refused, never read as no option.
-GATE_CON_GIVEN=0
 # The models root, as bootstrap-stack.sh's --models-root (weaver-admin-Spec
 # section 9).
 MODELS_ROOT=""
@@ -141,24 +143,34 @@ MODELS_ROOT_GIVEN=0
 SHA=$2
 SET_ARG=$1
 shift 2
+# **An option that takes a value is given once**, judged here for every option
+# but the switches, which may repeat, so a new option needs no line of its own.
+# The last of two would be taken with no word.
+declare -A GIVEN=()
 while [ $# -gt 0 ]; do
+  case "$1" in
+    --install) ;;
+    --*)
+      if [ $# -ge 2 ]; then
+        [ -z "${GIVEN[$1]+given}" ] \
+          || die "$1 is given twice, ${GIVEN[$1]@Q} and then ${2@Q}, and neither is taken: give it once (a list is one value, comma-separated)"
+        GIVEN[$1]=$2
+      fi ;;
+  esac
   case $1 in
     --install) INSTALL=1; shift ;;
-    --gate-con) [ $# -ge 2 ] || die "--gate-con takes the path of an installed gate-con"; GATE_CON=$2; GATE_CON_GIVEN=1; shift 2 ;;
     --models-root) [ $# -ge 2 ] || die "--models-root takes the path of the models root"; MODELS_ROOT=$2; MODELS_ROOT_GIVEN=1; shift 2 ;;
     *) die "unknown argument $1. $USAGE" ;;
   esac
 done
-if [ "$GATE_CON_GIVEN" = 1 ]; then
-  refusal=$(gate_con_refusal "$GATE_CON")
-  [ -z "$refusal" ] || die "$refusal"
-fi
 [[ "$SHA" =~ ^[0-9a-f]{64}$ ]] || die "the manifest sha256 '$SHA' is not 64 lowercase hex digits"
 SET=$(realpath -e -- "$SET_ARG" 2>/dev/null) && [ -d "$SET" ] || die "the carry set $SET_ARG is not a directory"
 [ "$HERE" = "$SET/deploy" ] \
   || die "this script runs from $HERE, not from the deploy copy of the set it installs ($SET/deploy): run that set's own install-carry.sh"
 command -v python3 >/dev/null || die "no python3 on PATH, which the set's check needs"
 command -v ldd >/dev/null || die "no ldd on PATH, which the resolution check needs"
+refusal=$(selinux_tools_refusal)
+[ -z "$refusal" ] || die "$refusal"
 
 PREFIX=${WEAVER_PREFIX:-/opt/weaver}
 ADMIN_BASE=${WEAVER_ADMIN_CONFIG:-/etc/weaver/admin}
@@ -261,7 +273,7 @@ check_destinations() {
   # Each place this script makes is judged as bootstrap-stack.sh judges it, the
   # prefix among them, since its library directory joins every agent's library
   # path.
-  for placed in "$PREFIX" "$ADMIN_BASE" "$STACK" "$AGENT_DIR" "$ADMIN_UNIT_DIR"; do
+  for placed in "$PREFIX" "$ADMIN_BASE" "$STACK" "$AGENT_DIR" "$ADMIN_UNIT_DIR" "$CONNECTOR_BIN"; do
     at=$placed
     while ! standing "$at"; do at=$(dirname -- "$at"); done
     # **Each is a directory or absent** (#629's review): a file at the path
@@ -275,9 +287,9 @@ check_destinations() {
   done
   # **Where this install makes names, standing** (#629's review): the prefix
   # (its bin, lib and deploy, and the copy root checks) and the unit folder
-  # (the two units) are judged creatable_in, not held closed alone, since a
+  # (the units) and the connectors' folder are judged creatable_in, not held closed alone, since a
   # sticky open folder lets another principal claim a missing name first.
-  for made_in in "$PREFIX" "$ADMIN_UNIT_DIR"; do
+  for made_in in "$PREFIX" "$ADMIN_UNIT_DIR" "$CONNECTOR_BIN"; do
     if standing "$made_in"; then
       bad=$(creatable_in "$made_in") || die "$made_in is where this install makes names, and another principal could claim one first at $bad"
     fi
@@ -318,6 +330,11 @@ ROWS=$(python3 "$HERE/carry_set.py" rows "$SET" "$SHA") || die "the manifest's r
 plan "commit        $COMMIT"
 plan "entries       $(wc -l <<<"$ROWS"), each equal to its manifest row"
 
+# **What stands where the connectors go** (deploy/connectors.sh), before anything
+# is asked of sudo, and once more under the install lock.
+CONNECTOR_FILES=$(connector_files "$SET/connectors" "$SET/units") || die "the set's connectors or their units could not be read"
+connector_judge "$CONNECTOR_FILES" "" || die "$CONNECTOR_WHY"
+
 # The grant, as the operator, before anything is asked of sudo: an
 # interpreter that cannot run the loop refuses the install here.
 LOOP_GRANT=$(loop_grant "$LOOP_PYTHON" "$LOOP_PYCACHE") \
@@ -325,17 +342,14 @@ LOOP_GRANT=$(loop_grant "$LOOP_PYTHON" "$LOOP_PYCACHE") \
 
 say "plan"
 plan "copy the set into a directory root makes closed under $PREFIX, and check it there"
-plan "install -d $PREFIX/bin $PREFIX/lib $PREFIX/deploy  (root, 0755), and each entry from the checked copy but the unit templates, which are laid rendered, and the loop runner's files, which go in its folder"
+plan "install -d $PREFIX/bin $PREFIX/lib $PREFIX/deploy  (root, 0755), and each entry from the checked copy but the connectors, which go in their own folder, the unit templates, which are laid rendered, the SELinux module, which is loaded, and the loop runner's files, which go in its folder"
 plan "install -d $LOOP_DIR (root:root 0755): $LOOP_FILES from the set's loop/ and grant (root:root 0644), the grant computed from $(sed -n 's/^interpreter [0-9a-f]* //p' <<<"$LOOP_GRANT")"
 plan "install -d $LOOP_PYCACHE (root:root 0755), empty"
 plan "no loader entry and no ldconfig: library-path = $PREFIX/lib"
 plan "judge the deploy copy against the programs in $PROGRAM_DIRS"
-plan "write $STACK/{worker-binary,spu-binary,gate-binary,shell-binary,runner-binary,runner-interpreter,coordination-root,library-path,prefix,agent-directory,install-tuple}  (root, 0755 / 0644)"
-if [ -n "$GATE_CON" ]; then
-  plan "write $STACK/gate-con-binary = $GATE_CON  (--gate-con), and the install tuple's gate-con line"
-else
-  plan "no gate-con-binary written: no --gate-con, so agents made now get no gate-con part"
-fi
+plan "write $STACK/{worker-binary,spu-binary,gate-binary,shell-binary,shell-con-binary,python-interpreter,coordination-root,library-path,prefix,agent-directory,install-tuple}  (root, 0755 / 0644)"
+connector_plan "$CONNECTOR_FILES"
+plan "write $STACK/gate-con-binary = $CONNECTOR_BIN/gate-con, $STACK/$CONNECTOR_RECORD, the digests of the connectors and their units, and the install tuple's gate-con and admin-con lines"
 if [ -n "$MODELS_ROOT" ]; then
   plan "write $STACK/models-root = $MODELS_ROOT  (--models-root)"
 else
@@ -354,6 +368,7 @@ if admin_systemd; then
 else
   plan "systemd does not manage this box: the units are laid, and nothing enables or starts them"
 fi
+plan "$(selinux_plan)"
 [ -d "$PREFIX/models" ] && plan "$PREFIX/models stands: $(ls "$PREFIX/models" | wc -l) entries" || plan "$PREFIX/models is absent: copy the artifacts before declaring an agent"
 [ "$INSTALL" -eq 1 ] || { say "plan only. rerun with --install"; exit 0; }
 
@@ -391,12 +406,16 @@ except BlockingIOError:
 [ "$rc" -eq 0 ] || die "the install lock $LOCK could not be taken (python3 said why above); nothing is placed"
 plan "took the install lock $LOCK"
 check_destinations
+connector_judge "$CONNECTOR_FILES" "" || die "$CONNECTOR_WHY"
 # Every variable undo reads is set before any trap is, since undo runs
 # under set -u.
 STAGING=""
 RECORD=""
 PLACED=0
 MADE=()
+# The connectors this run lays, each named before it is laid. One that stood
+# already is never removed.
+LAID=()
 # **What a refused install placed is removed**, with the copy root checked,
 # the record it was filling, and each directory this run made, deepest
 # first and only if empty: none of the prefix's three directories and no
@@ -406,6 +425,16 @@ MADE=()
 # runs whatever the one before it met, and a path still standing after its
 # removal is printed, since a rerun refuses while the prefix's bin, lib or
 # deploy stands.
+#
+# **A signal runs the undo itself** (`leave`), and never leaves it to the EXIT
+# trap: a second signal, which a dropped connection sends, can arrive once
+# that trap has begun and before the undo holds signals, and an `exit` there
+# removed nothing.
+leave() {
+  undo
+  trap - EXIT
+  exit "$1"
+}
 undo() {
   local i p left=()
   trap '' INT TERM HUP
@@ -415,6 +444,10 @@ undo() {
       if [ -e "$p" ] || [ -L "$p" ]; then left+=("$p"); fi
     done
   fi
+  for p in "${LAID[@]}"; do
+    sudo rm -f -- "$p" "${p%/*}/.${p##*/}.new" || true
+    if [ -e "$p" ] || [ -L "$p" ]; then left+=("$p"); fi
+  done
   if [ -n "$STAGING" ]; then
     sudo rm -rf -- "${STAGING:?}" || true
     if [ -e "$STAGING" ] || [ -L "$STAGING" ]; then left+=("$STAGING"); fi
@@ -429,8 +462,8 @@ undo() {
   fi
 }
 trap undo EXIT
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
+trap 'leave 130' INT
+trap 'leave 143' TERM HUP
 # **make_dir DIR: DIR and each missing directory above it, root's, 0755**,
 # each one this run made named for the undo. A directory that stands is left
 # as it is, its mode included.
@@ -445,7 +478,7 @@ make_dir() {
 }
 make_dir "$PREFIX"
 STAGING=$(sudo mktemp -d "$PREFIX/.carry-XXXXXX") || die "root could not make the directory to check the set in"
-sudo install -d -o root -g root -m 0755 "$STAGING/bin" "$STAGING/lib" "$STAGING/deploy" "$STAGING/units" "$STAGING/loop"
+sudo install -d -o root -g root -m 0755 "$STAGING/bin" "$STAGING/lib" "$STAGING/deploy" "$STAGING/units" "$STAGING/loop" "$STAGING/selinux" "$STAGING/connectors"
 sudo install -o root -g root -m 0644 "$SET/MANIFEST" "$STAGING/MANIFEST"
 while IFS=$'\t' read -r kind _ mode path; do
   if [ "$kind" = link ]; then
@@ -480,7 +513,7 @@ sudo install -d -o root -g root -m 0755 "$LOOP_DIR" "$LOOP_PYCACHE"
 # The loop runner's files, files alone (carry_set.py), go in its folder.
 while IFS=$'\t' read -r kind _ mode path; do
   case $path in
-    build-tuple | units/*) continue ;;
+    build-tuple | units/* | selinux/* | connectors/*) continue ;;
     loop/*) dest=$LOOP_DIR/${path#loop/} ;;
     *) dest=$PREFIX/$path ;;
   esac
@@ -499,6 +532,15 @@ printf '%s\n' "$LOOP_GRANT" | sudo tee "$STAGING/grant" >/dev/null
 sudo install -T -o root -g root -m 0644 "$STAGING/grant" "$LOOP_DIR/.grant.new"
 sudo mv -T -- "$LOOP_DIR/.grant.new" "$LOOP_DIR/grant"
 plan "placed the set's entries under $PREFIX, and laid $LOOP_DIR ($LOOP_FILES grant) and $LOOP_PYCACHE"
+# **The connectors**, from root's checked copy into their own folder.
+make_dir "$CONNECTOR_BIN"
+for p in "${CONNECTOR_LAY[@]}"; do
+  [ "${p%/*}" = "$CONNECTOR_BIN" ] || continue
+  LAID+=("$p")
+  lay_connectors "$STAGING/connectors" "" "$p" || die "$p could not be laid; what was placed is removed"
+  plan "laid $p"
+done
+connectors_stand "$CONNECTOR_FILES" "$CONNECTOR_BIN" || die "a connector is not the set's (named above); what was placed is removed"
 # **The SPU as admin's start step runs it**: the library path alone, none of
 # the operator's loader variables. Read whole, then judged.
 rc=0
@@ -507,20 +549,13 @@ LDD_SAID=$(env -u LD_LIBRARY_PATH -u LD_PRELOAD -u LD_AUDIT -u GLIBC_TUNABLES \
 [ "$rc" -eq 0 ] || { printf '%s\n' "$LDD_SAID" >&2; die "ldd could not read the placed weaver-spu (it exited $rc); what was placed is removed"; }
 TUPLE=$(sudo python3 -I "$CHECKER" tuple "$STAGING" "$PREFIX" "$LDD_SAID" "$SHA") \
   || die "the placed stack is not the set as carried (carry_set.py said why above); what was placed is removed"
-# **gate-con's line, where --gate-con names it**, as install_tuple writes it
-# (deploy/install-tuple.sh): the file's sha256 as the operator reads it and
-# its path, or `unknown` where it does not hash, after `loop.grant`. The
-# path is printable ASCII, since gate_con_refusal took it, and reaches awk
-# through its environment, never `-v`, which would read a backslash in it as
-# an escape. Without the option the tuple is root's as it came.
-if [ -n "$GATE_CON" ]; then
-  n=$(sha256sum 2>/dev/null < "$GATE_CON" | cut -d' ' -f1) || n=""
-  [ -z "$n" ] || n="$n $GATE_CON"
-  TUPLE=$(printf '%s\n' "$TUPLE" | GATE_CON_LINE="gate-con = ${n:-unknown}" awk '
-    {print} /^loop\.grant = / {print ENVIRON["GATE_CON_LINE"]; put++}
-    END {exit put == 1 ? 0 : 1}') \
-    || die "the install tuple holds no one loop.grant line to put gate-con's after; what was placed is removed"
-fi
+# **The connectors' two lines**, as install_tuple writes them
+# (deploy/install-tuple.sh), after `loop.grant`. They reach awk through its
+# environment, never `-v`, which reads a backslash as an escape.
+TUPLE=$(printf '%s\n' "$TUPLE" | CONNECTOR_LINES=$(connector_tuple_lines "$CONNECTOR_FILES") awk '
+  {print} /^loop\.grant = / {print ENVIRON["CONNECTOR_LINES"]; put++}
+  END {exit put == 1 ? 0 : 1}') \
+  || die "the install tuple holds no one loop.grant line to put the connectors' after; what was placed is removed"
 plan "weaver-spu resolves its engine and runtime from $PREFIX/lib, each runtime file the build's"
 # **The deploy copy calls only programs this box carries** (#610): the names
 # in the program directories, listed by the shell alone.
@@ -545,16 +580,20 @@ w worker-binary "$PREFIX/bin/worker"
 w spu-binary "$PREFIX/bin/weaver-spu"
 w gate-binary "$PREFIX/bin/weaver-gate"
 w shell-binary "$PREFIX/bin/busybox"
-# The runner's two keys, as bootstrap-stack.sh writes them (weaver-admin-Spec
-# section 9): the set carries the runner among its members, and the pinned
+# shell-con's two keys, as bootstrap-stack.sh writes them (weaver-admin-Spec
+# section 9): the set carries shell-con among its members, and the pinned
 # interpreter's tree is laid apart from this script.
-w runner-binary "$PREFIX/bin/weaver-runner"
-w runner-interpreter "$PREFIX/lib/weaver-runner-python/bin/python3.10"
+w shell-con-binary "$PREFIX/bin/weaver-shell-con"
+w python-interpreter "$PREFIX/lib/weaver-shell-con-python/bin/python3.10"
 w coordination-root /run
 w library-path "$PREFIX/lib"
 w prefix "$PREFIX"
 w agent-directory "$AGENT_DIR"
-[ -z "$GATE_CON" ] || w gate-con-binary "$GATE_CON"
+w gate-con-binary "$CONNECTOR_BIN/gate-con"
+printf '%s\n' "$CONNECTOR_FILES" | sudo tee "$RECORD/$CONNECTOR_RECORD" >/dev/null
+sudo chmod 0644 "$RECORD/$CONNECTOR_RECORD"
+plan "$CONNECTOR_RECORD: $(wc -l <<<"$CONNECTOR_FILES") files by digest"
+connectors_adopted_said
 [ -z "$MODELS_ROOT" ] || w models-root "$MODELS_ROOT"
 
 say "tuple"
@@ -579,8 +618,16 @@ sudo mv -T -n -- "$RECORD" "$STACK" || true
 RECORD=""
 PLACED=0
 MADE=()
-trap 'exit 130' INT
-trap 'exit 143' TERM HUP
+LAID=()
+trap 'leave 130' INT
+trap 'leave 143' TERM HUP
+
+# **The SELinux module, before the service**, so the service starts in its own
+# domain. The stack stands from here, so a refusal names it as installed.
+say "selinux"
+load_selinux_module "$STAGING/selinux/$SELINUX_MODULE.pp" "$(sed -n 's/^selinux-policy = //p' <<<"$TUPLE")" \
+  || die "the SELinux module could not be loaded, or a folder not labelled (said above). The stack stands installed at $PREFIX and its record at $STACK, and the weaver-admin service's units are not laid; put the cause right, then $TAKE_DOWN."
+plan "$(selinux_plan)"
 
 # **The weaver-admin service's units**, rendered from root's checked copy:
 # its directory is made passable, never writable, by the operator whose
@@ -597,6 +644,13 @@ for unit in $ADMIN_UNITS; do
   lay_admin_unit "$STAGING/units" "$PREFIX/bin" "$unit" \
     || die "$ADMIN_UNIT_DIR/$unit could not be laid. $NOT_LAID; put the cause right, then $TAKE_DOWN."
   plan "laid $ADMIN_UNIT_DIR/$unit"
+done
+# The connectors' units, laid and neither enabled nor started: create-agent.sh
+# enables an agent's gate-con, and the pairing its admin-con.
+for p in "${CONNECTOR_LAY[@]}"; do
+  [ "${p%/*}" != "$CONNECTOR_BIN" ] || continue
+  lay_connectors "" "$STAGING/units" "$p" || die "$p could not be laid. $NOT_LAID; put the cause right, then $TAKE_DOWN."
+  plan "laid $p"
 done
 if admin_systemd; then
   # A service left running (a purge that kept the box's accounts stops none)

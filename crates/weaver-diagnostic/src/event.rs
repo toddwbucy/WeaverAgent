@@ -144,6 +144,19 @@ pub struct ReplayIdentity {
     pub model: ModelId,
     pub weights_hash: WeightsHash,
     pub template: TemplateId,
+    /// **What a replay from a page was fed** (section 3.2): the source's run,
+    /// the last turn of it that is fed, and the sha256 of the stream. Absent
+    /// where the holdings came by the preload door.
+    #[serde(skip_serializing_if = "Option::is_none", flatten)]
+    pub fed: Option<ReplayFed>,
+}
+
+/// The source run of a replay from a page, its cut and its stream's sha256.
+#[derive(Debug, Clone, Serialize)]
+pub struct ReplayFed {
+    pub replayed_run: String,
+    pub through: u64,
+    pub fed_sha256: String,
 }
 
 /// The pass's bracket closes, carrying its outcome. A pass that died authors
@@ -181,6 +194,11 @@ pub enum Divergence {
         position: u64,
         recorded: TokenId,
         recomputed: TokenId,
+        /// Each token's text, absent where its bytes alone are no text.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        recorded_text: Option<String>,
+        #[serde(skip_serializing_if = "Option::is_none")]
+        recomputed_text: Option<String>,
     },
     Readout {
         position: u64,
@@ -195,7 +213,15 @@ pub enum Divergence {
 #[serde(tag = "kind", rename_all = "snake_case")]
 pub enum AbandonReason {
     ReplayAskUnanswered,
-    IdentityRefused { detail: String },
+    /// The elected events pass the bound of one replay answer: the answer's
+    /// size and the bound, in octets, as the state member gave them.
+    ReplayAnswerPastBound {
+        bytes: u64,
+        bound: u64,
+    },
+    IdentityRefused {
+        detail: String,
+    },
 }
 
 /// One sampled position's residual columns, where the ask stood: the
@@ -240,7 +266,7 @@ impl Serialize for MonotonicNs {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Subsystem {
-    Harness,
+    Coordinator,
     Spu,
     SpuDecoder,
 }

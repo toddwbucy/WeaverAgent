@@ -7,6 +7,7 @@ fn world_request_is_a_distinct_lifecycle_refusal_ask_and_never_a_directive() {
     let record = RefusalRecord::Lifecycle {
         asked: LifecycleAsk::WorldRequest,
         refusal: LifecycleRefusal::NoResidency,
+        exchange: None,
     };
     assert_eq!(serde_json::to_string(&record).unwrap(), expected);
     assert_eq!(
@@ -22,7 +23,8 @@ fn world_request_is_a_distinct_lifecycle_refusal_ask_and_never_a_directive() {
             record,
             RefusalRecord::Lifecycle {
                 asked: ask,
-                refusal: LifecycleRefusal::NoResidency
+                refusal: LifecycleRefusal::NoResidency,
+                exchange: None,
             }
         );
     }
@@ -145,6 +147,7 @@ fn state_fault_cases_keep_component_and_conformance_results_distinct() {
     for (case, spelling) in [
         (FaultCase::StateFlowFailed, "state_flow_failed"),
         (FaultCase::StateTemplateRejected, "state_template_rejected"),
+        (FaultCase::StateLost, "state_lost"),
     ] {
         let encoded = serde_json::to_value(case).unwrap();
         assert_eq!(encoded, spelling);
@@ -259,6 +262,7 @@ fn input_refusal_does_not_change_existing_refusal_shapes() {
             RefusalRecord::Lifecycle {
                 asked: LifecycleAsk::Observe,
                 refusal: LifecycleRefusal::OutOfOrder,
+                exchange: None,
             },
             r#"{"seam":"lifecycle","asked":{"ask":"observe"},"refusal":{"kind":"out_of_order"}}"#,
         ),
@@ -601,10 +605,19 @@ fn a_broken_pass_spells_loop_broken() {
     );
 }
 
+/// **A fresh copy that does not start spells `loop_not_started`**, per
+/// `weaver-types-Spec` section 4. Perturbation: rename the variant and it fails.
+#[test]
+fn a_loop_that_did_not_start_spells_loop_not_started() {
+    let encoded = serde_json::to_value(FaultCase::LoopNotStarted).unwrap();
+    assert_eq!(encoded, "loop_not_started");
+}
+
 const DIGEST: &str = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
 
 fn report_holding(prompt: HeldPrompt) -> SavePointReport {
     SavePointReport {
+        idle_since: None,
         save_point: "ab".into(),
         name: "ab.save-point".into(),
         run: RunId("r-0".into()),
@@ -614,6 +627,7 @@ fn report_holding(prompt: HeldPrompt) -> SavePointReport {
         position: 7,
         prompt,
         entries: None,
+        files: None,
     }
 }
 
@@ -783,8 +797,10 @@ fn the_prompt_acts_answers_spell_as_written() {
         ),
         (
             LifecycleAnswer::SavePoints {
+                keep: Some(10),
                 lines: vec![
                     SavePointLine {
+                        marks: Vec::new(),
                         name: "a.save-point".into(),
                         sha256: DIGEST.into(),
                         ordinal: 1,
@@ -796,6 +812,7 @@ fn the_prompt_acts_answers_spell_as_written() {
                         },
                     },
                     SavePointLine {
+                        marks: vec!["person".into(), "tp-0123456789abcdef".into()],
                         name: "b.save-point".into(),
                         sha256: DIGEST.into(),
                         ordinal: 2,
@@ -807,18 +824,38 @@ fn the_prompt_acts_answers_spell_as_written() {
                 ],
                 cut: None,
             },
-            serde_json::json!({"kind": "save_points", "lines": [
+            serde_json::json!({"kind": "save_points", "keep": 10, "lines": [
                 {"name": "a.save-point", "sha256": DIGEST, "ordinal": 1, "taken": "2026-12-04T16:00:00Z",
-                 "how": "published", "prompt": null, "loadable": "its file does not stand"},
+                 "how": "published", "prompt": null, "loadable": "its file does not stand",
+                 "marks": []},
                 {"name": "b.save-point", "sha256": DIGEST, "ordinal": 2, "taken": "2026-12-04T16:01:00Z",
-                 "how": "named", "prompt": DIGEST, "loadable": true}]}),
+                 "how": "named", "prompt": DIGEST, "loadable": true,
+                 "marks": ["person", "tp-0123456789abcdef"]}]}),
         ),
         (
             LifecycleAnswer::SavePoints {
+                keep: None,
                 lines: Vec::new(),
                 cut: Some(3),
             },
             serde_json::json!({"kind": "save_points", "lines": [], "cut": 3}),
+        ),
+        (
+            LifecycleAnswer::SavePointsKept {
+                keep: 10,
+                marks: vec![crate::kept::SavePointMark {
+                    save_point: DIGEST.into(),
+                    owner: "person".into(),
+                }],
+            },
+            serde_json::json!({"kind": "save_points_kept", "keep": 10,
+                "marks": [{"save_point": DIGEST, "owner": "person"}]}),
+        ),
+        (
+            LifecycleAnswer::SavePointNotHere {
+                save_point: DIGEST.into(),
+            },
+            serde_json::json!({"kind": "save_point_not_here", "save_point": DIGEST}),
         ),
     ];
     for (answer, wire) in cases {
@@ -829,6 +866,18 @@ fn the_prompt_acts_answers_spell_as_written() {
         );
     }
     let refusals: Vec<(LifecycleRefusal, serde_json::Value)> = vec![
+        (
+            LifecycleRefusal::KeepRefused {
+                cause: crate::KeepInput::Input,
+            },
+            serde_json::json!({"kind": "keep_refused", "cause": "input"}),
+        ),
+        (
+            LifecycleRefusal::KeepRefused {
+                cause: crate::KeepInput::Count,
+            },
+            serde_json::json!({"kind": "keep_refused", "cause": "count"}),
+        ),
         (
             LifecycleRefusal::PromptRefused {
                 cause: PromptInput::Identity,
@@ -973,4 +1022,68 @@ fn absent_or_null_keeps_the_two_apart() {
         Some(Some("billing".to_string()))
     );
     assert!(serde_json::from_str::<Keyed>(r#"{"conversation":7}"#).is_err());
+}
+
+/// **A refused line of the world's is a refusal of its own seam**
+/// (`weaver-types-Spec` section 4): the case and the exchange, each case in
+/// its own word. A lifecycle refusal that answered a line carries that line's
+/// exchange beside what it carried. Perturbation: respell a case, and its row
+/// fails.
+#[test]
+fn a_refused_line_names_its_case_and_its_exchange() {
+    let exchange = ExchangeId {
+        opener: Opener::Gate,
+        ordinal: 5,
+    };
+    for (case, word) in [
+        (WorldRefusal::Unreadable, "unreadable"),
+        (WorldRefusal::LoadRefused, "load_refused"),
+        (WorldRefusal::NoModel, "no_model"),
+        (WorldRefusal::NoLoop, "no_loop"),
+        (WorldRefusal::PromptHole, "prompt_hole"),
+        (WorldRefusal::OtherRun, "other_run"),
+        (WorldRefusal::ReportOtherRun, "report_other_run"),
+        (WorldRefusal::ReportUnknown, "report_unknown"),
+        (WorldRefusal::More, "more"),
+    ] {
+        let record = RefusalRecord::World {
+            case,
+            exchange: exchange.clone(),
+        };
+        let expected = format!(
+            r#"{{"seam":"world","case":"{word}","exchange":{{"opener":"gate","ordinal":5}}}}"#
+        );
+        assert_eq!(serde_json::to_string(&record).unwrap(), expected);
+        assert_eq!(
+            serde_json::from_str::<RefusalRecord>(&expected).unwrap(),
+            record
+        );
+    }
+    let waiting = RefusalRecord::Lifecycle {
+        asked: LifecycleAsk::Leave,
+        refusal: LifecycleRefusal::Unloading,
+        exchange: Some(exchange),
+    };
+    assert_eq!(
+        serde_json::to_string(&waiting).unwrap(),
+        r#"{"seam":"lifecycle","asked":{"ask":"leave"},"refusal":{"kind":"unloading"},"exchange":{"opener":"gate","ordinal":5}}"#
+    );
+}
+
+/// **The report names the list of the agent's files where the save point
+/// does**, and no member where it names none, so such a report keeps its
+/// earlier bytes. Perturbation: drop `skip_serializing_if` from `files`, or
+/// skip the member whole.
+#[test]
+fn a_report_names_its_list_of_files_only_where_there_is_one() {
+    let mut report = report_holding(HeldPrompt::None);
+    let without = serde_json::to_value(&report).expect("serializes");
+    assert!(without.get("files").is_none(), "{without}");
+    report.files = Some("5".repeat(64));
+    let with = serde_json::to_value(&report).expect("serializes");
+    assert_eq!(with["files"], "5".repeat(64));
+    assert_eq!(
+        serde_json::from_value::<SavePointReport>(with).expect("reads back"),
+        report
+    );
 }

@@ -54,6 +54,7 @@ LEAVES = {
                                                 "uname",
     "the program a shell builtin stands for, where a wrapper runs it": "echo false kill printf pwd test [ true",
     "loads its argument with the dynamic loader in trace mode": "ldd",
+    "prints a name as systemd escapes it": "systemd-escape",
     "waits the seconds it is given, and runs nothing": "sleep",
     "runs a program only by --compress-program, which OPTIONS does not hold": "sort",
     "runs a program only by --strip-program, which OPTIONS does not hold": "install",
@@ -119,6 +120,7 @@ OPTIONS = {
     ("install", "-g"): ("argument", "create-agent.sh:1162"),
     ("install", "-m"): ("argument", "create-agent.sh:1162"),
     ("install", "-T"): ("flag", "loop-grant.sh:191"),
+    ("install", "--"): ("flag", "selinux.sh:58"),
     ("visudo", "-cqf"): ("argument", "create-agent.sh:1072"),
     ("sed", "-n"): ("flag", "create-agent.sh:1443"),
 }

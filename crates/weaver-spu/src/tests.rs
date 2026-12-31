@@ -166,7 +166,7 @@ fn the_whole_vector_is_judged() {
 fn directive(directive: LifecycleDirective) -> OrganEnvelope {
     OrganEnvelope {
         exchange: ExchangeId {
-            opener: Opener::Harness,
+            opener: Opener::Coordinator,
             ordinal: 1,
         },
         position: Position::Open,
@@ -300,7 +300,7 @@ fn a_second_admit_is_refused_at_the_position() {
 }
 
 /// **An admit carrying any sampling name refuses, naming it**, per
-/// `weaver-spu-Spec` section 8 and `weaver-harness-spu-contract` section 2:
+/// `weaver-spu-Spec` section 8 and `weaver-coordinator-spu-contract` section 2:
 /// the harness takes the six names out before it forwards the instruction,
 /// so a name standing here is a value arriving by a second route. The refusal
 /// comes before residency is asked, so the artifact this fixture names, which
@@ -387,7 +387,8 @@ fn a_directive_outside_the_drawn_vocabulary_refuses_out_of_order() {
                 },
                 socket: "/nonexistent/gate.sock".into(),
                 shell: None,
-                runner: None,
+                shell_con: None,
+                files: None,
             },
             LifecycleDirective::Lower,
             LifecycleDirective::Load { agent: agent() },
@@ -481,7 +482,7 @@ fn a_non_directive_payload_refuses_out_of_order() {
     let mut position = SeamPosition::BeforeAdmit;
     let envelope = OrganEnvelope {
         exchange: ExchangeId {
-            opener: Opener::Harness,
+            opener: Opener::Coordinator,
             ordinal: 1,
         },
         position: Position::Open,
@@ -932,4 +933,65 @@ fn the_records_adapter_carries_the_generations_scale() {
         super::render_request(None, &serde_json::json!({"rendered": "r"})),
         r#"{"adapter":null,"rendered":"r"}"#
     );
+}
+
+/// **A replay's byte counts stand only beside the draws they were counted
+/// on** (Spec section 6): one draw that is another token, or fewer draws,
+/// leaves the member out. Perturbation: hand the counts on as they are.
+#[test]
+fn a_replays_byte_counts_go_where_a_draw_differs() {
+    let of = |ids: &[u32]| ids.iter().map(|id| TokenId(*id)).collect::<Vec<_>>();
+    let counts = [1u64, 2, 3];
+    let recorded = of(&[7, 8, 9]);
+    let kept = |drawn: &[u32]| counts_of_draws(Some(&counts), &of(drawn), &recorded);
+    assert_eq!(kept(&[7, 8, 9]), Some(&counts[..]));
+    assert_eq!(kept(&[7, 5, 9]), None);
+    assert_eq!(kept(&[7, 8]), None);
+    assert_eq!(counts_of_draws(None, &recorded, &recorded), None);
+}
+
+/// **A replay's first difference is spelled in the two tokens' own text**
+/// (Spec section 4.6), the input searched before the draws, and a token that
+/// is a part of a character is left out.
+///
+/// Perturbations: show the replaced text of a part, and the second case holds
+/// a mark; spell the draws first, and the third names them.
+#[test]
+fn a_replays_first_difference_is_spelled() {
+    let of = |ids: &[u32]| ids.iter().map(|id| TokenId(*id)).collect::<Vec<_>>();
+    let spell = |token: TokenId| {
+        let bytes: &[u8] = match token.0 {
+            7 => b" red",
+            8 => b" blue",
+            9 => &[0xf0, 0x9f],
+            _ => return None,
+        };
+        let (text, invalid_utf8) = weaver_spu::emission::replaced(bytes);
+        Some(Emission {
+            text,
+            invalid_utf8,
+            token_bytes: None,
+        })
+    };
+    let told = |input: (&[u32], &[u32]), output: (&[u32], &[u32])| {
+        difference_text(
+            (&of(input.0), &of(input.1)),
+            (&of(output.0), &of(output.1)),
+            &spell,
+        )
+        .map(|text| (text.recorded, text.recomputed))
+    };
+    let text = |text: &str| Some(text.to_string());
+    let same: (&[u32], &[u32]) = (&[1], &[1]);
+    assert_eq!(
+        told(same, (&[7], &[8])),
+        Some((text(" red"), text(" blue")))
+    );
+    assert_eq!(told(same, (&[7], &[9])), Some((text(" red"), None)));
+    assert_eq!(
+        told((&[8], &[7]), (&[7], &[9])),
+        Some((text(" blue"), text(" red")))
+    );
+    assert_eq!(told(same, (&[7, 8], &[7])), Some((text(" blue"), None)));
+    assert_eq!(told(same, (&[7], &[7])), None);
 }

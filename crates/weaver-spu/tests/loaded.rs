@@ -2,7 +2,7 @@
 //! conforms: spu-readout-refused-at-admit
 //!
 //! The success path: a real artifact admitted onto a real device and released,
-//! per `weaver-spu-Spec` section 3 and `weaver-harness-spu-contract` sections 3
+//! per `weaver-spu-Spec` section 3 and `weaver-coordinator-spu-contract` sections 3
 //! and 4. This is the path `tests/seam.rs` names as its gap, closed here for
 //! the build that carries a backend.
 //!
@@ -530,7 +530,7 @@ mod seam_success {
     /// engine, and answers with the generation and its measurement, a flush
     /// returns the session to its prefix, and the whole conversation crosses
     /// the real decode socket as the trio's JSON. This is the decode seam's
-    /// service act watched whole, per `weaver-harness-spu-decode-contract`
+    /// service act watched whole, per `weaver-coordinator-spu-decode-contract`
     /// section 2 and `weaver-spu-Spec` section 9.
     #[test]
     fn the_declared_ceiling_governs_the_generation() {
@@ -655,6 +655,18 @@ mod seam_success {
                 .len(),
             9,
             "the measurement agrees with the stream"
+        );
+        let counts = measurement["output_token_bytes"]
+            .as_array()
+            .expect("the counts");
+        assert_eq!(counts.len(), 9, "one for each token");
+        assert_eq!(
+            counts
+                .iter()
+                .map(|count| count.as_u64().unwrap())
+                .sum::<u64>(),
+            generation.emission.len() as u64,
+            "their sum is the recorded text's length"
         );
 
         drop(decode);
@@ -1112,7 +1124,7 @@ mod seam_success {
         );
         // **The request states the set and the bound this generation
         // carried**, per `weaver-spu-Spec` section 8 and
-        // `weaver-harness-spu-decode-contract` section 8: member for member,
+        // `weaver-coordinator-spu-decode-contract` section 8: member for member,
         // under the names the carried set renders, with `generation_seed`
         // beside them and the bound in `stop`. A recorded run so names the
         // draw it was and is re-entered by carrying it again. Every value is
@@ -1327,7 +1339,7 @@ mod seam_success {
         assert_eq!(
             refusal,
             TokenRefusal::RefeedPermissionAbsent,
-            "the drive refuses on the registry's first arm"
+            "the drive refuses on the registry's one arm"
         );
 
         drop(decode);
@@ -1625,8 +1637,7 @@ mod seam_success {
     /// `diagnostic-replay-loop` section 3 - the same derived seed from the
     /// same turn key and ordinal against the same weights on the same
     /// device, which is `weaver-agent-PRD` section 8's reproducible claim
-    /// exercised across two processes. The empty-path refusal, the
-    /// registry's second arm, is read on the way.
+    /// exercised across two processes.
     ///
     /// **The source's user text spells the turn's own markers**, which section
     /// 5 feeds as plain text, so the re-feed appends the recorded input only
@@ -1634,16 +1645,11 @@ mod seam_success {
     /// `tokenize_recorded` an empty list in the dispatch arm and the input
     /// comparison below fails.
     ///
-    /// Perturbation for the second arm: remove the empty-path check from
-    /// the dispatch arm and the empty re-feed reaches the session, watched
-    /// red under that removal.
-    ///
-    /// conforms: spu-refeed-empty-path-refused
     /// conforms: spu-refeed-recomputes-the-recorded-draws
     #[test]
     fn the_null_refeed_recomputes_the_recorded_draws_exactly() {
         use weaver_traits::{ContentBlock, Message, Role};
-        use weaver_types::{SessionId, TokenAnswer, TokenDirective, TokenRefusal, TurnKey};
+        use weaver_types::{SessionId, TokenAnswer, TokenDirective, TurnKey};
 
         let Some(model) = model_present() else {
             eprintln!("SKIP the_null_refeed_recomputes: no model at {MODEL}");
@@ -1809,8 +1815,7 @@ mod seam_success {
         let recorded_sampling = request["sampling"].clone();
         close(lifecycle, decode, child, log_path, "source");
 
-        // **The replay pass**: a fresh residency, the permission granted,
-        // the registry's second arm read on the way in.
+        // **The replay pass**: a fresh residency, the permission granted.
         let (lifecycle, decode, child, log_path) = stand("replay", true);
         send(
             &decode,
@@ -1826,24 +1831,6 @@ mod seam_success {
             &TokenDirective::ReFeed {
                 turn: TurnKey("t-1".into()),
                 rendered: rendered.clone(),
-                input_tokens: recorded_input.clone(),
-                path: vec![],
-                sampling: moved(37),
-                scale: None,
-            },
-        );
-        let frame = decode.recv_octets().expect("the refusal arrives");
-        let refusal: TokenRefusal = serde_json::from_slice(&frame).expect("the refusal parses");
-        assert_eq!(
-            refusal,
-            TokenRefusal::RefeedPathEmpty,
-            "a replay of nothing wearing an exchange refuses"
-        );
-        send(
-            &decode,
-            &TokenDirective::ReFeed {
-                turn: TurnKey("t-1".into()),
-                rendered,
                 input_tokens: recorded_input.clone(),
                 path: recorded_output.clone(),
                 sampling: moved(37),
@@ -1897,6 +1884,32 @@ mod seam_success {
         assert_eq!(
             refed_request["sampling"], recorded_sampling,
             "the re-fed request states the recorded values, the derived seed among them"
+        );
+        // **An empty path is re-fed and not refused** (section 4.6): it answers
+        // in the same type, with the input and no draw. Perturbation: refuse an
+        // empty path in the dispatch arm, and this fails.
+        send(
+            &decode,
+            &TokenDirective::ReFeed {
+                turn: TurnKey("t-2".into()),
+                rendered,
+                input_tokens: recorded_input.clone(),
+                path: vec![],
+                sampling: moved(37),
+                scale: None,
+            },
+        );
+        let TokenAnswer::ReFed(empty) = recv(&decode) else {
+            panic!("an empty path answers as a re-feed");
+        };
+        let measured: serde_json::Value =
+            serde_json::from_str(empty.measurement.get()).expect("the measurement splices");
+        assert_eq!(tokens(&measured["input_tokens"]), recorded_input);
+        assert!(tokens(&measured["output_tokens"]).is_empty());
+        assert_eq!(
+            empty.resident,
+            refed.resident + recorded_input.len() as u64 + 1,
+            "the input and the terminator, and nothing else"
         );
         close(lifecycle, decode, child, log_path, "replay");
     }

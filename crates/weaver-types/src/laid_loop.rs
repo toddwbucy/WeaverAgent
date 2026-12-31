@@ -95,7 +95,7 @@ pub struct ListedLoop {
     pub max_decodes: u8,
 }
 
-/// **One laid loop a serving enter carries** (`weaver-harness-Spec` section
+/// **One laid loop a serving enter carries** (`weaver-coordinator-Spec` section
 /// 2.5, `weaver-types-Spec` section 4): its name, its wire file's path as
 /// admin read it, the sha256 hex of the bytes admin read, lowercase, and its
 /// decode cap. The `load` event names each the same way.

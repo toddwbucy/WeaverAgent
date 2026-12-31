@@ -93,7 +93,7 @@ pub struct ToolCall {
 /// conversation crosses a seam, the decode seam above all, and what it grants
 /// is nothing: the capability to author a tool-result message is the
 /// harness's granted value, constructed at the execution exchange's
-/// completion alone, per `weaver-harness-Spec` section 6.
+/// completion alone, per `weaver-coordinator-Spec` section 6.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 pub struct ToolResultBlock {
     pub content: String,

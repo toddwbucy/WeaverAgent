@@ -75,7 +75,7 @@ fn plan_outcomes_use_the_existing_single_answer_rendering() {
 /// contradicts.
 #[test]
 fn the_answer_and_the_exit_status_agree() {
-    let answer = render_answer(&LifecycleAnswer::Validated);
+    let answer = render_answer(&LifecycleAnswer::Validated { tool_text: None });
     assert!(
         answer.contains("\"kind\":\"validated\""),
         "the answer renders with the floor's tag, got {answer}"

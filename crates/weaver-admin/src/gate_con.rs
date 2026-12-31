@@ -12,7 +12,7 @@
 //!   agent's gate socket appended, atomically.
 //!
 //! Neither starts a unit and neither changes a group: gate-con's units are
-//! Weaver Web's install's, and its account holds the agent's gate group from
+//! deploy/connectors.sh's, and its account holds the agent's gate group from
 //! the agent's creation.
 
 use std::io::{Read as _, Write as _};
@@ -102,8 +102,6 @@ pub(crate) struct Enrollment {
     pub account_groups: Vec<u32>,
     /// Weaver-admin's uid, the one named entry the part admits.
     pub reader_uid: u32,
-    /// The group name `gate-con request` is handed.
-    pub group_name: String,
     /// How long a command runs before it is killed.
     pub bound: Duration,
 }
@@ -155,9 +153,28 @@ pub(crate) fn account_enrollment(name: &str, reader: &str) -> Result<Enrollment,
         account_gid: group.gid.as_raw(),
         account_groups: groups,
         reader_uid,
-        group_name: name.to_string(),
         bound: COMMAND_BOUND,
     })
+}
+
+/// The group `gate-con request` is told to give its key: the one that it runs
+/// in already, so it needs no right to change a file's owner.
+const ROOTS_GROUP: &str = "root";
+
+/// **Gives the key that `gate-con request` made to the connector's group**, by
+/// a descriptor on the file itself and never through a link.
+fn hand_key_to_group(folder: &OwnedFd, name: &Path, group: u32) -> Result<(), String> {
+    let flags = OFlag::O_RDONLY | OFlag::O_NOFOLLOW | OFlag::O_NONBLOCK | OFlag::O_CLOEXEC;
+    let handed = || -> std::io::Result<()> {
+        let key = nix::fcntl::openat(folder.as_fd(), name, flags, Mode::empty())?;
+        let key = std::fs::File::from(key);
+        if !key.metadata()?.is_file() {
+            return Err(std::io::Error::other("it is no regular file"));
+        }
+        std::os::unix::fs::fchown(&key, None, Some(group))?;
+        key.sync_all()
+    };
+    handed().map_err(|e| format!("the key cannot be given to gate-con's group ({e})"))
 }
 
 fn config_invalid(name: &str) -> LifecycleRefusal {
@@ -486,8 +503,11 @@ pub(crate) fn run_bounded(
         .stdin(std::process::Stdio::null())
         .stdout(std::process::Stdio::piped())
         .stderr(std::process::Stdio::piped());
-    let mut child = command
-        .spawn()
+    let program = std::path::PathBuf::from(command.get_program());
+    let mut child =
+        weaver_types::domain::start_in(weaver_types::domain::Domain::GateCon, &program, || {
+            command.spawn()
+        })
         .map_err(|e| NotRan::Started(format!("the command does not run ({e})")))?;
     let group = child.id() as i32;
     let kill = |child: &mut std::process::Child| {
@@ -739,7 +759,8 @@ pub(crate) fn request(keys: &Keys, who: &Enrollment) -> Result<LifecycleAnswer, 
         .arg("--key-file")
         .arg(&keys.key)
         .arg("--group")
-        .arg(&who.group_name);
+        .arg(ROOTS_GROUP);
+    no_new_privileges(&mut command);
     let ran = match run_bounded(command, who.bound) {
         Ok(ran) => ran,
         Err(NotRan::Bound(why)) => {
@@ -765,6 +786,11 @@ pub(crate) fn request(keys: &Keys, who: &Enrollment) -> Result<LifecycleAnswer, 
         };
         return Err(refused(GateCause::Request, ran.exit, reason));
     };
+    // The key's group, set here and not by the command (Spec section 12.3).
+    if let Err(why) = hand_key_to_group(&key_folder, &key_name, who.account_gid) {
+        let _ = remove(&key_folder, &key_name);
+        return Err(refused(GateCause::Request, None, why));
+    }
     // 4. The request kept beside the key, the line as printed.
     let line = std::str::from_utf8(&ran.stdout)
         .ok()
@@ -1109,6 +1135,16 @@ fn make_run_folder(
     Ok(run)
 }
 
+/// **The command gains no privilege by an exec**, `gate-con request` too,
+/// which runs as root.
+fn no_new_privileges(command: &mut std::process::Command) {
+    use std::os::unix::process::CommandExt as _;
+    // SAFETY: prctl is async-signal-safe and allocates nothing.
+    unsafe {
+        command.pre_exec(|| nix::sys::prctl::set_no_new_privs().map_err(std::io::Error::from));
+    }
+}
+
 /// **The command runs as gate-con's account**: no new privileges, then, as
 /// root, the account's groups, gid and uid; a process that is neither root
 /// nor already the account does not run the command at all.
@@ -1116,17 +1152,14 @@ fn as_account(command: &mut std::process::Command, who: &Enrollment) {
     use std::os::unix::process::CommandExt as _;
     let uid = who.account_uid;
     let groups: Vec<nix::libc::gid_t> = who.account_groups.clone();
-    // SAFETY: prctl, geteuid and the drop's three calls are
-    // async-signal-safe and allocate nothing, and the group set is built
-    // before the fork.
+    no_new_privileges(command);
+    // SAFETY: geteuid and the drop's three calls are async-signal-safe and
+    // allocate nothing, and the group set is built before the fork.
     unsafe {
-        command.pre_exec(move || {
-            nix::sys::prctl::set_no_new_privs().map_err(std::io::Error::from)?;
-            match nix::unistd::geteuid().as_raw() {
-                0 => crate::inventory::drop_to(uid, &groups),
-                euid if euid == uid => Ok(()),
-                _ => Err(std::io::Error::from(Errno::EPERM)),
-            }
+        command.pre_exec(move || match nix::unistd::geteuid().as_raw() {
+            0 => crate::inventory::drop_to(uid, &groups),
+            euid if euid == uid => Ok(()),
+            _ => Err(std::io::Error::from(Errno::EPERM)),
         });
     }
 }

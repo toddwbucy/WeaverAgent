@@ -8,17 +8,17 @@
 //! The shell execution, per `weaver-gate-Spec` section 8 and the tool
 //! boundary ruling of 2026-08-18: this crate runs one tool itself, the shell,
 //! and holds it as its own outbound verb rather than as a table's member. The
-//! runner's two tools, `run_python` and `write_file`, it dials and never runs
-//! (section 8.2, [`runner`]). The
+//! shell-con's two tools, `run_python` and `write_file`, it dials and never runs
+//! (section 8.2, [`shell_con`]). The
 //! agent's effect on the world crosses this membrane, the shell is that
 //! crossing's general form, and the uid it runs under is the agent's outer
 //! protective shell. A name that is neither the shell's nor one of the
-//! runner's two refuses by name, never a nearest match, and there is no dyn
+//! shell-con's two refuses by name, never a nearest match, and there is no dyn
 //! table to search: the three names are dispatched directly.
 //!
 //! **An answer is cut to the declaration's `tool-answer-bytes`** (the
 //! operator's approval of 2026-12-25): the shell's text here ([`joined`]) and
-//! the runner's object in [`runner`], both against the rooms [`fit`] states
+//! shell-con's object in [`shell_con`], both against the rooms [`fit`] states
 //! from the tool's own grant. The bound is inside the message's, so no answer
 //! is a channel fault for its size, and this is the one cut: the harness
 //! gives the model and the record what crosses here.
@@ -34,7 +34,7 @@
 pub mod cgroup;
 pub mod confine;
 mod fit;
-pub mod runner;
+pub mod shell_con;
 
 use crate::channel::{Channel, ChannelFault};
 use cgroup::Tools;
@@ -84,6 +84,8 @@ pub enum Unanswered {
     /// The write of `tools/cgroup.kill` failed, or `tools/` did not empty
     /// within the containment bound.
     Uncontained,
+    /// shell-con is lost and its cgroup would not empty within its bound.
+    ShellConUncontained,
 }
 
 /// Which retained answer could not cross the channel within the original bound.
@@ -101,6 +103,17 @@ pub enum UndeliveredAnswer {
 pub struct ExecutionAnswer {
     outcome: ToolOutcome,
     containment_deadline: Option<std::time::Instant>,
+    /// What a call of shell-con's changed, sent before the answer.
+    files: Option<String>,
+    /// The call lost shell-con: the gate ends once this answer is sent.
+    ends_gate: bool,
+}
+
+impl ExecutionAnswer {
+    /// Whether the gate ends once this answer is sent.
+    pub fn ends_gate(&self) -> bool {
+        self.ends_gate
+    }
 }
 
 /// Execute one call in the `tools/` entry adopted, answering one of the
@@ -111,19 +124,21 @@ pub fn execute(
     exchange: &ExchangeId,
     answered_tools: &BTreeSet<u64>,
 ) -> Result<ExecutionAnswer, Unanswered> {
-    // **The runner's two tools are dialled, never run here** (section 8.2),
+    // **shell-con's two tools are dialled, never run here** (section 8.2),
     // under their own grant: the shell's absence refuses neither.
-    if runner::is_runner_tool(&execution.name.0) {
-        return runner::execute(execution, channel, exchange, answered_tools);
+    if shell_con::is_shell_con_tool(&execution.name.0) {
+        return shell_con::execute(execution, channel, exchange, answered_tools);
     }
     // **An absent grant is no shell** (`weaver-gate-Spec` section 3, #29):
     // the shell's own name refuses as any name not held does, nothing run.
     let Some(shell) = GRANTED.get() else {
         return Ok(ExecutionAnswer {
+            files: None,
             outcome: ToolOutcome::Refused {
-                reason: fit::prose(not_held(&execution.name.0, false, &runner::granted())),
+                reason: fit::prose(not_held(&execution.name.0, false, &shell_con::granted())),
             },
             containment_deadline: None,
+            ends_gate: false,
         });
     };
     match cgroup::adopted() {
@@ -138,10 +153,12 @@ pub fn execute(
         // Entry refuses a gate with no handle, so no execution reaches here
         // without one; answered as the machinery's all the same.
         None => Ok(ExecutionAnswer {
+            files: None,
             outcome: ToolOutcome::Errored {
                 detail: "no tools/ cgroup was handed to the gate".to_string(),
             },
             containment_deadline: None,
+            ends_gate: false,
         }),
     }
 }
@@ -149,13 +166,13 @@ pub fn execute(
 /// **The refusal of a name this gate does not hold** (`weaver-gate-Spec`
 /// section 8): it says what the declaration elects, read from the grants the
 /// raise carried, in the words the harness refuses such a call in. `shell` is
-/// whether the shell's grant is held, and `runner` the runner's tools its
+/// whether the shell's grant is held, and `shell_con` shell-con's tools its
 /// grant names. The name is the model's own text, quoted within the echo
 /// bound, and the callers hold the whole to the least answer bound
 /// ([`fit::prose`]).
-fn not_held(name: &str, shell: bool, runner: &[&str]) -> String {
+fn not_held(name: &str, shell: bool, shell_con: &[&str]) -> String {
     let mut elected: Vec<&str> = shell.then_some(SHELL_NAME).into_iter().collect();
-    elected.extend(runner);
+    elected.extend(shell_con);
     let elected = if elected.is_empty() {
         "no tool".to_string()
     } else {
@@ -218,8 +235,10 @@ fn execute_answer_in(
         cut => cut,
     };
     Ok(ExecutionAnswer {
+        files: None,
         outcome,
         containment_deadline,
+        ends_gate: false,
     })
 }
 
@@ -230,11 +249,11 @@ fn execute_inner(
     shell: &Shell,
     containment_deadline: &mut Option<std::time::Instant>,
 ) -> Result<ToolOutcome, ShellEnd> {
-    // The runner's two names never reach here ([`execute`]), so a name
+    // shell-con's two names never reach here ([`execute`]), so a name
     // that is not the shell's is none of the three.
     if execution.name.0 != SHELL_NAME {
         return Ok(ToolOutcome::Refused {
-            reason: not_held(&execution.name.0, true, &runner::granted()),
+            reason: not_held(&execution.name.0, true, &shell_con::granted()),
         });
     }
     if execution.clock_ms == 0 || execution.clock_ms > SHELL_MAX_CLOCK_MS {
@@ -328,22 +347,36 @@ fn run_in_home(
     // move that fails fails the spawn: `Errored`, nothing run.
     let handle = tools.raw();
     let gate = nix::unistd::getpid();
+    // **The shell's own SELinux domain** (`weaver-admin-Spec` section 12.3),
+    // which the child enters by itself (#997): busybox could not arm its
+    // parent-death signal again after an exec that changes the domain.
+    let domain = weaver_types::domain::change_to(weaver_types::domain::Domain::Shell);
+    let refused = domain.clone();
     // **The confinement's layers follow the move** (`weaver-gate-Spec`
     // section 8.1): `command` registers the move first and the layers after
     // it, no-new-privs first, and builds no shell command without them.
-    // SAFETY: `move_self` makes only async-signal-safe `nix` calls on
-    // numbers and a path read before the fork.
-    let mut shell =
-        unsafe { shell_program.command(command, move || cgroup::move_self(handle, gate)) };
+    // SAFETY: `bind_self` makes only async-signal-safe calls on values read
+    // before the fork.
+    let mut shell = unsafe {
+        shell_program.command(command, move || {
+            cgroup::bind_self(handle, gate, domain.as_ref())
+        })
+    };
     // The child still leads its own process group, as before the cgroup's
     // kill: the group no longer carries the kill, and keeping it changes
     // nothing else.
-    let mut child = shell
+    shell
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .process_group(0)
+        .process_group(0);
+    let program = std::path::PathBuf::from(shell.get_program());
+    let mut child = shell
         .spawn()
+        .map_err(|error| match &refused {
+            Some(change) => change.refused(&program, error),
+            None => error,
+        })
         .map_err(|error| ShellEnd::Errored {
             detail: format!(
                 "the fork, the shell's move into tools/, or its confinement failed: {error}"
@@ -470,7 +503,7 @@ const CUT_PAST_ROOM: &str =
 
 /// **A result's text, judged once more before it is answered**
 /// (`weaver-gate-Spec` section 8), against the `room` it was cut to. Held by
-/// [`joined`]'s arithmetic, and judged all the same, as the runner's rebuilt
+/// [`joined`]'s arithmetic, and judged all the same, as shell-con's rebuilt
 /// object is: nothing leaves here past its room, which is inside the
 /// message's, so a defect in the cut costs an output, and never gives the
 /// model more than the grant's number or the channel a fault.
@@ -654,7 +687,7 @@ impl<'a> Supervision<'a> {
         // A control can cross an answer and arrive during the next execution.
         // The successful-send set survives that boundary. Discard only a valid
         // control for that exact answered harness exchange, never a new close.
-        if envelope.exchange.opener == weaver_types::Opener::Harness
+        if envelope.exchange.opener == weaver_types::Opener::Coordinator
             && envelope.position == Position::Continue
             && matches!(
                 &envelope.payload,
@@ -838,7 +871,27 @@ pub fn send_answer(
         if supervision.supervision.progressed {
             continue;
         }
-        if supervision.supervision.pending_refusal.is_none() {
+        // **The list of changed files goes first**, of the open execution and
+        // at `continue`, within the same bound as the answer that closes it.
+        if let Some(files) = &answer.files
+            && supervision.supervision.pending_refusal.is_none()
+        {
+            let envelope = OrganEnvelope {
+                exchange: exchange.clone(),
+                position: Position::Continue,
+                payload: Payload::ToolFiles(files.clone()),
+            };
+            if answer
+                .containment_deadline
+                .is_some_and(|deadline| std::time::Instant::now() >= deadline)
+            {
+                continue;
+            }
+            if channel.try_send(&envelope).map_err(Unanswered::Channel)? {
+                answer.files = None;
+                continue;
+            }
+        } else if supervision.supervision.pending_refusal.is_none() {
             if let (ToolOutcome::Killed { by, .. }, Ok(Some(current))) =
                 (&mut answer.outcome, &supervision.ending)
             {

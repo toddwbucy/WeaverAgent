@@ -190,6 +190,7 @@ fn recovery(case: Case, marker: Option<save_points::Marker>) {
         let invocation =
             start::take_invocation_lock(&run_dir, crate::verb_table::HolderVerb::Load).unwrap();
         let lock = start::take_run_lock(&run_dir).unwrap().unwrap();
+        let card_cache = crate::card_cache::make(&run_dir).unwrap();
         let dir = agent_cgroup::open_run_directory(&run_dir).unwrap();
         let made = agent_cgroup::make_beneath_own_cgroup(dir.as_fd(), &f.config.agent, RUN, (0, 0))
             .unwrap();
@@ -225,6 +226,7 @@ fn recovery(case: Case, marker: Option<save_points::Marker>) {
             library_path: None,
             log: &log,
             run_lock: &lock,
+            card_cache: &card_cache,
             placement: made.run_procs().as_raw_fd(),
         })
         .unwrap();
@@ -257,6 +259,7 @@ fn recovery(case: Case, marker: Option<save_points::Marker>) {
         &AgentName(f.config.agent.clone()),
         Cause { uid: 73 },
         UnloadBounds {
+            files: std::time::Duration::ZERO,
             leave: Duration::from_secs(3),
             after_left: Duration::from_millis(100),
             term: Duration::from_millis(100),

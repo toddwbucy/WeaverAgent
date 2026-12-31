@@ -20,9 +20,9 @@
 #   --unload-timeout <s>                how long the install waits on each
 #                                       agent's graceful unload (default 300)
 #                                       before force-unload joins it
-#   --gate-con <path>                   Weaver Web's installed gate-con, written
-#                                       to the stack record as gate-con-binary;
-#                                       without it the key is left as it stands
+#
+# An option that takes a value is given once: a second one is refused before
+# anything is read or made, naming both values. `--install` may repeat.
 #
 # Plan mode writes git refs and build artifacts. On main it also fast-forwards
 # HEAD and rewrites the working tree. It invokes no sudo.
@@ -51,20 +51,24 @@ set -euo pipefail
 
 ORIGINAL_ARGS=("$@")
 INSTALL=0
-# **--gate-con PATH** writes the stack record's `gate-con-binary` (weaver-admin-
-# Spec section 4), restored to what it named if the run rolls back. Without
-# it the record's key is left as it stands.
-GATE_CON=""
-# Given, even empty: an empty value is refused, never read as no option.
-GATE_CON_GIVEN=0
 UNLOAD_TIMEOUT=300
 SUDO_REFRESH=60
+# **An option that takes a value is given once**, judged here for every option
+# but the switches, which may repeat, so a new option needs no line of its own.
+# The last of two would be taken with no word.
+declare -A GIVEN=()
 while [ $# -gt 0 ]; do
+  case "$1" in
+    --install) ;;
+    --*)
+      if [ $# -ge 2 ]; then
+        [ -z "${GIVEN[$1]+given}" ] \
+          || { printf 'update-stack.sh: %s\n' "$1 is given twice, ${GIVEN[$1]@Q} and then ${2@Q}, and neither is taken: give it once (a list is one value, comma-separated)" >&2; exit 2; }
+        GIVEN[$1]=$2
+      fi ;;
+  esac
   case $1 in
     --install) INSTALL=1; shift ;;
-    --gate-con)
-      [ $# -ge 2 ] || { printf 'update-stack.sh: --gate-con takes the path of an installed gate-con\n' >&2; exit 2; }
-      GATE_CON=$2; GATE_CON_GIVEN=1; shift 2 ;;
     --unload-timeout)
       [[ ${2:-} =~ ^[1-9][0-9]*$ ]] \
         || { printf 'update-stack.sh: --unload-timeout takes whole seconds above zero\n' >&2; exit 2; }
@@ -86,10 +90,8 @@ source "$REPO/deploy/engine-libraries.sh"
 source "$REPO/deploy/install-tuple.sh"
 source "$REPO/deploy/loop-grant.sh"
 source "$REPO/deploy/admin-service.sh"
-if [ "$GATE_CON_GIVEN" = 1 ]; then
-  refusal=$(gate_con_refusal "$GATE_CON")
-  [ -z "$refusal" ] || die "$refusal"
-fi
+source "$REPO/deploy/connectors.sh"
+source "$REPO/deploy/selinux.sh"
 # **Every drop to an agent's account is the operator's sudo** (#590): this
 # script has no root mode, and nothing of the operator's environment reaches
 # the account (account-drop.sh). Its one drop, member_said, follows the
@@ -211,6 +213,18 @@ await_unload() {
   UNLOAD_RUNNER=""
   UNLOAD_DIR=""
   rm -rf -- "$dir"
+}
+
+# **answered_validated ANSWER: admin's answer is `validated`**, read as JSON
+# by its `kind` and never matched as text: an agent that elects a tool answers
+# with `tool_text` beside it (weaver-admin-Spec section 3).
+answered_validated() {
+  python3 -c 'import json, sys
+try:
+    d = json.loads(sys.argv[1])
+except ValueError:
+    sys.exit(1)
+sys.exit(0 if isinstance(d, dict) and d.get("kind") == "validated" else 1)' "$1"
 }
 
 # **An exit while an unload runs concludes it first** (Codex on #126, round
@@ -463,6 +477,19 @@ for root in "$ADMIN_BASE"/*/; do
   fi
   [ -f "$root/territory" ] && [ ! -L "$root/territory" ] \
     || die "$agent: its root $root names no territory as a regular file, which admin refuses at every verb. $(recreate "$agent")"
+  # **An agent whose runner's account stands refuses** (the operator's ruling
+  # of 2026-10-08 on #1): the runner is shell-con now, and no script of this
+  # build takes that account down. An agent named `<agent>-runner` owns an
+  # account of the same name, so where its root stands, the account is its own.
+  if [ ! -e "$ADMIN_BASE/$agent-runner" ] && [ ! -L "$ADMIN_BASE/$agent-runner" ]; then
+    rc=0
+    getent passwd "weaver-$agent-runner" >/dev/null || rc=$?
+    case $rc in
+      0) die "$agent: the account weaver-$agent-runner stands, of the layout before the runner became shell-con. The scripts of this build do not take it down. Take $agent down by section 7 of deploy/HowToDeployANewAgent.md as it stands at the commit the agent was made from, with that commit's scripts, recreate it with deploy/create-agent.sh, then rerun." ;;
+      2) ;;
+      *) die "$agent: whether the account weaver-$agent-runner stands cannot be read: getent exited $rc" ;;
+    esac
+  fi
   # Space-separated with no leading space, so the box facts print the list
   # in their column; every other use splits it or tests it for empty.
   AGENTS="${AGENTS:+$AGENTS }$agent"
@@ -567,7 +594,7 @@ for agent in $AGENTS; do
 done
 
 # **A declaration lacking a sampling default is named, before the build**
-# (weaver-harness-Spec section 6.1): the harness this installs reads six names
+# (weaver-coordinator-Spec section 6.1): the harness this installs reads six names
 # from spu-instruction.decoder's tunable-values at every load and refuses the
 # load where any is missing, naming it. A plan names each such agent with the
 # keys it lacks and goes on. An --install refuses while any stands, before
@@ -771,12 +798,12 @@ BUILT="$BUILT/release"
 # repository on 2026-09-30. The build below is
 # the whole workspace, the frontend having left the repository on 2026-09-26.
 # A member joins the installed set by being written here.
-MEMBERS="worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service weaver-runner"
+MEMBERS="worker weaver-admin weaver-gate weaver-spu weaver-state weaver-loop-launch weaver-admin-service weaver-shell-con"
 # **The agent's shell** (#29): the static busybox build-busybox.sh writes
 # beside the members, and its applet list, installed into the members'
 # directory and rolled back with them.
 SHELL_FILES="busybox busybox.applets"
-# **The loop runner's folder and its grant** (weaver-harness-Spec section 2.5,
+# **The loop runner's folder and its grant** (weaver-coordinator-Spec section 2.5,
 # deploy/loop-grant.sh), under the stack record's prefix: the runner and the
 # board from loop-runner/, and the grant computed again at every run, as the
 # operator, from the interpreter that stands, laid and rolled back with the
@@ -809,15 +836,17 @@ printf '  worker-binary %s\n' "$WORKER_BINARY"
 # one whose root names another file (an SPU chosen with `create-agent.sh
 # --spu`, or a path written by hand) keeps serving that file, and is printed
 # here so the reader knows this run does not reach it. Its `library-path` is
-# read the same way: the libraries go into the record's directory alone.
+# read the same way: the libraries go into the record's directory alone. Its
+# `gate-con-binary` is held against the path this run writes into the record.
 for agent in $AGENTS; do
-  for key in worker-binary gate-binary spu-binary library-path; do
+  for key in worker-binary gate-binary spu-binary library-path gate-con-binary; do
     # A key that stands and does not read is not an absent one (Codex on #45).
     if [ -e "$ADMIN_BASE/$agent/$key" ] && [ ! -r "$ADMIN_BASE/$agent/$key" ]; then
       die "$ADMIN_BASE/$agent/$key stands and cannot be read by $(id -un), so whether this run updates $agent is unknown"
     fi
     own=$(cat "$ADMIN_BASE/$agent/$key" 2>/dev/null || true)
-    [ "$own" = "$(read_key "$key")" ] \
+    case $key in gate-con-binary) want=$CONNECTOR_BIN/gate-con ;; *) want=$(read_key "$key") ;; esac
+    [ "$own" = "$want" ] \
       || printf '  %-12s %s = %s, not the stack record'"'"'s; this run does not update it\n' "$agent" "$key" "${own:-(absent)}"
   done
 done
@@ -837,8 +866,8 @@ printf '  will build    %s\n' "$FEATURES"
 # **The line names all three things the plan lists and the install moves**:
 # the members, the shell's two files and the engine libraries, as
 # deploy/REDEPLOY.md says. It named the members and the libraries alone.
-printf '  will install  %s, the shell (%s), the loop runner (%s grant, in %s, and its pycache folder), the weaver-admin service'"'"'s units (%s, in %s), and the engine libraries (%s) built by %s\n' \
-  "$MEMBERS" "$SHELL_FILES" "$LOOP_FILES" "$LOOP_DIR" "$ADMIN_UNITS" "$ADMIN_UNIT_DIR" "$LIB_GLOBS" "$ENGINE_CRATE"
+printf '  will install  %s, the shell (%s), the loop runner (%s grant, in %s, and its pycache folder), the weaver-admin service'"'"'s units (%s, in %s), the connectors (%s, in %s, and their units), and the engine libraries (%s) built by %s\n' \
+  "$MEMBERS" "$SHELL_FILES" "$LOOP_FILES" "$LOOP_DIR" "$ADMIN_UNITS" "$ADMIN_UNIT_DIR" "$CONNECTOR_PROGRAMS" "$CONNECTOR_BIN" "$LIB_GLOBS" "$ENGINE_CRATE"
 # **One line, because the query answers once per device.** Three cards gave
 # three lines into one `%s`, so two of them printed with no label and no
 # indent. The driver is the box's, not the card's, so the first answer is the
@@ -858,6 +887,9 @@ printf '  driver        %s\n' "${DRIVER:-none}"
 # it the engine does not compile, and a failure here is cheaper than one
 # twenty minutes into a build. A version that cannot be read refuses: on a
 # box without pacman the check once passed unread.
+SELINUX_REFUSAL=$(selinux_build_refusal)
+[ -n "$SELINUX_REFUSAL" ] || SELINUX_REFUSAL=$(selinux_tools_refusal)
+[ -z "$SELINUX_REFUSAL" ] || die "$SELINUX_REFUSAL"
 cccl_read || die "the CCCL version nvcc reads cannot be read: $CCCL_WHY. The build's CCCL window is unchecked, so nothing is built"
 printf '  cccl          %s (%s)\n' "$CCCL_READ" "$CCCL_HEADER"
 cccl_in_window "$CCCL_READ" || die "cccl $CCCL_READ is outside the 3.1.4-3.3.4 window #397 measured. Fix the pin first."
@@ -996,7 +1028,7 @@ run_tests() {
   mkdir -p -- "${BUILT%/release}" || die "cannot make the target directory ${BUILT%/release} for the test step's log"
   printf '  output: %s\n' "$log"
   cargo test --release --locked \
-    -p weaver-trace -p weaver-harness -p weaver-state \
+    -p weaver-trace -p weaver-coordinator -p weaver-state \
     --features "$MEMBER_FEATURES" >"$log" 2>&1 || rc=$?
   # **Only a suite's own complete summary line counts** (#507, #611), its
   # five counts present through `filtered out` (libtest adds the duration
@@ -1074,11 +1106,17 @@ BUILD_MESSAGES=$(mktemp "${BUILT%/release}/weaver-deploy-messages-XXXXXX") \
 # long build still removes the file.
 trap 'rm -f -- "$BUILD_MESSAGES"' EXIT
 rc=0
+# **The connectors' two packages are left out** (weaver-connectors-Spec section 3):
+# built in one command with them, the agent's programs would be compiled with the
+# features that the connectors ask of the libraries both use.
 NVCC_CCBIN="$NVCC_CCBIN" \
 NVCC_APPEND_FLAGS="-objtemp${NVCC_APPEND_FLAGS:+ $NVCC_APPEND_FLAGS}" \
 CMAKE_CUDA_ARCHITECTURES="86-real;89-real;120a-real;121a-real" \
-  cargo build --release --locked --workspace --message-format=json-render-diagnostics \
+  cargo build --release --locked --workspace --exclude weaver-link --exclude weaver-connectors \
+    --message-format=json-render-diagnostics \
     --features "$FEATURES" >"$BUILD_MESSAGES" || rc=$?
+# **Then the connectors, by a command of their own**, into the same folder.
+[ "$rc" -ne 0 ] || cargo build --release --locked -p weaver-connectors || rc=$?
 if [ "$rc" -ne 0 ]; then
   rm -f -- "$BUILD_MESSAGES"
   printf '\nREFUSED: the build failed (cargo exited %s); its diagnostics are above\n' "$rc" >&2
@@ -1106,16 +1144,12 @@ build_busybox() {
   fi
 }
 build_busybox || die "the shell's busybox did not build"
+build_selinux_module "$REPO/deploy/selinux" "$BUILT" || die "the SELinux module did not build (make said why above)"
 printf '  engine out    %s\n' "$SYS_OUT"
 printf '  ok\n'
 
 # --------------------------------------------------------------------- 5. plan
 say "plan"
-if [ -n "$GATE_CON" ]; then
-  printf '  gate-con-binary = %s  (--gate-con)\n' "$GATE_CON"
-elif [ -f "$STACK/gate-con-binary" ]; then
-  printf '  gate-con-binary left as the stack record names it: %s\n' "$(cat -- "$STACK/gate-con-binary")"
-fi
 CHANGED=()
 for b in $MEMBERS $SHELL_FILES; do
   [ -f "$BUILT/$b" ] \
@@ -1305,6 +1339,16 @@ for unit in $ADMIN_UNITS; do
   printf '  %-22s %s\n' "$unit" "$state"
   [ "$state" = unchanged ] || UNITS_CHANGED+=("$unit")
 done
+# **The connectors and their units** (deploy/connectors.sh): a file that this
+# stack laid is replaced where it changed, and one that another install laid
+# refuses the update before anything is moved.
+CONNECTOR_FILES=$(connector_files "$BUILT" "$REPO/deploy/units") || die "the connectors or their units could not be read"
+connector_judge "$CONNECTOR_FILES" "$(read_key "$CONNECTOR_RECORD")" || die "$CONNECTOR_WHY"
+for p in "${CONNECTOR_KEPT[@]}"; do printf '  %-22s unchanged\n' "${p##*/}"; done
+for p in "${CONNECTOR_LAY[@]}"; do
+  if [ -e "$p" ]; then state=CHANGED; else state=NEW; fi
+  printf '  %-22s %s\n' "${p##*/}" "$state"
+done
 # **What --install does to the agents, said before it does it** (#99 area 2
 # review, R2): every agent's connector rule is held out of sudo's reading and
 # every agent unloaded before any binary is replaced, and the rules come back
@@ -1319,6 +1363,12 @@ else
       "$agent" "$agent" "$agent" "$agent" "$agent"
   done
 fi
+# A connector that runs is restarted where any of its files changed.
+if [ ${#CONNECTOR_LAY[@]} -gt 0 ] && admin_systemd; then
+  mapfile -t CONNECTORS_RUN < <(connectors_running)
+  [ ${#CONNECTORS_RUN[@]} -eq 0 ] \
+    || printf '  --install restarts the connectors that run, so the chat of a running agent is cut for a moment: %s\n' "${CONNECTORS_RUN[*]}"
+fi
 printf '  --install ends, once verified, by writing the install tuple to %s\n' "$STACK/install-tuple"
 [ -z "$AGENTS" ] || printf '  --install moves each agent'"'"'s retired loop/wires.py, where it stands beside no loop/default.py, to loop/default.py beside a cap of 8 before its validate\n'
 [ "$INSTALL" -eq 1 ] || printf '  plan only: no rule is moved and no agent unloaded\n'
@@ -1330,8 +1380,9 @@ printf '  --install ends, once verified, by writing the install tuple to %s\n' "
 # on this.
 if [ ${#CHANGED[@]} -eq 0 ] && [ ${#RETIRED[@]} -eq 0 ] && [ ${#LIB_CHANGED[@]} -eq 0 ] && [ ${#LIB_LINKS[@]} -eq 0 ] && [ ${#LIB_STALE[@]} -eq 0 ] \
   && [ "$LDSO_WRITE" -eq 0 ] && [ ${#LOOP_CHANGED[@]} -eq 0 ] && [ "$LOOP_PYCACHE_NEW" -eq 0 ] \
-  && [ ${#UNITS_CHANGED[@]} -eq 0 ]; then
-  printf '  every deployed binary, engine library, loop runner file and unit already matches the build\n'
+  && [ ${#UNITS_CHANGED[@]} -eq 0 ] && [ ${#CONNECTOR_LAY[@]} -eq 0 ]; then
+  printf '  every deployed binary, engine library, loop runner file, connector and unit already matches the build\n'
+  printf '  the SELinux module is not compared: --install loads it again\n'
   if [ "$INSTALL" -eq 0 ]; then
     say "the box is current at $AFTER"
     exit 0
@@ -1372,11 +1423,16 @@ LOOP_DIR_NEW=0
 # that leaves it running puts the old binaries under a live agent that came up
 # on the new ones.
 LOADED_AGENT=""
+# The save point each agent had before the install, as latest_save_point says it.
+declare -A SAVED_BEFORE=()
 COMPLETED=0
 SHELL_KEY_WRITTEN=0
-RUNNER_KEYS_WRITTEN=()
-GATE_KEY_WRITTEN=0
-GATE_KEY_PRIOR=""
+SHELL_CON_KEYS_WRITTEN=()
+# The two keys of the connectors, each kept as it stood before its write.
+CONNECTOR_KEYS_WRITTEN=()
+declare -A CONNECTOR_KEY_PRIOR=()
+CONNECTORS_TOUCHED=0
+CONNECTORS_RESTARTED=0
 RESTORED=0
 INSTALL_DONE=0
 BACKUP=""
@@ -1501,6 +1557,75 @@ unmove_retired_loop() {
   ' sh "$(dirname -- "$ADMIN_BASE")/$1/loop"
 }
 
+# **latest_save_point AGENT: the save point its next load restores**, as
+# `NAME VERSION`, the version its stamp carries, and nothing where the agent
+# has none. Answers 1 where the manifest's last line or that file does not
+# read, which the agent's load refuses by itself.
+latest_save_point() {
+  local dir line name stamp
+  dir=$(territory_of "$1")/save-points || return 1
+  sudo test -f "$dir/save-points.manifest" || return 0
+  line=$(sudo tail -n 1 -- "$dir/save-points.manifest") || return 1
+  [ -n "$line" ] || return 0
+  name=$(printf '%s' "$line" | python3 -Ic 'import json, re, sys
+name = json.load(sys.stdin)["name"]
+sys.exit(1) if not re.fullmatch(r"[0-9A-Za-z-]+\.save-point", name) else print(name)' 2>/dev/null) || return 1
+  stamp=$(sudo head -n 1 -- "$dir/$name") || return 1
+  printf '%s' "$stamp" | python3 -Ic 'import json, sys
+version = json.load(sys.stdin)["weaver-save-point"]
+sys.exit(1) if type(version) is not int else print(sys.argv[1], version)' "$name" 2>/dev/null || return 1
+}
+# The versions of a save point that the admin of this tree reads.
+save_point_versions() {
+  sed -nE 's/^pub const SAVE_POINT_VERSION[A-Z_]*: u64 = ([0-9]+);$/\1/p' "$REPO/crates/weaver-admin/src/save_points.rs" 2>/dev/null || true
+}
+
+# **Each agent goes back to the save point it had before this run**, before
+# any file goes back (the planning seat's word of 2026-12-30). The verify's
+# unload takes a save point with the installed build, and where that is of
+# another version than the one before it, the build put back does not read it
+# and refuses the agent's every load. The admin that stands now reads both, so
+# it names the earlier one again. The verify's run had no turn, so nothing is
+# lost by it, and its save point's file stays.
+# **An agent that had none before starts empty again**, as it would have: its
+# manifest is copied beside itself, and the one that stands is emptied, which
+# both builds read as a first load. No manifest at all beside a save point is
+# refused by a load. Nothing is deleted.
+return_save_points() {
+  local agent now before said manifest aside bad=0
+  for agent in "${!SAVED_BEFORE[@]}"; do
+    before=${SAVED_BEFORE[$agent]}
+    now=$(latest_save_point "$agent") || now=unread
+    [ "$now" != "$before" ] || continue
+    [ "${now#* }" != "${before#* }" ] || continue
+    if [ -n "$before" ]; then
+      said=$(printf '{"save_point":"%s"}\n' "${before% *}" \
+        | sudo -n WEAVER_ADMIN_CONFIG="$ADMIN_BASE" "$BIN_DIR/weaver-admin" restore "$agent" 2>&1) || true
+      case $(printf '%s\n' "$said" | sed -n '$p') in
+        '{"kind":"restore_named",'*)
+          printf '  %s goes back to its save point %s, since the build put back does not read the one this run took\n' "$agent" "${before% *}" >&2
+          continue ;;
+      esac
+      printf '%s\n' "$said" | sed 's/^/  admin: /' >&2
+    elif [ "$now" != unread ]; then
+      manifest=$(territory_of "$agent")/save-points/save-points.manifest
+      aside=$manifest.set-aside-$(date -u +%Y%m%dT%H%M%SZ)
+      if ! sudo test -e "$aside" && sudo cp -a -- "$manifest" "$aside" && sudo truncate -s 0 -- "$manifest"; then
+        printf '  %s had no save point before this run, so its next load starts empty again. The one this run took stays as %s, and its manifest as %s\n' "$agent" "${now% *}" "$aside" >&2
+        continue
+      fi
+      printf '  FAILED: %s had no save point before this run, and the one this run took (%s) may not load with the build put back. To let it start empty as before, copy %s beside itself, then empty it with truncate -s 0. Do not remove it: a load refuses a save point with no manifest.\n' \
+        "$agent" "${now% *}" "$manifest" >&2
+      bad=1
+      continue
+    fi
+    printf '  FAILED: the latest save point of %s is one of this run (%s), which the build put back may not read. It had %s before. Name a save point of the earlier build with weaver-admin restore before the next load.\n' \
+      "$agent" "$now" "${before:-none}" >&2
+    bad=1
+  done
+  return "$bad"
+}
+
 # **A rollback restores only the binaries this run actually replaced.** A
 # death inside the install loop leaves later members never backed up and
 # never touched, so restoring them from a backup that does not hold them
@@ -1526,6 +1651,7 @@ restore() {
       || { printf '  %s WOULD NOT UNLOAD. It is still serving, and the files below go back under it. Unload it by hand before loading anything.\n' "$LOADED_AGENT" >&2; failed=1; }
     LOADED_AGENT=""
   fi
+  return_save_points || failed=1
   if [ "$INSTALL_DONE" -eq 1 ] && [ -n "$BACKUP" ]; then
     printf '  rolling the binaries back from %s\n' "$BACKUP" >&2
     # **What the box never held is removed rather than restored.** Leaving it
@@ -1590,6 +1716,25 @@ restore() {
     [ "$LOOP_PYCACHE_NEW" -eq 0 ] || sudo rmdir -- "$LOOP_PYCACHE" \
       || { printf '  FAILED to remove %s\n' "$LOOP_PYCACHE" >&2; failed=1; }
   fi
+  # **The connectors go back as the binaries do**, and their units with them.
+  if [ "$CONNECTORS_TOUCHED" -eq 1 ]; then
+    for p in "${CONNECTOR_LAY[@]}"; do
+      sudo rm -f -- "${p%/*}/.${p##*/}.new" \
+        || { printf '  FAILED to remove %s\n' "${p%/*}/.${p##*/}.new" >&2; failed=1; }
+      if sudo test -f "$BACKUP/connectors/${p##*/}"; then
+        sudo cp -a --remove-destination -- "$BACKUP/connectors/${p##*/}" "$p" \
+          || { printf '  FAILED to restore %s\n' "$p" >&2; failed=1; }
+      else
+        printf '  removing %s, which the box did not hold before this run\n' "$p" >&2
+        sudo rm -f -- "$p" || { printf '  FAILED to remove %s\n' "$p" >&2; failed=1; }
+      fi
+    done
+  fi
+  # What was put back or left standing takes its label again, before the
+  # service starts on it.
+  if [ "$INSTALL_DONE" -eq 1 ]; then
+    label_selinux || { printf '  FAILED to label the folders for SELinux\n' >&2; failed=1; }
+  fi
   # **The service's units go back as the binaries do**: a unit the box held
   # is put back from the backup, one it never held is removed, and systemd
   # reads what stands again. A service this run restarted runs the binary
@@ -1616,7 +1761,7 @@ restore() {
       fi
     done
   fi
-  if admin_systemd && { [ "$UNITS_TOUCHED" -eq 1 ] || [ "$SERVICE_RESTARTED" -eq 1 ]; }; then
+  if admin_systemd && { [ "$UNITS_TOUCHED" -eq 1 ] || [ "$SERVICE_RESTARTED" -eq 1 ] || [ "$CONNECTORS_TOUCHED" -eq 1 ]; }; then
     sudo systemctl daemon-reload \
       || { printf '  FAILED: systemctl daemon-reload\n' >&2; failed=1; }
     # **The units come back to what ran before the step, on what was put
@@ -1693,6 +1838,10 @@ restore() {
       fi
     fi
   fi
+  # Each connector that ran before this run's restart runs the program put back.
+  if [ "$CONNECTORS_RESTARTED" -eq 1 ]; then
+    return_connectors || { printf '  FAILED to restart the connectors on what was put back\n' >&2; failed=1; }
+  fi
   # The loader's entry this run wrote goes, and the cache is rebuilt over
   # what now stands, whenever this run touched either.
   if [ "$LDSO_WRITTEN" -eq 1 ]; then
@@ -1711,24 +1860,25 @@ restore() {
     sudo rm -f "$STACK/shell-binary" \
       || { printf '  FAILED to remove %s\n' "$STACK/shell-binary" >&2; failed=1; }
   fi
-  local runner_key
-  for runner_key in "${RUNNER_KEYS_WRITTEN[@]}"; do
-    printf '  removing the stack record'"'"'s %s, which this run wrote\n' "$runner_key" >&2
-    sudo rm -f "$STACK/$runner_key" \
-      || { printf '  FAILED to remove %s\n' "$STACK/$runner_key" >&2; failed=1; }
+  local shell_con_key
+  for shell_con_key in "${SHELL_CON_KEYS_WRITTEN[@]}"; do
+    printf '  removing the stack record'"'"'s %s, which this run wrote\n' "$shell_con_key" >&2
+    sudo rm -f "$STACK/$shell_con_key" \
+      || { printf '  FAILED to remove %s\n' "$STACK/$shell_con_key" >&2; failed=1; }
   done
-  # The gate-con key this run wrote goes back to what it named, or goes.
-  if [ "$GATE_KEY_WRITTEN" -eq 1 ]; then
-    if [ -n "$GATE_KEY_PRIOR" ]; then
-      printf '  putting back the stack record'"'"'s gate-con-binary, %s\n' "$GATE_KEY_PRIOR" >&2
-      { printf '%s\n' "$GATE_KEY_PRIOR" | sudo tee "$STACK/gate-con-binary" >/dev/null; } \
-        || { printf '  FAILED to put back %s\n' "$STACK/gate-con-binary" >&2; failed=1; }
+  # The connectors' keys this run wrote go back to what they held, or go.
+  local key
+  for key in "${CONNECTOR_KEYS_WRITTEN[@]}"; do
+    if [ -n "${CONNECTOR_KEY_PRIOR[$key]}" ]; then
+      printf '  putting back the stack record'"'"'s %s\n' "$key" >&2
+      { printf '%s\n' "${CONNECTOR_KEY_PRIOR[$key]}" | sudo tee "$STACK/$key" >/dev/null; } \
+        || { printf '  FAILED to put back %s\n' "$STACK/$key" >&2; failed=1; }
     else
-      printf '  removing the stack record'"'"'s gate-con-binary, which this run wrote\n' >&2
-      sudo rm -f "$STACK/gate-con-binary" \
-        || { printf '  FAILED to remove %s\n' "$STACK/gate-con-binary" >&2; failed=1; }
+      printf '  removing the stack record'"'"'s %s, which this run wrote\n' "$key" >&2
+      sudo rm -f "$STACK/$key" \
+        || { printf '  FAILED to remove %s\n' "$STACK/$key" >&2; failed=1; }
     fi
-  fi
+  done
   # **Each retired loop this run moved goes back** for the restored admin.
   for agent in "${LOOPS_MOVED[@]}"; do
     printf '  putting back %s loop/wires.py, which this run moved to loop/default.py\n' "$agent" >&2
@@ -1758,7 +1908,7 @@ rollback() {
 # **A held connector rule comes back on every path** (#99 area 2 review,
 # R2): success puts the rules back after the verify, and this trap puts back
 # any still held after a rollback, a refusal, or an INT, TERM or HUP, each
-# made an exit so the trap runs. A SIGKILL or a host stop runs no trap, and
+# of which runs the same conclusion. A SIGKILL or a host stop runs no trap, and
 # the next --install refuses on the `.updating` name it left.
 # **A signal during the conclusion is held, not obeyed** (Codex on #126,
 # round 6): an `exit` trap firing inside this one leaves at once, the EXIT
@@ -1771,8 +1921,23 @@ rollback() {
 # process group, so the `sleep` the wait sits in dies with 130, and on a
 # hangup every write to stderr fails; either status would end the trap
 # under `set -e` with nothing concluded.
+#
+# **A signal concludes the run itself and never by leaving to the EXIT trap**
+# (measured 2026-12-29): a second signal, which a dropped connection sends,
+# or one behind a command that failed, can arrive once the EXIT trap has
+# begun and before its handlers stand. An `exit` there left at once and put
+# nothing back, the connector's rules among it. `leave` runs the whole
+# conclusion, so whichever of the two is cut short, the other completes it.
+leave() {
+  conclude "$1"
+  trap - EXIT
+  exit "$1"
+}
 on_exit() {
-  local rc=$?
+  conclude "$?"
+}
+conclude() {
+  local rc=$1
   set +e
   trap 'printf "  the run is concluding; a signal now is held until the restore is done\n" >&2' INT TERM HUP
   conclude_pending_unload
@@ -1780,7 +1945,7 @@ on_exit() {
   # a repair-only run installs nothing and may still write it, and restore's
   # binary branch stays guarded by INSTALL_DONE, so such a restore removes
   # the key and touches no binary.
-  if [ "$COMPLETED" -eq 0 ] && { [ "$INSTALL_DONE" -eq 1 ] || [ "$SHELL_KEY_WRITTEN" -eq 1 ] || [ ${#RUNNER_KEYS_WRITTEN[@]} -gt 0 ] || [ "$GATE_KEY_WRITTEN" -eq 1 ] || [ ${#LOOPS_MOVED[@]} -gt 0 ]; }; then
+  if [ "$COMPLETED" -eq 0 ] && { [ "$INSTALL_DONE" -eq 1 ] || [ "$SHELL_KEY_WRITTEN" -eq 1 ] || [ ${#SHELL_CON_KEYS_WRITTEN[@]} -gt 0 ] || [ ${#CONNECTOR_KEYS_WRITTEN[@]} -gt 0 ] || [ ${#LOOPS_MOVED[@]} -gt 0 ]; }; then
     printf '\n  the run did not complete (exit %d)\n' "$rc" >&2
     restore
   fi
@@ -1792,9 +1957,9 @@ on_exit() {
 SUDOERS_D=/etc/sudoers.d
 HELD_RULES=()
 trap on_exit EXIT
-trap 'exit 129' HUP
-trap 'exit 130' INT
-trap 'exit 143' TERM
+trap 'leave 129' HUP
+trap 'leave 130' INT
+trap 'leave 143' TERM
 
 # **The connector's rules are held out for the install window** (#99 area 2
 # review, R2), as decommission.sh holds them for its snapshot: each
@@ -1862,10 +2027,31 @@ for agent in $AGENTS; do
     || rollback "$agent: the unload before the install did not answer unloaded, so it would run on under the binaries this install replaces"
   printf '  %-12s unloaded\n' "$agent"
 done
+# **A save point this build does not read refuses here, before any file moves**
+# (the planning seat's word of 2026-12-30): a later build took it, and this
+# one would refuse the agent's load after the install. Asked after the
+# unloads, which take the last save points of the build that stands.
+READS=" $(save_point_versions | tr '\n' ' ')"
+[ -n "${READS// /}" ] || rollback "the versions of a save point this tree reads are not found in crates/weaver-admin/src/save_points.rs"
+declare -A SAVED_NOW=()
+for agent in $AGENTS; do
+  SAVED_NOW[$agent]=$(latest_save_point "$agent") || {
+    printf '  %-12s its latest save point does not read, which its load will name\n' "$agent"
+    unset "SAVED_NOW[$agent]"
+    continue
+  }
+  [ -n "${SAVED_NOW[$agent]}" ] || continue
+  version=${SAVED_NOW[$agent]#* }
+  case "$READS" in
+    *" $version "*) ;;
+    *) rollback "$agent: its latest save point ${SAVED_NOW[$agent]% *} is of version $version, and the build this installs reads only$READS- a later build took it. Name a save point from before the update with weaver-admin restore $agent (deploy/HowToDeployANewAgent.md section 5), then rerun. What the agent did since then is not in it." ;;
+  esac
+done
+for agent in "${!SAVED_NOW[@]}"; do SAVED_BEFORE[$agent]=${SAVED_NOW[$agent]}; done
 
 if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} -gt 0 ] || [ ${#LIB_LINKS[@]} -gt 0 ] || [ ${#LIB_STALE[@]} -gt 0 ] \
   || [ "$LDSO_WRITE" -eq 1 ] || [ ${#LOOP_CHANGED[@]} -gt 0 ] || [ "$LOOP_PYCACHE_NEW" -eq 1 ] \
-  || [ ${#UNITS_CHANGED[@]} -gt 0 ]; then
+  || [ ${#UNITS_CHANGED[@]} -gt 0 ] || [ ${#CONNECTOR_LAY[@]} -gt 0 ]; then
   say "install"
   # **Exclusive, not merely named.** A seconds-resolution name with
   # `mkdir -p` lets two runs in one second share a directory, and the
@@ -1968,6 +2154,25 @@ if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} 
       printf '  laid %s\n' "$ADMIN_UNIT_DIR/$unit"
     done
   fi
+  # **The connectors and their units, under the same window and the same
+  # backup**, every copy before any laying. They are neither enabled nor
+  # started here. One that runs is restarted below.
+  if [ ${#CONNECTOR_LAY[@]} -gt 0 ]; then
+    sudo install -d -o root -g root -m 0700 "$BACKUP/connectors"
+    for p in "${CONNECTOR_LAY[@]}"; do
+      [ ! -f "$p" ] || sudo cp -a -- "$p" "$BACKUP/connectors/${p##*/}"
+    done
+    CONNECTORS_TOUCHED=1
+    lay_connectors "$BUILT" "$REPO/deploy/units" "${CONNECTOR_LAY[@]}" || rollback "a connector or a unit of them could not be laid"
+    connectors_stand "$CONNECTOR_FILES" || rollback "a connector or a unit of them is not the one this run built, named above"
+    printf '  laid %s\n' "${CONNECTOR_LAY[@]}"
+  fi
+  # **The SELinux module and the labels** (deploy/selinux.sh), once all this
+  # run places stands: a program placed anew takes its folder's label until it
+  # is given its own. A rollback leaves the new module loaded, since its
+  # domains block nothing, and labels what it put back (restore).
+  load_selinux_module "$BUILT/$SELINUX_MODULE.pp" "$(tuple_selinux_policy)" || rollback "the SELinux module could not be loaded, or a folder not labelled"
+  printf '  %s\n' "$(selinux_plan)"
   if [ "$LDSO_WRITE" -eq 1 ] || [ $(( ${#LIB_CHANGED[@]} + ${#LIB_LINKS[@]} + ${#LIB_STALE[@]} )) -gt 0 ]; then
     sudo ldconfig
     printf '  ran ldconfig\n'
@@ -1992,7 +2197,10 @@ if [ ${#CHANGED[@]} -gt 0 ] || [ ${#RETIRED[@]} -gt 0 ] || [ ${#LIB_CHANGED[@]} 
   printf '  previous binaries and libraries kept at %s\n' "$BACKUP"
 else
   say "install"
-  printf '  nothing to install; continuing to reconcile and verify\n'
+  # The module alone may be new: what stands of it is not compared.
+  load_selinux_module "$BUILT/$SELINUX_MODULE.pp" "$(tuple_selinux_policy)" || rollback "the SELinux module could not be loaded, or a folder not labelled"
+  printf '  %s\n' "$(selinux_plan)"
+  printf '  nothing else to install; continuing to reconcile and verify\n'
 fi
 
 # **Admin's answer on stdout and its cause on stderr, both kept.** Admin
@@ -2072,44 +2280,50 @@ if [ ! -e "$STACK/shell-binary" ]; then
   sudo chmod 0644 "$STACK/shell-binary"
   printf '  the stack record gains shell-binary = %s\n' "$BIN_DIR/busybox"
 fi
-# **The stack record names the runner** (weaver-admin-Spec section 9): a box
-# bootstrapped before the runner gains `runner-binary`, the member installed
-# above, and `runner-interpreter`, the pinned interpreter's one file under
+# **The stack record names shell-con** (weaver-admin-Spec section 9): a box
+# bootstrapped before shell-con gains `shell-con-binary`, the member installed
+# above, and `python-interpreter`, the pinned interpreter's one file under
 # the record's prefix, which create-agent.sh copies into each new agent's
 # root. **The two keys are written only where they agree as admin judges
-# them** (review of #882): admin takes runner-binary at <prefix>/bin and the
+# them** (review of #882): admin takes shell-con-binary at <prefix>/bin and the
 # interpreter under that same prefix, so a record whose worker-binary lies
 # outside <prefix>/bin, where the member was just installed, gains neither,
-# and an agent electing the runner there refuses at load, naming the keys.
+# and an agent electing shell-con there refuses at load, naming the keys.
 # bootstrap-stack.sh and install-carry.sh lay the members in <prefix>/bin.
 # A rollback removes each key this run wrote, as it removes the shell's.
-for runner_key in runner-binary runner-interpreter; do
-  [ ! -e "$STACK/$runner_key" ] || continue
+for shell_con_key in shell-con-binary python-interpreter; do
+  [ ! -e "$STACK/$shell_con_key" ] || continue
   if [ "$BIN_DIR" != "$PREFIX/bin" ]; then
-    printf '  the stack record gains no %s: its worker-binary lies in %s, not %s/bin, so the runner installed there has no interpreter under one prefix with it, and an agent that elects the runner on this stack refuses at load\n' "$runner_key" "$BIN_DIR" "$PREFIX"
+    printf '  the stack record gains no %s: its worker-binary lies in %s, not %s/bin, so shell-con installed there has no interpreter under one prefix with it, and an agent that elects shell-con on this stack refuses at load\n' "$shell_con_key" "$BIN_DIR" "$PREFIX"
     continue
   fi
-  case $runner_key in
-    runner-binary) runner_value="$BIN_DIR/weaver-runner" ;;
-    *) runner_value="$PREFIX/lib/weaver-runner-python/bin/python3.10" ;;
+  case $shell_con_key in
+    shell-con-binary) shell_con_value="$BIN_DIR/weaver-shell-con" ;;
+    *) shell_con_value="$PREFIX/lib/weaver-shell-con-python/bin/python3.10" ;;
   esac
   # Named before the write, so a run that ends part way removes it.
-  RUNNER_KEYS_WRITTEN+=("$runner_key")
-  printf '%s\n' "$runner_value" | sudo tee "$STACK/$runner_key" >/dev/null
-  sudo chmod 0644 "$STACK/$runner_key"
-  printf '  the stack record gains %s = %s\n' "$runner_key" "$runner_value"
+  SHELL_CON_KEYS_WRITTEN+=("$shell_con_key")
+  printf '%s\n' "$shell_con_value" | sudo tee "$STACK/$shell_con_key" >/dev/null
+  sudo chmod 0644 "$STACK/$shell_con_key"
+  printf '  the stack record gains %s = %s\n' "$shell_con_key" "$shell_con_value"
 done
-# **--gate-con writes the stack record's gate-con-binary**, judged before
-# the build; a run that rolls back puts back what it named.
-if [ -n "$GATE_CON" ]; then
-  [ ! -f "$STACK/gate-con-binary" ] || GATE_KEY_PRIOR=$(cat -- "$STACK/gate-con-binary")
-  if [ "$GATE_KEY_PRIOR" != "$GATE_CON" ]; then
-    GATE_KEY_WRITTEN=1
-    printf '%s\n' "$GATE_CON" | sudo tee "$STACK/gate-con-binary" >/dev/null
-    sudo chmod 0644 "$STACK/gate-con-binary"
-    printf '  the stack record'"'"'s gate-con-binary = %s\n' "$GATE_CON"
-  fi
-fi
+# **The connectors' two keys**: gate-con's path, which create-agent.sh copies
+# into each new agent's root, and the digests of what this run laid. A run that
+# rolls back puts back what each held.
+connector_key() { # connector_key KEY VALUE
+  local prior
+  prior=$(read_key "$1")
+  [ "$prior" != "$2" ] || return 0
+  CONNECTOR_KEY_PRIOR[$1]=$prior
+  # Named before the write, so a run that ends part way puts it back.
+  CONNECTOR_KEYS_WRITTEN+=("$1")
+  printf '%s\n' "$2" | sudo tee "$STACK/$1" >/dev/null
+  sudo chmod 0644 "$STACK/$1"
+  printf '  the stack record'"'"'s %s is written\n' "$1"
+}
+connector_key gate-con-binary "$CONNECTOR_BIN/gate-con"
+connector_key "$CONNECTOR_RECORD" "$CONNECTOR_FILES"
+connectors_adopted_said
 
 say "reconcile declarations"
 [ -n "$AGENTS" ] || printf '  no agents to reconcile\n'
@@ -2143,7 +2357,7 @@ for agent in $AGENTS; do
   fi
   move_retired_loop "$agent"
   verdict=$(validate "$agent")
-  if [ "$verdict" = '{"kind":"validated"}' ]; then
+  if answered_validated "$verdict"; then
     printf '  %-12s validated\n' "$agent"
     continue
   fi
@@ -2247,6 +2461,13 @@ if admin_systemd; then
   [ ${#RESTARTS[@]} -eq 0 ] || SERVICE_RESTARTED=1
   enable_admin_service "${RESTARTS[@]}" \
     || rollback "systemctl refused a step for the weaver-admin service, or a unit of it is not active, named above"
+  # **A connector that runs, runs what is installed.** One that does not run is
+  # left as it is.
+  if [ ${#CONNECTOR_LAY[@]} -gt 0 ]; then
+    CONNECTORS_RESTARTED=1
+    restart_connectors || rollback "systemctl refused to restart the connectors that run, or one of them does not stay up, named above"
+    printf '  restarted the connectors where they ran\n'
+  fi
 else
   printf '  systemd does not manage this box: nothing enabled or restarted\n'
 fi
@@ -2331,9 +2552,7 @@ restore_rules || die "the install stands verified, but a connector rule named ab
 # digest; no driver and no card. It replaces the previous run's record whole,
 # an earlier form's included.
 say "tuple"
-GATE_CON_RECORDED=""
-[ ! -f "$STACK/gate-con-binary" ] || GATE_CON_RECORDED=$(cat -- "$STACK/gate-con-binary")
-TUPLE=$(install_tuple "$REPO" "$COMMIT" "$BIN_DIR" "$LIB_DIR" "$FEATURES" "$MEMBERS $SHELL_FILES" "${LIB_NAMES[*]}" "$LOOP_DIR" "$GATE_CON_RECORDED")
+TUPLE=$(install_tuple "$REPO" "$COMMIT" "$BIN_DIR" "$LIB_DIR" "$FEATURES" "$MEMBERS $SHELL_FILES" "${LIB_NAMES[*]}" "$LOOP_DIR" "$CONNECTOR_BIN")
 printf '%s\n' "$TUPLE" | sed 's/^/  /'
 printf '%s\n' "$TUPLE" | sudo tee "$STACK/install-tuple" >/dev/null
 sudo chmod 0644 "$STACK/install-tuple"

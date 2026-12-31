@@ -16,15 +16,21 @@ use std::process::ExitCode;
 
 use weaver_spu::channel::{ChannelFault, ClassifySocket, adopt_classify};
 use weaver_spu::family::modernbert::engine::{Classifier, ClassifyFault};
+use weaver_spu::family::modernbert::room::{self, Arguments};
 use weaver_types::{
     FaultCase, FaultReport, LabelAnswer, LabelDirective, LabelRefusal, ScoredLabel,
 };
 
 fn main() -> ExitCode {
-    let mut args = std::env::args().skip(1);
-    let (Some(artifact), Some(device), None) = (args.next(), args.next(), args.next()) else {
-        eprintln!("weaver-spu-classify <artifact-dir> <device-ordinal>");
-        return ExitCode::FAILURE;
+    let arguments = match Arguments::read(std::env::args().skip(1)) {
+        Ok(arguments) => arguments,
+        Err(why) => {
+            eprintln!(
+                "weaver-spu-classify <artifact-dir> <device-ordinal> \
+                 [--max-tokens N] [--headroom-bytes N]: {why}"
+            );
+            return ExitCode::FAILURE;
+        }
     };
     // SAFETY: argv parsing opened no descriptors or workers. fd3 is the
     // harness's uniquely inherited raw end, with no Rust/foreign owner yet.
@@ -35,10 +41,13 @@ fn main() -> ExitCode {
             return ExitCode::FAILURE;
         }
     };
-    let ordinal: u32 = match device.parse() {
+    let ordinal: u32 = match arguments.device.parse() {
         Ok(ordinal) => ordinal,
         Err(_) => {
-            refuse_admission(&seam, format!("device ordinal unparsable: {device}"));
+            refuse_admission(
+                &seam,
+                format!("device ordinal unparsable: {}", arguments.device),
+            );
             return ExitCode::FAILURE;
         }
     };
@@ -65,6 +74,22 @@ fn main() -> ExitCode {
         );
         return ExitCode::FAILURE;
     }
+    // **Room before any weight is read onto the card**, by the decoder's own
+    // judgment and headroom, and for the longest text this load takes.
+    let artifact = std::path::Path::new(&arguments.artifact);
+    let bound = match room::judge(
+        artifact,
+        &binding[0],
+        arguments.max_tokens,
+        arguments.headroom,
+        &weaver_spu::gpu::Driver,
+    ) {
+        Ok(bound) => bound,
+        Err(reason) => {
+            refuse_admission(&seam, reason);
+            return ExitCode::FAILURE;
+        }
+    };
     let device = match candle_core::Device::new_cuda(0) {
         Ok(device) => device,
         Err(error) => {
@@ -74,7 +99,7 @@ fn main() -> ExitCode {
     };
     // Admission before service, its outcome the seam's first message: ready,
     // or the typed refusal the enter aggregate carries, per the contract.
-    let classifier = match Classifier::admit(std::path::Path::new(&artifact), device) {
+    let classifier = match Classifier::admit(artifact, device, bound) {
         Ok(classifier) => classifier,
         Err(ClassifyFault::NotAdmitted(reason)) => {
             refuse_admission(&seam, reason);

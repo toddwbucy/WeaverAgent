@@ -73,7 +73,7 @@ fn a_quiesce_closes_what_is_owed_nothing_and_reads_no_more() {
 }
 
 /// **At the lower, a request never answered closes at once, and only a
-/// response the harness sent is waited on** (`weaver-harness-gate-contract`
+/// response the harness sent is waited on** (`weaver-coordinator-gate-contract`
 /// section 2: "every response the harness sent has been written"): the
 /// channel is ordered, so an exchange still open when the `Lower` is read
 /// will never be answered, and its connection closes unanswered, the
@@ -207,7 +207,7 @@ fn the_lowers_flush_stops_at_the_settle_instant() {
 
 /// **The envelopes waiting on the channel are flushed in order**, so a
 /// quiesce's or a forced lower's answer follows every frame this crate
-/// admitted (`weaver-harness-gate-contract` section 2). Perturbation:
+/// admitted (`weaver-coordinator-gate-contract` section 2). Perturbation:
 /// flush only the first, and the second never arrives before the end.
 #[test]
 fn the_pending_envelopes_flush_in_order() {
@@ -266,12 +266,12 @@ fn two_lines_frame_in_order_one_exchange_at_a_time() {
         "the frame carries the line's octets, unread"
     );
     // The dialer rides the frame, the uid the accept read, per
-    // `weaver-harness-gate-contract` section 2, carried for the record: no
+    // `weaver-coordinator-gate-contract` section 2, carried for the record: no
     // harness path judges it since the gate's seeding retired, so this
     // assert pins the contract's carriage and no behaviour beyond it.
     assert_eq!(frame.dialer, Some(12345), "the frame names its dialer");
     // Its groups the rule names ride beside it, as the accept judged them
-    // (`weaver-harness-gate-contract` section 2), and not the peer's whole
+    // (`weaver-coordinator-gate-contract` section 2), and not the peer's whole
     // list. Perturbation: carry none and this fails.
     assert_eq!(
         frame.dialer_groups,

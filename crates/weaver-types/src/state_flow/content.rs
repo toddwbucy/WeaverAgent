@@ -482,7 +482,7 @@ mod tests {
             kind: "message.assistant".into(),
             channel: "output".into(),
             origin: "model".into(),
-            subsystem: "harness".into(),
+            subsystem: "coordinator".into(),
             causal_parent: None,
             wall_ms: 1,
             monotonic_ns: DecimalU64(u64::MAX),
@@ -490,7 +490,7 @@ mod tests {
         let json = serde_json::to_string(&source).unwrap();
         assert_eq!(
             json,
-            r#"{"session":"s","run":"r","sequence":"18446744073709551615","kind":"message.assistant","channel":"output","origin":"model","subsystem":"harness","wall_ms":1,"monotonic_ns":"18446744073709551615"}"#
+            r#"{"session":"s","run":"r","sequence":"18446744073709551615","kind":"message.assistant","channel":"output","origin":"model","subsystem":"coordinator","wall_ms":1,"monotonic_ns":"18446744073709551615"}"#
         );
         assert_eq!(
             serde_json::from_str::<SourceEnvelope>(&json).unwrap(),
@@ -547,7 +547,7 @@ mod tests {
                 kind: "message.assistant".into(),
                 channel: "output".into(),
                 origin: "model".into(),
-                subsystem: "harness".into(),
+                subsystem: "coordinator".into(),
                 causal_parent: None,
                 wall_ms: 1,
                 monotonic_ns: 2.into(),

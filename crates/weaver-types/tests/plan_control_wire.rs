@@ -15,6 +15,7 @@ fn plan_admission_refusals_round_trip_through_floor_consumers() {
         let record = RefusalRecord::Lifecycle {
             asked: LifecycleAsk::PlanUpdate,
             refusal: refusal.clone(),
+            exchange: None,
         };
         let wire = serde_json::to_value(&record).unwrap();
         assert_eq!(wire["asked"], json!({"ask":"plan_update"}));

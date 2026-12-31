@@ -1,0 +1,7 @@
+## refused-create-agent-part
+## The deploy copy lacks a file create-agent.sh reads.
+
+
+This setup is not complete. It lacks:
+  the agent's programs and create-agent.sh, with their list in /etc/weaver/stack
+Use an appliance file whose setup is complete.

@@ -10,8 +10,10 @@ that govern the Specs. The owning amendments below are normative parts of the sa
 and name each crate Spec, charter and contract they amend. An Implements: line may name
 sections here as it names a crate Spec's sections.
 
-The set specifies primitive mechanics and contracts. The loop owns orchestration and
-remains in crates/weaver-harness/src/bin/worker/dev_loop/ until pre-release. The crate
+The set specifies primitive mechanics and contracts. The loop owns orchestration. **Where
+a document here compiles the loop into the worker, or places it in the worker's dev_loop
+folder, it is out of date**: that folder is gone, and a loop is a Python file under
+`weaver-coordinator-loop-contract`. The crate
 name remains weaver-state. The operator deferred its rename to pre-release on
 2026-10-19.
 
@@ -26,11 +28,12 @@ merge of the specifications precede their implementation.
 The writing order is foundation, protocol, pairs, marks/place, plan, selection, then
 qualification. Spec 15, the vocabulary and behaviour tables, came after them, on the
 operator's approval of 2026-12-15, and Spec 16, the operator's trace filter, on his
-approval of 2026-12-17. Specs 10 to 14 stay reserved for Spec 09's
-deferred seams (DEFER-1 to DEFER-5). Foundation incorporates the earlier flow,
-store/read and persistence source drafts. Numbers 03 and 04 are therefore not
-separate Specs. Conditional later work remains at the deferred seams already named
-by the PRD and these Specs.
+approval of 2026-12-17. Specs 10 to 14 stay reserved for Spec 09's deferred seams
+(DEFER-1 to DEFER-5). The operational ontology is no Spec and authorizes no code: it
+says what belongs in Spec 15's tables, and why. Foundation incorporates the earlier
+flow, store/read and persistence source drafts. Numbers 03 and 04 are therefore not
+separate Specs. Conditional later work remains at the deferred seams already named by
+the PRD and these Specs.
 
 | Document | Version |
 | --- | --- |
@@ -44,6 +47,7 @@ by the PRD and these Specs.
 | [State Management Spec 09 - Evidence and Qualification Boundary](state-management-spec-09-qualification-costs.md) | 0.13 |
 | [State management Spec 15 - The vocabulary table and the behaviour tables](state-management-spec-15-vocabulary-behaviour.md) | 0.1 |
 | [State management Spec 16 - The operator's trace filter](state-management-spec-16-trace-filter.md) | 0.1 |
+| [The operational ontology of WeaverAgent](operational-ontology.md) | 0.1 |
 
 ## Owning amendments and the STE100 contract
 
@@ -59,8 +63,8 @@ contract. Existing code continues to use the previous contracts until the named 
 | [weaver-admin Spec: flow, seed, publication, and boot amendment](weaver-admin-Spec-amendment.md) | 0.25 |
 | [weaver-diagnostic Spec: isolated legacy conversion amendment](weaver-diagnostic-Spec-amendment.md) | 0.9 |
 | [weaver-gate Spec: input refusal and fault interrupt amendment](weaver-gate-Spec-amendment.md) | 0.7 |
-| [weaver-harness Spec: dependable-flow amendment](weaver-harness-Spec-amendment.md) | 0.47 |
-| [weaver-harness / weaver-spu - STE100 contract (retired, Spec 15)](weaver-harness-spu-ste100-contract.md) | 0.8 |
+| [weaver-coordinator Spec: dependable-flow amendment](weaver-coordinator-Spec-amendment.md) | 0.47 |
+| [weaver-coordinator / weaver-spu - STE100 contract (retired, Spec 15)](weaver-coordinator-spu-ste100-contract.md) | 0.8 |
 | [weaver-internal Spec: pure recall query amendment (retired)](weaver-internal-Spec-amendment.md) | 0.5 |
 | [weaver-spu Spec: placement measurement and STE100 duty amendment](weaver-spu-Spec-amendment.md) | 0.9 |
 | [weaver-state Spec: flow, schema, read, and persistence amendment](weaver-state-Spec-amendment.md) | 0.25 |

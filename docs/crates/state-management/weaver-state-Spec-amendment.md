@@ -430,8 +430,8 @@ PlanInputContext without an effect. No other new context-only filing is licensed
 canonical field shapes, current seed, statement references, group order, category
 membership and the source kind/channel/origin before the guards below. The store
 verifies structural evidence, not the review tool's truth or the model's intent. The
-harness owes preflight so an ordinary invalid operator proposal is an operation refusal
-before filing an effect. [PLAN-2, PLAN-5, PLAN-6, CLASS-10]
+coordinator loop owes preflight so an ordinary invalid operator proposal is an operation
+refusal before filing an effect. [PLAN-2, PLAN-5, PLAN-6, CLASS-10]
 
 | Effect | Prior-state guard | Transaction |
 | --- | --- | --- |
@@ -465,12 +465,12 @@ in a later revision. Reordered IDs retain their identity, and their new ordinal 
 supplied order. Statement slices use binding start/end bytes, not an assumed whole
 source block for a model candidate. [PLAN-1, STORE-5]
 
-A model lock's candidate is the exact ordered list held by the harness's private
-EffectiveEmission grant. The store requires unique held StatementRefs, exact equality to
-the new steps' instruction list and the current authorization. It does not invent a
-same-emission predicate or claim to reconstruct the harness's proof from statement rows.
-That proof is enforced by the harness before it authors the effect. [PLAN-1, PLAN-6,
-CLASS-9, STORE-3]
+A model lock's candidate is the exact ordered list held by the coordinator loop's
+private EffectiveEmission grant. The store requires unique held StatementRefs, exact
+equality to the new steps' instruction list and the current authorization. It does not
+invent a same-emission predicate or claim to reconstruct the coordinator loop's proof
+from statement rows. That proof is enforced by the coordinator loop before it authors
+the effect. [PLAN-1, PLAN-6, CLASS-9, STORE-3]
 
 For create, authorize or a changed task, retire any old open path leaf first and begin a
 new task and prompt with the designated operator task block. A replacement without task
@@ -499,8 +499,8 @@ For activation use the first waiting ordinal. Its group must be absent or the on
 group for that task. Use Spec 06's instruction prefix and child guards. Closing requires
 the step's Category row to be held but does not read Category.review_required (#423). If
 review_call is null, require no review ID fields and the private attest_closure grant on
-the harness side, under either category value. Otherwise require lane review, fate
-completed, Result outcome, exact request.setup and request.work equal to the plan's
+the coordinator loop side, under either category value. Otherwise require lane review,
+fate completed, Result outcome, exact request.setup and request.work equal to the plan's
 setup and effect.work. A partial review ID refuses. WorkRef must match the current plan,
 step and active span in both cases. Recompute its complete tagged preview bytes using
 the serving read's result encoding, then hash those bytes under Spec 07 WORK-REFERENCE
@@ -509,8 +509,8 @@ including after dump/load and preserved closure. Do not replace the byte compari
 JSON-value equality or a parsed reconstruction. For a reviewed close the frontier
 predates the review request, allowing only that request, its pair and this outcome
 afterward. For an unreviewed close only this outcome may follow the work frontier. The
-outcome label is closed. The harness verifies trusted authority, while the store
-verifies this structural account. [PLAN-2, MARK-4, STORE-5, PAIR-3, R20-17]
+outcome label is closed. The coordinator loop verifies trusted authority, while the
+store verifies this structural account. [PLAN-2, MARK-4, STORE-5, PAIR-3, R20-17]
 
 The guarded step UPDATE below must change exactly one row. It is executed in the same
 transaction as the outcome/step marks. All bound IDs are resolved from typed references
@@ -548,18 +548,17 @@ MARK-1]
 query is historical lookup after checking the seed. Read categories/groups by their
 ordinal and steps by their ordinal, joining group membership by its unique step key.
 Resolve instruction_id through statement_binding and content_block back to StatementRef,
-and all content IDs back to source identities. For the returned last_source,
-resolve its content key to SourcePosition with the stored source's exact nullable
-turn. Resolve operator_source to its held PlanInputContext and return that
-context's document_sha256. Both facts belong to the same immutable result as the
-revision, including historical plan reads and reload. The member owns consistency
-with these held sources, under existing adoption and read validation. Do not derive
-either from caller input or the current run. PLAN-SUMMARY-EVIDENCE in Spec 07 owns
-the harness validation boundary. This changes no SQL schema or stored source key.
-Decode canonical typed JSON strictly. Never expose SQL keys. The result has Spec 07's
-exact PLAN-READ shape. Reason: one store-owned
-read supplies every consumer's stable step and review account. [PLAN-1, PLAN-2, SEAM-3,
-STORE-5]
+and all content IDs back to source identities. For the returned last_source, resolve its
+content key to SourcePosition with the stored source's exact nullable turn. Resolve
+operator_source to its held PlanInputContext and return that context's document_sha256.
+Both facts belong to the same immutable result as the revision, including historical
+plan reads and reload. The member owns consistency with these held sources, under
+existing adoption and read validation. Do not derive either from caller input or the
+current run. PLAN-SUMMARY-EVIDENCE in Spec 07 owns the coordinator loop validation
+boundary. This changes no SQL schema or stored source key. Decode canonical typed JSON
+strictly. Never expose SQL keys. The result has Spec 07's exact PLAN-READ shape. Reason:
+one store-owned read supplies every consumer's stable step and review account. [PLAN-1,
+PLAN-2, SEAM-3, STORE-5]
 
 ```sql
 SELECT * FROM plan_revision
@@ -719,11 +718,11 @@ commit permits filed. Statement/seed writes set content_type statement. A typed 
 never acquires statement bindings. [SEAM-2, STORE-2, STORE-5, PAIR-1, PAIR-3]
 
 The member checks referenced statements, lane/request agreement and the closed fate
-mapping. It assumes the harness has proved the source statement's association with its
-executable request, because a Text-only filing cannot independently reconstruct an
-adjacent ToolCall that was not projected. Refuse an unknown or already terminal CallId
-and roll back the entire new source row. Never treat a file_pair refusal as an ordinary
-conformance outcome. [PAIR-1, PAIR-4, CLASS-8]
+mapping. It assumes the coordinator loop has proved the source statement's association
+with its executable request, because a Text-only filing cannot independently reconstruct
+an adjacent ToolCall that was not projected. Refuse an unknown or already terminal
+CallId and roll back the entire new source row. Never treat a file_pair refusal as an
+ordinary conformance outcome. [PAIR-1, PAIR-4, CLASS-8]
 
 The recall opening's checks retire with Spec 02 RECALL, on the planning seat's ruling
 of 2026-12-16: no pair opens in the `recall` lane, so no filing or adoption checks a
@@ -777,8 +776,8 @@ Span reads first check seed_id against store_meta and require a closed or retire
 An open span refuses span_open. They return exact slices and the original blocks with
 offsets. They never alter holdings. system_prompt is the same query for span 0 revision
 1, with the prompt invariant checked. Later explicit span reads are legal, so there is
-no store-side boot-only lock. The harness caches the mandatory boot read. [READ-5,
-PERSIST-6, PROMPT-1, October 18 X05 disposition]
+no store-side boot-only lock. The coordinator loop caches the mandatory boot read.
+[READ-5, PERSIST-6, PROMPT-1, October 18 X05 disposition]
 
 **STATE-SUBJECTS.** subjects takes the nonempty sorted unique noun list from Spec 08.
 Validate the list before SQL. Bind its complete JSON string array as :nouns. This query
@@ -971,12 +970,12 @@ Conversation requires last_turns, a positive DecimalU64. Select the newest N dis
 message.assistant blocks belonging to those turns in ascending content ID order. No turn
 is confused with the same turn ordinal in another run. Null-turn rows are excluded. An
 absent or zero last_turns refuses invalid_selector. It exposes Text holdings only. It
-does not pretend to reconstruct omitted tool traffic. The harness's old implicit
-full-tail boot recall is retired in this unit. Boot seats the system prompt, and later
-retrieval places selected history. A later retained caller of ask_recall must use the
-explicit conversation selector and accept that scope. No caller still reads event/field.
-Reason: a new writer cannot leave consumers querying retired tables. [PERSIST-6,
-STORE-8, READ-1]
+does not pretend to reconstruct omitted tool traffic. The coordinator loop's old
+implicit full-tail boot recall is retired in this unit. Boot seats the system prompt,
+and later retrieval places selected history. A later retained caller of ask_recall must
+use the explicit conversation selector and accept that scope. No caller still reads
+event/field. Reason: a new writer cannot leave consumers querying retired tables.
+[PERSIST-6, STORE-8, READ-1]
 
 **STATE-PAIR-READ.** Content selectors produce QueryResult::Entries. Attach
 pairs:Vec<ReadPair> to each returned statement using Spec 05's PAIR-READ query, ordered
@@ -1033,16 +1032,16 @@ end the read transaction and page the immutable buffer, so later filing cannot c
 pages. A second read before release refuses read_busy. Slice at most 524288 bytes per
 page, base64-encoded in ReadPage. A slice may split UTF-8 because no slice is exposed as
 content. Reassemble the complete result, validate it, then expose entries whole. This is
-wire framing, not document chunking. The harness checks total_bytes against the same
-bound before allocating its reassembly buffer. Record result byte count, copy high-water
-memory and any result_too_large refusal. Measure the limit with the largest qualified
-holdings, concurrent filing, both endpoint buffers and capture reserve under the
-declared tuple. Freeze it before held-out qualification, and leave its number open here.
-The qualification must also show that a complete result at that limit fits the existing
-enclosing read deadline under the declared load. A byte limit alone proves no timing
-claim. A tuple that misses the deadline is not qualified by shrinking a result silently.
-[SEAM-3, CLASS-8, COST-4] The refusal is an explicit query outcome, never an empty
-history. A consumer may issue a narrower declared query, but cannot silently omit
+wire framing, not document chunking. The coordinator loop checks total_bytes against the
+same bound before allocating its reassembly buffer. Record result byte count, copy
+high-water memory and any result_too_large refusal. Measure the limit with the largest
+qualified holdings, concurrent filing, both endpoint buffers and capture reserve under
+the declared tuple. Freeze it before held-out qualification, and leave its number open
+here. The qualification must also show that a complete result at that limit fits the
+existing enclosing read deadline under the declared load. A byte limit alone proves no
+timing claim. A tuple that misses the deadline is not qualified by shrinking a result
+silently. [SEAM-3, CLASS-8, COST-4] The refusal is an explicit query outcome, never an
+empty history. A consumer may issue a narrower declared query, but cannot silently omit
 entries from this one. [SEAM-3, READ-5, STORE-1, COST-2]
 
 Each ReadPage has snapshot_id, offset, total_bytes, octets, done. Offsets/counts are
@@ -1140,7 +1139,7 @@ ordinary traffic, with persistence continuation states in STATE-PERSIST-STATES b
 | Dispatching | Read or small control completes | Finish observation and queue control answer, SendingAnswer with next Ready |
 | Dispatching | snapshot accepted | Enter Capturing in STATE-PERSIST-STATES |
 | Ready | second open | protocol failure, close |
-| Committing | Request bytes arrive | Do not read, harness may send nothing else |
+| Committing | Request bytes arrive | Do not read, coordinator loop may send nothing else |
 | SendingAnswer | Partial write or WouldBlock | Retain exact bytes and offset |
 | SendingAnswer | Bytes readable | Do not read until answer ends, coalesced next request then parsed in Ready |
 | SendingAnswer | Full filed/control answer sent | Ready or continuation state |
@@ -1164,11 +1163,11 @@ the wrapper and enter SendingAnswer. [COST-2, COST-5, SEAM-2, R20-19]
 
 The metadata insert is not a received operation, generates no nested observation and
 runs no classifier. It writes no content table and has no external filing port. Its cost
-and wrapper encoding remain in the harness's full interval, outside the sampled
+and wrapper encoding remain in the coordinator loop's full interval, outside the sampled
 operation interval. A metadata insertion failure closes the channel before success is
-sent. A prior content commit remains uncertain, so the harness halts and never resends
-it. Missing optional counters instead retain explicit unavailable values. The member
-samples OS CPU/disk facts only during snapshot, not ordinary operations. The open
+sent. A prior content commit remains uncertain, so the coordinator loop halts and never
+resends it. Missing optional counters instead retain explicit unavailable values. The
+member samples OS CPU/disk facts only during snapshot, not ordinary operations. The open
 identity is sampled once. All writes here are to the RAM connection. [FLOW-4, FLOW-5,
 STORE-1, COST-2, R20-4, R20-19]
 
@@ -1193,8 +1192,9 @@ PERSIST-4, COST-2, COST-5, R20-19]
 
 STATE-PAGES reserves space for the observation and wrapper as frame accounting.
 ReadPage.octets holds only its typed QueryResult. Other queries never receive stored
-observations, even though their responses carry a new harness-bound observation. Only an
-observations query returns this metadata as query data. The harness carries response
+observations, even though their responses carry a new observation bound to the
+coordinator loop. Only an observations query returns this metadata as query data. The
+coordinator loop carries response
 metadata to state.store.measurement and never treats it as selected content. [SEAM-3,
 TAP-3, COST-2, R20-19]
 
@@ -1290,9 +1290,10 @@ CREATE TABLE governing_current (
 ```
 
 **STATE-ADOPT.** Load the raw fd4 image into a scratch in-memory connection. Require
-exact state-content/1 catalog (state-content/2 at STATE-GOVERNING's cutover),
-quick_check success, no foreign_key_check rows, one store_meta row, one complete
-system_prompt span and valid bindings. Compare that row's scheme_id to open.scheme_id
+the image's header to name the UTF-8 encoding (weaver-state-Spec section 3), exact
+state-content/1 catalog (state-content/2 at STATE-GOVERNING's cutover), quick_check
+success, no foreign_key_check rows, one store_meta row, one complete system_prompt span
+and valid bindings. Compare that row's scheme_id to open.scheme_id
 and its seed_id to open.start.seed_id. Compare the last committed source position to
 open.start.position. Refuse scheme_mismatch on a scheme difference and open_failed on
 any other structural difference. Echo the verified scheme and StartIdentity in opened.
@@ -1318,11 +1319,11 @@ scheme's identity. Any difference refuses scheme_mismatch, naming the kind in de
 the files and the table cannot disagree without a refusal. This is the operator's ruling
 of 2026-11-02 on #437 (C3 and Q8). [PERSIST-3, PERSIST-6, STORE-2]
 
-**STATE-CAPTURE.** After the harness barrier, serialize the current in-memory SQLite
-connection to a complete RAM image, as Store::image does today. Serving remains paused
-through publication, so there is no concurrent mutator or new dump worker. Write that
-immutable image to a member-room part and return its name and size. No disk write is a
-turn store operation. The capture copy adds approximately one whole image plus the
+**STATE-CAPTURE.** After the coordinator loop barrier, serialize the current in-memory
+SQLite connection to a complete RAM image, as Store::image does today. Serving remains
+paused through publication, so there is no concurrent mutator or new dump worker. Write
+that immutable image to a member-room part and return its name and size. No disk write
+is a turn store operation. The capture copy adds approximately one whole image plus the
 serialization buffer to peak memory, measured under the declared tuple. Retain the
 existing 1 GiB image bound. Over-bound capture returns image_too_large, not a partial
 image or silence. Admin alone computes A and B and publishes. [STORE-1, PERSIST-1
@@ -1384,13 +1385,14 @@ must not run and the same rollback assertions must hold. Successful cases requir
 committed to observe all rows and exact source identities before the server constructs
 its filed response. Removing the transaction, ignoring a checkpoint error, constructing
 success before commit or converting commit failure to FileCommit must break the
-corresponding test. The unit fixture may inspect private engine state, but no harness
-test links this crate for that purpose. [STORE-3 through STORE-5, SEAM-2]
+corresponding test. The unit fixture may inspect private engine state, but no
+coordinator loop test links this crate for that purpose. [STORE-3 through STORE-5,
+SEAM-2]
 
-**STATE-CIRCUIT-INSTRUMENT.** The harness's tests/state_flow.rs spawns the normal
-weaver-state executable, with inherited first-door fd3, read-only image fd4 and run-lock
-fd9. It uses the real recorder, coordinator and state codecs, and no classifier port.
-A synthetic state-start fixture supplies the
+**STATE-CIRCUIT-INSTRUMENT.** The coordinator loop's tests/state_flow.rs spawns the
+normal weaver-state executable, with inherited first-door fd3, read-only image fd4 and
+run-lock fd9. It uses the real recorder, coordinator and state codecs, and no classifier
+port. A synthetic state-start fixture supplies the
 complete catalog and seed span. Its provenance identifies it as test material, never a
 qualified production seed. The fixture sends no hidden read or mutation and uses the
 ordinary typed queries to inspect accepted content. Resolve the executable as
@@ -1405,18 +1407,18 @@ the same toolchain, target and Cargo profile:
 ```sh
 cargo test -p weaver-state --locked --features sqlite
 cargo build -p weaver-state --locked --features sqlite --bin weaver-state
-cargo test -p weaver-harness --locked --test state_flow
+cargo test -p weaver-coordinator --locked --test state_flow
 ```
 
 A test-owned stream proxy may hold, fragment, corrupt or discard a real response between
-the member and harness. It keeps the captured response bytes as evidence. This is how
-the circuit withholds a committed receipt without adding a test command to the member.
-The harness must neither acknowledge a held answer nor resend the request, and a
-corrupted identity must never become filed. A stopped member proves loss handling.
-Deterministic transaction failures use the in-crate hooks above, not a claim that the
-spawned normal binary contains those hooks. Circuit cleanup kills and waits for its
-child and removes its private fixture directory. The harness manifest gains no
-weaver-state dependency of any kind. [FLOW-4, FLOW-5, SEAM-2, SCOPE-1]
+the member and coordinator loop. It keeps the captured response bytes as evidence. This
+is how the circuit withholds a committed receipt without adding a test command to the
+member. The coordinator loop must neither acknowledge a held answer nor resend the
+request, and a corrupted identity must never become filed. A stopped member proves loss
+handling. Deterministic transaction failures use the in-crate hooks above, not a claim
+that the spawned normal binary contains those hooks. Circuit cleanup kills and waits for
+its child and removes its private fixture directory. The coordinator loop manifest gains
+no weaver-state dependency of any kind. [FLOW-4, FLOW-5, SEAM-2, SCOPE-1]
 
 | Claim | Instrument | Protective change that must fail |
 | --- | --- | --- |
@@ -1481,14 +1483,14 @@ fabricating a correlated refusal. The member never computes A and cannot claim t
 compared A with its bytes. Admin owns that hash check. A malformed A is a malformed
 control, not a successful acknowledgement. [SEAM-2, FLOW-4, R1]
 
-The one retained refused capture identity covers a race: the harness may time out and
-send abort before receiving a completed capture refusal. It permits only that abort,
-not another acknowledge, snapshot or old exchange. Successful aborted clears the held
-capture, and the next fresh request uses the ID after the original snapshot exchange.
-A delete failure is component failure, never aborted or Ready. The member finishes any
-queued snapshot, finished or control_refused answer before reading abort. The harness
-discards that late operation result under PERSIST-CLEANUP, then waits for aborted.
-[PERSIST-4, SEAM-2, FLOW-4]
+The one retained refused capture identity covers a race: the coordinator loop may time
+out and send abort before receiving a completed capture refusal. It permits only that
+abort, not another acknowledge, snapshot or old exchange. Successful aborted clears the
+held capture, and the next fresh request uses the ID after the original snapshot
+exchange. A delete failure is component failure, never aborted or Ready. The member
+finishes any queued snapshot, finished or control_refused answer before reading abort.
+The coordinator loop discards that late operation result under PERSIST-CLEANUP, then
+waits for aborted. [PERSIST-4, SEAM-2, FLOW-4]
 
 | Seed state | Event | Action and next state |
 | --- | --- | --- |

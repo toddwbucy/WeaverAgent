@@ -69,6 +69,36 @@ fn the_reading_answers_the_probes_and_agrees_but_for_the_named_gaps() {
     }
 }
 
+/// **A rule's table is read as an append's is** (`state-management-spec-16`
+/// TF-ROW): a query of one that selects no `origin` is refused by its place,
+/// where the schema lays no append at all, and one that selects it, or reads
+/// a table no rule names, is admitted. Perturbation: build the list from the
+/// appends alone, and the first query passes.
+#[test]
+fn a_query_of_a_rules_table_selects_its_origin() {
+    const RULED: &str =
+        include_str!("../../../../weaver-types/tests/fixtures/schema-one-rule.toml");
+    let hiding = |statements: &[&str]| {
+        let queries: String = statements
+            .iter()
+            .enumerate()
+            .map(|(at, sql)| format!("[[query]]\nname = \"q{at}\"\nsql = \"{sql}\"\n"))
+            .collect();
+        let source = format!("{RULED}\n{queries}");
+        query_hiding_origin(&weaver_types::parse_schema(source.as_bytes()).expect("parses"))
+    };
+    assert_eq!(hiding(&["SELECT request FROM seen"]), Some(0));
+    assert_eq!(
+        hiding(&[
+            "SELECT request, origin FROM seen",
+            "SELECT k FROM notes",
+            "SELECT count(*) FROM seen"
+        ]),
+        Some(2)
+    );
+    assert_eq!(hiding(&["SELECT * FROM seen", "SELECT k FROM notes"]), None);
+}
+
 /// **The tokens**: a word lowercased, a quoted identifier in each of its
 /// three quotings keeping its mark and its whole text, a string literal as
 /// one `'`, comments dropped and every other mark its own token.
@@ -143,4 +173,100 @@ fn the_first_select_list_stops_at_its_from() {
         [["l", ".", "origin"].map(String::from).to_vec()]
     );
     assert!(items("VALUES (1)").is_empty());
+}
+
+/// Two tables of the same columns, `secret` marked as given, and `held`, which
+/// a prepared write names.
+const LOCKED: &str = r#"
+[[table]]
+name = "secret"
+key = "id"
+access = "MARK"
+column = [
+  { name = "id", type = "integer", required = true },
+  { name = "rule", type = "text", required = true },
+]
+search = { name = "secret_search", columns = ["rule"] }
+
+[[table]]
+name = "plain"
+key = "id"
+access = "read"
+column = [
+  { name = "id", type = "integer", required = true },
+  { name = "rule", type = "text", required = true },
+]
+
+[[table]]
+name = "held"
+key = "id"
+access = "open"
+column = [
+  { name = "id", type = "integer", required = true },
+  { name = "body", type = "text", required = true },
+  { name = "turn", type = "text", required = true },
+  { name = "at", type = "text", required = true },
+  { name = "origin", type = "text", required = true },
+]
+
+[[write]]
+name = "drop_one"
+does = "remove"
+table = "held"
+takes = ["id"]
+"#;
+
+fn locked(mark: &str, sql: &str) -> weaver_types::SchemaFile {
+    let laid = LOCKED.replace("MARK", mark);
+    let source = format!("{laid}\n[[query]]\nname = \"asked\"\nsql = \"{sql}\"\n");
+    weaver_types::parse_schema(source.as_bytes()).expect("parses")
+}
+
+/// **The lay refuses a query that reads a hidden table by any way in**, its
+/// search index with it, and passes the same statement over a table that is
+/// read. Perturbation: read the first select's tables alone.
+#[test]
+fn a_query_of_a_hidden_table_is_refused_at_the_lay() {
+    for sql in [
+        "SELECT rule FROM secret",
+        "SELECT rule FROM SECRET",
+        "SELECT rule FROM [secret]",
+        "SELECT rule FROM main.secret",
+        "SELECT p.rule FROM plain p JOIN secret s ON s.id = p.id",
+        "SELECT p.rule FROM plain p, secret s",
+        "SELECT (SELECT max(rule) FROM secret) AS r FROM plain",
+        "SELECT rule FROM plain UNION ALL SELECT rule FROM secret",
+        "WITH s AS (SELECT rule FROM secret) SELECT rule FROM s",
+        "SELECT count(*) AS n FROM secret",
+        "SELECT rule FROM plain WHERE EXISTS (SELECT 1 FROM secret)",
+        "SELECT p.rule FROM plain p JOIN secret USING (rule)",
+        "SELECT p.rule FROM plain p NATURAL JOIN secret",
+        "SELECT rule FROM plain WHERE id IN secret",
+        "SELECT rule FROM plain WHERE id NOT IN main.secret",
+        "SELECT rule FROM secret_search WHERE secret_search MATCH 'a'",
+    ] {
+        assert_eq!(
+            query_reading_hidden(&locked("hidden", sql)),
+            Some(0),
+            "{sql}"
+        );
+        assert_eq!(query_reading_hidden(&locked("read", sql)), None, "{sql}");
+    }
+    // A string in a table's place is refused beside any hidden table, since
+    // the reading does not keep what it says.
+    let named = "SELECT p.rule FROM plain p JOIN 'secret' USING (rule)";
+    assert_eq!(query_reading_hidden(&locked("hidden", named)), Some(0));
+    let compared = "SELECT rule FROM plain WHERE rule IS DISTINCT FROM 'a'";
+    assert_eq!(query_reading_hidden(&locked("hidden", compared)), None);
+    let plain = "SELECT rule FROM plain WHERE rule = 'from secret'";
+    assert_eq!(query_reading_hidden(&locked("hidden", plain)), None);
+}
+
+/// A query over a table a prepared write names selects its `origin`, as one
+/// over an append's table does.
+#[test]
+fn a_query_of_a_written_table_selects_its_origin() {
+    let hiding = |sql: &str| query_hiding_origin(&locked("read", sql));
+    assert_eq!(hiding("SELECT body FROM held"), Some(0));
+    assert_eq!(hiding("SELECT body, origin FROM held"), None);
 }

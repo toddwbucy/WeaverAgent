@@ -35,7 +35,7 @@ fn source(sequence: u64, kind: &str) -> SourceEnvelope {
         kind: kind.into(),
         channel: "output".into(),
         origin: "model".into(),
-        subsystem: "harness".into(),
+        subsystem: "coordinator".into(),
         causal_parent: None,
         wall_ms: 0,
         monotonic_ns: 1.into(),

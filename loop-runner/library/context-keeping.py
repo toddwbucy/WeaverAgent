@@ -1,10 +1,10 @@
 """The context-keeping loop, an example of the loop library
-(weaver-harness-loop-contract section 8): the loop that was compiled into the worker
+(weaver-coordinator-loop-contract section 8): the loop that was compiled into the worker
 until the Python loop's act removed it. No install lays it. It keeps a session's context
 across turns: on a later turn under pressure it flushes and re-enters the recent
-conversation from the record, and on a first turn with nothing seated it opens with
-SYSTEM_PROMPT and the continuity line.
-crates/weaver-harness/tests/recorded_loops.rs holds it to that loop's recorded
+conversation from the record, as it does where a stop left the context empty, and on a
+first turn with nothing seated it opens with SYSTEM_PROMPT and the continuity line.
+crates/weaver-coordinator/tests/recorded_loops.rs holds it to that loop's recorded
 expectations (tests/fixtures/context-keeping-expected.json)."""
 import json
 import re
@@ -197,7 +197,11 @@ def on_turn(board, text):
     reentry = None
     if not first_turn:
         fullness = board.fullness()
-        if fullness is not None and pressured(fullness["resident"], fullness["capacity"]):
+        # Nothing past the prompt, since a stop ended an earlier turn between its flush and
+        # its decode, or no decode answered yet.
+        if fullness is None or fullness["resident"] == fullness["prefix"]:
+            reentry = reentry_text(seated, board.recall(RECALL_TURNS))
+        elif pressured(fullness["resident"], fullness["capacity"]):
             # The flush is driven for its effect, and its answer gates nothing.
             board.flush(0)
             reentry = reentry_text(seated, board.recall(RECALL_TURNS))

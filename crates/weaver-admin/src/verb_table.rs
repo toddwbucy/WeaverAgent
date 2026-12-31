@@ -71,6 +71,13 @@ pub enum HolderVerb {
     /// invocation lock alone (`weaver-admin-Spec` section 4, a channel's
     /// conversation). `release-turn` and `refuse-turn` take no lock.
     SetConversation,
+    /// `keep-save-points`, which writes the number and the marks under the
+    /// invocation lock alone (`weaver-admin-Spec` section 4, the save points
+    /// kept).
+    KeepSavePoints,
+    /// `replay`, which stands one diagnostic run fed from a page
+    /// (`weaver-admin-Spec` section 4.2).
+    Replay,
 }
 
 impl HolderVerb {
@@ -97,6 +104,8 @@ impl HolderVerb {
             HolderVerb::LaySchema => "lay-schema",
             HolderVerb::InstallTables => "install-tables",
             HolderVerb::SetConversation => "set-conversation",
+            HolderVerb::KeepSavePoints => "keep-save-points",
+            HolderVerb::Replay => "replay",
         }
     }
 
@@ -125,6 +134,8 @@ impl HolderVerb {
             "lay-schema" => HolderVerb::LaySchema,
             "install-tables" => HolderVerb::InstallTables,
             "set-conversation" => HolderVerb::SetConversation,
+            "keep-save-points" => HolderVerb::KeepSavePoints,
+            "replay" => HolderVerb::Replay,
             _ => return None,
         };
         (verb.spelled() == spelled).then_some(verb)
@@ -265,7 +276,9 @@ pub fn class_of(seen: Seen) -> AdminView {
             | HolderVerb::InstallState
             | HolderVerb::LaySchema
             | HolderVerb::InstallTables
-            | HolderVerb::SetConversation,
+            | HolderVerb::SetConversation
+            | HolderVerb::KeepSavePoints
+            | HolderVerb::Replay,
         ) => AdminView::HeldByOther,
         Seen::RunLockFree => AdminView::Down,
         Seen::RunLockHeld(WorkerSeen::Idle | WorkerSeen::Active) => AdminView::Serving,

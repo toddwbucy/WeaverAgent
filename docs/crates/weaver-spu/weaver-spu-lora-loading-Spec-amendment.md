@@ -134,7 +134,7 @@ Do not begin device loading when either identity differs.
 
 The admission account identifies the failed artifact and stage. It includes
 the process uid and gid under the existing SPU Spec 3 error-account rule.
-No parser in admin or the harness acquires a second artifact-reading duty.
+No parser in admin or the coordinator loop acquires a second artifact-reading duty.
 
 | Failure | SPU admission result |
 | --- | --- |
@@ -185,8 +185,8 @@ llama_adapter_lora_init_impl records that map each target to its buffer type.
 Require one placement observation for every requested target pair. Match each
 target's buffer to the device that the backend's assignment record (LORA-7)
 gives that target's layer. That device must be a member of the assigned set.
-Until the placement amendment merges, no declared placement exists to match
-against. Missing,
+On a load over more than one device, each target's buffer also matches the device that
+PAIR-3 of the device pair amendment gives that target's layer. Missing,
 ambiguous or unmapped observations fail qualification, rather than implying
 device placement from the absence of a warning.
 
@@ -367,11 +367,9 @@ token_embd, in host memory under every assignment and emits no assignment
 record for it. The fixture records that fact. It does not report the input
 layer as resident on the pair.
 
-How a pair divides the layers is the subject of a separate SPU amendment.
-Until that amendment merges, the division is the backend's free-memory
-default. The fixture records it as observed and claims no declared placement.
-The base-only control and the adapted run must show the same division. A run
-whose division differs from its control's fails the comparison.
+PAIR-3 of the device pair amendment fixes how a pair divides the layers. The fixture
+records the division as observed. The base-only control and the adapted run must show
+the same division. A run whose division differs from its control's fails the comparison.
 
 Run the Python comparison with matched input tokens and recorded settings.
 Record unavoidable differences, including conversion and backend arithmetic.
@@ -433,8 +431,8 @@ the fixture from being presented as production adapter support.
 | weaver-spu/src/artifact.rs::weights_hash and residency.rs | Preserve base identity while identifying each adapter |
 | weaver-spu/src/placement.rs::open_evidence | Adapter identity in successful Open evidence |
 | weaver-spu/src/main.rs::render_measurement | Actual adapter identity for each request, including base-only |
-| weaver-harness/src/open_evidence.rs | Closed Open measurement validation |
-| weaver-harness/src/replay.rs::measurement_members and compare | Replay source identity and comparison of the actual adapter |
+| weaver-coordinator/src/open_evidence.rs | Closed Open measurement validation |
+| weaver-coordinator/src/replay.rs::measurement_members and compare | Replay source identity and comparison of the actual adapter |
 | weaver-diagnostic/src/event.rs::ReplayIdentity | Diagnostic identity carrier |
 | weaver-state/src/preload_door.rs | Projection of model measurement identity for replay |
 

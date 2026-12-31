@@ -102,7 +102,7 @@ pub struct Inventory {
     pub config: AgentConfig,
     pub identity: String,
     /// The declaration file's digest as this inventory read it, per
-    /// `weaver-admin-harness-contract` section 5 as of 2026-09-04: supplied
+    /// `weaver-admin-coordinator-contract` section 5 as of 2026-09-04: supplied
     /// on the enter so the run and the record name what they were built
     /// from, and this crate is the file's one reader.
     pub declaration: String,
@@ -116,6 +116,10 @@ pub struct Inventory {
     /// at, a whole record resolved to its last run's last turn. The record's
     /// path never leaves this crate.
     pub lineage: Option<weaver_types::Lineage>,
+    /// Whether the load lands the changes the last run left in the member's
+    /// room, per `weaver-admin-Spec` section 4. The load fills it with the
+    /// lineage.
+    pub land_changes: bool,
     /// The state member's account, carried from the boundary the walk
     /// verified so the spawn takes the account the store was asked about
     /// rather than resolving it a second time. **Every agent stands a
@@ -126,10 +130,10 @@ pub struct Inventory {
     /// declaration elects `sh` (#29): filled by the caller that reads the
     /// root's `shell-binary`, read by the start step to build `commands/`.
     pub shell: Option<crate::shell::Judged>,
-    /// **The runner as judged**, where `tool-set` elects `run_python` or
+    /// **shell-con as judged**, where `tool-set` elects `run_python` or
     /// `write_file` (Spec sections 4 and 9): filled beside `shell`, read by
-    /// the start step to lay the runner's layout and stand it.
-    pub runner: Option<crate::runner::Judged>,
+    /// the start step to lay shell-con's layout and stand it.
+    pub shell_con: Option<crate::shell_con::Judged>,
     /// The loop admin found standing in the agent's own folder, per
     /// `weaver-admin-Spec` section 4: filled by `validate`'s and `load`'s
     /// inventory under a serving binding, carried on the enter.
@@ -148,7 +152,7 @@ pub struct Inventory {
     /// **The laid schema's bytes as the inventory read and judged them**, per
     /// `weaver-admin-Spec` section 4, filled beside [`Inventory::schema`]: the
     /// enter names their sha256 and count in its `schema` member and hands
-    /// them in a sealed memfd (`weaver-admin-harness-contract` section 3).
+    /// them in a sealed memfd (`weaver-admin-coordinator-contract` section 3).
     pub schema_bytes: Option<Vec<u8>>,
     /// **Every channel's current conversation**, per `weaver-admin-Spec`
     /// section 4 (a channel's conversation): read from the territory's
@@ -161,12 +165,17 @@ impl Inventory {
     /// **The election the tee applies**, per `weaver-admin-Spec` section 4:
     /// the laid schema's `[election]`, and where the schema has none, or
     /// the binding names no schema, the default, every kind with no payload
-    /// path.
+    /// path. **Beside it stands what the schema's rules read**, `carried`, by
+    /// the floor's one function, with `keys` as the file spells them
+    /// (`state-management-spec-16` TF-CARRY).
     pub fn election(&self) -> weaver_types::StateElection {
-        self.schema
-            .as_ref()
-            .and_then(|schema| schema.election.clone())
-            .unwrap_or_default()
+        let Some(schema) = &self.schema else {
+            return weaver_types::StateElection::default();
+        };
+        weaver_types::StateElection {
+            carried: schema.carried(),
+            ..schema.election.clone().unwrap_or_default()
+        }
     }
 }
 
@@ -318,7 +327,7 @@ fn judge_config(
         (BindingKind::Serving, Some(gate_instruction)) => EnterBinding::Serving {
             gate_instruction,
             shell: None,
-            runner: None,
+            shell_con: None,
             turn_tool_seconds: config.resolved_turn_tool_seconds(),
         },
         (BindingKind::Diagnostic, None) => EnterBinding::Diagnostic,
@@ -559,9 +568,10 @@ fn judge_config(
         declaration: declaration_digest(source),
         binding,
         lineage,
+        land_changes: false,
         member_account,
         shell: None,
-        runner: None,
+        shell_con: None,
         wires: None,
         loops: Vec::new(),
         schema_bytes: None,

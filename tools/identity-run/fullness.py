@@ -9,7 +9,7 @@ arm takes this reading. It reads any record file it is given.
     fullness.py TRACE TURN BOUND_SECONDS
 
 The record is read as the writer leaves it, which is behind the turn's answer: nothing on
-a turn's path waits on the sink (`weaver-harness-Spec`, the recorder). So the reading
+a turn's path waits on the sink (`weaver-coordinator-Spec`, the recorder). So the reading
 waits, up to BOUND_SECONDS, until the current run holds TURN's `turn.closed`, the last
 `load` naming the current run. It reads only lines the writer has ended, so a last line
 still being written is never taken. Then it reads TURN's last `model.output`.

@@ -21,6 +21,9 @@
 #   ./deploy/verify-lifecycle.sh --agent vtest1 --cleanup                plan the take-down
 #   ./deploy/verify-lifecycle.sh --agent vtest1 --cleanup --archive <dir> --apply
 #
+# An option that takes a value is given once: a second one is refused before
+# anything is read or made, naming both values. A switch may repeat.
+#
 # **The agent is a throwaway this script makes.** Step 1 is create-agent.sh,
 # so a name that already stands, as an account, a group, a root, a territory
 # or a sudo rule, is refused before anything is done. Before step 1 acts, the
@@ -156,7 +159,20 @@ CLEANUP=0
 KEEP=0
 STAGED_KEY=0
 ROOT_OPERATOR=0
+# **An option that takes a value is given once**, judged here for every option
+# but the switches, which may repeat, so a new option needs no line of its own.
+# The last of two would be taken with no word.
+declare -A GIVEN=()
 while [ $# -gt 0 ]; do
+  case "$1" in
+    --cleanup|--keep|--root-operator|--apply) ;;
+    --*)
+      if [ $# -ge 2 ]; then
+        [ -z "${GIVEN[$1]+given}" ] \
+          || die "$1 is given twice, ${GIVEN[$1]@Q} and then ${2@Q}, and neither is taken: give it once (a list is one value, comma-separated)"
+        GIVEN[$1]=$2
+      fi ;;
+  esac
   case "$1" in
     --agent)        [ $# -ge 2 ] || die "--agent needs a name"; AGENT=$2; shift ;;
     --artifact)     [ $# -ge 2 ] || die "--artifact needs a path"; ARTIFACT=$2; shift ;;
@@ -324,12 +340,12 @@ fi
 GATECON=weaver-gatecon
 ADMINCON=weaver-admincon
 ADMIN_ACCOUNT=weaver-admin
-# The runner's account and its group are laid only by create-agent.sh's
-# --runner (the operator's approval of 2026-12-22), which the throwaway is made
+# shell-con's account and its group are laid only by create-agent.sh's
+# --shell-con (the operator's approval of 2026-12-22), which the throwaway is made
 # without, so it serves on any drive. Their names stay refused at step 1, and
 # step 9 takes them down where they stand.
 ACCOUNTS="$AU $AU-state"
-GROUPS_MADE="$AU $AU-state $AU-runner $AU-admin $AU-gate"
+GROUPS_MADE="$AU $AU-state $AU-shellcon $AU-admin $AU-gate"
 
 marker_names_agent() { [ -f "$MARKER" ] && grep -qxF "agent = \"$A\"" "$MARKER"; }
 
@@ -368,7 +384,7 @@ if [ "$CLEANUP" -eq 1 ]; then
 else
   # **The agent is one this run makes**: nothing of it may stand.
   marker_names_agent && die "a marker from an earlier run stands at $MARKER: take that agent down first with --cleanup"
-  for u in $ACCOUNTS "$AU-runner"; do lookup passwd "$u" && die "the account $u already exists: this script verifies a throwaway agent it creates at step 1"; done
+  for u in $ACCOUNTS "$AU-shellcon"; do lookup passwd "$u" && die "the account $u already exists: this script verifies a throwaway agent it creates at step 1"; done
   for g in $GROUPS_MADE; do lookup group "$g" && die "the group $g already exists: this script verifies a throwaway agent it creates at step 1"; done
   for p in "$R" "$STAGE" "$F"; do
     { [ -e "$p" ] || [ -L "$p" ]; } && die "$p already exists: this script verifies a throwaway agent it creates at step 1"
@@ -603,7 +619,7 @@ box_groups_outside() {
     esac
     if [ -n "$n" ] && [[ "$n" =~ ^[A-Za-z0-9_-]+$ ]]; then
       case "$n" in
-        *-state|*-trace|*-relay|*-admin|*-admincon|*-gate|gatecon|admincon|admin*|stack) ;;
+        *-state|*-trace|*-relay|*-admin|*-admincon|*-gate|*-shellcon|gatecon|admincon|admin*|stack) ;;
         *) continue ;;
       esac
     fi
@@ -817,8 +833,20 @@ near_miss() {
   expect_kind "$label: validate" boundary_unverified
 }
 
+# **A signal runs the conclusion itself** (`leave`), and one that follows is
+# held until what was changed is put back: a second signal, which a dropped
+# connection sends, would otherwise end the EXIT trap with nothing restored.
+leave() {
+  conclude "$1"
+  trap - EXIT
+  exit "$1"
+}
 on_exit() {
-  local rc=$?
+  conclude "$?"
+}
+conclude() {
+  local rc=$1
+  trap 'printf "   concluding; a signal now is held\n" >&2' INT TERM HUP
   restore_now || true
   if [ "$rc" -ne 0 ] && [ "$CREATED" -eq 1 ]; then
     printf '\n   %s is left as it stands. Look, then take it down with:\n' "$A" >&2
@@ -831,7 +859,7 @@ on_exit() {
   fi
 }
 trap on_exit EXIT
-trap 'exit 130' INT TERM HUP
+trap 'leave 130' INT TERM HUP
 
 script_env() { WEAVER_ADMIN_CONFIG="$ADMIN_BASE" WEAVER_STACK_RECORD="$STACK" "$@"; }
 
@@ -928,7 +956,7 @@ step_1() {
   want "$T root:$AU-state 710 directory; state/ $AU-state:$AU-state 700; save-points/ root:$AU-admin 750; no trace.ndjson; agent.toml and system-prompt.md root:$AU-admin 640"
   want "$F root:root 755 holding the territory and the home; $H $AU:$AU 2750; $R root:root 755 with every key root:root 644; $RULE root:root 440"
   want "no access entry on the territory, save-points/ or the declaration"
-  want "territory names $T, operator is $OPERATOR_UID, no roles.toml; the rule grants $ADMIN_ACCOUNT the operator's twenty-three lines, eight of them checked"
+  want "territory names $T, operator is $OPERATOR_UID, no roles.toml; the rule grants $ADMIN_ACCOUNT the operator's twenty-five lines, eight of them checked"
   want "the declaration's allowed-uids names $GATECON's uid alone"
   want "$AU cannot pass the territory; $AU-state cannot read the declaration"
   [ "$APPLY" -eq 1 ] || return 0
@@ -952,7 +980,7 @@ step_1() {
     "the agent's own uid cannot pass the territory"
     "reads the declaration and writes nothing of the territory"
     "== sudo rule" "== admission" "== made")
-  [ "$ADMIN_BASE" != /etc/weaver/admin ] || needles+=("$ADMIN_ACCOUNT ran validate through its rule: {\"kind\":\"validated\"}")
+  [ "$ADMIN_BASE" != /etc/weaver/admin ] || needles+=("$ADMIN_ACCOUNT ran validate through its rule: {\"kind\":\"config_invalid\",\"field\":\"loop\"}")
   expect_in_order "create-agent.sh's apply prints its sections in order" "$out.apply" "${needles[@]}"
 
   expect_operator_groups
@@ -1054,7 +1082,7 @@ step_2() {
   root WEAVER_ADMIN_CONFIG="$ADMIN_BASE" WEAVER_STACK_RECORD="$STACK" bash "$CHECKOUT/deploy/verify-load.sh" "$A" --keep >"$out" 2>&1 || rc=$?
   sed 's/^/     /' "$out"
   expect_eq "verify-load.sh --keep exits 0" 0 "$rc"
-  expect_eq "verify-load validates" yes "$(grep -qF 'validate    {"kind":"validated"}' "$out" && echo yes || echo no)"
+  expect_eq "verify-load validates" yes "$(grep -qxF '   validate    validated' "$out" && echo yes || echo no)"
   local loaded; loaded=$(sed -n '/^   load        /{s///p;q}' "$out")
   ANSWER=$loaded; expect_state "verify-load's load" idle
   expect_eq "verify-load finds the worker in worker/run" yes \
@@ -1499,8 +1527,7 @@ step_9() {
   run_line "tar --acls --xattrs -C $F -cpf ${ARCHIVE:-<--archive>}/$AU-territory-<stamp>.tar $AU"
   run_line "tar -C $ADMIN_BASE -cpf ${ARCHIVE:-<--archive>}/$AU-root-<stamp>.tar $A"
   run_line "rm -rf $R $STAGE $RUN_DIR $RUNTIME_DIR"
-  run_line "setquota -P <uid of $AU-runner> 0 0 0 0 <the mount under $F>, where that account and $T/runner stand (the runner's project limits, which admin sets at each load, set to none while its account stands)"
-  run_line "userdel -r $AU; userdel $AU-state; userdel $AU-runner where it stands   ($GATECON, $ADMINCON and $ADMIN_ACCOUNT are the box's and stay)"
+  run_line "userdel -r $AU; userdel $AU-state; userdel $AU-shellcon where it stands   ($GATECON, $ADMINCON and $ADMIN_ACCOUNT are the box's and stay)"
   run_line "groupdel $GROUPS_MADE (each that stands)"
   run_line "rm -rf $T; rm -rf $F (the folder, which userdel -r and the line before have emptied)"
   run_line "rm -f $MARKER"
@@ -1541,28 +1568,10 @@ step_9() {
     measured "no root at $R to archive"
   fi
   root rm -rf -- "$R" "$STAGE" "$RUN_DIR" "$RUNTIME_DIR"
-  local u g runner_uid runner_mount
-  # **The runner's project limits go before its account** (weaver-gate-
-  # runner-contract section 6): admin's load sets them on the runner's uid,
-  # and a limit left in the drive's quota file would bind a later account of
-  # the same uid. Setting a project with no limit to none changes nothing.
-  # Only create-agent.sh lays the folder, once it has found the project free, so
-  # with none standing a limit on that number is another's and stays.
-  if lookup passwd "$AU-runner" && ! root test -d "$T/runner"; then
-    measured "no runner folder at $T/runner, so a limit on the runner's uid is not shown to be this agent's and is left"
-  elif lookup passwd "$AU-runner"; then
-    runner_uid=$(id -u "$AU-runner")
-    runner_mount=$(findmnt -n -o TARGET --target "$F" 2>/dev/null || true)
-    if [ -z "$runner_mount" ]; then
-      fail "the drive under $F, whose project limits go before the runner's account" "its mount point" "unread (findmnt)"
-    else
-      expect_eq "the runner's project $runner_uid limits on $runner_mount are set to none" yes \
-        "$(root setquota -P "$runner_uid" 0 0 0 0 "$runner_mount" && echo yes || echo no)"
-    fi
-  fi
+  local u g
   if lookup passwd "$AU"; then root userdel -r "$AU"; fi
   if lookup passwd "$AU-state"; then root userdel "$AU-state"; fi
-  if lookup passwd "$AU-runner"; then root userdel "$AU-runner"; fi
+  if lookup passwd "$AU-shellcon"; then root userdel "$AU-shellcon"; fi
   for g in $GROUPS_MADE; do
     if lookup group "$g"; then root groupdel "$g"; fi
   done
@@ -1571,7 +1580,7 @@ step_9() {
   # the line above the territory, so what stands is the folder, root's.
   if root test -d "$F" && ! root test -L "$F"; then root rm -rf -- "$F"; fi
   expect_show_closed
-  for u in $ACCOUNTS "$AU-runner"; do expect_eq "the account $u is gone" no "$(lookup passwd "$u" && echo yes || echo no)"; done
+  for u in $ACCOUNTS "$AU-shellcon"; do expect_eq "the account $u is gone" no "$(lookup passwd "$u" && echo yes || echo no)"; done
   for g in $GROUPS_MADE; do expect_eq "the group $g is gone" no "$(lookup group "$g" && echo yes || echo no)"; done
   # **The box's three accounts are not this agent's** (weaver-admin-Spec
   # section 2): a single agent's take-down leaves them, its memberships going

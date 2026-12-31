@@ -1,5 +1,7 @@
 # weaver-spu Spec: device pair amendment
 
+**Status:** MERGED.
+
 **Version:** 0.1
 **Date filed:** 2026-11-08
 **Document ID:** `weaver-spu-device-pair-Spec-amendment`
@@ -13,18 +15,19 @@ more than one device. The operator ruled its content on 2026-11-08. The ground
 is reproducibility: a different division of layers is a different numerical
 path, so the division must not depend on what a device holds at load time.
 
-Amend SPU Spec sections 1.2, 3, 4.1 and 10, and `weaver-harness-Spec` section
+Amend SPU Spec sections 1.2, 3, 4.1 and 10, and `weaver-coordinator-Spec` section
 2.2, as mapped below.
 The grounds are SPU PRD sections 4.1, 7 and 13.6.
 These clauses authorize code after merge. They do not claim that the mechanic
-exists at the source baseline. Until the PAIR-1 to PAIR-4 code lands, a
-multi-device load keeps today's behaviour: no visibility mask, no identity
-judgment and the engine's free-memory split. A deployment that needs these
-properties waits for that code.
+exists at the source baseline. A multi-device load sets the visibility mask and
+judges that the members are identical. The GGUF backend splits the layers evenly
+and judges room per device (PAIR-4). For recurrent and hybrid layouts PAIR-4's charges are
+not built yet: admission still judges them by the file over the devices, with no KV
+cache charged.
 
 | Clause | Destination | Addition |
 | --- | --- | --- |
-| PAIR-1 | Spec 3, and `weaver-harness-Spec` 2.2 | PCI bus numbering and a visibility mask set by the harness from the binding |
+| PAIR-1 | Spec 3, and `weaver-coordinator-Spec` 2.2 | PCI bus numbering and a visibility mask set by the coordinator loop from the binding |
 | PAIR-2 | Spec 3 | The members of a multi-device set must be identical |
 | PAIR-3 | Spec 4.1 | A deterministic even layer split for the GGUF backend |
 | PAIR-4 | Spec 3 | Room judged per device from its actual share, for GGUF |
@@ -65,7 +68,7 @@ device out. On a box that
 runs two agents, each SPU would otherwise hold a context on the other's
 device.
 
-**The harness sets the environment when it launches a device organ.** When
+**The coordinator loop sets the environment when it launches a device organ.** When
 the worker forks the SPU, it sets two variables in the child's environment,
 replacing any inherited value:
 
@@ -77,9 +80,9 @@ replacing any inherited value:
 The worker holds the decoder binding before the fork, in the load payload's
 SPU instruction, so no new channel is needed. The classify organ's launch does
 the same with its single device. No other organ gets these variables set. The
-harness reads only the ordinals, which it already reads for the trace mirror
+coordinator loop reads only the ordinals, which it already reads for the trace mirror
 and the classify launch. It interprets nothing else in the binding. This
-amends `weaver-harness-Spec` section 2.2 and `spawn.rs`'s environment
+amends `weaver-coordinator-Spec` section 2.2 and `spawn.rs`'s environment
 construction.
 
 **Inside the organ, ordinals are positions.** Under that mask, the process sees
@@ -93,11 +96,11 @@ show.
 `CUDA_DEVICE_ORDER` is not `PCI_BUS_ID`, or `CUDA_VISIBLE_DEVICES` is not exactly
 the instruction's ordinals in order, written in decimal and comma-separated
 with no spaces (`0,1`), admission refuses. The refusal names both
-values. This catches a launch path that does not go through the harness, such
+values. This catches a launch path that does not go through the coordinator loop, such
 as a test or a fixture driver, so the SPU never judges or loads under a
 numbering the binding does not mean.
 
-Admin does not change. Its start step clears the environment, and the harness
+Admin does not change. Its start step clears the environment, and the coordinator loop
 sets these two variables after that. A kernel-level guarantee, denying the
 agent's processes the device nodes outside its binding, is a separate act
 (PAIR-6, #479).
@@ -266,7 +269,7 @@ refusal still carries the device's capacity.
 
 | Claim | Instrument | Deliberate change that must fail |
 | --- | --- | --- |
-| The harness sets the mask from the binding | The environment built for an SPU fork, with an inherited value of each variable present | Keep an inherited value, or set the mask out of binding order |
+| The coordinator loop sets the mask from the binding | The environment built for an SPU fork, with an inherited value of each variable present | Keep an inherited value, or set the mask out of binding order |
 | A wrong mask refuses | Admission under a missing order variable and under a mask that differs from the instruction | Admit anyway, or query a device first |
 | Positions map back to ordinals | A binding of non-zero ordinals, whose refusal names the binding's ordinals | Report the position |
 | No context on a non-member device | On a box with a device outside the binding: the device lists no SPU process after load | Launch without the mask |
@@ -325,8 +328,8 @@ that the mechanic exists.
 | `gpu/mod.rs::room_and_reach` | One needed figure for every device, and peer access checked |
 | `lora/observation.rs::judge` | Accepts a buffer on any device of the set |
 | `tests/two_card.rs` | Two-device admission and serving under the free-memory default |
-| `weaver-admin` `start.rs` and `weaver-harness` `spawn.rs` | Environment cleared by admin, passed unchanged to the SPU |
-| `weaver-harness` `lifecycle.rs`, the SPU and classify forks | The decoder binding is in hand before the SPU fork, and classify already reads its device |
+| `weaver-admin` `start.rs` and `weaver-coordinator` `spawn.rs` | Environment cleared by admin, passed unchanged to the SPU |
+| `weaver-coordinator` `lifecycle.rs`, the SPU and classify forks | The decoder binding is in hand before the SPU fork, and classify already reads its device |
 | Pinned `llama-model.cpp`, the split step | Free-memory default, cumulative fractions over L + 1 slots, input layer on the host |
 | Pinned `llama-kv-cache.cpp` | The KV cache follows the layer's assigned device |
 | Pinned `llama.cpp`, device list | Layer mode is confined to the listed devices |

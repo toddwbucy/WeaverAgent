@@ -342,8 +342,11 @@ pub struct Recorder {
     /// (the operator's ruling of 2026-10-08 on #99, R1): a detached tee drops
     /// every distillate after it while the state seam, a clone of the same
     /// socket, still answers, so the harness asks this before it takes a
-    /// save point and refuses one over holdings that stopped growing.
-    tee_lost: bool,
+    /// save point and refuses one over holdings that stopped growing. **It
+    /// holds the first sequence the tee did not carry**, the line whose feed
+    /// failed, which the harness records (`weaver-trace-Spec` section 3,
+    /// `state.filtered`'s `tee_lost_at`).
+    tee_lost: Option<Sequence>,
     /// **Whether this run's turn rule admits a turnless `state.write`**,
     /// fixed at the receive (`weaver-trace-Spec` section 3).
     turnless_writes: TurnlessWrites,
@@ -390,7 +393,7 @@ impl Recorder {
             structure: WorkingStructure::new(),
             writer: Writer::start(sink),
             tee: None,
-            tee_lost: false,
+            tee_lost: None,
             cleared: false,
         })
     }
@@ -406,11 +409,18 @@ impl Recorder {
 
     /// Whether a tee once attached has detached, its distillates since lost.
     pub fn tee_lost(&self) -> bool {
+        self.tee_lost.is_some()
+    }
+
+    /// **The first sequence the tee did not carry**, or none while no tee has
+    /// detached: every line below it crossed as the election says, and none
+    /// from it on reaches the member in this load.
+    pub fn tee_lost_at(&self) -> Option<Sequence> {
         self.tee_lost
     }
 
     /// **Whether a tee stands now**: the tee attached last has not detached,
-    /// per `weaver-harness-loop-contract` section 2.2. The write port reads
+    /// per `weaver-coordinator-loop-contract` section 2.2. The write port reads
     /// it after its `state.write`'s submit returns `Ok`, since the recorder
     /// feeds the tee inside a submit that lands, so a tee standing then took
     /// that write whole. A refused submit feeds nothing, so its reading says
@@ -495,7 +505,7 @@ impl Recorder {
             && !tee.feed(&line)
         {
             self.tee = None;
-            self.tee_lost = true;
+            self.tee_lost = Some(sequence);
         }
         self.writer
             .enqueue(sequence, line, event.envelope.kind == Kind::Unload);
@@ -664,9 +674,13 @@ fn admit(
         return refuse(SubmitRefusal::PayloadMalformed);
     }
     // **One `state.clear`, in a tables-form `Seeding` run alone, naming the
-    // nine in their order or `routes` alone** (`weaver-trace-Spec` section 5).
+    // nine in their order or `routes` alone, and `queries` last or not at
+    // all** (`weaver-trace-Spec` section 5).
     if let Some(Payload::StateClear(clear)) = &event.payload {
-        let named: Vec<&str> = clear.tables.iter().map(String::as_str).collect();
+        let mut named: Vec<&str> = clear.tables.iter().map(String::as_str).collect();
+        if named.last() == Some(&crate::event::CLEARED_QUERIES) {
+            named.pop();
+        }
         if turnless_writes != TurnlessWrites::Tables
             || cleared
             || (named != crate::event::CLEARED_TABLES && named != ["routes"])
@@ -682,8 +696,18 @@ fn admit(
     {
         return refuse(SubmitRefusal::PayloadMalformed);
     }
+    // **A changed or removed row's values and its `before` are one object
+    // each, and each holds within that bound** (section 3).
+    if let Some(Payload::StateChange(written) | Payload::StateRemove(written)) = &event.payload
+        && [&written.values, &written.before].into_iter().any(|row| {
+            row.get().len() > crate::event::STATE_WRITE_VALUE_BOUND
+                || !row.get().trim_start().starts_with('{')
+        })
+    {
+        return refuse(SubmitRefusal::PayloadMalformed);
+    }
     // **A source in this run is one already recorded, named in record
-    // order** (`weaver-trace-Spec` section 3): a write's or an append's
+    // order** (`weaver-trace-Spec` section 3): a state record's
     // `derived_from` naming this run at a sequence at or above the line's own,
     // or this run's references out of record order, is refused before the
     // line takes a sequence. A source in another run is not this recorder's
@@ -691,6 +715,9 @@ fn admit(
     let sources = match &event.payload {
         Some(Payload::StateWrite(written)) => written.derived_from.as_slice(),
         Some(Payload::StateAppend(appended)) => appended.derived_from.as_slice(),
+        Some(Payload::StateChange(written) | Payload::StateRemove(written)) => {
+            written.derived_from.as_slice()
+        }
         _ => &[],
     };
     let mut own = sources
@@ -746,6 +773,15 @@ fn turn_forbidden(kind: Kind) -> bool {
             | Kind::AdminAct
             | Kind::StateClear
             | Kind::ConversationSet
+            // **`state.filtered` forbids a turn** (`weaver-trace-Spec`
+            // section 5): the harness authors it after a turn's close or in a
+            // leave, so a turn on it would stand a record inside a bracket
+            // already closed.
+            | Kind::StateFiltered
+            // A reply ends after its turn's close, and its payload names it.
+            | Kind::ReplyEnded
+            // The turns fed again are no turns of this run.
+            | Kind::ReplayFed
     )
 }
 
@@ -804,6 +840,7 @@ fn turn_required(kind: Kind) -> bool {
         | Kind::MessageToolResult
         | Kind::ToolCallStarted
         | Kind::ToolCallCompleted
+        | Kind::ToolFiles
         | Kind::ModelRequest
         | Kind::ModelOutput
         | Kind::ModelMeasurement
@@ -818,10 +855,21 @@ fn turn_required(kind: Kind) -> bool {
         | Kind::LoopAsk
         | Kind::StateWrite
         | Kind::Match
-        | Kind::StateAppend => true,
+        | Kind::StateAppend
+        | Kind::StateChange
+        | Kind::StateRemove
+        // It names what the turn that opened changed.
+        | Kind::ReplayChanged => true,
         // **`turn.path` takes its rule from its state** in `admit`, and the
-        // two run-level kinds of `state-management-spec-15` carry no turn.
-        Kind::TurnPath | Kind::StateClear | Kind::ConversationSet => false,
+        // two run-level kinds of `state-management-spec-15` carry no turn,
+        // nor does `state.filtered`, which follows a turn's close.
+        // `reply.ended` tells of a turn that is closed.
+        Kind::TurnPath
+        | Kind::StateClear
+        | Kind::ConversationSet
+        | Kind::StateFiltered
+        | Kind::ReplyEnded
+        | Kind::ReplayFed => false,
     }
 }
 
@@ -841,7 +889,7 @@ pub struct Pressure {
     pub peak: usize,
 }
 
-/// The total kind-to-payload mapping, thirty-five kinds and thirty
+/// The total kind-to-payload mapping, forty-two kinds and thirty-six
 /// dispositions, matching charter section 3.1 whole, enforced here because
 /// the untagged payload leaves serde unable to. **`load` stopped being
 /// payload-free 2026-08-21**: it carries the diagnostic elections of its
@@ -851,8 +899,13 @@ pub struct Pressure {
 /// payload-free set. **`turn.started` carries `TurnStarted` as of
 /// 2026-12-02**, the request the turn was handed, so it left the set too,
 /// `loop.ask` carries `LoopAsk`, `state.write` carries `StateWrite`,
-/// `admin.act` carries `AdminAct`, spliced, and the five kinds of
-/// `state-management-spec-15` carry their five own.
+/// `admin.act` carries `AdminAct`, spliced, the five kinds of
+/// `state-management-spec-15` carry their five own, `state.filtered`
+/// carries `StateFiltered`, and `state.change` and `state.remove` carry
+/// `RowWrite`, each under its own variant, and `reply.ended` carries
+/// `ReplyEnded`, `replay.fed` `ReplayFed` and `replay.changed`
+/// `ReplayChanged`, and `tool.files` carries `Deferred` as the tool bracket
+/// does.
 /// This pure shape check grants no recorder admission, sequence or writer access.
 /// Converters may reuse it before mapping an event to another record vocabulary.
 pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
@@ -897,8 +950,14 @@ pub fn payload_pairing_licensed(kind: Kind, payload: Option<&Payload>) -> bool {
             | (Kind::StateClear, Some(Payload::StateClear(_)))
             | (Kind::StateAppend, Some(Payload::StateAppend(_)))
             | (Kind::ConversationSet, Some(Payload::ConversationSet(_)))
+            | (Kind::StateFiltered, Some(Payload::StateFiltered(_)))
+            | (Kind::StateChange, Some(Payload::StateChange(_)))
+            | (Kind::StateRemove, Some(Payload::StateRemove(_)))
+            | (Kind::ReplyEnded, Some(Payload::ReplyEnded(_)))
+            | (Kind::ReplayFed, Some(Payload::ReplayFed(_)))
+            | (Kind::ReplayChanged, Some(Payload::ReplayChanged(_)))
             | (
-                Kind::ToolCallStarted | Kind::ToolCallCompleted,
+                Kind::ToolCallStarted | Kind::ToolCallCompleted | Kind::ToolFiles,
                 Some(Payload::Deferred(_))
             )
     )

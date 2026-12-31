@@ -314,7 +314,9 @@ fn force_unjudged(
     verb: &'static str,
 ) -> Result<Concluded, Failure> {
     diag!("weaver-admin: unjudged territory prevents capture; ending the verified run");
-    if let Some(answer) = crate::behind_another_run(config, bounds, Some(&record.run))? {
+    if let Some(answer) =
+        crate::behind_another_run(config, bounds, &crate::RunNoted::marked(&record.run))?
+    {
         return Ok(Concluded {
             answer: answer?,
             evidence: None,
@@ -343,7 +345,9 @@ fn escalate_initial_leave(
     run: &RunId,
     verb: &'static str,
 ) -> Result<LifecycleAnswer, LifecycleRefusal> {
-    if let Some(answer) = crate::behind_another_run(config, bounds, Some(&run.0))? {
+    if let Some(answer) =
+        crate::behind_another_run(config, bounds, &crate::RunNoted::marked(&run.0))?
+    {
         return answer;
     }
     start::escalate_within(&config.run_directory(), bounds.term, bounds.kill)?;
@@ -366,7 +370,7 @@ fn conclude_workerless(config: &ServiceConfig, verb: &'static str) -> Result<Con
 
 /// The run's end after its leave, `left` the kind the leave ended in where
 /// the run answered `Left`, so an `unload` that ended graceful signals the
-/// runner first (admin Spec 6.1, the runner's signal) and a run that answered
+/// shell-con first (admin Spec 6.1, shell-con's signal) and a run that answered
 /// none takes the kill alone.
 fn end_run(
     config: &ServiceConfig,

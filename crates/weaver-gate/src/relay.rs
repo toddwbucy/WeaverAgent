@@ -122,7 +122,7 @@ impl Relay {
 
     /// **Sends every envelope waiting on the channel, in order, blocking**,
     /// so the answer that follows reaches the harness after every frame this
-    /// crate admitted (`weaver-harness-gate-contract` section 2, the quiesce
+    /// crate admitted (`weaver-coordinator-gate-contract` section 2, the quiesce
     /// and the forced lower).
     pub fn flush_pending(&mut self, channel: &Channel) -> Result<(), ChannelFault> {
         while let Some(front) = self.pending.front() {
@@ -132,7 +132,7 @@ impl Relay {
         Ok(())
     }
 
-    /// **The lower's closes from draining** (`weaver-harness-gate-contract`
+    /// **The lower's closes from draining** (`weaver-coordinator-gate-contract`
     /// section 2): the channel is ordered, so when the `Lower` is read every
     /// response the harness will send has arrived, and a connection whose
     /// exchange is still open will never be answered: it closes now,
@@ -225,13 +225,13 @@ pub struct Served {
     exchange: Option<u64>,
     /// The dialer's uid, read at accept from the kernel's `SO_PEERCRED`
     /// answer and carried on every frame this connection sends inward, per
-    /// `weaver-harness-gate-contract` section 2: the gate is the one process
+    /// `weaver-coordinator-gate-contract` section 2: the gate is the one process
     /// that knows who dialed.
     dialer: u32,
     /// The dialer's groups the access rule names, judged at accept with the
     /// uid and carried beside it on every frame inward
-    /// (`weaver-harness-gate-contract` section 2), which the harness reads
-    /// from the loop seam's version 6.
+    /// (`weaver-coordinator-gate-contract` section 2), which the harness reads
+    /// from the loop seam's version 7.
     dialer_groups: Vec<u32>,
     /// The peer closed its writing half. A half-closed connection is a
     /// client that said its piece and awaits the answer, so the read side

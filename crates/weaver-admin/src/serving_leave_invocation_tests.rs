@@ -313,6 +313,7 @@ fn root_case(case: &str) {
     let invocation =
         start::take_invocation_lock(&run_dir, crate::verb_table::HolderVerb::Load).unwrap();
     let run_lock = start::take_run_lock(&run_dir).unwrap().unwrap();
+    let card_cache = crate::card_cache::make(&run_dir).unwrap();
     let dir = agent_cgroup::open_run_directory(&run_dir).unwrap();
     let made =
         agent_cgroup::make_beneath_own_cgroup(dir.as_fd(), &f.config.agent, RUN, (0, 0)).unwrap();
@@ -357,6 +358,7 @@ fn root_case(case: &str) {
         library_path: None,
         log: &log,
         run_lock: &run_lock,
+        card_cache: &card_cache,
         placement: made.run_procs().as_raw_fd(),
     })
     .unwrap();
@@ -389,6 +391,7 @@ fn root_case(case: &str) {
         &AgentName(f.config.agent.clone()),
         Cause { uid: 73 },
         UnloadBounds {
+            files: std::time::Duration::ZERO,
             leave: if graceful {
                 Duration::from_millis(50)
             } else if escalation_case {
@@ -710,9 +713,9 @@ fn root_case(case: &str) {
 }
 
 /// **The run ends by the kind its leave ended in, not the one it was
-/// directed** (Spec 6.1, the runner's signal; I2): only a `Left` whose
+/// directed** (Spec 6.1, shell-con's signal; I2): only a `Left` whose
 /// `forced` is false reads graceful, so an `unload` that turned forced, a
-/// reply that is no `Left` and none at all give the runner no grace.
+/// reply that is no `Left` and none at all give shell-con no grace.
 ///
 /// Perturbation: answer the directive's kind, and the turned leave reads
 /// graceful.

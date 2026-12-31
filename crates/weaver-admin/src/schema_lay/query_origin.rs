@@ -1,6 +1,7 @@
-//! **A named query that reads a table some named append names selects that
-//! table's `origin`** (`state-management-spec-15` VB-APPEND,
-//! `weaver-admin-Spec` section 4), read from the statement's text.
+//! **A named query that reads a table some named append, prepared write or rule names
+//! selects that table's `origin`** (`state-management-spec-15` VB-APPEND,
+//! `state-management-spec-16` TF-ROW, `weaver-admin-Spec` section 4), read
+//! from the statement's text.
 //!
 //! Admin links no engine and parses no SQL, so this is a reading, and the
 //! state member's proof at open is the final judge (`weaver-state-Spec`
@@ -9,35 +10,80 @@
 //! lays, then refuses its first load, and a laid schema is never replaced, so
 //! the reading leans to refusal: it admits a query only where its first
 //! select list holds an item that is the `origin` column by name, or a star
-//! over the appended table itself. The forms only the proof catches are named
+//! over that table itself. The forms only the proof catches are named
 //! in the Spec and in the probes both crates' tests read
 //! (`weaver-types/tests/fixtures/query-origin-probes.txt`).
 
 /// **The place of the first named query the reading refuses**, if any.
 pub(super) fn query_hiding_origin(schema: &weaver_types::SchemaFile) -> Option<usize> {
-    let appended: Vec<String> = schema
+    let marked: Vec<String> = schema
         .append
         .iter()
-        .map(|append| append.table.to_ascii_lowercase())
+        .map(|append| &append.table)
+        .chain(schema.write.iter().map(|write| &write.table))
+        .chain(schema.rule.iter().map(|rule| &rule.table))
+        .map(|table| table.to_ascii_lowercase())
         .collect();
-    if appended.is_empty() {
+    if marked.is_empty() {
         return None;
     }
     schema
         .query
         .iter()
-        .position(|query| hides_origin(&query.sql, &appended))
+        .position(|query| hides_origin(&query.sql, &marked))
 }
 
-/// **Whether the statement reads one of `appended` and its first select list
+/// **The place of the first named query that reads a hidden table**, or its
+/// search index, if any (`weaver-types-Spec` section 2.1, a table's
+/// `access`). The state member's proof refuses it at open, and a laid schema
+/// is never replaced, so the lay refuses it first.
+pub(super) fn query_reading_hidden(schema: &weaver_types::SchemaFile) -> Option<usize> {
+    let hidden: Vec<String> = schema
+        .table
+        .iter()
+        .filter(|table| !schema.access(&table.name).reads())
+        .flat_map(|table| {
+            let index = table.search.as_ref().map(|search| &search.name);
+            std::iter::once(&table.name).chain(index)
+        })
+        .map(|name| name.to_ascii_lowercase())
+        .collect();
+    if hidden.is_empty() {
+        return None;
+    }
+    schema.query.iter().position(|query| {
+        let tokens = sql_tokens(&query.sql);
+        read_tables(&tokens)
+            .iter()
+            .any(|read| read.table == UNREAD || hidden.contains(&read.table))
+            || in_names(&tokens).any(|name| hidden.iter().any(|held| held == name))
+    })
+}
+
+/// The name standing after each `IN`, which names a table where no list is
+/// written (`id IN ledger`), a schema's name before it passed over.
+fn in_names(tokens: &[String]) -> impl Iterator<Item = &str> {
+    tokens
+        .iter()
+        .enumerate()
+        .filter(|(_, token)| *token == "in")
+        .filter_map(|(at, _)| {
+            let qualified = tokens.get(at + 2).is_some_and(|token| token == ".");
+            tokens.get(at + if qualified { 3 } else { 1 })
+        })
+        .map(|token| ident(token))
+}
+
+/// **Whether the statement reads one of `marked`, the tables whose rows carry
+/// an origin from an append or a rule, and its first select list
 /// selects that table's `origin` by no item the reading can see.**
-pub(super) fn hides_origin(sql: &str, appended: &[String]) -> bool {
+pub(super) fn hides_origin(sql: &str, marked: &[String]) -> bool {
     let tokens = sql_tokens(sql);
     let reads = read_tables(&tokens);
     let items = first_select_items(&tokens);
     reads
         .iter()
-        .filter(|read| appended.contains(&read.table))
+        .filter(|read| marked.contains(&read.table))
         .any(|read| !items.iter().any(|item| item_selects(item, read, &reads)))
 }
 
@@ -146,6 +192,9 @@ const KEYWORDS: &[&str] = &[
     "all",
 ];
 
+/// The token a string literal leaves, its text dropped.
+const UNREAD: &str = "'";
+
 /// One table the statement reads: its name, whether it stands in the first
 /// select's own `FROM` (so a `*` there takes its columns), and the alias it
 /// is read under.
@@ -199,6 +248,17 @@ fn read_tables(tokens: &[String]) -> Vec<Read> {
                 };
                 stack.push(paren);
                 in_from.push(paren == Paren::Tables);
+                index += 1;
+                continue;
+            }
+            // The engine takes a string where a table's name is due, and the
+            // tokens drop a string's text, so it stands as a table unread.
+            if token == UNREAD {
+                reads.push(Read {
+                    table: UNREAD.to_string(),
+                    direct: false,
+                    alias: None,
+                });
                 index += 1;
                 continue;
             }
@@ -262,6 +322,8 @@ fn read_tables(tokens: &[String]) -> Vec<Read> {
                     in_from.push(false);
                 }
             }
+            // `IS DISTINCT FROM` compares two values and names no table.
+            "from" if index > 0 && tokens[index - 1] == "distinct" => {}
             "from" | "join" => {
                 in_from[depth] = true;
                 expect_table = true;

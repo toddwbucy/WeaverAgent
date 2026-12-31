@@ -2,9 +2,10 @@
 //! section 3: each declared table stood beside `event` and `field` as a
 //! `STRICT` table, each named query proved on a scratch connection under an
 //! authorizer that allows reading alone, a table's search index stood with it
-//! ([`search`]), and a `Seeding` run's rows landed in their table. The schema
-//! is Weaver Web's and laid by admin, so nothing here writes, repairs or
-//! extends one: a schema this engine cannot stand refuses whole.
+//! ([`search`]), and a `Seeding` run's rows landed in their table. The
+//! operator's trace filter rules are the [`rules`] module's. The schema is
+//! Weaver Web's and laid by admin, so nothing here writes, repairs or extends
+//! one: a schema this engine cannot stand refuses whole.
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex};
@@ -14,13 +15,13 @@ use rusqlite::hooks::{AuthAction, AuthContext, Authorization};
 use serde_json::value::RawValue;
 use weaver_types::write_grammar::{Strict, parse_strict, quoted, written};
 use weaver_types::{
-    AppendInput, ColumnType, DeclaredTable, NamedAppend, NamedQuery, ParameterType, SchemaFile,
-    TableKey,
+    AppendInput, ColumnType, DeclaredTable, NamedAppend, NamedQuery, NamedWrite, ParameterType,
+    SchemaFile, TableKey, WRITE_FILLED_COLUMNS, WriteAction, WriteFault,
 };
 
 use crate::store::{
-    ProvenAppend, ProvenQuery, QUERY_ANSWER_BOUND, QUERY_LENGTH_BOUND, QueryAnswer, SchemaRefusal,
-    TABLES_ANSWER_BOUND, origin_rank,
+    FillInput, ProvenAppend, ProvenQuery, ProvenWrite, QUERY_ANSWER_BOUND, QUERY_LENGTH_BOUND,
+    QueryAnswer, RowRefused, SchemaRefusal, TABLES_ANSWER_BOUND, origin_rank,
 };
 
 /// **The nine tables are checked at open**, per `weaver-state-Spec` section
@@ -41,9 +42,16 @@ pub(crate) fn nine_tables(schema: &SchemaFile) -> Result<(), SchemaRefusal> {
     }
 }
 
-/// The tables some named append of the file names, the tables taking appends.
-fn appended_tables(schema: &SchemaFile) -> BTreeSet<String> {
-    schema.append.iter().map(|a| a.table.clone()).collect()
+pub(crate) mod rules;
+
+/// **The tables a running agent's rows land in**: those some named append,
+/// some prepared write or some rule of the file names, whose rows' origins
+/// mark an answer.
+fn marked_tables(schema: &SchemaFile) -> BTreeSet<String> {
+    let appended = schema.append.iter().map(|a| a.table.clone());
+    let ruled = schema.rule.iter().map(|r| r.table.clone());
+    let written = schema.write.iter().map(|w| w.table.clone());
+    appended.chain(ruled).chain(written).collect()
 }
 
 /// **One declared table's statement**: the table under its name, its key the
@@ -161,9 +169,9 @@ pub(crate) const HISTORY_TABLES: [&str; 4] = ["turn", "event", "message", "part"
 
 /// **The functions the live connection refuses**, so the proof refuses them
 /// too (`weaver-state-Spec` section 3): `load_extension`, which the store's
-/// connection never enables, so a query calling it would prove and then fail
-/// on every call.
-const REFUSED_FUNCTIONS: [&str; 1] = ["load_extension"];
+/// connection never enables, and `rtreecheck`, which reads a table its argument
+/// names, so a query calling either would prove and then fail on every call.
+const REFUSED_FUNCTIONS: [&str; 2] = ["load_extension", "rtreecheck"];
 
 /// **The query authorizer's judgment of one action**, the proof's, which the
 /// `query` ask's run prepares under too (`weaver-state-Spec` sections 3 and
@@ -224,6 +232,7 @@ pub(crate) fn prove_queries(
 ) -> Result<Vec<ProvenQuery>, SchemaRefusal> {
     stand_tables(scratch, schema)?;
     let declared = search::readable(schema);
+    let bare = Bare::stand(schema)?;
     // What the authorizer denied while a statement prepared, cleared before
     // each query: the hook outlives no proof, and only this function reads it.
     let denied: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
@@ -257,7 +266,7 @@ pub(crate) fn prove_queries(
             Authorization::Deny
         }
     }));
-    let appended = appended_tables(schema);
+    let marked = marked_tables(schema);
     let mut proven = Vec::with_capacity(schema.query.len());
     for query in &schema.query {
         if let Ok(mut held) = denied.lock() {
@@ -290,12 +299,32 @@ pub(crate) fn prove_queries(
             }
         };
         let mut judged = judge_statement(schema, query, &statement).map_err(refused)?;
-        let reads = read.lock().map(|held| held.clone()).unwrap_or_default();
-        judged.reads_appended = reads.intersection(&appended).cloned().collect();
+        // **The second judge**: the engine asks the authorizer nothing about a
+        // column a `USING` or `NATURAL` join matches, so the statement is
+        // prepared again where no table but the readable ones stands, and the
+        // tables its program opens there are read as the authorizer's are.
+        let opened = bare.opens(&query.sql).map_err(|e| match e {
+            InsertFault::Store(e) => SchemaRefusal::Store {
+                fault: format!("the store failed under query {}: {e}", query.name),
+            },
+            InsertFault::Refused(why) => refused(why),
+        })?;
+        if let Some(closed) = opened
+            .iter()
+            .find(|name| !declared.contains(*name) && !HISTORY_TABLES.contains(&name.as_str()))
+        {
+            return Err(refused(format!(
+                "it opens {closed}, which the proof denies"
+            )));
+        }
+        let mut reads = read.lock().map(|held| held.clone()).unwrap_or_default();
+        reads.extend(opened);
+        judged.reads_appended = reads.intersection(&marked).cloned().collect();
         judged.reads_part = reads.contains("part");
-        // **A query that reads a table taking appends selects its `origin`**:
-        // one of its result columns originates from that table's `origin`
-        // column, for each such table it reads (`weaver-state-Spec` section 3).
+        // **A query that reads a table taking appends or rules selects its
+        // `origin`**: one of its result columns originates from that table's
+        // `origin` column, for each such table it reads (`weaver-state-Spec`
+        // section 3).
         for table in &judged.reads_appended {
             let selects = (0..statement.column_count()).any(|index| {
                 statement.column_metadata(index).ok().flatten().is_some_and(
@@ -307,7 +336,7 @@ pub(crate) fn prove_queries(
             });
             if !selects {
                 return Err(refused(format!(
-                    "it reads {table}, which takes appends, and selects no column of its origin"
+                    "it reads {table}, which takes appends, writes or rules, and selects no column of its origin"
                 )));
             }
         }
@@ -316,17 +345,229 @@ pub(crate) fn prove_queries(
     Ok(proven)
 }
 
+/// **A store holding the tables a named query may read and no other**
+/// (`weaver-state-Spec` section 3): the history, and the declared tables that
+/// are not hidden, each with its search index. A statement that names any
+/// other table does not prepare on it, one the engine itself holds among them.
+struct Bare(Connection);
+
+impl Bare {
+    fn stand(schema: &SchemaFile) -> Result<Bare, SchemaRefusal> {
+        let fault = |e: String| SchemaRefusal::Store {
+            fault: format!("the proof's second store does not stand: {e}"),
+        };
+        let connection = super::Sqlite::stand()
+            .map_err(|e| fault(format!("{e:?}")))?
+            .connection;
+        connection
+            .execute_batch("DROP TABLE field; DROP TABLE measurement; DROP TABLE series;")
+            .map_err(|e| fault(e.to_string()))?;
+        let mut readable = schema.clone();
+        readable
+            .table
+            .retain(|table| schema.access(&table.name).reads());
+        stand_tables(&connection, &readable)?;
+        // **The engine's own tables**: a module such as `dbstat` stands as a
+        // table under its name with nothing declared, and `pragma_<name>` does
+        // for each pragma. `VOpen` names no page, so a view that cannot be read
+        // takes each name here, and a statement naming one does not prepare. A
+        // readable table of that name stands first and keeps it.
+        for name in Self::module_names(&connection).map_err(|e| fault(e.to_string()))? {
+            connection
+                .execute_batch(&format!(
+                    "CREATE VIEW IF NOT EXISTS \"{name}\" AS SELECT 1 FROM \"no table a query reads\""
+                ))
+                .map_err(|e| fault(e.to_string()))?;
+        }
+        Ok(Bare(connection))
+    }
+
+    /// Every name the engine answers as a table with none declared, but the two
+    /// a query may read, `json_each` and `json_tree`.
+    fn module_names(connection: &Connection) -> rusqlite::Result<Vec<String>> {
+        let listed = |pragma: &str, prefix: &str| -> rusqlite::Result<Vec<String>> {
+            connection
+                .prepare(pragma)?
+                .query_map([], |row| {
+                    Ok(format!("{prefix}{}", row.get::<_, String>(0)?))
+                })?
+                .collect()
+        };
+        let mut names = listed("PRAGMA module_list", "")?;
+        names.extend(listed("PRAGMA pragma_list", "pragma_")?);
+        names.retain(|name| name != "json_each" && name != "json_tree");
+        Ok(names)
+    }
+
+    /// The tables the statement's program opens, by the root pages its
+    /// `OpenRead` steps name, the engine's own catalog among them. A page of
+    /// another database than the store's is no table's a query may read.
+    fn opens(&self, sql: &str) -> Result<BTreeSet<String>, InsertFault> {
+        let judged = |e: rusqlite::Error| {
+            if store_failed(&e) {
+                InsertFault::Store(e)
+            } else {
+                InsertFault::Refused(format!("it names what no query may read: {e}"))
+            }
+        };
+        // A statement may begin with empty ones, which `EXPLAIN` may not.
+        let sql = sql.trim_start_matches(|c: char| c == ';' || c.is_ascii_whitespace());
+        // The program is listed and never run, so no parameter needs a value.
+        let list = || -> rusqlite::Result<Vec<(i64, i64)>> {
+            let mut program = self.0.prepare(&format!("EXPLAIN {sql}"))?;
+            let mut steps = program.raw_query();
+            let mut pages = Vec::new();
+            while let Some(step) = steps.next()? {
+                let opcode: String = step.get("opcode")?;
+                if matches!(opcode.as_str(), "OpenRead" | "OpenWrite" | "ReopenIdx") {
+                    pages.push((step.get("p3")?, step.get("p2")?));
+                }
+            }
+            Ok(pages)
+        };
+        let pages = list().map_err(judged)?;
+        pages
+            .into_iter()
+            .map(|(database, page)| {
+                if database != 0 {
+                    return Ok("another database".to_string());
+                }
+                if page == 1 {
+                    return Ok("sqlite_schema".to_string());
+                }
+                self.0
+                    .query_row(
+                        "SELECT tbl_name FROM sqlite_schema WHERE rootpage = ?1",
+                        [page],
+                        |row| row.get(0),
+                    )
+                    .map_err(judged)
+            })
+            .collect()
+    }
+}
+
+/// **The rows of `queries` proved**, per `weaver-state-Spec` section 3
+/// (`state-management-spec-15` VB-QUERIES): the rows read from the live
+/// tables in key order, each judged by the floor's rule for a row
+/// ([`weaver_types::row_queries`]), and its text proved as a named query of the
+/// schema is, by the same function, on a scratch store and never the live one.
+/// So a row can do nothing a query of the schema cannot. Answers the proven
+/// queries, each with the sha256 of its text, or the first row refused: the
+/// floor's rule judges every row before any is proved.
+pub(crate) fn prove_rows(
+    live: &Connection,
+    scratch: &Connection,
+    schema: &SchemaFile,
+) -> Result<Vec<(ProvenQuery, String)>, RowRefused> {
+    let store = |e: rusqlite::Error| RowRefused {
+        name: weaver_types::QUERIES_TABLE.into(),
+        fault: format!("the store failed under the rows: {e}"),
+    };
+    let rows = query_rows(live).map_err(store)?;
+    let named = |index: usize| {
+        rows.get(index)
+            .and_then(|row| row.get("name"))
+            .and_then(serde_json::Value::as_str)
+            .filter(|name| weaver_types::is_identifier(name))
+            .map_or_else(|| format!("row.{index}"), str::to_string)
+    };
+    let read = weaver_types::row_queries(schema, &rows).map_err(|refused| RowRefused {
+        name: refused.row.map_or_else(|| "row".into(), named),
+        fault: format!(
+            "{}{}",
+            refused.check.wire_name(),
+            refused
+                .check
+                .column()
+                .map(|column| format!(" {column}"))
+                .unwrap_or_default()
+        ),
+    })?;
+    let mut standing = schema.clone();
+    standing.query = read.iter().map(|row| row.query.clone()).collect();
+    let proven = prove_queries(scratch, &standing).map_err(|refusal| match refusal {
+        SchemaRefusal::Query { name, fault } => RowRefused { name, fault },
+        other => RowRefused {
+            name: weaver_types::QUERIES_TABLE.into(),
+            fault: format!("the proof's store does not stand: {other:?}"),
+        },
+    })?;
+    Ok(proven
+        .into_iter()
+        .zip(read)
+        .map(|(mut proven, row)| {
+            proven.most_rows = Some(row.most_rows);
+            proven.frame = row.frame;
+            let digest = sha256_hex(&proven.sql);
+            (proven, digest)
+        })
+        .collect())
+}
+
+/// The sha256 of a text's bytes, in lowercase hexadecimal.
+pub(crate) fn sha256_hex(text: &str) -> String {
+    use sha2::Digest;
+    let digest = sha2::Sha256::digest(text.as_bytes());
+    digest.iter().map(|byte| format!("{byte:02x}")).collect()
+}
+
+/// The rows of `queries` in key order, each an object of its columns as an
+/// install spells them: a `json` column's value read, a `boolean` as one. A
+/// value that does not read as its column's type is `null`, which the floor's
+/// rule refuses.
+fn query_rows(connection: &Connection) -> Result<Vec<weaver_types::TableRow>, rusqlite::Error> {
+    let Some(table) = weaver_types::fixed_table(weaver_types::QUERIES_TABLE) else {
+        return Ok(Vec::new());
+    };
+    let columns: Vec<String> = table
+        .column
+        .iter()
+        .map(|c| format!("\"{}\"", c.name))
+        .collect();
+    let mut statement = connection.prepare(&format!(
+        "SELECT {} FROM \"{}\" ORDER BY \"name\"",
+        columns.join(", "),
+        table.name
+    ))?;
+    let rows = statement.query_map([], |row| {
+        let mut read = weaver_types::TableRow::new();
+        for (index, column) in table.column.iter().enumerate() {
+            let value = match (column.column_type, row.get_ref(index)?) {
+                (ColumnType::Text, rusqlite::types::ValueRef::Text(text)) => {
+                    std::str::from_utf8(text).ok().map(serde_json::Value::from)
+                }
+                (ColumnType::Json, rusqlite::types::ValueRef::Text(text)) => {
+                    serde_json::from_slice(text).ok()
+                }
+                (ColumnType::Integer, rusqlite::types::ValueRef::Integer(number)) => {
+                    Some(number.into())
+                }
+                (ColumnType::Boolean, rusqlite::types::ValueRef::Integer(flag)) => {
+                    Some((flag != 0).into())
+                }
+                _ => None,
+            };
+            read.insert(
+                column.name.to_string(),
+                value.unwrap_or(serde_json::Value::Null),
+            );
+        }
+        Ok(read)
+    })?;
+    rows.collect()
+}
+
 /// **Prove every named append**, per `weaver-state-Spec` section 3
 /// (`state-management-spec-15` VB-APPEND), on the scratch connection the
 /// queries were proved on, after them. The member builds each one's statement
-/// from the file's bindings and nothing else, `INSERT INTO "<table>" ("<c1>",
-/// ...) VALUES (:c1, ...)`, with no conflict clause, and prepares it under an
-/// authorizer that allows `SQLITE_INSERT` of that one table and no other
-/// action. Before it prepares, it refuses an append whose table is one of the
-/// nine or no declared table, whose key is no one `integer` column or is
-/// bound, or whose table carries no required `text` `origin` column bound to
-/// the input `origin`, as the backstop to the parse. Answers the proven
-/// appends in the file's order, or the first that does not prove.
+/// from the file's bindings and nothing else ([`insert_statement`]), and
+/// proves it writes that one table alone ([`prove_insert`]). Before it
+/// prepares, it refuses an append whose table is one of the nine or no
+/// declared table, whose key is no one `integer` column or is bound, or whose
+/// table carries no required `text` `origin` column bound to the input
+/// `origin`, as the backstop to the parse. Answers the proven appends in the
+/// file's order, or the first that does not prove.
 pub(crate) fn prove_appends(
     scratch: &Connection,
     schema: &SchemaFile,
@@ -337,72 +578,313 @@ pub(crate) fn prove_appends(
             name: append.name.clone(),
             fault,
         };
-        let statement = append_statement(schema, append).map_err(refused)?;
-        let table = append.table.clone();
-        let denied: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
-        let hook_denied = Arc::clone(&denied);
-        scratch.authorizer(Some(move |context: AuthContext<'_>| {
-            if matches!(context.action, AuthAction::Insert { table_name } if table_name == table) {
-                Authorization::Allow
-            } else {
-                if let Ok(mut held) = hook_denied.lock() {
-                    held.push(format!("{:?}", context.action));
-                }
-                Authorization::Deny
-            }
-        }));
-        let prepared = scratch.prepare(&statement).map(|_| ());
-        scratch.authorizer(None::<fn(AuthContext<'_>) -> Authorization>);
-        match prepared {
+        let (statement, numbered) = append_statement(schema, append).map_err(refused)?;
+        match prove_insert(scratch, &append.table, &statement) {
             Ok(()) => {}
-            Err(e) if store_failed(&e) => {
+            Err(InsertFault::Store(e)) => {
                 return Err(SchemaRefusal::Store {
                     fault: format!("the store failed under append {}: {e}", append.name),
                 });
             }
-            Err(e) => {
-                let held = denied.lock().map(|held| held.clone()).unwrap_or_default();
-                return Err(refused(if held.is_empty() {
-                    format!("its statement does not prepare: {e}")
-                } else {
-                    format!(
-                        "its statement takes an action the proof denies: {}",
-                        held.join(", ")
-                    )
-                }));
-            }
+            Err(InsertFault::Refused(why)) => return Err(refused(why)),
         }
         proven.push(ProvenAppend {
             name: append.name.clone(),
             table: append.table.clone(),
             columns: append.binding.iter().map(|b| b.column.clone()).collect(),
+            fills: append
+                .binding
+                .iter()
+                .filter_map(|b| Some((b.column.clone(), fill_of(b.input)?)))
+                .collect(),
+            numbered,
             sql: statement,
         });
     }
     Ok(proven)
 }
 
-/// One append's statement, built from its bindings, or why the append is
-/// refused before any statement is prepared.
-fn append_statement(schema: &SchemaFile, append: &NamedAppend) -> Result<String, String> {
+/// What the harness fills for one of an append's inputs, and nothing where the
+/// caller hands the value over.
+fn fill_of(input: AppendInput) -> Option<FillInput> {
+    match input {
+        AppendInput::Received | AppendInput::Noun => None,
+        AppendInput::Turn => Some(FillInput::Turn),
+        AppendInput::Time => Some(FillInput::Time),
+        AppendInput::Origin => Some(FillInput::Origin),
+    }
+}
+
+/// Why a member-built insert did not prove: the store failed under it, or the
+/// statement is refused, which the caller names by its append or its rule.
+pub(crate) enum InsertFault {
+    Store(rusqlite::Error),
+    Refused(String),
+}
+
+/// **Prove one insert the member built**, an append's or a rule's: prepared on
+/// the scratch connection under an authorizer that allows `SQLITE_INSERT` of
+/// `table` and no other action, removed after.
+fn prove_insert(scratch: &Connection, table: &str, statement: &str) -> Result<(), InsertFault> {
+    let table = table.to_string();
+    prove_statement(
+        scratch,
+        statement,
+        move |action| matches!(action, AuthAction::Insert { table_name } if *table_name == table),
+    )
+}
+
+/// **Prove one statement the member built**: prepared on the scratch
+/// connection under an authorizer that allows the actions `admits` names and
+/// no other, removed after.
+fn prove_statement(
+    scratch: &Connection,
+    statement: &str,
+    admits: impl Fn(&AuthAction<'_>) -> bool + Send + 'static,
+) -> Result<(), InsertFault> {
+    let denied: Arc<Mutex<Vec<String>>> = Arc::new(Mutex::new(Vec::new()));
+    let hook_denied = Arc::clone(&denied);
+    scratch.authorizer(Some(move |context: AuthContext<'_>| {
+        if admits(&context.action) {
+            Authorization::Allow
+        } else {
+            if let Ok(mut held) = hook_denied.lock() {
+                held.push(format!("{:?}", context.action));
+            }
+            Authorization::Deny
+        }
+    }));
+    let prepared = scratch.prepare(statement).map(|_| ());
+    scratch.authorizer(None::<fn(AuthContext<'_>) -> Authorization>);
+    prepared.map_err(|e| {
+        if store_failed(&e) {
+            return InsertFault::Store(e);
+        }
+        let held = denied.lock().map(|held| held.clone()).unwrap_or_default();
+        InsertFault::Refused(if held.is_empty() {
+            format!("its statement does not prepare: {e}")
+        } else {
+            format!(
+                "its statement takes an action the proof denies: {}",
+                held.join(", ")
+            )
+        })
+    })
+}
+
+/// **Prove every prepared write**, per `weaver-state-Spec` section 3, after
+/// the named appends and on the same scratch connection. The member builds
+/// each one's statement from the file's `does`, `table` and `takes` and
+/// nothing else, and prepares it under an authorizer that allows that action
+/// on that one table: an add its `INSERT`, a change its `UPDATE` of the
+/// columns it sets, a remove its `DELETE`, the two reading the key's columns
+/// and no other. A change and a remove name the whole key, so each reaches one
+/// row at most, and none carries a conflict clause. Before it prepares, it
+/// refuses a write whose table is a fixed one, is not declared, carries a
+/// search index, takes no such write by its `access`, or does not fit it, as
+/// the backstop to the parse.
+pub(crate) fn prove_writes(
+    scratch: &Connection,
+    schema: &SchemaFile,
+) -> Result<Vec<ProvenWrite>, SchemaRefusal> {
+    let mut proven = Vec::with_capacity(schema.write.len());
+    for write in &schema.write {
+        let refused = |fault: String| SchemaRefusal::Write {
+            name: write.name.clone(),
+            fault,
+        };
+        let built = write_statement(schema, write).map_err(refused)?;
+        let allowed = built.clone();
+        let admits = move |action: &AuthAction<'_>| allowed.admits(action);
+        match prove_statement(scratch, &built.sql, admits) {
+            Ok(()) => {}
+            Err(InsertFault::Store(e)) => {
+                return Err(SchemaRefusal::Store {
+                    fault: format!("the store failed under write {}: {e}", write.name),
+                });
+            }
+            Err(InsertFault::Refused(why)) => return Err(refused(why)),
+        }
+        proven.push(ProvenWrite {
+            name: write.name.clone(),
+            does: write.does,
+            table: built.table,
+            fills: WRITE_FILLED_COLUMNS
+                .into_iter()
+                .zip([FillInput::Turn, FillInput::Time, FillInput::Origin])
+                .filter(|(column, _)| built.binds.iter().any(|bound| bound == column))
+                .map(|(column, input)| (column.to_string(), input))
+                .collect(),
+            columns: built.binds,
+            numbered: built.numbered,
+            sql: built.sql,
+        });
+    }
+    Ok(proven)
+}
+
+/// One prepared write's statement and what its proof allows.
+#[derive(Clone)]
+struct WriteStatement {
+    does: WriteAction,
+    table: String,
+    /// The table's key's columns.
+    key: Vec<String>,
+    /// The columns a change sets.
+    sets: Vec<String>,
+    /// Every column the statement binds, each by its own name, but the key an
+    /// add leaves to the store.
+    binds: Vec<String>,
+    /// The key's column where it is one number the store assigns.
+    numbered: Option<String>,
+    sql: String,
+}
+
+impl WriteStatement {
+    /// The one action the statement is for, on its one table: a change sets
+    /// the columns it names, and a change and a remove read the key's.
+    fn admits(&self, action: &AuthAction<'_>) -> bool {
+        match action {
+            AuthAction::Insert { table_name } => {
+                self.does == WriteAction::Add && *table_name == self.table
+            }
+            AuthAction::Update {
+                table_name,
+                column_name,
+            } => *table_name == self.table && self.sets.iter().any(|c| c == column_name),
+            AuthAction::Delete { table_name } => {
+                self.does == WriteAction::Remove && *table_name == self.table
+            }
+            AuthAction::Read {
+                table_name,
+                column_name,
+            } => {
+                self.does != WriteAction::Add
+                    && *table_name == self.table
+                    && self.key.iter().any(|c| c == column_name)
+            }
+            _ => false,
+        }
+    }
+}
+
+/// One write's statement, or why the write is refused before any statement is
+/// prepared.
+fn write_statement(schema: &SchemaFile, write: &NamedWrite) -> Result<WriteStatement, String> {
+    if weaver_types::fixed_table(&write.table).is_some() {
+        return Err(format!("its table {} is a fixed one", write.table));
+    }
+    let Some(table) = schema.table.iter().find(|t| t.name == write.table) else {
+        return Err(format!("its table {} is not declared", write.table));
+    };
+    if table.search.is_some() {
+        return Err(format!("{} carries a search index", table.name));
+    }
+    if !write.admitted(schema.access(&table.name)) {
+        return Err(format!("{}'s access takes no such write", table.name));
+    }
+    match write.fault(table) {
+        None => {}
+        Some(WriteFault::Table) => {
+            return Err(format!(
+                "{} lacks one of the columns the coordinator fills",
+                table.name
+            ));
+        }
+        Some(WriteFault::Takes) => {
+            return Err("it does not take what its action needs".into());
+        }
+    }
+    let mut named = BTreeSet::new();
+    for column in &write.takes {
+        if !named.insert(column) {
+            return Err(format!("it takes {column} twice"));
+        }
+        if WRITE_FILLED_COLUMNS.contains(&column.as_str())
+            || !table.column.iter().any(|c| &c.name == column)
+        {
+            return Err(format!("it takes {column}, no column a write takes"));
+        }
+    }
+    let key = table.key.columns().to_vec();
+    let filled = WRITE_FILLED_COLUMNS.iter().map(|c| (*c).to_string());
+    let name = &table.name;
+    let row: Vec<String> = key.iter().map(|c| format!("\"{c}\" = :{c}")).collect();
+    let row = row.join(" AND ");
+    let numbered = integer_key(table).map(str::to_string);
+    let (sets, binds, sql) = match write.does {
+        WriteAction::Add => {
+            let binds: Vec<String> = write.takes.iter().cloned().chain(filled).collect();
+            let columns: Vec<&str> = numbered.iter().chain(&binds).map(String::as_str).collect();
+            let sql = insert_statement(name, &columns);
+            (Vec::new(), binds, sql)
+        }
+        WriteAction::Change => {
+            let taken = write.takes.iter().filter(|c| !key.contains(c)).cloned();
+            let sets: Vec<String> = taken.chain(filled).collect();
+            let set: Vec<String> = sets.iter().map(|c| format!("\"{c}\" = :{c}")).collect();
+            let sql = format!("UPDATE \"{name}\" SET {} WHERE {row}", set.join(", "));
+            let binds = key.iter().chain(&sets).cloned().collect();
+            (sets, binds, sql)
+        }
+        WriteAction::Remove => {
+            let sql = format!("DELETE FROM \"{name}\" WHERE {row}");
+            (Vec::new(), key.clone(), sql)
+        }
+    };
+    Ok(WriteStatement {
+        does: write.does,
+        table: name.clone(),
+        key,
+        sets,
+        binds,
+        numbered,
+        sql,
+    })
+}
+
+/// **The one insert the member builds**, `INSERT INTO "<table>" ("<c1>", ...)
+/// VALUES (:c1, ...)`, with no conflict clause: each column's parameter is its
+/// name, in the order given.
+fn insert_statement(table: &str, columns: &[&str]) -> String {
+    let names: Vec<String> = columns.iter().map(|c| format!("\"{c}\"")).collect();
+    let parameters: Vec<String> = columns.iter().map(|c| format!(":{c}")).collect();
+    format!(
+        "INSERT INTO \"{table}\" ({}) VALUES ({})",
+        names.join(", "),
+        parameters.join(", ")
+    )
+}
+
+/// A table's key where it is one `integer` column, which the store assigns.
+fn integer_key(table: &DeclaredTable) -> Option<&str> {
+    match &table.key {
+        TableKey::One(key) => table
+            .column
+            .iter()
+            .any(|c| &c.name == key && c.column_type == ColumnType::Integer)
+            .then_some(key.as_str()),
+        TableKey::Two(_) => None,
+    }
+}
+
+/// One append's statement, built from its bindings, and the key's column whose
+/// number the store assigns, or why the append is refused before any statement
+/// is prepared.
+fn append_statement(schema: &SchemaFile, append: &NamedAppend) -> Result<(String, String), String> {
     if weaver_types::fixed_table(&append.table).is_some() {
         return Err(format!("its table {} is one of the nine", append.table));
     }
     let Some(table) = schema.table.iter().find(|t| t.name == append.table) else {
         return Err(format!("its table {} is not declared", append.table));
     };
-    let key = match &table.key {
-        TableKey::One(key)
-            if table
-                .column
-                .iter()
-                .any(|c| &c.name == key && c.column_type == ColumnType::Integer) =>
-        {
-            key
-        }
-        _ => return Err(format!("{}'s key is not one integer column", table.name)),
+    if !schema.access(&table.name).adds() {
+        return Err(format!("{}'s access takes no row", table.name));
+    }
+    let Some(key) = integer_key(table) else {
+        return Err(format!("{}'s key is not one integer column", table.name));
     };
-    if append.binding.iter().any(|b| &b.column == key) {
+    if append.binding.iter().any(|b| b.column == key) {
         return Err(format!("it binds {key}, the key the store assigns"));
     }
     let origin_column = table
@@ -423,113 +905,12 @@ fn append_statement(schema: &SchemaFile, append: &NamedAppend) -> Result<String,
     if let Some(twice) = append.binding.iter().find(|b| !bound.insert(&b.column)) {
         return Err(format!("it binds {} twice", twice.column));
     }
-    let columns: Vec<String> = append
-        .binding
-        .iter()
-        .map(|b| format!("\"{}\"", b.column))
-        .collect();
-    let parameters: Vec<String> = append
-        .binding
-        .iter()
-        .map(|b| format!(":{}", b.column))
-        .collect();
-    Ok(format!(
-        "INSERT INTO \"{}\" ({}) VALUES ({})",
-        table.name,
-        columns.join(", "),
-        parameters.join(", ")
-    ))
+    let bound = append.binding.iter().map(|b| b.column.as_str());
+    let columns: Vec<&str> = std::iter::once(key).chain(bound).collect();
+    Ok((insert_statement(&table.name, &columns), key.to_string()))
 }
 
-/// **Land one append's row, inside the caller's transaction**, per
-/// `weaver-state-Spec` section 4: each bound column's parameter from the
-/// record's `values` by the column's name, a string as text and an absent or
-/// `null` value as `NULL`. A `values` that is no object, holds a member no
-/// binding fills or a value that is no string is the record's shape fault,
-/// and a row the table refuses fails the statement. Answers the origin the
-/// row holds, for the mark.
-pub(crate) fn land_append(
-    transaction: &rusqlite::Transaction<'_>,
-    append: &ProvenAppend,
-    values: &str,
-) -> Result<Option<String>, RowsFault> {
-    let text = values;
-    let values: BTreeMap<String, serde_json::Value> = serde_json::from_str(text)
-        .map_err(|e| RowsFault::Shape(format!("its values are not one object: {e}")))?;
-    if members_written(text) != values.len() {
-        return Err(RowsFault::Shape("its values name one member twice".into()));
-    }
-    if let Some(extra) = values.keys().find(|key| !append.columns.contains(key)) {
-        return Err(RowsFault::Shape(format!(
-            "its values name {extra}, which {} binds no input to",
-            append.name
-        )));
-    }
-    let mut bound = Vec::with_capacity(append.columns.len());
-    for column in &append.columns {
-        bound.push(match values.get(column) {
-            None | Some(serde_json::Value::Null) => rusqlite::types::Value::Null,
-            Some(serde_json::Value::String(text)) => rusqlite::types::Value::Text(text.clone()),
-            Some(_) => {
-                return Err(RowsFault::Shape(format!(
-                    "its value for {column} is not a string"
-                )));
-            }
-        });
-    }
-    let mut statement = transaction
-        .prepare_cached(&append.sql)
-        .map_err(RowsFault::Engine)?;
-    // Each value is bound by its column's name, so no order is assumed
-    // between the statement and the bindings.
-    for (column, value) in append.columns.iter().zip(bound) {
-        let index = statement
-            .parameter_index(&format!(":{column}"))
-            .map_err(RowsFault::Engine)?
-            .ok_or_else(|| RowsFault::Shape(format!("{} binds no {column}", append.name)))?;
-        statement
-            .raw_bind_parameter(index, value)
-            .map_err(RowsFault::Engine)?;
-    }
-    statement.raw_execute().map_err(RowsFault::Engine)?;
-    Ok(values
-        .get("origin")
-        .and_then(|origin| origin.as_str())
-        .map(str::to_string))
-}
-
-/// **The count of an object's top-level members as written**, on text that
-/// already parsed as one object: serde's map keeps the last of a member named
-/// twice, so a count above the map's length is a member named twice. Commas
-/// outside every string and at the object's own depth separate its members.
-fn members_written(object: &str) -> usize {
-    let (mut depth, mut in_string, mut escaped) = (0usize, false, false);
-    let (mut commas, mut any) = (0usize, false);
-    for c in object.chars() {
-        if in_string {
-            match (escaped, c) {
-                (true, _) => escaped = false,
-                (false, '\\') => escaped = true,
-                (false, '"') => in_string = false,
-                _ => {}
-            }
-            continue;
-        }
-        match c {
-            '"' => {
-                in_string = true;
-                any |= depth == 1;
-            }
-            '{' | '[' => depth += 1,
-            '}' | ']' => depth = depth.saturating_sub(1),
-            ',' if depth == 1 => commas += 1,
-            _ => {}
-        }
-    }
-    if any { commas + 1 } else { 0 }
-}
-
-/// **Each table taking appends' least trusted origin**, read from the rows it
+/// **Each table taking appends or rules' least trusted origin**, read from the rows it
 /// holds (`weaver-state-Spec` section 4): its place in the order of trust, or
 /// none where the table holds no row. Read at open and after a restore stands
 /// its rows.
@@ -707,6 +1088,8 @@ fn judge_statement(
         json_columns,
         reads_appended: Vec::new(),
         reads_part: false,
+        most_rows: None,
+        frame: None,
     })
 }
 
@@ -878,6 +1261,7 @@ fn bound(
 }
 
 pub(crate) mod search;
+pub(crate) mod writes;
 
 #[cfg(test)]
 mod tests;
@@ -951,9 +1335,18 @@ fn run_query_steps(
         .map(|name| quoted(name))
         .collect();
     let mut out = format!("{{\"columns\":[{}],\"rows\":[", columns.join(","));
+    // **A row's `frame` closes its answer**, counted inside the bound with the
+    // rows, so the longer end, `more` false, is held for from the first.
+    let frame = query
+        .frame
+        .as_deref()
+        .map(|frame| format!(",\"frame\":{}", quoted(frame)))
+        .unwrap_or_default();
+    let end = |more: bool| format!("],\"more\":{more}{frame}}}");
+    let held_for = end(false).len();
     // **The column names count inside the bound**: where the answer with no
     // row would pass it, the statement is stepped not at all.
-    if out.len() + TAIL_DONE.len() > QUERY_ANSWER_BOUND {
+    if out.len() + held_for > QUERY_ANSWER_BOUND {
         return Ok(QueryAnswer::Refused("bound"));
     }
     for (name, binding) in &bindings {
@@ -969,12 +1362,20 @@ fn run_query_steps(
     let mut rows = statement.raw_query();
     let mut first = true;
     let mut more = false;
+    let mut held: u64 = 0;
     loop {
         let row = match rows.next() {
             Ok(Some(row)) => row,
             Ok(None) => break,
             Err(e) => return Err(e),
         };
+        // **A query held as a row states the most rows it answers**
+        // (`weaver-state-Spec` section 4): one more stands, so `more` is true.
+        if query.most_rows.is_some_and(|most| held >= most) {
+            more = true;
+            break;
+        }
+        held += 1;
         let mut spelled = String::from("[");
         for index in 0..width {
             if index > 0 {
@@ -988,7 +1389,7 @@ fn run_query_steps(
         }
         spelled.push(']');
         let added = usize::from(!first) + spelled.len();
-        if out.len() + added + TAIL_DONE.len() > QUERY_ANSWER_BOUND {
+        if out.len() + added + held_for > QUERY_ANSWER_BOUND {
             more = true;
             break;
         }
@@ -999,14 +1400,9 @@ fn run_query_steps(
         first = false;
     }
     drop(rows);
-    out.push_str(if more { TAIL_MORE } else { TAIL_DONE });
+    out.push_str(&end(more));
     Ok(QueryAnswer::Answered(out))
 }
-
-/// The end of a `query` answer stepped to its statement's end.
-const TAIL_DONE: &str = "],\"more\":false}";
-/// The end of a `query` answer stopped before a row that would pass the bound.
-const TAIL_MORE: &str = "],\"more\":true}";
 
 /// A parameter's value as it binds: a `boolean` binds as 1 or 0, as a
 /// `boolean` column holds it.

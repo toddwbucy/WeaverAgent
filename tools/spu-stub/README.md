@@ -10,7 +10,10 @@ This tool builds outside the agent workspace, with its own `Cargo.lock`, as
 `tools/ste-driver` does. The deploy scripts never build or install it. A test
 names it for one agent with `create-agent.sh --spu <absolute path>`, which
 writes it as that agent's `spu-binary`. A load does not run `check-model`, so
-the declaration's model binding is never opened.
+the declaration's model binding is never opened. A load does ask for the card's
+driver and for as many cards as the declaration names. On a machine with none,
+root writes the agent's `driver-folder` with the path of a folder that holds a
+file `version` and a folder `gpus/0`, as `tools/trace-catcher` does.
 
 ## The size rules
 
@@ -34,38 +37,47 @@ the declaration's model binding is never opened.
   case that the turn's rendering is so large that the frame would still pass
   8 MiB, the pad and then the emission shrink by the overshoot until the
   `Generated` frame fits.
-- **The content.** The answer's `content` is empty, so the emission is carried
-  once in the frame and `message.assistant` holds no block. No `token` stream is
-  sent: the harness skips tokens and waits for `Generated`.
+- **The call.** Where the text carries `call:<tool> <arguments>`, the answer's
+  `content` holds one tool call: that name, and the rest of the text as its
+  arguments, unread. The round that brings the tool's result back holds no user
+  message, so it is answered without a call and the turn ends.
+- **The content.** Without a `call:` the answer's `content` is empty, so the
+  emission is carried once in the frame and `message.assistant` holds no block.
+  No `token` stream is sent: the harness skips tokens and waits for `Generated`.
 
 ## The answer's limit on a serving run
 
 A serving turn's answer carries the whole emission to the gate in one envelope
 of at most 64 KiB (`MAX_ENVELOPE_BYTES`), its text JSON-escaped inside it. An
-emission past about 48 KB makes that send fail, and the run ends as for an
-organ's death. So a serving row keeps `size:` small and grows its lines with
-`request:<bytes>`, which never reaches the gate. That limit is the harness's,
-not the stub's, and it is filed as its own question.
+emission past about 48 KB does not fit. The turn then closes `stopped` with the
+reason, the record holds the answer whole, and the run goes on. So a serving row
+that wants its answer back keeps `size:` small and grows its lines with
+`request:<bytes>`, which never reaches the gate. That limit is the worker's and
+not the stub's.
 
 ## The seams
 
 The stub follows `crates/weaver-spu/src/main.rs` and `channel.rs`:
 
-- **Descriptor 3, the lifecycle channel** (`weaver-harness-spu-contract`
+- **Descriptor 3, the lifecycle channel** (`weaver-coordinator-spu-contract`
   sections 2 and 3). `Admit` answers `Admitted` and `Release` answers `Released`,
   each closing the exchange it answers. Every other directive answers
   `OutOfOrder`. The admit's `tunable-values` set the capacity
   (`context-capacity`, default 32,768) and the generation ceiling
   (`max-tokens-per-turn`, default 4,096). The stub never refuses an admit.
-- **Descriptor 4, the decode socket** (`weaver-harness-spu-decode-contract`
+- **Descriptor 4, the decode socket** (`weaver-coordinator-spu-decode-contract`
   sections 1 to 3, and the segment series of `weaver-types-Spec` section 4.4).
   From the admit until the harness closes this end, the stub serves it alone.
   `Open` answers `Opened`, with one prefix token per identity message and the
   evidence the harness's open check reads. `AppendAndGenerate` answers one
-  `Generated` (`finish` is `completed`). `Flush`, `Elide` and `MeasureDelta`
+  `Generated` (`finish` is `completed`), whose measurement names one output token
+  that carries every byte of the emission. `Flush`, `Elide` and `MeasureDelta`
   answer against a resident count that grows by the delta's messages, one
   output token and the terminator. `Cancel` answers `AtRest`. `ReFeed` refuses
   `RefeedPermissionAbsent`, and any scale refuses `ScaleWithoutAdapter`.
+- **The worker's death.** The stub arms its parent-death signal as it enters and
+  then asks whether the worker's end is closed, as the real SPU does
+  (`weaver-coordinator-Spec` section 2.2).
 - **The exit.** The harness drops the decode end, sends `Release`, reads
   `Released` and drops the lifecycle end. The stub exits 0 when the lifecycle
   end closes. The argument vector may carry `--headroom-bytes <count>`, which

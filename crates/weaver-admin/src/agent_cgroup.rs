@@ -116,6 +116,29 @@ impl Made {
     }
 }
 
+/// **The run a cgroup is made for**, as its record names it, and whether the
+/// run writes no clean-unload marker ([`Record::unmarked`]).
+#[derive(Debug, Clone, Copy)]
+pub struct ForRun<'a> {
+    pub run: &'a str,
+    pub unmarked: bool,
+}
+
+impl<'a> From<&'a str> for ForRun<'a> {
+    fn from(run: &'a str) -> ForRun<'a> {
+        ForRun {
+            run,
+            unmarked: false,
+        }
+    }
+}
+
+impl<'a> From<&'a String> for ForRun<'a> {
+    fn from(run: &'a String) -> ForRun<'a> {
+        ForRun::from(run.as_str())
+    }
+}
+
 /// Why the start step stood nothing.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum StartRefused {
@@ -139,10 +162,10 @@ pub enum StartRefused {
 /// layout made `0755` by `fchmod` with the three files set to `owner`, and
 /// the record written for `run`. Each failure after the `mkdir` removes what
 /// it made, by `made_judgment`.
-pub fn make(
+pub fn make<'r>(
     run_directory: BorrowedFd<'_>,
     agent: &str,
-    run: &str,
+    run: impl Into<ForRun<'r>>,
     owner: impl Into<containment::Owners>,
 ) -> Result<Made, StartRefused> {
     make_in_scope(
@@ -163,19 +186,20 @@ const ROOT: u32 = 0;
 /// and root. The instruments pass a step at a site beneath their own
 /// delegated cgroup with a fake PID1, and their own uid (6.1, the
 /// instruments: the scope step, the confirm, the standing scope).
-pub fn make_in_scope(
+pub fn make_in_scope<'r>(
     step: scope::Step<impl FnOnce(&scope::Call) -> Result<String, String>>,
     run_directory: BorrowedFd<'_>,
     agent: &str,
-    run: &str,
+    run: impl Into<ForRun<'r>>,
     owner: impl Into<containment::Owners>,
     floor_owner: u32,
 ) -> Result<Made, StartRefused> {
+    let pid = step.pid;
     let held = scope::enter(step).map_err(|refused| match refused {
         ScopeRefused::Leftovers(pids) => StartRefused::Leftovers(pids),
         ScopeRefused::Unverified(why) => StartRefused::Unverified(why),
     })?;
-    make_beneath(Ok(held), run_directory, agent, run, owner, floor_owner)
+    make_beneath_for(pid, Ok(held), run_directory, agent, run, owner, floor_owner)
 }
 
 /// **The root instruments' making**: the agent's cgroup beneath the cgroup
@@ -183,10 +207,10 @@ pub fn make_in_scope(
 /// it in, judged by the floor as the agent's scope is, so those instruments
 /// never ask the system's PID1 for a scope.
 #[cfg(test)]
-pub(crate) fn make_beneath_own_cgroup(
+pub(crate) fn make_beneath_own_cgroup<'r>(
     run_directory: BorrowedFd<'_>,
     agent: &str,
-    run: &str,
+    run: impl Into<ForRun<'r>>,
     owner: impl Into<containment::Owners>,
 ) -> Result<Made, StartRefused> {
     let own = containment::own_cgroup().and_then(|path| Cgroup::open(&path));
@@ -198,15 +222,39 @@ pub(crate) fn make_beneath_own_cgroup(
 /// `floor_owner` is the owner the floor requires of the scope's directory
 /// and its delegated files: root in production, the suite's own uid under a
 /// user scope, which is the level the instruments reach.
-pub fn make_beneath(
+#[cfg(test)]
+pub fn make_beneath<'r>(
     scope: std::io::Result<Cgroup>,
     run_directory: BorrowedFd<'_>,
     agent: &str,
-    run: &str,
+    run: impl Into<ForRun<'r>>,
+    owner: impl Into<containment::Owners>,
+    floor_owner: u32,
+) -> Result<Made, StartRefused> {
+    make_beneath_for(
+        std::process::id(),
+        scope,
+        run_directory,
+        agent,
+        run,
+        owner,
+        floor_owner,
+    )
+}
+
+/// [`make_beneath`] for the start step `pid`, which steps aside in the scope
+/// where shell-con is elected.
+fn make_beneath_for<'r>(
+    pid: u32,
+    scope: std::io::Result<Cgroup>,
+    run_directory: BorrowedFd<'_>,
+    agent: &str,
+    run: impl Into<ForRun<'r>>,
     owner: impl Into<containment::Owners>,
     floor_owner: u32,
 ) -> Result<Made, StartRefused> {
     let owner: containment::Owners = owner.into();
+    let made_for: ForRun<'_> = run.into();
     let name = cgroup_name(agent);
     let _ = nix::unistd::unlinkat(
         run_directory,
@@ -374,6 +422,14 @@ pub fn make_beneath(
     let scope = scope.map_err(|error| {
         StartRefused::Unverified(format!("the scope's cgroup does not open: {error}"))
     })?;
+    // **A scope that offers no memory refuses before anything is made**,
+    // where shell-con is elected: its programs would run with no limit.
+    if owner.shell_con.is_some() && !containment::offers_memory(&scope) {
+        return Err(StartRefused::Unverified(format!(
+            "the scope's cgroup {scope_path} offers no memory controller, which the limit on \
+             shell-con's memory needs"
+        )));
+    }
     let made = scope.make_child(&name);
     let check = |step: MadeStep, what: &str| -> Result<(), StartRefused> {
         match containment::made_judgment(step) {
@@ -417,11 +473,23 @@ pub fn make_beneath(
             MadeStep::LayoutMade(_) => "its layout is not made",
             MadeStep::ModesSet(_) => "a mode does not set",
             MadeStep::OwnersSet(_) => "a delegated file's owner or mode does not set",
-            MadeStep::CgroupMade(_) | MadeStep::KillFilePresent(_) | MadeStep::RecordWritten(_) => {
-                "a step failed"
-            }
+            MadeStep::CgroupMade(_)
+            | MadeStep::KillFilePresent(_)
+            | MadeStep::MemoryLimited(_)
+            | MadeStep::RecordWritten(_) => "a step failed",
         };
         check(step, what)?;
+    }
+    // **The limit on memory, where shell-con is elected** (6.1): the start
+    // step leaves the scope's own cgroup first. With none, nothing moves and
+    // no controller is enabled.
+    if let Some(shell_con) = owner.shell_con {
+        let limited = containment::step_aside(&scope, pid)
+            .map_err(|error| format!("the start step does not step aside: {error}"))
+            .and_then(|()| containment::limit_memory(&scope, agent_cgroup, shell_con.memory_bytes));
+        if let Err(why) = limited {
+            check(MadeStep::MemoryLimited(false), &why)?;
+        }
     }
     let identity = agent_cgroup.identity();
     let opened = |path: &str| {
@@ -444,7 +512,8 @@ pub fn make_beneath(
             path: agent_cgroup.relative().to_string(),
             dev,
             ino,
-            run: run.to_string(),
+            run: made_for.run.to_string(),
+            unmarked: made_for.unmarked,
         },
         Err(_) => {
             check(MadeStep::RecordWritten(false), "its identity does not read")?;
@@ -473,22 +542,22 @@ pub enum Concluding<'a> {
     Recorded,
 }
 
-/// **The runner's grace** (6.1, the runner's signal, on the operator's
-/// approval of 2026-12-21): the runner's own containment bound
-/// (`weaver-runner-Spec`), so a runner ending a request is not cut short.
-pub const RUNNER_GRACE: Duration = Duration::from_secs(15);
+/// **shell-con's grace** (6.1, shell-con's signal, on the operator's
+/// approval of 2026-12-21): shell-con's own containment bound
+/// (`weaver-shell-con-Spec`), so a shell-con ending a request is not cut short.
+pub const SHELL_CON_GRACE: Duration = Duration::from_secs(15);
 
-/// **What the runner's signal met** (6.1, the runner's signal).
+/// **What shell-con's signal met** (6.1, shell-con's signal).
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub enum RunnerSignal {
-    /// No signal: a run end that takes the kill alone, or no runner's
+pub enum ShellConSignal {
+    /// No signal: a run end that takes the kill alone, or no shell-con's
     /// cgroup standing beneath the agent's.
     #[default]
     NotSent,
-    /// `SIGTERM` went to `signalled`, and `runner/` read `populated 0`
+    /// `SIGTERM` went to `signalled`, and `shell-con/` read `populated 0`
     /// within the grace.
     Ended { signalled: Vec<i32> },
-    /// The grace ran out with `standing` still in `runner/`, said in
+    /// The grace ran out with `standing` still in `shell-con/`, said in
     /// `admin.log`; the kill that follows contains them.
     Outlived { standing: Vec<i32> },
 }
@@ -506,11 +575,11 @@ pub enum Ended {
     NotOwned,
     /// Killed, emptied and removed. `standing` names what the kill found
     /// still running, `record_removed` whether the record went too, and
-    /// `runner` what the runner's signal before the kill met.
+    /// `shell_con` what shell-con's signal before the kill met.
     Removed {
         standing: Vec<i32>,
         record_removed: bool,
-        runner: RunnerSignal,
+        shell_con: ShellConSignal,
     },
 }
 
@@ -525,15 +594,15 @@ pub enum EndRefused {
 
 /// **The run end** (6.1, admin's run end), the run lock free and the
 /// invocation lock held: the record read and judged by `record_judgment`,
-/// ownership by `owns`, then, where `runner_grace` is given, the runner's
-/// signal and its grace ([`signal_runner`]), then the kill, the wait or the
+/// ownership by `owns`, then, where `shell_con_grace` is given, shell-con's
+/// signal and its grace ([`signal_shell_con`]), then the kill, the wait or the
 /// pinned fallback, the removal deepest first and the record's removal,
 /// stepped by `run_end_next` within `bound`.
 pub fn run_end(
     run_directory: BorrowedFd<'_>,
     agent: &str,
     concluding: Concluding<'_>,
-    runner_grace: Option<Duration>,
+    shell_con_grace: Option<Duration>,
     bound: Duration,
 ) -> Result<Ended, EndRefused> {
     let record = match containment::read_record(run_directory, agent) {
@@ -583,9 +652,11 @@ pub fn run_end(
     let Some(parent) = Cgroup::open_if_present(&parent).map_err(|_| unverified())? else {
         return Ok(stale());
     };
-    // **The runner's signal comes before the kill, whatever it meets** (6.1,
-    // the runner's signal): only for a run this conclusion owns.
-    let runner = runner_grace.map_or(RunnerSignal::NotSent, |grace| signal_runner(&cgroup, grace));
+    // **shell-con's signal comes before the kill, whatever it meets** (6.1,
+    // shell-con's signal): only for a run this conclusion owns.
+    let shell_con = shell_con_grace.map_or(ShellConSignal::NotSent, |grace| {
+        signal_shell_con(&cgroup, grace)
+    });
     let standing = pids(&cgroup);
     let mut next = containment::run_end_next(RunEndStep::Kill {
         written: cgroup.kill().is_ok(),
@@ -598,9 +669,20 @@ pub fn run_end(
             RunEndAction::Fallback => containment::run_end_next(RunEndStep::Fallback {
                 emptied: cgroup.fallback_until_empty(bound),
             }),
-            RunEndAction::Remove => containment::run_end_next(RunEndStep::Remove {
-                removed: containment::remove_layout(&parent, &name).is_ok(),
-            }),
+            RunEndAction::Remove => {
+                let removed = containment::remove_layout(&parent, &name).is_ok();
+                // The start step's leaf beside it, where one stands. One a
+                // process still stands in, a rollback's own start step, goes
+                // with the scope, and refuses nothing here.
+                if removed {
+                    let _ = nix::unistd::unlinkat(
+                        parent.fd(),
+                        containment::START_LEAF,
+                        nix::unistd::UnlinkatFlags::RemoveDir,
+                    );
+                }
+                containment::run_end_next(RunEndStep::Remove { removed })
+            }
             RunEndAction::RemoveRecord => containment::run_end_next(RunEndStep::RemoveRecord {
                 removed: containment::remove_record(run_directory).is_ok(),
             }),
@@ -608,14 +690,14 @@ pub fn run_end(
                 return Ok(Ended::Removed {
                     standing,
                     record_removed: true,
-                    runner,
+                    shell_con,
                 });
             }
             RunEndAction::LogAndConclude => {
                 return Ok(Ended::Removed {
                     standing,
                     record_removed: false,
-                    runner,
+                    shell_con,
                 });
             }
             RunEndAction::RefuseWorkerWouldNotExit => {
@@ -631,30 +713,30 @@ pub fn run_end(
     }
 }
 
-/// **The runner's signal** (6.1, on the operator's approval of
-/// 2026-12-21): `SIGTERM` to what `runner/serve/` lists, each pid pinned and
+/// **shell-con's signal** (6.1, on the operator's approval of
+/// 2026-12-21): `SIGTERM` to what `shell-con/serve/` lists, each pid pinned and
 /// confirmed still listed ([`Cgroup::signal_listed`]), then up to `grace`
-/// on `runner/cgroup.events` for `populated 0`. No runner's cgroup standing
+/// on `shell-con/cgroup.events` for `populated 0`. No shell-con's cgroup standing
 /// beneath the agent's sends nothing; one that does not open is left to the
 /// kill, which contains it. **A `serve/` that lists no pid waits no grace**:
 /// nothing was signalled that could end within it, so the kill follows at
 /// once.
-pub(crate) fn signal_runner(agent: &Cgroup, grace: Duration) -> RunnerSignal {
-    let Ok(runner) = agent.child(containment::RUNNER) else {
-        return RunnerSignal::NotSent;
+pub(crate) fn signal_shell_con(agent: &Cgroup, grace: Duration) -> ShellConSignal {
+    let Ok(shell_con) = agent.child(containment::SHELL_CON) else {
+        return ShellConSignal::NotSent;
     };
-    let Ok(serve) = runner.child(containment::RUNNER_SERVE) else {
-        return RunnerSignal::NotSent;
+    let Ok(serve) = shell_con.child(containment::SHELL_CON_SERVE) else {
+        return ShellConSignal::NotSent;
     };
     let signalled = serve.signal_listed(nix::libc::SIGTERM);
     if signalled.is_empty() {
-        return RunnerSignal::NotSent;
+        return ShellConSignal::NotSent;
     }
-    if runner.wait_emptied(grace) {
-        RunnerSignal::Ended { signalled }
+    if shell_con.wait_emptied(grace) {
+        ShellConSignal::Ended { signalled }
     } else {
-        RunnerSignal::Outlived {
-            standing: pids(&runner),
+        ShellConSignal::Outlived {
+            standing: pids(&shell_con),
         }
     }
 }

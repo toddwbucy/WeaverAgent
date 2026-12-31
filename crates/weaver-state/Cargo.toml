@@ -4,9 +4,8 @@ version = "0.1.0"
 edition = "2024"
 
 # The custodian, per weaver-state-Spec section 1: one binary, weaver-types
-# as the floor link weaver-state-PRD section 1 declares and the operator's ruling of
-# 2026-09-14 keeps, no unit here consuming it yet and what it will be drawn
-# for that charter's cell, weaver-traits as the second floor link, drawn for
+# as the floor link weaver-state-PRD section 1 declares, drawn for the laid
+# schema's parse and its types, weaver-traits as the second floor link, drawn for
 # the message model the typed landing decodes, and the externals the Spec
 # names, the embedded engine's driver behind its feature (the service
 # engine, postgres, retired on the operator's ruling of 2026-10-02 on #1). No async runtime of the crate's own,
@@ -42,3 +41,6 @@ sha2 = "0.10"
 # round trips and live comparisons use the tee; production imports none.
 [dev-dependencies]
 weaver-trace = { path = "../weaver-trace" }
+# The templates' lists and queries are read by their fit test.
+serde = { workspace = true }
+toml = { version = "1.1", default-features = false, features = ["std", "parse", "serde"] }

@@ -8,24 +8,27 @@ use std::collections::HashSet;
 
 use toml::{Table, Value};
 
+use super::rule::trace_rule;
 use super::{
     AppendBinding, AppendInput, ColumnType, DeclaredColumn, DeclaredTable, NamedAppend, NamedQuery,
-    ParameterType, QueryParameter, SCHEMA_APPEND_BOUND, SCHEMA_COLUMN_BOUND, SCHEMA_ELECTION_BOUND,
-    SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_SQL_BOUND, SCHEMA_TABLE_BOUND,
-    SEARCH_RESERVED_NAMES, SEARCH_SHADOW_SUFFIXES, SchemaFile, SearchTokenizer, TableKey,
-    TableSearch, fixed_table, is_identifier, name_reserved, origin_admitted,
-    schema_version_admitted, sha256_admitted, table_name_admitted, vocabulary_tables,
+    NamedWrite, ParameterType, QueryParameter, SCHEMA_APPEND_BOUND, SCHEMA_COLUMN_BOUND,
+    SCHEMA_ELECTION_BOUND, SCHEMA_FILE_BOUND, SCHEMA_QUERY_BOUND, SCHEMA_RULE_BOUND,
+    SCHEMA_TABLE_BOUND, SCHEMA_WRITE_BOUND, SEARCH_RESERVED_NAMES, SEARCH_SHADOW_SUFFIXES,
+    SchemaFile, SearchTokenizer, TableAccess, TableKey, TableSearch, WRITE_FILLED_COLUMNS,
+    WriteAction, WriteFault, fixed_table, is_identifier, name_reserved, origin_admitted,
+    schema_version_admitted, sha256_admitted, statement_admitted, table_name_admitted,
+    vocabulary_tables,
 };
 use crate::config::{ConfigError, ConfigErrorKind, ElectedKindConfig, FieldName, StateElection};
 
-fn refused(field: impl Into<String>, kind: ConfigErrorKind) -> ConfigError {
+pub(super) fn refused(field: impl Into<String>, kind: ConfigErrorKind) -> ConfigError {
     ConfigError {
         field: Some(FieldName(field.into())),
         kind,
     }
 }
 
-fn bad(field: impl Into<String>) -> ConfigError {
+pub(super) fn bad(field: impl Into<String>) -> ConfigError {
     refused(field, ConfigErrorKind::BadValue)
 }
 
@@ -41,7 +44,7 @@ fn malformed() -> ConfigError {
 }
 
 /// The member's place: `at` alone at the top, `at.member` below it.
-fn place(at: &str, member: &str) -> String {
+pub(super) fn place(at: &str, member: &str) -> String {
     if at.is_empty() {
         member.to_string()
     } else {
@@ -51,25 +54,29 @@ fn place(at: &str, member: &str) -> String {
 
 /// **A key no member names refuses `UnknownField` naming it**, at every level
 /// alike, judged before the members are.
-fn only(table: &Table, at: &str, members: &[&str]) -> Result<(), ConfigError> {
+pub(super) fn only(table: &Table, at: &str, members: &[&str]) -> Result<(), ConfigError> {
     match table.keys().find(|key| !members.contains(&key.as_str())) {
         Some(key) => Err(refused(place(at, key), ConfigErrorKind::UnknownField)),
         None => Ok(()),
     }
 }
 
-fn required<'a>(table: &'a Table, at: &str, member: &str) -> Result<&'a Value, ConfigError> {
+pub(super) fn required<'a>(
+    table: &'a Table,
+    at: &str,
+    member: &str,
+) -> Result<&'a Value, ConfigError> {
     table.get(member).ok_or_else(|| missing(place(at, member)))
 }
 
-fn string<'a>(table: &'a Table, at: &str, member: &str) -> Result<&'a str, ConfigError> {
+pub(super) fn string<'a>(table: &'a Table, at: &str, member: &str) -> Result<&'a str, ConfigError> {
     required(table, at, member)?
         .as_str()
         .ok_or_else(|| bad(place(at, member)))
 }
 
 /// An `about`: absent, or a string and nothing more.
-fn about(table: &Table, at: &str) -> Result<Option<String>, ConfigError> {
+pub(super) fn about(table: &Table, at: &str) -> Result<Option<String>, ConfigError> {
     match table.get("about") {
         None => Ok(None),
         Some(Value::String(text)) => Ok(Some(text.clone())),
@@ -79,7 +86,7 @@ fn about(table: &Table, at: &str) -> Result<Option<String>, ConfigError> {
 
 /// A list of tables, absent meaning the empty list where `absent` allows it,
 /// bounded by `most` and by `least`.
-fn tables<'a>(
+pub(super) fn tables<'a>(
     table: &'a Table,
     at: &str,
     member: &str,
@@ -118,7 +125,13 @@ pub fn parse_schema(source: &[u8]) -> Result<SchemaFile, ConfigError> {
     }
     let text = std::str::from_utf8(source).map_err(|_| malformed())?;
     let top: Table = text.parse().map_err(|_| malformed())?;
-    only(&top, "", &["about", "table", "election", "query", "append"])?;
+    only(
+        &top,
+        "",
+        &[
+            "about", "table", "election", "query", "append", "write", "rule",
+        ],
+    )?;
     let about = about(&top, "")?;
 
     let mut names = HashSet::new();
@@ -149,8 +162,8 @@ pub fn parse_schema(source: &[u8]) -> Result<SchemaFile, ConfigError> {
         Some(_) => return Err(bad("election")),
     };
 
-    // Query and append names are unique in the file together, since a
-    // behaviour row's `action` names either.
+    // Query, append, write and rule names are unique in the file together, since a
+    // behaviour row's `action` names a query or an append.
     let mut names = HashSet::new();
     let mut query = Vec::new();
     for (n, entry) in tables(&top, "", "query", true, 0, SCHEMA_QUERY_BOUND)?
@@ -172,18 +185,65 @@ pub fn parse_schema(source: &[u8]) -> Result<SchemaFile, ConfigError> {
         )?);
     }
 
-    Ok(SchemaFile {
+    let mut write = Vec::new();
+    for (n, entry) in tables(&top, "", "write", true, 0, SCHEMA_WRITE_BOUND)?
+        .into_iter()
+        .enumerate()
+    {
+        write.push(named_write(
+            &format!("write.{n}"),
+            entry,
+            &mut names,
+            &table,
+        )?);
+    }
+
+    let mut rule = Vec::new();
+    for (n, entry) in tables(&top, "", "rule", true, 0, SCHEMA_RULE_BOUND)?
+        .into_iter()
+        .enumerate()
+    {
+        rule.push(trace_rule(
+            &format!("rule.{n}"),
+            entry,
+            &mut names,
+            &table,
+            &append,
+        )?);
+    }
+
+    let file = SchemaFile {
         about,
         table,
         election,
         query,
         append,
-    })
+        write,
+        rule,
+    };
+    access_holds(&file)?;
+    // **The election with `carried` stays within the election's bound**
+    // (section 2.1, `state-management-spec-16` TF-CARRY): what the enter
+    // carries is the operator's election with every rule's kind and paths
+    // beside it, so the rules' part is judged at the lay as the election's is.
+    // It is judged where the file lays a rule and nowhere else, so the empty
+    // `carried` an enter writes refuses no file that laid before the rules.
+    if !file.rule.is_empty() {
+        let carried = StateElection {
+            carried: file.carried(),
+            ..file.election.clone().unwrap_or_default()
+        };
+        let rendered = serde_json::to_vec(&carried).map_err(|_| bad("rule"))?;
+        if rendered.len() > SCHEMA_ELECTION_BOUND {
+            return Err(bad("rule"));
+        }
+    }
+    Ok(file)
 }
 
 /// A name under the identifier rule, unique among `seen`, a second use
 /// refusing naming the second.
-fn unique_name(
+pub(super) fn unique_name(
     entry: &Table,
     at: &str,
     seen: &mut HashSet<String>,
@@ -201,7 +261,11 @@ fn declared_table(
     entry: &Table,
     seen: &mut HashSet<String>,
 ) -> Result<DeclaredTable, ConfigError> {
-    only(entry, at, &["name", "about", "key", "column", "search"])?;
+    only(
+        entry,
+        at,
+        &["name", "about", "key", "column", "search", "access"],
+    )?;
     let name = unique_name(entry, at, seen, table_name_admitted)?;
     let about = about(entry, at)?;
     let key = match required(entry, at, "key")? {
@@ -245,12 +309,24 @@ fn declared_table(
         )?),
         Some(_) => return Err(bad(place(at, "search"))),
     };
+    let access = match entry.get("access") {
+        None => None,
+        Some(Value::String(word)) => Some(match word.as_str() {
+            "open" => TableAccess::Open,
+            "adds" => TableAccess::Adds,
+            "read" => TableAccess::Read,
+            "hidden" => TableAccess::Hidden,
+            _ => return Err(bad(place(at, "access"))),
+        }),
+        Some(_) => return Err(bad(place(at, "access"))),
+    };
     let table = DeclaredTable {
         name,
         about,
         key,
         column,
         search,
+        access,
     };
     fixed_shape(at, &table)?;
     Ok(table)
@@ -458,20 +534,33 @@ fn election(entry: &Table) -> Result<StateElection, ConfigError> {
         };
         keys.push(ElectedKindConfig { kind, paths });
     }
-    let election = StateElection { all_kinds, keys };
+    // `carried` is never the file's to name (`only`, above): it is resolved
+    // from the rules, by [`SchemaFile::carried`].
+    let election = StateElection {
+        all_kinds,
+        keys,
+        carried: Vec::new(),
+    };
     // **The rendering the enter carries is bounded** (section 2.1), so a
-    // laid election always fits the envelope with room.
-    let rendered = serde_json::to_vec(&election).map_err(|_| bad(at))?;
+    // laid election always fits the envelope with room. The table is measured
+    // as its own two members, as it was before the election held `carried`:
+    // the empty `carried` the enter writes beside them counts against no file,
+    // so one that laid before the rules lays still.
+    #[derive(serde::Serialize)]
+    #[serde(rename_all = "kebab-case")]
+    struct Elected<'a> {
+        all_kinds: bool,
+        keys: &'a [ElectedKindConfig],
+    }
+    let rendered = serde_json::to_vec(&Elected {
+        all_kinds: election.all_kinds,
+        keys: &election.keys,
+    })
+    .map_err(|_| bad(at))?;
     if rendered.len() > SCHEMA_ELECTION_BOUND {
         return Err(bad(at));
     }
     Ok(election)
-}
-
-/// A query's statement holds no control character but tab, line feed and
-/// carriage return, the prompt's rule (Unicode category Cc).
-fn statement_admitted(sql: &str) -> bool {
-    (1..=SCHEMA_SQL_BOUND).contains(&sql.len()) && sql.chars().all(crate::wire::prompt_admits)
 }
 
 fn named_query(
@@ -609,6 +698,99 @@ fn named_append(
         table: table_name.to_string(),
         binding,
     })
+}
+
+/// **A prepared write's parse** (`weaver-types-Spec` section 2.1): a declared
+/// table of the file, none of the fixed ones and none with a search index,
+/// carrying the three columns the harness fills ([`WRITE_FILLED_COLUMNS`]),
+/// and the columns the write takes, each a `text` or `integer` column, once,
+/// and none of the three. What each action must take of the key and of the
+/// required columns is judged here, and what the table's `access` allows
+/// after it ([`access_holds`]).
+fn named_write(
+    at: &str,
+    entry: &Table,
+    seen: &mut HashSet<String>,
+    declared: &[DeclaredTable],
+) -> Result<NamedWrite, ConfigError> {
+    only(entry, at, &["name", "about", "does", "table", "takes"])?;
+    let name = unique_name(entry, at, seen, is_identifier)?;
+    let about = about(entry, at)?;
+    let does = match string(entry, at, "does")? {
+        "add" => WriteAction::Add,
+        "change" => WriteAction::Change,
+        "remove" => WriteAction::Remove,
+        _ => return Err(bad(place(at, "does"))),
+    };
+    let table_name = string(entry, at, "table")?;
+    let Some(table) = declared.iter().find(|table| {
+        table.name == table_name && fixed_table(&table.name).is_none() && table.search.is_none()
+    }) else {
+        return Err(bad(place(at, "table")));
+    };
+    let here = place(at, "takes");
+    let Value::Array(list) = required(entry, at, "takes")? else {
+        return Err(bad(here));
+    };
+    let mut takes: Vec<String> = Vec::with_capacity(list.len());
+    for (m, each) in list.iter().enumerate() {
+        let handed = |named: &str| {
+            !WRITE_FILLED_COLUMNS.contains(&named)
+                && table.column.iter().any(|c| {
+                    c.name == named
+                        && matches!(c.column_type, ColumnType::Text | ColumnType::Integer)
+                })
+        };
+        match each.as_str() {
+            Some(named) if handed(named) && !takes.iter().any(|held| held == named) => {
+                takes.push(named.to_string());
+            }
+            _ => return Err(bad(format!("{here}.{m}"))),
+        }
+    }
+    let write = NamedWrite {
+        name,
+        about,
+        does,
+        table: table_name.to_string(),
+        takes,
+    };
+    match write.fault(table) {
+        None => Ok(write),
+        Some(WriteFault::Table) => Err(bad(place(at, "table"))),
+        Some(WriteFault::Takes) => Err(bad(here)),
+    }
+}
+
+/// **Every append, write and rule stays inside its table's `access`**
+/// (`weaver-types-Spec` section 2.1), and no fixed table is one a running
+/// agent writes. A rule's table takes no prepared write, as it takes no
+/// append. Judged on the whole file, since a table that states no `access` is
+/// read by what the file lays for it.
+fn access_holds(file: &SchemaFile) -> Result<(), ConfigError> {
+    for (n, table) in file.table.iter().enumerate() {
+        if fixed_table(&table.name).is_some() && file.access(&table.name).adds() {
+            return Err(bad(format!("table.{n}.access")));
+        }
+    }
+    for (n, append) in file.append.iter().enumerate() {
+        if !file.access(&append.table).adds() {
+            return Err(bad(format!("append.{n}.table")));
+        }
+    }
+    for (n, write) in file.write.iter().enumerate() {
+        if !write.admitted(file.access(&write.table)) {
+            return Err(bad(format!("write.{n}.table")));
+        }
+    }
+    for (n, rule) in file.rule.iter().enumerate() {
+        if !file.access(&rule.table).adds()
+            || file.write.iter().any(|write| write.table == rule.table)
+        {
+            return Err(bad(format!("rule.{n}.table")));
+        }
+    }
+    Ok(())
 }
 
 /// **`[state-schema]` judged on the declaration's table**, per

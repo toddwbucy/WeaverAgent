@@ -114,6 +114,7 @@ fn election() -> Election {
                 paths: s.paths.iter().map(|p| (*p).into()).collect(),
             })
             .collect(),
+        carried: Vec::new(),
     }
 }
 
@@ -402,6 +403,7 @@ impl Record {
                         .collect(),
                 })
                 .collect(),
+            carried: Vec::new(),
         }
     }
 
@@ -419,7 +421,7 @@ impl Record {
             let turn = turn
                 .map(|t| format!(",\"turn\":{}", json!(t)))
                 .unwrap_or_default();
-            lines.push(format!("{{\"session\":{},\"run\":{}{turn},\"kind\":{},\"sequence\":\"{n}\",\"subsystem\":\"harness\",\"wall_ms\":1,\"monotonic_ns\":\"{n}\",\"payload\":{payload}}}\n",json!(SESSION),json!(run),json!(kind)));
+            lines.push(format!("{{\"session\":{},\"run\":{}{turn},\"kind\":{},\"sequence\":\"{n}\",\"subsystem\":\"coordinator\",\"wall_ms\":1,\"monotonic_ns\":\"{n}\",\"payload\":{payload}}}\n",json!(SESSION),json!(run),json!(kind)));
         };
         for (run, turns) in [("r-one", 2), ("r-two", 1)] {
             add(run, None, SELECTION[0].kind, &load);
@@ -750,7 +752,7 @@ impl Member {
             if nix::poll::poll(&mut fds, bound).unwrap() == 0 {
                 return None;
             }
-            let mut bytes = [0; 8192];
+            let mut bytes = [0; 65536];
             match self.wire.read(&mut bytes) {
                 Ok(0) => panic!("member closed: {}", self.log()),
                 Ok(n) => self.buffer.extend_from_slice(&bytes[..n]),
@@ -781,13 +783,22 @@ impl Member {
     /// the file and echoing the ordinal, which stands under its finished
     /// name only now. Answers the snapshot answer's line.
     fn snapshot(&mut self) -> String {
+        self.snapshot_naming(None)
+    }
+    /// [`Member::snapshot`], the ask naming the list of the agent's files.
+    fn snapshot_naming(&mut self, files: Option<&str>) -> String {
         let ordinal = Self::next_snapshot_ordinal();
-        let answer = self.ask_with("snapshot", json!({"ask": ordinal}));
+        let answer = self.ask_with("snapshot", json!({"ask": ordinal, "files": files}));
         let stamp = stamp_of(&answer, "snapshot");
         let answered: Value = serde_json::from_str(&answer).expect("the snapshot answer parses");
         assert_eq!(
             answered["answer"]["snapshot"]["ask"], ordinal,
             "the answer echoes the ask's ordinal"
+        );
+        assert_eq!(
+            answered["answer"]["snapshot"]["files"],
+            json!(files),
+            "the answer gives the ask's list back"
         );
         self.send(&format!(
             "{}\n",
@@ -824,8 +835,8 @@ impl Member {
         connection
             .deserialize_read_exact(
                 rusqlite::MAIN_DB,
-                &save_point.image[..],
-                save_point.image.len(),
+                save_point.image(),
+                save_point.image().len(),
                 true,
             )
             .expect("the image deserializes");
@@ -1023,6 +1034,45 @@ fn dead_driver_retry_replaces_the_prefix() {
     compare("diagnostic/retry", &mut live, &mut rebuilt, &expected);
 }
 
+/// **A long conversation replays, and one too long is answered at once**, per
+/// `weaver-coordinator-state-contract` section 3, over the real member and its
+/// door: about two mebibytes of messages, past every other answer's bound,
+/// answer whole, and past sixteen the answer is the size and the bound. Both
+/// asks park before the preload, as a diagnostic load's do.
+///
+/// Perturbation: hold the replay to `ANSWER_BOUND` in `sendable` and the first
+/// carries no events; answer nothing past the bound and the second times out.
+#[test]
+#[ignore = "needs the preload credential; run inside a user namespace by the watch below"]
+fn a_replay_past_a_mebibyte_answers_and_past_its_bound_names_its_size() {
+    child_entry();
+    let text = "x".repeat(256 * 1024);
+    let line = |n: usize| {
+        let payload = json!({"role":"user","content":[{"type":"text","text":text}]});
+        format!(
+            "{{\"session\":{},\"run\":\"r-1\",\"turn\":\"t-{n}\",\"kind\":\"message.user\",\"sequence\":\"{n}\",\"subsystem\":\"coordinator\",\"wall_ms\":1,\"monotonic_ns\":\"{n}\",\"payload\":{payload}}}\n",
+            json!(DESTINATION)
+        )
+    };
+    for (messages, whole) in [(8, true), (65, false)] {
+        let lines: Vec<String> = (0..messages).map(line).collect();
+        let mut member = Member::new(election(), true, DESTINATION);
+        member.send("{\"ask\":{\"replay\":{}}}\n");
+        let crossed = member.preload_lines(&lines, &election(), DESTINATION);
+        assert_eq!(crossed, messages);
+        let answer = member.receive(Duration::from_secs(60)).expect("answered");
+        let answer: Value = serde_json::from_str(&answer).expect("parses");
+        let replay = &answer["answer"]["replay"];
+        if whole {
+            assert_eq!(replay["events"].as_array().map(Vec::len), Some(messages));
+        } else {
+            let past = &replay["past-bound"];
+            assert_eq!(past["bound"], 16 * 1024 * 1024);
+            assert!(past["bytes"].as_u64() > past["bound"].as_u64(), "{answer}");
+        }
+    }
+}
+
 /// Replaces W5b's measurement with the comparison the recorded-rule ruling
 /// authorizes. The empty and all-kinds cases protect the system exception;
 /// the restrictive case elects unknown material and the absent/null/empty
@@ -1052,6 +1102,7 @@ fn recorded_rule_three_way_at_matched_cuts() {
     let empty = Record::under(&Election {
         all_kinds: false,
         keys: vec![],
+        carried: Vec::new(),
     });
     matched_cuts(&empty, &empty.rule(), false, "recorded-empty");
 }
@@ -1071,6 +1122,9 @@ fn seed_save_point(directory: &std::path::Path) -> PathBuf {
     for session in ["target", "neighbor"] {
         store
             .land(&weaver_state::Distillate {
+                carried: Vec::new(),
+                elided: Vec::new(),
+                past_carrying: false,
                 session: session.into(),
                 run: "old-run".into(),
                 turn: None,
@@ -1084,6 +1138,7 @@ fn seed_save_point(directory: &std::path::Path) -> PathBuf {
         store.position().unwrap().expect("a position"),
         &store.schema().unwrap(),
         weaver_state::save_point::NO_SCHEMA_FILE,
+        None,
         store.image().unwrap(),
     );
     let path = directory.join("seed.save-point");
@@ -1098,8 +1153,8 @@ fn seed_tables(path: &std::path::Path) -> Vec<Vec<String>> {
     connection
         .deserialize_read_exact(
             rusqlite::MAIN_DB,
-            &save_point.image[..],
-            save_point.image.len(),
+            save_point.image(),
+            save_point.image().len(),
             true,
         )
         .unwrap();
@@ -1206,6 +1261,7 @@ fn malformed_preload_elections_leave_custody_untouched() {
             Election {
                 all_kinds: true,
                 keys: vec![],
+                carried: Vec::new(),
             },
             true,
             "target",
@@ -1226,6 +1282,7 @@ fn malformed_preload_elections_leave_custody_untouched() {
             &Election {
                 all_kinds: true,
                 keys: vec![],
+                carried: Vec::new(),
             },
             None,
         );
@@ -1475,7 +1532,7 @@ fn a_reloaded_store_equals_a_full_replay() {
     // part too. Perturbations: finish in the write and the finished file
     // stands before any acknowledgement; keep the part and two stand.
     let unacknowledged = stamp_of(
-        &live.ask_with("snapshot", json!({"ask": 900_000})),
+        &live.ask_with("snapshot", json!({"ask": 900_000, "files": null})),
         "snapshot",
     );
     assert!(
@@ -1490,7 +1547,7 @@ fn a_reloaded_store_equals_a_full_replay() {
         "the part stands"
     );
     let replaced = stamp_of(
-        &live.ask_with("snapshot", json!({"ask": 900_001})),
+        &live.ask_with("snapshot", json!({"ask": 900_001, "files": null})),
         "snapshot",
     );
     assert!(
@@ -1527,7 +1584,7 @@ fn a_reloaded_store_equals_a_full_replay() {
     let answered: Value = serde_json::from_str(&restored.ask("restored", None)).unwrap();
     assert_eq!(
         answered["answer"]["restored"]["lineage"],
-        json!({"digest": taken.digest, "run": taken.run, "sequence": taken.sequence, "turn": taken.turn}),
+        json!({"digest": taken.digest, "run": taken.run, "sequence": taken.sequence, "turn": taken.turn, "files": null}),
         "the restored ask answers the stamp the load restored"
     );
 
@@ -1590,7 +1647,7 @@ fn chain_line(sequence: usize, run: &str, turn: Option<&str>, kind: &str, payloa
         .map(|t| format!(",\"turn\":{}", json!(t)))
         .unwrap_or_default();
     format!(
-        "{{\"session\":{},\"run\":{}{turn},\"kind\":{},\"sequence\":\"{sequence}\",\"subsystem\":\"harness\",\"wall_ms\":1,\"monotonic_ns\":\"{sequence}\",\"payload\":{payload}}}\n",
+        "{{\"session\":{},\"run\":{}{turn},\"kind\":{},\"sequence\":\"{sequence}\",\"subsystem\":\"coordinator\",\"wall_ms\":1,\"monotonic_ns\":\"{sequence}\",\"payload\":{payload}}}\n",
         json!(SESSION),
         json!(run),
         json!(kind)
@@ -1919,8 +1976,8 @@ fn a_laid_schema_stands_at_the_opener_and_names_its_save_points() {
     image
         .deserialize_read_exact(
             rusqlite::MAIN_DB,
-            &save_point.image[..],
-            save_point.image.len(),
+            save_point.image(),
+            save_point.image().len(),
             false,
         )
         .unwrap();
@@ -1972,6 +2029,9 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
         let mut store = elected_store(&rule);
         store
             .land(&weaver_state::Distillate {
+                carried: Vec::new(),
+                elided: Vec::new(),
+                past_carrying: false,
                 session: SESSION.into(),
                 run: "r-foreign".into(),
                 turn: None,
@@ -1988,6 +2048,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             store.position().unwrap().unwrap(),
             &schema,
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             store.image().unwrap(),
         );
         let path = foreign_dir.0.join("foreign.save-point");
@@ -2014,6 +2075,9 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
         let standing = store.schema().unwrap();
         store
             .land(&weaver_state::Distillate {
+                carried: Vec::new(),
+                elided: Vec::new(),
+                past_carrying: false,
                 session: SESSION.into(),
                 run: "r-lying".into(),
                 turn: None,
@@ -2033,6 +2097,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             store.position().unwrap().unwrap(),
             &standing,
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             extra,
         );
         let path = foreign_dir.0.join("lying.save-point");
@@ -2061,6 +2126,9 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
         let standing = store.schema().unwrap();
         store
             .land(&weaver_state::Distillate {
+                carried: Vec::new(),
+                elided: Vec::new(),
+                past_carrying: false,
                 session: SESSION.into(),
                 run: format!("r-{label}"),
                 turn: None,
@@ -2080,6 +2148,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             store.position().unwrap().unwrap(),
             &standing,
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             hiding,
         );
         let path = foreign_dir.0.join(format!("hidden-{label}.save-point"));
@@ -2098,6 +2167,9 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
         let mut store = elected_store(&rule);
         store
             .land(&weaver_state::Distillate {
+                carried: Vec::new(),
+                elided: Vec::new(),
+                past_carrying: false,
                 session: SESSION.into(),
                 run: "r-stamped".into(),
                 turn: None,
@@ -2112,6 +2184,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             stamp,
             &store.schema().unwrap(),
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             store.image().unwrap(),
         );
         let path = foreign_dir.0.join("misstamped.save-point");
@@ -2142,6 +2215,9 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
         let mut store = Sqlite::stand().expect("stands");
         store
             .land(&weaver_state::Distillate {
+                carried: Vec::new(),
+                elided: Vec::new(),
+                past_carrying: false,
                 session: SESSION.into(),
                 run: "r-unelected".into(),
                 turn: None,
@@ -2154,6 +2230,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             store.position().unwrap().unwrap(),
             &store.schema().unwrap(),
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             store.image().unwrap(),
         );
         let path = foreign_dir.0.join("unelected.save-point");
@@ -2175,6 +2252,9 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
         let mut store = elected_store(&rule);
         store
             .land(&weaver_state::Distillate {
+                carried: Vec::new(),
+                elided: Vec::new(),
+                past_carrying: false,
                 session: SESSION.into(),
                 run: "r-other-file".into(),
                 turn: None,
@@ -2187,6 +2267,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             store.position().unwrap().unwrap(),
             &store.schema().unwrap(),
             &"a".repeat(64),
+            None,
             store.image().unwrap(),
         );
         let path = foreign_dir.0.join("other-file.save-point");
@@ -2206,6 +2287,9 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
         let mut store = elected_store(&rule);
         store
             .land(&weaver_state::Distillate {
+                carried: Vec::new(),
+                elided: Vec::new(),
+                past_carrying: false,
                 session: SESSION.into(),
                 run: "r-elected".into(),
                 turn: None,
@@ -2218,6 +2302,7 @@ fn a_damaged_or_foreign_save_point_never_reaches_the_holdings() {
             store.position().unwrap().unwrap(),
             &store.schema().unwrap(),
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             store.image().unwrap(),
         );
         let path = foreign_dir.0.join("elected.save-point");
@@ -2285,6 +2370,9 @@ fn a_save_point_taken_before_the_turn_table_restores_with_it_empty() {
         for (kind, turn, sequence) in [("load", None, 0), ("turn.started", Some("t-1"), 1)] {
             store
                 .land(&weaver_state::Distillate {
+                    carried: Vec::new(),
+                    elided: Vec::new(),
+                    past_carrying: false,
                     session: SESSION.into(),
                     run: "r-older".into(),
                     turn: turn.map(Into::into),
@@ -2307,6 +2395,7 @@ fn a_save_point_taken_before_the_turn_table_restores_with_it_empty() {
             store.position().unwrap().unwrap(),
             if stamp_standing { &standing } else { &before },
             weaver_state::save_point::NO_SCHEMA_FILE,
+            None,
             image,
         );
         let path = directory.0.join(format!("{name}.save-point"));
@@ -2327,8 +2416,8 @@ fn a_save_point_taken_before_the_turn_table_restores_with_it_empty() {
     connection
         .deserialize_read_exact(
             rusqlite::MAIN_DB,
-            &save_point.image[..],
-            save_point.image.len(),
+            save_point.image(),
+            save_point.image().len(),
             true,
         )
         .unwrap();
@@ -2361,6 +2450,75 @@ fn a_save_point_taken_before_the_turn_table_restores_with_it_empty() {
             json!({"refused": "schema-mismatch"}),
             "a stamp naming {what} is refused"
         );
+    }
+}
+
+/// **A save point names the list of the agent's files** (`weaver-state-Spec`
+/// section 3): one of version 2 loads and names none, the next taken is a
+/// version 3 with `null`, and the list a `snapshot` ask names is stamped,
+/// answered by `restored` at the load of that save point, and stamped again
+/// in each later one. Perturbations: drop `files` from the take, or from
+/// what the opener holds as restored.
+#[test]
+#[ignore = "needs the preload credential; run inside a user namespace by the watch below"]
+fn a_save_point_names_the_list_of_files_and_an_earlier_one_loads() {
+    child_entry();
+    let rule = election();
+    let restored_files = |member: &mut Member| {
+        let answered: Value = serde_json::from_str(&member.ask("restored", None)).unwrap();
+        answered["answer"]["restored"]["lineage"]["files"].clone()
+    };
+    let written = |member: &Member, answer: &str| {
+        let taken = stamp_of(answer, "snapshot");
+        std::fs::read(member.directory.0.join(&taken.name)).expect("the save point")
+    };
+
+    let mut first = Member::new_with(rule.clone(), false, SESSION, None);
+    let answer = first.snapshot();
+    let bytes = written(&first, &answer);
+    // The same holdings as version 2 wrote them: no `files`.
+    let mut parts = bytes.splitn(3, |&b| b == b'\n');
+    let header = String::from_utf8(parts.next().unwrap().to_vec()).unwrap();
+    let image = parts.nth(1).unwrap();
+    let header = header
+        .replace("\"files\":null,", "")
+        .replace("\"weaver-save-point\":3", "\"weaver-save-point\":2");
+    assert!(!header.contains("files"), "{header}");
+    let checked = [header.as_bytes(), b"\n".as_slice(), image].concat();
+    let check = json!({"check": sha256_hex(&checked)}).to_string();
+    let earlier = first.directory.0.join("earlier.save-point");
+    std::fs::write(
+        &earlier,
+        [header.as_bytes(), b"\n", check.as_bytes(), b"\n", image].concat(),
+    )
+    .unwrap();
+
+    let mut second = Member::new_with(rule.clone(), false, SESSION, Some(&earlier));
+    assert_eq!(restored_files(&mut second), Value::Null);
+    let answer = second.snapshot();
+    let next = SavePoint::parse(&written(&second, &answer)).expect("sound");
+    assert_eq!(next.files, None);
+    assert!(
+        written(&second, &answer)
+            .windows(21)
+            .any(|w| w == b"\"weaver-save-point\":3"),
+        "the next save point is a version 3"
+    );
+
+    let list = "5".repeat(64);
+    let answer = second.snapshot_naming(Some(&list));
+    let named = stamp_of(&answer, "snapshot");
+    let mut third = Member::new_with(
+        rule.clone(),
+        false,
+        SESSION,
+        Some(&second.directory.0.join(&named.name)),
+    );
+    assert_eq!(restored_files(&mut third), json!(list));
+    for _ in 0..2 {
+        let answer = third.snapshot_naming(Some(&list));
+        let later = SavePoint::parse(&written(&third, &answer)).expect("sound");
+        assert_eq!(later.files.as_deref(), Some(list.as_str()));
     }
 }
 
@@ -2401,7 +2559,7 @@ fn the_preload_door_instruments_are_watched_inside_a_user_namespace() {
         return;
     }
     assert!(
-        output.status.success() && stdout.contains("test result: ok. 11 passed"),
+        output.status.success() && stdout.contains("test result: ok. 13 passed"),
         "the preload door instruments failed inside the namespace\nstdout:\n{stdout}\nstderr:\n{stderr}"
     );
 }

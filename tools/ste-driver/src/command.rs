@@ -240,7 +240,7 @@ fn evaluate(config: PathBuf, output: PathBuf) -> Result<u8> {
     verify_folded_prompt(
         &config
             .repo
-            .join("docs/crates/weaver-harness/Loops/ste-conversion-prompt.txt"),
+            .join("docs/crates/weaver-coordinator/Loops/ste-conversion-prompt.txt"),
     )?;
     let examples = source_examples(&config.prompt_bundle)?;
     let lexicon = Lexicon::load_pinned(&config.train_root, &config.approved_words)?;

@@ -128,9 +128,10 @@ impl<'a> Record<'a> {
         let channel = Channel::from_name(&object.string("channel")?).ok_or(())?;
         let origin = Origin::from_name(&object.string("origin")?).ok_or(())?;
         let subsystem = object.string("subsystem")?;
+        // Old records hold `harness`, the coordinator loop's earlier word.
         if !matches!(
             subsystem.as_str(),
-            "admin" | "harness" | "spu" | "spu_decoder" | "gate" | "tool"
+            "admin" | "coordinator" | "harness" | "spu" | "spu_decoder" | "gate" | "tool"
         ) {
             return Err(());
         }

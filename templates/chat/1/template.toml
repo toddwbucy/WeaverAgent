@@ -1,0 +1,22 @@
+# The Chat template, version 1 (templates/README.md). A released version never changes.
+name = "chat"
+version = 1
+about = "A person talks with the agent, and can ask it to search its memory."
+
+# What wakes the agent, and the connector it comes through.
+starts = "a person's line"
+connector = "gate-con"
+
+[files]
+"schema.toml" = "92253afc1de04164b46570d23f84f85372e4d66654bd7526a7cfe692eae82d3b"
+"queries.toml" = "93519f17c1a898996bab340bc038715191d678c241ac62c5659a7acdfa9738b6"
+"loop.py" = "f2769a03cfe19ab366252c0dce72f5377c1bc24d2a459d2b9d1ed1785c38d7d5"
+"prompt.md" = "a2e6b128a3fe67c1fb87b6a726056e1b75516ab5a9d788d6157eadaa8edd8e49"
+
+[loop]
+name = "chat"
+max-decodes = 8
+
+[settings]
+context-capacity = 32768
+reply-tokens = 1024

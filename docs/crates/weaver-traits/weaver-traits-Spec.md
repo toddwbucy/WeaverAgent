@@ -16,8 +16,7 @@ merged charter. Code is written against it under the gates of Working Process se
 Build instructions for `weaver-traits`: the module layout, the item signatures, the
 dependency set, and the elections a builder would otherwise have to invent. It is
 derived from `weaver-traits-PRD` and from every contract that draws this crate,
-which today is `weaver-harness-trace-contract` drawing the message model and
-nothing else.
+each drawing the message model: the trace, state, diagnostic and decode contracts.
 
 Level discipline, stated once. The charter says what the crate holds and why. This
 document says how it is represented, and it is the only kind of document in this
@@ -27,7 +26,7 @@ the charter yields nothing and this document is corrected.
 **This document declares its crate's assertion records, less one edge stated
 elsewhere,** per Document Format sections 3 and 4 as of the notation of
 2026-08-03. The charter stays the source of this
-crate's node and its four vocabulary definitions, and a Spec that restated them
+crate's node and its three vocabulary definitions, and a Spec that restated them
 would give the mapper two sources for one record, per Document Format section 1.
 The exception is the tagging test this crate shares with `weaver-types`: one
 claim is one node with an `asserts` edge per bound crate, the node lives at the
@@ -37,14 +36,13 @@ format forbids, and dropping it silently would leave part of this crate's
 assertion set with nothing recording where it went.
 
 **What this Spec can settle is bounded by what is chartered, and the bound is not
-a gap.** Three of the four definitions are fully specifiable: the harness and
-the trace pair demanded two from the start, and `tool-trait` joined them with
-the tool workflow's opening of 2026-08-17, chartered at section 5 against its
-consumers. The fourth stays named, placed, and deliberately unshaped:
-`provider-trait` carries the decode seam's shapes, which `weaver-spu-PRD`
-section 8 defers to the token workflow, and specifying it would be the
-anticipatory contract charter section 4 forbids, written in Rust rather than
-in prose.
+a gap.** Two of the three definitions are fully specifiable: the coordinator loop and
+the trace pair demanded the message model from the start, and `tool-trait`
+joined it with the tool workflow's opening of 2026-08-17, chartered at section 5
+against its consumers. The third stays named, placed, and deliberately unshaped:
+`provider-trait` would carry a decode request, its response and its error, and no
+crate implements or injects it. Specifying it would be the anticipatory contract
+charter section 4 forbids, written in Rust rather than in prose.
 
 ## 1. The crate
 
@@ -52,7 +50,7 @@ in prose.
 writes `weaver_traits::Message` rather than tracking module paths that exist for
 the author's convenience.
 
-    src/lib.rs          re-exports, and nothing else
+    src/lib.rs          module roots, re-exports and the compile pins of section 7
     src/message.rs      the message model, section 3
     src/tool.rs         the tool contract, section 5
     src/provider.rs     the provider contract, section 6, deferred
@@ -187,11 +185,9 @@ to: traits-non-exhaustive-per-charter
 
 ## 3. The message model
 
-Provider-agnostic conversation content, per charter section 3.3. It is one of
-the two definitions in this crate a merged contract draws, the message model
-by the trace contract and `tool-trait` by the harness-gate contract as of the
-tool workflow's opening, and its shape is fixed by what two consumers need:
-the harness assembles prompts from it, and the trace
+Provider-agnostic conversation content, per charter section 3.3. It is the one
+definition in this crate a merged contract draws, and its shape is fixed by what
+two consumers need: the coordinator loop assembles prompts from it, and the trace
 records `message.system`, `message.user`, `message.assistant`, and
 `message.tool_result` payloads
 carrying it, opaque to the recorder per `weaver-trace-PRD` section 3.
@@ -223,7 +219,7 @@ pub enum ContentBlock {
 is total over the declared set.** `weaver-trace-PRD` section 3.1 carries a
 `message.*` kind per role - `message.system`, `message.user`,
 `message.assistant`, `message.tool_result` against the four roles this
-section declares - and the harness authors one kind per message, so a role
+section declares - and the coordinator loop authors one kind per message, so a role
 mapping to no kind or to two would put a judgment on the authoring path
 that the kind set has already made. The invariant is scoped to the
 declared sets rather than claiming either closed: `Role` is non-exhaustive
@@ -257,10 +253,10 @@ holding a `ToolCall` or an `UnrecoveredCall`, a `ToolResult` message holding pro
 Where a system message may sit in a conversation is the loop's composition and no rule
 of this shape.
 
-**The harness refuses an unlicensed message and the recorder does not.** The
-harness is the sole author and the only party that reads a message as a message,
-per `weaver-harness-trace-contract`'s vocabulary clause, and a malformed
-conversation message is a defect it catches before submitting, per
+**The coordinator loop refuses an unlicensed message and the recorder does not.** The
+coordinator loop is the sole author and the only party that reads a message as a
+message, per `weaver-coordinator-trace-contract`'s vocabulary clause, and a
+malformed conversation message is a defect it catches before submitting, per
 `weaver-trace-PRD` section 3. The recorder judges the envelope binding and the
 octet well-formedness and never the interior, so a rule it cannot see is a rule it
 must not be given. This is a behavior rather than a type property, so it takes the
@@ -268,10 +264,10 @@ perturbation-verified test of section 7 rather than a pin.
 
 **Content is a sequence of blocks rather than a string, because an assistant turn
 is not one.** An assistant turn carries prose and tool calls in one emission, and
-a string type would force the harness to re-parse its own model's output to find
-the call, which is the shape the previous tree's emitters got wrong. The block
-enum is where a turn's parts stay distinguishable from authoring through to the
-trace.
+a string type would force the coordinator loop to re-parse its own model's output
+to find the call, which is the shape the previous tree's emitters got wrong. The
+block enum is where a turn's parts stay distinguishable from authoring through to
+the trace.
 
 ```graph
 node: traits-content-is-block-sequence
@@ -295,7 +291,7 @@ that crate can appear here - and the record holds what the model spoke; and
 turn, `{ content: String }`. **Both are records and neither is a grant**:
 the block deserializes wherever the conversation crosses a seam, the decode
 seam above all, and what it grants is nothing - the capability to author a
-tool-result message is `weaver-harness-Spec` section 6's granted value,
+tool-result message is `weaver-coordinator-Spec` section 6's granted value,
 constructed at the gate exchange's completion alone. The record and the
 grant are two types on purpose, which is how the loop closes at the type
 level while the conversation still round-trips.
@@ -306,18 +302,18 @@ Before it, such a fragment crossed as nothing, and an assistant turn whose only 
 was a malformed call reached the record and every reader of the message kinds as a
 turn that said nothing. Its `fragment` is the span as written, from the family's
 opening marker through its closing marker or to the end of the emission where none
-came, per `weaver-spu-Spec` section 5, so the message kinds hold what the model said
+ends it, per `weaver-spu-Spec` section 5, so the message kinds hold what the model said
 whether or not it parsed and agree with the `model.unrecovered_call` event the record
 holds beside them. **It is its own variant and never `Text`**, because a fragment
 arriving as prose is a failed call the turn reads as success, and never a `ToolCall`,
 which names a tool and dispatches. The family renders it back as written, the
 fragment's bytes unchanged, so a context rebuilt from the message kinds matches what
 the model emitted, per `weaver-spu-Spec` section 5. It grants nothing and dispatches
-nothing, the harness opening no execution exchange for it, per `weaver-harness-Spec`
-section 6. **The block set grows by addition, under `weaver-trace-PRD` section 6's
-rule**, as the kind set does: a reader that skips what it does not know reads a message
-holding the block, and one that keys on the closed set moves with this Spec, as the
-kind set's consumers do.
+nothing, the coordinator loop opening no execution exchange for it, per
+`weaver-coordinator-Spec` section 6. **The block set grows by addition, under
+`weaver-trace-PRD` section 6's rule**, as the kind set does: a reader that skips what it
+does not know reads a message holding the block, and one that keys on the closed set
+moves with this Spec, as the kind set's consumers do.
 
 **The tagging election follows one mechanical test, stated here and applied
 identically in `weaver-types-Spec` so the two floor Specs cannot drift.** A
@@ -450,7 +446,7 @@ manifest has not carried since that ruling.
 content across the exchange. The schema is advertised by the trait, per the
 charter's vocabulary sentence; **how an advertisement reaches the prompt
 assembly that renders it is the schema act's**, deferred rather than absent,
-the assembly's slot for it already chartered in `weaver-harness-Spec`
+the assembly's slot for it already chartered in `weaver-coordinator-Spec`
 section 5's ordering.
 
 **The four constraints, inherited and now visible in the signature.** The
@@ -500,8 +496,8 @@ to: traits-tool-no-safety-classification
 ```
 
 
-**The tool taxonomy of `weaver-tools-vision` section 6 reaches this trait when the
-workflow charters it, and that section now cuts on two axes rather than one.** An action
+**The tool taxonomy of `weaver-tools-vision` section 6 reaches this trait, and that
+section now cuts on two axes rather than one.** An action
 is elected when the model emits it and autonomic when the loop fires it on a condition
 the loop set, and it is dispatched inward to an organ or outward through the gate.
 **This trait serves the elected and outward corner's registered services alone**: its
@@ -512,18 +508,17 @@ external,
 the gate being the agent's boundary, and the shell the gate runs per call is external
 with them. It is still outside this trait, being the gate's own verb dispatched directly
 with no table, and `weaver-gate` links no `weaver-traits`. The inward corners are function loops the
-harness runs beside its control loops and reach no trait here. Which shape the trait
-takes is still the workflow's question, and the classification no longer is.
+coordinator loop runs beside its control loops and reach no trait here.
 
 ## 6. The provider contract, deferred
 
 `Provider` is the abstraction that keeps the engine transport-agnostic, per
 charter section 3.2, and its vocabulary is the request, the streamed response, and
-the error. Every one of those three is decode-seam material, which
-`weaver-spu-PRD` section 8 defers to the token workflow by name, so this Spec
-fixes the trait's role and defers its signature.
+the error. No crate implements or injects it: the coordinator loop asks the SPU over the
+decode seam, whose shapes are `weaver-types`' (`weaver-types-Spec` section 4.4). So
+this Spec fixes the trait's role and defers its signature.
 
-**Three constraints the token workflow inherits.** The trait is dyn-compatible for
+**Three constraints the signature inherits.** The trait is dyn-compatible for
 the same reason the tool trait is: the concrete transport is constructed at the
 worker composition root and injected, per charter section 3.2, and injection
 against a trait object is what lets the composition root be the only place a wire
@@ -531,9 +526,9 @@ format is named. Its futures carry `+ Send`, for the reason section 5 gives. And
 the streamed response is expressed without a `futures` dependency on the floor,
 the candidate being a boxed future yielding a receiver the caller drains, which
 keeps the floor free of an async ecosystem crate that everything above would then
-carry. If the token workflow finds that shape costs measurable latency on the
-decode path, the dependency is a decision that pass makes with the measurement in
-hand, which is the only ground on which the floor takes a second dependency.
+carry. If that shape is measured to cost latency on the decode path, the
+dependency is a decision the act that shapes the trait makes with the measurement
+in hand, which is the only ground on which the floor takes a second dependency.
 
 ```graph
 node: traits-provider-dyn-compatible
@@ -583,7 +578,7 @@ how an absence becomes mechanical rather than remembered.
 - No `Default` on any type here: a doctest requiring `Message: Default` fails to
   compile. The day someone adds the derive that code starts compiling and the
   `compile_fail` test starts failing, which is the instrument firing.
-- No safety classification on the eventual tool trait, when that trait exists.
+- No safety classification on the tool trait.
 - The non-exhaustive elections of section 2, pinned from the outside: doctests
   matching `Role` and `ContentBlock` without a wildcard arm fail to compile,
   which is `#[non_exhaustive]` doing its work where a consumer would feel it.
@@ -605,8 +600,8 @@ a claim nothing runs.
 twenty-one carry a `grounds` edge and all four run to
 `axiom-floor-is-vocabulary-behavior-is-socket`. The other three axioms take
 nothing from this crate: it makes no claim about a turn key, it is not an organ,
-and the contracts that draw it draw the message model and the tool contract
-rather than anything this Spec settles about representing either. **The test
+and the contracts that draw it draw the message model
+rather than anything this Spec settles about representing it. **The test
 applied is whether the axiom
 is the reason the claim exists.** Remove the floor invariant and this crate has no
 reason to refuse an internal dependency, no reason to keep an async runtime out of
@@ -641,7 +636,7 @@ through 6, rather than gathered here, per Document Format section 6. Five
 claims are argued only in this section and carry their records at the end of
 it, among them the two pins divided out of section 2's
 posture and election claims, whose remainders are that section's. **The
-licensed combinations of section 3 are declared by `weaver-harness`,** whose
+licensed combinations of section 3 are declared by `weaver-coordinator`,** whose
 Spec section 8 carries the test and has
 discharged the owing, because an assertion belongs where its test lives. **The
 tagging test shared with `weaver-types` is declared there,** node and both
@@ -651,14 +646,15 @@ restated here.
 
 **Requiring a perturbation-verified test.**
 
-- The licensed combinations of section 3: the harness refuses an `Assistant`
+- The licensed combinations of section 3: the coordinator loop refuses an `Assistant`
   message carrying a `ToolResult` block, confirmed by watching the message reach
   the recorder when the check is removed, and it accepts an `Assistant` message
   carrying an `UnrecoveredCall` block and refuses a `User` message carrying one,
   confirmed by watching the first refused when the acceptance arm is removed and the
   second admitted when the refusal is, the licensing match carrying a wildcard that
-  compiles either way. This test lives in the harness's suite, because the harness
-  is the party the rule binds, and it is named here because the rule is stated here.
+  compiles either way. This test lives in the coordinator loop's suite, because the
+  coordinator loop is the party the rule binds, and it is named here because the
+  rule is stated here.
 - A message round-trips through serialization unchanged, block sequence and roles
   intact, an `UnrecoveredCall` block among them, confirmed by watching the test fail
   when a block variant is dropped.
@@ -678,8 +674,9 @@ tags said no instrument stood, which is that rule's sighting, and the file's own
 header already called its tests the perturbation-verified tests of this section.
 What the act bought is the `Perturbation:` line each now carries: the tags were
 the clauses' error and the watches were owed rather than run. **That file holds
-five tests under four citations**, the fifth reading the role claim at the arm
-the identity door writes, and it now names its watch too.
+six tests under four citations**, the fifth reading the role claim at the arm
+the identity door writes and the sixth the `UnrecoveredCall` block, and each names
+its watch.
 
 **This crate has no threat walk of its own, and the absence is stated rather than
 left blank.** The security mechanisms this program relies on live where processes
@@ -734,10 +731,6 @@ to: traits-non-exhaustive-pinned-by-doctest
 
 Each names what settles it, and none is this Spec's to settle alone.
 
-- **The tool trait's shape.** Blocked, per section 5. Settled by the tool
-  workflow's charter pass, against the taxonomy the vision holds.
 - **The provider trait's signature, and whether the floor takes a second
-  dependency.** Deferred, per section 6. Settled by the token workflow with a
-  latency measurement on the decode path.
-- **The `ToolCall` and `ToolResultBlock` field lists.** Deferred with the tool
-  protocol, per section 3.
+  dependency.** Deferred, per section 6. Settled by the act that shapes the trait,
+  with a latency measurement on the decode path.

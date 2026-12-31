@@ -9,6 +9,8 @@
 # check holds, and one for each of seal's refusals.
 set -uo pipefail
 ONLY=${1-}
+# The seconds one row's run of the suite may take.
+CAP=900
 ROOT=$(dirname -- "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")")
 C_=make/check-parts S_=make/seal F_=make/finish FC_=make/finish-copy
 # Fields: name @@ file @@ text to change @@ its replacement @@ the FAIL text that must appear.
@@ -16,8 +18,8 @@ P=(
  "A4's refusal reads as ok@@$C_@@    else line A4 missing \"the program check refuses@@    else line A4 ok \"the program check refuses@@check-parts A4:"
  "a check marked # runs when not root@@$C_@@    [ \"\$AS_ROOT\" = 1 ] && return 1@@    return 1@@check-parts, not as root: exit"
  "mokutil is not a part@@$C_@@    progs \$walk_progs mokutil realpath dirname@@    progs \$walk_progs realpath dirname@@mokutil, which the walk leaves to W3"
- "the runner's library is no part@@$C_@@    || M+=(\"the 64-bit library \$lib,@@    || true || M+=(\"the 64-bit library \$lib,@@check-parts A5: no libgomp"
- "the runner's library is taken by its name@@$C_@@    && [ \"\$(od -An -tx1 -N6 -- \"\$R\$real\" 2>/dev/null | tr -d ' \\n')\" = 7f454c460201 ] \\@@    && true \\@@check-parts A5: a 32-bit libgomp"
+ "shell-con's library is no part@@$C_@@    || M+=(\"the 64-bit library \$lib,@@    || true || M+=(\"the 64-bit library \$lib,@@check-parts A5: no libgomp"
+ "shell-con's library is taken by its name@@$C_@@    && [ \"\$(od -An -tx1 -N6 -- \"\$R\$real\" 2>/dev/null | tr -d ' \\n')\" = 7f454c460201 ] \\@@    && true \\@@check-parts A5: a 32-bit libgomp"
  "the version's grammar is not read@@$C_@@ || ! grep -qE '^appliance\\.version = [0-9]+\\.[0-9]+\$' -- \"\$st\"; then@@; then@@check-parts F3: a stamp whose version"
  "an account at uid 0 passes@@$C_@@    if ! { [ \"\$uid\" -gt 0 ] && [ \"\$uid\" -lt \"\$min\" ]; }; then@@    if ! { [ \"\$uid\" -lt \"\$min\" ]; }; then@@check-parts D2: the pair account with uid 0"
  "an account at UID_MIN passes@@$C_@@    if ! { [ \"\$uid\" -gt 0 ] && [ \"\$uid\" -lt \"\$min\" ]; }; then@@    if ! { [ \"\$uid\" -gt 0 ]; }; then@@check-parts D2 D5: the pair account at UID_MIN"
@@ -129,7 +131,6 @@ main=@@check-parts I9: no LLMNR drop-in"
 @@start)
 @@finish-copy: start: a part missing that the job does not do"
  "fc start copies no walk@@$FC_@@cp -p -- \"\$REPO\"/walk/* \"\$R\$RUN_DIR/walk/\"@@true@@finish-copy start: the copy in /run/weaver-finish"
- "fc start copies no units@@$FC_@@cp -p -- \"\${WEAVER_WEB_UNITS%/}\"/* \"\$R\$RUN_DIR/units/\"@@true@@finish-copy start: the copy in /run/weaver-finish"
  "fc start's folder is not 0700@@$FC_@@mkdir -m 0700 -- \"\$R\$RUN_DIR\"@@mkdir -- \"\$R\$RUN_DIR\"@@finish-copy start: the copy in /run/weaver-finish"
  "fc start goes on when systemd-run fails@@$FC_@@|| refuse \"systemd-run did not start the job@@|| true \"systemd-run did not start the job@@finish-copy start: systemd-run failing"
  "fc job reads no parts@@$FC_@@parts_read \"\$COPY_PARTS\"
@@ -366,7 +367,7 @@ if@@finish-copy job: nm-stop failing refuses"
     :@@check-parts I6: no unit for admin-con is missing"
  "I6 reads no account in admin-con's unit@@$C_@@    one User 'User=weaver-admincon' ||@@    true ||@@check-parts I6: admin-con's unit running it as another account is missing"
  "I6 reads no group in admin-con's unit@@$C_@@    one Group 'Group=weaver-admincon' ||@@    true ||@@check-parts I6: admin-con's unit running it in another group is missing"
- "I6 reads no config path in admin-con's unit@@$C_@@    one ExecStart 'ExecStart=/[^ ]+ (.* )?--config@@    true || one ExecStart 'ExecStart=/[^ ]+ (.* )?--config@@check-parts I6: admin-con's unit reading the escaped instance's config is missing"
+ "I6 reads no config path in admin-con's unit@@$C_@@    one ExecStart 'ExecStart=/[^ ]+ (.* )?--config@@    true || one ExecStart 'ExecStart=/[^ ]+ (.* )?--config@@check-parts I6: admin-con's unit reading the unescaped instance's config is missing"
  "I6 reads every section@@$C_@@    svc=\$(awk '/^[[:space:]]*\\[/ { s = (\$0 ~ /^\\[Service\\][[:space:]]*\$/); next } s' \"\$R\$au\")@@    svc=\$(cat -- \"\$R\$au\")@@check-parts I6: the account and group outside [Service] are missing"
  "I6 counts no assignment@@$C_@@[ \"\$(grep -cE \"^[[:space:]]*\$1[[:space:]]*=\" <<<\"\$svc\")\" = 1 ] && @@@@check-parts I6: a later assignment running admin-con as another account is missing"
  "I6 reads a prefixed command@@$C_@@'ExecStart=/[^ ]+ (.* )?--config@@'ExecStart=[^ ]+ (.* )?--config@@check-parts I6: a command with a prefix is missing"
@@ -381,15 +382,43 @@ if@@finish-copy job: nm-stop failing refuses"
  "I6 reads no key in the distribution's drop-ins@@$C_@@                        ! grep -qE \"^[[:space:]]*\$k[[:space:]]*=\" -- \"\$f\" ||@@                        true ||@@check-parts I6: the distribution's drop-in assigning User is missing"
  "I6 reads the distribution's links@@$C_@@                    if [ ! -f \"\$f\" ] || [ -L \"\$f\" ]; then M+=@@                    if false; then M+=@@check-parts I6: the distribution's drop-in that is not a plain file is missing"
  "I6 refuses the distribution's drop-ins@@$C_@@            if [ \"\${e#\"\$R\"}\" = \"/usr/lib/systemd/system/\$type.d\" ] && [ -d \"\$e\" ] && [ ! -L \"\$e\" ]; then@@            if false; then@@check-parts I6: the distribution's drop-ins assigning no key it reads: exit"
- "I6 refuses no unnamed folder@@$C_@@if [ -z \"\$UNITS\" ] || [ ! -d \"\$UNITS\" ]; then M+=@@if false; then M+=@@check-parts I6: no folder of WeaverWeb's rendered units named is missing"
- "I6 compares no unit@@$C_@@[ -f \"\$R/etc/systemd/system/\$u\" ] && ! cmp -s --@@false && ! cmp -s --@@check-parts I6: a unit for admin-con that differs from this one is missing"
+ "I6 refuses no missing record@@$C_@@[ -s \"\$R\$CONNECTORS\" ] || M+=(\"the stack's record of the connectors, \$CONNECTORS\")
+for u in weaver-web-admin-con@.service@@for u in weaver-web-admin-con@.service@@check-parts F1 I6: no record of the connectors is missing"
+ "F1 refuses no missing record@@$C_@@[ -s \"\$R\$CONNECTORS\" ] || M+=(\"the stack's record of the connectors, \$CONNECTORS\")
+for u in gate-con@@for u in gate-con@@check-parts F1 I6: no record of the connectors is missing"
+ "I6 compares no unit@@$C_@@as_laid \"/etc/systemd/system/\$u\" ||@@true ||@@check-parts I6: a unit for admin-con that differs from this one is missing"
+ "F1 compares no program@@$C_@@as_laid \"/opt/weaver-web/bin/\$u\" ||@@true ||@@check-parts F1: a connector that differs from the install's is missing"
  "I6 reads no gate-con unit@@$C_@@for u in weaver-web-admin-con@.service weaver-web-gate-con@.path weaver-web-gate-con@.service; do@@for u in weaver-web-admin-con@.service; do@@check-parts I6: no path unit for gate-con is missing"
  "I6 reads no instance of gate-con@@$C_@@    [ -z \"\$i\" ] || M+=(\"no instance of gate-con's units enabled before an agent is made, not \$i\")@@    :@@check-parts I6: an instance of gate-con's path unit enabled before an agent is made is missing"
  "I6 looks for no instance of gate-con's service@@$C_@@ -o -name 'weaver-web-gate-con@?*.service' \\)@@ \\)@@check-parts I6: an instance of gate-con's service enabled before an agent is made is missing"
- "C1 does not need the admin service's binary@@$C_@@weaver-gate weaver-spu weaver-state weaver-admin-service busybox; do@@weaver-gate weaver-spu weaver-state busybox; do@@check-parts C1: no weaver-admin-service is missing"
+ "C1 does not need the admin service's binary@@$C_@@weaver-loop-launch weaver-admin-service weaver-shell-con busybox; do@@weaver-loop-launch weaver-shell-con busybox; do@@check-parts C1: no weaver-admin-service is missing"
+ "C1 does not need the loop launcher@@$C_@@weaver-state weaver-loop-launch weaver-admin-service@@weaver-state weaver-admin-service@@check-parts C1: no loop launcher is missing"
+ "C1 does not need the tool shell-con@@$C_@@weaver-admin-service weaver-shell-con busybox; do@@weaver-admin-service busybox; do@@check-parts C1: no tool shell-con is missing"
+ "C1 does not need the loop runner's file@@$C_@@for f in runner.py weaver_board.py grant; do@@for f in weaver_board.py grant; do@@check-parts C1: no loop runner is missing"
+ "C1 does not need the loop grant@@$C_@@for f in runner.py weaver_board.py grant; do@@for f in runner.py weaver_board.py; do@@check-parts C1: no loop grant is missing"
+ "C1 takes a pycache folder that holds a file@@$C_@@[ -z \"\$(ls -A -- \"\$R\$loop-pycache\" 2>/dev/null)\" ] || M+=@@true || M+=@@check-parts C1: a pycache folder that holds a file is missing"
+ "C1 takes a grant with no interpreter@@$C_@@then M+=(\"the loop grant, naming an interpreter\")@@then :@@check-parts C1: a loop grant with no interpreter is missing"
+ "C1 does not compare the interpreter's digest@@$C_@@ || [ \"\$(sha256sum <\"\$R\$path\" 2>/dev/null | cut -c1-64)\" != \"\$digest\" ]; then@@; then@@check-parts C1: a Python updated after the install is missing"
+ "C1 does not read the grant's libraries@@$C_@@in execute | read) [ -f@@in execute) [ -f@@check-parts C1: a library the loop grant names and the image lacks is missing"
+ "C1 does not read the grant's folders@@$C_@@ beneath) [ -d \"\$R\$path\" ] ;;@@ beneath) true ;;@@check-parts C1: a Python library folder the image lacks is missing"
  "D5 reads no weaver-admin account@@$C_@@sys_account weaver-admin
 @@@@check-parts D5: no weaver-admin account is missing"
  "pairing/admin may be admin-con's@@$C_@@owned /etc/weaver-web/pairing/admin root 700@@owned /etc/weaver-web/pairing/admin weaver-admincon 700@@check-parts E: pairing/admin that is not root's is missing"
+ "I12 reads one setting alone@@$C_@@for k in admin_space_left_action disk_full_action; do@@for k in admin_space_left_action; do@@check-parts I12: an auditd that suspends itself on a full disk"
+ "I12 reads the first line of a name@@$C_@@\"\$R\$ac\" | tail -n 1)@@\"\$R\$ac\" | head -n 1)@@check-parts I12: a later line"
+ "I12 reads a line auditd does not@@$C_@@        [ -z \"\$l\" ] || M+=(\"\$ac as auditd@@        true || M+=(\"\$ac as auditd@@check-parts I12: a line with no spaces"
+ "I12 asks for no file@@$C_@@        M+=(\"the file \$ac\")@@        :@@check-parts I12: no settings for auditd"
+ "I13 asks for no module@@$C_@@|| M+=(\"the SELinux module weaver, loaded\")@@|| :@@check-parts I13: no module of ours"
+ "I13 takes a module that is switched off@@$C_@@ && [ ! -e \"\$R\$sm/disabled/weaver\" ]; }@@; }@@check-parts I13: a module that is switched off"
+ "I13 lets a program have any label@@$C_@@        elif [ -n \"\$sh\" ] && [ \"\$sh\" != \"\$sw\" ]; then@@        elif false; then@@check-parts I13: a program with another label"
+ "I13 reads no label the policy lacks@@$C_@@        if [ -z \"\$sw\" ]; then@@        if false; then@@check-parts I13: a loaded policy with no label"
+ "I13 reads no connector@@$C_@@,busybox} weaver-web/bin/{gate-con,admin-con}; do@@,busybox}; do@@check-parts I13: a connector with another label"
+ "I13 takes a temporary folder's label@@$C_@@/(tmp|unlabeled|@@/(unlabeled|@@check-parts I13: a library that kept"
+ "I13 takes a file with no label@@$C_@@|^no-label\$/@@/@@check-parts I13: a file with no label"
+ "I13 does not read the settings@@$C_@@    have=\$(labelled /etc/weaver) ||@@    have= ||@@check-parts I13: a setting of the agent's"
+ "I13 does not say that the programs' labels are unread@@$C_@@(labelled /opt/weaver) || U+=@@(labelled /opt/weaver) || :; true || U+=@@check-parts I13: labels under /opt/weaver not read whole"
+ "I13 does not say that the connectors' labels are unread@@$C_@@(labelled /opt/weaver-web) || U+=@@(labelled /opt/weaver-web) || :; true || U+=@@check-parts I13: labels under /opt/weaver-web not read whole"
+ "I13 does not say that the settings' labels are unread@@$C_@@(labelled /etc/weaver) || U+=@@(labelled /etc/weaver) || :; true || U+=@@check-parts I13: labels under /etc/weaver not read whole"
  "I11 reads no unit file@@$C_@@for u in weaver-admin.socket weaver-admin.service; do
     owned \"/etc/systemd/system/\$u\" root 644 file@@for u in weaver-admin.socket weaver-admin.service; do
     :@@check-parts I11: no socket unit for the weaver-admin service is missing"
@@ -409,7 +438,6 @@ if@@finish-copy job: nm-stop failing refuses"
  "finish removes the journal with journald on /var@@$F_@@[ \"\$rc\" = 0 ] || refuse \"journalctl --relinquish-var@@[ \"\$rc\" = 0 ] || : \"journalctl --relinquish-var@@finish: a journal that does not move to /run"
  "finish reads a log scan that did not finish as empty@@$F_@@then stands+=(\"\$d, which find could not read whole\"); return 0; fi@@then return 0; fi@@finish: a log folder find cannot read whole"
  "fc job waits on a program that ignores TERM@@$FC_@@[ \"\$rc\" != 124 ] && [ \"\$rc\" != 137 ] || refuse@@[ \"\$rc\" != 124 ] || refuse@@dnf-killed"
- "fc takes a relative units folder@@$FC_@@case \${WEAVER_WEB_UNITS:-/} in /*) ;;@@case \${WEAVER_WEB_UNITS:-/} in *) ;;@@finish-copy: a relative units folder"
  "A4 runs the image's program check@@$C_@@[ -f \"\$pcd/program_check.py\" ] || pcd=\$(dirname -- \"\$REPO\")@@pcd=\$R/opt/weaver/deploy@@check-parts A4: the image's program check ran"
  "finish takes a file changed after the seal@@$F_@@ok = d.hexdigest() == h@@ok = True@@finish: a file changed after the seal"
  "finish reads \\r as a backslash and r@@$F_@@, \"r\": \"\\\\r\" if tab else \"\\r\"}@@}@@finish: a carriage return in a name"
@@ -542,7 +570,7 @@ if [ "$anchors_rc" != 0 ] || [ -n "${PERTURB_ANCHORS_ONLY:-}" ]; then
     printf '%s\n' "$anchors_said"
     exit "$anchors_rc"
 fi
-fails=0 runs=0
+fails=0 runs=0 unjudged=0
 for spec in "${P[@]}"; do
     name=${spec%%@@*}; rest=${spec#*@@}; rel=${rest%%@@*}; rest=${rest#*@@}; old=${rest%%@@*}; rest=${rest#*@@}
     new=${rest%%@@*}; want=${rest#*@@}
@@ -563,13 +591,17 @@ if s.count(old) != 1:
 open(p, "w").write(s.replace(old, new))
 PYEOF
     then echo "NOT RUN  $name"; fails=$((fails + 1)); rm -rf -- "$C"; continue; fi
-    timeout 900 bash "$C/tests/test-make.sh" >"$C.out" 2>&1; rc=$?
+    timeout "$CAP" bash "$C/tests/test-make.sh" >"$C.out" 2>&1; rc=$?
     out=$(<"$C.out")
     # The match reads all its input: a grep -q that stops early can end the first grep by
     # SIGPIPE, which pipefail counts as no match.
     # Caught is the suite's own verdict: it ran to its summary and exited 1, so a run that
-    # timed out or stopped is not counted as caught.
-    if [ "$rc" = 1 ] && grep -qE '^== [0-9]+ checks, [1-9][0-9]* wrong' <<<"$out" && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
+    # stopped is not counted as caught.
+    # timeout exits 124 where the cap ended the suite. That row was not judged, so it is
+    # neither caught nor missed, whatever the suite had printed by then.
+    if [ "$rc" = 124 ]; then
+        echo "NOT JUDGED   $name (the cap of $CAP s ended it; its output kept in $C.out)"; unjudged=$((unjudged + 1))
+    elif [ "$rc" = 1 ] && grep -qE '^== [0-9]+ checks, [1-9][0-9]* wrong' <<<"$out" && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
         echo "CAUGHT   $name: $(grep -F FAIL <<<"$out" | grep -F -- "$want" | head -n 1 | cut -c1-120)"; rm -f -- "$C.out"
     else
         echo "MISSED   $name (exit $rc, its output kept in $C.out)"; grep -E '^(FAIL|==)' <<<"$out" | sed 's/^/         /'; fails=$((fails + 1))
@@ -577,5 +609,5 @@ PYEOF
     chmod -R u+rwX -- "$C" 2>/dev/null; rm -rf -- "$C"
 done
 [ "$runs" -gt 0 ] || { echo "NOT RUN  no row is named $ONLY"; fails=$((fails + 1)); }
-echo "== $runs run, $fails missed or not run"
-[ "$fails" = 0 ]
+echo "== $runs run, $fails missed or not run, $unjudged not judged"
+[ "$fails" = 0 ] && [ "$unjudged" = 0 ]

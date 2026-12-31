@@ -18,18 +18,18 @@ positions are different representations of the same placed work. [MARK-6, PLACE-
 FLOW-7]
 
 **Marks are parked until after January**, on the operator's approval of 2026-12-16 at
-20:22 UTC. The harness refuses every mark (`weaver-harness-Spec-amendment`
+20:22 UTC. The coordinator loop refuses every mark (`weaver-coordinator-Spec-amendment`
 HARNESS-MARKS), and the clauses below stand unbuilt until marks come back. Meanwhile an
 agent records a fact through a behaviour row's save (`state-management-spec-15`
 VB-SAVE). [MARK-1]
 
 The baseline is main 2eb5c5a2. The decoder already holds a hot resident sequence and
-implements Flush and Elide. Its family library renders and tokenizes. The harness has
-neither its tokenizer nor its buffer. Saved-buffer restoration remains deferred. This
-revision removes the invented decode call and harness tokenizer from v0.1. It does not
-change the framing ruling in weaver-spu-PRD section 13.4. The PRD's harness renderer is
-message-level place, with token facts supplied by the SPU. [PLACE-1, PLACE-5, PLACE-6,
-DEFER-1, October 18 R7]
+implements Flush and Elide. Its family library renders and tokenizes. The coordinator
+loop has neither its tokenizer nor its buffer. Saved-buffer restoration remains
+deferred. This revision removes the invented decode call and coordinator loop tokenizer
+from v0.1. It does not change the framing ruling in weaver-spu-PRD section 13.4. The
+PRD's coordinator loop renderer is message-level place, with token facts supplied by the
+SPU. [PLACE-1, PLACE-5, PLACE-6, DEFER-1, October 18 R7]
 
 ## 1. Marks and their creation
 
@@ -189,7 +189,7 @@ acceptance test when removed. [MARK-1, MARK-3, PLAN-2]
 
 ## 2. Canonical placement and SPU facts
 
-**PLACE-PORT.** The harness's place module accepts PlaceRequest {assembly_id,
+**PLACE-PORT.** The coordinator loop's place module accepts PlaceRequest {assembly_id,
 prefix:PreparedPrefix,selection:Vec<SelectedUnit>,tool_schemas:Vec<String>,
 context:PlacementContext}. assembly_id is a checked run-local DecimalU64. selection is
 the ordered array from Spec 08. Each unit has unit_id, sources, source_map, messages and
@@ -255,20 +255,20 @@ the floor of N for that session. The actual prefix_token_ids vector and the
 identity-prefix byte partition are Open
 measurement evidence, with template identity only in request. No timing or generation
 reading is invented. generation_limit is the resolved max-tokens-per-turn, including
-the OperatorTunable value that the harness cannot infer from the declaration.
+the OperatorTunable value that the coordinator loop cannot infer from the declaration.
 terminal_tokens is one under the merged single-token terminator contract. No alternate
 framing is silently elected by this field. Reason: the SPU owns both the actual prefix
 length and the effective generation limits. [PROMPT-1, PERSIST-6, PLACE-1, PLACE-5]
 
-The harness binds the complete answer to its exact sent Open, sole decode reservation,
-source port and existing recorded BootHead. It checks the session echo, closed boxes,
-token-vector length and whole-render byte interval without rendering or tokenizing.
-Family framing means rendered text need not equal the canonical system Text. The SPU's
-instrument proves the actual render/prefill correspondence. The harness preserves both
-boxes unchanged for PLACEMENT-RECORD, without a usable token-vector cache. The counts
-remain typed journal facts only after that record is Recorded and the fit succeeds.
-BootHead itself is already held from the earlier boot recall. [PROMPT-1, FLOW-3,
-PLACE-1, PLACE-5, SEAM-2]
+The coordinator loop binds the complete answer to its exact sent Open, sole decode
+reservation, source port and existing recorded BootHead. It checks the session echo,
+closed boxes, token-vector length and whole-render byte interval without rendering or
+tokenizing. Family framing means rendered text need not equal the canonical system Text.
+The SPU's instrument proves the actual render/prefill correspondence. The coordinator
+loop preserves both boxes unchanged for PLACEMENT-RECORD, without a usable token-vector
+cache. The counts remain typed journal facts only after that record is Recorded and the
+fit succeeds. BootHead itself is already held from the earlier boot recall. [PROMPT-1,
+FLOW-3, PLACE-1, PLACE-5, SEAM-2]
 
 **MEASURE-DELTA.** Add the read-only TokenDirective::MeasureDelta {keep, delta,
 tool_schemas} and TokenAnswer::DeltaMeasured {resident, prefix_tokens, keep,
@@ -280,33 +280,33 @@ retains no result after answering. It clamps keep as Flush does. Malformed rende
 uses the existing MalformedDelta refusal. NotOpen and OutOfOrder retain their meanings.
 It is valid at rest, including between tool rounds when keep equals resident. A smaller
 keep is requested only between turns. Reason: fit must be known before a destructive cut
-without a harness tokenizer. [PLACE-3 through PLACE-6, MARK-4]
+without a coordinator loop tokenizer. [PLACE-3 through PLACE-6, MARK-4]
 
 AppendAndGenerate gains the same tool_schemas member. The existing canonical delta
 continues to cross. The SPU appends one canonical user Message containing schemas joined
 by a single LF after the supplied delta, when the list is nonempty. It passes that
 complete sequence once through family::render_each, then appends the existing generation
 opener. This is a rendering adapter, not another authored user input. The schemas are
-the harness's loaded tool declarations, recorded in the trace before use. They are
-machine metadata, not extra system prompts or model emissions to file. This moves the
-already specified prompt-part order onto the concrete decode path. An empty tool grant
-supplies an empty list. The harness does not serialize a family-specific schema wrapper.
-[PLACE-1, PLACE-3, FLOW-3]
+the coordinator loop's loaded tool declarations, recorded in the trace before use. They
+are machine metadata, not extra system prompts or model emissions to file. This moves
+the already specified prompt-part order onto the concrete decode path. An empty tool
+grant supplies an empty list. The coordinator loop does not serialize a family-specific
+schema wrapper. [PLACE-1, PLACE-3, FLOW-3]
 
 The MeasureDelta request is owned by the existing single-reader decode port and uses the
 seam's current message segmentation. One request is outstanding. A measure answer closes
 it, and a refusal leaves the session unchanged. No new socket, retained measurement
-cache or buffer access is added. Between measure and append, the harness permits only
-the planned suffix cut and administrative cancellation. Any other resident mutation
-invalidates the measured result. [PLACE-5, PLACE-6]
+cache or buffer access is added. Between measure and append, the coordinator loop
+permits only the planned suffix cut and administrative cancellation. Any other resident
+mutation invalidates the measured result. [PLACE-5, PLACE-6]
 
 **CAPACITY.** StateManagementConfig gains placement {c-head, c-tail, measurement-ref},
 positive u64 token counts. c-head bounds the prefix at load. For foundation serving,
 the actual Opened.generation_limit must be greater than zero. The qualified tuple must
 also satisfy c-head + c-tail + generation_limit + terminal_tokens <= capacity, with
 checked arithmetic and the actual Opened facts. A zero generation_limit is a failed
-configured fit, not malformed Opened evidence. The harness records the truthful boot
-placement before StatePersistenceInvalid {stage:boot,case:boot_failed}, releases no
+configured fit, not malformed Opened evidence. The coordinator loop records the truthful
+boot placement before StatePersistenceInvalid {stage:boot,case:boot_failed}, releases no
 journal or boot-mark readiness and follows failed-enter teardown. The Opened carrier
 still represents zero, and the SPU reports its resolved limit unchanged. This condition
 does not change diagnostic generation or the general session stop rule. The current
@@ -322,16 +322,17 @@ At place, require prefix_tokens <= c-head, and keep - prefix_tokens + input_toke
 c-tail. Also check keep + input_tokens + generation_limit + terminal_tokens <= capacity.
 The SPU retains its independent physical check that resident plus input plus its
 terminator fits, before any append mutation. Its existing capacity stop remains in
-place. It does not know the harness's declared tail budget or selection policy.
+place. It does not know the declared tail budget or the operator's loop's selection
+policy.
 MeasureDelta may report an oversized proposal without accepting it. No text is
 truncated. The measured maximum must include concurrent state/classifier work and memory
 pressure. The values stay open until qualified under Spec 09. [PLACE-3, PLACE-4]
 
 ## 3. N and the resident journal
 
-**POSITION.** The harness keeps a session-local placement journal, not a second store or
-a token vector. Each completed decode exchange contributes its canonical delta, the
-returned canonical assistant message, unit/source occurrences and the SPU's resident
+**POSITION.** The coordinator loop keeps a session-local placement journal, not a second
+store or a token vector. Each completed decode exchange contributes its canonical delta,
+the returned canonical assistant message, unit/source occurrences and the SPU's resident
 count at close. Open contributes the prefix count. A journal entry is usable only after
 the generation's whole answer, when the terminator is resident. Spec 05's pair state is
 an annotation, not a change to that recorded message. A cut removes logical content past
@@ -567,12 +568,12 @@ MARK-4, PLACE-5, FALS-4]
 ### 4.1 Cut-and-reload composite
 
 **CUT-RELOAD.** R20-15 and R20-16 retain cut-and-reload as a fixed composite primitive
-of the harness engine. It drains, quiesces, checks and files new material, measures,
-cuts the suffix and pins the replacement. It ends Staged. The next caller append
-performs the refill and generation under the existing decode contract. It chooses no
-summary, strategy, trigger or next task. Reason: the component must preserve its input
-through the cut without inventing a between-turn serving exchange. [MARK-4, PLACE-4
-through PLACE-6, SEAM-2, R20-15, R20-16]
+of the coordinator loop engine. It drains, quiesces, checks and files new material,
+measures, cuts the suffix and pins the replacement. It ends Staged. The next caller
+append performs the refill and generation under the existing decode contract. It chooses
+no summary, strategy, trigger or next task. Reason: the component must preserve its
+input through the cut without inventing a between-turn serving exchange. [MARK-4,
+PLACE-4 through PLACE-6, SEAM-2, R20-15, R20-16]
 
 The local port is engine.cut_and_reload(prefix:PreparedPrefix, tail:ReloadTail).
 ReloadTail is a private ordered Vec<ReloadItem>. ReloadItem is held:SelectedUnit or
@@ -661,9 +662,9 @@ Generation.resident. capacity must match the admitted capacity. output_count is 
 length of Generation.measurement.output_tokens, whose existing SPU producer excludes the
 terminator. Also require measurement.input_tokens length = final_measure.input_tokens.
 Validate those arrays' existing shape without retaining a token vector or tokenizing
-text in the harness. The current terminal_tokens is one under CAPACITY. The resident
-count includes it. Wrong or missing facts are component failure. [PLACE-3, PLACE-5,
-FLOW-4, R20-16]
+text in the coordinator loop. The current terminal_tokens is one under CAPACITY. The
+resident count includes it. Wrong or missing facts are component failure. [PLACE-3,
+PLACE-5, FLOW-4, R20-16]
 
 Only that confirmation installs rebuilt and new Message occurrences, clears the pinned
 tail and releases the reservation. A complete stopped Generated answer still accounts
@@ -689,8 +690,8 @@ content. Each newly authored loop instruction has its own earlier event under FL
 Held material cites its original source. The assembled argument record includes the
 complete selected canonical messages, including the boot head by reference, without
 filing them again. open_evidence is required and is null for cut and append. For boot
-it is exactly {request,measurement}, the unchanged SPU-OPEN raw boxes. The harness
-checks the Opened session echo against the held request and trace session before
+it is exactly {request,measurement}, the unchanged SPU-OPEN raw boxes. The coordinator
+loop checks the Opened session echo against the held request and trace session before
 conversion; the trace wrapper adds no redundant session. The measurement's
 prefix_token_ids length equals placement.prefix_tokens. It grants no selectable
 content or generation event. [FLOW-3, FLOW-8, MARK-6, COST-4]
@@ -741,7 +742,7 @@ criterion. [PLACE-4, FLOW-4, SORT-3]
 **DEFERRED.** Exported KV handles and restoration remain the deferred KV-cache seam on
 the SPU, not fields in place or the store. The hot session used here is already
 implemented and is not the deferred feature. No first-release structure contains device
-pointers, cache entries or a harness tokenizer. [DEFER-1, DEFER-2, PLACE-6]
+pointers, cache entries or a coordinator loop tokenizer. [DEFER-1, DEFER-2, PLACE-6]
 
 ## 6. What is enforced, and by which instrument
 
@@ -755,13 +756,13 @@ demonstrate that a bad N or dangling mark is refused. [MARK-4, PLACE-5]
 | IDENTITY, MARK-STORAGE | Store fixture, reload preserves IDs and rejects stale revision and crossed scope | Remove revision or nesting check |
 | MEMBER, SPAN-ORDER | Store fixture, ignored events make no holes and a pair is returned whole | Admit partial pair or sort by trace sequence across runs |
 | MARK-READ | Ended span and preview fixtures with a later pair on an old request | Ignore the fixed frontier, return an open pair, or allow preview as a cut boundary |
-| BOUNDARIES | Harness fixture, model prose cannot close step or replace task | Bypass authority or review receipt |
+| BOUNDARIES | Coordinator loop fixture, model prose cannot close step or replace task | Bypass authority or review receipt |
 | MARK-FILE | Compile pin, effect only through admitted StatementFile | Expose effect-only store write |
 | CLOSE-DISPOSITION | One candidate left unfiled, close contains only filed members | Author members before disposition |
 | PLACE-PORT | Compile pin for refusal without delta, deterministic message/map fixture | Permit argument on refusal or reorder units |
 | STEP-QUERY | Closed predecessor, first step, repeated instruction and foreign revision fixtures | Lose typed query context, substitute previous work or accept a different predecessor |
 | PLACE-CALLS | Private grant, no-decode spy, stale grant and matching-completion fixture | Start decode during preparation, reuse grant or install prospective IDs without completion |
-| OPEN-FACTS | Real SPU open and harness transport fixtures, exact render/tokens/partition, session/port/send correlation and one prior boot recall | Reappend head, tokenize twice, accept stale/partial/wrong-session facts, change boxes or omit prefix count |
+| OPEN-FACTS | Real SPU open and coordinator loop transport fixtures, exact render/tokens/partition, session/port/send correlation and one prior boot recall | Reappend head, tokenize twice, accept stale/partial/wrong-session facts, change boxes or omit prefix count |
 | MEASURE-DELTA | SPU fixture, measure leaves resident tokens and sampler untouched | Decode during measure or use different render path |
 | CAPACITY | Boundary fixtures include schemas, opener, positive effective generation and terminator reserve; zero-limit boot retains truthful placement then refuses | Omit any counted part, accept a zero-limit foundation boot, lose its actual placement or misclassify valid zero evidence as protocol failure |
 | POSITION, N | Session fixture with inside-message mark, repeats and multiple tool rounds | Round N forward or use text token equality |
@@ -775,7 +776,7 @@ demonstrate that a bad N or dangling mark is refused. [MARK-4, PLACE-5]
 | RELOAD-STATES | Every state/stop/leave row, including empty suffix, empty tail, Busy ownership and cancellation with a confirmed or refused cut | Mutate before fit, lose the rejected call's inputs, discard a confirmed tail, report staged material resident, install unconfirmed IDs or restart the cut deadline |
 | STAGED-APPEND | Private grant, pinned ordering, added-input overflow, full/stopped answer counts and cancellation fixture | Bypass or replace the pinned tail, consume it twice, use only its old measure, omit terminator, accept wrong resident count or clear before confirmation |
 | PLACEMENT-RECORD, FIT-REFUSAL | Trace/world capture, boot success and fit refusal, invalid Opened, recorder pressure and bounded teardown | Omit or duplicate placement, grant before Recorded, lose retained evidence, grant after cancellation or name an unopened turn |
-| DEFERRED | Cargo manifest check, harness links no tokenizer or SPU member | Add a forbidden dependency |
+| DEFERRED | Cargo manifest check, coordinator loop links no tokenizer or SPU member | Add a forbidden dependency |
 
 The token oracle is a session that appends the same actual deltas and sampled paths from
 the same prefix, then performs the same Flush or Elide and appends the same rebuilt
@@ -793,26 +794,26 @@ of one owning Spec must see the change and its applicability. [FLOW-7, SEAM-2, P
 | --- | --- | --- |
 | weaver-types-Spec | 4.4 | Opened facts, MeasureDelta/DeltaMeasured and tool_schemas member defined in section 2 |
 | weaver-types-Spec | 2 | placement declaration, SpanRef/member/effect and Placement refusal shapes |
-| weaver-harness-Spec | 5 | Replace harness-assembly-kind-filter-at-read-site with typed selected-source assembly. Keep harness-deterministic-assembly over the same selection and source bytes, and harness-prompt-part-order over head, messages and schemas |
-| weaver-harness-Spec | 6 and 6.1 | Sections 2 through 5 replace the state-placement path, leave stream, cancel and tool-round handling intact |
+| weaver-coordinator-Spec | 5 | Replace harness-assembly-kind-filter-at-read-site with typed selected-source assembly. Keep harness-deterministic-assembly over the same selection and source bytes, and harness-prompt-part-order over head, messages and schemas |
+| weaver-coordinator-Spec | 6 and 6.1 | Sections 2 through 5 replace the state-placement path, leave stream, cancel and tool-round handling intact |
 | weaver-spu-Spec | 4.2, 4.3, 5, 6, 9 and 10 | Read-only measurement, effective open facts and identical family rendering in the SPU amendment. Existing 4.4/4.5 Flush/Elide remain |
 | weaver-spu-PRD | 13.4 and 13.9 | Retain family-owned rendering and buffer custody. Add the read-only fit exchange and its no-mutation guarantee |
-| weaver-harness-spu-decode-contract | 2 through 4 and 8 | Add the agreement below and its conformance cases |
+| weaver-coordinator-spu-decode-contract | 2 through 4 and 8 | Add the agreement below and its conformance cases |
 | weaver-state-Spec | 3 and 4 | Section 1's mark schema, effects, guards and span read union |
 | weaver-trace-PRD and Spec | 3.1 and 3 respectively | state.mark, state.mark.position, phased state.placement, Placement refusal and unchanged flush/elision counts |
-| weaver-harness-diagnostic-contract | 3 and 7, record vocabulary | Reject these new serving kinds as OutsideDiagnosticVocabulary under DIAGNOSTIC-CONVERT. No serving mark or cut authority enters the diagnostic record |
+| weaver-coordinator-diagnostic-contract | 3 and 7, record vocabulary | Reject these new serving kinds as OutsideDiagnosticVocabulary under DIAGNOSTIC-CONVERT. No serving mark or cut authority enters the diagnostic record |
 
-The decode agreement adds one read-only exchange: the harness supplies a proposed keep,
-canonical delta and granted schemas. The SPU supplies exact render counts without
-mutation or sampling. Neither may treat that answer as an append. Only Flush and Elide
-reduce the resident sequence. Append and generate consumes the same schema
+The decode agreement adds one read-only exchange: the coordinator loop supplies a
+proposed keep, canonical delta and granted schemas. The SPU supplies exact render counts
+without mutation or sampling. Neither may treat that answer as an append. Only Flush and
+Elide reduce the resident sequence. Append and generate consumes the same schema
 representation as measure. Open reports the permanent prefix count. The existing
 one-reader, whole-message, typed-refusal and closure rules cover the new exchange. Its
 refusals leave resident state unchanged. [PLACE-3, PLACE-5, PLACE-6]
 
 C06-1 is integrated in the foundation's schema, StatementFile, context projection, mark
-reads and harness boundary coordinator. C06-2's placement configuration, registry,
-refusal and decode facts now have matching owning text. C06-3 is the [SPU
+reads and coordinator loop boundary coordinator. C06-2's placement configuration,
+registry, refusal and decode facts now have matching owning text. C06-3 is the [SPU
 amendment](weaver-spu-Spec-amendment.md), TYPES-DECODE, HARNESS-PLACE
 and the decode agreement in contract-amendments section 7. C06-4 joins Spec 07's
 explicit activation/closure ports and Spec 08's mapped units, PreparedPrefix and

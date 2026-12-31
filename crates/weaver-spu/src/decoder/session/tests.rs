@@ -160,6 +160,7 @@ fn placement_facts_refuse_before_open_after_close_and_after_failed_cut() {
         128,
         FlushMechanism::ReestablishAndReprefill,
     );
+    grow(&mut session);
     let next_decode = log.borrow().decoded.len();
     log.borrow_mut().fail_decode_call = Some(next_decode);
     assert!(session.flush(0).is_err());
@@ -329,6 +330,95 @@ fn each_positioned_sink_fires_at_the_position_it_names() {
         column_positions[..field_positions.len()],
         "where both fire they name one position, not two readings of it"
     );
+}
+
+/// **A generation that drew nothing re-feeds with an empty path** (`weaver-spu-Spec`
+/// section 4.6): what reaches the engine is what the generation's own pass sent,
+/// the input and the terminator, whatever ended it: a cancel before the first
+/// draw, an end mark drawn first, or a context the input filled. The re-feed
+/// draws nothing and gives no column, where the end mark's own draw took one.
+///
+/// Perturbations: refuse an empty path in `refeed`, and it fails; take a column
+/// before the path is walked, and the column count fails.
+#[test]
+fn a_generation_that_drew_nothing_refeeds_as_it_ran() {
+    let session = |capacity: usize| {
+        let log = Rc::new(RefCell::new(Log {
+            script: vec![TokenId(9)],
+            columns: Some(vec![vec![0.5]]),
+            ..Default::default()
+        }));
+        let mut session = Session::new(
+            Box::new(Recorder(Rc::clone(&log), DISTRIBUTION.to_vec())),
+            capacity,
+            FlushMechanism::TruncateToPosition,
+            false,
+        );
+        session.open(&[TokenId(4)]).expect("the prefix lands");
+        session.ask_columns();
+        (session, log)
+    };
+    let sampler = || SamplerBuild {
+        seed: 11,
+        sampling: carried_with_window(64),
+    };
+    let input = [TokenId(5), TokenId(6)];
+    for (cancelled, capacity, stopped, took) in [
+        (true, 64, Stopped::Cancelled, 0),
+        (false, 64, Stopped::Complete, 1),
+        (false, 4, Stopped::CapacityReached, 0),
+    ] {
+        let mut cancel = CancelsAfter {
+            polls: 0,
+            limit: if cancelled { 0 } else { usize::MAX },
+        };
+        let (mut source, ran) = session(capacity);
+        let mut columns = 0;
+        let generated = source
+            .append_and_generate(
+                &input,
+                &StopCondition {
+                    stop_tokens: vec![TokenId(9)],
+                    terminator: TokenId(0),
+                    max_tokens: 8,
+                },
+                &mut cancel,
+                &mut |_| {},
+                PositionedSinks {
+                    field: None,
+                    on_column: &mut |_, _| columns += 1,
+                },
+                sampler(),
+            )
+            .expect("the generation runs");
+        assert_eq!((generated.stopped, columns), (stopped, took));
+        assert!(generated.tokens.is_empty(), "{stopped:?} drew nothing");
+        // What tells a full context from a stop in `model.output`.
+        assert_eq!(
+            source.resident_len() == capacity,
+            stopped == Stopped::CapacityReached
+        );
+
+        let (mut replay, refed) = session(capacity);
+        let mut columns = 0;
+        let answer = replay
+            .refeed(
+                &input,
+                &[],
+                TokenId(0),
+                &mut NeverCancels,
+                PositionedSinks {
+                    field: None,
+                    on_column: &mut |_, _| columns += 1,
+                },
+                sampler(),
+            )
+            .expect("the empty path re-feeds");
+        assert!(answer.tokens.is_empty());
+        assert_eq!((answer.stopped, columns), (Stopped::Complete, 0));
+        assert_eq!(refed.borrow().decoded, ran.borrow().decoded, "{stopped:?}");
+        assert_eq!(replay.resident_tokens(), source.resident_tokens());
+    }
 }
 
 /// **The re-feed appends the recorded token whatever the draw said, and
@@ -781,6 +871,26 @@ fn opened(script: Vec<TokenId>, capacity: usize) -> (Session<'static>, Rc<RefCel
     with_mechanism(script, capacity, FlushMechanism::TruncateToPosition)
 }
 
+/// One turn past the prefix, so a flush has something to cut.
+fn grow(session: &mut Session<'static>) {
+    session
+        .append_and_generate(
+            &[TokenId(3)],
+            &stop_at(50),
+            &mut NeverCancels,
+            &mut |_| {},
+            PositionedSinks {
+                field: None,
+                on_column: &mut |_, _| {},
+            },
+            SamplerBuild {
+                seed: 11,
+                sampling: carried_with_window(64),
+            },
+        )
+        .expect("a turn");
+}
+
 fn last_decoded(log: &Rc<RefCell<Log>>) -> Vec<TokenId> {
     log.borrow()
         .decoded
@@ -1175,10 +1285,41 @@ fn a_non_rewinding_family_flushes_by_reestablishing() {
         128,
         FlushMechanism::ReestablishAndReprefill,
     );
+    grow(&mut session);
     session.flush(0).expect("flush");
     assert_eq!(session.resident_len(), 2);
     assert_eq!(log.borrow().reestablished, 1);
     assert_eq!(log.borrow().truncated.clone(), Vec::<usize>::new());
+}
+
+/// **A flush that cuts nothing does not touch the backend**, under either
+/// mechanism, at the resident count and past it, on a session that has only
+/// its prefix and on one that has grown.
+#[test]
+fn a_flush_that_cuts_nothing_leaves_the_backend_untouched() {
+    for mechanism in [
+        FlushMechanism::TruncateToPosition,
+        FlushMechanism::ReestablishAndReprefill,
+    ] {
+        let (mut session, log) = with_mechanism(vec![TokenId(99)], 128, mechanism);
+        for grown in [false, true] {
+            if grown {
+                grow(&mut session);
+            }
+            let standing = session.resident_len();
+            let before = log.borrow().clone();
+            for keep in [standing, standing + 10] {
+                session.flush(keep).expect("flush");
+                assert_eq!(session.resident_len(), standing, "{mechanism:?}");
+                assert_eq!(*log.borrow(), before, "{mechanism:?} {keep}");
+            }
+        }
+        // At the prefix a keep of zero cuts nothing either.
+        let (mut fresh, log) = with_mechanism(vec![], 128, mechanism);
+        let before = log.borrow().clone();
+        fresh.flush(0).expect("flush");
+        assert_eq!(*log.borrow(), before, "{mechanism:?} zero");
+    }
 }
 
 /// **Open is first and happens once.** A second open refuses rather than
@@ -1230,6 +1371,7 @@ fn a_failed_flush_closes_the_session() {
         128,
         FlushMechanism::ReestablishAndReprefill,
     );
+    grow(&mut session);
     // The re-prefill after the reestablish is the next decode call.
     let next_call = log.borrow().decoded.len();
     log.borrow_mut().fail_decode_call = Some(next_call);

@@ -13,6 +13,7 @@ use std::cell::RefCell;
 use std::io::Read;
 use std::os::fd::{AsFd, AsRawFd, BorrowedFd, OwnedFd};
 use std::rc::Rc;
+use std::time::{Duration, Instant};
 
 use weaver_types::admin_act::{
     ADMIN_ACT_BOUND, ActInput, AdminActRecord, HANDED_ACTS_BYTES, HANDED_ACTS_MAX, judge,
@@ -31,6 +32,14 @@ const BOOT_ID: &str = "/proc/sys/kernel/random/boot_id";
 /// How many times an appender reopens a queue a replacement renamed away
 /// beneath it before it gives the record up as `unqueued`.
 const REOPENS: usize = 8;
+
+/// **How long the queue's lock is waited for.** An exclusive `flock` needs no
+/// right to write, so any process that can read the queue can hold it, and a
+/// wait with no end would hold every verb, and a load's run lock with it.
+const LOCK_WAIT_SECS: u64 = 10;
+
+/// How often a held lock is tried again.
+const LOCK_POLL: Duration = Duration::from_millis(20);
 
 /// **The act's start** (Spec section 8, the two clocks): its `act` drawn from
 /// the operating system's randomness, the wall clock, the kernel's monotonic
@@ -373,17 +382,24 @@ pub(crate) enum Opening {
 /// (Spec section 8): an exclusive `flock` on the open descriptor, then the
 /// device and inode of `fstat` matched against the path's `lstat`, and the
 /// queue reopened and locked again where a replacement renamed it away. The
-/// lock is released when the file drops.
-fn locked_queue(territory: BorrowedFd<'_>, owner: (u32, u32)) -> Result<std::fs::File, String> {
-    locked_queue_with(territory, owner, &mut |_| {})
+/// lock is released when the file drops. A lock not taken within `wait`, the
+/// reopenings included, is not taken.
+fn locked_queue(
+    territory: BorrowedFd<'_>,
+    owner: (u32, u32),
+    wait: Duration,
+) -> Result<std::fs::File, String> {
+    locked_queue_with(territory, owner, wait, &mut |_| {})
 }
 
 /// [`locked_queue`], with the opening's `hook`.
 fn locked_queue_with(
     territory: BorrowedFd<'_>,
     owner: (u32, u32),
+    wait: Duration,
     hook: &mut dyn FnMut(Opening),
 ) -> Result<std::fs::File, String> {
+    let deadline = Instant::now() + wait;
     for _ in 0..REOPENS {
         let Some(file) = open_queue(territory, owner, hook)? else {
             continue;
@@ -391,12 +407,17 @@ fn locked_queue_with(
         hook(Opening::Judged);
         loop {
             // SAFETY: flock on a descriptor this function owns.
-            if unsafe { nix::libc::flock(file.as_raw_fd(), nix::libc::LOCK_EX) } == 0 {
+            let request = nix::libc::LOCK_EX | nix::libc::LOCK_NB;
+            if unsafe { nix::libc::flock(file.as_raw_fd(), request) } == 0 {
                 break;
             }
             let error = std::io::Error::last_os_error();
-            if error.kind() != std::io::ErrorKind::Interrupted {
-                return Err(format!("the queue's lock is not taken: {error}"));
+            match error.kind() {
+                std::io::ErrorKind::Interrupted => {}
+                std::io::ErrorKind::WouldBlock if Instant::now() < deadline => {
+                    std::thread::sleep(LOCK_POLL);
+                }
+                _ => return Err(format!("the queue's lock is not taken: {error}")),
             }
         }
         let held = nix::sys::stat::fstat(&file)
@@ -418,7 +439,17 @@ fn locked_queue_with(
 /// writes short is truncated back to the length read, `unqueued`, and where
 /// the truncate fails too, `unrestored` with both reasons.
 pub(crate) fn queue(territory: BorrowedFd<'_>, owner: (u32, u32), line: &str) -> Queuing {
-    let file = match locked_queue(territory, owner) {
+    queue_within(territory, owner, line, Duration::from_secs(LOCK_WAIT_SECS))
+}
+
+/// [`queue`], waiting at most `wait` for the lock, which a test shortens.
+fn queue_within(
+    territory: BorrowedFd<'_>,
+    owner: (u32, u32),
+    line: &str,
+    wait: Duration,
+) -> Queuing {
+    let file = match locked_queue(territory, owner, wait) {
         Ok(file) => file,
         Err(why) => return Queuing::Unqueued(why),
     };
@@ -496,7 +527,7 @@ pub(crate) fn take_for_handing(
     owner: (u32, u32),
 ) -> Result<Handing, String> {
     let bytes = {
-        let mut file = locked_queue(territory, owner)?;
+        let mut file = locked_queue(territory, owner, Duration::from_secs(LOCK_WAIT_SECS))?;
         let mut bytes = Vec::new();
         file.read_to_end(&mut bytes)
             .map_err(|e| format!("the queue does not read: {e}"))?;
@@ -534,7 +565,7 @@ pub(crate) fn hand_from(bytes: &[u8]) -> Handing {
     handing
 }
 
-/// **The handed records' sealed memfd** (`weaver-admin-harness-contract`
+/// **The handed records' sealed memfd** (`weaver-admin-coordinator-contract`
 /// section 3): exactly their canonical form, close-on-exec, then sealed
 /// against every write, growth and shrink and against further seals.
 pub(crate) fn sealed_memfd(name: &std::ffi::CStr, bytes: &[u8]) -> Result<OwnedFd, String> {
@@ -577,7 +608,8 @@ pub(crate) fn replace_after_ready(
     owner: (u32, u32),
     handing: &Handing,
 ) -> Result<(), Unreplaced> {
-    let held = locked_queue(territory, owner).map_err(Unreplaced::Kept)?;
+    let held = locked_queue(territory, owner, Duration::from_secs(LOCK_WAIT_SECS))
+        .map_err(Unreplaced::Kept)?;
     let length = held
         .metadata()
         .map_err(|e| Unreplaced::Kept(format!("the queue's length does not read: {e}")))?

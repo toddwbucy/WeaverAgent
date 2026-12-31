@@ -90,25 +90,36 @@ pub(crate) fn names(schema: &SchemaFile) -> Vec<String> {
 }
 
 /// **What a named query may read of the laid schema by name**: its declared
-/// tables and their search indexes, and no shadow table (section 3).
+/// tables and their search indexes, and no shadow table (section 3). A table
+/// whose `access` is `hidden` is left out with its index, so the proof and
+/// every run deny a statement that names either.
 pub(crate) fn readable(schema: &SchemaFile) -> BTreeSet<String> {
-    schema
-        .table
-        .iter()
-        .map(|table| table.name.clone())
-        .chain(names(schema))
+    visible(schema)
+        .flat_map(|table| {
+            let index = table.search.as_ref().map(|search| search.name.clone());
+            std::iter::once(table.name.clone()).chain(index)
+        })
         .collect()
 }
 
-/// **The module's own tables**, each index's four shadow tables by name,
-/// which a query's run admits the module's reads of (section 4).
-pub(crate) fn module_tables(schema: &SchemaFile) -> BTreeSet<String> {
-    names(schema)
+/// The declared tables a named query may read, in the file's order.
+fn visible(schema: &SchemaFile) -> impl Iterator<Item = &DeclaredTable> {
+    schema
+        .table
         .iter()
-        .flat_map(|name| {
+        .filter(|table| schema.access(&table.name).reads())
+}
+
+/// **The module's own tables**, each index's four shadow tables by name,
+/// which a query's run admits the module's reads of (section 4), a hidden
+/// table's index left out.
+pub(crate) fn module_tables(schema: &SchemaFile) -> BTreeSet<String> {
+    visible(schema)
+        .filter_map(|table| table.search.as_ref())
+        .flat_map(|search| {
             MODULE_TABLES
                 .iter()
-                .map(move |suffix| format!("{name}{suffix}"))
+                .map(move |suffix| format!("{}{suffix}", search.name))
         })
         .collect()
 }

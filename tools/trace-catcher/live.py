@@ -17,12 +17,12 @@ Standard library alone, sharing no type with the service.
   connection after `open` is a feed line, `gone`, `idle` or `refused`, the feed lines
   pass `feed.check_feed`, and each line on an intake after `open` is `hold` or `go`
   (`weaver-admin-operator-contract` section 8.2, section 8.5,
-  `weaver-admin-harness-contract` section 5).
+  `weaver-admin-coordinator-contract` section 5).
 - **The agents** are `cta1` and `cta2`, made by the driver. The service's rows never
   load them. A row that writes a run through root's intake names its own name of no
   agent (`ct-i01`, ...), which the contract opens as it opens any name (section 8.5.3).
 - **A loaded row stands its agent up by the repository's own verbs** (`Agent`), as
-  Weaver Web's connector would: on a control connection as the connector, it lays the
+  admin-con would: on a control connection as the connector, it lays the
   echo loop the bundle carries by `install_loop` (section 8.9), then asks `load`,
   `unload`, `force-unload` and `show` as verbs (section 8.4). Each answer is noted in
   the fixture, so a load that refuses names what it needed.

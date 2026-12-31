@@ -3,7 +3,7 @@
 **Status:** MERGED. In `main` and the source of truth, per the human's ruling
 of 2026-08-01 that a document on `main` is merged and not a draft. It reaches the
 lifecycle half of this crate, the hook the enter and leave directives raise and
-lower. The exchanges that carry work arrive with the token workflow.
+lower, and the exchanges that carry work, at section 13.
 
 **Date filed:** 2026-07-31
 **Document ID:** `weaver-gate-PRD`
@@ -16,7 +16,7 @@ lower. The exchanges that carry work arrive with the token workflow.
 ## 0. What this document is
 
 The charter of the crate that holds the agent's mouth and ears. It is drafted together
-with `weaver-harness-gate-contract`, which governs the one seam this crate holds, and
+with `weaver-coordinator-gate-contract`, which governs the one seam this crate holds, and
 neither is complete without the other.
 
 Level discipline, stated once. This document carries what the crate needs and why,
@@ -26,13 +26,14 @@ and how it fails is the contract's. How any of it is represented is the Spec's a
 appears in neither.
 
 **What this charter reaches, and what it holds open.** It reaches the two exchanges
-the enter and leave directives of `weaver-admin-harness-contract` section 3 fan out
+the enter and leave directives of `weaver-admin-coordinator-contract` section 3 fan out
 into on this seam, the hook those exchanges raise and lower, the boundary predicate at
 the client socket, and the process facts a charter has to state before another crate
-can build against it. It does not reach the traffic: the turn exchanges this crate
-will open toward the harness, the framing a client speaks at the socket, streaming,
-backpressure, drain on stop, or the fault cases a running hook raises.
-Each of those is named as deferred in section 8 or as a cell in section 10 rather than
+can build against it. Section 13 reaches the traffic: the turn exchanges this crate
+opens toward the coordinator loop, drain on stop, and the fault cases a running hook
+raises. The framing a client speaks at the socket is `weaver-gate-world-contract`'s. It
+does not reach streaming or backpressure.
+Each of those two is named as deferred in section 8 rather than
 left out, because an omission and a deferral read alike to a later reader and only one
 of them is a decision. Cancellation stood in this list from the drafting until
 2026-09-22 while neither section named it, a gap `weaver-gate-Spec` section 7
@@ -94,22 +95,22 @@ the ability to refer, which is the smallest thing that answers the need.
 
 **It is an organ with its job simplified, and a domain root with no members.** The
 organ test of apex section 5.4 is a domain and a two-initiator channel with the
-harness, both properties and neither alone, and this crate passes it: its domain is
-the agent's external boundary, the crossing that brackets every turn, and its channel
-with the harness has two initiators, this pass chartering the direction the harness
-opens and the turn direction arriving with the token workflow, the same half-chartered
-shape the SPU carries. What the demotion kills is the acquired-parts argument, protocol
-termination and authentication and translation as future member crates, so the root
-has no members, which the Document Format's membership rule names as the ordinary
-state of a root whose members have not been discovered. Admin brackets the
-run and this crate brackets the turn, the same mechanism pointed at two scopes, and
-neither is a member of the domain it borders.
+coordinator loop, both properties and neither alone, and this crate passes it: its
+domain is the agent's external boundary, the crossing that brackets every turn, and
+its channel with the coordinator loop has two initiators, the coordinator loop
+opening the lifecycle direction and this crate the turn direction of section 13. What
+the demotion kills is the acquired-parts argument, protocol termination and
+authentication and translation as future member crates, so the root has no members,
+which the Document Format's membership rule names as the ordinary state of a root
+whose members have not been discovered. Admin brackets the run and this crate
+brackets the turn, the same mechanism pointed at two scopes, and neither is a member
+of the domain it borders.
 
-**It writes nothing.** The harness is the sole writer of the trace, and both of a
-turn's crossings are witnessed by the harness's authorship, the open off the inbound
-crossing and the close at the final answer, per `weaver-harness-PRD` section 5. A
-logged pass-through means the crossings land in the record, never that this crate
-logs.
+**It writes nothing.** The coordinator loop is the sole writer of the trace, and both
+of a turn's crossings are witnessed by the coordinator loop's authorship, the open
+off the inbound crossing and the close at the final answer, per
+`weaver-coordinator-PRD` section 5. A logged pass-through means the crossings land in
+the record, never that this crate logs.
 
 **A tool reaching outward crosses this crate, as of the egress ruling of 2026-08-07.**
 This clause said the opposite until that ruling: an outbound connection made by a tool
@@ -136,13 +137,13 @@ this crate binds and accepts, per `weaver-gate-world-contract`. On the agent-ope
 the transport, which credential a registered tool presents and how it maps to its
 registration, and who binds each path with what ownership and mode are the tool-seam
 contract's own, because a path nothing owns exclusively is a path another process can
-bind first, and which end owns it decides that. **`weaver-gate-runner-contract` section
-1 closes them for the runner**, the first registered tool: the runner binds its socket
-in `runner/`, a directory only root and the runner's account can write, laid empty at
-every start, and this crate dials it once for each call. **What this charter fixes is
-that the seam exists, that it is this crate's, and that it is single-initiator with the
-agent opening.** A later registered tool arrives with a contract of its own, per apex
-section 3 step 7.
+bind first, and which end owns it decides that. **`weaver-gate-shell-con-contract`
+section 1 closes them for shell-con**, the first registered tool: shell-con binds its
+socket in `shell-con/`, a directory only root and shell-con's account can write, laid
+empty at every start, and this crate dials it once for each call. **What this charter
+fixes is that the seam exists, that it is this crate's, and that it is single-initiator
+with the agent opening.** A later registered tool arrives with a contract of its own,
+per apex section 3 step 7.
 
 **Whichever end binds, the peer is authenticated, and the two transports do not
 authenticate equally.** Where this crate accepts, `SO_PEERCRED` reports the connecting
@@ -163,14 +164,14 @@ would hand `weaver-gate-Spec` a premise the kernel does not support, so it is na
 here instead.
 
 The claim is scoped to the outward-facing seams deliberately, since the inversion of
-2026-08-05 has the harness binding a coordination socket inward, inside the same
-sandbox, which faces admin rather than the world and admits root alone. **Two doors out
-and one door in, and this crate holds both that face out**, a count the egress ruling
-changed from one and the reason unchanged: what faces the world is this crate's and what
-faces admin is not. Ready means every seam stands. Stopped means every one is closed.
-The seams are not this crate's decision: they arrive as the gate instruction inside
-the enter fan-out, operator-declared and admin-validated, carried by the harness
-uninterpreted, resolved here.
+2026-08-05 has the coordinator loop binding a coordination socket inward, inside the
+same sandbox, which faces admin rather than the world and admits root alone. **Two doors
+out and one door in, and this crate holds both that face out**, a count the egress
+ruling changed from one and the reason unchanged: what faces the world is this crate's
+and what faces admin is not. Ready means every seam stands. Stopped means every one is
+closed. The seams are not this crate's decision: they arrive as the gate instruction
+inside the enter fan-out, operator-declared and admin-validated, carried by the
+coordinator loop uninterpreted, resolved here.
 
 **Where the door stands is the program's and only who may pass is the
 operator's**, ruled 2026-08-15. An earlier reading had the socket's pathname
@@ -195,7 +196,7 @@ checked for and the socket takes the gate group and not the agent's. **A path an
 wrongly**, and the failure it produces is a second load refusing on a name the
 first left behind, which reads as a bind failure and is a stale file.
 
-So the instruction declares the access rule and the harness supplies the
+So the instruction declares the access rule and the coordinator loop supplies the
 socket, each party naming what only it can know. What this costs is the ability
 to put an agent's door somewhere of the operator's choosing, which nothing in
 the program needed and which the client reaches by the agent's name either way.
@@ -215,16 +216,16 @@ the merged rule, unchanged by the egress ruling.
 **On the agent-opened socket it admits registered tools only**, the principals the
 operator provisioned for that door and no others, per apex section 3 step 7. Which
 credential a registered tool presents and how that maps to its registration is the
-tool-seam contract's to state, and this charter records the demand rather than
-inventing the answer. **A credential names a uid and not a tool**, so a clause that
-does not close the mapping authenticates a user and admits an application it never
-checked. **For the runner the demand is answered by three facts**
-(`weaver-gate-runner-contract` section 1): a dialer's `SO_PEERCRED` reports the
-credentials captured when the socket was put to `listen`, and the runner listens only
-after admin's start step has dropped it to its own uid; only root and that uid can make
-an entry in `runner/`; and a request's code, which runs under the same uid, is granted
-nothing beneath it by Landlock, so it can neither remove the socket nor bind its own.
-So the runner's uid at the peer, which the raise's grant names, is the runner.
+tool-seam contract's to state, and this charter records the demand rather than inventing
+the answer. **A credential names a uid and not a tool**, so a clause that does not close
+the mapping authenticates a user and admits an application it never checked. **For
+shell-con the demand is answered by three facts** (`weaver-gate-shell-con-contract`
+section 1): a dialer's `SO_PEERCRED` reports the credentials captured when the socket
+was put to `listen`, and shell-con listens only after admin's start step has dropped it
+to its own uid; only root and that uid can make an entry in `shell-con/`; and a
+request's code, which runs under the same uid, is granted nothing beneath it by
+Landlock, so it can neither remove the socket nor bind its own. So shell-con's uid at
+the peer, which the raise's grant names, is shell-con.
 
 **Both predicates exclude the agent uid**, and the ground differs on each. On
 the world-opened socket an elected tool that could dial the agent's own mouth would let
@@ -233,8 +234,8 @@ process at the agent uid answering where a registered tool should be is the agen
 answering its own call, which is the same loop arriving by the other door. The
 exclusions are stated here as boundary facts, with the mechanism the Spec's.
 
-**The relay.** Inbound bytes to the harness, outbound bytes to the client, opaque both
-ways, order preserved, nothing retained after the response returns.
+**The relay.** Inbound bytes to the coordinator loop, outbound bytes to the client,
+opaque both ways, order preserved, nothing retained after the response returns.
 
 ## 3. What this crate must not hold
 
@@ -245,11 +246,12 @@ contract's fork discipline
 makes structural rather than behavioral.
 
 **No channel to `weaver-admin`.** Admin holds one seam, and what this crate has to
-say to admin travels through the harness as hub, per `weaver-admin-PRD` section 6.
+say to admin travels through the coordinator loop as hub, per `weaver-admin-PRD`
+section 6.
 
 **No translation and no dialect.** The earlier draft ruled an external dialect and
 this re-draft removes it. Bytes cross unread, and what a client's bytes mean is the
-harness's question, per the framing cell of section 10.
+coordinator loop's question, per the framing cell of section 10.
 
 **No work state.** A request forwarded is a request gone. This crate retains nothing
 about a turn after the response has returned through it, holds no session, and
@@ -260,7 +262,12 @@ seam. A crate that read the file would put a second reading of the operator's
 declaration beside admin's, the same argument the SPU charter makes for the model
 binding.
 
-**No process it spawns, and two seams and no third.** The two seams of section 2, each
+**Two seams and no third, and no process but a call's shell.** This crate starts one
+shell for each call of the shell tool and nothing else (`weaver-gate-Spec` section 8).
+The tool workflow's opening act of 2026-08-17 chose that fork (section 7). The
+operator's ruling of 2026-10-15 (#172) says that the shell is external, and it leaves
+open whether the shell becomes a service behind a Unix socket. shell-con is admin's to
+start. The two seams of section 2, each
 established once per raise and neither more than once, are the whole of this crate's
 surface area. **Established rather than bound**, because which end binds the
 agent-opened seam is the tool-seam contract's, per section 2, and the first one has
@@ -271,25 +278,25 @@ own door outward, not an acquired part. **What the clause still forbids is a sur
 this crate opens on its own judgment**, and the reason is unchanged, such a surface
 being one nothing chartered.
 
-**`weaver-harness-gate-contract` admits the second seam as of 2026-08-07**, which
+**`weaver-coordinator-gate-contract` admits the second seam as of 2026-08-07**, which
 it forbade until that act. The contract and this charter agree, and a builder reading
 both reads one count.
 
 ## 4. Raising and lowering, from this crate's side
 
-**Raising.** The harness forks this crate last in the enter fan-out, after the SPU
-has confirmed residency, over a pair the harness creates before the fork. The order is
-apex section 6's binding rule, and the reason is the boundary: a hook that rises
-before the interior is whole would accept work the agent cannot yet do. On its side of
-the fork this crate performs its final exec, sets its own end of the channel
+**Raising.** The coordinator loop forks this crate last in the enter fan-out, after the
+SPU has confirmed residency, over a pair the coordinator loop creates before the fork.
+The order is apex section 6's binding rule, and the reason is the boundary: a hook that
+rises before the interior is whole would accept work the agent cannot yet do. On its
+side of the fork this crate performs its final exec, sets its own end of the channel
 close-on-exec, clears its own dumpable flag, receives the gate instruction, establishes
 every seam the instruction names, and confirms ready. Ready is a fact about the seams,
 not about the process: **it is sent only after every one of them stands**, which the
 egress ruling of 2026-08-07 turned from one seam into two. A ready answered after the
-first would name a boundary half open, and the harness reading it would proceed with a
-door still shut. What standing means on the agent-opened seam follows from the
-transport its contract settles, per section 2, and the rule stated here does not
-depend on that answer.
+first would name a boundary half open, and the coordinator loop reading it would
+proceed with a door still shut. What standing means on the agent-opened seam follows
+from the transport its contract settles, per section 2, and the rule stated here does
+not depend on that answer.
 
 **Refusing.** A bind that fails is a refusal with the reason, typed, and a refusal
 leaves nothing held: no listener, no half-bound socket, nothing a retry would trip
@@ -299,66 +306,65 @@ answered, so a refused raise leaves the same nothing a single-seam refusal left.
 aggregate's rollback has nothing of this crate's to undo, which is the property
 section 5 rests on, and it holds only if the partial success is closed here.
 
-A refusal is answered to the harness rather than exited on, for the reason the SPU
-charter states, a party that exited would replace a typed reason with an observed
-death.
+A refusal is answered to the coordinator loop rather than exited on, for the
+reason the SPU charter states, a party that exited would replace a typed reason
+with an observed death.
 
-**Lowering.** The harness stops this crate first in the leave fan-out. Stopping
+**Lowering.** The coordinator loop stops this crate first in the leave fan-out. Stopping
 closes **every seam this crate holds** before anything else happens anywhere else,
 which is what stopped-first means and why it is first. Confirmation of stopped is
 sent only after all of them are closed, which the egress ruling of 2026-08-07 turned
 from one into two: a stopped answered with the agent-opened seam still reachable
-would tell the harness the boundary is down while a door still stands, which is the
-same half-open the raise refuses in the other direction. What happens to a connection
-accepted and in flight at that moment is drain, and drain is the token workflow's,
-deferred in section 8, and it reaches both seams for the same reason the close does.
-In this pass no traffic exists, so closed is the whole of it.
+would tell the coordinator loop the boundary is down while a door still stands, which
+is the same half-open the raise refuses in the other direction. What happens to a
+connection accepted and in flight at that moment is drain, which section 13.3 states,
+and it reaches both seams for the same reason the close does.
 
 **Never outliving.** A gate process never outlives the worker interior it protects,
 per apex section 6. The mechanism this pass states is the channel: the pair closes
-when the harness is gone, and a gate that observes closure closes every seam it holds
-and exits. The count is the lowering clause's and the reason is the same, a seam
-outliving the interior being the boundary standing with nothing behind it, which is
-worse on the agent-opened seam than on the world-opened one because a registered tool
-would go on reaching a gate whose agent is gone. Whether a second mechanism backs
-this is the Spec's choice, and the requirement does not depend on it.
+when the coordinator loop is gone, and a gate that observes closure closes every seam
+it holds and exits. The count is the lowering clause's and the reason is the same, a
+seam outliving the interior being the boundary standing with nothing behind it, which
+is worse on the agent-opened seam than on the world-opened one because a registered
+tool would go on reaching a gate whose agent is gone. Whether a second mechanism
+backs this is the Spec's choice, and the requirement does not depend on it.
 
 ## 5. What a failure partway through leaves behind
 
 A refusal at the bind leaves the agent interior loaded and the aggregate not ready,
-and the rollback that follows is `weaver-admin-harness-contract` section 3's, not this
+and the rollback that follows is `weaver-admin-coordinator-contract` section 3's, not this
 crate's. This crate's obligation is that its refusal is true: nothing held, so the
 rollback has nothing of this crate's to unwind.
 
 A gate death after ready is the loss of the agent's reachability, observed by the
-harness as channel closure. What the harness does with that observation is the
-coordination seam's. This crate holds nothing whose loss corrupts the interior, so its
-death is an availability fact and not an integrity fact.
+coordinator loop as channel closure. What the coordinator loop does with that
+observation is the coordination seam's. This crate holds nothing whose loss corrupts
+the interior, so its death is an availability fact and not an integrity fact.
 
 ## 6. The seam
 
-One seam, with the harness, governed by `weaver-harness-gate-contract`, drafted with
-this charter as one act.
+One seam, with the coordinator loop, governed by `weaver-coordinator-gate-contract`,
+drafted with this charter as one act.
 
 **The organ declares, and the record is here.** This is an organ channel, so Document
-Format section 4's organ rule reaches it: the organ declares and the harness does
-not, because the harness is the hub every organ holds its two-initiator channel with
-and a hub that declared its own edges would carry the whole seam graph in one crate.
-`weaver-harness-PRD` section 4 points at the contract and gains no record, per
-section 11.
+Format section 4's organ rule reaches it: the organ declares and the coordinator loop
+does not, because the coordinator loop is the hub every organ holds its two-initiator
+channel with and a hub that declared its own edges would carry the whole seam graph
+in one crate. `weaver-coordinator-PRD` section 4 points at the contract and gains no
+record, per section 11.
 
 ```graph
 edge: seam
 from: weaver-gate
-to: weaver-harness
-via: weaver-harness-gate-contract
+to: weaver-coordinator
+via: weaver-coordinator-gate-contract
 tag: socket
 ```
 
 **The contract's name stands as filed.** The Format names a contract for its parties,
-initiator first, and the harness initiates the governed signals: the data flows
+initiator first, and the coordinator loop initiates the governed signals: the data flows
 inward, the ask flows outward, and the name follows the ask. The open-items note that
-the direction was unsettled settles with this act. When the token workflow adds
+the direction was unsettled settles with this act. With the token workflow's
 gate-opened turn exchanges the channel carries two initiators and the name does not
 change, because the name records the governed signal's initiator and not the traffic's
 direction.
@@ -378,9 +384,9 @@ it is inherited as a constraint rather than rediscovered.
 
 **The fork is this crate's as of the tool workflow's opening act of
 2026-08-17.** The shell executes here, forked and supervised per call
-and answered on the execution exchange of `weaver-harness-gate-contract`
+and answered on the execution exchange of `weaver-coordinator-gate-contract`
 section 2, the mechanism election the finding of 2026-08-11 left to the seat
-with codebase context. An earlier reading had the harness forking the tool,
+with codebase context. An earlier reading had the coordinator loop forking the tool,
 and the ratified boundary is what retired it: the loop reaches tools through
 this crate, so the spawn belongs on this side of the loop's membrane and the
 result crosses back exactly once, as the exchange's answer. This pass forks
@@ -397,14 +403,14 @@ descriptor at every fork, including the creating party's own ends.
 **The cell narrows to one case and does not close, and an earlier cut of this act said
 it closed.** The cell is decided by who forks or provisions a tool's process, not by
 what the tool is called. A registered service is a process this crate forks none of,
-so no uid of its is this crate's to choose. **The runner, the first, is stood by admin's
+so no uid of its is this crate's to choose. **shell-con, the first, is stood by admin's
 start step under an account `deploy/create-agent.sh` makes for each agent,
-`weaver-<agent>-runner`** (the operator's ruling of 2026-12-19,
-`weaver-gate-runner-contract` section 8): its uid is the provisioning's, not this
+`weaver-<agent>-shellcon`** (the operator's ruling of 2026-12-19,
+`weaver-gate-shell-con-contract` section 8): its uid is the provisioning's, not this
 crate's, and not the agent's. Loop code the operator compiles into the worker holds no
 separate
 process and so no separate uid. **What remains is the shell this crate forks per call**, which
-`weaver-harness-Spec` section 8 describes as a subprocess running as the
+`weaver-coordinator-Spec` section 8 describes as a subprocess running as the
 agent uid and builds a reference walk on. **That shell is external** (the operator's
 ruling of 2026-10-15, #172): this crate is the agent's boundary, everything on its far
 side is external, and a shell session run as a tool call is on its far side. The port
@@ -422,14 +428,14 @@ choice decides.
 unchanged, the tool workflow chartering plus a stated rationale. The egress ruling
 supplied one for the registered service and the port ruling removed that case from this
 cell rather than answering it, its process being provisioned rather than forked by this
-crate (for the runner, admin's start step under the runner's own account,
-`weaver-gate-runner-contract` section 8), so neither ruling has priced the arm that
+crate (for shell-con, admin's start step under shell-con's own account,
+`weaver-gate-shell-con-contract` section 8), so neither ruling has priced the arm that
 remains.
 
 ## 8. What does not cross, and what waits
 
 **Chartered by the token workflow's act of 2026-08-02, no longer deferred:** the
-turn exchange this crate opens toward the harness, how a turn is identified
+turn exchange this crate opens toward the coordinator loop, how a turn is identified
 across the boundary, concurrent clients against the one-turn loop, drain on
 stop, and the fault cases a running hook raises. Each lands in section 13,
 which is this charter's next section arriving with its workflow.
@@ -444,7 +450,7 @@ crate gains nothing in anticipation.
 **Cancellation of an execution was deferred here by omission until 2026-09-22**,
 section 0 listing it and neither this section nor section 10 carrying it, and it
 is deferred no longer: section 13.5 charters it on the operator's ruling of that
-date, and `weaver-harness-gate-contract` section 2 carries the exchange.
+date, and `weaver-coordinator-gate-contract` section 2 carries the exchange.
 
 **Staged:** the separate-uid arm of the section 7 cell.
 
@@ -484,7 +490,7 @@ the gate's existence that anything does.
 ## 9. Staged requirements
 
 **The token workflow arrived on 2026-08-02 and ratified this list in place.**
-The forwarded prompt reaches the harness with the turn not yet in existence, so
+The forwarded prompt reaches the coordinator loop with the turn not yet in existence, so
 this crate carries no `turn_key` inward and mints none. Responses return by the
 path the request took. This crate sees octets and nothing of the model, the
 trace, or the session. Section 13 is where each of these now binds, and this
@@ -495,11 +501,15 @@ section keeps them as the record of what the earlier pass could already see.
 **The tool-uid ruling.** Stated in section 7 with its candidate. **Settled by:** the
 architecture seat's ratification of the candidate, or the tool workflow chartering
 **Narrowed by the port ruling of 2026-08-07** to the forked shell, a registered
-service's process being provisioned rather than forked by this crate (the runner's by
-admin's start step under its own account, `weaver-gate-runner-contract` section 8) and
-loop code holding no separate process. The shell is external too (#172), and the cell
-turns on who forks it. Section 7 carries the reasoning. Until settled, admin's
+service's process being provisioned rather than forked by this crate (shell-con's by
+admin's start step under its own account, `weaver-gate-shell-con-contract` section 8)
+and loop code holding no separate process. The shell is external too (#172), and the
+cell turns on who forks it. Section 7 carries the reasoning. Until settled, admin's
 assumption stands and nothing builds against the separate-uid arm.
+
+**Specified, not yet built:** the operator approved on 2026-12-29 that this crate starts
+no shell. shell-con runs it under an account of its own (`weaver-shell-con-amendment`
+SHC-9). The cell closes with that part, since this crate then forks no process.
 
 **The refusal type.** This seam's refusal reuses `lifecycle-refusal` rather than
 taking a definition of its own, on the grounds the SPU charter states: the refusal has
@@ -510,14 +520,14 @@ that settles it there.
 
 **Wire framing at the client socket is closed.** Newline-delimited JSON, one request
 line and one response line per turn, ruled at `weaver-gate-world-contract` section 2 on
-2026-08-01. The field shapes stay with the spec seat and streaming with the token
-workflow, per that contract's section 3.
+2026-08-01. The field shapes stay with the spec seat, and streaming stays deferred, per
+section 8.
 
 **The gate instruction's home is closed.** A field of the agent's configuration
 file, defined at `weaver-types-PRD` section 2.1 beside `model-binding`, on the
-identical grounds: the operator writes it, admin validates it, the harness carries
-it, this crate resolves it. The types edit landed with the merge of this charter on
-2026-08-01.
+identical grounds: the operator writes it, admin validates it, the coordinator loop
+carries it, this crate resolves it. The types edit landed with the merge of this
+charter on 2026-08-01.
 
 **The client boundary's seam category is closed.** The client socket takes a
 contract of its own, `weaver-gate-world-contract`, per the human's ruling of
@@ -534,7 +544,7 @@ leaves this register when the edit lands.
 
 **Four left on 2026-08-01, with the merge of this pair.** The `gate-instruction`
 field landed in `weaver-types-PRD` section 2.1, the predicate's consumer citation in
-2.2, the turn-ingress resolution in `weaver-harness-PRD` section 4, and the
+2.2, the turn-ingress resolution in `weaver-coordinator-PRD` section 4, and the
 open-items entry on this contract's name settled with the name standing as filed.
 
 - The section 2.3 entry this register carried dissolved with the naming ruling of
@@ -546,8 +556,7 @@ open-items entry on this contract's name settled with the name standing as filed
 
 ## 12. Children
 
-Specs to be written against this charter once the PRD set is ratified. Named so the
-set is bounded, not drafted here, and incomplete for the same reason the charter is.
+`weaver-gate-Spec` is written against this charter. It covers these, among others:
 
 - The hook, covering the bind, the instruction's resolution, the predicate, and the
   refusal set.
@@ -559,14 +568,14 @@ set is bounded, not drafted here, and incomplete for the same reason the charter
 Arrived with the token workflow's act of 2026-08-02, filed after the children
 for the reason `weaver-spu-PRD` section 13 states: sections 8 through 12 are
 cited by number across the merged corpus, and arrival order is filing order.
-Everything here is derived from `weaver-harness-gate-contract` section 2 as
+Everything here is derived from `weaver-coordinator-gate-contract` section 2 as
 that act extends it, `weaver-gate-world-contract`, and the turn grammar of
 `basic-inference-loop`.
 
 ### 13.1 The relay
 
 **One exchange per client request, opened by this crate, opaque both ways.**
-A request admitted at the hook becomes an exchange opened toward the harness
+A request admitted at the hook becomes an exchange opened toward the coordinator loop
 carrying the client's line as octets this crate has not read. The response
 returns on that exchange and goes back out the connection it came in on. The
 exchange's own identity is the correlation, so this crate holds no table of
@@ -574,7 +583,7 @@ its own and invents no identifier: what it needs to route a response is the
 thing the channel already gives it.
 
 **The turn is not this crate's to name.** No `turn_key` crosses inward,
-because the turn does not exist until the harness opens it, per section 9,
+because the turn does not exist until the coordinator loop opens it, per section 9,
 and nothing here mints one. What this crate knows about a turn is that a
 line went in and a line came out.
 
@@ -583,32 +592,36 @@ survives the response returning through it, and the exchange's close is where
 that is enforced rather than promised.
 
 **The relay has a second leg, and it runs the other way.** On the world-opened
-socket a request arrives and this crate opens an exchange toward the harness. On
-the agent-opened socket the harness opens the exchange and this crate carries it
-out to the registered tool, whose answer returns by the path it took. The
-opacity rule is the same on both legs and so is the retention rule: octets in
-order, nothing read, nothing kept past the answer. What differs is only which
-side opens, which is the axis section 2 draws. The exchanges this leg carries,
+socket a request arrives and this crate opens an exchange toward the coordinator loop.
+On the agent-opened socket the coordinator loop opens the exchange and this crate
+carries it out to the tool, whose answer returns by the path it took. The
+retention rule is the same on both legs: nothing is kept past the answer. **The opacity
+rule is the world's leg alone.** On the second leg this crate reads what it carries,
+since it runs the call: it parses a call's arguments, and it cuts an answer to its bound
+(`weaver-gate-Spec` section 8). It holds no opinion on what either says. Which side
+opens differs too, which is the axis section 2 draws. The exchanges this leg carries,
 how a tool is addressed among several, and what a tool's death mid-call means
-are the tool workflow's to charter, and nothing is shaped here ahead of it.
+are not shaped here: they are `weaver-coordinator-gate-contract` section 2's and
+`weaver-gate-shell-con-contract`'s.
 
 ### 13.2 Concurrency, and where it resolves
 
 **Clients may speak at once and this crate relays as they do.** More than one
-exchange may be open toward the harness, and the harness serves them one turn
-at a time in arrival order, per the contract's ratified ruling. This crate
-refuses nothing on the grounds that the interior is busy, because waiting is
-what a conversation already means and a busy interior is not a boundary
-condition. Order per connection holds in both directions, which is what a
-client is owed and the whole of what it is owed: no promise is made across
-clients, and none is needed, since a client sees only its own connection.
+exchange may be open toward the coordinator loop, and the coordinator loop
+serves them one turn at a time in arrival order, per the contract's ratified
+ruling. This crate refuses nothing on the grounds that the interior is busy,
+because waiting is what a conversation already means and a busy interior is
+not a boundary condition. Order per connection holds in both directions,
+which is what a client is owed and the whole of what it is owed: no promise
+is made across clients, and none is needed, since a client sees only its own
+connection.
 
 ### 13.3 Lowering with traffic present
 
 **The drain is the graceful unload's, and this section states its shape.** A
 graceful unload quiesces this crate first, once any tool call out is interrupted: the
 listener closes, connections owed
-nothing close, every admitted frame is flushed to the harness, which answers it
+nothing close, every admitted frame is flushed to the coordinator loop, which answers it
 through this crate as refused, and only then does the lower come, after every owed
 response is written. A forced unload lowers at once, every admitted frame recorded
 refused and its connection closed (`weaver-admin-Spec` section 3, the two unloads;
@@ -620,13 +633,13 @@ the boundary the lifecycle protects.
 ### 13.4 The faults this crate raises
 
 The enumeration section 8 deferred, each a fault the worker survives,
-reported to the harness on the exchange the contract names and authored by
-the harness as the `fault` event:
+reported to the coordinator loop on the exchange the contract names and authored by
+the coordinator loop as the `fault` event:
 
 - **The listener is lost.** The bound socket became unusable while the hook
   was raised, so the agent is unreachable with its interior healthy. This is
   the reference case, and it is why the fault direction exists at all: the
-  harness cannot observe this from its side, the channel being fine while
+  coordinator loop cannot observe this from its side, the channel being fine while
   the boundary is gone.
 - **A client connection failed mid-turn.** The response could not be
   delivered because the client is gone. The record already holds the turn's
@@ -642,16 +655,16 @@ a fault event per refused dial would make the record noisiest exactly when
 the boundary is doing its job.
 
 **With these named the corpus-wide case set closes across all three organs for the seams
-that exist.** The agent-opened seam of section 2 adds none: a runner unreachable, a
-peer that is not the runner, or a runner lost is answered on the call that met it,
-`Errored` with the gate's word (`weaver-gate-runner-contract` section 7), and never
-reported outside an exchange. **The closure claim is scoped to the runner**, the one
+that exist.** The agent-opened seam of section 2 adds none: a shell-con unreachable, a
+peer that is not shell-con, or a shell-con lost is answered on the call that met it,
+`Errored` with the gate's word (`weaver-gate-shell-con-contract` section 7), and never
+reported outside an exchange. **The closure claim is scoped to shell-con**, the one
 registered tool with a contract, so the trace act electing a payload shape against a
 closed set knows which set closed; a later registered tool's contract names its own. The
 `fault` event's cases are the SPU's at
-`weaver-spu-PRD` section 13.10, this crate's here, and the harness's own five at
-`weaver-harness-PRD` section 5, that last enumeration landing in this same act on the
-review seat's finding, and it cannot be derived from the other two because an organ
+`weaver-spu-PRD` section 13.10, this crate's here, and the coordinator loop's own five
+at `weaver-coordinator-PRD` section 5, that last enumeration landing in this same act on
+the review seat's finding, and it cannot be derived from the other two because an organ
 death is reported by the party that survives rather than the one that died. The
 payload's shape lands with the trace act against the closed set rather than against a
 guess.
@@ -660,24 +673,24 @@ guess.
 
 Arrived 2026-09-22 on the operator's ruling that a stop reaches a running
 tool, taken after the W1c characterization of #646 measured the stop waiting
-the whole invocation out. Derived from `weaver-harness-gate-contract` section
+the whole invocation out. Derived from `weaver-coordinator-gate-contract` section
 2 as that act amends it.
 
 **A cancel is the caller's clock brought forward, and this crate kills on it
-as it kills at the clock.** The harness sends the cancel inside the open
+as it kills at the clock.** The coordinator loop sends the cancel inside the open
 execution exchange when the operator's stop reaches it mid-invocation, and
 this crate kills the agent's `tools/` cgroup at once, descendants included
 (`weaver-admin-Spec` section 6.1), and answers the exchange with a kill that names the cancel as its
 cause. The contract's one-clock rule stands: the kill fires at the caller's number at
 the latest, the exchange completing within the contract's completion rule
-(`weaver-harness-gate-contract` section 2), a cancel never lengthens a wait, and a
+(`weaver-coordinator-gate-contract` section 2), a cancel never lengthens a wait, and a
 cancel this crate never reads leaves the clock to do the same work later.
 
 **Every execution still completes with one answer, or, where this crate cannot contain
-it, with this crate's exit and the harness's own close** (`weaver-admin-Spec` section
-6.1, `weaver-harness-gate-contract` section 5). A cancel that arrives
+it, with this crate's exit and the coordinator loop's own close** (`weaver-admin-Spec`
+section 6.1, `weaver-coordinator-gate-contract` section 5). A cancel that arrives
 after the answer left is dropped, because the exchange is closed from this
-side and the harness reads what became of the tool from the answer already
+side and the coordinator loop reads what became of the tool from the answer already
 in flight. A tool that finished as the cancel arrived answers in its own
 words. Nothing here opens an exchange, retains anything past the answer, or
 reads content, per section 3.

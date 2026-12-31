@@ -113,6 +113,7 @@ pub enum PairFailure {
     Timeout {},
     Cancelled {},
     Unload {},
+    Memory {},
     FlowFailure {},
     GateFault {},
     NotGranted {},
@@ -390,7 +391,7 @@ mod tests {
                         kind: "tool.call.started".into(),
                         channel: "tool".into(),
                         origin: "loop".into(),
-                        subsystem: "harness".into(),
+                        subsystem: "coordinator".into(),
                         causal_parent: None,
                         wall_ms: 0,
                         monotonic_ns: 0.into(),
@@ -538,6 +539,7 @@ mod tests {
             "timeout",
             "cancelled",
             "unload",
+            "memory",
             "flow_failure",
             "gate_fault",
             "not_granted",
@@ -571,9 +573,25 @@ mod tests {
         );
     }
 
+    /// A held terminal payload keeps the bytes it was written with.
+    ///
+    /// Perturbation: remove the `harness` alias of `Opener::Coordinator`, and
+    /// this fails.
+    #[test]
+    fn a_stored_terminal_record_of_the_old_opener_word_is_read() {
+        let json = r#"{"call_id":{"run":"r","sequence":"1","call":"0"},"execution":{"opener":"harness","ordinal":1},"fate":"failed","reason":{"timeout":{}},"outcome":{"outcome":"killed","partial":null,"by":"clock"},"loaded_from":null}"#;
+        let ended: PairEnded = serde_json::from_str(json).expect("an old record is read");
+        assert_eq!(
+            ended.execution.as_ref().map(|execution| &execution.opener),
+            Some(&crate::Opener::Coordinator)
+        );
+        let written = serde_json::to_string(&ended).expect("a record renders");
+        assert!(written.contains(r#""opener":"coordinator""#), "{written}");
+    }
+
     #[test]
     fn shared_execution_and_outcome_keep_the_new_boundary_strict() {
-        let json = r#"{"call_id":{"run":"r","sequence":"1","call":"0"},"execution":{"opener":"harness","ordinal":1},"fate":"failed","reason":{"timeout":{}},"outcome":{"outcome":"killed","partial":null,"by":"clock"},"loaded_from":null}"#;
+        let json = r#"{"call_id":{"run":"r","sequence":"1","call":"0"},"execution":{"opener":"coordinator","ordinal":1},"fate":"failed","reason":{"timeout":{}},"outcome":{"outcome":"killed","partial":null,"by":"clock"},"loaded_from":null}"#;
         assert!(serde_json::from_str::<PairEnded>(json).is_ok());
         for forbidden in [
             json.replace("\"ordinal\":1", "\"ordinal\":1,\"extra\":true"),

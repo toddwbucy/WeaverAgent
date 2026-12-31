@@ -43,8 +43,7 @@
 //!     template: "{message}",
 //!     generation_opener: "",
 //!     renderer: weaver_spu::family::qwen2::renderer,
-//!     // Empty: this example's architecture is its own, so nothing competes
-//!     // with it and no marker set is read to choose.
+//!     row: "",
 //!     selecting_markers: &[],
 //!     flush: weaver_spu::decoder::backend::FlushMechanism::TruncateToPosition,
 //!     taps_readout: true,
@@ -56,6 +55,9 @@
 //! ```
 
 use weaver_traits::{ContentBlock, Message, Role};
+pub use weaver_types::chat_forms::same_key;
+use weaver_types::chat_forms::{CHAT_FORMS, ChatForm, next_key_byte, served_form};
+use weaver_types::{FORM_ABSENT, FORM_CONFLICT};
 use weaver_types::{LifecycleRefusal, TokenRefusal, ToolName};
 
 use crate::decoder::backend::FlushMechanism;
@@ -66,6 +68,7 @@ pub mod granite;
 pub mod llama;
 pub mod mistral3;
 pub mod modernbert;
+pub mod nemotron;
 pub mod phi;
 pub mod qwen2;
 mod recorded;
@@ -327,9 +330,9 @@ pub enum Content {
 /// the operator's ruling of 2026-10-13 (#31), and never on standard error.
 #[derive(Debug, Clone, PartialEq)]
 pub struct Unrecovered {
-    /// The span as written: from the family's opening marker through its
-    /// closing marker, or to the end of the emission where none came or the
-    /// family closes nothing, markers included, so the block and the report
+    /// The span as written: from the family's opening marker through the
+    /// closing marker that matches it, or to the end of the emission where that
+    /// one never came or the family closes nothing, markers included, so the block and the report
     /// carry the same bytes and rendering the block back is a copy.
     pub fragment: String,
     /// Why the parse refused it.
@@ -341,8 +344,8 @@ pub struct Unrecovered {
 /// The scan kernel's closed reason set, per Spec section 5.
 #[derive(Debug, Clone, PartialEq)]
 pub enum Reason {
-    /// The opening marker came and the family's closing marker never did,
-    /// judged by the kernel before the family is asked.
+    /// The opening marker came and the closing marker that matches it never
+    /// did, judged by the kernel before the family is asked.
     Unclosed,
     /// The family's recovery refused the fragment, with its parser's detail.
     Unparsed(String),
@@ -483,10 +486,10 @@ pub trait Family {
     /// **A module serving several architecture keys answers for the key it is
     /// named after, not for the artifact in hand.** [`qwen2`] serves seven keys,
     /// so `Qwen2::declaration()` is qwen2's row whichever of them was admitted.
-    /// A per-artifact fact is read from the entry admission resolved instead: by
-    /// [`lookup`] against the architecture the header declares, or by [`select`]
-    /// against the artifact's chat template where that architecture is contested,
-    /// and that entry is retained for the session.
+    /// A per-artifact fact is read from the entry admission resolved instead:
+    /// by [`select`], against the architecture the header declares and the
+    /// digest of the artifact's chat template, and that entry is retained for
+    /// the session.
     fn declaration(&self) -> &'static Declaration;
 }
 
@@ -496,18 +499,39 @@ pub trait Family {
 /// family's vocabulary lives in the family's module and this function is the
 /// orchestration the families drive rather than inherit.
 ///
+/// **Call markers are matched by depth**, per Spec section 5 on the operator's
+/// ruling of 2026-12-25. An opening marker outside any call begins one at depth
+/// one, each opening marker inside it adds a level and each closing marker
+/// takes one away, and the span ends where the depth is back at zero. So no
+/// call that starts inside another call's span is ever a call of its own.
+///
 /// `recover` is the family's own name extraction, because how a name sits
-/// inside a call fragment is a family fact. Returning the parser's detail is
-/// what produces an [`Unrecovered`] of [`Reason::Unparsed`], and the fragment
-/// does not also become text. **An unclosed call is the kernel's own judgement
-/// and the family is never asked**, per Spec section 5: the opening marker came
-/// and the family's closing marker never did, so the fragment is
-/// [`Reason::Unclosed`] whatever lies inside it.
+/// inside a call fragment is a family fact. It is asked once for each span that
+/// closed, with everything between the span's own two markers. Returning the
+/// parser's detail is what produces an [`Unrecovered`] of [`Reason::Unparsed`],
+/// and the fragment does not also become text. **An unclosed call is the
+/// kernel's own judgement and the family is never asked**, per Spec section 5:
+/// the depth was above zero where the emission ended, so the rest of the
+/// emission is one fragment of [`Reason::Unclosed`] whatever lies inside it.
 pub fn scan(
     emission: &str,
     ended_by: Option<&str>,
     markers: Markers,
     recover: impl Fn(&str) -> Result<(ToolName, String), String>,
+) -> Parsed {
+    scan_with(emission, ended_by, markers, recover, |text, marker| {
+        text.find(marker)
+    })
+}
+
+/// [`scan`], over the search it is handed, so that a test can count the bytes
+/// the scan reads.
+fn scan_with(
+    emission: &str,
+    ended_by: Option<&str>,
+    markers: Markers,
+    recover: impl Fn(&str) -> Result<(ToolName, String), String>,
+    find: impl FnMut(&str, &str) -> Option<usize>,
 ) -> Parsed {
     let grammar = Grammar {
         family: markers.family,
@@ -516,58 +540,26 @@ pub fn scan(
     };
     let mut content = Vec::new();
     let mut unrecovered = Vec::new();
-    let mut rest = emission;
+    let mut walk = Walk::new(emission, markers, find);
+    // Everything before this is already answered.
+    let mut answered = 0;
 
-    while let Some(open) = rest.find(markers.call_open) {
-        let (before, from_open) = rest.split_at(open);
-        if !before.is_empty() {
-            content.push(Content::Text(before.to_string()));
+    while let Some(open) = walk.next() {
+        // A closing marker outside any call is text.
+        if !open.opens {
+            continue;
         }
-        let after_open = &from_open[markers.call_open.len()..];
-
-        // Where the call ends, and whether the kernel already judges it: the
-        // family's closing marker, the rest of the emission where that marker
-        // never came, or the whole remainder where the family closes nothing.
+        if answered < open.start {
+            content.push(Content::Text(emission[answered..open.start].to_string()));
+        }
         // `inner` is what the family reads; `written` is the span as the model
         // wrote it, markers included, which is what an unrecovered call keeps.
-        let (inner, written, remainder, unclosed) = match markers.call_close {
-            Some(close) => {
-                let closed_at = after_open.find(close);
-                // **A second opener before any closer ends the open call
-                // there, unclosed**, per Spec section 5: scanning resumes at
-                // the second opener, so a well-formed call after a broken one
-                // still recovers and each attempt is its own entry.
-                let reopened_at = match (closed_at, after_open.find(markers.call_open)) {
-                    (Some(at), Some(r)) => (r < at).then_some(r),
-                    (None, reopened) => reopened,
-                    (Some(_), None) => None,
-                };
-                if let Some(r) = reopened_at {
-                    let end = markers.call_open.len() + r;
-                    (&after_open[..r], &from_open[..end], &from_open[end..], true)
-                } else if let Some(at) = closed_at {
-                    let end = markers.call_open.len() + at + close.len();
-                    (
-                        &after_open[..at],
-                        &from_open[..end],
-                        &from_open[end..],
-                        false,
-                    )
-                } else {
-                    // The closer never came in the emission. **Where it is the
-                    // stop that ended the generation it came as that stop**,
-                    // drawn and not retained, so the family reads the call;
-                    // otherwise, a length cut, a cancel or another stop, it
-                    // never came and the call is unclosed, per Spec section 5.
-                    (after_open, from_open, "", ended_by != Some(close))
-                }
-            }
-            None => (after_open, from_open, "", false),
-        };
+        let span = walk.span_end(ended_by);
+        let inner = &emission[open.end..span.inner_end];
+        let written = &emission[open.start..span.end];
+        answered = span.end;
 
-        let refused = if unclosed {
-            Some(Reason::Unclosed)
-        } else {
+        let refused = if span.closed {
             match recover(inner) {
                 Ok((name, arguments)) => {
                     content.push(Content::Call { name, arguments });
@@ -575,6 +567,8 @@ pub fn scan(
                 }
                 Err(detail) => Some(Reason::Unparsed(detail)),
             }
+        } else {
+            Some(Reason::Unclosed)
         };
         if let Some(reason) = refused {
             content.push(Content::Unrecovered {
@@ -586,11 +580,10 @@ pub fn scan(
                 grammar,
             });
         }
-        rest = remainder;
     }
 
-    if !rest.is_empty() {
-        content.push(Content::Text(rest.to_string()));
+    if answered < emission.len() {
+        content.push(Content::Text(emission[answered..].to_string()));
     }
 
     Parsed {
@@ -599,6 +592,134 @@ pub fn scan(
         unrecovered,
     }
 }
+
+/// One marker met in an emission: where it stands, and whether it opens a call
+/// or closes one.
+struct Met {
+    start: usize,
+    end: usize,
+    opens: bool,
+}
+
+/// Where a call's span ends: its inner text, the span with its closing marker,
+/// and whether that marker came.
+struct SpanEnd {
+    inner_end: usize,
+    end: usize,
+    closed: bool,
+}
+
+/// A walk over an emission's call markers, in the order they stand.
+///
+/// **Each marker's next place is kept until the walk passes it**, so the
+/// emission is searched once for each marker and no more. Searching for the
+/// closing marker again at every opening one reads the rest of the emission
+/// each time, which is quadratic over an emission of opening markers alone.
+struct Walk<'a, F> {
+    emission: &'a str,
+    markers: Markers,
+    find: F,
+    next_open: Option<usize>,
+    next_close: Option<usize>,
+}
+
+impl<'a, F: FnMut(&str, &str) -> Option<usize>> Walk<'a, F> {
+    fn new(emission: &'a str, markers: Markers, mut find: F) -> Self {
+        let next_open = find(emission, markers.call_open);
+        let next_close = markers.call_close.and_then(|close| find(emission, close));
+        Walk {
+            emission,
+            markers,
+            find,
+            next_open,
+            next_close,
+        }
+    }
+
+    /// The next marker, and the walk moved past it.
+    fn next(&mut self) -> Option<Met> {
+        let open = self
+            .next_open
+            .map(|at| (at, self.markers.call_open.len(), true));
+        let close = self
+            .next_close
+            .zip(self.markers.call_close)
+            .map(|(at, close)| (at, close.len(), false));
+        let (start, length, opens) = match (open, close) {
+            (Some(open), Some(close)) if close.0 < open.0 => close,
+            (Some(open), _) => open,
+            (None, close) => close?,
+        };
+        let end = start + length;
+        let Walk { emission, find, .. } = self;
+        let mut pass = |place: &mut Option<usize>, marker: &str| {
+            if place.is_some_and(|at| at < end) {
+                *place = find(&emission[end..], marker).map(|at| end + at);
+            }
+        };
+        pass(&mut self.next_open, self.markers.call_open);
+        if let Some(marker) = self.markers.call_close {
+            pass(&mut self.next_close, marker);
+        }
+        Some(Met { start, end, opens })
+    }
+
+    /// Where the call whose opening marker the walk has just passed ends, and
+    /// the walk moved to that end.
+    ///
+    /// Where the emission ends inside the call, **a closing marker that is the
+    /// stop that ended the generation came as that stop**, drawn and not
+    /// retained, and it closes one level. After a length cut, a cancel or
+    /// another stop it never came, per Spec section 5. A family that closes
+    /// nothing has no depth, and its call takes the rest of the emission.
+    fn span_end(&mut self, ended_by: Option<&str>) -> SpanEnd {
+        let whole = self.emission.len();
+        let Some(close) = self.markers.call_close else {
+            self.next_open = None;
+            return SpanEnd {
+                inner_end: whole,
+                end: whole,
+                closed: true,
+            };
+        };
+        let mut depth = 1usize;
+        while let Some(met) = self.next() {
+            if met.opens {
+                depth += 1;
+                continue;
+            }
+            depth -= 1;
+            if depth == 0 {
+                return SpanEnd {
+                    inner_end: met.start,
+                    end: met.end,
+                    closed: true,
+                };
+            }
+        }
+        SpanEnd {
+            inner_end: whole,
+            end: whole,
+            closed: depth == 1 && ended_by == Some(close),
+        }
+    }
+}
+
+/// What a call's fragment holds before the first call inside it, for a family
+/// whose recovery searches for its parts: a name or an arguments' opening
+/// found past an inner opening marker is the inner call's, per Spec section 5.
+pub fn before_an_inner_call<'a>(fragment: &'a str, call_open: &str) -> &'a str {
+    fragment
+        .split_once(call_open)
+        .map_or(fragment, |(own, _)| own)
+}
+
+/// The detail of a recovery that met an inner call before the arguments.
+pub const INNER_CALL_FIRST: &str = "another call opens before the arguments";
+
+/// The detail of a recovery whose arguments hold an inner call and are not
+/// whole around it, so that the inner call may stand after them and not in them.
+pub const INNER_CALL_OUTSIDE: &str = "another call stands outside the arguments";
 
 /// A family's name, as the artifact header declares it.
 ///
@@ -642,19 +763,25 @@ pub struct Declaration {
     /// two:** a second map from family name to renderer would be the same fact
     /// in two places with no authority named, which G5 files as a defect.
     pub renderer: fn() -> &'static dyn Family,
-    /// **The markers this entry renders, which select it among the entries
-    /// sharing its architecture**, per Spec section 5.
+    /// **The markers that tell this entry apart from the others sharing its
+    /// architecture**, per Spec section 5.
     ///
     /// Cited from the family module rather than written here, for the reason
     /// [`Declaration::template`] is cited: the module is the authority for
     /// what it emits, and a second spelling here would be one fact in two
     /// places with no authority named.
     ///
-    /// **Read only where an architecture is contested.** An architecture
-    /// carrying one entry selects on the architecture and never renders, which
-    /// is what keeps a family the template detector does not recognise
-    /// admissible. Gemma4 is such a family today.
+    /// **An instrument, not a selector**, per the template identity amendment
+    /// TID-3 and TID-5. Admission selects by the list of chat forms. The
+    /// marker probe of `tests/markers.rs` reads this set against the template
+    /// detector's rendering, and the build still refuses two entries of one
+    /// architecture whose sets cannot be told apart.
     pub selecting_markers: &'static [&'static str],
+    /// **Which row of its architecture this is**, the name the list of chat
+    /// forms ([`weaver_types::chat_forms::CHAT_FORMS`]) says it by. Empty
+    /// where the architecture has one row. A row that no listed form names,
+    /// Llama 3's today, admits nothing.
+    pub row: &'static str,
     /// **How this family's flush reaches its fixed outcome**, per Spec section
     /// 4.4. Declared here rather than inferred from a version string, because
     /// a truncation that returns success while recurrent state stays is the
@@ -740,6 +867,7 @@ pub const REGISTRY: &[Declaration] = &[
         generation_opener: llama::GENERATION_OPENER,
         renderer: llama::renderer,
         selecting_markers: llama::RENDERED_MARKERS,
+        row: "llama3",
         flush: FlushMechanism::TruncateToPosition,
         taps_readout: false,
         taps_column: false,
@@ -747,21 +875,17 @@ pub const REGISTRY: &[Declaration] = &[
     Declaration {
         // **The llama architecture's second reading, and the entry that makes
         // the architecture contested.** SmolLM2 declares `general.architecture
-        // = llama` and renders ChatML, so the entry above hands it a Llama 3
-        // stop set it was never trained against and the load refuses. The
-        // refusal is correct and the gap was the table, which had one row for
-        // an architecture its artifacts read two ways.
+        // = llama` and renders ChatML, which the entry above does not write.
         //
-        // **Everything here is the ChatML module's**, cited for the reason
-        // `nemotron_h_moe` cites it: the format is that module's to explain
-        // and this row points at it. What distinguishes this row from that one
-        // is the architecture it answers for, which is the key.
+        // **Everything here is the ChatML module's**: the format is that
+        // module's to explain and this row points at it.
         family: "llama",
         shard_widths: &[1, 2],
         template: qwen2::TEMPLATE,
         generation_opener: qwen2::GENERATION_OPENER,
         renderer: qwen2::renderer,
         selecting_markers: qwen2::RENDERED_MARKERS,
+        row: "chatml",
         flush: FlushMechanism::TruncateToPosition,
         taps_readout: false,
         taps_column: false,
@@ -784,6 +908,7 @@ pub const REGISTRY: &[Declaration] = &[
         generation_opener: mistral3::GENERATION_OPENER,
         renderer: mistral3::renderer,
         selecting_markers: mistral3::SELECTING_MARKERS,
+        row: "inst",
         flush: FlushMechanism::TruncateToPosition,
         taps_readout: false,
         taps_column: false,
@@ -795,6 +920,7 @@ pub const REGISTRY: &[Declaration] = &[
         generation_opener: qwen2::GENERATION_OPENER,
         renderer: qwen2::renderer,
         selecting_markers: qwen2::RENDERED_MARKERS,
+        row: "",
         flush: FlushMechanism::TruncateToPosition,
         // The native tap stands for this family, 2026-08-19: the fork's
         // forward_with_intermediates for qwen2 on the single device and the
@@ -826,6 +952,7 @@ pub const REGISTRY: &[Declaration] = &[
         generation_opener: qwen2::GENERATION_OPENER,
         renderer: qwen2::renderer,
         selecting_markers: qwen2::RENDERED_MARKERS,
+        row: "",
         flush: FlushMechanism::TruncateToPosition,
         // **Declared on a measurement, 2026-09-02**, per charter section
         // 13.7's bar and the rule that flipping this is a claim about the
@@ -855,6 +982,7 @@ pub const REGISTRY: &[Declaration] = &[
         generation_opener: qwen2::GENERATION_OPENER,
         renderer: qwen2::renderer,
         selecting_markers: qwen2::RENDERED_MARKERS,
+        row: "",
         flush: FlushMechanism::TruncateToPosition,
         taps_readout: false,
         taps_column: false,
@@ -890,6 +1018,7 @@ pub const REGISTRY: &[Declaration] = &[
         generation_opener: qwen2::GENERATION_OPENER,
         renderer: qwen2::renderer,
         selecting_markers: qwen2::RENDERED_MARKERS,
+        row: "",
         flush: FlushMechanism::ReestablishAndReprefill,
         taps_readout: false,
         taps_column: false,
@@ -907,6 +1036,7 @@ pub const REGISTRY: &[Declaration] = &[
         generation_opener: qwen2::GENERATION_OPENER,
         renderer: qwen2::renderer,
         selecting_markers: qwen2::RENDERED_MARKERS,
+        row: "",
         flush: FlushMechanism::ReestablishAndReprefill,
         // **Declared on a measurement, 2026-08-23**, per charter section
         // 13.7's bar and the Spec's rule that flipping this is a claim about
@@ -945,34 +1075,21 @@ pub const REGISTRY: &[Declaration] = &[
         generation_opener: gemma4::GENERATION_OPENER,
         renderer: gemma4::renderer,
         selecting_markers: gemma4::RENDERED_MARKERS,
+        row: "",
         flush: FlushMechanism::TruncateToPosition,
         taps_readout: false,
         taps_column: false,
     },
     Declaration {
-        // **The same module as the qwen keys, and a different flush.** Its
-        // template is `<|im_start|>role\n ... <|im_end|>\n`, qwen2's
-        // scaffolding exactly, so it cites that module for the reason qwen3
-        // does. Measured by the marker probe against a Nemotron 3 Nano 30B A3B
-        // artifact: the rendered set is qwen2's and both markers promote.
-        //
-        // **What it does not share is how state rolls back.**
-        // `llm_arch_is_hybrid` names `NEMOTRON_H_MOE`, so this entry declares
-        // `ReestablishAndReprefill` beside four qwen keys citing the same
-        // module, two of which truncate and two of which do not. That is the
-        // whole reason the flush is declared per architecture here rather than
-        // answered by the shared renderer: one module, one trait object, and
-        // three different answers across the rows it serves.
-        //
-        // The `<think>` pair its model emits is outbound, reaching the parse
-        // rather than the render, on the same footing as qwen3's and named at
-        // that entry.
+        // **Its state does not roll back.** `llm_arch_is_hybrid` names
+        // `NEMOTRON_H_MOE`, so the flush re-establishes.
         family: "nemotron_h_moe",
         shard_widths: &[1, 2],
-        template: qwen2::TEMPLATE,
-        generation_opener: qwen2::GENERATION_OPENER,
-        renderer: qwen2::renderer,
-        selecting_markers: qwen2::RENDERED_MARKERS,
+        template: nemotron::TEMPLATE,
+        generation_opener: nemotron::GENERATION_OPENER,
+        renderer: nemotron::renderer,
+        selecting_markers: nemotron::SELECTING_MARKERS,
+        row: "",
         flush: FlushMechanism::ReestablishAndReprefill,
         taps_readout: false,
         taps_column: false,
@@ -1011,6 +1128,7 @@ pub const REGISTRY: &[Declaration] = &[
         // value that is only read when the architecture is contested must
         // still be one that can be read.
         selecting_markers: mistral3::SELECTING_MARKERS,
+        row: "",
         flush: FlushMechanism::TruncateToPosition,
         taps_readout: false,
         taps_column: false,
@@ -1036,6 +1154,7 @@ pub const REGISTRY: &[Declaration] = &[
         generation_opener: phi::TAG_GENERATION_OPENER,
         renderer: phi::tag_renderer,
         selecting_markers: phi::TAG_RENDERED_MARKERS,
+        row: "tag",
         flush: FlushMechanism::TruncateToPosition,
         taps_readout: false,
         taps_column: false,
@@ -1051,6 +1170,7 @@ pub const REGISTRY: &[Declaration] = &[
         generation_opener: phi::SEP_GENERATION_OPENER,
         renderer: phi::sep_renderer,
         selecting_markers: phi::SEP_RENDERED_MARKERS,
+        row: "separator",
         flush: FlushMechanism::TruncateToPosition,
         taps_readout: false,
         taps_column: false,
@@ -1065,6 +1185,7 @@ pub const REGISTRY: &[Declaration] = &[
         generation_opener: gpt_oss::GENERATION_OPENER,
         renderer: gpt_oss::renderer,
         selecting_markers: gpt_oss::RENDERED_MARKERS,
+        row: "",
         flush: FlushMechanism::TruncateToPosition,
         taps_readout: false,
         taps_column: false,
@@ -1093,6 +1214,7 @@ pub const REGISTRY: &[Declaration] = &[
         generation_opener: granite::GENERATION_OPENER,
         renderer: granite::renderer,
         selecting_markers: granite::SELECTING_MARKERS,
+        row: "",
         flush: FlushMechanism::TruncateToPosition,
         taps_readout: false,
         taps_column: false,
@@ -1149,22 +1271,20 @@ pub enum FamilyRefusal {
     /// table's order the selector, so this is a refusal rather than a first
     /// match. The caller holding the artifact's template reaches [`select`].
     ArchitectureContested(FamilyName),
-    /// The architecture is contested and the artifact declares no chat
-    /// template, so the fact that would choose between the entries is absent.
+    /// **The artifact carries two different chat templates**, per TID-3 step
+    /// 2 and the TID-4 case table: a safetensors export whose
+    /// `tokenizer_config.json` key and `chat_template.jinja` disagree, or a
+    /// non-string key beside a sidecar. The two upstream readers would take
+    /// different texts, so the artifact declares two behaviours and neither
+    /// is picked.
+    TemplateConflict(FamilyName),
+    /// The artifact carries no chat template, so the fact that selects an
+    /// entry is absent (TID-3 step 3).
     TemplateAbsent(FamilyName),
-    /// The architecture is contested and the template detector did not
-    /// recognise this artifact's template, so no marker set was derived.
-    TemplateUnrecognised(FamilyName),
-    /// The artifact rendered, and its markers match no entry sharing its
-    /// architecture. The refusal names the architecture it declared, per Spec
-    /// section 5, rather than reporting the family as uncarried.
-    MarkersMatchNoEntry(FamilyName),
-    /// **The artifact's markers match more than one entry.** The compile-time
-    /// uniqueness pin should make this unreachable, and it is carried because
-    /// a table this crate cannot read unambiguously is one it must not read by
-    /// position. Belt and braces, per Spec section 5: order decides nothing at
-    /// either.
-    MarkersAmbiguous(FamilyName),
+    /// **No served form of the list has the digest** (TID-3). The refusal
+    /// carries the architecture and the digest, which is what a new line of
+    /// the list needs.
+    TemplateUnlisted { family: FamilyName, digest: String },
     /// **The registry carries this family and the named backend does not serve
     /// it.** Distinct from [`FamilyRefusal::UnknownFamily`], which says the
     /// binary carries no such family at all: a reader told that about a family
@@ -1184,10 +1304,9 @@ pub enum FamilyRefusal {
 }
 
 impl From<FamilyRefusal> for LifecycleRefusal {
-    /// What crosses the seam. The floor's set is closed at `weaver-types` and
-    /// carries no family-naming case, so the name is lost at the boundary and
-    /// kept on this side of it. Both cases are admission judgments about a
-    /// device set or an artifact this binary cannot serve.
+    /// What crosses the seam. The chat form's refusals name the kind and the
+    /// form, and the rest of the floor's set carries no family-naming case, so
+    /// there the name is kept on this side of the boundary.
     fn from(refusal: FamilyRefusal) -> Self {
         match refusal {
             FamilyRefusal::UnknownFamily(_)
@@ -1197,15 +1316,27 @@ impl From<FamilyRefusal> for LifecycleRefusal {
             // and the operator's to read in the refusal, and none of them is a
             // device condition, so none maps to `DeviceCannotAdmit`.
             | FamilyRefusal::ArchitectureContested(_)
-            | FamilyRefusal::TemplateAbsent(_)
-            | FamilyRefusal::TemplateUnrecognised(_)
-            | FamilyRefusal::MarkersMatchNoEntry(_)
-            | FamilyRefusal::MarkersAmbiguous(_)
             // A family one peer serves and the other does not is a fact about
             // the artifact and the backend it was handed to, and no more a
             // device condition than the rest.
             | FamilyRefusal::BackendDoesNotServe { .. } => LifecycleRefusal::ArtifactUnreadable,
             FamilyRefusal::WidthNotDeclared { .. } => LifecycleRefusal::DeviceCannotAdmit,
+            // The chat form's three, by a word of their own: "unreadable"
+            // reads as a corrupt file, and these name one to be tested.
+            FamilyRefusal::TemplateUnlisted { family, digest } => {
+                LifecycleRefusal::ChatFormUntested {
+                    architecture: family.0,
+                    form: digest,
+                }
+            }
+            FamilyRefusal::TemplateAbsent(family) => LifecycleRefusal::ChatFormUntested {
+                architecture: family.0,
+                form: FORM_ABSENT.to_string(),
+            },
+            FamilyRefusal::TemplateConflict(family) => LifecycleRefusal::ChatFormUntested {
+                architecture: family.0,
+                form: FORM_CONFLICT.to_string(),
+            },
         }
     }
 }
@@ -1224,62 +1355,6 @@ const fn same_text(left: &str, right: &str) -> bool {
         index += 1;
     }
     true
-}
-
-/// Whether a byte is a separator the family key does not read.
-///
-/// **The rule of the key lives here and in [`key_byte_folded`], once.** The two
-/// containers do not spell one architecture alike: GGUF writes `qwen35moe` and
-/// `gpt-oss` where a safetensors `config.json` writes `qwen3_5_moe` and
-/// `gpt_oss`, so the separators are what the spellings differ by and the key
-/// drops them, per Spec section 5.
-const fn key_byte_ignored(byte: u8) -> bool {
-    matches!(byte, b'_' | b'-' | b'.')
-}
-
-/// A byte folded to the family key's case. ASCII letters fold to lower case
-/// and every other byte stands as written.
-const fn key_byte_folded(byte: u8) -> u8 {
-    byte.to_ascii_lowercase()
-}
-
-/// The next byte of `text` from `at` that the key reads, folded, with the
-/// index after it. `None` once the text is spent.
-const fn next_key_byte(text: &[u8], mut at: usize) -> Option<(u8, usize)> {
-    while at < text.len() {
-        let byte = text[at];
-        at += 1;
-        if !key_byte_ignored(byte) {
-            return Some((key_byte_folded(byte), at));
-        }
-    }
-    None
-}
-
-/// **Whether two spellings name one family key**, in a const context, per Spec
-/// section 5.
-///
-/// Both sides pass through the same fold before they meet, so the registry's
-/// spelling stays whatever container it was measured against and the artifact's
-/// spelling stays whatever its header declared. What is compared is the key and
-/// what is refused by is the spelling: a miss names the string the header
-/// carried, not the fold of it.
-pub const fn same_key(left: &str, right: &str) -> bool {
-    let (left, right) = (left.as_bytes(), right.as_bytes());
-    let (mut at_left, mut at_right) = (0, 0);
-    loop {
-        match (next_key_byte(left, at_left), next_key_byte(right, at_right)) {
-            (None, None) => return true,
-            (Some((l, next_left)), Some((r, next_right))) => {
-                if l != r {
-                    return false;
-                }
-                at_left = next_left;
-                at_right = next_right;
-            }
-            _ => return false,
-        }
-    }
 }
 
 /// The family key a spelling folds to, as a string, by the same walk
@@ -1323,18 +1398,16 @@ const fn contained_in(inner: &[&str], outer: &[&str]) -> bool {
     true
 }
 
-/// **Whether the table can be read unambiguously**, which is the compile-time
-/// property Spec section 5 requires of it.
+/// **Whether the marker sets of one architecture can be told apart**, which
+/// Spec section 5 requires of the table and the template identity amendment
+/// keeps for the marker probe, now an instrument rather than a selector.
 ///
 /// **The pin is subset-freedom rather than inequality, and the difference is
-/// what makes the guarantee true.** Selection matches an entry when every one
-/// of its markers appears in what the artifact rendered, so two entries whose
+/// what makes the guarantee true.** The probe matches an entry when every one
+/// of its markers appears in what the detector rendered, so two entries whose
 /// sets merely differ can still both match: where one set is contained in the
-/// other, an artifact rendering the larger satisfies both. Pinning inequality
-/// alone would leave ambiguity reachable while reading as though it were
-/// closed, and section 5 says the compile-time check is what makes ambiguity
-/// unreachable. Equal sets are contained in each other, so this subsumes the
-/// uniqueness the section names rather than replacing it.
+/// other, a rendering of the larger satisfies both. Equal sets are contained
+/// in each other, so this subsumes uniqueness rather than replacing it.
 ///
 /// Marker sets are compared only within one architecture, because entries that
 /// declare different architectures never compete. Sharing is judged by
@@ -1395,73 +1468,67 @@ const _: () = assert!(
      table carries one architecture under two names"
 );
 
-/// The conversation every contested artifact is asked to render.
-///
-/// **Frozen here rather than built where it is called**, per Spec section 5. A
-/// derivation whose input varies by call site compares two artifacts against
-/// two different questions, and the comparison is only meaningful where every
-/// artifact answered the same one. The contents carry no meaning: what is read
-/// is the scaffolding the template puts around them, so the bodies are single
-/// characters and the roles are the three the canonical shape names.
-///
-/// Read only by the detector arm below, so a build carrying no engine has no
-/// reader for it. The allow says that rather than widening the build's surface
-/// to quiet a lint, which is the form [`crate::residency`] already uses for the
-/// flush mechanism.
-#[cfg_attr(not(feature = "gguf"), allow(dead_code))]
-const PROBE_CONVERSATION: &[(&str, &str)] = &[("system", "s"), ("user", "u"), ("assistant", "a")];
-
-/// Render the probe through the template detector and return what it emits.
-///
-/// **This is a detector rather than an evaluator**, per Spec section 5: it
-/// matches the template text against a table of families it carries and emits
-/// its own rendering of the one it settles on. It is not a jinja parser and
-/// upstream says so. It takes no model handle, so this reaches no weights.
-#[cfg(feature = "gguf")]
-fn render_probe(template: &str) -> Option<String> {
-    use std::ffi::CString;
-    let template = CString::new(template).ok()?;
-    let held: Vec<(CString, CString)> = PROBE_CONVERSATION
-        .iter()
-        .map(|(role, body)| (CString::new(*role).unwrap(), CString::new(*body).unwrap()))
-        .collect();
-    let chat: Vec<llama_cpp_sys_2::llama_chat_message> = held
-        .iter()
-        .map(|(role, body)| llama_cpp_sys_2::llama_chat_message {
-            role: role.as_ptr(),
-            content: body.as_ptr(),
-        })
-        .collect();
-    // The rendering is the probe's scaffolding around six bytes of body, so a
-    // fixed buffer is sufficient and a refusal is what an overrun becomes.
-    let mut buffer = vec![0u8; 8192];
-    // SAFETY: the template and the messages outlive the call, `chat` describes
-    // its own length, and the buffer's length is passed as written.
-    let written = unsafe {
-        llama_cpp_sys_2::llama_chat_apply_template(
-            template.as_ptr(),
-            chat.as_ptr(),
-            chat.len(),
-            true,
-            buffer.as_mut_ptr().cast::<std::os::raw::c_char>(),
-            buffer.len() as i32,
-        )
-    };
-    let written = usize::try_from(written).ok()?;
-    if written > buffer.len() {
-        return None;
+/// **Whether the list of chat forms and this table name each other's rows**:
+/// every listed form names exactly one row, and no two rows of one
+/// architecture carry one name. So a digest selects one row at most, whatever
+/// the order of either.
+pub const fn forms_name_rows(table: &[Declaration], forms: &[ChatForm]) -> bool {
+    let mut i = 0;
+    while i < forms.len() {
+        let mut named = 0;
+        let mut j = 0;
+        while j < table.len() {
+            if same_key(table[j].family, forms[i].kind) && same_text(table[j].row, forms[i].row) {
+                named += 1;
+            }
+            j += 1;
+        }
+        if named != 1 {
+            return false;
+        }
+        i += 1;
     }
-    buffer.truncate(written);
-    String::from_utf8(buffer).ok()
+    let mut i = 0;
+    while i < table.len() {
+        let mut j = i + 1;
+        while j < table.len() {
+            if same_key(table[i].family, table[j].family) && same_text(table[i].row, table[j].row) {
+                return false;
+            }
+            j += 1;
+        }
+        i += 1;
+    }
+    true
 }
 
-/// **A build carrying no GGUF backend carries no detector**, so a contested
-/// architecture has no derivation available and refuses rather than picking.
-/// Such a build serves no GGUF artifact at all, so nothing that could reach
-/// this is admissible for other reasons first.
-#[cfg(not(feature = "gguf"))]
-fn render_probe(_template: &str) -> Option<String> {
-    None
+const _: () = assert!(
+    forms_name_rows(REGISTRY, CHAT_FORMS),
+    "a listed chat form names no row of the registry, or two rows of one \
+     architecture carry one name"
+);
+
+/// **The digest a chat template is listed and selected by**: the lowercase
+/// hexadecimal SHA-256 of the text exactly as the artifact carries it, with
+/// no normalization of whitespace, line endings or encoding (TID-4).
+pub fn template_digest(text: &str) -> String {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(text.as_bytes())
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+/// **The chat template an artifact presents to selection**, by the TID-4
+/// case table, which [`crate::artifact::ChatTemplates::reading`] applies.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TemplateReading<'a> {
+    /// The artifact carries no chat template.
+    Absent,
+    /// One text, to be hashed.
+    One(&'a str),
+    /// Two texts that disagree, or a non-string key beside a sidecar.
+    Conflict,
 }
 
 /// Look a family up in the compile-time table.
@@ -1469,11 +1536,15 @@ fn render_probe(_template: &str) -> Option<String> {
 /// **No silent substitution.** A miss is a refusal naming the family, never a
 /// nearest match and never a default declaration.
 ///
+/// **Not an admission door.** Admission resolves an entry by [`select`], which
+/// judges the artifact's chat template for every architecture (TID-3). This
+/// answers a family module's own `declaration()` and the tests that reach a
+/// row by name.
+///
 /// **A contested architecture refuses here rather than answering by position.**
 /// Where more than one entry declares the name, this function cannot choose
 /// between them and returning the first would make the table's order the
-/// selector. [`select`] is the door that can choose, because it holds the
-/// artifact's template as well as its architecture.
+/// selector.
 ///
 /// **The name is matched by key rather than by spelling**, per Spec section 5:
 /// [`same_key`] folds the entry's spelling and the header's alike, so a
@@ -1492,20 +1563,25 @@ pub fn lookup(name: &FamilyName) -> Result<&'static Declaration, FamilyRefusal> 
     found.ok_or_else(|| FamilyRefusal::UnknownFamily(name.clone()))
 }
 
-/// Select the entry this artifact belongs to, from its architecture and, where
-/// the architecture is contested, the marker set it renders.
+/// **Select the entry this artifact belongs to, by its architecture and the
+/// digest of its chat template**, per the template identity amendment TID-3,
+/// for every architecture key, contested or not.
 ///
-/// **Where one architecture carries one entry the key is unchanged and nothing
-/// is rendered**, per Spec section 5. That is every family this binary carried
-/// before the act that added this function, and it is what keeps a family the
-/// detector does not recognise admissible: gemma4's template returns an error
-/// rather than a rendering, so an unconditional render would refuse a family
-/// the registry serves.
+/// The order is the amendment's, and each step refuses before the next reads
+/// anything:
 ///
-/// **Where it is contested the artifact's own rendering decides**, and a
-/// derivation that produces no set refuses rather than falling back to the
-/// architecture, because falling back is the silent substitution this reached
-/// for the template to prevent.
+/// 1. The architecture names the candidates. None refuses `UnknownFamily`.
+/// 2. Two disagreeing texts refuse `TemplateConflict`, after the key, so an
+///    uncarried architecture refuses by name whatever its template files hold.
+/// 3. No text refuses `TemplateAbsent`.
+/// 4. The served form of the list with this digest names the row, and no such
+///    form refuses `TemplateUnlisted`, naming the digest.
+///
+/// **Nothing is rendered.** The template detector left the admission path
+/// with this act: it collapses every `<|im_start|>` template to one ChatML
+/// class and could not read gemma4's at all, so it decided neither the
+/// substitution within a class nor the uncontested keys. A digest is compared
+/// instead, and a build with no engine selects exactly as one with.
 ///
 /// **The candidates are gathered by key rather than by spelling**, per Spec
 /// section 5, so the two containers' spellings of one architecture reach one
@@ -1515,36 +1591,27 @@ pub fn lookup(name: &FamilyName) -> Result<&'static Declaration, FamilyRefusal> 
 /// rather than a wider fold.
 pub fn select(
     name: &FamilyName,
-    chat_template: Option<&str>,
+    template: TemplateReading<'_>,
 ) -> Result<&'static Declaration, FamilyRefusal> {
     let candidates: Vec<&'static Declaration> = REGISTRY
         .iter()
         .filter(|declaration| same_key(declaration.family, &name.0))
         .collect();
-    match candidates.as_slice() {
-        [] => return Err(FamilyRefusal::UnknownFamily(name.clone())),
-        [only] => return Ok(only),
-        _ => {}
+    if candidates.is_empty() {
+        return Err(FamilyRefusal::UnknownFamily(name.clone()));
     }
-
-    let Some(template) = chat_template else {
-        return Err(FamilyRefusal::TemplateAbsent(name.clone()));
+    let text = match template {
+        TemplateReading::Conflict => return Err(FamilyRefusal::TemplateConflict(name.clone())),
+        TemplateReading::Absent => return Err(FamilyRefusal::TemplateAbsent(name.clone())),
+        TemplateReading::One(text) => text,
     };
-    let Some(rendered) = render_probe(template) else {
-        return Err(FamilyRefusal::TemplateUnrecognised(name.clone()));
-    };
-
-    let mut matched = candidates.iter().filter(|declaration| {
-        declaration
-            .selecting_markers
-            .iter()
-            .all(|marker| rendered.contains(marker))
-    });
-    match (matched.next(), matched.next()) {
-        (Some(one), None) => Ok(one),
-        (Some(_), Some(_)) => Err(FamilyRefusal::MarkersAmbiguous(name.clone())),
-        (None, _) => Err(FamilyRefusal::MarkersMatchNoEntry(name.clone())),
-    }
+    let digest = template_digest(text);
+    served_form(&name.0, &digest)
+        .and_then(|form| candidates.into_iter().find(|entry| entry.row == form.row))
+        .ok_or_else(|| FamilyRefusal::TemplateUnlisted {
+            family: name.clone(),
+            digest,
+        })
 }
 
 /// Judge a requested shard width against what the selected entry declares.

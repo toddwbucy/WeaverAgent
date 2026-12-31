@@ -111,8 +111,8 @@ offering a serving fallback. [SCOPE-1, October 18 R8]
 
 Inventory opens state.sqlite read-only under the judged artifact directory. The member
 receives it as fd4, its first channel as fd3 and the existing run lock as fd9. It
-receives --mode=serving in the admin-owned launch vector. The harness receives its
-existing inherited state endpoint and EnterBinding::Serving.state_management plus
+receives --mode=serving in the admin-owned launch vector. The coordinator loop receives
+its existing inherited state endpoint and EnterBinding::Serving.state_management plus
 StartIdentity and ste100_scheme. Add those facts to show. No extra state socket is
 created. The member verifies SQLite before opened. Admin verifies configuration before
 spawn. The worker confirms enter only after template checks, boot read, placement and
@@ -444,8 +444,8 @@ DescriptorsUnusable or OrganRefused with organ Gate instead follows the existing
 failed-unwind conclusion: retain the refusal, end remaining run processes, preserve Open
 and report no successful save or Unloaded. OrganRefused keeps its nested reason
 attributed to the gate. It is not admin's own publication account. FailedRun is admin's
-projection shape. The current harness does not emit it. If received from a worker, a
-matching FailedRun is retained only as defensive evidence, never authority for
+projection shape. The current coordinator loop does not emit it. If received from a
+worker, a matching FailedRun is retained only as defensive evidence, never authority for
 root-owned artifacts or a published identity. Its pre-Commit public result is
 Unanswered. Once Beginning has supplied a capture ID, FailedRun must name that exact ID
 as well as the run, at receives and local-work checkpoints. Other terminal refusal codes
@@ -500,8 +500,8 @@ remove the guard or resume publication in recovery. No halt requests a new image
 Replace S3 save-point ActivityNotAtRest with accepted/pending to the next turn boundary.
 Explicit refusal and missing image/finished timeout retain the merged retry path under
 R20-6, including S6/S9. For a timeout, the final refusal disposition is permitted
-only after the harness's correlated abort receives aborted under PERSIST-CLEANUP.
-Leave follows PERSIST-LEAVE-REFUSAL. Admin never treats a
+only after the coordinator loop's correlated abort receives aborted under
+PERSIST-CLEANUP. Leave follows PERSIST-LEAVE-REFUSAL. Admin never treats a
 late image/finished result as success or initiates another ask on the member channel. A
 cleanup failure is FlowFailed and ends the run, not a retryable save refusal. Silence at
 admin's unchanged outer deadline remains Unanswered, never inferred cleanup success.
@@ -545,9 +545,9 @@ latest rather than skipping it. New reset evidence names A/B and the selected ar
 Retain an already completed save after a later crash. An incomplete or broken
 publication remains in place with its guard for manual repair. Unconfirmed parts without
 a publication guard follow pre-Commit cleanup, never recovery as latest. Admin supplies
-the existing Reset {prior_run, reason} on enter. The harness records it in load.reset,
-beside the selected state_start carrying A/B. Neither actor invents a separate reset
-event or duplicates A/B inside Reset. [PERSIST-3, FLOW-3, FLOW-5, R3]
+the existing Reset {prior_run, reason} on enter. The coordinator loop records it in
+load.reset, beside the selected state_start carrying A/B. Neither actor invents a
+separate reset event or duplicates A/B inside Reset. [PERSIST-3, FLOW-3, FLOW-5, R3]
 
 ## 4. Deployment retirements, destinations section 9 and runbooks
 
@@ -555,9 +555,9 @@ This replacement applies at the [foundation cutover][cutover]. Until then, the p
 serving contract remains applicable.
 
 **ADMIN-RETIRE.** The combined unit removes #76's live seeding turn and the empty first
-load at FOUNDATION-TRANSITION's qualified code cutover. Harness parsing refuses role
-system through the ordinary input-refusal path. Remove deploy/turn.py --system and all
-claims it replaces a running prompt. create-agent.sh prepares root draft files, then
+load at FOUNDATION-TRANSITION's qualified code cutover. Coordinator loop parsing refuses
+role system through the ordinary input-refusal path. Remove deploy/turn.py --system and
+all claims it replaces a running prompt. create-agent.sh prepares root draft files, then
 seed must complete before load. No storeless engine can pass create, inventory or
 serving enter. [PERSIST-5, PERSIST-7, PROMPT-1]
 

@@ -18,14 +18,15 @@ crate, the second instance of the category that ruling settles.
 
 The agreement over the client socket: how the world reaches a loaded agent and how
 the agent's responses return. It governs the boundary `weaver-gate-PRD` section 2
-names, and it is read alongside that charter and `weaver-harness-gate-contract`.
+names, and it is read alongside that charter and `weaver-coordinator-gate-contract`.
 
-Three parties act at this boundary and only two sign. The client speaks, the gate
-admits and relays, and the harness interprets. The gate stays opaque per its charter,
-so the framing of section 2 is an agreement between the client and the harness that
-the gate carries without reading, delimiter and octets, never fields. The harness is
-bound to this page through `weaver-harness-gate-contract` when the token workflow
-charters the turn exchanges, and this document does not restate that seam.
+Three parties act at this boundary and only two sign. The client speaks, the gate admits
+and relays, and the coordinator loop interprets. The gate stays opaque per its charter,
+so the framing of section 2 is an agreement between the client and the coordinator loop
+that the gate carries without reading, delimiter and octets, never fields. The
+coordinator loop is bound to this page through `weaver-coordinator-gate-contract` when
+the token workflow charters the turn exchanges, and this document does not restate that
+seam.
 
 **The filename carries the `-contract` suffix like every contract,** per
 `weaver-admin-operator-contract` section 0, whose naming correction of 2026-08-01
@@ -75,15 +76,15 @@ construction and no document owes a placement clause to put it there.
 
 ## 1. The channel
 
-The named endpoint the raise directive carries, named by admin's start step, supplied
-by the harness and bound by the gate, per `weaver-gate-PRD` section 2. **What kind of endpoint it is and where it
-lives are the Spec's**, and a consumer needs neither: it is given the name and finds a
-listener there. The access rule beside it is the operator's, so what the world meets is
-a door the program placed and a predicate the operator wrote. **From the loop seam's
-version 6 the operator writes it as routes** (below). It exists from the raise
-until an unload closes it, at the quiesce of a graceful unload or the lower of a forced
-one, and at no other time: a dial before ready or after that close finds no listener,
-which is the boundary the lifecycle protects.
+The named endpoint the raise directive carries, named by admin's start step, supplied by
+the coordinator loop and bound by the gate, per `weaver-gate-PRD` section 2. **What kind
+of endpoint it is and where it lives are the Spec's**, and a consumer needs neither: it
+is given the name and finds a listener there. The access rule beside it is the
+operator's, so what the world meets is a door the program placed and a predicate the
+operator wrote. **From the loop seam's version 7 the operator writes it as routes**
+(below). It exists from the raise until an unload closes it, at the quiesce of a
+graceful unload or the lower of a forced one, and at no other time: a dial before ready
+or after that close finds no listener, which is the boundary the lifecycle protects.
 
 **Admission is by verified peer identity.** Every connection carries a principal
 identity **the channel authenticates rather than the caller asserts**, and that
@@ -94,7 +95,7 @@ through its own front door. Whoever connects gets to converse with the agent and
 nothing else.
 
 **The world at this door is one declared caller per box**, on the operator's rulings of
-2026-11-10: `weaver-gatecon`, the box's system account that runs WeaverWeb's gate-con,
+2026-11-10: `weaver-gatecon`, the box's system account that runs gate-con,
 which an agent's access rule names alone. **It reaches the endpoint by the agent's gate
 group**, `weaver-<agent>-gate`, the group of the door the endpoint stands in, and never
 by the agent's own group, per `weaver-gate-Spec` section 3 and `weaver-admin-Spec`
@@ -119,10 +120,11 @@ any input not labeled for processing is rejected at the gate."
   turns run. The operator writes the routes in Weaver Web, and they are rows of the
   agent's state. The first route that matches a caller wins, so a caller gets exactly
   one loop.
-- **The access rule is the routes' callers**, derived by the harness at load from the
-  routes it reads, and handed to the gate (`weaver-harness-gate-contract` section 2).
-  A peer no route names fails the predicate and is refused before any byte of its ask
-  is read, as every refused peer is. There is no default route and no fallback.
+- **The access rule is the routes' callers**, derived by the coordinator loop at load
+  from the routes it reads, and handed to the gate (`weaver-coordinator-gate-contract`
+  section 2). A peer no route names fails the predicate and is refused before any byte
+  of its ask is read, as every refused peer is. There is no default route and no
+  fallback.
 - **The match is on the verified peer alone**: its uid and its groups as the channel
   authenticates them, never the content of a line.
 - **Routes per application wait on more than one caller per box** (#70). While gate-con
@@ -142,10 +144,10 @@ per line.** The field list of a request is the Spec's, and so is the line's
 bound. The framing is this document's,
 because a client is built against this page and nothing else.
 
-The gate does not parse the line. Delimiting and meaning are the harness's question,
-and the gate relays octets in order, per its charter's opacity rule. A line that does
-not parse as one JSON value is a refused turn, and the refusal returns by the path
-the line took.
+The gate does not parse the line. Delimiting and meaning are the coordinator loop's
+question, and the gate relays octets in order, per its charter's opacity rule. A line
+that does not parse as one JSON value is a refused turn, and the refusal returns by the
+path the line took.
 
 **No line enters the system prompt.** The system prompt is state, on the operator's
 ruling of 2026-10-06 (#1), and it enters state through admin, never through this
@@ -153,10 +155,67 @@ boundary, on the operator's ruling of 2026-12-02: "The only thing that... goes i
 out of GateCon is anything that's coming from the outside world." The prompt arrives over
 `weaver-admin-operator-contract`'s `install_prompt` ask, or from a root shell, as
 admin's `seed` verb, which stands a run under the `Seeding` binding with no gate raised
-(`weaver-admin-Spec`, `weaver-harness-Spec` section 6.1). **A request that carries
+(`weaver-admin-Spec`, `weaver-coordinator-Spec` section 6.1). **A request that carries
 `role`** is a refused turn from every dialer, by section 3's path, the refusal naming the
 role in its JSON rendering, quoted to at most 256 octets and marked where cut, and the
 connection stands.
+
+**A request may name its conversation and its person**, on the operator's approval of
+2026-12-29, each a member beside `text` and each optional:
+
+    {"text":"...","conversation":"garden","person":"pe-0123456789abcdef"}
+
+- Each is a string of 1 to 64 bytes of ASCII letters, digits, `.`, `_` and `-`. Any
+  other value refuses the line, naming the member.
+- **`conversation` wins over the channel's setting** (`weaver-admin-operator-contract`
+  section 8.19), which stands for a line that names none.
+- **`person` is the client's word.** The channel verifies the account that dials, and
+  many people stand behind one account, so the account answers for the name. A client
+  sends the key by which it knows the person, and never the person's own name: what it
+  sends stays on the record and in the agent's state.
+- **Neither admits anybody to anything**, and neither chooses the loop: section 1's
+  match stays on the verified peer alone. Neither is shown to the model by this page.
+
+**A request may name the run it is meant for**, a member `run` beside the others and
+optional too, a string of 1 to 128 bytes:
+
+    {"text":"...","run":"<run>"}
+
+- **Where it is there and is not the run that serves, the line is refused.** No turn
+  opens, no loop meets the text, and the close is
+  `{"kind":"refused","reason":"the line is meant for another run"}` with its
+  `exchange`. A value out of its bounds refuses the line, naming the member.
+- **It is judged when the line's turn would open**, and not when the line crosses, since
+  a line may wait.
+- A line that names no run is served as before, by whichever run stands.
+- The name is the one that a close carried (section 3), or the one that the agent's
+  trace shows. The refusal does not tell which run serves: the client looks, and shows
+  its person what changed before the words are sent again.
+
+It guards a talk from words that were meant for another, as after a load that came
+between.
+
+**A line may be a report and not a request**, on the same approval. It says that the
+client holds a reply:
+
+    {"delivered":{"run":"<run>","exchange":{"opener":"gate","ordinal":5}}}
+
+`run` and `exchange` are the ones the reply's close carried (section 3). The line holds
+nothing else. It opens no turn, no loop meets it, and it is owed one answer as every
+line is. **Holding the reply is what it says**, and not that a person has read it. A
+client may send it on the connection the reply came by or on a new one, and a client
+that sends none is served as before.
+
+**Specified, not yet built:** the channel's setting, which waits for the loop's code act
+D4b (`weaver-trace-Spec` section 3). Until then a turn whose line names no conversation
+is recorded with none.
+
+A build that does not take a member, or takes no report, refuses a line that carries
+one, by the rule on an unknown member. This page names no version, and a client
+does not find out by trying: **a client that comes by gate-con reads the capability
+`line_names` in its hello** (`weaver-link-Spec` section 7), and sends `conversation`,
+`person` and `run`, and a report, to an agent whose gate-con states it and to no other.
+A client that dials the gate itself is set up by the operator who runs it.
 
 ## 3. What crosses out, and its format
 
@@ -177,9 +236,10 @@ nothing on the whole ones.
 it. The agent puts no answer into English, and a loop that answers in STE answers the
 client in STE (`state-management-spec-15` section 1).
 
-**A close is one of four kinds.** The agent's loop chooses `answered` or `ended`, or
-`stopped` by refusing its turn, since the end of a turn is the loop's to declare (the
-operator's ruling of 2026-12-02, `weaver-harness-loop-contract` section 0):
+**A close that answers a request is one of four kinds.** The agent's loop chooses
+`answered` or `ended`, or `stopped` by refusing its turn, since the end of a turn is the
+loop's to declare (the operator's ruling of 2026-12-02,
+`weaver-coordinator-loop-contract` section 0):
 
 - `answered`, carrying the response as `text`: the turn closed clean with a reply.
 - `ended`, carrying no response: the turn closed clean and the agent's loop chose to
@@ -187,10 +247,33 @@ operator's ruling of 2026-12-02, `weaver-harness-loop-contract` section 0):
   and not a refusal: nothing went wrong, and nothing was said.
 - `stopped`, carrying `reason`: the turn ended without its loop's answer, by the
   operator's stop, the agent's unload, a refusal or a fault of the interior's, a hold
-  that ended without a person's release, or the agent's loop refusing the turn, the
-  reason naming which.
+  that ended without a person's release, or the agent's loop refusing the turn, breaking
+  in it, or asking past its decode cap and giving no reply, the reason naming which. The
+  last reads `the agent's loop reached its limit of 8 decodes in one turn`, with the
+  loop's own number (`weaver-coordinator-loop-contract` section 2.2). A loop that broke answers `the agent's loop
+  failed`, or the reason of what had halted the turn before it broke, such as the
+  operator's stop or a refusal, and the agent serves the next request
+  (`weaver-coordinator-loop-contract` section 3.3, invariant 10). **An answer too long
+  for one message to the gate** answers `the answer is too long to send in one message`:
+  the turn closed clean, the record holds the answer whole, no part of it is sent, and
+  the agent serves the next request. **An answer of 8,108 bytes always fits**, whatever
+  the bytes and the names are, since JSON spells a control character in six. Of text that
+  JSON does not escape 48,650 bytes always fit, and 48,973 with the shortest names.
 - `refused`, carrying `reason`: the request was refused and its work never ran, by
-  section 2's rules or the agent's state.
+  section 2's rules or the agent's state. An agent whose loop broke and whose fresh copy
+  did not start answers `the agent's loop did not start`, naming no turn, and tries once
+  more at the next request.
+
+**A report has two answers**, on the operator's approval of 2026-12-29: `noted`,
+`{"kind":"noted","exchange":{...}}`, where the record holds the reply's end, and
+`refused` with its `reason` where the report names another run, or a reply that this
+caller was not given or has reported before. A client sends no report of a `noted`.
+
+**Every close carries `exchange`**, on the same approval, the ID under which the line it
+answers crossed: `{"opener":"gate","ordinal":5}`, a `refused` close and a `noted` one
+included. It counts within the run. On a `refused` close it is the one thing by which
+the line can be found on the record, which holds the first 1024 such lines of a run
+(`weaver-coordinator-Spec` section 6.2).
 
 **A close that answers a turn names it, and names the run that turn belongs
 to**, per `weaver-gate-PRD` section 1, so a client can refer to a turn rather
@@ -214,11 +297,13 @@ refer.
 
 The crossing delivers and does not clock. A response returning through this socket
 belongs to a turn already closed in the record, per `basic-inference-loop` section 4,
-so a client that never receives its line has lost a delivery and not a turn.
+so a client that never receives its line has lost a delivery and not a turn. **Section
+2's report is how the record learns that a reply arrived.** Without it the record says
+that the reply went out, and no more.
 
-**One line in and one line out is the resting shape, and streaming is deferred.** The
-token workflow rules streaming, partial output, and whatever else elaborates the
-response path, as extensions to this page rather than replacements of it.
+**One line in and one line out is the resting shape, and streaming is deferred.**
+Streaming, partial output, and whatever else elaborates the response path arrive when a
+client needs them, as extensions to this page rather than replacements of it.
 
 ## 4. Ordering
 
@@ -227,8 +312,8 @@ response path, as extensions to this page rather than replacements of it.
 - One turn is in flight per agent, per the basic loop, and a second request
   waits rather than being refused. The token workflow's gate act of 2026-08-02
   settled it: clients may speak at once, the gate relays each as its own
-  exchange, and the harness serves them one at a time in arrival order, per
-  `weaver-harness-gate-contract` sections 2 and 3. A client is owed order on
+  exchange, and the coordinator loop serves them one at a time in arrival order, per
+  `weaver-coordinator-gate-contract` sections 2 and 3. A client is owed order on
   its own connection and is promised nothing across clients. From an unload's
   start a waiting request is refused rather than served, per section 5.
 
@@ -237,7 +322,7 @@ response path, as extensions to this page rather than replacements of it.
 - A peer that fails the predicate is refused at accept, before any content is read.
 - **What a dialer sees, state by state**, per the lifecycle state table approved by
   the operator on 2026-10-09, recorded on #1, whose text is `weaver-admin-Spec`
-  section 3, and `weaver-harness-Spec` section 6. No request the gate admitted is
+  section 3, and `weaver-coordinator-Spec` section 6. No request the gate admitted is
   dropped unanswered and unrecorded while the agent's worker lives (I5).
   - **The worker dying** (any state): every connection, the one whose turn is running
     and any waiting behind it, closes unanswered. The record ends there unclosed, a
@@ -264,7 +349,7 @@ response path, as extensions to this page rather than replacements of it.
     are never read. The agent then runs one wind-down turn of its own, which answers
     no dialer.
   - **Lowering, and after** (S6 onward): the gate goes down only after the answers
-    above are written, inside the bound `weaver-harness-Spec` section 6 names; a
+    above are written, inside the bound `weaver-coordinator-Spec` section 6 names; a
     client that has not read its answer when that bound passes loses the delivery,
     not the turn, per section 3. From then a dial finds no listener: connection
     refused, by absence and not by a typed answer.
@@ -285,13 +370,18 @@ response path, as extensions to this page rather than replacements of it.
   recorded as a refusal carrying `NoResidency` (`weaver-admin-Spec` section 3, ruling
   (B) of 2026-10-09).
 - A line that does not parse is a refused turn, per section 2.
+- **A report that is late or lost costs the reply nothing.** One that comes during a
+  turn waits as a request does, and is recorded after that turn. One that was in when an
+  unload began is recorded and answered `noted` in the drain. One sent after the gate
+  stopped reading is never read, and one for a run that is over is refused. The reply
+  then has no end on the record, which reads "not known", and nothing sends it again.
 - A line that exceeds the Spec's bound with no delimiter found has left the
   framing, and the connection closes at that layer, below any turn: nothing
   was refused because nothing was ever a line. The bound is inclusive, a
   line of exactly the bound followed by its delimiter being legal.
 - A gate death mid-turn is the loss of the delivery and not of the turn: the record
-  holds the close, and what the harness does with the death is the coordination
-  seam's, per `weaver-harness-gate-contract` section 5.
+  holds the close, and what the coordinator loop does with the death is the coordination
+  seam's, per `weaver-coordinator-gate-contract` section 5.
 
 ## 6. Prohibitions
 
@@ -316,11 +406,11 @@ crossings above are the whole of what either learns.
 because `weaver-types-PRD` section 5 asks for it even when it is empty.
 
 **Drawn from `weaver-trace`:** nothing, and the close's two identifiers do not
-change that. They are the floor's, minted by admin and the harness and carried
+change that. They are the floor's, minted by admin and the coordinator loop and carried
 in `weaver-types` shapes, and the record uses them rather than owning them, so
 what crosses is the program's own label and not an envelope field. No event
 kind, envelope field, or payload shape crosses this boundary, and what the
-record holds about a turn is authored inside, by the harness, on the other side
+record holds about a turn is authored inside, by the coordinator loop, on the other side
 of the gate.
 
 **They add no draw either**, because neither is a vocabulary definition. The
@@ -365,11 +455,11 @@ undeclared node being the dangling target Document Format section 4 rules out.
   `weaver-admin-operator-contract`'s register entry.
 - `weaver-admin-operator-contract` sections 0 to 2, `weaver-admin-PRD` section 7,
   `weaver-admin-Spec` sections 2, 4 and 9, `weaver-gate-Spec` section 3,
-  `weaver-types-Spec` section 3.1 and `weaver-harness-Spec` section 6.1: the box's two
+  `weaver-types-Spec` section 3.1 and `weaver-coordinator-Spec` section 6.1: the box's two
   connector accounts and section 1's one declared caller, on the operator's rulings of
   2026-11-10. Landed in the same act. WeaverWeb's own documents are its repository's to
   change.
-- `weaver-harness-loop-contract` version 2, `weaver-harness-Spec` section 6.1 and
+- `weaver-coordinator-loop-contract` version 2, `weaver-coordinator-Spec` section 6.1 and
   `weaver-trace-Spec` section 3: section 3's `ended` close and the loop's stopped close,
   and section 2's retirement of the seeding line, on the operator's rulings of
   2026-12-02. Landed in the same act. WeaverWeb's reading of `ended` and of

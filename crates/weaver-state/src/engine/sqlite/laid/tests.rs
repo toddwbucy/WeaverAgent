@@ -60,6 +60,9 @@ fn stood(queries: &str) -> Sqlite {
 
 fn install_write(run: &str, sequence: i64, key: &str, value: &str) -> Distillate {
     Distillate {
+        carried: Vec::new(),
+        elided: Vec::new(),
+        past_carrying: false,
         session: "s-1".into(),
         run: run.into(),
         turn: None,
@@ -740,6 +743,24 @@ fn a_query_reading_part_is_marked_external() {
     assert_eq!(store.mark("turns"), None);
 }
 
+mod templates;
+
+mod image;
+
 mod query;
 
+mod remember;
+
+mod find;
+
+mod lines;
+
+mod exchange;
+
+mod rows;
+
 mod search;
+
+mod access;
+
+mod writes;

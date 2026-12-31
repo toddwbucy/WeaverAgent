@@ -108,36 +108,36 @@ That is not an address: weaver web.
 Type an address such as 192.0.2.5, or with its port such as 192.0.2.5:7443.
 Weaver Web's address: weaver-web.example:70000
 That is not a port: 70000.
-Type a number from 1 to 65535. The page "New agent" shows it beside the address, in its pane "At the appliance".
+Type a number from 1 to 65535. The page "Make an agent" shows it beside the address, under "At the appliance".
 Weaver Web's address: weaver-web.example:7443
 
-Weaver Web lists this machine under "Appliances awaiting final initialization" by the name typed here. Every appliance starts with the same one, so give this machine its own.
+Weaver Web lists this machine under "Appliances waiting" by the name typed here. Every appliance starts with the same one, so give this machine its own.
 Type this machine's name (letters, digits, dot, underscore and dash): appliance one
 That name cannot be used: appliance one.
 Use 1 to 63 letters, digits, dots, underscores and dashes.
 
-Weaver Web lists this machine under "Appliances awaiting final initialization" by the name typed here. Every appliance starts with the same one, so give this machine its own.
+Weaver Web lists this machine under "Appliances waiting" by the name typed here. Every appliance starts with the same one, so give this machine its own.
 Type this machine's name (letters, digits, dot, underscore and dash): appliance-one
 
 Setup calls Weaver Web at weaver-web.example, port 7443, from 192.0.2.10.
 
-In Weaver Web, open the page "New agent".
-Compare the pane "Weaver Web's fingerprint" with this, four rows of four groups, and tick its box:
+In Weaver Web, open the page "Make an agent", at its first step, "Pair".
+Compare the fingerprint there with this, four rows of four groups, and tick its box:
 
       8f3a 5c01 e722 b4d9
       06a1 c3d5 f7e9 b2c4
       1d3f 5b7a 9c0e 2f46
       a8b6 c4d2 e0f1 937b
 
-Then, under "Appliances awaiting final initialization", pick this machine, appliance-one.
-Type the agent's name in "Name the agent", and this code in "Code from the SSH session":
+Then, under "Appliances waiting", pick this machine, appliance-one.
+Type the agent's name in "Name the agent", and this code in "Code on the console":
 
       HWX5R 0F74A
 
-Then press "Finalize the pairing".
+Then press "Pair".
 
 The code is good for 10 more minutes.
-This screen goes on by itself once the pairing is finalized.
+This screen goes on by itself once this machine is paired.
 
 Weaver Web paired this machine, appliance-one, as the agent first.
 
@@ -148,14 +148,31 @@ The management link to Weaver Web is up: Weaver Web admitted it.
 The survey of this machine, /etc/weaver/survey.json, reached Weaver Web with the pairing.
 
 == The model ==
-In Weaver Web, pick the agent's model and press Confirm.
+In Weaver Web, pick the agent's model and press "Use this model". Pick its cards and press "Use this placement". Then press "Build it".
 The model then moves onto the models disk at /mnt/weaver/models over the management link. Weaver Web shows its progress, and says when it is done.
-If Weaver Web says the move failed or ended, press Confirm there again, and it resumes.
+If Weaver Web says the move failed or ended, press "Build it" there again, and it resumes.
+
+== The agent ==
+Once the model is on this machine, setup sets up the agent from what you chose in Weaver Web.
+Weaver Web confirmed the agent's setup.
+The agent's folder goes on the state disk, at /mnt/weaver/state.
+The agent's model is read from the models' place, /mnt/weaver/models.
+Setup runs create-agent.sh, which makes the agent's accounts and its folder. This takes a minute.
+
+create-agent.sh ended with 0. Its last words:
+  plan   the agent first
+  Made first.
+The weaver-admin service is running. The management link asks it on /run/weaver-admin.sock.
+Weaver Web finds the agent by itself, in about a minute, and then checks its model.
+If its page says that a part failed, press the button there again.
+Setup asked weaver-admin to validate the agent first. It answers config_invalid, naming loop: the agent has no loop yet.
+A new agent answers so. Its state and its loop come from Weaver Web's pages.
+The agent first is set up.
 
 == Done ==
 This machine is paired with Weaver Web at weaver-web.example:7443, as the agent first.
 Its state disk is at /mnt/weaver/state, and its models disk at /mnt/weaver/models.
 Its survey is in /etc/weaver/survey.json.
-The weaver-admin service is running, and the management link is up through it, so the model moves at Confirm in Weaver Web.
+The agent's folder is under /mnt/weaver/state.
 
-Setting up the agent's loop is not part of this version of setup.
+The agent's state and its loop come from Weaver Web's pages. Setup brings neither, and loads nothing.

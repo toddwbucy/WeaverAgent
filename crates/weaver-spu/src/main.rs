@@ -30,7 +30,8 @@ use weaver_spu::decoder::backend::{DecodeFault, TokenId};
 use weaver_spu::decoder::session::{
     CancelPoll, FieldSink, PositionedSinks, SamplerBuild, StopCondition, Stopped,
 };
-use weaver_spu::emission::{PieceBuffer, Step};
+use weaver_spu::devices::HEADROOM_BYTES;
+use weaver_spu::emission::{Emission, PieceBuffer, Step};
 use weaver_spu::family;
 use weaver_spu::readout::ReadoutElection;
 use weaver_spu::residency::{Headroom, Residency, Resident, StopSet};
@@ -54,13 +55,8 @@ mod placement_tests;
 #[cfg(test)]
 mod refeed_tests;
 
-/// The headroom the worker's composition root supplies. A deployment fact
-/// rather than an operator election, per Spec section 3, and a number a builder
-/// can supply before the measurement that replaces it exists.
-const HEADROOM_BYTES: u64 = 512 * 1024 * 1024;
-
 /// The residency seam's recorded position, per Spec section 9 and
-/// `weaver-harness-spu-contract` section 3. The order is judged here, before a
+/// `weaver-coordinator-spu-contract` section 3. The order is judged here, before a
 /// directive reaches residency, and the released position is terminal.
 ///
 /// A refused admit still spends the one admission: a second admit answers
@@ -81,7 +77,7 @@ enum SeamPosition {
 }
 
 /// The decode seam's recorded position, per Spec section 9 and
-/// `weaver-harness-spu-decode-contract` section 3. The seam holds the richer
+/// `weaver-coordinator-spu-decode-contract` section 3. The seam holds the richer
 /// state and the same discipline: the order is judged here, before a directive
 /// reaches the session.
 ///
@@ -370,6 +366,42 @@ fn finish_refeed(
     Ok(true)
 }
 
+/// **A replay's byte counts, where they are its draws'** (Spec section 6): they
+/// are counted on the recorded tokens, whose text the record holds, so a draw
+/// that differs from its recorded token leaves them all out.
+fn counts_of_draws<'a>(
+    counts: Option<&'a [u64]>,
+    drawn: &[TokenId],
+    recorded: &[TokenId],
+) -> Option<&'a [u64]> {
+    counts.filter(|_| drawn == recorded)
+}
+
+/// **The text of a replay's first difference** (Spec section 4.6): the
+/// recorded token's and the recomputed one's, each spelled alone. A token
+/// whose bytes alone are not UTF-8 is a part of a character, so it is left
+/// out and never shown as a mark that is not in it.
+fn difference_text(
+    input: (&[TokenId], &[TokenId]),
+    output: (&[TokenId], &[TokenId]),
+    spell: &dyn Fn(TokenId) -> Option<Emission>,
+) -> Option<weaver_types::DifferenceText> {
+    let plain = |tokens: &[TokenId]| tokens.iter().map(|t| t.0).collect::<Vec<u32>>();
+    let first = weaver_types::replay_stream::first_difference(
+        (&plain(input.0), &plain(input.1)),
+        (&plain(output.0), &plain(output.1)),
+    )?;
+    let text = |token: Option<u32>| {
+        spell(TokenId(token?))
+            .filter(|spelled| spelled.invalid_utf8.is_empty())
+            .map(|spelled| spelled.text)
+    };
+    Some(weaver_types::DifferenceText {
+        recorded: text(first.recorded),
+        recomputed: text(first.recomputed),
+    })
+}
+
 /// The measurement, rendered by this organ to the shape the trace's model
 /// events accept, per the custody rule: the trace owns the boxes, the organ
 /// owns the contents, and conformance is the harness's to check at the
@@ -381,6 +413,7 @@ fn render_measurement(
     blocks: Option<&weaver_spu::decoder::backend::Blocks>,
     input_tokens: &[TokenId],
     generated: &weaver_spu::decoder::session::Generated,
+    token_bytes: Option<&[u64]>,
     delta_text_len: usize,
 ) -> String {
     let mut measurement = serde_json::json!({
@@ -394,6 +427,11 @@ fn render_measurement(
             "decode_ns": generated.decode_ns.to_string(),
         },
     });
+    // What each drawn token wrote of the recorded text, absent where the two
+    // do not agree, per Spec section 6.
+    if let Some(counts) = token_bytes {
+        measurement["output_token_bytes"] = serde_json::json!(counts);
+    }
     // Absent rather than empty, per Spec section 6: an unproduced reading
     // emits no member at all, the absence itself being the report, which is
     // the same discipline the record's own serialization carries.
@@ -597,9 +635,9 @@ fn serve_decode(
                 // resident now carries what admit selected, so there is no
                 // second derivation to disagree with the first and no miss to
                 // report: the incoherence that branch described is no longer
-                // expressible. A contested architecture is also not
-                // answerable by architecture alone, so the lookup this
-                // replaces could not have served one.
+                // expressible. No architecture is answerable by architecture
+                // alone, since admission selects by the chat template's digest
+                // for every key (template identity amendment TID-3).
                 let declaration = resident.declaration;
                 // **The open's registry, three arms and no others**, per
                 // `weaver-spu-PRD` section 13.7 and `weaver-spu-Spec`
@@ -958,7 +996,11 @@ fn serve_decode(
                 // sections 6 and 9 (#493): bytes that are not UTF-8 are the
                 // model's and are kept, and only the engine's failure to
                 // render a piece faults.
-                let (emission, invalid_utf8) = match resident.emission(&generated.tokens) {
+                let Emission {
+                    text: emission,
+                    invalid_utf8,
+                    token_bytes,
+                } = match resident.emission(&generated.tokens) {
                     Ok(converted) => converted,
                     Err(fault) => {
                         eprintln!("{}", decode_fault_line(&fault));
@@ -981,6 +1023,7 @@ fn serve_decode(
                     ran.blocks(),
                     &delta_tokens,
                     &generated,
+                    token_bytes.as_deref(),
                     delta_text.len(),
                 );
                 let measurement = match serde_json::value::RawValue::from_string(measurement) {
@@ -1074,6 +1117,7 @@ fn serve_decode(
                     capacity: ran.capacity() as u64,
                     invalid_utf8,
                     scale: resolved.scale(),
+                    difference: None,
                 });
                 if send_answer(decode, &answer).is_err() {
                     return Err(());
@@ -1104,16 +1148,6 @@ fn serve_decode(
                 // grant has no business exercising the drive at all.
                 if !effective.refeed_permission {
                     if send_refusal(decode, &TokenRefusal::RefeedPermissionAbsent).is_err() {
-                        return Err(());
-                    }
-                    continue;
-                }
-                // An empty path is a malformed exchange rather than a no-op:
-                // a recorded generation produced at least one token, so a
-                // pathless re-feed is asking to certify nothing, per the
-                // registry's second arm.
-                if path.is_empty() {
-                    if send_refusal(decode, &TokenRefusal::RefeedPathEmpty).is_err() {
                         return Err(());
                     }
                     continue;
@@ -1290,7 +1324,11 @@ fn serve_decode(
                 // Only a complete path reaches emission parsing and measured
                 // generation construction. A later Cancel answers at rest.
                 // The same conversion and mark as a generation's (#493).
-                let (emission, invalid_utf8) = match resident.emission(&path_tokens) {
+                let Emission {
+                    text: emission,
+                    invalid_utf8,
+                    token_bytes,
+                } = match resident.emission(&path_tokens) {
                     Ok(converted) => converted,
                     Err(fault) => {
                         eprintln!("{}", decode_fault_line(&fault));
@@ -1313,6 +1351,7 @@ fn serve_decode(
                     ran.blocks(),
                     &delta_tokens,
                     &generated,
+                    counts_of_draws(token_bytes.as_deref(), &generated.tokens, &path_tokens),
                     rendered.len(),
                 );
                 let measurement = match serde_json::value::RawValue::from_string(measurement) {
@@ -1369,6 +1408,11 @@ fn serve_decode(
                 // A re-feed holds no terminator of the source's, so it infers
                 // no closer, per Spec section 5 (#144).
                 let (content, unrecovered) = answer_parts(standing.renderer.parse(&emission, None));
+                let difference = difference_text(
+                    (&recorded, &delta_tokens),
+                    (&path_tokens, &generated.tokens),
+                    &|token| resident.emission(&[token]).ok(),
+                );
                 // **The answer's own variant**, per `weaver-types-Spec`: a
                 // supplied path never wears a sampled path's clothes, so
                 // the collapse the diagnostic exists to catch is not
@@ -1383,6 +1427,7 @@ fn serve_decode(
                     resident: ran.resident_len() as u64,
                     capacity: ran.capacity() as u64,
                     invalid_utf8,
+                    difference,
                     scale: resolved.scale(),
                 });
                 if send_answer(decode, &answer).is_err() {
@@ -1476,7 +1521,7 @@ fn answer_cut(
 
 /// The admission headroom this process runs with.
 ///
-/// **A host's fact, arriving on argv**, per `weaver-harness-Spec` section 2.2:
+/// **A host's fact, arriving on argv**, per `weaver-coordinator-Spec` section 2.2:
 /// the room to leave spare on a device is a property of the host and two agents
 /// sharing one cannot sensibly disagree about it, so it travels the worker's
 /// vector rather than a declaration. A deployment supplying none leaves the
@@ -1594,9 +1639,8 @@ fn admit_refusal_line(refusal: &weaver_spu::residency::AdmitRefusal) -> Option<S
         // **The family the artifact declared and the peer that was asked**,
         // per issue #507: the floor's word for it is `ArtifactUnreadable`,
         // which says nothing about either, and an operator told only that
-        // reads it as a corrupt file. The other family refusals predate this
-        // arm and none of them has a producer this act built, so widening it
-        // to them is orthogonal work with its own branch.
+        // reads it as a corrupt file. The chat form's refusals cross with
+        // their own members, and the remaining family refusals leave no line.
         AdmitRefusal::Family(family::FamilyRefusal::BackendDoesNotServe { family, backend }) => {
             Some(
                 serde_json::json!({
@@ -1693,6 +1737,7 @@ fn entry_refusal_line(fault: &EntryFault) -> String {
         EntryFault::DescriptorsUnusable => "{\"refusal\":\"descriptors_unusable\"}".to_string(),
         EntryFault::AlreadyAdopted => "{\"refusal\":\"descriptors_already_adopted\"}".to_string(),
         EntryFault::HygieneFailed => "{\"refusal\":\"boundary_unverified\"}".to_string(),
+        EntryFault::WorkerGone => "{\"refusal\":\"worker_gone\"}".to_string(),
     }
 }
 
@@ -1832,7 +1877,7 @@ fn answer(
     })
 }
 
-/// **The two exchanges of `weaver-harness-spu-contract`, judged against the
+/// **The two exchanges of `weaver-coordinator-spu-contract`, judged against the
 /// seam's recorded position first.**
 ///
 /// The contract's vocabulary clause draws admit and release on the directive,
@@ -1852,7 +1897,7 @@ fn dispatch(
 ) -> Payload {
     // A directive opens its exchange, and only the harness opens on this
     // channel. Anything else is the peer speaking out of turn.
-    if envelope.position != Position::Open || envelope.exchange.opener != Opener::Harness {
+    if envelope.position != Position::Open || envelope.exchange.opener != Opener::Coordinator {
         return Payload::Refusal(LifecycleRefusal::OutOfOrder);
     }
     let Payload::Directive(directive) = &envelope.payload else {
@@ -1862,7 +1907,7 @@ fn dispatch(
     match (*position, directive) {
         (SeamPosition::BeforeAdmit, LifecycleDirective::Admit { instruction }) => {
             // The election arrives beside the binding inside the instruction,
-            // per `weaver-harness-spu-contract` section 2, so the judgment
+            // per `weaver-coordinator-spu-contract` section 2, so the judgment
             // receives what the operator declared rather than the placeholder
             // the routeless seam once forced. The judgment itself runs inside
             // admit, at charter step 3, before any device is taken.
@@ -1890,7 +1935,7 @@ fn dispatch(
                 }
             };
             // **No sampling value reaches this crate at admit**, per
-            // `weaver-spu-Spec` section 8 and `weaver-harness-spu-contract`
+            // `weaver-spu-Spec` section 8 and `weaver-coordinator-spu-contract`
             // section 2: the harness takes the six names out of the map
             // before it forwards the instruction, so a name standing here
             // would be a value arriving by two routes. The field's depth is

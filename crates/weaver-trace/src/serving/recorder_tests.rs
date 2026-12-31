@@ -48,7 +48,7 @@ fn event(
             kind,
             channel,
             origin,
-            subsystem: Subsystem::Harness,
+            subsystem: Subsystem::Coordinator,
             causal_parent: None,
             wall_ms: 42,
             monotonic_ns: MonotonicNs(9007199254740993),
@@ -225,7 +225,7 @@ fn rejected_return_line(payload: &str) -> String {
             payloads::RejectedReturn {
                 call_id: None,
                 execution: payloads::ExchangeId {
-                    opener: payloads::Opener::Harness,
+                    opener: payloads::Opener::Coordinator,
                     ordinal: 97,
                 },
                 reason: "unexpected_exchange".into(),
@@ -324,7 +324,7 @@ fn canonical_record_is_shared_by_working_structure_tap_and_sink() {
         1
     );
     assert_eq!(recorder.structure().by_kind(Kind::Load).count(), 1);
-    assert!(held[1].starts_with(r#"{"session":"session","run":"run","turn":"turn","sequence":"1","kind":"message.user","channel":"input","origin":"operator","subsystem":"harness","wall_ms":42,"monotonic_ns":"9007199254740993","payload":"#));
+    assert!(held[1].starts_with(r#"{"session":"session","run":"run","turn":"turn","sequence":"1","kind":"message.user","channel":"input","origin":"operator","subsystem":"coordinator","wall_ms":42,"monotonic_ns":"9007199254740993","payload":"#));
     assert_eq!(held[1].bytes().filter(|&b| b == b'\n').count(), 1);
     drained(&mut recorder);
     assert_eq!(recorder.boundary().committed, Some(Sequence(1)));
@@ -643,7 +643,10 @@ fn full_ordinary_queue_cannot_starve_the_seven_one_use_terminal_records() {
             Channel::Internal,
             Origin::Runtime,
             true,
-            Some(Payload::TurnClosed(crate::TurnClose::Clean { reply: None })),
+            Some(Payload::TurnClosed(crate::TurnClose::Clean {
+                reply: None,
+                reply_text: None,
+            })),
         ),
         event(
             Kind::SessionClosed,

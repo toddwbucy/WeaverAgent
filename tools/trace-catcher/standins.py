@@ -38,6 +38,11 @@ PLACES = {
     "nvidia-smi": "/usr/local/bin/nvidia-smi",
 }
 MODES = {"libcuda.so.1": "0644", "nvidia-smi": "0755"}
+# **The stand-in driver's folder.** Admin refuses a load whose declaration names
+# a card where the driver's folder holds none, and this machine has no
+# /proc/driver/nvidia. So the place step lays one, root's own, holding `version`
+# and one card, and the driver names it in each agent's root as `driver-folder`.
+DRIVER_FOLDER = "/var/lib/weaver-ct-driver"
 GCC = ["gcc", "-shared", "-fPIC", "-O0", "-Wl,-soname,libcuda.so.1", "-Wl,--build-id=none"]
 
 
@@ -59,11 +64,22 @@ def build(out):
     return {name: sha256(os.path.join(out, name)) for name in PLACES}
 
 
+# What the driver folder's `version` holds, a line that no driver writes.
+VERSION = "stand-in"
+
+
 def place_step(sums, src, root="/"):
     """The shell text that lays each stand-in from the directory `src` where the checks
     look, under `root`. Every place and every built file is judged before any is laid,
     so a file standing at either place refuses the step with nothing placed."""
     lines = ["set -eu"]
+    folder = shlex.quote(os.path.join(root, DRIVER_FOLDER.lstrip("/")))
+    lines += [
+        f"if [ -e {folder} ] || [ -L {folder} ]; then",
+        f"  echo 'a file stands at {DRIVER_FOLDER} already: no stand-in is placed' >&2",
+        "  exit 1",
+        "fi",
+    ]
     for name, target in PLACES.items():
         dest = os.path.join(root, target.lstrip("/"))
         q, s = shlex.quote(dest), shlex.quote(os.path.join(src, name))
@@ -79,6 +95,11 @@ def place_step(sums, src, root="/"):
         dest = os.path.join(root, target.lstrip("/"))
         q, s = shlex.quote(dest), shlex.quote(os.path.join(src, name))
         lines.append(f"install -m {MODES[name]} {s} {q}")
+    lines += [
+        f"install -d -m 0755 {folder} {folder}/gpus {folder}/gpus/0",
+        f"echo {VERSION} > {folder}/version",
+        f"chmod 0644 {folder}/version",
+    ]
     return "\n".join(lines) + "\n"
 
 
@@ -95,8 +116,19 @@ def measured(root="/"):
 
 def remove_step(sums, root="/"):
     """The shell text that removes each stand-in under `root`, where it is still the
-    file placed; a file changed since is left and named."""
+    file placed; a file changed since is left and named. The driver's folder goes
+    where it holds nothing the place step did not lay, its `version` as placed."""
     lines = ["set -u", "rc=0"]
+    folder = shlex.quote(os.path.join(root, DRIVER_FOLDER.lstrip("/")))
+    version = f"{folder}/version"
+    lines += [
+        f"if [ -d {folder} ] && [ ! -L {folder} ]; then",
+        f"  if [ -f {version} ] && [ ! -L {version} ] && [ \"$(cat {version}; echo .)\" = "
+        f"\"$(echo {VERSION}; echo .)\" ]; then rm -f {version}; fi",
+        f"  rmdir {folder}/gpus/0 {folder}/gpus {folder} || "
+        f"{{ echo 'the folder at {DRIVER_FOLDER} holds more than was placed: left' >&2; rc=1; }}",
+        "fi",
+    ]
     for name, target in PLACES.items():
         dest = os.path.join(root, target.lstrip("/"))
         q = shlex.quote(dest)

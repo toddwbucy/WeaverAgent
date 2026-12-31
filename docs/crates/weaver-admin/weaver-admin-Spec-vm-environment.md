@@ -46,25 +46,85 @@ the appliance walk and Weaver Web name it. It is the default of the agent's
 configured models root replaces it**: where the agent's root names another folder, that
 folder is the model mount, and `/mnt/weaver/models` is neither read nor required.
 
-**The check is made in the load**, between load steps 3 and 4 as the charter's section
-4.1 places it, and `validate` runs it with the rest of the inventory, per the charter's
-section 4.3. It reads the declaration's election of state from step 2.
+**What the agent waits for is written down when it is made**, on the operator's approval
+of 2026-12-30, by `deploy/create-agent.sh` in the agent's root, in `required-at-load`
+(`weaver-admin-Spec` section 9):
 
-**What refuses**, on the operator's rulings of 2026-11-15 and 2026-12-12:
+- **On an appliance the lines are written.** The image's own record,
+  `/etc/weaver-appliance/MANIFEST`, is the mark of one. Where a disk is not mounted at
+  the making, or is the machine's own, the script says which and stops, since the agent
+  could not load.
+- **On any other machine the file is written empty**, whatever is mounted there. The
+  model and the state may lie on its own disk.
 
-| Mount | Required | Refuses the load where |
+| Line | Its path on an appliance | What `not_ready` names when it is away |
 |---|---|---|
-| the agent's models root, `/mnt/weaver/models` by default | always | nothing is mounted at the models root |
-| `/mnt/weaver/state` | where the declaration elects state | the declaration elects state and nothing is mounted at the mount point |
+| `models_disk <path>` | the models root | `models_disk` |
+| `state_disk <path>` | the mount that holds the agents' folder | `state_disk` |
 
-An agent whose declaration elects no state runs on the model mount alone, and its load
-does not judge the state mount. **A bind mount of a folder is a mount**, on the
+**The state disk's line stands because the agent's folder lies on that disk**, the
+declaration in it, so nothing of the agent can be read without it. The script asks which
+disk the folder lies on, and not under which mount: a btrfs subvolume of the machine's
+own disk, as `/var` is one on our image, is mounted at every start and guards nothing.
+It makes only agents that elect state, so on an appliance it stops where the folder lies
+on the machine's own disk, and names the key `agent-directory` and the state disk's
+folder. An agent that elects no state and lies elsewhere needs no such line.
+
+- Each line stands at most once, in any order. The path is absolute. The file is root's,
+  and nobody else may write it, as for every file of the agent's root.
+- **An empty file asks for no mount.** So does no file at all, which is an agent made
+  before this: its `validate` and each start say once, on standard error and in
+  `admin.log`, that no mounts were asked for.
+- **A file that does not read or parse refuses every verb**, `force-unload` too, as the
+  root's other keys do: `ConfigInvalid`, with the key named on standard error.
+
+**A disk is there where its path is the root of a mount** (`statx` with
+`STATX_ATTR_MOUNT_ROOT`), so a bind mount of a folder counts and a plain folder does
+not. A kernel that does not know the attribute refuses, and so does a point that holds
+`autofs` alone: the look starts no automount at the path itself, so such a disk must be
+mounted first. A folder above it is walked as in any path. A mount that keeps nothing
+across a restart is not told from another. A bind whose source sits on a disk that did
+not come up is a mount all the same, and is not caught.
+
+**The driver and the cards are asked too, and are not written in that file.** The
+declaration says what they are:
+
+- the need is the highest number in any model's `devices`, the classifier's among them,
+  plus one;
+- the driver is there where `/proc/driver/nvidia` holds `version`, and the cards are the
+  folders in its `gpus`. The root's `driver-folder` names another place for a machine
+  with a stand-in;
+- **a machine with no card misses the card, and not its driver**, although the driver
+  does not stay loaded without one: where the driver is away and the machine's bus
+  (`/sys/bus/pci/devices`) holds no NVIDIA display device, the refusal names `card`,
+  with 0 found;
+- fewer cards than the need refuse. **More do not**: a machine that a person runs by
+  hand may hold a card that this agent does not use.
+
+**When each is asked:**
+
+| What | Asked by | When |
+|---|---|---|
+| the state disk | every verb but `show`, `unload` and `force-unload` | before the territory is opened, since it lies on that disk |
+| the models disk | `load`, `replay` and `validate` | once the declaration is parsed, before anything starts |
+| the driver, then the cards | `load` and `replay` | the same |
+
+`validate` asks for no card, and the runs that lay a prompt or a state start no model
+and ask for none of the last two rows. So an agent can be looked at, laid and updated on
+a machine that has no card just now.
+
+**The refusal is `NotReady`**, naming the first that is missing in the order above, and
+for the cards the count `needed` and the count `found` (`weaver-types-Spec` section
+4.2). Nothing was started and nothing changed. The caller may ask again once the part is
+there.
+
+**A bind mount of a folder is a mount**, on the
 operator's word of 2026-12-12: the operator chooses the layout, a disk for each mount or
 folders on a disk the machine already uses, and the check asks only that something is
 mounted at each required point. What it catches is a disk mounted straight at the point
 that did not come up, such as one missing at boot under `nofail`, which leaves the point
 a plain folder. It judges the mount and not what lies on it, and it mounts and repairs
-nothing. The sizes of the required mounts are reported.
+nothing. **Specified, not yet built:** the sizes of the required mounts are reported.
 
 **A layout on a disk the machine already uses shares that disk's room.** On the machine's
 own disk, what state and the model hold shares room with the territory and the system,
@@ -74,11 +134,9 @@ check opens every part of the artifact with `RESOLVE_NO_XDEV`, per `weaver-admin
 section 4, step 2. A bind mount of a folder meets that, and a recursive bind of a tree
 holding another mount does not.
 
-How admin knows it runs on an appliance, how it tells a mount from a plain folder, the
-refusal's case and what it names, and the form of the report with the surface it crosses
-are cells of section 9. The judgment of a size is the console's, per the charter's
-section 7.5. How the state mount meets the agent's territory is a later item, per the
-charter's section 7.5.
+The form of the report and the surface it crosses are a cell of section 9. The judgment
+of a size is the console's, per the charter's section 7.5. How the state mount meets the
+agent's territory is a later item, per the charter's section 7.5.
 
 ## 2. State a version cannot read
 
@@ -87,8 +145,8 @@ Per `weaver-admin-PRD` sections 4.1 and 7.2.
 **The refusal of state this version cannot read stands for save points.** The inventory
 of `weaver-admin-Spec` section 4 judges a save point's stamp, its check and its digest,
 and a save point that fails refuses the load. The member answers the enter's `restored`
-ask with a refusal naming a schema mismatch, so the harness refuses the enter before it
-authors `load`, per `weaver-state-Spec` section 3.
+ask with a refusal naming a schema mismatch, so the coordinator loop refuses the enter
+before it authors `load`, per `weaver-state-Spec` section 3.
 
 **State is transferable, and reproducibility is not claimed across versions**, per the
 charter's section 7.2: an upgrade moves the state and the model to a new version of the
@@ -164,8 +222,10 @@ Per apex section 11. Each election above is listed with what catches its failure
 - **The refusal of a save point** (section 2): the workspace's save-point corpus
   (`crates/weaver-types/tests/fixtures/save-points/`), read by both crates' tests, per
   `weaver-admin-Spec` section 4.
-- **The data-mount check, its refusal and its report** (section 1): no instrument exists
-  as of 2026-11-15.
+- **What a start finds missing** (section 1): the tests of
+  `crates/weaver-admin/src/ready/`, admin's own of the order and of the verbs that ask,
+  and `deploy/test_plans.py` for what `create-agent.sh` writes. No test mounts a disk.
+- **The report of the mounts' sizes** (section 1): not built, and no instrument.
 - **Admin's table, its replacement at every load and its absence after a reboot**
   (section 3): no instrument exists as of 2026-11-15.
 - The act that adds the check and the act that adds the table each owe walks and
@@ -205,18 +265,6 @@ later item, per the charter's section 7.5.
 
 ## 9. Open cells, each with what settles it
 
-- **How admin knows it runs on an appliance.** Settled by the act that adds the check,
-  per `weaver-admin-PRD` section 11.
-- **How admin tells a mount from a plain folder, the refusal's case and what it names.**
-  Settled by the act that adds the check. A bind mount of a folder on the parent's own
-  filesystem has the parent's device, so the test does not compare devices. It asks of
-  the point itself whether it is a mount's root (`statx` with `STATX_ATTR_MOUNT_ROOT`),
-  which sees a bind mount, and which a table entry hidden by a later mount above the
-  point cannot fool. The table lists an automount as `autofs` whether or not its disk is
-  there, and a bind whose source sits on a disk that did not come up binds whatever
-  stands at the source's path, so the act says how it reads each. Whether a mount that
-  keeps nothing across a restart, such as tmpfs, counts as a data mount is that act's
-  question for the operator.
 - **The form of the storage report, and the surface it crosses to the console.** Settled
   by the act that adds the check, with the edit to `weaver-admin-operator-contract` that
   `weaver-admin-PRD` section 11 owes. Two mounts on one filesystem share its room, so the

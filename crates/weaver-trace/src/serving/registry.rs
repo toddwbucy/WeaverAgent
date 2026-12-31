@@ -65,6 +65,20 @@ vocabulary!(Kind {
     // (`state-management-spec-15`), carried by name as `admin.act` is.
     TurnPath => "turn.path", Match => "match", StateClear => "state.clear",
     StateAppend => "state.append", ConversationSet => "conversation.set",
+    // The legacy record's thirty-sixth kind (`state-management-spec-16`),
+    // carried by name as `admin.act` is.
+    StateFiltered => "state.filtered",
+    // The legacy record's thirty-seventh and thirty-eighth kinds, a prepared
+    // write's, carried by name as `admin.act` is.
+    StateChange => "state.change", StateRemove => "state.remove",
+    // The legacy record's thirty-ninth kind, carried by name as `admin.act` is.
+    ReplyEnded => "reply.ended",
+    // The legacy record's fortieth and forty-first kinds, carried by name as
+    // `admin.act` is.
+    ReplayFed => "replay.fed", ReplayChanged => "replay.changed",
+    // The legacy record's forty-second kind, the files a call changed, which
+    // stands inside the call's pair.
+    ToolFiles => "tool.files",
 });
 
 /// The finite selectable shape, not a decoder for event-specific metadata.
@@ -128,7 +142,14 @@ pub fn content_schema(kind: Kind) -> ContentSchema {
         | K::Match
         | K::StateClear
         | K::StateAppend
-        | K::ConversationSet => S::None,
+        | K::ConversationSet
+        | K::StateFiltered
+        | K::StateChange
+        | K::StateRemove
+        | K::ReplyEnded
+        | K::ReplayFed
+        | K::ReplayChanged
+        | K::ToolFiles => S::None,
     }
 }
 
@@ -152,6 +173,7 @@ pub fn turn_rule(kind: Kind) -> TurnRule {
         | K::MessageAssistant
         | K::MessageToolResult
         | K::ToolCallStarted
+        | K::ToolFiles
         | K::ModelRequest
         | K::ModelOutput
         | K::ModelMeasurement
@@ -162,7 +184,10 @@ pub fn turn_rule(kind: Kind) -> TurnRule {
         | K::LoopAsk
         | K::StateWrite
         | K::Match
-        | K::StateAppend => T::Required,
+        | K::StateAppend
+        | K::StateChange
+        | K::StateRemove
+        | K::ReplayChanged => T::Required,
         K::Load
         | K::Unload
         | K::SessionClosed
@@ -175,6 +200,9 @@ pub fn turn_rule(kind: Kind) -> TurnRule {
         | K::AdminAct
         | K::StateClear
         | K::ConversationSet
+        | K::StateFiltered
+        | K::ReplyEnded
+        | K::ReplayFed
         | K::InputOffered => T::Forbidden,
         K::MessageSystem
         | K::Fault

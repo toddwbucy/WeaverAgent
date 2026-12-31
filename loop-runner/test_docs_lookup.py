@@ -4,9 +4,9 @@ python3 -I -B test_docs_lookup.py; exits 1 on a run with a failure.
 
 Each case runs a wire file under the runner's own load and serve, over a socket pair
 whose other end answers from a script and keeps every ask. The tool results are written
-here in the shapes the gate's and the harness's code gives them: the runner's answer
-object, compact and in its member order, and the harness's sentence for an outcome that
-is no result."""
+here in the shapes the gate's and the coordinator loop's code gives them: shell-con's
+answer object, compact and in its member order, and the coordinator loop's sentence for
+an outcome that is no result."""
 import importlib.util
 import io
 import json
@@ -97,7 +97,7 @@ def drive(path, request, script):
 # ---- The tool results, in the shapes the code gives them.
 
 def ran(stderr="", stdout="", end='"exit":1', dropped=0, more=""):
-    """The runner's answer for a program that ended, or, with another end, was killed."""
+    """shell-con's answer for a program that ended, or, with another end, was killed."""
     return ('{"id":"0123456789abcdef",%s,"stdout":%s,"stderr":%s,"stdout_dropped":0,"stderr_dropped":%d%s,"wall_ms":41}'
             % (end, json.dumps(stdout, ensure_ascii=False), json.dumps(stderr, ensure_ascii=False), dropped, more))
 
@@ -228,12 +228,18 @@ for name, completed, content, told in OUTCOMES:
               marked(completed, content) and text is not None
               and "\n\nThe last program you ran failed: " + TOLD[told] in text and asks[-1] == ("end", {"decode": 2}))
 
-# The one outcome where the two readings differ: a turn whose tool time is used up runs no further
+# The first outcome where the two readings differ: a turn whose tool time is used up runs no further
 # call, so no second decode is asked, though the record marks the clock's kill.
 content = killed("the turn's total tool time ran out and the command was killed", "clock")
 asks, _, _ = drive(LOOKUP, REQUEST, script(content))
 check("a call the turn's total tool time killed asks no second decode, though the record marks a failure",
       asks == ONE_DECODE and marked({"outcome": "killed", "by": "clock"}, content))
+
+# The second one: a kill for memory, which leaves no error whose names could be looked up.
+content = killed("the command ran out of memory and was killed; use less memory", "memory")
+asks, _, _ = drive(LOOKUP, REQUEST, script(content))
+check("a call killed for memory asks no second decode, though the record marks a failure",
+      asks == ONE_DECODE)
 
 # 3. Where the loop cannot say, the pass ends with its first decode.
 for name, answer in (

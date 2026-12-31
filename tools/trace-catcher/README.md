@@ -39,6 +39,9 @@ bash -c 'for t in tools/trace-catcher/test_*.py; do python3 -I -B "$t" || exit 1
     carried SPU resolves against it. The SPU is placed but never run, because each test
     agent names the stub SPU.
   - `nvidia-smi` prints one fixed line, names no driver version and exits 9.
+  - The place step lays a stand-in driver's folder at `/var/lib/weaver-ct-driver`, with
+    `version` and one card, and the driver names it in each test agent's root as
+    `driver-folder`, so admin's load finds the card the declaration asks for.
   - Neither is ever part of a carry set. The driver's place step lays them in
     `/usr/lib64` and `/usr/local/bin`. It judges both places before it lays either and
     refuses where a file stands at one. Its remove step takes away only a file whose
@@ -114,7 +117,7 @@ bash -c 'for t in tools/trace-catcher/test_*.py; do python3 -I -B "$t" || exit 1
     the service reads none, its `run` names 33554432, and no turn begins until a
     `taken` brings the bytes held to 16 MiB or less. The refusal is I05's and I08's.
   - B04 counts the driver's turns, then at most the graceful leave's own wind-down
-    turn (`weaver-harness-Spec` section 6), which every graceful unload runs and no
+    turn (`weaver-coordinator-Spec` section 6), which every graceful unload runs and no
     dialer asked. A refusal is read as admin answers it, `{"kind":
     "descriptors_unusable"}`.
   - The fixtures of the buffer's rows and the restarts' are CT4's first live
@@ -210,5 +213,5 @@ the service's rows, the intake's and the loaded rows, 73, every one passing. The
 replace the first live run's of 2026-12-19, whose I10, under a name of no agent then,
 led to `agent_unknown`. The session ran CT3 and CT4 together from the catcher at
 `572a01a8`, CT4's head, whose row modules here are this branch's and whose fixture
-writer also stands in a peer's `groups` as `<gid>`. The buffer's rows and the restarts' land with
-CT4.
+writer also stands in a peer's `groups` as `<gid>`. The buffer's rows and the restarts'
+are not among them: theirs are CT4's first live session's, described above.

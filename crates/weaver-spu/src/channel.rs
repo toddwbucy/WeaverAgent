@@ -9,7 +9,7 @@
 //!
 //! Both ends arrive inherited rather than re-decided: **3 is the lifecycle
 //! channel and 4 is the decode socket**, the numbering and its order elected by
-//! `weaver-harness-Spec` section 2.2 and owed to this document, which takes it.
+//! `weaver-coordinator-Spec` section 2.2 and owed to this document, which takes it.
 //! Lifecycle sits first because it is the channel every organ has and the one an
 //! organ with a single end already places there, so the gate's placement is
 //! unchanged and this crate's first end sits where the gate's does.
@@ -55,6 +55,8 @@ pub enum EntryFault {
     /// and continues leaves the process attachable, which is the condition the
     /// set exists to prevent.
     HygieneFailed,
+    /// The process that started this one has gone: its end is closed.
+    WorkerGone,
 }
 
 /// The two ends, adopted and owned.
@@ -129,6 +131,7 @@ pub unsafe fn adopt() -> Result<Inherited, EntryFault> {
     set_close_on_exec(lifecycle.as_fd())?;
     set_close_on_exec(decode.as_fd())?;
     clear_dumpable()?;
+    die_with_the_worker(lifecycle.as_fd())?;
 
     Ok(Inherited {
         lifecycle: LifecycleChannel { end: lifecycle },
@@ -171,6 +174,42 @@ fn set_close_on_exec(end: BorrowedFd<'_>) -> Result<(), EntryFault> {
 /// check for the same reason the neighbour above is.
 fn clear_dumpable() -> Result<(), EntryFault> {
     nix::sys::prctl::set_dumpable(false).map_err(|_| EntryFault::HygieneFailed)
+}
+
+/// **The worker's death ends this process, a decode under way or not**
+/// (`weaver-coordinator-Spec` section 2.2). The worker armed the signal before
+/// the exec, and the kernel clears it at an exec that changes the SELinux
+/// domain, so it is armed again here. A worker that died before that has
+/// closed its end, since the kernel closes a dying process's descriptors
+/// before it signals the children, so the end is asked after the arming and
+/// no moment lies between the two.
+fn die_with_the_worker(end: BorrowedFd<'_>) -> Result<(), EntryFault> {
+    // SAFETY: prctl on this process, with a plain signal number.
+    if unsafe {
+        nix::libc::prctl(
+            nix::libc::PR_SET_PDEATHSIG,
+            nix::libc::SIGKILL as nix::libc::c_ulong,
+            0,
+            0,
+            0,
+        )
+    } != 0
+    {
+        return Err(EntryFault::HygieneFailed);
+    }
+    let mut asked = nix::libc::pollfd {
+        fd: std::os::fd::AsRawFd::as_raw_fd(&end),
+        events: 0,
+        revents: 0,
+    };
+    // SAFETY: one entry, on a descriptor the borrow holds open.
+    if unsafe { nix::libc::poll(&mut asked, 1, 0) } < 0 {
+        return Err(EntryFault::HygieneFailed);
+    }
+    if asked.revents & nix::libc::POLLHUP != 0 {
+        return Err(EntryFault::WorkerGone);
+    }
+    Ok(())
 }
 
 /// Count the open descriptors this process holds beyond the standard streams.
@@ -316,7 +355,7 @@ impl DecodeSocket {
 /// past it.
 pub const CLASSIFY_FD: RawFd = 3;
 
-/// The label seam's end, per `weaver-harness-spu-classify-contract`
+/// The label seam's end, per `weaver-coordinator-spu-classify-contract`
 /// section 1: not an organ channel, so this type offers octets and no
 /// envelope, the confinement being the absent surface.
 #[derive(Debug)]
@@ -357,7 +396,9 @@ impl ClassifySocket {
 /// ```
 pub unsafe fn adopt_classify() -> Result<ClassifySocket, EntryFault> {
     // SAFETY: this function's caller supplies adopt_single's ownership contract.
-    unsafe { adopt_single() }.map(|end| ClassifySocket { end })
+    let end = unsafe { adopt_single() }?;
+    die_with_the_worker(end.as_fd())?;
+    Ok(ClassifySocket { end })
 }
 
 /// Adopt fd3 for the separate STE100 duty, before starting any runtime worker.

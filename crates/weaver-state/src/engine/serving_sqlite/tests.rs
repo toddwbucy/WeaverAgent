@@ -486,7 +486,7 @@ pub(super) mod filing {
                 "model"
             }
             .into(),
-            subsystem: "harness".into(),
+            subsystem: "coordinator".into(),
             causal_parent: None,
             wall_ms: 0,
             monotonic_ns: sequence.into(),
@@ -887,7 +887,7 @@ pub(super) mod filing {
         PairEnded {
             call_id: start.call_id.clone(),
             execution: Some(weaver_types::ExchangeId {
-                opener: weaver_types::Opener::Harness,
+                opener: weaver_types::Opener::Coordinator,
                 ordinal: 1,
             }),
             fate: TerminalPairFate::Completed,
@@ -1124,6 +1124,14 @@ pub(super) mod filing {
                     by: KillCause::Fault,
                 },
                 "loop",
+            ),
+            (
+                Some(PairFailure::Memory {}),
+                ToolOutcome::Killed {
+                    partial: Some("partial memory".into()),
+                    by: KillCause::Memory,
+                },
+                "tool",
             ),
             (
                 Some(PairFailure::NotGranted {}),

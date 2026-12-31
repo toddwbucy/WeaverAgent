@@ -7,12 +7,15 @@
 //!
 //! **The layout, the name, the check and the digest are this act's
 //! elections**, under the Spec's section 6. A save point is three parts in
-//! one file: a stamp line carrying exactly the eight members below, its
+//! one file: a stamp line carrying exactly the nine members below, its
 //! `taken` nonce exactly the process, the process's own count and the wall
-//! clock, a check line, and the engine's image.
+//! clock, a check line, and the engine's image. `files` names the list of
+//! the agent's files that go with the state (`weaver-shell-con-Spec`
+//! section 11), or is `null`. A stamp of version 2 carries the other eight
+//! alone, still reads, and names no files.
 //!
 //! ```text
-//! {"weaver-save-point":2,"run":"r-1","sequence":41,"turn":2,"schema":"<hex>","schema-file":"<hex>","image":<n>,"taken":{"pid":<p>,"ordinal":<k>,"wall_ns":"<t>"}}
+//! {"weaver-save-point":3,"run":"r-1","sequence":41,"turn":2,"schema":"<hex>","schema-file":"<hex>","files":"<hex>","image":<n>,"taken":{"pid":<p>,"ordinal":<k>,"wall_ns":"<t>"}}
 //! {"check":"<hex>"}
 //! <n bytes of image>
 //! ```
@@ -45,7 +48,7 @@
 //! next load's judgment treats it as a save point like any other.
 
 use std::io::{Read, Write};
-use std::os::fd::{AsFd, OwnedFd};
+use std::os::fd::{AsFd, BorrowedFd, OwnedFd};
 
 use sha2::Digest;
 
@@ -56,10 +59,13 @@ use sha2::Digest;
 /// member writes no save point past it.
 pub const SAVE_POINT_BOUND: u64 = 1024 * 1024 * 1024;
 
-/// **The format's version**, 2 since the operator's rulings of 2026-12-11
-/// brought `schema-file` into the stamp (`weaver-state-Spec` section 3). A
+/// **The format's version**, 3 since `files` came into the stamp
+/// (`weaver-state-Spec` section 3). Every save point is written in it.
+pub const SAVE_POINT_VERSION: u64 = 3;
+
+/// **The earlier version this build still reads**, which names no files. A
 /// save point of version 1 is another format, refused as one.
-pub const SAVE_POINT_VERSION: u64 = 2;
+pub const SAVE_POINT_VERSION_WITHOUT_FILES: u64 = 2;
 
 /// **`schema-file` where no schema is laid**: the sha256 of no bytes, which
 /// an empty schema file would digest to, and an empty schema file declares
@@ -119,16 +125,39 @@ pub struct SavePoint {
     /// `schema-file`: the sha256 of the laid schema file the image was taken
     /// under, [`NO_SCHEMA_FILE`] where none was laid.
     pub schema_file: String,
-    pub image: Vec<u8>,
+    /// `files`: the sha256 of the list of the agent's files that go with
+    /// this state, none where it names none. Here and not in [`Stamp`],
+    /// which is a position and is built wherever one is read: a save point
+    /// is made by [`SavePoint::take`] and [`SavePoint::parse`] alone, so no
+    /// third place can leave the list out.
+    pub files: Option<String>,
+    /// The engine's bytes, read by [`SavePoint::image`]. Private, since the
+    /// check line and the digest below are computed over them once.
+    image: Vec<u8>,
     header: String,
+    /// The check line and the digest, each computed once when the save point
+    /// is made, so that nothing hashes the image again to name it.
+    check_line: String,
+    digest: String,
 }
 
 impl SavePoint {
+    /// The engine's image, as it was taken or read.
+    pub fn image(&self) -> &[u8] {
+        &self.image
+    }
+
     /// Stamp an image taken now. The `taken` nonce is the process, its own
     /// count of save points taken, which never repeats within a process, and
     /// the wall clock, so no two save points this process takes share bytes
     /// even where the clock stands still or moves back.
-    pub fn take(stamp: Stamp, schema_text: &str, schema_file: &str, image: Vec<u8>) -> SavePoint {
+    pub fn take(
+        stamp: Stamp,
+        schema_text: &str,
+        schema_file: &str,
+        files: Option<String>,
+        image: Vec<u8>,
+    ) -> SavePoint {
         static TAKEN: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
         let ordinal = TAKEN.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let wall_ns = std::time::SystemTime::now()
@@ -145,17 +174,43 @@ impl SavePoint {
             "turn": stamp.turn,
             "schema": schema,
             "schema-file": schema_file,
+            "files": files,
             "image": image.len(),
             "taken": {"pid": std::process::id(), "ordinal": ordinal, "wall_ns": wall_ns.to_string()},
         })
         .to_string();
-        SavePoint {
+        SavePoint::sealed(stamp, schema, schema_file.to_string(), files, image, header)
+    }
+
+    /// The save point of these parts, its check line and digest computed over
+    /// them where they stand, with no copy of the file made.
+    fn sealed(
+        stamp: Stamp,
+        schema: String,
+        schema_file: String,
+        files: Option<String>,
+        image: Vec<u8>,
+        header: String,
+    ) -> SavePoint {
+        let mut save_point = SavePoint {
             stamp,
             schema,
-            schema_file: schema_file.to_string(),
+            schema_file,
+            files,
             image,
             header,
+            check_line: String::new(),
+            digest: String::new(),
+        };
+        save_point.check_line = serde_json::json!({"check": save_point.check()}).to_string();
+        let mut hasher = sha2::Sha256::new();
+        for piece in [&save_point.header, &save_point.check_line] {
+            hasher.update(piece.as_bytes());
+            hasher.update(b"\n");
         }
+        hasher.update(&save_point.image);
+        save_point.digest = hex(&hasher.finalize());
+        save_point
     }
 
     /// The check over the stamp line and the image.
@@ -167,32 +222,31 @@ impl SavePoint {
         hex(&hasher.finalize())
     }
 
-    /// The check line in its one spelling.
-    fn check_line(&self) -> String {
-        serde_json::json!({"check": self.check()}).to_string()
-    }
-
     /// The file's bytes: stamp line, check line, image.
     pub fn bytes(&self) -> Vec<u8> {
-        let check = self.check_line();
-        let mut out = Vec::with_capacity(self.header.len() + check.len() + self.image.len() + 2);
-        out.extend_from_slice(self.header.as_bytes());
-        out.push(b'\n');
-        out.extend_from_slice(check.as_bytes());
-        out.push(b'\n');
-        out.extend_from_slice(&self.image);
+        let mut out = Vec::with_capacity(self.rendered_len() as usize);
+        // A `Vec` takes every write.
+        let _ = self.write_to(&mut out);
         out
+    }
+
+    /// The file's bytes written as three pieces, the image from where it
+    /// stands, so that no buffer the size of the file is made.
+    fn write_to(&self, out: &mut impl Write) -> std::io::Result<()> {
+        out.write_all(format!("{}\n", self.header).as_bytes())?;
+        out.write_all(format!("{}\n", self.check_line).as_bytes())?;
+        out.write_all(&self.image)
     }
 
     /// The length of the file's bytes, counted without rendering them.
     pub fn rendered_len(&self) -> u64 {
-        (self.header.len() + self.check_line().len() + self.image.len() + 2) as u64
+        (self.header.len() + self.check_line.len() + self.image.len() + 2) as u64
     }
 
     /// The save point's digest, sha256 hex over the whole file, which is its
     /// name in the room and its identity on the trace.
     pub fn digest(&self) -> String {
-        hex(&sha2::Sha256::digest(self.bytes()))
+        self.digest.clone()
     }
 
     /// The name the room holds it under.
@@ -222,7 +276,7 @@ impl SavePoint {
         let image = &rest[second + 1..];
         let header: serde_json::Value = serde_json::from_str(&header_line)
             .map_err(|e| malformed(&format!("stamp line: {e}")))?;
-        // **The stamp line carries exactly the format's eight members and
+        // **The stamp line carries exactly its version's members and
         // `taken` exactly its three, each of its type**: anything absent,
         // extra or of another type is not this format, so the digest and
         // the name are computable only for a file that follows it, and a
@@ -241,13 +295,19 @@ impl SavePoint {
             "image",
             "taken",
         ];
-        if members.len() != STAMP.len() || STAMP.iter().any(|name| !members.contains_key(*name)) {
+        // The version says whether `files` is a member.
+        let names_files = match header.get("weaver-save-point").and_then(|v| v.as_u64()) {
+            Some(SAVE_POINT_VERSION) => true,
+            Some(SAVE_POINT_VERSION_WITHOUT_FILES) => false,
+            _ => return Err(malformed("version this build does not read")),
+        };
+        if members.len() != STAMP.len() + usize::from(names_files)
+            || STAMP.iter().any(|name| !members.contains_key(*name))
+            || members.contains_key("files") != names_files
+        {
             return Err(malformed(
                 "stamp line does not carry exactly the format's members",
             ));
-        }
-        if header.get("weaver-save-point").and_then(|v| v.as_u64()) != Some(SAVE_POINT_VERSION) {
-            return Err(malformed("version this build does not read"));
         }
         let taken = header
             .get("taken")
@@ -297,23 +357,29 @@ impl SavePoint {
         let run = text("run")?;
         let schema = text("schema")?;
         let schema_file = text("schema-file")?;
-        stamp_bounds(&run, &schema, &schema_file)?;
-        let parsed = SavePoint {
-            stamp: Stamp {
-                run,
-                sequence: number("sequence")?,
-                turn: number("turn")?,
-            },
+        let files = match header.get("files") {
+            None | Some(serde_json::Value::Null) => None,
+            Some(_) => Some(text("files")?),
+        };
+        stamp_bounds(&run, &schema, &schema_file, files.as_deref())?;
+        let stamp = Stamp {
+            run,
+            sequence: number("sequence")?,
+            turn: number("turn")?,
+        };
+        let parsed = SavePoint::sealed(
+            stamp,
             schema,
             schema_file,
-            image: image.to_vec(),
-            header: header_line,
-        };
+            files,
+            image.to_vec(),
+            header_line,
+        );
         // The check line is required in its one spelling, the one `bytes`
         // renders, so the bytes a parsed save point renders are the bytes it
         // was read from and the digest is the file's: a check line spelled
         // any other way, whatever check it names, is not this format.
-        if check_line != parsed.check_line().as_bytes() {
+        if check_line != parsed.check_line.as_bytes() {
             return Err(SavePointFault::CheckFailed);
         }
         Ok(parsed)
@@ -323,29 +389,35 @@ impl SavePoint {
 /// **The stamp's bounds, one rule for the writer and the reader** (the
 /// operator's ruling of 2026-10-08 on #1, the custody audit's G2, as admin's
 /// judgment bounds them): a run id of at most 128 printable ASCII bytes, and a
-/// schema digest and `schema-file` of exactly 64 lowercase hex each. [`SavePoint::parse`] refuses a file
-/// that breaks either, and [`Room::write_part_within`] refuses to write one
-/// (#99, K7), so every finished file is one the readers admit.
-fn stamp_bounds(run: &str, schema: &str, schema_file: &str) -> Result<(), SavePointFault> {
+/// schema digest, `schema-file` and `files` of exactly 64 lowercase hex each.
+/// [`SavePoint::parse`] refuses a file that breaks one, and
+/// [`Room::write_part_within`] refuses to write one (#99, K7), so every
+/// finished file is one the readers admit.
+fn stamp_bounds(
+    run: &str,
+    schema: &str,
+    schema_file: &str,
+    files: Option<&str>,
+) -> Result<(), SavePointFault> {
     let malformed = |why: &str| Err(SavePointFault::Malformed(why.to_string()));
     if run.len() > 128 || !run.bytes().all(|b| (0x20..=0x7e).contains(&b)) {
         return malformed("run is not at most 128 printable ASCII bytes");
     }
-    if schema.len() != 64
-        || !schema
-            .bytes()
-            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-    {
+    if !is_digest(schema) {
         return malformed("schema is not 64 lowercase hex");
     }
-    if schema_file.len() != 64
-        || !schema_file
-            .bytes()
-            .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
-    {
+    if !is_digest(schema_file) {
         return malformed("schema-file is not 64 lowercase hex");
     }
+    if files.is_some_and(|files| !is_digest(files)) {
+        return malformed("files is not 64 lowercase hex");
+    }
     Ok(())
+}
+
+/// A sha256 as the stamp and the seam spell one: 64 lowercase hex digits.
+pub(crate) fn is_digest(text: &str) -> bool {
+    text.len() == 64 && text.bytes().all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
 }
 
 /// The digest of a schema's text, sha256 hex, as the stamp names it.
@@ -442,6 +514,7 @@ impl Room {
             &save_point.stamp.run,
             &save_point.schema,
             &save_point.schema_file,
+            save_point.files.as_deref(),
         )?;
         let size = save_point.rendered_len();
         if size > bound {
@@ -459,7 +532,8 @@ impl Room {
         .map_err(|e| io("create part", e))?;
         let outcome = (|| {
             let mut file = std::fs::File::from(fd);
-            file.write_all(&save_point.bytes())
+            save_point
+                .write_to(&mut file)
                 .map_err(|e| SavePointFault::Io(format!("write part: {e}")))?;
             file.sync_all()
                 .map_err(|e| SavePointFault::Io(format!("sync part: {e}")))
@@ -489,11 +563,7 @@ impl Room {
             nix::fcntl::AtFlags::empty(),
         )
         .map_err(|e| io("link finished name", e));
-        let _ = nix::unistd::unlinkat(
-            self.dir.as_fd(),
-            part.as_str(),
-            nix::unistd::UnlinkatFlags::NoRemoveDir,
-        );
+        self.discard_part(name);
         linked?;
         let name = name.to_string();
         if let Err(e) = nix::unistd::fsync(self.dir.as_fd()) {
@@ -511,15 +581,68 @@ impl Room {
         Ok(())
     }
 
+    /// **Read a finished save point back from the drive and compare it with
+    /// what was written**, per `weaver-state-Spec` section 3.1: its digest must
+    /// be `digest`. The page cache is asked to let the file go first, so that
+    /// the bytes come from the drive. One that differs loses its finished name,
+    /// so that no load ever reads it.
+    pub fn prove(&self, name: &str, digest: &str) -> Result<(), SavePointFault> {
+        let fd = nix::fcntl::openat(
+            self.dir.as_fd(),
+            name,
+            nix::fcntl::OFlag::O_RDONLY
+                | nix::fcntl::OFlag::O_NOFOLLOW
+                | nix::fcntl::OFlag::O_CLOEXEC,
+            nix::sys::stat::Mode::empty(),
+        )
+        .map_err(|e| SavePointFault::Io(format!("read back: {e}")))?;
+        let _ = nix::fcntl::posix_fadvise(
+            &fd,
+            0,
+            0,
+            nix::fcntl::PosixFadviseAdvice::POSIX_FADV_DONTNEED,
+        );
+        let why = match read_regular(fd) {
+            Ok(held) if held.digest() == digest => return Ok(()),
+            Ok(held) => format!("the drive holds {} and memory {digest}", held.digest()),
+            Err(fault) => format!("it does not read: {fault}"),
+        };
+        let removed = self.remove_finished(name).err().unwrap_or_default();
+        Err(SavePointFault::Io(format!(
+            "the save point {name} differs from the one in memory: {why}. {removed}"
+        )))
+    }
+
+    /// The room, for the changes files that stand in it too.
+    pub fn fd(&self) -> BorrowedFd<'_> {
+        self.dir.as_fd()
+    }
+
     /// Remove a part that will not be finished: a failed write, an
-    /// acknowledgement that never came, or a part a dead member left.
+    /// acknowledgement that never came, or a part a dead member left. A part
+    /// that will not go is named on standard error.
     pub fn discard_part(&self, name: &str) {
+        self.discard_part_saying(name, &mut std::io::stderr());
+    }
+
+    /// [`Room::discard_part`], saying to `out`, which a test reads. A part
+    /// that was never made, or is gone already, is nothing to say.
+    fn discard_part_saying(&self, name: &str, out: &mut impl Write) {
         let part = format!(".part-{name}");
-        let _ = nix::unistd::unlinkat(
+        match nix::unistd::unlinkat(
             self.dir.as_fd(),
             part.as_str(),
             nix::unistd::UnlinkatFlags::NoRemoveDir,
-        );
+        ) {
+            Ok(()) | Err(nix::errno::Errno::ENOENT) => {}
+            Err(why) => {
+                let said = serde_json::json!({
+                    "state_fault": format!("a save point part could not be removed: {why}"),
+                    "name": part,
+                });
+                let _ = writeln!(out, "{said}");
+            }
+        }
     }
 
     /// Remove every part standing in the room, read through the room's own

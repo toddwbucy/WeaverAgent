@@ -26,20 +26,20 @@ definitions only, and a thing that does work is in the wrong crate.
 rule every contract in this program carries a clause naming the vocabulary it depends
 on, and a contract without that clause is not valid. This charter is therefore not a
 listing of what happens to be inside a crate. It states the terms any crate must satisfy
-to speak to the harness, and those terms are enforced at every seam rather than admired
-in one place.
+to speak to the coordinator loop, and those terms are enforced at every seam rather than
+admired in one place.
 
-## 2. Why the floor exists here rather than inside the harness
+## 2. Why the floor exists here rather than inside the coordinator loop
 
-Every trait in this charter is implemented or consumed by the harness today, so the
-obvious question is why they are not harness-internal.
+The coordinator loop consumes this crate's message model, so the obvious question is why
+these definitions are not internal to the coordinator loop.
 
 The answer comes from `weaver-types`, not from any crate not yet chartered. The agent
 config file names a tool set, and the wire carries the message vocabulary (the
 permission mode it also named is retired by #29). If those definitions lived in the
-harness, then `weaver-types` would depend on `weaver-harness`, and the floor would
-sit above the thing it is meant to be beneath. A neutral crate below both breaks that
-inversion.
+coordinator loop, then `weaver-types` would depend on `weaver-coordinator`, and the
+floor would sit above the thing it is meant to be beneath. A neutral crate below both
+breaks that inversion.
 
 That is a complete argument from the two crates that exist. It does not appeal to
 what the SPU or the gate might turn out to need, because those are demands their own
@@ -48,7 +48,9 @@ anticipation.
 
 ## 3. What it holds
 
-Everything here is present because the harness demonstrably needs it. The set grows
+Everything here is present because the coordinator loop demonstrably needs it, with one
+exception: `Tool` is kept for the first registered service the agent addresses through
+the gate (section 3.1), and no crate implements or uses it. The set grows
 when a later crate demands more, and it grows by the ritual: a crate PRD added or
 changed names the floor edit it needs, which lands with it or is named as owed.
 
@@ -63,9 +65,6 @@ node: provider-trait
 kind: vocabulary
 
 node: message-model
-kind: vocabulary
-
-node: permission-mode-vocabulary
 kind: vocabulary
 
 edge: parent
@@ -83,37 +82,24 @@ to: provider-trait
 edge: defines
 from: weaver-traits
 to: message-model
-
-edge: defines
-from: weaver-traits
-to: permission-mode-vocabulary
 ```
 
 Identifiers are kebab-case per the Document Format, so the `Tool` and `Provider`
-traits are `tool-trait` and `provider-trait` here. **`permission-mode-vocabulary` is
-drawn by no contract and the reason is the `elects` edge**: its consumer is the
-config's `permission-mode` field, the floor's own argument in edge form per
-`weaver-types-PRD` section 2.1, so the definition is internal to that argument rather
-than seam vocabulary a contract could draw. The mode vocabulary is
-`permission-mode-vocabulary` rather than `permission-modes`, because the agent state
-file holds a `permission-mode` field electing one of them and two identifiers a
-character apart are a collision in the graph and on the page both. **Both are retired
-by #29** with the mode, the field leaving the declaration and the vocabulary the crate
-at #29's code act.
+traits are `tool-trait` and `provider-trait` here.
 
 This crate declares no seam and no floor link. It defines and performs nothing, so
 it signs nothing, and its governance runs entirely through the `draws` edges that
-contracts declare against these four.
+contracts declare against these three.
 
 ### 3.1 The tool contract
 
 `Tool` is the interface a registered outward service implements, and a tool
 must declare what the model may call it with. An earlier form of this
-sentence had every tool implementing it and the harness's engine dispatching
+sentence had every tool implementing it and the coordinator loop's engine dispatching
 tools it does not know the identity of, and the tool boundary ruling of
 2026-08-18 narrowed both halves: the tool the gate runs itself is the shell, its
-own verb dispatched with no table, the runner's two tools are reached by the gate's
-dial (`weaver-gate-runner-contract`), the inward callables of `weaver-internal`
+own verb dispatched with no table, shell-con's two tools are reached by the gate's
+dial (`weaver-gate-shell-con-contract`), the inward callables of `weaver-internal`
 are reached by their own surface, and what remains for object dispatch is
 the elected outward corner `weaver-traits-Spec` section 5 always named.
 
@@ -121,17 +107,17 @@ The vocabulary its signature names comes with it: the schema a tool advertises, 
 input it accepts, the output and outcome it produces, and the error it returns. These
 are pure data the contract requires, with no dependency on anything that does work.
 
-**This definition opened with the tool workflow on 2026-08-17, and the block's
-own terms are what opened it.** The block held because tool dispatch was
-harness-internal and no seam crossed it, so no vocabulary clause could draw
-`tool-trait`. The ratified loop boundary of 2026-08-11 inverted that ground:
-every tool sits outside the reasoning loop, dispatch crosses the gate seam,
-and the tool workflow drew the definition - the clause that could not exist
-while no seam crossed is the clause that demanded it. Its consumer is the
-registered service the agent addresses through the gate (section 3.1 above):
-the gate's shell is its own verb, dispatched with no table, and draws nothing
-from this crate, as `weaver-harness-gate-contract` section 7 records (#172). The block's history
-stands as stated: recorded on the working list from 2026-07-29, landed here
+**This definition opened with the tool workflow on 2026-08-17, and the block's own
+terms are what opened it.** The block held because tool dispatch was internal to the
+coordinator loop and no seam crossed it, so no vocabulary clause could draw
+`tool-trait`. The ratified loop boundary of 2026-08-11 inverted that ground: every tool
+sits outside the reasoning loop, dispatch crosses the gate seam, and the tool workflow
+drew the definition - the clause that could not exist while no seam crossed is the
+clause that demanded it. It is kept for the registered service the agent addresses
+through the gate (section 3.1 above), and no crate implements or dispatches it. The
+gate's shell is its own verb, dispatched with no table, and draws nothing from this
+crate, as `weaver-coordinator-gate-contract` section 7 records (#172). The block's
+history stands as stated: recorded on the working list from 2026-07-29, landed here
 2026-08-01, held until the workflow demanded the shape.
 
 **What this contract deliberately does not carry is a safety classification.** The
@@ -152,10 +138,12 @@ the reason this crate carries no classification.
 
 ### 3.2 The provider contract
 
-`Provider` is the abstraction that keeps the engine transport-agnostic. The harness
-issues decode requests without naming a wire format, and the concrete transport is
+`Provider` is the abstraction that keeps the engine transport-agnostic. The coordinator
+loop issues decode requests without naming a wire format, and the concrete transport is
 constructed at the worker composition root and injected. That injection has to be
-against something, and this is that something. Its vocabulary comes with it: the
+against something, and this is that something. Its signature is deferred:
+`src/provider.rs` holds its place and defines no trait (`weaver-traits-Spec`
+section 6). Its vocabulary comes with it: the
 request, the streamed response, and the error. **No vocabulary clause draws
 `provider-trait`, and the reason is the same shape as `tool-trait`'s:** its consumer is
 the composition root's injection, inside the body, on the near side of the seam's
@@ -164,9 +152,9 @@ transport, so no seam crosses it and no contract has a clause to draw it with.
 ### 3.3 The message model
 
 Provider-agnostic messages: what a conversation is made of, and what an assistant
-turn contains. The harness assembles prompts from it, and the trace records message
-events whose payloads carry it, which is why the harness-to-trace contract names this
-crate in its vocabulary clause.
+turn contains. The coordinator loop assembles prompts from it, and the trace records
+message events whose payloads carry it, which is why the contract between the
+coordinator loop and the trace names this crate in its vocabulary clause.
 
 It is here rather than in `weaver-types` because it is contract vocabulary the
 provider signature requires, not part of an agent's declaration.
@@ -175,16 +163,17 @@ provider signature requires, not part of an agent's declaration.
 
 **Retired by #29** (the operator's rulings of 2026-10-15): the elected tool set and, for
 the shell, its compiled command list are the permission, the kernel the control, which
-is the point this section made. The vocabulary leaves the crate with #29's code act.
+is the point this section made. The vocabulary left the crate with #29's code act.
 
 The operator-facing policy vocabulary: whether the operator wants to be consulted
 before a class of action.
 
 **This is policy, not enforcement,** and the charter says so where the definition
-lives rather than only in the harness that reads it. The kernel bounds what a tool
-can reach. A permission mode governs whether the operator is asked first. Anything
-that reads as a security control while the kernel is the actual control is a thing
-that will be trusted wrongly, and the definition site is where that misreading starts.
+lives rather than only in the coordinator loop that reads it. The kernel bounds what a
+tool can reach. A permission mode governs whether the operator is asked first.
+Anything that reads as a security control while the kernel is the actual control is a
+thing that will be trusted wrongly, and the definition site is where that misreading
+starts.
 
 ## 4. What it must not hold
 
@@ -196,8 +185,8 @@ each one is a decision rather than a convenience, because everything above links
 crate and carries whatever it brings.
 
 **Nothing one crate needs.** A definition earns a place here by crossing a boundary.
-A type only the harness uses lives in the harness, however tempting the symmetry of
-putting all the vocabulary together.
+A type only the coordinator loop uses lives in the coordinator loop, however
+tempting the symmetry of putting all the vocabulary together.
 
 **No anticipatory contract.** A trait added because a crate not yet chartered will
 probably want it is a reserved slot with a trait's shape, and apex section 9 forbids
@@ -256,7 +245,7 @@ then.
 This crate is party to no contract. It performs nothing, so there is nothing to agree
 to. It is **named in** contracts rather than signing them, through the vocabulary
 clause of the apex vocabulary-clause rule, and the first such naming is
-`weaver-harness-trace-contract`, which draws the message model from here.
+`weaver-coordinator-trace-contract`, which draws the message model from here.
 
 That distinction is worth keeping straight. `weaver-trace` is a **contract party**,
 because it records, validates, projects, and can refuse in named ways. It is not a floor

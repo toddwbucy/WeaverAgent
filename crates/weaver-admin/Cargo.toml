@@ -24,7 +24,7 @@ path = "src/bin/weaver-admin-service.rs"
 # because admin is the crate that parses the operator's file. weaver-traits is
 # deliberately not a direct line: it arrives transitively and nothing here
 # draws it by name. serde_json encodes the surface's lines and the channel's
-# envelopes. nix is the OS surface, on the grounds weaver-harness-Spec section
+# envelopes. nix is the OS surface, on the grounds weaver-coordinator-Spec section
 # 2.4 argued and this crate inherits rather than re-argues. No async runtime,
 # no bus crate, no logging crate - the manifest test reads the resolved tree.
 [dependencies]

@@ -1,0 +1,352 @@
+# The queries of the Chat template, version 1. Each [[query]] is one row of the agent's
+# `queries` table (state-management-spec-15 section 8.1). An install carries it with the
+# same members, and adds `approved_by` and `approved_at`: who approved it, and when.
+
+# Every exchange that holds one of the words, from every session and every run.
+# `words` is a JSON list of words as text. `since` and `until` bound the run's name,
+# which begins with the time of its load in UTC: `since` is inclusive, `until`
+# exclusive, and the empty text and `~` leave the side open. `caller` changes no row: it
+# names who asked, `operator` or `agent`, in the record of the ask. The words are
+# counted in what was said alone, never in the `user: ` and `assistant: ` this query
+# adds, and a curly apostrophe counts as the straight one.
+# A turn whose message is the command is left out whole, its reply too: the reply was
+# made from the record, so it must never stand before what a person said.
+# A turn that holds no `loop.ask` is left out: the coordinator loop ran it with no loop of
+# the operator's, which is how it asks for the summary at an unload, so no person said its
+# message.
+# A thought the model closed with `</think>` is left out, as the loop leaves it out of what
+# the person gets: only what follows the last one counts and shows.
+# Where the person's message itself holds a word, turns with the very same message are one
+# row, the newest, so a question asked again and again never pushes out its answer. A
+# message with none of the words ("Tell me more.") is not counted so: its replies differ.
+# `frame` is the sentence the loop puts before the rows, spoken to the model as the agent.
+# The loop puts its mark, `[From the record]`, on a line above it.
+[[query]]
+name = "search_said"
+purpose = "The exchanges of every conversation that hold the words: the most words first, then the newest."
+words = ["remember", "said", "told", "conversation"]
+statement = "SELECT"
+parameters = [
+  { name = "words", type = "text" },
+  { name = "since", type = "text" },
+  { name = "until", type = "text" },
+  { name = "most", type = "integer" },
+  { name = "caller", type = "text" },
+]
+most_rows = 20
+sql = """
+WITH word(w) AS (SELECT DISTINCT lower(value) FROM json_each(:words)),
+line AS (
+  SELECT e.id, e.run, e.turn, e.kind, p.ordinal,
+         CASE WHEN e.kind = 'message.assistant' AND instr(p.text, '</think>') > 0
+              THEN coalesce(nullif(trim((
+                     SELECT value FROM json_each(
+                       '[' || replace(json_quote(p.text), '</think>', '","') || ']')
+                     ORDER BY key DESC LIMIT 1), char(32, 9, 10, 13)), ''), p.text)
+              ELSE p.text END AS text
+  FROM event e JOIN part p ON p.event_id = e.id
+  WHERE e.kind IN ('message.user', 'message.assistant') AND p.block = 'text'
+    AND e.run >= :since AND e.run < :until
+    AND p.text NOT LIKE '[From the record]%'
+    AND EXISTS (SELECT 1 FROM event a
+                WHERE a.run = e.run AND a.turn = e.turn AND a.kind = 'loop.ask')),
+said AS (
+  SELECT run, turn, max(id) AS last,
+         group_concat(CASE kind WHEN 'message.user' THEN 'user: ' ELSE 'assistant: ' END
+                      || line.text, char(10) ORDER BY id, ordinal) AS text,
+         group_concat(CASE WHEN kind = 'message.user' THEN line.text END,
+                      char(10) ORDER BY id, ordinal) AS asked,
+         replace(lower(group_concat(line.text, char(10))), char(8217), '''') AS bare
+  FROM line
+  GROUP BY run, turn
+  HAVING NOT max(kind = 'message.user'
+                 AND (line.text LIKE '/remember %' OR line.text LIKE 'examine your memory for %'))),
+found AS (
+  SELECT run, last, text, asked,
+         (SELECT count(*) FROM word WHERE instr(bare, w) > 0) AS hits
+  FROM said),
+once AS (
+  SELECT run, last, text, hits,
+         row_number() OVER (
+           PARTITION BY CASE WHEN EXISTS (
+             SELECT 1 FROM word WHERE instr(replace(lower(asked), char(8217), ''''), w) > 0)
+             THEN 'asked ' || asked ELSE last END
+           ORDER BY last DESC) AS nth
+  FROM found WHERE hits > 0)
+SELECT run, hits, substr(text, 1, 2000) AS text
+FROM once WHERE nth = 1 AND :caller <> '' ORDER BY hits DESC, last DESC LIMIT :most"""
+translate_returns = false
+frame = "Here is what you remember of earlier conversations, each exchange under the date its conversation began. What the person told you counts for more than what you answered. If this does not answer the question, say so."
+
+# The list /find shows. A conversation is a run that holds an exchange, a turn with a
+# `message.user` and a `loop.ask`, and its number is its place by its first exchange,
+# the oldest 1, so a number never changes. `subject` is the longest text a person wrote
+# in the first five exchanges, the loop's own block and the command left out as
+# `search_said` leaves them. `+e.kind` keeps the engine on the turn's own events: by
+# the index on `kind` it reads every message of the record for each turn.
+[[query]]
+name = "conversations"
+purpose = "The conversations of the record, the newest first, each with its number and a subject."
+words = ["conversations", "list"]
+statement = "SELECT"
+parameters = [
+  { name = "before", type = "integer" },
+  { name = "most", type = "integer" },
+  { name = "caller", type = "text" },
+]
+most_rows = 20
+sql = """
+WITH talked AS (
+  SELECT e.run, e.turn, min(e.id) AS first
+  FROM event e
+  WHERE e.kind = 'message.user'
+    AND EXISTS (SELECT 1 FROM event a
+                WHERE a.run = e.run AND a.turn = e.turn AND a.kind = 'loop.ask')
+  GROUP BY e.run, e.turn),
+talk AS (
+  SELECT run, count(*) AS exchanges, row_number() OVER (ORDER BY min(first)) AS number
+  FROM talked GROUP BY run)
+SELECT number, run, exchanges, (SELECT count(run) FROM talk) AS total,
+  (SELECT substr(p.text, 1, 80)
+   FROM (SELECT run, turn FROM talked x WHERE x.run = talk.run ORDER BY x.first LIMIT 5) AS early
+   JOIN event e ON e.run = early.run AND e.turn = early.turn AND +e.kind = 'message.user'
+   JOIN part p ON p.event_id = e.id AND p.block = 'text'
+   WHERE p.text NOT LIKE '[From the record]%'
+     AND p.text NOT LIKE '/remember %' AND p.text NOT LIKE 'examine your memory for %'
+   ORDER BY length(p.text) DESC, e.id, p.ordinal LIMIT 1) AS subject
+FROM talk WHERE number < :before AND :caller <> '' ORDER BY number DESC LIMIT :most"""
+translate_returns = false
+
+# One conversation from `place` on. `length` is the whole text's, so the loop can say
+# where `text` was cut. A closed thought is left out here too.
+[[query]]
+name = "conversation"
+purpose = "The exchanges of one conversation, by its number, from one place on, in order."
+words = ["conversation", "open"]
+statement = "SELECT"
+parameters = [
+  { name = "number", type = "integer" },
+  { name = "place", type = "integer" },
+  { name = "most", type = "integer" },
+  { name = "caller", type = "text" },
+]
+most_rows = 20
+sql = """
+WITH talked AS (
+  SELECT e.run, e.turn, min(e.id) AS first
+  FROM event e
+  WHERE e.kind = 'message.user'
+    AND EXISTS (SELECT 1 FROM event a
+                WHERE a.run = e.run AND a.turn = e.turn AND a.kind = 'loop.ask')
+  GROUP BY e.run, e.turn),
+talk AS (
+  SELECT run, row_number() OVER (ORDER BY min(first)) AS number
+  FROM talked GROUP BY run),
+one AS (
+  SELECT run, turn, row_number() OVER (ORDER BY first) AS place, count(*) OVER () AS total
+  FROM talked WHERE run = (SELECT run FROM talk WHERE number = :number)),
+shown AS (
+  SELECT run, turn, place, total FROM one
+  WHERE place >= :place AND :caller <> '' ORDER BY place LIMIT :most),
+said AS (
+  SELECT run, place, total,
+         (SELECT group_concat(CASE e.kind WHEN 'message.user' THEN 'user: ' ELSE 'assistant: ' END ||
+                CASE WHEN e.kind = 'message.assistant' AND instr(p.text, '</think>') > 0
+                     THEN coalesce(nullif(trim((
+                            SELECT value FROM json_each(
+                              '[' || replace(json_quote(p.text), '</think>', '","') || ']')
+                            ORDER BY key DESC LIMIT 1), char(32, 9, 10, 13)), ''), p.text)
+                     ELSE p.text END, char(10) ORDER BY e.id, p.ordinal)
+          FROM event e JOIN part p ON p.event_id = e.id
+          WHERE e.run = shown.run AND e.turn = shown.turn
+            AND +e.kind IN ('message.user', 'message.assistant') AND p.block = 'text'
+            AND p.text NOT LIKE '[From the record]%') AS whole
+  FROM shown)
+SELECT run, place, total, coalesce(length(whole), 0) AS length,
+       coalesce(substr(whole, 1, 4000), '') AS text
+FROM said ORDER BY place"""
+translate_returns = false
+
+# The numbers of the runs a search found. `runs` is a JSON list of run names as text.
+[[query]]
+name = "conversation_numbers"
+purpose = "The number of each of the runs asked that is a conversation."
+words = ["conversation", "number"]
+statement = "SELECT"
+parameters = [
+  { name = "runs", type = "text" },
+  { name = "caller", type = "text" },
+]
+most_rows = 20
+sql = """
+WITH talked AS (
+  SELECT e.run, e.turn, min(e.id) AS first
+  FROM event e
+  WHERE e.kind = 'message.user'
+    AND EXISTS (SELECT 1 FROM event a
+                WHERE a.run = e.run AND a.turn = e.turn AND a.kind = 'loop.ask')
+  GROUP BY e.run, e.turn),
+talk AS (
+  SELECT run, row_number() OVER (ORDER BY min(first)) AS number
+  FROM talked GROUP BY run)
+SELECT run, number FROM talk
+WHERE run IN (SELECT value FROM json_each(:runs)) AND :caller <> ''"""
+translate_returns = false
+
+[[query]]
+name = "search_notes"
+purpose = "The agent's own notes that hold the words: the most words first, then the newest."
+words = ["note", "notes"]
+statement = "SELECT"
+parameters = [
+  { name = "words", type = "text" },
+  { name = "most", type = "integer" },
+  { name = "caller", type = "text" },
+]
+most_rows = 20
+sql = """
+WITH word(w) AS (SELECT DISTINCT lower(value) FROM json_each(:words)),
+found AS (
+  SELECT id, at, origin, note,
+         (SELECT count(*) FROM word
+          WHERE instr(replace(lower(note), char(8217), ''''), w) > 0) AS hits
+  FROM notes)
+SELECT id, at, origin, hits, substr(note, 1, 2000) AS note
+FROM found WHERE hits > 0 AND :caller <> '' ORDER BY hits DESC, id DESC LIMIT :most"""
+translate_returns = false
+
+# A row whose text is not JSON is left out of the answer, so it spoils no other row.
+[[query]]
+name = "ste_pairs_with"
+purpose = "The pairs whose original or STE form holds the text, the newest first."
+words = ["ste", "pairs"]
+statement = "SELECT"
+parameters = [
+  { name = "text", type = "text" },
+  { name = "most", type = "integer" },
+]
+most_rows = 20
+sql = """
+WITH good AS (
+  SELECT id, at, turn, origin, CASE WHEN json_valid(pair) THEN pair END AS pair
+  FROM ste_pairs)
+SELECT id, at, turn, origin,
+       substr(json_extract(pair, '$.original'), 1, 2000) AS original,
+       substr(json_extract(pair, '$.ste'), 1, 2000) AS ste,
+       json_extract(pair, '$.passed') AS passed,
+       json_extract(pair, '$.made_by') AS made_by
+FROM good
+WHERE instr(lower(json_extract(pair, '$.original')), lower(:text)) > 0
+   OR instr(lower(json_extract(pair, '$.ste')), lower(:text)) > 0
+ORDER BY id DESC LIMIT :most"""
+translate_returns = false
+
+[[query]]
+name = "working_in"
+purpose = "What stands in one place of the working data, by name."
+words = ["inventory", "working"]
+statement = "SELECT"
+parameters = [
+  { name = "place", type = "text" },
+  { name = "most", type = "integer" },
+]
+most_rows = 64
+sql = """
+SELECT name, value, amount, at, origin FROM working
+WHERE place = :place ORDER BY name LIMIT :most"""
+translate_returns = false
+
+# The list /find shows of the notes, the newest first. `note` is the first 200 characters
+# and `length` the whole's, so the loop can say where it was cut. `below` counts the notes
+# under `before`, and `total` all of them.
+[[query]]
+name = "notes"
+purpose = "The notes below a number, the newest first, each with its beginning."
+words = ["notes", "list"]
+statement = "SELECT"
+parameters = [
+  { name = "before", type = "integer" },
+  { name = "most", type = "integer" },
+  { name = "caller", type = "text" },
+]
+most_rows = 20
+sql = """
+SELECT id, at, origin, substr(note, 1, 200) AS note, length(note) AS length,
+       (SELECT count(*) FROM notes WHERE id < :before) AS below,
+       (SELECT count(*) FROM notes) AS total
+FROM notes WHERE id < :before AND :caller <> '' ORDER BY id DESC LIMIT :most"""
+translate_returns = false
+
+[[query]]
+name = "note"
+purpose = "One note, whole, by its number."
+words = ["note", "open"]
+statement = "SELECT"
+parameters = [
+  { name = "number", type = "integer" },
+  { name = "caller", type = "text" },
+]
+most_rows = 1
+sql = """
+SELECT id, at, origin, note FROM notes WHERE id = :number AND :caller <> ''"""
+translate_returns = false
+
+# A query over a table that is written to selects its `origin`. A place has many rows,
+# and `origin` is that of one of them.
+[[query]]
+name = "working_places"
+purpose = "The places of the working data, each with how many things it holds."
+words = ["places", "working"]
+statement = "SELECT"
+parameters = [
+  { name = "most", type = "integer" },
+  { name = "caller", type = "text" },
+]
+most_rows = 64
+sql = """
+SELECT place, count(*) AS things, origin FROM working
+WHERE :caller <> '' GROUP BY place ORDER BY place LIMIT :most"""
+translate_returns = false
+
+[[query]]
+name = "working_thing"
+purpose = "One thing of the working data, by its place and its name."
+words = ["working", "thing"]
+statement = "SELECT"
+parameters = [
+  { name = "place", type = "text" },
+  { name = "name", type = "text" },
+  { name = "caller", type = "text" },
+]
+most_rows = 1
+sql = """
+SELECT place, name, value, amount, at, origin FROM working
+WHERE place = :place AND name = :name AND :caller <> ''"""
+translate_returns = false
+
+# What crossed the gate, one row for each exchange ID, the newest first, from the table
+# `exchange` that the schema's rules fill. `closed` is how a reply or a call ended: clean
+# or stopped, or the call's outcome. `ended` is what became of a reply: `delivered` where
+# the world said that it holds it, `failed` where the send failed. A value that is not
+# there is not known: the exchange was still open at the end of what the table holds, or
+# nobody reported. `refused` is 1 for a line that opened no turn. `origin` is a plain
+# column, as the store asks of a table that rules fill.
+[[query]]
+name = "exchanges"
+purpose = "What crossed the gate, the newest first: each request with its reply, and each call with its return."
+words = ["exchanges", "delivered", "calls"]
+statement = "SELECT"
+parameters = [
+  { name = "most", type = "integer" },
+  { name = "caller", type = "text" },
+]
+most_rows = 64
+sql = """
+SELECT event_run AS run, opener, ordinal, max(turn) AS turn, max(tool) AS tool,
+       max(conversation) AS conversation, max(person) AS person,
+       max(CASE WHEN kind IN ('turn.closed', 'tool.call.completed') THEN how END) AS closed,
+       max(CASE WHEN kind = 'reply.ended' THEN how END) AS ended,
+       max(kind = 'refusal') AS refused, origin
+FROM exchange WHERE :caller <> ''
+GROUP BY event_run, opener, ordinal ORDER BY max(id) DESC LIMIT :most"""
+translate_returns = false

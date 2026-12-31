@@ -360,11 +360,11 @@ pub struct Resident {
     pub artifact: PathBuf,
     pub header: ArtifactHeader,
     /// **The registry entry this artifact was selected against, held rather
-    /// than looked up again.** The selection reads the artifact's template
-    /// where its architecture is contested, so re-deriving it on the decode
-    /// path would render the same answer once per turn. It is judged once, at
-    /// admit, where Spec section 7 puts the family judgment, and what follows
-    /// reads the answer.
+    /// than looked up again.** The selection hashes the artifact's chat
+    /// template for every architecture (template identity amendment TID-3),
+    /// so re-deriving it on the decode path would hash the same text once per
+    /// turn. It is judged once, at admit, where Spec section 7 puts the family
+    /// judgment, and what follows reads the answer.
     pub declaration: &'static family::Declaration,
     pub devices: Vec<DeviceOrdinal>,
     pub weights_hash: WeightsHash,
@@ -641,12 +641,23 @@ impl Resident {
     /// piece whole. On the Native container the bytes are the tokenizer's
     /// already-replaced text, so the marks are empty there: the model's bytes
     /// were never seen.
-    pub fn emission(
-        &self,
-        tokens: &[TokenId],
-    ) -> Result<(String, Vec<weaver_types::InvalidUtf8>), DecodeFault> {
-        self.emission_bytes(tokens)
-            .map(|bytes| crate::emission::replaced(&bytes))
+    ///
+    /// Beside it stands how many bytes of the text each token wrote. A token
+    /// that cannot be rendered alone leaves that out and faults nothing.
+    pub fn emission(&self, tokens: &[TokenId]) -> Result<crate::emission::Emission, DecodeFault> {
+        let bytes = self.emission_bytes(tokens)?;
+        let pieces: Result<Vec<_>, _> = tokens
+            .iter()
+            .map(|token| self.emission_bytes(std::slice::from_ref(token)))
+            .collect();
+        let (text, invalid_utf8) = crate::emission::replaced(&bytes);
+        Ok(crate::emission::Emission {
+            text,
+            invalid_utf8,
+            token_bytes: pieces
+                .ok()
+                .and_then(|pieces| crate::emission::token_bytes(&bytes, &pieces)),
+        })
     }
 
     /// The sampled tokens back as text under the strict conversion, so bytes
@@ -894,7 +905,7 @@ impl Residency {
 
         // Step two. Read what the artifact declares about itself, without
         // loading it and without touching a device. Free.
-        let header = artifact::read_header(&mut pinned)
+        let header = artifact::read_header(&mut pinned, reference_kind)
             .map_err(|refusal| AdmitRefusal::on_artifact(refusal, &path, "header"))?;
         // **PAIR-4: the header read reaches every shard's tensor directory**,
         // still reading no tensor data and touching no device. A directory
@@ -938,11 +949,22 @@ impl Residency {
         // **The entry is selected here, at the first step that needs it.**
         // This step already resolved the family, because the width it compares
         // against is a property of an entry rather than of an architecture.
-        // Selecting reads the artifact's template where the architecture is
-        // contested, which is a string this step already holds and no device
-        // query, so the cheapest-first ordering is unchanged.
-        let declaration = family::select(&header.family, header.chat_template.as_deref())
-            .map_err(AdmitRefusal::Family)?;
+        // Selecting hashes the artifact's chat template for every key
+        // (template identity amendment TID-3), which is text the header read
+        // already holds and no device query, so the cheapest-first ordering
+        // is unchanged.
+        let declaration =
+            family::select(&header.family, header.chat_templates.reading()).map_err(|refusal| {
+                // TID-4: the refusal carries no detail, so the account of what
+                // to do goes to standard error as one typed line.
+                if header.container == artifact::Container::Safetensors
+                    && reference_kind == artifact::Reference::File
+                    && matches!(refusal, family::FamilyRefusal::TemplateAbsent(_))
+                {
+                    eprintln!("{}", file_binding_line(&path));
+                }
+                AdmitRefusal::Family(refusal)
+            })?;
         family::judge_width(declaration, binding.devices.len() as u32)
             .map_err(AdmitRefusal::Family)?;
 
@@ -990,8 +1012,13 @@ impl Residency {
         // name a directory whose members beyond the container are part of the
         // artifact's identity.
         let reference = std::path::PathBuf::from(&binding.artifact.0);
-        let weights_hash = artifact::weights_hash(&reference, reference_kind, &mut pinned)
+        let weights_hash = artifact::weights_hash(&reference, reference_kind, &mut pinned, &header)
             .map_err(|refusal| AdmitRefusal::on_artifact(refusal, &reference, "hash"))?;
+        // **The header is read again beside the hash** (TID-3): a chat form
+        // that changed, appeared or went since it selected the entry would
+        // leave a record that names another one, so the load refuses.
+        artifact::unchanged(&mut pinned, reference_kind, &header)
+            .map_err(|refusal| AdmitRefusal::on_artifact(refusal, &path, "header"))?;
 
         if let Some(adapter) = &mut adapter {
             adapter
@@ -1094,6 +1121,19 @@ fn judge_distinct(devices: &[DeviceOrdinal]) -> Result<(), AdmitRefusal> {
 fn layout_fault_line(shard: &Path, detail: &str) -> String {
     serde_json::json!({
         "layout_fault": {"shard": shard.display().to_string(), "detail": detail}
+    })
+    .to_string()
+}
+
+/// The typed standard-error line for a safetensors binding that names a file:
+/// what stands beside it is not read, and what to declare instead.
+fn file_binding_line(file: &Path) -> String {
+    serde_json::json!({
+        "file_binding": {
+            "file": file.display().to_string(),
+            "detail": "a safetensors model's chat form stands beside its weights and is read \
+                       only where the artifact names the directory: declare the directory",
+        }
     })
     .to_string()
 }

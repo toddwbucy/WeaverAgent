@@ -18,7 +18,7 @@ The steps, in order, each named for what it does:
    stands.
 2. **build the stand-ins** (`standins.py`) and **stage the bundle**: the stand-ins,
    their sums, the stub SPU, the catcher's modules and the echo loop the loaded rows
-   lay (`crates/weaver-harness/tests/fixtures/loop-wires-echo.py`, carried as
+   lay (`crates/weaver-coordinator/tests/fixtures/loop-wires-echo.py`, carried as
    `catcher/loop-echo.py`), every file named with its sha256 in `BUNDLE.sha256`. The
    carry set travels beside it.
 3. **make the run's folder** on the target, `/var/tmp/ct-run-<UTC time>`, a neutral
@@ -77,7 +77,7 @@ CATCHER = ("feed.py", "fixture.py", "wire.py", "live.py", "rows_service.py",
            "rows_buffer.py", "rows_restart.py", "dropin.py")
 # The loop the loaded rows lay through `install_loop`: the harness's echo wires,
 # carried as the catcher's `loop-echo.py` and judged with the bundle.
-LOOP_SOURCE = os.path.join(HERE, "..", "..", "crates", "weaver-harness", "tests",
+LOOP_SOURCE = os.path.join(HERE, "..", "..", "crates", "weaver-coordinator", "tests",
                            "fixtures", "loop-wires-echo.py")
 LOOP_AS = "loop-echo.py"
 TARGET = re.compile(r"\A[a-z_][a-z0-9_-]{0,31}@[A-Za-z0-9.:-]{1,253}\Z")
@@ -218,9 +218,13 @@ def steps(args, run, sums):
     "back" or a take-down part, so a failure runs the take-down of what was laid."""
     t, k = args.target or "<target>", args.key or "<key>"
     q = shlex.quote
+    # Each agent's root names the stand-in driver's folder, since the machine
+    # has no driver of its own (standins.py).
     agents = [
         f"{PREFIX}/deploy/create-agent.sh {a} --artifact {PLACEHOLDER} "
-        f"--sha256 {PLACEHOLDER_SHA} --file-type bf16 --spu {STUB} --apply"
+        f"--sha256 {PLACEHOLDER_SHA} --file-type bf16 --spu {STUB} --apply && "
+        f"echo {standins.DRIVER_FOLDER} | sudo tee /etc/weaver/admin/{a}/driver-folder >/dev/null && "
+        f"sudo chmod 0644 /etc/weaver/admin/{a}/driver-folder"
         for a in AGENTS]
     ids = " ".join(q(i) for i in args.ids)
     rows = (f"set -o pipefail; cd {run} && sudo python3 -I catcher/live.py --out fixtures "
@@ -265,7 +269,7 @@ def nothing_stands_step(root="/"):
     of a stack this run never installed."""
     places = ["/etc/weaver/stack", "/etc/weaver/admin", *(f"{PREFIX}/{p}" for p in
               ("bin", "lib", "deploy")), STUB, *standins.PLACES.values(),
-              dropin.path()]
+              standins.DRIVER_FOLDER, dropin.path()]
     places = [os.path.join(root, p.lstrip("/")) for p in places]
     return ("for p in " + " ".join(shlex.quote(p) for p in places) + "; do "
             "if [ -e \"$p\" ] || [ -L \"$p\" ]; then echo \"$p stands on the target "

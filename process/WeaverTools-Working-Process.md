@@ -337,7 +337,7 @@ resolves to a definition that exists where the clause says it does. **Elsewhere 
 crate in the ordinary case and may be another contract**, per the ruling of 2026-09-15
 that makes a contract a source of `defines` for the terms its own seam establishes, so
 a clause drawing the `election` and the `distillate` from
-`weaver-harness-state-contract` resolves against that contract and not against either
+`weaver-coordinator-state-contract` resolves against that contract and not against either
 party's charter. Every definition a crate holds is either named by some clause or
 stated to be internal. Where a clause and the floor disagree, the document names which
 side yields and why.
@@ -850,7 +850,7 @@ where the operator points them.
 **An eighth crate joined the set's shadow on 2026-08-18 and the roster
 below predates it.** The statefulness leg returned through apex section 9's
 door: `weaver-state-PRD` chartered the custodian on the operator's rulings,
-`weaver-harness-state-contract` and the Spec landed its seam and shapes, and
+`weaver-coordinator-state-contract` and the Spec landed its seam and shapes, and
 the code acts stood the ingest (#208) and the serve direction with its
 first asker, the context-injection loop (#209, #210), each proven against
 the living agent - the loop now injects the session's shape at a run's

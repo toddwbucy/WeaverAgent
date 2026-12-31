@@ -18,7 +18,7 @@ and the edges are stated, not implied.
 
 Every document in the corpus already states edges. It states them in four notations
 and none of them is mechanical. `Parent:` headers state one kind. `Depends on:` states
-another and carries no tag. `weaver-harness-PRD` section 4 states its crate's seams
+another and carries no tag. `weaver-coordinator-PRD` section 4 states its crate's seams
 and floor links in prose, the charter being the authority on how many there are and
 this sentence naming the notation rather than restating the count. Every contract's
 vocabulary clause states a whole edge set to a fixed shape by ruling, which makes it
@@ -154,17 +154,17 @@ the absent `weaver-` prefix, the same exclusion `contracts/` takes. Loops file u
 organ that holds them, and the holder is decided by the human's ruling of 2026-08-01:
 loops belong to the harness unless specific to one domain and no other, a loop confined
 to one domain filing under that domain's own root. The first such directory is
-`docs/crates/weaver-harness/Loops/`. The composition of loop 0 is not a loop and does
+`docs/crates/weaver-coordinator/Loops/`. The composition of loop 0 is not a loop and does
 not file under a `Loops/` directory, which is what the ruling settles. It was written
-as `load-unload-path`, archived 2026-08-23 once `weaver-harness-Spec` carried its
+as `load-unload-path`, archived 2026-08-23 once `weaver-coordinator-Spec` carried its
 rules directly. Per the operator's ruling of 2026-08-05: the loop taxonomy reaches
 loop 1 and above, and the bracket the loops run inside is the harness's mechanism
 rather than a member of the taxonomy.
 
 **A contract is named for its parties, initiator first.** The name records which of the
 two nodes initiates the signal the contract governs, so `weaver-admin` asking the
-harness to enter and leave a run gives `weaver-admin-harness-contract`, and the harness
-asking the SPU to admit and release a model gives `weaver-harness-spu-contract`. This is
+harness to enter and leave a run gives `weaver-admin-coordinator-contract`, and the harness
+asking the SPU to admit and release a model gives `weaver-coordinator-spu-contract`. This is
 the same fact the seam record carries in `from` and `to`, which is why a name that
 disagrees with its seam is a defect in one of them rather than a matter of taste.
 
@@ -209,7 +209,7 @@ shape. A **domain root** is a crate that other crates are members of. The word i
 binary where the concrete transport is constructed and injected. That is one place,
 made of code. This is several, made of crates. Section 5 forbids two spellings of one
 name, and one spelling of two things is the same defect with the halves swapped.
-`weaver-trace` is a member of `weaver-harness` because the harness is its only
+`weaver-trace` is a member of `weaver-coordinator` because the harness is its only
 caller, not because nothing else may link it. Membership is not a visibility rule, a
 Cargo boundary, or a claim about who may depend on what. Those are settled by the seam
 and floor-link records. Membership says which crate holds the domain, and the parent
@@ -434,7 +434,7 @@ the system has one relationship.
 A seam is declared once, from the declaring side. On a seam with one asking party
 the asker declares. On an organ channel both parties ask, so the asks rule has no
 unique answer there, and the organ declares rather than the harness, per the rule
-`weaver-admin-harness-contract` section 0 states: the harness is the hub every organ
+`weaver-admin-coordinator-contract` section 0 states: the harness is the hub every organ
 holds its two-initiator channel with, and a hub that declared its own edges would
 carry the whole seam graph in one crate. The other party's charter points at the
 contract and does not restate the edge, which is what keeps the party list checkable
@@ -588,7 +588,7 @@ Between a contract and what it binds:
   documents settle the meaning and no crate owns it as a single definition. Both are
   meanings, so both are drawn, and the `election` and the `distillate` drawn by
   `weaver-analysis-state-contract` and the `diagnostic-trace` drawn by
-  `weaver-harness-diagnostic-contract` are admitted where they stand rather than
+  `weaver-coordinator-diagnostic-contract` are admitted where they stand rather than
   retyped. **The other seven kinds section 3 declares are each disposed of**, which
   is what makes the rule exhaustive rather than merely stated: an artifact is
   reached through the field the clause draws, per the `holds` entry below, and the
@@ -596,7 +596,7 @@ Between a contract and what it binds:
   subjects of other edges entirely. Two plus seven is section 3's nine, and an act
   that adds a kind adds it to one side of that count or the other.
   **A field of a drawn meaning is not a second endpoint.**
-  `weaver-harness-state-contract` section 7 draws the `canonical-event` and then
+  `weaver-coordinator-state-contract` section 7 draws the `canonical-event` and then
   spells its five envelope fields, which says what the drawn meaning carries rather
   than naming five more meanings, and the edge points at the node that owns them.
   The artifact case runs the other way because an artifact is not a meaning, so a
@@ -662,18 +662,18 @@ needs to know nothing else about markdown.
 
     ```graph
     edge: seam
-    from: weaver-harness
+    from: weaver-coordinator
     to: weaver-trace
-    via: weaver-harness-trace-contract
+    via: weaver-coordinator-trace-contract
     tag: link
     ```
 
     ```graph
-    node: weaver-harness
+    node: weaver-coordinator
     kind: crate
 
     edge: floor-link
-    from: weaver-harness
+    from: weaver-coordinator
     to: weaver-types
     ```
 

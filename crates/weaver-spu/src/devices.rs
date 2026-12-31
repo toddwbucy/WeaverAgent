@@ -164,6 +164,12 @@ pub fn judge_identical(
     }
 }
 
+/// The headroom where the worker's composition root supplies none, for the
+/// decoder and the classifier alike. A deployment fact rather than an operator
+/// election, per Spec section 3, and a number a builder can supply before the
+/// measurement that replaces it exists.
+pub const HEADROOM_BYTES: u64 = 512 * 1024 * 1024;
+
 /// **Room per device, then reach across each pair**, per Spec section 3 and
 /// PAIR-4: device i must have room for `needs[i]` plus the headroom.
 ///

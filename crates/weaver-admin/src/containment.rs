@@ -24,10 +24,10 @@ use nix::unistd::{Gid, Uid, UnlinkatFlags, fchownat, unlinkat};
 
 // ------------------------------------------------------------- the election
 
-/// **The containment bound**, 6.1's election, provisional and measured: how
-/// long a waiter waits for `populated 0` after a `cgroup.kill`, each waiter
-/// from its own first kill.
-pub const CONTAINMENT_BOUND: Duration = Duration::from_secs(30);
+/// **The containment bound**, the floor's `CONTAINMENT_BOUND_MS`: how long a
+/// waiter waits for `populated 0` after a `cgroup.kill`, each waiter from its
+/// own first kill.
+pub const CONTAINMENT_BOUND: Duration = Duration::from_millis(weaver_types::CONTAINMENT_BOUND_MS);
 
 /// How often a wait reads `cgroup.events`.
 const WAIT_SLICE: Duration = Duration::from_millis(10);
@@ -60,45 +60,57 @@ pub const DIRECTORY_MODE: u32 = 0o755;
 pub const LAYOUT_DEEPEST_FIRST: [&str; 4] =
     ["worker/run", "worker/tools", "worker", "constituents"];
 
-/// **The runner's cgroup, deepest first** (6.1), made beside `worker/` where
-/// the runner is elected and removed with the rest where it stands.
-pub const RUNNER_DEEPEST_FIRST: [&str; 3] = ["runner/request", "runner/serve", "runner"];
+/// **shell-con's cgroup, deepest first** (6.1), made beside `worker/` where
+/// shell-con is elected and removed with the rest where it stands.
+pub const SHELL_CON_DEEPEST_FIRST: [&str; 3] =
+    ["shell-con/request", "shell-con/serve", "shell-con"];
 
-/// The runner's cgroup beneath the agent's, and the leaf it serves from,
-/// which the run end's signal reads (6.1, the runner's signal).
-pub const RUNNER: &str = "runner";
-pub const RUNNER_SERVE: &str = "serve";
+/// shell-con's cgroup beneath the agent's, and the leaf it serves from,
+/// which the run end's signal reads (6.1, shell-con's signal).
+pub const SHELL_CON: &str = "shell-con";
+pub const SHELL_CON_SERVE: &str = "serve";
 
-/// The three `cgroup.procs` the runner's account owns (6.1): the one write
+/// The three `cgroup.procs` shell-con's account owns (6.1): the one write
 /// the kernel needs to move a child from `serve/` into `request/`.
-pub const RUNNER_PROCS: [&str; 3] = [
-    "runner/cgroup.procs",
-    "runner/serve/cgroup.procs",
-    "runner/request/cgroup.procs",
+pub const SHELL_CON_PROCS: [&str; 3] = [
+    "shell-con/cgroup.procs",
+    "shell-con/serve/cgroup.procs",
+    "shell-con/request/cgroup.procs",
 ];
 
-/// `request/cgroup.kill`: the runner's account's, grouped to the agent's
-/// group, so the runner and the gate each end a request (6.1).
-pub const REQUEST_KILL: (&str, u32) = ("runner/request/cgroup.kill", 0o660);
+/// `request/cgroup.kill`: shell-con's account's, grouped to the agent's
+/// group, so shell-con and the gate each end a request (6.1).
+pub const REQUEST_KILL: (&str, u32) = ("shell-con/request/cgroup.kill", 0o660);
 
-/// `runner/cgroup.kill`: root's, grouped to the agent's group, so the gate
-/// ends the runner whole and the runner's account cannot (6.1).
-pub const RUNNER_KILL: (&str, u32) = ("runner/cgroup.kill", 0o620);
+/// `shell-con/cgroup.kill`: root's, grouped to the agent's group, so the gate
+/// ends shell-con whole and shell-con's account cannot (6.1).
+pub const SHELL_CON_KILL: (&str, u32) = ("shell-con/cgroup.kill", 0o620);
+
+/// **The start step's own leaf**, beneath the scope beside the agent's cgroup,
+/// where shell-con is elected: the kernel enables a controller for the
+/// children of a cgroup only where that cgroup holds no process (6.1, the
+/// memory limit).
+pub const START_LEAF: &str = "start";
+
+/// What `request/`'s limit leaves of `shell-con/`'s for shell-con itself.
+pub const REQUEST_ROOM: u64 = 256 << 20;
 
 /// **Who the layout's delegated files go to** (6.1): the agent's account,
-/// and the runner's where the runner is elected.
+/// and shell-con's where shell-con is elected.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Owners {
     pub uid: u32,
     pub gid: u32,
-    pub runner: Option<RunnerOwner>,
+    pub shell_con: Option<ShellConOwner>,
 }
 
-/// The runner's account: its uid and its own group.
+/// shell-con's account, its uid and its own group, and the limit on the
+/// memory of its cgroup, `memory-bytes` as resolved.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct RunnerOwner {
+pub struct ShellConOwner {
     pub uid: u32,
     pub gid: u32,
+    pub memory_bytes: u64,
 }
 
 impl From<(u32, u32)> for Owners {
@@ -106,7 +118,7 @@ impl From<(u32, u32)> for Owners {
         Owners {
             uid,
             gid,
-            runner: None,
+            shell_con: None,
         }
     }
 }
@@ -282,6 +294,9 @@ pub enum MadeStep {
     KillFilePresent(bool),
     ModesSet(bool),
     OwnersSet(bool),
+    /// Where shell-con is elected: the start step's step aside, the memory
+    /// controller enabled and the limits written and read back.
+    MemoryLimited(bool),
     RecordWritten(bool),
 }
 
@@ -303,12 +318,14 @@ pub fn made_judgment(step: MadeStep) -> MadeAction {
         | MadeStep::KillFilePresent(true)
         | MadeStep::ModesSet(true)
         | MadeStep::OwnersSet(true)
+        | MadeStep::MemoryLimited(true)
         | MadeStep::RecordWritten(true) => MadeAction::GoOn,
         MadeStep::CgroupMade(false)
         | MadeStep::LayoutMade(false)
         | MadeStep::KillFilePresent(false)
         | MadeStep::ModesSet(false)
         | MadeStep::OwnersSet(false)
+        | MadeStep::MemoryLimited(false)
         | MadeStep::RecordWritten(false) => MadeAction::RemoveAndRefuse,
     }
 }
@@ -702,7 +719,7 @@ impl Cgroup {
         }
     }
 
-    /// **The runner's signal's target** (6.1, the runner's signal): each pid
+    /// **shell-con's signal's target** (6.1, shell-con's signal): each pid
     /// this cgroup's `cgroup.procs` lists is pinned by a pidfd, the listing
     /// is read again, and `signal` goes through the pidfd to each pinned pid
     /// still listed. A pid gone before its pin or its second reading is
@@ -783,11 +800,21 @@ pub(crate) fn process_cgroup(pid: i32) -> Option<String> {
 #[cfg(test)]
 pub(crate) fn own_cgroup() -> std::io::Result<String> {
     let text = std::fs::read_to_string("/proc/self/cgroup")?;
-    text.lines()
+    let own = text
+        .lines()
         .find_map(|line| line.strip_prefix("0::"))
         .map(normalized)
-        .ok_or_else(|| std::io::Error::other("no unified hierarchy line in /proc/self/cgroup"))
+        .ok_or_else(|| std::io::Error::other("no unified hierarchy line in /proc/self/cgroup"))?;
+    // The suite's scope, though the memory instruments stood the suite in a
+    // leaf of it.
+    let leaf = format!("/{SUITE_LEAF}");
+    Ok(own.strip_suffix(&leaf).unwrap_or(&own).to_string())
 }
+
+/// The leaf of its scope the suite stands in once the scope offers memory to
+/// its children.
+#[cfg(test)]
+pub(crate) const SUITE_LEAF: &str = "weaver-suite";
 
 fn normalized(relative: &str) -> String {
     let trimmed = relative.trim().trim_end_matches('/');
@@ -918,7 +945,10 @@ fn xattr_reads_one(fd: BorrowedFd<'_>, name: &str) -> bool {
 /// **Removes the agent's cgroup, deepest first**, `ENOENT` read as removed.
 /// Answers the first other failure.
 pub fn remove_layout(parent: &Cgroup, name: &str) -> nix::Result<()> {
-    for inner in RUNNER_DEEPEST_FIRST.into_iter().chain(LAYOUT_DEEPEST_FIRST) {
+    for inner in SHELL_CON_DEEPEST_FIRST
+        .into_iter()
+        .chain(LAYOUT_DEEPEST_FIRST)
+    {
         let path = format!("{name}/{inner}");
         match unlinkat(parent.fd(), path.as_str(), UnlinkatFlags::RemoveDir) {
             Ok(()) | Err(Errno::ENOENT) => {}
@@ -933,14 +963,18 @@ pub fn remove_layout(parent: &Cgroup, name: &str) -> nix::Result<()> {
 
 /// **Makes the layout beneath the agent's cgroup** (6.1): `constituents/`,
 /// `worker/`, `worker/run/`, `worker/tools/`, each `0755` by `fchmod`, and the
-/// three delegated files set to the agent's account; and, where the runner
-/// is elected, `runner/`, `runner/serve/` and `runner/request/`, the three
-/// `cgroup.procs` the runner's, `request/cgroup.kill` the runner's grouped
-/// to the agent's group at `0660`, and `runner/cgroup.kill` root's grouped
+/// three delegated files set to the agent's account; and, where shell-con
+/// is elected, `shell-con/`, `shell-con/serve/` and `shell-con/request/`, the three
+/// `cgroup.procs` shell-con's, `request/cgroup.kill` shell-con's grouped
+/// to the agent's group at `0660`, and `shell-con/cgroup.kill` root's grouped
 /// to the agent's group at `0620`. Answers the step that failed, for
 /// `made_judgment`.
 pub fn make_layout(agent: &Cgroup, owners: impl Into<Owners>) -> Result<(), MadeStep> {
-    let Owners { uid, gid, runner } = owners.into();
+    let Owners {
+        uid,
+        gid,
+        shell_con,
+    } = owners.into();
     let failed = |error: MakeChildError| match error {
         MakeChildError::Mkdir(_) | MakeChildError::NotRoots => MadeStep::LayoutMade(false),
         MakeChildError::Mode(_) => MadeStep::ModesSet(false),
@@ -954,17 +988,19 @@ pub fn make_layout(agent: &Cgroup, owners: impl Into<Owners>) -> Result<(), Made
             return Err(MadeStep::OwnersSet(false));
         }
     }
-    if let Some(runner) = runner {
-        let cgroup = agent.make_child(RUNNER).map_err(failed)?;
-        cgroup.make_child(RUNNER_SERVE).map_err(failed)?;
+    // The memory limit is [`limit_memory`]'s, which needs the start step
+    // out of the scope first.
+    if let Some(shell_con) = shell_con {
+        let cgroup = agent.make_child(SHELL_CON).map_err(failed)?;
+        cgroup.make_child(SHELL_CON_SERVE).map_err(failed)?;
         cgroup.make_child("request").map_err(failed)?;
         let root = nix::unistd::geteuid().as_raw();
-        let given = RUNNER_PROCS
+        let given = SHELL_CON_PROCS
             .iter()
-            .map(|file| (*file, runner.uid, runner.gid, None))
+            .map(|file| (*file, shell_con.uid, shell_con.gid, None))
             .chain([
-                (REQUEST_KILL.0, runner.uid, gid, Some(REQUEST_KILL.1)),
-                (RUNNER_KILL.0, root, gid, Some(RUNNER_KILL.1)),
+                (REQUEST_KILL.0, shell_con.uid, gid, Some(REQUEST_KILL.1)),
+                (SHELL_CON_KILL.0, root, gid, Some(SHELL_CON_KILL.1)),
             ]);
         for (file, owner, group, mode) in given {
             let set = agent
@@ -978,6 +1014,101 @@ pub fn make_layout(agent: &Cgroup, owners: impl Into<Owners>) -> Result<(), Made
     Ok(())
 }
 
+// ------------------------------------------------------------- the memory limit
+
+/// Whether the cgroup is offered the memory controller, so it can enable it
+/// for its children. A list that does not read offers nothing.
+pub fn offers_memory(cgroup: &Cgroup) -> bool {
+    lists_memory(cgroup, "cgroup.controllers")
+}
+
+fn lists_memory(cgroup: &Cgroup, file: &str) -> bool {
+    cgroup
+        .read_file(file)
+        .is_ok_and(|list| list.split_whitespace().any(|name| name == "memory"))
+}
+
+/// **The start step steps aside** (6.1, the memory limit): where `pid` stands
+/// in the scope's own cgroup, it is moved into [`START_LEAF`] beneath it,
+/// made where it does not stand. A process that stands elsewhere keeps the
+/// scope from nothing and is left where it is.
+pub fn step_aside(scope: &Cgroup, pid: u32) -> std::io::Result<()> {
+    if process_cgroup(pid as i32).as_deref() != Some(scope.relative()) {
+        return Ok(());
+    }
+    match scope.make_child(START_LEAF) {
+        Ok(_) | Err(MakeChildError::Mkdir(Errno::EEXIST)) => {}
+        Err(error) => {
+            return Err(std::io::Error::other(format!(
+                "{START_LEAF}/ is not made: {error:?}"
+            )));
+        }
+    }
+    scope
+        .child(START_LEAF)?
+        .write_file("cgroup.procs", pid.to_string().as_bytes())
+}
+
+/// **The limit on shell-con's memory** (6.1): the memory controller enabled
+/// for the children of the scope, of the agent's cgroup and of `shell-con/`;
+/// `shell-con/` limited to `bytes` and `request/` to [`REQUEST_ROOM`] less,
+/// neither with any swap, and `request/` ended whole where the limit is met.
+/// Each write is read back, the limits in the whole pages the kernel keeps.
+/// The files the controller brings are the writer's, root's, and none is
+/// given away: shell-con's account reads `request/memory.events` and writes
+/// none of them.
+pub fn limit_memory(scope: &Cgroup, agent: &Cgroup, bytes: u64) -> Result<(), String> {
+    let failed =
+        |cgroup: &Cgroup, file: &str, why: String| format!("{}/{file}: {why}", cgroup.relative());
+    let enable = |cgroup: &Cgroup| -> Result<(), String> {
+        const FILE: &str = "cgroup.subtree_control";
+        cgroup
+            .write_file(FILE, b"+memory")
+            .map_err(|error| failed(cgroup, FILE, error.to_string()))?;
+        if !lists_memory(cgroup, FILE) {
+            return Err(failed(cgroup, FILE, "memory does not read back".into()));
+        }
+        Ok(())
+    };
+    let set = |cgroup: &Cgroup, file: &str, value: u64, read: u64| -> Result<(), String> {
+        cgroup
+            .write_file(file, value.to_string().as_bytes())
+            .map_err(|error| failed(cgroup, file, error.to_string()))?;
+        let got = cgroup
+            .read_file(file)
+            .map_err(|error| failed(cgroup, file, error.to_string()))?;
+        if got.trim().parse() != Ok(read) {
+            return Err(failed(
+                cgroup,
+                file,
+                format!("reads {:?} after {value}", got.trim()),
+            ));
+        }
+        Ok(())
+    };
+    let page = nix::unistd::sysconf(nix::unistd::SysconfVar::PAGE_SIZE)
+        .ok()
+        .flatten()
+        .and_then(|size| u64::try_from(size).ok())
+        .filter(|size| *size > 0)
+        .ok_or("the size of a page does not read")?;
+    let shell_con = agent
+        .child(SHELL_CON)
+        .map_err(|error| failed(agent, SHELL_CON, error.to_string()))?;
+    enable(scope)?;
+    enable(agent)?;
+    enable(&shell_con)?;
+    let request = shell_con
+        .child("request")
+        .map_err(|error| failed(&shell_con, "request", error.to_string()))?;
+    let inner = bytes.saturating_sub(REQUEST_ROOM);
+    for (cgroup, limit) in [(&shell_con, bytes), (&request, inner)] {
+        set(cgroup, "memory.max", limit, limit - limit % page)?;
+        set(cgroup, "memory.swap.max", 0, 0)?;
+    }
+    set(&request, "memory.oom.group", 1, 1)
+}
+
 // ------------------------------------------------------------- the record's file
 
 /// **The record**: the agent's cgroup's path beneath the mount, the device and
@@ -988,6 +1119,10 @@ pub struct Record {
     pub dev: u64,
     pub ino: u64,
     pub run: String,
+    /// **The run writes no clean-unload marker**: a diagnostic run's, which
+    /// leaves the agent as it was. While this record stands the marker is an
+    /// earlier run's, or none, and no verb takes it for this one's.
+    pub unmarked: bool,
 }
 
 /// **Writes the record atomically** in the run directory: a temporary,
@@ -1008,6 +1143,7 @@ pub fn write_record(run_directory: BorrowedFd<'_>, record: &Record) -> std::io::
         "dev": record.dev,
         "ino": record.ino,
         "run": record.run,
+        "unmarked": record.unmarked,
     })
     .to_string();
     file.write_all(text.as_bytes())?;
@@ -1040,6 +1176,12 @@ pub fn read_record(run_directory: BorrowedFd<'_>, agent: &str) -> Result<Option<
         dev: value["dev"].as_u64().ok_or(())?,
         ino: value["ino"].as_u64().ok_or(())?,
         run: value["run"].as_str().ok_or(())?.to_string(),
+        // Absent from a record an earlier version of this program wrote,
+        // which wrote a marker for every run.
+        unmarked: match value.get("unmarked") {
+            None => false,
+            Some(said) => said.as_bool().ok_or(())?,
+        },
     };
     let named = Path::new(&record.path)
         .file_name()

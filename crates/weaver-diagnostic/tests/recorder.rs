@@ -71,7 +71,7 @@ fn envelope(kind: Kind, turn: Option<&str>, wall_ms: u64, mono: u64) -> Envelope
         turn: turn.map(|t| TurnRef(t.into())),
         sequence: Sequence(0),
         kind,
-        subsystem: Subsystem::Harness,
+        subsystem: Subsystem::Coordinator,
         causal_parent: None,
         wall_ms,
         monotonic_ns: MonotonicNs(mono),
@@ -84,8 +84,8 @@ fn envelope(kind: Kind, turn: Option<&str>, wall_ms: u64, mono: u64) -> Envelope
 /// 2026-08-29 - the harness's own canonical bytes, not a driver's
 /// re-serialization, which pads separators with spaces and would fail this
 /// comparison for the wrong reason.
-const SERVING_TURN_STARTED: &str = "{\"session\":\"s-karl-1\",\"run\":\"2026-08-29T21:58:12.937Z-karl-1366ba970737be0b\",\"turn\":\"t-1\",\"sequence\":\"2\",\"kind\":\"turn.started\",\"subsystem\":\"harness\",\"wall_ms\":1788040694104,\"monotonic_ns\":\"1166347120\"}";
-const SERVING_MESSAGE_USER: &str = "{\"session\":\"s-karl-1\",\"run\":\"2026-08-29T21:58:12.937Z-karl-1366ba970737be0b\",\"turn\":\"t-1\",\"sequence\":\"3\",\"kind\":\"message.user\",\"subsystem\":\"harness\",\"wall_ms\":1788040694104,\"monotonic_ns\":\"1166362689\",\"payload\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"In one short sentence, name a colour and nothing else.\"}]}}";
+const SERVING_TURN_STARTED: &str = "{\"session\":\"s-karl-1\",\"run\":\"2026-08-29T21:58:12.937Z-karl-1366ba970737be0b\",\"turn\":\"t-1\",\"sequence\":\"2\",\"kind\":\"turn.started\",\"subsystem\":\"coordinator\",\"wall_ms\":1788040694104,\"monotonic_ns\":\"1166347120\"}";
+const SERVING_MESSAGE_USER: &str = "{\"session\":\"s-karl-1\",\"run\":\"2026-08-29T21:58:12.937Z-karl-1366ba970737be0b\",\"turn\":\"t-1\",\"sequence\":\"3\",\"kind\":\"message.user\",\"subsystem\":\"coordinator\",\"wall_ms\":1788040694104,\"monotonic_ns\":\"1166362689\",\"payload\":{\"role\":\"user\",\"content\":[{\"type\":\"text\",\"text\":\"In one short sentence, name a colour and nothing else.\"}]}}";
 
 /// Canonical form follows `weaver-trace-Spec` section 2: a shared kind's
 /// line compared byte for byte against the same event's serving line.
@@ -249,6 +249,7 @@ fn licensed_payload(kind: Kind) -> Option<Payload> {
             model: weaver_diagnostic::ModelId("m".into()),
             weights_hash: weaver_diagnostic::WeightsHash("h".into()),
             template: weaver_diagnostic::TemplateId("t".into()),
+            fed: None,
         })),
         Kind::ReplayClosed => Some(Payload::ReplayClosed(weaver_diagnostic::ReplayClosed {
             outcome: weaver_diagnostic::ReplayOutcome::Certified,

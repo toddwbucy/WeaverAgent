@@ -93,7 +93,7 @@ weaver-types = { path = "../weaver-types", default-features = false }
 
 # serde_json for the lifecycle channel's envelopes, whose JSON election is
 # weaver-types-Spec section 4.3's and carries no record here. nix is the OS
-# surface on the grounds weaver-harness-Spec section 2.4 argued and this crate
+# surface on the grounds weaver-coordinator-Spec section 2.4 argued and this crate
 # inherits: recvmsg, fcntl, the dumpable prctl, and descriptor adoption.
 serde_json.workspace = true
 nix = { version = "0.31", features = ["socket", "fs", "process", "uio", "user", "dir"] }

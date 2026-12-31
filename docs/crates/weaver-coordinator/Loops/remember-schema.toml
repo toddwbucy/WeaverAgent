@@ -1,0 +1,282 @@
+about = "The /remember loop: template 1 with its routes, two tables for later work, and the searches."
+
+# The schema of the /remember loop (remember-loop.md section 4). It is template 1 with
+# its `routes`, unchanged, and below them what the loop and the acts after it need. A
+# schema is laid once, so the two tables stand here empty: nothing fills them yet.
+
+[[table]]
+name = "entries"
+about = "One value under each key."
+access = "read"
+key = "key"
+
+[[table.column]]
+name = "key"
+type = "text"
+required = true
+about = "The entry's name."
+
+[[table.column]]
+name = "value"
+type = "json"
+required = true
+about = "The entry's value, in its compact spelling."
+
+[[table]]
+name = "routes"
+about = "Which laid loop serves each caller. The rules are read in position order, and the first match wins."
+access = "read"
+key = "position"
+
+[[table.column]]
+name = "position"
+type = "integer"
+required = true
+about = "The rule's place: unique, and read in ascending order."
+
+[[table.column]]
+name = "caller_kind"
+type = "text"
+required = true
+about = "uid or group."
+
+[[table.column]]
+name = "caller"
+type = "integer"
+required = true
+about = "The caller's uid, or the gid of a group it holds."
+
+[[table.column]]
+name = "loop"
+type = "text"
+required = true
+about = "The laid loop that serves the caller."
+
+[[table.column]]
+name = "approved_by"
+type = "text"
+required = true
+about = "The person who approved the rule, by their identity."
+
+[[table.column]]
+name = "approved_at"
+type = "text"
+required = true
+about = "When they approved it, UTC to the second."
+
+[election]
+all-kinds = true
+keys = [
+  { kind = "message.user", paths = ["content"] },
+  { kind = "message.assistant", paths = ["content"] },
+]
+
+[[query]]
+name = "entry"
+about = "The value under one key."
+sql = "SELECT value FROM entries WHERE key = :key"
+parameters = [{ name = "key", type = "text" }]
+
+# Every exchange that holds one of the words, from every session and every run.
+# `words` is a JSON list of words as text. `since` and `until` bound the run's name,
+# which begins with the time of its load in UTC: `since` is inclusive, `until`
+# exclusive, and the empty text and `~` leave the side open. `caller` changes no row: it
+# names who asked, `operator` or `agent`, in the record of the ask. The words are
+# counted in what was said alone, never in the `user: ` and `assistant: ` this query
+# adds, and a curly apostrophe counts as the straight one.
+# A turn whose message is the command is left out whole, its reply too: the reply was
+# made from the record, so it must never stand before what a person said.
+# A turn that holds no `loop.ask` is left out: the coordinator loop ran it with no loop, which is
+# how it asks for the summary at an unload, so no person said its message.
+# A thought the model closed with `</think>` is left out, as the loop leaves it out of what
+# the person gets: only what follows the last one counts and shows.
+# Where the person's message itself holds a word, turns with the very same message are one
+# row, the newest, so a question asked again and again never pushes out its answer. A
+# message with none of the words ("Tell me more.") is not counted so: its replies differ.
+[[query]]
+name = "search_said"
+about = "The exchanges that hold the words: the most words first, then the newest."
+sql = """
+WITH word(w) AS (SELECT DISTINCT lower(value) FROM json_each(:words)),
+line AS (
+  SELECT e.id, e.run, e.turn, e.kind, p.ordinal,
+         CASE WHEN e.kind = 'message.assistant' AND instr(p.text, '</think>') > 0
+              THEN coalesce(nullif(trim((
+                     SELECT value FROM json_each(
+                       '[' || replace(json_quote(p.text), '</think>', '","') || ']')
+                     ORDER BY key DESC LIMIT 1), char(32, 9, 10, 13)), ''), p.text)
+              ELSE p.text END AS text
+  FROM event e JOIN part p ON p.event_id = e.id
+  WHERE e.kind IN ('message.user', 'message.assistant') AND p.block = 'text'
+    AND e.run >= :since AND e.run < :until
+    AND p.text NOT LIKE '[From the record]%'
+    AND EXISTS (SELECT 1 FROM event a
+                WHERE a.run = e.run AND a.turn = e.turn AND a.kind = 'loop.ask')),
+said AS (
+  SELECT run, turn, max(id) AS last,
+         group_concat(CASE kind WHEN 'message.user' THEN 'user: ' ELSE 'assistant: ' END
+                      || line.text, char(10) ORDER BY id, ordinal) AS text,
+         group_concat(CASE WHEN kind = 'message.user' THEN line.text END,
+                      char(10) ORDER BY id, ordinal) AS asked,
+         replace(lower(group_concat(line.text, char(10))), char(8217), '''') AS bare
+  FROM line
+  GROUP BY run, turn
+  HAVING NOT max(kind = 'message.user'
+                 AND (line.text LIKE '/remember %' OR line.text LIKE 'examine your memory for %'))),
+found AS (
+  SELECT run, last, text, asked,
+         (SELECT count(*) FROM word WHERE instr(bare, w) > 0) AS hits
+  FROM said),
+once AS (
+  SELECT run, last, text, hits,
+         row_number() OVER (
+           PARTITION BY CASE WHEN EXISTS (
+             SELECT 1 FROM word WHERE instr(replace(lower(asked), char(8217), ''''), w) > 0)
+             THEN 'asked ' || asked ELSE last END
+           ORDER BY last DESC) AS nth
+  FROM found WHERE hits > 0)
+SELECT run, hits, substr(text, 1, 2000) AS text
+FROM once WHERE nth = 1 AND :caller <> '' ORDER BY hits DESC, last DESC LIMIT :most"""
+parameters = [
+  { name = "words", type = "text" },
+  { name = "since", type = "text" },
+  { name = "until", type = "text" },
+  { name = "most", type = "integer" },
+  { name = "caller", type = "text" },
+]
+
+# The agent's notes: its own, and those a person asks it to keep. What was said is in
+# the messages, and nothing changes it there.
+[[table]]
+name = "notes"
+about = "What the agent keeps. Empty until an act fills it."
+access = "open"
+key = "id"
+
+[[table.column]]
+name = "id"
+type = "integer"
+required = true
+
+[[table.column]]
+name = "note"
+type = "text"
+required = true
+
+[[table.column]]
+name = "turn"
+type = "text"
+required = true
+about = "The turn the note was made in."
+
+[[table.column]]
+name = "at"
+type = "text"
+required = true
+about = "When it was added, UTC."
+
+[[table.column]]
+name = "origin"
+type = "text"
+required = true
+about = "The origin the coordinator loop computes for the note's text."
+
+[[append]]
+name = "add_note"
+about = "One note of the agent's."
+table = "notes"
+binding = [
+  { column = "note", input = "received" },
+  { column = "turn", input = "turn" },
+  { column = "at", input = "time" },
+  { column = "origin", input = "origin" },
+]
+
+[[query]]
+name = "search_notes"
+about = "The agent's own notes that hold the words: the most words first, then the newest."
+sql = """
+WITH word(w) AS (SELECT DISTINCT lower(value) FROM json_each(:words)),
+found AS (
+  SELECT id, at, origin, note,
+         (SELECT count(*) FROM word
+          WHERE instr(replace(lower(note), char(8217), ''''), w) > 0) AS hits
+  FROM notes)
+SELECT id, at, origin, hits, substr(note, 1, 2000) AS note
+FROM found WHERE hits > 0 AND :caller <> '' ORDER BY hits DESC, id DESC LIMIT :most"""
+parameters = [
+  { name = "words", type = "text" },
+  { name = "most", type = "integer" },
+  { name = "caller", type = "text" },
+]
+
+# A text beside its STE form. An append hands a row one received text, so the four facts
+# stand in one JSON text, and `ste_pairs_with` answers them as columns:
+#   {"original": s, "ste": s or null, "passed": true, false or null, "made_by": s}
+# A row whose text is not JSON is left out of the answer, so it spoils no other row.
+[[table]]
+name = "ste_pairs"
+about = "A text beside its STE form. Empty until an act fills it."
+access = "adds"
+key = "id"
+
+[[table.column]]
+name = "id"
+type = "integer"
+required = true
+
+[[table.column]]
+name = "pair"
+type = "text"
+required = true
+about = "One JSON object: original, ste, passed, made_by."
+
+[[table.column]]
+name = "turn"
+type = "text"
+required = true
+about = "The turn the pair was made in."
+
+[[table.column]]
+name = "at"
+type = "text"
+required = true
+about = "When it was added, UTC."
+
+[[table.column]]
+name = "origin"
+type = "text"
+required = true
+about = "The origin the coordinator loop computes for the pair."
+
+[[append]]
+name = "add_ste_pair"
+about = "One text beside its STE form."
+table = "ste_pairs"
+binding = [
+  { column = "pair", input = "received" },
+  { column = "turn", input = "turn" },
+  { column = "at", input = "time" },
+  { column = "origin", input = "origin" },
+]
+
+[[query]]
+name = "ste_pairs_with"
+about = "The pairs whose original or STE form holds the text, the newest first."
+sql = """
+WITH good AS (
+  SELECT id, at, turn, origin, CASE WHEN json_valid(pair) THEN pair END AS pair
+  FROM ste_pairs)
+SELECT id, at, turn, origin,
+       substr(json_extract(pair, '$.original'), 1, 2000) AS original,
+       substr(json_extract(pair, '$.ste'), 1, 2000) AS ste,
+       json_extract(pair, '$.passed') AS passed,
+       json_extract(pair, '$.made_by') AS made_by
+FROM good
+WHERE instr(lower(json_extract(pair, '$.original')), lower(:text)) > 0
+   OR instr(lower(json_extract(pair, '$.ste')), lower(:text)) > 0
+ORDER BY id DESC LIMIT :most"""
+parameters = [
+  { name = "text", type = "text" },
+  { name = "most", type = "integer" },
+]

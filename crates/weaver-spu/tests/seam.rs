@@ -1,6 +1,6 @@
 //! conforms: spu-out-of-order-refused-on-residency
 //!
-//! The lifecycle seam exercised against `weaver-harness-spu-contract`'s failure
+//! The lifecycle seam exercised against `weaver-coordinator-spu-contract`'s failure
 //! cases, per gate H3: a contract that names a refusal and a build that cannot
 //! produce it has not implemented the contract.
 //!
@@ -198,7 +198,7 @@ fn one_directive_receives_one_answer_on_its_own_exchange() {
             cause: weaver_types::Cause { uid: 0 },
         });
         assert_eq!(answer.exchange.ordinal, expected);
-        assert_eq!(answer.exchange.opener, Opener::Harness);
+        assert_eq!(answer.exchange.opener, Opener::Coordinator);
         assert_eq!(answer.position, Position::Close);
         assert!(matches!(answer.payload, Payload::Refusal(_)));
     }

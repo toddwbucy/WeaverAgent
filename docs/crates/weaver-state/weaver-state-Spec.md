@@ -42,13 +42,13 @@ to: state-custody-without-policy
 ```
 
 **The manifest declares two internal crates in `[dependencies]`, `weaver-types`
-and `weaver-traits`.** No unit here consumes `weaver-types`, this crate's tests
-included, and charter section 5 keeps that consumer cell open. That floor link is
-declared at charter section 1 and kept on the operator's ruling of 2026-09-14, a
-link held for work not yet done being an election rather than a leftover.
+and `weaver-traits`.** `weaver-types` has its consumers: `src/main.rs` parses the laid
+schema through `weaver_types::parse_schema`, and `src/engine/sqlite.rs` stands the
+declared tables from its schema types. That floor link is declared at charter section 1,
+and the operator's ruling of 2026-09-14 kept it while it had no consumer.
 `weaver-traits` has its consumer: `src/typed.rs` decodes a message kind's `role`
 and `content` through `weaver_traits::Role` and `weaver_traits::ContentBlock`, the
-types the harness renders them from, per section 3's typed landing, and charter
+types the coordinator loop renders them from, per section 3's typed landing, and charter
 section 1 declares that floor link beside the first.
 
 **`weaver-trace` stands in `[dev-dependencies]` for this crate's tests alone.**
@@ -80,6 +80,7 @@ writes**, a new file each and never one rewritten, per the operator's ruling of
 finished one into the territory's `save-points/` at the next load or unload or at once
 on the operator's `save-point`, under a manifest it keeps there, per `weaver-admin-Spec`
 section 6.
+The room also holds the changes file (section 3.1).
 **The save point a load restores arrives as a descriptor and never as a path**, per
 `weaver-admin-Spec` section 6: admin opens the chosen save point in the territory's
 `save-points/` for reading, the manifest's latest, which admin's `restore` verb sets by name, and the member
@@ -97,10 +98,12 @@ operator's ruling of 2026-10-08 on #99, a restore being a reload of state made o
 load, and the live restore belongs to A5 with the decode seam's `Reopen`. **The room is
 opened once by its path and held as a directory descriptor for the member's life**: every
 save point is written relative to it and never by a path, and the `grants` ask reads its
-boundary through it. **The vector carries no flag**: it is the territory
+boundary through it. **Admin's vector carries no flag**: it is the territory
 and, under a diagnostic binding, the preload name, per `weaver-admin-Spec` section 6.
 The engine flag and the service engine's three flags left it with that engine, and the
-member refuses any flag by name.
+member's parse of that vector refuses any flag. The member also reads a first argument
+`--mode=serving|seed|diagnostic` (`src/member/entry.rs`), which admin's live launch
+does not pass.
 
 The first door's end arrives with the process, per the operator's ruling of 2026-08-26:
 admin creates the pair at the spawn and this member inherits its end, so the peer is
@@ -153,11 +156,14 @@ one database and never more, with no file of its own, no server, no network and 
 pool. Its holdings reach the disk only as a save point, per the clause below. **The
 service engine, `Postgres`, is retired** with its module, its feature and its suites,
 the ruling of 2026-09-04 that elected it being reversed, per the charter's section 4.
-**The store sits behind `weaver-harness-state-contract`, the embedded engine is this
+**The store sits behind `weaver-coordinator-state-contract`, the embedded engine is this
 local-first deployment's implementation of it, and another deployment may implement
 the same contract with another engine**, on the operator's ruling of 2026-10-05 (#86).
 The port is the one place a query language is spelled, and a further engine is an
 implementation of the port in its own act.
+
+**The changes file of section 3.1 is a second way holdings reach the drive.** The engine
+is still opened in memory, with no file of its own.
 
 ```graph
 node: state-store-is-a-port
@@ -200,7 +206,7 @@ name**: a row deleted from the top, as retiring a preloaded session deletes rows
 have its number given to the next row, and a restore returns to the numbers its image
 held. So the `read` answer names a write by its `run` and `sequence`, which no other
 event shares, and carries `id` as `landed`, the write's place in the holdings it was
-read from (`weaver-harness-state-contract` section 2). **The table does not change**,
+read from (`weaver-coordinator-state-contract` section 2). **The table does not change**,
 so no save point's schema moves. Whether one write is in another's view is the loop's
 policy and not this store's: the ordinal clerks the order and decides nothing. This is
 the simplest shape that keeps custody whole and every row attributable, and it is
@@ -221,7 +227,7 @@ tables**, on the operator's ruling of that date that the trace's payload is
 typed where it is read rather than in the record. The asks standing since the
 shape ask read what the typing reaches: the recall and the identity serve the
 message kinds, the replay serves the measurement beside them, and the
-context-management loop and the harness's enter read those answers as
+context-management loop and the coordinator loop's enter read those answers as
 messages. The two tables stand unchanged and four join them:
 
 ```sql
@@ -273,33 +279,35 @@ CREATE TABLE IF NOT EXISTS turn (
 );
 ```
 
-**A `turn` row lands with each `turn.started` that carries `conversation`**, in the
-same transaction as the event row, from the payload's `source`, `loop` and
-`conversation`, which the tee carries under
-every election (`weaver-trace-Spec` sections 3 and 11). `channel` is `source.route`, the
-matched route's `position`. `dialer` is `source.dialer`. `conversation` is the channel's
+**A `turn` row lands with each `turn.started` that carries `conversation`**, in the same
+transaction as the event row, from the payload's `source`, `loop` and `conversation`,
+which the tee carries under every election (`weaver-trace-Spec` sections 3 and 11).
+`channel` is `source.route`, the matched route's `position`. `dialer` is
+`source.dialer`. `conversation` is the one the request named, or else the channel's
 current conversation as the operator set it when the turn started, and `loop` is the
-loop's name. `conversation` is null on a channel with no conversation set, and
-`channel`, `dialer`, `conversation` and `loop` are null on Loop 0's own turn, which no
-source opened. **A `turn.started` without `conversation` lands no row**: it was written
-before the table stood (`weaver-trace-Spec` section 3), so the record's own marker
-decides, and no row is ever derived from an older event.
-So every history row reaches its turn's channel and conversation through `(run, turn)`,
-and a turnless event has neither. **The row rebuilds from the record alone**, from its
-`turn.started` by the same marker: its keys `run` and `turn` and its values `channel`,
-`dialer`, `conversation` and `loop`, so a rebuild stands what a restore holds, a save
-point taken before the table included: its turns' records carry no `conversation`, and
-it restores with an empty `turn` (section 4). `event_id` is not rebuilt: it is the
-store's own row number of the event, which turns on the election and on earlier
-retirements. **The save point carries `turn`**, on the
-operator's ruling of 2026-12-16 at 18:43 UTC, since a save point is the whole database
-serialized. **The current conversation of
-each channel is not a store row**: it is admin's setting, kept in the territory, and on
-the record as `conversation.set` (`weaver-admin-Spec` section 4, `weaver-trace-Spec`
-section 3). A restore empties it, as every act that may change the routes does.
+loop's name. **A `turn.started` without `source`, which every build below the loop
+contract's version 7 writes, lands `channel`, `dialer` and `loop` null.** The table
+holds no `person`: a rule of the operator's may copy it to a declared table
+(`state-management-spec-16`). `conversation` is null on a channel with no conversation
+set, and `channel`, `dialer`, `conversation` and `loop` are null on Loop 0's own turn,
+which no source opened. **A `turn.started` without `conversation` lands no row**: it was
+written before the table stood (`weaver-trace-Spec` section 3), so the record's own
+marker decides, and no row is ever derived from an older event. So every history row
+reaches its turn's channel and conversation through `(run, turn)`, and a turnless event
+has neither. **The row rebuilds from the record alone**, from its `turn.started` by the
+same marker: its keys `run` and `turn` and its values `channel`, `dialer`,
+`conversation` and `loop`, so a rebuild stands what a restore holds, a save point taken
+before the table included: its turns' records carry no `conversation`, and it restores
+with an empty `turn` (section 4). `event_id` is not rebuilt: it is the store's own row
+number of the event, which turns on the election and on earlier retirements. **The save
+point carries `turn`**, on the operator's ruling of 2026-12-16 at 18:43 UTC, since a
+save point is the whole database serialized. **The current conversation of each channel
+is not a store row**: it is admin's setting, kept in the territory, and on the record as
+`conversation.set` (`weaver-admin-Spec` section 4, `weaver-trace-Spec` section 3). A
+restore empties it, as every act that may change the routes does.
 
 **What lands typed is what
-the seam's vocabulary names**, per `weaver-harness-state-contract`'s Vocabulary
+the seam's vocabulary names**, per `weaver-coordinator-state-contract`'s Vocabulary
 clause. A message kind's `role` and `content` are read through the floor's
 message model, `weaver_traits::Role` and `weaver_traits::ContentBlock`: the role
 lands as the floor spells it, the content as a count of its blocks on the
@@ -389,145 +397,155 @@ every table the laid schema declares stands beside them rather than in their pla
 **The schema is the agent's laid schema**, on the operator's rulings of 2026-12-11 that
 the agent owns its schema and nothing on the agent's side changes it, and that a changed
 schema is a new agent. Weaver Web writes the schema file, admin lays it into the agent's
-territory and carries it on the enter (`weaver-admin-Spec` section 4), and the harness
-carries it in the opener, per `weaver-harness-state-contract` section 2, so a restarted
-member stands the identical schema with its reopened channel exactly as it builds the
-identical indexes. **The store stands each declared table beside `event` and `field` at
-open, as a `STRICT` table**, as the schema file of `weaver-types-Spec` section 2.1
-declares it: the table under its name, its key the `PRIMARY KEY` (one column, or two
-as `PRIMARY KEY ("<a>", "<b>")` in the order the file names them, which for the nine
-tables is the order `weaver-types-Spec` section 2.1 fixes and the parse holds), a `text`
-column `TEXT`, an `integer` column `INTEGER`, a `boolean` column `INTEGER` with
-`CHECK (<col> IN (0, 1))`, holding 1 for true and 0 for false, a `json` column `TEXT`
-with `CHECK (json_valid(<col>))`, holding the value's compact spelling under the write
-grammar, and a `required` column `NOT NULL`. **The table enforces its column types
-itself**, so a value its column cannot hold is refused by the store and not only by
-admin's judgment at Install state (`weaver-admin-Spec` section 4): `STRICT` refuses a
-value the column's type cannot hold without loss, the first check refuses a `boolean`
-other than 0 and 1, and the second refuses text that is not well-formed JSON. A null
-passes both checks, and `NOT NULL` alone refuses it where the column is required. An
-`integer` or `boolean` key of one column is the table's rowid, which the engine assigns
-where none is bound, past `NOT NULL`, so the member refuses a row holding no key, absent
-or null,
-before the insert, **except a named append's**, whose table's integer key no append
-binds and the engine assigns on purpose (section 3, the named append). The rowid takes
-an integer alone and the engine answers any other value with a type mismatch, no
-constraint's refusal, so the member also refuses, before
-the insert, an `integer` key that is not a JSON integer and a `boolean` key that is
-neither a JSON boolean nor an integer: each answers `LandingRefused`, never a store's
-failure.
-`STRICT` converts a value it can hold without loss, the text `7` in an `integer` column
-among them, so admin's judgment of each value's JSON type stays the exact rule and the
-table is the floor under it. The two checks are the store's spelling of the file's
-types and not check expressions of the file's, which the grammar holds none of. The
-store builds and enforces the schema and holds no
-opinion about it, so a schema is never this crate's to write, repair or extend, and
-nothing on the agent's side changes it: a changed schema is a new agent, so the store
-migrates nothing and rebuilds no holdings under another schema. The one exception is
-the store's own `turn` table, which a save point taken before it lacks: the adoption
+territory and carries it on the enter (`weaver-admin-Spec` section 4), and the
+coordinator loop carries it in the opener, per `weaver-coordinator-state-contract`
+section 2, so a restarted member stands the identical schema with its reopened channel
+exactly as it builds the identical indexes. **The store stands each declared table
+beside `event` and `field` at open, as a `STRICT` table**, as the schema file of
+`weaver-types-Spec` section 2.1 declares it: the table under its name, its key the
+`PRIMARY KEY` (one column, or two as `PRIMARY KEY ("<a>", "<b>")` in the order the file
+names them, which for the nine tables is the order `weaver-types-Spec` section 2.1 fixes
+and the parse holds), a `text` column `TEXT`, an `integer` column `INTEGER`, a `boolean`
+column `INTEGER` with `CHECK (<col> IN (0, 1))`, holding 1 for true and 0 for false, a
+`json` column `TEXT` with `CHECK (json_valid(<col>))`, holding the value's compact
+spelling under the write grammar, and a `required` column `NOT NULL`. **The table
+enforces its column types itself**, so a value its column cannot hold is refused by the
+store and not only by admin's judgment at Install state (`weaver-admin-Spec` section 4):
+`STRICT` refuses a value the column's type cannot hold without loss, the first check
+refuses a `boolean` other than 0 and 1, and the second refuses text that is not
+well-formed JSON. A null passes both checks, and `NOT NULL` alone refuses it where the
+column is required. An `integer` or `boolean` key of one column is the table's rowid,
+which the engine assigns where none is bound, past `NOT NULL`, so the member refuses a
+row holding no key, absent or null, before the insert, **except a named append's or a
+prepared add's**, whose table's integer key no caller hands over and the store assigns
+on purpose (section 3, the named append). The rowid takes an integer alone and the
+engine answers any other value with a type mismatch, no constraint's refusal, so the
+member also refuses, before the insert, an `integer` key that is not a JSON integer and
+a `boolean` key that is neither a JSON boolean nor an integer: each answers
+`LandingRefused`, never a store's failure. `STRICT` converts a value it can hold without
+loss, the text `7` in an `integer` column among them, so admin's judgment of each
+value's JSON type stays the exact rule and the table is the floor under it. The two
+checks are the store's spelling of the file's types and not check expressions of the
+file's, which the grammar holds none of. The store builds and enforces the schema and
+holds no opinion about it, so a schema is never this crate's to write, repair or extend,
+and nothing on the agent's side changes it: a changed schema is a new agent, so the
+store migrates nothing and rebuilds no holdings under another schema. The one exception
+is the store's own `turn` table, which a save point taken before it lacks: the adoption
 stands it empty (section 4), so that save point restores with an empty `turn` and its
 history carries no keys. Its rows are never derived from the older events. **The member
 proves each named query at open**: on a scratch connection standing the schema, it
 prepares the query's `sql` under an authorizer (`sqlite3_set_authorizer`) that allows
 the `SQLITE_SELECT` and `SQLITE_RECURSIVE` actions, `SQLITE_FUNCTION` for every function
-but those the live connection refuses (`load_extension`, which the store's connection
-never enables, so a query calling it would prove and then fail on every call), allows
-`SQLITE_READ`
-only of a table the laid schema declares, a search index it declares (below), the
-eponymous `json_each` and `json_tree`, and, on the operator's ruling of 2026-12-16 at
-18:43 UTC, the store's `turn`, `event`, `message` and `part` across every session the
-store holds (the standing asks keep the
-opener's bound, and a named query alone reads past it), and denies every other action
-and every other read, a read of the store's other tables (`field`, `measurement`,
-`series` and the rest) and of the engine's own (`sqlite_schema`, `sqlite_sequence`,
-`sqlite_stat*`) among them. The engine raises `SQLITE_RECURSIVE` for every `WITH
-RECURSIVE`, so a recursive common table expression over declared tables proves, a laid
-query walking a declared table's hierarchy, and the engine raises no `SQLITE_READ` for a column of a
-common table expression or a subquery, only for the tables beneath it. The table-valued
-functions `json_each` and `json_tree` are admitted as `SQLITE_READ`, the engine raising
-their columns' reads as reads of a table of that name, and a scalar function beside
-them, such as `json_extract`, as `SQLITE_FUNCTION`. **The read allowed by name closes
-SQLite's `pragma_*` eponymous virtual tables** (`pragma_table_info`,
-`pragma_database_list`, `pragma_compile_options` and the rest): the engine raises their
-columns' reads as reads of a table of that name, and the `PRAGMA` inside one runs only
-when the statement steps, so a proof that denied `SQLITE_PRAGMA` and allowed every read
-would pass it. The member refuses the query where it does not prepare as exactly one
-statement, where the authorizer denied an action or a read, where
-`sqlite3_stmt_readonly` reports that it writes, where `sqlite3_stmt_isexplain` is
-non-zero, or where the parameters it names are not exactly the declared ones, each
-spelled `:name`. **The member reads each parameter by `sqlite3_bind_parameter_name`**,
-its prefix included, and refuses a query holding an anonymous `?`, a numbered `?N`, an
-`@name` or a `$name`, so no parameter is left unbound to read as a null. **The member
-finds each result column's origin at the proof**, by `sqlite3_column_table_name` and
-`sqlite3_column_origin_name`, and marks a result column that is a declared table's
-`json` column read as it is, whose values the `query` ask splices raw (section 4). The
-engine names a compound `SELECT`'s column by its leftmost arm's origin, so the mark is
-not proof that every value came from a `json` column, and section 4 judges each value
-it splices. Both
-need the engine built with column metadata (`SQLITE_ENABLE_COLUMN_METADATA`), which the
-member's build turns on. A result column whose origin is no table's, a table-valued
-function's column among them, is no declared `json` column and is not marked. **The
-read-only report alone does not make a statement a `SELECT`**: `sqlite3_stmt_readonly`
-is true for `ATTACH`, `DETACH`, `BEGIN` and `SAVEPOINT`, which
-change the connection without writing a table, and for a `PRAGMA` that only reads. The
-authorizer refuses each of them by its action, and an `EXPLAIN` of a `SELECT`, whose
-actions are the `SELECT`'s own, is refused by `sqlite3_stmt_isexplain`. A refused
-query, like a schema the member cannot stand whole,
+but those the live connection refuses (`rtreecheck`, which reads a table by its
+argument, and `load_extension`, which the store's connection never enables, so a query
+calling it would prove and then fail on every call), allows `SQLITE_READ` only of a
+table the laid schema declares and does not hide (`access`, below), a search index of
+such a table (below), the eponymous `json_each` and `json_tree`, and, on the operator's
+ruling of 2026-12-16 at 18:43 UTC, the store's `turn`, `event`, `message` and `part`
+across every session the store holds (the standing asks keep the opener's bound, and a
+named query alone reads past it), and denies every other action and every other read, a
+read of the store's other tables (`field`, `measurement`, `series` and the rest) and of
+the engine's own (`sqlite_schema`, `sqlite_sequence`, `sqlite_stat*`) among them. The
+engine raises `SQLITE_RECURSIVE` for every `WITH RECURSIVE`, so a recursive common table
+expression over declared tables proves, a laid query walking a declared table's
+hierarchy, and the engine raises no `SQLITE_READ` for a column of a common table
+expression or a subquery, only for the tables beneath it. The table-valued functions
+`json_each` and `json_tree` are admitted as `SQLITE_READ`, the engine raising their
+columns' reads as reads of a table of that name, and a scalar function beside them, such
+as `json_extract`, as `SQLITE_FUNCTION`. **The read allowed by name closes SQLite's
+`pragma_*` eponymous virtual tables** (`pragma_table_info`, `pragma_database_list`,
+`pragma_compile_options` and the rest): the engine raises their columns' reads as reads
+of a table of that name, and the `PRAGMA` inside one runs only when the statement steps,
+so a proof that denied `SQLITE_PRAGMA` and allowed every read would pass it. The member
+refuses the query where it does not prepare as exactly one statement, where the
+authorizer denied an action or a read, where `sqlite3_stmt_readonly` reports that it
+writes, where `sqlite3_stmt_isexplain` is non-zero, or where the parameters it names are
+not exactly the declared ones, each spelled `:name`. **The member reads each parameter
+by `sqlite3_bind_parameter_name`**, its prefix included, and refuses a query holding an
+anonymous `?`, a numbered `?N`, an `@name` or a `$name`, so no parameter is left unbound
+to read as a null. **The member finds each result column's origin at the proof**, by
+`sqlite3_column_table_name` and `sqlite3_column_origin_name`, and marks a result column
+that is a declared table's `json` column read as it is, whose values the `query` ask
+splices raw (section 4). The engine names a compound `SELECT`'s column by its leftmost
+arm's origin, so the mark is not proof that every value came from a `json` column, and
+section 4 judges each value it splices. Both need the engine built with column metadata
+(`SQLITE_ENABLE_COLUMN_METADATA`), which the member's build turns on. A result column
+whose origin is no table's, a table-valued function's column among them, is no declared
+`json` column and is not marked. **The read-only report alone does not make a statement
+a `SELECT`**: `sqlite3_stmt_readonly` is true for `ATTACH`, `DETACH`, `BEGIN` and
+`SAVEPOINT`, which change the connection without writing a table, and for a `PRAGMA`
+that only reads. The authorizer refuses each of them by its action, and an `EXPLAIN` of
+a `SELECT`, whose actions are the `SELECT`'s own, is refused by
+`sqlite3_stmt_isexplain`. A refused query, like a schema the member cannot stand whole,
 refuses the opener and never stands in part: the member proves every query before it
-stands a table, says the query's name and its
-fault on its standard error and answers the `restored` ask with the refusal
-`query-refused: <name>` (section 4), so the load refuses before the harness authors
-`load`. A schema whose bytes do not digest to the opener's sha256, or that the floor's
-schema grammar refuses, answers `schema-refused: file`, and one with a table the engine
-will not stand answers `schema-refused: <table>`. No table takes the name `file`
-(`weaver-types-Spec` section 2.1). A store that fails while the schema stands, a
-scratch store that does not stand, a transaction that does not open or commit, or a
-store full, out of memory, failing its I/O, corrupt, busy, locked or read-only under a
-table's creation or a query's preparation, is no refusal of the schema's: the member exits as it does for every store fault at open,
-says the fault on its standard error and answers no `restored`. Every run, a `Seeding` run
-included, asks `restored` before `load` (`weaver-harness-Spec` section 6.1), so the
-refusal stops the load or the install. A member whose laid schema did not stand also
-answers no `snapshot`, so no save point is stamped with a laid file whose tables the
-holdings lack, whatever asks it. **What a declared table does not admit has nowhere to land**: the rows a
-`Seeding` run's turnless `state.write` carries land in the same transaction as its event
-and field rows (section 4), so a row the table refuses rolls the landing back whole, by
-the transaction rule of section 4, and answers `LandingRefused`: the trace keeps the
-event and the store holds nothing of it. Where the table crosses in several parts, the
-parts before the refused one landed in their own transactions and stand, so the table
-stands in part and no later `snapshot` answers (below). A loop's `write` never lands in
-a declared table, a cut the operator approved on 2026-12-11, and lands in `event` and
-`field` as before. **An action row's append is apart from that cut**: on the operator's
-approval of 2026-12-16 at 01:06 UTC, a behaviour row may append to a declared table
-through a named append, a pre-written `INSERT` proved at open with no update, no delete
-and no dropped table (`state-management-spec-15` VB-APPEND), proved at open and landed
-as the two paragraphs below and section 4 state. Nothing appends so until that Spec's
-code act lands. An appended row is held as the table's rows are, by the
-save point: one appended since the latest save point is lost on an unclean stop, and the
-rebuild below does not restore it. **The nine tables of `state-management-spec-15` are
-checked at open**, as the backstop to admin's `lay-schema`: each one the laid schema
-declares has exactly the columns,
-types, key and `required` flags `weaver-types-Spec` section 2.1 lists, and the eight
-vocabulary tables stand all or none. The floor's parse holds the same rule, so a schema
-the member opens has passed it once already; the member runs the floor's check again on
-the parsed file before it stands a table, and a schema that fails answers
-`schema-refused: <table>`, naming the first table out of shape, or
+stands a table, says the query's name and its fault on its standard error and answers
+the `restored` ask with the refusal `query-refused: <name>` (section 4), so the load
+refuses before the coordinator loop authors `load`. A schema whose bytes do not digest
+to the opener's sha256, or that the floor's schema grammar refuses, answers
+`schema-refused: file`, and one with a table the engine will not stand answers
+`schema-refused: <table>`. No table takes the name `file` (`weaver-types-Spec` section
+2.1). A store that fails while the schema stands, a scratch store that does not stand, a
+transaction that does not open or commit, or a store full, out of memory, failing its
+I/O, corrupt, busy, locked or read-only under a table's creation or a query's
+preparation, is no refusal of the schema's: the member exits as it does for every store
+fault at open, says the fault on its standard error and answers no `restored`. Every
+run, a `Seeding` run included, asks `restored` before `load` (`weaver-coordinator-Spec`
+section 6.1), so the refusal stops the load or the install. A member whose laid schema
+did not stand also answers no `snapshot`, so no save point is stamped with a laid file
+whose tables the holdings lack, whatever asks it. **What a declared table does not admit
+has nowhere to land**: the rows a `Seeding` run's turnless `state.write` carries land in
+the same transaction as its event and field rows (section 4), so a row the table refuses
+rolls the landing back whole, by the transaction rule of section 4, and answers
+`LandingRefused`: the trace keeps the event and the store holds nothing of it. Where the
+table crosses in several parts, the parts before the refused one landed in their own
+transactions and stand, so the table stands in part and no later `snapshot` answers
+(below). A loop's `write` never lands in a declared table, a cut the operator approved
+on 2026-12-11, and lands in `event` and `field` as before. **An action row's append is
+apart from that cut**: on the operator's approval of 2026-12-16 at 01:06 UTC, a
+behaviour row may append to a declared table through a named append, a pre-written
+`INSERT` proved at open with no update, no delete and no dropped table
+(`state-management-spec-15` VB-APPEND), proved at open and landed as the two paragraphs
+below and section 4 state. Nothing appends so until that Spec's code act lands. An
+appended row is held as the table's rows are, by the save point: one appended since the
+latest save point is lost on an unclean stop, and the rebuild below does not restore it.
+**The queries held as rows are proved as the rows change**, on the operator's approval
+of 2026-12-28 (`state-management-spec-15` VB-QUERIES). Where the laid schema declares
+`queries`, the member reads the table's rows when a save point is adopted, when rows of
+it land and when it is cleared. It judges them by the floor's `row_queries`, then proves
+each text as it proves a query of the schema, on a fresh scratch store and under the
+same authorizer, so a row can do nothing such a query cannot. A row that does not prove
+changes no table and refuses no adoption, since a run that replaces the rows must stand
+over them. It is held by its name, or as `row.<n>` by its place in name order from 0
+where its name is no identifier: `restored` answers it, no row of the table is asked,
+the good ones neither, and a `snapshot` ask over it writes no save point and is not
+answered. **The nine tables of `state-management-spec-15` and `queries` are checked at
+open**, as the backstop to admin's `lay-schema`: each one the laid schema declares has
+exactly the columns, types, key and `required` flags `weaver-types-Spec` section 2.1
+lists, and the eight vocabulary tables stand all or none. The floor's parse holds the
+same rule, so a schema the member opens has passed it once already; the member runs the
+floor's check again on the parsed file before it stands a table, and a schema that fails
+answers `schema-refused: <table>`, naming the first table out of shape, or
 `schema-refused: vocabulary` where some of the eight stand and not all. Whether a
-serving load's schema declares `routes` is admin's and the harness's to judge, not the
-member's (`weaver-admin-Spec` section 4): a `Seeding` run stands a schema laid before
-`routes`, so its agent's state can be read and carried into a new agent.
+serving load's schema declares `routes` is admin's and the coordinator loop's to judge,
+not the member's (`weaver-admin-Spec` section 4): a `Seeding` run stands a schema laid
+before `routes`, so its agent's state can be read and carried into a new agent.
+
+**Section 3.1 narrows what an unclean stop loses**, the appended rows, the rules' rows
+and every other change alike.
 
 **Each named append is proved at open, after the named queries**, on the same scratch
-connection standing the schema (`state-management-spec-15` VB-APPEND). The member
-builds its one statement from the file's bindings and nothing else:
-`INSERT INTO "<table>" ("<c1>", "<c2>", ...) VALUES (:c1, :c2, ...)`, one parameter per
-bound column, named after the column and bound by that name, with no conflict clause, so
-no `REPLACE`, no `INSERT OR REPLACE` and no upsert can stand. It prepares that statement
-under an authorizer that allows `SQLITE_INSERT` of that one table and nothing else: no
-`SQLITE_READ`, no `SQLITE_UPDATE`, no `SQLITE_DELETE`, no `DROP` and no other action. A
-statement the engine will not prepare under it refuses the open. **A table taking
-appends is keyed by the store**: its key is one `integer` column that no append binds
-(`weaver-types-Spec` section 2.1), so the statement leaves it out and the engine assigns
-the next rowid, and two appends of one turn never collide on a key. The member also
+connection standing the schema (`state-management-spec-15` VB-APPEND). The member builds
+its one statement from the file's bindings and nothing else: `INSERT INTO "<table>"
+("<key>", "<c1>", "<c2>", ...) VALUES (:key, :c1, :c2, ...)`, one parameter per bound
+column and one for the key, named after the column and bound by that name, with no
+conflict clause, so no `REPLACE`, no `INSERT OR REPLACE` and no upsert can stand. It
+prepares that statement under an authorizer that allows `SQLITE_INSERT` of that one
+table and nothing else: no `SQLITE_READ`, no `SQLITE_UPDATE`, no `SQLITE_DELETE`, no
+`DROP` and no other action. A statement the engine will not prepare under it refuses the
+open. **A table taking appends is keyed by the store**: its key is one `integer` column
+that no append binds (`weaver-types-Spec` section 2.1), so the member binds it itself:
+`NULL`, for which the engine assigns the next rowid, or the number section 4 gives where
+a row was removed, and two appends of one turn never collide on a key. The member also
 refuses an append whose table is one of the nine, or carries no required `text` `origin`
 column the append binds to `origin`, or that binds one column twice, as the backstop to
 the parse. **A named query that reads a table some append names must select its `origin`
@@ -544,20 +562,73 @@ or not. A refused append refuses the opener whole, like a refused query: the mem
 its name and fault on its standard error and answers `restored` with `append-refused:
 <name>` (section 4), so the load refuses before `load` is authored.
 
-**Each rule is proved at open, after the named appends**, the same way
+**The proof judges a query twice**, on the operator's ruling of 2026-12-28 that some
+tables are read by no query. The authorizer is the first judge, and the engine does not
+ask it of every column a statement matches. So the member prepares the statement again
+on a second scratch store, which holds the history tables, the declared tables a query
+may read and their search indexes, and no other table of the store or of the schema. The
+engine's own tables, `dbstat` and each `pragma_<name>` among them, are shut there too,
+and `json_each` and `json_tree` stand. A statement that names any other does not prepare
+there. The member lists the statement's
+program on it (`EXPLAIN`, never run) and refuses a statement that opens any table but
+those, the engine's catalog and an index's shadow tables among them. The tables the
+program opens join those the authorizer named in what the proof records, so the mark
+and the rule on `origin` below judge both.
+
+**A table's `access` is held here** (`weaver-types-Spec` section 2.1, the same ruling),
+by the one list of tables a query may read. A table marked `hidden` is left out of that
+list with its search index, so neither judge passes a query that names either, whether
+the schema lays it or a row of `queries` holds it. Each run prepares the proven text
+under the authorizer with the same list again, and the run's list for the module's own
+tables leaves a hidden table's out too. An append and a rule refuse at open where their
+table takes no row. **What the lock does not cover**: the operator and root; the
+coordinator loop, which may read a hidden table by the `tables` ask to apply the
+operator's rules, an act that is not built; and a text a person writes into a message,
+which is history.
+
+**Each prepared write is proved at open, after the named appends**, on the same scratch
+connection. The member builds its one statement from the file's `does`, `table` and
+`takes` and nothing else:
+
+```sql
+INSERT INTO "<table>" ("<c1>", ...) VALUES (:c1, ...)
+UPDATE "<table>" SET "<c1>" = :c1, ... WHERE "<k1>" = :k1 AND "<k2>" = :k2
+DELETE FROM "<table>" WHERE "<k1>" = :k1 AND "<k2>" = :k2
+```
+
+An add inserts the taken columns and the three the coordinator loop fills, and binds a
+key the store assigns as an append does; a change sets the
+taken columns outside the key and those three, and a remove binds the key. None carries
+a conflict clause, and a change and a remove name the whole key, so each reaches one row
+at most. The authorizer allows the write's one action on its one table: `SQLITE_INSERT`
+for an add; `SQLITE_UPDATE` of the columns it sets, with `SQLITE_READ` of the key's, for
+a change; `SQLITE_DELETE`, with the same reads, for a remove; and nothing else. As the
+backstop to the parse, the member refuses a write whose table is a fixed one, is not
+declared, carries a search index, takes no such write by its `access` or does not fit
+it. A refused write refuses the opener whole and answers `restored` with `write-refused:
+<name>` (section 4). A table a write names marks its readers' answers as one taking
+appends does, and a query that reads it selects its `origin`. **The member holds
+each proven write and runs it for a loop's `change_state`** (section 4).
+
+**Each rule is proved at open, after the prepared writes**, the same way
 (`state-management-spec-16` TF-RULE): the member builds
 `INSERT INTO "<table>" ("<c1>", ...) VALUES (:c1, ...)` from the rule's copies and the
 three columns it fills, `event_run`, `event_sequence` and `origin`, with no conflict
 clause, and prepares it under the authorizer that allows `SQLITE_INSERT` of that one
 table and nothing else. As the backstop to the parse, it refuses a rule whose table is
-one of the nine, is an append's table, is not keyed by one `integer` column, or lacks
+one of the nine, is an append's or a prepared write's table, is not keyed by one
+`integer` column, or lacks
 any of the three columns. **A named query that reads a rule's table must select its
 `origin` column**, by the same proof as an append's table. A refused rule refuses the
 opener whole and answers `restored` with `rule-refused: <name>` (section 4). **The
 rules' tables are bounded together**, `RULE_TABLES_BOUND`, 268435456 bytes of copied
 values' spellings across every rule's table: the member sums them from the restored
 rows at open and by each row it lands, and refuses a row that would pass the sum,
-`tables-full` (section 4), so the rules' rows cannot exhaust the member's memory. A
+`tables-full` (section 4), so the rules' rows cannot exhaust the member's memory. **The
+sum measures each value as its column holds it**, spelled as JSON, at the landing and at
+open alike, so a save point and its restore stand the same sum: a decimal string landed
+in an `integer` column counts its digits and not its quotes, which the column no longer
+holds. A `NULL`, the key and the three filled columns count nothing. A
 rule's row is held as an appended row is, by the save point, and one landed since the latest
 save point is lost on an unclean stop, and the rebuild below does not restore it in
 this act. A rule's rows are a function of the record's lines and the laid schema, so the
@@ -612,7 +683,7 @@ opener carries a different schema is a save point that disagrees, so the load re
 whole database serialized (below), so the image holds the index's shadow tables, and
 the catalog the stamp digests names the index, its shadow tables and its triggers, so
 a save point taken under another index disagrees as one taken under another table
-does. But the engine's check of an image, `quick_check`, does not hold an
+does. But the engine's check of an image, `integrity_check` (below), does not hold an
 external-content index to its table's rows: measured on the member's engine, SQLite
 3.50.2, an index made stale passes it. So the adoption does, on the scratch copy
 (below), after the election's indexes: the member issues each index's `rebuild`,
@@ -643,183 +714,397 @@ again.
 **Durability is the save point's, and the charter is the license.** The derivative's
 event and field rows are rebuildable from the record, a declared table's rows held by
 the install's save point and not rebuilt in this act (the rebuild below), and the
-session never depends on it, per the loss clause, so
-the live store pays no disk write per landing: it holds its rows in memory, and the
-crash cost is what landed since the latest save point, which the record keeps and no
-default replays. **A save point is the whole database serialized**, written as a new
-file in the member's room when the harness asks for one with the contract's `snapshot`
-ask, at every serving leave that is not forced and whose tee still stands and on the
-operator's demand, never under a diagnostic
-binding and never on the store's own initiative. **It is stamped with the trace position
-it covers**, the run and the sequence of the last distillate landed in it and the last
-turn that run's holdings carry, and with a check over its own bytes, so a save point
-written in part or damaged since reads as corrupt rather than as holdings, and its
-finished name is given only once the write is whole, so a torn write leaves no file
-under a finished name. **The layout, the name, the check and the digest are the
+session never depends on it, per the loss clause, so the live store pays no disk write
+per landing: it holds its rows in memory, and the crash cost is what landed since the
+latest save point, which the record keeps and no default replays. **A save point is the
+whole database serialized**, written as a new file in the member's room when the
+coordinator loop asks for one with the contract's `snapshot` ask, at every serving leave
+that is not forced and whose tee still stands and on the operator's demand, never under
+a diagnostic binding and never on the store's own initiative. **It is stamped with the
+trace position it covers**, the run and the sequence of the last distillate landed in it
+and the last turn that run's holdings carry, and with a check over its own bytes, so a
+save point written in part or damaged since reads as corrupt rather than as holdings,
+and its finished name is given only once the write is whole, so a torn write leaves no
+file under a finished name. **The layout, the name, the check and the digest are the
 save-point act's elections of 2026-10-05**, closing section 6's cell. A save point is
 three parts in one file: a stamp line, a check line, and the engine's image. The stamp
-line is one JSON object carrying exactly eight members, the format's version, the run,
+line is one JSON object carrying exactly nine members, the format's version, the run,
 sequence and turn, the digest of the schema text the image stands under, `schema-file`,
 the sha256 of the laid schema file the image was taken under, the sha256 of no bytes
 where the member stands under no schema, a diagnostic member's and the preload door's
-alike, since an empty schema file declares what no schema stands, which joins the stamp at
-the format's version 2 on the operator's rulings of 2026-12-11, the image's length, and
-`taken`, which carries exactly three, the writing process, that process's
-own count of save points taken, which it never repeats, and the wall clock, a string of
-decimal digits that fit an unsigned 64-bit count of nanoseconds since the epoch, which
-together tell two save points of one position apart whatever the clock does; a stamp
-line with a member absent, extra or of another type is not this format and is refused
-before any digest or name is computed from it, and so is a wall clock past what a clock
-can be, the rule every reader of this format holds alike. **The run and the schema are
-bounded**, on the operator's ruling of 2026-10-08 on #1: the run is at most 128 bytes,
-each printable ASCII, and the schema digest and `schema-file` are each exactly 64
-lowercase hex, so no reader
-holds a string of the stamp the size of the file, and a stamp outside either is refused
-as one of another type is; the workspace's save-point corpus carries a case of each. The check line names sha256 over the stamp line, its newline and the
-image, so a stamp altered, an image flipped or a file torn short all read as corrupt.
-The digest is sha256 over the whole file and the name is the digest with the suffix
-`.save-point`, so two save points with different bytes never share a name and two
+alike, since an empty schema file declares what no schema stands, which joins the stamp
+at the format's version 2 on the operator's rulings of 2026-12-11, `files`, which joins
+at version 3, the image's length, and `taken`, which carries exactly three, the writing
+process, that process's own count of save points taken, which it never repeats, and the
+wall clock, a string of decimal digits that fit an unsigned 64-bit count of nanoseconds
+since the epoch, which together tell two save points of one position apart whatever the
+clock does; a stamp line with a member absent, extra or of another type is not this
+format and is refused before any digest or name is computed from it, and so is a wall
+clock past what a clock can be, the rule every reader of this format holds alike. **The
+run and the schema are bounded**, on the operator's ruling of 2026-10-08 on #1: the run
+is at most 128 bytes, each printable ASCII, and the schema digest and `schema-file` are
+each exactly 64 lowercase hex, so no reader holds a string of the stamp the size of the
+file, and a stamp outside either is refused as one of another type is; the workspace's
+save-point corpus carries a case of each. **`files` names the agent's files that go with
+the state**: it is the SHA-256 of a list of them, whose format is
+`weaver-shell-con-Spec` section 11, as 64 lowercase hex, or `null`, and it is what the
+`snapshot` ask named. The member writes version 3 alone. **A save point of version 2 is
+still read**: it carries the other eight members exactly, names no files, and keeps the
+digest of its bytes. The check line names sha256 over the stamp line, its newline and
+the image, so a stamp altered, an image flipped or a file torn short all read as
+corrupt. The digest is sha256 over the whole file and the name is the digest with the
+suffix `.save-point`, so two save points with different bytes never share a name and two
 `snapshot` asks on unchanged holdings, differing in `taken`, give two files by
 construction; **the published name admin gives it is computable from the same bytes**,
-`<YYYYMMDDTHHMMSSZ>-<digest>.save-point`, the stamp's `taken.wall_ns` rendered in UTC
-to the second before the digest, per `weaver-admin-Spec` section 6 on the operator's
-ruling of 2026-10-06 on #1, so either name is checked against the file and never
-trusted. **A whole write earns its finished name by a link, and only once the harness
-has acknowledged it**, on the same ruling (A3.0 item 4): the bytes go to a part name
-created exclusively, dotted so publication never reads it, are synced, and the
-`snapshot` answer names the finished name the file will take; the link under the
-finished name, refusing an existing entry where a rename would replace it so no path
-writes over a file, is made only on the harness's `acknowledge` of that answer, per
-`weaver-harness-state-contract` section 2, and answered `finished`; a failed write, or
-an acknowledgement that never arrives, leaves no file under a finished name, the part
+`<YYYYMMDDTHHMMSSZ>-<digest>.save-point`, the stamp's `taken.wall_ns` rendered in UTC to
+the second before the digest, per `weaver-admin-Spec` section 6 on the operator's ruling
+of 2026-10-06 on #1, so either name is checked against the file and never trusted. **A
+whole write earns its finished name by a link, and only once the coordinator loop has
+acknowledged it**, on the same ruling (A3.0 item 4): the bytes go to a part name created
+exclusively, dotted so publication never reads it, are synced, and the `snapshot` answer
+names the finished name the file will take; the link under the finished name, refusing
+an existing entry where a rename would replace it so no path writes over a file, is made
+only on the coordinator loop's `acknowledge` of that answer, per
+`weaver-coordinator-state-contract` section 2, and answered `finished`; a failed write,
+or an acknowledgement that never arrives, leaves no file under a finished name, the part
 removed on the failure, at the member's exit, or by the next `snapshot`, so the room
 holds at most one part and an unacknowledged save point is never published. **A save
 point is at most one gibibyte**, 1073741824 bytes of rendered file, on the operator's
 ruling of 2026-10-08 that both readers enforce the bound admin's inventory holds: a
 `snapshot` whose save point would exceed it answers nothing, the reason said on the
-member's standard error, and leaves no part, so the harness's bound converts the silence
-as it does any failed write. **No save point is taken over a landing the store failed**
-(the operator's ruling of 2026-10-08 on #99): a distillate whose landing fails on a
-fault of the store itself, the engine full or past its size limit, an I/O fault or
-damage, rolls back whole, so the holdings lack what the trace holds; the failure is said
-on standard error as a `state_fault` line, never dropped, and every later `snapshot` of
-that member answers nothing, so the leave refuses `SavePointNotTaken` and the operator
-forces, the next load recording the reset. **A row a declared table refuses is not
-one**: its landing rolls back by the table's own constraint, the designed outcome of the
-laid schema above, and it notes nothing and poisons no later save point. **A declared
-table's part is the exception**: the parts before it stand, so the install stands in
-part (section 4), and the member says the refusal as a `state_fault` line and holds it
-as it holds a failed landing, every later `snapshot` of that member answering nothing. **An adopted image grows as a first run's store does**: the engine's
-in-memory file for a deserialized database is capped at one gibibyte, which a store stood
-empty never meets, so after every deserialize at an adoption the member lifts that cap to
-the largest the engine admits, and the save point's bound stays the one ceiling. **The
-schema the stamp names is the store's own**: every object of the catalog with its
-statement, in a fixed order, the declared tables and the election's generated indexes,
-`CREATE INDEX field_elected_<hex of the key path> ON field (key, value) WHERE key =
-'<the key path>'`, among them, on the operator's ruling of 2026-10-05 on #1 and the
-operator's ruling of 2026-12-11 that the tee's filter is part of the schema, so a save
-point taken under another election is a save point that disagrees. The schema compared
-at a load is the one the store stands at open from the opener's laid schema, and the
-stamp's `schema-file` must equal the sha256 of the laid schema the opener carried. **The
-one rule of adoption**, on that ruling and the operator's ruling of 2026-10-06 on #1
-that a restore is a reload of the agent's state and never a patch into a running
-session: everything the member proves about an image and everything it derives from
-it, the schema, the position and the index set, is computed on a scratch copy; the live
-connection is touched exactly once, last; and a failure anywhere leaves the holdings as
-they stood and the `restored` ask answering the refusal. So the engine,
-which adopts lazily and faults on first use, deserializes the image on a scratch
-connection, requires its own check to pass and the event table to stand, reads the
-image's own catalog and last landing and refuses a stamp that disagrees
-with either fact, **stands an empty `turn` table in an image taken before it**, on the
-planning seat's note of 2026-12-16 (an image whose catalog is this crate's earlier one,
-lacking only `turn`, judged against its stamp as taken, before the table is added),
-refuses an image whose catalog, the election's indexes included, is
-not the schema this load stands, so the index set after adoption is exactly this load's,
-and only then swaps the finished image in whole. **A value the stamp cannot represent
-refuses the image and never defaults**: a sequence below zero, which the ingest refuses
-at the landing as the canonical form never spells one, or a turn key that is not
-`t-<n>`, is holdings this member never landed, and a stamp reading zero over them would
-pass with a false lineage. **One save point has one name**: the room writes a save point
-only under its own name, the digest with the suffix, so the name an answer or the
-`save_point` event carries is the digest's by construction. **A stamp the readers would
-refuse is never written** (#99): the run id, the schema digest and `schema-file` are
-held to the parse's own bounds before any part is created, so every finished file is one
-this member's parse and admin's judgment admit. **An empty store has no position**,
-and what a save point taken of one is stamped with is the save-point act's provisional
-election, no run and sequence zero, pending the operator's ruling on the carried item
-r4170886146 in A3.0, the member learning no run until a distillate lands.
+member's standard error, and leaves no part, so the coordinator loop's bound converts
+the silence as it does any failed write. **No save point is taken over a landing the
+store failed** (the operator's ruling of 2026-10-08 on #99): a distillate whose landing
+fails on a fault of the store itself, the engine full or past its size limit, an I/O
+fault or damage, rolls back whole, so the holdings lack what the trace holds; the
+failure is said on standard error as a `state_fault` line, never dropped, and every
+later `snapshot` of that member answers nothing, so the leave refuses
+`SavePointNotTaken` and the operator forces, the next load recording the reset. **A row
+a declared table refuses is not one**: its landing rolls back by the table's own
+constraint, the designed outcome of the laid schema above, and it notes nothing and
+poisons no later save point. **A declared table's part is the exception**: the parts
+before it stand, so the install stands in part (section 4), and the member says the
+refusal as a `state_fault` line and holds it as it holds a failed landing, every later
+`snapshot` of that member answering nothing. **An adopted image grows as a first run's
+store does**: the engine's in-memory file for a deserialized database is capped at one
+gibibyte, which a store stood empty never meets, so after every deserialize at an
+adoption the member lifts that cap to the largest the engine admits, and the save
+point's bound stays the one ceiling. **The schema the stamp names is the store's own**:
+every object of the catalog with its statement, in a fixed order, the declared tables
+and the election's generated indexes, `CREATE INDEX field_elected_<hex of the key path>
+ON field (key, value) WHERE key = '<the key path>'`, among them, on the operator's
+ruling of 2026-10-05 on #1 and the operator's ruling of 2026-12-11 that the tee's filter
+is part of the schema, so a save point taken under another election is a save point that
+disagrees. The schema compared at a load is the one the store stands at open from the
+opener's laid schema, and the stamp's `schema-file` must equal the sha256 of the laid
+schema the opener carried. **The one rule of adoption**, on that ruling and the
+operator's ruling of 2026-10-06 on #1 that a restore is a reload of the agent's state
+and never a patch into a running session: everything the member proves about an image
+and everything it derives from it, the schema, the position and the index set, is
+computed on a scratch copy; the live connection is touched exactly once, last; and a
+failure anywhere leaves the holdings as they stood and the `restored` ask answering the
+refusal. So the engine, which adopts lazily and faults on first use, deserializes the
+image on a scratch connection, refuses an image in another text encoding than UTF-8,
+requires the engine's `integrity_check` to pass and the event table to stand, reads the
+image's own catalog and last landing and refuses a stamp that disagrees with either
+fact, **stands an empty `turn` table in an image taken before it**, on the planning
+seat's note of 2026-12-16 (an image whose catalog is this crate's earlier one, lacking
+only `turn`, judged against its stamp as taken, before the table is added), refuses an
+image whose catalog, the election's indexes included, is not the schema this load
+stands, so the index set after adoption is exactly this load's, and only then swaps the
+finished image in whole. **The encoding is judged because the scratch copy cannot show
+it.** The live connection holds a table, so its encoding is fixed, and it reads no image
+in UTF-16. A new scratch connection takes the encoding of the image: measured, such an
+image passed every other judgment, and the store it was swapped into answered nothing
+after. The judgment reads the image's header, bytes 56 to 59, and admits UTF-8's 1
+alone, which every image the member writes holds. A load's handed save point, one an
+operator's `restore` named among them, is the one way an image enters this store, and
+the preload door lands a record's lines and takes no image. **The check is
+`integrity_check` and not `quick_check`**, because the first looks up each row in every
+index of its table, those the engine makes for a key (`sqlite_autoindex_<table>_<n>`)
+among them, and the second counts a whole index's entries. So `quick_check` passes an
+image with one altered entry, or with an entry that names another row, and a lookup by
+that key then misses its row in silence. **An index that disagrees refuses the image and
+is not repaired**: to build every index again costs less on a store of many small rows,
+but it seats an image that the member did not write, or that was damaged, and says
+nothing, and nothing tells whether the entry or the row was altered. One disagreement
+passes the check: an entry too many in a partial index, which the engine does not count.
+The election's indexes are this store's only partial ones, and the adoption drops and
+builds them, so no such entry is seated. The check runs once, at the judgment, and the
+commit runs none (the operator's ruling of 2026-10-08 on #99). **Measured** in a release
+build, in processor time: the check takes 0.16 seconds on an image of 102 MB, the
+documentation corpus, where `quick_check` takes the same, 1.6 seconds on one of 1.07 GB
+of the same text, and 8.7 seconds on one of 1.05 GB that holds 4.7 million small events,
+where `quick_check` takes 1.4 and a build of every index 5.3. The judgment and the
+adoption of that last image take 13 seconds together, inside the 120 the coordinator
+loop waits for the `restored` answer (`weaver-coordinator-Spec` section 6.1). **A value
+the stamp cannot represent refuses the image and never defaults**: a sequence below
+zero, which the ingest refuses at the landing as the canonical form never spells one, or
+a turn key that is not `t-<n>`, is holdings this member never landed, and a stamp
+reading zero over them would pass with a false lineage. **One save point has one name**:
+the room writes a save point only under its own name, the digest with the suffix, so the
+name an answer or the `save_point` event carries is the digest's by construction. **A
+stamp the readers would refuse is never written** (#99): the run id, the schema digest
+and `schema-file` are held to the parse's own bounds before any part is created, so
+every finished file is one this member's parse and admin's judgment admit. **An empty
+store has no position**, and what a save point taken of one is stamped with is the
+save-point act's provisional election, no run and sequence zero, pending the operator's
+ruling on the carried item r4170886146 in A3.0, the member learning no run until a
+distillate lands.
+
+**Between save points each change also reaches the drive**, and a load after a crash
+lands it again (section 3.1).
 
 **A load restores a save point and replays no tail.** At the spawn the member reads the
 save point through the descriptor and checks it; once the opener lands it judges the
 image against the opener and seats it, holding the stamp, per the operator's rulings of
 2026-10-02 on #58. After an unclean stop that is the latest published save point, and
-the harness records the reset on the trace, so a rebuild honours it, and nothing the
-record holds past the stamp lands by default. **A save point whose bytes fail does not
-load**: admin judges its check and stamp at the inventory, per `weaver-admin-Spec`
-section 4, and refuses the load, and one that reaches the member anyway refuses the
-member's start, per section 2. **A save point that disagrees with the opener's schema is
-refused on the `restored` ask**: the member holds the restore's outcome from the opener
-on, and answers the enter's `restored` ask of the contract's section 2 with the restored
-lineage or with a refusal naming the schema mismatch, so the harness refuses the enter
-before it authors `load` and no `load` event claims a lineage the holdings did not come
-from. The operator names another save point through admin's `restore` verb or rebuilds
-one. **Where the descriptor is absent the member stands empty**, which is an agent's
-first load. **A rebuild from the trace is the offline save-point builder's**, per
-`weaver-state-PRD` section 3 and the operator's ruling of 2026-10-02 on #58: the builder
-lands the record through the preload door of section 4 by the same path as every other
-landing, honouring every reset the record names, and writes a save point the next load
-restores. **A rebuild reproduces the event and field rows, and no declared table's rows
-in this act**: the schema file's bytes are not on the record, whose `load` names only
-their `sha256`, `version` and `origin` (`weaver-trace-Spec` section 3), and the preload
-door does not carry them (section 4), so the builder stands no declared table. A record
-whose loads name a schema rebuilds its event and field rows, and the typed rows they
-land, and the builder says on its standard error that it rebuilt no declared table. Its
-save point stands no declared table either, so a serving load under the laid schema
-refuses it `schema-mismatch` (above): **under a laid schema the builder, which is still
-to be built, writes no save point a serving load restores until the preload seam carries
-the schema**, and until then a lost save point is not recovered from the record for such
-an agent. Bringing the schema to the preload seam, and with it the declared tables'
-rows, is a later act's, reaching WeaverAnalysis. A record whose `load` events name more
-than one schema sha256 is refused whole: a changed schema is a new agent (the operator's
-ruling of 2026-12-11), so such a record is not one agent's. **The count reads every
-serving and `Seeding` `load`**: a `load` under a diagnostic binding is not counted, a
-diagnostic run authoring none (`weaver-admin-harness-contract` section 3), and a serving
-or `Seeding` `load` that names no `schema`, one written before this act, counts as a
-value of its own. So a record mixing such a `load` with loads that name a schema is
-refused whole, and a record whose loads name none anywhere is outside this act, since an
-agent made before it is recreated (no old layout is carried forward, the operator's
-ruling of 2026-10-08). The count needs no schema bytes, only the `sha256` each `load`
-names. The count is the builder's, as the rebuild is, and lands in the builder's act.
-**The rebuild follows the lineage the record names**, so a restore and a rebuild agree
-wherever a load restored something other than everything before it, an install's
-replacement among them (`weaver-admin-Spec` section 4, the operator's ruling of
-2026-12-10 that a seed replaces all of state): the holdings at a position are those the
-`load` opening its run held, then that run's own distillates up to the position. A
-`load` whose `lineage` names a save point held what the record holds at that save
-point's position, its `run` and `sequence`, found the same way, and a `load` with no
-`lineage` held nothing (`weaver-trace-Spec` section 3). A prompt-form or state-form
-`Seeding` run's `load` carries no `lineage`, since such an install restores no save
-point, so a key a loop wrote before an install, and the install did not carry, stays out
-of the rebuilt holdings, as it is out of the install's save point. A tables-form
-`Seeding` run's `load` names the save point it restored as `lineage`, spelled as a
-serving load's (`weaver-admin-operator-contract` section 8.18), so the rebuild holds
-that save point's holdings, then the run's `state.clear` and its turnless writes, and
-keeps every event, entry and the prompt, as the install keeps them. A save point from
-before the install that a later load names at a restore brings its own holdings back, as
-the restore does. A run on no load's chain, an install refused before its save point
-among them, lands nothing. The chain needs no kind or event beyond what `load` already
-carries. **The rebuild of a declared table's rows from the record is written in this
-section when it lands**, and `weaver-harness-state-contract` section 2 cites it then: it
-reads the install's turnless writes, each `state.clear` and each `state.append`
-(`weaver-trace-Spec` section 3), which the tee carries whole whatever the election, so
-the record holds what such a rebuild needs, and runs the laid schema's rules over every
-line, whose members the record holds whole (`state-management-spec-16` TF-RAM). A
-restore and a rebuild to the same position arrive at the same holdings by construction,
-save the declared tables' rows, which the rebuild does not stand in this act, and the
-one exception section 4 names, a `state.write` under a preload election that does not
-carry both its `key` and its `value`, and section 5 names the instrument that holds them
-equal. Which party runs the builder before a serving load whose record holds events and
-no save point stands is section 6's to elect.
+the coordinator loop records the reset on the trace, so a rebuild honours it, and
+nothing the record holds past the stamp lands by default. **A save point whose bytes
+fail does not load**: admin judges its check and stamp at the inventory, per
+`weaver-admin-Spec` section 4, and refuses the load, and one that reaches the member
+anyway refuses the member's start, per section 2. **A save point that disagrees with the
+opener's schema is refused on the `restored` ask**: the member holds the restore's
+outcome from the opener on, and answers the enter's `restored` ask of the contract's
+section 2 with the restored lineage or with a refusal naming the schema mismatch, so the
+coordinator loop refuses the enter before it authors `load` and no `load` event claims a
+lineage the holdings did not come from. The operator names another save point through
+admin's `restore` verb or rebuilds one. **Where the descriptor is absent the member
+stands empty**, which is an agent's first load. **A rebuild from the trace is the
+offline save-point builder's**, per `weaver-state-PRD` section 3 and the operator's
+ruling of 2026-10-02 on #58: the builder lands the record through the preload door of
+section 4 by the same path as every other landing, honouring every reset the record
+names, and writes a save point the next load restores. **A rebuild reproduces the event
+and field rows of the kinds that change no table, and no declared table's rows in this
+act**: the schema file's bytes are not on the record, whose `load` names only their
+`sha256`, `version` and `origin` (`weaver-trace-Spec` section 3), and the preload door
+does not carry them (section 4), so the builder stands no declared table. A record whose
+loads name a schema rebuilds its event and field rows, and the typed rows they land, and
+the builder says on its standard error that it rebuilt no declared table. Its save point
+stands no declared table either. **A `state.append`, a `state.change` and a
+`state.remove` are not run again on the tables**, and since each lands with its row or
+not at all, the member drops the line whole, its event row with it (section 4, the
+preload door). So a serving load under the laid schema refuses it `schema-mismatch`
+(above): **under a laid schema the builder, which is still to be built, writes no save
+point a serving load restores until the preload seam carries the schema**, and until
+then a lost save point is not recovered from the record for such an agent. Bringing the
+schema to the preload seam, and with it the declared tables' rows, is a later act's,
+reaching WeaverAnalysis. A record whose `load` events name more than one schema sha256
+is refused whole: a changed schema is a new agent (the operator's ruling of 2026-12-11),
+so such a record is not one agent's. **The count reads every serving and `Seeding`
+`load`**: a `load` under a diagnostic binding is not counted, a diagnostic run authoring
+none (`weaver-admin-coordinator-contract` section 3), and a serving or `Seeding` `load`
+that names no `schema`, one written before this act, counts as a value of its own. So a
+record mixing such a `load` with loads that name a schema is refused whole, and a record
+whose loads name none anywhere is outside this act, since an agent made before it is
+recreated (no old layout is carried forward, the operator's ruling of 2026-10-08). The
+count needs no schema bytes, only the `sha256` each `load` names. The count is the
+builder's, as the rebuild is, and lands in the builder's act. **The rebuild follows the
+lineage the record names**, so a restore and a rebuild agree wherever a load restored
+something other than everything before it, an install's replacement among them
+(`weaver-admin-Spec` section 4, the operator's ruling of 2026-12-10 that a seed replaces
+all of state): the holdings at a position are those the `load` opening its run held,
+then that run's own distillates up to the position. A `load` whose `lineage` names a
+save point held what the record holds at that save point's position, its `run` and
+`sequence`, found the same way, and a `load` with no `lineage` held nothing
+(`weaver-trace-Spec` section 3). A prompt-form or state-form `Seeding` run's `load`
+carries no `lineage`, since such an install restores no save point, so a key a loop
+wrote before an install, and the install did not carry, stays out of the rebuilt
+holdings, as it is out of the install's save point. A tables-form `Seeding` run's `load`
+names the save point it restored as `lineage`, spelled as a serving load's
+(`weaver-admin-operator-contract` section 8.18), so the rebuild holds that save point's
+holdings, then the run's `state.clear` and its turnless writes, and keeps every event,
+entry and the prompt, as the install keeps them. A save point from before the install
+that a later load names at a restore brings its own holdings back, as the restore does.
+A run on no load's chain, an install refused before its save point among them, lands
+nothing. The chain needs no kind or event beyond what `load` already carries. **The
+rebuild of a declared table's rows from the record is written in this section when it
+lands**, and `weaver-coordinator-state-contract` section 2 cites it then: it reads the
+install's turnless writes, each `state.clear`, `state.append`, `state.change` and
+`state.remove` (`weaver-trace-Spec` section 3), which the tee carries whole whatever the
+election, so the record holds what such a rebuild needs, and runs the laid schema's
+rules over every line, whose members the record holds whole (`state-management-spec-16`
+TF-RAM). A restore and a rebuild to the same position arrive at the same holdings by
+construction, save the declared tables' rows, which the rebuild does not stand in this
+act, and the one exception section 4 names, a `state.write` under a preload election
+that does not carry both its `key` and its `value`, and section 5 names the instrument
+that holds them equal. Which party runs the builder before a serving load whose record
+holds events and no save point stands is section 6's to elect.
+
+**After a crash the load then lands the changes file over the save point** (section
+3.1). The holdings are then more than the save point that the `load` event's `lineage`
+names, and the same event says in `changes` whose changes were landed and how many. A
+rebuild from the record that follows a `load` back to its save point adds those changes,
+or it leaves out turns that the agent holds.
+
+### 3.1 The changes file
+
+**On the operator's approval of 2026-12-29, state's changes reach the drive while the
+agent runs.** The state member does what this section says where its opener asks for it,
+by the member `changes` (`weaver-coordinator-state-contract` section 3). Admin decides
+whether to land (`weaver-admin-Spec` section 4), and a serving run always keeps.
+
+**Memory first, then one queue.** A change lands in the state member's memory as
+section 4 states. Then the change itself, as it came to state, which is the line the
+tee brought, joins one queue. One writer thread in the state member empties the queue
+to one file, the changes file, and syncs it. Nothing in the agent waits for the writer.
+Queries read memory alone, and the drive is never read during a turn. Only the change
+is written, never the whole state again. The writer judges nothing: it writes what
+landed, and a change that did not land joins no queue.
+
+**One wait stands, once for each file: its making**, until the file's head and its name
+are synced. **A run's first file is made before the member answers `restored`**, for
+which the coordinator loop waits 120 seconds, so no question of two seconds stands
+behind a slow drive. A question behind the run's first change did until 2026-12-30: on
+that day a folder's sync took two seconds, `grants` went unanswered, and the load was
+refused. **The first change after a save point taken while the agent runs still waits**
+for its file, and what is asked of the state member meanwhile waits with it. Measured on
+2026-12-29 on a virtual machine's virtual disk: about 7 ms, and 32 ms the slowest of
+120. A slow drive makes it as long as its syncs take, which can be seconds.
+
+**The file stands in the state member's own room and names the save point it follows**,
+by that save point's SHA, or none where the run began with no save point. Its name is
+`changes-<n>`, `n` one more than the highest that stands. It is begun as the run's
+member stands, and a run that ends without a finished turn removes it, so a run that
+changes nothing leaves none. It is made under another name and
+then given its own, so no file ever stands with half a header. Each change in it has its
+length and a checksum. **A mark at its head says how far the drive has confirmed the
+file**, written after each sync. A change past the mark that is short or fails its
+checksum is a torn end: the drive never confirmed it, and it is dropped with all that
+follows it. One before the mark is damage, and stops the load. **A save point taken
+while the agent runs starts a new file**, which follows that one and holds the changes
+landed after it, those between its taking and its acknowledgement included. The older
+file is removed once the new save point is read back and compared.
+
+**At unload** the whole state is saved as a save point as section 3 states, and the save
+point is read back from the drive. Its SHA must equal the one in memory. A difference
+stops the unload, and it says so in plain words. The changes file is removed only after
+the two are equal. **A member that ends first writes what waits**, for at most 20
+seconds, so a worker that dies alone loses nothing. It then removes a file that holds no
+finished turn, since no load would land any of it.
+
+**At a load after a crash** the newest save point is loaded. Then the changes file is
+landed again if it follows that save point, by the same code that landed each change the
+first time. It stops at the last finished turn: changes after the last `turn.closed` are
+not landed, so the model is never handed half a turn. The half turn stays on the trace.
+**The file is then cut at that place, and the run goes on adding to it**, so a second
+crash lands no half turn either. What the operator's rules and the appends answered in
+the ended run is on its record, so none of it is held for the new one.
+
+**An agent that elects a tool of shell-con's, or whose save point names a list of files,
+has no changes landed**, at any load: admin asks for none, since its files go back to
+the save point and its state goes with them (`weaver-admin-Spec` section 4).
+
+**A turn answered within some milliseconds of the crash can be lost, and it is lost
+whole**, since no answer waits for the drive. Measured on 2026-12-29 on a virtual
+machine's virtual disk, every process of the agent killed at once: 10 ms after the answer
+and later, each turn came back; at 5 ms and less, some did not. A power cut is not tested.
+
+**Only the newest file is ever landed.** A save point that the operator names is loaded
+without it, and so is one that the file does not follow: a new file is begun, and the
+old one stands beside it until the next save point is read back and compared. The turns
+in the old one were given up when the operator named the save point, so they never come
+back. There is no other machinery for crashes. **`turn.closed` crosses the tee under
+every election**, as its envelope at least, so that the end of a turn is always there to
+stop at (`weaver-trace-Spec` section 11).
+
+**A damaged file, or a change that fails to land again, stops the load**, in plain
+words, since a load never starts on less without saying so. The operator names a save
+point to go on without the file.
+
+**What a load landed is on the record**, in `changes` on the `load` event
+(`weaver-trace-Spec` section 3). `run` and `sequence` are the last landed change's, and
+`count` is of the whole file: after two crashes in a row the file holds the changes of
+two runs. The changes were landed over the save point that the event's `lineage` names,
+and over an empty store where there is no `lineage`, and `changes` stands there too. A
+run that crashed has no save point, and its finished turns live on in the state of the
+next run: this event is what tells it.
+
+**A forced unload that took no save point counts as a crash**, on the planning seat's
+answer of 2026-12-29: the writer empties what it can within the unload's time, the file
+stands, and the next load lands it. An operator who wants to lose the last turns names a
+save point at that load.
+
+**A drive that stops or is slow** does not stop the agent. Admin's `show` says how far
+behind the drive is, as the bytes that wait and the age of the oldest, from the
+member's answer to the `behind` ask (section 4). Past 64 MB
+waiting, the writer stops for that run and says so, since a file with a hole is worth
+nothing. It stops the same way where a landing fails, since what follows stands over a
+gap. What the file holds by then is whole, and the next save point begins a new one.
+
+**A save point that is never acknowledged is given up at a bound.** What lands after its
+taking is held in memory for the next file. Past 64 MB of that, the member discards the
+save point's part and says so, and this run's file goes on, which holds every change.
+
+**An install writes no changes file.** A `Seeding` run ends in a save point of its own.
+It loads what stands before it as every load does, a crash's file included, and removes
+that file once its own save point is read back and compared. A diagnostic run neither
+reads a changes file nor writes one.
+
+**The SHA is compared on the saved whole**, never on a store built up again from the
+changes file. SQLite's own counters in the file's head differ there, while every row is
+the same.
+
+| State | The changes file |
+|---|---|
+| F0, none | no changes file stands |
+| F1, writing | it follows a save point, and the writer adds to it |
+| F2, stopped | the writer has stopped for this run, and the file stands short |
+| F3, left | the run ended without a save point of its own, and the file stands for the next load |
+
+| From | Event | To, and what happens |
+|---|---|---|
+| F0 | a run stands that keeps its changes | F1, on a new file, before `restored` is answered |
+| F1 | the drive stops or is slow | F1: the agent goes on, `show` says how far behind |
+| F1 | more than 64 MB waits | F2: the writer says so |
+| F1, F2 | unload, and the save point read back has the SHA in memory | F0: the file is removed |
+| F1, F2 | unload, and the two differ | unchanged: the unload stops and says so |
+| F1, F2 | a crash, or a forced unload that took no save point | F3 |
+| F1 | a save point while the agent runs | F1, on a new file that follows it |
+| F1 | a save point taken and not acknowledged within 64 MB of changes | F1, on the same file: the save point is given up |
+| F3 | a load of the newest save point, which the file follows | F1: landed up to the last `turn.closed`, cut there, and added to |
+| F3 | a load of a save point the file does not follow, or of an older one the operator names | F1, on a new file: none of the old one is landed, and it stands beside the new one until the next save point is read back and compared |
+| F3 | a load that cannot read the file or land a change of it | F3: the load is refused |
+
+The invariants, in every state:
+
+- Nothing in the agent waits for the writer. The answer of `restored` waits for the
+  making of the run's first file, and one change for that of each later one.
+- The drive is never read during a turn.
+- The file holds changes in the order they landed, with no hole, and never the whole
+  state.
+- The file is removed only after a save point has been read back and compared.
+- A load lands the file only over the save point that the file names, and only up to
+  the last finished turn.
+
+The instruments are the tests of `changes.rs`, `changes/keeping.rs` and
+`tests/changes.rs` in this crate, each perturbation named beside its test. The contents
+of the agent's files are a later act's.
+
+**Specified, not yet built:** the files of an agent with tools that write files are
+written behind each turn, as its state is (`weaver-shell-con-amendment` SHC-10).
+
+### 3.2 An earlier run's lines, from the coordinator
+
+On the operator's rulings of 2026-12-30 on playing on
+(`weaver-admin-operator-contract` section 8.21.1). A load that plays on holds the state
+of an earlier run as it was at a cut. The save point that the run opened on is restored
+as at every load. The run's lines after it, up to the cut, then come from the
+coordinator, announced by `landing` (`weaver-coordinator-state-contract` section 2). The
+trace holds them, as the changes file held them.
+
+- **They land by the code that landed them the first time**, and what the operator's
+  rules and the appends answered then is not held again.
+- **A line that the schema refuses is passed over and not counted**, since it landed
+  nowhere the first time either. The changes file never holds such a line, and a trace
+  does. A part of a declared table is the exception, as in section 4.
+- **Anything else that does not land refuses the load**, by `restored`, and no save
+  point is taken.
+- They are refused where no save point stands, where the load lands or keeps a changes
+  file, and where anything landed before them.
+
+The member writes none of them to the drive. Its instruments are the tests of
+`tests/changes.rs`.
 
 ## 4. The ingest and the serve
 
@@ -833,7 +1118,7 @@ distillate held in part would be an attributable envelope over missing
 pairs, a corruption custody cannot detect later. A distillate that does not
 parse is dropped whole, per the contract's malformed-row clause, and the
 defect waits for the serve direction to give its surfacing a voice. Inserts
-ride the sequence order the harness owes, and a gap in sequence is not this
+ride the sequence order the coordinator loop owes, and a gap in sequence is not this
 crate's to notice: the record is the account
 of what happened, and custody keeps what arrives.
 
@@ -895,7 +1180,8 @@ election of section 6. The `recall` ask reads the event rows of the four message
 and of `message.restored`, which records written before 2026-10-02 carry, with their
 pairs, ordered by the `id` column like every landing-order answer, and where
 `last-turns` bounds it the bound resolves as the distinct session, run, and turn triples
-of the most recent turns by id, the rows outside them left unread, a turn label
+of the most recent turns by id that hold a row of those kinds, the rows outside them
+left unread, a turn label
 recurring across runs naming two different turns. The answer serves each event as the
 distillate's own shape, envelope and pairs, each pair the value that crossed: read back
 from `field`, or rendered from section 3's typed rows through the renderer the landing
@@ -939,7 +1225,7 @@ table already holds, or whose `required` column is absent or null, rolls the who
 landing back, the table refusing by its own `STRICT` typing and checks where the member
 would bind a value its column cannot hold (section 3), so
 the run's `read` of the key does not find the write and the install refuses
-(`weaver-harness-Spec` section 6.1). **A part lands after the parts before it**: its
+(`weaver-coordinator-Spec` section 6.1). **A part lands after the parts before it**: its
 key is the table's name, a `.` and its number from `2`, in decimal with no leading zero,
 and its rows join the rows the earlier parts landed, so a key an earlier part landed is
 one the table already holds and rolls the part's landing back. A later part that states
@@ -967,10 +1253,14 @@ later act that removes or replaces a row in place does it by the plain `DELETE` 
 its rows otherwise, past the triggers, names the index's rebuild before its save point
 is taken. **A
 row of a declared table is not found by
-`read`**, which answers from `event` and `field` by the write's key: a `read` of the
-table's name or of a part's key answers that entry's value as written, its rows whole,
-and a row's own key
-names no write. A loop finds a row by the named query ask (`weaver-harness-loop-contract`
+`read`**, which answers from `event` and `field` by the write's key.
+**An installed table answers no `read` in a later load**, whatever its `access`: a
+turnless write whose key is a declared table's name or a part's, among the holdings a
+save point brought, is passed over, so a query is the one way to a table's rows. The
+member holds the newest event's `id` at the adoption and judges by it, so the run that
+lands such a write reads it back, its rows whole, which is how the install proves it. A
+loop's own `write` under such a key carries its turn and answers as any other does. A
+row's own key names no write. A loop finds a row by the named query ask (`weaver-coordinator-loop-contract`
 section 2.2, below). So an existing agent recreated under template 1 has its entries
 installed as keyed entries, keys that name no table, which `read` finds as before, and
 they are rows of `entries`, found by the template's named query, only where the
@@ -987,34 +1277,37 @@ before, and a loop's `write`, which always carries a turn, never lands in a decl
 table, a cut the operator approved on 2026-12-11. An action row's append is apart from
 it (section 3).
 
-**The `query` ask runs a named query of the laid schema**, per the contract's ninth ask
-of 2026-12-12 (`weaver-harness-state-contract` section 2). The member finds the query
-the laid schema declares under the ask's `name`, and answers
-`{"answer":{"query":{"refused":"unknown-query"}}}` where none is. It answers the refusal
-`parameters` where `params` does not hold exactly the query's declared parameters, each
-once by name, or where a value is not of its declared type: a `text` parameter a string,
-an `integer` one an integer from -2^63 to 2^63 - 1, and a `boolean` one `true` or
-`false`, bound as 1 or 0 as a `boolean` column holds it (section 3). **It runs the
-statement section 3 proved at open**, prepared on the live connection from the same text
-under the same authorizer, and **binds each parameter by name** to the `:name` the
-statement references, never splicing a value into the statement's text. It maps each
-result value by the engine's type: a null as `null`, an integer as a JSON integer, a
-text in a result column the proof marked a `json` column's (section 3) as that value,
-spliced raw as its stored compact spelling where it parses as a written value
-(`weaver-harness-loop-contract` section 2.2) whose text is its own compact spelling,
-and every other text as a JSON string, so a
-`boolean` column answers 0 or 1 and an expression over a `json` column a string. A
-real number, a blob, a text that is not valid UTF-8, or a marked column's value that is
-not a written value in its own compact spelling (a compound `SELECT`'s later arm,
-section 3)
-refuses the answer `value-type`, since no frame of the seam carries one. It holds no
-write: the proof found the statement read-only and the authorizer holds it to a `SELECT`
-of the declared tables. **Declared tables carry no session**, so the query reads them
-whole, and the session restriction of the standing asks above is not its definition. Row
-order is the statement's, the engine's own where it names no `ORDER BY`.
+**The `query` ask runs a named query, the laid schema's or a row's** (section 3), per
+the contract's ninth ask of 2026-12-12 (`weaver-coordinator-state-contract` section 2). The
+member finds the query the laid schema declares under the ask's `name`, or the proven
+row of `queries` of that name, and answers
+`{"answer":{"query":{"refused":"unknown-query"}}}` where none is. **A row's answer holds
+at most its `most_rows`**, and `more` is true where one more stood. **Where the row holds
+a `frame`, the answer closes with it**, a `frame` member after `more`, counted inside
+the answer's bound. A refusal carries none. It answers the refusal `parameters` where
+`params` does not hold exactly the query's declared parameters, each once by name, or
+where a value is not of its declared type: a `text` parameter a string, an `integer` one
+an integer from -2^63 to 2^63 - 1, and a `boolean` one `true` or `false`, bound as 1 or
+0 as a `boolean` column holds it (section 3). **It runs the statement section 3 proved
+at open**, prepared on the live connection from the same text under the same authorizer,
+and **binds each parameter by name** to the `:name` the statement references, never
+splicing a value into the statement's text. It maps each result value by the engine's
+type: a null as `null`, an integer as a JSON integer, a text in a result column the
+proof marked a `json` column's (section 3) as that value, spliced raw as its stored
+compact spelling where it parses as a written value (`weaver-coordinator-loop-contract`
+section 2.2) whose text is its own compact spelling, and every other text as a JSON
+string, so a `boolean` column answers 0 or 1 and an expression over a `json` column a
+string. A real number, a blob, a text that is not valid UTF-8, or a marked column's
+value that is not a written value in its own compact spelling (a compound `SELECT`'s
+later arm, section 3) refuses the answer `value-type`, since no frame of the seam
+carries one. It holds no write: the proof found the statement read-only and the
+authorizer holds it to a `SELECT` of the declared tables. **Declared tables carry no
+session**, so the query reads them whole, and the session restriction of the standing
+asks above is not its definition. Row order is the statement's, the engine's own where
+it names no `ORDER BY`.
 
 **The answer is bounded at `QUERY_ANSWER_BOUND`, 65280 bytes of its value's spelling**
-(`weaver-harness-loop-contract` section 2.2). The member renders
+(`weaver-coordinator-loop-contract` section 2.2). The member renders
 `{"columns":[...],"rows":[...],"more":B}` compactly, in the spelling of a written value,
 `columns` the statement's result column names in order. **The column names count inside
 the bound**: where `{"columns":[...],"rows":[],"more":false}` would pass it, the member
@@ -1054,7 +1347,7 @@ and answers `{"answer":{"query":{"refused":"interrupted"}}}`. So a recursive que
 does not end never holds the member, and the next ask is answered in its turn. **The
 bound is a time and not a step count**, because a step is not a time. What it does not
 cover, the distillates landed ahead of the ask, the steps between two of the handler's
-calls that run past it, and a late answer, is stated in `weaver-harness-loop-contract` section 2.2. The answer a given
+calls that run past it, and a late answer, is stated in `weaver-coordinator-loop-contract` section 2.2. The answer a given
 store gives may therefore differ between machines at the bound, and the record holds
 what was answered. **One function call is one step**, so the handler cannot interrupt
 a call that grows a value: for the run alone, beside the handler, the member holds
@@ -1070,8 +1363,8 @@ statement refused at its prepare. The member answers
 so a loop's parameter never retires the state seam. The handler's interruption answers
 `interrupted`, and a store that failed (the engine's codes for a full, corrupt,
 unreadable or busy store, or one out of memory) answers nothing, as any ask's
-failure does. **Every answer is one line**, ended by its line feed, since the harness
-reads the seam by lines.
+failure does. **Every answer is one line**, ended by its line feed, since the
+coordinator loop reads the seam by lines.
 
 **A query's run admits what the FTS5 module itself asks, where the laid schema
 declares a search index** (section 3). The module prepares its own statements on the
@@ -1118,43 +1411,96 @@ not the processor's**, so a member the machine starves may answer `interrupted` 
 search that is cheap. **A searched table's rows are Install state's**
 (`weaver-types-Spec` section 2.1), so a query that reads its index answers no mark.
 
-**A `state.append` distillate runs its named append in the same transaction as its event
-row**, per the contract's `append` ask (`weaver-harness-state-contract` section 2). The
-tee carries every `state.append` whole whatever the election (`weaver-trace-Spec`
-section 11). The member finds the named append the record names, binds each column's
-parameter from the record's `values` by the column's name, and runs the statement
-section 3 proved. The event row, its field rows and the appended row commit together, or
-the landing rolls back whole and nothing of it stands. **The member holds the outcome by
-the record's `run` and `sequence`**: `landed`, or `refused` with its reason,
-`landing-refused` where the table refused the row (a type, a constraint, a key it
-already holds), where the record's `table` is not the append's, or where its `values` is
-not one object holding a string or `null` for the columns the append binds, each member
+**A `state.append` distillate runs what it names in the same transaction as its event
+row**, the named append or the prepared write that adds, per the contract's `append` ask
+(`weaver-coordinator-state-contract` section 2). The tee carries every `state.append` whole
+whatever the election (`weaver-trace-Spec` section 11). The member finds the append or
+the write the record names, binds each column's parameter from the record's `values` by
+the column's name, and runs the statement section 3 proved. The event row, its field
+rows and the appended row commit together, or the landing rolls back whole and nothing
+of it stands. **The member holds the outcome by the record's `run` and `sequence`**:
+`landed`, or `refused` with its reason, `landing-refused` where the table refused the
+row (a type, a constraint, a key it already holds), where the record's `table` is not
+the append's, or where its `values` is not one object holding a value of the column's
+type, or `null` where it may be empty, for the columns the append binds, each member
 named once, and no other member, and `unknown-append` where the laid schema declares no
-append of that name. A store that fails under the landing records no outcome, so the ask
-answers `no-record`. **It drops an outcome when the `append` ask reads it.** The harness
-asks each append's outcome before it authors its next `state.append`
-(`weaver-harness-state-contract` section 2), so at most one outcome stands unread, and
-every `state.append` the member records an outcome for, landed or refused, drops the one
-that stands, since no ask can still reach it. The holding is one outcome under every
-election, since it rests on no other kind.
+append of that name and no write that adds. A store that fails under the landing records
+no outcome, so the ask answers `no-record`. **It drops an outcome when the `append` ask
+reads it.** The coordinator loop asks each append's outcome before it authors its next
+`state.append` (`weaver-coordinator-state-contract` section 2), so at most one outcome
+stands unread, and every `state.append` the member records an outcome for, landed or
+refused, drops the one that stands, since no ask can still reach it. The holding is one
+outcome under every election. A `state.change` and a `state.remove` share it.
+
+**A `state.change` and a `state.remove` distillate run their prepared write the same
+way**, in one transaction with the event row, on the operator's approval of 2026-12-28.
+The member finds the write by the record's `write`, and refuses where it does not do
+what the kind says or its table is not the record's. It reads the row the record's
+`values` name and compares it with the record's `before`, member by member. **Where the
+row is gone, or is not the one `before` holds, nothing is changed** and the outcome is
+`landing-refused`, as it is where the statement reaches other than one row or the table
+refuses it. The outcome is held and read as an append's is.
+
+**The `prepare` ask says what a change would do, before any record of it stands**:
+`{"ask":"prepare","name":N,"values":{...}}`. It changes nothing. It answers
+
+```json
+{"answer":{"prepare":{"does":D,"table":T,"fills":{"<column>":"turn"|"time"|"origin"},"before":{...}}}}
+{"answer":{"prepare":{"refused":R}}}
+```
+
+`does` is `add`, `change` or `remove`, `fills` names the columns the coordinator loop
+fills and from what, and `before` is the whole old row, absent for an add. **The old row
+is spelled as an object of every column in the table's order**: an empty one `null`, a
+`boolean` `true` or `false`, and a `json` column's text as a string. `R` is the first of
+these that holds:
+
+| `R` | When |
+| --- | --- |
+| `unknown-write` | the schema declares no append and no write of that name |
+| `values` | a column is not one the change takes, is named twice, or has a value of another type; a required column or one of the key is `null`; a change or a remove leaves a column out, or an add leaves out a required one |
+| `row-stands` | an add's key is there |
+| `no-row` | a change's or a remove's row is not there |
+| `values` | the old row's spelling is past 61440 bytes, so no record could hold it |
+
+An add whose key the store assigns meets neither of the row refusals. The ask is
+answered against the holdings the stream carried before it, immediately, parking never.
+
+**A number the store gave a row is not given again**, so a note's number names one note
+for good. For each table whose key the store assigns, the member holds the highest
+number a `state.remove` took out. It reads them at the open from the `state.remove` rows
+the save point holds, and raises one as a remove lands. A new row takes the number after
+it where no higher row stands, and otherwise the engine's next. **What this does not
+cover**: after a stop that took no save point, the remove and the number are lost
+together, with every other change since the last save.
+
+Section 3.1's changes file narrows that loss to the changes it does not land.
 
 **Every distillate runs the laid schema's rules after its event row lands**, in the
 same transaction (`state-management-spec-16` TF-RUN): each rule whose `kind` is the
 line's kind and whose conditions hold on the line's pairs and carried pairs, in the
 file's order. **A frame's `carried` pairs land as no field row**: the tee carries them
 for the rules apart from the operator's election (`weaver-trace-Spec` section 11), the
-member reads them for the rules and drops them, so `event` and `field` hold what the
-operator elected and recall serves no other member. The member binds each copied column
+member reads them for the rules and drops them, so `field` holds what the operator
+elected and recall serves no other member. **The event row lands for every line that
+crosses**, with the envelope's members, one that crossed only because a rule names its
+kind included: that line leaves its event row and no field row
+(`state-management-spec-16` section 3). The member binds each copied column
 from the pairs, the carried pairs or the envelope by the rule's path, under
 `state-management-spec-16` section 3's table of types, and the three filled columns
 from the envelope's `run` and `sequence` and the mark `filter`. It inserts each rule's
 row inside its own nested save point of the landing, so a rule whose row is refused
 rolls back alone: the event row, its field rows and every other rule's row stand, and a
 refusal is no fault. A refusal is `type-mismatch`, `missing-member`, `row-too-large`
-past 61440 bytes of copied values or for a member the frame names in `elided`,
+past 61440 bytes of copied values or for a member the tee left out for size, one the
+frame names in `elided`, or one absent from a frame longer than
+`CARRYING_ELECTED_BOUND`, 196,608 bytes with its newline, in which the tee adds and
+names nothing (`weaver-trace-Spec` section 11),
 `tables-full` past `RULE_TABLES_BOUND` (section 3), or `landing-refused` where the
-table refused the row. A store that fails under the landing is the landing's failure,
-as for any distillate, and records no outcome.
+table refused the row. **A row refused for more than one reason names the first met**:
+the first copy, in the rule's order, whose member refuses it, then the row's bound, then
+the tables' bound, then the table's own refusal. A store that fails under the landing is
+the landing's failure, as for any distillate, and records no outcome.
 
 **The member holds each matched rule's outcome until an ask acknowledges it**
 (`state-management-spec-16` TF-RECORD). It numbers a run's outcomes from 1, in landing
@@ -1164,48 +1510,65 @@ yet acknowledged (`FILTER_OUTCOME_BOUND`), a bound on what is held between asks 
 per run. Past it, it holds a gap instead, `{"from_n":N1,"through_n":N2,
 "from_sequence":S1,"through_sequence":S2,"landed":L,"refused":F}`, naming the outcomes
 it did not hold, which are contiguous, since the holding stays full until an ask
-acknowledges it. It keeps `through`, the highest sequence it has landed in the run.
+acknowledges it. **A gap an answer has named does not grow**, so no outcome is recorded
+twice: the outcomes past the bound after that answer open the next gap, which stands
+alone once an ask acknowledges the first. Where the next ask does not acknowledge the
+first, its answer was never recorded, and that ask joins the two gaps and the outcomes
+held between them into one, so one gap still names one contiguous run. It keeps
+`through`, the highest sequence it has landed in the run.
 
 **The `filtered` ask answers the rules' outcomes**:
 `{"ask":"filtered","run":R,"ordinal":K,"acknowledged":A}`. The member drops every
 outcome numbered `A` or lower, and the gap whose `through_n` is `A` or lower, then
 answers `{"answer":{"filtered":{"ordinal":K,"through":S,"outcomes":[...],"gap":{...}}}}`
 with every outcome it still holds, in number order, and the gap where one stands
-(`weaver-harness-state-contract` section 2). An outcome leaves the member only once an
-ask says the harness recorded it. It is answered against the holdings the stream
-carried before it, immediately, parking never, so it covers every line the harness
-recorded before it asked.
+(`weaver-coordinator-state-contract` section 2). An outcome leaves the member only once an
+ask says the coordinator loop recorded it. It is answered against the holdings the
+stream carried before it, immediately, parking never, so it covers every line the
+coordinator loop recorded before it asked. `through` is absent where the member has
+landed no line of the run the ask names, `outcomes` is then empty, and that ask drops
+nothing.
 
-**The `append` ask answers one append's outcome**: `{"ask":"append","run":R,
-"sequence":S}` answers `{"answer":{"append":"landed"}}`,
+**The `behind` ask answers how far behind the drive is** (section 3.1):
+`{"ask":"behind","ordinal":K}` answers
+`{"answer":{"behind":{"ordinal":K,"changes":{...}}}}`
+(`weaver-coordinator-state-contract` section 2), `changes` absent where the member keeps
+no changes file. It is answered immediately, parking never, and it waits on no drive.
+
+**The `append` ask answers one append's, change's or remove's outcome**:
+`{"ask":"append","run":R, "sequence":S}` answers `{"answer":{"append":"landed"}}`,
 `{"answer":{"append":{"refused":"landing-refused"}}}`,
 `{"answer":{"append":{"refused":"unknown-append"}}}`, or
 `{"answer":{"append":{"refused":"no-record"}}}` where no outcome is held for that run
-and sequence: no `state.append` there has been carried, or the store failed under its
-landing and recorded none (above), or the ask already read it. It is answered against
-the holdings the stream carried before it, immediately, parking never, so the record
-always precedes the ask that reads its outcome.
+and sequence: no `state.append`, `state.change` or `state.remove` there has been
+carried, or the store failed under its landing and recorded none (above), or the ask
+already read it. It is answered against the holdings the stream carried before it,
+immediately, parking never, so the record always precedes the ask that reads its
+outcome.
 
 **A `state.clear` distillate deletes the rows it names**, in one transaction with its
 event row (`weaver-trace-Spec` section 3): every row of each table its `tables` names.
 **Its `tables` must be exactly the tables of the nine the laid schema declares, in their
 order**: the nine where it declares them all, `routes` alone where it declares none of
-the eight. A schema that declares none of the nine has nothing to clear, so its empty
+the eight, and either followed by `queries` where the schema declares it. A schema that
+declares none of them has nothing to clear, so its empty
 list is refused too. A record naming any other list is refused and dropped whole, as a
-malformed distillate is, and the harness never authors one (`weaver-harness-Spec`
-section 6.1). The writes the run lands after it fill the tables again.
+malformed distillate is, and the coordinator loop never authors one
+(`weaver-coordinator-Spec` section 6.1). The writes the run lands after it fill the
+tables again.
 
 **The `tables` ask answers the nine tables' rows**, once per serving run, after
-`restored` (`weaver-harness-state-contract` section 2): `{"ask":"tables"}` answers
+`restored` (`weaver-coordinator-state-contract` section 2): `{"ask":"tables"}` answers
 `{"answer":{"tables":{"<table>":[<row>, ...], ...}}}`, one member for each of the nine
-the laid schema declares, in the nine's order, each row an object of its columns by name
+the laid schema declares, and `queries` last where it declares that, in the nine's
+order, each row an object of its columns by name
 in the table's order, **a null column left out**, its values spelled as the `query` ask
 spells them (a `boolean` as 0 or 1), save a `json` column's value, spliced raw in the
 spelling its frame gave it, where the `query` ask splices only a compact spelling and
 refuses any other `value-type` (section 4, the `query` ask), every string in its
 shortest spelling (only `"`, `\` and the control characters escaped, a control character
 by its two-character escape where JSON has one), and each table's rows in its key's
-order. A schema that declares none of the nine answers `{"answer":{"tables":{}}}`.
+order. A schema that declares none of them answers `{"answer":{"tables":{}}}`.
 **The answer is bounded at `TABLES_ANSWER_BOUND`, 262144 bytes of its value's
 spelling**, the bound of the one frame the nine are laid in
 (`weaver-admin-operator-contract` sections 8.16 and 8.18, and for an install in a
@@ -1224,61 +1587,66 @@ bytes as an entry of the frame, and a split table's parts are one array here. So
 answer's spelling is shorter than the frame that laid it, which is at most 262144 bytes.
 It holds no write and reads the declared tables whole, since they carry no session.
 
-A
-malformed ask is dropped whole the way a malformed distillate is, and the resulting
-silence is the harness's bound to convert into a missing answer. **The `restored` ask
-answers the load's outcome**, per the contract's `restored` ask of 2026-10-02: the
-member judges the descriptor's save point against the opener's schema when the opener
-lands, holds the outcome, and answers `{"answer":{"restored":{"lineage":{...}}}}` with
-the stamp it restored, its `lineage` carrying `digest`, `run`, `sequence` and `turn`,
-`{"answer":{"restored":{}}}` where it stood empty, or
-`{"answer":{"restored":{"refused":"<reason>"}}}`, the reason among them
+A malformed ask is dropped whole the way a malformed distillate is, and the resulting
+silence is the coordinator loop's bound to convert into a missing answer. **The
+`restored` ask answers the load's outcome**, per the contract's `restored` ask of
+2026-10-02: the member judges the descriptor's save point against the opener's schema
+when the opener lands, holds the outcome, and answers
+`{"answer":{"restored":{"lineage":{...}}}}` with the stamp it restored, its `lineage`
+carrying `digest`, `run`, `sequence` and `turn`, `{"answer":{"restored":{}}}` where it
+stood empty, or `{"answer":{"restored":{"refused":"<reason>"}}}`, the reason among them
 `schema-mismatch` where the save point's schema is not the opener's, `query-refused:
 <name>` where a named query of the laid schema does not prove (section 3),
-`append-refused: <name>` where a named append does not (section 3), `rule-refused:
-<name>` where a rule does not (section 3), and `stamp
-disagrees with the image` where the image's own last landing is not the stamp's,
-immediately and
-parking never. **The `snapshot` ask writes a save point and answers its stamp, and the
-finished name follows the acknowledgement**, per the contract's sixth ask of 2026-10-02
-as amended by the operator's ruling of 2026-10-06 on #1: the ask carries `ask`, the
-harness's ordinal for the exchange (Codex on #94, round 10), and the member serializes
-the whole database with its schema and its stamp, writes it as a part in its room, never
-over one that stands, and answers
+`append-refused: <name>` where a named append does not (section 3), `write-refused:
+<name>` where a prepared write does not (section 3), `rule-refused: <name>` where a rule
+does not (section 3), and `stamp disagrees with the image` where the image's own last
+landing is not the stamp's, immediately and parking never. **Where the laid schema
+declares `queries`, the first two of these carry a second member, `queries`** (section
+3): the list of its rows in name order, each `{"name":...,"sha256":...}` with the sha256
+of the text's bytes in lowercase hexadecimal, then `frame_sha256` over the `frame`'s
+bytes where the row holds one, or `{"refused":"<name>"}` for the first that does not
+prove. It is answered as the rows stand at the ask, so a run that wrote them asks again
+and reads their proof. The answer of a schema without the table is as it was. **The
+`snapshot` ask writes a save point and answers its stamp, and the finished name follows
+the acknowledgement**, per the contract's sixth ask of 2026-10-02 as amended by the
+operator's ruling of 2026-10-06 on #1: the ask carries `ask`, the coordinator loop's
+ordinal for the exchange (Codex on #94, round 10), and the member serializes the whole
+database with its schema and its stamp, writes it as a part in its room, never over one
+that stands, and answers
 `{"answer":{"snapshot":{"ask":N,"save-point":...,"run":...,"sequence":...,"turn":...,"digest":...}}}`
 echoing the ordinal and naming the finished name the file will take, the position it
 covers with the last turn that run's holdings carry, and the digest of its bytes, or
-drops the ask unanswered where the write failed, the silence converting at the harness
-into a missing answer like every other; on the harness's
+drops the ask unanswered where the write failed, the silence converting at the
+coordinator loop into a missing answer like every other; on the coordinator loop's
 `{"acknowledge":{"snapshot":{"ask":N,"digest":...}}}` naming that ordinal and that
 digest both it links the finished name and answers
 `{"answer":{"finished":{"ask":N,"save-point":...}}}`, and an acknowledgement naming no
 part it holds, or one whose ordinal or digest is not the part's, or a link that fails,
 is answered by nothing, the part removed. An ask without its ordinal is not this ask and
 answers nothing. **The leave's save point is taken before the `unload` event**, per
-`weaver-harness-Spec` section 6 as of A3.2, so the holdings a load restores never carry
-the prior run's `unload` event, lifecycle provenance the record keeps, and a rebuild
-through the preload door to the save point's stamp stops before it too, which is what
-keeps the restore-equals-rebuild instrument, `a_reloaded_store_equals_a_full_replay`,
-equal by construction, for every event the door's rule carries as the tee does. **A
-`state.write` is the one exception until `weaver-analysis-state-contract` draws its
-floor**: the tee carries it whole under every election and the door only the paths the
-election names (`weaver-harness-loop-contract` section 2.2), so a rebuild under an
-election that does not carry both its `key` and its `value`, one naming no paths of the
-kind among them, holds the write without what a read finds it by. It runs in stream
-order like every ask, so the save point covers exactly the distillates the stream
-carried before it, and a write that failed part way is what the load's check exists to
-catch.
+`weaver-coordinator-Spec` section 6 as of A3.2, so the holdings a load restores never
+carry the prior run's `unload` event, lifecycle provenance the record keeps, and a
+rebuild through the preload door to the save point's stamp stops before it too, which is
+what keeps the restore-equals-rebuild instrument,
+`a_reloaded_store_equals_a_full_replay`, equal by construction, for every event the
+door's rule carries as the tee does. **A `state.write` is the one exception until
+`weaver-analysis-state-contract` draws its floor**: the tee carries it whole under every
+election and the door only the paths the election names
+(`weaver-coordinator-loop-contract` section 2.2), so a rebuild under an election that
+does not carry both its `key` and its `value`, one naming no paths of the kind among
+them, holds the write without what a read finds it by. It runs in stream order like
+every ask, so the save point covers exactly the distillates the stream carried before
+it, and a write that failed part way is what the load's check exists to catch.
 
-**Five protocol bounds are this crate's elections, each named with what its
+**Six protocol bounds are this crate's elections, each named with what its
 breach means, per the audit of 2026-08-26 and, for the last two, the query act of
 2026-12-12.** The answer ceiling is one
 mebibyte: an answer past it is not sent at all, silence the asking side's
-bound converts into the missing answer per `weaver-harness-state-contract`
-section 3, because custody never invents an answer shape for a fault - and
-the ceiling is reachable on an ordinary session through `replay`, which
-serves every held event, so a loop reading a missing answer there is told
-the truth about the seam and nothing about the holdings. The inbound frame
+bound converts into the missing answer per `weaver-coordinator-state-contract`
+section 3, because custody never invents an answer shape for a fault. **The `replay`
+answer's ceiling is its own, sixteen mebibytes** (2026-12-28), since it serves every held
+event and an ordinary session reaches one mebibyte: past it the member answers the size
+and the ceiling, by the same section, and says so on its standard error. The inbound frame
 cap is eight mebibytes: one frame larger is not the seam's traffic and the
 door that carried it ends as closure, the peer holding a credential and not
 a license to exhaust this process. The answer write deadline is two
@@ -1288,45 +1656,47 @@ seam retires with the holdings standing. `QUERY_ANSWER_BOUND` is 65280 bytes of 
 query answer's value: a row past it is left to `more`, and column names past it refuse
 `bound`, so a query answer never nears the ceiling, and the number lets the return cross
 the loop seam as one message while every row Install state can land fits one answer
-(`weaver-harness-loop-contract` section 2.2). `QUERY_TIME_BOUND` is 500 milliseconds of
+(`weaver-coordinator-loop-contract` section 2.2). `QUERY_TIME_BOUND` is 500 milliseconds of
 a query's time in the member: a run past it is interrupted and answers `interrupted`, so
-the member answers inside the harness's two seconds and a query never holds the serve
-loop, save where the distillates landed ahead of the ask take the time, since the clock
-starts at the member's read of the ask, or where the 1000 steps between two of the
-handler's calls run past the two seconds: the harness then retires the seam as for any
-late answer (`weaver-harness-loop-contract` section 2.2). The values are the acts' and
-a measurement may move them, the meanings being the elections.
+the member answers inside the coordinator loop's two seconds and a query never holds the
+serve loop, save where the distillates landed ahead of the ask take the time, since the
+clock starts at the member's read of the ask, or where the 1000 steps between two of the
+handler's calls run past the two seconds: the coordinator loop then retires the seam as
+for any late answer (`weaver-coordinator-loop-contract` section 2.2). The values are the
+acts' and a measurement may move them, the meanings being the elections.
 
 **The preload door lands its distillates through the same path the first door does, and
 that is the mechanism of the contract's indistinguishability claim.** A distillate
 arriving on the preload channel parses, transacts, and lands exactly as one arriving
 from the tee, one code path and one store, so nothing marks how a holding arrived and
 the serve restriction binds to the preload opener's session the way it binds to the
-harness opener's. **The one act the preload path adds is the opener's retirement**:
-receiving the preload election deletes the declared session's event, field and typed
-rows in the same transaction that records the opener, before any distillate lands, per
-the contract's section 2. The same transaction drops every elected index standing and
-builds the preload election's, as an adoption does (section 3). An election is the
-store's, not a session's, since its indexes are partial over the whole `field` table,
-so after a preload the indexes standing are that election's alone, and a save point
-taken under it loads under it. The path is thereby idempotent at the preload grain -
-re-running it replaces the session's holdings rather than appending to them - and a dead
-driver's prefix needs no cleanup act, the next opener being the cleanup. The first
+coordinator loop opener's. **The one act the preload path adds is the opener's
+retirement**: receiving the preload election deletes the declared session's event, field
+and typed rows in the same transaction that records the opener, before any distillate
+lands, per the contract's section 2. The same transaction drops every elected index
+standing and builds the preload election's, as an adoption does (section 3). An election
+is the store's, not a session's, since its indexes are partial over the whole `field`
+table, so after a preload the indexes standing are that election's alone, and a save
+point taken under it loads under it. The path is thereby idempotent at the preload grain
+- re-running it replaces the session's holdings rather than appending to them - and a
+dead driver's prefix needs no cleanup act, the next opener being the cleanup. The first
 door's path performs no retirement and gains no branch: the delete hangs on the preload
 opener alone. **The preload opener carries no schema in this act**: the door stands
 under a diagnostic binding alone, whose enter names no schema (`weaver-admin-Spec`
 section 4), so the member the door stands holds no declared table and proves no named
 query, and the election its landings follow is the one the preload opener declares, as
-above. Bringing the schema to this opener is a
-later act's, reaching WeaverAnalysis (section 3, the rebuild). **A tail, where one is
-ever elected over a save point, is the one preload that must not retire**, landing on
-top of the save point section 3 loaded, so its opener names the position it follows
-and retires nothing, where the builder's rebuild opener retires everything the member
-held and honours every reset the record names. `weaver-analysis-state-contract` carries
-neither the tail opener nor the reset event yet, and the charter's section 5 names both
-owed. What is new is the door's standing and its judgment, and both are conditioned
-facts: the member binds the preload name only where the party that stands it names one,
-and that party names it under a diagnostic binding alone, the record restore of issue
+above. **It lands no `state.append`, `state.change` or `state.remove`**: with no schema
+the member knows no write of the name, so each is refused as it lands and dropped whole,
+its event row included, and the member says nothing of it. Bringing the schema to this
+opener is a later act's, reaching WeaverAnalysis (section 3, the rebuild). **No opener
+on this door lands on top of a restored save point**: every one retires the declared
+session first, and what a reset left standing is the builder's to project
+(`weaver-analysis-state-contract`). The lines that a play-on lands over its save point
+come to a serving member through its worker, before the gate opens
+(`weaver-admin-operator-contract` section 8.21.1), and never by this door. What is new
+is the door's standing and its judgment, and both are conditioned facts: the member
+binds the preload name only where the party that stands it names one, and that party
+names it under a diagnostic binding alone, the record restore of issue
 #432 retiring on the operator's rulings of 2026-10-02 on #58, holding the resolved kind
 from the inventory per `weaver-admin-Spec` section 4. **That party is `weaver-admin` and
 the name rides the vector**, per that Spec's section 6 as amended 2026-08-25, no
@@ -1398,7 +1768,7 @@ section 3. The accept below admits `uid() == 0` and no other, so no group
 reaches this door and a mode granting one would describe access it does not
 offer. The credential check is the lock that decides and this is the lock that
 keeps a stranger from arriving at it, which is the two-locks reasoning
-`weaver-harness-PRD` section 5 applies to the trace descriptor.
+`weaver-coordinator-PRD` section 5 applies to the trace descriptor.
 
 **Elected in the creating call and not on the path afterwards**, for the
 reason the gate states: a mode set after the bind leaves the name live at the
@@ -1462,9 +1832,9 @@ reads is a data-shaped empty joint.
 
 ## 5. What is enforced, and by which instrument
 
-**This crate's tests stand in in-file `#[cfg(test)]` suites beside the units they
-watch, and one integration target, `tests/run_lock.rs`, starts the member binary as
-admin does**, so Document Format
+**This crate's tests stand in `#[cfg(test)]` suites under `src/` beside the units
+they watch, and in the integration targets under `tests/`, `run_lock.rs` among them,
+which starts the member binary as admin does**, so Document Format
 section 5's review rule reaches this crate at the item where an instrument sits
 rather than at a directory, which is the scope that rule states. **No claim here
 is cited at a test.** Every `conforms:` line in the crate sits at a `//!` file
@@ -1500,11 +1870,40 @@ the `preload_door` suite beside the room's own unit tests.
   `measurement` and `series`, and a query that reads `part` is marked `external`,
   watched by leaving a table out of the admitted four, admitting every store table, and
   dropping the mark's `part` branch.
+- The laid rules land as sections 3 and 4 state (`state-management-spec-16` section 10),
+  each clause watched at the landing: a rule runs on its own kind and only where every
+  condition holds, a value is taken by its column's type at the edges of a signed 64-bit
+  integer, a refused row leaves the event row and every other rule's row standing, a
+  carried pair lands as no field row, a line that crossed for a rule alone lands its
+  event row, each row carries its event's run and sequence and the mark `filter`, a row
+  past 61440 bytes or past `RULE_TABLES_BOUND` is refused, and a restore stands the rows
+  and their sum. A rule whose statement would write another table, a trigger's among
+  them, refuses the opener. The perturbations drop each judgment in turn.
+- The rules' outcomes stay held until an ask acknowledges them, per section 4: 1024 are
+  held and the 1025th opens the gap, an ask drops only what it acknowledges, `through`
+  stays where a landing failed, and an ask is answered against the lines before it on
+  the stream and none after it. The perturbations hold the 1025th, drop an outcome as it
+  is answered, move `through` on a failed landing, and answer the ask ahead of a line
+  carried before it.
 - The `read` ask answers the newest write under its key, watched by ordering the rows
   by ascending `id`, which answers the oldest of two writes, and by dropping the key
   predicate, which answers another key's value. Its `written` names the chosen row,
   watched by answering the first row's `sequence` or `id` beside the newest row's
-  value.
+  value. An installed table's name and a part's answer no write after an adoption, and
+  answer in the run that landed them, watched by answering the restored writes; a key in
+  other letters, one that begins alike and one of no part's number answer as before.
+- **A table's `access` and the prepared writes** are watched each by itself
+  (`crates/weaver-state/src/engine/sqlite/laid/tests/access.rs`): the ways a statement names a table, those the engine raises no read for among them,
+  over a hidden one and over a read one; the hidden table's search index
+  and its shadow tables; a run held to the lock after its proof; each write's statement,
+  its proof under each of the others' leave, and the one row it reaches.
+- **A loop's change of a row** is watched by itself
+  (`crates/weaver-state/src/engine/sqlite/laid/tests/writes.rs`): what `prepare`
+  answers, each of its reasons and that it changes nothing; the old row past its bound;
+  a change and a remove run only over the row `before` holds, one changed or gone since
+  then left as it is with no event row; an add under a key that stands; a removed row's
+  number not given again, in the run and after a save point is loaded; and the origin a
+  changed row lowers a query's mark to.
 - The `query` ask refuses by name, by parameters and by value type, per section 4,
   each watched under template 1 (`weaver-types-Spec` section 2.1), a row keyed `7`
   among its installed rows, with three more laid queries beside its `entry`. A name the
@@ -1554,7 +1953,7 @@ the `preload_door` suite beside the room's own unit tests.
   with `t` `{` and one `SELECT abs(:n)` with `n` -2^63 each answer `engine`, and the
   next query, and through the member the next `read`, is answered. The perturbation
   answers the engine's error as the store's fault, and the answer is silence. The
-  member's full frame is a 65,322-octet line, and the harness reads it.
+  member's full frame is a 65,322-octet line, and the coordinator loop reads it.
 - The length limit holds one call, per section 4: a laid query
   `SELECT length(replace(hex(zeroblob(:n)), '00', 'ab'))` with `n` 200,000,000 answers
   `engine` inside the time bound, and the connection's own limit stands after. The
@@ -1607,6 +2006,18 @@ the `preload_door` suite beside the room's own unit tests.
   the same rows afresh does, the three catalogs equal. An image whose index was
   emptied behind its rows passes the engine's check and adopts, and the search finds
   the rows. The perturbation leaves the rebuild out of the adoption, and it finds none.
+- An image in another encoding refuses at the judgment, per section 3: a UTF-16 image,
+  its catalog and its rows the store's own, and an image whose header names no encoding,
+  each refuse, and the live store then answers its replay, a named query and its
+  identity as before and lands the next event. The perturbation leaves the judgment out,
+  and the UTF-16 image is swapped in, and every ask fails.
+- An index that disagrees with its table refuses the image, per section 3: an altered
+  entry, one that names another row, a missing one and one too many, in an index of the
+  store's, in the election's, and in those the engine makes for a key of one column and
+  for a key of two, the live store standing after as in the entry above. One entry too
+  many in the election's index passes the check, and the adopted index holds the rows'
+  entries alone. The perturbations judge by `quick_check`, and the altered entry adopts,
+  and leave the election's indexes as the image holds them, and the entry stands.
 - An image whose index carries a setting refuses at the adoption, per section 3: a
   store's own image holds `version` alone in `<name>_config`, and one given a stored
   `rank`, which turns the order its searches answer in, passes the engine's check and

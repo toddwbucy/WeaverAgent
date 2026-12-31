@@ -1,5 +1,5 @@
 //! **The docs lookup loop's schema example**
-//! (`docs/crates/weaver-harness/Loops/docs-lookup-schema.toml`, its section 4):
+//! (`docs/crates/weaver-coordinator/Loops/docs-lookup-schema.toml`, its section 4):
 //! the file parses, its two named queries prove, and each answers what the
 //! loop reads. The rows of `docs` land as Install state's do, and the tool
 //! results as the tee's distillates do.
@@ -13,7 +13,7 @@ use super::*;
 use crate::store::{QUERY_TIME_BOUND, QueryAnswer};
 
 const EXAMPLE: &str =
-    include_str!("../../../../../../../docs/crates/weaver-harness/Loops/docs-lookup-schema.toml");
+    include_str!("../../../../../../../docs/crates/weaver-coordinator/Loops/docs-lookup-schema.toml");
 
 fn example() -> Sqlite {
     let schema = weaver_types::parse_schema(EXAMPLE.as_bytes()).expect("the example parses");

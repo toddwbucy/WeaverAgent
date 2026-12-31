@@ -1,8 +1,10 @@
 use super::*;
 
+mod carried;
+
 const LINE: &str = concat!(
     r#"{"session":"alpha-1","run":"r-1","turn":"t-1","kind":"turn.closed","#,
-    r#""sequence":"7","subsystem":"harness","wall_ms":1,"monotonic_ns":"2","#,
+    r#""sequence":"7","subsystem":"coordinator","wall_ms":1,"monotonic_ns":"2","#,
     r#""payload":{"close":"clean","request":{"sampling":{"temperature":0.70}}}}"#
 );
 
@@ -14,7 +16,7 @@ const LINE: &str = concat!(
 fn a_save_point_never_crosses_the_tee() {
     const SAVE_POINT: &str = concat!(
         r#"{"session":"alpha-1","run":"r-1","kind":"save_point","sequence":"9","#,
-        r#""subsystem":"harness","wall_ms":1,"monotonic_ns":"2","#,
+        r#""subsystem":"coordinator","wall_ms":1,"monotonic_ns":"2","#,
         r#""payload":{"save_point":"ab","run":"r-1","sequence":8,"turn":1,"name":"ab.save-point"}}"#
     );
     assert!(distill(SAVE_POINT, &Election::default()).is_none());
@@ -24,6 +26,7 @@ fn a_save_point_never_crosses_the_tee() {
             kind: "save_point".into(),
             paths: vec!["save_point".into()],
         }],
+        carried: Vec::new(),
     };
     assert!(distill(SAVE_POINT, &naming).is_none());
     assert!(distill(LINE, &naming).is_some(), "other kinds still cross");
@@ -48,8 +51,33 @@ fn an_admin_act_never_crosses_the_tee() {
             kind: "admin.act".into(),
             paths: vec!["uid".into()],
         }],
+        carried: Vec::new(),
     };
     assert!(distill(ADMIN_ACT, &naming).is_none());
+    assert!(distill(LINE, &naming).is_some(), "other kinds still cross");
+}
+
+/// **A `tool.files` line never crosses the tee**, under the default election,
+/// under `all_kinds`, and under an election naming the kind
+/// (`weaver-gate-shell-con-contract` section 3). Perturbation: drop the kind check
+/// from `distill` and the `all_kinds` case distills.
+#[test]
+fn a_calls_file_list_never_crosses_the_tee() {
+    const FILES: &str = concat!(
+        r#"{"session":"alpha-1","run":"r-1","turn":"t-1","kind":"tool.files","sequence":"4","#,
+        r#""subsystem":"gate","wall_ms":1,"monotonic_ns":"2","#,
+        r#""payload":{"id":"0000000000000001","count":0,"exchange":{}}}"#
+    );
+    assert!(distill(FILES, &Election::default()).is_none());
+    let naming = Election {
+        all_kinds: true,
+        keys: vec![ElectedKind {
+            kind: "tool.files".into(),
+            paths: vec!["count".into()],
+        }],
+        carried: Vec::new(),
+    };
+    assert!(distill(FILES, &naming).is_none());
     assert!(distill(LINE, &naming).is_some(), "other kinds still cross");
 }
 
@@ -86,6 +114,7 @@ fn elected_paths_cross_verbatim_and_misses_cost_nothing() {
                 "absent.path".into(),
             ],
         }],
+        carried: Vec::new(),
     };
     let frame = distill(LINE, &election).expect("distills");
     assert!(frame.contains(r#""close":"clean""#), "{frame}");
@@ -106,6 +135,7 @@ fn an_unelected_kind_is_not_distilled() {
             kind: "turn.started".into(),
             paths: Vec::new(),
         }],
+        carried: Vec::new(),
     };
     assert!(distill(LINE, &election).is_none());
 }
@@ -138,7 +168,7 @@ fn the_seated_prefix_distills_whole_under_every_election() {
     // turnless condition and the turned line distills too.
     const PREFIX: &str = concat!(
         r#"{"session":"alpha-1","run":"r-1","kind":"message.system","#,
-        r#""sequence":"3","subsystem":"harness","wall_ms":1,"monotonic_ns":"2","#,
+        r#""sequence":"3","subsystem":"coordinator","wall_ms":1,"monotonic_ns":"2","#,
         r#""payload":{"role":"system","content":[{"type":"text","text":"You are Karl."}]}}"#
     );
     let narrowed = Election {
@@ -147,6 +177,7 @@ fn the_seated_prefix_distills_whole_under_every_election() {
             kind: "turn.closed".into(),
             paths: vec![],
         }],
+        carried: Vec::new(),
     };
     let frame = distill(PREFIX, &narrowed).expect("the prefix crosses");
     assert_eq!(
@@ -177,7 +208,7 @@ fn the_seated_prefix_distills_whole_under_every_election() {
 fn a_restored_message_distills_whole_under_every_election() {
     const RESTORED: &str = concat!(
         r#"{"session":"alpha-2","run":"r-1","kind":"message.restored","#,
-        r#""sequence":"4","subsystem":"harness","wall_ms":1,"monotonic_ns":"3","#,
+        r#""sequence":"4","subsystem":"coordinator","wall_ms":1,"monotonic_ns":"3","#,
         r#""payload":{"role":"user","content":[{"type":"text","text":"inherited"}]}}"#
     );
     let narrowed = Election {
@@ -186,6 +217,7 @@ fn a_restored_message_distills_whole_under_every_election() {
             kind: "turn.closed".into(),
             paths: vec![],
         }],
+        carried: Vec::new(),
     };
     let frame = distill(RESTORED, &narrowed).expect("the restored message crosses");
     assert_eq!(
@@ -211,7 +243,7 @@ fn a_turnless_event_stays_turnless() {
 /// of sorted order and a large negative integer, so a re-rendering shows.
 const WRITE: &str = concat!(
     r#"{"session":"alpha-1","run":"r-1","turn":"t-2","kind":"state.write","#,
-    r#""sequence":"11","subsystem":"harness","wall_ms":1,"monotonic_ns":"2","#,
+    r#""sequence":"11","subsystem":"coordinator","wall_ms":1,"monotonic_ns":"2","#,
     r#""payload":{"key":"plan","value":{"z":1,"a":-9223372036854775808,"s":"\u0001"}}}"#
 );
 
@@ -238,6 +270,7 @@ fn a_state_write_distills_whole_under_every_election() {
     let naming_nothing = Election {
         all_kinds: false,
         keys: Vec::new(),
+        carried: Vec::new(),
     };
     let naming_it_bare = Election {
         all_kinds: false,
@@ -245,6 +278,7 @@ fn a_state_write_distills_whole_under_every_election() {
             kind: "state.write".into(),
             paths: Vec::new(),
         }],
+        carried: Vec::new(),
     };
     let naming_others = Election {
         all_kinds: false,
@@ -252,6 +286,7 @@ fn a_state_write_distills_whole_under_every_election() {
             kind: "turn.closed".into(),
             paths: vec!["close".into()],
         }],
+        carried: Vec::new(),
     };
     for (election, what) in [
         (&naming_nothing, "an election naming no kind"),
@@ -424,6 +459,7 @@ fn naming_nothing() -> Election {
     Election {
         all_kinds: false,
         keys: Vec::new(),
+        carried: Vec::new(),
     }
 }
 
@@ -433,7 +469,7 @@ fn line_of(kind: &str, turn: Option<&str>, payload: &str) -> String {
     format!(
         concat!(
             r#"{{"session":"s","run":"r",{}"kind":"{}","sequence":"4","#,
-            r#""subsystem":"harness","wall_ms":1,"monotonic_ns":"2","payload":{}}}"#
+            r#""subsystem":"coordinator","wall_ms":1,"monotonic_ns":"2","payload":{}}}"#
         ),
         turn, kind, payload
     )
@@ -448,17 +484,19 @@ fn frame_of(kind: &str, turn: Option<&str>, pairs: &str) -> String {
     )
 }
 
-/// **A `state.clear`, a `state.append` and a `conversation.set` line distill
-/// whole under every election**, per `weaver-trace-Spec` section 11: one pair
+/// **Every change of state's line distills whole under every election**: a
+/// `state.clear`, a `state.append`, a `state.change`, a `state.remove` and a
+/// `conversation.set`, per `weaver-trace-Spec` section 11: one pair
 /// per top-level member, each its canonical JSON as it stands.
 ///
-/// Perturbation: drop any of the three from the whole-distill arm and its line
+/// Perturbation: drop any of the five from the whole-distill arm and its line
 /// under the election naming nothing is not distilled.
 #[test]
-fn the_three_changes_of_state_distill_whole_under_every_election() {
+fn the_changes_of_state_distill_whole_under_every_election() {
     let all = Election {
         all_kinds: true,
         keys: Vec::new(),
+        carried: Vec::new(),
     };
     for (kind, turn, payload, pairs) in [
         (
@@ -472,6 +510,18 @@ fn the_three_changes_of_state_distill_whole_under_every_election() {
             Some("t-1"),
             r#"{"table":"ledger","append":"note","values":{"b":1,"a":2},"origin":"external"}"#,
             r#"{"append":"note","origin":"external","table":"ledger","values":{"b":1,"a":2}}"#,
+        ),
+        (
+            "state.change",
+            Some("t-1"),
+            r#"{"table":"notes","write":"change_note","values":{"id":7,"note":"b"},"before":{"id":7,"note":"a"},"origin":"loop"}"#,
+            r#"{"before":{"id":7,"note":"a"},"origin":"loop","table":"notes","values":{"id":7,"note":"b"},"write":"change_note"}"#,
+        ),
+        (
+            "state.remove",
+            Some("t-1"),
+            r#"{"table":"notes","write":"remove_note","values":{"id":7},"before":{"id":7,"note":"a"},"origin":"loop"}"#,
+            r#"{"before":{"id":7,"note":"a"},"origin":"loop","table":"notes","values":{"id":7},"write":"remove_note"}"#,
         ),
         (
             "conversation.set",
@@ -521,6 +571,7 @@ fn a_turn_started_carries_its_keys_under_every_election() {
             kind: "turn.started".into(),
             paths: vec!["request".into()],
         }],
+        carried: Vec::new(),
     };
     assert_eq!(
         distill(&keyed, &naming_request),
@@ -553,6 +604,7 @@ fn a_turn_path_and_a_match_cross_as_envelopes_only() {
     let all = Election {
         all_kinds: true,
         keys: Vec::new(),
+        carried: Vec::new(),
     };
     for (kind, turn, payload) in [
         (
@@ -578,6 +630,7 @@ fn a_turn_path_and_a_match_cross_as_envelopes_only() {
                 kind: kind.into(),
                 paths: vec!["state".into(), "text".into(), "by".into()],
             }],
+            carried: Vec::new(),
         };
         for election in [&all, &naming_paths] {
             assert_eq!(
