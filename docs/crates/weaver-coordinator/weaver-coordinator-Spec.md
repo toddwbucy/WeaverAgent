@@ -1770,6 +1770,13 @@ discipline of `weaver-admin-coordinator-contract` section 3. A stop at rest answ
 deferred with the decode seam, per section 8, and the trace semantics are settled either
 way, which is what `basic-inference-loop` section 7 already records.
 
+**An idle run's answer to `Observe` holds how far behind the drive is**
+(`weaver-state-Spec` section 3.1). This crate sends the `behind` ask of
+`weaver-coordinator-state-contract` section 2 as it answers and awaits it inside two
+seconds, so a frame that comes meanwhile waits that long at most. While a turn runs it
+asks nothing, and the answer has no `changes`. A miss leaves `changes` out and retires
+nothing: a late answer is dropped by its number, and at every other ask by its kind.
+
 **Observe answers from any position and authors nothing**, per
 `weaver-admin-coordinator-contract` section 3 as of 2026-09-04. During pending Diagnostic
 setup or while a refused partial Diagnostic run is retained for rollback, it answers
@@ -3358,7 +3365,8 @@ member whose every snapshot outruns the bound never leaves the retry one answer 
 which a longer bound would not close, the race being one of order and not of time.
 **A snapshot-protocol frame is never another ask's answer**: one that lands past the
 drain while any other ask is awaited, `recall`, `grants`, `shape`, `identity`, `replay`,
-`restored`, `read`, `query` or `filtered`, is dropped and said and the wait goes on
+`restored`, `read`, `query`, `filtered` or `behind`, is dropped and said and the wait
+goes on
 inside that ask's own bound, so a late save-point frame never misses the next ask and
 never retires the seam. A late `filtered` answer is dropped the same way (section 4).
 Only a line that is neither the awaited answer nor such a frame misses it. A

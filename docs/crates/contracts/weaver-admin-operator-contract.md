@@ -247,10 +247,24 @@ back before it answers, within the rollback's bound `weaver-admin-Spec` section 
 invocation finishes even when its caller disappears**, its outcome recorded in the
 agent's `admin.log`, so a caller that gives up reads the outcome from the next `show`.
 
-**Specified, not yet built:** `show` also says how far behind the drive is in writing
-state's changes, on the operator's approval of 2026-12-29 (`weaver-state-Spec` section
-3.1). The answer's member and its form are written in the act that builds it, with the
-version of the service that carries it.
+**`show` also says how far behind the drive is in writing state's changes**, on the
+operator's approval of 2026-12-29 (`weaver-state-Spec` section 3.1). The answer has the
+member `changes`, on every version of the service, beside the members it has:
+
+```json
+{"kind":"state","state":"idle","load":{...},"constituents":[...],"changes":{"bytes":18204,"count":31,"oldest_ms":420}}
+```
+
+- `bytes` and `count` are what landed in state's memory and is not on the drive yet.
+  Both are 0 where the drive has everything.
+- `oldest_ms` is the age of the oldest change that waits, in milliseconds. It is absent
+  where none waits.
+- `stopped` is there only where the writer has stopped, and says why, for a person to
+  read. **Nothing more of that run reaches the drive before the next save point**, and a
+  crash before it loses what landed since.
+- **`changes` is absent during a turn**, since no turn waits for a figure, and where the
+  state member keeps no changes file or did not answer. Its absence says nothing of the
+  drive.
 
 **`validate`'s answer carries the words that tell the model its tools**, on the
 operator's ruling of 2026-12-25 that the seated system prompt carries them and admin

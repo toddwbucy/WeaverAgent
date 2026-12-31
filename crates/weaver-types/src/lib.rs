@@ -190,6 +190,7 @@ pub use identity::{
     AccessRule, Cause, GROUP_ROUTES_BOUND, PeerIdentity, authorized, dialer_groups,
 };
 pub use tool_text::{GrantedTools, SHELL_CLOCK_MS};
+pub use wire::ChangesWaiting;
 pub use wire::absent_or_null;
 pub use wire::{
     AgentName, AgentState, Branch, CallGrammar, Candidate, Composer, ContextOpened, ConversationAt,

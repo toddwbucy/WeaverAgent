@@ -709,10 +709,12 @@ exchange to open and answers by `weaver-admin-Spec` section 3's ladder for `show
 only once it is free and no process of the agent stands, `InTransition` naming those
 that do, the one place residency is read.
 
-**Specified, not yet built:** `show` says how far behind the drive is in writing
-state's changes (`weaver-state-Spec` section 3.1). No member of this exchange carries
-that figure yet. Whether it crosses here, and as what, is written in the act that
-builds it.
+**An idle run's answer says how far behind the drive is** in writing state's changes
+(`weaver-state-Spec` section 3.1), in `State`'s optional `changes` (`weaver-types-Spec`
+section 4.2). The worker asks the state member for it as it answers, by the `behind` ask
+(`weaver-coordinator-state-contract` section 2), and waits two seconds at most. **During
+a turn it asks nothing**, so no turn waits for the figure, and `changes` is absent. It
+is absent too where the member keeps no changes file or did not answer.
 
 **There is no alert exchange, per the fault-carrier ruling of 2026-08-01.** A fault
 the worker survives is a `fault` event, authored by the harness into the stream

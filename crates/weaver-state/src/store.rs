@@ -602,6 +602,10 @@ pub enum Ask {
         ordinal: u64,
         acknowledged: u64,
     },
+    /// **How far behind the drive is**, per the contract's `behind` ask:
+    /// `{"ask":"behind","ordinal":K}`, the coordinator's number of the ask,
+    /// which the answer echoes.
+    Behind { ordinal: u64 },
     /// **A named query's run**, per the contract's ninth ask of 2026-12-12:
     /// `{"ask":"query","name":N,"params":{...}}`, the name a string and
     /// `params` an object, its members kept in order as the strict reading
@@ -660,6 +664,9 @@ pub fn parse_ask(frame: &str) -> Option<Ask> {
                 run: frame.get("run")?.as_str()?.to_string(),
                 ordinal: frame.get("ordinal")?.as_u64()?,
                 acknowledged: frame.get("acknowledged")?.as_u64()?,
+            }),
+            "behind" if frame.len() == 2 => Some(Ask::Behind {
+                ordinal: frame.get("ordinal")?.as_u64()?,
             }),
             // A backstop: `parse_named` reads the frame strictly, so a member
             // named twice is no frame and only `ask`, `name` and the object

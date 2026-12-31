@@ -4930,6 +4930,7 @@ fn observe_answers_from_any_position_and_authors_nothing() {
         load: None,
         constituents: Vec::new(),
         replay: None,
+        changes: None,
     };
     assert_eq!(
         observed(&mut harness_at(ChannelState::BeforeEnter).0),
@@ -4965,6 +4966,59 @@ fn observe_answers_from_any_position_and_authors_nothing() {
         } => {}
         other => panic!("at rest observes idle with its load, got {other:?}"),
     }
+}
+
+/// **The drive's figure is asked between turns alone** (`weaver-state-Spec`
+/// section 3.1): an idle run's answer carries what the state member said, and a
+/// turn in flight asks nothing and carries nothing.
+///
+/// Perturbation: ask whatever the state, and the member reads two asks.
+#[test]
+fn an_observation_asks_how_far_behind_the_drive_is_between_turns_alone() {
+    use std::io::{BufRead as _, Write as _};
+    let (mut run, _spare, _sink_path) = entered_run(Some("t-1"));
+    let (ours, theirs) = std::os::unix::net::UnixStream::pair().expect("pair");
+    run.state = Some(crate::state::StateSeam::new(ours));
+    let member = std::thread::spawn(move || {
+        let mut writer = theirs.try_clone().expect("clones");
+        let mut asks = Vec::new();
+        for ask in std::io::BufReader::new(theirs).lines() {
+            asks.push(ask.expect("reads"));
+            let answer = format!(
+                r#"{{"answer":{{"behind":{{"ordinal":{},"changes":{{"bytes":9,"count":1,"oldest_ms":5}}}}}}}}"#,
+                asks.len()
+            );
+            writeln!(writer, "{answer}").expect("answers");
+        }
+        asks
+    });
+    let (mut harness, _dir) = harness_at(ChannelState::Entered(Box::new(run)));
+    let mut observed = || {
+        let (harness_end, peer_end) = OrganChannel::pair().expect("pair");
+        harness
+            .dispatch_on(
+                &harness_end,
+                test_exchange(),
+                LifecycleDirective::Observe,
+                None,
+                None,
+            )
+            .expect("observe dispatches");
+        let answered = peer_end.into_channel().recv().expect("answer").payload;
+        let ChannelState::Entered(run) = &mut harness.state else {
+            panic!("the position stays entered")
+        };
+        run.turn_in_flight = None;
+        let weaver_types::Payload::Answer(LifecycleAnswer::State { changes, .. }) = answered else {
+            panic!("a state, got {answered:?}")
+        };
+        changes
+    };
+    assert_eq!(observed(), None, "a turn waits for nothing");
+    let said = observed().expect("the figure");
+    assert_eq!((said.bytes, said.count, said.oldest_ms), (9, 1, Some(5)));
+    drop(harness);
+    assert_eq!(member.join().expect("joins").len(), 1);
 }
 
 /// **`dispatch_on` refuses a save point while a turn stands** (#99 area

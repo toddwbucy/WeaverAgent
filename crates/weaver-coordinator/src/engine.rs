@@ -3305,6 +3305,7 @@ impl<'a> Ports<'a> {
                                             load: Some(Box::new(self.load.clone())),
                                             constituents: Vec::new(),
                                             replay: None,
+                                            changes: None,
                                         },
                                     ),
                                 });
@@ -3871,6 +3872,7 @@ impl<'a> Ports<'a> {
                                                 plan: None,
                                                 constituents: Vec::new(),
                                                 replay: None,
+                                                changes: None,
                                             },
                                         ),
                                     });

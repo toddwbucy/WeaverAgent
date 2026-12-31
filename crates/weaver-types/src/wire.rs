@@ -649,6 +649,12 @@ pub enum LifecycleAnswer {
         /// (`weaver-admin-operator-contract` section 8.21). Absent otherwise.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         replay: Option<Box<crate::replay_stream::ReplayStanding>>,
+        /// **How far behind the drive is in writing state's changes**
+        /// (`weaver-state-Spec` section 3.1). Present only where no turn runs
+        /// and the state member that keeps a changes file answered. Absent, it
+        /// says nothing of the drive.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        changes: Option<Box<ChangesWaiting>>,
     },
     /// **`replay`'s answer** (`weaver-admin-operator-contract` section 8.21):
     /// the model is loaded and the worker holds the stream. `run` and
@@ -899,6 +905,21 @@ impl<'de> Deserialize<'de> for Loadable {
             Wire::Reason(reason) => Ok(Self::No { reason }),
         }
     }
+}
+
+/// **The changes that landed in state's memory and are not on the drive yet**
+/// (`weaver-state-Spec` section 3.1). `oldest_ms` is the age of the oldest that
+/// waits, and `stopped` is why nothing more is written before the next save
+/// point. Each is left out where there is none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChangesWaiting {
+    pub bytes: u64,
+    pub count: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oldest_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<String>,
 }
 
 /// **What a standing run was built from**, per `weaver-types-Spec` section

@@ -706,6 +706,7 @@ fn logged_answer(answer: &LifecycleAnswer) -> String {
             plan,
             constituents,
             replay: Some(standing),
+            changes,
         } => {
             let ended = standing
                 .outcome
@@ -718,6 +719,7 @@ fn logged_answer(answer: &LifecycleAnswer) -> String {
                 plan: plan.clone(),
                 constituents: constituents.clone(),
                 replay: Some(standing.clone()),
+                changes: changes.clone(),
             })
             .expect("the floor's wire types render");
             rendered["replay"]["outcome"] = ended.unwrap_or_default();
@@ -2407,8 +2409,16 @@ fn observe(config: &ServiceConfig) -> Result<Observation, LifecycleRefusal> {
                 state,
                 load,
                 replay,
+                changes,
                 ..
-            }) => Ok(Observation::State(state, WorkerSaid { load, replay })),
+            }) => Ok(Observation::State(
+                state,
+                WorkerSaid {
+                    load,
+                    replay,
+                    changes,
+                },
+            )),
             // The harness's answer while a leave is pending, not a state.
             weaver_types::Payload::Answer(LifecycleAnswer::InTransition { .. }) => {
                 Ok(Observation::InTransition)
@@ -2436,11 +2446,12 @@ fn see_run(config: &ServiceConfig) -> Result<(verb_table::Seen, WorkerSaid), Lif
 }
 
 /// What a worker said of its run beside the agent's state: the load's facts,
-/// and where a replay stands.
+/// where a replay stands, and how far behind the drive is.
 #[derive(Debug, Default)]
 struct WorkerSaid {
     load: Option<Box<weaver_types::LoadFacts>>,
     replay: Option<Box<weaver_types::replay_stream::ReplayStanding>>,
+    changes: Option<Box<weaver_types::ChangesWaiting>>,
 }
 
 /// The worker's word as `verb_table` reads it, with what it said of its run.
@@ -2500,6 +2511,7 @@ fn load(config: &ServiceConfig, agent: &AgentName) -> Result<LifecycleAnswer, Li
             load: None,
             constituents: Vec::new(),
             replay: None,
+            changes: None,
         }),
         Err(refusal) => {
             let (account, contained) = roll_back(config, &mut standing);
@@ -4240,7 +4252,14 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
             });
         }
     };
-    let (seen, WorkerSaid { load, replay }) = see_run(config)?;
+    let (
+        seen,
+        WorkerSaid {
+            load,
+            replay,
+            changes,
+        },
+    ) = see_run(config)?;
     // **The constituents are read after the run lock, so an empty read is
     // read against the lock again** (Codex on #126, round 4): the last
     // member or relay can let go during the observation's failed dial, and
@@ -4265,6 +4284,7 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
                     load,
                     constituents: constituents(&run_directory),
                     replay,
+                    changes,
                 },
                 Seen::RunLockHeld(WorkerSeen::Active) => LifecycleAnswer::State {
                     plan: None,
@@ -4272,6 +4292,7 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
                     load,
                     constituents: constituents(&run_directory),
                     replay,
+                    changes,
                 },
                 // A leave pending, the one other word the table answers.
                 _ => in_transition()?,
@@ -4851,6 +4872,7 @@ fn unloaded_answer() -> LifecycleAnswer {
         load: None,
         constituents: Vec::new(),
         replay: None,
+        changes: None,
     }
 }
 
