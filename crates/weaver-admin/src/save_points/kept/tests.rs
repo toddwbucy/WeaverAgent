@@ -243,6 +243,7 @@ fn a_published_line_names_the_first_it_counts_with() {
             turn: 1,
             event_run: weaver_types::RunId("r-1".into()),
             position: at,
+            files: None,
             prompt: weaver_types::HeldPrompt::None,
             entries: None,
             idle_since: Some(loaded.clone()),

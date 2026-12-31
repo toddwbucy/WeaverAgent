@@ -446,6 +446,9 @@ pub struct SavePointStamp {
     pub run: String,
     pub sequence: u64,
     pub turn: u64,
+    /// The sha256 of the list of the agent's files that the save point names
+    /// (`weaver-shell-con-Spec` section 11), none where it names none.
+    pub files: Option<String>,
 }
 
 /// The `snapshot` answer: the name the member wrote the save point under in
@@ -957,9 +960,15 @@ impl StateSeam {
     /// other. **The answer leg waits `SNAPSHOT_ANSWER_BOUND_MS`**, the
     /// image being written before it, and the finished leg what is left of
     /// it, never less than the small asks' bound: the two together wait no
-    /// longer than one, which is what admin's bound on a leave counts. A write that does not send is the dead peer as every
-    /// send failure is.
-    pub(crate) fn ask_snapshot(&mut self) -> Result<SavePointTaken, weaver_types::SavePointLeg> {
+    /// longer than one, which is what admin's bound on a leave counts. A write
+    /// that does not send is the dead peer as every send failure is. **The ask names the list of the agent's files**,
+    /// `files`, and an answer that names another misses the answer leg with
+    /// nothing acknowledged, so no save point is published that ties the
+    /// state to files of another moment.
+    pub(crate) fn ask_snapshot(
+        &mut self,
+        files: Option<&str>,
+    ) -> Result<SavePointTaken, weaver_types::SavePointLeg> {
         use weaver_types::SavePointLeg;
         if self.dead {
             return Err(SavePointLeg::MemberDead);
@@ -968,7 +977,7 @@ impl StateSeam {
         self.snapshot_ordinal += 1;
         let ask = format!(
             "{}\n",
-            serde_json::json!({"ask": {"snapshot": {"ask": ordinal}}})
+            serde_json::json!({"ask": {"snapshot": {"ask": ordinal, "files": files}}})
         );
         if !self.send(ask.as_bytes()) {
             self.dead = true;
@@ -985,6 +994,14 @@ impl StateSeam {
             self.unsettled = true;
             return Err(SavePointLeg::Answer);
         };
+        if answered.stamp.files.as_deref() != files {
+            eprintln!(
+                "weaver-coordinator: the state member's snapshot names the files {:?} where the ask named {files:?}",
+                answered.stamp.files
+            );
+            self.unsettled = true;
+            return Err(SavePointLeg::Answer);
+        }
         let acknowledge = format!(
             "{}\n",
             serde_json::json!({"acknowledge": {"snapshot": {"ask": ordinal, "digest": answered.stamp.digest}}})
@@ -1328,8 +1345,8 @@ fn parse_identity_answer(line: &str) -> Option<Vec<Recalled>> {
     parse_recalled_events(events)
 }
 
-/// The five stamp members off a `snapshot` answer, whole or
-/// nothing: `save-point`, `run`, `sequence`, `turn`, `digest`.
+/// The six stamp members off a `snapshot` answer, whole or
+/// nothing: `save-point`, `run`, `sequence`, `turn`, `digest`, `files`.
 fn parse_stamped(body: &serde_json::Value) -> Option<SavePointTaken> {
     Some(SavePointTaken {
         name: body.get("save-point")?.as_str()?.to_string(),
@@ -1338,12 +1355,25 @@ fn parse_stamped(body: &serde_json::Value) -> Option<SavePointTaken> {
             run: body.get("run")?.as_str()?.to_string(),
             sequence: body.get("sequence")?.as_u64()?,
             turn: body.get("turn")?.as_u64()?,
+            files: named_files(body)?,
         },
     })
 }
 
+/// The `files` member of a save point's stamp as the member spells it:
+/// required, 64 lowercase hex or `null`. Anything else is no stamp.
+fn named_files(body: &serde_json::Value) -> Option<Option<String>> {
+    match body.get("files")? {
+        serde_json::Value::Null => Some(None),
+        serde_json::Value::String(files) if weaver_types::is_sha256_hex(files) => {
+            Some(Some(files.clone()))
+        }
+        _ => None,
+    }
+}
+
 /// Parse the snapshot answer, per the contract:
-/// `{"answer":{"snapshot":{"ask":N,"save-point":..,"run":..,"sequence":..,"turn":..,"digest":..}}}`,
+/// `{"answer":{"snapshot":{"ask":N,"save-point":..,"run":..,"sequence":..,"turn":..,"digest":..,"files":..}}}`,
 /// answering the ordinal it carries beside the stamp.
 fn parse_snapshot_answer(line: &str) -> Option<(u64, SavePointTaken)> {
     let value: serde_json::Value = serde_json::from_str(line).ok()?;
@@ -1373,7 +1403,7 @@ fn parse_finished_answer(line: &str) -> Option<(u64, String)> {
 }
 
 /// Parse the restored answer: `{"answer":{"restored":{"lineage":{...}}}}`
-/// with `digest`, `run`, `sequence` and `turn`, `{"answer":{"restored":{}}}`
+/// with `digest`, `run`, `sequence`, `turn` and `files`, `{"answer":{"restored":{}}}`
 /// where the member stood empty, or `{"answer":{"restored":{"refused":..}}}`.
 /// A body that is none of the three is malformed and answers nothing.
 /// **`queries` stands beside either of the first two** where the laid schema
@@ -1443,6 +1473,7 @@ fn restored_body(body: &serde_json::Map<String, serde_json::Value>) -> Option<Re
             run: lineage.get("run")?.as_str()?.to_string(),
             sequence: lineage.get("sequence")?.as_u64()?,
             turn: lineage.get("turn")?.as_u64()?,
+            files: named_files(lineage)?,
         }));
     }
     if body.is_empty() {

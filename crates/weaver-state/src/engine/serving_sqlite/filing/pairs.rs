@@ -285,6 +285,7 @@ pub(in crate::engine::serving_sqlite) fn validate_terminal(
                 (Timeout {}, KillCause::Clock)
                     | (Cancelled {}, KillCause::Cancel)
                     | (Unload {}, KillCause::Unload)
+                    | (Memory {}, KillCause::Memory)
                     | (GateFault {}, KillCause::Fault)
             );
             let origin = if matches!(reason, GateFault {}) {

@@ -91,6 +91,10 @@ assembly. The elected inward corner of `weaver-tools-vision` section 6 is served
 by the loop recognizing substitutable work in the stream and answering
 deterministically, never by the model addressing a member as a tool it knows.
 
+**Specified, not yet built:** on the operator's approval of 2026-12-29 the shell is one
+of three tools of shell-con, beside `run_python` and `write_file`
+(`weaver-shell-con-amendment` SHC-9). No member of this crate becomes a tool by it.
+
 Until the charter's calling-surface cell settles, a member's surface is the
 interim minimum the relocation needs: one public pure function per member, value
 in, answer out, on the crate's library surface. For the calculator that is a

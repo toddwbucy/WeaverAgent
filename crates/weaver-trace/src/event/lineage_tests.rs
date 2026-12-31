@@ -18,6 +18,7 @@ fn elections(lineage: Option<Box<Lineage>>) -> Elections {
         declaration: "d".into(),
         tee: None,
         lineage,
+        files: None,
         reset: None,
         stack,
         boundary: None,
@@ -26,6 +27,7 @@ fn elections(lineage: Option<Box<Lineage>>) -> Elections {
         schema: None,
         turn_context: TurnContext::Continuous,
         runner: None,
+        shell_con: None,
         changes: None,
     }
 }
@@ -78,4 +80,36 @@ fn the_load_names_its_lineage_its_reset_and_its_stack() {
         rendered.contains("\"reset\":{\"prior_run\":\"r-z\",\"reason\":\"no-clean-unload\"}"),
         "{rendered}"
     );
+}
+
+/// **The load and the save point name the list of the agent's files** where
+/// there is one, and write no member where there is none (`weaver-trace-Spec`
+/// section 3). Perturbation: drop either `skip_serializing_if` on `files`, or
+/// skip the member whole.
+#[test]
+fn the_load_and_the_save_point_name_the_list_only_where_one_is() {
+    let mut load = elections(None);
+    let mut taken = SavePointTaken {
+        save_point: "ab".into(),
+        run: "r-1".into(),
+        sequence: 5,
+        turn: 1,
+        name: "ab.save-point".into(),
+        cause: None,
+        files: None,
+    };
+    for rendered in [
+        serde_json::to_value(&load).unwrap(),
+        serde_json::to_value(&taken).unwrap(),
+    ] {
+        assert!(rendered.get("files").is_none(), "{rendered}");
+    }
+    load.files = Some("cd".into());
+    taken.files = Some("cd".into());
+    for rendered in [
+        serde_json::to_value(&load).unwrap(),
+        serde_json::to_value(&taken).unwrap(),
+    ] {
+        assert_eq!(rendered["files"], "cd", "{rendered}");
+    }
 }

@@ -124,32 +124,54 @@ per `weaver-gate-PRD` section 7.
 
 ## 2. The exchanges
 
-Six, and no others in this pass. Four are opened by the coordinator loop, raise,
-quiesce, lower, and the tool execution as of the tool workflow's opening act of
-2026-08-17, and two by the gate, the turn and the fault report, which is the
-two-initiator channel carrying both directions as of the token workflow's gate act.
-**The egress ruling of 2026-08-07 gave the gate a second seam toward the world**, the
-agent-opened socket for registered applications, and no exchange of this seam reaches
-it: the shell executes inside the gate, as of the tool boundary ruling of 2026-08-18,
-and the runner, the first registered tool, is reached by the gate alone, which dials it
-once for each call of `run_python` or `write_file` (`weaver-gate-runner-contract`
-section 1). The coordinator loop opens the execution exchange here as for the shell and
-never meets the runner.
+Seven, and no others in this pass. Five are opened by the coordinator loop, raise,
+quiesce,
+lower, the tool execution as of the tool workflow's opening act of 2026-08-17, and the
+save of the agent's files, and two by the gate, the turn and the fault report, which is
+the two-initiator
+channel carrying both directions as of the token workflow's gate act. **The
+egress ruling of 2026-08-07 gave the gate a second seam toward the world**, the
+agent-opened socket for registered applications, and no exchange of this seam
+reaches it: the shell executes inside the gate, as of the tool boundary ruling of
+2026-08-18, and shell-con, the first registered tool, is reached by the gate alone,
+which dials it once for each call of `run_python` or `write_file`
+(`weaver-gate-shell-con-contract` section 1). The coordinator loop opens the execution
+exchange here as for the shell and never meets shell-con.
+
+**The list of changed files.** A call of a tool of shell-con's that ran has one message
+before its answer: at the continue position of the open execution, `ToolFiles`, a
+string, which is the object of shell-con's `files` line as it came
+(`weaver-gate-shell-con-contract` section 3). The gate judges the call's `id` and the
+object's size and reads nothing else of it. The exchange then closes with the answer. A
+`Refused`, an `Errored` and a call of the shell have none. **The coordinator loop writes
+it to the trace as `tool.files`**, under the gate, with the call's `exchange` and before
+its `tool.call.completed`, and gives it to no model. A text that is not a list of that
+contract's shape with this call's `id`, and a second one of a call, are not written, and
+the worker's log says so; the call goes on to its answer. One that arrives after its
+execution has closed is passed by.
+
+**Specified, not yet built:** `weaver-shell-con-amendment` takes the shell out of the
+gate.
 
 **Raise the hook.** Opened by the coordinator loop, last in the enter fan-out, carrying
 the gate instruction admin supplied in the enter directive, and beside it the shell's
 grant where the declaration elects the shell (#29, `weaver-types-Spec` section 2), and
-the runner's grant where it elects `run_python` or `write_file`
-(`weaver-gate-runner-contract` section 9), each carried unaltered by the coordinator
-loop, which reads only the shell's presence and its `answer_bytes`, and the runner's
-`tools`, `clock_max_seconds`, `code_bytes`, `file_bytes` and `answer_bytes`
-(`weaver-coordinator-Spec` sections 5 and 6), and from the loop seam's version 7 the
-access rule the coordinator loop derives (below). The gate resolves the instruction,
-binds the socket it names, builds the shell's confinement where the grant is present
-(`weaver-gate-Spec` section 8.1), and answers ready, or it refuses. **Ready is sent only
-after the bind has returned,** so the coordinator loop's own ready answer to admin rests
-on a bound listener and never on a starting process. The refusal carries a reason the
-coordinator loop places in the enter aggregate without translation, which is what makes
+the shell-con's grant where it elects `run_python` or `write_file`
+(`weaver-gate-shell-con-contract` section 9), each carried unaltered by the coordinator
+loop, which reads only the shell's presence and its `answer_bytes`, and shell-con's
+`tools`, `clock_max_seconds` and `answer_bytes` (`weaver-coordinator-Spec` sections 5
+and 6), and from the loop seam's version 7 the access rule the coordinator loop derives
+(below). **Beside shell-con's grant it carries `files`**, the SHA of the list of files
+to lay, absent for an empty folder and absent where no grant stands
+(`weaver-shell-con-Spec` section 12.1). The gate resolves the instruction, builds the
+shell's confinement where the grant is present (`weaver-gate-Spec` section 8.1), has
+shell-con lay the folder where shell-con's grant is present, then binds the socket it
+names, and answers ready, or it refuses. So nobody is admitted to an agent whose files
+are not there. A lay that fails refuses `BoundaryUnverified`, and the gate's line on
+standard error names shell-con's word. **Ready is sent only after the bind has
+returned,** so the coordinator loop's own ready answer to admin rests on a bound
+listener and never on a starting process. The refusal carries a reason the coordinator
+loop places in the enter aggregate without translation, which is what makes
 `weaver-admin-coordinator-contract` section 6's refusing-organ case one refusal rather
 than a report to parse. The answer, either way, closes the exchange.
 
@@ -193,7 +215,26 @@ its answer, the coordinator loop recording each refused with `Unloading`, writes
 owes inside the lower bound, 10 s (`LOWER_BOUND_MS`), closes, and answers stopped (I5).
 Closing the coordinator loop's end of this channel is only the escalation, where the
 gate does not answer `Lower` inside the lower bound, 10 s (`LOWER_BOUND_MS`), the gate
-then meeting closure per section 1.
+then meeting closure per section 1. **A lowered gate's process stands until its channel
+closes.** Where the agent's files are still to be saved the coordinator loop holds the
+channel open past `GateStopped`, until they are saved or the run is released, so a leave
+that stopped at its save point can try again.
+
+**Save the files.** Opened by the coordinator loop, `FilesSave`, with no execution open:
+from a raised gate, a draining one or a lowered one (`weaver-shell-con-Spec` section
+12.1). The gate has shell-con save the folder and answers `FilesSaved`: `saved` with the
+list's SHA and the counts `files`, `bytes` and `skipped`, or `failed` with one of the
+words `store_full`, `store_failed`, `time_out` and `shell_con_lost`, and a `detail`. A
+save before the raise, or on a gate with no shell-con grant, is refused `OutOfOrder`.
+The whole exchange has `FILES_BOUND_MS`, 120 s (`weaver-types-Spec` section 3), and what
+ending a lost shell-con takes.
+
+**A gate that loses shell-con ends.** shell-con is lost as
+`weaver-gate-shell-con-contract` section 7 says, met at a call, a save or a lay. The
+gate ends everything shell-con started, gives the open exchange its answer, writes
+`{"fault":"shell_con_lost"}` as the last line of its standard error, and exits. The
+folder went with shell-con, so the coordinator loop ends service rather than go on with
+a state that remembers files that are gone (`weaver-coordinator-Spec` section 6).
 
 **Carry a turn.** Opened by the gate, one exchange per client request, from the token
 workflow's act of 2026-08-02. The gate relays the client's line inward as a
@@ -259,25 +300,27 @@ kill fires at the caller's number, and the exchange completes within the caller'
 plus the containment bound, or plus twice it where the gate dies during its own wait**,
 answered by the gate or closed by the coordinator loop, the bound being the one
 `weaver-admin-Spec` section 6.1 states once, the wait for the invocation's containment
-to empty after the kill. That bound is no second clock: it moves no kill, and a caller
-that waits for the answer waits on that sum. A clock beyond the maximum refuses rather
-than clamps, because a clamped clock silently changes the caller's wait and the
-two-clock disagreement returns by the back door. **What the clock holds is every process
-still in the invocation's containment** (the operator's ruling of 2026-10-14 on #111,
-`weaver-admin-Spec` section 6.1 stating the mechanism). At the clock, and at every other
-end of the invocation, the gate ends every such process before it answers, so nothing
-left in the invocation's containment outlives the wait and no stale return arrives at a
-decision point that is already gone. A descendant that leaves its process group or its
-session is ended all the same. The group kill this clause promised until then let such a
-descendant outlive the exchange (measured on 2026-09-21, the ruling of 2026-09-26 on
+to empty after the kill. **A call of a tool of shell-con's completes 10 seconds later**,
+the time of the comparison for its list of changed files (below). That bound is no
+second clock: it moves no kill, and a caller that waits for the answer waits on that
+sum. A clock beyond the maximum refuses rather than clamps, because a clamped clock
+silently changes the caller's wait and the two-clock disagreement returns by the back
+door. **What the clock holds is every process still in the invocation's containment**
+(the operator's ruling of 2026-10-14 on #111, `weaver-admin-Spec` section 6.1 stating
+the mechanism). At the clock, and at every other end of the invocation, the gate ends
+every such process before it answers, so nothing left in the invocation's containment
+outlives the wait and no stale return arrives at a decision point that is already gone.
+A descendant that leaves its process group or its session is ended all the same. The
+group kill this clause promised until then let such a descendant outlive the exchange
+(measured on 2026-09-21, the ruling of 2026-09-26 on
 #642). **The one exception is that section's**: a command running as the
 agent's account can move itself out of the invocation's reach, and is then
 ended at the run's end, not the invocation's.
 
 **The caller's number is each tool's own, by an interim rule** (the operator's approval
 of 2026-12-24, `weaver-coordinator-Spec` section 6): 30 s for `sh`; the declared maximum for
-`run_python`, 240 s by default (`weaver-gate-runner-contract` section 4), which the
-runner's grant carries to the coordinator loop as `clock_max_seconds`; and 30 s for
+`run_python`, 240 s by default (`weaver-gate-shell-con-contract` section 4), which the
+shell-con's grant carries to the coordinator loop as `clock_max_seconds`; and 30 s for
 `write_file`, or the declared maximum where that is lower. It stands until
 `state-management-spec-05`'s TOOL-CLOCK gives each tool a declared clock. **The number
 is lowered to what is left of the turn's tool time** where that is less (the operator's
@@ -292,8 +335,7 @@ arguments are JSON text carried as a JSON string, so the message holds the model
 or content escaped twice: a tab or a line end costs 3 bytes, a double quote or a
 backslash 4, any other control character up to 7, and any other byte itself. **Code or
 content past about 60 KB is therefore refused**, and less where it holds many of those
-characters, though the runner's own code and file bounds are larger at their defaults
-(`weaver-gate-runner-contract` section 4). A schema states the smaller of the two to the
+characters. A schema states 60,000 bytes and what an escaped character costs to the
 model (`weaver-types-Spec` section 2.2). The coordinator loop judges the message before
 it sends and closes the call `Refused` in its own word, naming the bound
 (`weaver-coordinator-Spec` section 6). No exchange opens, the channel takes no fault,
@@ -302,10 +344,11 @@ and the gate does not exit.
 **The gate runs one call at a time, and other dialers wait while it runs.** The gate
 executes a call on the thread that serves its dialers, so a dialer of the gate's socket
 is neither accepted nor answered until the call ends: up to the caller's number plus the
-containment bound, which at the defaults is at most 180 s and 30 more. The coordinator
-loop serves one turn at a time, so a second dialer's turn waited on the turn in flight
-before this rule: what a long clock adds is the length of the wait, and that the gate
-accepts no dial during it.
+containment bound, and 10 seconds more for a tool of shell-con's, which at the defaults
+is at most 180 s and 40 more. The coordinator loop
+serves one turn at a time, so a second dialer's turn waited on the turn in flight before
+this rule: what a long clock adds is the length of the wait, and that the gate accepts
+no dial during it.
 
 **What the consumer states of its own waits, as of 2026-12-24.** Weaver Web states that
 none of its connectors times out under 240 s, and that a person's turn page answers 202
@@ -313,10 +356,11 @@ after 60 s by default while the turn goes on. These are the consumer's stated be
 and no guarantee of this repository's. **The turn's tool time is set under the shortest
 of those connector waits**, which is for the whole turn: 180 s of tools leaves 60 s for
 the model's own generations. **The last call's ending comes out of the 60.** Its kill
-fires by 180 s and its answer may take the containment bound more, so in the worst case
-the tools take 210 s and leave 30. Where the gate cannot contain a call it may take
-twice the bound, and that turn is lost (section 5). Nothing here bounds the generations,
-so a slow model can still outlast a connector that waits 240 s. An operator who raises
+fires by 180 s and its answer may take the containment bound more, and a call of a tool
+of shell-con's the 10 seconds of its comparison beside it, so in the worst case the
+tools take 220 s and leave 20. Where the gate cannot contain a call it may take twice
+the bound, and that turn is lost (section 5). Nothing here bounds the generations, so a
+slow model can still outlast a connector that waits 240 s. An operator who raises
 `turn-tool-seconds` weighs it against the consumer's waits, and one who wants a program
 to run past it raises `clock-max-seconds` as well.
 
@@ -370,32 +414,32 @@ beneath the four being who speaks in the return:
   the shell, a nonzero exit status is a result and not an error: the exit is
   the shell's answer, accounted in content.
 - **Refused.** Nothing ran, and the refuser speaks in its own voice. On this seam that
-  is the gate, and for the runner's two tools the runner as well: the runner's own
-  `refused` words (`weaver-gate-runner-contract` section 3) cross through the gate as it
-  received them, as its `errored` words do. The coordinator loop speaks a `Refused` of
-  its own, outside this seam, for a call naming a tool the enter did not grant, one too
-  large for one message, or one asked with the turn's tool time used up, each of which
-  opens no exchange (#29, `weaver-coordinator-Spec` section 6), and the record tells the
-  two apart by the event's subsystem. The gate's: a name it does not hold, or the shell
-  where the raise carried no grant for it (#29), or `run_python` or `write_file` where
-  it carried no runner grant - never a nearest match, the registry discipline of the
-  family table applied one organ over - malformed arguments, or a clock beyond the
-  declared maximum. No side effect exists and a corrected call is safe to re-ask.
+  is the gate, and for shell-con's two tools shell-con as well: shell-con's own
+  `refused` words (`weaver-gate-shell-con-contract` section 3) cross through the gate as
+  it received them, as its `errored` words do. The coordinator loop speaks a `Refused`
+  of its own, outside this seam, for a call naming a tool the enter did not grant, one
+  too large for one message, or one asked with the turn's tool time used up, each of
+  which opens no exchange (#29, `weaver-coordinator-Spec` section 6), and the record
+  tells the two apart by the event's subsystem. The gate's: a name it does not hold, or
+  the shell where the raise carried no grant for it (#29), or `run_python` or
+  `write_file` where it carried no shell-con grant - never a nearest match, the registry
+  discipline of the family table applied one organ over - malformed arguments, or a
+  clock beyond the declared maximum. No side effect exists and a corrected call is safe
+  to re-ask.
 - **Errored.** The invocation machinery failed - the fork, a pipe, the supervisor - and
-  the account's speaker is the infrastructure, never the tool. **For the runner's two
-  tools the gate has three words of its own** (`weaver-gate-runner-contract` section 7):
-  `runner_unreachable`, no socket stood or the connect was refused, and nothing ran;
-  `runner_untrusted`, the peer was not the runner's uid, and nothing was sent; and
-  `runner_lost`, the runner was lost and the gate killed everything the call started
-  before it answered. **`runner_lost` is the one `Errored` whose outcome is
-  indeterminate**: the program may have run part way or the write may have landed, so
-  the call is never re-run automatically. The runner's own `errored` words cross as the
-  gate received them. **An execution the gate cannot contain gets none of these
-  answers** (#111, Codex on #161): where the gate cannot end every process still in the
-  invocation's containment, it exits with the execution unanswered, so the coordinator
-  loop meets the gate's death and closes the execution `Killed { by: fault }` itself
-  (section 5). An answer sent first would let the coordinator loop advance the turn
-  while the command still ran.
+  the account's speaker is the infrastructure, never the tool. **For shell-con's two
+  tools the gate has two words of its own** (`weaver-gate-shell-con-contract` section
+  7): `shell_con_untrusted`, the peer was not shell-con's uid, and nothing was sent; and
+  `shell_con_lost`, shell-con was lost and the gate killed everything the call started
+  before it answered, after which the gate ends. **`shell_con_lost` is the one `Errored`
+  whose outcome is indeterminate**: the program may have run part way or the write may
+  have landed, so the call is never re-run automatically. shell-con's own `errored`
+  words cross as the gate received them. **An execution the gate cannot contain gets
+  none of these answers** (#111, Codex on #161): where the gate cannot end every process
+  still in the invocation's containment, it exits with the execution unanswered, so the
+  coordinator loop meets the gate's death and closes the execution `Killed { by: fault
+  }` itself (section 5). An answer sent first would let the coordinator loop advance the
+  turn while the command still ran.
 - **Killed.** The caller's clock expired, the caller cancelled, or the
   unload interrupted, and the gate ended every process still in the invocation's containment, descendants included,
   because a kill that reaped only the leader would leave the pipes held open
@@ -408,11 +452,13 @@ beneath the four being who speaks in the return:
   time from one the operator stopped or one the unload ended and owes a re-run, the
   three being alike in every other field.
 
-**The model is given at most `tool-answer-bytes` of one answer, and the gate cuts to
-it** (the operator's approval of 2026-12-25). The number is the declaration's, 16,384
-where it is silent and 1,024 to 61,440 where it names one (`weaver-types-Spec` section
-2), and each tool's grant carries it. **It bounds every answer of every tool**, a
-refusal, an error and a kill among them, and this is how it is counted:
+**The model is given at most `tool-answer-bytes` of one answer** (the operator's
+approval of 2026-12-25). The shell's answer the gate cuts to it, and shell-con builds
+its own to it (`weaver-shell-con-Spec` section 8), the gate judging the number. The
+number is the declaration's, 16,384 where it is silent and 1,024 to 61,440 where it
+names one (`weaver-types-Spec` section 2), and each tool's grant carries it. **It bounds
+every answer of every tool**, a refusal, an error and a kill among them, and this is how
+it is counted:
 
 - **What is counted is the answer as the JSON string it crosses as**: the text with its
   escapes, and its two quotes. No character is spelled in fewer bytes than it holds, so
@@ -427,28 +473,28 @@ refusal, an error and a kill among them, and this is how it is counted:
 - **What either party says in its own voice fits the least number, 1,024**, whatever is
   declared. A refusal quotes at most 256 bytes of the call. The gate's own text that
   would still pass, a quote of many escaped characters, keeps its start and ends `...
-  [cut: N bytes dropped]`. The coordinator loop's own refusals and kills never cross
-  this seam and are not cut: each is at most 1,024 bytes as counted here, a refused name
-  quoted in fewer bytes where its spelling is long.
+  [cut: N bytes dropped]`, and in a `shell_con_` word its `detail` keeps its start and
+  `detail_dropped` counts what is gone. The coordinator loop's own refusals and kills
+  never cross this seam and are not cut: each is at most 1,024 bytes as counted here, a
+  refused name quoted in fewer bytes where its spelling is long.
 
-**The gate keeps the start of stdout and the end of stderr and says what it dropped**,
-the shell's answer by a marked line (`weaver-gate-Spec` section 8) and the runner's by
-its `_dropped` counts, with `stderr_dropped_before` beside them where the gate cut
-stderr's start (its section 8.2, `weaver-gate-runner-contract` section 3). An answer
-that fits crosses uncut. **This is the one cut**: the coordinator loop shortens nothing,
-so the record and the model hold the same answer. **An answer's size is never a channel
-fault**: the number's top is inside the one envelope of at most 65,536 bytes an answer
-crosses in, so the coordinator loop reads every answer the gate sends, and a gate that
-exits with an execution unanswered has met one of section 5's failures, never an output
-too long.
+**An answer keeps the start of stdout and the end of stderr and says what it dropped**,
+the shell's by a marked line (`weaver-gate-Spec` section 8) and shell-con's by its
+`_dropped` counts (`weaver-gate-shell-con-contract` section 3). An answer that fits
+crosses uncut. **It is cut once**, by the gate or by shell-con: the coordinator loop
+shortens nothing, so the record and the model hold the same answer. **An answer's size
+is never a channel fault**: the number's top is inside the one envelope of at most
+65,536 bytes an answer crosses in, so the coordinator loop reads every answer the gate
+sends, and a gate that exits with an execution unanswered has met one of section 5's
+failures, never an output too long.
 
-**The runner's calls keep this section's one clock.** The call's deadline is the
-caller's number plus the containment bound, the sum above: the runner's own kill takes
-at most 15 seconds of the bound, the gate waits for the answer until 20 seconds past the
-clock, and its kill at a loss takes at most 10 more (`weaver-gate-runner-contract`
-section 5). A gate that cannot contain the loss exits by the deadline, and the
-coordinator loop's close falls within twice the bound, as for the shell. The completion
-rule is unchanged.
+**shell-con's calls keep this section's one clock, and complete 10 seconds later.** The
+call's deadline is the caller's number plus the containment bound and the 10 seconds of
+the comparison for the list of changed files: shell-con's own kill takes at most 15
+seconds of the bound, the gate waits for the answer until 30 seconds past the clock, and
+its kill at a loss takes at most 10 more (`weaver-gate-shell-con-contract` section 5). A
+gate that cannot contain the loss exits by the deadline, and the coordinator loop's
+close falls within twice the bound and those 10 seconds. The shell's sum is unchanged.
 
 All four are content rather than channel faults, per the layer split every
 seam of this program runs, because each is a fact the model must learn: a
@@ -490,7 +536,10 @@ that exchange.
 
 - Raise is first and happens exactly once on a channel.
 - Quiesce, where it comes, comes once, after the raise and before the lower.
-- Lower is last, happens at most once, and is terminal on the channel.
+- Lower is last of the three, happens at most once, and ends the channel's window. The
+  save of the files alone may follow it.
+- A save of the files is opened after a completed raise, with no execution open: while
+  the gate is raised, draining or lowered.
 - A lower with no completed raise before it is refused and is not queued, because
   there is no listener for it to close.
 - Turn exchanges and tool executions are opened only between a completed raise
@@ -522,11 +571,13 @@ exchange payload change is a supplies change by construction, and a Spec writer 
 this list.
 
 **The coordinator loop supplies** the gate instruction it was handed in the enter
-directive and the shell's grant and the runner's beside it where each was handed, the
-directives to quiesce and to lower, and, per call, the tool execution's name, arguments
-as the family parse recovered them, uninterpreted, and the caller's clock, the tool's
-own (section 2), opened serially in emission order, and at most one cancel or interrupt
-per execution while its exchange stands open from the coordinator loop's side.
+directive and the shell's grant and shell-con's beside it where each was handed, the
+list of files to lay where shell-con's grant was handed and the run holds one, the
+directives to quiesce and to lower, the ask to save the files, and, per call, the tool
+execution's name, arguments as the family parse recovered them, uninterpreted, and the
+caller's clock, the tool's own (section 2), opened serially in emission order, and at
+most one cancel or interrupt per execution while its exchange stands open from the
+coordinator loop's side.
 
 **The gate guarantees** that every execution opened inside the raised window is
 answered, carrying one of the four contents of section 2, or that, where it cannot
@@ -560,7 +611,7 @@ guarantees that it does not treat an answer as authorization for anything beyond
 exchange that produced it.
 
 **The gate supplies** its confirmation of ready, its confirmation of quiesced, its
-confirmation of stopped, its
+confirmation of stopped, its answer to a save of the files, its
 refusal with the reason, the turn frames it relays inward, and its fault
 reports.
 
@@ -599,6 +650,10 @@ because the coordinator loop answers nothing on this seam. The cases:
   granted binary that is not a regular file or a `commands/` that is not root's
   directory, a ruled rlimit above the gate's hard limit, or a `.tmp` that is not a
   directory (`BoundaryUnverified`, #29, failing closed, `weaver-gate-Spec` section 8.1)
+- shell-con's folder cannot be laid (`BoundaryUnverified`, the word `store_full`,
+  `store_failed`, `list_missing`, `list_damaged`, `folder_full`, `time_out` or
+  `shell_con_lost` on the gate's standard error), or the raise's `files` is not a
+  SHA-256
 - the directive is out of order for the channel's state
 
 **The refusal reuses `lifecycle-refusal`,** so the enter aggregate carries it
@@ -628,6 +683,11 @@ the end reached it (`weaver-admin-Spec` section 3, the organ-death table, and Co
 every end of it**, a command that left its process group or its session included, or,
 where it cannot, exits with the execution unanswered (section 2, `weaver-gate-Spec`
 section 8).
+
+**A gate that ends for a lost shell-con is met differently** from another death. Its
+last word is `{"fault":"shell_con_lost"}`: the coordinator loop authors the `fault` with
+it, closes a turn in flight `Stopped` for the fault, takes no save point and ends
+service, and a leave under way turns forced.
 
 **Nothing on this seam retries.** A refused directive returns to the coordinator loop,
 which unwinds, and a re-sent directive would put two attempts behind one operator
@@ -661,8 +721,8 @@ holds no handle to the record. It dials no interior socket and
 holds no channel to `weaver-admin` or the SPU. **It holds the two seams the
 instruction names and no third**, a count the egress ruling of 2026-08-07 raised from
 one, and which end binds the agent-opened seam is that seam's own contract's to say,
-per `weaver-gate-PRD` section 2: the runner binds and this crate dials
-(`weaver-gate-runner-contract` section 1). What this prohibition still forbids is a
+per `weaver-gate-PRD` section 2: shell-con binds and this crate dials
+(`weaver-gate-shell-con-contract` section 1). What this prohibition still forbids is a
 surface the
 gate opens on its own judgment. It retains nothing about a turn after the response
 returns.
@@ -716,7 +776,7 @@ that owing.
 2026-08-18. The act of 2026-08-17 drew `tool-trait` here on the reading that
 the trait was the gate's executor surface, and the ruling retires that
 reading: the gate holds the shell, its own verb dispatched with no table, and
-dials the runner's two tools by their own contract, `weaver-gate-runner-contract`,
+dials shell-con's two tools by their own contract, `weaver-gate-shell-con-contract`,
 whose vocabulary is its own JSON lines and draws no trait. `weaver-traits-Spec`
 section 5's constituency sentence confined the trait to the elected outward corner,
 the registered service on the egress seam, which no exchange of this seam reaches. The

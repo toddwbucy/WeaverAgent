@@ -5,14 +5,14 @@ use super::*;
 pub(crate) trait GrantedFor {
     /// In turns of the most tool time a declaration may name, so each tool's
     /// own clock stands.
-    fn of(shell: bool, runner: Option<&weaver_types::RunnerGrant>) -> GrantedTools {
-        Self::in_turns_of(shell, runner, weaver_types::TURN_TOOL_SECONDS.2)
+    fn of(shell: bool, shell_con: Option<&weaver_types::ShellConGrant>) -> GrantedTools {
+        Self::in_turns_of(shell, shell_con, weaver_types::TURN_TOOL_SECONDS.2)
     }
 
     /// In turns of `seconds` of tool time.
     fn in_turns_of(
         shell: bool,
-        runner: Option<&weaver_types::RunnerGrant>,
+        shell_con: Option<&weaver_types::ShellConGrant>,
         seconds: u64,
     ) -> GrantedTools;
 }
@@ -20,7 +20,7 @@ pub(crate) trait GrantedFor {
 impl GrantedFor for GrantedTools {
     fn in_turns_of(
         shell: bool,
-        runner: Option<&weaver_types::RunnerGrant>,
+        shell_con: Option<&weaver_types::ShellConGrant>,
         seconds: u64,
     ) -> GrantedTools {
         let grant = shell.then(|| weaver_types::ShellGrant {
@@ -28,7 +28,7 @@ impl GrantedFor for GrantedTools {
             commands: "/nonexistent/commands".into(),
             answer_bytes: weaver_types::TOOL_ANSWER_BYTES.0,
         });
-        GrantedTools::granted_by(grant.as_ref(), runner, seconds)
+        GrantedTools::granted_by(grant.as_ref(), shell_con, seconds)
     }
 }
 
@@ -119,6 +119,29 @@ fn the_refusal_for_the_turns_time_keeps_to_the_least_answer_bound() {
     }
 }
 
+/// **A kill for memory tells the model what happened and what to do about
+/// it**, with the partial output and without, on either clock: the clock is no
+/// part of it.
+///
+/// Perturbation: word `memory` as the clock is worded, and the model reads
+/// that time ran out.
+#[test]
+fn a_kill_for_memory_says_memory_and_to_use_less() {
+    let lead = "the command ran out of memory and was killed; use less memory";
+    let by = weaver_types::KillCause::Memory;
+    for clock in [ClockOf::Call, ClockOf::Turn] {
+        let partial = Some("out".to_string());
+        assert_eq!(
+            outcome_content(&ToolOutcome::Killed { partial, by }, clock),
+            format!("{lead}. Partial output before the kill:\nout")
+        );
+        assert_eq!(
+            outcome_content(&ToolOutcome::Killed { partial: None, by }, clock),
+            format!("{lead}, with no output before the kill")
+        );
+    }
+}
+
 /// **The words set before an outcome's text take at most the floor's
 /// `TOOL_ANSWER_LEAD`**, spelled as the answer is counted
 /// (`weaver-coordinator-Spec` section 6): for every outcome and cause that
@@ -153,6 +176,7 @@ fn the_words_before_an_answer_take_what_the_gate_leaves_them() {
         weaver_types::KillCause::Unload,
         weaver_types::KillCause::FlowFailure,
         weaver_types::KillCause::Fault,
+        weaver_types::KillCause::Memory,
     ] {
         leads.push(lead(&ToolOutcome::Killed {
             partial: Some(text.into()),

@@ -160,7 +160,7 @@ fn enter_with(named: EnterReplay, streams: Vec<u8>, wires: Option<&std::path::Pa
             } else if line.starts_with(r#"{"ask":{"identity""#) {
                 KARL_IDENTITY
             } else if line.starts_with(r#"{"ask":{"restored""#) {
-                r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-9","sequence":5,"turn":1},"changes":{"run":"r-0","count":2,"sequence":90}}}}"#
+                r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-9","sequence":5,"turn":1,"files":null},"changes":{"run":"r-0","count":2,"sequence":90}}}}"#
             } else if line.starts_with(r#"{"ask":{"shape""#) {
                 SHAPE
             } else if line.starts_with(r#"{"ask":{"recall""#) {

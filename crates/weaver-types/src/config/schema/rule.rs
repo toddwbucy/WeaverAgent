@@ -16,13 +16,14 @@ use super::{
 };
 use crate::config::ConfigError;
 
-/// **The kinds a rule never names** (TF-RULE and TF-WRITE): `save_point` and
-/// `admin.act`, which the tee never carries, and the six that are themselves
+/// **The kinds a rule never names** (TF-RULE and TF-WRITE): `save_point`,
+/// `admin.act` and `tool.files`, which the tee never carries, and the six that are themselves
 /// state's records, `state.filtered` among them, so no rule records its own
 /// outcomes.
-const RULE_REFUSED_KINDS: [&str; 8] = [
+const RULE_REFUSED_KINDS: [&str; 9] = [
     "save_point",
     "admin.act",
+    "tool.files",
     "state.write",
     "state.append",
     "state.clear",

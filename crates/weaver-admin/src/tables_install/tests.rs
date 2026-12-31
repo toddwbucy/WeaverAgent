@@ -372,6 +372,7 @@ fn tables_installed_names_a_save_point_holding_the_tables() {
             position: 4,
             prompt,
             entries,
+            files: None,
         }
     };
     let manifest = |prompt: &str| {

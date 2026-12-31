@@ -4,7 +4,7 @@
 //! assembles the same schemas. Neither links the other, so the text stands
 //! here once.
 
-use crate::config::{RUN_PYTHON_TOOL, RunnerGrant, SHELL_TOOL, ShellGrant, WRITE_FILE_TOOL};
+use crate::config::{RUN_PYTHON_TOOL, SHELL_TOOL, ShellConGrant, ShellGrant, WRITE_FILE_TOOL};
 use crate::wire::{EnterBinding, MAX_ENVELOPE_BYTES};
 
 /// **The clock of a shell call, in milliseconds**, and the ceiling on a
@@ -14,16 +14,16 @@ use crate::wire::{EnterBinding, MAX_ENVELOPE_BYTES};
 /// arm is for callers less careful.
 pub const SHELL_CLOCK_MS: u64 = 30_000;
 
-/// **The most code or content a runner's schema asks for, whatever larger
-/// bound is declared**, in bytes (`weaver-types-Spec` section 2.2): what one
-/// message of `MAX_ENVELOPE_BYTES` carries of text that needs no escaping,
-/// beside its envelope, the longest path and some spacing in the arguments.
-/// Escaped text costs more, which the schemas say.
+/// **The most code or content a shell-con's schema asks for**, in bytes
+/// (`weaver-types-Spec` section 2.2): what one message of `MAX_ENVELOPE_BYTES`
+/// carries of text that needs no escaping, beside its envelope, the longest
+/// path and some spacing in the arguments. Escaped text costs more, which the
+/// schemas say.
 const MESSAGE_TEXT_BYTES: u64 = 60_000;
 
-/// **The limits on `write_file`'s path** (`weaver-gate-runner-contract`
+/// **The limits on `write_file`'s path** (`weaver-gate-shell-con-contract`
 /// section 2.2): the most names, the most bytes of one, and the most bytes in
-/// all. The runner enforces its own constants and no crate links it, so a test
+/// all. shell-con enforces its own constants and no crate links it, so a test
 /// reads them from its source and holds these to them.
 const PATH_NAMES: usize = 16;
 const PATH_NAME_BYTES: usize = 255;
@@ -34,12 +34,8 @@ const PATH_BYTES: usize = 1_024;
 struct Terms {
     /// The clock its calls are sent with, in milliseconds.
     clock_ms: u64,
-    /// The most code or content its schema asks for, in bytes: the declared
-    /// bound, or [`MESSAGE_TEXT_BYTES`] where that is lower. The shell
-    /// declares no bound, and its schema states none.
-    text_bytes: u64,
     /// The most bytes of one answer the model is given, the grant's
-    /// `answer_bytes`: the gate cuts to it and its schema states it.
+    /// `answer_bytes`: the answer is held to it and its schema states it.
     answer_bytes: u64,
 }
 
@@ -55,9 +51,9 @@ struct Terms {
 /// **The clocks are the interim rule** until `state-management-spec-05`'s
 /// TOOL-CLOCK lands the declaration's per-tool clocks: the shell's is
 /// [`SHELL_CLOCK_MS`]; `run_python`'s is the declared
-/// maximum the runner's grant carries; and `write_file`'s is the shell's
+/// maximum shell-con's grant carries; and `write_file`'s is the shell's
 /// clock, or the declared maximum where that is lower, a write being short
-/// and its cancel never sent (`weaver-gate-runner-contract` section 5).
+/// and its cancel dropped (`weaver-gate-shell-con-contract` section 5).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct GrantedTools {
     shell: Option<Terms>,
@@ -70,30 +66,27 @@ pub struct GrantedTools {
 
 impl GrantedTools {
     /// What the enter's two grants elect: the shell where its grant is
-    /// present, and each runner tool the runner's grant names in `tools`,
+    /// present, and each shell-con tool shell-con's grant names in `tools`,
     /// under the turn's `turn_seconds` of tool time.
     pub fn granted_by(
         shell: Option<&ShellGrant>,
-        runner: Option<&RunnerGrant>,
+        shell_con: Option<&ShellConGrant>,
         turn_seconds: u64,
     ) -> GrantedTools {
-        let granted = |tool: &str| runner.filter(|grant| grant.grants(tool));
+        let granted = |tool: &str| shell_con.filter(|grant| grant.grants(tool));
         // At most 3600 s, the grant's parse having judged it.
-        let maximum = |grant: &RunnerGrant| grant.clock_max_seconds * 1000;
+        let maximum = |grant: &ShellConGrant| grant.clock_max_seconds * 1000;
         GrantedTools {
             shell: shell.map(|grant| Terms {
                 clock_ms: SHELL_CLOCK_MS,
-                text_bytes: MESSAGE_TEXT_BYTES,
                 answer_bytes: grant.answer_bytes,
             }),
             run_python: granted(RUN_PYTHON_TOOL).map(|grant| Terms {
                 clock_ms: maximum(grant),
-                text_bytes: grant.code_bytes.min(MESSAGE_TEXT_BYTES),
                 answer_bytes: grant.answer_bytes,
             }),
             write_file: granted(WRITE_FILE_TOOL).map(|grant| Terms {
                 clock_ms: maximum(grant).min(SHELL_CLOCK_MS),
-                text_bytes: grant.file_bytes.min(MESSAGE_TEXT_BYTES),
                 answer_bytes: grant.answer_bytes,
             }),
             turn_seconds,
@@ -107,10 +100,10 @@ impl GrantedTools {
         match binding {
             EnterBinding::Serving {
                 shell,
-                runner,
+                shell_con,
                 turn_tool_seconds,
                 ..
-            } => GrantedTools::granted_by(shell.as_ref(), runner.as_ref(), *turn_tool_seconds),
+            } => GrantedTools::granted_by(shell.as_ref(), shell_con.as_ref(), *turn_tool_seconds),
             EnterBinding::Diagnostic | EnterBinding::Seeding { .. } => GrantedTools::default(),
         }
     }
@@ -154,7 +147,7 @@ impl GrantedTools {
     /// **One schema per granted tool** (`weaver-types-Spec` section 2.2), in
     /// the registered tools' order, each one JSON object on one line stating
     /// the clock its calls are sent with, the turn's tool time, the most of an
-    /// answer the model is given and, for the runner's two, the most text a call may carry.
+    /// answer the model is given and, for shell-con's two, the most text a call may carry.
     /// Rendered from the terms and the turn's time alone, so the same grants
     /// render the same bytes.
     pub fn schemas(&self) -> Vec<String> {
@@ -184,7 +177,6 @@ fn schema(tool: &'static str, terms: Terms, turn_seconds: u64) -> String {
          one turn's tool calls may take together run out first.",
         (terms.clock_ms / 1000).min(turn_seconds)
     );
-    let text_bytes = terms.text_bytes;
     let answer_bytes = terms.answer_bytes;
     let string =
         |description: &str| serde_json::json!({"type": "string", "description": description});
@@ -209,7 +201,7 @@ fn schema(tool: &'static str, terms: Terms, turn_seconds: u64) -> String {
             serde_json::json!({"command": string("The command line, run as sh -c")}),
             serde_json::json!(["command"]),
         ),
-        // The runner's program (`weaver-gate-runner-contract` sections 2.1,
+        // shell-con's program (`weaver-gate-shell-con-contract` sections 2.1,
         // 3, 6 and 9).
         RUN_PYTHON_TOOL => (
             format!(
@@ -223,13 +215,13 @@ fn schema(tool: &'static str, terms: Terms, turn_seconds: u64) -> String {
                  between calls. That folder is not on sys.path: add it before importing a \
                  module from it. There is no network, and no program but the Python \
                  interpreter can be started. {killed} \
-                 Keep the code to at most {text_bytes} bytes of UTF-8. The whole call \
+                 Keep the code to at most {MESSAGE_TEXT_BYTES} bytes of UTF-8. The whole call \
                  {message}."
             ),
             serde_json::json!({"code": string("The program's source text")}),
             serde_json::json!(["code"]),
         ),
-        // The runner's write (`weaver-gate-runner-contract` section 2.2,
+        // shell-con's write (`weaver-gate-shell-con-contract` section 2.2,
         // `weaver-gate-Spec` section 8.2).
         _ => (
             format!(
@@ -240,7 +232,7 @@ fn schema(tool: &'static str, terms: Terms, turn_seconds: u64) -> String {
                  '_' and '-', and none of them '.' or '..'. The answer is a JSON object \
                  naming the path, its byte count and its sha256, in at most \
                  {answer_bytes} bytes. {killed} Keep \
-                 the content to at most {text_bytes} bytes of UTF-8. The whole call, path \
+                 the content to at most {MESSAGE_TEXT_BYTES} bytes of UTF-8. The whole call, path \
                  and content together, {message}."
             ),
             serde_json::json!({

@@ -76,6 +76,9 @@ vocabulary!(Kind {
     // The legacy record's fortieth and forty-first kinds, carried by name as
     // `admin.act` is.
     ReplayFed => "replay.fed", ReplayChanged => "replay.changed",
+    // The legacy record's forty-second kind, the files a call changed, which
+    // stands inside the call's pair.
+    ToolFiles => "tool.files",
 });
 
 /// The finite selectable shape, not a decoder for event-specific metadata.
@@ -145,7 +148,8 @@ pub fn content_schema(kind: Kind) -> ContentSchema {
         | K::StateRemove
         | K::ReplyEnded
         | K::ReplayFed
-        | K::ReplayChanged => S::None,
+        | K::ReplayChanged
+        | K::ToolFiles => S::None,
     }
 }
 
@@ -169,6 +173,7 @@ pub fn turn_rule(kind: Kind) -> TurnRule {
         | K::MessageAssistant
         | K::MessageToolResult
         | K::ToolCallStarted
+        | K::ToolFiles
         | K::ModelRequest
         | K::ModelOutput
         | K::ModelMeasurement

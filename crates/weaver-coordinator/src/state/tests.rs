@@ -220,10 +220,28 @@ fn the_grants_ask_reads_the_surface_whole_or_not_at_all() {
     );
 }
 
+/// Puts `answer` on the seam in advance, runs `ask`, and answers what it
+/// parsed beside what the seam was sent.
+fn exchange(
+    answer: &str,
+    ask: &dyn Fn(&mut StateSeam) -> Option<String>,
+) -> (Option<String>, String) {
+    let (ours, theirs) = UnixStream::pair().expect("pair");
+    ours.set_nonblocking(true).expect("nonblocking");
+    let mut seam = StateSeam::new(ours);
+    let mut peer = theirs;
+    peer.write_all(format!("{answer}\n").as_bytes())
+        .expect("answers in advance");
+    let parsed = ask(&mut seam);
+    let mut asked = [0u8; 256];
+    let n = peer.read(&mut asked).expect("reads the ask");
+    (parsed, String::from_utf8_lossy(&asked[..n]).into_owned())
+}
+
 /// **The two save-point asks cross and their answers parse whole or
 /// not at all**, per `weaver-coordinator-state-contract` section 2:
 /// `restored` answers a stamp, nothing, or a refusal, and a body that is
-/// none of the three is malformed; `snapshot` answers the five stamp
+/// none of the three is malformed; `snapshot` answers the six stamp
 /// members. Each ask is spelled as the contract spells it. The live
 /// `restore` ask is retired (the operator's ruling of 2026-10-08 on #99).
 ///
@@ -232,20 +250,8 @@ fn the_grants_ask_reads_the_surface_whole_or_not_at_all() {
 /// member as `Empty` and the malformed case parses.
 #[test]
 fn the_save_point_asks_cross_and_parse() {
-    let exchange = |answer: &str, ask: &dyn Fn(&mut StateSeam) -> Option<String>| {
-        let (ours, theirs) = UnixStream::pair().expect("pair");
-        ours.set_nonblocking(true).expect("nonblocking");
-        let mut seam = StateSeam::new(ours);
-        let mut peer = theirs;
-        peer.write_all(format!("{answer}\n").as_bytes())
-            .expect("answers in advance");
-        let parsed = ask(&mut seam);
-        let mut asked = [0u8; 256];
-        let n = peer.read(&mut asked).expect("reads the ask");
-        (parsed, String::from_utf8_lossy(&asked[..n]).into_owned())
-    };
     let (parsed, asked) = exchange(
-        r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-1","sequence":41,"turn":2}}}}"#,
+        r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-1","sequence":41,"turn":2,"files":null}}}}"#,
         &|seam| seam.ask_restored().map(|a| format!("{a:?}")),
     );
     assert_eq!(asked, "{\"ask\":{\"restored\":{}}}\n");
@@ -258,7 +264,8 @@ fn the_save_point_asks_cross_and_parse() {
                     digest: "ab".into(),
                     run: "r-1".into(),
                     sequence: 41,
-                    turn: 2
+                    turn: 2,
+                    files: None
                 })
             )
             .as_str()
@@ -350,16 +357,16 @@ fn the_save_point_asks_cross_and_parse() {
     // is the snapshot ask followed by the acknowledgement of the digest.
     let (parsed, asked) = exchange(
         concat!(
-            r#"{"answer":{"snapshot":{"ask":1,"save-point":"ab.save-point","run":"r-1","sequence":41,"turn":2,"digest":"ab"}}}"#,
+            r#"{"answer":{"snapshot":{"ask":1,"save-point":"ab.save-point","run":"r-1","sequence":41,"turn":2,"digest":"ab","files":null}}}"#,
             "\n",
             r#"{"answer":{"finished":{"ask":1,"save-point":"ab.save-point"}}}"#
         ),
-        &|seam| seam.ask_snapshot().ok().map(|a| format!("{a:?}")),
+        &|seam| seam.ask_snapshot(None).ok().map(|a| format!("{a:?}")),
     );
     assert_eq!(
         asked,
         concat!(
-            "{\"ask\":{\"snapshot\":{\"ask\":1}}}\n",
+            "{\"ask\":{\"snapshot\":{\"ask\":1,\"files\":null}}}\n",
             "{\"acknowledge\":{\"snapshot\":{\"ask\":1,\"digest\":\"ab\"}}}\n"
         )
     );
@@ -368,16 +375,16 @@ fn the_save_point_asks_cross_and_parse() {
     // case parses.
     let (parsed_other, _) = exchange(
         concat!(
-            r#"{"answer":{"snapshot":{"ask":1,"save-point":"ab.save-point","run":"r-1","sequence":41,"turn":2,"digest":"ab"}}}"#,
+            r#"{"answer":{"snapshot":{"ask":1,"save-point":"ab.save-point","run":"r-1","sequence":41,"turn":2,"digest":"ab","files":null}}}"#,
             "\n",
             r#"{"answer":{"finished":{"ask":1,"save-point":"other.save-point"}}}"#
         ),
-        &|seam| seam.ask_snapshot().err().map(|leg| format!("{leg:?}")),
+        &|seam| seam.ask_snapshot(None).err().map(|leg| format!("{leg:?}")),
     );
     assert_eq!(parsed_other.as_deref(), Some("Finished"));
     let (parsed_none, _) = exchange(
-        r#"{"answer":{"snapshot":{"ask":1,"save-point":"ab.save-point","run":"r-1","sequence":41,"turn":2,"digest":"ab"}}}"#,
-        &|seam| seam.ask_snapshot().err().map(|leg| format!("{leg:?}")),
+        r#"{"answer":{"snapshot":{"ask":1,"save-point":"ab.save-point","run":"r-1","sequence":41,"turn":2,"digest":"ab","files":null}}}"#,
+        &|seam| seam.ask_snapshot(None).err().map(|leg| format!("{leg:?}")),
     );
     assert_eq!(parsed_none.as_deref(), Some("Finished"));
     let taken = SavePointTaken {
@@ -387,6 +394,7 @@ fn the_save_point_asks_cross_and_parse() {
             run: "r-1".into(),
             sequence: 41,
             turn: 2,
+            files: None,
         },
     };
     assert_eq!(parsed, Some(format!("{taken:?}")));
@@ -399,7 +407,7 @@ fn the_save_point_asks_cross_and_parse() {
     );
     assert!(
         parse_snapshot_answer(
-            r#"{"answer":{"snapshot":{"save-point":"x","run":"r","sequence":1,"turn":1,"digest":"d"}}}"#
+            r#"{"answer":{"snapshot":{"save-point":"x","run":"r","sequence":1,"turn":1,"digest":"d","files":null}}}"#
         )
         .is_none(),
         "an answer without its ordinal is malformed (Codex on #94, round 10)"
@@ -737,7 +745,7 @@ fn a_missed_snapshot_leg_is_retried_over_a_drained_seam() {
         writer
             .write_all(
                 concat!(
-                    r#"{"answer":{"snapshot":{"ask":1,"save-point":"late.save-point","run":"r-1","sequence":1,"turn":1,"digest":"late"}}}"#,
+                    r#"{"answer":{"snapshot":{"ask":1,"save-point":"late.save-point","run":"r-1","sequence":1,"turn":1,"digest":"late","files":null}}}"#,
                     "\n",
                     "{\"part"
                 )
@@ -751,7 +759,7 @@ fn a_missed_snapshot_leg_is_retried_over_a_drained_seam() {
         writer
             .write_all(
                 concat!(
-                    r#"{"answer":{"snapshot":{"ask":2,"save-point":"fresh.save-point","run":"r-1","sequence":1,"turn":1,"digest":"fresh"}}}"#,
+                    r#"{"answer":{"snapshot":{"ask":2,"save-point":"fresh.save-point","run":"r-1","sequence":1,"turn":1,"digest":"fresh","files":null}}}"#,
                     "\n"
                 )
                 .as_bytes(),
@@ -768,21 +776,21 @@ fn a_missed_snapshot_leg_is_retried_over_a_drained_seam() {
         asked
     });
     assert!(matches!(
-        seam.ask_snapshot(),
+        seam.ask_snapshot(None),
         Err(weaver_types::SavePointLeg::Answer)
     ));
     to_peer.send(()).unwrap();
     at_us.recv().unwrap();
     let taken = seam
-        .ask_snapshot()
+        .ask_snapshot(None)
         .expect("the retry is read as its own over the drained seam");
     assert_eq!(taken.stamp.digest, "fresh");
     let asked = peer.join().unwrap();
     assert_eq!(
         asked,
         vec![
-            "{\"ask\":{\"snapshot\":{\"ask\":1}}}\n".to_string(),
-            "{\"ask\":{\"snapshot\":{\"ask\":2}}}\n".to_string(),
+            "{\"ask\":{\"snapshot\":{\"ask\":1,\"files\":null}}}\n".to_string(),
+            "{\"ask\":{\"snapshot\":{\"ask\":2,\"files\":null}}}\n".to_string(),
             "{\"acknowledge\":{\"snapshot\":{\"ask\":2,\"digest\":\"fresh\"}}}\n".to_string(),
         ]
     );
@@ -819,9 +827,9 @@ fn a_late_answer_is_dropped_by_its_number_and_the_retrys_is_read() {
         writer
             .write_all(
                 concat!(
-                    r#"{"answer":{"snapshot":{"ask":1,"save-point":"late.save-point","run":"r-1","sequence":1,"turn":1,"digest":"late"}}}"#,
+                    r#"{"answer":{"snapshot":{"ask":1,"save-point":"late.save-point","run":"r-1","sequence":1,"turn":1,"digest":"late","files":null}}}"#,
                     "\n",
-                    r#"{"answer":{"snapshot":{"ask":2,"save-point":"fresh.save-point","run":"r-1","sequence":1,"turn":1,"digest":"fresh"}}}"#,
+                    r#"{"answer":{"snapshot":{"ask":2,"save-point":"fresh.save-point","run":"r-1","sequence":1,"turn":1,"digest":"fresh","files":null}}}"#,
                     "\n"
                 )
                 .as_bytes(),
@@ -838,11 +846,11 @@ fn a_late_answer_is_dropped_by_its_number_and_the_retrys_is_read() {
         asked
     });
     assert!(matches!(
-        seam.ask_snapshot(),
+        seam.ask_snapshot(None),
         Err(weaver_types::SavePointLeg::Answer)
     ));
     let taken = seam
-        .ask_snapshot()
+        .ask_snapshot(None)
         .expect("the retry reads past the late answer to its own");
     assert_eq!(taken.stamp.digest, "fresh");
     let asked = peer.join().unwrap();
@@ -868,7 +876,7 @@ fn a_late_frame_split_across_the_drain_is_discarded_through_its_end() {
         ours.set_nonblocking(true).expect("nonblocking");
         let mut seam = StateSeam::new(ours);
         seam.snapshot_answer_bound_ms = 300;
-        let late = r#"{"answer":{"snapshot":{"ask":1,"save-point":"late.save-point","run":"r-1","sequence":1,"turn":1,"digest":"late"}}}"#;
+        let late = r#"{"answer":{"snapshot":{"ask":1,"save-point":"late.save-point","run":"r-1","sequence":1,"turn":1,"digest":"late","files":null}}}"#;
         let (prefix, suffix) = late.split_at(40);
         let (missed_tx, missed_rx) = std::sync::mpsc::channel::<()>();
         let (written_tx, written_rx) = std::sync::mpsc::channel::<()>();
@@ -891,7 +899,7 @@ fn a_late_frame_split_across_the_drain_is_discarded_through_its_end() {
                 .write_all(
                     format!(
                         "{suffix}\n{}\n",
-                        r#"{"answer":{"snapshot":{"ask":2,"save-point":"fresh.save-point","run":"r-1","sequence":1,"turn":1,"digest":"fresh"}}}"#
+                        r#"{"answer":{"snapshot":{"ask":2,"save-point":"fresh.save-point","run":"r-1","sequence":1,"turn":1,"digest":"fresh","files":null}}}"#
                     )
                     .as_bytes(),
                 )
@@ -905,13 +913,13 @@ fn a_late_frame_split_across_the_drain_is_discarded_through_its_end() {
                 .expect("finishes the retry's");
         });
         assert!(matches!(
-            seam.ask_snapshot(),
+            seam.ask_snapshot(None),
             Err(weaver_types::SavePointLeg::Answer)
         ));
         missed_tx.send(()).expect("the miss is said");
         // The first part stands in the channel before the retry drains.
         written_rx.recv().expect("the first part is written");
-        let taken = seam.ask_snapshot().unwrap_or_else(|leg| {
+        let taken = seam.ask_snapshot(None).unwrap_or_else(|leg| {
             panic!("the retry reads its own answer past the cut frame ({prefix_inside_the_wait}): {leg:?}")
         });
         assert_eq!(taken.stamp.digest, "fresh");
@@ -942,7 +950,7 @@ fn a_late_finished_frame_is_dropped_by_its_number_while_the_retry_is_awaited() {
         writer
             .write_all(
                 concat!(
-                    r#"{"answer":{"snapshot":{"ask":1,"save-point":"one.save-point","run":"r-1","sequence":1,"turn":1,"digest":"one"}}}"#,
+                    r#"{"answer":{"snapshot":{"ask":1,"save-point":"one.save-point","run":"r-1","sequence":1,"turn":1,"digest":"one","files":null}}}"#,
                     "\n"
                 )
                 .as_bytes(),
@@ -960,7 +968,7 @@ fn a_late_finished_frame_is_dropped_by_its_number_while_the_retry_is_awaited() {
                 concat!(
                     r#"{"answer":{"finished":{"ask":1,"save-point":"one.save-point"}}}"#,
                     "\n",
-                    r#"{"answer":{"snapshot":{"ask":2,"save-point":"two.save-point","run":"r-1","sequence":1,"turn":1,"digest":"two"}}}"#,
+                    r#"{"answer":{"snapshot":{"ask":2,"save-point":"two.save-point","run":"r-1","sequence":1,"turn":1,"digest":"two","files":null}}}"#,
                     "\n"
                 )
                 .as_bytes(),
@@ -978,11 +986,11 @@ fn a_late_finished_frame_is_dropped_by_its_number_while_the_retry_is_awaited() {
         line
     });
     assert!(matches!(
-        seam.ask_snapshot(),
+        seam.ask_snapshot(None),
         Err(weaver_types::SavePointLeg::Finished)
     ));
     let taken = seam
-        .ask_snapshot()
+        .ask_snapshot(None)
         .expect("the retry reads past the late finished frame to its own answer");
     assert_eq!(taken.stamp.digest, "two");
     assert_eq!(
@@ -1020,7 +1028,7 @@ fn a_late_snapshot_frame_is_dropped_by_a_later_ask_of_another_kind() {
         writer
             .write_all(
                 concat!(
-                    r#"{"answer":{"snapshot":{"ask":1,"save-point":"late.save-point","run":"r-1","sequence":1,"turn":1,"digest":"late"}}}"#,
+                    r#"{"answer":{"snapshot":{"ask":1,"save-point":"late.save-point","run":"r-1","sequence":1,"turn":1,"digest":"late","files":null}}}"#,
                     "\n",
                     r#"{"answer":{"recall":{"events":[]}}}"#,
                     "\n"
@@ -1036,7 +1044,7 @@ fn a_late_snapshot_frame_is_dropped_by_a_later_ask_of_another_kind() {
         writer
             .write_all(
                 concat!(
-                    r#"{"answer":{"snapshot":{"ask":2,"save-point":"two.save-point","run":"r-1","sequence":1,"turn":1,"digest":"two"}}}"#,
+                    r#"{"answer":{"snapshot":{"ask":2,"save-point":"two.save-point","run":"r-1","sequence":1,"turn":1,"digest":"two","files":null}}}"#,
                     "\n"
                 )
                 .as_bytes(),
@@ -1052,7 +1060,7 @@ fn a_late_snapshot_frame_is_dropped_by_a_later_ask_of_another_kind() {
         asked
     });
     assert!(matches!(
-        seam.ask_snapshot(),
+        seam.ask_snapshot(None),
         Err(weaver_types::SavePointLeg::Answer)
     ));
     let recalled = seam
@@ -1060,7 +1068,7 @@ fn a_late_snapshot_frame_is_dropped_by_a_later_ask_of_another_kind() {
         .expect("the recall reads past the late snapshot frame to its own answer");
     assert!(recalled.is_empty());
     let taken = seam
-        .ask_snapshot()
+        .ask_snapshot(None)
         .expect("the seam is alive for the snapshot ask that follows");
     assert_eq!(taken.stamp.digest, "two");
     let asked = peer.join().unwrap();
@@ -1115,7 +1123,7 @@ fn a_snapshot_answered_past_the_small_bound_is_taken() {
         writer
             .write_all(
                 concat!(
-                    r#"{"answer":{"snapshot":{"ask":1,"save-point":"slow.save-point","run":"r-1","sequence":1,"turn":1,"digest":"slow"}}}"#,
+                    r#"{"answer":{"snapshot":{"ask":1,"save-point":"slow.save-point","run":"r-1","sequence":1,"turn":1,"digest":"slow","files":null}}}"#,
                     "\n"
                 )
                 .as_bytes(),
@@ -1130,7 +1138,7 @@ fn a_snapshot_answered_past_the_small_bound_is_taken() {
             .expect("finishes");
     });
     let taken = seam
-        .ask_snapshot()
+        .ask_snapshot(None)
         .expect("the slow answer is inside the answer leg's own bound");
     assert_eq!(taken.stamp.digest, "slow");
     peer.join().unwrap();
@@ -1163,7 +1171,7 @@ fn a_finished_answer_has_the_rest_of_the_snapshots_bound() {
             writer
                 .write_all(
                     concat!(
-                        r#"{"answer":{"snapshot":{"ask":1,"save-point":"slow.save-point","run":"r-1","sequence":1,"turn":1,"digest":"slow"}}}"#,
+                        r#"{"answer":{"snapshot":{"ask":1,"save-point":"slow.save-point","run":"r-1","sequence":1,"turn":1,"digest":"slow","files":null}}}"#,
                         "\n"
                     )
                     .as_bytes(),
@@ -1185,7 +1193,7 @@ fn a_finished_answer_has_the_rest_of_the_snapshots_bound() {
                 .expect("finishes");
         });
         let began = std::time::Instant::now();
-        let taken = seam.ask_snapshot().map(|taken| taken.stamp.digest);
+        let taken = seam.ask_snapshot(None).map(|taken| taken.stamp.digest);
         let waited = began.elapsed();
         drop(seam);
         peer.join().unwrap();
@@ -1572,7 +1580,7 @@ fn a_late_filtered_answer_is_dropped_by_every_other_ask() {
             concat!(
                 r#"{"answer":{"filtered":{"ordinal":1,"outcomes":[]}}}"#,
                 "\n",
-                r#"{"answer":{"snapshot":{"ask":1,"save-point":"a","run":"r","sequence":1,"turn":1,"digest":"d"}}}"#,
+                r#"{"answer":{"snapshot":{"ask":1,"save-point":"a","run":"r","sequence":1,"turn":1,"digest":"d","files":null}}}"#,
                 "\n"
             ),
             concat!(
@@ -1585,7 +1593,7 @@ fn a_late_filtered_answer_is_dropped_by_every_other_ask() {
     );
     assert_eq!(seam.ask_filtered("r-1", 1, 0), None);
     assert_eq!(seam.ask_grants(), Some(vec!["a".to_string()]));
-    assert_eq!(seam.ask_snapshot().expect("taken").stamp.digest, "d");
+    assert_eq!(seam.ask_snapshot(None).expect("taken").stamp.digest, "d");
     peer.join().unwrap();
 }
 
@@ -1605,6 +1613,67 @@ fn a_malformed_filtered_answer_retires_the_seam() {
     peer.join().unwrap();
     assert!(seam.dead);
     assert_eq!(seam.ask_filtered("r-1", 2, 0), None);
+}
+
+/// **An answer that names another list than the ask is a missed leg**, and
+/// nothing is acknowledged, so the member publishes no save point that ties
+/// the state to files of another moment. An answer or a `restored` lineage
+/// without `files`, or with another shape, is no answer.
+///
+/// Perturbations: drop the comparison in `ask_snapshot`; take a missing
+/// `files` for `null` in `named_files`.
+#[test]
+fn a_snapshot_naming_another_list_misses_the_answer_leg() {
+    const LIST: &str = "5555555555555555555555555555555555555555555555555555555555555555";
+    let answer = |files: &str| -> String {
+        format!(
+            concat!(
+                r#"{{"answer":{{"snapshot":{{"ask":1,"save-point":"ab.save-point","run":"r-1","#,
+                r#""sequence":41,"turn":2,"digest":"ab"{}}}}}}}"#,
+                "\n",
+                r#"{{"answer":{{"finished":{{"ask":1,"save-point":"ab.save-point"}}}}}}"#
+            ),
+            files
+        )
+    };
+    let another = format!(r#","files":"{}""#, "6".repeat(64));
+    for (asked, answered) in [
+        (Some(LIST), r#","files":null"#.to_string()),
+        (None, format!(r#","files":"{LIST}""#)),
+        (Some(LIST), another),
+        (None, String::new()),
+        (None, r#","files":7"#.to_string()),
+    ] {
+        let (missed, sent) = exchange(&answer(&answered), &|seam| {
+            seam.ask_snapshot(asked).err().map(|leg| format!("{leg:?}"))
+        });
+        assert_eq!(missed.as_deref(), Some("Answer"), "{asked:?} {answered}");
+        assert!(!sent.contains("acknowledge"), "{sent}");
+    }
+    let (taken, sent) = exchange(&answer(&format!(r#","files":"{LIST}""#)), &|seam| {
+        seam.ask_snapshot(Some(LIST))
+            .ok()
+            .and_then(|taken| taken.stamp.files)
+    });
+    assert_eq!(taken.as_deref(), Some(LIST));
+    assert!(
+        sent.starts_with(&format!(
+            "{{\"ask\":{{\"snapshot\":{{\"ask\":1,\"files\":\"{LIST}\"}}}}}}"
+        )),
+        "{sent}"
+    );
+    let lineage = |files: &str| {
+        parse_restored_answer(&format!(
+            r#"{{"answer":{{"restored":{{"lineage":{{"digest":"ab","run":"r-1","sequence":41,"turn":2{files}}}}}}}}}"#
+        ))
+    };
+    assert!(matches!(
+        lineage(&format!(r#","files":"{LIST}""#)),
+        Some((RestoredAnswer::Lineage(stamp), ..)) if stamp.files.as_deref() == Some(LIST)
+    ));
+    for files in ["", r#","files":"ab""#, r#","files":7"#] {
+        assert!(lineage(files).is_none(), "{files}");
+    }
 }
 
 /// **Many lines reach a member that reads slowly, whole and in order**, after
@@ -1670,7 +1739,7 @@ fn a_late_behind_answer_is_dropped_at_every_ask() {
         format!("{late}{{\"answer\":{{\"filtered\":{{\"ordinal\":1,\"outcomes\":[]}}}}}}\n"),
         format!(
             "{late}{}\n",
-            r#"{"answer":{"snapshot":{"ask":1,"save-point":"a","run":"r","sequence":1,"turn":1,"digest":"d"}}}"#
+            r#"{"answer":{"snapshot":{"ask":1,"save-point":"a","run":"r","sequence":1,"turn":1,"digest":"d","files":null}}}"#
         ),
         format!(
             "{}\n",
@@ -1695,7 +1764,7 @@ fn a_late_behind_answer_is_dropped_at_every_ask() {
     assert_eq!(seam.ask_behind().expect("ask 2 is answered").bytes, 2);
     assert_eq!(seam.ask_grants(), Some(vec!["a".to_string()]));
     assert!(seam.ask_filtered("r-1", 1, 0).is_some());
-    assert_eq!(seam.ask_snapshot().expect("taken").stamp.digest, "d");
+    assert_eq!(seam.ask_snapshot(None).expect("taken").stamp.digest, "d");
     assert_eq!(seam.ask_behind(), None, "it keeps no file");
     assert!(!seam.dead());
     let asks = peer.join().unwrap();

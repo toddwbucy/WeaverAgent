@@ -53,15 +53,43 @@ length.
 here. The digests match, the schema parses, every query proves in the store as a load
 proves it, the loop asks only for queries that stand, with exactly their parameters, the
 rows and the prompt pass the rules admin lays by, and the reply fits the context.
-`crates/weaver-harness/tests/recorded_loops.rs` holds the Chat loop to the cases of the
+`crates/weaver-coordinator/tests/recorded_loops.rs` holds the Chat loop to the cases of the
 /remember loop. Neither shows how a model does with it. That takes a live run.
 
 ## The Chat template
 
-`chat/1` is the /remember loop (`docs/crates/weaver-harness/Loops/remember-loop.md`) with
+`chat/1` is the /remember loop (`docs/crates/weaver-coordinator/Loops/remember-loop.md`) with
 a schema an agent can grow in. Beside that loop's tables it declares `working` for working
-data, the eight vocabulary tables, and `queries`. They stand empty but for `queries`: a
-schema is laid once, so a table left out can never be added.
+data, `exchange` for what crossed the gate, the eight vocabulary tables, and `queries`.
+They stand empty but for `queries`: a schema is laid once, so a table left out can never
+be added.
+
+### What crossed the gate
+
+`exchange` holds one row for each line of the trace that carries an exchange ID
+(`weaver-trace-Spec` section 3), on the operator's approval of 2026-12-29 of the gate
+table. Six rules of the schema write the rows as the lines land, so no loop does it and
+the gate has no part in it:
+
+| The line | Its row says |
+| --- | --- |
+| `turn.started` | a message came in: its turn, and the conversation and the person it named |
+| `refusal` | a line came in and was refused, and opened no turn |
+| `turn.closed` | the turn ended, `clean` or `stopped`, and its reply goes to the gate |
+| `reply.ended` | the reply is `delivered`, on the world's word, or its send `failed` |
+| `tool.call.started` | a call went out: its turn and its tool |
+| `tool.call.completed` | the call ended: `result`, `refused`, `errored` or `killed` |
+
+- **The question `exchanges` puts the rows with one ID together**, the newest first. No
+  line of Chat asks it.
+- **A pair that is not whole says "not known".** Nothing is sent again for it.
+- A line that carries no ID crossed nothing and leaves no row: a call that was never sent,
+  and the turn at an unload that nobody asked for.
+- **After each turn the coordinator loop asks state what the rules wrote**, and records it
+  as `state.filtered`. The next message waits for that answer, two seconds at most.
+- After a crash the table is as the last save point held it. The trace holds the rest.
+- **A request's row names the person who sent the message**, as the client named them, and
+  `exchanges` answers it beside the run and the turn. State holds them nowhere else.
 
 ### The lines Chat answers itself
 

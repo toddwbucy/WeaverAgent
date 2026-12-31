@@ -40,7 +40,7 @@ impl Setup<'_> {
                         .unwrap()
                         .failure_deadline
                         .get_or_insert(
-                            shared_deadline(Instant::now()).ok_or(ChannelFault::Closed)?,
+                            shared_deadline(Instant::now(), false).ok_or(ChannelFault::Closed)?,
                         );
                     let fault = match other {
                         Err(fault) => fault,

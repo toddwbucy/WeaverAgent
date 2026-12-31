@@ -5,7 +5,7 @@ use std::cell::Cell;
 use std::time::Duration;
 use weaver_types::state_flow::{DecimalU64, SaveWindow, capture::CaptureBeginning};
 
-const LEAVE_NS: u64 = weaver_types::LEAVE_BOUND_MS * 1_000_000;
+const LEAVE_NS: u64 = weaver_types::leave_bound_ms(false) * 1_000_000;
 
 pub(crate) struct CaptureWindows {
     outer_deadline: Option<u64>,
