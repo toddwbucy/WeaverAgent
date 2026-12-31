@@ -8,7 +8,7 @@ use super::rule::{MATCH_BOUND, REFUSED_KINDS, RULES_BOUND, TRACE_KINDS, carried}
 use super::*;
 use crate::examples::{ORIGIN_PROBES, PROBES, RULE, SEARCH};
 
-const COPY: &str = include_str!("schema-file-d0d77a6e.md");
+const COPY: &str = include_str!("schema-file-4c7d4f68.md");
 
 /// **The fixtures are the agent's bytes.**
 #[test]
