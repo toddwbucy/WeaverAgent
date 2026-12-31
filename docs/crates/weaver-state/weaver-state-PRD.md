@@ -547,13 +547,12 @@ today.
   implementation in its own act, with its own custody clause, and never in the
   base, and it answers section 4's custody ground: one database per agent, reached by one peer, with nothing another
   agent can reach across.
-- **The preload door's contract, owed.** Section 3 makes the door the path by
-  which the trace reaches a rebuild, landing whole and honouring every reset
-  the record names. `weaver-analysis-state-contract` says the door's opener
-  retires the declared session's holdings and says nothing of a reset event a
-  rebuild must honour, nor of a tail opener keyed to a stamped (run, sequence)
-  position, so that contract is owed both, with every party to it, before the
-  save-point code act lands.
+- **The preload door's contract, closed 2026-12-30.** Section 3 makes the door the path
+  by which the trace reaches a rebuild, landing whole and honouring every reset the
+  record names. `weaver-analysis-state-contract` says that every opener on the door
+  retires the declared session first, and what a rebuild projects where the record
+  names a reset. No opener lands on top of a restored save point: the lines of a
+  play-on come to a serving member through its worker, and never by this door.
 - **Who else may ask.** Today the harness is the one peer, and every ask
   arrives through it. Whether a later operator surface reads state directly or
   through an admin verb is a cell for the day such a reader exists, refused
