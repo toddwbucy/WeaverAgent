@@ -101,6 +101,7 @@ fn the_boxed_payloads_cross_as_the_payloads_do() {
         constituents: Vec::new(),
         replay: None,
         changes: None,
+        fork: None,
     };
     let json = serde_json::to_string(&state).expect("serializes");
     assert_eq!(
@@ -791,6 +792,7 @@ fn the_cause_and_the_constituents_render_as_stated() {
         constituents: Vec::new(),
         replay: None,
         changes: None,
+        fork: None,
     };
     assert_eq!(
         serde_json::to_string(&bare).unwrap(),
@@ -803,6 +805,7 @@ fn the_cause_and_the_constituents_render_as_stated() {
         constituents: vec![4100, 4101, 4102],
         replay: None,
         changes: None,
+        fork: None,
     };
     assert_eq!(
         serde_json::to_string(&held).unwrap(),
@@ -828,6 +831,7 @@ fn the_cause_and_the_constituents_render_as_stated() {
                 oldest_ms,
                 stopped,
             })),
+            fork: None,
         };
         assert_eq!(
             serde_json::to_string(&behind).unwrap(),
@@ -875,7 +879,8 @@ fn the_cause_and_the_constituents_render_as_stated() {
         serde_json::to_string(&LifecycleAnswer::Left {
             save_point: None,
             forced: false,
-            no_state: false
+            no_state: false,
+            fork_cut: None,
         })
         .unwrap(),
         r#"{"kind":"left","forced":false,"no_state":false}"#
@@ -932,6 +937,7 @@ fn the_lifecycle_vocabulary_round_trips() {
         save_point: None,
         forced: true,
         no_state: true,
+        fork_cut: None,
     };
     assert_eq!(
         serde_json::to_string(&left).unwrap(),
@@ -2091,11 +2097,11 @@ fn a_playing_on_rides_a_serving_enter_over_a_save_point() {
                 what: "message".into(),
                 from_sha256: None,
             },
-            state: EnterState {
+            state: Some(EnterState {
                 bytes: 100,
                 lines: 4,
                 sequence: 69,
-            },
+            }),
         }),
     };
     assert_eq!(replay.handed_bytes(), 434);

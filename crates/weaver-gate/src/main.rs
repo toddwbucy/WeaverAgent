@@ -1079,6 +1079,8 @@ fn dispatch_at(
             | LifecycleDirective::PlanUpdate { .. }
             | LifecycleDirective::ForceUnload { .. }
             | LifecycleDirective::JoinLeave { .. }
+            | LifecycleDirective::Fork { .. }
+            | LifecycleDirective::EndFork
             | LifecycleDirective::Quiesce,
         ) => Payload::Refusal(LifecycleRefusal::OutOfOrder),
     };

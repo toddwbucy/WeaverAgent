@@ -123,11 +123,11 @@ fn streams(prompt: &str, paths: &[u32], cut: Option<u64>) -> (EnterReplay, Vec<u
                 what: "message".into(),
                 from_sha256: Some(digest(b"What was asked.")),
             },
-            state: EnterState {
+            state: Some(EnterState {
                 bytes: state.len() as u64,
                 lines: 2,
                 sequence: 90,
-            },
+            }),
         }),
     };
     (named, [fed, state].concat().into_bytes())
@@ -434,6 +434,7 @@ fn an_unload_ends_the_feeding_and_leaves_no_state() {
             save_point,
             forced,
             no_state,
+            fork_cut: _,
         }),
     ] = &answers[..]
     else {
@@ -732,10 +733,10 @@ fn the_two_streams_are_judged_as_the_enter_names_them() {
     };
     refused(&named, &whole, "s-2", "another session");
     let mut other = named.clone();
-    other.go_on.as_mut().unwrap().state.lines = 3;
+    other.go_on.as_mut().unwrap().state.as_mut().unwrap().lines = 3;
     refused(&other, &whole, "s-1", "not the one the enter names");
     let mut other = named.clone();
-    other.go_on.as_mut().unwrap().state.bytes += 1;
+    other.go_on.as_mut().unwrap().state.as_mut().unwrap().bytes += 1;
     refused(&other, &whole, "s-1", "not of the size");
     // The state's stream of another cut.
     let moved = [

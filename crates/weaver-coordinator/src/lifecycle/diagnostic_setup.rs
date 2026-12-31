@@ -205,6 +205,7 @@ impl<'a> Setup<'a> {
                             constituents: Vec::new(),
                             replay: None,
                             changes: None,
+                            fork: None,
                         }
                     } else if !self.ready || self.leaving.is_some() {
                         LifecycleAnswer::InTransition {
@@ -218,6 +219,7 @@ impl<'a> Setup<'a> {
                             constituents: Vec::new(),
                             replay: self.standing.clone().map(Box::new),
                             changes: None,
+                            fork: None,
                         }
                     }),
                     LifecycleDirective::Stop { .. } if self.ready && self.leaving.is_none() => {
@@ -712,6 +714,7 @@ impl<'a> Setup<'a> {
             save_point: None,
             forced,
             no_state: true,
+            fork_cut: None,
         };
         self.left = Some(answer.clone());
         for (peer, exchange, _cause) in replies {

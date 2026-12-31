@@ -1110,7 +1110,10 @@ fn judge_replay_memfd(
             if session != named.source.session {
                 return Err("a run that plays on enters under another session".into());
             }
-            if read_state_stream(of_state, &named.source).map_err(judged)? != go_on.state {
+            let Some(named_state) = &go_on.state else {
+                return Err("a run that plays on names no state's stream".into());
+            };
+            if read_state_stream(of_state, &named.source).map_err(judged)? != *named_state {
                 return Err("the state's stream is not the one the enter names".into());
             }
             let fed = stream_session(bytes).map_err(judged)?;
@@ -1119,7 +1122,7 @@ fn judge_replay_memfd(
             }
             (
                 fed,
-                Some(crate::state::HandedLines::of(of_state, go_on.state.lines)),
+                Some(crate::state::HandedLines::of(of_state, named_state.lines)),
             )
         }
     };
@@ -2783,6 +2786,7 @@ impl Coordinator {
             save_point,
             forced,
             no_state,
+            fork_cut: None,
         });
         // Everything admitted did not reach the stream where the release
         // refused, so the answer says so rather than claiming a clean close.
@@ -3023,6 +3027,7 @@ impl Coordinator {
                         constituents: Vec::new(),
                         replay: None,
                         changes: None,
+                        fork: None,
                     },
                 )?;
                 Ok(None)
@@ -3055,6 +3060,7 @@ impl Coordinator {
                         constituents: Vec::new(),
                         replay,
                         changes,
+                        fork: None,
                     },
                 )?;
                 Ok(None)
@@ -3153,6 +3159,11 @@ impl Coordinator {
                     &exchange,
                     LifecycleRefusal::NotHeld { run, turn },
                 )?;
+                Ok(None)
+            }
+            // The fork's arm comes with the fork.
+            (_, LifecycleDirective::Fork { .. } | LifecycleDirective::EndFork) => {
+                self.refuse(connection, &exchange, LifecycleRefusal::OutOfOrder)?;
                 Ok(None)
             }
             // Every other pairing is out of order for the position. The left
@@ -3905,7 +3916,11 @@ impl Coordinator {
             let as_asked = match played.as_ref() {
                 None => landed.is_none() || payload.land_changes,
                 Some(held) => landed.is_some_and(|landed| {
-                    let state = held.named.go_on.as_ref().map(|go_on| &go_on.state);
+                    let state = held
+                        .named
+                        .go_on
+                        .as_ref()
+                        .and_then(|go_on| go_on.state.as_ref());
                     landed.run == held.named.source.run
                         && state.is_some_and(|state| {
                             landed.sequence == state.sequence && landed.count <= state.lines

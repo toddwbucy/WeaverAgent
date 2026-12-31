@@ -17,8 +17,8 @@ use crate::state_flow::decode_strict;
 
 mod go_on;
 pub use go_on::{
-    CHANGE_MESSAGE, EnterGoOn, EnterState, ReplayChange, ReplayGoOn, ReplayState, TOOLS_OFF,
-    read_state_stream,
+    CHANGE_MESSAGE, EnterGoOn, EnterState, ReplayChange, ReplayGoOn, ReplayState, StateAt,
+    TOOLS_OFF, read_state_stream,
 };
 
 /// The most bytes a stream holds, its newlines among them.
@@ -168,7 +168,11 @@ pub struct EnterReplay {
 impl EnterReplay {
     /// The bytes of the memfd: the stream's, and the state's where it stands.
     pub fn handed_bytes(&self) -> u64 {
-        let state = self.go_on.as_ref().map_or(0, |go_on| go_on.state.bytes);
+        let state = self
+            .go_on
+            .as_ref()
+            .and_then(|go_on| go_on.state.as_ref())
+            .map_or(0, |state| state.bytes);
         self.bytes.saturating_add(state)
     }
 }
@@ -185,6 +189,30 @@ pub struct ReplayStanding {
     pub turns: u64,
     pub done: u64,
     pub outcome: Option<ReplayEnd>,
+}
+}
+
+crate::state_flow::codec::closed_object! {
+/// **Where a fork stands**, `show`'s member `fork`
+/// (`weaver-admin-operator-contract` section 8.23): the side run, and the rest
+/// as [`ReplayStanding`] has it.
+#[derive(Debug, Clone, PartialEq, Serialize)]
+pub struct ForkStanding {
+    pub run: String,
+    pub source: ReplaySource,
+    pub turns: u64,
+    pub done: u64,
+    pub outcome: Option<ReplayEnd>,
+}
+}
+
+crate::state_flow::codec::closed_object! {
+/// **What a leave says of the fork it cut**: the side run, and how many lines
+/// of its trace were not written.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+pub struct ForkCut {
+    pub run: String,
+    pub lost: u64,
 }
 }
 

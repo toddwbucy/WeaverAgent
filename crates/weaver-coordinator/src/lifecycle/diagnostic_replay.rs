@@ -166,6 +166,7 @@ impl Setup<'_> {
                     constituents: Vec::new(),
                     replay: self.standing.clone().map(Box::new),
                     changes: None,
+                    fork: None,
                 }
             }),
             LifecycleDirective::Stop { cause }

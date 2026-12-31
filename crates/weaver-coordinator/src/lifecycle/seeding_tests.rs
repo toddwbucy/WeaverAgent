@@ -442,6 +442,7 @@ fn a_seeding_run_enters_the_prompt_and_leaves_with_it() {
             save_point: Some(report),
             forced,
             no_state,
+            fork_cut: _,
         })) => {
             assert!(!forced, "the leave stays graceful");
             assert!(!no_state, "the run keeps state");

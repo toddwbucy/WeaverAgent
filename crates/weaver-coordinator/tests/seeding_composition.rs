@@ -388,6 +388,7 @@ fn compose(
             save_point: Some(report),
             forced: false,
             no_state: false,
+            fork_cut: _,
         }) => report,
         other => panic!("the leave answers a graceful Left with its save point: {other:?}"),
     };

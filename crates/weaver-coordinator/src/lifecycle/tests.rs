@@ -3672,6 +3672,7 @@ fn the_leave_takes_the_save_point_before_unload_and_records_it() {
             }),
             forced: false,
             no_state: false,
+            fork_cut: None,
         })),
         "Left names the leave's save point with the event's position in this run, the covered one in the prior"
     );
@@ -3756,6 +3757,7 @@ fn a_diagnostic_runs_leave_answers_no_state() {
                 save_point: None,
                 forced,
                 no_state: true,
+                fork_cut: None,
             })),
             "forced = {forced}"
         );
@@ -4129,6 +4131,7 @@ fn a_leave_without_its_save_point_stops_and_a_forced_leave_takes_one() {
                 save_point: Some(_),
                 forced: true,
                 no_state: false,
+                fork_cut: _,
             }))
         ),
         "a forced leave names the save point it took: {answer:?}"
@@ -4172,6 +4175,7 @@ fn a_leave_without_its_save_point_stops_and_a_forced_leave_takes_one() {
             save_point: None,
             forced: true,
             no_state: false,
+            fork_cut: None,
         }))
     );
     let refusal = events
@@ -5095,6 +5099,7 @@ fn observe_answers_from_any_position_and_authors_nothing() {
         constituents: Vec::new(),
         replay: None,
         changes: None,
+        fork: None,
     };
     assert_eq!(
         observed(&mut harness_at(ChannelState::BeforeEnter).0),

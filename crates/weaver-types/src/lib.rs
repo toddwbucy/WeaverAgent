@@ -50,6 +50,8 @@
 //!         LifecycleDirective::Restore { .. } => "restore",
 //!         LifecycleDirective::ForceUnload { .. } => "force_unload",
 //!         LifecycleDirective::JoinLeave { .. } => "join_leave",
+//!         LifecycleDirective::Fork { .. } => "fork",
+//!         LifecycleDirective::EndFork => "end_fork",
 //!         LifecycleDirective::Quiesce => "quiesce",
 //!     }
 //! }
@@ -94,6 +96,8 @@
 //!         LifecycleAnswer::ModelChecked { .. } => "model_checked",
 //!         LifecycleAnswer::SchemaLaid { .. } => "schema_laid",
 //!         LifecycleAnswer::Replaying { .. } => "replaying",
+//!         LifecycleAnswer::Forking { .. } => "forking",
+//!         LifecycleAnswer::ForkEnded { .. } => "fork_ended",
 //!     }
 //! }
 //! fn refusal_name(r: &LifecycleRefusal) -> &'static str {
@@ -126,6 +130,7 @@
 //!         LifecycleRefusal::LoopRefused { .. } => "loop_refused",
 //!         LifecycleRefusal::PromptRefused { .. } => "prompt_refused",
 //!         LifecycleRefusal::ReplayRefused { .. } => "replay_refused",
+//!         LifecycleRefusal::ForkRefused { .. } => "fork_refused",
 //!         LifecycleRefusal::NotReady { .. } => "not_ready",
 //!         LifecycleRefusal::SchemaRefused { .. } => "schema_refused",
 //!         LifecycleRefusal::TablesRefused { .. } => "tables_refused",
@@ -202,10 +207,10 @@ pub use wire::{
     ConversationInput, DECODE_MESSAGE_BOUND, DIAGNOSTIC_CANCEL_BOUND_MS, DeliveryReport,
     DifferenceText, ECHO_BOUND, EnterBinding, EnterPayload, EnterSchema, ExchangeId,
     FILES_BOUND_MS, FILES_LINE_BOUND, FORM_ABSENT, FORM_CONFLICT, FaultCase, FaultReport,
-    FilesOutcome, FilesWord, Finish, GateCause, Generation, HandedActs, HeldPrompt, HoldAnswer,
-    HoldInput, InputRefusal, InvalidUtf8, KeepInput, KillCause, LOOP_EXIT_BOUND_MS, LOOP_PASS_ASKS,
-    LOOP_PASS_BOUND_MS, LOOP_STOP_BOUND_MS, LOWER_BOUND_MS, LOWER_SETTLE_MARGIN_MS, LabelAnswer,
-    LabelDirective, LabelRefusal, LifecycleAnswer, LifecycleAsk, LifecycleDirective,
+    FilesOutcome, FilesWord, Finish, ForkInput, GateCause, Generation, HandedActs, HeldPrompt,
+    HoldAnswer, HoldInput, InputRefusal, InvalidUtf8, KeepInput, KillCause, LOOP_EXIT_BOUND_MS,
+    LOOP_PASS_ASKS, LOOP_PASS_BOUND_MS, LOOP_STOP_BOUND_MS, LOWER_BOUND_MS, LOWER_SETTLE_MARGIN_MS,
+    LabelAnswer, LabelDirective, LabelRefusal, LifecycleAnswer, LifecycleAsk, LifecycleDirective,
     LifecycleRefusal, Lineage, LoadFacts, Loadable, LoopInput, MAX_ENVELOPE_BYTES, ModelCheck,
     NotReadyPart, Opened, Opener, OrganEnvelope, PROMPT_ESCAPED_BOUND, Payload, Position,
     PromptInput, RefusalRecord, RefusingOrgan, ReplayInput, Reset, ResetReason, RunId,

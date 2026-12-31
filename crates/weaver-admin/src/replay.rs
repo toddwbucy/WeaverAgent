@@ -166,11 +166,23 @@ fn read_judged(input: &mut impl Read) -> Result<Replay, LifecycleRefusal> {
     };
     // **The state's stream is the frames' last bytes**, as many as `go_on`
     // says, which it held below the whole's.
-    let of_state = go_on.as_ref().map_or(0, |asked| asked.state.bytes) as usize;
-    let (fed, state) = bytes.split_at(bytes.len() - of_state);
     let go_on = go_on
         .map(|asked| {
-            if loop_folder::hex_digest(state) != asked.state.sha256 {
+            let Some(named) = asked.state.lines() else {
+                return Err(refused_saying(
+                    ReplayInput::GoOn,
+                    "go_on: a load takes its state from no running member",
+                ));
+            };
+            let named = named.clone();
+            Ok((asked, named))
+        })
+        .transpose()?;
+    let of_state = go_on.as_ref().map_or(0, |(_, named)| named.bytes) as usize;
+    let (fed, state) = bytes.split_at(bytes.len() - of_state);
+    let go_on = go_on
+        .map(|(asked, named)| {
+            if loop_folder::hex_digest(state) != named.sha256 {
                 return Err(refused_saying(
                     ReplayInput::Digest,
                     "the state's stream does not digest to go_on's sha256",
@@ -336,7 +348,13 @@ impl Replay {
         let Some(go_on) = &self.go_on else {
             return Ok(None);
         };
-        let digest = &go_on.asked.state.save_point;
+        let Some(named) = go_on.asked.state.lines() else {
+            return Err(refused_saying(
+                ReplayInput::GoOn,
+                "go_on: a load takes its state from no running member",
+            ));
+        };
+        let digest = &named.save_point;
         let Some(mut selected) = select(digest)? else {
             diag!("weaver-admin: replay: no published save point has the digest {digest}");
             return Err(LifecycleRefusal::NoSavePoint);
@@ -371,7 +389,7 @@ impl Replay {
             },
             go_on: self.go_on.as_ref().map(|go_on| EnterGoOn {
                 change: go_on.asked.change.clone(),
-                state: go_on.state.clone(),
+                state: Some(go_on.state.clone()),
             }),
         }
     }

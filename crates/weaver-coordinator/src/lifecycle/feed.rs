@@ -370,6 +370,7 @@ impl Feeding<'_> {
                 constituents: Vec::new(),
                 replay: Some(Box::new(self.standing.clone())),
                 changes: None,
+                fork: None,
             }),
             LifecycleDirective::HeldTurn { run, turn, .. } => {
                 weaver_types::Payload::Refusal(LifecycleRefusal::NotHeld { run, turn })

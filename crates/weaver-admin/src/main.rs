@@ -732,6 +732,7 @@ fn logged_answer(answer: &LifecycleAnswer) -> String {
             constituents,
             replay: Some(standing),
             changes,
+            fork: _,
         } => {
             let ended = standing
                 .outcome
@@ -745,6 +746,7 @@ fn logged_answer(answer: &LifecycleAnswer) -> String {
                 constituents: constituents.clone(),
                 replay: Some(standing.clone()),
                 changes: changes.clone(),
+                fork: None,
             })
             .expect("the floor's wire types render");
             rendered["replay"]["outcome"] = ended.unwrap_or_default();
@@ -2599,6 +2601,7 @@ fn load(config: &ServiceConfig, agent: &AgentName) -> Result<LifecycleAnswer, Li
             constituents: Vec::new(),
             replay: None,
             changes: None,
+            fork: None,
         }),
         Err(refusal) => {
             let (account, contained) = roll_back(config, &mut standing);
@@ -4385,6 +4388,7 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
                     constituents: constituents(&run_directory),
                     replay,
                     changes,
+                    fork: None,
                 },
                 Seen::RunLockHeld(WorkerSeen::Active) => LifecycleAnswer::State {
                     plan: None,
@@ -4393,6 +4397,7 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
                     constituents: constituents(&run_directory),
                     replay,
                     changes,
+                    fork: None,
                 },
                 // A leave pending, the one other word the table answers.
                 _ => in_transition()?,
@@ -5115,6 +5120,7 @@ fn unloaded_answer() -> LifecycleAnswer {
         constituents: Vec::new(),
         replay: None,
         changes: None,
+        fork: None,
     }
 }
 
@@ -5143,6 +5149,7 @@ impl LeaveAnswer {
                 save_point,
                 forced,
                 no_state,
+                fork_cut: _,
             }) => LeaveAnswer::Left(Left {
                 save_point,
                 forced,

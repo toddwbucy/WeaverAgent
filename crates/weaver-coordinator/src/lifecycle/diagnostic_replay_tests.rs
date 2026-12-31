@@ -280,6 +280,7 @@ fn diagnostic_replay_completed_left_survives_unread_bystander_deadline() {
                 save_point: None,
                 forced: true,
                 no_state: true,
+                fork_cut: None,
             })
         );
         assert_eq!(owner.leaving.as_ref().unwrap().deadline, Some(deadline));

@@ -3377,6 +3377,7 @@ impl<'a> Ports<'a> {
                                             constituents: Vec::new(),
                                             replay: None,
                                             changes: None,
+                                            fork: None,
                                         },
                                     ),
                                 });
@@ -3944,6 +3945,7 @@ impl<'a> Ports<'a> {
                                                 constituents: Vec::new(),
                                                 replay: None,
                                                 changes: None,
+                                                fork: None,
                                             },
                                         ),
                                     });

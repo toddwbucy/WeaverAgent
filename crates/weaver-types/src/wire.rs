@@ -409,6 +409,21 @@ pub enum LifecycleDirective {
         conversation: Option<String>,
         uid: u32,
     },
+    /// **Set the run aside and play on from a cut beside it**, on the same
+    /// model (`weaver-admin-coordinator-contract` section 3): the side run's
+    /// name, what its memfd holds as an enter that plays on names it, and the
+    /// lineage of the save point with `built_from` in it. `replay`'s `go_on`
+    /// holds no state's stream where the state member makes the tables from
+    /// its own file. The cause is the side run's own, on its `load` and its
+    /// `unload`.
+    Fork {
+        cause: crate::Cause,
+        run: RunId,
+        replay: Box<crate::replay_stream::EnterReplay>,
+        lineage: Lineage,
+    },
+    /// **End the fork that stands**, and serve the run again.
+    EndFork,
     /// **Observe the run**, per `weaver-admin-coordinator-contract` section 3 as
     /// of 2026-09-04: admin asks what stands and carries nothing, and the
     /// harness answers `State` from whichever position it holds, the load's
@@ -671,6 +686,25 @@ pub enum LifecycleAnswer {
         /// **The run had no state to keep** (every diagnostic binding, and a
         /// serving run with no member seam); required, with no default.
         no_state: bool,
+        /// **The fork that the leave cut**, absent where none stood.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fork_cut: Option<crate::replay_stream::ForkCut>,
+    },
+    /// **`fork`'s answer** (`weaver-admin-operator-contract` section 8.23): the
+    /// side run's context stands and the feeding goes on. `beside` is the run
+    /// set aside.
+    Forking {
+        run: String,
+        beside: String,
+        source: crate::replay_stream::ReplaySource,
+        turns: u64,
+    },
+    /// **`end-fork`'s answer**: the run serves again. `outcome` is the
+    /// feeding's, and `lost` counts the side run's lines that were not written.
+    ForkEnded {
+        run: String,
+        outcome: crate::replay_stream::ReplayEnd,
+        lost: u64,
     },
     /// The `SavePoint` directive's answer.
     SavePointTaken {
@@ -741,6 +775,10 @@ pub enum LifecycleAnswer {
         /// (`weaver-admin-operator-contract` section 8.21). Absent otherwise.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         replay: Option<Box<crate::replay_stream::ReplayStanding>>,
+        /// **Where a fork beside the run stands**
+        /// (`weaver-admin-operator-contract` section 8.23). Absent otherwise.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        fork: Option<Box<crate::replay_stream::ForkStanding>>,
         /// **How far behind the drive is in writing state's changes**
         /// (`weaver-state-Spec` section 3.1). Present only where no turn runs
         /// and the state member that keeps a changes file answered. Absent, it
@@ -1190,6 +1228,21 @@ pub enum LifecycleRefusal {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         declared: Option<String>,
     },
+    /// **`fork` refused** (`weaver-admin-operator-contract` section 8.23), the
+    /// run as it was: `cause` names which part failed. `recorded` and
+    /// `declared` are `ReplayRefused`'s, and `needed` and `free` stand beside
+    /// `memory` alone, in bytes.
+    ForkRefused {
+        cause: ForkInput,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        recorded: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        declared: Option<String>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        needed: Option<u64>,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        free: Option<u64>,
+    },
     /// **Something the start needs is not there yet**, nothing started:
     /// `missing` names it. A machine may be up before its disks or its card
     /// are, and without this a reader takes that for a broken agent, a lost
@@ -1380,6 +1433,49 @@ pub enum ReplayInput {
     Context,
     /// `go_on`, out of its shape or asking what is not built.
     GoOn,
+}
+
+/// **What a refused fork failed on** (`weaver-admin-operator-contract` section
+/// 8.23): what fails a replay, or one of three of its own.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ForkInput {
+    /// Its input or its streams, as a replay's.
+    Replay(ReplayInput),
+    /// The run's changes file is not being written.
+    Changes,
+    /// The state member's own file does not reach the cut.
+    Cut,
+    /// The machine clearly has no room for a second set of the tables.
+    Memory,
+}
+
+impl ForkInput {
+    const OWN: [(&'static str, ForkInput); 3] = [
+        ("changes", ForkInput::Changes),
+        ("cut", ForkInput::Cut),
+        ("memory", ForkInput::Memory),
+    ];
+}
+
+impl Serialize for ForkInput {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        if let ForkInput::Replay(cause) = self {
+            return cause.serialize(serializer);
+        }
+        let own = Self::OWN.iter().find(|(_, cause)| cause == self);
+        serializer.serialize_str(own.expect("every cause of its own has a word").0)
+    }
+}
+
+impl<'de> Deserialize<'de> for ForkInput {
+    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+        use serde::de::IntoDeserializer;
+        let word = String::deserialize(deserializer)?;
+        match Self::OWN.iter().find(|(own, _)| *own == word) {
+            Some((_, cause)) => Ok(*cause),
+            None => ReplayInput::deserialize(word.into_deserializer()).map(ForkInput::Replay),
+        }
+    }
 }
 
 /// **What a start found missing**, per `weaver-admin-Spec-vm-environment`

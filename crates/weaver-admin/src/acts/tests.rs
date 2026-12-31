@@ -574,6 +574,7 @@ fn the_record_names_its_inputs_outcome_run_and_save_point() {
         save_point: Some(report),
         forced: false,
         no_state: false,
+        fork_cut: None,
     });
     let _ = ActStart::draw();
     note_declaration(b"[agent]\n");

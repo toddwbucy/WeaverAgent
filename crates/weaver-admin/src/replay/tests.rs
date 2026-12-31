@@ -208,11 +208,11 @@ fn a_playing_on_answers_its_two_streams() {
     assert_eq!(go_on.change.at, 3);
     assert_eq!(
         go_on.state,
-        EnterState {
+        Some(EnterState {
             bytes: state.len() as u64,
             lines: 3,
             sequence: 9
-        }
+        })
     );
 }
 
@@ -469,6 +469,7 @@ fn the_end_of_an_unmarked_run_writes_no_marker() {
             save_point: None,
             forced,
             no_state: true,
+            fork_cut: None,
         })
     };
     let seen = |state| {
@@ -479,6 +480,7 @@ fn the_end_of_an_unmarked_run_writes_no_marker() {
             constituents: Vec::new(),
             replay: None,
             changes: None,
+            fork: None,
         })
     };
     let out_of_order = Payload::Refusal(LifecycleRefusal::OutOfOrder);
@@ -632,6 +634,7 @@ fn show_passes_a_replay_on_and_the_log_holds_no_text_of_it() {
             constituents: Vec::new(),
             replay: Some(Box::new(standing.clone())),
             changes: Some(Box::new(waiting.clone())),
+            fork: None,
         })],
     );
     let answered = crate::show(&config).unwrap();
@@ -743,6 +746,7 @@ fn a_dead_runs_marker_and_changes_outlive_every_replay() {
                 save_point: None,
                 forced,
                 no_state: true,
+                fork_cut: None,
             }),
         )
     };
@@ -755,6 +759,7 @@ fn a_dead_runs_marker_and_changes_outlive_every_replay() {
             constituents: Vec::new(),
             replay: None,
             changes: None,
+            fork: None,
         }),
     );
     // What the dead run left.

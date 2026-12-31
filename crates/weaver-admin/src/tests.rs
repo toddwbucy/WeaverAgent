@@ -1516,6 +1516,7 @@ fn show_reads_the_lock_and_names_the_constituents() {
             constituents: Vec::new(),
             replay: None,
             changes: None,
+            fork: None,
         }),
         "a free lock is no run"
     );
@@ -1577,6 +1578,7 @@ fn show_ladder_rung_0_to_iv() {
             constituents: Vec::new(),
             replay: None,
             changes: None,
+            fork: None,
         })
     };
     // (case, the worker's answer or none for a wedged one, the answer for
@@ -1594,6 +1596,7 @@ fn show_ladder_rung_0_to_iv() {
                     constituents: vec![pid],
                     replay: None,
                     changes: None,
+                    fork: None,
                 })
             },
         ),
@@ -1651,6 +1654,7 @@ pub(crate) fn unloaded() -> Result<LifecycleAnswer, LifecycleRefusal> {
         constituents: Vec::new(),
         replay: None,
         changes: None,
+        fork: None,
     })
 }
 
@@ -1719,6 +1723,7 @@ fn a_force_on_a_run_never_entered_directs_the_leave_first() {
                 constituents: Vec::new(),
                 replay: None,
                 changes: None,
+                fork: None,
             }),
         ),
         (
@@ -1845,6 +1850,7 @@ pub(crate) fn left_forced() -> weaver_types::Payload {
         save_point: None,
         forced: true,
         no_state: false,
+        fork_cut: None,
     })
 }
 
@@ -2331,6 +2337,7 @@ fn concluded_by(
                 constituents: Vec::new(),
                 replay: None,
                 changes: None,
+                fork: None,
             }),
             weaver_types::Payload::Answer(left),
         ],
@@ -2460,6 +2467,7 @@ fn every_left_concludes_by_its_row() {
                 save_point,
                 forced: row.forced,
                 no_state: row.no_state,
+                fork_cut: None,
             },
         );
         assert_eq!(answered, row.answered, "{}", row.case);
@@ -2533,6 +2541,7 @@ fn answers_past_the_seal() -> Vec<(weaver_types::Payload, LifecycleRefusal)> {
             constituents: Vec::new(),
             replay: None,
             changes: None,
+            fork: None,
         }),
         LifecycleRefusal::Malformed,
     ));
@@ -2569,6 +2578,7 @@ fn a_leave_refused_past_the_seal_concludes_as_no_answer() {
                     constituents: Vec::new(),
                     replay: None,
                     changes: None,
+                    fork: None,
                 }),
                 payload,
             ],
@@ -2719,6 +2729,7 @@ fn idle_declaring(bounds: (Option<u64>, Option<u64>)) -> weaver_types::Payload {
         constituents: Vec::new(),
         replay: None,
         changes: None,
+        fork: None,
     })
 }
 
@@ -2754,6 +2765,7 @@ fn leave_timed(
                     save_point: None,
                     forced,
                     no_state: true,
+                    fork_cut: None,
                 }),
             ),
         ],
@@ -3236,6 +3248,7 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
                 constituents: Vec::new(),
                 replay: None,
                 changes: None,
+                fork: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::SavePointNotTaken {
                 missed: weaver_types::SavePointLeg::Finished,
@@ -3286,11 +3299,13 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
                 constituents: Vec::new(),
                 replay: None,
                 changes: None,
+                fork: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::Left {
                 save_point: None,
                 forced: true,
                 no_state: false,
+                fork_cut: None,
             }),
         ],
     );
@@ -3303,6 +3318,7 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
             constituents: Vec::new(),
             replay: None,
             changes: None,
+            fork: None,
         })
     );
     let directed = worker.join().unwrap();
@@ -3343,11 +3359,13 @@ fn an_unload_without_its_save_point_stops_and_a_forced_one_completes() {
                 constituents: Vec::new(),
                 replay: None,
                 changes: None,
+                fork: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::Left {
                 save_point: None,
                 forced: true,
                 no_state: false,
+                fork_cut: None,
             }),
         ],
     );
@@ -3397,6 +3415,7 @@ fn a_refused_save_point_names_the_run_it_was_directed_at() {
                 constituents: Vec::new(),
                 replay: None,
                 changes: None,
+                fork: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::SavePointNotTaken {
                 missed: weaver_types::SavePointLeg::Finished,
@@ -3454,6 +3473,7 @@ fn the_save_point_verb_answers_the_report_and_is_out_of_order_without_a_run() {
                 constituents: Vec::new(),
                 replay: None,
                 changes: None,
+                fork: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken { report: report() }),
         ],
@@ -3515,6 +3535,7 @@ fn the_save_point_verb_answers_the_report_and_is_out_of_order_without_a_run() {
                 constituents: Vec::new(),
                 replay: None,
                 changes: None,
+                fork: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken {
                 report: report.clone(),
@@ -3588,6 +3609,7 @@ fn a_save_point_reported_for_another_run_publishes_as_recovered() {
                 constituents: Vec::new(),
                 replay: None,
                 changes: None,
+                fork: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken {
                 report: report.clone(),
@@ -3643,6 +3665,7 @@ fn a_save_point_over_a_marker_that_does_not_read_refuses_and_publishes_nothing()
                 constituents: Vec::new(),
                 replay: None,
                 changes: None,
+                fork: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::SavePointTaken {
                 report: report.clone(),
@@ -3677,6 +3700,7 @@ fn a_force_refused_before_left_answers_without_the_wait() {
                 constituents: Vec::new(),
                 replay: None,
                 changes: None,
+                fork: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::ActivityNotAtRest),
         ],
@@ -3839,6 +3863,7 @@ fn the_marker_where_the_run_already_ended() {
                 constituents: Vec::new(),
                 replay: None,
                 changes: None,
+                fork: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::DescriptorsUnusable),
         ],
@@ -3924,11 +3949,13 @@ fn a_clean_unload_whose_save_point_did_not_publish_stops() {
                 constituents: Vec::new(),
                 replay: None,
                 changes: None,
+                fork: None,
             }),
             weaver_types::Payload::Answer(LifecycleAnswer::Left {
                 save_point: Some(report()),
                 forced: false,
                 no_state: false,
+                fork_cut: None,
             }),
         ],
     );
@@ -4586,6 +4613,7 @@ fn seeds_leave_lets_go_of_the_run_lock_before_it_waits() {
                 save_point: Some(reported),
                 forced: false,
                 no_state: false,
+                fork_cut: None,
             })
         };
         let _ = peer.send(&weaver_types::OrganEnvelope {
@@ -4669,11 +4697,13 @@ fn a_leave_ended_by_the_escalation_still_publishes_its_save_point() {
                     constituents: Vec::new(),
                     replay: None,
                     changes: None,
+                    fork: None,
                 }),
                 weaver_types::Payload::Answer(LifecycleAnswer::Left {
                     save_point: Some(report.clone()),
                     forced: false,
                     no_state: false,
+                    fork_cut: None,
                 }),
             ],
         );
@@ -4922,11 +4952,13 @@ fn a_leave_reporting_another_runs_save_point_leaves_the_marker_open() {
                         constituents: Vec::new(),
                         replay: None,
                         changes: None,
+                        fork: None,
                     }),
                     weaver_types::Payload::Answer(LifecycleAnswer::Left {
                         save_point: Some(report.clone()),
                         forced: false,
                         no_state: false,
+                        fork_cut: None,
                     }),
                 ],
             );
@@ -5127,6 +5159,7 @@ fn the_rollback_after_load_leaves_the_marker_open() {
             save_point: None,
             forced: true,
             no_state: false,
+            fork_cut: None,
         })],
     );
     let (account, _) = roll_back(&config, &mut standing);
@@ -5171,6 +5204,7 @@ fn unload_leaves_waits_and_escalates() {
                 constituents: Vec::new(),
                 replay: None,
                 changes: None,
+                fork: None,
             }),
         ),
         (
@@ -5188,6 +5222,7 @@ fn unload_leaves_waits_and_escalates() {
                     save_point: None,
                     forced: false,
                     no_state: true,
+                    fork_cut: None,
                 }),
             ],
         );
@@ -5200,6 +5235,7 @@ fn unload_leaves_waits_and_escalates() {
                 constituents: Vec::new(),
                 replay: None,
                 changes: None,
+                fork: None,
             }),
             "{tag}"
         );
@@ -5259,6 +5295,7 @@ fn a_refused_leave_ends_nothing() {
                 constituents: Vec::new(),
                 replay: None,
                 changes: None,
+                fork: None,
             }),
             weaver_types::Payload::Refusal(LifecycleRefusal::ActivityNotAtRest),
         ],
@@ -5471,6 +5508,7 @@ fn unload_ends_a_run_that_never_entered() {
             constituents: Vec::new(),
             replay: None,
             changes: None,
+            fork: None,
         })
     );
     let ended = ended_within(&mut holder, END_BOUND);
@@ -7123,6 +7161,7 @@ fn show_reads_the_shell_cons_facts_as_a_strangers() {
         constituents: Vec::new(),
         changes: None,
         replay: None,
+        fork: None,
     };
     let shown = |owner: u32| shown_files(&fixture.config, &loaded, true, || Some(owner));
     let list = "a".repeat(64);
@@ -7212,6 +7251,7 @@ fn files_that_are_not_laid_are_said() {
         constituents: Vec::new(),
         changes: None,
         replay: None,
+        fork: None,
     };
     let shown = |fixture: &ShellConFixture| shown_files(&fixture.config, &down, false, || None);
     let room = fixture._root.join("room");
@@ -9617,6 +9657,7 @@ fn containment_a_forced_left_kills_the_shell_con_with_no_signal() {
                 save_point: None,
                 forced: ended_forced,
                 no_state: true,
+                fork_cut: None,
             },
         );
         let ended = shell_con.wait().ok().and_then(|status| status.signal());
