@@ -8,6 +8,9 @@
 #   --models-root <path> the models root, written to the stack record as
 #                        models-root, as bootstrap-stack.sh does
 #
+# An option that takes a value is given once: a second one is refused before
+# anything is read or made, naming both values. `--install` may repeat.
+#
 # **The manifest's sha256 is the set's identity** (weaver-admin-PRD section
 # 7.2), and the operator names it as the build box printed it: a set whose
 # manifest has another digest is another set and is refused. The plan checks
@@ -140,7 +143,20 @@ MODELS_ROOT_GIVEN=0
 SHA=$2
 SET_ARG=$1
 shift 2
+# **An option that takes a value is given once**, judged here for every option
+# but the switches, which may repeat, so a new option needs no line of its own.
+# The last of two would be taken with no word.
+declare -A GIVEN=()
 while [ $# -gt 0 ]; do
+  case "$1" in
+    --install) ;;
+    --*)
+      if [ $# -ge 2 ]; then
+        [ -z "${GIVEN[$1]+given}" ] \
+          || die "$1 is given twice, ${GIVEN[$1]@Q} and then ${2@Q}, and neither is taken: give it once (a list is one value, comma-separated)"
+        GIVEN[$1]=$2
+      fi ;;
+  esac
   case $1 in
     --install) INSTALL=1; shift ;;
     --models-root) [ $# -ge 2 ] || die "--models-root takes the path of the models root"; MODELS_ROOT=$2; MODELS_ROOT_GIVEN=1; shift 2 ;;

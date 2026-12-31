@@ -9,6 +9,8 @@
 # check holds, and one for each of seal's refusals.
 set -uo pipefail
 ONLY=${1-}
+# The seconds one row's run of the suite may take.
+CAP=900
 ROOT=$(dirname -- "$(dirname -- "$(realpath -e -- "${BASH_SOURCE[0]}")")")
 C_=make/check-parts S_=make/seal F_=make/finish FC_=make/finish-copy
 # Fields: name @@ file @@ text to change @@ its replacement @@ the FAIL text that must appear.
@@ -568,7 +570,7 @@ if [ "$anchors_rc" != 0 ] || [ -n "${PERTURB_ANCHORS_ONLY:-}" ]; then
     printf '%s\n' "$anchors_said"
     exit "$anchors_rc"
 fi
-fails=0 runs=0
+fails=0 runs=0 unjudged=0
 for spec in "${P[@]}"; do
     name=${spec%%@@*}; rest=${spec#*@@}; rel=${rest%%@@*}; rest=${rest#*@@}; old=${rest%%@@*}; rest=${rest#*@@}
     new=${rest%%@@*}; want=${rest#*@@}
@@ -589,13 +591,17 @@ if s.count(old) != 1:
 open(p, "w").write(s.replace(old, new))
 PYEOF
     then echo "NOT RUN  $name"; fails=$((fails + 1)); rm -rf -- "$C"; continue; fi
-    timeout 900 bash "$C/tests/test-make.sh" >"$C.out" 2>&1; rc=$?
+    timeout "$CAP" bash "$C/tests/test-make.sh" >"$C.out" 2>&1; rc=$?
     out=$(<"$C.out")
     # The match reads all its input: a grep -q that stops early can end the first grep by
     # SIGPIPE, which pipefail counts as no match.
     # Caught is the suite's own verdict: it ran to its summary and exited 1, so a run that
-    # timed out or stopped is not counted as caught.
-    if [ "$rc" = 1 ] && grep -qE '^== [0-9]+ checks, [1-9][0-9]* wrong' <<<"$out" && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
+    # stopped is not counted as caught.
+    # timeout exits 124 where the cap ended the suite. That row was not judged, so it is
+    # neither caught nor missed, whatever the suite had printed by then.
+    if [ "$rc" = 124 ]; then
+        echo "NOT JUDGED   $name (the cap of $CAP s ended it; its output kept in $C.out)"; unjudged=$((unjudged + 1))
+    elif [ "$rc" = 1 ] && grep -qE '^== [0-9]+ checks, [1-9][0-9]* wrong' <<<"$out" && grep -F "FAIL" <<<"$out" | grep -F -- "$want" >/dev/null; then
         echo "CAUGHT   $name: $(grep -F FAIL <<<"$out" | grep -F -- "$want" | head -n 1 | cut -c1-120)"; rm -f -- "$C.out"
     else
         echo "MISSED   $name (exit $rc, its output kept in $C.out)"; grep -E '^(FAIL|==)' <<<"$out" | sed 's/^/         /'; fails=$((fails + 1))
@@ -603,5 +609,5 @@ PYEOF
     chmod -R u+rwX -- "$C" 2>/dev/null; rm -rf -- "$C"
 done
 [ "$runs" -gt 0 ] || { echo "NOT RUN  no row is named $ONLY"; fails=$((fails + 1)); }
-echo "== $runs run, $fails missed or not run"
-[ "$fails" = 0 ]
+echo "== $runs run, $fails missed or not run, $unjudged not judged"
+[ "$fails" = 0 ] && [ "$unjudged" = 0 ]

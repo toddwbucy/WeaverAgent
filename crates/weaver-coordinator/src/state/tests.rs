@@ -1136,6 +1136,77 @@ fn a_snapshot_answered_past_the_small_bound_is_taken() {
     peer.join().unwrap();
 }
 
+/// **The finished leg has what is left of the snapshot's bound**
+/// (`weaver-coordinator-Spec` section 6): a member whose room syncs slowly
+/// answers `finished` two and a half seconds after the acknowledgement, past
+/// the small asks' two, and the save point is taken. Perturbation: wait the
+/// leg on `ANSWER_BOUND_MS` alone and it misses as `Finished`. **The two legs
+/// share one bound**: with none of it left, the leg waits the small asks' two
+/// seconds and no more. Perturbation: give the leg a bound of its own, and
+/// the second half waits past them.
+#[test]
+fn a_finished_answer_has_the_rest_of_the_snapshots_bound() {
+    use std::io::BufRead;
+    let ask = |bound_ms: Option<u64>, after_ms: u64, finished_after_ms: Option<u64>| {
+        let (ours, theirs) = UnixStream::pair().expect("pair");
+        ours.set_nonblocking(true).expect("nonblocking");
+        let mut seam = StateSeam::new(ours);
+        if let Some(bound_ms) = bound_ms {
+            seam.snapshot_answer_bound_ms = bound_ms;
+        }
+        let peer = std::thread::spawn(move || {
+            let mut reader = std::io::BufReader::new(theirs.try_clone().expect("clone"));
+            let mut writer = theirs;
+            let mut line = String::new();
+            reader.read_line(&mut line).expect("the snapshot ask");
+            std::thread::sleep(std::time::Duration::from_millis(after_ms));
+            writer
+                .write_all(
+                    concat!(
+                        r#"{"answer":{"snapshot":{"ask":1,"save-point":"slow.save-point","run":"r-1","sequence":1,"turn":1,"digest":"slow"}}}"#,
+                        "\n"
+                    )
+                    .as_bytes(),
+                )
+                .expect("answers");
+            line.clear();
+            reader.read_line(&mut line).expect("the acknowledgement");
+            let Some(after_ms) = finished_after_ms else {
+                // Silent until the asker gives up and closes its end.
+                line.clear();
+                let _ = reader.read_line(&mut line);
+                return;
+            };
+            std::thread::sleep(std::time::Duration::from_millis(after_ms));
+            writer
+                .write_all(
+                    b"{\"answer\":{\"finished\":{\"ask\":1,\"save-point\":\"slow.save-point\"}}}\n",
+                )
+                .expect("finishes");
+        });
+        let began = std::time::Instant::now();
+        let taken = seam.ask_snapshot().map(|taken| taken.stamp.digest);
+        let waited = began.elapsed();
+        drop(seam);
+        peer.join().unwrap();
+        (taken, waited)
+    };
+    std::thread::scope(|both| {
+        let slow = both.spawn(|| ask(None, 0, Some(ANSWER_BOUND_MS + 500)));
+        let none_left = both.spawn(|| ask(Some(2_500), 2_400, None));
+        let (taken, _) = slow.join().unwrap();
+        assert_eq!(taken.expect("inside the snapshot's bound"), "slow");
+        let (missed, waited) = none_left.join().unwrap();
+        assert!(matches!(missed, Err(weaver_types::SavePointLeg::Finished)));
+        let least = std::time::Duration::from_millis(2_400 + ANSWER_BOUND_MS);
+        assert!(waited >= least, "{waited:?}");
+        assert!(
+            waited < least + std::time::Duration::from_millis(400),
+            "{waited:?}"
+        );
+    });
+}
+
 /// **The query answer is one of its three forms and nothing else** (the
 /// contract's ninth ask): the value kept as the raw JSON that crossed, its
 /// members in the member's order, the mark read beside it; a refusal by one

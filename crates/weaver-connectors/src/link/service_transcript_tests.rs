@@ -37,6 +37,7 @@
 use super::admin_con::{Invoker, TraceFullBack};
 use super::admin_service::{self, Ask, OnFull, OpeningLine, to_line, word};
 use super::frames::{Principal, TraceFullRefused, VerbFault};
+use super::schema_lay::SchemaLay;
 use super::service_invoker::{LoopRead, LoopsRead, PromptRead, ServiceInvoker};
 use super::service_transcript::*;
 use super::tests::SOON;
@@ -256,10 +257,13 @@ async fn the_invoker_speaks_version_8s_lines() {
         SOON,
         invoker.lay_schema(
             "a1",
-            &admin_service::sha256_hex(weaver_link::examples::SCHEMA_EXAMPLE),
-            3,
-            "sv-0123456789abcdef",
-            weaver_link::examples::SCHEMA_EXAMPLE,
+            &SchemaLay::judged(
+                admin_service::sha256_hex(weaver_link::examples::SCHEMA_EXAMPLE),
+                3,
+                "sv-0123456789abcdef".to_owned(),
+                weaver_link::examples::SCHEMA_EXAMPLE.to_vec(),
+            )
+            .unwrap(),
             &person,
         ),
     )

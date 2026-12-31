@@ -364,3 +364,79 @@ fn the_descriptor_is_probed_before_it_is_adopted() {
     );
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+/// Each write a save point makes, by where its bytes stood and what they were.
+#[derive(Default)]
+struct Pieces(Vec<(*const u8, Vec<u8>)>);
+
+impl std::io::Write for Pieces {
+    fn write(&mut self, bytes: &[u8]) -> std::io::Result<usize> {
+        self.0.push((bytes.as_ptr(), bytes.to_vec()));
+        Ok(bytes.len())
+    }
+
+    fn flush(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// **The file is written in three pieces, the image from where it stands**,
+/// so no buffer the size of the file is made, and the pieces are the file's
+/// bytes. Perturbation: write `bytes()` whole and there is one piece.
+#[test]
+fn a_save_point_is_written_in_three_pieces() {
+    let save_point = taken("r-1", 41, b"an image\nwith a newline and \0 in it");
+    let mut pieces = Pieces::default();
+    save_point.write_to(&mut pieces).expect("writes");
+    assert_eq!(pieces.0.len(), 3, "stamp line, check line and image");
+    assert_eq!(pieces.0[2].0, save_point.image.as_ptr(), "no copy made");
+    let written: Vec<u8> = pieces.0.into_iter().flat_map(|(_, b)| b).collect();
+    assert_eq!(written, save_point.bytes());
+}
+
+/// An empty folder under the temporary directory, for a room.
+fn empty_room(tag: &str) -> std::path::PathBuf {
+    let dir = std::env::temp_dir().join(format!("weaver-state-{tag}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    std::fs::create_dir_all(&dir).expect("room");
+    dir
+}
+
+/// **The file the room holds is `bytes()`, and the digest the save point
+/// carries is the sha256 of that file read back.** Perturbation: leave a
+/// newline out of the digest's pieces and the two differ.
+#[test]
+fn the_written_file_is_the_save_points_bytes_and_digest() {
+    let dir = empty_room("written");
+    let room = Room::open(&dir).expect("opens");
+    let save_point = taken("r-1", 41, b"an image\nwith a newline and \0 in it");
+    let name = room.write(&save_point).expect("writes");
+    let file = std::fs::read(dir.join(&name)).expect("reads back");
+    assert_eq!(file, save_point.bytes());
+    let read_back = hex(&sha2::Sha256::digest(&file));
+    assert_eq!(save_point.digest(), read_back);
+    assert_eq!(name, format!("{read_back}.save-point"));
+    let parsed = SavePoint::parse(&file).expect("parses");
+    assert_eq!(parsed.digest(), read_back);
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+/// **A part that will not go is named**, and one that is not there is not.
+/// A directory at the part's name is what an unlink refuses, whoever asks.
+/// Perturbation: drop the unlink's answer and nothing is said.
+#[test]
+fn a_part_that_cannot_be_removed_is_named() {
+    let dir = empty_room("part");
+    let room = Room::open(&dir).expect("opens");
+    let mut said = Vec::new();
+    room.discard_part_saying("never-made", &mut said);
+    assert!(said.is_empty(), "{}", String::from_utf8_lossy(&said));
+    std::fs::create_dir(dir.join(".part-stuck")).unwrap();
+    room.discard_part_saying("stuck", &mut said);
+    let said = String::from_utf8(said).unwrap();
+    assert!(
+        said.contains("could not be removed") && said.contains(".part-stuck"),
+        "{said}"
+    );
+    let _ = std::fs::remove_dir_all(&dir);
+}

@@ -5120,12 +5120,38 @@ fn loop_stands(run: &mut Run, launch: Option<&crate::loop_arm::LoopLaunch>) -> b
 /// **Stop the loop**, per `weaver-coordinator-Spec` section 2.5: after the gate
 /// is lowered, under every leave, the graceful one after its drain and the
 /// forced, the rollback and the unwind with none, and before the save point.
-/// The arm is taken, so a leave tried again from S9 finds none to stop. The
-/// runner is reaped by the leave's shared deadline and killed there if it has
-/// not gone.
+/// The arm is taken, so a leave tried again from S9 finds none to stop. **The
+/// runner has [`weaver_types::LOOP_EXIT_BOUND_MS`] to go**, and never past the
+/// leave's shared deadline. One killed there is named by a turnless
+/// `loop_broken`, on the worker's log too, since the leave's optional records
+/// wait on room.
 fn stop_loop(run: &mut Run, shared: Option<std::time::Instant>) {
-    if let Some(arm) = run.loop_arm.take() {
-        arm.stop(shared);
+    let Some(arm) = run.loop_arm.take() else {
+        return;
+    };
+    let bound = std::time::Duration::from_millis(weaver_types::LOOP_EXIT_BOUND_MS);
+    let own = std::time::Instant::now().checked_add(bound);
+    if !arm.stop([own, shared].into_iter().flatten().min()).killed {
+        return;
+    }
+    let account = serde_json::json!({
+        "organ": "coordinator",
+        "reason": "the loop did not exit when its socket closed, and was killed in the leave",
+        "bound_ms": weaver_types::LOOP_EXIT_BOUND_MS,
+    });
+    use std::io::Write;
+    let _ = writeln!(std::io::stderr(), "{account}");
+    if has_room(&run.recorder) {
+        // Latched on a failure (#116), read at the leave's seal.
+        let _ = run.author.author_fault(
+            &mut run.recorder,
+            Subsystem::Harness,
+            None,
+            &crate::authorship::harness_report(
+                weaver_types::FaultCase::LoopBroken,
+                &account.to_string(),
+            ),
+        );
     }
 }
 

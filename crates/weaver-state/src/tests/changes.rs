@@ -309,7 +309,8 @@ fn a_crash_leaves_the_state_of_the_last_finished_turn() {
     let mut store = one_rule_store();
     let mut first = custody(&mut store, &room, Restored::Empty);
     stand_changes(&mut first, SERVING);
-    assert!(files(&scratch).is_empty(), "no change, no file");
+    // The file stands before the load is answered, so no question waits on it.
+    assert_eq!(files(&scratch), ["changes-1"]);
     lines.extend(turn("r-1", 3, 7).into_iter().take(2));
     drain(&mut first, &lines);
     crash(first);

@@ -1082,9 +1082,12 @@ the launcher's path and the grant file's as `--loop-launcher` and `--loop-grant`
 - **The stop.** Every leave takes the arm after the gate is lowered and before the save
   point: the graceful one after its drain, the forced, the rollback and the unwind with
   none. The relay shuts its end down both ways (`LoopRelay::shut_down`), the end closes,
-  the runner reads its end of file and exits, and the worker reaps it by the leave's
-  shared deadline, killing it there if it has not gone. A leave tried again from S9
-  finds no arm. The stop leans on no signal before the deadline.
+  the runner reads its end of file and exits, and the worker reaps it. **It has 2
+  seconds to go** (`LOOP_EXIT_BOUND_MS`, on the ruling of 2026-12-30 on #170), and never
+  past the leave's shared deadline. Past that it is killed, a turnless `fault` of the
+  case `loop_broken` says so where the writer's queue has room, `worker.log` says it
+  always, and the save point follows. A leave tried again from S9 finds no arm. The stop
+  leans on no signal before the bound.
 - **The last word.** The runner's standard error is the last word's pipe. Every line
   reaches the worker's standard error, `worker.log`, the runner's end-of-file line naming
   its passes among them, and the stop waits for the pipe's end of file, within the last
@@ -3263,44 +3266,44 @@ worker exits.
 **The drain and the wind-down are unbounded by default, and every other leg is bounded**
 (I3; the operator's ruling of 2026-10-09 on #1; #107, area 1, R2). The drain, which is
 the wait for `GateQuiesced` and the turn in flight finishing together, and the
-wind-down's one generation have no bound unless the declaration sets
-`[lifecycle] drain-bound` and `wind-down-bound`, in seconds, per `weaver-types-Spec`;
-without them `force-unload` is the recourse, admin waiting for `Left` with no deadline.
-This crate reads the two from the enter, `EnterPayload.drain_bound` and
-`wind_down_bound`, its only source, since it holds no declaration; each absent means that
-phase is unbounded. It answers them back on `Observe`, on `LoadFacts` (`weaver-types-Spec`
-section 4.2), from which admin's unload reads its own wait, so the two agree by
-construction.
-Where the declaration sets one, a leg past its bound turns the leave forced from where it
-stands, as a join does, with no `forced_by` and the cause staying the graceful caller's,
+wind-down's one generation have no bound unless the declaration sets `[lifecycle]
+drain-bound` and `wind-down-bound`, in seconds, per `weaver-types-Spec`; without them
+`force-unload` is the recourse, admin waiting for `Left` with no deadline. This crate
+reads the two from the enter, `EnterPayload.drain_bound` and `wind_down_bound`, its only
+source, since it holds no declaration; each absent means that phase is unbounded. It
+answers them back on `Observe`, on `LoadFacts` (`weaver-types-Spec` section 4.2), from
+which admin's unload reads its own wait, so the two agree by construction. Where the
+declaration sets one, a leg past its bound turns the leave forced from where it stands,
+as a join does, with no `forced_by` and the cause staying the graceful caller's,
 `unload` and `Left` then carrying `forced` true and a missed leg coming down as a forced
 leave's does; with both set, admin's bound is as `weaver-admin-Spec` section 3's leave
 bound states it, from the leave's direction, which precedes this crate's hearing of it.
-Every other leg is bounded in this crate: the `filtered` ask, the save point's ask and
-`finished` legs and the grants read-back under `ANSWER_BOUND_MS`, its answer leg under
-`SNAPSHOT_ANSWER_BOUND_MS`, and `GateStopped` from a draining gate under the lower bound,
-10 seconds (`LOWER_BOUND_MS`, the operator's ruling of 2026-10-09 on #1, defined once in
-`weaver-types` and read by this crate and the gate), past which an unread delivery is lost
-per `weaver-gate-PRD` section 13.4; these, the trace's drain, the SPU's `Release` and the
-reaps sum inside admin's 150 seconds: the four two-second legs, the leave's `filtered`
-ask among them (section 4), the 120-second answer leg
-and the 10-second lower take 138 seconds, leaving 12 for the trace's drain, the release
-and the reaps. **Those three share one deadline**, the lower's start plus the leave bound,
-150 seconds (`LEAVE_BOUND_MS`, defined once in `weaver-types` and read by this crate and
-admin), so they get whatever the lower and the legs left (the Planner's ruling of
-2026-10-09); past it the drain stops waiting and the records still queued are forfeited, a
-`fault` naming them authored before `unload` where the writer's queue has room below
-`unload`'s reserved slot (`weaver-trace-Spec` section 7), `release.spu` reads
-`Unconfirmed`, and an organ not yet reaped is killed (`SIGKILL`), then reaped. **`Left` is
-answered only where `unload` reached the stream** (I2, on the Planner's ruling of
-2026-10-10): `unload` always takes its reserved slot, and a drain that has not written it
-by the deadline refuses the leave `DescriptorsUnusable`, admin concluding as for no answer
-(`weaver-admin-Spec` section 3). The wait
-for `GateQuiesced` is the drain's, not one of these legs: a declared `drain-bound`
-covers it and the turn's finish together, and with none declared it is unbounded, a
-force being the recourse (Codex on #109, round 40). A force, sole or joining, skips the drain and the wind-down, so its
-legs sit inside those 150 seconds, and a harness that does not answer within them is
-escalated by admin (I3).
+Every other leg is bounded in this crate: the `filtered` ask, the save point's ask leg
+and the grants read-back under `ANSWER_BOUND_MS`, its answer leg under
+`SNAPSHOT_ANSWER_BOUND_MS`, its `finished` leg under what is left of that and never less
+than `ANSWER_BOUND_MS`, and `GateStopped` from a draining gate under the lower
+bound, 10 seconds (`LOWER_BOUND_MS`, the operator's ruling of 2026-10-09 on #1, defined
+once in `weaver-types` and read by this crate and the gate), past which an unread
+delivery is lost per `weaver-gate-PRD` section 13.4; these, the trace's drain, the SPU's
+`Release` and the reaps sum inside admin's 150 seconds: the four two-second legs, the
+leave's `filtered` ask among them (section 4), the loop's 2 seconds to exit (section
+2.5), the 120-second answer leg, which the `finished` leg shares, and the 10-second
+lower take 140 seconds, leaving 10 for the trace's drain, the release and the reaps. **Those three share one deadline**, the
+lower's start plus the leave bound, 150 seconds (`LEAVE_BOUND_MS`, defined once in
+`weaver-types` and read by this crate and admin), so they get whatever the lower and the
+legs left (the Planner's ruling of 2026-10-09); past it the drain stops waiting and the
+records still queued are forfeited, a `fault` naming them authored before `unload` where
+the writer's queue has room below `unload`'s reserved slot (`weaver-trace-Spec` section
+7), `release.spu` reads `Unconfirmed`, and an organ not yet reaped is killed
+(`SIGKILL`), then reaped. **`Left` is answered only where `unload` reached the stream**
+(I2, on the Planner's ruling of 2026-10-10): `unload` always takes its reserved slot,
+and a drain that has not written it by the deadline refuses the leave
+`DescriptorsUnusable`, admin concluding as for no answer (`weaver-admin-Spec` section
+3). The wait for `GateQuiesced` is the drain's, not one of these legs: a declared
+`drain-bound` covers it and the turn's finish together, and with none declared it is
+unbounded, a force being the recourse (Codex on #109, round 40). A force, sole or
+joining, skips the drain and the wind-down, so its legs sit inside those 150 seconds,
+and a harness that does not answer within them is escalated by admin (I3).
 
 This crate sends the leave's `snapshot` ask after the last turn, the wind-down's
 included, and before it authors `unload`, so the save point
@@ -3322,8 +3325,10 @@ position it covers, an event the tee never sends to state under any election, so
 save point and a rebuild to its position hold the same; a save point is never
 overwritten, so each answer names a new one. **The answer leg has its own bound**, on
 the operator's ruling of 2026-10-08: 120 seconds (`SNAPSHOT_ANSWER_BOUND_MS`), enough for
-the member to write a 1 GiB image before it answers, while the ask, the `finished` leg
-and the small asks keep the two seconds of `ANSWER_BOUND_MS`, `restored` having its own
+the member to write a 1 GiB image before it answers. **The `finished` leg has what is left
+of the same 120 seconds**, and never less than two, since the member syncs its room and
+reads the image back before that answer, which a slow drive makes seconds. The ask and
+the small asks keep the two seconds of `ANSWER_BOUND_MS`, `restored` having its own
 120 seconds (section 6.1) and a parked ask (`replay`, or `identity` under a diagnostic
 binding) the parked bound of 600 seconds. **Where any leg misses, a leave that stayed
 graceful does not complete** (S6 x member misses a save-point leg): this crate authors no

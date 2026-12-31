@@ -753,6 +753,12 @@ impl<'a> Session<'a> {
             return Err(DecodeFault::NotOpen);
         }
         let kept = keep.max(self.prefix_len).min(self.resident.len());
+        // **A flush that cuts nothing does nothing**: a re-prefill of what is
+        // already resident costs its whole length, and one that failed would
+        // close the session.
+        if kept == self.resident.len() {
+            return Ok(());
+        }
         let outcome = match self.flush_mechanism {
             FlushMechanism::TruncateToPosition => self.backend.truncate_to(kept),
             FlushMechanism::ReestablishAndReprefill => self

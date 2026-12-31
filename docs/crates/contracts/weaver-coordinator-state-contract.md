@@ -265,7 +265,8 @@ business, per the three-way division of `weaver-state-PRD` section 2.
 decode context is empty and the session's knowledge is not, so the loop
 asks for the material and composes its own re-entry. The ask carries one
 optional member, `last-turns`: a count bounding the answer to the most
-recent turns, absent meaning the session whole. The answer carries the
+recent turns, absent meaning the session whole. A turn counts toward that bound only
+where it holds an event of the kinds the answer carries. The answer carries the
 events of the four message kinds, and of `message.restored` where a record written
 before 2026-10-02 carries it, in landing order,
 each with its envelope whole and its elected pairs beside it - the distillate's
@@ -380,7 +381,8 @@ waiting inside its bound. **A frame of this protocol is never another ask's answ
 one that lands while the harness awaits any other ask is dropped and the wait goes on
 inside that ask's bound. **The answer leg's bound is 120 seconds**, on the operator's
 ruling of 2026-10-08, since the custodian writes the image before it answers and 120
-seconds covers a 1 GiB image; the ask, the `finished` answer and the small asks
+seconds covers a 1 GiB image; **the `finished` answer is awaited for what is left of the
+same 120 seconds, and never less than two**; the ask and the small asks
 (`shape`, `recall`, `grants`, `read`, `query`, a serving `identity`) are awaited inside
 the harness's two seconds; `restored` is awaited 120 seconds, and a parked ask (`replay`,
 or `identity` under a diagnostic load) 600 seconds, per `weaver-coordinator-Spec` sections 6

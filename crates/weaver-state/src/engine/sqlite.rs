@@ -744,7 +744,9 @@ impl Store for Sqlite {
     /// pairs, ordered by the
     /// `id` column, bounded where asked to the distinct session, run, and
     /// turn triples of the most recent turns by id, the rows outside them
-    /// left unread. The bound keys the whole turn identity because a turn
+    /// left unread. A turn counts only where it holds a row of the kinds
+    /// answered, so an open turn with no message yet takes no place of the
+    /// bound. The bound keys the whole turn identity because a turn
     /// label recurs across runs, and a label alone would recall an older
     /// run's turn beside its namesake.
     fn recall(
@@ -763,6 +765,9 @@ impl Store for Sqlite {
                              SELECT session, run, turn, MAX(id) AS last FROM event
                              WHERE turn IS NOT NULL AND session = ?1
                              GROUP BY session, run, turn
+                             HAVING SUM(kind IN ('message.system', 'message.user',
+                                                 'message.assistant', 'message.tool_result',
+                                                 'message.restored')) > 0
                          ) ORDER BY last DESC LIMIT ?2",
                     )
                     .map_err(fault)?;
