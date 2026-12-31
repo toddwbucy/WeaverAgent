@@ -30,12 +30,12 @@ other.
 
 **The correction of 2026-08-23, recorded because the scaffolding is what needs
 explaining.** This document was written as the apex of everything and named for the
-suite, which was right while the agent framework was the only thing there was to
-govern. It is not right now. Its five invariants are agent-domain invariants: they
-speak of organs, sockets, the hub, and the turn, and **a crate outside the agent
-boundary refines none of them.** A consumer holds no organ, holds no two-initiator
-channel with the harness, and stands in no position the invariants describe. So the
-document governs a domain, and the name it carried claimed more.
+suite, which was right while the agent framework was the only thing there was to govern.
+It is not right now. Its five invariants are agent-domain invariants: they speak of
+organs, sockets, the hub, and the turn, and **a crate outside the agent boundary refines
+none of them.** A consumer holds no organ, holds no two-initiator channel with the
+coordinator loop, and stands in no position the invariants describe. So the document
+governs a domain, and the name it carried claimed more.
 
 The domain it governs holds ten crate PRDs:
 
@@ -50,8 +50,8 @@ chartered 2026-08-18 and both are ratified on their own, per the per-charter rul
 2026-08-23. The enumeration lagged them and that act closed the lag.
 
 **`weaver-diagnostic` joins it 2026-08-24**, on the operator's ruling of that
-date, which moved it inside as the harness's third member, the mechanism the
-harness authors a diagnostic-trace through, so it enters this roster by the
+date, which moved it inside as the coordinator loop's third member, the mechanism the
+coordinator loop authors a diagnostic-trace through, so it enters this roster by the
 rule below rather than by an exception to it. Its charter was filed the same
 date, on a ruling of 2026-08-23 that chartered it as a consumer outside the
 boundary, so the ruling and the document are a day apart and neither is the
@@ -126,26 +126,26 @@ happens when documents from different moments are read as a single body.
 A deployable **proto-stateful agent** that completes a turn end to end against a
 real local model and emits a clean, turn-bracketed, correctly-custodied trace.
 
-The trace is the primary artifact. It is not a log of what the harness did. It
+The trace is the primary artifact. It is not a log of what the coordinator loop did. It
 is the substrate the crates coordinate over: every component reports what it
-did, the harness authors those reports into one record, and the per-turn root
+did, the coordinator loop authors those reports into one record, and the per-turn root
 span is the frame that joins them. Every later capability - replay under
 observation, and eventually the memory leg - is a consumer of finished traces
-rather than a peer of the harness loop.
+rather than a peer of the coordinator loop.
 
 ## 2. What proto-stateful means, precisely
 
-**The goal is three layers, reached one step at a time, and authority runs
-downward**, per the operator's rulings of 2026-10-02 on issue #1. **The trace** is what
-happened, the primary artifact of section 1. **State management** is what is supposed to
-happen, reconciled turn by turn with what did, built only from the tee of
-`weaver-trace-PRD` section 11 and rebuildable from the trace without re-asking a model.
-**Memory** is a lossy compression of state, written only by sleep-cycle consolidation.
-Memory proposes and state enforces, and the trace outranks both. **State management is
-the current step**: its primitives are a contract and a proven connection to a
-database, `weaver-state`, and a contract and a proven connection to a classifier on the
-SPU, `weaver-coordinator-spu-classify-contract`, and the loop of section 5.5 is state
-management itself. Memory is the step after it and is out, per section 9.
+**The goal is three layers, reached one step at a time, and authority runs downward**,
+per the operator's rulings of 2026-10-02 on issue #1. **The trace** is what happened,
+the primary artifact of section 1. **State management** is what is supposed to happen,
+reconciled turn by turn with what did, built only from the tee of `weaver-trace-PRD`
+section 11 and rebuildable from the trace without re-asking a model. **Memory** is a
+lossy compression of state, written only by sleep-cycle consolidation. Memory proposes
+and state enforces, and the trace outranks both. **State management is the current
+step**: its primitives are a contract and a proven connection to a database,
+`weaver-state`, and a contract and a proven connection to a classifier on the SPU,
+`weaver-coordinator-spu-classify-contract`, and the operator's loop of section 5.5 is
+state management itself. Memory is the step after it and is out, per section 9.
 
 Proto-stateful means **the agent holds real state, within a session and across
 sessions under custody, and no memory**. It holds no belief graph, no consolidation,
@@ -219,21 +219,21 @@ states how it serves this path.
    world, and a tool call is world traffic that crosses it like any other.
 2. Gate authenticates the connection by peer credential under the boundary
    predicate, which admits front-end principals and excludes the agent uid, and
-   relays the request to the harness unread: one NDJSON line in, per the world
-   contract, opaque at the gate and interpreted by the harness.
-3. The **harness** opens the turn root span, assigns the `turn_key`, and emits
+   relays the request to the coordinator loop unread: one NDJSON line in, per the world
+   contract, opaque at the gate and interpreted by the coordinator loop.
+3. The **coordinator loop** opens the turn root span, assigns the `turn_key`, and emits
    `turn.started`.
-4. The harness assembles the prompt: system prompt, the session's message
-   sequence read from the working structure, and the tool schemas. **No model is
-   sent the schemas today**: the seated system prompt names the agent's tools
-   (the operator's ruling of 2026-12-25), and sending them from the harness is a
-   later act (`weaver-coordinator-Spec` section 5).
-5. The harness issues a decode request to the **SPU** over the decode socket.
+4. The coordinator loop assembles the prompt: system prompt, the session's message
+   sequence read from the working structure, and the tool schemas. **No model is sent
+   the schemas today**: the seated system prompt names the agent's tools (the operator's
+   ruling of 2026-12-25), and sending them from the coordinator loop is a later act
+   (`weaver-coordinator-Spec` section 5).
+5. The coordinator loop issues a decode request to the **SPU** over the decode socket.
    The request carries `turn_key` and `session_key`, so the SPU can parent its
    own spans to this turn.
 6. The SPU decodes against the hot KV cache and returns the generation together
    with its measurement payload, tagged with the `turn_key` it was given. The
-   harness writes `model.request`, `model.output`, and `model.measurement` into
+   coordinator loop writes `model.request`, `model.output`, and `model.measurement` into
    the trace. If residual readout is enabled in this agent's config file, the
    eval callback reduces per-layer activations in place and the reduction
    returns by the same path. **The in-place clause is the serving
@@ -244,26 +244,27 @@ states how it serves this path.
    reduction alone, per the operator's ruling of 2026-08-30 and
    `weaver-spu-PRD` section 13.7, which carries the criterion and its
    bounds.
-7. If the generation contains a tool call the harness does not answer itself (a
+7. If the generation contains a tool call the coordinator loop does not answer itself (a
    protoautonomic call such as the calculator is answered inward, item 6, and crosses
-   nothing), the harness sends it to the gate, and it takes one of two paths, both external, the gate being the agent's boundary (the
-   operator's ruling of 2026-10-15, #172). **The shell is the gate's own verb**: the
-   harness sends the call across its seam with the gate as an execution exchange
+   nothing), the coordinator loop sends it to the gate, and it takes one of two paths,
+   both external, the gate being the agent's boundary (the operator's ruling of
+   2026-10-15, #172). **The shell is the gate's own verb**: the coordinator loop sends
+   the call across its seam with the gate as an execution exchange
    (`weaver-coordinator-gate-contract` section 2), and the gate forks a shell per call,
-   as the agent's account, into the agent's `tools/` cgroup, kills `tools/` whole at
-   the call's end and answers (`weaver-gate-Spec` section 8, `weaver-admin-Spec`
-   section 6.1). **A registered service is addressed through the gate's agent-opened
-   socket**, per the egress ruling of 2026-08-07. It is a standing application the
-   operator provisions, holding its own identity and lifecycle outside the run, and
-   the harness reaches it rather than forking it, as the gate forks none of it. The seam is a Unix socket under a
-   named contract that authenticates its peer, per invariant 5.1, which is the
-   floor every other seam already meets and the reason this shape follows
-   rather than being elected. This step once had the harness execute the tool as
-   the agent's own constrained Linux user, bounded by filesystem permissions,
-   argless sudoers grants, and cgroups. What that model put inside the component
-   set was a process holding a network descriptor, which is what the socket
-   floor exists to prevent, and the ruling moves the network to the far side of
-   the socket where the agent never becomes it. The harness emits
+   as the agent's account, into the agent's `tools/` cgroup, kills `tools/` whole at the
+   call's end and answers (`weaver-gate-Spec` section 8, `weaver-admin-Spec` section
+   6.1). **A registered service is addressed through the gate's agent-opened socket**,
+   per the egress ruling of 2026-08-07. It is a standing application the operator
+   provisions, holding its own identity and lifecycle outside the run, and the
+   coordinator loop reaches it rather than forking it, as the gate forks none of it. The
+   seam is a Unix socket under a named contract that authenticates its peer, per
+   invariant 5.1, which is the floor every other seam already meets and the reason this
+   shape follows rather than being elected. This step once had the coordinator loop
+   execute the tool as the agent's own constrained Linux user, bounded by filesystem
+   permissions, argless sudoers grants, and cgroups. What that model put inside the
+   component set was a process holding a network descriptor, which is what the socket
+   floor exists to prevent, and the ruling moves the network to the far side of the
+   socket where the agent never becomes it. The coordinator loop emits
    `tool.call.started` and `tool.call.completed`, then returns to step 5.
 
    **What a registered service reaches on its own side is not this program's to
@@ -274,9 +275,10 @@ states how it serves this path.
    boundary rather than a containment for it. **The shell is the other case**: what
    it reaches is bounded by the agent's account and contained by the agent's
    `tools/` cgroup, which this program makes.
-8. When the loop ends its pass the harness emits `turn.closed`, closing the bracket in
-   the stream, the close naming its kind: the loop declares when a turn ends, on the
-   operator's ruling of 2026-12-02 (`weaver-coordinator-loop-contract` section 3).
+8. When the operator's loop ends its pass the coordinator loop emits `turn.closed`,
+   closing the bracket in the stream, the close naming its kind: the operator's loop
+   declares when a turn ends, on the operator's ruling of 2026-12-02
+   (`weaver-coordinator-loop-contract` section 3).
 9. The response returns through Gate to the client, one NDJSON line out,
    delivering a turn already closed.
 
@@ -314,7 +316,7 @@ A proto-stateful agent that:
 4. keeps a hot KV cache across turns, flushed on the terms of the operator's loop,
 5. executes a real tool, with the shell (`sh`, a static busybox's POSIX shell, #29) as the reference case, invoked by the loop through
    the gate and bounded by the kernel through the identity it runs as,
-6. fires at least one protoautonomic tool call, where the harness injects a
+6. fires at least one protoautonomic tool call, where the coordinator loop injects a
    deterministic result into the stream in place of a stochastic one, with the
    calculator as the reference case,
 7. can be reloaded with residual readout enabled or disabled by a change to its
@@ -332,19 +334,20 @@ other external tools are, is #172's open part. A tool that binds a listening por
 addressed across the gate's agent-opened socket, has its own hook and no reference tool
 in this deliverable, per section 9.
 
-Autonomic action, in the sense this program reserves the word, is
-harness-initiated and out of scope here. Protoautonomic names the mechanic
-alone, a model-elected call whose result the harness supplies deterministically,
-and it makes no claim about the finished behavior. A tool call that requires retained
-state to decide when to fire belongs to the later stateful program.
+Autonomic action, in the sense this program reserves the word, is initiated by the
+coordinator loop and out of scope here. Protoautonomic names the mechanic alone, a
+model-elected call whose result the coordinator loop supplies deterministically, and it
+makes no claim about the finished behavior. A tool call that requires retained state to
+decide when to fire belongs to the later stateful program.
 
-**Initiation is what these words name, and dispatch is a separate question.** Whether
-an action was elected or initiated is settled by who moved first, which the trace
-records, so it is a fact rather than a reading. Where the harness then routes it,
-inward to the organ whose domain it belongs to or outward through the gate, follows from what the action is for and changes nothing about what
-it was. **Neither question is answered by where the capability sits**, and an action
-that reaches a network is classified by who moved first exactly as one that never
-leaves the process is. `weaver-tools-vision` section 6 works the cross of the two.
+**Initiation is what these words name, and dispatch is a separate question.** Whether an
+action was elected or initiated is settled by who moved first, which the trace records,
+so it is a fact rather than a reading. Where the coordinator loop then routes it, inward
+to the organ whose domain it belongs to or outward through the gate, follows from what
+the action is for and changes nothing about what it was. **Neither question is answered
+by where the capability sits**, and an action that reaches a network is classified by
+who moved first exactly as one that never leaves the process is. `weaver-tools-vision`
+section 6 works the cross of the two.
 
 ## 5. The five invariants
 
@@ -382,10 +385,10 @@ schema, and you cannot send a type definition over a socket. Floor is a linkage
 fact rather than a rank: a floor crate is one every domain draws from and no
 domain contains. This is the definition the whole corpus classifies against.
 
-`weaver-trace` is not floor. The harness links it as a Cargo dependency too, but
-under a contract and as a member of the harness domain, because the harness is
-its only caller. Depending on nothing is what it has in common with the floor.
-Being drawn by everything is what it does not.
+`weaver-trace` is not floor. The coordinator loop links it as a Cargo dependency too,
+but under a contract and as a member of the coordinator loop domain, because the
+coordinator loop is its only caller. Depending on nothing is what it has in common with
+the floor. Being drawn by everything is what it does not.
 
 **Every seam where one crate asks another process to do something is a Unix
 socket governed by a named contract, and it authenticates its peer.** There are
@@ -408,12 +411,12 @@ channel of `weaver-admin-coordinator-contract` section 2 read as an exception ra
 than as the second case, and an invariant that admits one exception in its first
 round of contact with a real seam is a rule that will admit a second.
 
-A seam that does not cross a process boundary is a library boundary. It is still
-a seam and still governed by a named contract, and it is tagged `link` rather
-than `socket` so the difference is stated rather than inferred. The
-harness-to-trace seam is the one such seam in the base set. What the invariant
-forbids is a behavior reached by path dependency across a process line, not a
-crate calling a crate inside one binary.
+A seam that does not cross a process boundary is a library boundary. It is still a seam
+and still governed by a named contract, and it is tagged `link` rather than `socket` so
+the difference is stated rather than inferred. The seam between the coordinator loop and
+the trace is the one such seam in the base set. What the invariant forbids is a behavior
+reached by path dependency across a process line, not a crate calling a crate inside one
+binary.
 
 **A crate outside the floor links the floor for the reason this section gives, and
 takes from it only what it draws.** The link is licensed here: the floor is shared
@@ -448,7 +451,7 @@ later is answered by adding it and rebuilding rather than by admitting it in adv
 
 This invariant is what makes statefulness a feature add rather than a
 re-architecture. Memory behind a socket is a new socket, a new contract, and a
-schema extension. Memory as a linked crate is surgery on the harness's
+schema extension. Memory as a linked crate is surgery on the coordinator loop's
 dependency graph and on every call site.
 
 
@@ -466,40 +469,40 @@ coordination seam and a residency directive on the SPU seam each cross a seam an
 belong to no turn, so they carry none, and the earlier universal wording made
 every such directive a counterexample to the invariant it was meant to serve.
 
-The harness is the sole writer of the trace, so a component does not emit its
-own spans. It reports, and the harness authors the event. That only works if
+The coordinator loop is the sole writer of the trace, so a component does not emit its
+own spans. It reports, and the coordinator loop authors the event. That only works if
 the report can be attributed. A component handed work without a `turn_key`
-cannot tell the harness which turn its result belongs to, and with more than
-one turn in flight the harness cannot recover the association afterward. This
+cannot tell the coordinator loop which turn its result belongs to, and with more than
+one turn in flight the coordinator loop cannot recover the association afterward. This
 is what turns the trace from a set of per-process logs into a coordination
 substrate, and it must be designed into every wire format at the moment the
 wire is specified.
 
 **The custody behind that sentence has four roles, and each sits with the party
 that must hold it.** An organ renders the content of every event it causes, the
-harness authors the event, the trace writes the line, and the floor carries
-only what the harness itself consumes. The first three are the sole-writer rule
+coordinator loop authors the event, the trace writes the line, and the floor carries
+only what the coordinator loop itself consumes. The first three are the sole-writer rule
 read at three seams, and the organ's role is the one this document had not
 said: what a component hands over is its own rendering of what happened,
-because the organ is the party that knows, and the harness splices what it is
+because the organ is the party that knows, and the coordinator loop splices what it is
 handed rather than reconstructing it. The fourth is the floor half, and it is
 what keeps the floor from growing by one crate's vocabulary every time an organ
 gains something to say. Under the rule a new organ arrives with its own payload
-shapes and renders them, the harness gains an event kind, and no shared type
+shapes and renders them, the coordinator loop gains an event kind, and no shared type
 library accumulates a member per organ per feature. The cost is stated rather
 than discovered: spliced content is opaque to the compiler, so conformance
-moves from serde to the check at the harness's submit call, which is affordable
+moves from serde to the check at the coordinator loop's submit call, which is affordable
 because it is one place, and it is the place where the kind-to-payload pairing
 is already enforced by admission rather than by types.
 
 **The fault path was the standing exception, named rather than silently
-tolerated.** The floor's `FaultReport` had the harness rendering the account,
+tolerated.** The floor's `FaultReport` had the coordinator loop rendering the account,
 which ran this rule backwards, while the generation measurement already ran
-it forwards, the SPU rendering and the harness splicing verbatim. Two patterns
+it forwards, the SPU rendering and the coordinator loop splicing verbatim. Two patterns
 with a reason discovered per case is how a set acquires no rule, and this
 paragraph is the rule. `weaver-types-Spec` section 6 records the election that
 closed it: the reporting organ renders the `account` of its `FaultReport`, and
-the harness splices it verbatim.
+the coordinator loop splices it verbatim.
 
 
 ```graph
@@ -539,21 +542,21 @@ kind: axiom
 ### 5.4 Organ and submodule
 
 **An organ is a crate that governs a domain and holds a two-initiator channel with the
-harness.** Both properties, and neither alone. A crate that governs a domain and
-reaches the harness some other way is not an organ, and the two-initiator requirement
-does not bend.
+coordinator loop.** Both properties, and neither alone. A crate that governs a domain
+and reaches the coordinator loop some other way is not an organ, and the two-initiator
+requirement does not bend.
 
 **A submodule falls under an organ's domain with that organ as its consumer.** It
-holds no channel with the harness, and the shape of its channel with its own
+holds no channel with the coordinator loop, and the shape of its channel with its own
 organ is unconstrained and is that organ's business. That a submodule is never a
 party to a lifecycle transition follows from its having no channel with the
-harness, rather than standing as a rule of its own.
+coordinator loop, rather than standing as a rule of its own.
 
-The harness is the organ whose domain is coordination, which is why it is the hub
-every other organ holds its two-initiator channel with rather than a spoke. This is
-written as a test a candidate passes and not as a list of the organs that exist
-today, so a crate chartered later is classified by reading it against the test
-rather than by amending an enumeration.
+The coordinator loop is the organ whose domain is coordination, which is why it is the
+hub every other organ holds its two-initiator channel with rather than a spoke. This is
+written as a test a candidate passes and not as a list of the organs that exist today,
+so a crate chartered later is classified by reading it against the test rather than by
+amending an enumeration.
 
 **No crate holds an allowance another crate could not have.** What a Spec elects for
 one organ is available to any organ that later finds the need or the capability, and
@@ -562,16 +565,16 @@ privilege. The classification above is written as a test for the same reason, an
 election that could only ever be one crate's is a sign the election is really a
 charter fact wearing a Spec's clothes.
 
-**The harness is the one exception, and its form and function are not negotiable.**
-It is the organ whose domain is coordination, so the hub is what it is rather than a
-shape it elected, and no efficacy argument reaches it. Every other organ is a spoke
-by construction and cannot trade that away.
+**The coordinator loop is the one exception, and its form and function are not
+negotiable.** It is the organ whose domain is coordination, so the hub is what it is
+rather than a shape it elected, and no efficacy argument reaches it. Every other organ
+is a spoke by construction and cannot trade that away.
 
 **Whether an organ mirrors this shape inside its own domain is section 5.5's, not
 this section's.** The topology here is fixed. What an organ does one level down is a
 question about integration and is answered where integration is.
 
-Section 6 already names organs and the harness as the coordinating center, and
+Section 6 already names organs and the coordinator loop as the coordinating center, and
 5.1 already carries the floor half of the same three-way distinction. This
 harvests what those two imply rather than importing a new frame.
 
@@ -580,54 +583,59 @@ node: axiom-organ-and-submodule
 kind: axiom
 ```
 
-### 5.5 The harness integrates, and the loop is the mechanism
+### 5.5 The coordinator loop integrates, and the operator's loop is the mechanism
 
-**The harness is the integrator.** Section 5.4 makes it the hub every organ holds its
-two-initiator channel with, which is a statement about topology. This is the role that
-topology exists to serve. The harness is answerable for the whole working, and an
-organ is answerable for its own domain and for nothing outside it. A hub that only
-carried traffic would leave integration to whichever organ noticed it was missing,
-which is how an organ starts reasoning about a domain that is not its own.
+**The coordinator loop is the integrator.** Section 5.4 makes it the hub every organ
+holds its two-initiator channel with, which is a statement about topology. This is the
+role that topology exists to serve. The coordinator loop is answerable for the whole
+working, and an organ is answerable for its own domain and for nothing outside it. A hub
+that only carried traffic would leave integration to whichever organ noticed it was
+missing, which is how an organ starts reasoning about a domain that is not its own.
 
-**The loop is the integrating mechanism.** Integration is not a property the parts have
-when assembled correctly, it is work something does, and the loop running in the harness
-is the thing that does it. This is why the composition root is new code rather than
-carried code, and why loop 0 is the framework's rather than a builder's: the mechanism
-that makes the parts one program cannot itself be a part.
+**The operator's loop is the integrating mechanism.** Integration is not a property the
+parts have when assembled correctly, it is work something does, and the operator's loop,
+which the coordinator loop starts and answers, is the thing that does it. This is why
+the composition root is new code rather than carried code, and why loop 0 is the
+framework's rather than a builder's: the mechanism that makes the parts one program
+cannot itself be a part.
 
-**The loop is state management**, per the operator's rulings of 2026-10-02 on issue #1,
-and every agentic loop is: it decides what reaches the model and when, and reconciles
-what happened with what is supposed to happen, turn by turn. **The loop is the wire
-file laid in the agent's loop folder**, on the operator's ruling of 2026-11-29: "Loops
-are Python. The compiled-loop fallback is dropped for this release." No default loop is
-laid until a release decides one (the operator's ruling of 2026-12-08): the operator
-installs an agent's first loop, admin finds it standing at each load, and the worker starts it as a process of its own under the launcher's walls,
-composing through the seat over `weaver-coordinator-loop-contract` (`weaver-coordinator-Spec`
-sections 1 and 2.5). A serving load with none laid does not start. The declaration
-carries no loop key. Admin-con lays and reads the loop over the management plane
-(`weaver-admin-operator-contract` section 8.9). **The loop declares when a turn ends**,
-on the operator's ruling of 2026-12-02: "WeaverAgent declares the taxonomy of a turn:
-the kinds of thing a turn can contain. It does not declare when a turn ends." One pass
-of the loop is one turn, and the harness closes the bracket however the pass ended. The loop calls on the state member's store and on the SPU's
-classifier through the harness, organs never linking, and both are primitives in the
-sense of section 2: mechanics without motive, the purpose being the loop's and the
-schema the agent's laid schema, which Weaver Web writes and the loop never changes, on
-the operator's ruling of 2026-12-11. **Its opinions are the operator's to set**:
-wherever an operator could reasonably want a different answer, the loop exposes the
-choice as a setting in a `[state-management]` table of the agent's declaration, each
-setting with a compiled default, and the `load` event records the values in effect, so a
-record says what its loop was told. Which settings exist is a later act's. Custody, the
-rebuild from the trace, and every state write passing through the tee are never
-settings. **Every judgment the loop makes is recorded on the trace**, the model-made
-ones included, a classification or a ranking as surely as a flush, so the state those
+**The operator's loop is state management**, per the operator's rulings of 2026-10-02 on
+issue #1, and every agentic loop is: it decides what reaches the model and when, and
+reconciles what happened with what is supposed to happen, turn by turn. **The operator's
+loop is the wire file laid in the agent's loop folder**, on the operator's ruling of
+2026-11-29: "Loops are Python. The compiled-loop fallback is dropped for this release."
+No default loop is laid until a release decides one (the operator's ruling of
+2026-12-08): the operator installs an agent's first loop, admin finds it standing at
+each load, and the worker starts it as a process of its own under the launcher's walls,
+composing through the seat over `weaver-coordinator-loop-contract`
+(`weaver-coordinator-Spec` sections 1 and 2.5). A serving load with none laid does not
+start. The declaration carries no loop key. Admin-con lays and reads the operator's loop
+over the management plane (`weaver-admin-operator-contract` section 8.9). **The
+operator's loop declares when a turn ends**, on the operator's ruling of 2026-12-02:
+"WeaverAgent declares the taxonomy of a turn: the kinds of thing a turn can contain. It
+does not declare when a turn ends." One pass of the operator's loop is one turn, and the
+coordinator loop closes the bracket however the pass ended. The operator's loop calls on
+the state member's store and on the SPU's classifier through the coordinator loop,
+organs never linking, and both are primitives in the sense of section 2: mechanics
+without motive, the purpose being the operator's loop's and the schema the agent's laid
+schema, which Weaver Web writes and the operator's loop never changes, on the operator's
+ruling of 2026-12-11. **Its opinions are the operator's to set**: wherever an operator
+could reasonably want a different answer, the operator's loop exposes the choice as a
+setting in a `[state-management]` table of the agent's declaration, each setting with a
+compiled default, and the `load` event records the values in effect, so a record says
+what its loop was told. Which settings exist is a later act's. Custody, the rebuild from
+the trace, and every state write passing through the tee are never settings. **Every
+judgment the operator's loop makes is recorded on the trace**, the model-made ones
+included, a classification or a ranking as surely as a flush, so the state those
 judgments make stays rebuildable from the record without re-asking a model, per
 `weaver-trace-PRD` section 3.1.
 
-**Each organ presents its contracts to the harness and presents nothing to any other
-organ.** A contract is what an organ offers the integrator, being the vocabulary it
-speaks, the errors it returns, and the ordering it relies on and provides, per section
-5.3. That is the whole of what an organ exposes and the whole of what the loop has to
-work from, which is what lets an organ be built against its own contract alone.
+**Each organ presents its contracts to the coordinator loop and presents nothing to any
+other organ.** A contract is what an organ offers the integrator, being the vocabulary
+it speaks, the errors it returns, and the ordering it relies on and provides, per
+section 5.3. That is the whole of what an organ exposes and the whole of what the
+coordinator loop has to work from, which is what lets an organ be built against its own
+contract alone.
 
 **An organ presents one seam per service within its domain, and the plural is the
 general case rather than an exception.** A socket serves one service, so an organ with
@@ -639,21 +647,21 @@ it holds. **The seam's identity is the contract governing it and not the pair of
 it runs between**, which is why three seams between one pair need three names and why a
 reader counting crate pairs would miscount this program's shape.
 
-**The loop is answerable for correctness and for timing.** It ensures that point A talks
-to point B correctly and at the right time. Correctly means the vocabulary each contract
-names, in the direction that contract states. At the right time means the ordering each
-contract relies on still holds when two organs' orderings have to be reconciled against
-each other, which no organ can do from inside its own domain, because no organ can see
-the other's. **Reconciliation across domains is the loop's work by construction and not
-by convention.** Reconciliation inside one domain is the organ's own and this section
-does not reach it.
+**The coordinator loop is answerable for correctness and for timing.** It ensures that
+point A talks to point B correctly and at the right time. Correctly means the vocabulary
+each contract names, in the direction that contract states. At the right time means the
+ordering each contract relies on still holds when two organs' orderings have to be
+reconciled against each other, which no organ can do from inside its own domain, because
+no organ can see the other's. **Reconciliation across domains is the coordinator loop's
+work by construction and not by convention.** Reconciliation inside one domain is the
+organ's own and this section does not reach it.
 
-**So a conflict between organs is settled in the contracts they hold with the harness.**
-There is no organ-to-organ contract to settle it in, by 5.4, and no other party sees
-both sides. A seam question two organs answer differently is not a hard case calling for
-a ruling, it is an incomplete contract, which 5.3 forbids by name. The obligation runs
-toward the contract rather than away from it, and Document Format section 7 states the
-order a reader follows.
+**So a conflict between organs is settled in the contracts they hold with the
+coordinator loop.** There is no organ-to-organ contract to settle it in, by 5.4, and no
+other party sees both sides. A seam question two organs answer differently is not a hard
+case calling for a ruling, it is an incomplete contract, which 5.3 forbids by name. The
+obligation runs toward the contract rather than away from it, and Document Format
+section 7 states the order a reader follows.
 
 **This invariant binds what crosses between domains and says nothing about what
 happens inside one.** An organ integrates its own parts however its domain demands,
@@ -663,19 +671,19 @@ not obligation. An organ that adopts the pattern inherits an argument already ma
 and an organ that departs from it answers to its own Spec and says why there.
 
 **Demand is the pressure and the domain is where it acts.** An organ develops as its
-domain's demands dictate, the way an organism develops under selection, and the shape
-it arrives at is answerable to those demands rather than to this section. What the
-program fixes is the environment that development happens in, which is the harness's
-form and the contracts at each organ's edge. **The harness's form is not negotiable
-for the same reason the environment is not: it is what the organs develop against,
-not an organism developing alongside them.** An environment that changed shape under
-the same pressure would leave nothing for anything to adapt to, and every organ would
-be adapting to every other organ's adaptations, which is the peer coupling 5.4 forbids
-arriving by a slower route.
+domain's demands dictate, the way an organism develops under selection, and the shape it
+arrives at is answerable to those demands rather than to this section. What the program
+fixes is the environment that development happens in, which is the coordinator loop's
+form and the contracts at each organ's edge. **The coordinator loop's form is not
+negotiable for the same reason the environment is not: it is what the organs develop
+against, not an organism developing alongside them.** An environment that changed shape
+under the same pressure would leave nothing for anything to adapt to, and every organ
+would be adapting to every other organ's adaptations, which is the peer coupling 5.4
+forbids arriving by a slower route.
 
 So the constraint is narrow and it is the whole of it. What an organ exposes is its
-contract. What crosses between organs is the loop's. **Everything else inside a domain
-is that domain's to evolve.**
+contract. What crosses between organs is the coordinator loop's. **Everything else
+inside a domain is that domain's to evolve.**
 
 ```graph
 node: axiom-harness-integrates-by-the-loop
@@ -726,51 +734,51 @@ The chain, in order:
 | **weaver-gate** | Sole work ingress, and the loop's membrane, raised last and lowered first |
 
 **Every organ is one agent's own**, on the operator's ruling of 2026-10-01: started
-under that agent's identity, constituted by that agent's configuration, and serving
-no other agent. Admin is the one organ that does not run under the agent's identity:
-it is the operator's root invocation against that one agent, reading only the agent's
-own root, so it is that agent's by what it acts on rather than by its uid. An organ is a component of one agent and not a service of the host.
-A second agent gets its own admin, SPU, gate, state member, loop and harness, so two
-agents never share a process, everything an agent does is tied to its own
-processes, and the operating system enforces the identity between them.
-The constitution reaches the organ whole: each starts with the environment of its
-agent's worker, which is the agent's unit as admin configured it, and never with an
-environment of its own, since an organ constituted from anywhere but its agent would
-be a host service able to serve several, per `weaver-coordinator-Spec` section 2.2.
+under that agent's identity, constituted by that agent's configuration, and serving no
+other agent. Admin is the one organ that does not run under the agent's identity: it is
+the operator's root invocation against that one agent, reading only the agent's own
+root, so it is that agent's by what it acts on rather than by its uid. An organ is a
+component of one agent and not a service of the host. A second agent gets its own admin,
+SPU, gate, state member, operator's loop and coordinator loop, so two agents never share
+a process, everything an agent does is tied to its own processes, and the operating
+system enforces the identity between them. The constitution reaches the organ whole:
+each starts with the environment of its agent's worker, which is the agent's unit as
+admin configured it, and never with an environment of its own, since an organ
+constituted from anywhere but its agent would be a host service able to serve several,
+per `weaver-coordinator-Spec` section 2.2.
 
-**Admin is the coordinating center of the load, and the harness is the
-coordinating center of the turn.** Admin authorizes the intent, verifies the
-boundary the operator wrote, connects the sink, starts the worker, and directs
-the transition across its one seam, rolling back its own acts where a directive
-refuses. The harness cannot drive the early steps of its own creation, because
-the worker spawn runs before the harness exists at all, and the acts a verb
-performs are root's, held by the operator in the admin role rather than by any
-standing process of the program's, per `weaver-admin-PRD` section 7 as recut on
-2026-08-05. Nothing of the program's is long-lived where the harness is mortal: since
-the operator's ruling of 2026-10-03 on #50 the agent starts like an appliance, admin's
-start step detaching the worker, and supervision is whoever packages the agent. What the
-harness owns is the interior of the directives:
-admin holds no channel to the SPU or the gate, so the harness fans the directive
-out along its own seams, collects each organ's confirmation, and returns one
-aggregate. Sequencing the organs is the harness's because the seams are, and
-each organ performs its own operation.
+**Admin is the coordinating center of the load, and the coordinator loop is the
+coordinating center of the turn.** Admin authorizes the intent, verifies the boundary
+the operator wrote, connects the sink, starts the worker, and directs the transition
+across its one seam, rolling back its own acts where a directive refuses. The
+coordinator loop cannot drive the early steps of its own creation, because the worker
+spawn runs before the coordinator loop exists at all, and the acts a verb performs are
+root's, held by the operator in the admin role rather than by any standing process of
+the program's, per `weaver-admin-PRD` section 7 as recut on 2026-08-05. Nothing of the
+program's is long-lived where the coordinator loop is mortal: since the operator's
+ruling of 2026-10-03 on #50 the agent starts like an appliance, admin's start step
+detaching the worker, and supervision is whoever packages the agent. What the
+coordinator loop owns is the interior of the directives: admin holds no channel to the
+SPU or the gate, so the coordinator loop fans the directive out along its own seams,
+collects each organ's confirmation, and returns one aggregate. Sequencing the organs is
+the coordinator loop's because the seams are, and each organ performs its own operation.
 
-**The harness is the sole writer of the trace across both centers.** It stands
+**The coordinator loop is the sole writer of the trace across both centers.** It stands
 up the working structure, authors the `load` event of the run, which for a
 session's first run is the record of admin's initial contact, and writes every
 component's activity
 into the stream for the whole of the residency. All coordination between
-components passes through the harness, which is what makes it the hub every
+components passes through the coordinator loop, which is what makes it the hub every
 later organ attaches to, each behind its own socket and contract, and the
 structural reason statefulness is an extension rather than a re-architecture.
 
-`weaver-trace` is not a party to the transition. It is linked by the harness
-under a contract as a member of the harness's domain, per 5.1's link case, so it
-cannot be a socket peer that confirms anything. It is the mechanism the harness
-records through **on a serving binding**, during the load and for the whole of
-the agent's residency thereafter. On a diagnostic binding that place is
-`weaver-diagnostic`'s, per the composition below, and the non-party argument
-above reads the same for either: a linked member confirms no transition.
+`weaver-trace` is not a party to the transition. It is linked by the coordinator loop
+under a contract as a member of the coordinator loop's domain, per 5.1's link case, so
+it cannot be a socket peer that confirms anything. It is the mechanism the coordinator
+loop records through **on a serving binding**, during the load and for the whole of the
+agent's residency thereafter. On a diagnostic binding that place is
+`weaver-diagnostic`'s, per the composition below, and the non-party argument above reads
+the same for either: a linked member confirms no transition.
 
 **An agent stands up under a binding, and the binding declares its kind.** The
 same weights serve more than one purpose, and which components a load brings up
@@ -786,11 +794,11 @@ one. What that buys is that the wrong arrangement is unrepresentable rather
 than guarded against, there being no transition for a guard to sit on.
 
 **The kind selects a composition of members rather than a different program**,
-and that is the property this project was built to have. The harness is the
+and that is the property this project was built to have. The coordinator loop is the
 sole writer under either kind and `weaver-state` stands under either, composed
 differently: distilled into and asked of under a serving binding, preloaded and
 walked positionally under a diagnostic one. What the kind swaps is the
-mechanism the harness authors through. A serving binding composes
+mechanism the coordinator loop authors through. A serving binding composes
 `weaver-trace` and writes a trace, and a diagnostic binding composes
 `weaver-diagnostic` and writes a diagnostic-trace, each into the sink admin
 connected for it, the weaver-admin service's intake, through which a diagnostic
@@ -841,10 +849,10 @@ Lifecycle rules:
   never outlives the worker interior it protects. A diagnostic binding declares
   no Gate, so it holds no such process and the ordering has nothing to order.
 - Every binding receives a sink, the intake admin connects for the run, and the
-  harness authors the run's record into it. Which record it is follows the kind: a
-  serving binding authors a trace through `weaver-trace`, and a diagnostic binding
-  authors a diagnostic-trace through `weaver-diagnostic`. The sink handle crosses the
-  enter under either kind, so its count is one and does not vary.
+  coordinator loop authors the run's record into it. Which record it is follows the
+  kind: a serving binding authors a trace through `weaver-trace`, and a diagnostic
+  binding authors a diagnostic-trace through `weaver-diagnostic`. The sink handle
+  crosses the enter under either kind, so its count is one and does not vary.
 - No lifecycle verb auto-chains another.
 - A GPU conflict is rejected at model admission, by the SPU, until the operator
   explicitly unloads the occupant. Admission refuses and never evicts, so no load,
@@ -1081,18 +1089,18 @@ This paragraph once named the world contract alone and said
 the tool case was that same path with a different thing on the far side, which was true
 of a client-held tool and is not true of one the agent addresses.
 
-**Inward, what an older reading called an internal tool is a function loop, located
-with the control loops in the harness.** A control loop runs the turn and the
+**Inward, what an older reading called an internal tool is a function loop, located with
+the control loops in the coordinator loop.** A control loop runs the turn and the
 lifecycle. A **function loop** is a function used in a predefined way when the correct
-signal is given, and the calculator section 4 requires is one: the harness injects a
-computed result where a stochastic one would otherwise go. Managing state and deciding
-when state enters the decoder's path are the same kind of thing. Routing the right
-work to the right part of the agent is what the loop is for, per invariant 5.5, and
-**a calculator small enough to be a few lines does not become an organ by being
-useful.**
+signal is given, and the calculator section 4 requires is one: the coordinator loop
+injects a computed result where a stochastic one would otherwise go. Managing state and
+deciding when state enters the decoder's path are the same kind of thing. Routing the
+right work to the right part of the agent is what the operator's loop is for, per
+invariant 5.5, and **a calculator small enough to be a few lines does not become an
+organ by being useful.**
 
 So the rule reaches the far side of the grip and nothing else. A hand grips what is
-outside it, and a function loop the harness runs was never on the far side of
+outside it, and a function loop the coordinator loop runs was never on the far side of
 anything.
 
 
@@ -1176,7 +1184,7 @@ The order of work is strict:
 3. Specs, against the merged PRD and contract set
 4. Graph mapping, which ratifies the set
 5. Floor code: traits, types, trace
-6. spu | harness | admin | gate, in parallel
+6. spu | coordinator loop | admin | gate, in parallel
 7. Composition root, integration
 ```
 
@@ -1185,12 +1193,12 @@ Nothing at step N is written before step N-1 is merged. The parallelism at step
 nothing else. Contracts that are complete cannot be built against in parallel
 while the floor beneath them is still moving.
 
-A contract is not a phase of its own. The harness is the hub every crate connects
-to, so a crate PRD is largely about its seam with the harness, and a PRD written
-without its contract has no center to attach to and grows one of its own. Specs
-come after the contracts rather than before them, because a Spec is build
-instructions for one crate written against its PRD and every contract that crate
-is party to. A Spec written first documents code instead of governing it.
+A contract is not a phase of its own. The coordinator loop is the hub every crate
+connects to, so a crate PRD is largely about its seam with the coordinator loop, and a
+PRD written without its contract has no center to attach to and grows one of its own.
+Specs come after the contracts rather than before them, because a Spec is build
+instructions for one crate written against its PRD and every contract that crate is
+party to. A Spec written first documents code instead of governing it.
 
 ## 11. Enforcement
 
@@ -1248,7 +1256,7 @@ decision in this document is justified by it and by nothing else.
 
 What this architecture gives up is fungibility, and with it the service
 reliability that fungibility underwrites. The model is not swappable behind a
-remote API, and the harness does not run somewhere other than where the agent
+remote API, and the coordinator loop does not run somewhere other than where the agent
 runs. Both are bound to the device, and that binding forecloses what a network
 architecture gets by construction: horizontal scale, failover to a healthy
 replica, and rolling replacement of a degraded node. A deployment that needs
@@ -1293,27 +1301,27 @@ the record, and holds what accumulates in Weaver Web, and every custody argument
 corpus is exclusion of the agent rather than evidence against the holder. A charter that
 appears to defend an artifact against its operator is misread.
 
-**The process topology, stated once so 5.1's test has something to read.** An agent is
-a set of processes, the declaration electing which stand, with its supervisor arriving
-as an invocation rather than standing beside them. The state member is its own binary,
+**The process topology, stated once so 5.1's test has something to read.** An agent is a
+set of processes, the declaration electing which stand, with its supervisor arriving as
+an invocation rather than standing beside them. The state member is its own binary,
 which admin stands at the load beside the worker, per `weaver-state-Spec` section 2. The
-worker is the composition root: its binary compiles the harness, `weaver-trace` under
-its contract, and the floor, and it binds the coordination socket admin dials, per the
-inversion of 2026-08-05. The SPU and the gate are each their own binary, forked by the
-harness during enter and holding their channel ends from their first instruction. A
-serving enter also starts the laid loop as a process of its own (`weaver-coordinator-Spec`
-section 2.5). A declaration may add a classify process and the runner
-(`weaver-coordinator-Spec` section 2, `weaver-admin-Spec` section 6). `weaver-admin` is one
-agent's own organ, its management plane beside the gate as its data plane, per the
-operator's ruling of 2026-10-01: it compiles into its own processes and is never linked
-into a worker. Those processes are the operator's verb invocations against that one
-agent: one runs, dials, directs, and exits, so the supervisor is outside the worker's
-address space and intermittent in time. The box's `weaver-admin` service, which holds
-the record's intake, is no part of one agent (`weaver-admin-operator-contract` section
-8.5). Managing several agents is not an organ's and belongs to WeaverWeb or a separate
-application, which drives each agent through its own admin. A crate calling a crate
-inside one of those binaries is a link seam. Anything else crosses a process line and is
-a socket, per 5.1.
+worker is the composition root: its binary compiles the coordinator loop, `weaver-trace`
+under its contract, and the floor, and it binds the coordination socket admin dials, per
+the inversion of 2026-08-05. The SPU and the gate are each their own binary, forked by
+the coordinator loop during enter and holding their channel ends from their first
+instruction. A serving enter also starts the laid loop as a process of its own
+(`weaver-coordinator-Spec` section 2.5). A declaration may add a classify process and
+the runner (`weaver-coordinator-Spec` section 2, `weaver-admin-Spec` section 6).
+`weaver-admin` is one agent's own organ, its management plane beside the gate as its
+data plane, per the operator's ruling of 2026-10-01: it compiles into its own processes
+and is never linked into a worker. Those processes are the operator's verb invocations
+against that one agent: one runs, dials, directs, and exits, so the supervisor is
+outside the worker's address space and intermittent in time. The box's `weaver-admin`
+service, which holds the record's intake, is no part of one agent
+(`weaver-admin-operator-contract` section 8.5). Managing several agents is not an
+organ's and belongs to WeaverWeb or a separate application, which drives each agent
+through its own admin. A crate calling a crate inside one of those binaries is a link
+seam. Anything else crosses a process line and is a socket, per 5.1.
 
 This is systems architecture at the OS level rather than at the network level,
 and the difference is not stylistic. At the network level the unit of
