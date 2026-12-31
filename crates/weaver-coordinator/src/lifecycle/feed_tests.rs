@@ -683,19 +683,20 @@ fn a_flush_puts_the_sources_turns_back() {
         })
     };
     let (source, older) = ("r-0".into(), "r-9".into());
+    // Short, so that the stand-in's small context has room for all four.
     *played.said.lock().unwrap() = serde_json::json!({"answer": {"recall": {"events": [
-        line(&older, "t-1", "message.user", "3", "another talk"),
-        line(&source, "t-1", "message.user", "12", "my dog is Rex"),
-        line(&source, "t-2", "message.assistant", "24", "Rex it is."),
+        line(&older, "t-1", "message.user", "3", "cat"),
+        line(&source, "t-1", "message.user", "12", "a dog"),
+        line(&source, "t-2", "message.assistant", "24", "Rex."),
         line(&own, "t-3", "message.user", "9", "What now?"),
     ]}}})
     .to_string();
     let delta = played.entered.turn(2, "And then?");
     let sent = serde_json::to_string(&delta).unwrap();
     assert!(sent.contains("What now?"), "{sent}");
-    assert!(sent.contains("user: my dog is Rex"), "{sent}");
-    assert!(sent.contains("assistant: Rex it is."), "{sent}");
-    assert!(!sent.contains("another talk"), "{sent}");
+    assert!(sent.contains("user: a dog"), "{sent}");
+    assert!(sent.contains("assistant: Rex."), "{sent}");
+    assert!(!sent.contains("cat"), "{sent}");
     let recorded = played.of_kind("recall");
     let returned = &recorded.last().expect("the recall is recorded")["payload"]["returned"];
     let runs: Vec<_> = returned
