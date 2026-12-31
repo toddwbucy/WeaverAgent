@@ -3052,7 +3052,7 @@ last lacks "  and create-agent.sh is not said to have run" agent-tools-unanswere
 # A record of a making from before the question: its agent had no tools, and gets none.
 agent_world agt-old; tool_parts agt-old; echo confirmed=dt-0123456789abcdef >"$S/w/agt-old/root$V/making"
 rc=$(rc_of walk root agt-old agent-tools-old "An earlier setup, which asked for no tools, stopped before the agent was made." < <(printf 'both\nyes\n'))
-want "The agent's tools: a record of the making from before the question counts as no tools" agent-tools-old 0 "$rc" '^An earlier run of setup recorded the agent.s tools: no tools\.$'
+want "The agent's tools: a record of the making from before the question counts as no tools" agent-tools-old 0 "$rc" '^An earlier setup, which gave no agent tools, began to make this one\. It gets no tools\.$'
 lacks "  and nothing is asked" agent-tools-old 'press Enter for no tools'
 [ -z "$(tools_args agt-old)" ] && [ "$(tools_rec agt-old made)" = tools=none ] && ok "  and create-agent.sh is given neither option" || bad "The agent's tools: an old record gave $(tools_args agt-old)"
 agent_world agt-bad; tool_parts agt-bad; echo tools=sh,curl >"$S/w/agt-bad/root$V/making"

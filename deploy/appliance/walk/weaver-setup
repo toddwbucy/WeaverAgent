@@ -2553,7 +2553,11 @@ tools_words() {
 agent_tools() {
     local words why shell python offer
     if [ -f "$STATE/making" ]; then
-        TOOLS=$(rec_get "$STATE/making" tools); TOOLS=${TOOLS:-none}
+        TOOLS=$(rec_get "$STATE/making" tools)
+        if [ -z "$TOOLS" ]; then
+            say "An earlier setup, which gave no agent tools, began to make this one. It gets no tools."
+            TOOLS=none; return 0
+        fi
         words=$(tools_words "$TOOLS") || refuse "Setup cannot read which tools its record gives this agent." "Make this machine again from the appliance file."
         say "An earlier run of setup recorded the agent's tools: $words."
         for offer in shell python; do

@@ -572,15 +572,25 @@ Once Weaver Web hands out the confirmed choices, the walk makes the agent, and m
 nothing more of it (the operator's ruling of 2026-12-22): the agent's state and its loop
 come from Weaver Web's pages, and the appliance holds no default loop. The step follows
 the model step in a first run, in a walk resumed after the pairing and in a second run.
-It asks no question. The pairing, the disks and the network are as they were before it
-(the operator's word of 2026-12-23). It has five parts, in this order: the wait, the
-check, the making, what is said of the link, and validate. Where nothing stops it, the
+It asks one question, which tools the agent may use ("The agent's tools", below), and
+none on a machine that holds no tool's parts. The pairing, the disks and the network are
+as they were before it (the operator's word of 2026-12-23). It has five parts, in this
+order: the wait, the check, the making, which the question begins, what is said of the
+link, and validate. Where nothing stops it, the
 operator sees:
 
     == The agent ==
     Once the model is on this machine, setup sets up the agent from what you chose in Weaver Web.
     The agent's model is not in place yet. Setup asks again every 15 seconds, or at once when you press Enter.
     Weaver Web confirmed the agent's setup.
+
+    The agent can only talk, unless you give it tools. It keeps what you choose here.
+      shell    it may run commands in this machine's shell
+      python   it may write files and run Python programs
+      both     it may do both
+    Type shell, python or both, or press Enter for no tools: both
+    The agent's tools: this machine's shell (sh), and write files and run Python (write_file, run_python).
+    Is this right? Type yes to make the agent so, or no to choose again: yes
     The agent's folder goes on the state disk, at <place>.
     Setup runs create-agent.sh, which makes the agent's accounts and its folder. This takes a minute.
 
@@ -833,7 +843,7 @@ for Weaver Web never settles the tools by itself.
   `making`, before anything is made, and `made` keeps it. A later run says "An earlier run
   of setup recorded the agent's tools: `<tools>`." and does not ask, after a refusal by
   `create-agent.sh` too. A `making` that names no tools is an earlier setup's, which gave
-  none, so its agent gets none. A person who wants other tools makes the machine again.
+  none, so its agent gets none, and the walk says that. A person who wants other tools makes the machine again.
 - **A tool whose parts this machine lacks is not offered**, and setup says which part
   before it asks: "This machine lacks `<part>`, so the agent cannot be given the shell.",
   or "... given Python." Where it lacks both, it asks nothing and says "The agent is made
@@ -959,8 +969,10 @@ The walk keeps its own record in `/var/lib/weaver-setup/`:
 - `paired`: written last, once Weaver Web has admitted the management link, with
   `console=`, `agent=` and `since=`. W0 and W9 read it.
 - `making`: the agent's step, as far as it came. `tools=` is written at the person's yes:
-  `none`, `sh`, `run_python,write_file` or `sh,run_python,write_file`. `confirmed=`, the
-  confirmed choices' identity, is added just before `create-agent.sh` starts. `exit=` and `outcome=`
+  `none`, `sh`, `run_python,write_file` or `sh,run_python,write_file`. It is also written
+  as `none` with no question asked, where the machine holds no tool's parts and where an
+  earlier setup began the making. `confirmed=`, the confirmed choices' identity, is added
+  just before `create-agent.sh` starts. `exit=` and `outcome=`
   (`made`, or `stopped` where `create-agent.sh` ended with another status than 0 and the
   agent stands) are added once it ended with the config root standing. It holds `tools=`
   alone again where `create-agent.sh` made no config root, and is removed once `made` is
