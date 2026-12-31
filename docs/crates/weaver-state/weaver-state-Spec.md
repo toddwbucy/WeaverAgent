@@ -943,7 +943,6 @@ or it leaves out turns that the agent holds.
 agent runs.** The state member does what this section says where its opener asks for it,
 by the member `changes` (`weaver-coordinator-state-contract` section 3). Admin decides
 whether to land (`weaver-admin-Spec` section 4), and a serving run always keeps.
-**Specified, not yet built:** `show`'s figure below.
 
 **Memory first, then one queue.** A change lands in the state member's memory as
 section 4 states. Then the change itself, as it came to state, which is the line the
@@ -1027,7 +1026,8 @@ stands, and the next load lands it. An operator who wants to lose the last turns
 save point at that load.
 
 **A drive that stops or is slow** does not stop the agent. Admin's `show` says how far
-behind the drive is, as the bytes that wait and the age of the oldest. Past 64 MB
+behind the drive is, as the bytes that wait and the age of the oldest, from the
+member's answer to the `behind` ask (section 4). Past 64 MB
 waiting, the writer stops for that run and says so, since a file with a hole is worth
 nothing. It stops the same way where a landing fails, since what follows stands over a
 gap. What the file holds by then is whole, and the next save point begins a new one.
@@ -1528,6 +1528,12 @@ stream carried before it, immediately, parking never, so it covers every line th
 coordinator loop recorded before it asked. `through` is absent where the member has
 landed no line of the run the ask names, `outcomes` is then empty, and that ask drops
 nothing.
+
+**The `behind` ask answers how far behind the drive is** (section 3.1):
+`{"ask":"behind","ordinal":K}` answers
+`{"answer":{"behind":{"ordinal":K,"changes":{...}}}}`
+(`weaver-coordinator-state-contract` section 2), `changes` absent where the member keeps
+no changes file. It is answered immediately, parking never, and it waits on no drive.
 
 **The `append` ask answers one append's, change's or remove's outcome**:
 `{"ask":"append","run":R, "sequence":S}` answers `{"answer":{"append":"landed"}}`,

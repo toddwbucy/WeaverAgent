@@ -518,6 +518,13 @@ pub struct SavePointReport {
     /// bytes. Admin writes it on that run's manifest line.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub entries: Option<SeedEntries>,
+    /// **The save point the run loaded, where it then served nothing**, by its
+    /// sha256 (`weaver-admin-coordinator-contract` section 3): between its load
+    /// and its leave the run authored nothing, and no change of a crash landed
+    /// at the load. The leave's own closing turn is not counted. Absent
+    /// wherever the run did anything, loaded none, or cannot say.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub idle_since: Option<String>,
 }
 
 /// **A state-form seed's entries, named by digest and count**
@@ -734,6 +741,12 @@ pub enum LifecycleAnswer {
         /// (`weaver-admin-operator-contract` section 8.21). Absent otherwise.
         #[serde(default, skip_serializing_if = "Option::is_none")]
         replay: Option<Box<crate::replay_stream::ReplayStanding>>,
+        /// **How far behind the drive is in writing state's changes**
+        /// (`weaver-state-Spec` section 3.1). Present only where no turn runs
+        /// and the state member that keeps a changes file answered. Absent, it
+        /// says nothing of the drive.
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        changes: Option<Box<ChangesWaiting>>,
     },
     /// **`replay`'s answer** (`weaver-admin-operator-contract` section 8.21):
     /// the model is loaded and the worker holds the stream. `run` and
@@ -875,11 +888,28 @@ pub enum LifecycleAnswer {
     /// **`list-save-points`' answer**: the manifest's lines in ordinal order,
     /// newest last, and `cut`, the count of the oldest lines left out to keep
     /// the object within the 64 KiB a verb's answer carries, absent where
-    /// none is.
+    /// none is. A marked save point's newest line is never left out. `keep` is
+    /// how many save points the agent keeps, absent from an admin that keeps
+    /// every one.
     SavePoints {
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        keep: Option<u64>,
         lines: Vec<SavePointLine>,
         #[serde(default, skip_serializing_if = "Option::is_none")]
         cut: Option<u64>,
+    },
+    /// **`keep-save-points`' answer where what was asked stands**
+    /// (`weaver-admin-operator-contract` section 8.22): the number kept and
+    /// every mark, after it.
+    SavePointsKept {
+        keep: u64,
+        marks: Vec<crate::kept::SavePointMark>,
+    },
+    /// **`keep-save-points`' answer to a mark on a save point the agent does
+    /// not hold**: no line lists it, or its file does not stand or is not the
+    /// one its line names. Nothing is written.
+    SavePointNotHere {
+        save_point: String,
     },
     /// **`check-model`'s answer**, on the operator's ruling of 2026-12-09
     /// (`weaver-types-Spec` section 4): the serving decode binding's
@@ -922,6 +952,9 @@ pub struct SavePointLine {
     #[serde(deserialize_with = "line_prompt")]
     pub prompt: Option<String>,
     pub loadable: Loadable,
+    /// Who has marked the save point to stay, none where nobody has.
+    #[serde(default)]
+    pub marks: Vec<String>,
 }
 
 /// A listing line's `prompt`: required, a sha256 or `null`. A
@@ -984,6 +1017,21 @@ impl<'de> Deserialize<'de> for Loadable {
             Wire::Reason(reason) => Ok(Self::No { reason }),
         }
     }
+}
+
+/// **The changes that landed in state's memory and are not on the drive yet**
+/// (`weaver-state-Spec` section 3.1). `oldest_ms` is the age of the oldest that
+/// waits, and `stopped` is why nothing more is written before the next save
+/// point. Each is left out where there is none.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields)]
+pub struct ChangesWaiting {
+    pub bytes: u64,
+    pub count: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub oldest_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub stopped: Option<String>,
 }
 
 /// **What a standing run was built from**, per `weaver-types-Spec` section
@@ -1210,6 +1258,12 @@ pub enum LifecycleRefusal {
     ConversationRefused {
         cause: ConversationInput,
     },
+    /// **`keep-save-points` refused** (`weaver-admin-operator-contract` section
+    /// 8.22): its standard input out of its one line, or one mark more than
+    /// may stand. Nothing is written.
+    KeepRefused {
+        cause: KeepInput,
+    },
     /// **Gate-con's config already stands**, per `weaver-types-Spec` section
     /// 4.2: a second enrollment is not opened.
     GateEnrolled,
@@ -1435,6 +1489,17 @@ pub enum ConversationInput {
     /// conversation out of its grammar.
     Input,
     /// The setting would give a 65th channel a conversation.
+    Count,
+}
+
+/// **Which part of `keep-save-points` failed** (`weaver-admin-Spec` section 4,
+/// the save points kept).
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeepInput {
+    /// The input out of its one line, or a value of it out of its shape.
+    Input,
+    /// 100 marks stand already.
     Count,
 }
 

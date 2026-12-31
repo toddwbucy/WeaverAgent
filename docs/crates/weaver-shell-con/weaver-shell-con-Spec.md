@@ -1008,8 +1008,9 @@ run ended with it, and the next load goes back to the last save point.
   rewritten every file.
 - `list` is `null` before the first save of an agent that began with none. An agent
   without these tools has no `files`.
-- The person's way out is a larger `store-bytes`, or fewer files in the folder. Until
-  the write-behind's rule stands no save point goes, and the store only grows.
+- The person's way out is a larger `store-bytes`, fewer files in the folder, or fewer
+  save points kept (`weaver-admin-Spec` section 4): what a removed save point alone named
+  leaves the store at the next load (section 12.7).
 
 ### 12.6 After a crash
 
@@ -1033,9 +1034,10 @@ point recovered there keeps its files. After the folder is laid, shell-con remov
 list that `keep` does not name and each content that no list left names (section 11). It
 does so too before a save would answer `store_full`. **Every list saved in this run
 stays**, whatever `keep` says, since `keep` is older than it. Admin itself opens none of
-these files: they are what the agent's programs wrote. The rule for which save points
-stay is the write-behind's (`weaver-admin-Spec` section 4), and until it stands the
-manifest only grows, and the store with it, up to its limit.
+these files: they are what the agent's programs wrote. **Which save points stay** is
+`weaver-admin-Spec` section 4's: the newest ones and the marked ones, the others removed
+at a clean unload. A list that only removed save points named leaves the store at the
+next load, with each content no other list names, and does not come back.
 
 **A save point is then more than one file.** Whoever copies one to another machine
 copies its list and its contents too. A copy without them is found at the lay.

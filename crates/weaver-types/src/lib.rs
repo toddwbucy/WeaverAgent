@@ -84,6 +84,8 @@
 //!         LifecycleAnswer::TurnRefused { .. } => "turn_refused",
 //!         LifecycleAnswer::ConversationTaken { .. } => "conversation_taken",
 //!         LifecycleAnswer::ConversationKept { .. } => "conversation_kept",
+//!         LifecycleAnswer::SavePointsKept { .. } => "save_points_kept",
+//!         LifecycleAnswer::SavePointNotHere { .. } => "save_point_not_here",
 //!         LifecycleAnswer::PromptHeld { .. } => "prompt_held",
 //!         LifecycleAnswer::NoPrompt => "no_prompt",
 //!         LifecycleAnswer::PromptUnkept { .. } => "prompt_unkept",
@@ -132,6 +134,7 @@
 //!         LifecycleRefusal::NotHeld { .. } => "not_held",
 //!         LifecycleRefusal::HoldAnswerRefused { .. } => "hold_answer_refused",
 //!         LifecycleRefusal::ConversationRefused { .. } => "conversation_refused",
+//!         LifecycleRefusal::KeepRefused { .. } => "keep_refused",
 //!         LifecycleRefusal::GateEnrolled => "gate_enrolled",
 //!         LifecycleRefusal::GateNotRequested => "gate_not_requested",
 //!         LifecycleRefusal::GateRefused { .. } => "gate_refused",
@@ -148,6 +151,7 @@ mod config;
 pub mod conversation;
 pub mod domain;
 mod identity;
+pub mod kept;
 pub mod laid_loop;
 pub mod replay_stream;
 pub mod state_flow;
@@ -191,6 +195,7 @@ pub use identity::{
     AccessRule, Cause, GROUP_ROUTES_BOUND, PeerIdentity, authorized, dialer_groups,
 };
 pub use tool_text::{GrantedTools, SHELL_CLOCK_MS};
+pub use wire::ChangesWaiting;
 pub use wire::absent_or_null;
 pub use wire::{
     AgentName, AgentState, Branch, CallGrammar, Candidate, Composer, ContextOpened, ConversationAt,
@@ -198,7 +203,7 @@ pub use wire::{
     DifferenceText, ECHO_BOUND, EnterBinding, EnterPayload, EnterSchema, ExchangeId,
     FILES_BOUND_MS, FILES_LINE_BOUND, FORM_ABSENT, FORM_CONFLICT, FaultCase, FaultReport,
     FilesOutcome, FilesWord, Finish, GateCause, Generation, HandedActs, HeldPrompt, HoldAnswer,
-    HoldInput, InputRefusal, InvalidUtf8, KillCause, LOOP_EXIT_BOUND_MS, LOOP_PASS_ASKS,
+    HoldInput, InputRefusal, InvalidUtf8, KeepInput, KillCause, LOOP_EXIT_BOUND_MS, LOOP_PASS_ASKS,
     LOOP_PASS_BOUND_MS, LOOP_STOP_BOUND_MS, LOWER_BOUND_MS, LOWER_SETTLE_MARGIN_MS, LabelAnswer,
     LabelDirective, LabelRefusal, LifecycleAnswer, LifecycleAsk, LifecycleDirective,
     LifecycleRefusal, Lineage, LoadFacts, Loadable, LoopInput, MAX_ENVELOPE_BYTES, ModelCheck,

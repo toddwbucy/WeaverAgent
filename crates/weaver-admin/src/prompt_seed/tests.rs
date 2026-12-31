@@ -283,6 +283,7 @@ fn prompt_seeded_names_a_save_point_the_manifest_holds() {
         bytes: text.to_vec(),
     };
     let report = |prompt: weaver_types::HeldPrompt| weaver_types::SavePointReport {
+        idle_since: None,
         save_point: "ab".into(),
         name: "ab.save-point".into(),
         run: weaver_types::RunId("r".into()),
@@ -561,6 +562,7 @@ fn state_seeded_names_a_save_point_holding_the_entries() {
     assert_eq!(state.named.sha256, sha(state.canonical.as_bytes()));
     assert_eq!(state.named.count, 2);
     let report = |entries: Option<weaver_types::SeedEntries>| weaver_types::SavePointReport {
+        idle_since: None,
         save_point: "ab".into(),
         name: "ab.save-point".into(),
         run: weaver_types::RunId("r".into()),
@@ -1616,6 +1618,7 @@ fn an_install_answers_over_a_real_publication() {
         let member = format!("{digest}.save-point");
         std::fs::write(room.join(&member), &bytes).unwrap();
         let report = weaver_types::SavePointReport {
+            idle_since: None,
             save_point: digest,
             name: member.clone(),
             run: weaver_types::RunId("r-1".into()),

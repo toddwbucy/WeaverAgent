@@ -105,7 +105,8 @@ keeps the whole. Named limits:
 - so does a reply with nothing after the mark.
 
 **3.05. A load starts a new conversation.** Turns of an earlier run are not put back.
-They are reached by a search.
+They are reached by a search. A run that plays on starts none: the loop gets the
+source's turns up to the cut as this run's own, so they are put back.
 
 ## 4. The schema
 

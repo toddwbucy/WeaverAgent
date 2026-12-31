@@ -275,6 +275,19 @@ impl Invoker for Service {
         Invoker::install_tables(&self.invoker, agent, sha256, bytes, principal).await
     }
 
+    fn speaks_keep(&self) -> bool {
+        self.invoker.speaks_keep()
+    }
+
+    async fn keep_save_points(
+        &self,
+        agent: &str,
+        asked: &super::admin_service::KeepAsk,
+        principal: &Principal,
+    ) -> Result<VerbOutcome, VerbFault> {
+        Invoker::keep_save_points(&self.invoker, agent, asked, principal).await
+    }
+
     fn speaks_conversation(&self) -> bool {
         self.invoker.speaks_conversation()
     }

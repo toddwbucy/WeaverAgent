@@ -362,6 +362,7 @@ fn tables_installed_names_a_save_point_holding_the_tables() {
     let karl = sha(b"You are Karl.");
     let report = |entries: Option<weaver_types::SeedEntries>, prompt: weaver_types::HeldPrompt| {
         weaver_types::SavePointReport {
+            idle_since: None,
             save_point: "ab".into(),
             name: "ab.save-point".into(),
             run: weaver_types::RunId("r".into()),
