@@ -421,7 +421,7 @@ impl Record {
             let turn = turn
                 .map(|t| format!(",\"turn\":{}", json!(t)))
                 .unwrap_or_default();
-            lines.push(format!("{{\"session\":{},\"run\":{}{turn},\"kind\":{},\"sequence\":\"{n}\",\"subsystem\":\"harness\",\"wall_ms\":1,\"monotonic_ns\":\"{n}\",\"payload\":{payload}}}\n",json!(SESSION),json!(run),json!(kind)));
+            lines.push(format!("{{\"session\":{},\"run\":{}{turn},\"kind\":{},\"sequence\":\"{n}\",\"subsystem\":\"coordinator\",\"wall_ms\":1,\"monotonic_ns\":\"{n}\",\"payload\":{payload}}}\n",json!(SESSION),json!(run),json!(kind)));
         };
         for (run, turns) in [("r-one", 2), ("r-two", 1)] {
             add(run, None, SELECTION[0].kind, &load);
@@ -1041,7 +1041,7 @@ fn a_replay_past_a_mebibyte_answers_and_past_its_bound_names_its_size() {
     let line = |n: usize| {
         let payload = json!({"role":"user","content":[{"type":"text","text":text}]});
         format!(
-            "{{\"session\":{},\"run\":\"r-1\",\"turn\":\"t-{n}\",\"kind\":\"message.user\",\"sequence\":\"{n}\",\"subsystem\":\"harness\",\"wall_ms\":1,\"monotonic_ns\":\"{n}\",\"payload\":{payload}}}\n",
+            "{{\"session\":{},\"run\":\"r-1\",\"turn\":\"t-{n}\",\"kind\":\"message.user\",\"sequence\":\"{n}\",\"subsystem\":\"coordinator\",\"wall_ms\":1,\"monotonic_ns\":\"{n}\",\"payload\":{payload}}}\n",
             json!(DESTINATION)
         )
     };
@@ -1637,7 +1637,7 @@ fn chain_line(sequence: usize, run: &str, turn: Option<&str>, kind: &str, payloa
         .map(|t| format!(",\"turn\":{}", json!(t)))
         .unwrap_or_default();
     format!(
-        "{{\"session\":{},\"run\":{}{turn},\"kind\":{},\"sequence\":\"{sequence}\",\"subsystem\":\"harness\",\"wall_ms\":1,\"monotonic_ns\":\"{sequence}\",\"payload\":{payload}}}\n",
+        "{{\"session\":{},\"run\":{}{turn},\"kind\":{},\"sequence\":\"{sequence}\",\"subsystem\":\"coordinator\",\"wall_ms\":1,\"monotonic_ns\":\"{sequence}\",\"payload\":{payload}}}\n",
         json!(SESSION),
         json!(run),
         json!(kind)

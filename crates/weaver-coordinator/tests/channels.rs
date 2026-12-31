@@ -13,7 +13,7 @@
 use std::os::fd::{AsFd, AsRawFd, FromRawFd, OwnedFd};
 
 use weaver_coordinator::{
-    ChannelFault, FIRST_ORGAN_DESCRIPTOR, Harness, OrganBinaries, OrganChannel,
+    ChannelFault, Coordinator, FIRST_ORGAN_DESCRIPTOR, OrganBinaries, OrganChannel,
 };
 use weaver_types::{
     AgentName, ExchangeId, LifecycleDirective, MAX_ENVELOPE_BYTES, Opener, OrganEnvelope, Payload,
@@ -410,7 +410,7 @@ fn adoption_clears_the_dumpable_flag() {
         nix::unistd::ForkResult::Child => {
             let listener =
                 weaver_coordinator::bind_coordination(&dir.0.join("c.sock")).expect("bind");
-            let constructed = Harness::listen(
+            let constructed = Coordinator::listen(
                 listener,
                 OrganBinaries {
                     loop_launch: None,

@@ -787,7 +787,7 @@ fn write_statement(schema: &SchemaFile, write: &NamedWrite) -> Result<WriteState
         None => {}
         Some(WriteFault::Table) => {
             return Err(format!(
-                "{} lacks one of the columns the harness fills",
+                "{} lacks one of the columns the coordinator fills",
                 table.name
             ));
         }

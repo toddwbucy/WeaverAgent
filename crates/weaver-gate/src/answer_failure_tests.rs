@@ -10,14 +10,14 @@ fn bounded_nondelivery_reports_failure_and_orderly_close_reports_clean_exit() {
         let failure = match mode.to_str().unwrap() {
             "tool_answer" => Unanswered::DeliveryBound {
                 exchange: ExchangeId {
-                    opener: Opener::Harness,
+                    opener: Opener::Coordinator,
                     ordinal: 7,
                 },
                 answer: UndeliveredAnswer::ToolAnswer,
             },
             "out_of_order" => Unanswered::DeliveryBound {
                 exchange: ExchangeId {
-                    opener: Opener::Harness,
+                    opener: Opener::Coordinator,
                     ordinal: 9,
                 },
                 answer: UndeliveredAnswer::OutOfOrder,
@@ -56,7 +56,7 @@ fn bounded_nondelivery_reports_failure_and_orderly_close_reports_clean_exit() {
                 diagnostic,
                 serde_json::json!({
                     "fault": "bounded_nondelivery", "at": "containment_deadline",
-                    "answer": mode, "exchange": {"opener": "harness", "ordinal": ordinal},
+                    "answer": mode, "exchange": {"opener": "coordinator", "ordinal": ordinal},
                 })
             );
         }

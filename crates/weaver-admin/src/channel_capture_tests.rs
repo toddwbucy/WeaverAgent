@@ -34,7 +34,7 @@ fn packet() -> CaptureEnvelope {
 fn admin_capture_channel_retains_the_exact_exchange_and_original_bytes() {
     let (channel, peer) = pair();
     let expected = packet();
-    let wire = expected.encode(CaptureSender::Harness).unwrap();
+    let wire = expected.encode(CaptureSender::Coordinator).unwrap();
     send(peer.as_raw_fd(), &wire, MsgFlags::MSG_NOSIGNAL).unwrap();
     let windows = CaptureWindows::begin(Duration::from_secs(1), 100).unwrap();
     let received = channel.recv_capture(&windows).unwrap();
@@ -129,14 +129,14 @@ fn admin_capture_channel_decode_time_spends_the_original_window() {
     let (channel, peer) = pair();
     send(
         peer.as_raw_fd(),
-        &packet().encode(CaptureSender::Harness).unwrap(),
+        &packet().encode(CaptureSender::Coordinator).unwrap(),
         MsgFlags::MSG_NOSIGNAL,
     )
     .unwrap();
     let windows = CaptureWindows::begin(Duration::from_millis(200), 100).unwrap();
     let decoded = std::cell::Cell::new(false);
     let answer = channel.recv_capture_with(&windows, |bytes| {
-        let value = CaptureEnvelope::decode(bytes, CaptureSender::Harness)
+        let value = CaptureEnvelope::decode(bytes, CaptureSender::Coordinator)
             .map_err(|_| ChannelFault::Undecodable)?;
         decoded.set(true);
         std::thread::sleep(Duration::from_millis(250));
@@ -155,7 +155,7 @@ fn graceful_capture_channel_waits_past_tail_and_save_before_beginning() {
         std::thread::sleep(Duration::from_millis(60));
         send(
             peer.as_raw_fd(),
-            &packet().encode(CaptureSender::Harness).unwrap(),
+            &packet().encode(CaptureSender::Coordinator).unwrap(),
             MsgFlags::MSG_NOSIGNAL,
         )
         .unwrap();
@@ -211,14 +211,14 @@ fn capture_reader_retains_whole_commit_when_decode_crosses_the_deadline() {
     use crate::serving_capture_window::with_test_times;
     let (channel, peer) = pair();
     let expected = packet();
-    let wire = expected.encode(CaptureSender::Harness).unwrap();
+    let wire = expected.encode(CaptureSender::Coordinator).unwrap();
     send(peer.as_raw_fd(), &wire, MsgFlags::MSG_NOSIGNAL).unwrap();
     let windows = with_test_times(&[100], || {
         CaptureWindows::begin(Duration::from_nanos(10), 100).unwrap()
     });
     let read = with_test_times(&[101, 102, 110], || {
         channel.recv_capture_retained_with(&windows, |bytes| {
-            let envelope = CaptureEnvelope::decode(bytes, CaptureSender::Harness).unwrap();
+            let envelope = CaptureEnvelope::decode(bytes, CaptureSender::Coordinator).unwrap();
             // The scripted third reading expires after this actual packet decode.
             Ok(envelope)
         })

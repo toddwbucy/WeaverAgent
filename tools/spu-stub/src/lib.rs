@@ -184,7 +184,7 @@ pub fn lifecycle_answer(
     envelope: &OrganEnvelope,
     admitted: &mut Option<Admitted>,
 ) -> Payload {
-    if envelope.position != Position::Open || envelope.exchange.opener != Opener::Harness {
+    if envelope.position != Position::Open || envelope.exchange.opener != Opener::Coordinator {
         return Payload::Refusal(LifecycleRefusal::OutOfOrder);
     }
     let Payload::Directive(directive) = &envelope.payload else {

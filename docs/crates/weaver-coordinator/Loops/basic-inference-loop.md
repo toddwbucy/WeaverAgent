@@ -1,7 +1,7 @@
 # Basic Inference Loop
 
 **Status:** MERGED v0.14, 2026-10-20. The workflow document for the basic inference
-loop, filed under the harness's `Loops/` container per the Document Format's
+loop, filed under the coordinator loop's `Loops/` container per the Document Format's
 container entry. It argues no edges of its own: the seams it walks are declared in
 the crate charters per Document Format section 4, and a graph block here would
 duplicate a record that already has a home.
@@ -90,7 +90,7 @@ merged ruling without naming the reopen reads as never having been ruled.
 
 The corpus charters crates one at a time, and a crate charter is the wrong place
 to hold a path that runs through five of them. This document holds the path. It
-states the event grammar the trace records, the loop the harness runs, and the
+states the event grammar the trace records, the loop the coordinator loop runs, and the
 role each boundary organ plays in one complete pass from agent load to agent
 unload.
 
@@ -128,16 +128,16 @@ where it survives across invocations is a face of the enter cell `weaver-admin-P
 section 10 holds.
 
 A **turn** is one external exchange, bounded by the boundary crossing. It opens at the
-harness's `turn.started` off the gate's inbound crossing and closes at the harness's
-`turn.closed` at the final answer. The two crossings are the boundary the turn spans,
-not its clock. The brackets are the harness's authorship, so a gate that dies between
-the close and the outbound delivery leaves a closed turn and an undelivered response,
-and the record states it in that order. Everything on the agent side between those two
-crossings is interior to the turn. The decode is inside the turn. When later loops add
-memory reads, embedding passes, or any other interior traffic, that traffic is inside
-the turn too. Interior events add depth to a turn. They never add turns. A turn IS a
-boundary-to-boundary exchange and IS NOT anything that happens without an external
-crossing.
+coordinator loop's `turn.started` off the gate's inbound crossing and closes at the
+coordinator loop's `turn.closed` at the final answer. The two crossings are the boundary
+the turn spans, not its clock. The brackets are the coordinator loop's authorship, so a
+gate that dies between the close and the outbound delivery leaves a closed turn and an
+undelivered response, and the record states it in that order. Everything on the agent
+side between those two crossings is interior to the turn. The decode is inside the turn.
+When later loops add memory reads, embedding passes, or any other interior traffic, that
+traffic is inside the turn too. Interior events add depth to a turn. They never add
+turns. A turn IS a boundary-to-boundary exchange and IS NOT anything that happens
+without an external crossing.
 
 Every turn that opens also closes. A clean turn closes with its response. A
 stopped turn closes with the stop reason marked in place of a response, the
@@ -148,9 +148,9 @@ which kind it was.
 The placement rule follows from the grammar. Every event lands at its position in
 the structure, run-level events at the run they bookend, turn-level events as the
 paired back and forth inside their turn. Recording an event IS placing it at its
-position. There is no separate log beside the structure. The harness authors both
-brackets of a turn, the open off the inbound crossing and the close at the final
-answer, and the placement runs through the harness like every other placement.
+position. There is no separate log beside the structure. The coordinator loop authors
+both brackets of a turn, the open off the inbound crossing and the close at the final
+answer, and the placement runs through the coordinator loop like every other placement.
 
 ## 2. The organs at the boundary
 
@@ -163,7 +163,7 @@ are cited where each fact lands below.
 
 Admin is the operator's window, ask in, state out. The gate is the agent's window
 on the world, work in, response out. Each organ observes the crossings at
-its own scope and the harness authors the bracketing events. One writer,
+its own scope and the coordinator loop authors the bracketing events. One writer,
 one grammar. There is no gate-side writer and no admin-side writer. Provenance
 does not pick the organ.
 
@@ -199,32 +199,33 @@ as amended 2026-08-24, and the walk below is that kind's. A diagnostic
 binding runs a different loop, owed to its own document.
 
 **Enter the run.** Admin resolves the session, connects the stream's sink, the
-service's intake, under its own principal, and directs the harness to enter, supplying
-the session identity, the run reference, the trace descriptor, the model binding, and
-the gate instruction. The harness never resolves a path and never learns a name. It
-crosses once, in this directive, and is not re-sent, revoked, or replaced. The harness
-stands up an empty working structure, authors its load event, which is the run opening,
-asks the SPU to admit the model binding it was handed, and starts Gate last. It answers
-ready only when every step of that fan-out has confirmed, or it refuses naming where the
-fan-out stopped, so that admin rolls back without asking a second question. Per contract
-section 3 and `weaver-admin-PRD` section 4.1.
+service's intake, under its own principal, and directs the coordinator loop to enter,
+supplying the session identity, the run reference, the trace descriptor, the model
+binding, and the gate instruction. The coordinator loop never resolves a path and never
+learns a name. It crosses once, in this directive, and is not re-sent, revoked, or
+replaced. The coordinator loop stands up an empty working structure, authors its load
+event, which is the run opening, asks the SPU to admit the model binding it was handed,
+and starts Gate last. It answers ready only when every step of that fan-out has
+confirmed, or it refuses naming where the fan-out stopped, so that admin rolls back
+without asking a second question. Per contract section 3 and `weaver-admin-PRD` section
+4.1.
 
-**Leave the run.** Admin directs the harness to leave. The harness interrupts a tool
-call out, quiesces and drains Gate, lets a turn in flight finish and winds down, or under a force cancels
-the turn, lowers Gate, takes the leave's save point, releases the SPU and the member,
-authors its unload event, which is the run closing and its last event, and drains the
-writer's queue to the stream.
+**Leave the run.** Admin directs the coordinator loop to leave. The coordinator loop
+interrupts a tool call out, quiesces and drains Gate, lets a turn in flight finish and
+winds down, or under a force cancels the turn, lowers Gate, takes the leave's save
+point, releases the SPU and the member, authors its unload event, which is the run
+closing and its last event, and drains the writer's queue to the stream.
 It answers left. The stream ends where the run did, finalized by nothing, which is
 why session close is only the authoring of its own event. Per contract section 3
 and `weaver-admin-PRD` section 4.2. Gate last up, Gate first down: the agent is
 never reachable while its interior is half built or half torn down.
 
 **Stop.** The fifth exchange, per contract section 3. Admin conveys the operator's
-intent to stop, one bit, no work. The harness aborts the current turn, the turn
+intent to stop, one bit, no work. The coordinator loop aborts the current turn, the turn
 closes with the stop reason marked, the run stays open, and the agent takes the next
 prompt.
-The harness answers with the turn's fate, aborted or nothing in flight, both clean
-closes. Stop is a turn-level interruption exposed on the run-level organ because
+The coordinator loop answers with the turn's fate, aborted or nothing in flight, both
+clean closes. Stop is a turn-level interruption exposed on the run-level organ because
 the operator has no seat inside the gate exchange, and `weaver-coordinator-PRD`
 section 2 already runs the loop until the model finishes or the operator
 interrupts it. This exchange is the channel that interrupt arrives on.
@@ -239,12 +240,12 @@ the aggregate of the exchange, and the event in the trace is the record.
 Six steps, one fork, with the gate already serving because enter started it.
 
 1. The client sends a prompt to the gate socket.
-2. The gate passes it through opaque. The harness authors turn open at the
+2. The gate passes it through opaque. The coordinator loop authors turn open at the
    inbound crossing.
-3. The fork, at the harness. Same content to two sinks in parallel. The decoder
+3. The fork, at the coordinator loop. Same content to two sinks in parallel. The decoder
    receives the prompt over the decode socket against the resident session, and
    the emission receives the prompt as the first half of the pair.
-4. The decoder returns the response to the harness.
+4. The decoder returns the response to the coordinator loop.
 5. The fork again on the way out. The response goes to the gate and the emission
    takes turn close, response as the second half, pair complete under admin's
    ordinal.
@@ -258,19 +259,19 @@ What forks is the event kind that has a second sink.
 
 ## 5. The trace
 
-The trace is a recorder, not a bus. The harness hands it content and nothing
-downstream reads its input out of it. The decoder reads from the harness. The
+The trace is a recorder, not a bus. The coordinator loop hands it content and nothing
+downstream reads its input out of it. The decoder reads from the coordinator loop. The
 trace witnesses the traffic, it does not carry it.
 
 One emission, one rendering, two holders, per `weaver-coordinator-PRD` section 5 and the
-working-structure ruling of 2026-08-01. The harness authors each event once, the durable
-event schema is the only schema, and the working structure holds the same canonical
-NDJSON the stream carries, so nothing is derived and nothing can diverge. Admission
-precedes the fan-out per `weaver-trace-PRD` section 4.2: one rendering reaches both
-sinks in the same act, the working structure lands first and is the acknowledgment, and
-the stream side trails by the writer's queue with no cadence to elect and no window to
-tune. It may never shed silently. A failing sink never slows the interior read, and the
-turn path waits on the sink only under the service's `hold` setting, at two points:
+working-structure ruling of 2026-08-01. The coordinator loop authors each event once,
+the durable event schema is the only schema, and the working structure holds the same
+canonical NDJSON the stream carries, so nothing is derived and nothing can diverge.
+Admission precedes the fan-out per `weaver-trace-PRD` section 4.2: one rendering reaches
+both sinks in the same act, the working structure lands first and is the acknowledgment,
+and the stream side trails by the writer's queue with no cadence to elect and no window
+to tune. It may never shed silently. A failing sink never slows the interior read, and
+the turn path waits on the sink only under the service's `hold` setting, at two points:
 before a turn, while the service holds the agent, and inside one, where the service has
 stopped reading past its full buffer and the recorder's queue has filled
 (`weaver-coordinator-Spec` section 4). There is no second representation and no view this
@@ -290,24 +291,25 @@ that round's question, answered against the record Weaver Web holds per the ente
 `weaver-admin-PRD` section 10 holds. The stream is the framework's obligation.
 Everything after the service is Weaver Web's.
 
-## 6. The harness
+## 6. The coordinator loop
 
-The harness is the holder of loops, which is why this document files under it. This is
-the basic loop, the bare turn path every loop runs on. **The loop an agent deploys is
-state management**, per the operator's rulings of 2026-10-02 on issue #1 and
+The coordinator loop is the holder of loops, which is why this document files under it.
+This is the basic loop, the bare turn path every loop runs on. **The loop an agent
+deploys is state management**, per the operator's rulings of 2026-10-02 on issue #1 and
 `weaver-agent-PRD` section 5.5: the wire file laid in the agent's loop folder
 (`/etc/weaver/<agent>/loop/<name>.py`, one the operator installed, since no default
 loop is laid), which composes this path with the state member's store and the SPU's classifier
-through the harness, its opinions exposed as settings in the declaration's
+through the coordinator loop, its opinions exposed as settings in the declaration's
 `[state-management]` table and every judgment it makes recorded on the trace. It takes
 its own workflow document in this directory with the act that writes it, and no
 declaration elects a loop. It composes the path through the seat
 (`weaver-coordinator-Spec` section 2.5), and no loop is compiled into the worker, on the
-operator's ruling of 2026-11-29. Memory, when it comes, is held by the harness the same way
-and takes its own document. The loop is never held by the model. The SPU decoder is a
-token function the harness calls, one interior step of a turn, and each pass runs until
-the loop ends it or the operator interrupts it, per `weaver-coordinator-PRD` section 2 and
-`weaver-coordinator-loop-contract` section 3, the interrupt arriving as the stop exchange.
+operator's ruling of 2026-11-29. Memory, when it comes, is held by the coordinator loop
+the same way and takes its own document. The loop is never held by the model. The SPU
+decoder is a token function the coordinator loop calls, one interior step of a turn, and
+each pass runs until the loop ends it or the operator interrupts it, per
+`weaver-coordinator-PRD` section 2 and `weaver-coordinator-loop-contract` section 3, the
+interrupt arriving as the stop exchange.
 
 **The prompt rule of ADP-4** (`weaver-spu-adapter-binding-Spec-amendment` section 4)
 is held by the library's context-keeping loop,
@@ -322,7 +324,7 @@ first run, none where the shape is unavailable), and opens each re-entry with th
 prompt and no continuity line. The worker takes no identity argument: the prefix comes
 from the state member's answer at the enter and from nowhere else.
 
-What the harness does in this loop: it serves the contract's exchanges, it
+What the coordinator loop does in this loop: it serves the contract's exchanges, it
 authors every event and places each at its position, it fans turn content to the
 decoder and the emission in parallel, and it returns the response to the gate. It
 holds the sequence and hands content to sinks. It does not resolve paths, does

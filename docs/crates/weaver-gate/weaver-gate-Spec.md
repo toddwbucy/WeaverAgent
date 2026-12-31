@@ -65,7 +65,7 @@ decision.
 ## 1. The crate
 
 **One binary.** The gate is its own executable, forked and exec'd by the
-harness during the enter fan-out, per apex section 12, and no other crate
+coordinator loop during the enter fan-out, per apex section 12, and no other crate
 links it. **The bin target does link the lib target beside it,** which is
 this crate's own wiring rather than a consumer's reach. What
 `tests/manifest.rs` pins is the forward half, that no organ appears in this
@@ -281,9 +281,9 @@ begins with beyond the standard streams, 3 and 4 always and 5 where the runner i
 granted, per the fork discipline of
 `weaver-coordinator-gate-contract` section 1, which makes a build in which this
 crate holds a trace, coordination, or residency handle broken whether or not
-it uses one. That property is the harness's to enforce at the fork and this
+it uses one. That property is the coordinator loop's to enforce at the fork and this
 crate's to rely on, and the reliance is stated rather than re-tested here,
-the enforcing test living in the harness Spec's section 8. **The wrap is not
+the enforcing test living in section 8 of the coordinator loop's Spec. **The wrap is not
 a formality.** Descriptors are owned types end to end in this crate, the
 listener and the accepted connection of section 3 included, so no raw number
 outlives the thing it names and no close happens twice.
@@ -304,7 +304,7 @@ sets and never checks, per charter section 7 and the set-not-check rule of
 `weaver-organ-channel` section 2. **Close-on-exec answers a planned fork and
 not only a compromise's exec.** This crate forks and execs a shell at every
 invocation of the shell, per section 8, so without the flag
-descriptor 3 - the channel to the harness - is inherited by a child process
+descriptor 3 - the channel to the coordinator loop - is inherited by a child process
 running a command the model chose, which is the adversary the whole boundary
 is built against handed the interior's own handle. An earlier form of this
 clause reasoned from this crate spawning nothing, which was true when it was
@@ -314,10 +314,10 @@ and it still costs one call. The election is the parent-death signal, which
 the charter leaves
 to this Spec: taken, one `prctl` naming `SIGTERM`, with its guarantee stated
 at the width the kernel gives it and no wider. The signal fires on the
-termination of the thread that forked this process, not of the harness
-process, verified by both seats against a live kernel with the forking
+termination of the thread that forked this process, not of the coordinator
+loop's process, verified by both seats against a live kernel with the forking
 thread exited and the process fully alive. So the backing is real exactly
-while the gate is forked from a harness thread whose lifetime is the
+while the gate is forked from a thread of the coordinator loop whose lifetime is the
 worker's, an obligation owed to `weaver-coordinator-Spec` the way descriptor 3
 was owed in the other direction, filed on the working list: that Spec's
 everything-on-the-caller's-thread posture already implies it, and the
@@ -327,13 +327,13 @@ standing on closure alone per charter section 4, and it covers the window
 where the gate is blocked anywhere other than the channel read, for as long
 as that constraint holds. **The backing is review's by election and not by
 impossibility,** the third walk's test reaching the closure half alone. A
-harness double that forks the gate from a thread of its own and then ends
-that thread while its process lives and holds its channel end open produces
-the condition the signal keys on, which is the case both seats compiled on
-2026-08-02 to narrow the guarantee in the first place, so the reach exists
-and this suite simply does not buy it. The signal's presence, the width of
-its guarantee, and the thread-lifetime constraint the backing rests on are
-review's on that ground, while the closure requirement they back is the
+double of the coordinator loop that forks the gate from a thread of its own
+and then ends that thread while its process lives and holds its channel end
+open produces the condition the signal keys on, which is the case both seats
+compiled on 2026-08-02 to narrow the guarantee in the first place, so the
+reach exists and this suite simply does not buy it. The signal's presence, the
+width of its guarantee, and the thread-lifetime constraint the backing rests
+on are review's on that ground, while the closure requirement they back is the
 walk's, which is the same split the bind-site absence takes in section 3.
 **The channel end's close-on-exec is review's on that ground and not a
 weaker one,** an `fcntl` reading it as cheaply as a `prctl` reads the flag
@@ -376,7 +376,7 @@ to: gate-parent-death-signal-thread-scoped
 
 **The exchange service is a serial loop over the channel.** Directives
 arrive as `OrganEnvelope` JSON, one message per envelope, on the
-`SOCK_SEQPACKET` end the harness created, and this crate carries the
+`SOCK_SEQPACKET` end the coordinator loop created, and this crate carries the
 election's receive obligation as every receiving crate does, per
 `weaver-types-Spec` section 4: the buffer is sized to the 64 kibibyte
 envelope bound, a read returning with `MSG_TRUNC` set is a channel fault and
@@ -450,8 +450,8 @@ to: gate-closure-is-death
 
 **The instruction is resolved, never interpreted beyond its fields.** The
 raise directive carries the `gate-instruction` the operator declared and
-admin validated, uninterpreted by the harness, and beside it the socket the
-harness supplies, per `weaver-gate-PRD` section 2. This crate consumes exactly
+admin validated, uninterpreted by the coordinator loop, and beside it the socket the
+coordinator loop supplies, per `weaver-gate-PRD` section 2. This crate consumes exactly
 four things: that socket path to bind, the access rule the predicate judges
 against, and **the shell's grant** where the declaration elects the shell (#29):
 present or absent, and where present the busybox path and the commands directory admin
@@ -672,7 +672,7 @@ into `PeerIdentity`'s `groups` (`weaver-types-Spec` section 3). The gate reads
 with the length it needs, once more into a buffer of that length, at most `NGROUPS_MAX`
 (65536) groups; a second `ERANGE` is a failed read (below). The rule is the one the
 raise carries,
-which the harness derived from the agent's `routes` at load
+which the coordinator loop derived from the agent's `routes` at load
 (`weaver-coordinator-gate-contract` section 2, `state-management-spec-15` VB-ROUTE). A
 peer no route names fails the predicate and is refused by closure before any byte is
 read, as every refused peer is. A `getsockopt` for the groups that fails refuses the
@@ -727,9 +727,9 @@ to: gate-agent-uid-denied-by-construction
 **The listener closes first and every answer confirms after.** At a graceful unload
 the listener closes at `Quiesce`, and at a forced one at `Lower` from the raised
 position; either way stopped is answered only after every close has returned, per the
-contract, so nothing new can arrive anywhere in the interior once the harness proceeds.
-What happens to an accepted connection at the quiesce and the lower is section 4's and
-is chartered rather than deferred, per charter section 13.3.
+contract, so nothing new can arrive anywhere in the interior once the coordinator loop
+proceeds. What happens to an accepted connection at the quiesce and the lower is
+section 4's and is chartered rather than deferred, per charter section 13.3.
 
 ```graph
 node: gate-stopped-follows-close
@@ -776,7 +776,7 @@ contract's framing, charter section 13's protocol, and the frame election of
 the epic's wiring act.
 
 **The service is one `poll` across three kinds of descriptor, serial as the
-harness's own.** Between ready and stopped this crate waits against the
+coordinator loop's own.** Between ready and stopped this crate waits against the
 listener, every accepted client connection, and the channel end, and wakes on
 the first ready. A listener wake accepts and judges the predicate, per
 section 3. A connection wake reads octets. A channel wake reads the envelope,
@@ -816,7 +816,7 @@ holds. The open-exchange set carries at most one entry per connection, the
 outbound buffer at most one response, and the channel send obeys the same
 no-blocking rule, an envelope the channel cannot take yet waiting in this
 crate and draining under the poll, at most one per connection by the same
-cap. Pipelining within a connection would buy a client nothing, the harness
+cap. Pipelining within a connection would buy a client nothing, the coordinator loop
 serving one turn at a time regardless, and its cost would be exactly the
 unbounded state and the blockable send this cap refuses.
 
@@ -832,62 +832,65 @@ to: gate-one-exchange-open-per-connection
 
 **A graceful unload quiesces, after interrupting any tool call out, and from the quiesce
 the gate accepts no further input** (`weaver-admin-Spec` section 3, the graceful unload,
-step 2; I5): where an execution is open the harness sends `ToolInterrupt` first, an open
-execution reading only its own continuation, and `Quiesce` once the execution has
-ended. `Quiesce` from the
+step 2; I5): where an execution is open the coordinator loop sends `ToolInterrupt`
+first, an open execution reading only its own continuation, and `Quiesce` once the
+execution has ended. `Quiesce` from the
 raised position closes the listener, so no new connection is accepted; closes every
 connection owed nothing, whose input was never received as a request; stops reading
 every connection that stands; sends every frame still waiting on the channel's
 writability; and only then answers `GateQuiesced`, so every request this crate admitted
-reaches the harness ahead of the answer and the harness refuses each it had not started
-through this crate, the connection standing (S4 x dialer request). `Quiesce` from any
-other position is out of order. **A `Quiesce` that arrives while an execution is open
-is answered `OutOfOrder` and the execution carries on**, an open execution reading only
-its own continuation; the harness interrupts first. A line still waiting in a
-connection's residual behind the one it opened was never received as a request (one line
-in and one line out, `weaver-gate-world-contract` section 3), so draining never frames it
-and it closes with its connection. A `ToolCancel` or `ToolInterrupt` arriving at the
-continue position with no execution open has crossed its answer and is dropped silently,
-in every position. **Draining reads no client input and opens no exchange, and still routes the frames it
-owes**: a response frame still routes to the connection owed it, so the turn in flight gives its final output and
-a request received but not started gets its refusal, each on its own connection, while
-no line is read and no exchange opens; a tool execution opens only in the raised
-position, the harness interrupting one out before it quiesces.
+reaches the coordinator loop ahead of the answer and the coordinator loop refuses each
+it had not started through this crate, the connection standing (S4 x dialer request).
+`Quiesce` from any other position is out of order. **A `Quiesce` that arrives while an
+execution is open is answered `OutOfOrder` and the execution carries on**, an open
+execution reading only its own continuation; the coordinator loop interrupts first. A
+line still waiting in a connection's residual behind the one it opened was never
+received as a request (one line in and one line out, `weaver-gate-world-contract`
+section 3), so draining never frames it and it closes with its connection. A
+`ToolCancel` or `ToolInterrupt` arriving at the continue position with no execution open
+has crossed its answer and is dropped silently, in every position. **Draining reads no
+client input and opens no exchange, and still routes the frames it owes**: a response
+frame still routes to the connection owed it, so the turn in flight gives its final
+output and a request received but not started gets its refusal, each on its own
+connection, while no line is read and no exchange opens; a tool execution opens only in
+the raised position, the coordinator loop interrupting one out before it quiesces.
 
 **`Lower` from draining answers last**: `GateStopped` is deferred until every response
-the harness sent has been written (`weaver-coordinator-gate-contract` section 2), the relay
-dropped then, under the lower bound, 10 s
+the coordinator loop sent has been written (`weaver-coordinator-gate-contract` section
+2), the relay dropped then, under the lower bound, 10 s
 (`LOWER_BOUND_MS`, `weaver-coordinator-Spec` section 6), and this crate answers at most one
 second inside it (`LOWER_SETTLE_MARGIN_MS`), timed from hearing the `Lower`, so its answer
-reaches a harness still waiting the full bound. The channel being ordered, a connection
-whose exchange is still open when the `Lower` is read will never be answered: it closes at
-once, unanswered, the harness having recorded its request refused. A connection whose client has not read its
-answer when that margin's instant passes closes with its delivery lost, the lost-delivery case of charter
-section 13.4, and this crate names it on standard error with the dialer's uid, so the
-operator can see why the drain stood. **`Lower` from the raised position is the forced
-unload's close** (`weaver-admin-Spec` section 3, the forced unload (sole); I5): the
-listener and every accepted connection close at once, whatever they awaited, every
-frame still waiting on the channel's writability sent first so the harness records each
-refused with `Unloading`, and stopped is answered after the closes return, the operator having chosen no
-time to finish. **A force that joins a quiesce or a drain sends `Lower` too** (the forced
-unload (joining); I5): this crate sends every frame it admitted and has not yet sent to
-the channel, so the harness records each refused with `Unloading`, writes what it owes
-inside the lower bound, 10 s (`LOWER_BOUND_MS`), closes the listener and every connection, and answers stopped.
-Closure of the channel stays only the escalation, where this crate does not answer
-`Lower` inside its bound: it then meets closure and exits per section 2's closure rule.
+reaches a coordinator loop still waiting the full bound. The channel being ordered, a
+connection whose exchange is still open when the `Lower` is read will never be answered:
+it closes at once, unanswered, the coordinator loop having recorded its request refused.
+A connection whose client has not read its answer when that margin's instant passes
+closes with its delivery lost, the lost-delivery case of charter section 13.4, and this
+crate names it on standard error with the dialer's uid, so the operator can see why the
+drain stood. **`Lower` from the raised position is the forced unload's close**
+(`weaver-admin-Spec` section 3, the forced unload (sole); I5): the listener and every
+accepted connection close at once, whatever they awaited, every frame still waiting on
+the channel's writability sent first so the coordinator loop records each refused with
+`Unloading`, and stopped is answered after the closes return, the operator having chosen
+no time to finish. **A force that joins a quiesce or a drain sends `Lower` too** (the
+forced unload (joining); I5): this crate sends every frame it admitted and has not yet
+sent to the channel, so the coordinator loop records each refused with `Unloading`,
+writes what it owes inside the lower bound, 10 s (`LOWER_BOUND_MS`), closes the listener
+and every connection, and answers stopped. Closure of the channel stays only the
+escalation, where this crate does not answer `Lower` inside its bound: it then meets
+closure and exits per section 2's closure rule.
 
 **A frame carries the dialer beside its octets**, as of the operator's ruling of
 2026-10-06 (#1): the `turn-frame` this crate opens inward names the connection's
 peer uid, the kernel credential the predicate judged at accept, as its `dialer`, on
 every inbound frame and never on a response, per `weaver-coordinator-gate-contract`
-section 2, and its groups as `dialer_groups`, which the harness reads from the loop
-seam's version 7 and a harness below it ignores: those of
+section 2, and its groups as `dialer_groups`, which the coordinator loop reads from
+the loop seam's version 7 and a coordinator loop below it ignores: those of
 the `groups` the predicate judged that the access rule's allowed gids name, in
-ascending order, so the harness picks the route on the same facts the gate admitted,
-and the member is bounded by the rule's gids, one per `group` route, whatever a peer
-holds; the line's octets are as opaque as before. Every `system` line is
-refused, from every dialer, on the operator's ruling of 2026-12-02, the system prompt
-entering
+ascending order, so the coordinator loop picks the route on the same facts the gate
+admitted, and the member is bounded by the rule's gids, one per `group` route,
+whatever a peer holds; the line's octets are as opaque as before. Every `system` line
+is refused, from every dialer, on the operator's ruling of 2026-12-02, the system
+prompt entering
 state through admin's `seed` verb (`weaver-admin-Spec`).
 **A frame is bounded at the delimiter, and the scan
 reads nothing.** The world contract fixes the framing as delimiter and octets, never
@@ -947,7 +950,7 @@ octets, at an ordinal of `u64::MAX`, a dialer of `u32::MAX` and 16 groups of
 at most 16 `group` routes on the operator's ruling of 2026-12-17). A line of
 48,894 octets encodes to 65,192 and renders to 65,533, inside the bound of
 65,536. A line of 48,895 encodes to 65,196 and renders to 65,537, past it.
-So every line the gate admits reaches the harness,
+So every line the gate admits reaches the coordinator loop,
 and no larger bound can. The ruling gave up the margin the earlier election
 of 32 kibibytes kept so that a system prompt's line fit this door; that reason
 retired with the seeding line, and the bound stands as the envelope's exact
@@ -979,10 +982,10 @@ contract delegates the field list to this page, the client being built against t
 format while the gate carries it unread: the shapes are stated here because the client
 reads this page, never because this crate does. A request is one JSON object with one
 required member, `text`, a string, the turn's content from the client's side. Roles are
-not the client's to name: the harness makes the text the turn's user message, per its
-Spec section 6.2, so a client cannot claim the system position or any other, which is
-the injection this shape exists to refuse. Two optional members, `conversation` and
-`person`, and a second form of the line, the report `delivered`, are the world
+not the client's to name: the coordinator loop makes the text the turn's user message,
+per its Spec section 6.2, so a client cannot claim the system position or any other,
+which is the injection this shape exists to refuse. Two optional members, `conversation`
+and `person`, and a second form of the line, the report `delivered`, are the world
 contract's (`weaver-gate-world-contract` section 2), and this crate reads none of them,
 as it reads nothing of a line. An unknown member refuses the turn rather than being
 ignored, the no-extension rule the corpus applies to its own records applied at its
@@ -990,12 +993,12 @@ mouth. A response is one JSON object whose `kind` names the close: `answered` ca
 `text`, the assistant's canonical content, the record holding the verbatim beside it per
 `weaver-trace-PRD` section 3.2. `stopped` carrying `reason`, the stop reason in place of
 a response per the world contract. `refused` carrying `reason`, the answer a line earns
-when it does not parse as the request this paragraph fixes. The harness renders every
-one of them, per its guarantee in `weaver-coordinator-gate-contract` section 4, and
-their Rust representation is the harness's own.
+when it does not parse as the request this paragraph fixes. The coordinator loop renders
+every one of them, per its guarantee in `weaver-coordinator-gate-contract` section 4,
+and their Rust representation is the coordinator loop's own.
 
 What the merged contracts fixed before this act still binds: the relay reads
-no content, and a line that does not parse is refused by the harness with
+no content, and a line that does not parse is refused by the coordinator loop with
 the refusal returning by the path the line took, the gate carrying both
 directions unread. The claim binds the suite as much as the
 build, which is why section 6 has no test that parses a client line, and it
@@ -1026,7 +1029,7 @@ pub enum ChannelFault {
 }
 ```
 
-**Three faults, the harness Spec's split adopted.** A refusal is a typed
+**Three faults, the split of the coordinator loop's Spec adopted.** A refusal is a typed
 answer on an exchange, every refusal this crate issues is a
 `lifecycle-refusal` drawn from the floor, `BindFailed` above all, and a
 channel fault is a failure below the exchange layer. `Closed` is the one
@@ -1063,7 +1066,7 @@ loop the charter names. The mechanism is the predicate at accept with the
 agent's own uid denied by construction, per section 3. The test is the one
 `weaver-types-Spec` section 3 owed this document, landed: a connection
 from the agent uid is refused at accept, before any content is read,
-confirmed by watching content reach the harness when the predicate is
+confirmed by watching content reach the coordinator loop when the predicate is
 weakened. **The walk carries two records,** the peer authenticated at accept
 and the agent uid denied by construction, both section 3's: a boundary that
 authenticated the dialer and then admitted it would satisfy the first and
@@ -1077,9 +1080,9 @@ The test confirms the flag is clear after entry, watched to fail when the
 set is removed.
 
 **The third walk: the boundary outlives its interior.** The adversary is
-timing, a client conversing with a gate whose harness is gone. The
+timing, a client conversing with a gate whose coordinator loop is gone. The
 mechanisms are the closure observation, exit on a closed channel, and the
-elected parent-death signal backing it. The test closes the harness end of
+elected parent-death signal backing it. The test closes the coordinator loop end of
 a standing pair, the double staying alive, and confirms the gate exits and
 the listener is gone, watched to fail when the closure handling is removed.
 **The double has to live for the watch to mean anything.** Killing it as a
@@ -1158,8 +1161,8 @@ apex section 5.2. The turn exchanges that will carry a key are the token
 workflow's and defer with the relay, so that edge lands when they are specced
 rather than now. The organ test is a classification the charter passes, and
 the one claim it would reach here, that this process holds a channel with the
-harness and no other organ's handle, is `weaver-coordinator-Spec`'s to enforce at
-the fork and carries no record in this document, per section 0.
+coordinator loop and no other organ's handle, is `weaver-coordinator-Spec`'s to
+enforce at the fork and carries no record in this document, per section 0.
 
 **Three groups among the sixteen are worth stating rather than leaving to be
 read.** Two of the four manifest claims ground in the socket invariant
@@ -1177,13 +1180,13 @@ the general prohibition being halves of a divided claim: a listener built
 anywhere but the one site is a socket the accept predicate never guards,
 which is the exception that invariant states it does not admit. Four of the
 five contract edges are the ordering half and the error half of a complete
-interface, ready and stopped being answers the harness builds against
+interface, ready and stopped being answers the coordinator loop builds against
 without asking what this crate does, out of order being an ordering
 guarantee refused rather than queued, and the fault split being what keeps
 the refusal vocabulary drawn from the floor rather than invented here.
 
 **The three loop edges are the places this crate hands work back to the
-integrator rather than settling it here.** Apex section 5.5 makes the harness
+integrator rather than settling it here.** Apex section 5.5 makes the coordinator loop
 answerable for correctness and for timing across domains and leaves each organ
 answerable inside its own, so a claim grounds in it when the claim is this crate
 declining what the loop is answerable for. A directive out of order arrived in an
@@ -1194,13 +1197,13 @@ construction. **That record carries two edges and both are real.** Apex section
 refusal is specifiable at all, and apex section 5.5 makes the loop answerable for
 that ordering still holding when this crate's ordering meets the SPU's in one
 fan-out. A refused raise holding nothing is what lets the fan-out's rollback stay
-the loop's work, a half-bound listener left behind being state the harness cannot
-see and would have to be told about, which is the organ-to-organ arrangement that
-invariant exists to prevent. The relay carrying both directions unread draws the
-same line at the world seam: a gate that read a client's line would be deciding
-something about the turn, which is the harness's domain, and the refusal of an
-unparseable line returning from the harness by the path the line took is that
-decision staying where it belongs.
+the loop's work, a half-bound listener left behind being state the coordinator
+loop cannot see and would have to be told about, which is the organ-to-organ
+arrangement that invariant exists to prevent. The relay carrying both directions
+unread draws the same line at the world seam: a gate that read a client's line
+would be deciding something about the turn, which is the coordinator loop's
+domain, and the refusal of an unparseable line returning from the coordinator
+loop by the path the line took is that decision staying where it belongs.
 
 **What the loop invariant did not reach, and why the line falls there.** Ready
 follows the bind and stopped follows the close are this crate's own sequencing
@@ -1210,9 +1213,9 @@ state's four positions are the representation that makes the refusal mechanical
 rather than the refusal itself, and grounding a representation in an invariant
 about what crosses would read the scope limit backwards. The one claim that
 invariant's presents-nothing-to-any-peer clause would reach here, that this
-process holds a channel with the harness and no other organ's handle, is the same
-claim the organ axiom would reach and is `weaver-coordinator-Spec`'s to enforce at the
-fork, carrying no record in this document, per section 0.
+process holds a channel with the coordinator loop and no other organ's handle, is the
+same claim the organ axiom would reach and is `weaver-coordinator-Spec`'s to enforce
+at the fork, carrying no record in this document, per section 0.
 
 **Two calls the labelling first refused, and why.** The agent uid denied by
 construction is this crate's centerpiece and it grounds in nothing. The
@@ -1342,7 +1345,7 @@ that format forbids.
   `run_python` alone, the inclusive answer bound, and the loss contained before its
   answer and latched for the load, each with the removal that makes it fail named at
   the clause.
-- The unparseable-line refusal is the harness's, per its Spec section 6.2 as
+- The unparseable-line refusal is the coordinator loop's, per its Spec section 6.2 as
   of the turn-half act: no test here parses a client line, and a test that
   did would be the opacity rule breached by the suite, which review checks
   for.
@@ -1394,7 +1397,7 @@ Each names what settles it, and none is this Spec's to settle alone.
 
 - **The `gate-instruction` field list, closed.** `weaver-types` defines it with
   the access rule alone, and the socket path crosses beside it in the raise
-  directive, which the harness supplies (section 3).
+  directive, which the coordinator loop supplies (section 3).
 - **The token workflow's half arrived, 2026-08-12, and this entry is the
   register of what still defers.** The turn exchanges, the relay's
   interior, the line bound, concurrency against the one-turn loop, and
@@ -1416,8 +1419,8 @@ Each names what settles it, and none is this Spec's to settle alone.
 - **The tool-uid ruling.** Charter section 7's pending candidate, settled
   by the architecture seat's ratification or the tool workflow's threat
   measurement, and nothing here builds against the separate-uid arm.
-- **The satellite types.** `ChannelFault`'s spelling against the harness
-  Spec's identical enum, one shared shape in two crates being tolerable
+- **The satellite types.** `ChannelFault`'s spelling against the identical
+  enum of the coordinator loop's Spec, one shared shape in two crates being tolerable
   where a shared crate would be a dependency taken for a name, and the
   channel-state enum's name. Choices with no cross-crate consequence,
   listed so what this Spec leaves to a builder is complete.
@@ -1489,7 +1492,7 @@ group, would hold the answer open on a straggler's schedule, or leave a
 command that left its group running past its execution's end. **This crate
 never answers an execution it cannot contain**: a failed write of
 `tools/cgroup.kill`, or a `tools/` not empty within the bound, ends this crate
-with the execution unanswered, so the harness meets the gate's death and
+with the execution unanswered, so the coordinator loop meets the gate's death and
 closes the execution itself, as `weaver-admin-Spec` section 6.1 says. **Nor does it wait
 past the containment bound to deliver the answer of a call that ran**: where the channel
 takes no answer by then, this crate writes one `bounded_nondelivery` line to standard
@@ -1524,13 +1527,14 @@ replaced by U+FFFD, which takes three. So this crate measures the text as the me
 renders it, after the replacement, and cuts what does not fit:
 
 1. **The room** is the grant's number less the string's two quotes, and for a killed
-   partial less 100 more, the harness's own words before it (`TOOL_ANSWER_LEAD`,
-   `weaver-coordinator-gate-contract` section 2). A result's exit account takes its line of
-   the room first, so no command loses its status to its output. **No room passes the
-   message's**, 65,536 bytes less 180, the longest message with an empty text: the
-   exchange with a 20-digit ordinal, the longest position, and the `Killed` outcome with
-   the longest cause's word, `flow_failure`, because an unload's kill may be renamed a
-   flow failure after the cut. The build refuses a range whose top would pass it.
+   partial less 100 more, the coordinator loop's own words before it
+   (`TOOL_ANSWER_LEAD`, `weaver-coordinator-gate-contract` section 2). A result's exit
+   account takes its line of the room first, so no command loses its status to its
+   output. **No room passes the message's**, 65,536 bytes less 184, the longest message
+   with an empty text: the exchange with a 20-digit ordinal, the longest position, and
+   the `Killed` outcome with the longest cause's word, `flow_failure`, because an
+   unload's kill may be renamed a flow failure after the cut. The build refuses a range
+   whose top would pass it.
 2. **Text that fits is laid out whole**: stdout, then stderr on a line that begins
    `stderr: `, the lines joined by one line feed.
 3. **Text that does not fit is cut on whole characters.** The markers below are costed
@@ -1567,13 +1571,13 @@ otherwise give the model more than the declared number. A result past its room a
 with one line that says the same in the partial's place.
 
 **A refusal, an error and that line are this crate's own words, and keep to the least
-number, 1,024, whatever is declared**, the harness's 100 bytes among them: a refusal that
-quotes the call's name quotes at most 256 bytes of it, by the floor's `echoed`
-(`weaver-types-Spec` section 4), and where the quoted characters' escapes would still
-pass it, the text keeps its start and ends `... [cut: N bytes dropped]`. The refusal of a
-name not held opens with the name, so one of many control characters loses the list of
-what the declaration elects to that cut, and no other name does. **No answer is a channel
-fault for its size**, every room being inside the message's.
+number, 1,024, whatever is declared**, the coordinator loop's 100 bytes among them: a
+refusal that quotes the call's name quotes at most 256 bytes of it, by the floor's
+`echoed` (`weaver-types-Spec` section 4), and where the quoted characters' escapes would
+still pass it, the text keeps its start and ends `... [cut: N bytes dropped]`. The
+refusal of a name not held opens with the name, so one of many control characters loses
+the list of what the declaration elects to that cut, and no other name does. **No answer
+is a channel fault for its size**, every room being inside the message's.
 
 **The answer is one of the contract's four contents and the account's
 speaker is the tag's meaning**, an execution this crate cannot contain getting no
@@ -1599,14 +1603,14 @@ killed at once by the same path every ending takes, the drain finishes
 bounded as it does at the clock, and the answer is a kill naming the cancel
 as its cause, the partial riding as it rides at the clock. **An interrupt is
 the unload's cancel** (`weaver-admin-Spec` section 3, S4 x tool return): the
-harness sends `ToolInterrupt` where an unload, graceful or forced, meets a
+coordinator loop sends `ToolInterrupt` where an unload, graceful or forced, meets a
 tool call out, and it ends the execution by the cancel's path, the answer a
 kill naming the unload, `Killed { by: unload }`, so the record reads the call
 as never finished and re-runnable at the reload. An interrupted execution this
-crate cannot contain is not answered, and the harness closes it
+crate cannot contain is not answered, and the coordinator loop closes it
 `Killed { by: fault }` as at any gate's death, never re-run automatically. **The first outcome wins**: a result the gate sent before the interrupt reached it stands, recorded completed with its result, delivered to the turn as in S3 and never re-runnable, the interrupt crossing it dropped as a cancel is. Only a call the interrupt actually ended is `Killed { by: unload }` and re-runnable. Nothing the
 contract permits arrives on the channel during an execution but the cancel,
-the interrupt and closure, executions being serial and the harness blocked in
+the interrupt and closure, executions being serial and the coordinator loop blocked in
 its wait, so an envelope there is one of the two or it is the closure the
 charter already requires this crate to exit on, and closure breaks the same loop, which
 kills `tools/` before the exit as every ending does. The cancel adds no
@@ -1619,7 +1623,7 @@ kills by it, then answers or exits unanswered where it cannot contain the execut
 exchange it names closed from this side when the answer was sent, and the
 two directions crossing is the channel's ordinary case, so the envelope is
 read and discarded and the next open is served as if nothing arrived. A
-refusal in its place would put an envelope on the channel the harness has no
+refusal in its place would put an envelope on the channel the coordinator loop has no
 exchange to correlate, which is the stray answer the contract's ordering rule
 exists to prevent. The out-of-order refusal stays what it is for every other
 misplaced envelope, and the cancel and the interrupt are the two
@@ -1748,9 +1752,9 @@ grant's number at 1,024, 16,384 and 61,440. Each is confirmed by the removal nam
 - **The model is given at most the grant's number**: at the three numbers, for a result
   with an exit account and a killed partial, of stdout alone, stderr alone and both,
   over plain text, line feeds, quotes, a control character and multibyte text, the
-  answer with the harness's words before it is within the number, and a cut one leaves
-  under 64 bytes of it unused. It fails where the message's room is used, or where the
-  harness's words are left out.
+  answer with the coordinator loop's words before it is within the number, and a cut one
+  leaves under 64 bytes of it unused. It fails where the message's room is used, or
+  where the coordinator loop's words are left out.
 - **A traceback's last line is kept at 1,024** beside a full stdout, in a result and in
   a killed partial. It fails where stderr keeps its start.
 - **A text past its room is never answered**: at the three numbers, the judgment after
@@ -1885,9 +1889,9 @@ filters need no-new-privs**, and the kernel refuses each without it (M13:
 `landlock_restrict_self` `EPERM`, the seccomp load `EACCES`), so that `prctl` comes
 first. **Nothing runs unconfined on a kernel that lacks a primitive.**
 
-**The grant's bound on a subverted worker is the uid.** The harness carries the grant to
-the raise uninterpreted, so a worker subverted could forward a grant wider than admin
-built, another path. This crate runs as the agent's uid, as the worker does,
+**The grant's bound on a subverted worker is the uid.** The coordinator loop carries the
+grant to the raise uninterpreted, so a worker subverted could forward a grant wider than
+admin built, another path. This crate runs as the agent's uid, as the worker does,
 and every layer narrows what that uid reaches and none widens it, so a forged grant
 reaches nothing the uid did not already, which a subverted worker holds in any case.
 
@@ -1926,7 +1930,7 @@ agent's run directory (contract section 1); the runner's uid, `weaver-<agent>-ru
 the pinned interpreter's path and its tree's manifest sha256, which this crate does not
 use; the capture bound (contract section 4), from which this crate derives the
 answer bound; the declaration's `tool-answer-bytes`, which the cut below fits an answer
-to; and three the harness reads and this crate does not use, the declared
+to; and three the coordinator loop reads and this crate does not use, the declared
 clock maximum, which clocks the runner's calls, and the code and file bounds, which the
 schemas state (`weaver-types-Spec` section 2.2).
 This crate reads no admin root, so the ten reach it here or nowhere, as the shell's
@@ -1954,8 +1958,8 @@ way, so the wait below is bounded; the declared maximum is the runner's to judge
    answers `runner_unreachable` with nothing sent, so a runner that never accepts is
    no hung call and no loss. **Each retry reads the channel**: a cancel or an
    interrupt heard before the connect stands ends the call at once, `Killed` by the
-   harness's own cause with no partial, nothing sent and nothing run, for either
-   tool, through the same drain as any answer.
+   coordinator loop's own cause with no partial, nothing sent and nothing run, for
+   either tool, through the same drain as any answer.
 2. It reads the peer's credentials by `SO_PEERCRED` before it writes a byte. A peer
    whose uid is not the grant's answers the call `Errored` `runner_untrusted`, the
    connection closed with nothing sent. The uid names the runner because the runner
@@ -1966,11 +1970,11 @@ way, so the wait below is bounded; the declared maximum is the runner's to judge
    (`ToolInterrupt`) inside the call is sent as the one cancel line, `by` `cancel` or
    `unload`, for a `run_python` alone; a cancel for a `write_file` is not sent
    (contract section 5). **An interrupt `by` `flow_failure` is sent `unload`**, the
-   line naming only the two, and the call is answered `Killed` with the harness's own
-   cause, `flow_failure` where the harness named it, before the cancel line or after
-   it, the runner's `killed` object riding in `partial` as sent (the operator's approval
-   of 2026-12-21), or cut as any answer is (the cut, below). **The wait
-   and the channel are read on every pass** of the read,
+   line naming only the two, and the call is answered `Killed` with the coordinator
+   loop's own cause, `flow_failure` where the coordinator loop named it, before the
+   cancel line or after it, the runner's `killed` object riding in `partial` as sent
+   (the operator's approval of 2026-12-21), or cut as any answer is (the cut, below).
+   **The wait and the channel are read on every pass** of the read,
    a pass that read bytes skipping only the poll, and only the bytes a pass read are
    searched for the newline, so a runner that streams holds neither the clock nor a
    cancel off, and the read stays linear toward the bound.
@@ -2013,16 +2017,16 @@ a loss.
 `tool-answer-bytes` of it, the grant's `answer_bytes`, counted as the JSON string the
 object rides in, escaped (`weaver-coordinator-gate-contract` section 2). Its room is section
 8's, measured as the message renders the object's text: the number less the string's two
-quotes, and for every kind but a `result` less the harness's 100 bytes. **An object that
-fits crosses byte for byte and is never rebuilt.** Most that do not are a `result` or a
-`killed` whose captured streams are too long, and this crate rebuilds each: its members
-in the runner's order, each value the runner's own text, but the two streams' members
-and the `_dropped` counts of the streams cut, and with the one member step 7 adds. The
-rebuilt object has no space between its members and its two streams in `serde_json`'s
-own escapes, so an object too long only by the runner's spacing between its members, or
-by escapes in a stream that JSON does not require, fits once rebuilt, with no stream cut
-and no count changed. Every other member's value stays the runner's text, its own
-spacing and escapes with it.
+quotes, and for every kind but a `result` less the coordinator loop's 100 bytes. **An
+object that fits crosses byte for byte and is never rebuilt.** Most that do not are a
+`result` or a `killed` whose captured streams are too long, and this crate rebuilds
+each: its members in the runner's order, each value the runner's own text, but the two
+streams' members and the `_dropped` counts of the streams cut, and with the one member
+step 7 adds. The rebuilt object has no space between its members and its two streams in
+`serde_json`'s own escapes, so an object too long only by the runner's spacing between
+its members, or by escapes in a stream that JSON does not require, fits once rebuilt,
+with no stream cut and no count changed. Every other member's value stays the runner's
+text, its own spacing and escapes with it.
 
 1. The object is costed with each stream empty and each stream's count as the runner
    sent it. What is left of the room is the streams'.
@@ -2105,9 +2109,9 @@ until everything the runner started is gone:
 
 **Where it cannot contain the loss**, its write of `cgroup.kill` failing or the cgroup
 not empty within the 10 seconds, it exits with the call unanswered, as for a shell it
-cannot contain (section 8). The harness closes the call `Killed { by: fault }`, and the
-worker's kill and wait reach the runner's cgroup as they reach `tools/`
-(`weaver-admin-Spec` section 6.1).
+cannot contain (section 8). The coordinator loop closes the call
+`Killed { by: fault }`, and the worker's kill and wait reach the runner's cgroup as
+they reach `tools/` (`weaver-admin-Spec` section 6.1).
 
 **The deadline holds by construction** (contract section 5): the runner's own ending
 takes at most 15 of the 20 seconds, this crate's kill at a loss at most 10 more, so an
@@ -2190,9 +2194,9 @@ so none needs a delegated scope. Each is confirmed by the removal named:
 - **The model is given at most the grant's number**, and the object stays whole: at
   1,024, 16,384 and 61,440, for a `result` and a `killed`, of stdout alone, stderr alone
   and both, over the same texts as section 8's watch and a `_base64` stream, the answer
-  parses, is within the number with the harness's words before it, and its kept and
-  dropped bytes sum to what the program wrote. It fails where the message's room is
-  used, or where the harness's words are left out.
+  parses, is within the number with the coordinator loop's words before it, and its kept
+  and dropped bytes sum to what the program wrote. It fails where the message's room is
+  used, or where the coordinator loop's words are left out.
 - **A traceback's last line is kept at 1,024** beside a full stdout, in a `result` and a
   `killed`. It fails where stderr keeps its start.
 - **An answer with no stream is shortened and is no loss**: a `write_file`'s `result`
@@ -2207,15 +2211,15 @@ so none needs a delegated scope. Each is confirmed by the removal named:
 - **A quoted name is held to the echo bound**: a long stray member and a long
   repeated key. It fails where either is quoted whole.
 - **One cancel line, for `run_python` alone**: a cancel and both interrupts each
-  send one line, the interrupt's `unload`, and are answered with the harness's own
-  cause. A cancel for `write_file` sends none. Each fails where the line is dropped
+  send one line, the interrupt's `unload`, and are answered with the coordinator loop's
+  own cause. A cancel for `write_file` sends none. Each fails where the line is dropped
   or sent for both tools, and the interrupt's where `flow_failure` is answered
   `unload`. An unload, then a flow failure while the runner answers, names the flow
   failure, and fails where the loop's raise is dropped. A flow failure heard after
   the answer is read, before it is sent, names it too, held in that window by a
   test hook, and fails where the answer ignores the drain's cause. A `killed` by
   `cancel` or `unload` with no line sent is a loss, and fails where the check reads
-  the harness's cause instead of the line.
+  the coordinator loop's cause instead of the line.
 - **The answer bound is inclusive**: a line of exactly the bound is carried, cut to
   the grant's number, and one past it is a loss. It fails where the comparison reads
   `>=`.

@@ -59,7 +59,7 @@ someone checked and an absent group is silence.
 
 **From `weaver-traits`.** The message model. The replayed contributions cross
 this seam carrying conversation messages in whatever shape that crate
-defines, and this contract does not redefine them. The harness draws it and
+defines, and this contract does not redefine them. The coordinator loop draws it and
 the recorder does not, those payloads being opaque to the recorder on the
 precedent `weaver-coordinator-trace-contract` sets, so the name crosses in one
 direction only.
@@ -120,7 +120,7 @@ The production seam of the second record: how an authored diagnostic event
 becomes the outbound stream, what each party guarantees to the other, and
 what happens when either fails.
 
-It does **not** govern the content of events, which is the harness's, nor the
+It does **not** govern the content of events, which is the coordinator loop's, nor the
 internal rendering mechanism, which is `weaver-diagnostic`'s, nor how any
 consumer reads a finished diagnostic-trace from Weaver Web's store, which is
 downstream of the sink and no agreement of this seam's.
@@ -141,7 +141,7 @@ event is the whole of the traffic.
 
 One authored event moves through four steps, in this order, always.
 
-1. **Submit.** The harness offers an authored event carrying its diagnostic
+1. **Submit.** The coordinator loop offers an authored event carrying its diagnostic
    kind, its payload, its session, run, and turn identity, its producing
    subsystem, and both timestamps. It does not carry a sequence number.
 2. **Admit or refuse.** `weaver-diagnostic` validates the envelope against
@@ -150,10 +150,10 @@ One authored event moves through four steps, in this order, always.
 3. **Order and canonicalize.** An admitted event is assigned its sequence
    and rendered to canonical bytes once.
 4. **Write.** That one rendering is handed to the sink, and the assigned
-   sequence returns to the harness.
+   sequence returns to the coordinator loop.
 
 **The order is the guarantee, and it is one-directional.** Admission precedes
-the write, so no refused event reaches the sink, and the sequence the harness
+the write, so no refused event reaches the sink, and the sequence the coordinator loop
 holds names the same event the record carries. **It does not guarantee that
 every admitted event reaches the sink**: a write can fail after an admission,
 which section 5 names as terminal for the record, so what admission buys is
@@ -162,14 +162,14 @@ everything the recorder took.
 
 **There is no working structure on this seam, and its absence is the
 difference that matters.** `weaver-trace` holds the run's events in RAM
-because the harness reasons over the present turn, per that crate's
+because the coordinator loop reasons over the present turn, per that crate's
 section 4. A replay's present is the record it reads from, which lives in
 `weaver-state`'s holdings and reaches the loop through the replay ask of
 `weaver-coordinator-state-contract`, so a second in-RAM copy here would hold what
 the loop already has by another road. The recorder therefore lands its
 rendering in one place and the acknowledgment is the sequence.
 
-## 3. What the harness owes
+## 3. What the coordinator loop owes
 
 - **A bracket per pass.** Every run of a replay opens with the opening kind
   and closes with the closing kind, and the closing kind carries the pass's
@@ -182,7 +182,7 @@ rendering in one place and the acknowledgment is the sequence.
 - **The record it replays, named once it is known.** The opening event names
   the elections the pass ran under, which the load declares, and the identity
   of the record being replayed crosses on its own kind once the pass has
-  established it, that fact not being in the harness's hands when the bracket
+  established it, that fact not being in the coordinator loop's hands when the bracket
   opens. A pass that never establishes it authors no such event and invents
   none. **The envelope's own session is the diagnostic run's**, not the
   replayed one, because a derived record
@@ -214,18 +214,17 @@ rendering in one place and the acknowledgment is the sequence.
 
 ## 5. Failure vocabulary
 
-**A refused submission has no effect on the sink.** The recorder names the
-refusal and the harness holds an unrecorded event, which is the harness's to
-answer with a fault under its own contracts rather than a condition this seam
-resolves.
+**A refused submission has no effect on the sink.** The recorder names the refusal and
+the coordinator loop holds an unrecorded event, which is the coordinator loop's to
+answer with a fault under its own contracts rather than a condition this seam resolves.
 
 **A sink that will not take the write is terminal for the record**, as where
 the intake ends because the service that holds it stops or dies, per
 `weaver-admin-operator-contract` section 8.5.5. The
-recorder reports it once, named, and the harness authors no more into a
+recorder reports it once, named, and the coordinator loop authors no more into a
 record that cannot receive: a diagnostic run whose record died has lost the
 product it exists to make, and continuing would compute a replay nobody can
-read. What the harness does with that is its own, per
+read. What the coordinator loop does with that is its own, per
 `weaver-coordinator-Spec`, and this seam requires only that the failure is named
 rather than swallowed.
 
@@ -247,7 +246,7 @@ withdraw, replace or duplicate that earlier accepted event.
 ## 6. What neither party may do
 
 - Neither party reads a record through this seam, in either direction. The
-  recorder renders outward and reads nothing, and the harness's reading of a
+  recorder renders outward and reads nothing, and the coordinator loop's reading of a
   replayed session comes from `weaver-state` under a different contract.
 - Neither party exposes this seam to the model. There is no tool, no verb,
   and no path from the loop's interior to either end.

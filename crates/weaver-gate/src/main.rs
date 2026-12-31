@@ -399,7 +399,7 @@ fn idle_tool_control(
     {
         return Err(ChannelFault::Undecodable);
     }
-    Ok(envelope.exchange.opener == Opener::Harness
+    Ok(envelope.exchange.opener == Opener::Coordinator
         && envelope.position == Position::Continue
         && answered_tools.contains(&envelope.exchange.ordinal)
         && matches!(
@@ -449,7 +449,7 @@ fn serve_channel_event(
         }
     }
     let payload = if let Payload::Tool(execution) = &envelope.payload
-        && envelope.exchange.opener == Opener::Harness
+        && envelope.exchange.opener == Opener::Coordinator
         && envelope.position == Position::Open
         && matches!(state, HookState::Raised(_, _))
     {
@@ -768,7 +768,7 @@ fn dispatch_at(
     envelope: &OrganEnvelope,
     heard: std::time::Instant,
 ) -> Dispatched {
-    if envelope.position != Position::Open || envelope.exchange.opener != Opener::Harness {
+    if envelope.position != Position::Open || envelope.exchange.opener != Opener::Coordinator {
         return Dispatched::Answer(Box::new(Payload::Refusal(LifecycleRefusal::OutOfOrder)));
     }
     let Payload::Directive(directive) = &envelope.payload else {

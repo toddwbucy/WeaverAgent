@@ -1471,7 +1471,7 @@ impl fmt::Display for Break {
             Break::NoKind => f.write_str("a frame with no kind"),
             Break::KindNotString => f.write_str("a frame whose kind is not a string"),
             Break::UnknownKind(kind) => write!(f, "an unknown kind {kind:?}"),
-            Break::HarnessKind(kind) => write!(f, "the {kind} frame came from the loop, and only the harness sends it"),
+            Break::HarnessKind(kind) => write!(f, "the {kind} frame came from the loop, and only the coordinator sends it"),
             Break::Extra { kind, member } => write!(f, "a member outside the {kind} frame's: {member:?}"),
             Break::Missing { kind, member } => write!(f, "the {kind} frame lacks its member {member:?}"),
             Break::Type { kind, member, want } => write!(f, "the {kind} frame's {member:?} is not {want}"),

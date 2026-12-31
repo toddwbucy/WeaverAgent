@@ -13,17 +13,17 @@ no classifier opens a recall pair (`state-management-spec-02` RECALL). A loop re
 recent history by its `recall` ask, and a noun's history only through a behaviour row
 whose action is a named query receiving the noun (`state-management-spec-15` section
 3), the operator wiring either. Nothing calls a pure recall constructor, so the
-framework keeps the calculator as its one member, and the harness's dependency set is
-as weaver-internal's own Spec leaves it. The corresponding charter change,
+framework keeps the calculator as its one member, and the coordinator loop's dependency
+set is as weaver-internal's own Spec leaves it. The corresponding charter change,
 INTERNAL-RECALL in the [charter amendments][charters], retires with it. [READ-3,
 SEAM-3]
 
 **INTERNAL-QUERY.** Retired. The code's `recall` module in weaver-internal and its
 tests go in the code act that `state-management-spec-15` section 11 names.
 
-**HARNESS-RECALL.** Retired. The harness's normal dependency on weaver-internal and its
-manifest test's allowed set go in the same code act. This is the internal amendment's
-HARNESS-RECALL. The harness amendment's clause of the same name, which converts a
-checked read into the trace's recall record, stands.
+**HARNESS-RECALL.** Retired. The coordinator loop's normal dependency on weaver-internal
+and its manifest test's allowed set go in the same code act. This is the internal
+amendment's HARNESS-RECALL. The coordinator loop amendment's clause of the same name,
+which converts a checked read into the trace's recall record, stands.
 
 [charters]: charter-amendments.md

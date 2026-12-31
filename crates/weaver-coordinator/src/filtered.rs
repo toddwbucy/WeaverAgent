@@ -134,7 +134,7 @@ fn submit(
         .author(
             recorder,
             Kind::StateFiltered,
-            Subsystem::Harness,
+            Subsystem::Coordinator,
             None,
             Some(Payload::StateFiltered(filtered)),
         )

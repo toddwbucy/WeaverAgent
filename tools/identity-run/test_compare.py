@@ -44,7 +44,7 @@ def fixture():
                                        built_from={"parent": session, "run": run1, "through": 1})
     load3["payload"]["reset"] = {"prior_run": run2, "reason": "the prior run ended unclean"}
     recall = {"session": session, "run": load3["run"], "turn": "t-1", "sequence": "3",
-              "kind": "recall", "subsystem": "harness", "wall_ms": 1795039300000,
+              "kind": "recall", "subsystem": "coordinator", "wall_ms": 1795039300000,
               "monotonic_ns": "99", "payload": {
                   "ask": {"verb": "recall", "last_turns": 4},
                   "returned": [{"run": run1, "turn": "t-1", "sequence": "4", "kind": "message.user"},
@@ -126,7 +126,7 @@ class Arms:
         if turns is None:
             turns = sum(e["kind"] == "turn.started" for e in events)
         if log is None:
-            log = ['{"depth":1024,"mark":768,"organ":"harness","peak":5,"queue":"trace"}']
+            log = ['{"depth":1024,"mark":768,"organ":"coordinator","peak":5,"queue":"trace"}']
             if role != "compiled":
                 log += ['{"loop":"start","reason":"noise before the end"}', "a plain line"]
                 log += ['{"loop":"end","passes":%d,"turns":%d,"refused":0}' % (p, p) for p in self.split(turns, n_loads)]
@@ -478,13 +478,13 @@ class TheRun(unittest.TestCase):
     # -- the timing paths outside the comparison ------------------------------------------
 
     def test_an_arm_holding_a_timing_path_is_unclean_and_named(self):
-        pressure = {"session": "s", "run": "r", "sequence": "40", "kind": "fault", "subsystem": "harness",
+        pressure = {"session": "s", "run": "r", "sequence": "40", "kind": "fault", "subsystem": "coordinator",
                     "wall_ms": 1, "monotonic_ns": "1", "payload": {"case": "recorder_commit_pressure"}}
         rows = {
             "the pressure fault": ("c2", lambda e: e.insert(10, pressure), {}, "commit pressure fault"),
             "a dead state seam": ("w", lambda e: e[11]["payload"]["release"].update(member="unconfirmed"), {}, "state seam had died"),
             "the queue at its mark": ("c1", lambda e: None,
-                                      {"log": ['{"depth":1024,"mark":768,"organ":"harness","peak":768,"queue":"trace"}']},
+                                      {"log": ['{"depth":1024,"mark":768,"organ":"coordinator","peak":768,"queue":"trace"}']},
                                       "queue reached its mark (768 of 768)"),
         }
         for row, (arm, spoil, write, said) in rows.items():
@@ -620,7 +620,7 @@ class TheSteps(unittest.TestCase):
         # and the two runs below differ; drop a guard, or the Stopped condition of
         # `_stopped_on_time`, and a counted bound is set aside.
         def made(t):
-            envelope = {"session": "s", "run": "r", "turn": "t-1", "subsystem": "harness",
+            envelope = {"session": "s", "run": "r", "turn": "t-1", "subsystem": "coordinator",
                         "wall_ms": t, "monotonic_ns": str(t)}
             return [
                 dict(envelope, sequence="1", kind="loop.ask",

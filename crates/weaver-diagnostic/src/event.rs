@@ -266,7 +266,7 @@ impl Serialize for MonotonicNs {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum Subsystem {
-    Harness,
+    Coordinator,
     Spu,
     SpuDecoder,
 }

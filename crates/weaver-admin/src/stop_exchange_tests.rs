@@ -43,7 +43,7 @@ fn stop_exchange_checks_original_identity_position_and_answer_kind() {
                     })
                 }
                 "wrong-id" => answer.exchange.ordinal += 1,
-                "wrong-opener" => answer.exchange.opener = Opener::Harness,
+                "wrong-opener" => answer.exchange.opener = Opener::Coordinator,
                 "wrong-position" => answer.position = Position::Continue,
                 "wrong-answer" => answer.payload = Payload::Answer(LifecycleAnswer::Ready),
                 "refusal" => answer.payload = Payload::Refusal(LifecycleRefusal::OutOfOrder),

@@ -24,7 +24,7 @@ detached operation with this text:
 The tee copies the completed trace traffic at its last content boundary. The trace
 continues whole. The partition selects from that copy by event kind, channel, and
 origin. Projection determines which source blocks the admitted copy holds, never whether
-the event is admitted. The tee yields the copy to the harness and has no store
+the event is admitted. The tee yields the copy to the coordinator loop and has no store
 connection. The loader checks the declaration against the allowed projection surface
 before serving. No configuration can admit measurement payload, save points,
 restored-message copies, configuration, the trace head, or a boot read. The seeded
@@ -34,10 +34,10 @@ TAP-5, STORE-8, PROMPT-1, review S1]
 The trace head is the existing load record, extended by the seed and configuration
 identities. It does not pass the tap. Every other completed content record passes one
 tap. A tap failure is reported separately from trace submission, so a record can be on
-the trace while its copy failed. The harness then halts. The trace remains available for
-the failure record and shutdown records, with no further content filing or decisions.
-Sink delivery and durability remain trace obligations, including failure to deliver the
-failure record. [FLOW-2 through FLOW-6]
+the trace while its copy failed. The coordinator loop then halts. The trace remains
+available for the failure record and shutdown records, with no further content filing or
+decisions. Sink delivery and durability remain trace obligations, including failure to
+deliver the failure record. [FLOW-2 through FLOW-6]
 
 In section 3.1 add the following kinds, with payloads elected in the trace amendment:
 `input.offered`, `loop.instruction`, `sort.decision`, `step.outcome`, `state.flow`,
@@ -53,16 +53,16 @@ is retired with the classifier, and the lookup's outcomes are the `match` record
 plan.event records operator plan input or a new loop-authored plan effect. step.outcome
 records the successful or failed review account. plan.break records the loop's break
 report and supplies no store mutation. state.plan.measurement is excluded measurement.
-TRACE-PLAN and Spec 07 own the payload and authoring rules. The harness authors each new
-record when the decision happens. Nothing amends an earlier event or gives the trace a
-plan or review judgment. [PLAN-1, PLAN-2, PLAN-5, PLAN-6, SORT-4, FLOW-8]
+TRACE-PLAN and Spec 07 own the payload and authoring rules. The coordinator loop authors
+each new record when the decision happens. Nothing amends an earlier event or gives the
+trace a plan or review judgment. [PLAN-1, PLAN-2, PLAN-5, PLAN-6, SORT-4, FLOW-8]
 
-The state member returns operation measurements beside its replies. The harness records
-them as state.store.measurement, with the queue and transport interval it observed.
-Neither the member nor the trace files this payload. Unknown counters remain explicit,
-and neither party claims disk-wait attribution from an unavailable sample. The trace and
-store Specs define the representation and measurement boundaries under Spec 09. [COST-1,
-COST-2, COST-4, COST-5, TAP-3]
+The state member returns operation measurements beside its replies. The coordinator loop
+records them as state.store.measurement, with the queue and transport interval it
+observed. Neither the member nor the trace files this payload. Unknown counters remain
+explicit, and neither party claims disk-wait attribution from an unavailable sample. The
+trace and store Specs define the representation and measurement boundaries under Spec
+09. [COST-1, COST-2, COST-4, COST-5, TAP-3]
 
 state.mark records a load-certified boundary statement and its mechanical source
 references. The declared partition may copy its text and licensed context. The store
@@ -76,14 +76,14 @@ through-going trace. [MARK-1, MARK-5, MARK-6, PLACE-5, TAP-1, TAP-3]
 
 Extend the fault case table with state_flow_failed and state_template_rejected. The
 former names a terminal operating-flow failure. The latter names a template expansion in
-harness text that fails its structural check (TEMPLATE-CHECK) and never authorizes a
-component halt. The typed refusal for a semantic partition or template check at enter
-follows load, uses the existing refusal event kind, and carries the admin-harness
-refusal. The load records the template inventory identity. The worker checks the
-inventory after the load, before boot content and the user channel, and records no
-template result, since no STE100 duty stands (`state-management-spec-15` section 11).
-An invalid partition permits only the preflight recorder's refusal and terminal records,
-never operating content. [FLOW-3, FLOW-4, CLASS-8, review S2]
+coordinator loop text that fails its structural check (TEMPLATE-CHECK) and never
+authorizes a component halt. The typed refusal for a semantic partition or template
+check at enter follows load, uses the existing refusal event kind, and carries the
+admin-coordinator refusal. The load records the template inventory identity. The worker
+checks the inventory after the load, before boot content and the user channel, and
+records no template result, since no STE100 duty stands (`state-management-spec-15`
+section 11). An invalid partition permits only the preflight recorder's refusal and
+terminal records, never operating content. [FLOW-3, FLOW-4, CLASS-8, review S2]
 
 ## 2. State PRD sections 1 through 5
 
@@ -99,11 +99,11 @@ their continued-serving and missing-schema behavior. The replacement is:
 The store builds and enforces the agent's laid schema, which Weaver Web writes and admin
 lays (the operator's rulings of 2026-12-11), and owns its reads and writes. A content
 write carries content selected from the tap with its attribution. The store accepts the
-complete filing atomically or refuses it.
-Acceptance is evidence that the write committed to the in-memory holdings. The harness
-receives that acceptance before considering the filing complete. A refused filing,
-broken carry, or failed store is a failure of the operating state flow and stops
-serving. [STORE-1 through STORE-5, SEAM-1, SEAM-2, FLOW-4, FLOW-5]
+complete filing atomically or refuses it. Acceptance is evidence that the write
+committed to the in-memory holdings. The coordinator loop receives that acceptance
+before considering the filing complete. A refused filing, broken carry, or failed store
+is a failure of the operating state flow and stops serving. [STORE-1 through STORE-5,
+SEAM-1, SEAM-2, FLOW-4, FLOW-5]
 
 A halted run takes no save point. The last published save point remains the default
 starting state. There is no attempt to publish incomplete holdings as the next starting
@@ -119,20 +119,21 @@ route. [PERSIST-5 through PERSIST-7, SCOPE-1, R8]
 
 Operation observations are retained separately as store-owned metadata under R20-19.
 They use the same in-memory store and no external writer. The content indices never
-receive them. The harness carries each response observation to the trace,
+receive them. The coordinator loop carries each response observation to the trace,
 and only a typed observations query exposes held metadata as query data. This amends the
 state PRD's write/read duty without admitting measurement trace payloads at the tee.
 [STORE-1, SEAM-2, SEAM-3, TAP-3, COST-2, R20-19]
 
-## 3. Harness PRD sections 2, 4 and 5, and apex section 5.5
+## 3. Coordinator loop's PRD sections 2, 4 and 5, and apex section 5.5
 
 This replacement applies at the [foundation cutover][cutover]. Until then, the previous
 serving contract remains applicable.
 
 Replace the state seam's optional continuation on loss with the following:
 
-The harness owns the operating flow's progress and terminal failure latch. Every content
-write after load comes from the tap. The harness may continue computing while filing
+The coordinator loop owns the operating flow's progress and terminal failure latch.
+Every content write after load comes from the tap. The coordinator loop may continue
+computing while filing
 lags, but it may not discard material still owed to the store. A wait that blocks the
 model is bounded. On component failure it stops decisions and ends the serving run,
 records the obligations that remain, and takes no save point. A text the adapter cannot
@@ -140,10 +141,10 @@ put into STE answers `untranslated` to the loop, which chooses what follows
 (`state-management-spec-15` VB-LOOP), and does not set this component-failure latch.
 [FLOW-4, FLOW-5, CLASS-8, MARK-4, R3]
 
-Add state_flow_failed and state_template_rejected to harness PRD section 5's closed
-fault cases. A flow failure records its first cause, selected obligations, uncertain
-acceptance and pending authoring, then stops serving. A correctly reported template
-defect is an operation failure and never a component halt. Trace failure keeps
+Add state_flow_failed and state_template_rejected to the coordinator loop's PRD section
+5's closed fault cases. A flow failure records its first cause, selected obligations,
+uncertain acceptance and pending authoring, then stops serving. A correctly reported
+template defect is an operation failure and never a component halt. Trace failure keeps
 stream_write_failed. Repeated shutdown evidence cannot replace the first cause or count
 as another halt. The owning Specs define the account and reuse the existing fault and
 unload records. [FLOW-3 through FLOW-5, CLASS-8, CLASS-9, review S2]
@@ -172,11 +173,11 @@ admission and request/result vocabulary is retired with the election
 (TYPES-STE100-ADMISSION, TYPES-CLASSIFIER). The label vocabulary remains separate.
 [CLASS-2, CLASS-4, PROMPT-2, SEAM-2]
 
-**HARNESS-STE100-CHARTER.** Retired with the STE100 port (HARNESS-CLASSIFY): the harness
-checks no content for conformance, repairs no model emission and certifies no template
-through a model. A loop puts text into STE where it asks a `translate`
-(`state-management-spec-15` VB-LOOP). The harness links no organ into the worker.
-[CLASS-2, CLASS-4, CLASS-9, SEAM-2, SEAM-3]
+**HARNESS-STE100-CHARTER.** Retired with the STE100 port (HARNESS-CLASSIFY): the
+coordinator loop checks no content for conformance, repairs no model emission and
+certifies no template through a model. A loop puts text into STE where it asks a
+`translate` (`state-management-spec-15` VB-LOOP). The coordinator loop links no organ
+into the worker. [CLASS-2, CLASS-4, CLASS-9, SEAM-2, SEAM-3]
 
 **ADMIN-STE100-CHARTER.** Add to admin PRD sections 2 and 4.1: inventory holds the
 scheme under the existing custody rules, and carries its exact verified identity into
@@ -216,21 +217,21 @@ normal load reads the stored prompt and never files it again. A new prompt requi
 new seed and chain. Diagnostic preload does not seed a serving agent. No configuration
 contains a prompt. [PERSIST-5 through PERSIST-7, PROMPT-1]
 
-Amend admin PRD 3, 4.1 and 8 for the pre-agent seed duty. Admin's fixed
-`install-state` verb, reached over admin-con's `install_prompt` ask
-(`weaver-admin-operator-contract` version 4) or from a root shell, reads the prompt on standard input and its certificate,
-verifies their attribution, and asks a temporary member to insert the exact bytes.
-This exception exists before an agent is created. It carries no prompt to a loaded
-agent and grants no arbitrary turn-input verb. Normal load selects and verifies the
-bound declaration and dump, and the harness reads the held prompt. Remove 4.1's claim
+Amend admin PRD 3, 4.1 and 8 for the pre-agent seed duty. Admin's fixed `install-state`
+verb, reached over admin-con's `install_prompt` ask (`weaver-admin-operator-contract`
+version 4) or from a root shell, reads the prompt on standard input and its certificate,
+verifies their attribution, and asks a temporary member to insert the exact bytes. This
+exception exists before an agent is created. It carries no prompt to a loaded agent and
+grants no arbitrary turn-input verb. Normal load selects and verifies the bound
+declaration and dump, and the coordinator loop reads the held prompt. Remove 4.1's claim
 that load reads a system prompt named by configuration. The separate plan-update duty
-below has its own boundary.
-[PERSIST-3, PERSIST-5, PERSIST-6, PROMPT-1, PROMPT-2, October 18 R1]
+below has its own boundary. [PERSIST-3, PERSIST-5, PERSIST-6, PROMPT-1, PROMPT-2,
+October 18 R1]
 
-Replace harness Spec 6.1 and trace PRD 11's load-no-content wording: the boot recall
-records the complete seated prompt for replay, excluded from state admission. Replace
-trace PRD 3.1's numeric count with the closed TRACE-REGISTRY set. The primitive still
-never changes an earlier event. [FLOW-3, PERSIST-6, STORE-8]
+Replace the coordinator loop's Spec 6.1 and trace PRD 11's load-no-content wording: the
+boot recall records the complete seated prompt for replay, excluded from state
+admission. Replace trace PRD 3.1's numeric count with the closed TRACE-REGISTRY set. The
+primitive still never changes an earlier event. [FLOW-3, PERSIST-6, STORE-8]
 
 ## 6. Registers changed by these clauses
 
@@ -239,20 +240,20 @@ serving contract remains applicable.
 
 | Destination | Text that yields in this unit | Replacement |
 | --- | --- | --- |
-| trace PRD 3.1, 11, Spec 3/11, harness-trace contract 7 | 26-kind count, unconditional copies, tee carry, detached mode, old election assertions | TRACE-REGISTRY/COPY/LOAD and contract sections 1/6 |
-| state PRD 1-5, Spec 1/3/4/6, harness-state Parties/2/3/5/6/7/8 | Caller schema, event/field write, no receipt, silence, per-session asks and dead-peer continuation test | STATE-SCHEMA/FILE/READ and contract section 2 including its replacement instrument |
-| harness PRD 4 state row and 5 fault cases, harness Spec 3/6/7, admin Spec 3.0 | MemberDies serves-on and old closed fault cases. Missing snapshot-leg timeout/retry stands under R20-6 | HARNESS-HALT/CONTROL-FAILURE/HALT-ACCOUNT and ADMIN-FLOW-END |
+| trace PRD 3.1, 11, Spec 3/11, coordinator-trace contract 7 | 26-kind count, unconditional copies, tee carry, detached mode, old election assertions | TRACE-REGISTRY/COPY/LOAD and contract sections 1/6 |
+| state PRD 1-5, Spec 1/3/4/6, coordinator-state Parties/2/3/5/6/7/8 | Caller schema, event/field write, no receipt, silence, per-session asks and dead-peer continuation test | STATE-SCHEMA/FILE/READ and contract section 2 including its replacement instrument |
+| coordinator loop's PRD 4 state row and 5 fault cases, coordinator loop's Spec 3/6/7, admin Spec 3.0 | MemberDies serves-on and old closed fault cases. Missing snapshot-leg timeout/retry stands under R20-6 | HARNESS-HALT/CONTROL-FAILURE/HALT-ACCOUNT and ADMIN-FLOW-END |
 | apex 5.5 | One seam per service and universal defaults | Composite custody service above, explicitly declared elections |
 | spu PRD 6/new 16 and types PRD 2.3 | Optional scorer read as STE100 port | R10 retains scorer. SPU-STE100-CHARTER is retired, and TYPES-STE100-CHARTER keeps templates and seed-certificate validation |
 | types Spec 2/4/5, admin Spec 4/6/9 | Optional state, none, old Enter/LoadFacts, old layout | TYPES-CONFIG/ENTER/PERSIST and ADMIN-VALIDATION |
 | types Spec 2 paragraphs beginning The identity, [state-management], and The declaration carries no identity | Turnless system identity query, universal compiled defaults and #76 seeding turn | TYPES-CONFIG/ENTER/PERSIST, ADMIN-SEED and HARNESS-BOOT |
-| harness Spec 6.1, state Spec 2/3, state PRD 4, apex 2/9 | #76 turn, empty first load, declaration-selected restore, serving offline builder, silent boot seating and parked identity source | ADMIN-SEED, ADMIN-SELECTION and HARNESS-BOOT |
+| coordinator loop's Spec 6.1, state Spec 2/3, state PRD 4, apex 2/9 | #76 turn, empty first load, declaration-selected restore, serving offline builder, silent boot seating and parked identity source | ADMIN-SEED, ADMIN-SELECTION and HARNESS-BOOT |
 | admin PRD 3/4.1/8 | Load reads prompt named in configuration, no pre-agent seed duty | Pre-agent seed exception and verified-start load above |
-| gate-world contract 2/3, harness-gate contract 2/3/5/7 | System-role seeding and unload-only interrupt | Shape-only input refusal and typed fault interrupt |
-| admin-harness contract 3/5/6/8, admin-operator 2/3/4.1/5 | Seeding turn, fixed old command set, S3 save refusal, publication outcomes | Persistence contract, seed over admin-con or a root shell, and root-only bind-state |
-| harness-state contract 2 identity/snapshot, 3/5, state Spec 2/3 | Empty identity, one-file image, Election adoption, recovered room publication | Seeded span read, three-file format, schema adoption and confirmed publication |
-| trace Spec 6/7, harness Spec 4 | Blocking full queue | TRACE-CAPACITY/WAKE and HARNESS-AWAIT-AUTHOR |
-| harness Spec 4 and record.rs::convert, harness-diagnostic contract 3/7, diagnostic Spec 3.1/3.2 | Member-for-member serving conversion assumption | Harness-owned converter in diagnostic amendment, reject new serving-only vocabulary |
+| gate-world contract 2/3, coordinator-gate contract 2/3/5/7 | System-role seeding and unload-only interrupt | Shape-only input refusal and typed fault interrupt |
+| admin-coordinator contract 3/5/6/8, admin-operator 2/3/4.1/5 | Seeding turn, fixed old command set, S3 save refusal, publication outcomes | Persistence contract, seed over admin-con or a root shell, and root-only bind-state |
+| coordinator-state contract 2 identity/snapshot, 3/5, state Spec 2/3 | Empty identity, one-file image, Election adoption, recovered room publication | Seeded span read, three-file format, schema adoption and confirmed publication |
+| trace Spec 6/7, coordinator loop's Spec 4 | Blocking full queue | TRACE-CAPACITY/WAKE and HARNESS-AWAIT-AUTHOR |
+| coordinator loop's Spec 4 and record.rs::convert, coordinator-diagnostic contract 3/7, diagnostic Spec 3.1/3.2 | Member-for-member serving conversion assumption | Converter owned by the coordinator loop in diagnostic amendment, reject new serving-only vocabulary |
 | analysis-state contract 1/2/3, state preload_door.rs | Serving offline preload interpretation | Diagnostic-only old schema, no serving builder |
 | admin Spec 3.0 S0d load/unload/force-unload, S8b unload/force-unload, conclusion publication rows, 6/9/10 | One-file catalog and room recovery | PERSIST-FORMAT/RECOVERY and ADMIN-SAVE/RECOVERY, Open without Left |
 | CLAUDE deployment account, HowToDeployANewAgent 0/2/3/4, REDEPLOY | --system, none and load-before-seed | ADMIN-RETIRE sequence |
@@ -271,27 +272,28 @@ recomputed before the replacement summary. No reserved text is summarized away. 
 owning placement and selection interfaces must preserve that relationship. [STRAT-1,
 PLACE-5, October 18 R11]
 
-## 7. SPU PRD sections 13.4 and 13.9, and harness place
+## 7. SPU PRD sections 13.4 and 13.9, and the coordinator loop's place
 
 This addition applies at the [foundation cutover][cutover]. Until then, the previous
 serving contract remains applicable.
 
-The family remains the renderer and tokenizer. The harness lays canonical messages and
-source references, and asks the SPU for the exact size of a proposal without altering
-the resident argument. The SPU supplies actual prefix, capacity and effective generation
-limits at open. A measurement changes no resident token, sampler or backend state, and
-does not authorize a cut. The harness grants cuts only between external turns, with the
-existing Flush and Elide operations. No tokenizer, device pointer or saved KV entry
-enters the harness or store. [PLACE-1, PLACE-3, PLACE-5, PLACE-6, DEFER-1, October 18
-R7]
+The family remains the renderer and tokenizer. The coordinator loop lays canonical
+messages and source references, and asks the SPU for the exact size of a proposal
+without altering the resident argument. The SPU supplies actual prefix, capacity and
+effective generation limits at open. A measurement changes no resident token, sampler or
+backend state, and does not authorize a cut. The coordinator loop grants cuts only
+between external turns, with the existing Flush and Elide operations. No tokenizer,
+device pointer or saved KV entry enters the coordinator loop or store. [PLACE-1,
+PLACE-3, PLACE-5, PLACE-6, DEFER-1, October 18 R7]
 
 This adds the read-only exchange to the decode charter and its seam enumeration. It
-preserves the permanent identity prefix and physical overflow guarantees. The harness's
-deterministic assembly and part-order duties remain, with selected state content
-replacing the old trace-kind-only read filter. Measurements and source maps reach the
-trace and are excluded from state admission. [FLOW-3, TAP-3, PLACE-1, PLACE-4, PLACE-5]
+preserves the permanent identity prefix and physical overflow guarantees. The
+coordinator loop's deterministic assembly and part-order duties remain, with selected
+state content replacing the old trace-kind-only read filter. Measurements and source
+maps reach the trace and are excluded from state admission. [FLOW-3, TAP-3, PLACE-1,
+PLACE-4, PLACE-5]
 
-## 8. Admin, harness, state and trace plan duties
+## 8. Admin, coordinator loop, state and trace plan duties
 
 These additions apply at the [foundation cutover][cutover]. Until then, the named
 previous serving clauses remain applicable.
@@ -300,12 +302,12 @@ previous serving clauses remain applicable.
 fixed plan update verb. It carries the protected update into the worker and reports its
 outcome. It does not edit the live store, accept a caller path or grant plan updates to
 WeaverWeb. Section 3's turn-content exclusion retains its ordinary-input boundary, with
-only this fixed plan-update duty admitted here. Amend harness PRD sections 2 and 4 for
-the review-request port, locked-plan predicates, source-backed state changes and
-operator update through the one feed. The caller chooses and invokes the review through
-the existing gate. The primitive checks held setup, work and pair identity before
-closure. It contains no reviewing organ or workflow. [R20-12] [PLAN-2, PLAN-4, PLAN-5,
-PLAN-6, October 18 R5, October 18 R6]
+only this fixed plan-update duty admitted here. Amend the coordinator loop's PRD
+sections 2 and 4 for the review-request port, locked-plan predicates, source-backed
+state changes and operator update through the one feed. The caller chooses and invokes
+the review through the existing gate. The primitive checks held setup, work and pair
+identity before closure. It contains no reviewing organ or workflow. [R20-12] [PLAN-2,
+PLAN-4, PLAN-5, PLAN-6, October 18 R5, October 18 R6]
 
 Amend state PRD sections 2 through 5 for stable step identity, source-backed plan rows
 and atomic label/mark writes behind its own contract. The store holds the review account
@@ -326,18 +328,18 @@ is the document owed under Spec 02 O02-5. [PLAN-1 through PLAN-6, PROMPT-3]
 These additions apply at the [foundation cutover][cutover]. Until then, the previous
 serving contract remains applicable.
 
-**SORT-CHARTERS.** Amend harness Spec sections 5 and 6 for caller-supplied typed
-selection criteria under Spec 08. No strategy declaration, trigger, pass ordering or
-basic-inference-loop replacement is added by this set. Those choices belong to the loop
-under R20-12. The primitive applies exactly the criterion in its request and records
-that decision. [SORT-1, SORT-3, R20-12]
+**SORT-CHARTERS.** Amend the coordinator loop's Spec sections 5 and 6 for
+caller-supplied typed selection criteria under Spec 08. No strategy declaration,
+trigger, pass ordering or basic-inference-loop replacement is added by this set. Those
+choices belong to the loop under R20-12. The primitive applies exactly the criterion in
+its request and records that decision. [SORT-1, SORT-3, R20-12]
 
-In harness PRD sections 2 and 4, sort has read and measure authority only. It receives
-whole attributed units and returns a choice. The loop records and applies that choice,
-place preserves it, and the SPU alone renders and changes its buffer. A held tool record
-can be placed as history without granting execution. No loop caller can supply a raw
-role or use a historical record to mint a fresh tool-result grant. [SORT-1 through
-SORT-4, SERVE-1, PLACE-1, FLOW-8]
+In the coordinator loop's PRD sections 2 and 4, sort has read and measure authority
+only. It receives whole attributed units and returns a choice. The loop records and
+applies that choice, place preserves it, and the SPU alone renders and changes its
+buffer. A held tool record can be placed as history without granting execution. No loop
+caller can supply a raw role or use a historical record to mint a fresh tool-result
+grant. [SORT-1 through SORT-4, SERVE-1, PLACE-1, FLOW-8]
 
 State PRD's read duty includes exact original binding identities and whole pairs.
 Automatic retrieval selects whole user/model blocks by noun, and plan reads address

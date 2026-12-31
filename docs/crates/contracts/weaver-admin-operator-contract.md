@@ -598,8 +598,8 @@ request carrying work, and the config's registered-field failure are all still r
 typed as `lifecycle-refusal` and returned by the invocation. The peer predicate is not
 among them anywhere, the service admitting the connector's uid alone and the command
 lines judging nothing of the caller. An organ refusing a field it registered is still
-not on any of these lists: that refusal is the organ's, travels back through the harness
-on its own seam, and reaches the operator inside the aggregate.
+not on any of these lists: that refusal is the organ's, travels back through the
+coordinator loop on its own seam, and reaches the operator inside the aggregate.
 
 ## 6. Prohibitions
 
@@ -2200,8 +2200,8 @@ territory and its `save-points/` are root's. The root verb `seed` is renamed
 - **The frame** is section 8.9's, with `length` an integer from 1 to 32768 and the
   bytes the prompt's UTF-8 text, carried untouched. A frame of another shape is refused
   `ask_malformed` and closes the connection.
-- **The prompt's bound counts its escaped length** (#743), the form the enter carries
-  it in to the harness, so the enter carrying it fits one coordination envelope of
+- **The prompt's bound counts its escaped length** (#743), the form the enter carries it
+  in to the coordinator loop, so the enter carrying it fits one coordination envelope of
   64 KiB:
   - **The characters.** The text is UTF-8 and holds no control character, the Unicode
     category Cc (U+0000 to U+001F and U+007F to U+009F), but tab (U+0009), line feed
@@ -2937,7 +2937,7 @@ input.
 **The root program takes no lock**, as `read-loop` takes none, and changes no state of
 section 4.1's table. It dials the agent's coordination socket with the answer, a
 seventh exchange of `weaver-admin-coordinator-contract` section 3, and waits at most 10
-seconds for the harness's reply.
+seconds for the coordinator loop's reply.
 
 - **`ran` carries the root program's object.** At exit 0 it is `TurnReleased` or
   `TurnRefused`, naming `run` and `turn`.
@@ -2946,22 +2946,23 @@ seconds for the harness's reply.
     identity. Its hold ended already, by either line, by `hold_ms`, by an unload, by the
     operator's stop or by a fault that closed the turn; it was never held; or its run is
     not the one standing. The root program reads no state, so it answers `NotHeld` to
-    every `OutOfOrder` the harness gives it, as while a leave is pending (section 4.1).
+    every `OutOfOrder` the coordinator loop gives it, as while a leave is pending
+    (section 4.1).
   - `Unanswered`, where no worker accepts the dial or replies within the 10 seconds:
     no run standing, or a worker still starting, gone or wedged (section 4.1).
   - `HoldAnswerRefused`, naming what in the standard input failed, for a line the
     service would not have written. Only a root shell meets it.
   - Any refusal a root line answers before it reaches the agent (a name, an agent).
 
-**The held turn's state table.** The harness holds it, one hold at a time, since the
-agent runs one turn at a time.
+**The held turn's state table.** The coordinator loop holds it, one hold at a time,
+since the agent runs one turn at a time.
 
 | State | Entered when | Event | Next state, and what the trace records |
 | --- | --- | --- | --- |
 | Held | A loop's `tripwire` or `hold` ask holds the turn | A `release` naming its run and turn | Released: `turn.path` `released`, naming the answer's line and the uid sudo reports |
 | Held | | A `refuse` naming its run and turn | Refused: `turn.path` `refused`, naming the answer's line and the uid sudo reports |
-| Held | | `hold_ms` passes on the harness's monotonic clock | Refused: `turn.path` `refused`, naming `hold_ms`; an answer honoured later is `NotHeld` |
-| Held | | A leave the harness receives, graceful or forced | Refused: `turn.path` `refused`, naming the unload, before the leave goes on |
+| Held | | `hold_ms` passes on the coordinator loop's monotonic clock | Refused: `turn.path` `refused`, naming `hold_ms`; an answer honoured later is `NotHeld` |
+| Held | | A leave the coordinator loop receives, graceful or forced | Refused: `turn.path` `refused`, naming the unload, before the leave goes on |
 | Held | | The operator's stop (`weaver-admin-coordinator-contract` section 3, stop the turn) | Refused: `turn.path` `refused`, naming the stop, written before the turn's close |
 | Held | | A fault that closes the turn in flight (`weaver-admin-Spec` section 3, S3) | Refused: `turn.path` `refused`, naming the fault, written before the turn's close |
 | Held | | The worker dies, or an escalation ends a worker that does not answer, before any leave reaches it | None: the turn ends with the run, and no record of the hold's end is written |
@@ -2970,34 +2971,34 @@ agent runs one turn at a time.
 
 **The invariants:**
 
-- **One end per hold, the deadline first.** The harness measures `hold_ms` from the
-  hold on its monotonic clock, as it measures every deadline
+- **One end per hold, the deadline first.** The coordinator loop measures `hold_ms` from
+  the hold on its monotonic clock, as it measures every deadline
   (`state-management-spec-09` CLOCK). The first of a release, a refusal, a leave the
-  harness receives, the operator's stop, a fault that closes the turn and the deadline
-  ends the hold. The harness checks the deadline when
-  it honours an answer, as it writes the answer's record, and whenever it runs past the
-  deadline it ends the hold as `hold_ms`'s at once, before it reads anything else. So
-  an answer honoured after the deadline is `NotHeld`, and a leave read after it goes on
-  with no hold to refuse. A worker wedged past the deadline ends the hold so when it
-  runs again, or the hold ends with its run.
+  coordinator loop receives, the operator's stop, a fault that closes the turn and the
+  deadline ends the hold. The coordinator loop checks the deadline when it honours an
+  answer, as it writes the answer's record, and whenever it runs past the deadline it
+  ends the hold as `hold_ms`'s at once, before it reads anything else. So an answer
+  honoured after the deadline is `NotHeld`, and a leave read after it goes on with no
+  hold to refuse. A worker wedged past the deadline ends the hold so when it runs again,
+  or the hold ends with its run.
 - **A hold never releases itself.** Only a `release` naming its run and turn releases
   it.
 - **The trace records the hold's end first**, before the turn goes on or the gate
   answers the dialer. The `turn.path` `held` record (`weaver-trace-Spec` section 3)
   names the run, the turn, the risky words, the English and its STE, and the time
-  `hold_ms` ends, twice: `deadline_ns` on the harness's monotonic clock, which the
-  harness keeps, and `deadline_wall_ms`, which a caller shows. So Weaver Web can show
-  the hold from the trace. The trace is the worker's alone to author.
+  `hold_ms` ends, twice: `deadline_ns` on the coordinator loop's monotonic clock, which
+  the coordinator loop keeps, and `deadline_wall_ms`, which a caller shows. So Weaver
+  Web can show the hold from the trace. The trace is the worker's alone to author.
 - **A caller clears a hold** on the trace's `turn.path` `released` or `refused` for it,
   whatever the `refused` names (a person, `hold_ms`, an unload, a stop or a fault), on a
   `NotHeld` answer naming it, on the trace's first record of a later run, or on a `show`
   asked after it read the `held` record that answers `Unloaded`. A worker that dies, or
   one an escalation ends, writes no record of the hold's end, so the last two are how a
   caller learns that its run ended. After `Unanswered` the caller may ask again. The
-  time a caller shows is the `held` record's `deadline_wall_ms`, on the harness's wall
-  clock and approximate: a caller may show the hold as lapsed past it, and keeps the
-  buttons and asks again on `busy` until the hold is cleared, since an answer then finds
-  the hold or `NotHeld`.
+  time a caller shows is the `held` record's `deadline_wall_ms`, on the coordinator
+  loop's wall clock and approximate: a caller may show the hold as lapsed past it, and
+  keeps the buttons and asks again on `busy` until the hold is cleared, since an answer
+  then finds the hold or `NotHeld`.
 - **The gate's next line waits** while a turn is held, the agent running one turn at a
   time (`state-management-spec-15` VB-LOOP).
 - **Every answer is on record twice beside the trace.** The root program appends one
@@ -3120,12 +3121,13 @@ records the clear, and then every row laid.
 
 **The run confirms each landing as this run's own.** The restored state already holds
 the `state.write` events of the earlier laying, keyed by the same table names, often
-with the same value. So the harness's read-back of a tables-form write accepts only
-this run's own event, by its run and sequence, never a value alone, and a landing the
-member rolled back refuses the run's load. The harness answers `Ready` only after the
-last write is so confirmed, so no save point is ever taken of the state between the
-clear and the last landing. How the read-back names the event is the code act's, in
-`weaver-coordinator-Spec` section 6.1 and `weaver-coordinator-state-contract` section 2.
+with the same value. So the coordinator loop's read-back of a tables-form write accepts
+only this run's own event, by its run and sequence, never a value alone, and a landing
+the member rolled back refuses the run's load. The coordinator loop answers `Ready` only
+after the last write is so confirmed, so no save point is ever taken of the state
+between the clear and the last landing. How the read-back names the event is the code
+act's, in `weaver-coordinator-Spec` section 6.1 and `weaver-coordinator-state-contract`
+section 2.
 
 **The run reads and checks no restored row of the nine tables.** The clear replaces
 them, and step 1 checked the rows that replace them, so a restored save point whose
@@ -3235,7 +3237,7 @@ exchange of `weaver-admin-coordinator-contract` section 3, waiting at most 10 se
 | --- | --- | --- |
 | An invocation holds the lock (S1, S4 to S7, S8a, S10, S11) | refuses `InvocationInFlight`, keeping nothing | none |
 | An install's `Seeding` run not concluded: its admin ended, and its run still holds the run lock or its save point waits in the room | refuses `InvocationInFlight`, keeping nothing | none |
-| Serving (S2 or S3), the worker takes the change | keeps the setting, then the harness records `conversation.set` and answers | `next_turn` |
+| Serving (S2 or S3), the worker takes the change | keeps the setting, then the coordinator loop records `conversation.set` and answers | `next_turn` |
 | Serving (S2 or S3), a leave pending, or no answer in 10 seconds | keeps the setting | `next_load` |
 | Down, or any other state with the lock free | keeps the setting | `next_load` |
 | A listener at the coordination socket that is not the agent's worker | keeps the setting, said on standard error | `next_load` |
@@ -3715,10 +3717,10 @@ as it meets any line, and a `Seeding` run has no turn for `hold` to stop:
 - **Under `hold`, the room was judged at the ask and at the intake** (above), so the
   service reads every line of the run whether or not the catcher takes one, and the
   install finishes. A `hold` sent inside the run stops none of its writes, and the
-  harness takes it on a reader of its own while the entries are written. An empty buffer
-  at the default ceiling of 64 MiB has room for any install of at most 56623104 bytes,
-  54 MiB. A larger one may need more, up to 77594624 bytes, and where the room is short
-  it is refused `buffer_short` before it starts.
+  coordinator loop takes it on a reader of its own while the entries are written. An
+  empty buffer at the default ceiling of 64 MiB has room for any install of at most
+  56623104 bytes, 54 MiB. A larger one may need more, up to 77594624 bytes, and where
+  the room is short it is refused `buffer_short` before it starts.
 - **What can still end in the new state and a short record, after a refusal or a
   close**, is a run that took its save point and then lost lines, by a stop or a starved
   machine, and an install in one frame, whose room nothing judges. `weaver-admin-Spec`

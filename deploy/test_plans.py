@@ -24865,7 +24865,7 @@ exit "${CARGO_EXIT:-0}"
         live log's shape. Perturbation: put the tail back and the pressure
         line and the passing test print; drop the failures block's read and
         its test's name is missing."""
-        noise = ('{"depth":1024,"mark":768,"organ":"harness","peak":1,"queue":"trace"}\n'
+        noise = ('{"depth":1024,"mark":768,"organ":"coordinator","peak":1,"queue":"trace"}\n'
                  "test lifecycle::tests::y ... ok\n")
         stdout = ("running 3 tests\n" + noise * 40
                   + "\nfailures:\n\n---- lifecycle::tests::x stdout ----\n\n"
@@ -24901,7 +24901,7 @@ exit "${CARGO_EXIT:-0}"
         close again and the noise after the garbled summary prints; drop the
         panic rule and the abort's cause is missing; drop the fallback and
         the run of no tests echoes nothing."""
-        noise = ('{"depth":1024,"mark":768,"organ":"harness","peak":1,"queue":"trace"}\n'
+        noise = ('{"depth":1024,"mark":768,"organ":"coordinator","peak":1,"queue":"trace"}\n'
                  "test lifecycle::tests::y ... ok\n")
         abort = (noise * 20 + "thread 'lifecycle::tests::z' (9) panicked at "
                  "crates/weaver-coordinator/src/lifecycle/tests.rs:7:3:\nthe abort's cause\n" + noise * 20)

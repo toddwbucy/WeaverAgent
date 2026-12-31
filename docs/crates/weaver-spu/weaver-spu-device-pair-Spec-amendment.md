@@ -27,7 +27,7 @@ cache charged.
 
 | Clause | Destination | Addition |
 | --- | --- | --- |
-| PAIR-1 | Spec 3, and `weaver-coordinator-Spec` 2.2 | PCI bus numbering and a visibility mask set by the harness from the binding |
+| PAIR-1 | Spec 3, and `weaver-coordinator-Spec` 2.2 | PCI bus numbering and a visibility mask set by the coordinator loop from the binding |
 | PAIR-2 | Spec 3 | The members of a multi-device set must be identical |
 | PAIR-3 | Spec 4.1 | A deterministic even layer split for the GGUF backend |
 | PAIR-4 | Spec 3 | Room judged per device from its actual share, for GGUF |
@@ -68,7 +68,7 @@ device out. On a box that
 runs two agents, each SPU would otherwise hold a context on the other's
 device.
 
-**The harness sets the environment when it launches a device organ.** When
+**The coordinator loop sets the environment when it launches a device organ.** When
 the worker forks the SPU, it sets two variables in the child's environment,
 replacing any inherited value:
 
@@ -80,7 +80,7 @@ replacing any inherited value:
 The worker holds the decoder binding before the fork, in the load payload's
 SPU instruction, so no new channel is needed. The classify organ's launch does
 the same with its single device. No other organ gets these variables set. The
-harness reads only the ordinals, which it already reads for the trace mirror
+coordinator loop reads only the ordinals, which it already reads for the trace mirror
 and the classify launch. It interprets nothing else in the binding. This
 amends `weaver-coordinator-Spec` section 2.2 and `spawn.rs`'s environment
 construction.
@@ -96,11 +96,11 @@ show.
 `CUDA_DEVICE_ORDER` is not `PCI_BUS_ID`, or `CUDA_VISIBLE_DEVICES` is not exactly
 the instruction's ordinals in order, written in decimal and comma-separated
 with no spaces (`0,1`), admission refuses. The refusal names both
-values. This catches a launch path that does not go through the harness, such
+values. This catches a launch path that does not go through the coordinator loop, such
 as a test or a fixture driver, so the SPU never judges or loads under a
 numbering the binding does not mean.
 
-Admin does not change. Its start step clears the environment, and the harness
+Admin does not change. Its start step clears the environment, and the coordinator loop
 sets these two variables after that. A kernel-level guarantee, denying the
 agent's processes the device nodes outside its binding, is a separate act
 (PAIR-6, #479).
@@ -269,7 +269,7 @@ refusal still carries the device's capacity.
 
 | Claim | Instrument | Deliberate change that must fail |
 | --- | --- | --- |
-| The harness sets the mask from the binding | The environment built for an SPU fork, with an inherited value of each variable present | Keep an inherited value, or set the mask out of binding order |
+| The coordinator loop sets the mask from the binding | The environment built for an SPU fork, with an inherited value of each variable present | Keep an inherited value, or set the mask out of binding order |
 | A wrong mask refuses | Admission under a missing order variable and under a mask that differs from the instruction | Admit anyway, or query a device first |
 | Positions map back to ordinals | A binding of non-zero ordinals, whose refusal names the binding's ordinals | Report the position |
 | No context on a non-member device | On a box with a device outside the binding: the device lists no SPU process after load | Launch without the mask |

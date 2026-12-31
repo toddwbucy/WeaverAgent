@@ -54,19 +54,19 @@ obligations that run from a producer to a consumer.
 
 ## 2. What it holds
 
-Everything here is present because the harness demonstrably needs it. The set grows
-when a later crate demands more, by the ritual: a crate PRD added or changed names
+Everything here is present because the coordinator loop demonstrably needs it. The set
+grows when a later crate demands more, by the ritual: a crate PRD added or changed names
 the floor edit it needs, which lands with it or is named as owed.
 
 ### 2.1 The agent config
 
 The declarative document that defines an agent. The operator produces it,
-`weaver-admin` reads it, and the harness takes its elections from the enter directive.
-Neither crate authors it,
+`weaver-admin` reads it, and the coordinator loop takes its elections from the enter
+directive. Neither crate authors it,
 because creating an agent is an operator act and the file is its declaration, per
 `weaver-admin-PRD` section 1. One table of it is admin's to add, `[state-schema]`, which
 `lay-schema` appends when it lays the schema file. Admin validates it before a process
-exists and the harness consumes the elections it carries.
+exists and the coordinator loop consumes the elections it carries.
 
 **The system prompt is state and not a declaration's text or a file it names, on the
 operator's ruling of 2026-10-06 (#1)**, which supersedes the ruling of 2026-10-02 that
@@ -90,8 +90,8 @@ check of what it baked, and admin verifies the tunable remainder at load, at wha
 size the builder left it. Everything baked but a weights location gives admin one field
 to verify. Everything left open gives admin all of it. The earlier
 worker-validates-at-enter sketch is superseded. The sampling values left this division
-on the operator's ruling of 2026-11-11: they ride each generation, and the harness's
-reader judges the declaration's defaults at load (`weaver-spu-Spec` section 8).
+on the operator's ruling of 2026-11-11: they ride each generation, and the coordinator
+loop's reader judges the declaration's defaults at load (`weaver-spu-Spec` section 8).
 
 **Each organ registers the surface it needs to run, and the registration is declared at
 build.** Admin runs before any organ process exists, so it can never ask one what it
@@ -108,10 +108,10 @@ of 2026-08-04:
 - **A field the config carries that no organ registered is admin's refusal.** This is
   the typo case, and it is why an unknown field is refused rather than ignored.
 - **A field present, registered, and wrong is the organ's refusal**, travelling back
-  through the harness as a `lifecycle-refusal` on that organ's own seam. Admin checks
-  presence and needs no domain knowledge to do it. What a good value looks like is the
-  organ's to know, per apex section 5.5, and an organ answering for its own domain is
-  what keeps admin from having to hold a view of every domain at once.
+  through the coordinator loop as a `lifecycle-refusal` on that organ's own seam. Admin
+  checks presence and needs no domain knowledge to do it. What a good value looks like
+  is the organ's to know, per apex section 5.5, and an organ answering for its own
+  domain is what keeps admin from having to hold a view of every domain at once.
 
 **A conversion may narrow a refusal for a reader and may not be the only
 record of it**, per the operator's ruling of 2026-08-22. A refusal crosses
@@ -156,10 +156,10 @@ of the three was in before this rule. **Where a conversion is the only
 carrier, the loss is permanent and silent**, and the party that would notice
 is downstream of the boundary that dropped it.
 
-**The file's readers are still admin and the harness and no organ reads it.** An organ
-receives the slice it registered across its own seam, handed to it by the harness at
-enter, which is the integration the loop performs rather than a second reader of the
-operator's declaration.
+**The file's readers are still admin and the coordinator loop and no organ reads it.**
+An organ receives the slice it registered across its own seam, handed to it by the
+coordinator loop at enter, which is the integration the loop performs rather than a
+second reader of the operator's declaration.
 
 **What the ruling leaves for the spec round, named rather than implied.** The
 un-freezable bound: knobs admin consumes on its side of the load cannot be frozen into
@@ -233,7 +233,7 @@ is not one: an election turns an observation on or off inside a load whose
 shape is settled, where the kind is the shape, read before any component the
 kind governs exists. What it means to each reader is theirs, per this section's
 standing form: the operator states it, admin validates presence and form and
-carries it into the enter, and the harness stands up the components it
+carries it into the enter, and the coordinator loop stands up the components it
 declares, per the contract. No organ reads it, and the SPU in particular
 decodes the same under either kind, which is why it crosses at the directive's
 top level rather than inside `spu-instruction`.
@@ -459,7 +459,7 @@ are drawn: `model-binding`, `residual-readout-election`, `field-election`,
 and `surprisal-election` by
 `weaver-coordinator-spu-contract` and by `weaver-admin-coordinator-contract`,
 `binding-kind` by `weaver-admin-coordinator-contract` alone as of 2026-08-24,
-the seam it crosses and the only one, its consumer being the harness that
+the seam it crosses and the only one, its consumer being the coordinator loop that
 stands up what it declares, and
 `gate-instruction` by its three, `weaver-admin-coordinator-contract` joining the
 two gate seams as of 2026-08-17, the seam it crosses first joining the seams
@@ -467,10 +467,10 @@ that consume it. No contract's graph draws the other nine, and `weaver-admin-PRD
 section 3 distinguishes the two in its own words, a field read out of a file and a
 definition drawn by a contract being answerable to different checks. `state-election`
 is drawn by `weaver-admin-coordinator-contract` as of 2026-08-19, its consumer being the tee
-the harness applies, and it is no key of the declaration: the election is the schema
-file's `[election]` (`weaver-types-Spec` section 2). `tool-set` elects the registered
-tools, `sh`, `run_python` and `write_file`, judged at the parse (`weaver-types-Spec`
-section 2).
+the coordinator loop applies, and it is no key of the declaration: the election is the
+schema file's `[election]` (`weaver-types-Spec` section 2). `tool-set` elects the
+registered tools, `sh`, `run_python` and `write_file`, judged at the parse
+(`weaver-types-Spec` section 2).
 
 **`field-election` was added to this file on 2026-08-21 and drawn by
 neither contract until this act, which is the same defect one paragraph
@@ -493,8 +493,8 @@ judges is a field that reached it across a seam or a field it never sees. It rea
 across none: the election was declared here, held by the artifact, and given no route,
 which is the defect this act closes. Being judged at admission is what makes it drawn,
 per apex section 4's definition of done and that Spec's admit test, and the route runs
-through both seams the load crosses rather than one, admin to the harness and the
-harness to the SPU.
+through both seams the load crosses rather than one, admin to the coordinator loop and
+the coordinator loop to the SPU.
 
 **An organ's fields travel together, and the gate's already do.** `gate-instruction` is
 one organ's declaration moving as one thing, along the path this section describes
@@ -531,8 +531,8 @@ are not fields being `agent-config`, the artifact the fields are held by, and
 The writer is the operator, and the operator is not a node the graph carries. Admin
 writes one table: `lay-schema` appends `[state-schema]` to a declaration that lacks it
 (`weaver-admin-Spec` section 4). This charter declares no `writes` edge for that. Admin
-declares `reads` in its own charter, the harness never opens it, and section 6 rules the
-once-deferred contract out rather than deferring it.
+declares `reads` in its own charter, the coordinator loop never opens it, and section 6
+rules the once-deferred contract out rather than deferring it.
 
 The declaration has twelve top-level keys: `session`, `spu-instruction`, `tool-set`,
 `tool-answer-bytes`, `turn-tool-seconds`, `binding-kind`, `gate-instruction`,
@@ -545,11 +545,11 @@ to. `tool-answer-bytes` bounds what the model is given of one tool answer, and
 `turn-tool-seconds` the time one turn's tool calls take together. `state-schema` binds
 the laid schema file, and `state-store` elects the store the state member stands on.
 `lifecycle` bounds the graceful unload and `runner` bounds the runner. `turn-context` is
-ruled to retire: it still parses, and one harness behaviour still follows from it, the
-cut before the wind-down where it reads `independent`. The gate
+ruled to retire: it still parses, and one behaviour of the coordinator loop still
+follows from it, the cut before the wind-down where it reads `independent`. The gate
 instruction names the seams the gate holds, two as of the egress ruling of 2026-08-07,
 and it travels the way the model binding does: the operator writes it, admin validates
-it, the harness carries it uninterpreted, and the gate resolves it, per
+it, the coordinator loop carries it uninterpreted, and the gate resolves it, per
 `weaver-gate-PRD` section 10.
 
 **The file's reader is a human writing it, and that is a requirement rather than a
@@ -596,9 +596,9 @@ interactions close with the scopes that created them.
 
 **The words that tell a model of its tools are the floor's**, on the operator's ruling
 of 2026-12-25 that the seated system prompt carries them and admin prints them. Two
-crates need the same text, admin to print and the harness to assemble, and neither links
-the other. It is vocabulary and not behaviour: a rendering of the grants of this
-section, with no policy and no I/O (`weaver-types-Spec` section 2.2).
+crates need the same text, admin to print and the coordinator loop to assemble, and
+neither links the other. It is vocabulary and not behaviour: a rendering of the grants
+of this section, with no policy and no I/O (`weaver-types-Spec` section 2.2).
 
 ### 2.2 Peer identity, and one bounded policy carve-out
 
@@ -690,8 +690,8 @@ a seam, per the human's naming ruling of 2026-08-01.** Wire vocabulary is named
 for the loop whose traffic it carries: the channels have two initiators, so direction
 is a fact about a loop's walk rather than about a name, and loops are unique where
 senders are not, which is what retired the sender convention after it collided on
-the harness. `lifecycle-directive` is the ask of the load/unload path, entering
-at admin's invocation and fanning out along the harness's seams.
+the coordinator loop. `lifecycle-directive` is the ask of the load/unload path, entering
+at admin's invocation and fanning out along the coordinator loop's seams.
 `lifecycle-answer` is its answer, aggregating back. `lifecycle-refusal` is the
 typed refusal, carrying why a lifecycle act could not be performed rather than a
 free string. Each closed case set lives here and every loop 0 contract draws the
@@ -734,9 +734,9 @@ currency under the naming ruling's ratified extension. It carries a client's
 line inward and the turn's answer outward, unread by the crate that relays it
 in either direction, so one definition serves both: a frame is what crossed,
 and which way it was going is the exchange's position rather than the value's
-type. A refused turn rides inside it as content the harness authored, which is
+type. A refused turn rides inside it as content the coordinator loop authored, which is
 why no refusal case is added for it here. What a frame's octets mean is the
-harness's, per `weaver-gate-PRD` section 3, and what they look like on the
+coordinator loop's, per `weaver-gate-PRD` section 3, and what they look like on the
 wire is the Spec's, against a constraint that subsection states rather than
 waves at.
 
@@ -744,9 +744,9 @@ waves at.
 no loop either.** `fault-report` arrives with the gate act on the same
 demand-driven terms, because the gate raises faults across the organ channel
 and the channel's payload set was closed before a gate fault existed. It is
-one definition rather than one per seam: what an organ hands the harness when
+one definition rather than one per seam: what an organ hands the coordinator loop when
 something it survived has to reach the record is the same fact whichever
-socket carries it, and the harness authors all of them into the one `fault`
+socket carries it, and the coordinator loop authors all of them into the one `fault`
 event kind `weaver-trace-PRD` section 3.1 defines. So both reporting seams
 draw it, the gate's inside the envelope and the decode socket's inside its
 own trio, which is the one-owner-many-drawers shape this subsection already
@@ -770,12 +770,13 @@ carrier every organ channel draws, holding the exchange a message belongs to, th
 message's position in the exchange, and the type of its payload. It is defined here
 because the coordination seam was the first channel to need it, and it is the one value
 in this subsection no later contract draws as new, because apex section 5.4 makes a
-two-initiator channel with the harness the test of an organ and every such channel
-carries this envelope. The mechanics this record serves live in `weaver-organ-channel`
-as of the lift of 2026-07-31, and that document declares no records of its own, so this
-record stays here with the others and each organ contract draws it in its own vocabulary
-clause. The decode socket is not an organ channel, per `weaver-spu-PRD` section 13.2, so
-the every-channel sentence above stays scoped and the envelope does not cross that seam.
+two-initiator channel with the coordinator loop the test of an organ and every such
+channel carries this envelope. The mechanics this record serves live in
+`weaver-organ-channel` as of the lift of 2026-07-31, and that document declares no
+records of its own, so this record stays here with the others and each organ contract
+draws it in its own vocabulary clause. The decode socket is not an organ channel, per
+`weaver-spu-PRD` section 13.2, so the every-channel sentence above stays scoped and the
+envelope does not cross that seam.
 
 **Loop 0's traffic is low in volume and diagnostic in audience, which is the
 criterion its encoding answers to.** A residency carries a handful of these
@@ -897,7 +898,8 @@ by #29.
 **No socket, no process, no handle.** The definitions describe what crosses a boundary.
 Crossing it is somebody else's crate.
 
-**Nothing one crate needs.** A shape only the harness reads belongs in the harness.
+**Nothing one crate needs.** A shape only the coordinator loop reads belongs in the
+coordinator loop.
 
 **No anticipatory schema.** A field added because something will probably want it is a
 reserved slot in data form, which apex section 9 forbids as plainly as the interface
@@ -914,9 +916,10 @@ that its agent worker implemented no task executor, so the schema described a
 capability that was never built.
 
 **Per-agent path constants.** That tree shared root-custodied path constants between
-producers and consumers. Under the custody model the harness never resolves a path,
-and `weaver-admin` holds the paths it opens, so there is nothing for a shared constant
-to coordinate. If the admin pass finds a path two crates must agree on, it enters then.
+producers and consumers. Under the custody model the coordinator loop never resolves a
+path, and `weaver-admin` holds the paths it opens, so there is nothing for a shared
+constant to coordinate. If the admin pass finds a path two crates must agree on, it
+enters then.
 
 **Wire protocol vocabulary was held here and has left.** It was absent on demand
 rather than excluded on principle, and the demand has fired.
@@ -935,11 +938,11 @@ names and this crate lacks is a gap.
 **The producer and the consumers are all bound.** The agent config's writer is the
 operator, who stands outside the program, save the one table admin's `lay-schema`
 appends. Admin alone reads the file, and validates it before a process exists. The
-harness never opens it, and consumes the elections that the enter directive carries. The
-format is an obligation on all three. A producer that emits a shape a consumer does not
-accept, or a consumer that tolerates a shape the producer never emits, are the same
-defect seen from two ends, and a reader and a consumer that disagree about one election
-is that defect a third way.
+coordinator loop never opens it, and consumes the elections that the enter directive
+carries. The format is an obligation on all three. A producer that emits a shape a
+consumer does not accept, or a consumer that tolerates a shape the producer never emits,
+are the same defect seen from two ends, and a reader and a consumer that disagree about
+one election is that defect a third way.
 
 **Compatibility posture is stated, not assumed.** A field added, removed, or given a
 new meaning is a change to every producer and consumer of the file, and each is named
@@ -960,9 +963,9 @@ to agree to, and it is **named in** contracts rather than signing them.
 
 The agent config is a real producer-to-consumer agreement, but its producer is the
 operator and its parties are not two crates. An earlier form of this paragraph
-deferred a contract between `weaver-admin` and the harness to the admin pass, and that
-pass ruled the other way, in `weaver-admin-PRD` section 10: authorship moved to the
-operator, and admin alone reads the file. The one table admin appends
+deferred a contract between `weaver-admin` and the coordinator loop to the admin pass,
+and that pass ruled the other way, in `weaver-admin-PRD` section 10: authorship moved to
+the operator, and admin alone reads the file. The one table admin appends
 since, `[state-schema]`, is admin's own to read, so there is no producer-consumer
 agreement between two crates to write. Only seams
 take contracts, per Working Process section 4. This charter is the named authority on

@@ -288,7 +288,7 @@ fn pair_terminal_keeps_existing_numeric_exchange_and_tool_outcome() {
             call: 2.into(),
         },
         execution: Some(ExchangeId {
-            opener: Opener::Harness,
+            opener: Opener::Coordinator,
             ordinal: 7,
         }),
         fate: TerminalPairFate::Failed,
@@ -301,12 +301,12 @@ fn pair_terminal_keeps_existing_numeric_exchange_and_tool_outcome() {
     };
     assert_eq!(
         json(&ended),
-        r#"{"call_id":{"run":"run","sequence":"18446744073709551615","call":"2"},"execution":{"opener":"harness","ordinal":7},"fate":"failed","reason":{"timeout":{}},"outcome":{"outcome":"killed","partial":"whole\nreturn","by":"clock"},"loaded_from":null}"#
+        r#"{"call_id":{"run":"run","sequence":"18446744073709551615","call":"2"},"execution":{"opener":"coordinator","ordinal":7},"fate":"failed","reason":{"timeout":{}},"outcome":{"outcome":"killed","partial":"whole\nreturn","by":"clock"},"loaded_from":null}"#
     );
     let rejected = RejectedReturn {
         call_id: None,
         execution: ExchangeId {
-            opener: Opener::Harness,
+            opener: Opener::Coordinator,
             ordinal: 7,
         },
         reason: "duplicate_return".into(),
@@ -822,7 +822,7 @@ pub(crate) fn payload_fixtures() -> Vec<(
             P::PairEnded(Box::new(PairEnded {
                 call_id: call.clone(),
                 execution: Some(ExchangeId {
-                    opener: Opener::Harness,
+                    opener: Opener::Coordinator,
                     ordinal: 1,
                 }),
                 fate: TerminalPairFate::Completed,
@@ -841,7 +841,7 @@ pub(crate) fn payload_fixtures() -> Vec<(
             P::RejectedReturn(Box::new(RejectedReturn {
                 call_id: Some(call),
                 execution: ExchangeId {
-                    opener: Opener::Harness,
+                    opener: Opener::Coordinator,
                     ordinal: 1,
                 },
                 reason: "duplicate_return".into(),

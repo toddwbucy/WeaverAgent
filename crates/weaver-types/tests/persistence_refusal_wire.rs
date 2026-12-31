@@ -87,7 +87,7 @@ fn persistence_refusal_checks_the_complete_stage_matrix_even_when_nested() {
                         assert!(decoded.is_err(), "{payload}");
                     }
                     let envelope = json!({
-                        "exchange":{"opener":"harness","ordinal":7},
+                        "exchange":{"opener":"coordinator","ordinal":7},
                         "position":"close", "payload":payload,
                     });
                     let decoded = serde_json::from_value::<OrganEnvelope>(envelope.clone());
@@ -96,7 +96,7 @@ fn persistence_refusal_checks_the_complete_stage_matrix_even_when_nested() {
                             decoded.unwrap(),
                             OrganEnvelope {
                                 exchange: ExchangeId {
-                                    opener: Opener::Harness,
+                                    opener: Opener::Coordinator,
                                     ordinal: 7
                                 },
                                 position: Position::Close,
@@ -231,7 +231,7 @@ fn persistence_refusal_codes_are_strings_even_inside_carriers() {
                         let payload = json!({"kind":"refusal", "body":value});
                         assert!(serde_json::from_value::<Payload>(payload.clone()).is_err());
                         let envelope = json!({
-                            "exchange":{"opener":"harness","ordinal":7},
+                            "exchange":{"opener":"coordinator","ordinal":7},
                             "position":"close", "payload":payload,
                         });
                         assert!(serde_json::from_value::<OrganEnvelope>(envelope).is_err());
