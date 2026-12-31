@@ -1321,13 +1321,13 @@ own_file() {
 # died left, each a plain file its `UNFINISHED` lists, is cleared of exactly
 # those, and an empty `UNFINISHED` is one that died at its first line. Any other
 # entry refuses by name before DIR is changed in any way. DIR may be a link to
-# the folder, so the look follows that one link.
+# the folder, which the `/.` of the look follows.
 # As the operator (#98): DIR is the operator's, and root acting under a path
 # another writer controls could be led elsewhere.
 clear_unfinished() {
   local found own="" marked=0 other=() line
   op_has -d "$1" || return 0
-  found=$(as_op find -H "$1" -mindepth 1 -maxdepth 1 -printf '%y %f\n') || die "the operator cannot read $1"
+  found=$(as_op find "$1/." -mindepth 1 -maxdepth 1 -printf '%y %f\n') || die "the operator cannot read $1"
   [ -n "$found" ] || return 0
   if op_has -f "$1/UNFINISHED" && ! op_has -L "$1/UNFINISHED"; then
     own=$(as_op cat -- "$1/UNFINISHED") || die "the operator cannot read $1/UNFINISHED"
@@ -1600,13 +1600,13 @@ if [ "$MODE" = archive ]; then
   # it is what a purge goes by: the sums are written and checked under another
   # name, and take theirs last.
   own_file SHA256SUMS.part
-  as_op bash -c 'set -o pipefail; umask 077 && cd "$1" && find . -type f -not -name SHA256SUMS.part -not -name UNFINISHED -printf "%P\n" | sort | xargs sha256sum > SHA256SUMS.part && chmod 0600 SHA256SUMS.part' _ "$DEST" \
+  as_op sh -c 'umask 077 && cd "$1" && files=$(find . -type f -not -name SHA256SUMS.part -not -name UNFINISHED -printf "%P\n") && files=$(printf "%s\n" "$files" | sort) && printf "%s\n" "$files" | xargs sha256sum > SHA256SUMS.part && chmod 0600 SHA256SUMS.part' _ "$DEST" \
     || die "the archive cannot be summed"
   say "verify"
   as_op sh -c 'cd "$1" && sha256sum -c --quiet SHA256SUMS.part' _ "$DEST" || die "the archive does not verify"
   while IFS= read -r -d '' t; do
     as_op tar -tf "$t" >/dev/null || die "$t does not read back"
-  done < <(as_op find -H "$DEST" -maxdepth 1 -type f -name '*.tar.zst' -print0)
+  done < <(as_op find "$DEST/." -maxdepth 1 -type f -name '*.tar.zst' -print0)
   plan "$(as_op wc -l "$DEST/SHA256SUMS.part" | cut -d' ' -f1) files sum and every tarball reads back"
   as_op mv -T -- "$DEST/SHA256SUMS.part" "$DEST/SHA256SUMS" || die "$DEST/SHA256SUMS cannot be written"
   # Whole: the rules stay aside until the purge.

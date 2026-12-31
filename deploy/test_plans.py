@@ -20893,7 +20893,7 @@ class DecommissionTests(unittest.TestCase):
         self.assertEqual(run.returncode, 0, run.stderr)
         self.assertEqual(out.read_text(), "held")
         self.assertEqual(out.stat().st_mode & 0o777, 0o600)
-        self.assertIn("as_op bash -c 'set -o pipefail; umask 077 && cd \"$1\" && find . -type f", self.script)
+        self.assertIn("as_op sh -c 'umask 077 && cd \"$1\" && files=$(find . -type f", self.script)
         self.assertIn("as_op sh -c 'umask 077 && mkdir -p \"$1\"' _ \"$DEST\"", self.script)
         # The stale files go as the operator, and a DEST that stood before is
         # closed too: nothing under DEST is acted on as root.
