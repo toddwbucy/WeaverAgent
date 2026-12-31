@@ -164,6 +164,12 @@ pub mod capability {
     /// `feed_*` frames from it alone; a connector below it relays the trace
     /// as section 7.2 has it.
     pub const FEED: &str = "feed";
+    /// **The connector carries the feed of the agent's forks beside it**
+    /// (`weaver-link-Spec` section 7): stated only where its service opened
+    /// at the operator contract's version 15 (its section 8.5.6), with
+    /// `feed`. The server sends the `feed_next` with `side` to no other, and
+    /// a server that never sends one is never sent a side line.
+    pub const SIDE_FEED: &str = "side_feed";
     /// **The connector takes the `replay` and `replay_part` frames**
     /// (`weaver-link-Spec` section 5): stated only where its service opened
     /// at the operator contract's version 13 (its section 8.21), so a
@@ -767,12 +773,22 @@ pub enum FromClient {
     /// **admin-con asks for the feed's next line** (Spec 7.11) before a
     /// trace connection it opens while the plane stays up; the server
     /// answers `feed_next`. At the plane's opening the server names it
-    /// unasked.
-    FeedAsk,
+    /// unasked. With `side` it asks of the feed of the agent's forks, on a
+    /// connection that stated [`capability::SIDE_FEED`].
+    FeedAsk {
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        side: bool,
+    },
     /// **An instance of the agent's service admin-con met** (Spec 7.11),
     /// at a trace connection's opening and before any of its lines, so
-    /// the server knows an instance whose lines it never catches.
-    FeedInstance { instance: String },
+    /// the server knows an instance whose lines it never catches. **`beside`
+    /// is on a side feed's alone**, and names the agent's own feed that it
+    /// stands beside, before any line of it.
+    FeedInstance {
+        instance: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        beside: Option<String>,
+    },
     /// **One part of one feed line** (Spec 7.11): the instance, the line's
     /// number, the part's index from 0 and the parts' count, the trace
     /// connection it came by (admin-con's own count of them), and at most
@@ -1250,11 +1266,15 @@ pub enum ToClient {
     /// instance it last held for the agent, none where it holds none, and
     /// the next number it needs, at each opening of the plane and in
     /// answer to each `feed_ask`. admin-con opens a trace connection only
-    /// once it has this.
+    /// once it has this. **With `side` it is the feed of the agent's
+    /// forks**, sent only to a connection that stated
+    /// [`capability::SIDE_FEED`].
     FeedNext {
         #[serde(default, skip_serializing_if = "Option::is_none")]
         instance: Option<String>,
         next: u64,
+        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+        side: bool,
     },
     /// **Ask again from `n`** (Spec 7.11): the server's alone, after a
     /// skip or when a full catch has room again; admin-con sends `from` on

@@ -308,7 +308,7 @@ fn playing_on_is_the_root_programs_to_refuse() {
 fn the_replay_ask_is_version_13_s_alone() {
     let fx = fixture("replay-version");
     fx.put("granted", "show\nremove-loop\nreplay\n");
-    for version in [12, 15] {
+    for version in [12, 16] {
         let mut c = fx.client();
         c.send(&format!(
             r#"{{"weaver_admin":{{"version":{version},"purpose":"control","agent":"a1"}}}}"#
@@ -317,7 +317,7 @@ fn the_replay_ask_is_version_13_s_alone() {
         assert_eq!(word(&refused), "version_unknown", "{refused}");
         assert_eq!(
             refused["refused"]["versions"],
-            serde_json::json!([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14])
+            serde_json::json!([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15])
         );
         assert!(c.closed());
     }

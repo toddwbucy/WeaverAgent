@@ -2,10 +2,10 @@
 //!
 //! **The service's kept transcript** (`weaver-admin-operator-contract`
 //! section 8.10): `tests/fixtures/service-transcript.ndjson` is WeaverAgent's
-//! own transcript of its service, versions 1 to 11, 13 and 14, the same bytes as
+//! own transcript of its service, versions 1 to 11 and 13 to 15, the same bytes as
 //! `crates/weaver-admin/tests/fixtures/`' own, and pinned here by SHA-256.
-//! admin-con speaks version 14, as the transcript does: its one opening refused
-//! `version_unknown` asks 12 and names 1 to 11, 13 and 14. Each line is one JSON
+//! admin-con speaks version 15, as the transcript does: its one opening refused
+//! `version_unknown` asks 12 and names 1 to 11 and 13 to 15. Each line is one JSON
 //! object: the `case`, who sent the line (`connector`, `service`, or, for
 //! the one intake, `root` and `worker`), and the `line` itself.
 //!
@@ -45,7 +45,7 @@ use super::tests::SOON;
 /// **The transcript's SHA-256**, compared with WeaverAgent's at every push
 /// word. A change on WeaverAgent's side moves it in a commit of its own.
 pub(crate) const TRANSCRIPT_SHA256: &str =
-    "0fb82aab8597832dbf51362e357d3d443cec6621ff33eacef36b2dfae087fb0c";
+    "197c6010ff0a9317409c9d1d00a8d35368bb74a11deaf5c96d3e8599d1d7ee9b";
 
 /// The connector's lines no type of this repository can say, in the
 /// transcript's order: the contract's deliberate refusals (a purpose it does
@@ -77,11 +77,18 @@ const FRAMES: [&str; 4] = [
 /// The connector's lines on the feed's connection, in the transcript's
 /// order. They are no control ask: the feed's own client says them, driven
 /// in [`the_feeds_client_speaks_the_transcripts_feed`], but the last, a
-/// `taken` above the highest line sent, which the client never writes.
-const FEED_ASKS: [&str; 4] = ["feed", "feed taken", "feed again", "feed taken malformed"];
+/// `taken` above the highest line sent, which the client never writes, and the
+/// side feed's `from`, which is the feed's own.
+const FEED_ASKS: [&str; 5] = [
+    "feed",
+    "feed taken",
+    "feed again",
+    "feed taken malformed",
+    "side feed",
+];
 
-/// **The transcript is its pin**, 296 lines, each from the connector or the
-/// service, but the intake's two, admin's opening and the worker's line,
+/// **The transcript is its pin**, 306 lines, each from the connector or the
+/// service, but the two intakes' two each, admin's opening and the worker's line,
 /// which are no connector's.
 ///
 /// Perturbation (measured 2026-12-05): one byte of the fixture changed, and
@@ -90,13 +97,21 @@ const FEED_ASKS: [&str; 4] = ["feed", "feed taken", "feed again", "feed taken ma
 fn the_transcript_is_its_pin() {
     assert_eq!(admin_service::sha256_hex(TRANSCRIPT), TRANSCRIPT_SHA256);
     let said = said();
-    assert_eq!(said.len(), 296);
+    assert_eq!(said.len(), 306);
     let others: Vec<(&str, &str)> = said
         .iter()
         .filter(|s| s.from != "connector" && s.from != "service")
         .map(|s| (s.case.as_str(), s.from.as_str()))
         .collect();
-    assert_eq!(others, [("intake", "root"), ("intake", "worker")]);
+    assert_eq!(
+        others,
+        [
+            ("intake", "root"),
+            ("intake", "worker"),
+            ("side intake", "root"),
+            ("side intake", "worker"),
+        ]
+    );
 }
 
 /// **Every connector line this repository's types can say is said byte for
@@ -123,8 +138,12 @@ fn every_connector_line_our_types_can_say_is_said_byte_for_byte() {
     let mut feed = false;
     for s in said().into_iter().filter(|s| s.from == "connector") {
         if let Ok(opening) = serde_json::from_str::<OpeningLine>(&s.line) {
-            feed = opening.weaver_admin.purpose == admin_service::Purpose::Trace
-                && opening.weaver_admin.version == admin_service::FEED_VERSION;
+            feed = match opening.weaver_admin.purpose {
+                admin_service::Purpose::Trace => {
+                    opening.weaver_admin.version == admin_service::FEED_VERSION
+                }
+                purpose => purpose == admin_service::Purpose::SideTrace,
+            };
         } else if feed {
             fed.push(s.case);
             continue;
@@ -609,7 +628,7 @@ async fn the_invoker_speaks_version_11s_settings() {
 }
 
 /// **admin-con's invoker speaks version 13's replay**: against the same
-/// server, opened at admin-con's own version, a stream of one frame goes out as its line, the frame's line and its bytes,
+/// server, opened at the transcript's newest control version, a stream of one frame goes out as its line, the frame's line and its bytes,
 /// each the transcript's, and `agent_running` comes back as admin wrote it.
 ///
 /// Perturbation: order the frame's members by name, and the server holds no
@@ -619,11 +638,12 @@ async fn the_invoker_speaks_version_13s_replay() {
     const ONE: &[u8] = b"{\"run\":{}}\n{\"frame\"";
     let (_dir, socket, strays) = replay_server();
     let a1 = ServiceInvoker::new(&socket, "a1", SOON);
+    a1.opens_below(INSTANCE, 14);
     let grants = tokio::time::timeout(SOON, a1.grants())
         .await
         .unwrap()
         .unwrap();
-    assert_eq!(a1.version(), Some(admin_service::VERSION));
+    assert_eq!(a1.version(), Some(14));
     assert!(grants.contains(&"keep-save-points".to_string()));
     let named = super::replay::Named {
         source: super::replay::Source {
@@ -668,6 +688,7 @@ async fn the_invoker_speaks_version_14s_save_points_kept() {
     use super::admin_service::{KeepAsk, SavePointMark};
     let (_dir, socket, strays) = replay_server();
     let a1 = ServiceInvoker::new(&socket, "a1", SOON);
+    a1.opens_below(INSTANCE, 14);
     let mark = |letter: &str| {
         KeepAsk::Mark(SavePointMark {
             save_point: letter.repeat(64),

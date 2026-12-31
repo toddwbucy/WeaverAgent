@@ -38,7 +38,7 @@ use crate::link::client::{
     self, Backoff, Connection, Ended, Incoming, Link, LinkConfig, LinkStatus,
 };
 use crate::link::entries::Entries;
-use crate::link::feed_door::{FeedDoor, FeedSource};
+use crate::link::feed_door::{FeedDoor, FeedSource, Feeds};
 use crate::link::frames::{
     FromClient, KeptPrompt, LINE_BOUND, LaidLoop, Plane, Position, Principal, ToClient,
     TraceFullRefused, UnkeptPrompt, UnknownPrompt, VerbFault, VerbOutcome, WireBytes, capability,
@@ -555,6 +555,13 @@ pub trait Invoker: Send + Sync + 'static {
     /// read from speaks the operator contract's version 11, whose trace
     /// connection is the feed and refuses the relay's.
     fn speaks_feed(&self) -> bool {
+        false
+    }
+    /// **Whether the hello states `side_feed`** (`weaver-link-Spec` section
+    /// 7): read as [`Invoker::speaks_feed`] is, true only at the operator
+    /// contract's version 15, whose service keeps a feed for the agent's
+    /// forks. One that says no opens no side connection.
+    fn speaks_side_feed(&self) -> bool {
         false
     }
     /// **The full-buffer setting and the buffer's size, set or read** (the
@@ -2001,6 +2008,8 @@ struct Prepared {
     moves: bool,
     /// Whether the hello stated `feed`: the trace rides the feed's door.
     feed: bool,
+    /// Whether it stated `side_feed` too: its forks' feed has a door.
+    side_feed: bool,
     opened: Option<Opened>,
     /// When the hello left for the server: the server connection's time
     /// from here is not the opening's.
@@ -2178,6 +2187,7 @@ pub async fn run<I: Invoker>(
                     replays: invoker.speaks_replay(),
                     keeps: invoker.speaks_keep(),
                     feed: invoker.speaks_feed(),
+                    side_feed: invoker.speaks_side_feed(),
                 };
                 // **The hello reports the door, and an open door's boundary**
                 // (Spec 7.2): an opening taken now, before any verb of this
@@ -2207,6 +2217,7 @@ pub async fn run<I: Invoker>(
                     ceiling: ceiling.clone(),
                     moves: speaks.moves,
                     feed: speaks.feed,
+                    side_feed: speaks.side_feed,
                     opened,
                     measured: tokio::time::Instant::now(),
                 });
@@ -2762,13 +2773,16 @@ async fn relay<I: Invoker>(
         ceiling,
         moves,
         feed: feeds,
+        side_feed,
         mut opened,
         measured,
     } = prepared;
     // **The feed's door at version 11** (Spec 7.11), in place of the
     // relay's, which then stays closed and is never dialed.
-    let mut feed =
-        feeds.then(|| FeedDoor::new(opts.socket.path.clone(), &opts.agent, opts.backoff));
+    let mut feed = feeds.then(|| {
+        let own = FeedDoor::new(opts.socket.path.clone(), &opts.agent, opts.backoff);
+        Feeds::new(own, side_feed)
+    });
     // **The server connection's time is not the opening's**: the hello's
     // opening was measured before the handshake and the hello, and its
     // deadline moves forward by what they took, so the reserve the
@@ -2911,7 +2925,7 @@ async fn relay<I: Invoker>(
                     _ = shutdown.changed() => true,
                     drained = async {
                         match &mut feed {
-                            Some(feed) => drain_feed(conn, feed, opts.drain_bound).await,
+                            Some(feed) => drain_feed(conn, &mut feed.own, opts.drain_bound).await,
                             None => drain(conn, &mut door, shared, opts.drain_bound).await,
                         }
                     } => match drained {
@@ -3337,11 +3351,8 @@ async fn relay<I: Invoker>(
         // `feed_ask`, and the `from` and `taken` the server's word owes the
         // connection, never inside a read that a select may drop.
         if let Some(feed) = &mut feed {
-            if feed.ask_due() {
-                let ask = feed.ask();
-                if let Err(why) = conn.send(ask).await {
-                    return Ended::Lost(why);
-                }
+            if let Err(end) = send_frames(conn, feed.asks()).await {
+                return end;
             }
             if feed.settle_due() {
                 let frames = feed.settle().await;
@@ -3351,9 +3362,9 @@ async fn relay<I: Invoker>(
                 continue;
             }
         }
-        let feed_open = feed.as_ref().is_some_and(FeedDoor::is_open);
-        let feed_due = feed.as_ref().is_some_and(FeedDoor::opening_due);
-        let feed_try = feed.as_ref().map_or(next_try, |f| f.next_try);
+        let feed_open = feed.as_ref().is_some_and(Feeds::is_open);
+        let feed_due = feed.as_ref().and_then(Feeds::next_try);
+        let feed_try = feed_due.unwrap_or(next_try);
         tokio::select! {
             _ = shutdown.changed() => {
                 decline_waiting(conn, &mut queue).await;
@@ -3372,7 +3383,7 @@ async fn relay<I: Invoker>(
                     return end;
                 }
             }
-            () = tokio::time::sleep_until(feed_try), if feed_due => {
+            () = tokio::time::sleep_until(feed_try), if feed_due.is_some() => {
                 let frames = feed.as_mut().expect("the feed's door").open().await;
                 if let Err(end) = send_frames(conn, frames).await {
                     return end;
@@ -3753,7 +3764,7 @@ async fn send_frames(conn: &Connection, frames: Vec<FromClient>) -> Result<(), E
 /// **The server's word on the feed**, given to the feed's door; on a
 /// connection whose hello stated no `feed` it is the server's defect,
 /// logged and dropped.
-fn take_feed_word(feed: Option<&mut FeedDoor>, frame: ToClient, agent: &str) {
+fn take_feed_word(feed: Option<&mut Feeds>, frame: ToClient, agent: &str) {
     let Some(feed) = feed else {
         tracing::warn!(
             "{agent}: the server sent {} to a connection whose hello stated no feed; dropped",
@@ -3774,9 +3785,18 @@ fn take_feed_word(feed: Option<&mut FeedDoor>, frame: ToClient, agent: &str) {
         return;
     }
     match frame {
-        ToClient::FeedNext { instance, next } => feed.name(instance, next),
-        ToClient::FeedFrom { instance, n } => feed.ask_again(instance, n),
-        ToClient::FeedStored { instance, n } => feed.stored(instance, n),
+        ToClient::FeedNext {
+            instance,
+            next,
+            side,
+        } => match feed.named(side) {
+            Some(door) => door.name(instance, next),
+            None => tracing::warn!(
+                "{agent}: the server sent feed_next of a side feed to a connection whose hello stated no side_feed; dropped"
+            ),
+        },
+        ToClient::FeedFrom { instance, n } => feed.of(&instance).ask_again(instance, n),
+        ToClient::FeedStored { instance, n } => feed.of(&instance).stored(instance, n),
         _ => {}
     }
 }
@@ -3875,6 +3895,7 @@ struct Speaks {
     conversations: bool,
     named: bool,
     feed: bool,
+    side_feed: bool,
     replays: bool,
     keeps: bool,
 }
@@ -3896,6 +3917,7 @@ fn capabilities(speaks: Speaks, transfer: bool) -> Vec<String> {
         conversations,
         named,
         feed,
+        side_feed,
         replays,
         keeps,
     } = speaks;
@@ -3932,6 +3954,9 @@ fn capabilities(speaks: Speaks, transfer: bool) -> Vec<String> {
     }
     if feed {
         names.push(capability::FEED.to_owned());
+    }
+    if side_feed {
+        names.push(capability::SIDE_FEED.to_owned());
     }
     if replays {
         names.push(capability::REPLAY.to_owned());

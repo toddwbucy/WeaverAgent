@@ -91,7 +91,7 @@ const LISTENER_FD: RawFd = 3;
 
 /// The contract version this service speaks, section 8.2, and every version
 /// at or below it but [`UNSPOKEN`], each answered as it was written.
-const VERSION: u64 = 14;
+const VERSION: u64 = 15;
 
 /// **Version 12 is written ahead of its code** (section 8.20), so an opening
 /// that names it is refused as one past [`VERSION`] is (section 8.21).
@@ -102,6 +102,10 @@ const REPLAY: u64 = 13;
 
 /// The first version that speaks `keep_save_points` (section 8.22).
 const KEEP: u64 = 14;
+
+/// The first version that speaks a side feed's two purposes, `side-trace` and
+/// `side-intake` (section 8.5.6).
+const SIDE: u64 = 15;
 
 /// The first version whose `ran` and `fault` carry the run's time,
 /// `started_ms` and `elapsed_ms` (section 8.15).
@@ -343,6 +347,9 @@ struct Agent {
     /// The agent's feed, its setting and size, its intake and its trace
     /// connection (section 8.5).
     trace: feed::Trace,
+    /// The feed of the agent's forks (section 8.5.6), the same whole, with
+    /// its own numbers, buffer, intake and connection.
+    side: feed::Trace,
 }
 
 /// **A run's final line as each version renders it** (section 8.15): with
@@ -976,9 +983,15 @@ impl Peer {
         let mut list = Vec::new();
         if self.connector {
             list.extend(PURPOSES);
+            if version >= SIDE {
+                list.push("side-trace");
+            }
         }
         if self.root && version >= FEED {
             list.push("intake");
+            if version >= SIDE {
+                list.push("side-intake");
+            }
         }
         list
     }
@@ -1085,6 +1098,10 @@ fn connection(service: &Arc<Service>, mut stream: UnixStream, accepted: Instant,
         Err(refusal) => return refuse(stream, refusal),
     };
     let _ = stream.set_read_timeout(None);
+    let at = |which| feed::At {
+        agent: &opening.agent,
+        which,
+    };
     match opening.purpose {
         "control" => control(service, stream, &opening.agent, opening.version, pending),
         "log" => log(
@@ -1095,10 +1112,34 @@ fn connection(service: &Arc<Service>, mut stream: UnixStream, accepted: Instant,
             pending,
             arrived,
         ),
-        "intake" => feed::intake(service, stream, &opening.agent, opening.version, pending),
-        _ if opening.version >= FEED => {
-            feed::trace(service, stream, &opening.agent, opening.version, pending)
-        }
+        "intake" => feed::intake(
+            service,
+            stream,
+            at(feed::Which::Own),
+            opening.version,
+            pending,
+        ),
+        "side-intake" => feed::intake(
+            service,
+            stream,
+            at(feed::Which::Side),
+            opening.version,
+            pending,
+        ),
+        "side-trace" => feed::trace(
+            service,
+            stream,
+            at(feed::Which::Side),
+            opening.version,
+            pending,
+        ),
+        _ if opening.version >= FEED => feed::trace(
+            service,
+            stream,
+            at(feed::Which::Own),
+            opening.version,
+            pending,
+        ),
         _ => refuse(
             stream,
             Refusal::new(

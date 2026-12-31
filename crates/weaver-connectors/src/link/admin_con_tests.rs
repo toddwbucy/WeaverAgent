@@ -443,6 +443,7 @@ async fn a_stop_that_waits_for_a_verb_still_reports_what_the_server_stored() {
     let next = ToClient::FeedNext {
         instance: Some(I01.to_owned()),
         next: 1,
+        side: false,
     };
     write.write_all(&send(next)).await.unwrap();
     // The opening's `show`, landed, frees the ordinary asks.

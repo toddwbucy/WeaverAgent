@@ -385,6 +385,8 @@ pub struct State {
     /// a connection is answered as an agent with no feed yet: `open`, then
     /// `idle` naming line 1 at [`State::feed_idle`].
     pub feeds: VecDeque<crate::link::fake_feed::Served>,
+    /// The same for the side connections (section 8.5.6).
+    pub side_feeds: VecDeque<crate::link::fake_feed::Served>,
     /// Every line a connector sent on a trace connection at version 11,
     /// each with the connection's count from 1.
     pub feed_heard: Vec<(u64, Vec<u8>)>,
@@ -651,6 +653,7 @@ impl FakeService {
             agent: None,
             relay: None,
             feeds: VecDeque::new(),
+            side_feeds: VecDeque::new(),
             feed_heard: Vec::new(),
             feed_later: VecDeque::new(),
             feed_later_written: 0,
@@ -1022,6 +1025,12 @@ async fn serve(mut stream: UnixStream, state: Arc<Mutex<State>>, mut epoch: watc
                 _ = epoch.changed() => {}
             }
         }
+        Purpose::SideTrace => {
+            tokio::select! {
+                () = feed(reader, state, version, purpose) => {}
+                _ = epoch.changed() => {}
+            }
+        }
         Purpose::Log => {
             tokio::select! {
                 () = log(reader, state, version) => {}
@@ -1069,6 +1078,7 @@ fn judge(line: &[u8]) -> Result<(u64, Purpose, String), Box<Refused>> {
         "control" => Purpose::Control,
         "trace" => Purpose::Trace,
         "log" => Purpose::Log,
+        "side-trace" if version >= admin_service::SIDE_VERSION => Purpose::SideTrace,
         _ => {
             let mut refusal = Refused::new(word::PURPOSE_UNKNOWN, "not a purpose of version 1");
             refusal.purposes = Some(vec!["control".into(), "trace".into(), "log".into()]);
@@ -3119,7 +3129,7 @@ fn gate_adopt(s: &State, bytes: &[u8], sha256: &str) -> (i32, serde_json::Value)
 /// **A trace connection**: the relay's dial before `open`, then the splice.
 async fn trace(reader: BufReader<UnixStream>, state: Arc<Mutex<State>>, version: u64) {
     if version >= admin_service::FEED_VERSION {
-        return feed(reader, state, version).await;
+        return feed(reader, state, version, Purpose::Trace).await;
     }
     let mut reader = reader;
     let (relay, die, window, stall) = {
@@ -3176,21 +3186,41 @@ async fn trace(reader: BufReader<UnixStream>, state: Arc<Mutex<State>>, version:
     let _ = tokio::io::copy_bidirectional(&mut client, &mut dialed).await;
 }
 
+/// The instance of the fake's side feed.
+pub const SIDE_INSTANCE: &str = "51de51de51de51de";
+
 /// **A trace connection at version 11** (contract section 8.5.3): `open`,
 /// then `from` within 10 seconds, then the recorded lines, or `idle` while
 /// none is queued; every line the connector sends is recorded.
-async fn feed(reader: BufReader<UnixStream>, state: Arc<Mutex<State>>, version: u64) {
+///
+/// A side connection (section 8.5.6) is served from its own queue.
+async fn feed(
+    reader: BufReader<UnixStream>,
+    state: Arc<Mutex<State>>,
+    version: u64,
+    purpose: Purpose,
+) {
+    let side = purpose == Purpose::SideTrace;
     let (served, count, idle) = {
         let mut s = state.lock().unwrap();
-        s.opened.push(Purpose::Trace);
+        s.opened.push(purpose);
         s.feed_conns += 1;
-        (s.feeds.pop_front(), s.feed_conns, s.feed_idle)
+        let served = match side {
+            true => s.side_feeds.pop_front(),
+            false => s.feeds.pop_front(),
+        };
+        (served, s.feed_conns, s.feed_idle)
     };
     let open = match &served {
         Some(served) => served.open.clone(),
-        None => to_line(&serde_json::json!({
-            "open": {"version": version, "instance": state.lock().unwrap().instance}
-        })),
+        None => {
+            let own = state.lock().unwrap().instance.clone();
+            to_line(&match side {
+                true => serde_json::json!({"open": {
+                    "version": version, "instance": SIDE_INSTANCE, "beside": own}}),
+                false => serde_json::json!({"open": {"version": version, "instance": own}}),
+            })
+        }
     };
     let (read, mut write) = reader.into_inner().into_split();
     let mut lines = BufReader::new(read);
@@ -3259,7 +3289,10 @@ async fn feed(reader: BufReader<UnixStream>, state: Arc<Mutex<State>>, version: 
             if state.lock().unwrap().close_feeds {
                 return;
             }
-            let later: Vec<Vec<u8>> = state.lock().unwrap().feed_later.drain(..).collect();
+            let later: Vec<Vec<u8>> = match side {
+                true => Vec::new(),
+                false => state.lock().unwrap().feed_later.drain(..).collect(),
+            };
             if !later.is_empty() {
                 for line in &later {
                     if write.write_all(line).await.is_err() {

@@ -148,7 +148,7 @@ async fn a_value_out_of_shape_is_not_sent() {
 }
 
 /// **A service of version 13 is opened at 13 and sent no such ask**: it is
-/// asked 14 once more and held at 13, and the invoker states no `keep`.
+/// asked the connector's own, 15, once more and held at 13, and the invoker states no `keep`.
 ///
 /// Perturbations: drop `Sent::needs`'s arm, or state `keep` from version 13.
 #[tokio::test]
@@ -156,7 +156,7 @@ async fn a_version_13_service_is_sent_no_keep() {
     let (fake, invoker) = service(13);
     assert_eq!(invoker.grants().await.unwrap().len(), 24);
     invoker.grants().await.unwrap();
-    assert_eq!(fake.with(|s| s.asked.clone()), [14, 13, 14, 13]);
+    assert_eq!(fake.with(|s| s.asked.clone()), [15, 13, 15, 13]);
     assert_eq!(invoker.version(), Some(13));
     assert!(!invoker.speaks_keep());
     assert!(invoker.speaks_replay());

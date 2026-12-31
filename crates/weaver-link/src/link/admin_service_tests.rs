@@ -152,15 +152,16 @@ fn the_save_points_ask_is_spelled_in_three_forms() {
 }
 
 /// **Version 14's grants name twenty-five lines**, `keep-save-points` after
-/// `replay` (section 8.22).
+/// `replay` (section 8.22), and version 15 adds none.
 ///
 /// Perturbation: leave `KEEP_LINES` out of `lines`.
 #[test]
 fn version_14_names_twenty_five_lines() {
     use super::admin_service::{VERSION, lines};
-    assert_eq!(VERSION, 14);
+    assert_eq!(VERSION, 15);
     let at14 = lines(14);
     assert_eq!(at14.len(), 25);
     assert_eq!(&at14[23..], ["replay", "keep-save-points"]);
     assert_eq!(lines(13), &at14[..24]);
+    assert_eq!(lines(15), at14);
 }

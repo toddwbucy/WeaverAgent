@@ -18,6 +18,8 @@ use crate::link::client::Backoff;
 use crate::link::feed::{self, Dial, Feed, Got, Untaken};
 use crate::link::frames::{FEED_PART_BYTES, FromClient, WireBytes};
 use std::path::PathBuf;
+use std::sync::Arc;
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
 /// **What the drain before a verb asks of the feed** (Spec 7.11). The door
@@ -64,11 +66,17 @@ pub(crate) struct FeedDoor {
     path: PathBuf,
     agent: String,
     backoff: Backoff,
+    /// **The feed of the agent's forks** (contract section 8.5.6), in place
+    /// of the agent's own. It reports no `door`: that word is the agent's
+    /// own trace's.
+    side: bool,
     /// The connection standing, if any.
     conn: Option<Feed>,
-    /// Trace connections opened on this link connection, the newest's
-    /// number in its frames.
+    /// This door's newest trace connection's number, in its frames.
     count: u64,
+    /// Trace connections opened on this link connection, both doors' in one
+    /// count, so a number names one connection.
+    opened: Arc<AtomicU64>,
     /// **The server's `feed_next`**, taken by the next opening and then
     /// asked again: each opening takes its `from` from the server's word.
     named: Option<(Option<String>, u64)>,
@@ -115,8 +123,10 @@ impl FeedDoor {
             path,
             agent: agent.to_owned(),
             backoff,
+            side: false,
             conn: None,
             count: 0,
+            opened: Arc::new(AtomicU64::new(0)),
             named: None,
             asked: true,
             stored: None,
@@ -131,6 +141,24 @@ impl FeedDoor {
             failures: 0,
             next_try: tokio::time::Instant::now(),
         }
+    }
+
+    /// The door of the agent's forks beside this one, with one count of
+    /// connections between them. It opens nothing until the server has sent
+    /// the `feed_next` that names it, which a server without side feeds
+    /// never does.
+    pub(crate) fn beside(&self) -> Self {
+        Self {
+            side: true,
+            opened: Arc::clone(&self.opened),
+            ..Self::new(self.path.clone(), &self.agent, self.backoff)
+        }
+    }
+
+    /// Whether the instance is this door's: the one its connection carries,
+    /// or the last it carried.
+    fn carries(&self, instance: &str) -> bool {
+        self.last_instance.as_deref() == Some(instance)
     }
 
     /// Whether a trace connection stands.
@@ -153,7 +181,7 @@ impl FeedDoor {
     /// The `feed_ask`, marking it sent.
     pub(crate) fn ask(&mut self) -> FromClient {
         self.asked = true;
-        FromClient::FeedAsk
+        FromClient::FeedAsk { side: self.side }
     }
 
     /// **An opening is due** once the server has named the next number.
@@ -212,7 +240,11 @@ impl FeedDoor {
         if self.path.as_os_str().is_empty() {
             return self.failed(crate::link::admin_con::NO_AGENT_LAID.to_owned());
         }
-        let mut conn = match feed::dial(&self.path, &self.agent).await {
+        let dialed = match self.side {
+            true => feed::dial_side(&self.path, &self.agent).await,
+            false => feed::dial(&self.path, &self.agent).await,
+        };
+        let mut conn = match dialed {
             Dial::Open(conn) => conn,
             Dial::Shut { why, .. } | Dial::Closed(why) => return self.failed(why),
         };
@@ -240,7 +272,7 @@ impl FeedDoor {
         if let Err(e) = conn.from(from).await {
             return self.failed(format!("sending from {from}: {e}"));
         }
-        self.count += 1;
+        self.count = self.opened.fetch_add(1, Ordering::Relaxed) + 1;
         self.expect = from;
         self.caught = false;
         self.taken = 0;
@@ -254,25 +286,39 @@ impl FeedDoor {
         self.again = None;
         self.answering = None;
         let instance = conn.instance.clone();
+        let beside = conn.beside.clone();
         self.last_instance = Some(instance.clone());
         tracing::info!(
-            "{}: the trace's feed opened, instance {instance}, from line {from}",
-            self.agent
+            "{}: the {} opened, instance {instance}, from line {from}",
+            self.agent,
+            self.what()
         );
         self.conn = Some(*conn);
-        self.reported = true;
+        self.reported = !self.side;
+        let named = FromClient::FeedInstance { instance, beside };
+        if self.side {
+            return vec![named];
+        }
         vec![
             FromClient::Door {
                 open: true,
                 wall_ms: wall_ms(),
                 tail: None,
             },
-            FromClient::FeedInstance { instance },
+            named,
         ]
     }
 
+    /// The feed's name in this door's own log.
+    fn what(&self) -> &'static str {
+        match self.side {
+            true => "feed of its forks",
+            false => "trace's feed",
+        }
+    }
+
     fn failed(&mut self, why: String) -> Vec<FromClient> {
-        tracing::info!("{}: the trace's feed is closed: {why}", self.agent);
+        tracing::info!("{}: the {} is closed: {why}", self.agent, self.what());
         self.failures = self.failures.saturating_add(1);
         self.next_try = tokio::time::Instant::now() + self.backoff.delay(self.failures);
         Vec::new()
@@ -282,7 +328,11 @@ impl FeedDoor {
     /// open, and the next opening asked of the server, at once where the
     /// connection carried something and on the backoff where it did not.
     fn ended(&mut self, why: &str, carried: bool) -> Vec<FromClient> {
-        tracing::info!("{}: the trace's feed connection ended: {why}", self.agent);
+        tracing::info!(
+            "{}: the connection of the {} ended: {why}",
+            self.agent,
+            self.what()
+        );
         self.conn = None;
         self.caught = false;
         self.again = None;
@@ -450,6 +500,117 @@ impl FeedDoor {
             "{}: no idle naming line {} within {bound:?} of the drain's start; the verb is invoked with what was relayed",
             self.agent, self.expect
         )
+    }
+}
+
+/// **The feeds of one link connection**: the agent's own door, and the door of
+/// its forks where the hello stated `side_feed`. Each door keeps its own state,
+/// and only the order between them is decided here: **the agent's own goes
+/// first**, so a side run never holds up the real one.
+pub(crate) struct Feeds {
+    pub(crate) own: FeedDoor,
+    side: Option<FeedDoor>,
+}
+
+impl Feeds {
+    pub(crate) fn new(own: FeedDoor, side: bool) -> Self {
+        let side = side.then(|| own.beside());
+        Self { own, side }
+    }
+
+    fn doors(&self) -> impl Iterator<Item = &FeedDoor> {
+        std::iter::once(&self.own).chain(&self.side)
+    }
+
+    fn doors_mut(&mut self) -> impl Iterator<Item = &mut FeedDoor> {
+        std::iter::once(&mut self.own).chain(&mut self.side)
+    }
+
+    /// The door of the server's `feed_next`: none where it names the side
+    /// feed and no such door stands.
+    pub(crate) fn named(&mut self, side: bool) -> Option<&mut FeedDoor> {
+        match side {
+            true => self.side.as_mut(),
+            false => Some(&mut self.own),
+        }
+    }
+
+    /// The door that carries the instance, or the agent's own, which logs
+    /// one that it does not know.
+    pub(crate) fn of(&mut self, instance: &str) -> &mut FeedDoor {
+        match &mut self.side {
+            Some(side) if side.carries(instance) => side,
+            _ => &mut self.own,
+        }
+    }
+
+    /// Every `feed_ask` owed.
+    pub(crate) fn asks(&mut self) -> Vec<FromClient> {
+        self.doors_mut()
+            .filter(|door| door.ask_due())
+            .map(FeedDoor::ask)
+            .collect()
+    }
+
+    pub(crate) fn settle_due(&self) -> bool {
+        self.doors().any(FeedDoor::settle_due)
+    }
+
+    pub(crate) async fn settle(&mut self) -> Vec<FromClient> {
+        let mut frames = Vec::new();
+        for door in self.doors_mut().filter(|door| door.settle_due()) {
+            frames.extend(door.settle().await);
+        }
+        frames
+    }
+
+    pub(crate) fn taken_due(&self) -> bool {
+        self.doors().any(FeedDoor::taken_due)
+    }
+
+    pub(crate) async fn settle_taken(&mut self) -> Vec<FromClient> {
+        let mut frames = Vec::new();
+        for door in self.doors_mut().filter(|door| door.taken_due()) {
+            frames.extend(door.settle_taken().await);
+        }
+        frames
+    }
+
+    pub(crate) fn is_open(&self) -> bool {
+        self.doors().any(FeedDoor::is_open)
+    }
+
+    /// **One read, the agent's own first** where both have something.
+    /// Cancel-safe, as each door's read is.
+    pub(crate) async fn read(&mut self) -> Vec<FromClient> {
+        let Some(side) = self.side.as_mut().filter(|side| side.is_open()) else {
+            return self.own.read().await;
+        };
+        tokio::select! {
+            biased;
+            frames = self.own.read(), if self.own.is_open() => frames,
+            frames = side.read() => frames,
+        }
+    }
+
+    /// When the next opening owed is due, none where none is owed.
+    pub(crate) fn next_try(&self) -> Option<tokio::time::Instant> {
+        self.doors()
+            .filter(|door| door.opening_due())
+            .map(|door| door.next_try)
+            .min()
+    }
+
+    /// Opens the first door whose opening is due.
+    pub(crate) async fn open(&mut self) -> Vec<FromClient> {
+        let now = tokio::time::Instant::now();
+        let due = self
+            .doors_mut()
+            .find(|door| door.opening_due() && door.next_try <= now);
+        match due {
+            Some(door) => door.open().await,
+            None => Vec::new(),
+        }
     }
 }
 

@@ -833,6 +833,7 @@ async fn a_large_sends_turn_may_come_after_the_cadence() {
     // A long frame of a kind that takes no permit.
     let long = FromClient::FeedInstance {
         instance: "A".repeat(LARGE),
+        beside: None,
     };
     conn.send(long).await.unwrap();
     conn.send(part(2)).await.unwrap();

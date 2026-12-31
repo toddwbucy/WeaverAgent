@@ -147,14 +147,14 @@ async fn a_service_lost_between_frames_is_read_by_its_run() {
 }
 
 /// **A service below version 13 is sent no replay**, and states none. It is
-/// asked the connector's own version, 14 since 2026-12-31, once more, and
+/// asked the connector's own version, 15 since 2026-12-31, once more, and
 /// held at 11 from then on.
 #[tokio::test]
 async fn a_version_11_service_is_sent_no_replay() {
     let (fake, invoker, _entries) = service(11);
     assert_eq!(invoker.grants().await.unwrap().len(), 23);
     invoker.grants().await.unwrap();
-    assert_eq!(fake.with(|s| s.asked.clone()), [14, 11, 14, 11]);
+    assert_eq!(fake.with(|s| s.asked.clone()), [15, 11, 15, 11]);
     assert!(!invoker.speaks_replay());
     let bytes = stream(9);
     let fault = replay(&invoker, &named(&bytes), &bytes).await.unwrap_err();
@@ -196,6 +196,6 @@ async fn a_service_of_version_12_is_opened_at_11() {
     let asked = tokio::time::timeout(SOON, served)
         .await
         .expect("both openings came");
-    assert_eq!(asked.unwrap(), [14, 11]);
+    assert_eq!(asked.unwrap(), [15, 11]);
     assert_eq!(invoker.version(), Some(11));
 }

@@ -948,7 +948,7 @@ fn is_large(frame: &FromClient) -> bool {
         | FromClient::Prompt { .. }
         | FromClient::Door { .. }
         | FromClient::Entry { .. }
-        | FromClient::FeedAsk
+        | FromClient::FeedAsk { .. }
         | FromClient::FeedInstance { .. }
         | FromClient::FeedIdle { .. }
         | FromClient::FeedGone { .. }

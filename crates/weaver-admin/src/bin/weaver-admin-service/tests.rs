@@ -10,6 +10,8 @@ use std::os::unix::fs::PermissionsExt;
 mod keep;
 #[path = "tests_replay.rs"]
 mod replay;
+#[path = "tests_side.rs"]
+mod side;
 
 const INSTANCE: &str = "0123456789abcdef";
 const CLOCK_MS: u64 = 1_795_651_200_000;
@@ -546,7 +548,7 @@ fn the_opening_refusals_carry_their_words() {
             "version_unknown" => {
                 assert_eq!(
                     value["refused"]["versions"],
-                    serde_json::json!([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14])
+                    serde_json::json!([1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 13, 14, 15])
                 )
             }
             "purpose_unknown" => {
@@ -3339,6 +3341,7 @@ fn the_transcript_is_the_services_own() {
     r.answer("feed taken malformed", &mut f);
     replay::transcript(&fx, &mut r);
     keep::transcript(&fx, &mut r);
+    side::transcript(&fx, &mut r);
     let mut text = r.lines.join("\n");
     text.push('\n');
     if std::env::var("WEAVER_ADMIN_SERVICE_TRANSCRIPT").as_deref() == Ok("write") {

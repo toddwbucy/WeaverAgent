@@ -249,3 +249,51 @@ that does not.
 The tests prove each: the capability stated at version 14 and not below; each of the
 three forms carried to the service and answered; none, two and a value out of shape
 answered with nothing sent; and a service of version 13 opened at 13 and sent no ask.
+
+## 7. The feed of a fork
+
+This section is new text and replaces no section of `weaver-web-Spec`. It says how the
+feed of an agent's forks crosses beside the agent's own, on the operator's approval of
+2026-12-31. What the feed holds is section 8.5.6 of the contract. Everything of
+`weaver-web-Spec` section 7.11 holds for it but what stands here.
+
+**admin-con states the capability `side_feed`** beside `feed`, only where its service
+opened at the contract's version 15.
+
+**`feed_next` and `feed_ask` hold `side`**, `true` for the feed of the forks and left
+out for the agent's own. To a connection that stated `side_feed` the server sends a
+second `feed_next` as the plane opens, with the last side instance that it holds and the
+next number:
+
+```json
+{"svc":"feed_next","instance":"51de51de51de51de","next":7,"side":true}
+```
+
+**admin-con opens a side connection only once it has that one.** A server that knows no
+side feed never sends it, so it is never sent a side line. It would take the side
+instance for the agent's new main one.
+
+**`feed_instance` holds `beside` on a side feed alone**, the instance of the agent's own
+feed. It goes at each opening, before any side line. admin-con reads it from the
+service's `open`, since a connection that goes on from a later line never carries line
+1:
+
+```json
+{"svc":"feed_instance","instance":"51de51de51de51de","beside":"0123456789abcdef"}
+```
+
+- **The other feed frames are as they are.** Each names its instance, and by that the
+  two sides know which feed it is of. A `feed_from` or a `feed_stored` of an instance
+  that neither connection carries is dropped.
+- **`conn` counts over both kinds** of connection, so one number names one connection.
+- **The agent's own line goes first** where both wait. The drain before a verb waits for
+  the agent's own feed alone.
+- **A side connection sends no `door`.** That word is the agent's own trace's.
+- **`trace_full` is asked for the agent alone.** The service gives the side buffer the
+  same size and setting.
+
+The tests prove each: the capability stated at version 15 and not below; no side
+connection before the server's word, and none for a word sent to a connection that did
+not state it; the instance and `beside` before the first side line; one count over both
+connections; a `feed_stored` of each instance taken on its own connection; and the
+agent's own line first where both wait.

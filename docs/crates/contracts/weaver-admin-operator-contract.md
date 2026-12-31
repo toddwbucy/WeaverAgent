@@ -791,15 +791,17 @@ the reason.
   account, and is mode `0660`. A process outside the group cannot connect.
 - **The peer is judged at accept**, by its uid from `SO_PEERCRED`. Two uids are
   admitted. The connector account's, `weaver-admincon`, opens `control`, `trace` and
-  `log`. Root's opens `intake` alone, the purpose by which the root program's start step
+  `log`, and `side-trace` from version 15 (section 8.5.6). Root's opens `intake` alone,
+  and `side-intake` from version 15, the purposes by which the root program's start step
   hands a run's record to the service (section 8.5, `weaver-admin-Spec` section 5); the
   operator at a root shell runs the root program directly and opens nothing here. Each
   uid's opening of another's purpose is refused `purpose_unknown`. Every other uid is
   refused. A refused peer reads no byte, its connection is closed, and the service's
   own log names the uid.
 - **Connections are bounded per agent and in all.** For each agent, at most one log
-  connection and one trace connection stand: the newest of each replaces the older when
-  it opens, and the service closes the older once the line being written to it
+  connection and one trace connection stand, and one side connection (section 8.5.6):
+  the newest of each replaces the older when it opens, and the service closes the older
+  once the line being written to it
   finishes, within 10 seconds (section 8.5). At most 8 control
   connections stand for each agent. The service holds at most 1024 connections in all,
   those still awaiting their opening line included. Any connection past 1024 is answered
@@ -852,9 +854,10 @@ newline, within 10 seconds of the connect:
   version 12 adds section 8.20's one ask to version 11's, and the `series` an intake's
   opening may name. At versions 1 to 10 a `trace` opening is refused `relay_unreachable`
   (section 8.5).
-- `purpose` is one of a closed list, `control`, `trace` and `log`, which only an
-  amendment of this contract extends. The service's own `intake` is not on it: root's
-  alone, it is the root program's (section 8.1).
+- `purpose` is one of a closed list, `control`, `trace`, `log` and, from version 15,
+  `side-trace`, which only an amendment of this contract extends. The service's own
+  `intake` and `side-intake` are not on it: root's alone, they are the root program's
+  (section 8.1).
 - `agent` is the agent's name, judged by the root program's own name rule
   (`weaver-admin-Spec` section 4): non-empty ASCII letters, digits, `-` and `_`, with
   the reserved suffixes and names refused. The name `admin` joins the names refused in
@@ -869,7 +872,8 @@ arrives within the 10 seconds. Either
 `{"open":{"version":1,"instance":"<16 hex>"}}`, and the purpose's exchange follows, or
 one `refused` line and the close. The `version` of `open` is the version the opening
 line named. `instance` is drawn by the service at each start of
-its own and names that start (section 8.4):
+its own and names that start (section 8.4). A side connection's is the side feed's, and
+its `open` has `beside`, which names the service's (section 8.5.6):
 
 ```json
 {"refused":{"word":"purpose_unknown","detail":"...","purposes":["control","trace","log"]}}
@@ -885,7 +889,7 @@ log connection `log_behind` and `ask_malformed` close it.
 | `opening_malformed` | opening | the line is past 4096 bytes, ends without a newline (the connection ends before one arrives, with bytes before it or none), does not parse, lacks a member, names a version that is not a positive integer, or, for `intake` at version 12 or later, names a `series` that is not exactly `bytes` and `entries`, each an integer in section 8.20's range |
 | `opening_late` | opening | no complete line within 10 seconds of the connect |
 | `version_unknown` | opening | the version is above the service's own, or is 12, which is written ahead of its code (section 8.20). The answer names `versions`, every version it speaks |
-| `purpose_unknown` | opening | the purpose is not on the peer's own list at the version named: the connector's is `control`, `trace` and `log` at every version, and root's is `intake` at version 11 or later and empty below it. The answer names `purposes`, that list |
+| `purpose_unknown` | opening | the purpose is not on the peer's own list at the version named: the connector's is `control`, `trace` and `log` at every version, with `side-trace` at version 15 or later, and root's is `intake` at version 11 or later, with `side-intake` at version 15 or later, and empty below version 11. The answer names `purposes`, that list |
 | `name_refused` | opening | the name fails the root program's rule |
 | `log_unread` | opening | the purpose is `log`, and the agent's `admin.log` cannot be opened or judged, or the bytes just before its length cannot be read (section 8.6) |
 | `relay_unreachable` | opening | the purpose is `trace` at a version from 1 to 10, whose relay is retired (section 8.5) |
@@ -898,8 +902,9 @@ log connection `log_behind` and `ask_malformed` close it.
 | `not_granted` | control | the grant read of the verb, or of an ask's root line, answers not granted (sections 8.4 and 8.9) |
 | `grant_unread` | control | that grant cannot be read within 10 seconds |
 | `busy` | control, opening | another run of the agent stands, a `show`, a `read-loop`, a `read-prompt` or a `list-save-points` excepted. The answer names it as `run`. On an `intake` it answers the opening line where an intake of the agent stands, and names no `run`, since an intake has none. Where that intake's worker has closed, the service first waits up to 5 seconds for its run to end. It also answers a `trace_full` that changes `on_full` from the intake of a series' run to that run's `end` (section 8.5.4), and names no `run` there either |
-| `stopping` | opening | the purpose is `intake` and the service is stopping (`weaver-admin-Spec` section 5) |
-| `buffer_full` | opening, control | the purpose is `intake`, or the ask is a `trace_full` that changes `on_full`, and the agent's buffer has no room for the service's own lines until lines are taken (section 8.5.2). On a control connection it changes nothing, `buffer` included, and the connection stands |
+| `no_run` | opening | the purpose is `side-intake` and no intake of the agent's own stands for the side run to stand beside (section 8.5.6) |
+| `stopping` | opening | the purpose is `intake` or `side-intake` and the service is stopping (`weaver-admin-Spec` section 5) |
+| `buffer_full` | opening, control | the purpose is `intake` or `side-intake`, or the ask is a `trace_full` that changes `on_full`, and the agent's buffer has no room for the service's own lines until lines are taken (section 8.5.2). On a control connection it changes nothing, `buffer` included, and the connection stands |
 | `buffer_short` | control, opening | the ask is an `install_series`, or the purpose is `intake` and the opening names a `series` (each version 12 or later), the agent's setting is `hold`, and the room in its buffer is less than the series needs (section 8.20). The answer names `needs`, `room`, `buffer` and `ceiling`, in bytes. On a control connection no run started, and the connection stands |
 | `not_started` | control | sudo could not be started on the root program's line, or its output could not be read, or an `install_loop`'s, a `gate_adopt`'s, an `install_prompt`'s, a `seed_state`'s, a `lay_schema`'s, an `install_state`'s, an `install_tables`'s, a `restore_named`'s, a `held_turn`'s or a `set_conversation`'s input could not be fed (its feed did not start), so nothing ran |
 | `buffer_refused` | control | a `trace_full`'s `buffer` is not an integer from 33554432 to the service's ceiling (section 8.5.4). The answer names `ceiling`. The connection stands |
@@ -1444,19 +1449,25 @@ stand. Everything of sections 8.5.1 to 8.5.5 holds for it but what stands here.
 
 - **It has an instance number of its own**, and its first line names the main one:
   `{"feed":{"agent":"a1","instance":"<16 hex>","beside":"<16 hex>"}}`. The `open` answer
-  of a side connection names the side feed's number.
+  of a side connection names both in the same two members, so a connection that goes on
+  from a later line knows them too:
+  `{"open":{"version":15,"instance":"<16 hex>","beside":"<16 hex>"}}`. So does the
+  `open` of its intake.
 - **It is opened by a purpose of its own**, `side-trace`, at version 15 or later. One
   side connection stands for each agent beside the one trace connection, and in each of
   the two the newest replaces the older. **A connector that does not know side feeds
   never asks for one**, and its own feed holds no line of a side run.
 - **Its buffer is its own**, of the agent's size and with the agent's full-buffer
-  setting, and it is taken when the first fork begins. A side run that nobody takes
+  setting, and it is taken when the first fork begins. A change of the setting writes an
+  `on_full` line into each of the two feeds that has begun, and one that has no room in
+  either is refused `buffer_full` and changes neither. A side run that nobody takes
   holds up the side run and never the real one.
 - **One side feed stands for each instance of the service**, and one run at a time in
   it. Its numbers go on over later side runs, each between its `run` and its `end`. An
   intake for the next one is answered `busy` until the one before has its `end`.
 - **Root alone opens its intake**, by the purpose `side-intake`, while the agent's own
-  intake stands. It hands the connection to the worker with the fork's directive.
+  intake stands. Where that one does not, it is refused `no_run`. It hands the
+  connection to the worker with the fork's directive.
 - **A restart of the connector changes nothing of it.** The feed is the service's, so a
   side connection that opens again finds the same instance, while the fork stands and
   after it, and goes on from the number that it asks for, as the main one does.
@@ -1531,6 +1542,7 @@ service:
 | --- | --- | --- |
 | Control connections standing for one agent | 8 | `refused` `full`, closed |
 | Log connections standing for one agent | 1 | the newest replaces the older when it opens, which is closed |
+| Side connections standing for one agent, from version 15 | 1 | as a trace connection, and neither replaces the other |
 | Trace connections standing for one agent | 1 | the newest replaces the older when it opens, which is closed once the line being written to it finishes, within 10 seconds |
 | Connections standing at the service | 1024 | `refused` `full`, closed |
 | The opening line | 4096 bytes with its newline | `refused` `opening_malformed`, closed |

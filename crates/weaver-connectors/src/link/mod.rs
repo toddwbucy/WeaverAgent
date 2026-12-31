@@ -28,6 +28,8 @@ mod admin_con_replay_tests;
 #[cfg(any(test, feature = "stand-ins"))]
 pub mod admin_con_rig;
 #[cfg(test)]
+mod admin_con_side_tests;
+#[cfg(test)]
 mod admin_con_tests;
 #[cfg(test)]
 mod admin_log_tests;

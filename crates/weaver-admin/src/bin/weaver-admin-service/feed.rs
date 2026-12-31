@@ -91,6 +91,37 @@ impl OnFull {
     }
 }
 
+/// **Which of an agent's two feeds** (section 8.5.6): the agent's own, or the
+/// one its forks write beside it. Every rule below holds for each alone.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub(super) enum Which {
+    Own,
+    Side,
+}
+
+/// A feed named: the agent, and which of its two.
+#[derive(Clone, Copy)]
+pub(super) struct At<'a> {
+    pub(super) agent: &'a str,
+    pub(super) which: Which,
+}
+
+impl Agent {
+    fn feed(&self, which: Which) -> &Trace {
+        match which {
+            Which::Own => &self.trace,
+            Which::Side => &self.side,
+        }
+    }
+
+    fn feed_mut(&mut self, which: Which) -> &mut Trace {
+        match which {
+            Which::Own => &mut self.trace,
+            Which::Side => &mut self.side,
+        }
+    }
+}
+
 /// **One agent's feed**, for the life of the service's instance (section
 /// 8.5.1): the number the next line takes, the hash of the last line, and the
 /// lines held, oldest first, each with its newline.
@@ -195,6 +226,10 @@ struct Intake {
 /// standing.
 pub(super) struct Trace {
     feed: Option<Feed>,
+    /// **A side feed's own instance number** (section 8.5.6), drawn as its
+    /// first connection or intake opens and kept from then on. None in the
+    /// agent's own feed, whose number is the service's.
+    instance: Option<String>,
     on_full: OnFull,
     /// Weaver Web's size for the agent's next run, the ceiling where unset.
     buffer: Option<u64>,
@@ -224,6 +259,7 @@ impl Default for Trace {
     fn default() -> Trace {
         Trace {
             feed: None,
+            instance: None,
             on_full: OnFull::Hold,
             buffer: None,
             intake: None,
@@ -413,35 +449,42 @@ impl Service {
         buffer: Option<u64>,
     ) -> String {
         let answer = self.with_agent(agent, |a| {
-            let trace = &mut a.trace;
-            let change = on_full.filter(|setting| *setting != trace.on_full);
+            let change = on_full.filter(|setting| *setting != a.trace.on_full);
             let line = change.map(|setting| member("on_full", &js(setting.word())));
             // **A change past the room is refused `buffer_full`** (section
             // 8.5.2) and changes nothing, `buffer` included, until lines are
             // taken. A setting already in force is no change and writes no
             // line; an agent with no feed yet writes none, since its first
-            // run's `run` line names the setting in force.
-            let span = trace.span();
-            if let (Some(line), Some(feed)) = (line.as_ref(), trace.feed.as_ref())
-                && feed.held_bytes + trace.claimed + feed.size_of(line.len())
-                    > span + self.sizes.own
-            {
-                return None;
-            }
-            if let Some(size) = buffer {
-                trace.buffer = Some(size);
-            }
-            if let (Some(setting), Some(line)) = (change, line) {
-                trace.on_full = setting;
-                if let Some(feed) = trace.feed.as_mut() {
-                    feed.push(&line);
-                }
-                match setting {
-                    OnFull::MarkGap => Service::go_if_room(trace),
-                    OnFull::Hold => self.hold_if_past(trace),
+            // run's `run` line names the setting in force. **The side feed
+            // has the agent's setting** (section 8.5.6), so both are judged
+            // before either changes.
+            for which in [Which::Own, Which::Side] {
+                let trace = a.feed_mut(which);
+                let span = trace.span();
+                if let (Some(line), Some(feed)) = (line.as_ref(), trace.feed.as_ref())
+                    && feed.held_bytes + trace.claimed + feed.size_of(line.len())
+                        > span + self.sizes.own
+                {
+                    return None;
                 }
             }
-            Some((trace.on_full, self.next_size(trace)))
+            for which in [Which::Own, Which::Side] {
+                let trace = a.feed_mut(which);
+                if let Some(size) = buffer {
+                    trace.buffer = Some(size);
+                }
+                if let (Some(setting), Some(line)) = (change, line.as_ref()) {
+                    trace.on_full = setting;
+                    if let Some(feed) = trace.feed.as_mut() {
+                        feed.push(line);
+                    }
+                    match setting {
+                        OnFull::MarkGap => Service::go_if_room(trace),
+                        OnFull::Hold => self.hold_if_past(trace),
+                    }
+                }
+            }
+            Some((a.trace.on_full, self.next_size(&a.trace)))
         });
         let Some((on_full, buffer)) = answer else {
             return Refusal::new(
@@ -467,7 +510,10 @@ impl Service {
     pub(super) fn stop_intakes(&self) {
         self.stopping.store(true, Ordering::SeqCst);
         let mut agents = self.lock_agents();
-        for trace in agents.values_mut().map(|a| &mut a.trace) {
+        for trace in agents
+            .values_mut()
+            .flat_map(|a| [&mut a.trace, &mut a.side])
+        {
             if let Some(mut intake) = trace.intake.take() {
                 let _ = intake.worker.shutdown(std::net::Shutdown::Both);
                 trace.close_run(&mut intake, "stopping");
@@ -490,9 +536,10 @@ impl Service {
         let until = Instant::now() + bound;
         let mut agents = self.lock_agents();
         loop {
-            let pending = agents.values().any(|a| {
-                a.trace.opening || a.trace.feed.as_ref().is_some_and(|f| !f.held.is_empty())
-            });
+            let pending = agents
+                .values()
+                .flat_map(|a| [&a.trace, &a.side])
+                .any(|t| t.opening || t.feed.as_ref().is_some_and(|f| !f.held.is_empty()));
             if !pending {
                 return (true, agents);
             }
@@ -681,10 +728,13 @@ fn malformed(bytes: u64, sha256: &str) -> Vec<u8> {
 /// intake of the agent stands, and `buffer_full` where the buffer has no room
 /// for the run's own lines; else `open`, the run's `run` line, and the
 /// worker's lines until its end closes.
+///
+/// **A side run's intake** (section 8.5.6) is the same, and stands only beside
+/// the agent's own: `no_run` where that one does not stand.
 pub(super) fn intake(
     service: &Arc<Service>,
     mut stream: UnixStream,
-    agent: &str,
+    at: At<'_>,
     version: u64,
     pending: Vec<u8>,
 ) {
@@ -718,10 +768,16 @@ pub(super) fn intake(
     if started.is_err() {
         return;
     }
-    let first = member(
-        "feed",
-        &object(&[("agent", js(agent)), ("instance", js(&service.instance))]),
-    );
+    let At { agent, which } = at;
+    // No number, no answer: the worker's side reads the close.
+    let Some(numbers) = service.numbers(at) else {
+        return;
+    };
+    let mut named = vec![("agent", js(agent)), ("instance", js(&numbers.instance))];
+    if let Some(beside) = &numbers.beside {
+        named.push(("beside", js(beside)));
+    }
+    let first = member("feed", &object(&named));
     // **Judged and claimed under the lock, answered outside it**: the run's
     // first lines and its closing lines are claimed before `open` is sent, so
     // they fit whatever the lock admits meanwhile (section 8.5.2).
@@ -736,15 +792,15 @@ pub(super) fn intake(
         // not standing.
         #[cfg(test)]
         if let Some(standing) = agents.get_mut(agent)
-            && standing.trace.intake.is_some()
+            && standing.feed(which).intake.is_some()
         {
-            standing.trace.met_standing += 1;
+            standing.feed_mut(which).met_standing += 1;
         }
         let wait_until = Instant::now() + service.timing.intake_wait;
         loop {
             let closing = agents
                 .get(agent)
-                .and_then(|a| a.trace.intake.as_ref())
+                .and_then(|a| a.feed(which).intake.as_ref())
                 .is_some_and(|intake| hung_up(&intake.worker));
             match wait_until.checked_duration_since(Instant::now()) {
                 Some(left) if closing && !left.is_zero() => {
@@ -756,12 +812,19 @@ pub(super) fn intake(
         // **Root's intake keeps its agent's entry**, whether or not the
         // agent's root stands under the base: root's start step names a real
         // agent, and a record kept nowhere would be lost.
-        let trace = &mut agents.entry(agent.to_string()).or_default().trace;
+        let entry = agents.entry(agent.to_string()).or_default();
+        let alone = which == Which::Side && entry.trace.intake.is_none();
+        let trace = entry.feed_mut(which);
         let size = service.next_size(trace);
         let held = trace.feed.as_ref().map_or(0, |f| f.held_bytes);
         let span = size.max(trace.span());
         if service.stopping.load(Ordering::SeqCst) {
             Err(Refusal::new("stopping", "the service is stopping"))
+        } else if alone {
+            Err(Refusal::new(
+                "no_run",
+                "no intake of the agent's own stands for a side run to stand beside",
+            ))
         } else if trace.intake.is_some() || trace.opening {
             Err(Refusal::new(
                 "busy",
@@ -782,15 +845,15 @@ pub(super) fn intake(
         Ok(size) => size,
         Err(refusal) => {
             service.record(
-                "intake_refused",
+                which.event("intake_refused", "side_intake_refused"),
                 &[("agent", js(agent)), ("word", js(refusal.word))],
             );
             return refuse_within(stream, refusal, bound);
         }
     };
-    let sent = send_within(&mut stream, &service.open_line(version), bound).is_ok();
+    let sent = send_within(&mut stream, &numbers.open_line(version), bound).is_ok();
     let mut agents = service.lock_agents();
-    let trace = &mut agents.entry(agent.to_string()).or_default().trace;
+    let trace = agents.entry(agent.to_string()).or_default().feed_mut(which);
     trace.opening = false;
     if !sent {
         // No `open` reached the worker: no run, and no line.
@@ -833,7 +896,10 @@ pub(super) fn intake(
     service.hold_if_past(trace);
     drop(agents);
     service.changed.notify_all();
-    service.record("intake_opened", &[("agent", js(agent))]);
+    service.record(
+        which.event("intake_opened", "side_intake_opened"),
+        &[("agent", js(agent))],
+    );
 
     let mut lines = WorkerLines {
         stream,
@@ -849,7 +915,7 @@ pub(super) fn intake(
             Err(_) => break ("broken", (0, 0)),
         };
         let (body, bytes) = body_of(got);
-        match service.take_line(agent, id, &body, bytes) {
+        match service.take_line(at, id, &body, bytes) {
             Took::Kept => {}
             // The service stopped this intake; its `end` is written.
             Took::Ended => return,
@@ -860,7 +926,7 @@ pub(super) fn intake(
         }
     };
     let mut agents = service.lock_agents();
-    if let Some(trace) = agents.get_mut(agent).map(|a| &mut a.trace)
+    if let Some(trace) = agents.get_mut(agent).map(|a| a.feed_mut(which))
         && trace.intake.as_ref().is_some_and(|i| i.id == id)
         && let Some(mut intake) = trace.intake.take()
     {
@@ -871,7 +937,7 @@ pub(super) fn intake(
     drop(agents);
     service.changed.notify_all();
     service.record(
-        "intake_ended",
+        which.event("intake_ended", "side_intake_ended"),
         &[("agent", js(agent)), ("reason", js(reason))],
     );
 }
@@ -904,17 +970,72 @@ fn run_member(service: &Service, on_full: OnFull, size: u64) -> Vec<u8> {
     )
 }
 
+impl Which {
+    /// The word of the service's own log for this feed.
+    fn event(self, own: &'static str, side: &'static str) -> &'static str {
+        match self {
+            Which::Own => own,
+            Which::Side => side,
+        }
+    }
+}
+
+/// **The numbers an `open` names**: the feed's instance, and for a side feed
+/// the agent's own beside it (section 8.5.6).
+struct Numbers {
+    instance: String,
+    beside: Option<String>,
+}
+
+impl Numbers {
+    fn open_line(&self, version: u64) -> String {
+        let mut named = vec![
+            ("version", version.to_string()),
+            ("instance", js(&self.instance)),
+        ];
+        if let Some(beside) = &self.beside {
+            named.push(("beside", js(beside)));
+        }
+        message("open", &named)
+    }
+}
+
 impl Service {
+    /// **The feed's numbers.** A side feed's is drawn the first time it is
+    /// asked for and kept in the agent's entry, so a connection that opened
+    /// before the first fork and that fork's intake name the same one. None
+    /// where the kernel gave no random bytes: no feed goes without a number.
+    fn numbers(&self, at: At<'_>) -> Option<Numbers> {
+        if at.which == Which::Own {
+            return Some(Numbers {
+                instance: self.instance.clone(),
+                beside: None,
+            });
+        }
+        let mut agents = self.lock_agents();
+        let side = agents
+            .entry(at.agent.to_string())
+            .or_default()
+            .feed_mut(at.which);
+        if side.instance.is_none() {
+            side.instance = Some((self.ids)().ok()?);
+        }
+        Some(Numbers {
+            instance: side.instance.clone()?,
+            beside: Some(self.instance.clone()),
+        })
+    }
+
     /// **One worker's line into the feed** (section 8.5.2). Under `hold` it
     /// waits for room, so the worker's next line stays unread; under
     /// `mark_gap` a line that does not fit is dropped and counted, and the
     /// next line kept is preceded by one `gap` line. `Ended` where the
     /// intake was stopped meanwhile, its `end` written; `GaveUp` where its
     /// writer closed it while the line waited for room, the line counted.
-    fn take_line(&self, agent: &str, id: u64, body: &[u8], bytes: u64) -> Took {
+    fn take_line(&self, at: At<'_>, id: u64, body: &[u8], bytes: u64) -> Took {
         let mut agents = self.lock_agents();
         loop {
-            let Some(trace) = agents.get_mut(agent).map(|a| &mut a.trace) else {
+            let Some(trace) = agents.get_mut(at.agent).map(|a| a.feed_mut(at.which)) else {
                 return Took::Ended;
             };
             let (Some(intake), Some(feed)) = (trace.intake.as_mut(), trace.feed.as_mut()) else {
@@ -1027,10 +1148,13 @@ fn judge_trace_line(line: &[u8]) -> Option<Line> {
 /// once, the newest connection replacing the older, `from` within its bound,
 /// then the feed from the number named while the connector's `from` and
 /// `taken` lines are read.
+///
+/// A side connection (section 8.5.6) is the same over the side feed, and the
+/// two replace nothing of each other.
 pub(super) fn trace(
     service: &Arc<Service>,
     mut stream: UnixStream,
-    agent: &str,
+    at: At<'_>,
     version: u64,
     mut pending: Vec<u8>,
 ) {
@@ -1046,9 +1170,23 @@ pub(super) fn trace(
     // of no agent's too, so the newest replaces the older and the feed an
     // intake opens later reaches it. The entry of a name of no agent goes
     // when its connection does (`Standing`).
+    let Some(numbers) = service.numbers(at) else {
+        return;
+    };
     let generation = {
         let mut agents = service.lock_agents();
-        let trace = &mut agents.entry(agent.to_string()).or_default().trace;
+        let trace = agents
+            .entry(at.agent.to_string())
+            .or_default()
+            .feed_mut(at.which);
+        // The entry may have gone since the number was read, with the last
+        // connection of a name of no agent: this one keeps the number it
+        // names.
+        if at.which == Which::Side {
+            trace
+                .instance
+                .get_or_insert_with(|| numbers.instance.clone());
+        }
         trace.generation += 1;
         // **The older closes after the line in hand** (section 8.5.3, every
         // line written whole): only its reading side is shut here, so its
@@ -1060,11 +1198,11 @@ pub(super) fn trace(
     };
     let _standing = Standing {
         service,
-        agent,
+        at,
         generation,
     };
     service.changed.notify_all();
-    if send_within(&mut stream, &service.open_line(version), bound).is_err() {
+    if send_within(&mut stream, &numbers.open_line(version), bound).is_err() {
         return;
     }
     let opened = Instant::now();
@@ -1084,7 +1222,7 @@ pub(super) fn trace(
     let Some(Line::From(from)) = judge_trace_line(&first) else {
         return malformed(stream, "the first line is not a from");
     };
-    if from > service.next_line(agent) {
+    if from > service.next_line(at) {
         return malformed(stream, "the from is above the next line's number");
     }
     let _ = stream.set_read_timeout(None);
@@ -1100,10 +1238,17 @@ pub(super) fn trace(
         out: Mutex::new(out),
     });
     let sender = {
-        let (service, conn, agent) = (Arc::clone(service), Arc::clone(&conn), agent.to_string());
+        let (service, conn, agent) = (Arc::clone(service), Arc::clone(&conn), at.agent.to_string());
+        let which = at.which;
         std::thread::Builder::new()
             .name("trace-sender".into())
-            .spawn(move || send_feed(&service, &conn, &agent, generation))
+            .spawn(move || {
+                let at = At {
+                    agent: &agent,
+                    which,
+                };
+                send_feed(&service, &conn, at, generation);
+            })
     };
     if sender.is_err() {
         return;
@@ -1116,7 +1261,7 @@ pub(super) fn trace(
         };
         match judge_trace_line(&line) {
             Some(Line::From(n)) => {
-                if n > service.next_line(agent) {
+                if n > service.next_line(at) {
                     break Some("the from is above the next line's number");
                 }
                 // **Under the agents lock** (CodeRabbit on #844): the sender
@@ -1126,7 +1271,7 @@ pub(super) fn trace(
                 conn.place.lock().unwrap_or_else(|p| p.into_inner()).cursor = n;
             }
             Some(Line::Taken(n)) => {
-                if !service.taken(agent, &conn, n) {
+                if !service.taken(at, &conn, n) {
                     break Some("the taken is above the highest line sent");
                 }
             }
@@ -1161,7 +1306,7 @@ pub(super) fn trace(
 /// agent's, as `with_agent` keeps none.
 struct Standing<'a> {
     service: &'a Service,
-    agent: &'a str,
+    at: At<'a>,
     generation: u64,
 }
 
@@ -1172,51 +1317,50 @@ impl Drop for Standing<'_> {
         // #844): the clone kept to close it on a replacement would otherwise
         // hold its descriptor until the next connection or the service's
         // end. A newer connection's is not this one's to clear.
-        if let Some(a) = agents.get_mut(self.agent)
-            && a.trace
-                .reader
+        let At { agent, which } = self.at;
+        if let Some(t) = agents.get_mut(agent).map(|a| a.feed_mut(which))
+            && t.reader
                 .as_ref()
                 .is_some_and(|(g, _)| *g == self.generation)
         {
-            a.trace.reader = None;
+            t.reader = None;
         }
-        let last = agents.get(self.agent).is_some_and(|a| {
-            let t = &a.trace;
-            t.generation == self.generation
-                && t.feed.is_none()
-                && t.intake.is_none()
-                && !t.opening
+        let last = agents.get(agent).is_some_and(|a| {
+            a.feed(which).generation == self.generation
+                && [&a.trace, &a.side].into_iter().all(|t| {
+                    t.reader.is_none() && t.feed.is_none() && t.intake.is_none() && !t.opening
+                })
                 && a.standing.is_empty()
                 && a.ended.is_none()
                 && a.control == 0
                 && a.log_generation == 0
         });
-        if last && !self.service.agent_exists(self.agent) {
-            agents.remove(self.agent);
+        if last && !self.service.agent_exists(agent) {
+            agents.remove(agent);
         }
     }
 }
 
 impl Service {
     /// The number the agent's next line takes: 1 where it has no feed.
-    fn next_line(&self, agent: &str) -> u64 {
+    fn next_line(&self, at: At<'_>) -> u64 {
         let agents = self.lock_agents();
         agents
-            .get(agent)
-            .and_then(|a| a.trace.feed.as_ref())
+            .get(at.agent)
+            .and_then(|a| a.feed(at.which).feed.as_ref())
             .map_or(1, |f| f.next)
     }
 
     /// **A `taken`** (section 8.5.3): every line through `n` let go, the
     /// agent's and not the connection's. One at or below the last taken is
     /// ignored; one above the highest line sent on this connection is false.
-    fn taken(&self, agent: &str, conn: &Conn, n: u64) -> bool {
+    fn taken(&self, at: At<'_>, conn: &Conn, n: u64) -> bool {
         let mut agents = self.lock_agents();
         let highest = conn.place.lock().unwrap_or_else(|p| p.into_inner()).highest;
         if n > highest {
             return false;
         }
-        if let Some(trace) = agents.get_mut(agent).map(|a| &mut a.trace)
+        if let Some(trace) = agents.get_mut(at.agent).map(|a| a.feed_mut(at.which))
             && let Some(feed) = trace.feed.as_mut()
         {
             feed.free_through(n);
@@ -1236,14 +1380,14 @@ enum Next {
 /// **The feed sent** from the connection's place: each line held from there,
 /// whole within the send's bound, `gone` first where the place is below the
 /// oldest line held, and `idle` after 5 seconds with nothing sent.
-fn send_feed(service: &Service, conn: &Conn, agent: &str, generation: u64) {
+fn send_feed(service: &Service, conn: &Conn, at: At<'_>, generation: u64) {
     let bound = service.timing.send;
     let mut last = Instant::now();
     loop {
         let next = {
             let mut agents = service.lock_agents();
             loop {
-                let trace = agents.get(agent).map(|a| &a.trace);
+                let trace = agents.get(at.agent).map(|a| a.feed(at.which));
                 let mine = trace.is_some_and(|t| t.generation == generation);
                 let mut place = conn.place.lock().unwrap_or_else(|p| p.into_inner());
                 if !mine || place.ended {
@@ -1310,8 +1454,15 @@ pub(super) struct Seen {
 #[cfg(test)]
 impl Service {
     pub(super) fn seen(&self, agent: &str) -> Seen {
+        self.seen_at(At {
+            agent,
+            which: Which::Own,
+        })
+    }
+
+    pub(super) fn seen_at(&self, at: At<'_>) -> Seen {
         let agents = self.lock_agents();
-        let trace = agents.get(agent).map(|a| &a.trace);
+        let trace = agents.get(at.agent).map(|a| a.feed(at.which));
         let feed = trace.and_then(|t| t.feed.as_ref());
         Seen {
             next: feed.map_or(1, |f| f.next),

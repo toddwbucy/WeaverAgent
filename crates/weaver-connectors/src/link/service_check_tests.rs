@@ -78,7 +78,7 @@ async fn check(invoker: &ServiceInvoker) -> Result<VerbOutcome, VerbFault> {
 /// `admin_service::lines`, and version 5 names fifteen.
 #[test]
 fn version_5_names_sixteen_lines() {
-    assert_eq!(admin_service::VERSION, 14);
+    assert_eq!(admin_service::VERSION, 15);
     assert_eq!(admin_service::CHECK_VERSION, 5);
     assert_eq!(admin_service::lines(5), SIXTEEN.to_vec());
     for older in 1..5 {

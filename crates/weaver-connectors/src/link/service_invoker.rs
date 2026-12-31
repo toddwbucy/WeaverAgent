@@ -51,15 +51,15 @@
 //! standing or kept as ended, so a dropped `show` is `unknown` at once.
 //!
 //! **The version, and the fall back below it** (Spec 7.2, 7.8, 7.9, 8.2):
-//! every control connection opens at `VERSION`, 14. A service that speaks an
+//! every control connection opens at `VERSION`, 15. A service that speaks an
 //! earlier one alone refuses `version_unknown` naming the versions it
-//! speaks; admin-con then opens at the highest of them below 14 but 12, which
-//! it does not speak, asks 14 once more, and where that is refused too keeps
+//! speaks; admin-con then opens at the highest of them below 15 but 12, which
+//! it does not speak, asks 15 once more, and where that is refused too keeps
 //! opening at the lower one for as long as the service holds the same
 //! `instance`, the start it opened under. The second ask is there because a
 //! refusal names no instance. A connection whose `instance` is another is a
-//! restarted service, which may speak 14, so the next opening asks 14 again.
-//! From 7 a final line carries the run's time, which below 7 none does. At
+//! restarted service, which may speak 15, so the next opening asks 15 again.
+//! From 7 a final line carries the run's time, which below 7 none does. From
 //! 14 the grants name twenty-five lines, `keep-save-points` last, and at 13
 //! twenty-four, `replay` last. At 8 they name eighteen, the sixteen,
 //! `lay-schema` and
@@ -2520,6 +2520,13 @@ impl Invoker for ServiceInvoker {
     fn speaks_feed(&self) -> bool {
         self.version()
             .is_some_and(|v| v >= admin_service::FEED_VERSION)
+    }
+
+    /// **`side_feed` is stated where the grants' connection opened at version
+    /// 15** (the contract's section 8.5.6), read as `feed` is.
+    fn speaks_side_feed(&self) -> bool {
+        self.version()
+            .is_some_and(|v| v >= admin_service::SIDE_VERSION)
     }
 
     async fn trace_full(

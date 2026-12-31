@@ -68,7 +68,7 @@ async fn every_opening_word_is_read_at_each_purpose_it_answers() {
         match purpose {
             Purpose::Trace => words.push(word::RELAY_UNREACHABLE),
             Purpose::Log => words.push(word::LOG_UNREAD),
-            Purpose::Control => {}
+            Purpose::Control | Purpose::SideTrace => {}
         }
         for w in words {
             fake.refuse(Some(purpose), w);

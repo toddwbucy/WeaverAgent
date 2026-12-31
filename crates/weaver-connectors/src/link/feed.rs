@@ -14,7 +14,7 @@
 //! **The shapes are re-declared here, never linked**: this crate links none
 //! of the agent's crates.
 
-use crate::link::admin_service::{self, ANSWER_WAIT, FEED_VERSION, Opened, Purpose};
+use crate::link::admin_service::{self, ANSWER_WAIT, FEED_VERSION, Opened, Purpose, SIDE_VERSION};
 use crate::link::frames::FEED_LINE_BOUND;
 use serde::{Deserialize, Serialize};
 use std::path::Path;
@@ -49,12 +49,24 @@ pub enum Dial {
 
 /// **Open a trace connection naming `agent` at version 11.**
 pub async fn dial(socket: &Path, agent: &str) -> Dial {
-    match admin_service::open(socket, Purpose::Trace, agent, FEED_VERSION, ANSWER_WAIT).await {
+    dial_for(socket, agent, Purpose::Trace, FEED_VERSION).await
+}
+
+/// **Open a side connection** (contract section 8.5.6), at version 15: the
+/// feed of the agent's forks, and the same client from there on.
+pub async fn dial_side(socket: &Path, agent: &str) -> Dial {
+    dial_for(socket, agent, Purpose::SideTrace, SIDE_VERSION).await
+}
+
+async fn dial_for(socket: &Path, agent: &str, purpose: Purpose, version: u64) -> Dial {
+    match admin_service::open(socket, purpose, agent, version, ANSWER_WAIT).await {
         Ok(Opened::Open(connection)) => {
             let instance = connection.instance.clone();
+            let beside = connection.beside.clone();
             Dial::Open(Box::new(Feed {
                 reader: connection.into_inner(),
                 instance,
+                beside,
                 highest: None,
                 line: Vec::new(),
             }))
@@ -122,6 +134,8 @@ pub struct Feed {
     reader: BufReader<tokio::net::UnixStream>,
     /// The service's instance, as `open` named it.
     pub instance: String,
+    /// The agent's own feed's instance, on a side connection alone.
+    pub beside: Option<String>,
     /// The highest line this connection carried, for `taken`'s rule.
     highest: Option<u64>,
     /// A line read so far, kept across a cancelled read.

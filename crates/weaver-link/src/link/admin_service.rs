@@ -9,8 +9,8 @@
 //! conforms: web-a-held-turns-answer-and-the-tables-are-carried-at-version-9
 //! conforms: web-a-channels-conversation-and-the-named-loops-are-carried-at-version-10
 //!
-//! Version 14, the save points an agent keeps (section 8.22), is the newest
-//! the connector opens at.
+//! Version 15, the feed of a fork (section 8.5.6), is the newest the connector
+//! opens at.
 //!
 //! **admin-con's client of the weaver-admin service's socket** (Spec 7.2,
 //! 7.4), per `weaver-admin-operator-contract` section 8 at WeaverAgent's
@@ -32,7 +32,8 @@
 //! (sections 8.3 and 8.9), as WeaverAgent's #821 and #834 merged them and
 //! as the contract stands at WeaverAgent main `1d869a61`.
 //!
-//! **Each connection opens at a version the caller names**: version 14,
+//! **Each connection opens at a version the caller names**: version 15,
+//! which adds the purpose `side-trace` (section 8.5.6); version 14,
 //! which adds `keep_save_points` (section 8.22); version 13, which adds
 //! `replay` (section 8.21); version 11,
 //! which streams the trace as the agent's feed and adds `trace_full`
@@ -90,7 +91,8 @@ use std::time::Duration;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
-/// **The contract version this connector opens at** (section 8.2): 14, the
+/// **The contract version this connector opens at** (section 8.2): 15, the
+/// feed of a fork (section 8.5.6, [`SIDE_VERSION`]), beside version 14's, the
 /// save points an agent keeps (section 8.22, [`KEEP_VERSION`]), beside a
 /// replay (section 8.21, [`REPLAY_VERSION`]), beside version 11's, the trace
 /// streamed to Weaver Web as the agent's feed (section 8.5,
@@ -100,10 +102,10 @@ use tokio::net::UnixStream;
 /// 8.19), the schema laid and the state installed, a run's time on its final
 /// line, the widened seed, the model's check at pairing, the prompt and a
 /// previous state, gate-con's enrollment and the loop. **`seed` stays among
-/// the lines at 14** (Spec 7.11: its removal is a later version's), and this
+/// the lines at 15** (Spec 7.11: its removal is a later version's), and this
 /// connector sends a `seed_state` to any service from [`SEED_VERSION`]. On a
 /// control connection 11 adds `trace_full` and no line.
-pub const VERSION: u64 = 14;
+pub const VERSION: u64 = 15;
 
 /// **The version this connector does not speak below [`VERSION`]**: 12, the
 /// install in a series (the contract's section 8.20), whose code is to come.
@@ -117,6 +119,10 @@ pub const REPLAY_VERSION: u64 = 13;
 /// **The version that carries the save points kept** (the contract's section
 /// 8.22): `keep_save_points`, by the line `keep-save-points`.
 pub const KEEP_VERSION: u64 = 14;
+
+/// **The version of a fork's own feed** (the contract's section 8.5.6): the
+/// purpose `side-trace`, whose `open` names the agent's own feed too.
+pub const SIDE_VERSION: u64 = 15;
 
 /// **The version of the trace's feed** (section 8.5): a `trace` opening at it
 /// is the feed's exchange, and one below it is refused `relay_unreachable` by
@@ -316,6 +322,9 @@ pub enum Purpose {
     Control,
     Trace,
     Log,
+    /// The feed of the agent's forks (section 8.5.6), at [`SIDE_VERSION`].
+    #[serde(rename = "side-trace")]
+    SideTrace,
 }
 
 impl Purpose {
@@ -324,6 +333,7 @@ impl Purpose {
             Purpose::Control => "control",
             Purpose::Trace => "trace",
             Purpose::Log => "log",
+            Purpose::SideTrace => "side-trace",
         }
     }
 }
@@ -733,7 +743,14 @@ pub struct OpeningBody {
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum OpeningAnswer {
-    Open { version: u64, instance: String },
+    Open {
+        version: u64,
+        instance: String,
+        /// The agent's own feed's instance, in the answer to a side opening
+        /// alone (section 8.5.6).
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        beside: Option<String>,
+    },
     Refused(Refused),
 }
 
@@ -1643,6 +1660,8 @@ pub struct Connection {
     partial: Vec<u8>,
     /// The service's start, as its `open` named it (section 8.4).
     pub instance: String,
+    /// The agent's own feed's instance, on a side connection alone.
+    pub beside: Option<String>,
     pub purpose: Purpose,
     /// The version the connection opened at, which its `open` named.
     pub version: u64,
@@ -1697,7 +1716,11 @@ pub async fn open(
         Ok(Err(e)) => return Err(OpenError::Malformed(e.to_string())),
     };
     match serde_json::from_slice::<OpeningAnswer>(&line) {
-        Ok(OpeningAnswer::Open { version, instance }) => {
+        Ok(OpeningAnswer::Open {
+            version,
+            instance,
+            beside,
+        }) => {
             if version != asked {
                 return Err(OpenError::Malformed(format!(
                     "the service opened version {version}, not the {asked} asked"
@@ -1708,10 +1731,20 @@ pub async fn open(
                     "the instance is not 16 lowercase hex digits".to_owned(),
                 ));
             }
+            // **A side opening names the feed it stands beside**, and no other
+            // does: without it the server could not tell the two apart.
+            if beside.is_some() != (purpose == Purpose::SideTrace)
+                || beside.as_deref().is_some_and(|b| !is_id(b))
+            {
+                return Err(OpenError::Malformed(
+                    "the open does not name beside as its purpose has it".to_owned(),
+                ));
+            }
             Ok(Opened::Open(Connection {
                 partial: Vec::new(),
                 reader,
                 instance,
+                beside,
                 purpose,
                 version,
             }))
