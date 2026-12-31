@@ -4656,6 +4656,10 @@ new one stands for the side run, and a new one stands again for the real run.
 | F5 | Shut: not certified, or a door that did not stand | set aside | the second set | the side run's | none |
 | F6 | Ending | set aside | the second set, then the real ones | dropped, then the real run's new one | ended, then the real run's new one |
 
+**A line that waits is judged where its turn would open**, by the run that serves then
+(`weaver-gate-world-contract` section 2). So one that names the side run and waited
+through F6 is refused, and so is one that names the real run and waited through F1.
+
 **The steps of F1**, each before anything of the real run is lost:
 
 1. The directive's streams are judged as a play-on's are (section 6.1).
@@ -4684,14 +4688,15 @@ answered as in a run that serves.
 
 | Event | F1 | F2 | F3 | F4 | F5 | F6 |
 |---|---|---|---|---|---|---|
-| A line at the gate | waits | refused | F4 | waits | refused | waits |
+| A line at the gate that names no run, or the side run | waits | refused | F4 | waits | refused | waits |
+| A line at the gate that names another run | waits | refused | refused | waits | refused | waits |
 | The feeding ends `certified` and the loop stands | - | F3 | - | - | - | - |
 | It ends otherwise, or the loop does not stand | - | F5 | - | - | - | - |
 | The turn closes | - | - | - | F3 | - | - |
 | `Stop` | F0, refused | F5, outcome `stopped` | nothing to stop | the turn is cancelled, F3 | nothing to stop | nothing to stop |
 | `EndFork` | `OutOfOrder` | the feeding is cancelled, F6 | F6 | `ActivityNotAtRest` | F6 | `OutOfOrder` |
-| `Leave`, graceful | F0, then the leave | F6, then the leave | F6, then the leave | the turn ends, F6, then the leave | F6, then the leave | F6 ends, then the leave |
-| `Leave`, forced, or a join | F0, then the leave | the cut (below) | the cut | the turn is cancelled, the cut | the cut | the cut |
+| `Leave`, graceful | F0, then the leave | the cut (below) | the cut | the turn ends, then the cut | the cut | the cut, or F6's end where the new context is already asked for |
+| `Leave`, forced, or a join | F0, then the leave | the cut | the cut | the turn is cancelled, the cut | the cut | the cut |
 | `SavePoint` | `OutOfOrder` | the same | the same | the same | the same | the same |
 | The side sink fails | F0, refused | F6 | F6 | the turn ends in a fault, F6 | F6 | goes on, the rest is `lost` |
 | The real run's sink fails | service ends, as in every run | the same | the same | the same | the same | the same |
@@ -4704,7 +4709,10 @@ answered as in a run that serves.
 **The cut** is a fork's end with no way back: the side run's turn and loop are ended,
 its `unload` is written and drained within the same 10 seconds, the member drops the
 second set, `fork.closed` is written, and no context is made. The leave then takes its
-save point from the real tables.
+save point from the real tables. **No wind-down turn runs after it**, in a graceful
+leave too: there is no context to run it in, and a new one would hold the prompt alone,
+so its summary would tell of a talk that the model cannot see. The feeding of that
+context is saved with it.
 
 **A `Reopen` that fails in F6 ends service** as the SPU's death does, and the leave
 takes its save point: the real talk is whole, and only the model's context is gone.
@@ -4721,6 +4729,8 @@ takes its save point: the real talk is whole, and only the model's context is go
 - FK5. A side run serves only after `certified`.
 - FK6. Every `fork.opened` has one `fork.closed`, but where the worker itself dies.
 - FK7. No process, context or value of the loop's crosses from one run to the other.
+- FK8. No line at the gate that names one run is ever a turn of another, or lands in its
+  tables.
 
 **The instruments** come with the code. Each invariant has a test that fails where it is
 broken, and each row of the table a case. That a context made after another gives the

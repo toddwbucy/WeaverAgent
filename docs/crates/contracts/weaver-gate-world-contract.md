@@ -176,6 +176,25 @@ connection stands.
 - **Neither admits anybody to anything**, and neither chooses the loop: section 1's
   match stays on the verified peer alone. Neither is shown to the model by this page.
 
+**A request may name the run it is meant for**, a member `run` beside the others and
+optional too, a string of 1 to 128 bytes:
+
+    {"text":"...","run":"<run>"}
+
+- **Where it is there and is not the run that serves, the line is refused.** No turn
+  opens, no loop meets the text, and the close is
+  `{"kind":"refused","reason":"the line is meant for another run"}` with its
+  `exchange`. A value out of its bounds refuses the line, naming the member.
+- **It is judged when the line's turn would open**, and not when the line crosses, since
+  a line may wait behind a turn, a fork's beginning or a fork's end.
+- A line that names no run is served as before, by whichever run stands.
+- The name is the one that a close carried (section 3), or the one that the agent's
+  trace shows. The refusal does not tell which run serves: the client looks, and shows
+  its person what changed before the words are sent again.
+
+It guards a talk from words that were meant for another: after a load that came between,
+and at each edge of a fork (`weaver-admin-operator-contract` section 8.23).
+
 **A line may be a report and not a request**, on the same approval. It says that the
 client holds a reply:
 
@@ -347,7 +366,10 @@ client needs them, as extensions to this page rather than replacements of it.
   turn. While its turns are fed, and where they did not all come out again, a request is
   answered on its connection with the refused close,
   `{"kind":"refused","reason":"the agent stands in a fork"}`, which names no turn. Else
-  it is a turn of the side run, for every caller.
+  it is a turn of the side run, for every caller whose line names no run or that one. A
+  line that names the real run is refused by section 2, whatever the fork does. So is a
+  report of a reply that the real run gave, and the client sends it again after the
+  fork.
 - **The model gone** (the agent's model process died, the agent standing until it is
   unloaded): a turn in flight closes as a failed turn, its answer an error; a request
   after it is answered on its connection with the refused close

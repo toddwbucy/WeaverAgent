@@ -1132,7 +1132,11 @@ refused in a fork as in the real run.
 **One switch decides where a line goes.** From the answer to `fork` until `end_fork`,
 every line and every ask is the second set's. **The line's own run is held against it**:
 a line that does not name the side run then, or that names it at any other time, lands
-nowhere, is said on standard error, and is answered as a lost landing at the next ask.
+nowhere and is said on standard error. It is a fault of the agent's own and never the
+person's. **A set that misses a line of its own run takes no save point after it**:
+`snapshot` is refused, and that refusal stands on the trace as any. No kind of line says
+the loss itself: `state_lost` claims that no event from the lost one on is in state,
+which is not so here.
 The rules' outcomes and the appends' are held apart for each set.
 
 **The second set is never written to the drive.** It joins no changes file, `snapshot`

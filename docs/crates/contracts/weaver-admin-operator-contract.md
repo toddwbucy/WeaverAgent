@@ -4461,15 +4461,21 @@ be written, `SIDE_DRAIN_BOUND`. Past that the rest are counted in `lost`, the si
 
 | Ask | Answer |
 | --- | --- |
-| a line at the gate, from any caller | while turns are fed, or where the feeding was not certified, refused with the reason `the agent stands in a fork`. Else a turn of the side run. **No caller reaches the real run**, and the page must say so |
+| a line at the gate, from any caller | while turns are fed, or where the feeding was not certified, refused with the reason `the agent stands in a fork`. Else a turn of the side run. **No caller reaches the real run**, and the page must say so. A line whose `run` is not the side run is refused (`weaver-gate-world-contract` section 2) |
 | `stop` | the turn of the side run, as in any run. While turns are fed, the feeding ends as `stopped` |
 | `fork`, `save-point`, `restore`, `load`, `replay` and every verb that needs the agent down | refused as in any run that serves, and `save-point` as `OutOfOrder` |
 | `set-conversation` | kept, and it is the real run's. The side run does not hear it |
 | `end_fork` | the end, at rest. During a turn `ActivityNotAtRest` |
-| `unload` | the fork is ended as by `end_fork`, a turn of it finished first, and the leave then goes its way |
+| `unload` | a turn of the side run finishes first. Then the fork is cut: its set is dropped and no context is made again. The leave takes its save point from the real state and runs no wind-down turn |
 | `force-unload` | the side run's turn is cut and its set dropped, no context is made again, and the forced leave goes its way from the real state |
 
 `weaver-coordinator-Spec` section 6.3 holds the states, and what each death does.
+
+**A page's messages name their run.** A fork can end with nobody asking for it: its
+trace can no longer be written, or somebody unloads the agent and loads it again. A page
+that still shows the fork would then send its next words into the real talk. So a page
+sends each message with `run` (`weaver-gate-world-contract` section 2), in a fork and
+out of one, and shows the refusal in place of an answer.
 
 **What the real talk is after it.** The tables are as they stood before the fork. The
 model's context is a new one that holds the prompt alone, and the loop reads its last
