@@ -1116,8 +1116,8 @@ agent's own, and nothing touches it. The second is the side run's, in memory alo
 as at a load, or empty where the agent's own file follows none. Over it land, by the
 code of section 3.1 and 3.2, one of two:
 
-- **the member's own changes file**, up to the last change of the cut's turn. The file
-  is read and never written for this. It must follow that save point, must not have
+- **the member's own changes file**, up to the last change of the cut's turn. What still
+  waits for the drive is written first, and then the file is read and nothing is added for this. It must follow that save point, must not have
   stopped, and must hold the end of that turn;
 - or **the lines that the coordinator sends**, as in section 3.2.
 
