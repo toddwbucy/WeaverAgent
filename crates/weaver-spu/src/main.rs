@@ -130,7 +130,8 @@ fn judge_decode(
         // of its own registry.
         (
             DecodePosition::BeforeOpen,
-            TokenDirective::AppendAndGenerate { .. }
+            TokenDirective::Reopen { .. }
+            | TokenDirective::AppendAndGenerate { .. }
             | TokenDirective::MeasureDelta { .. }
             | TokenDirective::ReFeed { .. }
             | TokenDirective::Cancel { .. }
@@ -139,11 +140,13 @@ fn judge_decode(
             | TokenDirective::OpenScale { .. }
             | TokenDirective::CloseScale { .. },
         ) => Some(TokenRefusal::NotOpen),
-        // A second open refuses rather than rewinding.
+        // A second open refuses rather than rewinding. A reopen asks for a new
+        // context by its own name.
         (DecodePosition::AtRest, TokenDirective::Open { .. }) => Some(TokenRefusal::OutOfOrder),
         (
             DecodePosition::AtRest,
-            TokenDirective::AppendAndGenerate { .. }
+            TokenDirective::Reopen { .. }
+            | TokenDirective::AppendAndGenerate { .. }
             | TokenDirective::MeasureDelta { .. }
             | TokenDirective::ReFeed { .. },
         ) => None,
@@ -628,6 +631,11 @@ fn serve_decode(
                 session,
                 messages,
                 column_ask,
+            }
+            | TokenDirective::Reopen {
+                session,
+                messages,
+                column_ask,
             } => {
                 // **The entry selected at admit, held rather than looked up
                 // again.** This was a second lookup by architecture with a
@@ -659,15 +667,27 @@ fn serve_decode(
                     }
                     continue;
                 }
-                let outcome = OpenedSession::open(
-                    resident,
-                    effective.session,
-                    &messages,
-                    column_ask,
-                    session,
-                );
-                match outcome {
-                    Ok((standing, evidence)) => {
+                // **Whatever can still refuse is judged before the drop**, so
+                // a refused reopen leaves the old session as it was.
+                let prepared = match OpenedSession::prepare(resident, &messages) {
+                    Ok(prepared) => prepared,
+                    Err(PlacementFailure::Render(refusal)) => {
+                        if send_refusal(decode, &refusal).is_err() {
+                            return Err(());
+                        }
+                        continue;
+                    }
+                    Err(PlacementFailure::Decode(fault)) => {
+                        eprintln!("{}", decode_fault_line(&fault));
+                        return Err(());
+                    }
+                };
+                let made = placement::replace(&mut opened, || {
+                    OpenedSession::seat(resident, effective.session, &prepared, column_ask, session)
+                });
+                match made {
+                    Ok(evidence) => {
+                        let standing = opened.as_ref().expect("the session was just seated");
                         // A declared stop the artifact cannot promote is named
                         // on the operator's channel rather than dropped: it is
                         // a condition this residency will never recognise, and
@@ -681,18 +701,12 @@ fn serve_decode(
                                 })
                             );
                         }
-                        opened = Some(standing);
                         position = DecodePosition::AtRest;
                         if send_answer(decode, &TokenAnswer::Opened(evidence)).is_err() {
                             return Err(());
                         }
                     }
-                    Err(PlacementFailure::Render(refusal)) => {
-                        if send_refusal(decode, &refusal).is_err() {
-                            return Err(());
-                        }
-                    }
-                    Err(PlacementFailure::Decode(fault)) => {
+                    Err(fault) => {
                         eprintln!("{}", decode_fault_line(&fault));
                         return Err(());
                     }

@@ -3899,6 +3899,7 @@ two come apart, and the deferral belongs to the encoding alone.
 ```rust
 pub enum TokenDirective {
     Open { session: SessionId, messages: Vec<Message>, column_ask: bool },
+    Reopen { session: SessionId, messages: Vec<Message>, column_ask: bool },
     AppendAndGenerate {
         turn: TurnKey,
         delta: Vec<Message>,

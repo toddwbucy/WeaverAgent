@@ -588,6 +588,49 @@ fn a_second_open_refuses_rather_than_rewinding_on_the_seam() {
     );
 }
 
+/// **A reopen is in order at rest alone** (`weaver-spu-Spec` section 4.2):
+/// before the first open there is no session to replace. Perturbation: admit
+/// it before the open, and the first arm fails.
+#[test]
+fn a_reopen_is_in_order_at_rest_and_not_before_the_open() {
+    let reopen = TokenDirective::Reopen {
+        session: weaver_types::SessionId("s-2".into()),
+        messages: vec![],
+        column_ask: false,
+    };
+    assert_eq!(
+        judge_decode(DecodePosition::BeforeOpen, true, &reopen),
+        Some(TokenRefusal::NotOpen)
+    );
+    assert_eq!(judge_decode(DecodePosition::AtRest, true, &reopen), None);
+}
+
+/// **The old session is gone before the new one is made**, since one card may
+/// not hold both contexts (`weaver-spu-Spec` section 4.2), and a maker that
+/// fails leaves none. Perturbation: make first and assign after, and the maker
+/// finds the old one standing.
+#[test]
+fn a_session_is_dropped_before_its_successor_is_made() {
+    use std::rc::Rc;
+    let old = Rc::new(());
+    let gone = Rc::downgrade(&old);
+    let mut standing = Some(old);
+    let made = placement::replace(&mut standing, || {
+        assert_eq!(gone.strong_count(), 0, "the old one still stands");
+        Ok::<_, ()>((Rc::new(()), 7))
+    });
+    assert_eq!(made, Ok(7));
+    assert!(standing.is_some());
+
+    let gone = Rc::downgrade(standing.as_ref().unwrap());
+    let failed = placement::replace(&mut standing, || {
+        assert_eq!(gone.strong_count(), 0, "the old one still stands");
+        Err::<(Rc<()>, ()), _>("no room")
+    });
+    assert_eq!(failed, Err("no room"));
+    assert!(standing.is_none());
+}
+
 /// **A block the family cannot render refuses as the delta malformed for
 /// the family,** the contract's own case. The tool workflow lifted the
 /// blanket block, so the subject here is a shape no party authors: a

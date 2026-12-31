@@ -2408,6 +2408,17 @@ pub enum TokenDirective {
         /// directive without it refuses.
         column_ask: bool,
     },
+    /// **Open the session again on the weights that stand**, per
+    /// `weaver-coordinator-spu-decode-contract` section 2: what [`Open`]
+    /// carries, answered as it is. The old context is gone before the new one
+    /// is made.
+    ///
+    /// [`Open`]: TokenDirective::Open
+    Reopen {
+        session: SessionId,
+        messages: Vec<weaver_traits::Message>,
+        column_ask: bool,
+    },
     AppendAndGenerate {
         turn: TurnKey,
         delta: Vec<weaver_traits::Message>,

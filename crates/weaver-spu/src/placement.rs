@@ -69,26 +69,30 @@ pub(super) struct DeltaMeasured {
 }
 
 impl<'r> OpenedSession<'r> {
+    /// The identity as the prefix's tokens, which touches no context. **Every
+    /// refusal of an open is met here**, so a reopen learns it while the old
+    /// session still stands.
+    pub(super) fn prepare(
+        resident: &'r Resident,
+        messages: &[Message],
+    ) -> Result<PreparedIdentity, PlacementFailure> {
+        let renderer = (resident.declaration.renderer)();
+        prepare_identity(renderer, messages, |text| resident.tokenize(text))
+    }
+
     /// Return evidence only after the exact prepared prefix has been seated.
     /// No temporary render, token vector or evidence is retained in the owner.
-    pub(super) fn open(
+    pub(super) fn seat(
         resident: &'r Resident,
         parameters: EffectiveSessionParameters,
-        messages: &[Message],
+        prepared: &PreparedIdentity,
         column_ask: bool,
         session_id: SessionId,
-    ) -> Result<(Self, Opened), PlacementFailure> {
+    ) -> Result<(Self, Opened), DecodeFault> {
         let renderer = (resident.declaration.renderer)();
-        let prepared = prepare_identity(renderer, messages, |text| resident.tokenize(text))?;
-        let mut session = resident
-            .open_session(parameters.context_capacity)
-            .map_err(PlacementFailure::Decode)?;
-        session
-            .open(&prepared.tokens)
-            .map_err(PlacementFailure::Decode)?;
-        let stop = resident
-            .stop_set(renderer)
-            .map_err(PlacementFailure::Decode)?;
+        let mut session = resident.open_session(parameters.context_capacity)?;
+        session.open(&prepared.tokens)?;
+        let stop = resident.stop_set(renderer)?;
         if column_ask {
             session.ask_columns();
         }
@@ -100,7 +104,7 @@ impl<'r> OpenedSession<'r> {
             parameters,
             stop,
         );
-        let facts = standing.open_facts().map_err(PlacementFailure::Decode)?;
+        let facts = standing.open_facts()?;
         let session_blocks = standing.lanes.load().blocks();
         let evidence = open_evidence(
             session_id,
@@ -110,9 +114,8 @@ impl<'r> OpenedSession<'r> {
             &resident.weights_hash.0,
             resident.adapter(),
             session_blocks,
-            &prepared,
-        )
-        .map_err(PlacementFailure::Decode)?;
+            prepared,
+        )?;
         Ok((standing, evidence))
     }
 
@@ -200,6 +203,19 @@ impl<'r> OpenedSession<'r> {
             terminal_tokens: 1,
         })
     }
+}
+
+/// **What stands is dropped before its successor is made**, since one card may
+/// not hold two contexts (`weaver-spu-Spec` section 4.2). A maker that fails
+/// leaves nothing standing.
+pub(super) fn replace<T, V, E>(
+    standing: &mut Option<T>,
+    make: impl FnOnce() -> Result<(T, V), E>,
+) -> Result<V, E> {
+    drop(standing.take());
+    let (made, evidence) = make()?;
+    *standing = Some(made);
+    Ok(evidence)
 }
 
 /// The seated identity is the operator's own words, so it is tokenized as one

@@ -984,6 +984,171 @@ mod seam_success {
         let _ = std::fs::remove_file(&log_path);
     }
 
+    /// **A reopened session holds nothing of the one before it**
+    /// (`weaver-spu-Spec` section 4.2): on one load, a turn, a long talk over
+    /// it, a `Reopen`, and the same turn again draws the same tokens from the
+    /// same resident count, and the card holds no second context. The same turn
+    /// with no reopen before it stands on the talk, which its count shows. A
+    /// reopen that refuses leaves the old session serving. Perturbation: answer
+    /// `Reopen` and keep the old session, and the count is the talk's.
+    #[test]
+    fn a_reopened_session_holds_nothing_of_the_one_before() {
+        use weaver_traits::{ContentBlock, Message, Role};
+        use weaver_types::{SessionId, TokenAnswer, TokenDirective, TokenRefusal, TurnKey};
+
+        let Some(model) = model_present() else {
+            eprintln!("SKIP a_reopened_session: no model at {MODEL}");
+            return;
+        };
+        if let Err(why) = crate::common::lease(&[0]) {
+            eprintln!("SKIP a_reopened_session: {why}");
+            return;
+        }
+        let _device = device_lock();
+        let context = device_context().expect("the leased card opens");
+
+        let (lifecycle, child_lifecycle) = seqpacket_pair();
+        let (decode_parent, child_decode) = seqpacket_pair();
+        let log_path = std::env::temp_dir().join(format!(
+            "weaver-spu-reopen-child-{}.log",
+            std::process::id()
+        ));
+        let log = common::exclusive_file(&log_path);
+        let mut command = spu_command();
+        command
+            .stdin(Stdio::null())
+            .stdout(Stdio::null())
+            .stderr(Stdio::from(log));
+        place_inherited(
+            &mut command,
+            &[child_lifecycle.as_raw_fd(), child_decode.as_raw_fd()],
+        );
+        let mut child = command.spawn().expect("the binary starts");
+        bound_receives(&lifecycle, 120);
+        bound_receives(&decode_parent, 120);
+        let decode = weaver_spu::channel::decode_from_owned(decode_parent);
+        let admitted = ask(
+            &lifecycle,
+            1,
+            LifecycleDirective::Admit {
+                instruction: SpuInstruction {
+                    classify: None,
+                    decoder: DecoderInstruction {
+                        model_binding: ModelBinding {
+                            artifact: ArtifactRef(model.to_string_lossy().into_owned()),
+                            devices: vec![DeviceOrdinal(0)],
+                            sha256: None,
+                            file_type: None,
+                            adapter: None,
+                        },
+                        residual_readout_election: false,
+                        field_election: None,
+                        surprisal_election: false,
+                        refeed_permission: false,
+                        column_permission: false,
+                        tunable_values: [
+                            ("max-tokens-per-turn".to_string(), 256.0),
+                            ("context-capacity".to_string(), 4096.0),
+                        ]
+                        .into_iter()
+                        .collect(),
+                    },
+                },
+            },
+        );
+        assert_eq!(admitted.payload, Payload::Answer(LifecycleAnswer::Admitted));
+
+        let messages = || {
+            vec![Message {
+                role: Role::User,
+                content: vec![ContentBlock::Text {
+                    text: "You count plainly.".into(),
+                }],
+            }]
+        };
+        let send = |directive: &TokenDirective| {
+            let body = serde_json::to_vec(directive).expect("a directive renders");
+            decode.send_octets(&body).expect("the frame sends");
+        };
+        let turn = |key: &str, text: &str, max_tokens: u64| {
+            send(&TokenDirective::AppendAndGenerate {
+                tool_schemas: vec![],
+                turn: TurnKey(key.into()),
+                delta: vec![Message {
+                    role: Role::User,
+                    content: vec![ContentBlock::Text { text: text.into() }],
+                }],
+                sampling: carried(11),
+                max_tokens,
+                scale: None,
+            });
+            loop {
+                let frame = decode.recv_octets().expect("an answer arrives");
+                match serde_json::from_slice(&frame).expect("the answer parses") {
+                    TokenAnswer::Token { .. } => {}
+                    TokenAnswer::Generated(generation) => {
+                        let measured: serde_json::Value =
+                            serde_json::from_str(generation.measurement.get()).expect("JSON");
+                        let drawn = measured["output_tokens"].clone();
+                        assert!(drawn.as_array().is_some_and(|tokens| !tokens.is_empty()));
+                        break (drawn, generation.resident);
+                    }
+                    other => panic!("tokens then the close, got {other:?}"),
+                }
+            }
+        };
+        let opened = || {
+            let frame = decode.recv_octets().expect("an answer arrives");
+            assert_opened(serde_json::from_slice(&frame).expect("the answer parses"));
+        };
+        let asked = "Count upward from one, comma separated.";
+
+        send(&TokenDirective::Open {
+            session: SessionId("s-real".into()),
+            column_ask: false,
+            messages: messages(),
+        });
+        opened();
+        let first = turn("t-1", asked, 48);
+        let free = free_bytes(&context);
+        for n in 2..6 {
+            turn(&format!("t-{n}"), "Tell me about a harbour at night.", 200);
+        }
+
+        // Refused with no card touched: the column has no permission here.
+        send(&TokenDirective::Reopen {
+            session: SessionId("s-refused".into()),
+            column_ask: true,
+            messages: messages(),
+        });
+        let frame = decode.recv_octets().expect("the refusal arrives");
+        serde_json::from_slice::<TokenRefusal>(&frame).expect("a refusal");
+        let over_the_talk = turn("t-6", asked, 48);
+        assert!(
+            over_the_talk.1 > first.1,
+            "the refused reopen left the talk standing"
+        );
+
+        send(&TokenDirective::Reopen {
+            session: SessionId("s-side".into()),
+            column_ask: false,
+            messages: messages(),
+        });
+        opened();
+        let again = turn("t-1", asked, 48);
+        assert_eq!(again, first, "the same tokens from the same count");
+        let after = free_bytes(&context);
+        assert!(
+            after + (64 << 20) >= free,
+            "one context stands on the card: {free} free before, {after} after"
+        );
+
+        drop(decode);
+        drop(lifecycle);
+        let _ = child.wait();
+        let _ = std::fs::remove_file(&log_path);
+    }
+
     #[test]
     fn an_opened_session_generates_across_the_decode_seam() {
         use weaver_traits::{ContentBlock, Message, Role};
