@@ -25218,7 +25218,7 @@ class InstallScriptOptionTests(unittest.TestCase):
         stand_in = tools / "realpath"
         stand_in.write_text(f'#!/bin/bash\nprintf "%s\\n" "$*" >> {looked}\nexec {shutil.which("realpath")} "$@"\n')
         stand_in.chmod(0o755)
-        with mock.patch.dict(self.env, PATH=f"{tools}:{self.env['PATH']}"):
+        with unittest.mock.patch.dict(self.env, PATH=f"{tools}:{self.env['PATH']}"):
             result = self.bootstrap("--carry", "/c/a", "--carry", "/c/b")
             self.assertIn("--carry is given twice", result.stderr)
             self.assertNotIn("/c/", looked.read_text() if looked.exists() else "")
