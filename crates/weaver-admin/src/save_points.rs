@@ -781,6 +781,16 @@ pub fn read_manifest(
     directory: BorrowedFd<'_>,
     owner: Owner,
 ) -> Result<Vec<ManifestLine>, LifecycleRefusal> {
+    let lines = read_manifest_as_it_stands(directory, owner)?;
+    Ok(lines.into_iter().map(|(line, _)| line).collect())
+}
+
+/// **Each line with its own text**, for the removal: a later build may have
+/// written members this one does not know, and a line that stays keeps them.
+fn read_manifest_as_it_stands(
+    directory: BorrowedFd<'_>,
+    owner: Owner,
+) -> Result<Vec<(ManifestLine, String)>, LifecycleRefusal> {
     let Some(mut file) = open_manifest(directory, owner)? else {
         return Ok(Vec::new());
     };
@@ -817,7 +827,7 @@ pub fn read_manifest(
             );
             return Err(LifecycleRefusal::BoundaryUnverified);
         };
-        lines.push(parsed);
+        lines.push((parsed, line.to_string()));
     }
     Ok(lines)
 }

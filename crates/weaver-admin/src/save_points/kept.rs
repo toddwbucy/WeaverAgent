@@ -5,7 +5,7 @@
 
 use super::{
     MANIFEST, ManifestLine, Owner, SUFFIX, entry_stands, open_published, read_manifest,
-    render_line, sync_directory,
+    read_manifest_as_it_stands, sync_directory,
 };
 use crate::ServiceConfig;
 use std::collections::BTreeMap;
@@ -250,10 +250,11 @@ pub(crate) fn remove_past_the_newest(
     kept: &Kept,
     said: &mut dyn FnMut(&str),
 ) {
-    let lines = match read_manifest(directory, owner) {
-        Ok(lines) => lines,
+    let standing = match read_manifest_as_it_stands(directory, owner) {
+        Ok(standing) => standing,
         Err(_) => return said("no save point is removed: the manifest does not read"),
     };
+    let lines: Vec<ManifestLine> = standing.iter().map(|(line, _)| line.clone()).collect();
     let plan = plan(&lines, kept, &|name| entry_stands(directory, name));
     for name in &plan.remove {
         match nix::unistd::unlinkat(
@@ -277,8 +278,15 @@ pub(crate) fn remove_past_the_newest(
     if plan.lines.len() == lines.len() {
         return;
     }
+    // The lines that stay are some of those that stood, in their order.
+    let mut stay = plan.lines.iter().peekable();
+    let texts: Vec<String> = standing
+        .into_iter()
+        .filter(|(line, _)| stay.next_if_eq(&line).is_some())
+        .map(|(_, text)| text)
+        .collect();
     if let Err(why) =
-        sync_directory(directory).and_then(|()| replace_manifest(directory, owner, &plan.lines))
+        sync_directory(directory).and_then(|()| replace_manifest(directory, owner, &texts))
     {
         said(&format!(
             "the manifest still lists the save points removed ({why}); the next unload drops their lines"
@@ -286,12 +294,12 @@ pub(crate) fn remove_past_the_newest(
     }
 }
 
-/// The manifest replaced whole, root's and mode `0644` as an append leaves
-/// it.
+/// The manifest replaced whole by lines as they stood, root's and mode `0644`
+/// as an append leaves it.
 fn replace_manifest(
     directory: BorrowedFd<'_>,
     owner: Owner,
-    lines: &[ManifestLine],
+    lines: &[String],
 ) -> std::io::Result<()> {
     let unlink = || {
         nix::unistd::unlinkat(
@@ -322,7 +330,8 @@ fn replace_manifest(
             nix::sys::stat::Mode::from_bits_truncate(0o644),
         )?;
         for line in lines {
-            file.write_all(render_line(line).as_bytes())?;
+            file.write_all(line.as_bytes())?;
+            file.write_all(b"\n")?;
         }
         file.sync_all()?;
         nix::fcntl::renameat(directory, MANIFEST_PARTIAL, directory, MANIFEST)?;
