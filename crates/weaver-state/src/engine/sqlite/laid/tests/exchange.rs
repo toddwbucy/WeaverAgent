@@ -318,6 +318,23 @@ fn a_request_and_a_call_each_find_their_own_end() {
             ),
         ]
     );
+    // The end of a reply names its turn itself: its line stands in no turn.
+    let ends: Vec<(String, String)> = agent
+        .store
+        .connection
+        .prepare("SELECT turn, how FROM exchange WHERE kind = 'reply.ended' ORDER BY id")
+        .expect("prepares")
+        .query_map([], |row| Ok((row.get(0)?, row.get(1)?)))
+        .expect("asks")
+        .collect::<Result<_, _>>()
+        .expect("each names its turn");
+    assert_eq!(
+        ends,
+        [
+            ("t-1".into(), "delivered".into()),
+            ("t-2".into(), "failed".into())
+        ]
+    );
     assert_eq!(agent.exchanges(1).len(), 1, "no more than asked");
     let unnamed = json!({"most": 64, "caller": ""}).to_string();
     assert_eq!(ask(&agent.store, "exchanges", &unnamed)["rows"], json!([]));
