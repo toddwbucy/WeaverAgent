@@ -1555,7 +1555,7 @@ fn a_templates_frame_passes_the_installs_checks() {
             let entry = entries.iter().find(|entry| entry.key == key).expect(key);
             serde_json::from_str(&entry.spelling).expect("rows")
         };
-        assert_eq!((entries.len(), rows("queries").len()), (10, 11));
+        assert_eq!((entries.len(), rows("queries").len()), (10, 12));
         assert_eq!(rows("routes")[0]["loop"], "chat");
         for row in rows("queries").iter().chain(&rows("routes")) {
             assert_eq!(row["approved_by"], "pe-7");

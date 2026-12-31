@@ -11,8 +11,9 @@
 # adds, and a curly apostrophe counts as the straight one.
 # A turn whose message is the command is left out whole, its reply too: the reply was
 # made from the record, so it must never stand before what a person said.
-# A turn that holds no `loop.ask` is left out: the harness ran it with no loop, which is
-# how it asks for the summary at an unload, so no person said its message.
+# A turn that holds no `loop.ask` is left out: the coordinator loop ran it with no loop of
+# the operator's, which is how it asks for the summary at an unload, so no person said its
+# message.
 # A thought the model closed with `</think>` is left out, as the loop leaves it out of what
 # the person gets: only what follows the last one counts and shows.
 # Where the person's message itself holds a word, turns with the very same message are one
@@ -95,7 +96,7 @@ parameters = [
 ]
 most_rows = 20
 sql = """
-WITH exchange AS (
+WITH talked AS (
   SELECT e.run, e.turn, min(e.id) AS first
   FROM event e
   WHERE e.kind = 'message.user'
@@ -104,10 +105,10 @@ WITH exchange AS (
   GROUP BY e.run, e.turn),
 talk AS (
   SELECT run, count(*) AS exchanges, row_number() OVER (ORDER BY min(first)) AS number
-  FROM exchange GROUP BY run)
+  FROM talked GROUP BY run)
 SELECT number, run, exchanges, (SELECT count(run) FROM talk) AS total,
   (SELECT substr(p.text, 1, 80)
-   FROM (SELECT run, turn FROM exchange x WHERE x.run = talk.run ORDER BY x.first LIMIT 5) AS early
+   FROM (SELECT run, turn FROM talked x WHERE x.run = talk.run ORDER BY x.first LIMIT 5) AS early
    JOIN event e ON e.run = early.run AND e.turn = early.turn AND +e.kind = 'message.user'
    JOIN part p ON p.event_id = e.id AND p.block = 'text'
    WHERE p.text NOT LIKE '[From the record]%'
@@ -131,7 +132,7 @@ parameters = [
 ]
 most_rows = 20
 sql = """
-WITH exchange AS (
+WITH talked AS (
   SELECT e.run, e.turn, min(e.id) AS first
   FROM event e
   WHERE e.kind = 'message.user'
@@ -140,10 +141,10 @@ WITH exchange AS (
   GROUP BY e.run, e.turn),
 talk AS (
   SELECT run, row_number() OVER (ORDER BY min(first)) AS number
-  FROM exchange GROUP BY run),
+  FROM talked GROUP BY run),
 one AS (
   SELECT run, turn, row_number() OVER (ORDER BY first) AS place, count(*) OVER () AS total
-  FROM exchange WHERE run = (SELECT run FROM talk WHERE number = :number)),
+  FROM talked WHERE run = (SELECT run FROM talk WHERE number = :number)),
 shown AS (
   SELECT run, turn, place, total FROM one
   WHERE place >= :place AND :caller <> '' ORDER BY place LIMIT :most),
@@ -178,7 +179,7 @@ parameters = [
 ]
 most_rows = 20
 sql = """
-WITH exchange AS (
+WITH talked AS (
   SELECT e.run, e.turn, min(e.id) AS first
   FROM event e
   WHERE e.kind = 'message.user'
@@ -187,7 +188,7 @@ WITH exchange AS (
   GROUP BY e.run, e.turn),
 talk AS (
   SELECT run, row_number() OVER (ORDER BY min(first)) AS number
-  FROM exchange GROUP BY run)
+  FROM talked GROUP BY run)
 SELECT run, number FROM talk
 WHERE run IN (SELECT value FROM json_each(:runs)) AND :caller <> ''"""
 translate_returns = false
@@ -321,4 +322,31 @@ most_rows = 1
 sql = """
 SELECT place, name, value, amount, at, origin FROM working
 WHERE place = :place AND name = :name AND :caller <> ''"""
+translate_returns = false
+
+# What crossed the gate, one row for each exchange ID, the newest first, from the table
+# `exchange` that the schema's rules fill. `closed` is how a reply or a call ended: clean
+# or stopped, or the call's outcome. `ended` is what became of a reply: `delivered` where
+# the world said that it holds it, `failed` where the send failed. A value that is not
+# there is not known: the exchange was still open at the end of what the table holds, or
+# nobody reported. `refused` is 1 for a line that opened no turn. `origin` is a plain
+# column, as the store asks of a table that rules fill.
+[[query]]
+name = "exchanges"
+purpose = "What crossed the gate, the newest first: each request with its reply, and each call with its return."
+words = ["exchanges", "delivered", "calls"]
+statement = "SELECT"
+parameters = [
+  { name = "most", type = "integer" },
+  { name = "caller", type = "text" },
+]
+most_rows = 64
+sql = """
+SELECT event_run AS run, opener, ordinal, max(turn) AS turn, max(tool) AS tool,
+       max(conversation) AS conversation,
+       max(CASE WHEN kind IN ('turn.closed', 'tool.call.completed') THEN how END) AS closed,
+       max(CASE WHEN kind = 'reply.ended' THEN how END) AS ended,
+       max(kind = 'refusal') AS refused, origin
+FROM exchange WHERE :caller <> ''
+GROUP BY event_run, opener, ordinal ORDER BY max(id) DESC LIMIT :most"""
 translate_returns = false

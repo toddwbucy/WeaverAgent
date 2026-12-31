@@ -117,7 +117,7 @@ about = "When it was added, UTC."
 name = "origin"
 type = "text"
 required = true
-about = "The origin the harness computes for the note's text."
+about = "The origin the coordinator loop computes for the note's text."
 
 [[append]]
 name = "add_note"
@@ -180,7 +180,7 @@ about = "When it was added, UTC."
 name = "origin"
 type = "text"
 required = true
-about = "The origin the harness computes for the pair."
+about = "The origin the coordinator loop computes for the pair."
 
 [[append]]
 name = "add_ste_pair"
@@ -240,7 +240,7 @@ about = "When it was last written, UTC."
 name = "origin"
 type = "text"
 required = true
-about = "The origin the harness computes for the row."
+about = "The origin the coordinator loop computes for the row."
 
 [[write]]
 name = "add_working"
@@ -262,6 +262,165 @@ about = "One thing taken out."
 does = "remove"
 table = "working"
 takes = ["place", "name"]
+
+# What crossed the gate. The coordinator loop puts one ID on every line that tells of the
+# same exchange: a request, its refusal or its reply, and a call and its return. The rules
+# below write one row for each such line, and the question `exchanges` (queries.toml) puts
+# the rows with one ID together. No row is ever changed. A row with no pair says "not
+# known", and nothing sends it again. A line that carries no ID crossed nothing, meets no
+# rule's condition and leaves no row.
+[[table]]
+name = "exchange"
+about = "What crossed the gate: one row for each trace line that carries an exchange ID."
+access = "adds"
+key = "id"
+
+[[table.column]]
+name = "id"
+type = "integer"
+required = true
+
+[[table.column]]
+name = "opener"
+type = "text"
+required = true
+about = "Who opened the exchange: gate for a request, coordinator for a call."
+
+[[table.column]]
+name = "ordinal"
+type = "integer"
+required = true
+about = "Its number. With the opener it is one of a kind within the run."
+
+[[table.column]]
+name = "kind"
+type = "text"
+required = true
+about = "The trace line's kind."
+
+[[table.column]]
+name = "turn"
+type = "text"
+required = false
+about = "The turn. A refused request opened none."
+
+[[table.column]]
+name = "conversation"
+type = "text"
+required = false
+about = "The conversation the message named."
+
+[[table.column]]
+name = "tool"
+type = "text"
+required = false
+about = "The tool that was called."
+
+[[table.column]]
+name = "how"
+type = "text"
+required = false
+about = "How it ended: a reply's clean or stopped, a call's outcome, or delivered or failed."
+
+[[table.column]]
+name = "event_run"
+type = "text"
+required = true
+about = "The run of the trace line."
+
+[[table.column]]
+name = "event_sequence"
+type = "text"
+required = true
+about = "The trace line's number in its run."
+
+[[table.column]]
+name = "origin"
+type = "text"
+required = true
+about = "The mark of a rule's row, always filter."
+
+[[rule]]
+name = "exchange_request"
+about = "A message came in and opened a turn."
+kind = "turn.started"
+table = "exchange"
+match = [{ path = "exchange.opener", equals = "gate" }]
+copy = [
+  { column = "opener", path = "exchange.opener" },
+  { column = "ordinal", path = "exchange.ordinal" },
+  { column = "kind", path = "envelope.kind" },
+  { column = "turn", path = "envelope.turn" },
+  { column = "conversation", path = "conversation" },
+]
+
+[[rule]]
+name = "exchange_refused"
+about = "A line came in and was refused. It opened no turn."
+kind = "refusal"
+table = "exchange"
+match = [{ path = "exchange.opener", equals = "gate" }]
+copy = [
+  { column = "opener", path = "exchange.opener" },
+  { column = "ordinal", path = "exchange.ordinal" },
+  { column = "kind", path = "envelope.kind" },
+]
+
+[[rule]]
+name = "exchange_call"
+about = "A call went out. A call that is never sent carries no exchange ID."
+kind = "tool.call.started"
+table = "exchange"
+match = [{ path = "exchange.opener", equals = "coordinator" }]
+copy = [
+  { column = "opener", path = "exchange.opener" },
+  { column = "ordinal", path = "exchange.ordinal" },
+  { column = "kind", path = "envelope.kind" },
+  { column = "turn", path = "envelope.turn" },
+  { column = "tool", path = "name" },
+]
+
+[[rule]]
+name = "exchange_return"
+about = "A call came back, or was lost."
+kind = "tool.call.completed"
+table = "exchange"
+match = [{ path = "exchange.opener", equals = "coordinator" }]
+copy = [
+  { column = "opener", path = "exchange.opener" },
+  { column = "ordinal", path = "exchange.ordinal" },
+  { column = "kind", path = "envelope.kind" },
+  { column = "turn", path = "envelope.turn" },
+  { column = "how", path = "outcome" },
+]
+
+[[rule]]
+name = "exchange_reply"
+about = "A turn closed, and its reply goes to the gate."
+kind = "turn.closed"
+table = "exchange"
+match = [{ path = "exchange.opener", equals = "gate" }]
+copy = [
+  { column = "opener", path = "exchange.opener" },
+  { column = "ordinal", path = "exchange.ordinal" },
+  { column = "kind", path = "envelope.kind" },
+  { column = "turn", path = "envelope.turn" },
+  { column = "how", path = "close" },
+]
+
+[[rule]]
+name = "exchange_ended"
+about = "What became of a reply: delivered, or failed at the send."
+kind = "reply.ended"
+table = "exchange"
+match = [{ path = "exchange.opener", equals = "gate" }]
+copy = [
+  { column = "opener", path = "exchange.opener" },
+  { column = "ordinal", path = "exchange.ordinal" },
+  { column = "kind", path = "envelope.kind" },
+  { column = "turn", path = "turn" },
+  { column = "how", path = "end" },
+]
 
 # The eight vocabulary tables, whole or not at all. No row stands in them yet, and a turn
 # that finds none goes on as it would without them.
