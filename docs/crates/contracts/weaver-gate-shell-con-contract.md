@@ -40,8 +40,11 @@ hand to admin's start step (section 14). The shell the gate forks for each call
 | `weaver-gate` | the agent's uid, `weaver-<agent>` | dials shell-con for each request the coordinator loop hands it, judges shell-con's uid, carries the answer back on the execution exchange (`weaver-coordinator-gate-contract` section 2), and ends a lost runner whole (section 7) |
 | `weaver-shell-con` | its own uid, `weaver-<agent>-shellcon` (the operator's ruling of 2026-12-19) | binds the socket, admits the gate's uid alone, runs each request inside its layers, and answers it |
 
-**What crosses:** one request, `call`, for one of the tools `run_python`, `write_file`
-and `bash` (section 2.4), its answer, and the gate's cancel. Nothing else. A new tool
+**What crosses:** three requests and their answers, and the gate's cancel. Nothing else.
+`call` is one call of a tool, `run_python`, `write_file` or `bash` (section 2.4), and a
+line of the files it changed may come before its answer (section 3). `lay` and `save`
+are the two of the agent's files at the raise and at a save point (section 2.3). A new
+tool
 arrives only by an amendment of this contract. A request to read a file is not here, and
 comes as its own amendment.
 
@@ -109,7 +112,8 @@ agent's uid, a stale connection or a fault.
 
 ## 2. The request
 
-**There is one request, `call`, and it carries the model's call as it came:**
+**A tool's request is `call`, and it carries the model's call as it came** (`lay` and
+`save` are section 2.3's):
 
 ```json
 {"call":{"id":"0123456789abcdef","tool":"run_python","arguments":"{\"code\":\"print(2)\\n\"}","timeout_ms":30000}}

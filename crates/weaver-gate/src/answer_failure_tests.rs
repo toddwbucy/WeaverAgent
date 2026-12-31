@@ -23,13 +23,19 @@ fn bounded_nondelivery_reports_failure_and_orderly_close_reports_clean_exit() {
                 answer: UndeliveredAnswer::OutOfOrder,
             },
             "closed" => Unanswered::Channel(ChannelFault::Closed),
+            "lost" => Unanswered::ShellConLost(Box::new(Unanswered::Channel(ChannelFault::Closed))),
             _ => panic!("unknown test mode"),
         };
         // This is the same reporter whose status serve_channel_event returns.
         let status = unanswered_exit(failure);
         std::process::exit(if status == ExitCode::SUCCESS { 0 } else { 1 });
     }
-    for (mode, ordinal) in [("tool_answer", 7), ("out_of_order", 9), ("closed", 0)] {
+    for (mode, ordinal) in [
+        ("tool_answer", 7),
+        ("out_of_order", 9),
+        ("closed", 0),
+        ("lost", 0),
+    ] {
         let output = std::process::Command::new(std::env::current_exe().unwrap())
             .args([
                 "--exact",
@@ -43,6 +49,12 @@ fn bounded_nondelivery_reports_failure_and_orderly_close_reports_clean_exit() {
             assert!(
                 output.stderr.is_empty(),
                 "ordinary peer teardown is not a failure"
+            );
+        } else if mode == "lost" {
+            assert_eq!(output.status.code(), Some(1), "{output:?}");
+            assert_eq!(
+                String::from_utf8_lossy(&output.stderr).trim_end(),
+                weaver_gate::tools::shell_con::LOST_LINE
             );
         } else {
             assert_eq!(output.status.code(), Some(1), "{output:?}");

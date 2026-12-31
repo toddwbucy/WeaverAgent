@@ -127,6 +127,11 @@ pub struct Picture {
     /// The files the last comparison did not reach, which the next one reads
     /// first: in one order alone, the same files would be left out each time.
     owed: BTreeSet<Vec<u8>>,
+    /// Those of the owed whose reading was begun and cut off by the clock, and
+    /// how often. They come after the others that are owed, and of them those
+    /// cut off least, so a file too large for one comparison's time keeps no
+    /// other one back.
+    begun: BTreeMap<Vec<u8>, u32>,
 }
 
 impl Picture {
@@ -158,6 +163,7 @@ impl Picture {
         Picture {
             items,
             owed: BTreeSet::new(),
+            begun: BTreeMap::new(),
         }
     }
 
@@ -170,16 +176,27 @@ impl Picture {
         between: &mut dyn FnMut(),
     ) -> Changes {
         let mut look = Look::new(folder, &self.items, clocks, between);
-        if !self.owed.is_empty() {
-            look.only = Some(&self.owed);
-            // A walk that fails here fails again below, where it is answered.
-            let _ = walk::walk(folder, &mut look);
-            look.only = None;
+        let least = self.begun.values().min();
+        let (mut first, mut second) = (BTreeSet::new(), BTreeSet::new());
+        for path in &self.owed {
+            match self.begun.get(path) {
+                None => first.insert(path.clone()),
+                Some(times) => Some(times) == least && second.insert(path.clone()),
+            };
+        }
+        for owed in [&first, &second] {
+            if !owed.is_empty() {
+                look.only = Some(owed);
+                // A walk that fails here fails again below, where it is answered.
+                let _ = walk::walk(folder, &mut look);
+                look.only = None;
+            }
         }
         let cut = walk::walk(folder, &mut look).err();
         let Look {
             mut new,
             mut unread,
+            cut_off,
             ..
         } = look;
         if cut.is_some() {
@@ -206,6 +223,12 @@ impl Picture {
             cut: cut.map(|failure| failure.detail),
         };
         self.items = new;
+        self.begun.retain(|path, _| unread.contains(path));
+        for path in cut_off {
+            if unread.contains(&path) {
+                *self.begun.entry(path).or_default() += 1;
+            }
+        }
         self.owed = unread;
         changes
     }
@@ -296,6 +319,8 @@ struct Look<'a> {
     old: &'a BTreeMap<Vec<u8>, Item>,
     /// Where it stands, only these files are read and nothing else is noted.
     only: Option<&'a BTreeSet<Vec<u8>>>,
+    /// The files whose reading the clock cut off in this comparison.
+    cut_off: Vec<Vec<u8>>,
     new: BTreeMap<Vec<u8>, Item>,
     unread: BTreeSet<Vec<u8>>,
     buffer: Vec<u8>,
@@ -315,6 +340,7 @@ impl<'a> Look<'a> {
             folder,
             old,
             only: None,
+            cut_off: Vec::new(),
             new: BTreeMap::new(),
             unread: BTreeSet::new(),
             buffer: vec![0; PIECE],
@@ -367,6 +393,9 @@ impl<'a> Look<'a> {
                     Ok(())
                 });
                 self.buffer = buffer;
+                if read.is_err() && Instant::now() >= self.clocks.read {
+                    self.cut_off.push(path.to_vec());
+                }
                 let (sha, bytes) = read.ok()?;
                 Some(Item {
                     kind: Kind::File,

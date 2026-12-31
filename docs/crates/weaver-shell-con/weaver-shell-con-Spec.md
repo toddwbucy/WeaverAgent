@@ -38,10 +38,10 @@ tests alone, so `tests/` holds only what drives the built binary or reads the ma
 **No `weaver-*` dependency** (`weaver-shell-con-PRD` section 3). The normal dependencies
 are exactly three, each already in the workspace's lock:
 
-- `serde_json`, for the request and answer lines;
+- `serde_json`, for the request and answer lines.
 - `nix` 0.31, with the features `socket`, `fs`, `dir`, `process`, `user`, `poll`,
   `signal` and `resource`, for the OS calls the standard library does not give
-  (`dir` for the emptying's listing of a folder through its descriptor, section 6);
+  (`dir` for the emptying's listing of a folder through its descriptor, section 6).
 - `sha2` 0.10, for `write_file`'s `sha256` (contract section 3).
 
 Base64 is the crate's own, standard alphabet with padding, encode and a strict decode,
@@ -218,7 +218,9 @@ order, as root:
    outcome is said: a held SIGTERM ends the process after the refusal or the success
    is printed, never in its place. A SIGKILL in that window, which no process can
    hold, leaves the staging folder with the old tree in it, and the next install
-   refuses, naming it.
+   refuses, naming it. **Until then a load runs the new tree under the old manifest**,
+   and the record names the old manifest's digest, since a start judges the tree's
+   shape alone.
 
 The install runs in the stack's install window, with every agent unloaded, so no
 shell-con starts between steps 6 and 7. No stack script calls it yet: the call lands

@@ -845,8 +845,10 @@ for name, make, why in (
     check("%s is an input error" % name,
           status == 2 and "cannot read the save point" in err and why in err, err)
 write_save_point(torn, IMAGE, version=3)
-status, _, err = run(CHECK, *BASE, "--store", torn)
-check("a save point of version 3 is read", "cannot read the save point" not in err, err)
+third = run(CHECK, *BASE, "--store", torn)
+write_save_point(torn, IMAGE, version=2)
+check("a save point of version 3 is read as one of version 2",
+      third == run(CHECK, *BASE, "--store", torn) and third[0] == 0 and third[1], third)
 status, _, err = run(CHECK, *BASE, "--store", os.path.join(SCRATCH, "replies.jsonl"))
 check("a file that is no database is an input error", status == 2, err)
 status, _, err = run(CHECK, *BASE, "--store", path, "--store", path, "--store", path)

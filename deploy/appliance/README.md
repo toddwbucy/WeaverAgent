@@ -335,19 +335,20 @@ system's own, holds none. Where fewer stand, it says one or both go in folders.
   `<folder> <place> none bind,nofail 0 0` under its mark. systemd mounts a bind after
   the mount that holds its source. A place is never either use's folder, inside one or
   holding one.
-- **A state disk the walk formats carries project quotas**, which shell-con's tools
-  need, and no other disk does (the operator's approval of 2026-12-24). The walk formats
-  it with `mkfs.ext4 -O quota,project`, records `quota=project` for it, mounts it with
-  `-o prjquota`, and writes its line as `UUID=<uuid> <place> auto
-  defaults,nofail,prjquota 0 2`. The models disk's format and line are as before.
-  **A kept disk is never altered**: the walk runs no `tune2fs`, reads no feature, and
-  mounts a kept state disk by the plain line, `defaults,nofail`, whatever it holds, ext4
-  with the feature and XFS among them, since a filesystem without the feature refuses
-  `prjquota`. Where state has no project quotas by the walk's record, on a kept disk, in
-  a folder on the system's own disk, or on a disk an earlier setup formatted, the walk
-  says so once in a run that sets the disks up or finds them set up, and goes on:
-  "State here has no project quotas: setup gives them only to a state disk it formats."
-  "So this machine's agents cannot use shell-con's tools. Setup goes on."
+- **A state disk the walk formats carries project quotas**, which a limit on an agent's
+  home folder needs (`--home-quota`), and no other disk does (the operator's approval of
+  2026-12-24). The walk formats it with `mkfs.ext4 -O quota,project`, records
+  `quota=project` for it, mounts it with `-o prjquota`, and writes its line as
+  `UUID=<uuid> <place> auto defaults,nofail,prjquota 0 2`. The models disk's format and
+  line are as before. **A kept disk is never altered**: the walk runs no `tune2fs`,
+  reads no feature, and mounts a kept state disk by the plain line, `defaults,nofail`,
+  whatever it holds, ext4 with the feature and XFS among them, since a filesystem
+  without the feature refuses `prjquota`. Where state has no project quotas by the
+  walk's record, on a kept disk, in a folder on the system's own disk, or on a disk an
+  earlier setup formatted, the walk says so once in a run that sets the disks up or
+  finds them set up, and goes on: "State here has no project quotas: setup gives them
+  only to a state disk it formats." "Only a limit on an agent's home folder needs them.
+  Setup goes on."
 - **A walk that ends between a format and the disk's record loses no quota.** The
   format's own record, `formatted`, holds the disk's UUID, its use and, for state,
   `quota=project`, in one write. Where the next run keeps that disk for state, the

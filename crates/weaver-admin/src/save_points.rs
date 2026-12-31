@@ -1598,7 +1598,9 @@ fn publish_with(
             deferred = true;
             break;
         };
-        if judged.digest != entry.digest {
+        // The stamp too: the look read the file's first line alone, and the
+        // manifest's line is written of that stamp.
+        if judged.digest != entry.digest || judged.stamp != entry.stamp {
             diag!(
                 "weaver-admin: the room's {} changed after it was judged; it and every later save point are left for the next verb",
                 entry.name

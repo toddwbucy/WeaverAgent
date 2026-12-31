@@ -213,7 +213,8 @@ fn run_mode(
         member_uid,
         cause,
         bounds.leave,
-    )?;
+    )?
+    .of_files(crate::files_elected(config));
     while leave.advance() == Progress::Pending {}
     if leave.progress() == Progress::Stopped {
         let standing = leave.standing_refusal();

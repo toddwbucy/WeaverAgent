@@ -682,6 +682,28 @@ fn a_loss_that_cannot_be_contained_is_left_unanswered() {
     assert!(bench.killed());
 }
 
+/// **A loss is said although its answer cannot cross**: the coordinator loop's
+/// end is gone, and the gate still ends as one that lost shell-con.
+/// Perturbation: hand on the channel's fault alone, and the gate exits clean.
+#[test]
+fn a_loss_with_no_one_to_answer_is_still_a_loss() {
+    let bench = Bench::both();
+    let _seen = stand_in(bench.listen(), false, None);
+    let (near, far) = super::super::tests::pair();
+    let deadline = Instant::now() + Duration::from_secs(5);
+    drop(far);
+    let ended =
+        bench
+            .dial()
+            .contain_loss(ID, "why", Supervision::new(&near, &exchange()), deadline);
+    assert!(
+        matches!(&ended, Err(Unanswered::ShellConLost(why))
+            if matches!(**why, Unanswered::Channel(crate::tools::ChannelFault::Closed))),
+        "{ended:?}"
+    );
+    assert!(bench.killed());
+}
+
 /// No raise of this suite installs a grant, so `execute` meets none: each
 /// tool refuses by name with nothing dialled. Perturbation: fall through to a
 /// dial with no grant, and there is no socket to answer `Refused`.

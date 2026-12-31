@@ -1223,8 +1223,8 @@ lay_disk() {
     fi
     i=$j
     say "Formatting ${D_NAME[$i]} as the $words disk. This takes a moment."
-    # A state disk the walk formats carries project quotas, which shell-con's tools
-    # need (the operator's approval of 2026-12-24). -O quota,project gives it a project
+    # A state disk the walk formats carries project quotas, which a limit on an
+    # agent's home folder needs, and shell-con does not (the operator's approval of 2026-12-24). -O quota,project gives it a project
     # quota inode with no further option (read at e2fsprogs 1.47.4, not measured). The
     # models disk is formatted as before. The disk's record says so (quota), and its
     # mount line follows the record (mount_options).
@@ -1529,7 +1529,7 @@ place_disk() {
 state_quota_note() {
     [ "$(rec_get "$STATE/disk-state" quota)" != project ] || return 0
     say "State here has no project quotas: setup gives them only to a state disk it formats."
-    say "So this machine's agents cannot use shell-con's tools. Setup goes on."
+    say "Only a limit on an agent's home folder needs them. Setup goes on."
 }
 do_places() {
     heading "Where the disks are mounted"
