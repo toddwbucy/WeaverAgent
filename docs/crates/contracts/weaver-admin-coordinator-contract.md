@@ -432,6 +432,7 @@ the operator's approval of 2026-12-31 (`weaver-admin-operator-contract` section 
   outcome and `lost`, once the run serves again. It refuses `OutOfOrder` where no fork
   stands, and `ActivityNotAtRest` in a turn.
 
+`Left` carries `fork_cut`, the side run and `lost`, where the leave cut a fork.
 `Observe` answers `fork` beside its state while one stands. The states are
 `weaver-coordinator-Spec` section 6.3's.
 
