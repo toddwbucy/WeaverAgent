@@ -391,6 +391,12 @@ fn show_passes_a_fork_on_and_the_log_holds_no_text_of_it() {
             "recorded_text": "secret", "recomputed_text": "words"}},
     }))
     .unwrap();
+    // A leave waits longer where one stands. Perturbation: add nothing.
+    assert_eq!(cut_bound(None), Duration::ZERO);
+    assert_eq!(
+        cut_bound(Some(&standing)).as_millis(),
+        u128::from(weaver_types::SIDE_DRAIN_BOUND_MS)
+    );
     let worker = recording_worker(&agent.config, vec![idle(Some(standing.clone()))]);
     let answered = crate::show(&agent.config).unwrap();
     let _ = worker.join();

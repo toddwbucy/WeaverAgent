@@ -547,12 +547,38 @@ fn forked(bytes: &[u8]) -> Named {
     named
 }
 
+/// **A fork that waits for a verb is declined under its own name** at a stop.
+/// Perturbation: queue it as `replay`, and the words name that.
+#[tokio::test]
+async fn a_stop_declines_a_waiting_fork_by_its_name() {
+    let (rig, mut link) = Rig::up(15, &admin_service::lines(15), Waits::default()).await;
+    rig.service.slow("load", Duration::from_millis(1500));
+    link.verb(100, "load").await;
+    let until = tokio::time::Instant::now() + SOON;
+    while !rig
+        .service
+        .fake
+        .with(|s| s.runs.contains(&"start load".to_owned()))
+    {
+        assert!(tokio::time::Instant::now() < until, "the load starts");
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    link.ask(1, &forked(b"x")).await;
+    link.held(1, 0).await;
+    link.part(1, 1, b"x").await;
+    link.held(1, 1).await;
+    rig.con.stop.send_replace(true);
+    let fault = link.fault(1).await;
+    assert_eq!(fault.kind, VerbFault::NOT_STARTED, "{fault:?}");
+    assert!(fault.message.contains("before fork"), "{fault:?}");
+}
+
 /// **A fork crosses as a replay does and is answered under its own line**, its
 /// end and an unload that cut one as admin wrote them. The hello states `fork`
 /// at version 15 and not below, and without its line in the ceiling, or below
 /// that version, nothing is asked.
 ///
-/// Perturbations: answer it as `replay`, state it at version 14, or judge its
+/// Perturbations: state it at version 14, or judge its
 /// ceiling by `replay`'s line.
 #[tokio::test]
 async fn a_fork_crosses_as_a_replay_and_ends() {
