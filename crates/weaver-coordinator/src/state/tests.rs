@@ -1739,7 +1739,7 @@ fn a_late_behind_answer_is_dropped_at_every_ask() {
         format!("{late}{{\"answer\":{{\"filtered\":{{\"ordinal\":1,\"outcomes\":[]}}}}}}\n"),
         format!(
             "{late}{}\n",
-            r#"{"answer":{"snapshot":{"ask":1,"save-point":"a","run":"r","sequence":1,"turn":1,"digest":"d"}}}"#
+            r#"{"answer":{"snapshot":{"ask":1,"save-point":"a","run":"r","sequence":1,"turn":1,"digest":"d","files":null}}}"#
         ),
         format!(
             "{}\n",

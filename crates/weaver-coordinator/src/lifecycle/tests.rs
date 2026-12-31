@@ -3696,9 +3696,8 @@ fn the_leave_takes_the_save_point_before_unload_and_records_it() {
 /// run, and each row fails.
 #[test]
 fn a_save_point_says_that_its_run_did_nothing_only_where_that_is_known() {
-    const RESTORED: &str =
-        r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1}}}}"#;
-    const LANDED: &str = r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1},"changes":{"run":"r-0","count":12,"sequence":90}}}}"#;
+    const RESTORED: &str = r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1,"files":null}}}}"#;
+    const LANDED: &str = r#"{"answer":{"restored":{"lineage":{"digest":"ab","run":"r-0","sequence":5,"turn":1,"files":null},"changes":{"run":"r-0","count":12,"sequence":90}}}}"#;
     let left = |forced| LeaveMode::Directive {
         forced,
         finished: true,
