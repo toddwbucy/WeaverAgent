@@ -726,6 +726,7 @@ finish@@the steps' order"
 @@@@The agent's tools: both gave"
  "Enter alone settles the tools@@$F@@            yes) rec_put \"\$STATE/making\"@@            yes | \"\") rec_put \"\$STATE/making\"@@no answer stands before a yes"
  "the tools are not recorded at the yes@@$F@@            yes) rec_put \"\$STATE/making\" \"tools=\$TOOLS\" || rec_fail; return 0 ;;@@            yes) return 0 ;;@@The agent's tools: the record after the stop"
+ "an answer that cannot be recorded is gone past@@$F@@            yes) rec_put \"\$STATE/making\" \"tools=\$TOOLS\" || rec_fail; return 0 ;;@@            yes) rec_put \"\$STATE/making\" \"tools=\$TOOLS\"; return 0 ;;@@  before anything more is done"
  "a refused making forgets the tools@@$F@@            rec_put \"\$STATE/making\" \"tools=\$TOOLS\" || rec_fail
         fi
 @@            rm -f -- \"\$STATE/making\"
