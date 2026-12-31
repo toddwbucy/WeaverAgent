@@ -8184,8 +8184,10 @@ esac
                    + shell_function(text, "answered_state")
                    + 'unload_verified m1')
         env = {k: v for k, v in os.environ.items() if k != "BASH_ENV"}
-        env.update(BIN_DIR=str(admin.parent), ADMIN_BASE=str(self.config), UNLOAD_TIMEOUT="1")
-        for case, delay, ended_by in (("quick", 0, "unload"), ("slow", 4, "force-unload")):
+        env.update(BIN_DIR=str(admin.parent), ADMIN_BASE=str(self.config))
+        # The quick one answers at once, and a loaded machine is slow to start it.
+        for case, bound, delay, ended_by in (("quick", "10", 0, "unload"),
+                                             ("slow", "1", 4, "force-unload")):
             with self.subTest(case=case):
                 calls.unlink(missing_ok=True)
                 admin.write_text(
@@ -8194,8 +8196,8 @@ esac
                     f"[ \"$1\" = unload ] && sleep {delay}\n"
                     "echo '{\"kind\":\"state\",\"state\":\"unloaded\"}'\n")
                 admin.chmod(0o755)
-                ran = subprocess.run(["bash", "-c", program], env=env, text=True,
-                                     capture_output=True, timeout=30)
+                ran = subprocess.run(["bash", "-c", program], env={**env, "UNLOAD_TIMEOUT": bound},
+                                     text=True, capture_output=True, timeout=30)
                 self.assertEqual(ran.returncode, 0, ran.stderr)
                 self.assertIn(f"  m1: unloaded by {ended_by}", ran.stdout)
                 verbs = calls.read_text().split()
