@@ -4150,7 +4150,9 @@ notes stood as rows. **Three things are needed for it:**
 - **The whole rule, `carried` among it.** The rule on a `load` has three members,
   `all_kinds`, `keys` and `carried`, and a line may have `carried` and `elided` beside
   its `pairs` (`weaver-trace-Spec` section 11). A sender that leaves `carried` out fills
-  short the tables that the operator's rules fill.
+  short the tables that the operator's rules fill. The stream ends with the close of the
+  cut's turn, so a line after it is not in state: Chat's table `exchange` has no row for
+  the end of the last kept reply, and answers it as not known.
 - **The laid schema that the run had.** The state member refuses a save point of another
   schema, as at every load, so a playing on after the schema changed is refused. The
   trace names the schema by its digest and does not hold it.
