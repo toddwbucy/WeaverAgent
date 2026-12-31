@@ -218,7 +218,11 @@ fn the_loop_outlives_a_shortage_and_ends_with_the_listener() {
         let _caller = dial(&directory);
         let harness = serving(coordination, run);
         let started = Instant::now();
-        let ended = harness.serve_loop(None);
+        let (say, said) = std::sync::mpsc::channel();
+        std::thread::spawn(move || say.send(harness.serve_loop(None).map(|_| ())));
+        let ended = said
+            .recv_timeout(Duration::from_secs(20))
+            .expect("the loop ends with its listener");
         assert!(matches!(ended, Err(ChannelFault::Closed)), "{ended:?}");
         assert!(
             started.elapsed() >= Duration::from_millis(390),
