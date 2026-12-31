@@ -138,7 +138,7 @@ fn consult_ask_spu_child() {
         match artifact.as_str() {
             "dies" => {
                 eprintln!("{}", json!({"said": "going"}));
-                std::process::exit(0);
+                super::consults::end_by_a_signal();
             }
             "refuses" if generations == 1 => {
                 refusal(
@@ -540,6 +540,7 @@ fn a_further_model_that_dies_is_lost_once() {
         });
         if let Some(word) = last_word {
             account["last_word"] = word;
+            account["signal"] = "SIGTERM".into();
         }
         account
     };

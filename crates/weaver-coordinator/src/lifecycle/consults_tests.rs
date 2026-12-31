@@ -86,6 +86,9 @@ fn consult_spu_child() {
             .unwrap();
         std::process::exit(crate::spawn::EXEC_FAILED);
     }
+    if artifact == "killed-at-admit" {
+        end_by_a_signal();
+    }
     if artifact == "refuses-admit" {
         answer(
             exchange,
@@ -162,13 +165,19 @@ fn consult_spu_child() {
     released["ordinal"] = release.exchange.ordinal.into();
     note(&root, released);
     match artifact.as_str() {
-        "lost-at-release" => {}
+        "lost-at-release" => end_by_a_signal(),
         "mute-at-release" => std::thread::sleep(std::time::Duration::from_secs(60)),
         _ => answer(
             release.exchange,
             weaver_types::Payload::Answer(LifecycleAnswer::Released),
         ),
     }
+}
+
+/// A process that a signal ends, as the kernel's kill for memory does.
+pub(super) fn end_by_a_signal() -> ! {
+    let _ = nix::sys::signal::raise(nix::sys::signal::Signal::SIGTERM);
+    unreachable!("the signal ends it")
 }
 
 /// What a load is stood over.
@@ -565,7 +574,8 @@ fn an_unload_releases_the_further_models_in_reverse_and_leaves_no_process() {
 /// and the rollback's leave ends the rest. Perturbations: go on past the one
 /// that failed; author no fault; leave the failed process running; answer the
 /// reason bare; read no death status, and the exec's row refuses
-/// `NoResidency`.
+/// `NoResidency`; ask how it ended after its status is taken, and the killed
+/// one's account has no signal.
 #[test]
 fn a_further_model_that_does_not_stand_refuses_the_load_by_name() {
     let cannot = LifecycleRefusal::DeviceCannotAdmit;
@@ -584,6 +594,12 @@ fn a_further_model_that_does_not_stand_refuses_the_load_by_name() {
             "exec-failed",
             "not admitted",
             LifecycleRefusal::BindFailed,
+            false,
+        ),
+        (
+            "killed-at-admit",
+            "not admitted",
+            LifecycleRefusal::NoResidency,
             false,
         ),
     ] {
@@ -618,6 +634,9 @@ fn a_further_model_that_does_not_stand_refuses_the_load_by_name() {
         if said {
             wanted["last_word"] = serde_json::json!({"said": artifact});
         }
+        if artifact == "killed-at-admit" {
+            wanted["signal"] = "SIGTERM".into();
+        }
         assert_eq!(loaded.faults(), [wanted], "{artifact}");
     }
 }
@@ -648,6 +667,7 @@ fn a_further_models_release_that_is_not_confirmed_goes_on() {
             "organ": "consult",
             "name": "b",
             "death": "its channel was lost in the release",
+            "signal": "SIGTERM",
         })]
     );
 
