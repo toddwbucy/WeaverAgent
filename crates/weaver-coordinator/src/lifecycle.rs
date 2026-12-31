@@ -1529,7 +1529,9 @@ impl Harness {
             }
             match self.wait(pending.as_ref()) {
                 Ok(Wake::Listener) => match self.coordination.accept_root() {
-                    Ok(connection) => pending = Some(connection),
+                    Ok(Some(connection)) => pending = Some(connection),
+                    // No caller now, and the listener stands.
+                    Ok(None) => continue,
                     // A peer that is not root never reaches an exchange. The
                     // listener stands and the next dial is accepted, because
                     // refusing one caller is not a reason to stop serving
