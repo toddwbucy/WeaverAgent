@@ -1722,7 +1722,8 @@ from the copies, as it does an append's. The parse judges, each refusal `BadValu
   `state.append`, `conversation.set`, `state.filtered`, `state.change`,
   `state.remove`, `reply.ended`, `replay.fed`, `replay.changed`,
   `tool.files`, `consult.request`, `consult.output`, `fork.opened` and
-  `fork.closed`. Weaver Web checks a rule against this list before it lays one. The floor
+  `fork.closed`. Weaver Web checks a rule against this list before it lays one. The
+  floor
   links no trace crate, so a test in `weaver-coordinator`, which links both, pins the
   list to the trace's kinds, and the coordinator loop judges each rule's kind again at
   the enter (`weaver-coordinator-Spec`
@@ -2383,8 +2384,8 @@ entering state through admin's `install-state` verb (`weaver-admin-Spec`).
 1 to 64 bytes of ASCII letters, digits, `.`, `_` and `-`, the rule of
 `set_conversation`'s name, and any other value, `null` included, refuses the line by the
 member's name. **`run` names the run that the line is meant for**, on the operator's
-approval of 2026-12-31: a string of 1 to 128 bytes, `LINE_RUN_BOUND`, and any other value
-refuses by the member's name. The coordinator loop compares it, refuses the line where
+approval of 2026-12-31: a string of 1 to 128 bytes, `LINE_RUN_BOUND`, and any other
+value refuses by the member's name. The coordinator loop compares it, refuses the line where
 that run would not take it, and keeps it nowhere. **`WorldLine` is the line in either
 form**: an object with a `delivered`
 member and no other is the report, which carries `run` and `exchange` and nothing else,
@@ -4286,8 +4287,8 @@ request nor a report, a `role` among them. `load_refused`, `no_model` and `no_lo
 the agent's state. `prompt_hole` stands beside the fault that names the hole. `more` is
 the last that a run records (`weaver-coordinator-Spec` section 6.2).
 `other_run` is a line whose `run` is not the run that would take it
-(`weaver-gate-world-contract` section 2), and `in_fork` a line that came while a fork was
-fed or stood shut (`weaver-coordinator-Spec` section 6.3). `report_other_run` and
+(`weaver-gate-world-contract` section 2), and `in_fork` a line that came while a fork
+was fed or stood shut (`weaver-coordinator-Spec` section 6.3). `report_other_run` and
 `report_unknown` are the refused reports
 (`weaver-coordinator-Spec` section 6.2, REPLY-ENDED). **`Lifecycle` carries `exchange`
 where the refusal answered a line**, the unload's refusals of waiting lines, and leaves

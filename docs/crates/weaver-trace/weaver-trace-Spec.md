@@ -1261,11 +1261,12 @@ carries `TurnPath`, `match` carries `Match`, `state.clear` carries `StateClear` 
 `ConsultOutput`, and `fork.opened` and `fork.closed` carry `ForkOpened` and `ForkClosed`
 (below). Three plus one plus five plus one plus one plus two plus six
 plus two plus two plus one plus one plus one plus one plus one plus one plus one plus
-four plus one plus one plus two plus one plus two plus one plus two plus two is forty-six: the
-twenty-nine kinds through `admin.act`, `model.context`, the four of
+four plus one plus one plus two plus one plus two plus one plus two plus two is forty-six:
+the twenty-nine kinds through `admin.act`, `model.context`, the four of
 `state-management-spec-15`, `conversation.set`, `state.filtered`, `state.change`,
 `state.remove`, `reply.ended`, `replay.fed`, `replay.changed`, `tool.files`,
-`consult.request`, `consult.output`, `fork.opened` and `fork.closed`, each in charter section 3.1.
+`consult.request`, `consult.output`, `fork.opened` and `fork.closed`, each in
+charter section 3.1.
 
 **The count is stated because it has twice been wrong, and the second time
 it was wrong silently.** An earlier draft assigned thirteen and left
