@@ -5073,11 +5073,11 @@ fn conclude_answered_as(
     };
     write_by_rule(config, Some(run), outcome.marker)?;
     // **Save points are removed only here** (Spec section 4, the save points
-    // kept): at a clean unload whose own save point is on the drive.
+    // kept): at a clean unload whose own save point is on the drive, which is
+    // when the marker closes over a save point reported.
     if verb == "unload"
         && matches!(directed, LeaveDirected::Graceful)
         && left.save_point.is_some()
-        && matches!(outcome.printed, conclusion::Printed::Unloaded)
         && matches!(outcome.marker, conclusion::MarkerWrite::Closed)
     {
         remove_past_the_newest(config);

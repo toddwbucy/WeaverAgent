@@ -3679,7 +3679,7 @@ fn the_leave_takes_the_save_point_before_unload_and_records_it() {
 /// whose enter never said that it ended.
 ///
 /// Perturbations: count the closing turn, and the first row says nothing;
-/// begin idle rather than entering, and the last row speaks; pass over a
+/// call a run idle whose enter did not end, and the last row speaks; pass over a
 /// turn, over the landed changes, or name the save point with no look at the
 /// run, and each row fails.
 #[test]

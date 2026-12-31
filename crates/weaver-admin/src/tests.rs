@@ -4755,6 +4755,10 @@ fn only_a_clean_unload_removes_save_points() {
         if row != "not-landed" {
             std::fs::write(room.join(&report.name), &bytes).unwrap();
         }
+        // Two stand before this leave, so a removal would take the older.
+        if row == "none-taken" {
+            publish_from_room(&config, &AgentName("alpha".into()), &[]).unwrap();
+        }
         if row == "other-run" {
             report.event_run = weaver_types::RunId("r-0".into());
         } else {
