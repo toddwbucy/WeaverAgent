@@ -262,7 +262,7 @@ pub(super) struct Dial<'a> {
 enum Ended {
     /// shell-con is lost, for the reason given (contract section 7).
     Lost(String),
-    /// The channel to the harness failed while the call was held.
+    /// The channel to the coordinator loop failed while the call was held.
     Channel(crate::channel::ChannelFault),
 }
 
@@ -274,7 +274,7 @@ enum Unconnected {
     Untrusted,
     /// A cancel or an interrupt was heard first.
     Ended(KillCause),
-    /// The channel to the harness failed.
+    /// The channel to the coordinator loop failed.
     Channel(crate::channel::ChannelFault),
 }
 
@@ -345,7 +345,7 @@ impl<'a> Dial<'a> {
             }
             Err(Unconnected::Channel(fault)) => return Err(Unanswered::Channel(fault)),
             // **A cause heard before the connect ends the call**, nothing
-            // sent and nothing run: `Killed` by the harness's own cause with
+            // sent and nothing run: `Killed` by the coordinator loop's own cause with
             // no partial, read through the same drain as any answer.
             Err(Unconnected::Ended(by)) => {
                 let outcome = ToolOutcome::Killed { partial: None, by };
@@ -1054,7 +1054,7 @@ pub(super) fn carried(
         _ => return Err(out_of_shape("its id is not the call's")),
     }
     let word = || fields.value("word").is_some_and(|word| word.is_string());
-    // The object as the exchange carries it, its own text. The harness sets
+    // The object as the exchange carries it, its own text. The coordinator loop sets
     // words of its own before every kind but a `result`.
     let own = |room: usize| {
         Fitted::judged(inner.get(), room)
@@ -1075,7 +1075,7 @@ pub(super) fn carried(
             // `by` is shell-con's, and a cancel's or an unload's word must be
             // the cancel line this crate sent. An `unload` stays `Unload`
             // here: [`upgrade`] alone names a flow failure, which the cancel
-            // line cannot carry, whether the harness named it before the line
+            // line cannot carry, whether the coordinator loop named it before the line
             // left or after. `memory` is shell-con's alone and stands whatever
             // line was sent: the program ended before shell-con acted on it.
             let by = match (fields.value("by"), sent) {
@@ -1128,9 +1128,9 @@ fn settled(
     }
 }
 
-/// A `killed` whose cause was an unload, upgraded where the harness named a
+/// A `killed` whose cause was an unload, upgraded where the coordinator loop named a
 /// flow failure, before the cancel line left or after: the one place the
-/// harness's own cause replaces shell-con's `unload`.
+/// coordinator loop's own cause replaces shell-con's `unload`.
 fn upgrade(outcome: ToolOutcome, by: Option<KillCause>) -> ToolOutcome {
     match (outcome, by) {
         (

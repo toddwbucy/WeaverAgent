@@ -212,8 +212,9 @@ mean the decoder is driven statelessly.** The previous tree used the old word st
 for cold full-history resend, the opposite architecture, and the rename of 2026-08-01
 retires that collision along with the overstatement.
 
-Assembly is also where the model's view of the trace is settled. The coordinator loop
-reasons over an in-RAM working structure that holds the whole trace, and it renders
+Assembly is also where the model's view of the trace is settled. The operator's loop
+decides which earlier turns and which results of a search the model is shown. The
+coordinator loop holds the whole trace in an in-RAM working structure, and it renders
 from that structure only the message sequence. The measurement events, the
 lifecycle events, and the custody records stay in the coordinator loop's working state
 and never enter a prompt. This is a discipline of the engine and not a property of the

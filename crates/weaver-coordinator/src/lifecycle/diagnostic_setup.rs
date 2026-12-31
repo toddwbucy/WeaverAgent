@@ -641,6 +641,14 @@ impl<'a> Setup<'a> {
         } else {
             (Ok(()), false)
         };
+        let mut account = serde_json::json!({
+            "organ": "spu",
+            "death": "lifecycle channel closed during release",
+        });
+        // Asked before the kill below, which is this worker's own.
+        if release_lost && let Some(pid) = children.0.last() {
+            crate::ending::tell(&mut account, *pid);
+        }
         if release.is_err() {
             // The final termination mode includes this owned kill, even when
             // the accepted Leave began graceful (admin Spec 3, I2).
@@ -655,7 +663,7 @@ impl<'a> Setup<'a> {
                 Subsystem::Coordinator,
                 &crate::authorship::harness_report(
                     weaver_types::FaultCase::OrganDeathObserved,
-                    "{\"organ\":\"spu\",\"death\":\"lifecycle channel closed during release\"}",
+                    &account.to_string(),
                 ),
             )?;
         }

@@ -249,3 +249,31 @@ that does not.
 The tests prove each: the capability stated at version 14 and not below; each of the
 three forms carried to the service and answered; none, two and a value out of shape
 answered with nothing sent; and a service of version 13 opened at 13 and sent no ask.
+
+## 7. The names on a line at the gate
+
+This section is new text. It replaces, in section 8 of `weaver-web-Spec`, that a hello
+on the gate plane states no capability.
+
+**gate-con states the capability `line_names`**: the agent's gate takes `conversation`,
+`person` and `run` on a request line, and the report of a delivered reply
+(`weaver-gate-world-contract` section 2). It is the one capability of the gate plane.
+
+```json
+{"svc":"hello","agent":"karl","plane":"gate","capabilities":["line_names"],"uid":975}
+```
+
+**The server sends none of these to an agent whose gate-con does not state it.**
+Such a gate would refuse the whole line. Where it is stated, a page sends `run` with
+every message that a person writes to a run on the screen, so that the words reach that
+run or none.
+
+**It speaks for the build that gate-con came with**, and gate-con cannot see which build
+serves: the gate's socket holds request lines and nothing else. After an update a run
+may stand that the older build serves. Its gate refuses a line with a member that it
+does not know, no turn opens, and the server shows the refusal as any.
+
+A server that does not know the word ignores it.
+
+The tests prove that gate-con states the word and nothing of the admin plane's, and that
+the hello above parses.

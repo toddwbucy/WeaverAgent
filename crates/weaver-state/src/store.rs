@@ -605,7 +605,7 @@ pub enum Ask {
         acknowledged: u64,
     },
     /// **How far behind the drive is**, per the contract's `behind` ask:
-    /// `{"ask":"behind","ordinal":K}`, the coordinator's number of the ask,
+    /// `{"ask":"behind","ordinal":K}`, the coordinator loop's number of the ask,
     /// which the answer echoes.
     Behind { ordinal: u64 },
     /// **A named query's run**, per the contract's ninth ask of 2026-12-12:

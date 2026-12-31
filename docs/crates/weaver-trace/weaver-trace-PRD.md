@@ -683,7 +683,9 @@ the record of which prompt was in force is the turnless `message.system` event t
 coordinator loop authors in the seed's run, where the prompt entered, and a save point
 carries it. A load authors no prefix, on the operator's
 ruling of 2026-10-06 (later, #1) that a session's trace and the state it loaded from are
-not tied together once the agent is unloaded, and records its seating as the `recall` of
+not tied together once the agent is unloaded, but for one tie since his ruling of
+2026-12-29: a pack of old traces names the save point it ends at, and the agent keeps
+that one, and records its seating as the `recall` of
 the identity ask beside the lineage the `load` event names, so a reader of one run
 reaches the prefix through the save point the run started from. The `load` event names
 the declaration by digest and no prompt. Absence means a record older than the act and
@@ -1278,7 +1280,11 @@ the operator's ruling of 2026-12-02 the prompt enters the agent's state through
 admin's `seed` verb, as the turnless `message.system` of a run under the
 `Seeding` binding, and that event is the prefix's one appearance on the trace.
 **A load records its seating and not the text**,
-on the operator's ruling of 2026-10-06 (later, #1) that a session's trace and the state it loaded from are not tied together once the agent is unloaded: the `load` event's lineage names the save point the
+on the operator's
+ruling of 2026-10-06 (later, #1) that a session's trace and the state it loaded from are
+not tied together once the agent is unloaded, but for one tie since his ruling of
+2026-12-29: a pack of old traces names the save point it ends at, and the agent keeps
+that one: the `load` event's lineage names the save point the
 session started from, the `recall` of the identity ask names the events the
 member handed back, and the text stands in that save point and in its seed's
 run. This retires the rule of 2026-09-04 that each run's record carries its

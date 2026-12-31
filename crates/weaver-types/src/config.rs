@@ -882,12 +882,12 @@ impl ShellConBounds {
 /// of 2026-12-21); shell-con's socket in the run directory's
 /// `shell-con/`; the uid of the account `weaver-<agent>-shellcon`; where
 /// `run_python` is elected, and only there, `python`; the
-/// declared clock maximum, in seconds, which the harness clocks shell-con's
+/// declared clock maximum, in seconds, which the coordinator loop clocks shell-con's
 /// calls by (the operator's approval of 2026-12-24, `weaver-coordinator-Spec`
 /// section 6); and `answer_bytes`, the most of one answer the model is given,
-/// which shell-con builds its answer to, the gate judges it by and the harness
+/// which shell-con builds its answer to, the gate judges it by and the coordinator loop
 /// states. The gate uses neither `python`, which is admin's and the record's,
-/// nor the clock maximum, which is the harness's. Every member but `python`
+/// nor the clock maximum, which is the coordinator loop's. Every member but `python`
 /// is required: a grant that lacks one does not parse.
 ///
 /// **Every number is judged at the parse, wherever the grant is read** (the

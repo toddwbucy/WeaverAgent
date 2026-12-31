@@ -23,7 +23,7 @@ use crate::link::client::{
 };
 use crate::link::entries::Entries;
 pub use crate::link::frames::TURN_NOT_STARTED as NOT_STARTED;
-use crate::link::frames::{FromClient, Plane, ToClient, TurnFault};
+use crate::link::frames::{FromClient, Plane, ToClient, TurnFault, capability};
 use serde::Deserialize;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
@@ -206,7 +206,11 @@ pub async fn run(
                 tail: None,
                 ceiling: None,
                 door: None,
-                capabilities: None,
+                // **What the gate of this build takes on a line.** gate-con
+                // cannot ask the gate, whose socket holds request lines and
+                // nothing else, so an older one that still serves refuses
+                // such a line, and no turn opens.
+                capabilities: Some(vec![capability::LINE_NAMES.to_owned()]),
                 no_transfer: None,
                 uid: Some(own_uid()),
             }))
