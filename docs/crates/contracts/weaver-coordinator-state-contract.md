@@ -248,17 +248,18 @@ any further ask.
 **The ask vocabulary is closed and enumerated here, and it holds fourteen names:
 `shape`, `recall`, `replay`, `grants`, `identity`, `snapshot`, `restored`, `read`,
 `query`, `append`, `tables`, `filtered`, `prepare` and `behind`.** **The live `restore`
-ask is retired**, on the operator's ruling of 2026-10-08 on #99: a restore is a reload
-of state, made only at a load through the save point admin hands the member at spawn,
-and the live restore belongs to A5 with the decode seam's `Reopen`; a frame naming
-`restore` is an unknown ask and answers nothing. The shape ask carries no members, the
-session being the opener's, and asks for the session's shape - what happened, in what
-order, in which run, which is the phrase the charter uses for what the default election
-holds. Its answer carries the session's runs in the order custody first saw them, each
-with its run reference and its held event counts by kind, every name spelled as the
-envelope spelled it. The counts are organized envelope fact and carry no judgment: what
-a kind's count means to a turn is the asking loop's business, per the three-way division
-of `weaver-state-PRD` section 2.
+ask is
+retired**, on the operator's ruling of 2026-10-08 on #99: a restore is a reload of
+state, made only at a load through the save point admin hands the member at spawn, and
+the live restore belongs to A5 with the decode seam's `Reopen`; a frame naming
+`restore` is an unknown ask and answers nothing. The
+shape ask carries no members, the session being the opener's, and asks for the session's
+shape - what happened, in what order, in which run, which is the phrase the charter uses
+for what the default election holds. Its answer carries the session's runs in the order
+custody first saw them, each with its run reference and its held event counts by kind,
+every name spelled as the envelope spelled it. The counts are organized envelope fact
+and carry no judgment: what a kind's count means to a turn is the asking loop's
+business, per the three-way division of `weaver-state-PRD` section 2.
 
 **The `recall` ask returns the conversation as custody holds it**, added
 2026-08-19 against the context-management loop's need: after a flush the
@@ -780,8 +781,8 @@ section 7 and does not exist until it merges there.
   allowed for above (#93 holds the exact measure as a cost with no correctness bearing);
   the other asks are bounded by their
   own definitions, `recall` by `last-turns`, `read` by the bound on a written value,
-  `query` by the bound on its answer, and `shape`, `grants`, `snapshot`, `restored` and
-  `behind` by their shapes.
+  `query` by the bound on its answer, and `shape`, `grants`, `snapshot`, `restored`
+  and `behind` by their shapes.
 
 ## 4. What state owes
 
@@ -870,8 +871,7 @@ into the same missing-answer outcome, and a malformed answer is dropped by the h
 to the same effect. In every one of these the record remains whole and the next load's
 channel asks again against holdings that never moved. The `filtered` ask is retried on
 the same standing (section 2), its answer carrying the ordinal that tells a late one,
-and so is the `behind` ask.
-The `identity` ask of section 2 at
+and so is the `behind` ask. The `identity` ask of section 2 at
 a diagnostic load is the stated exception, ruled 2026-09-04 and narrowed 2026-10-02: its
 miss refuses the enter rather than costing an answer, the turn it would cost being every
 turn of the replay. The `restored` ask at a serving enter is the second, ruled
