@@ -44,20 +44,28 @@ fn the_agents_own_count_goes_before_the_machines() {
     let machine = Kills::from(None, &machines).expect("reads");
     let absent = Kills::from(Some(&folder.0.join("absent")), &machines).expect("reads");
     assert!(own.agents && !machine.agents && !absent.agents);
-    assert_eq!((own.words(), machine.words()), (None, None), "no rise");
+    assert_eq!(
+        (own.words(None), machine.words(None)),
+        (None, None),
+        "no rise"
+    );
     std::fs::write(&machines, "oom_kill 2\n").unwrap();
-    assert_eq!(own.words(), None, "another's kill is not this agent's");
-    assert!(machine.words().unwrap().contains("on this machine"));
+    assert_eq!(own.words(None), None, "another's kill is not this agent's");
     std::fs::write(&agents, "oom_kill 2\n").unwrap();
-    assert!(own.words().unwrap().contains("of this agent"));
-    for words in [own.words(), machine.words()] {
-        assert!(words.unwrap().ends_with("probably this one"));
-    }
+    let line = "The kernel's line: journalctl -k --grep 'Killed process";
+    assert_eq!(
+        own.words(Some(Pid::from_raw(42))).unwrap(),
+        format!("oom_kill in memory.events of this agent: 1 at the load, 2 now. {line} 42 '")
+    );
+    assert_eq!(
+        machine.words(None).unwrap(),
+        format!("oom_kill in /proc/vmstat of this machine: 1 at the load, 2 now. {line}'")
+    );
     assert!(Kills::from(None, &folder.0.join("absent")).is_none());
 }
 
-/// **What is said is what is known**: a signal by its name, and the memory
-/// beside a `SIGKILL` alone and only where the count rose. Perturbations: say
+/// **What is said is what was read**: a signal by its name, an exit status by
+/// its number, and the count beside a `SIGKILL` alone and only where the count rose. Perturbations: say
 /// the memory beside any signal; say it with no rise; reap in the look.
 #[test]
 fn an_ending_is_told_as_far_as_it_is_known() {
@@ -65,7 +73,6 @@ fn an_ending_is_told_as_far_as_it_is_known() {
     let quiet = Kills::from(None, &machines).expect("reads");
     let mut rose = quiet.clone();
     rose.before = 0;
-    let words = rose.words().expect("a rise");
     for (script, kills, wanted) in [
         (
             "kill -9 $$",
@@ -75,17 +82,22 @@ fn an_ending_is_told_as_far_as_it_is_known() {
         (
             "kill -9 $$",
             &rose,
-            serde_json::json!({"signal": "SIGKILL", "memory": words}),
+            serde_json::json!({"signal": "SIGKILL", "memory": "the count"}),
         ),
         (
             "kill -11 $$",
             &rose,
             serde_json::json!({"signal": "SIGSEGV"}),
         ),
-        ("exit 3", &rose, serde_json::json!({})),
-        ("exit 0", &rose, serde_json::json!({})),
+        ("exit 3", &rose, serde_json::json!({"exit_status": 3})),
+        ("exit 0", &rose, serde_json::json!({"exit_status": 0})),
     ] {
-        assert_eq!(told(script, kills), wanted, "{script}");
+        let mut said = told(script, kills);
+        if let Some(memory) = said.get_mut("memory") {
+            assert!(memory.as_str().unwrap().starts_with("oom_kill in /proc"));
+            *memory = "the count".into();
+        }
+        assert_eq!(said, wanted, "{script}");
     }
 }
 

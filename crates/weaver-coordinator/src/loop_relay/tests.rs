@@ -2729,7 +2729,7 @@ fn a_break_says_how_the_loop_ended() {
         std::thread::sleep(std::time::Duration::from_millis(1));
     };
     assert!(
-        reason.contains("; the loop was ended by SIGKILL"),
+        reason.contains("; the loop was ended by signal 9 (SIGKILL)"),
         "{reason}"
     );
 

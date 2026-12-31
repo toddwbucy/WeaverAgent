@@ -6,7 +6,17 @@ use crate::ending::tests::ended as child;
 use crate::ending::{Kills, PLANTED};
 use std::os::fd::AsFd;
 
-const MEMORY: &str = "the kernel ended a process on this machine for lack of memory since the load, probably this one";
+/// The count's words, and the kernel's line looked for by the part's number.
+fn is_memory(said: &serde_json::Value, numbered: bool) -> bool {
+    let line = "oom_kill in /proc/vmstat of this machine: 1 at the load, 2 now. \
+                The kernel's line: journalctl -k --grep 'Killed process";
+    said.as_str()
+        .and_then(|said| said.strip_prefix(line)?.strip_suffix('\''))
+        .is_some_and(|pid| match pid.trim().parse::<u32>() {
+            Ok(_) => numbered,
+            Err(_) => pid.is_empty() && !numbered,
+        })
+}
 
 /// The kernel's count, risen since the load, for this test's thread.
 fn memory_ran_short(name: &str) -> crate::scratch::Scratch {
@@ -71,7 +81,7 @@ fn accounts(run: &mut Run, sink: &crate::scratch::Scratch) -> Vec<serde_json::Va
 fn says_both(account: &serde_json::Value, organ: &str) {
     assert_eq!(account["organ"], organ, "{account}");
     assert_eq!(account["signal"], "SIGKILL", "{account}");
-    assert_eq!(account["memory"], MEMORY, "{account}");
+    assert!(is_memory(&account["memory"], true), "{account}");
 }
 
 /// **At rest**, the gate's and the SPU's. Perturbation: leave the look out of
@@ -130,10 +140,9 @@ fn a_death_in_a_turn_a_release_and_an_unwind_says_how_it_ended() {
         .map(|line| serde_json::from_str::<serde_json::Value>(line).expect("an event"))
         .find(|event| event["payload"]["account"]["service-ended"].is_string())
         .expect("the unwind's fault");
-    assert_eq!(
-        unwound["payload"]["account"]["ended"],
-        serde_json::json!({"spu": {"signal": "SIGKILL", "memory": MEMORY}})
-    );
+    let ended = &unwound["payload"]["account"]["ended"]["spu"];
+    assert_eq!(ended["signal"], "SIGKILL", "{ended}");
+    assert!(is_memory(&ended["memory"], true), "{ended}");
 }
 
 /// **The gate's in a leave and at the lower**, which share one account.
@@ -228,12 +237,11 @@ fn a_lost_seam_says_the_memory_only_where_the_member_is_gone() {
         }
         assert!(run.state.as_mut().expect("seam").ask_recall(None).is_none());
         report_state_lost(&mut run, |_| true);
-        let mut wanted =
-            serde_json::json!({"organ": "state", "lost": "seam", "first_missing": null});
-        if gone {
-            wanted["memory"] = MEMORY.into();
-        }
-        assert_eq!(accounts(&mut run, &sink), [wanted], "gone: {gone}");
+        let mut said = accounts(&mut run, &sink);
+        let memory = said[0].as_object_mut().unwrap().remove("memory");
+        assert_eq!(memory.is_some_and(|said| is_memory(&said, false)), gone);
+        let wanted = serde_json::json!({"organ": "state", "lost": "seam", "first_missing": null});
+        assert_eq!(said, [wanted], "gone: {gone}");
     }
 
     let (channel, far) = crate::channel::ClassifyChannel::pair().expect("a pair");
@@ -245,8 +253,6 @@ fn a_lost_seam_says_the_memory_only_where_the_member_is_gone() {
     );
     close(far, channel.as_fd());
     let lost = crate::engine::lost_leg(&channel);
-    assert_eq!(
-        (&lost["signal"], &lost["memory"]),
-        (&"SIGKILL".into(), &MEMORY.into())
-    );
+    assert_eq!(lost["signal"], "SIGKILL");
+    assert!(is_memory(&lost["memory"], true), "{lost}");
 }

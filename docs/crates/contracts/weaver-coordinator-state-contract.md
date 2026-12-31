@@ -473,7 +473,8 @@ approval of 2026-12-29 (`weaver-state-Spec` section 3.1): the member `changes`,
 `{"land":B,"keep":B}`, both present and each true or false. `land` asks the member to
 land what the last run did not save, and `keep` to write this run's changes. The
 coordinator loop copies `land` from the enter's `land_changes`, admin's decision, and
-sends `keep` true on a serving load and false on a `Seeding` one. A diagnostic opener
+sends `keep` true on a serving load with no shell-con granted, and false on one that has
+it (`weaver-state-Spec` section 3.1) and on a `Seeding` one. A diagnostic opener
 carries no `changes`, and neither does the preload door's, and the member then touches
 no changes file. Any other shape refuses the opener.
 

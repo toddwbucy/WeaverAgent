@@ -625,6 +625,11 @@ fn unanswered_exit(failure: Unanswered) -> ExitCode {
             );
             lost_exit()
         }
+        // What kept the answer back is said first, and the loss last.
+        Unanswered::ShellConLost(why) => {
+            unanswered_exit(*why);
+            lost_exit()
+        }
     }
 }
 

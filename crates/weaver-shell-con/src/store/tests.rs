@@ -430,6 +430,29 @@ fn a_failed_save_leaves_the_store_and_the_modes_as_they_were() {
     assert_count(&store, &at);
 }
 
+/// **A save that fails between its copies and their names leaves none of
+/// them**, the one it was about to name among them. A folder of a content's
+/// name refuses the rename. Perturbation: take the copy off the list before
+/// its rename, and its file stays.
+#[test]
+fn a_save_that_fails_at_a_name_leaves_no_copy() {
+    let (from, at) = (Folder::new("from"), Folder::new("store"));
+    put(&from.0, "a", &[1; 5000]);
+    put(&from.0, "b", &[2; 6000]);
+    let mut store = opened(&at, AMPLE);
+    let least = [Sha::of(&[1; 5000]), Sha::of(&[2; 6000])].into_iter().min();
+    let taken = at.0.join("files").join(least.unwrap().to_string());
+    fs::create_dir(&taken).unwrap();
+    let failure = store.save(&from.fd(), far()).unwrap_err();
+    assert_eq!(failure.word, Word::StoreFailed, "{failure:?}");
+    let left: Vec<_> = fs::read_dir(at.0.join("files"))
+        .unwrap()
+        .map(|entry| entry.unwrap().path())
+        .collect();
+    assert_eq!(left, [taken]);
+    assert_eq!(store.held, 0);
+}
+
 /// A failed save takes back what is new and leaves a content it wrote in the
 /// place of a cut one, since an earlier list names it. Perturbation: take that
 /// one back too, and the earlier list has no content.
@@ -693,6 +716,12 @@ fn tidy_reads_nothing_where_no_list_goes_and_stops_at_its_time() {
     let mut store = opened(&at, AMPLE);
     let why = store.tidy(&keep, false, Instant::now()).unwrap_err();
     assert!(why.contains("its time is over"), "{why}");
+    // No list that stays, so nothing is read before the removal.
+    let why = store
+        .tidy(&BTreeSet::new(), false, Instant::now())
+        .unwrap_err();
+    assert!(why.contains("its time is over"), "{why}");
+    assert_eq!(fs::read_dir(at.0.join("lists")).unwrap().count(), 2);
     let second = at.0.join("lists").join(second.to_string());
     assert!(second.exists());
     store.tidy(&keep, false, far()).unwrap();

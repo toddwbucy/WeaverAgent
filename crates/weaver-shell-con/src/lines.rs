@@ -649,11 +649,12 @@ pub fn parse_request<'a>(
         |id: Option<&str>, detail: &str| Answer::refused(id, Refusal::RequestMalformed, detail);
     let value: Value = serde_json::from_slice(line)
         .map_err(|_| malformed(None, "the line is not one JSON value"))?;
-    let duplicate = duplicate_key(line);
+    let duplicates = duplicate_keys(line);
     // A key named twice in the outer object, or `id` named twice, leaves no
-    // one `id` to read.
-    if let Some((depth, key)) = &duplicate
-        && (*depth == 1 || (*depth == 2 && key == "id"))
+    // one `id` to read, whatever else is named twice before it.
+    if duplicates
+        .iter()
+        .any(|(depth, key)| *depth == 1 || (*depth == 2 && key == "id"))
     {
         return Err(malformed(None, "the line names a key twice"));
     }
@@ -677,7 +678,7 @@ pub fn parse_request<'a>(
         _ => None,
     };
     let refuse = |detail: &str| malformed(id.as_deref(), detail);
-    if duplicate.is_some() {
+    if !duplicates.is_empty() {
         return Err(refuse("the line names a key twice"));
     }
     if inner.len() != members.len() || !members.iter().all(|m| inner.contains_key(*m)) {
@@ -721,6 +722,7 @@ pub fn parse_request<'a>(
         _ => Err(malformed(Some(&id), &format!("{name} is not a string"))),
     };
     let tool = text("tool")?;
+    let text = text("arguments")?;
     let program = programs.iter().find(|program| program.config.tool == tool);
     if program.is_none() && !(writes && tool == WRITE_FILE) {
         return Err(refused(
@@ -729,7 +731,6 @@ pub fn parse_request<'a>(
         ));
     }
     let timeout_ms = clock(clock_max_ms)?;
-    let text = text("arguments")?;
     let of_arguments = |why| refused(Refusal::ArgumentsRefused, why);
     if let Some(program) = program {
         let [code] = arguments(text, tool, [program.config.argument]).map_err(of_arguments)?;
@@ -775,7 +776,7 @@ fn arguments<const N: usize>(
     let Ok(Value::Object(mut members)) = serde_json::from_str(text) else {
         return Err("the arguments are not one JSON object of text".to_owned());
     };
-    if duplicate_key(text.as_bytes()).is_some() {
+    if !duplicate_keys(text.as_bytes()).is_empty() {
         return Err("the arguments name a member twice".to_owned());
     }
     if let Some(stray) = members.keys().find(|key| !named.contains(&key.as_str())) {
@@ -802,7 +803,7 @@ fn arguments<const N: usize>(
 /// naming the request's `id` and a `by` of `cancel` or `unload`. Any other
 /// line answers nothing, and is dropped.
 pub fn parse_cancel(line: &[u8], id: &str) -> Option<By> {
-    if duplicate_key(line).is_some() {
+    if !duplicate_keys(line).is_empty() {
         return None;
     }
     let value: Value = serde_json::from_slice(line).ok()?;
@@ -821,11 +822,12 @@ pub fn parse_cancel(line: &[u8], id: &str) -> Option<By> {
     }
 }
 
-/// **The first key a well-formed JSON text names twice in one object**, with
+/// **The keys a well-formed JSON text names twice in one object**, each with
 /// that object's depth (1 the outermost). `serde_json` keeps the last of two,
 /// so the parse scans the raw text: each object's keys, decoded as JSON
 /// strings, compared within that object.
-fn duplicate_key(text: &[u8]) -> Option<(usize, String)> {
+fn duplicate_keys(text: &[u8]) -> Vec<(usize, String)> {
+    let mut twice = Vec::new();
     // A stack of the open containers: an object's keys so far, or none for an
     // array; and whether the next string in the innermost object is a key.
     let mut stack: Vec<Option<HashSet<String>>> = Vec::new();
@@ -857,13 +859,15 @@ fn duplicate_key(text: &[u8]) -> Option<(usize, String)> {
                     let end = at.min(text.len() - 1);
                     let depth = stack.len();
                     let Ok(key) = serde_json::from_slice::<String>(&text[start..=end]) else {
-                        return Some((depth, String::new()));
+                        twice.push((depth, String::new()));
+                        return twice;
                     };
                     if let Some(Some(keys)) = stack.last_mut() {
                         if keys.contains(&key) {
-                            return Some((depth, key));
+                            twice.push((depth, key));
+                        } else {
+                            keys.insert(key);
                         }
-                        keys.insert(key);
                     }
                     expect_key = false;
                 }
@@ -872,7 +876,7 @@ fn duplicate_key(text: &[u8]) -> Option<(usize, String)> {
         }
         at += 1;
     }
-    None
+    twice
 }
 
 #[cfg(test)]

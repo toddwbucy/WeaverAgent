@@ -993,7 +993,9 @@ the ended run is on its record, so none of it is held for the new one.
 
 **An agent that elects a tool of shell-con's, or whose save point names a list of files,
 has no changes landed**, at any load: admin asks for none, since its files go back to
-the save point and its state goes with them (`weaver-admin-Spec` section 4).
+the save point and its state goes with them (`weaver-admin-Spec` section 4). **A run
+that has files keeps no changes file either**: one left by a crash before the first list
+was saved would land once the tools were taken away, turns beside files that are gone.
 
 **A turn answered within some milliseconds of the crash can be lost, and it is lost
 whole**, since no answer waits for the drive. Measured on 2026-12-29 on a virtual

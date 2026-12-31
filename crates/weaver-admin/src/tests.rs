@@ -1520,6 +1520,29 @@ fn show_reads_the_lock_and_names_the_constituents() {
         }),
         "a free lock is no run"
     );
+    // **What is read beside the answer is read under the same lock**, so no
+    // load or unload stands between the two. Perturbation: hand the answer
+    // out of the lock, and the verb's lock is taken.
+    let taken = |config: &ServiceConfig| {
+        start::take_invocation_lock_until(
+            &config.run_directory(),
+            crate::verb_table::HolderVerb::Load,
+            std::time::Instant::now() + std::time::Duration::from_millis(50),
+        )
+        .is_ok()
+    };
+    // In a process of its own, a process never being refused by its own lock.
+    let elsewhere = |config: &ServiceConfig| match unsafe { nix::unistd::fork() }.unwrap() {
+        nix::unistd::ForkResult::Child => unsafe { nix::libc::_exit(taken(config).into()) },
+        nix::unistd::ForkResult::Parent { child } => {
+            matches!(
+                nix::sys::wait::waitpid(child, None),
+                Ok(nix::sys::wait::WaitStatus::Exited(_, 1))
+            )
+        }
+    };
+    assert_eq!(show_then(&config, |_| elsewhere(&config)), Ok(false));
+    assert!(elsewhere(&config), "and it is free after the answer");
     let lock = start::take_run_lock(&run_directory).unwrap().unwrap();
     let high = start::high(lock.raw()).unwrap();
     let raw = std::os::fd::AsRawFd::as_raw_fd(&high);

@@ -3673,7 +3673,9 @@ fn name_recovering(
 /// none for an agent that elects a tool of shell-con, or whose save point
 /// names files**: its state goes back to the save point, as its files do. The
 /// second holds where the tools were taken away after the run that left the
-/// changes: those turns may have worked on files that are gone.
+/// changes: those turns may have worked on files that are gone. A run that has
+/// files keeps no changes file at all (`weaver-state-Spec` section 3.1), so
+/// one that never saved a list leaves none to land either.
 fn lands_changes(
     config: &ServiceConfig,
     tool_set: &[weaver_types::ToolName],
@@ -4355,14 +4357,24 @@ impl AgentAccount {
 /// (toddwbucy/WeaverWeb#15), on the worker's word and on `InTransition`
 /// alike; rung (0) names none, the holder being another invocation.
 fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
+    show_then(config, |answer| answer)
+}
+
+/// `show`'s answer, handed to `beside` **while the invocation lock is held**,
+/// so what `beside` reads is of the same run: no load and no unload stands
+/// between the two.
+fn show_then<T>(
+    config: &ServiceConfig,
+    beside: impl FnOnce(LifecycleAnswer) -> T,
+) -> Result<T, LifecycleRefusal> {
     use verb_table::{Seen, VerbAction, WorkerSeen};
     let run_directory = config.run_directory();
     let _shared = match start::take_shared_invocation_lock(&run_directory)? {
         start::Shared::Held(lock) => lock,
         start::Shared::InTransition => {
-            return Ok(LifecycleAnswer::InTransition {
+            return Ok(beside(LifecycleAnswer::InTransition {
                 constituents: Vec::new(),
-            });
+            }));
         }
     };
     let (
@@ -4388,53 +4400,53 @@ fn show(config: &ServiceConfig) -> Result<LifecycleAnswer, LifecycleRefusal> {
         }
         Ok(LifecycleAnswer::InTransition { constituents: pids })
     };
-    Ok(
-        match verb_table::act(verb_table::Verb::Show, verb_table::class_of(seen)) {
-            VerbAction::ShowUnloaded => unloaded_by_ladder(config)?,
-            VerbAction::ShowWorkersWord => match seen {
-                Seen::RunLockHeld(WorkerSeen::Idle) => LifecycleAnswer::State {
-                    plan: None,
-                    state: weaver_types::AgentState::Idle,
-                    load,
-                    constituents: constituents(&run_directory),
-                    replay,
-                    changes,
-                    fork,
-                },
-                Seen::RunLockHeld(WorkerSeen::Active) => LifecycleAnswer::State {
-                    plan: None,
-                    state: weaver_types::AgentState::Active,
-                    load,
-                    constituents: constituents(&run_directory),
-                    replay,
-                    changes,
-                    fork,
-                },
-                // A leave pending, the one other word the table answers.
-                _ => in_transition()?,
+    let answer = match verb_table::act(verb_table::Verb::Show, verb_table::class_of(seen)) {
+        VerbAction::ShowUnloaded => unloaded_by_ladder(config)?,
+        VerbAction::ShowWorkersWord => match seen {
+            Seen::RunLockHeld(WorkerSeen::Idle) => LifecycleAnswer::State {
+                plan: None,
+                state: weaver_types::AgentState::Idle,
+                load,
+                constituents: constituents(&run_directory),
+                replay,
+                changes,
+                fork,
             },
-            VerbAction::ShowUnanswered => return Err(LifecycleRefusal::Unanswered),
-            VerbAction::ShowInTransitionConstituents => in_transition()?,
-            // Rung (0) above, and no other action answers `show`.
-            _ => LifecycleAnswer::InTransition {
-                constituents: Vec::new(),
+            Seen::RunLockHeld(WorkerSeen::Active) => LifecycleAnswer::State {
+                plan: None,
+                state: weaver_types::AgentState::Active,
+                load,
+                constituents: constituents(&run_directory),
+                replay,
+                changes,
+                fork,
             },
+            // A leave pending, the one other word the table answers.
+            _ => in_transition()?,
         },
-    )
+        VerbAction::ShowUnanswered => return Err(LifecycleRefusal::Unanswered),
+        VerbAction::ShowInTransitionConstituents => in_transition()?,
+        // Rung (0) above, and no other action answers `show`.
+        _ => LifecycleAnswer::InTransition {
+            constituents: Vec::new(),
+        },
+    };
+    Ok(beside(answer))
 }
 
 /// `show`'s answer, and beside it what it says of the agent's files.
 fn show_said(config: &ServiceConfig) -> Result<Said, LifecycleRefusal> {
-    let answer = show(config)?;
-    let stands = runs_shell_con(config);
-    let shown = shown_files(config, &answer, stands, || {
-        let identity = inventory::identity_for(&AgentName(config.agent.clone()));
-        let (found, _) = shell_con::look_up(&shell_con::account_name(&identity));
-        found.map(|account| account.uid)
-    });
-    Ok(Said {
-        shown,
-        ..Said::from(answer)
+    show_then(config, |answer| {
+        let stands = runs_shell_con(config);
+        let shown = shown_files(config, &answer, stands, || {
+            let identity = inventory::identity_for(&AgentName(config.agent.clone()));
+            let (found, _) = shell_con::look_up(&shell_con::account_name(&identity));
+            found.map(|account| account.uid)
+        });
+        Said {
+            shown,
+            ..Said::from(answer)
+        }
     })
 }
 

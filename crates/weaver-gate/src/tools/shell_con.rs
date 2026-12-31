@@ -737,10 +737,13 @@ impl<'a> Dial<'a> {
                 containment_deadline: Some(deadline),
                 ends_gate: true,
             }),
-            Err(ShellEnd::Channel(fault)) => Err(Unanswered::Channel(fault)),
-            Err(ShellEnd::DeliveryBound { exchange, answer }) => {
-                Err(Unanswered::DeliveryBound { exchange, answer })
-            }
+            // Lost all the same, so the gate's last word says it.
+            Err(ShellEnd::Channel(fault)) => Err(Unanswered::ShellConLost(Box::new(
+                Unanswered::Channel(fault),
+            ))),
+            Err(ShellEnd::DeliveryBound { exchange, answer }) => Err(Unanswered::ShellConLost(
+                Box::new(Unanswered::DeliveryBound { exchange, answer }),
+            )),
             Err(_) => unreachable!("finish answers a channel end, a delivery bound or a cause"),
         }
     }

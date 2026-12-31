@@ -5,7 +5,11 @@ use std::cell::Cell;
 use std::time::Duration;
 use weaver_types::state_flow::{DecimalU64, SaveWindow, capture::CaptureBeginning};
 
-const LEAVE_NS: u64 = weaver_types::leave_bound_ms(false) * 1_000_000;
+/// The leave bound that a worker's tail window has, by whether the agent has
+/// files, the floor's one function for both sides.
+const fn leave_ns(files: bool) -> u64 {
+    weaver_types::leave_bound_ms(files) * 1_000_000
+}
 
 pub(crate) struct CaptureWindows {
     outer_deadline: Option<u64>,
@@ -16,6 +20,8 @@ pub(crate) struct CaptureWindows {
     settled: bool,
     refusal_only: bool,
     demand: Option<SaveWindow>,
+    /// Whether the agent was given a shell-con, and so the longer leave.
+    files: bool,
 }
 
 impl CaptureWindows {
@@ -109,7 +115,14 @@ impl CaptureWindows {
             settled: false,
             refusal_only: false,
             demand: None,
+            files: false,
         })
+    }
+
+    /// The agent's own answer to whether it has files (`crate::files_elected`).
+    pub(crate) fn of_files(mut self, files: bool) -> Self {
+        self.files = files;
+        self
     }
 
     pub(crate) fn capture(&self) -> Option<&CaptureBeginning> {
@@ -154,7 +167,7 @@ impl CaptureWindows {
             .ok_or(ChannelFault::Undecodable)?;
         if value.window.began_ns.0 > now
             || tail.began_ns.0 > value.window.began_ns.0
-            || tail.deadline_ns.0.checked_sub(tail.began_ns.0) != Some(LEAVE_NS)
+            || tail.deadline_ns.0.checked_sub(tail.began_ns.0) != Some(leave_ns(self.files))
             || value.window.deadline_ns.0 != end.min(tail.deadline_ns.0)
         {
             return Err(ChannelFault::Undecodable);

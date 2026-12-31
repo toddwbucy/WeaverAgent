@@ -724,25 +724,31 @@ last line that was whole. The reader reads bytes, so a line that is not
 UTF-8 is teed and read past and never ends the reader.
 
 **The account says how the part ended, as far as that is known.** A part that the kernel
-or a person kills has no last word, so its death read the same as any other. Two members
-say more, each absent where it is not known:
+or a person kills has no last word, so its death read the same as any other. Three
+members say more, each absent where it is not known. **Each is what was read, and none
+concludes a cause** (the operator's word of 2026-12-31):
 
 - `signal`, the signal that ended the process, by its name (`SIGKILL`, `SIGSEGV`).
+- `exit_status`, the number of a process that ended by itself.
 - `memory`, beside a `SIGKILL` alone and only where the kernel's count of kills for lack
-  of memory rose since the load: one sentence, which ends "probably this one".
+  of memory rose since the load: where the count stands, its number at the load and now,
+  and the command that shows an operator the kernel's own line. For example: `oom_kill
+  in memory.events of this agent: 0 at the load, 1 now. The kernel's line: journalctl -k
+  --grep 'Killed process 4242 '`. The kernel's line has the process's number. The
+  worker's account does not read that log.
 
 | Part | Where it is said |
 | --- | --- |
 | The SPU, the gate | In the account of each death, at rest, in a turn, in a leave and in a release. Where service ends on a fault, under `ended`, by the organ's name |
 | The classifier | In the fault of one that did not stand at a load, and of a leg lost while serving |
 | The loop | At the end of the reason that `loop_broken` gives, which is one line |
-| The state member | `memory` alone, in `state_lost`, and only where its end is closed. Admin stood it, so it is no child of the worker and its signal is not read |
+| The state member | `memory` alone, in `state_lost`, and only where its end is closed. Admin stood it, so it is no child of the worker and its end is not read |
 
 **The agent's own count is read where it stands**: `oom_kill` in `memory.events` of the
 agent's cgroup, which counts every process of the agent and no other's. Its tools and
-its loop are among them, and the count names no process, so the sentence says "probably"
-here too. Where that file does not read, the memory controller being off there, the
-count is the machine's, in `/proc/vmstat`, and the sentence says so. The worker reads
+its loop are among them, and the count names no process, which is why the command stands
+beside it. Where that file does not read, the memory controller being off there, the
+count is the machine's, in `/proc/vmstat`, and the member says so. The worker reads
 the count once as it begins, which is the load, and again at a death.
 
 **The look takes nothing, and comes before any kill of the worker's own.** The status is

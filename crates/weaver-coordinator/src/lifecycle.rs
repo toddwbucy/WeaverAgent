@@ -2595,7 +2595,7 @@ impl Coordinator {
                     drop(gate.channel);
                     reap_by(gate.pid, lower_window());
                 }
-                if ends_service(contained) || lost_while_serving(run) {
+                if ends_service(contained) || lost_while_serving(run, death_context(run)) {
                     return Err(ChannelFault::Closed);
                 }
             }
@@ -3855,7 +3855,10 @@ impl Coordinator {
                     // to land one, and a serving run alone keeps one, since
                     // a `Seeding` run ends in a save point of its own. **A
                     // run that plays on leaves no state behind**, so it asks
-                    // for neither.
+                    // for neither. **A run that has files keeps none**: no
+                    // load may land it, since the files go back to the save
+                    // point, and one left behind would land once the tools
+                    // were taken away.
                     if let Ok(tee) = weaver_trace::Tee::open_over(
                         channel,
                         session.0.clone(),
@@ -3863,7 +3866,7 @@ impl Coordinator {
                         laid_schema.clone(),
                         played.is_none().then_some(weaver_trace::Changes {
                             land: payload.land_changes,
-                            keep: serving,
+                            keep: keeps_changes(&payload.binding),
                         }),
                     ) {
                         recorder.attach_tee(tee);
@@ -6527,7 +6530,7 @@ fn close_turn_on_death(
     }
     // The turn closed `Stopped { reason: fault }` above, its one close: a
     // `tools/` that would not empty, or a kill not delivered, ends service.
-    if ends_service(contained) || lost_while_serving(run) {
+    if ends_service(contained) || lost_while_serving(run, context) {
         return Err(ChannelFault::Closed);
     }
     Ok(turn)
@@ -6648,6 +6651,12 @@ fn shell_con_identity(
         interpreter: python.interpreter.display().to_string(),
         tree_sha256: python.tree_sha256.clone(),
     })
+}
+
+/// Whether this run's member keeps a changes file (`weaver-state-Spec` section
+/// 3.1): a serving run's, with no files of its own.
+fn keeps_changes(binding: &weaver_types::EnterBinding) -> bool {
+    matches!(binding, weaver_types::EnterBinding::Serving { .. }) && !shell_con_granted(binding)
 }
 
 /// Whether the enter carries shell-con's grant, which a serving binding
@@ -7476,7 +7485,30 @@ fn save_files(run: &mut Run) -> Result<(), weaver_types::FilesWord> {
         run.shell_con_lost = true;
         return Err(FilesWord::ShellConLost);
     };
-    let answered = ask_files_save(&gate.channel, run.gate_ordinal, &mut run.held_frames);
+    let mut dropped = false;
+    let answered = ask_files_save(
+        &gate.channel,
+        run.gate_ordinal,
+        &mut run.held_frames,
+        &mut dropped,
+    );
+    if dropped {
+        // Said once for a save, as the engine says it once for a call. A
+        // failed write latches the record (#116).
+        let account = format!(
+            "{{\"organ\":\"coordinator\",\"held-frames-bound\":{}}}",
+            crate::engine::MAX_HELD_FRAMES
+        );
+        let _ = run.author.author_fault(
+            &mut run.recorder,
+            Subsystem::Coordinator,
+            None,
+            &crate::authorship::harness_report(
+                weaver_types::FaultCase::ClientConnectionFailedMidTurn,
+                &account,
+            ),
+        );
+    }
     match answered {
         Ok(FilesOutcome::Saved { list, .. }) if weaver_types::is_sha256_hex(&list) => {
             run.files = Some(list);
@@ -7517,11 +7549,13 @@ enum Unsaved {
 }
 
 /// One `FilesSave` and its answer. What the gate sends meanwhile of its own,
-/// a dialer's frame or a fault, waits on the shelf.
+/// a dialer's frame or a fault, waits on the shelf, and `dropped` says whether
+/// a full shelf let one go.
 fn ask_files_save(
     channel: &OrganChannel,
     ordinal: u64,
     held: &mut std::collections::VecDeque<OrganEnvelope>,
+    dropped: &mut bool,
 ) -> Result<weaver_types::FilesOutcome, Unsaved> {
     let exchange = ExchangeId {
         opener: Opener::Coordinator,
@@ -7550,6 +7584,8 @@ fn ask_files_save(
             weaver_types::Payload::Frame(_) | weaver_types::Payload::Fault(_) => {
                 if held.len() < crate::engine::MAX_HELD_FRAMES {
                     held.push_back(envelope);
+                } else {
+                    *dropped = true;
                 }
             }
             // An answer to an exchange no one waits on any more.
@@ -7620,9 +7656,10 @@ fn says_shell_con_lost(last_word: Option<&str>) -> bool {
 }
 
 /// **A lost shell-con ends service**, as a `tools/` that will not empty does:
-/// outside a leave, which goes on forced.
-fn lost_while_serving(run: &Run) -> bool {
-    run.shell_con_lost && run.leave.is_none()
+/// outside a leave, which goes on forced. The caller says which it is, since a
+/// leave being carried out is no longer the run's to show.
+fn lost_while_serving(run: &Run, context: crate::tools_cgroup::Context) -> bool {
+    run.shell_con_lost && context == crate::tools_cgroup::Context::Serving
 }
 
 /// **A restoring run numbers its turns from one**, per `weaver-coordinator-Spec`

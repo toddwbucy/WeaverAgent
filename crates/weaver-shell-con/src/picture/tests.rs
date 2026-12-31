@@ -241,6 +241,51 @@ fn what_was_not_reached_is_owed() {
     assert!(picture.owed.is_empty());
 }
 
+/// **A file too large for one comparison keeps no other one back**: it comes
+/// after the others that are owed, once the clock cut its reading off, and of
+/// two such files the one cut off less comes first. A folder lists its names in
+/// no order of ours, so there are 32 of each kind, half of them made before the
+/// large one and half after it. Perturbations: read the owed in the walk's
+/// order; read every one of those cut off at once.
+#[test]
+fn a_file_the_clock_cuts_off_keeps_no_other_back() {
+    let at = Folder::new("picture-large");
+    let mut picture = Picture::default();
+    let short = || Clocks {
+        read: Instant::now() + Duration::from_millis(150),
+        walk: Instant::now() + Duration::from_secs(60),
+    };
+    picture.owed.insert(b"a".to_vec());
+    picture.begun.insert(b"a".to_vec(), 3);
+    let mut small = Vec::new();
+    let mut large = None;
+    for n in 10..42 {
+        if n == 26 {
+            // Far more than the time below reads.
+            let file = std::fs::File::create(at.0.join("a")).unwrap();
+            file.set_len(1 << 40).unwrap();
+            large = Some(file);
+        }
+        for (kind, begun) in [("b", None), ("c", Some(1))] {
+            let name = format!("{kind}{n}");
+            write(&at, &name, b"1");
+            picture.owed.insert(name.clone().into_bytes());
+            if let Some(times) = begun {
+                picture.begun.insert(name.clone().into_bytes(), times);
+            }
+            small.push(format!("made file {name}"));
+        }
+    }
+    small.sort();
+    let changes = picture.compare(&at.fd(), short(), &mut || {});
+    assert_eq!(said(&changes), small);
+    assert_eq!(changes.unread, 1);
+    assert_eq!(picture.begun, BTreeMap::from([(b"a".to_vec(), 4)]));
+    large.unwrap().set_len(1).unwrap();
+    assert_eq!(said(&compare(&mut picture, &at)), ["made file a"]);
+    assert!(picture.begun.is_empty() && picture.owed.is_empty());
+}
+
 /// A write's comparison looks at its path and the folders on the way, and
 /// nothing else. Perturbation: compare the whole folder, and `other` is
 /// listed.
