@@ -35,7 +35,7 @@ use sha2::Digest;
 
 mod keeping;
 
-pub use keeping::{Keeping, Landed, Wanted};
+pub use keeping::{Keeping, Landed, Unread, Wanted};
 
 /// **The longest change the file holds.** A change is the line the tee
 /// brought, so this is the largest frame the member reads from the tee:

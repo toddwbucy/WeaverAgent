@@ -728,5 +728,11 @@ pub fn read_descriptor(fd: std::os::fd::RawFd) -> Result<Option<SavePoint>, Save
     read_regular(owned).map(Some)
 }
 
+/// The save point in a descriptor that crossed to the member with an ask
+/// (`weaver-state-Spec` section 3.3), judged as [`read_descriptor`] judges one.
+pub fn read_handed(handed: OwnedFd) -> Result<SavePoint, SavePointFault> {
+    read_regular(handed)
+}
+
 #[cfg(test)]
 mod tests;

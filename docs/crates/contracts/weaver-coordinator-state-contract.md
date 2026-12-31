@@ -748,12 +748,20 @@ A further ask name, or a further message such as `acknowledge`, is a change unde
 section 7 and does not exist until it merges there.
 
 **Two asks make and drop a fork's tables**, `fork` and `end_fork`, on the operator's
-approval of 2026-12-31 (`weaver-state-Spec` section 3.3). They join the closed
-vocabulary above with their code.
+approval of 2026-12-31 (`weaver-state-Spec` section 3.3):
+
+```json
+{"ask":"fork","run":"r-2-play-on","session":"s-a1","cut":{"run":"r-1","turn":12},"save-point":null,"from":"member"}
+{"answer":{"fork":{"forked":{"run":"r-1","sequence":118,"changes":96}}}}
+{"answer":{"fork":{"refused":"cut"}}}
+{"ask":"end_fork","run":"r-2-play-on"}
+{"answer":{"end_fork":{"ended":"r-2-play-on"}}}
+```
 
 - **`fork`** names the side run, its session, the cut's run and turn, and `from`:
-  `member`, or `lines` with their `count`. The save point's descriptor crosses with it,
-  and none does where the agent's own file follows none. The announced lines follow the
+  `member`, or `lines` with their `count`. `save-point` is the digest of
+  the save point to begin from, whose descriptor crosses with the ask, or `null`, and
+  then none crosses. So a descriptor that was lost on the way is seen. The announced lines follow the
   ask, and the answer comes after the last of them. It is `forked`, with the run and the
   number of the last line landed and how many landed, or `refused` with one word:
   `cut` where the file does not reach it, `changes` where it has stopped, `save-point`,
@@ -761,8 +769,8 @@ vocabulary above with their code.
 - **`end_fork`** names the side run. Its answer, `ended`, says that the second set is
   gone. **The coordinator loop sends no line of the real run before it.**
 
-Between the two answers every distillate and every ask is the side run's, and `snapshot`
-answers a refusal.
+Between the two answers every distillate and every ask is the side run's, and `snapshot` is
+refused as every refused one is.
 
 ## 3. What the coordinator loop owes
 

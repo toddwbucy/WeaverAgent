@@ -37,6 +37,7 @@ fn custody<'a>(store: &'a mut dyn Store, room: &'a Room, restored: Restored) -> 
         keeping: None,
         landed: None,
         landing: 0,
+        fork: fork::Forking::default(),
     }
 }
 
@@ -912,3 +913,6 @@ fn the_announcement_is_one_shape() {
         assert_eq!(parse_landing(other), None, "{other}");
     }
 }
+
+#[path = "second_set.rs"]
+mod second_set;

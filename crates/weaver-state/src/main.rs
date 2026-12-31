@@ -23,6 +23,7 @@
 use std::io::Read;
 
 #[cfg(feature = "sqlite")]
+mod fork;
 mod member;
 
 use weaver_state::save_point::{Room, SavePoint, schema_digest};
@@ -402,6 +403,7 @@ fn member_entry(
         keeping: None,
         landed: None,
         landing: 0,
+        fork: fork::Forking::over(laid.as_ref(), &election),
     };
     if let Some(wanted) = wanted {
         stand_changes(&mut custody, wanted);
@@ -600,6 +602,8 @@ struct Custody<'a> {
     /// How many lines of an earlier run are still to come of those a
     /// `landing` announced (`weaver-coordinator-state-contract` section 3).
     landing: u64,
+    /// The second set while a fork stands, and what one is made from.
+    fork: fork::Forking<'a>,
 }
 
 /// **Land one distillate, or say it did not land and remember it** (N2):
@@ -841,7 +845,7 @@ fn serve(
         // parked ask answers in that wakeup rather than the next.
         if second_ready {
             if let Some(channel) = preload.as_mut() {
-                let mut live = fill_buffer(channel, &mut preload_frames);
+                let mut live = fill_buffer(channel, &mut preload_frames, &mut None);
                 while let Some(line) = take_frame(&mut preload_frames) {
                     if !preload_opened {
                         // **The opener's retirement is the one act this path
@@ -959,6 +963,17 @@ fn drain_harness_lines(
     parking: &mut ReplayParking,
 ) -> Option<std::process::ExitCode> {
     while let Some(line) = harness.take_line() {
+        if let Some(handed) = harness.handed.take() {
+            custody.fork.handed = Some(handed);
+        }
+        if fork::awaits_a_line(custody) {
+            if let Some(frame) = fork::land_announced(custody, &line)
+                && !harness.respond(frame.as_bytes())
+            {
+                return Some(std::process::ExitCode::SUCCESS);
+            }
+            continue;
+        }
         if custody.landing > 0 {
             land_handed(custody, &line);
             continue;
@@ -968,6 +983,9 @@ fn drain_harness_lines(
             continue;
         }
         if let Some(distillate) = parse_distillate(&line) {
+            if fork::takes_line(custody, &distillate) {
+                continue;
+            }
             // **What landed joins the changes file's queue as it came**, and
             // only that (`weaver-state-Spec` section 3.1).
             if land_or_note(custody, &distillate)
@@ -986,9 +1004,25 @@ fn drain_harness_lines(
             }
             continue;
         }
+        if let Some(ask) = fork::parse(&line) {
+            if let Some(frame) = fork::ask(custody, ask)
+                && !harness.respond(frame.as_bytes())
+            {
+                return Some(std::process::ExitCode::SUCCESS);
+            }
+            continue;
+        }
         let Some(ask) = parse_ask(&line) else {
             continue;
         };
+        if let Some(answer) = fork::answers(custody, &ask) {
+            if let Some(frame) = answer
+                && !harness.respond(frame.as_bytes())
+            {
+                return Some(std::process::ExitCode::SUCCESS);
+            }
+            continue;
+        }
         // **The parked ask steps out of the arrival order**, per the
         // contract's stated exception: a shape, grants or read ask arriving
         // while an ask parks is answered in its own arrival order, against
@@ -1399,14 +1433,21 @@ fn take_frame(buffer: &mut Vec<u8>) -> Option<String> {
 /// the serve loop reads as the end of that door. The stream is non-blocking
 /// by the time this runs, so `WouldBlock` is the ordinary answer and says
 /// only that this wakeup is spent.
-fn fill_buffer(stream: &mut std::os::unix::net::UnixStream, buffer: &mut Vec<u8>) -> bool {
-    use std::io::Read;
+///
+/// **A descriptor that came with the bytes goes to `handed`**, the newest one
+/// where more came: only a `fork` ask brings one (`weaver-state-Spec` section
+/// 3.3), and every other is closed.
+fn fill_buffer(
+    stream: &mut std::os::unix::net::UnixStream,
+    buffer: &mut Vec<u8>,
+    handed: &mut Option<std::os::fd::OwnedFd>,
+) -> bool {
     loop {
         if buffer.len() > LineReader::FRAME_BOUND {
             return false;
         }
         let mut chunk = [0u8; 65536];
-        match stream.read(&mut chunk) {
+        match receive(stream, &mut chunk, handed) {
             Ok(0) => return false,
             // **The bound is one frame's, not the wakeup's**: a read that ends
             // a frame gives the caller its frames, and the next wakeup reads
@@ -1425,6 +1466,34 @@ fn fill_buffer(stream: &mut std::os::unix::net::UnixStream, buffer: &mut Vec<u8>
             Err(_) => return false,
         }
     }
+}
+
+/// Read what the socket has, and take a descriptor that came with it.
+fn receive(
+    stream: &std::os::unix::net::UnixStream,
+    chunk: &mut [u8],
+    handed: &mut Option<std::os::fd::OwnedFd>,
+) -> std::io::Result<usize> {
+    use nix::sys::socket::{ControlMessageOwned, MsgFlags, recvmsg};
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
+    let mut room = nix::cmsg_space!([std::os::fd::RawFd; 1]);
+    let mut into = [std::io::IoSliceMut::new(chunk)];
+    let got = recvmsg::<()>(
+        stream.as_raw_fd(),
+        &mut into,
+        Some(&mut room),
+        MsgFlags::MSG_CMSG_CLOEXEC,
+    )?;
+    for control in got.cmsgs()? {
+        if let ControlMessageOwned::ScmRights(numbers) = control {
+            for number in numbers {
+                // SAFETY: the kernel put the number into this process with this
+                // message, and nothing else has it.
+                *handed = Some(unsafe { OwnedFd::from_raw_fd(number) });
+            }
+        }
+    }
+    Ok(got.bytes)
 }
 
 /// A process umask held for one bind and restored on every path out.
@@ -1766,6 +1835,8 @@ fn parse_election(line: &str) -> Option<Election> {
 struct LineReader<'a> {
     stream: &'a mut std::os::unix::net::UnixStream,
     buffer: Vec<u8>,
+    /// The descriptor that came with the bytes last read, until its line is.
+    handed: Option<std::os::fd::OwnedFd>,
 }
 
 impl<'a> LineReader<'a> {
@@ -1773,6 +1844,7 @@ impl<'a> LineReader<'a> {
         LineReader {
             stream,
             buffer: Vec::new(),
+            handed: None,
         }
     }
 
@@ -1824,7 +1896,7 @@ impl<'a> LineReader<'a> {
     }
 
     fn fill(&mut self) -> bool {
-        fill_buffer(self.stream, &mut self.buffer)
+        fill_buffer(self.stream, &mut self.buffer, &mut self.handed)
     }
 
     fn next_line(&mut self) -> Option<String> {

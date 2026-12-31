@@ -33,6 +33,19 @@ pub struct Landed {
     pub sequence: u64,
 }
 
+/// Why this run's file does not give what a fork asks of it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Unread {
+    /// The file does not hold the end of that turn.
+    Cut,
+    /// Not every change reaches the drive any more.
+    Stopped,
+    /// It follows another save point.
+    Follows,
+    /// It does not read, or a change of it does not land.
+    Fault(String),
+}
+
 /// The changes files of one member's room.
 pub struct Keeping<'a> {
     room: BorrowedFd<'a>,
@@ -132,6 +145,53 @@ impl<'a> Keeping<'a> {
             keeping.begin();
         }
         Ok(keeping)
+    }
+
+    /// **This run's file read up to the change that `ends` names**, for a fork
+    /// (`weaver-state-Spec` section 3.3): each change up to it, that one among
+    /// them, goes to `land`. What still waits for the drive is written first,
+    /// until `deadline`. The file and its writer stay as they are.
+    pub fn read_to(
+        &self,
+        follows: Follows,
+        deadline: Instant,
+        ends: impl Fn(&[u8]) -> bool,
+        mut land: impl FnMut(&[u8]) -> Result<(), String>,
+    ) -> Result<(), Unread> {
+        if self.stopped.is_some() {
+            return Err(Unread::Stopped);
+        }
+        let Some((name, writer)) = &self.writer else {
+            return Err(Unread::Cut);
+        };
+        if !writer.drain(deadline) || writer.behind().stopped.is_some() {
+            return Err(Unread::Stopped);
+        }
+        let open = || match read(self.room, name) {
+            Ok(Some(file)) if file.follows == follows => Ok(file),
+            Ok(Some(_)) => Err(Unread::Follows),
+            Ok(None) => Err(Unread::Cut),
+            Err(fault) => Err(Unread::Fault(fault.to_string())),
+        };
+        let fault = |fault: ChangesFault| Unread::Fault(fault.to_string());
+        let mut cut = None;
+        let mut file = open()?;
+        while let Some(change) = file.next_change().map_err(fault)? {
+            if ends(&change.bytes) {
+                cut = Some(change.ends_at);
+                break;
+            }
+        }
+        let cut = cut.ok_or(Unread::Cut)?;
+        let mut file = open()?;
+        while let Some(change) = file.next_change().map_err(fault)? {
+            land(&change.bytes)
+                .map_err(|why| Unread::Fault(format!("a change does not land: {why}")))?;
+            if change.ends_at >= cut {
+                break;
+            }
+        }
+        Ok(())
     }
 
     /// One change landed in memory: it joins the queue. Nothing here waits

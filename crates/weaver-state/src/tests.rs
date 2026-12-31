@@ -345,6 +345,7 @@ fn an_acknowledgement_finishes_only_on_its_number_and_digest() {
         keeping: None,
         landed: None,
         landing: 0,
+        fork: fork::Forking::default(),
     };
     let finished = |dir: &std::path::Path| {
         std::fs::read_dir(dir)
@@ -548,6 +549,7 @@ fn a_landing_the_schema_refuses_poisons_nothing() {
         keeping: None,
         landed: None,
         landing: 0,
+        fork: fork::Forking::default(),
     };
     let (mut ours, _theirs) = std::os::unix::net::UnixStream::pair().expect("pair");
     let mut reader = LineReader::new(&mut ours);
@@ -611,6 +613,7 @@ fn a_landing_that_fails_refuses_every_later_snapshot() {
         keeping: None,
         landed: None,
         landing: 0,
+        fork: fork::Forking::default(),
     };
     answer_frame(
         &Ask::Snapshot {
@@ -706,6 +709,7 @@ fn a_part_refused_at_landing_refuses_every_later_snapshot() {
         keeping: None,
         landed: None,
         landing: 0,
+        fork: fork::Forking::default(),
     };
     land_or_note(
         &mut custody,
@@ -782,6 +786,7 @@ fn a_snapshot_past_the_bound_answers_nothing_and_leaves_no_part() {
         keeping: None,
         landed: None,
         landing: 0,
+        fork: fork::Forking::default(),
     };
     let answered = answer_frame(
         &Ask::Snapshot {
@@ -846,6 +851,7 @@ fn a_snapshot_under_a_refused_schema_answers_nothing() {
         keeping: None,
         landed: None,
         landing: 0,
+        fork: fork::Forking::default(),
     };
     let refused = answer_frame(
         &Ask::Snapshot {
@@ -1046,6 +1052,7 @@ fn a_snapshot_over_a_run_past_the_bound_answers_nothing() {
         keeping: None,
         landed: None,
         landing: 0,
+        fork: fork::Forking::default(),
     };
     let refused = answer_frame(
         &Ask::Snapshot {
@@ -1301,6 +1308,7 @@ fn a_written_value_reads_back_through_the_member_byte_for_byte() {
         keeping: None,
         landed: None,
         landing: 0,
+        fork: fork::Forking::default(),
     };
     let read = |custody: &mut Custody<'_>, key: &str| {
         answer_frame(&Ask::Read { key: key.into() }, custody).expect("answers")
@@ -1413,6 +1421,7 @@ fn an_appends_outcome_is_held_for_its_ask_and_read_once() {
         keeping: None,
         landed: None,
         landing: 0,
+        fork: fork::Forking::default(),
     };
     let append = |sequence: i64, name: &str, values: &str| weaver_state::Distillate {
         carried: Vec::new(),
@@ -1546,6 +1555,7 @@ fn the_restored_answer_names_the_queries_and_no_bad_row_is_saved() {
             keeping: None,
             landed: None,
             landing: 0,
+            fork: fork::Forking::default(),
         };
         let restored = one_line_of(answer_frame(&Ask::Restored, &mut custody).expect("answers"));
         let saved = answer_frame(
@@ -1652,6 +1662,7 @@ fn a_query_answer_carries_its_mark_beside_the_value() {
         keeping: None,
         landed: None,
         landing: 0,
+        fork: fork::Forking::default(),
     };
     let ask = |custody: &mut Custody<'_>, name: &str| {
         one_line_of(
@@ -1752,6 +1763,7 @@ fn an_engine_refusal_answers_on_the_seam_and_a_full_answer_is_one_line() {
         keeping: None,
         landed: None,
         landing: 0,
+        fork: fork::Forking::default(),
     };
     let query = |custody: &mut Custody<'_>, name: &str, params| {
         answer_frame(
@@ -1870,6 +1882,7 @@ fn a_filtered_ask_is_answered_against_the_lines_before_it() {
         keeping: None,
         landed: None,
         landing: 0,
+        fork: fork::Forking::default(),
     };
     let ask = |ordinal: u64, acknowledged: u64| {
         format!(
@@ -1949,6 +1962,7 @@ fn through_does_not_move_past_a_line_not_landed() {
             keeping: None,
             landed: None,
             landing: 0,
+            fork: fork::Forking::default(),
         };
         let line = weaver_state::parse_distillate(&tool_frame(5, "7")).expect("parses");
         land_or_note(&mut custody, &line);
@@ -1975,7 +1989,7 @@ fn a_burst_of_whole_frames_is_taken_and_one_frame_past_the_bound_ends_the_channe
         let writer =
             std::thread::spawn(move || (0..count).try_for_each(|_| peer.write_all(&frame)).is_ok());
         let (mut buffer, mut taken, mut most) = (Vec::new(), 0, 0);
-        while fill_buffer(&mut ours, &mut buffer) {
+        while fill_buffer(&mut ours, &mut buffer, &mut None) {
             most = most.max(buffer.len());
             while take_frame(&mut buffer).is_some() {
                 taken += 1;
