@@ -9,6 +9,9 @@
 //! conforms: web-a-held-turns-answer-and-the-tables-are-carried-at-version-9
 //! conforms: web-a-channels-conversation-and-the-named-loops-are-carried-at-version-10
 //!
+//! Version 14, the save points an agent keeps (section 8.22), is the newest
+//! the connector opens at.
+//!
 //! **admin-con's client of the weaver-admin service's socket** (Spec 7.2,
 //! 7.4), per `weaver-admin-operator-contract` section 8 at WeaverAgent's
 //! commit `b3ab595b`, the merge of `toddwbucy/WeaverAgent#733`: the
@@ -29,7 +32,9 @@
 //! (sections 8.3 and 8.9), as WeaverAgent's #821 and #834 merged them and
 //! as the contract stands at WeaverAgent main `1d869a61`.
 //!
-//! **Each connection opens at a version the caller names**: version 11,
+//! **Each connection opens at a version the caller names**: version 14,
+//! which adds `keep_save_points` (section 8.22); version 13, which adds
+//! `replay` (section 8.21); version 11,
 //! which streams the trace as the agent's feed and adds `trace_full`
 //! (section 8.5); version 10,
 //! which names the loop an `install_loop`, a `loop` or a `remove_loop` acts
@@ -85,7 +90,8 @@ use std::time::Duration;
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncWriteExt, BufReader};
 use tokio::net::UnixStream;
 
-/// **The contract version this connector opens at** (section 8.2): 13, a
+/// **The contract version this connector opens at** (section 8.2): 14, the
+/// save points an agent keeps (section 8.22, [`KEEP_VERSION`]), beside a
 /// replay (section 8.21, [`REPLAY_VERSION`]), beside version 11's, the trace
 /// streamed to Weaver Web as the agent's feed (section 8.5,
 /// [`FEED_VERSION`]), beside the loops by name, listed and removed (section
@@ -94,10 +100,10 @@ use tokio::net::UnixStream;
 /// 8.19), the schema laid and the state installed, a run's time on its final
 /// line, the widened seed, the model's check at pairing, the prompt and a
 /// previous state, gate-con's enrollment and the loop. **`seed` stays among
-/// the lines at 13** (Spec 7.11: its removal is a later version's), and this
+/// the lines at 14** (Spec 7.11: its removal is a later version's), and this
 /// connector sends a `seed_state` to any service from [`SEED_VERSION`]. On a
 /// control connection 11 adds `trace_full` and no line.
-pub const VERSION: u64 = 13;
+pub const VERSION: u64 = 14;
 
 /// **The version this connector does not speak below [`VERSION`]**: 12, the
 /// install in a series (the contract's section 8.20), whose code is to come.
@@ -107,6 +113,10 @@ pub const UNSPOKEN: u64 = 12;
 /// **The version that carries a replay** (section 8.21): `replay`, by the
 /// line of that name, its frames after its `started`.
 pub const REPLAY_VERSION: u64 = 13;
+
+/// **The version that carries the save points kept** (the contract's section
+/// 8.22): `keep_save_points`, by the line `keep-save-points`.
+pub const KEEP_VERSION: u64 = 14;
 
 /// **The version of the trace's feed** (section 8.5): a `trace` opening at it
 /// is the feed's exchange, and one below it is refused `relay_unreachable` by
@@ -396,6 +406,77 @@ pub const NAMED_LINES: [&str; 1] = ["remove-loop"];
 /// **The line version 13 adds to the grants** (section 8.21).
 pub const REPLAY_LINES: [&str; 1] = ["replay"];
 
+/// **The line version 14 adds to the grants** (section 8.22), the
+/// twenty-fifth.
+pub const KEEP_LINES: [&str; 1] = ["keep-save-points"];
+
+/// **The largest number of save points to keep** (section 8.22).
+pub const KEEP_MAX: u64 = 1000;
+
+/// **The person's own mark** (section 8.22), the one owner that is not a
+/// pack.
+pub const OWNER_PERSON: &str = "person";
+
+/// **One mark** (section 8.22): the save point by its sha256, and who marked
+/// it.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct SavePointMark {
+    pub save_point: String,
+    pub owner: String,
+}
+
+/// **What `keep_save_points` asks** (section 8.22), one of three, each
+/// spelled as one member of the ask: `keep`, `mark` or `unmark`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum KeepAsk {
+    /// The number to keep.
+    Keep(u64),
+    Mark(SavePointMark),
+    Unmark(SavePointMark),
+}
+
+impl KeepAsk {
+    /// **The one ask of the three**, or none where none stands or more than
+    /// one does.
+    pub fn one_of(
+        keep: Option<u64>,
+        mark: Option<SavePointMark>,
+        unmark: Option<SavePointMark>,
+    ) -> Option<KeepAsk> {
+        match (keep, mark, unmark) {
+            (Some(number), None, None) => Some(KeepAsk::Keep(number)),
+            (None, Some(mark), None) => Some(KeepAsk::Mark(mark)),
+            (None, None, Some(mark)) => Some(KeepAsk::Unmark(mark)),
+            _ => None,
+        }
+    }
+
+    /// **Whether every value is of its shape** (section 8.22): the number 1
+    /// to [`KEEP_MAX`], the save point 64 lowercase hex characters, the
+    /// owner [`OWNER_PERSON`] or `tp-` and 16 lowercase hex characters. The
+    /// agent's floor holds the same grammar; this crate links none of it.
+    pub fn admitted(&self) -> bool {
+        match self {
+            KeepAsk::Keep(number) => (1..=KEEP_MAX).contains(number),
+            KeepAsk::Mark(mark) | KeepAsk::Unmark(mark) => {
+                is_sha256(&mark.save_point) && is_mark_owner(&mark.owner)
+            }
+        }
+    }
+}
+
+/// **A mark's owner as the contract judges one** (section 8.22).
+fn is_mark_owner(owner: &str) -> bool {
+    owner == OWNER_PERSON
+        || owner.strip_prefix("tp-").is_some_and(|number| {
+            number.len() == 16
+                && number
+                    .bytes()
+                    .all(|b| matches!(b, b'0'..=b'9' | b'a'..=b'f'))
+        })
+}
+
 /// **The loop an ask below version 10 acts on** (section 8.9), and the one
 /// this connector names at version 10 where the server named none.
 pub const DEFAULT_LOOP: &str = "default";
@@ -514,8 +595,9 @@ pub const ORIGIN_BOUND: usize = 255;
 /// the schema's lay and the state's install after those, eighteen, at 9 a
 /// held turn's two answers, the tables' install and a channel's
 /// conversation after those, twenty-two, at 10 the loop's removal after
-/// those, twenty-three, and at 13 the replay, twenty-four. Versions 6 and 7 add no line: `seed_state` is asked
-/// by `seed` (section 8.14).
+/// those, twenty-three, at 13 the replay, twenty-four, and at 14 the save
+/// points kept, twenty-five. Versions 6 and 7 add no line: `seed_state` is
+/// asked by `seed` (section 8.14).
 pub fn lines(version: u64) -> Vec<&'static str> {
     let mut lines = VERBS.to_vec();
     if version >= LOOP_VERSION {
@@ -541,6 +623,9 @@ pub fn lines(version: u64) -> Vec<&'static str> {
     }
     if version >= REPLAY_VERSION {
         lines.extend(REPLAY_LINES);
+    }
+    if version >= KEEP_VERSION {
+        lines.extend(KEEP_LINES);
     }
     lines
 }
@@ -814,6 +899,14 @@ pub enum Ask {
     SetConversation {
         channel: u64,
         conversation: Option<String>,
+        principal: Principal,
+    },
+    /// **The save points an agent keeps** (section 8.22), at version 14: the
+    /// number to keep, a mark put or a mark taken off, one of the three. A
+    /// verb ask by `keep-save-points`; nothing beside the line.
+    KeepSavePoints {
+        #[serde(flatten)]
+        asked: KeepAsk,
         principal: Principal,
     },
 }

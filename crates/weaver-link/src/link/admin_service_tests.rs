@@ -62,3 +62,103 @@ fn the_twenty_one_words_are_spelled_as_the_contract_writes_them() {
         ]
     );
 }
+
+/// **The values of `keep_save_points` are judged as the agent's floor judges
+/// them** (the contract's section 8.22). This crate links none of the
+/// agent's crates, so the table holds the values that `weaver-types`'
+/// `kept` tests accept and refuse.
+///
+/// Perturbations: let the number be 0 or 1001, take an uppercase digit, or
+/// take any owner.
+#[test]
+fn the_save_points_values_are_judged_as_the_floor_judges_them() {
+    use super::admin_service::{KeepAsk, SavePointMark};
+    let mark = |save_point: &str, owner: &str| SavePointMark {
+        save_point: save_point.to_owned(),
+        owner: owner.to_owned(),
+    };
+    let a = "a".repeat(64);
+    for good in [
+        KeepAsk::Keep(1),
+        KeepAsk::Keep(10),
+        KeepAsk::Keep(1000),
+        KeepAsk::Mark(mark(&a, "person")),
+        KeepAsk::Mark(mark(&a, "tp-0123456789abcdef")),
+        KeepAsk::Unmark(mark(&a, "person")),
+    ] {
+        assert!(good.admitted(), "{good:?}");
+    }
+    let mut wrong = vec![KeepAsk::Keep(0), KeepAsk::Keep(1001)];
+    for owner in [
+        "Person",
+        "",
+        "tp-0123456789ABCDEF",
+        "tp-0123456789abcde",
+        "tp-0123456789abcdef0",
+    ] {
+        wrong.push(KeepAsk::Mark(mark(&a, owner)));
+        wrong.push(KeepAsk::Unmark(mark(&a, owner)));
+    }
+    for save_point in [
+        "",
+        &"A".repeat(64),
+        &"a".repeat(63),
+        &"a".repeat(65),
+        &"g".repeat(64),
+    ] {
+        wrong.push(KeepAsk::Mark(mark(save_point, "person")));
+        wrong.push(KeepAsk::Unmark(mark(save_point, "person")));
+    }
+    for ask in wrong {
+        assert!(!ask.admitted(), "{ask:?}");
+    }
+}
+
+/// **The ask's line is one of three forms, then the principal** (section
+/// 8.22).
+///
+/// Perturbation: put the principal before the flattened member.
+#[test]
+fn the_save_points_ask_is_spelled_in_three_forms() {
+    use super::admin_service::{Ask, KeepAsk, SavePointMark, to_line};
+    use super::frames::Principal;
+    let d = "d".repeat(64);
+    let mark = SavePointMark {
+        save_point: d.clone(),
+        owner: "person".to_owned(),
+    };
+    let server = r#""principal":{"kind":"server"}"#;
+    for (asked, member) in [
+        (KeepAsk::Keep(10), r#""keep":10"#.to_owned()),
+        (
+            KeepAsk::Mark(mark.clone()),
+            format!(r#""mark":{{"save_point":"{d}","owner":"person"}}"#),
+        ),
+        (
+            KeepAsk::Unmark(mark),
+            format!(r#""unmark":{{"save_point":"{d}","owner":"person"}}"#),
+        ),
+    ] {
+        let ask = Ask::KeepSavePoints {
+            asked,
+            principal: Principal::Server,
+        };
+        let line = format!("{{\"keep_save_points\":{{{member},{server}}}}}\n");
+        assert_eq!(String::from_utf8(to_line(&ask)).unwrap(), line);
+        assert_eq!(serde_json::from_str::<Ask>(&line).unwrap(), ask);
+    }
+}
+
+/// **Version 14's grants name twenty-five lines**, `keep-save-points` after
+/// `replay` (section 8.22).
+///
+/// Perturbation: leave `KEEP_LINES` out of `lines`.
+#[test]
+fn version_14_names_twenty_five_lines() {
+    use super::admin_service::{VERSION, lines};
+    assert_eq!(VERSION, 14);
+    let at14 = lines(14);
+    assert_eq!(at14.len(), 25);
+    assert_eq!(&at14[23..], ["replay", "keep-save-points"]);
+    assert_eq!(lines(13), &at14[..24]);
+}
